@@ -67,7 +67,16 @@ def _project_search_legacy(registry: Any, worker: Any, agent_id: str, thread_id:
             and worker._lease_alive()
         )
 
-    return project_legacy_thread(registry, services, agent_id, thread_id, guard=_guard)
+    def _publish(*args: Any, **kwargs: Any) -> Any:
+        worker._begin_write()
+        try:
+            return services.thread_message_repo.replace_all(*args, **kwargs)
+        finally:
+            worker._end_write()
+
+    return project_legacy_thread(
+        registry, services, agent_id, thread_id, guard=_guard, publish=_publish
+    )
 
 
 def _maybe_build_search_service(services: SharedServices, worker: Any) -> Any | None:

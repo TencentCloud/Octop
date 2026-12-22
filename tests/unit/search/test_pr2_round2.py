@@ -235,15 +235,38 @@ def test_leader_rebuilds_fts_mode_and_follower_remounts(tmp_path: Path) -> None:
 
 
 def test_concurrent_first_warmup_creates_one_sidecar(tmp_path: Path) -> None:
+    import threading
+
     db, services, uid, _other, _admin, paths = _bundle(tmp_path)
     _insert(services, "thr", uid)
-    first = SearchIndexWorker(services, serve_background=False, instance_id="a")
-    second = SearchIndexWorker(services, serve_background=False, instance_id="b")
-    first.warmup(scope=_scope(uid))
-    second.warmup(scope=_scope(uid))
+    db.close()
+
+    errors: list[BaseException] = []
+    stores: list[object] = []
+
+    def _warmup(instance_id: str) -> None:
+        pool = SqlitePool(paths.db)
+        try:
+            local = build_shared_services(db=pool, paths=paths, config=OctopConfig())
+            worker = SearchIndexWorker(local, serve_background=False, instance_id=instance_id)
+            worker.warmup(scope=_scope(uid))
+            stores.append(worker.store)
+            worker.close_store()
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+        finally:
+            pool.close()
+
+    threads = [
+        threading.Thread(target=_warmup, args=("a",)),
+        threading.Thread(target=_warmup, args=("b",)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+        assert thread.is_alive() is False
+    assert errors == []
     sidecar = sidecar_db_path(paths.db)
     assert sidecar.exists()
-    assert first.store is not None
-    first.close_store()
-    second.close_store()
-    db.close()
+    assert any(store is not None for store in stores)

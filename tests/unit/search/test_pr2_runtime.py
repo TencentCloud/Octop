@@ -71,11 +71,47 @@ def _runtime(services, cfg, paths) -> AppRuntime:
     )
 
 
-def test_missing_service_module_does_not_block_runtime(tmp_path: Path) -> None:
+def test_missing_service_module_does_not_block_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
     services, cfg, paths, db = _services(tmp_path, "a")
+    monkeypatch.delitem(sys.modules, "octop.infra.search.service", raising=False)
+
+    class _MissingService:
+        def find_spec(self, fullname: str, path: object, target: object = None) -> None:
+            if fullname == "octop.infra.search.service":
+                raise ModuleNotFoundError(fullname, name=fullname)
+            return None
+
+    monkeypatch.setattr(sys, "meta_path", [_MissingService(), *sys.meta_path])
     runtime = _runtime(services, cfg, paths)
     assert runtime.search_worker is not None
     assert runtime.search_service is None
+    db.close()
+
+
+def test_missing_internal_service_dependency_is_not_swallowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    services, _cfg, _paths, db = _services(tmp_path, "missing-dep")
+    monkeypatch.delitem(sys.modules, "octop.infra.search.service", raising=False)
+
+    class _MissingDep:
+        def find_spec(self, fullname: str, path: object, target: object = None) -> None:
+            if fullname == "octop.infra.search.service":
+                raise ModuleNotFoundError(
+                    "octop.infra.search.internal_dep",
+                    name="octop.infra.search.internal_dep",
+                )
+            return None
+
+    monkeypatch.setattr(sys, "meta_path", [_MissingDep(), *sys.meta_path])
+    with pytest.raises(ModuleNotFoundError, match="internal_dep"):
+        _maybe_build_search_service(services, SearchIndexWorker(services))
     db.close()
 
 

@@ -62,6 +62,17 @@ class LeaseLostError(RuntimeError):
     """The worker no longer holds search_worker_lease."""
 
 
+async def _await_write_thread(fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
+    """Run a write in a worker thread and wait for it even if this task is cancelled."""
+    task = asyncio.create_task(asyncio.to_thread(fn, *args, **kwargs))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        with contextlib.suppress(Exception):
+            await task
+        raise
+
+
 class LegacyHistoryError(RuntimeError):
     """Legacy checkpoint history could not be confirmed."""
 
@@ -104,6 +115,11 @@ class SearchIndexWorker:
         self._legacy_idle = threading.Event()
         self._legacy_idle.set()
         self._legacy_retry_at: dict[str, float] = {}
+        self._write_count = 0
+        self._write_count_lock = threading.Lock()
+        self._writes_idle = threading.Event()
+        self._writes_idle.set()
+        self._ephemeral_lease = False
 
     @property
     def services(self) -> SharedServices:
@@ -132,7 +148,7 @@ class SearchIndexWorker:
             self._project_legacy = project_legacy
 
     def rebind(self, services: SharedServices) -> None:
-        self._legacy_idle.wait()
+        self._wait_for_writes()
         with self._io_lock:
             self._release_lease()
             self.close_store()
@@ -152,13 +168,13 @@ class SearchIndexWorker:
     async def start(self) -> None:
         if not self._serve_background:
             if self._any_activated():
-                await asyncio.to_thread(self.ensure_store)
+                await _await_write_thread(self.ensure_store)
             return
         if self._task is not None and not self._task.done():
             return
         self._stop = asyncio.Event()
         if self._any_activated():
-            await asyncio.to_thread(self.ensure_store)
+            await _await_write_thread(self.ensure_store)
         self._running = True
         self._task = asyncio.create_task(self._loop(), name="search-index-worker")
 
@@ -172,7 +188,6 @@ class SearchIndexWorker:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
         await self._stop_renew()
-        await asyncio.to_thread(self._legacy_idle.wait)
         await asyncio.to_thread(self._wait_for_writes)
         self._release_lease()
         await asyncio.to_thread(self.close_store)
@@ -184,17 +199,37 @@ class SearchIndexWorker:
         if store is not None:
             store.close()
 
+    def _begin_write(self) -> None:
+        with self._write_count_lock:
+            self._write_count += 1
+            self._writes_idle.clear()
+
+    def _end_write(self) -> None:
+        with self._write_count_lock:
+            self._write_count = max(0, self._write_count - 1)
+            if self._write_count == 0:
+                self._writes_idle.set()
+
     def _wait_for_writes(self) -> None:
+        self._writes_idle.wait()
+        with self._store_lock:
+            pass
         with self._io_lock:
-            return
+            pass
 
     def _release_lease(self) -> None:
         token = self._lease_token
         self._lease_token = None
+        self._ephemeral_lease = False
         if token is None:
             return
         with contextlib.suppress(Exception):
             self._services.search_outbox_repo.release_lease(token)
+
+    def _release_ephemeral_lease(self) -> None:
+        if self._serve_background or not self._ephemeral_lease:
+            return
+        self._release_lease()
 
     def _any_activated(self) -> bool:
         now = time.monotonic()
@@ -221,6 +256,13 @@ class SearchIndexWorker:
     def ensure_store(self) -> SqliteSearchStore | PostgresSearchStore | None:
         if not self._any_activated():
             return None
+        self._begin_write()
+        try:
+            return self._ensure_store_locked()
+        finally:
+            self._end_write()
+
+    def _ensure_store_locked(self) -> SqliteSearchStore | PostgresSearchStore | None:
         with self._store_lock:
             if self._store_is_current():
                 return self._store
@@ -236,6 +278,7 @@ class SearchIndexWorker:
                         message_repo=self._services.thread_message_repo,
                     )
                     self._degraded = False
+                    self._release_ephemeral_lease()
                     return self._store
                 if not isinstance(db, SqlitePool):
                     raise TypeError("sqlite search store requires SqlitePool")
@@ -243,11 +286,14 @@ class SearchIndexWorker:
                 repo = self._services.search_outbox_repo
                 allow_rebuild = False
                 opened = False
-                for _attempt in range(20):
+                for _attempt in range(40):
                     if sidecar.exists():
                         try:
                             state = inspect_sidecar(sidecar)
                         except SidecarIdentityError:
+                            if self._lease_held_by_other() or _attempt < 39:
+                                time.sleep(0.05)
+                                continue
                             logger.exception(
                                 "search sidecar is not owned by this app; leaving it untouched"
                             )
@@ -276,7 +322,6 @@ class SearchIndexWorker:
                         break
                     time.sleep(0.05)
                 if not opened:
-                    self._degraded = True
                     return None
                 store = SqliteSearchStore(
                     primary=db,
@@ -291,20 +336,28 @@ class SearchIndexWorker:
                 self._store = store
                 self._sidecar_identity = store.file_identity()
                 self._degraded = store.fts_mode == "disabled"
+                self._release_ephemeral_lease()
                 return store
             except SidecarNeedsRebuild:
-                logger.info("search sidecar needs a lease-holder rebuild; degrading")
-                self._degraded = True
+                logger.info("search sidecar needs a lease-holder rebuild; waiting")
+                self._release_ephemeral_lease()
                 return None
             except SidecarIdentityError:
                 logger.exception("search sidecar identity check failed")
                 self._degraded = True
+                self._release_ephemeral_lease()
                 return None
+            except Exception:
+                self._release_ephemeral_lease()
+                raise
 
     def _can_rebuild_sidecar(self) -> bool:
         if self._lease_token is not None and self._lease_alive():
             return True
-        return self._hold_lease()
+        held = self._hold_lease()
+        if held and not self._serve_background:
+            self._ephemeral_lease = True
+        return held
 
     def _lease_held_by_other(self) -> bool:
         now_sql = unix_now_sql(self._services.db.dialect)
@@ -536,6 +589,8 @@ class SearchIndexWorker:
             self._lease_token = None
             return False
         self._lease_token = token
+        if self._serve_background:
+            self._ephemeral_lease = False
         return True
 
     def _lease_alive(self) -> bool:
@@ -567,17 +622,17 @@ class SearchIndexWorker:
     async def _tick(self) -> None:
         if not self._any_activated():
             return
-        store = await asyncio.to_thread(self.ensure_store)
+        store = await _await_write_thread(self.ensure_store)
         if store is None:
             return
         held = await asyncio.to_thread(self._hold_lease)
         if not held:
             return
         await self._ensure_renew()
-        consumed = await asyncio.to_thread(self._consume_outbox)
+        consumed = await _await_write_thread(self._consume_outbox)
         if consumed:
             return
-        indexed = await asyncio.to_thread(self._backfill_ready_batch)
+        indexed = await _await_write_thread(self._backfill_ready_batch)
         if indexed:
             await asyncio.sleep(BACKFILL_YIELD_SECONDS)
             return
@@ -611,8 +666,12 @@ class SearchIndexWorker:
                 await task
 
     def _consume_outbox(self) -> bool:
-        with self._io_lock:
-            return self._consume_outbox_locked()
+        self._begin_write()
+        try:
+            with self._io_lock:
+                return self._consume_outbox_locked()
+        finally:
+            self._end_write()
 
     def _consume_outbox_locked(self) -> bool:
         store = self._store
@@ -881,8 +940,12 @@ class SearchIndexWorker:
         return self._eligible_sql()
 
     def _backfill_ready_batch(self) -> bool:
-        with self._io_lock:
-            return self._backfill_ready_batch_locked()
+        self._begin_write()
+        try:
+            with self._io_lock:
+                return self._backfill_ready_batch_locked()
+        finally:
+            self._end_write()
 
     def _backfill_ready_batch_locked(self) -> bool:
         store = self._store
@@ -1037,7 +1100,7 @@ class SearchIndexWorker:
             if status != "ready":
                 self._legacy_retry_at[thread_id] = time.monotonic() + _EVENT_BACKOFF_BASE
                 continue
-            indexed_max = await asyncio.to_thread(
+            indexed_max = await _await_write_thread(
                 self._rebuild_legacy_thread, store, thread_id, generation, bind_id, db
             )
             if self._lease_alive() and bind_id == self._bind_id and self._services.db is db:
@@ -1054,6 +1117,20 @@ class SearchIndexWorker:
             self._legacy_stalled = True
 
     def _rebuild_legacy_thread(
+        self,
+        store: SqliteSearchStore | PostgresSearchStore,
+        thread_id: str,
+        generation: int,
+        bind_id: int,
+        db: Any,
+    ) -> int:
+        self._begin_write()
+        try:
+            return self._rebuild_legacy_thread_locked(store, thread_id, generation, bind_id, db)
+        finally:
+            self._end_write()
+
+    def _rebuild_legacy_thread_locked(
         self,
         store: SqliteSearchStore | PostgresSearchStore,
         thread_id: str,
@@ -1116,6 +1193,7 @@ async def project_legacy_thread(
     thread_id: str,
     *,
     guard: Callable[[], bool] | None = None,
+    publish: Callable[..., Any] | None = None,
 ) -> None:
     """Decode one idle legacy checkpoint through the live harness, if loaded."""
     from octop.infra.history.projection import message_inputs
@@ -1162,8 +1240,9 @@ async def project_legacy_thread(
         )
         if version_now != write_version or status_now in {"ready", "queued", "running"}:
             return
-        await asyncio.to_thread(
-            services.thread_message_repo.replace_all,
+        writer = publish or services.thread_message_repo.replace_all
+        await _await_write_thread(
+            writer,
             thread_id,
             projected,
             expected_write_version=write_version,
