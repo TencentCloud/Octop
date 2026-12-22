@@ -8,6 +8,13 @@
   flex-direction: column;
 }
 
+[data-search-anchor="true"] {
+  outline: 2px solid
+    color-mix(in srgb, var(--fn-color-brand, #2563eb) 55%, transparent);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
 /* Same gutters and column as `.chatInput` / `.inputWrapper`, so the notice
    shares the composer's left and right edges. */
 .scheduledRunBanner {

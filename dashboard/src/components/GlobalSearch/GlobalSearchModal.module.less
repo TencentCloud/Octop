@@ -1,0 +1,180 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 72px 16px 24px;
+  background: rgba(15, 23, 42, 0.36);
+}
+
+.panel {
+  width: min(720px, 100%);
+  max-height: min(78vh, 760px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--fn-bg-elevated, #fff);
+  color: var(--fn-text-primary);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.18);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 10px;
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.08));
+  border-radius: 10px;
+  padding: 0 12px;
+  font-size: 14px;
+  background: var(--fn-bg-container, #fff);
+  color: inherit;
+  outline: none;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 16px 8px;
+}
+
+.tab {
+  border: 0;
+  background: transparent;
+  color: var(--fn-text-secondary);
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.tabActive {
+  background: var(--fn-bg-spotlight, rgba(15, 23, 42, 0.06));
+  color: var(--fn-text-primary);
+  font-weight: 600;
+}
+
+.statusRow {
+  padding: 0 16px 10px;
+  font-size: 12px;
+  color: var(--fn-text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.progressTrack {
+  flex: 1;
+  min-width: 80px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--fn-bg-spotlight, rgba(15, 23, 42, 0.08));
+  overflow: hidden;
+}
+
+.progressBar {
+  height: 100%;
+  background: var(--fn-color-brand, #2563eb);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 8px 12px;
+}
+
+.section {
+  padding: 8px 8px 4px;
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fn-text-secondary);
+  padding: 4px 8px;
+}
+
+.item {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 10px 8px;
+  cursor: pointer;
+  color: inherit;
+}
+
+.itemActive,
+.item:hover,
+.item:focus-visible {
+  background: var(--fn-bg-spotlight, rgba(15, 23, 42, 0.06));
+  outline: none;
+}
+
+.itemTitle {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.itemMeta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--fn-text-secondary);
+}
+
+.itemActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.linkBtn {
+  border: 0;
+  background: transparent;
+  color: var(--fn-color-brand, #2563eb);
+  padding: 0;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.hint,
+.empty,
+.error {
+  padding: 16px;
+  font-size: 13px;
+  color: var(--fn-text-secondary);
+}
+
+.loadMore {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+}
+
+@media (max-width: 767px) {
+  .overlay {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .panel {
+    width: 100%;
+    max-height: 100%;
+    border-radius: 0;
+  }
+}

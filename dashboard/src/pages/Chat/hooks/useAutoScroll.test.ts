@@ -124,6 +124,28 @@ describe("useAutoScroll", () => {
     expect(result.current.showScrollBtn).toBe(true);
   });
 
+  it("does not follow new deps while pauseFollow is set", () => {
+    const container = makeScroller();
+    const containerRef = { current: container };
+    const endRef = { current: document.createElement("div") };
+    endRef.current.scrollIntoView = vi.fn();
+
+    const { rerender } = renderHook(
+      ({ token }: { token: number }) =>
+        useAutoScroll({
+          containerRef,
+          endRef,
+          deps: [token],
+          pauseFollow: true,
+        }),
+      { initialProps: { token: 1 } },
+    );
+
+    endRef.current.scrollIntoView = vi.fn();
+    rerender({ token: 2 });
+    expect(endRef.current.scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it("does not follow new deps while in free mode", () => {
     const container = makeScroller();
     const containerRef = { current: container };

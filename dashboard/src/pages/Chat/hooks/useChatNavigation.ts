@@ -21,6 +21,7 @@ interface UseChatNavigationParams {
   sessionsLoading: boolean;
   prefillInputRef: React.MutableRefObject<string>;
   loadHistory: (threadId: string) => Promise<void>;
+  skipHistoryLoad?: boolean;
   clearMessages: () => void;
   ensureThreadInList: (threadId: string) => Promise<ThreadProbeResult>;
   fetchSessions: (activeId?: string) => Promise<Session[]>;
@@ -36,6 +37,7 @@ export function useChatNavigation({
   sessionsLoading,
   prefillInputRef,
   loadHistory,
+  skipHistoryLoad = false,
   clearMessages,
   ensureThreadInList,
   fetchSessions,
@@ -56,6 +58,7 @@ export function useChatNavigation({
     if (!resolvedAgentId) return;
     if (activeThreadId) {
       if (isPendingThread(activeThreadId)) return;
+      if (skipHistoryLoad) return;
       void loadHistory(activeThreadId);
     } else {
       const emptySnap = chatStore.getSnapshot(EMPTY_CHAT_SESSION_KEY);
@@ -63,7 +66,13 @@ export function useChatNavigation({
         clearMessages();
       }
     }
-  }, [activeThreadId, resolvedAgentId, loadHistory, clearMessages]);
+  }, [
+    activeThreadId,
+    resolvedAgentId,
+    loadHistory,
+    clearMessages,
+    skipHistoryLoad,
+  ]);
 
   const markedAgentReadRef = useRef<string | null>(null);
   const markAgentRead = useCallback(() => {

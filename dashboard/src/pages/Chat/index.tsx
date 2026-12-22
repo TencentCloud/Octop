@@ -94,6 +94,12 @@ import {
   dockTabIdForToolCall,
 } from "./ChatToolDockContext";
 import ChatSidebarPanel from "./components/ChatSidebarPanel";
+import GlobalSearchHost from "../../components/GlobalSearch/GlobalSearchHost";
+import {
+  openGlobalSearch,
+  peekPendingSearchJump,
+  takePendingSearchJump,
+} from "../../components/GlobalSearch/globalSearchSession";
 import ChatTitleBar, { ChatSidePanelToggle } from "./components/ChatTitleBar";
 import ShareConversationDialog from "./components/ShareConversationDialog";
 import { saveSessionShared } from "./utils/shareSession";
@@ -402,11 +408,32 @@ function ChatPageInner() {
     cancelStream,
     loadHistory,
     loadMoreHistory,
+    loadNewerHistory,
     refreshHistory,
     retryHistory,
     clearMessages,
     resumeHitl,
+    openAnchorWindow,
+    exitAnchorWindow,
+    anchorWindowActive,
+    targetAnchorKey,
+    anchorStale,
+    historyHasNewer,
   } = useChat(activeThreadId, resolvedAgentId, isTeamChat);
+  useEffect(() => {
+    const applyJump = () => {
+      const jump = peekPendingSearchJump();
+      if (!jump) return;
+      if (jump.threadId && jump.threadId !== activeThreadId) return;
+      takePendingSearchJump();
+      if (jump.kind === "conversation" && jump.threadId && jump.anchorKey) {
+        void openAnchorWindow(jump.threadId, jump.anchorKey);
+      }
+    };
+    applyJump();
+    window.addEventListener("octop:search-jump", applyJump);
+    return () => window.removeEventListener("octop:search-jump", applyJump);
+  }, [activeThreadId, openAnchorWindow]);
   const scheduledRun = useThreadExecution(resolvedAgentId, activeThreadId);
   const scheduledLocksInput =
     scheduledRun.phase === "running" || scheduledRun.phase === "queued";
@@ -750,6 +777,9 @@ function ChatPageInner() {
     sessionsLoading,
     prefillInputRef,
     loadHistory,
+    skipHistoryLoad:
+      Boolean(anchorWindowActive) ||
+      Boolean(peekPendingSearchJump()?.anchorKey),
     clearMessages,
     ensureThreadInList,
     fetchSessions,
@@ -1742,8 +1772,23 @@ function ChatPageInner() {
                       historyLoadingMore={historyLoadingMore}
                       historyRefreshing={historyRefreshing}
                       onLoadMoreHistory={loadMoreHistory}
+                      onLoadNewerHistory={loadNewerHistory}
+                      historyHasNewer={historyHasNewer}
                       onRefreshHistory={refreshHistory}
-                      isStreaming={isStreaming}
+                      pauseAutoScroll={anchorWindowActive}
+                      targetAnchorKey={targetAnchorKey}
+                      anchorStale={anchorStale}
+                      onBackToLatest={
+                        anchorWindowActive
+                          ? () => void exitAnchorWindow()
+                          : undefined
+                      }
+                      onBackToSearch={
+                        anchorWindowActive
+                          ? () => openGlobalSearch({ restore: true })
+                          : undefined
+                      }
+                      isStreaming={anchorWindowActive ? false : isStreaming}
                       liveSpeakers={liveSpeakers}
                       thinkingStartedAt={thinkingStartedAt}
                       sessionKey={activeThreadId ?? undefined}
@@ -2248,6 +2293,7 @@ function ChatPageInner() {
               onClose={() => setShareTarget(null)}
             />
           ) : null}
+          <GlobalSearchHost onOpenFilePreview={openFileAt} />
         </div>
       </ChatToolDockProvider>
     </ChatFilePreviewProvider>

@@ -1,0 +1,27 @@
+import { Search } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { isMacPlatform } from "../../utils/railShortcuts";
+import { openGlobalSearch } from "./globalSearchSession";
+import styles from "../../pages/Chat/index.module.less";
+
+export default function SearchTriggerButton() {
+  const { t } = useTranslation();
+  const shortcut = isMacPlatform() ? "⌘K" : "Ctrl+K";
+  return (
+    <button
+      type="button"
+      className={styles.sessionSearchWrap}
+      data-octop-no-drag
+      onClick={() => openGlobalSearch()}
+      aria-label={t("chat.globalSearch.open", "打开全局搜索")}
+    >
+      <Search size={14} className={styles.sessionSearchIcon} strokeWidth={2} />
+      <span className={styles.sessionSearchInput}>
+        {t("chat.searchSessions", "搜索专家或会话")}
+      </span>
+      <span aria-hidden style={{ marginLeft: 8, opacity: 0.55, fontSize: 11 }}>
+        {shortcut}
+      </span>
+    </button>
+  );
+}

@@ -19,10 +19,10 @@ import {
   Pencil,
   Pin,
   PinOff,
-  Search,
   Share2,
   Trash2,
 } from "lucide-react";
+import SearchTriggerButton from "../../../components/GlobalSearch/SearchTriggerButton";
 import cx from "classnames";
 import { type Session } from "../hooks/useSessions";
 import { saveSessionShared } from "../utils/shareSession";
@@ -664,7 +664,7 @@ export default function SessionList({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const liveWorkingIds = useSessionWorkIds();
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchQuery = "";
   const [showingHidden, setShowingHidden] = useState(false);
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
   const editDrawerMounted = useRef(false);
@@ -920,21 +920,7 @@ export default function SessionList({
       ) : null}
       {agents.length > 0 ? (
         <div className={styles.sessionHeaderRow}>
-          <div className={styles.sessionSearchWrap} data-octop-no-drag>
-            <Search
-              size={14}
-              className={styles.sessionSearchIcon}
-              strokeWidth={2}
-            />
-            <input
-              type="search"
-              className={styles.sessionSearchInput}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("chat.searchSessions", "搜索会话")}
-              aria-label={t("chat.searchSessions", "搜索会话")}
-            />
-          </div>
+          <SearchTriggerButton />
         </div>
       ) : null}
 

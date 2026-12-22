@@ -210,15 +210,12 @@ describe("minimal expert conversation pagination", () => {
     expect(within(shared).queryByText("shared 会话 21")).toBeNull();
   });
 
-  it("hides expand while search is showing the session catalog", async () => {
+  it("opens the shared global search panel from the compact sidebar", async () => {
     renderNav();
     await screen.findByText("shared 会话 10");
     expect(screen.getAllByText("展开更多")).toHaveLength(1);
-
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "会话 23" },
-    });
-    await screen.findByText("shared 会话 23");
-    expect(screen.queryByText("展开更多")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "打开全局搜索" }),
+    ).toBeInTheDocument();
   });
 });

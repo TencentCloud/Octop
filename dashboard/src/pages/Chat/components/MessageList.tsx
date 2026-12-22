@@ -96,7 +96,14 @@ interface MessageListProps {
   historyRefreshing?: boolean;
   /** Return false when the load did not start (caller must release any latch). */
   onLoadMoreHistory?: () => boolean | void | Promise<boolean | void>;
+  onLoadNewerHistory?: () => boolean | void | Promise<boolean | void>;
+  historyHasNewer?: boolean;
   onRefreshHistory?: () => void;
+  pauseAutoScroll?: boolean;
+  targetAnchorKey?: string | null;
+  anchorStale?: boolean;
+  onBackToLatest?: () => void;
+  onBackToSearch?: () => void;
   isStreaming?: boolean;
   /** Speakers still generating (tool gaps after composer unlock). */
   liveSpeakers?: ReadonlyArray<string>;
@@ -145,6 +152,7 @@ interface GroupRenderContext {
   shellCommandDisabledTitle?: string;
   compactProcess?: boolean;
   registerBubbleRef: (messageId: string, el: HTMLDivElement | null) => void;
+  targetAnchorKey?: string | null;
 }
 
 function renderMessageGroup(
@@ -170,6 +178,12 @@ function renderMessageGroup(
       return (
         <div
           data-message-id={msg.id}
+          data-anchor-key={msg.anchorKey}
+          data-search-anchor={
+            ctx.targetAnchorKey && msg.anchorKey === ctx.targetAnchorKey
+              ? "true"
+              : undefined
+          }
           data-role="assistant"
           ref={(el) => {
             ctx.registerBubbleRef(msg.id, el);
@@ -202,6 +216,12 @@ function renderMessageGroup(
     return (
       <div
         data-message-id={msg.id}
+        data-anchor-key={msg.anchorKey}
+        data-search-anchor={
+          ctx.targetAnchorKey && msg.anchorKey === ctx.targetAnchorKey
+            ? "true"
+            : undefined
+        }
         data-role={msg.role}
         ref={(el) => {
           ctx.registerBubbleRef(msg.id, el);
@@ -225,6 +245,13 @@ function renderMessageGroup(
     <div
       key={groupKey}
       data-message-id={group.messages[0]?.id}
+      data-anchor-key={group.messages.find((msg) => msg.anchorKey)?.anchorKey}
+      data-search-anchor={
+        ctx.targetAnchorKey &&
+        group.messages.some((msg) => msg.anchorKey === ctx.targetAnchorKey)
+          ? "true"
+          : undefined
+      }
       data-role="assistant"
       ref={(el) => {
         for (const msg of group.messages) {
@@ -267,7 +294,14 @@ export default function MessageList(props: MessageListProps) {
     historyLoadingMore,
     historyRefreshing,
     onLoadMoreHistory,
+    onLoadNewerHistory,
+    historyHasNewer,
     onRefreshHistory,
+    pauseAutoScroll = false,
+    targetAnchorKey = null,
+    anchorStale = false,
+    onBackToLatest,
+    onBackToSearch,
     isStreaming,
     liveSpeakers = [],
     thinkingStartedAt = null,
@@ -545,6 +579,7 @@ export default function MessageList(props: MessageListProps) {
     onOverscrollBottom: requestRefreshMessages,
     deps: [scrollFollowToken],
     skipNextDepsScrollRef,
+    pauseFollow: pauseAutoScroll,
   });
 
   const handleAtTopStateChange = useCallback(
@@ -637,6 +672,16 @@ export default function MessageList(props: MessageListProps) {
     );
   }, [historyHasMore, historyLoadingMore, requestOlderMessages, t]);
 
+  useEffect(() => {
+    if (!targetAnchorKey) return;
+    const node = wrapperRef.current?.querySelector(
+      `[data-anchor-key="${CSS.escape(targetAnchorKey)}"]`,
+    );
+    if (node instanceof HTMLElement) {
+      node.scrollIntoView({ block: "center" });
+    }
+  }, [messages, targetAnchorKey]);
+
   const refreshFooter = useMemo(() => {
     if (!historyRefreshing) return null;
     return (
@@ -695,7 +740,7 @@ export default function MessageList(props: MessageListProps) {
     scrollHeightBeforePrependRef.current = null;
     prependAnchorIdRef.current = null;
     setFirstItemIndex(VIRTUOSO_START_INDEX);
-    scrollToBottomRef.current(true);
+    if (!pauseAutoScroll) scrollToBottomRef.current(true);
     // Intentionally only sessionKey — see scrollToBottomRef above.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- session switch only
   }, [stableSessionKey]);
@@ -810,6 +855,7 @@ export default function MessageList(props: MessageListProps) {
       shellCommandDisabledTitle,
       compactProcess,
       registerBubbleRef,
+      targetAnchorKey,
     }),
     [
       agentId,
@@ -835,6 +881,7 @@ export default function MessageList(props: MessageListProps) {
       shellCommandDisabledTitle,
       compactProcess,
       registerBubbleRef,
+      targetAnchorKey,
     ],
   );
 
@@ -912,6 +959,28 @@ export default function MessageList(props: MessageListProps) {
         armProgrammaticGuard={armProgrammaticGuard}
         onVisibilityChange={onTurnRailVisibilityChange}
       />
+      {anchorStale ? (
+        <div className={styles.historyLoadMore} role="status">
+          {t(
+            "chat.globalSearch.anchorStale",
+            "这条命中已过期，已定位到附近消息。",
+          )}
+        </div>
+      ) : null}
+      {onBackToSearch || onBackToLatest ? (
+        <div className={styles.historyLoadMore}>
+          {onBackToSearch ? (
+            <button type="button" onClick={onBackToSearch}>
+              {t("chat.globalSearch.backToSearch", "回到搜索")}
+            </button>
+          ) : null}
+          {onBackToLatest ? (
+            <button type="button" onClick={onBackToLatest}>
+              {t("chat.globalSearch.backToLatest", "回到最新消息")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {useVirtual ? (
         <Virtuoso
           key={stableSessionKey}
@@ -955,6 +1024,16 @@ export default function MessageList(props: MessageListProps) {
                 {renderMessageGroup(group, groupIndex, groupContext)}
               </div>
             ))}
+            {historyHasNewer ? (
+              <div className={styles.historyLoadMore}>
+                <button
+                  type="button"
+                  onClick={() => void onLoadNewerHistory?.()}
+                >
+                  {t("chat.globalSearch.loadNewer", "加载更新的消息")}
+                </button>
+              </div>
+            ) : null}
             {footer}
             <div ref={endRef} style={{ height: 1 }} aria-hidden="true" />
           </div>
