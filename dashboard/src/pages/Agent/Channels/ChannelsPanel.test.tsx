@@ -521,7 +521,8 @@ describe("<ChannelsPanel /> create-flow default", () => {
     const [, init] = api.mock.calls.find(
       ([, i]) => (i as RequestInit | undefined)?.method === "POST",
     ) as [string, RequestInit];
-    expect(JSON.parse(String(init.body))).toEqual({
+    const body = JSON.parse(String(init.body));
+    expect(body).toEqual({
       kind: "telegram",
       name: "telegram",
       config: expect.objectContaining({
@@ -541,6 +542,7 @@ describe("<ChannelsPanel /> create-flow default", () => {
         audio_as_voice: false,
       }),
     });
+    expect(body.config).not.toHaveProperty("enabled");
   });
 
   it("saves Telegram allowed user IDs as a deduplicated list", async () => {
@@ -586,6 +588,13 @@ describe("<ChannelsPanel /> create-flow default", () => {
     await userEvent.click(screen.getByRole("button", { name: "common.save" }));
 
     await waitFor(() => {
+      const post = api.mock.calls.find(
+        ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+      );
+      expect(post).toBeDefined();
+      expect(JSON.parse(String(post![1]!.body)).config).not.toHaveProperty(
+        "enabled",
+      );
       const patch = api.mock.calls.find(
         ([, init]) => (init as RequestInit | undefined)?.method === "PATCH",
       );
@@ -638,6 +647,50 @@ it.each([undefined, false, true])(
         allowed_chat_ids: ["-100123"],
         allowed_user_ids: ["42"],
       });
+    });
+  },
+);
+
+it.each([
+  { rowEnabled: false, legacyConfigEnabled: true },
+  { rowEnabled: false, legacyConfigEnabled: false },
+  { rowEnabled: false, legacyConfigEnabled: "true" },
+  { rowEnabled: true, legacyConfigEnabled: false },
+])(
+  "ignores legacy config.enabled=$legacyConfigEnabled and keeps row enabled=$rowEnabled",
+  async ({ rowEnabled, legacyConfigEnabled }) => {
+    const row = {
+      id: "t1",
+      kind: "telegram",
+      name: "telegram",
+      enabled: rowEnabled,
+    };
+    api.mockImplementation(async (url, init) => {
+      if (init?.method === "PATCH") return row;
+      if (url.endsWith("/t1"))
+        return {
+          ...row,
+          config: {
+            bot_token: "fake",
+            enabled: legacyConfigEnabled,
+          },
+        };
+      return [row];
+    });
+    render(<ChannelsPanel agentId="ag1" />);
+    await userEvent.click(
+      (await screen.findAllByText("channels.label_telegram"))[0],
+    );
+    expect(
+      await screen.findByLabelText("channels.enableChannel"),
+    ).toHaveAttribute("aria-checked", String(rowEnabled));
+    await userEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() => {
+      const patch = api.mock.calls.find(([, init]) => init?.method === "PATCH");
+      expect(patch).toBeDefined();
+      const body = JSON.parse(String(patch![1]!.body));
+      expect(body.enabled).toBe(rowEnabled);
+      expect(body.config).not.toHaveProperty("enabled");
     });
   },
 );
