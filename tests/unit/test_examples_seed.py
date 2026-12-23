@@ -1,4 +1,4 @@
-"""Tests for one-time first-boot seeding of bundled example themes and plugins."""
+"""Tests for one-time first-boot seeding of bundled example plugins."""
 
 from __future__ import annotations
 
@@ -29,10 +29,6 @@ class _MemSettingsRepo:
 
 
 def _make_example_tree(root: Path) -> Path:
-    theme_dir = root / "themes" / "demo-theme"
-    theme_dir.mkdir(parents=True)
-    (theme_dir / "theme.json").write_text('{"id": "demo-theme"}', encoding="utf-8")
-
     plugin_dir = root / "plugins" / "demo-plugin"
     plugin_dir.mkdir(parents=True)
     (plugin_dir / "plugin.yaml").write_text("id: demo-plugin\n", encoding="utf-8")
@@ -42,7 +38,6 @@ def _make_example_tree(root: Path) -> Path:
 def _make_server(tmp_path: Path, settings: _MemSettingsRepo) -> Any:
     persisted: list[str] = []
     paths = SimpleNamespace(
-        themes_dir=tmp_path / "themes",
         plugins_dir=tmp_path / "plugins",
         config=tmp_path / "config.json",
     )
@@ -71,22 +66,17 @@ def test_seed_examples_once_copies_on_first_boot_only(
     settings = _MemSettingsRepo()
     server = _make_server(tmp_path / "home", settings)
 
-    themes, plugins = seed_examples_once(server)
-    assert themes == ["demo-theme"]
+    plugins = seed_examples_once(server)
     assert plugins == ["demo-plugin"]
-    assert (server.paths.themes_dir / "demo-theme" / "theme.json").is_file()
     assert (server.paths.plugins_dir / "demo-plugin" / "plugin.yaml").is_file()
     assert settings.get(EXAMPLES_SEEDED_KEY) == "1"
     assert server.plugin_manager.persisted == ["demo-plugin"]
 
-    # User deletes both examples; subsequent boot must NOT re-copy them.
-    shutil.rmtree(server.paths.themes_dir / "demo-theme")
+    # User deletes the example; subsequent boot must NOT re-copy it.
     shutil.rmtree(server.paths.plugins_dir / "demo-plugin")
 
-    themes2, plugins2 = seed_examples_once(server)
-    assert themes2 == []
+    plugins2 = seed_examples_once(server)
     assert plugins2 == []
-    assert not (server.paths.themes_dir / "demo-theme").exists()
     assert not (server.paths.plugins_dir / "demo-plugin").exists()
 
 

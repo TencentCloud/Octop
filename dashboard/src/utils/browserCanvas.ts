@@ -10,12 +10,63 @@ export function getCanvasCoords(
 ): CanvasPoint {
   if (!canvas) return { x: 0, y: 0 };
   const rect = canvas.getBoundingClientRect();
-  if (rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
-  const scaleX = canvas.width / rect.width;
-  const scaleY = canvas.height / rect.height;
+  if (
+    rect.width <= 0 ||
+    rect.height <= 0 ||
+    canvas.width <= 0 ||
+    canvas.height <= 0
+  ) {
+    return { x: 0, y: 0 };
+  }
+
+  const objectFit =
+    typeof window !== "undefined" &&
+    typeof window.getComputedStyle === "function"
+      ? window.getComputedStyle(canvas).objectFit
+      : "";
+
+  let contentWidth = rect.width;
+  let contentHeight = rect.height;
+
+  if (objectFit === "contain") {
+    const scale = Math.min(
+      rect.width / canvas.width,
+      rect.height / canvas.height,
+    );
+    contentWidth = canvas.width * scale;
+    contentHeight = canvas.height * scale;
+  } else if (objectFit === "scale-down") {
+    const scale = Math.min(
+      1,
+      rect.width / canvas.width,
+      rect.height / canvas.height,
+    );
+    contentWidth = canvas.width * scale;
+    contentHeight = canvas.height * scale;
+  } else if (objectFit === "cover") {
+    const scale = Math.max(
+      rect.width / canvas.width,
+      rect.height / canvas.height,
+    );
+    contentWidth = canvas.width * scale;
+    contentHeight = canvas.height * scale;
+  } else if (objectFit === "none") {
+    contentWidth = canvas.width;
+    contentHeight = canvas.height;
+  }
+
+  if (contentWidth <= 0 || contentHeight <= 0) return { x: 0, y: 0 };
+
+  const offsetX = (rect.width - contentWidth) / 2;
+  const offsetY = (rect.height - contentHeight) / 2;
+  const rawX =
+    ((e.clientX - rect.left - offsetX) * canvas.width) / contentWidth;
+  const rawY =
+    ((e.clientY - rect.top - offsetY) * canvas.height) / contentHeight;
+
   return {
-    x: Math.round((e.clientX - rect.left) * scaleX),
-    y: Math.round((e.clientY - rect.top) * scaleY),
+    x: Math.max(0, Math.min(canvas.width, Math.round(rawX))),
+    y: Math.max(0, Math.min(canvas.height, Math.round(rawY))),
   };
 }
 

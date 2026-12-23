@@ -719,13 +719,25 @@
     "emptyDocumentsStepUseDetail": "默认启用后，你自己的对话会带上这个知识库；也可以在某一轮里手动勾选。",
     "filename": "文件名",
     "status": "状态",
-    "chunks": "分块数",
+    "chunks": "子段数",
     "previewFile": "原文",
-    "previewChunks": "切片",
-    "chunksEmpty": "还没有切片。文档索引完成后会显示在这里。",
-    "chunksFailed": "无法加载切片",
-    "chunkLabel": "切片 {{n}}",
-    "chunkCount": "{{count}} 个分块",
+    "previewChunks": "语义分段",
+    "segmentCounts": "{{parents}} 个父段 · {{children}} 个子段",
+    "segmentHelp": "检索按子段匹配，返回完整父段。图谱也使用父段。",
+    "parentSegment": "父段 {{n}}",
+    "childSegment": "子段 {{n}}",
+    "showChildren": "查看 {{n}} 个子段原文",
+    "segmentReasons": {
+      "document": "文档开头",
+      "section": "章节标题",
+      "item": "条目边界",
+      "topic": "语义变化",
+      "limit": "长度上限"
+    },
+    "chunksEmpty": "文档索引完成后，语义分段会显示在这里。",
+    "chunksFailed": "无法加载语义分段",
+    "chunkLabel": "子段 {{n}}",
+    "chunkCount": "{{count}} 个子段",
     "statuses": {
       "pending": "待处理",
       "processing": "处理中",
@@ -1636,6 +1648,17 @@
     "path_outside_root": "文件路径超出当前专家的存储根目录，无法读写。请改用存储根目录内的路径，或在专家设置中扩大存储根目录（Windows 上请显式指定盘符路径，例如 D:/octop-data）。"
   },
   "chat": {
+    "turn": {
+      "waiting": "连接中断，约 {{seconds}} 秒后进行第 {{current}}/{{max}} 次续跑",
+      "resuming": "正在从断点续跑（{{current}}/{{max}}）",
+      "failed": "执行失败",
+      "aborted": "已停止",
+      "limit_reached": "达到迭代上限",
+      "resume": "从断点继续",
+      "unconfirmed": "执行状态待确认。当前没有活动连接，请检查已完成的步骤。",
+      "limitHint": "没有可安全续跑的模型断点。请检查已完成的步骤，调整专家的迭代上限或发送新的指令。",
+      "newBudget": "使用新一轮额度继续"
+    },
     "sharedExpert": {
       "banner": "共享专家 · 由 {{name}} 提供"
     },
@@ -5022,6 +5045,8 @@
     }
   },
   "agentConfig": {
+    "turnResumeAttempts": "每轮自动续跑次数",
+    "turnResumeHelp": "模型请求重试耗尽后，从已保存的断点继续。0 表示关闭，建议先设为 1。需要支持断点续跑的 Harness 版本。",
     "runtimeGroups": {
       "modelLimits": "模型与用量限制",
       "toolCallLimit": "工具调用上限",
@@ -7640,8 +7665,6 @@
     "title": "主题",
     "description": "每个主题都是一套完整前端。可以上传 ZIP 安装，点击截图放大预览，选用后刷新页面即可生效。",
     "builtinDescription": "Octop 官方内置控制台，提供完整的智能体对话、专家管理、自动化任务与系统设置界面。",
-    "downloadTemplate": "下载主题模板",
-    "downloadFailed": "模板下载失败",
     "upload": "上传主题",
     "uploaded": "已安装主题 {{name}}",
     "uploadFailed": "主题上传失败",
@@ -8339,7 +8362,6 @@
     }
   },
   "connectors": {
-    "platformId": "灵策智算",
     "tabMine": "我的连接",
     "loadFailed": "加载连接器失败",
     "tabCatalog": "服务目录",

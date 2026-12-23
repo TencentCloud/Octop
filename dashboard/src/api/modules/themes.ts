@@ -1,5 +1,5 @@
 import { getApiUrl } from "../config";
-import { getAuthToken, request } from "../request";
+import { getAuthToken, request, requestUpload } from "../request";
 
 export interface ThemeItemView {
   id: string;
@@ -35,10 +35,7 @@ export const themesApi = {
   upload: (file: File) => {
     const formData = new FormData();
     formData.append("file", file);
-    return request<ThemeItemView>("/admin/themes/upload", {
-      method: "POST",
-      body: formData,
-    });
+    return requestUpload<ThemeItemView>("/admin/themes/upload", formData);
   },
   remove: (themeId: string) =>
     request<ThemesListView>(`/admin/themes/${encodeURIComponent(themeId)}`, {
@@ -52,21 +49,5 @@ export const themesApi = {
     );
     if (!response.ok) throw new Error("preview failed");
     return URL.createObjectURL(await response.blob());
-  },
-  downloadTemplate: async (): Promise<void> => {
-    const token = getAuthToken();
-    const response = await fetch(getApiUrl("/admin/themes/template"), {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!response.ok) throw new Error("template download failed");
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "octop-theme-starter.zip";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
   },
 };
