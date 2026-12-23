@@ -1819,6 +1819,114 @@ async def test_member_hitl_waits_for_each_approval_before_finishing(processor_en
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("approve", "enabled"),
+    [(False, True), (True, True), (False, False)],
+    ids=["direct", "approval", "disabled"],
+)
+async def test_team_member_records_trajectory_on_its_own_thread(
+    processor_env: dict, monkeypatch: pytest.MonkeyPatch, approve: bool, enabled: bool
+) -> None:
+    from langchain_core.messages import AIMessage, HumanMessage
+    from octop_harness.request import ChatRequest
+
+    from octop.infra.db.repos.trajectory_events import TrajectoryEventRepo
+    from octop.infra.history.trajectory.live import TrajectoryLiveBus
+    from octop.infra.history.trajectory.service import TrajectoryService
+    from octop.infra.history.trajectory.store import TrajectoryStore
+
+    processor = processor_env["processor"]
+    db = processor_env["db"]
+    member_thread = "thr_parent~child"
+    if not enabled:
+        AgentRepo(db).update_config("child", config_json=json.dumps({"enable_trajectory": False}))
+    ThreadRepo(db).insert(
+        thread_id=member_thread,
+        agent_id="child",
+        user_id=1,
+        channel_type="dashboard",
+        session_key="test:team:thr_parent",
+    )
+    service = TrajectoryService(TrajectoryStore(TrajectoryEventRepo(db)), TrajectoryLiveBus())
+    processor._trajectory_service = service
+    recorded_result = {
+        "type": "tool_result",
+        "messages": [{"tool_call_id": "read-1", "name": "read_file", "content": "document"}],
+    }
+    finished_with_usage: list[str] = []
+    finish = service.finish_turn
+
+    def finish_with_usage(thread_id: str, usage: dict | None = None) -> None:
+        if usage:
+            finished_with_usage.append(thread_id)
+        finish(thread_id, usage)
+
+    monkeypatch.setattr(service, "finish_turn", finish_with_usage)
+
+    async def initial(_agent_id, _request):
+        yield {
+            "type": "tool_call_chunk",
+            "id": "read-1",
+            "name": "read_file",
+            "args": {"path": "a.txt"},
+        }
+        if approve:
+            yield {
+                "type": "hitl_required",
+                "request": {"action_requests": [{"name": "read_file", "args": {"path": "a.txt"}}]},
+            }
+        else:
+            yield recorded_result
+            yield {"type": "token", "content": "Read the file."}
+            yield {"type": "usage", "usage": {"input_tokens": 10, "output_tokens": 4}}
+
+    async def resume(agent_id, thread_id, decisions):
+        assert (agent_id, thread_id, decisions) == ("child", member_thread, [{"type": "approve"}])
+        yield recorded_result
+        yield {"type": "token", "content": "Read the file."}
+        yield {"type": "usage", "usage": {"input_tokens": 10, "output_tokens": 4}}
+
+    async def accept(_pending_id):
+        assert not finished_with_usage
+        return [{"type": "approve"}]
+
+    processor._agent_manager.stream = initial
+    processor._agent_manager.resume_hitl = resume
+    processor._agent_manager.get_agent.return_value.aget_history = AsyncMock(
+        return_value=[AIMessage(content="Read the file.")]
+    )
+    monkeypatch.setattr(processor.teams, "_wait_member_hitl", accept)
+    result = await processor.teams.stream_peer_to_room(
+        ChatRequest(
+            messages=[HumanMessage(content="Read a.txt")],
+            thread_id=member_thread,
+            agent_id="child",
+            user="1",
+        ),
+        room_thread_id="thr_parent",
+        speaker_id="child",
+    )
+
+    events = service.list_from_seq(member_thread, from_seq=0, limit=30)
+    assert result["stream_text"] == "Read the file."
+    if not enabled:
+        assert events == []
+        assert finished_with_usage == []
+        return
+    assert [event.payload["content"] for event in events if event.kind == "user"] == ["Read a.txt"]
+    [tool] = [event for event in events if event.kind == "tool"]
+    assert tool.payload["args"] == {"path": "a.txt"}
+    assert tool.payload["result"] == "document"
+    assert all(event.agent_id == "child" and event.thread_id == member_thread for event in events)
+    assert (
+        len({event.turn_id for event in events if event.kind in {"user", "assistant", "tool"}}) == 1
+    )
+    assert tool.turn_id is not None
+    assert service.list_from_seq("thr_parent", from_seq=0, limit=30) == []
+    assert finished_with_usage == [member_thread]
+
+
+@pytest.mark.asyncio
 async def test_member_inherits_room_allow_all_and_still_asks(processor_env: dict) -> None:
     from octop_harness.request import ChatRequest
 

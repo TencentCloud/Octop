@@ -7,7 +7,7 @@ import inspect
 import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
@@ -347,6 +347,7 @@ class GlobalProcessor:
             usage_repo=usage_repo,
             gateway=gateway,
             hitl_coordinator=self._hitl,
+            member_trajectory_turn=self._team_member_trajectory_turn,
         )
 
     async def _complete_resumed_history(
@@ -576,6 +577,23 @@ class GlobalProcessor:
                     usage=usage_tracker.usage if usage_tracker is not None else None,
                     enabled=True,
                 )
+
+    def _team_member_trajectory_turn(
+        self,
+        agent_id: str,
+        thread_id: str,
+        request: dict[str, Any],
+        usage_tracker: UsageTracker,
+        user_content: str,
+    ) -> AbstractAsyncContextManager[_TrajectoryTurn]:
+        return self.trajectory_turn(
+            agent_id=agent_id,
+            thread_id=thread_id,
+            request=request,
+            usage_tracker=usage_tracker,
+            user_content=user_content,
+            source="team",
+        )
 
     async def _atouch_thread_after_turn(self, thread_id: str, title_source: str | None) -> None:
         await self._offloop(self._touch_thread_after_turn, thread_id, title_source)
