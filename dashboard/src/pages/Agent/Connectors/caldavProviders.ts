@@ -2,14 +2,12 @@ export interface CaldavProvider {
   id: string;
   /** Empty when the server is self-hosted or unknown; the user types it. */
   url: string;
-  guideUrl?: string;
 }
 
 export const CALDAV_PROVIDERS: CaldavProvider[] = [
   {
     id: "icloud",
     url: "https://caldav.icloud.com",
-    guideUrl: "https://support.apple.com/zh-cn/102654",
   },
   { id: "feishu", url: "https://caldav.feishu.cn" },
   { id: "dingtalk", url: "https://calendar.dingtalk.com" },
@@ -19,12 +17,10 @@ export const CALDAV_PROVIDERS: CaldavProvider[] = [
   {
     id: "fastmail",
     url: "https://caldav.fastmail.com",
-    guideUrl: "https://www.fastmail.help/hc/en-us/articles/360058752854",
   },
   {
     id: "yahoo",
     url: "https://caldav.calendar.yahoo.com",
-    guideUrl: "https://help.yahoo.com/kb/SLN15241.html",
   },
   { id: "nextcloud", url: "" },
   { id: "custom", url: "" },

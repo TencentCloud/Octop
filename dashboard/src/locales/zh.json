@@ -8469,7 +8469,7 @@
     "qqMailAuthGuide": "如何获取邮箱授权码",
     "personalMailAuthGuide": "如何获取邮箱授权码",
     "caldavProvider": "日历服务商",
-    "caldavAppPasswordGuide": "查看设置说明",
+    "caldavOfficialGuide": "查看官方文档",
     "caldavProviders": {
       "icloud": "iCloud（Apple ID）",
       "feishu": "飞书",
@@ -8514,6 +8514,16 @@
     },
     "caldavUrlPresetHelp": "已按所选服务商自动填写，一般无需修改。",
     "caldavUrlNextcloudHelp": "填写你的服务器地址：https://你的主机/remote.php/dav",
+    "caldavProviderGuides": {
+      "icloud": "https://support.apple.com/zh-cn/102654",
+      "feishu": "https://www.feishu.cn/hc/zh-CN/articles/360043178673",
+      "dingtalk": "https://alidocs.dingtalk.com/i/p/Y7kmbokZp3pgGLq2/docs/jkB7yl4ZK3vV6qvBNMZgWPMX2O6oxqw0",
+      "wecom": "https://open.work.weixin.qq.com/help2/pc/20223",
+      "qq": "https://help.mail.qq.com/detail/0/985",
+      "fastmail": "https://www.fastmail.help/hc/en-us/articles/360058752854",
+      "yahoo": "https://help.yahoo.com/kb/SLN15241.html",
+      "nextcloud": "https://docs.nextcloud.com/server/latest/user_manual/en/groupware/"
+    },
     "mailProvider": "邮箱服务商",
     "mailProviders": {
       "qq": "QQ 邮箱",

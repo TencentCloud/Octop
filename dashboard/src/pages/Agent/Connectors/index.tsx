@@ -2127,15 +2127,17 @@ function ConnectorConfigDrawer({
               extra={
                 <>
                   {t(`connectors.caldavProviderHints.${caldavProvider.id}`)}
-                  {caldavProvider.guideUrl && (
+                  {caldavProvider.id !== "custom" && (
                     <>
                       {" "}
                       <a
-                        href={caldavProvider.guideUrl}
+                        href={t(
+                          `connectors.caldavProviderGuides.${caldavProvider.id}`,
+                        )}
                         target="_blank"
                         rel="noreferrer"
                       >
-                        {t("connectors.caldavAppPasswordGuide", "查看设置说明")}
+                        {t("connectors.caldavOfficialGuide", "查看官方文档")}
                       </a>
                     </>
                   )}

@@ -32,6 +32,11 @@ describe("CalDAV provider presets", () => {
       expect(
         Object.keys(locale.connectors.caldavProviderDescriptions).sort(),
       ).toEqual(named);
+      const guides = locale.connectors.caldavProviderGuides;
+      expect(Object.keys(guides).sort()).toEqual(named);
+      for (const url of Object.values(guides)) {
+        expect(url).toMatch(/^https:\/\//);
+      }
     }
   });
 });

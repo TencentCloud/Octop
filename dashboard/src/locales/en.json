@@ -8468,7 +8468,7 @@
     "qqMailAuthGuide": "How to get mailbox authorization code",
     "personalMailAuthGuide": "How to get mailbox authorization code",
     "caldavProvider": "Calendar provider",
-    "caldavAppPasswordGuide": "Setup guide",
+    "caldavOfficialGuide": "Official documentation",
     "caldavProviders": {
       "icloud": "iCloud",
       "feishu": "Feishu",
@@ -8513,6 +8513,16 @@
     },
     "caldavUrlPresetHelp": "Filled in for this provider; you normally don't need to change it.",
     "caldavUrlNextcloudHelp": "Replace the host with yours: https://your-host/remote.php/dav",
+    "caldavProviderGuides": {
+      "icloud": "https://support.apple.com/en-us/102654",
+      "feishu": "https://www.feishu.cn/hc/en-US/articles/360043178673",
+      "dingtalk": "https://alidocs.dingtalk.com/i/p/Y7kmbokZp3pgGLq2/docs/jkB7yl4ZK3vV6qvBNMZgWPMX2O6oxqw0",
+      "wecom": "https://open.work.weixin.qq.com/help2/pc/20223",
+      "qq": "https://help.mail.qq.com/detail/0/985",
+      "fastmail": "https://www.fastmail.help/hc/en-us/articles/360058752854",
+      "yahoo": "https://help.yahoo.com/kb/SLN15241.html",
+      "nextcloud": "https://docs.nextcloud.com/server/latest/user_manual/en/groupware/"
+    },
     "mailProvider": "Mail provider",
     "mailProviders": {
       "qq": "QQ Mail",
