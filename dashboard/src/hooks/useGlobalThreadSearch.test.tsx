@@ -39,24 +39,17 @@ function snapshot(
   };
 }
 
-function group(id: string) {
+function hit(id: string) {
   return {
     thread_id: id,
     agent_id: "agt",
     title: id,
+    snippet: id,
+    highlights: [],
+    msg_seq: 1,
+    anchor_key: `msg:${id}`,
     last_active: 1,
-    hit_count: 1,
-    best_hit: {
-      thread_id: id,
-      agent_id: "agt",
-      title: id,
-      snippet: id,
-      highlights: [],
-      msg_seq: 1,
-      anchor_key: `msg:${id}`,
-      last_active: 1,
-      generation: 1,
-    },
+    generation: 1,
   };
 }
 
@@ -99,7 +92,7 @@ describe("useGlobalThreadSearch", () => {
         cursor_stale: false,
       })
       .mockResolvedValueOnce({
-        items: [group("t-501")],
+        items: [hit("t-501")],
         next_cursor: null,
         scan_pending: false,
         index_state: "complete",
@@ -120,8 +113,8 @@ describe("useGlobalThreadSearch", () => {
     });
     await waitFor(() => {
       expect(
-        result.current.conversations.items.map((item) => item.thread_id),
-      ).toEqual(["t-501"]);
+        result.current.conversations.items.map((item) => item.anchor_key),
+      ).toEqual(["msg:t-501"]);
     });
     expect(result.current.scope).toBe("conversations");
     expect(search.mock.calls.map(([params]) => params.scope)).toEqual([

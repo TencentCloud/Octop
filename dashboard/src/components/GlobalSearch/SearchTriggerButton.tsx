@@ -16,11 +16,15 @@ export default function SearchTriggerButton() {
       aria-label={t("chat.globalSearch.open", "打开全局搜索")}
     >
       <Search size={14} className={styles.sessionSearchIcon} strokeWidth={2} />
-      <span className={styles.sessionSearchInput}>
-        {t("chat.globalSearch.trigger", "搜索会话或文件")}
-      </span>
-      <span aria-hidden style={{ marginLeft: 8, opacity: 0.55, fontSize: 11 }}>
-        {shortcut}
+      <span
+        className={`${styles.sessionSearchInput} ${styles.sessionSearchTrigger}`}
+      >
+        <span className={styles.sessionSearchLabel}>
+          {t("chat.globalSearch.trigger", "搜索会话或文件")}
+        </span>
+        <span aria-hidden className={styles.sessionSearchShortcut}>
+          {shortcut}
+        </span>
       </span>
     </button>
   );

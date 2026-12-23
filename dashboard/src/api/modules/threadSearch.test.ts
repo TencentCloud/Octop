@@ -27,8 +27,21 @@ describe("threadSearchApi", () => {
     );
   });
 
-  it("defaults to a page of 20 conversations", async () => {
-    await threadSearchApi.search({ q: "find" });
+  it("defaults to 20 hits and preserves multiple anchors from the same conversation", async () => {
+    const items = [1, 2].map((seq) => ({
+      thread_id: "thr",
+      agent_id: "agt",
+      title: "Notes",
+      snippet: `find ${seq}`,
+      highlights: [],
+      msg_seq: seq,
+      anchor_key: `msg:${seq}`,
+      last_active: 1,
+      generation: 1,
+    }));
+    request.mockResolvedValueOnce({ items });
+    const result = await threadSearchApi.search({ q: "find" });
+    expect(result.items).toEqual(items);
     expect(request.mock.calls[0][0]).toBe(
       "/threads/search?q=find&scope=conversations&limit=20",
     );

@@ -6,7 +6,6 @@ import {
   useGlobalThreadSearch,
 } from "../../hooks/useGlobalThreadSearch";
 import type {
-  ConversationGroupItem,
   ConversationHitItem,
   FileHitItem,
 } from "../../api/modules/threadSearch";
@@ -106,11 +105,8 @@ export default function GlobalSearchHost({
     navigate(`/chat/${agentId}/${threadId}`);
   };
 
-  const openConversation = (
-    item: ConversationGroupItem | ConversationHitItem,
-  ) => {
-    const hit = "best_hit" in item ? item.best_hit : item;
-    jumpToThread(hit.agent_id, hit.thread_id, hit.anchor_key);
+  const openConversation = (item: ConversationHitItem) => {
+    jumpToThread(item.agent_id, item.thread_id, item.anchor_key);
   };
 
   const backToThread = (item: FileHitItem) => {

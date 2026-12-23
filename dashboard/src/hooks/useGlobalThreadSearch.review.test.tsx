@@ -2,7 +2,6 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   threadSearchApi,
-  type ConversationGroupItem,
   type ConversationHitItem,
   type FileHitItem,
   type SearchResponse,
@@ -49,28 +48,7 @@ function snapshot(
   };
 }
 
-function group(id: string): ConversationGroupItem {
-  return {
-    thread_id: id,
-    agent_id: "agt",
-    title: id,
-    last_active: 1,
-    hit_count: 1,
-    best_hit: {
-      thread_id: id,
-      agent_id: "agt",
-      title: id,
-      snippet: id,
-      highlights: [],
-      msg_seq: 1,
-      anchor_key: `msg:${id}`,
-      last_active: 1,
-      generation: 1,
-    },
-  };
-}
-
-function hit(id: string, seq: number): ConversationHitItem {
+function hit(id: string, seq = 1): ConversationHitItem {
   return {
     thread_id: id,
     agent_id: "agt",
@@ -97,10 +75,8 @@ function fileHit(name: string): FileHitItem {
   };
 }
 
-function groups(count: number, start = 0): ConversationGroupItem[] {
-  return Array.from({ length: count }, (_, index) =>
-    group(`t${index + start}`),
-  );
+function hits(count: number, start = 0): ConversationHitItem[] {
+  return Array.from({ length: count }, (_, index) => hit(`t${index + start}`));
 }
 
 function page(
@@ -149,10 +125,10 @@ describe("useGlobalThreadSearch review regressions", () => {
 
   it("fills the next page using remaining 12 of 20 and continues through empty scans", async () => {
     search
-      .mockResolvedValueOnce(page(groups(20), "first"))
-      .mockResolvedValueOnce(page(groups(8, 20), "second", true))
+      .mockResolvedValueOnce(page(hits(20), "first"))
+      .mockResolvedValueOnce(page(hits(8, 20), "second", true))
       .mockResolvedValueOnce(page([], "third", true))
-      .mockResolvedValueOnce(page(groups(12, 28), "fourth"));
+      .mockResolvedValueOnce(page(hits(12, 28), "fourth"));
     const { result } = hook();
     act(() => {
       result.current.setQuery("find");
@@ -171,8 +147,8 @@ describe("useGlobalThreadSearch review regressions", () => {
 
   it("loads each tab for the same keyword and reuses complete pages, including empty results", async () => {
     search
-      .mockResolvedValueOnce(page(groups(20), "c20"))
-      .mockResolvedValueOnce(page(groups(20, 20), "c40"))
+      .mockResolvedValueOnce(page(hits(20), "c20"))
+      .mockResolvedValueOnce(page(hits(20, 20), "c40"))
       .mockResolvedValueOnce(page([]));
     const { result } = hook();
     act(() => {
@@ -215,7 +191,7 @@ describe("useGlobalThreadSearch review regressions", () => {
     vi.useFakeTimers();
     search
       .mockResolvedValueOnce(page(fileHits(20)))
-      .mockResolvedValueOnce(page(groups(2)));
+      .mockResolvedValueOnce(page(hits(2)));
     const { result } = hook();
     act(() => {
       result.current.setQuery("星图");
@@ -241,7 +217,7 @@ describe("useGlobalThreadSearch review regressions", () => {
     search
       .mockResolvedValueOnce(page(fileHits(20), "f20"))
       .mockResolvedValueOnce(page(fileHits(6, 19)))
-      .mockResolvedValueOnce(page(groups(1)));
+      .mockResolvedValueOnce(page(hits(1)));
     const { result } = hook();
     act(() => {
       result.current.setScope("files");
@@ -318,7 +294,7 @@ describe("useGlobalThreadSearch review regressions", () => {
             finish = resolve;
           }),
       )
-      .mockResolvedValueOnce(page(groups(1)))
+      .mockResolvedValueOnce(page(hits(1)))
       .mockResolvedValueOnce(page(fileHits(20), "complete"));
     const { result } = hook();
     act(() => {
@@ -377,7 +353,7 @@ describe("useGlobalThreadSearch review regressions", () => {
   it("aborts file pagination when returning to a cached tab and keeps the last complete cursor", async () => {
     let finish: ((response: SearchResponse) => void) | undefined;
     search
-      .mockResolvedValueOnce(page(groups(1)))
+      .mockResolvedValueOnce(page(hits(1)))
       .mockResolvedValueOnce(page(fileHits(20), "f20"))
       .mockImplementationOnce(
         () =>
@@ -417,9 +393,9 @@ describe("useGlobalThreadSearch review regressions", () => {
     warmup.mockResolvedValue(snapshot({ running: true, ready_threads: 1 }));
     status.mockResolvedValue(snapshot({ running: false, ready_threads: 2 }));
     search
-      .mockResolvedValueOnce(page(groups(1)))
+      .mockResolvedValueOnce(page(hits(1)))
       .mockResolvedValueOnce(page([]))
-      .mockResolvedValueOnce(page(groups(2)));
+      .mockResolvedValueOnce(page(hits(2)));
     const { result } = hook();
     act(() => {
       result.current.setQuery("星图");
@@ -496,7 +472,7 @@ describe("useGlobalThreadSearch review regressions", () => {
   it.each(["experts", "all", "obsolete"])(
     "restores the %s snapshot scope as conversations",
     async (legacyScope) => {
-      search.mockResolvedValue(page(groups(2)));
+      search.mockResolvedValue(page(hits(2)));
       const { result } = hook();
       await act(async () => {
         result.current.restoreSnapshot({
@@ -527,16 +503,16 @@ describe("useGlobalThreadSearch review regressions", () => {
     });
     rerender({ userId: 2 });
     await act(async () => {
-      fire?.(page([group("private-from-user-1")]));
+      fire?.(page([hit("private-from-user-1")]));
     });
     expect(result.current.conversations.items).toHaveLength(0);
   });
 
   it("never mixes pages when the build epoch changes mid-load", async () => {
     search
-      .mockResolvedValueOnce(page(groups(20), "first"))
-      .mockResolvedValueOnce(page([group("new")], null, false, 2))
-      .mockResolvedValue(page([group("new")]));
+      .mockResolvedValueOnce(page(hits(20), "first"))
+      .mockResolvedValueOnce(page([hit("new")], null, false, 2))
+      .mockResolvedValue(page([hit("new")]));
     const { result } = hook();
     act(() => {
       result.current.setQuery("find");
@@ -557,7 +533,7 @@ describe("useGlobalThreadSearch review regressions", () => {
     status.mockResolvedValue(
       snapshot({ running: true, ready_threads: 1, build_epoch: 1 }),
     );
-    search.mockResolvedValueOnce(page(groups(20), "first"));
+    search.mockResolvedValueOnce(page(hits(20), "first"));
     const { result } = hook();
     act(() => {
       result.current.setQuery("find");
@@ -569,7 +545,7 @@ describe("useGlobalThreadSearch review regressions", () => {
       snapshot({ running: false, ready_threads: 2, build_epoch: 2 }),
     );
     search.mockResolvedValue({
-      ...page([group("epoch-2")]),
+      ...page([hit("epoch-2")]),
       build_epoch: 2,
     });
     await waitFor(
@@ -612,8 +588,8 @@ describe("useGlobalThreadSearch review regressions", () => {
       snapshot({ running: true, ready_threads: 1, build_epoch: 1 }),
     );
     search
-      .mockResolvedValueOnce(page(groups(20), "first"))
-      .mockResolvedValueOnce(page(groups(20, 20), "second"));
+      .mockResolvedValueOnce(page(hits(20), "first"))
+      .mockResolvedValueOnce(page(hits(20, 20), "second"));
     const { result } = hook();
     act(() => {
       result.current.setQuery("find");
@@ -628,85 +604,63 @@ describe("useGlobalThreadSearch review regressions", () => {
     status.mockResolvedValue(
       snapshot({ running: true, ready_threads: 2, build_epoch: 1 }),
     );
-    search.mockResolvedValue(page(groups(20), "first"));
+    search.mockResolvedValue(page(hits(20), "first"));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 2100));
     });
     expect(result.current.conversations.items).toHaveLength(40);
   });
 
-  it.each(["back button", "conversations tab"])(
-    "loads missing groups when leaving a restored thread via the %s",
-    async (action) => {
-      search
-        .mockResolvedValueOnce(page([hit("t1", 1)]))
-        .mockResolvedValueOnce(page([group("t1")]));
-      const { result } = hook();
-      await act(async () => {
-        result.current.restoreSnapshot({
-          ...result.current.takeSnapshot(),
-          query: "foo",
-          expandedThreadId: "t1",
-        });
-      });
-      expect(result.current.expanded?.threadId).toBe("t1");
-      expect(result.current.conversations.loadedQuery).toBeNull();
-      await act(async () => {
-        if (action === "back button") result.current.collapseThread();
-        else result.current.setScope("conversations");
-      });
-      expect(result.current.expanded).toBeNull();
-      expect(result.current.expandedThreadId).toBeNull();
-      expect(result.current.conversations.items).toEqual([group("t1")]);
-      expect(
-        search.mock.calls.map(([{ q, scope, thread_id }]) => [
-          q,
-          scope,
-          thread_id,
-        ]),
-      ).toEqual([
-        ["foo", "conversations", "t1"],
-        ["foo", "conversations", null],
-      ]);
-    },
-  );
-
-  it("pages expanded thread hits without loading ordinary conversation groups", async () => {
+  it("keeps title and distinct message hits from one thread while deduplicating pages", async () => {
+    const title = { ...hit("t1"), anchor_key: null, msg_seq: null };
+    const messages = Array.from({ length: 19 }, (_, i) => hit("t1", i + 1));
+    const next = hit("t1", 20);
+    const sameAnchor = { ...next, msg_seq: 21 };
+    const otherAnchor = { ...next, anchor_key: "msg:other" };
+    const otherThread = { ...next, thread_id: "t2" };
     search
-      .mockResolvedValueOnce(page(groups(1), "first"))
-      .mockResolvedValueOnce(page([hit("t0", 1)], "e1", true))
-      .mockResolvedValueOnce(page([], "e2", true))
-      .mockResolvedValueOnce(page([hit("t0", 2), hit("t0", 3)], "e3"));
+      .mockResolvedValueOnce(page([title, ...messages], "c20"))
+      .mockResolvedValueOnce(
+        page([title, messages[18], next, next], "c21", true),
+      )
+      .mockResolvedValueOnce(page([sameAnchor, otherAnchor, otherThread]));
     const { result } = hook();
-    act(() => {
-      result.current.setQuery("find");
-    });
-    await waitFor(() => {
-      expect(result.current.conversations.items).toHaveLength(1);
-    });
     await act(async () => {
-      await result.current.expandThread("t0");
+      result.current.restoreSnapshot({
+        ...result.current.takeSnapshot(),
+        query: "find",
+      });
     });
-    await waitFor(() => {
-      expect(result.current.expanded?.items).toHaveLength(3);
+    expect(result.current.conversations.items).toEqual([title, ...messages]);
+    await act(async () => {
+      await result.current.loadMoreConversations();
     });
+    expect(result.current.conversations.items).toEqual([
+      title,
+      ...messages,
+      next,
+      sameAnchor,
+      otherAnchor,
+      otherThread,
+    ]);
+    expect(result.current.conversations.nextCursor).toBeNull();
     expect(
-      search.mock.calls.slice(1).every((call) => call[0].thread_id === "t0"),
+      search.mock.calls.map(([{ cursor, limit }]) => [cursor, limit]),
+    ).toEqual([
+      [undefined, 20],
+      ["c20", 20],
+      ["c21", 19],
+    ]);
+    expect(
+      search.mock.calls.every(([params]) => params.thread_id == null),
     ).toBe(true);
-    expect(result.current.expanded?.nextCursor).toBe("e3");
-    act(() => {
-      result.current.setScope("conversations");
-    });
-    expect(result.current.expanded).toBeNull();
-    expect(result.current.conversations.nextCursor).toBe("first");
-    expect(search).toHaveBeenCalledTimes(4);
   });
 
   it("retries the last successful cursor after a load-more failure", async () => {
     search
-      .mockResolvedValueOnce(page(groups(20), "first"))
+      .mockResolvedValueOnce(page(hits(20), "first"))
       .mockRejectedValueOnce(new Error("network"))
-      .mockResolvedValueOnce(page(groups(20, 20), "second"));
+      .mockResolvedValueOnce(page(hits(20, 20), "second"));
     const { result } = hook();
     act(() => {
       result.current.setQuery("find");
@@ -730,7 +684,7 @@ describe("useGlobalThreadSearch review regressions", () => {
 
   it("searches the new query after restoring the same snapshot query", async () => {
     search.mockImplementation(async (params) =>
-      page(params.q === "分批查找" ? [group("batch")] : [group("star")]),
+      page(params.q === "分批查找" ? [hit("batch")] : [hit("star")]),
     );
     const { result, rerender } = renderHook(
       ({ open }: { open: boolean }) =>

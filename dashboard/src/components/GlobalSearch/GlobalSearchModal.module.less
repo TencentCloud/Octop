@@ -108,6 +108,13 @@
   padding: 0 8px 12px;
 }
 
+.body mark {
+  background: rgba(250, 204, 21, 0.28);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
 .section {
   padding: 8px 8px 4px;
 }
@@ -133,11 +140,8 @@
   color: inherit;
 }
 
-.itemActive,
-.item:hover,
-.item:focus-visible {
-  background: var(--fn-bg-spotlight, rgba(15, 23, 42, 0.06));
-  outline: none;
+.itemActive {
+  background: var(--fn-bg-selected, rgba(15, 23, 42, 0.06));
 }
 
 .itemTitle {

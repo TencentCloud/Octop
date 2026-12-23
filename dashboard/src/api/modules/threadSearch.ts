@@ -41,15 +41,6 @@ export interface ConversationHitItem {
   generation: number;
 }
 
-export interface ConversationGroupItem {
-  thread_id: string;
-  agent_id: string;
-  title: string | null;
-  last_active: number;
-  hit_count: number;
-  best_hit: ConversationHitItem;
-}
-
 export interface FileHitItem {
   thread_id: string;
   agent_id: string;
@@ -62,7 +53,7 @@ export interface FileHitItem {
 }
 
 export interface SearchResponse {
-  items: Array<ConversationGroupItem | ConversationHitItem | FileHitItem>;
+  items: Array<ConversationHitItem | FileHitItem>;
   next_cursor: string | null;
   scan_pending: boolean;
   index_state: SearchIndexState;

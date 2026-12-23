@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import GlobalSearchModal from "./GlobalSearchModal";
+import styles from "./GlobalSearchModal.module.less";
 import type { useGlobalThreadSearch } from "../../hooks/useGlobalThreadSearch";
 
 function searchStub(
@@ -28,26 +29,17 @@ function searchStub(
     indexState: "complete",
     progress: 100,
     conversations: {
-      items: [
-        {
-          thread_id: "t1",
-          agent_id: "agt",
-          title: "灰度会话",
-          last_active: 1,
-          hit_count: 2,
-          best_hit: {
-            thread_id: "t1",
-            agent_id: "agt",
-            title: "灰度会话",
-            snippet: "灰度回滚",
-            highlights: [{ start: 0, end: 2 }],
-            msg_seq: 3,
-            anchor_key: "msg:m1",
-            last_active: 1,
-            generation: 1,
-          },
-        },
-      ],
+      items: ["灰度回滚", "灰度发布"].map((snippet, index) => ({
+        thread_id: "t1",
+        agent_id: "agt",
+        title: "灰度会话",
+        snippet,
+        highlights: [{ start: 0, end: 2 }],
+        msg_seq: index + 1,
+        anchor_key: `msg:m${index + 1}`,
+        last_active: 1,
+        generation: 1,
+      })),
       nextCursor: "c2",
       scanPending: false,
       truncated: false,
@@ -71,10 +63,6 @@ function searchStub(
       truncated: false,
       loadedQuery: "灰度",
     },
-    expanded: null,
-    expandedThreadId: null,
-    expandThread: vi.fn(),
-    collapseThread: vi.fn(),
     singleCharTitleOnly: false,
     loading: false,
     loadingMore: false,
@@ -83,7 +71,6 @@ function searchStub(
     warmup: vi.fn(),
     loadMoreConversations: vi.fn(),
     loadMoreFiles: vi.fn(),
-    loadMoreExpanded: vi.fn(),
     dropFileHit: vi.fn(),
     retry: vi.fn(),
     retryFailedIndex: vi.fn(),
@@ -121,11 +108,38 @@ describe("GlobalSearchModal", () => {
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(
       "会话",
     );
-    expect(screen.getByText("灰度会话")).toBeInTheDocument();
+    expect(screen.getAllByText("灰度会话")).toHaveLength(2);
     expect(screen.queryByText("打开文件")).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "专家" })).not.toBeInTheDocument();
     expect(screen.queryByText("更多")).not.toBeInTheDocument();
     expect(screen.getByText("加载更多")).toBeInTheDocument();
+  });
+
+  it("shows same-thread matches as separate highlighted buttons with a single hover layer", () => {
+    renderModal();
+    const rows = screen.getAllByRole("button", { name: /灰度会话/ });
+    expect(rows).toHaveLength(2);
+    for (const [index, row] of rows.entries()) {
+      expect(row).toHaveClass(styles.item);
+      expect(row.parentElement).not.toHaveClass(styles.item);
+      expect(row.querySelector("mark")).toHaveTextContent("灰度");
+      expect(row).toHaveTextContent(index === 0 ? "灰度回滚" : "灰度发布");
+    }
+    expect(
+      screen.queryByRole("button", { name: /展开/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps a single active row when switching between pointer and keyboard", async () => {
+    const user = userEvent.setup();
+    renderModal();
+    const [first, second] = screen.getAllByRole("button", { name: /灰度会话/ });
+    await user.hover(second);
+    expect(first).not.toHaveClass(styles.itemActive);
+    expect(second).toHaveClass(styles.itemActive);
+    await user.keyboard("{ArrowUp}");
+    expect(first).toHaveClass(styles.itemActive);
+    expect(second).not.toHaveClass(styles.itemActive);
   });
 
   it("offers only a file name shortcut for empty conversation results", async () => {

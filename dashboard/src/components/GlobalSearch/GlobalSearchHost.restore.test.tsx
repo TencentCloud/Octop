@@ -9,7 +9,13 @@ import {
 } from "../../api/modules/threadSearch";
 import { CurrentUserProvider } from "../../hooks/useCurrentUser";
 import GlobalSearchHost from "./GlobalSearchHost";
-import { closeGlobalSearch, openGlobalSearch } from "./globalSearchSession";
+import {
+  closeGlobalSearch,
+  openGlobalSearch,
+  takePendingSearchJump,
+  readGlobalSearchSnapshot,
+  clearGlobalSearchSnapshot,
+} from "./globalSearchSession";
 
 vi.mock("../../api/modules/threadSearch", async (importOriginal) => {
   const actual = await importOriginal<
@@ -64,37 +70,23 @@ function scopedResponse({ q, scope }: SearchQueryParams): SearchResponse {
           thread_id: "batch",
           agent_id: "lumen",
           title: "项目第01期",
+          snippet: "分批查找",
+          highlights: [],
+          msg_seq: 1,
+          anchor_key: "msg:b1",
           last_active: 1,
-          hit_count: 1,
-          best_hit: {
-            thread_id: "batch",
-            agent_id: "lumen",
-            title: "项目第01期",
-            snippet: "分批查找",
-            highlights: [],
-            msg_seq: 1,
-            anchor_key: "msg:b1",
-            last_active: 1,
-            generation: 1,
-          },
+          generation: 1,
         }
       : {
           thread_id: "middle",
           agent_id: "lumen",
           title: "秋季发布日程",
+          snippet: "星图",
+          highlights: [],
+          msg_seq: 42,
+          anchor_key: "msg:m42",
           last_active: 1,
-          hit_count: 1,
-          best_hit: {
-            thread_id: "middle",
-            agent_id: "lumen",
-            title: "秋季发布日程",
-            snippet: "星图",
-            highlights: [],
-            msg_seq: 42,
-            anchor_key: "msg:m42",
-            last_active: 1,
-            generation: 1,
-          },
+          generation: 1,
         };
   return {
     items:
@@ -111,6 +103,21 @@ function scopedResponse({ q, scope }: SearchQueryParams): SearchResponse {
     single_char_title_only: false,
     cursor_stale: false,
   };
+}
+
+function mockIntersection() {
+  let intersect: () => void;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        intersect = () => callback([{ isIntersecting: true }]);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  return () => intersect();
 }
 
 function renderHost() {
@@ -132,6 +139,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => {
     closeGlobalSearch();
+    clearGlobalSearchSnapshot();
+    takePendingSearchJump();
   });
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -142,19 +151,7 @@ describe("GlobalSearchHost restore", () => {
     "shows all 25 files via %s and stops at the last page",
     async (method) => {
       const user = userEvent.setup();
-      let intersect: (() => void) | undefined;
-      vi.stubGlobal(
-        "IntersectionObserver",
-        class {
-          constructor(
-            callback: (entries: { isIntersecting: boolean }[]) => void,
-          ) {
-            intersect = () => callback([{ isIntersecting: true }]);
-          }
-          observe() {}
-          disconnect() {}
-        },
-      );
+      const intersect = mockIntersection();
       const files = Array.from({ length: 25 }, (_, index) =>
         fileHit(`星图${index + 1}.md`),
       );
@@ -185,9 +182,8 @@ describe("GlobalSearchHost restore", () => {
       if (method === "button") {
         await user.click(loadButton);
       } else {
-        expect(intersect).toBeDefined();
         await act(async () => {
-          intersect?.();
+          intersect();
         });
       }
       expect(await screen.findByText("星图25.md")).toBeInTheDocument();
@@ -200,6 +196,68 @@ describe("GlobalSearchHost restore", () => {
         ["files", "星图", undefined],
         ["files", "星图", "f20"],
       ]);
+    },
+  );
+
+  it.each(["button", "scroll"])(
+    "opens the exact anchor of a same-thread match from the second page via %s",
+    async (method) => {
+      const user = userEvent.setup();
+      const intersect = mockIntersection();
+      const items = Array.from({ length: 25 }, (_, i) => ({
+        thread_id: "middle",
+        agent_id: "lumen",
+        title: "秋季发布日程",
+        snippet: `星图计划 ${i + 1}`,
+        highlights: [],
+        msg_seq: i + 1,
+        anchor_key: `msg:m${i + 1}`,
+        last_active: 1,
+        generation: 1,
+      }));
+      search.mockImplementation(async (params) => ({
+        ...scopedResponse(params),
+        items: params.cursor ? items.slice(20) : items.slice(0, 20),
+        next_cursor: params.cursor ? null : "c20",
+      }));
+      renderHost();
+      await act(async () => {
+        openGlobalSearch();
+      });
+      await user.type(await screen.findByRole("textbox"), "星图");
+      const loadButton = await screen.findByRole("button", {
+        name: "加载更多",
+      });
+      expect(screen.getAllByText("秋季发布日程")).toHaveLength(20);
+      if (method === "button") {
+        await user.click(loadButton);
+      } else {
+        await act(async () => {
+          intersect();
+        });
+      }
+      const target = await screen.findByText("星图计划 24");
+      expect(screen.getAllByText("秋季发布日程")).toHaveLength(25);
+      expect(screen.queryByText("加载更多")).not.toBeInTheDocument();
+      expect(
+        search.mock.calls.map(([{ scope, cursor }]) => [scope, cursor]),
+      ).toEqual([
+        ["conversations", undefined],
+        ["conversations", "c20"],
+      ]);
+      await user.click(target);
+      expect(takePendingSearchJump()).toEqual({
+        kind: "conversation",
+        agentId: "lumen",
+        threadId: "middle",
+        anchorKey: "msg:m24",
+      });
+      expect(readGlobalSearchSnapshot()).toEqual({
+        identityKey: "1::",
+        query: "星图",
+        scope: "conversations",
+        scrollTop: 0,
+      });
     },
   );
 

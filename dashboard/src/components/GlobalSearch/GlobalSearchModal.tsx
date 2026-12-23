@@ -10,12 +10,14 @@ import { useTranslation } from "react-i18next";
 import { Search, X } from "lucide-react";
 import { isImeComposing } from "../../utils/ime";
 import type {
-  ConversationGroupItem,
   ConversationHitItem,
   FileHitItem,
   SearchScope,
 } from "../../api/modules/threadSearch";
-import type { useGlobalThreadSearch } from "../../hooks/useGlobalThreadSearch";
+import {
+  hitKey,
+  type useGlobalThreadSearch,
+} from "../../hooks/useGlobalThreadSearch";
 import { isNonCjkSingleCharQuery } from "../../utils/searchQuery";
 import HighlightedText from "./HighlightedText";
 import styles from "./GlobalSearchModal.module.less";
@@ -26,17 +28,14 @@ export interface GlobalSearchModalProps {
   open: boolean;
   search: SearchApi;
   onClose: () => void;
-  onOpenConversation: (
-    item: ConversationGroupItem | ConversationHitItem,
-  ) => void;
+  onOpenConversation: (item: ConversationHitItem) => void;
   onOpenFile: (item: FileHitItem) => void;
   onBackToThread: (item: FileHitItem) => void;
 }
 
 type FlatItem =
   | { kind: "file"; item: FileHitItem }
-  | { kind: "conversation"; item: ConversationGroupItem }
-  | { kind: "hit"; item: ConversationHitItem };
+  | { kind: "conversation"; item: ConversationHitItem };
 
 const SCOPES: SearchScope[] = ["conversations", "files"];
 const SCOPE_LABELS = { conversations: "会话", files: "文件" };
@@ -56,9 +55,6 @@ export default function GlobalSearchModal({
   const [activeIndex, setActiveIndex] = useState(0);
 
   const flatItems = useMemo<FlatItem[]>(() => {
-    if (search.expanded) {
-      return search.expanded.items.map((item) => ({ kind: "hit", item }));
-    }
     if (search.scope === "files") {
       return search.files.items.map((item) => ({ kind: "file", item }));
     }
@@ -83,14 +79,11 @@ export default function GlobalSearchModal({
     if (body) body.scrollTop = search.scrollTop;
   }, [open, search.scrollTop]);
 
-  const { nextCursor, scanPending: scanning } =
-    search.expanded ?? search[search.scope];
+  const { nextCursor, scanPending: scanning } = search[search.scope];
   const loadMore =
     nextCursor &&
     !scanning &&
-    (search.expanded
-      ? search.loadMoreExpanded
-      : search.scope === "files"
+    (search.scope === "files"
       ? search.loadMoreFiles
       : search.loadMoreConversations);
 
@@ -305,25 +298,66 @@ export default function GlobalSearchModal({
               {t("chat.globalSearch.scanning", "正在继续查找")}
             </div>
           ) : null}
-          {search.expanded ? (
+          {search.scope === "files" && search.files.items.length > 0 ? (
             <section className={styles.section}>
               <div className={styles.sectionTitle}>
-                <span>{t("chat.globalSearch.threadHits", "会话内命中")}</span>
-                <button
-                  type="button"
-                  className={styles.linkBtn}
-                  onClick={() => search.collapseThread()}
-                >
-                  {t("chat.globalSearch.backToGroups", "返回会话列表")}
-                </button>
+                <span>{t("chat.globalSearch.files", "文件")}</span>
               </div>
-              {search.expanded.items.map((item, index) => (
+              {search.files.items.map((item, index) => {
+                return (
+                  <div
+                    key={`${item.thread_id}-${item.producer_agent_id}-${item.relative_path}`}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onFocus={() => setActiveIndex(index)}
+                    className={`${styles.item} ${
+                      activeIndex === index ? styles.itemActive : ""
+                    }`}
+                  >
+                    <div className={styles.itemTitle}>
+                      <HighlightedText
+                        text={item.filename}
+                        highlights={item.highlights}
+                      />
+                    </div>
+                    <div className={`${styles.itemMeta} ${styles.filePath}`}>
+                      {item.relative_path}
+                    </div>
+                    <div className={styles.itemActions}>
+                      <button
+                        type="button"
+                        className={styles.linkBtn}
+                        onClick={() => onOpenFile(item)}
+                      >
+                        {t("chat.globalSearch.openFile", "打开文件")}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.linkBtn}
+                        onClick={() => onBackToThread(item)}
+                      >
+                        {t("chat.globalSearch.backToThread", "回到会话")}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          ) : null}
+          {search.scope === "conversations" &&
+          search.conversations.items.length > 0 ? (
+            <section className={styles.section}>
+              <div className={styles.sectionTitle}>
+                <span>{t("chat.globalSearch.conversations", "会话")}</span>
+              </div>
+              {search.conversations.items.map((item, index) => (
                 <button
-                  key={`${item.thread_id}-${item.anchor_key ?? index}`}
+                  key={hitKey(item)}
                   type="button"
                   className={`${styles.item} ${
                     activeIndex === index ? styles.itemActive : ""
                   }`}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onFocus={() => setActiveIndex(index)}
                   onClick={() => onOpenConversation(item)}
                 >
                   <div className={styles.itemTitle}>
@@ -339,111 +373,11 @@ export default function GlobalSearchModal({
                 </button>
               ))}
             </section>
-          ) : (
-            <>
-              {search.scope === "files" && search.files.items.length > 0 ? (
-                <section className={styles.section}>
-                  <div className={styles.sectionTitle}>
-                    <span>{t("chat.globalSearch.files", "文件")}</span>
-                  </div>
-                  {search.files.items.map((item, index) => {
-                    return (
-                      <div
-                        key={`${item.thread_id}-${item.producer_agent_id}-${item.relative_path}`}
-                        className={`${styles.item} ${
-                          activeIndex === index ? styles.itemActive : ""
-                        }`}
-                      >
-                        <div className={styles.itemTitle}>
-                          <HighlightedText
-                            text={item.filename}
-                            highlights={item.highlights}
-                          />
-                        </div>
-                        <div
-                          className={`${styles.itemMeta} ${styles.filePath}`}
-                        >
-                          {item.relative_path}
-                        </div>
-                        <div className={styles.itemActions}>
-                          <button
-                            type="button"
-                            className={styles.linkBtn}
-                            onClick={() => onOpenFile(item)}
-                          >
-                            {t("chat.globalSearch.openFile", "打开文件")}
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.linkBtn}
-                            onClick={() => onBackToThread(item)}
-                          >
-                            {t("chat.globalSearch.backToThread", "回到会话")}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </section>
-              ) : null}
-              {search.scope === "conversations" &&
-              search.conversations.items.length > 0 ? (
-                <section className={styles.section}>
-                  <div className={styles.sectionTitle}>
-                    <span>{t("chat.globalSearch.conversations", "会话")}</span>
-                  </div>
-                  {search.conversations.items.map((item, index) => {
-                    return (
-                      <div
-                        key={item.thread_id}
-                        className={`${styles.item} ${
-                          activeIndex === index ? styles.itemActive : ""
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          className={styles.item}
-                          onClick={() => onOpenConversation(item.best_hit)}
-                        >
-                          <div className={styles.itemTitle}>
-                            {item.title ||
-                              t("chat.globalSearch.untitled", "未命名会话")}
-                          </div>
-                          <div className={styles.itemMeta}>
-                            <HighlightedText
-                              text={item.best_hit.snippet}
-                              highlights={item.best_hit.highlights}
-                            />
-                          </div>
-                        </button>
-                        {item.hit_count > 1 ? (
-                          <button
-                            type="button"
-                            className={styles.linkBtn}
-                            onClick={() =>
-                              void search.expandThread(item.thread_id)
-                            }
-                          >
-                            {t(
-                              "chat.globalSearch.expandHits",
-                              "展开 {{count}} 条命中",
-                              {
-                                count: item.hit_count,
-                              },
-                            )}
-                          </button>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </section>
-              ) : null}
-            </>
-          )}
+          ) : null}
           {showEmpty ? (
             <div className={styles.empty}>
               {t("chat.globalSearch.empty", "没有找到匹配结果")}
-              {!search.expanded && search.scope === "conversations" ? (
+              {search.scope === "conversations" ? (
                 <div className={styles.emptyActions}>
                   <button
                     type="button"
