@@ -17,7 +17,7 @@ export default function SearchTriggerButton() {
     >
       <Search size={14} className={styles.sessionSearchIcon} strokeWidth={2} />
       <span className={styles.sessionSearchInput}>
-        {t("chat.searchSessions", "搜索专家或会话")}
+        {t("chat.globalSearch.trigger", "搜索会话或文件")}
       </span>
       <span aria-hidden style={{ marginLeft: 8, opacity: 0.55, fontSize: 11 }}>
         {shortcut}

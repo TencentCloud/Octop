@@ -34,6 +34,17 @@ describe("threadSearchApi", () => {
     );
   });
 
+  it("keeps a file path query and cursor in the files scope", async () => {
+    await threadSearchApi.search({
+      q: "docs/notes.md",
+      scope: "files",
+      cursor: "f20",
+    });
+    expect(request.mock.calls[0][0]).toBe(
+      "/threads/search?q=docs%2Fnotes.md&scope=files&cursor=f20&limit=20",
+    );
+  });
+
   it("queries search and around with snake_case params", async () => {
     await threadSearchApi.search({
       q: "灰度",

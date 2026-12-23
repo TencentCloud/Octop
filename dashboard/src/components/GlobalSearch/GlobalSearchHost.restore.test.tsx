@@ -44,6 +44,19 @@ function statusSnap() {
   };
 }
 
+function fileHit(filename: string) {
+  return {
+    thread_id: "filethread",
+    agent_id: "atlas",
+    producer_agent_id: "lumen",
+    title: "files",
+    filename,
+    relative_path: `notes/${filename}`,
+    last_active: 1,
+    highlights: [],
+  };
+}
+
 function scopedResponse({ q, scope }: SearchQueryParams): SearchResponse {
   const conversation =
     q === "分批查找"
@@ -86,18 +99,7 @@ function scopedResponse({ q, scope }: SearchQueryParams): SearchResponse {
   return {
     items:
       scope === "files" && q === "星图方案"
-        ? [
-            {
-              thread_id: "filethread",
-              agent_id: "atlas",
-              producer_agent_id: "lumen",
-              title: "files",
-              filename: "星图方案.md",
-              relative_path: "notes/星图方案.md",
-              last_active: 1,
-              highlights: [],
-            },
-          ]
+        ? [fileHit("星图方案.md")]
         : scope === "conversations" && q !== "星图方案"
         ? [conversation]
         : [],
@@ -137,7 +139,7 @@ afterEach(() => {
 
 describe("GlobalSearchHost restore", () => {
   it.each(["button", "scroll"])(
-    "shows all 25 experts via %s and stops at the last page",
+    "shows all 25 files via %s and stops at the last page",
     async (method) => {
       const user = userEvent.setup();
       let intersect: (() => void) | undefined;
@@ -153,23 +155,18 @@ describe("GlobalSearchHost restore", () => {
           disconnect() {}
         },
       );
-      const experts = Array.from({ length: 25 }, (_, index) => ({
-        agent_id: String(index),
-        name: "星图专家" + (index + 1),
-        description: null,
-        name_highlights: [],
-        description_highlights: [],
-      }));
+      const files = Array.from({ length: 25 }, (_, index) =>
+        fileHit(`星图${index + 1}.md`),
+      );
       search.mockImplementation(async (params) => ({
         ...scopedResponse(params),
         items:
-          params.scope !== "experts"
+          params.scope !== "files"
             ? []
             : params.cursor
-            ? experts.slice(20)
-            : experts.slice(0, 20),
-        next_cursor:
-          params.scope === "experts" && !params.cursor ? "e20" : null,
+            ? files.slice(20)
+            : files.slice(0, 20),
+        next_cursor: params.scope === "files" && !params.cursor ? "f20" : null,
       }));
       renderHost();
       await act(async () => {
@@ -178,13 +175,13 @@ describe("GlobalSearchHost restore", () => {
       const input = await screen.findByRole("textbox");
       await user.type(input, "星图");
       await user.click(
-        await screen.findByRole("button", { name: "在专家中搜索" }),
+        await screen.findByRole("button", { name: "按文件名查找" }),
       );
       expect(input).toHaveValue("星图");
       const loadButton = await screen.findByRole("button", {
         name: "加载更多",
       });
-      expect(screen.getAllByText(/^星图专家/)).toHaveLength(20);
+      expect(screen.getAllByText(/^星图\d+\.md$/)).toHaveLength(20);
       if (method === "button") {
         await user.click(loadButton);
       } else {
@@ -193,15 +190,15 @@ describe("GlobalSearchHost restore", () => {
           intersect?.();
         });
       }
-      expect(await screen.findByText("星图专家25")).toBeInTheDocument();
-      expect(screen.getAllByText(/^星图专家/)).toHaveLength(25);
+      expect(await screen.findByText("星图25.md")).toBeInTheDocument();
+      expect(screen.getAllByText(/^星图\d+\.md$/)).toHaveLength(25);
       expect(screen.queryByText("加载更多")).not.toBeInTheDocument();
       expect(
         search.mock.calls.map(([{ scope, q, cursor }]) => [scope, q, cursor]),
       ).toEqual([
         ["conversations", "星图", undefined],
-        ["experts", "星图", undefined],
-        ["experts", "星图", "e20"],
+        ["files", "星图", undefined],
+        ["files", "星图", "f20"],
       ]);
     },
   );
@@ -212,7 +209,7 @@ describe("GlobalSearchHost restore", () => {
     await act(async () => {
       openGlobalSearch();
     });
-    const input = await screen.findByPlaceholderText("搜索会话、文件或专家");
+    const input = await screen.findByPlaceholderText("搜索会话或文件名");
     await waitFor(() => {
       expect(warmup).toHaveBeenCalled();
     });
@@ -220,7 +217,7 @@ describe("GlobalSearchHost restore", () => {
     await screen.findByText("秋季发布日程");
     await user.click(screen.getByText("秋季发布日程"));
     await user.keyboard("{Meta>}k{/Meta}");
-    const restored = await screen.findByPlaceholderText("搜索会话、文件或专家");
+    const restored = await screen.findByPlaceholderText("搜索会话或文件名");
     expect(restored).toHaveValue("星图");
     await waitFor(() => {
       expect(search.mock.calls.some((call) => call[0].q === "星图")).toBe(true);
@@ -243,19 +240,19 @@ describe("GlobalSearchHost restore", () => {
     await act(async () => {
       openGlobalSearch();
     });
-    const input = await screen.findByPlaceholderText("搜索会话、文件或专家");
+    const input = await screen.findByPlaceholderText("搜索会话或文件名");
     await waitFor(() => {
       expect(warmup).toHaveBeenCalled();
     });
     await user.type(input, "星图方案");
     await user.click(
-      await screen.findByRole("button", { name: "在文件中搜索" }),
+      await screen.findByRole("button", { name: "按文件名查找" }),
     );
     expect(input).toHaveValue("星图方案");
     await screen.findByText("星图方案.md");
     await user.click(screen.getByRole("button", { name: "打开文件" }));
     await user.keyboard("{Meta>}k{/Meta}");
-    const restored = await screen.findByPlaceholderText("搜索会话、文件或专家");
+    const restored = await screen.findByPlaceholderText("搜索会话或文件名");
     expect(restored).toHaveValue("星图方案");
     expect(screen.getByRole("tab", { name: "文件" })).toHaveAttribute(
       "aria-selected",

@@ -1900,22 +1900,19 @@
     "globalSearch": {
       "title": "搜索",
       "open": "打开全局搜索",
-      "placeholder": "搜索会话、文件或专家",
+      "trigger": "搜索会话或文件",
+      "placeholder": "搜索会话或文件名",
       "scope": {
         "conversations": "会话",
-        "files": "文件",
-        "experts": "专家"
+        "files": "文件"
       },
-      "experts": "专家",
       "files": "文件",
       "conversations": "会话",
-      "teamBadge": "团队",
-      "searchInFiles": "在文件中搜索",
-      "searchInExperts": "在专家中搜索",
+      "searchInFiles": "按文件名查找",
       "searchable": "可以搜索",
       "backfilling": "正在回填历史索引",
       "partialFailed": "部分会话索引失败",
-      "degraded": "正文索引不可用，仍可搜索标题、专家和文件",
+      "degraded": "正文索引不可用，仍可搜索会话标题和文件名",
       "retryIndex": "重试失败项",
       "retry": "重试",
       "searching": "正在搜索…",

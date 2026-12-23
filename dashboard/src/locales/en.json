@@ -1900,22 +1900,19 @@
     "globalSearch": {
       "title": "Search",
       "open": "Open global search",
-      "placeholder": "Search conversations, files, or experts",
+      "trigger": "Search conversations or files",
+      "placeholder": "Search conversations or file names",
       "scope": {
         "conversations": "Conversations",
-        "files": "Files",
-        "experts": "Experts"
+        "files": "Files"
       },
-      "experts": "Experts",
       "files": "Files",
       "conversations": "Conversations",
-      "teamBadge": "Team",
-      "searchInFiles": "Search in Files",
-      "searchInExperts": "Search in Experts",
+      "searchInFiles": "Search by file name",
       "searchable": "Ready to search",
       "backfilling": "Indexing conversation history",
       "partialFailed": "Some conversations failed to index",
-      "degraded": "Message search is unavailable; titles, experts, and files still work",
+      "degraded": "Message search is unavailable; titles and file names still work",
       "retryIndex": "Retry failed items",
       "retry": "Retry",
       "searching": "Searching…",

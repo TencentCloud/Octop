@@ -5,7 +5,6 @@ import {
   threadSearchApi,
   type ConversationGroupItem,
   type ConversationHitItem,
-  type ExpertHitItem,
   type FileHitItem,
   type SearchIndexState,
   type SearchResponse,
@@ -32,7 +31,6 @@ interface SearchListState<T> {
 
 export type ConversationListState = SearchListState<ConversationGroupItem>;
 export type FileListState = SearchListState<FileHitItem>;
-export type ExpertListState = SearchListState<ExpertHitItem>;
 
 export interface ExpandedThreadState {
   threadId: string;
@@ -104,10 +102,6 @@ function fileKey(item: FileHitItem): string {
   return `${item.producer_agent_id}\0${item.relative_path}\0${item.thread_id}`;
 }
 
-function expertKey(item: ExpertHitItem): string {
-  return item.agent_id;
-}
-
 function hitKey(item: ConversationHitItem): string {
   return `${item.thread_id}\0${item.anchor_key ?? ""}\0${item.msg_seq ?? ""}`;
 }
@@ -149,12 +143,6 @@ function asFiles(items: SearchResponse["items"]): FileHitItem[] {
   );
 }
 
-function asExperts(items: SearchResponse["items"]): ExpertHitItem[] {
-  return items.filter(
-    (item): item is ExpertHitItem => "name" in item && !("thread_id" in item),
-  );
-}
-
 function cursorStaleError(): Error {
   return Object.assign(new Error("cursor_stale"), { cursorStale: true });
 }
@@ -177,7 +165,6 @@ export function useGlobalThreadSearch(options: {
   const [conversations, setConversations] =
     useState<ConversationListState>(EMPTY_LIST);
   const [files, setFiles] = useState<FileListState>(EMPTY_LIST);
-  const [experts, setExperts] = useState<ExpertListState>(EMPTY_LIST);
   const [expanded, setExpanded] = useState<ExpandedThreadState | null>(null);
   const [expandedThreadId, setExpandedThreadId] = useState<string | null>(null);
   const [singleCharTitleOnly, setSingleCharTitleOnly] = useState(false);
@@ -197,7 +184,6 @@ export function useGlobalThreadSearch(options: {
   const identityRef = useRef(searchIdentityKey(identity));
   const conversationsRef = useRef(conversations);
   const filesRef = useRef(files);
-  const expertsRef = useRef(experts);
   const expandedRef = useRef(expanded);
   const submittedRef = useRef(submittedQuery);
   const scopeRef = useRef(scope);
@@ -214,7 +200,6 @@ export function useGlobalThreadSearch(options: {
   errorRef.current = error;
   conversationsRef.current = conversations;
   filesRef.current = files;
-  expertsRef.current = experts;
   expandedRef.current = expanded;
   submittedRef.current = submittedQuery;
   scopeRef.current = scope;
@@ -225,10 +210,8 @@ export function useGlobalThreadSearch(options: {
   const clearResults = useCallback(() => {
     conversationsRef.current = EMPTY_LIST;
     filesRef.current = EMPTY_LIST;
-    expertsRef.current = EMPTY_LIST;
     setConversations(EMPTY_LIST);
     setFiles(EMPTY_LIST);
-    setExperts(EMPTY_LIST);
     setExpanded(null);
     setSingleCharTitleOnly(false);
     setError(null);
@@ -241,12 +224,9 @@ export function useGlobalThreadSearch(options: {
         loadedQuery: null,
       };
       setConversations(conversationsRef.current);
-    } else if (scope === "files") {
+    } else {
       filesRef.current = { ...filesRef.current, loadedQuery: null };
       setFiles(filesRef.current);
-    } else {
-      expertsRef.current = { ...expertsRef.current, loadedQuery: null };
-      setExperts(expertsRef.current);
     }
   }, []);
 
@@ -350,7 +330,7 @@ export function useGlobalThreadSearch(options: {
 
   // A first page and a continuation use the same scan loop. Publish a list
   // only once the page is complete so an interrupted scan cannot be reused.
-  const { fillConversations, fillFiles, fillExperts } = useMemo(() => {
+  const { fillConversations, fillFiles } = useMemo(() => {
     function fillList<T>(
       scope: SearchScope,
       select: (items: SearchResponse["items"]) => T[],
@@ -408,7 +388,6 @@ export function useGlobalThreadSearch(options: {
         conversationKey,
       ),
       fillFiles: fillList("files", asFiles, fileKey),
-      fillExperts: fillList("experts", asExperts, expertKey),
     };
   }, [applyEpoch, identity.agentId, identity.asUser]);
 
@@ -543,7 +522,7 @@ export function useGlobalThreadSearch(options: {
           );
           if (gen !== requestGen.current) return;
           setConversations(next);
-        } else if (nextScope === "files") {
+        } else {
           const next = await fillFiles(
             gen,
             trimmed,
@@ -553,16 +532,6 @@ export function useGlobalThreadSearch(options: {
           );
           if (gen !== requestGen.current) return;
           setFiles(next);
-        } else {
-          const next = await fillExperts(
-            gen,
-            trimmed,
-            controller.signal,
-            EMPTY_LIST,
-            response,
-          );
-          if (gen !== requestGen.current) return;
-          setExperts(next);
         }
         setError(null);
         lastMoreKindRef.current = null;
@@ -590,7 +559,6 @@ export function useGlobalThreadSearch(options: {
       clearResults,
       fillConversations,
       fillExpanded,
-      fillExperts,
       fillFiles,
       markStale,
       identity.agentId,
@@ -671,10 +639,6 @@ export function useGlobalThreadSearch(options: {
   const loadMoreFiles = useCallback(
     () => loadMore("files", filesRef.current, fillFiles, setFiles),
     [loadMore, fillFiles],
-  );
-  const loadMoreExperts = useCallback(
-    () => loadMore("experts", expertsRef.current, fillExperts, setExperts),
-    [loadMore, fillExperts],
   );
 
   const loadMoreExpanded = useCallback(async () => {
@@ -822,11 +786,8 @@ export function useGlobalThreadSearch(options: {
       setExpanded(null);
 
       if (!activeQuery) return;
-      const target = {
-        conversations: conversationsRef.current,
-        files: filesRef.current,
-        experts: expertsRef.current,
-      }[next];
+      const target =
+        next === "files" ? filesRef.current : conversationsRef.current;
       if (target.loadedQuery !== activeQuery) {
         void runSearch(activeQuery, next);
       }
@@ -855,10 +816,7 @@ export function useGlobalThreadSearch(options: {
         return;
       }
       cancelDebounce();
-      const next =
-        snapshot.scope === "files" || snapshot.scope === "experts"
-          ? snapshot.scope
-          : "conversations";
+      const next = snapshot.scope === "files" ? "files" : "conversations";
       const threadId =
         next === "conversations" ? snapshot.expandedThreadId : null;
       skipDebounceRef.current = true;
@@ -908,10 +866,6 @@ export function useGlobalThreadSearch(options: {
       void loadMoreFiles();
       return;
     }
-    if (kind === "experts") {
-      void loadMoreExperts();
-      return;
-    }
     if (kind === "expanded") {
       void loadMoreExpanded();
       return;
@@ -920,7 +874,6 @@ export function useGlobalThreadSearch(options: {
   }, [
     loadMoreConversations,
     loadMoreExpanded,
-    loadMoreExperts,
     loadMoreFiles,
     query,
     runSearch,
@@ -1085,7 +1038,6 @@ export function useGlobalThreadSearch(options: {
     progress,
     conversations,
     files,
-    experts,
     expanded,
     expandedThreadId,
     expandThread,
@@ -1098,7 +1050,6 @@ export function useGlobalThreadSearch(options: {
     warmup,
     loadMoreConversations,
     loadMoreFiles,
-    loadMoreExperts,
     loadMoreExpanded,
     retry,
     retryFailedIndex: () => warmup(true),

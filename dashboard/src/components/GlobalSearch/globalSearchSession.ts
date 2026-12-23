@@ -1,7 +1,7 @@
 import type { GlobalSearchSnapshot } from "../../hooks/useGlobalThreadSearch";
 
 export interface SearchJumpTarget {
-  kind: "conversation" | "file" | "expert";
+  kind: "conversation" | "file";
   agentId: string;
   threadId?: string;
   anchorKey?: string | null;

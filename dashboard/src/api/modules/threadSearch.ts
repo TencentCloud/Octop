@@ -1,6 +1,6 @@
 import { request } from "../request";
 
-export type SearchScope = "conversations" | "files" | "experts";
+export type SearchScope = "conversations" | "files";
 export type SearchIndexState =
   | "idle"
   | "backfilling"
@@ -61,19 +61,8 @@ export interface FileHitItem {
   highlights: SearchHighlightSpan[];
 }
 
-export interface ExpertHitItem {
-  agent_id: string;
-  name: string;
-  description: string | null;
-  name_highlights: SearchHighlightSpan[];
-  description_highlights: SearchHighlightSpan[];
-  kind?: string;
-}
-
 export interface SearchResponse {
-  items: Array<
-    ConversationGroupItem | ConversationHitItem | FileHitItem | ExpertHitItem
-  >;
+  items: Array<ConversationGroupItem | ConversationHitItem | FileHitItem>;
   next_cursor: string | null;
   scan_pending: boolean;
   index_state: SearchIndexState;

@@ -17,7 +17,9 @@ describe("sidebar search entry", () => {
   it("opens the shared search panel from the classic or compact trigger", async () => {
     closeGlobalSearch();
     render(<SearchTriggerButton />);
-    screen.getByRole("button", { name: "打开全局搜索" }).click();
+    const trigger = screen.getByRole("button", { name: "打开全局搜索" });
+    expect(trigger).toHaveTextContent("搜索会话或文件");
+    trigger.click();
     expect(isGlobalSearchOpen()).toBe(true);
     closeGlobalSearch();
   });

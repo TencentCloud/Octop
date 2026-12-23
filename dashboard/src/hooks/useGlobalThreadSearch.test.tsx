@@ -71,8 +71,8 @@ describe("useGlobalThreadSearch", () => {
     vi.clearAllMocks();
   });
 
-  it("warms up when the panel opens", async () => {
-    renderHook(() =>
+  it("opens on conversations and warms up without searching an empty keyword", async () => {
+    const { result } = renderHook(() =>
       useGlobalThreadSearch({
         open: true,
         identity: { userId: 1 },
@@ -82,6 +82,8 @@ describe("useGlobalThreadSearch", () => {
       await Promise.resolve();
     });
     expect(warmup).toHaveBeenCalled();
+    expect(result.current.scope).toBe("conversations");
+    expect(search).not.toHaveBeenCalled();
   });
 
   it("fills a short first page while scan_pending stays true", async () => {

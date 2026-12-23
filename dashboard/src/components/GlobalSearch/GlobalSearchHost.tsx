@@ -8,7 +8,6 @@ import {
 import type {
   ConversationGroupItem,
   ConversationHitItem,
-  ExpertHitItem,
   FileHitItem,
 } from "../../api/modules/threadSearch";
 import GlobalSearchModal from "./GlobalSearchModal";
@@ -107,11 +106,6 @@ export default function GlobalSearchHost({
     navigate(`/chat/${agentId}/${threadId}`);
   };
 
-  const openExpert = (item: ExpertHitItem) => {
-    rememberAndClose();
-    navigate(`/chat/${item.agent_id}`);
-  };
-
   const openConversation = (
     item: ConversationGroupItem | ConversationHitItem,
   ) => {
@@ -144,7 +138,6 @@ export default function GlobalSearchHost({
         saveGlobalSearchSnapshot(search.takeSnapshot());
         closeGlobalSearch();
       }}
-      onOpenExpert={openExpert}
       onOpenConversation={openConversation}
       onOpenFile={openFile}
       onBackToThread={backToThread}

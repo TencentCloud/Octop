@@ -71,21 +71,6 @@ function searchStub(
       truncated: false,
       loadedQuery: "灰度",
     },
-    experts: {
-      items: [
-        {
-          agent_id: "agt",
-          name: "灰度专家",
-          description: "desc",
-          name_highlights: [{ start: 0, end: 2 }],
-          description_highlights: [],
-        },
-      ],
-      nextCursor: null,
-      scanPending: false,
-      truncated: false,
-      loadedQuery: "灰度",
-    },
     expanded: null,
     expandedThreadId: null,
     expandThread: vi.fn(),
@@ -98,7 +83,6 @@ function searchStub(
     warmup: vi.fn(),
     loadMoreConversations: vi.fn(),
     loadMoreFiles: vi.fn(),
-    loadMoreExperts: vi.fn(),
     loadMoreExpanded: vi.fn(),
     dropFileHit: vi.fn(),
     retry: vi.fn(),
@@ -120,7 +104,6 @@ describe("GlobalSearchModal", () => {
         open
         search={search}
         onClose={vi.fn()}
-        onOpenExpert={vi.fn()}
         onOpenConversation={vi.fn()}
         onOpenFile={vi.fn()}
         onBackToThread={vi.fn()}
@@ -128,12 +111,11 @@ describe("GlobalSearchModal", () => {
     );
   }
 
-  it("shows exactly three tabs and only the active conversation results", () => {
+  it("shows exactly two tabs and only the active conversation results", () => {
     renderModal();
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "会话",
       "文件",
-      "专家",
     ]);
     expect(screen.queryByRole("tab", { name: "全部" })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(
@@ -141,80 +123,41 @@ describe("GlobalSearchModal", () => {
     );
     expect(screen.getByText("灰度会话")).toBeInTheDocument();
     expect(screen.queryByText("打开文件")).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("专家", { selector: "span" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "专家" })).not.toBeInTheDocument();
     expect(screen.queryByText("更多")).not.toBeInTheDocument();
     expect(screen.getByText("加载更多")).toBeInTheDocument();
   });
 
-  it("keeps description-only highlights out of the team name", () => {
-    const search = searchStub({
-      scope: "experts",
-      query: "采购",
-      submittedQuery: "采购",
-    });
-    search.experts.items = [
-      {
-        agent_id: "audit",
-        name: "天文小组",
-        description: "采购合同复核",
-        name_highlights: [],
-        description_highlights: [{ start: 0, end: 2 }],
-        kind: "team",
-      },
-    ];
-    const { container } = renderModal(search);
-    expect(
-      screen.getByText("天文小组").parentElement?.querySelector("mark"),
-    ).toBeNull();
-    expect(screen.getByText("团队")).toBeInTheDocument();
-    expect(container.querySelectorAll("mark")).toHaveLength(1);
-    expect(
-      screen.getByText("采购", { selector: "mark" }).parentElement,
-    ).toHaveTextContent("采购合同复核");
-  });
-
-  it("highlights expert names separately without a team badge", () => {
-    renderModal(searchStub({ scope: "experts" }));
-    expect(
-      screen.getByText("灰度", { selector: "mark" }).parentElement,
-    ).toHaveTextContent("灰度专家");
-    expect(screen.queryByText("团队")).not.toBeInTheDocument();
-    expect(screen.queryByText("加载更多")).not.toBeInTheDocument();
-  });
-
-  it("offers both search shortcuts for empty conversation results", async () => {
+  it("offers only a file name shortcut for empty conversation results", async () => {
     const user = userEvent.setup();
     const search = searchStub();
     search.conversations.items = [];
     search.conversations.nextCursor = null;
     renderModal(search);
     expect(screen.getByText("没有找到匹配结果")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "在文件中搜索" }));
-    await user.click(screen.getByRole("button", { name: "在专家中搜索" }));
-    expect(vi.mocked(search.setScope).mock.calls).toEqual([
-      ["files"],
-      ["experts"],
-    ]);
+    expect(
+      screen.queryByRole("button", { name: "在专家中搜索" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "按文件名查找" }));
+    expect(vi.mocked(search.setScope).mock.calls).toEqual([["files"]]);
     expect(search.setQuery).not.toHaveBeenCalled();
   });
 
-  it("shows scanning instead of shortcuts or load more while filling experts", () => {
-    const search = searchStub({ scope: "experts" });
-    search.experts = {
-      ...search.experts,
+  it("shows scanning instead of shortcuts or load more while filling files", () => {
+    const search = searchStub({ scope: "files" });
+    search.files = {
+      ...search.files,
       items: [],
       nextCursor: "pending",
       scanPending: true,
     };
     renderModal(search);
     expect(screen.getByText("正在继续查找")).toBeInTheDocument();
-    expect(screen.queryByText("在文件中搜索")).not.toBeInTheDocument();
+    expect(screen.queryByText("按文件名查找")).not.toBeInTheDocument();
     expect(screen.queryByText("加载更多")).not.toBeInTheDocument();
   });
 
-  it.each(["conversations", "files", "experts"] as const)(
+  it.each(["conversations", "files"] as const)(
     "limits the single-character title hint to conversations on the %s tab",
     (scope) => {
       renderModal(searchStub({ scope, query: "a", singleCharTitleOnly: true }));
@@ -234,13 +177,12 @@ describe("GlobalSearchModal", () => {
         open
         search={search}
         onClose={() => undefined}
-        onOpenExpert={() => undefined}
         onOpenConversation={() => undefined}
         onOpenFile={() => undefined}
         onBackToThread={() => undefined}
       />,
     );
-    await user.click(screen.getByLabelText("搜索会话、文件或专家"));
+    await user.click(screen.getByLabelText("搜索会话或文件名"));
     await user.keyboard("{Enter}");
     expect(search.submitNow).toHaveBeenCalled();
   });
@@ -253,7 +195,6 @@ describe("GlobalSearchModal", () => {
         open
         search={searchStub({ scope: "files" })}
         onClose={() => undefined}
-        onOpenExpert={() => undefined}
         onOpenConversation={() => undefined}
         onOpenFile={onOpenFile}
         onBackToThread={() => undefined}
@@ -292,7 +233,6 @@ describe("GlobalSearchModal", () => {
           },
         })}
         onClose={() => undefined}
-        onOpenExpert={() => undefined}
         onOpenConversation={() => undefined}
         onOpenFile={() => undefined}
         onBackToThread={() => undefined}
