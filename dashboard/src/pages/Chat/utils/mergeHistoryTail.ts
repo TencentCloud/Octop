@@ -239,6 +239,7 @@ export function mergeHistoryWithLocalTail(
   loaded: ChatMessage[],
   current: ChatMessage[],
   isStreaming = false,
+  { keepUnmatchedLiveTail = false } = {},
 ): ChatMessage[] {
   if (current.length === 0) return loaded;
 
@@ -249,10 +250,11 @@ export function mergeHistoryWithLocalTail(
 
   if (firstOverlap < 0) {
     // Missing from the latest page does not mean newer: it may be old cache
-    // outside the page. Only a send created in this running store can append.
+    // outside the page. Only a local send or an explicitly identified live
+    // transcript from before the first history fetch can be appended.
     const pending = newSendIndex(current, loadedIds);
-    if (pending < 0) return loaded;
-    return appendPendingTurn(loaded, current.slice(pending));
+    if (pending >= 0) return appendPendingTurn(loaded, current.slice(pending));
+    return keepUnmatchedLiveTail ? [...loaded, ...current] : loaded;
   }
 
   let lastOverlap = firstOverlap;
