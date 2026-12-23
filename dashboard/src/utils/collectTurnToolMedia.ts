@@ -2,6 +2,7 @@ import type { ChatMessage } from "../pages/Chat/hooks/useChat";
 import type { AssistantTurnSplit } from "../pages/Chat/utils/messageContent";
 import {
   collectToolMediaFromToolData,
+  dedupeByUrl,
   toolDeliversMedia,
   type ToolMediaItem,
 } from "./toolMediaBlocks";
@@ -18,7 +19,7 @@ export function collectTurnToolMedia(
 ): TurnToolMedia {
   const images: ToolMediaItem[] = [];
   const videos: ToolMediaItem[] = [];
-  const files: Array<{ url: string; filename?: string }> = [];
+  const files: TurnToolMedia["files"] = [];
 
   for (const msg of split?.tools ?? []) {
     const owner = msg.speakerAgentId?.trim() || agentId;
@@ -36,7 +37,13 @@ export function collectTurnToolMedia(
     files.push(...batch.files);
   }
 
-  return { images, videos, files };
+  // A live attachment and its tool result may land on different messages.
+  // Deduplicate the canonical URLs per kind so video downloads still appear.
+  return {
+    images: dedupeByUrl(images),
+    videos: dedupeByUrl(videos),
+    files: dedupeByUrl(files),
+  };
 }
 
 export function collectMessageToolMedia(
