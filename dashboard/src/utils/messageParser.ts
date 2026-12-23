@@ -157,18 +157,24 @@ export function filterDialogueHistoryMessages<T extends DialogueHistoryMessage>(
     .filter((msg) => hasDialogueContent(msg.content));
 }
 
-/**
- * Extract tool call / result data from a message's `content` array.
- */
-export function extractToolData(
-  content: unknown,
-): { kind: "call" | "result"; data: ToolCallData } | undefined {
-  if (!Array.isArray(content)) return undefined;
-  const blocks = content as ContentBlock[];
+export interface ParsedToolBlock {
+  kind: "call" | "result";
+  data: ToolCallData;
+}
 
-  const dataBlock = blocks.find((c) => c.type === "data" && c.data);
-  if (dataBlock?.data) {
-    const d = dataBlock.data;
+/** A single history message may contain several calls or results. */
+export function extractToolBlocks(content: unknown[]): ParsedToolBlock[] {
+  const tools: ParsedToolBlock[] = [];
+  for (const block of content as ContentBlock[]) {
+    const tool = parseToolBlock(block);
+    if (tool) tools.push(tool);
+  }
+  return tools;
+}
+
+function parseToolBlock(block: ContentBlock): ParsedToolBlock | undefined {
+  if (block.type === "data" && block.data) {
+    const d = block.data;
     if (d.name && d.arguments !== undefined) {
       return {
         kind: "call",
@@ -194,40 +200,33 @@ export function extractToolData(
     }
   }
 
-  const toolUseBlock = blocks.find((c) => c.type === "tool_use");
-  if (toolUseBlock) {
-    const b = toolUseBlock as Record<string, unknown>;
+  if (block.type === "tool_use") {
     return {
       kind: "call",
       data: {
-        name: (b.name as string) || "",
-        callId: (b.id as string) || "",
-        arguments: b.input !== undefined ? JSON.stringify(b.input) : "{}",
+        name: (block.name as string) || "",
+        callId: (block.id as string) || "",
+        arguments:
+          block.input !== undefined ? JSON.stringify(block.input) : "{}",
       },
     };
   }
 
-  const toolResultBlock = blocks.find((c) => c.type === "tool_result");
-  if (toolResultBlock) {
-    const b = toolResultBlock as Record<string, unknown>;
+  if (block.type === "tool_result") {
     return {
       kind: "result",
       data: {
-        name: (b.name as string) || "",
-        callId: (b.id as string) || "",
+        name: (block.name as string) || "",
+        callId: (block.id as string) || "",
         output:
-          typeof b.output === "string"
-            ? b.output
-            : JSON.stringify(b.output ?? ""),
+          typeof block.output === "string"
+            ? block.output
+            : JSON.stringify(block.output ?? ""),
         errorCode:
-          typeof b.error_code === "string"
-            ? (b.error_code as string)
-            : undefined,
+          typeof block.error_code === "string" ? block.error_code : undefined,
         returnCode:
-          typeof b.returncode === "number"
-            ? (b.returncode as number)
-            : undefined,
-        ...(b.artifact != null ? { artifact: b.artifact } : {}),
+          typeof block.returncode === "number" ? block.returncode : undefined,
+        ...(block.artifact != null ? { artifact: block.artifact } : {}),
       },
     };
   }

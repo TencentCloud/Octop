@@ -18,7 +18,8 @@ import * as chatStore from "./chatStore";
 import { shouldBlockHistoryRefresh } from "./wsResumeGate";
 import {
   generateId,
-  extractToolData,
+  extractToolBlocks,
+  type ParsedToolBlock,
   extractContentBlocks,
   extractText,
   mergeAttachments,
@@ -415,9 +416,14 @@ function messageAuthor(raw: unknown): ChatMessage["author"] {
   };
 }
 
-function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
+interface HistoryEntry extends CallEntry {
+  tool?: ParsedToolBlock;
+  speakerFace?: ChatMessage["speakerFace"];
+}
+
+function convertCallEntries(entries: HistoryEntry[]): ChatMessage[] {
   const raw: InternalChatMessage[] = entries.map((entry, index) => {
-    const tool = extractToolData(entry.content);
+    const tool = entry.tool;
     const toolFeedback = parseToolExecutionFeedback(tool?.data.output);
     const toolErrorCode = toolFeedback?.code || tool?.data.errorCode;
     const fromMeta =
@@ -518,6 +524,7 @@ function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
         entry.speaker_agent_id.trim()
           ? entry.speaker_agent_id.trim()
           : undefined,
+      speakerFace: entry.speakerFace,
       teamWrapup: Boolean(entry.team_wrapup),
       author: messageAuthor(entry.author),
       decision: parseDecisionNotice(entry.decision) ?? undefined,
@@ -761,6 +768,7 @@ export function convertHistoryMessages(
     status?: string;
     error_code?: string;
     agent_id?: string;
+    speakerFace?: ChatMessage["speakerFace"];
     team_wrapup?: boolean;
     edited_files?: string[];
     decision?: unknown;
@@ -774,7 +782,7 @@ export function convertHistoryMessages(
   }>,
   agentId?: string,
 ): ChatMessage[] {
-  const entries: CallEntry[] = messages.map((message, index) => {
+  const entries = messages.flatMap((message, index): HistoryEntry[] => {
     const meta: Record<string, unknown> = {};
     if (message.composer_context) {
       meta.composer_context = message.composer_context;
@@ -782,11 +790,15 @@ export function convertHistoryMessages(
     if (message.inbound_attachments) {
       meta.inbound_attachments = message.inbound_attachments;
     }
-    return {
+    const content = toHistoryContentBlocks(message.content);
+    const [first, ...rest] = extractToolBlocks(content);
+    const entry: HistoryEntry = {
       message_id: message.id,
       entry_index: `hist-${index}`,
       role: message.role,
-      content: toHistoryContentBlocks(message.content),
+      content,
+      tool: first,
+      speakerFace: message.speakerFace,
       usage: normalizeTokenUsage(message.usage ?? undefined),
       duration_ms:
         typeof message.duration_ms === "number"
@@ -810,6 +822,23 @@ export function convertHistoryMessages(
           )
         : undefined,
     };
+    // Only the first bubble owns the original ID, text, attachments and usage.
+    // Give siblings stable IDs so a refresh can reconcile the same tool rows.
+    return [
+      entry,
+      ...rest.map((tool, i) => ({
+        message_id: `${message.id || entry.entry_index}:tool:${i + 1}`,
+        role: entry.role,
+        content: [],
+        tool,
+        timestamp: entry.timestamp,
+        status: entry.status,
+        error_code: entry.error_code,
+        speaker_agent_id: entry.speaker_agent_id,
+        speakerFace: entry.speakerFace,
+        team_wrapup: entry.team_wrapup,
+      })),
+    ];
   });
   const converted = convertCallEntries(entries).filter(
     isDisplayableHistoryMessage,
