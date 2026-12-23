@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import closing, contextmanager
-from dataclasses import fields
+from dataclasses import fields, replace
 from inspect import signature
 from pathlib import Path
 from types import SimpleNamespace
-from typing import get_args
+from typing import get_args, get_type_hints
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, message_to_dict
@@ -63,13 +63,36 @@ def test_search_scopes_default_to_conversations() -> None:
     assert get_args(search.SearchScope) == ("conversations", "files")
     params = signature(search.GlobalSearchServiceProtocol.search).parameters
     assert params["scope"].default == "conversations"
+    assert params["limit"].default == 20
 
 
-def test_search_does_not_export_all_limits_or_expert_contracts() -> None:
+def test_search_does_not_export_removed_contracts() -> None:
     for module in (contracts, search):
         names = set(vars(module)) | set(module.__all__)
         assert not any(name.startswith("SEARCH_ALL_") for name in names)
-        assert names.isdisjoint({"ExpertHitItem", "ExpertsPage"})
+        assert names.isdisjoint({"ConversationGroupItem", "ExpertHitItem", "ExpertsPage"})
+
+
+def test_conversations_page_serializes_same_thread_hits_as_separate_rows() -> None:
+    assert (
+        get_type_hints(search.ConversationsPage)["items"] == tuple[search.ConversationHitItem, ...]
+    )
+    title_hit = search.ConversationHitItem(
+        thread_id="thr",
+        agent_id="agt",
+        title="Project notes",
+        snippet="Project notes",
+        highlights=(search.SearchHighlightSpan(0, 7),),
+        msg_seq=None,
+        anchor_key=None,
+        last_active=123,
+        generation=2,
+    )
+    message_hit = replace(title_hit, snippet="Project update", msg_seq=4, anchor_key="m4")
+    page = search.ConversationsPage(
+        items=(title_hit, message_hit), next_cursor="next", scan_pending=False
+    )
+    assert page.to_dict()["items"] == [title_hit.to_dict(), message_hit.to_dict()]
 
 
 def test_search_response_has_only_single_scope_fields() -> None:
