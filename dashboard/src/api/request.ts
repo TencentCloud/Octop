@@ -255,49 +255,40 @@ function isAgentScopedPath(path: string): boolean {
   return false;
 }
 
-function buildHeaders(
-  path: string,
-  extra?: HeadersInit,
-  body?: BodyInit | null,
-): Headers {
-  const formData = typeof FormData !== "undefined" && body instanceof FormData;
-  // ``Headers`` compares names case-insensitively, so defaults, caller
-  // overrides, and removals behave the same for any spelling.
-  const headers = new Headers({
+function buildHeaders(path: string, extra?: HeadersInit): HeadersInit {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
     "Accept-Language": i18n.language?.startsWith("zh") ? "zh" : "en",
-  });
+  };
 
   // Apply the global JWT first; the caller's `extra` (including a
   // wizard token) can still override it below.
   const token = getAuthToken();
   if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+    headers.Authorization = `Bearer ${token}`;
   }
 
   // Caller-supplied headers win — needed so the setup wizard can pass
   // its short-TTL Bearer without being stomped by a stale localStorage
   // JWT.
   if (extra) {
-    new Headers(extra).forEach((value, key) => {
-      headers.set(key, value);
-    });
-  }
-
-  if (formData) {
-    // A caller-supplied type without a boundary still prevents the browser
-    // from generating one, so drop it for FormData after merging extras.
-    headers.delete("Content-Type");
-  } else if (!headers.has("Content-Type")) {
-    // Default to JSON unless the caller supplied a Content-Type.
-    headers.set("Content-Type", "application/json");
+    const extraEntries =
+      extra instanceof Headers
+        ? Array.from(extra.entries())
+        : Array.isArray(extra)
+        ? extra
+        : Object.entries(extra);
+    for (const [k, v] of extraEntries) {
+      headers[k] = String(v);
+    }
   }
 
   if (
     activeAgentId &&
     isAgentScopedPath(path) &&
-    !headers.get("X-Octop-Agent-Id")
+    !headers["X-Octop-Agent-Id"]
   ) {
-    headers.set("X-Octop-Agent-Id", activeAgentId);
+    headers["X-Octop-Agent-Id"] = activeAgentId;
   }
 
   return headers;
@@ -434,7 +425,7 @@ async function retryWithDesktopSession(
   setAuthToken(issued.access_token, !isSessionOnlyAuth());
   return fetch(url, {
     ...options,
-    headers: buildHeaders(path, options.headers, options.body),
+    headers: buildHeaders(path, options.headers),
   });
 }
 
@@ -446,7 +437,7 @@ export async function request<T = unknown>(
 
   const url = getApiUrl(path);
 
-  const headers = buildHeaders(path, options.headers, options.body);
+  const headers = buildHeaders(path, options.headers);
 
   let response = await fetch(url, {
     ...options,
