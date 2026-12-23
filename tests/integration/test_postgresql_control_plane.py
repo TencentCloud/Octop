@@ -126,6 +126,28 @@ def test_pg_control_plane_repo_smoke() -> None:
         assert SessionRepo(pool).get(sk) is not None
         assert ThreadRepo(pool).get(tid) is not None
 
+        from octop.infra.db.repos.usage import UsageRepo
+
+        running = '{"id":"t1","status":"running"}'
+        assert ThreadRepo(pool).save_turn(tid, "t1", running, None)
+        usage = UsageRepo(pool)
+        for expected in (True, False):
+            row_id = usage.record(
+                agent_id=aid,
+                user_id=uid,
+                thread_id=tid,
+                turn_id="t1",
+                expected_turn=running,
+                outcome_json='{"id":"t1","status":"failed"}',
+                input_tokens=0,
+                output_tokens=0,
+                model_calls=0,
+            )
+            assert bool(row_id) == expected
+        current = ThreadRepo(pool).get(tid)
+        assert current and current.last_turn == {"id": "t1", "status": "failed"}
+        assert usage.thread_totals(agent_id=aid, thread_id=tid)["turns"] == 1
+
         cron_id = new_ulid()
         CronJobRepo(pool).create(
             cron_id=cron_id,

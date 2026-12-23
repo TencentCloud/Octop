@@ -96,7 +96,47 @@ fi
 
 OCTOP_PORT="${OCTOP_PORT:-8089}"
 OCTOP_LOG_LEVEL="${OCTOP_LOG_LEVEL:-info}"
-OCTOP_BIND_HOST="${OCTOP_BIND_HOST:-0.0.0.0}"
+export OCTOP_PORT
+
+# 监听地址：环境变量（含 .env）> config.json > 自动。
+# 自动模式优先 ::（Linux 双栈），IPv6 不可用时回退 0.0.0.0。
+# 不传 --host/--port，避免 octop run 将启动层默认值写回用户 config.json。
+if [ -z "${OCTOP_BIND_HOST:-}" ]; then
+    _config_bind_host="$("$PY" - "$OCTOP_HOME/config.json" <<'PY' 2>/dev/null || true
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as fh:
+        data = json.load(fh)
+except (OSError, ValueError):
+    raise SystemExit(0)
+if not isinstance(data, dict):
+    raise SystemExit(0)
+host = data.get("bind_host") or data.get("host")
+if isinstance(host, str) and host:
+    print(host)
+PY
+)"
+    if [ -n "$_config_bind_host" ]; then
+        OCTOP_BIND_HOST="$_config_bind_host"
+    elif "$PY" - <<'PY' >/dev/null 2>&1
+import socket
+
+sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+try:
+    sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+    sock.bind(("::", 0))
+finally:
+    sock.close()
+PY
+    then
+        OCTOP_BIND_HOST="::"
+    else
+        OCTOP_BIND_HOST="0.0.0.0"
+    fi
+    export OCTOP_BIND_HOST
+fi
 
 if [ ! -d "$OCTOP_HOME" ]; then
     mkdir -p "$OCTOP_HOME"
@@ -166,4 +206,4 @@ if [ "$PREPARE_ONLY" = 1 ]; then
 fi
 
 echo "[octop-native] 正在启动 Octop，$OCTOP_BIND_HOST:$OCTOP_PORT ..."
-exec "$PY" -m octop.cli.main run --host "$OCTOP_BIND_HOST" --port "$OCTOP_PORT" --log-level "${OCTOP_LOG_LEVEL}"
+exec "$PY" -m octop.cli.main run --log-level "${OCTOP_LOG_LEVEL}"
