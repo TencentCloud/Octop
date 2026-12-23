@@ -140,26 +140,6 @@ class ConversationHitItem:
 
 
 @dataclass(frozen=True)
-class ConversationGroupItem:
-    thread_id: str
-    agent_id: str
-    title: str | None
-    last_active: int
-    hit_count: int
-    best_hit: ConversationHitItem
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "thread_id": self.thread_id,
-            "agent_id": self.agent_id,
-            "title": self.title,
-            "last_active": self.last_active,
-            "hit_count": self.hit_count,
-            "best_hit": self.best_hit.to_dict(),
-        }
-
-
-@dataclass(frozen=True)
 class FileHitItem:
     thread_id: str
     agent_id: str
@@ -185,7 +165,7 @@ class FileHitItem:
 
 @dataclass(frozen=True)
 class ConversationsPage:
-    items: tuple[ConversationGroupItem, ...]
+    items: tuple[ConversationHitItem, ...]
     next_cursor: str | None
     scan_pending: bool
     truncated: bool = False
@@ -395,7 +375,6 @@ __all__ = [
     "SEARCH_TOKENIZER_VERSION",
     "AroundDirection",
     "AroundMessageItem",
-    "ConversationGroupItem",
     "ConversationHitItem",
     "ConversationsPage",
     "FileHitItem",
