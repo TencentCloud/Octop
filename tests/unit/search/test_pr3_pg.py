@@ -18,7 +18,7 @@ from tests.unit.search.harness import (
     set_artifacts,
 )
 
-from octop.infra.db.pool import PostgresPool
+from octop.infra.db.pool import PostgresPool, SqlitePool
 from octop.infra.search.scope import resolve_search_scope
 from octop.infra.search.snapshot import read_snapshot
 
@@ -84,11 +84,16 @@ def test_pg_title_body_files_and_around(pg_env: dict) -> None:
     titles = pg_env["search"].search(
         actor_user_id=pg_env["owner"], query="pg-title", scope="conversations"
     )
-    assert [item.thread_id for item in titles.items] == ["p1"]
+    (title,) = titles.items
+    assert title.thread_id == "p1" and title.snippet == "pg-title"
+    assert title.msg_seq is None and title.anchor_key is None
     body = pg_env["search"].search(
         actor_user_id=pg_env["owner"], query="回滚", scope="conversations"
     )
-    assert body.items
+    (message,) = body.items
+    assert message.msg_seq == 1 and message.anchor_key == "msg:pm1"
+    assert message.snippet == "postgres body 回滚"
+    assert [(span.start, span.end) for span in message.highlights] == [(14, 16)]
     files = pg_env["search"].search(actor_user_id=pg_env["owner"], query="pg-title", scope="files")
     assert files.items[0].filename == "pg-title.txt"
     around = pg_env["search"].history_around(
@@ -99,6 +104,62 @@ def test_pg_title_body_files_and_around(pg_env: dict) -> None:
     )
     assert around.target_anchor_key == "msg:pm1"
     assert around.anchor_stale is False
+
+
+def test_pg_and_sqlite_flat_pages_match(pg_env: dict, tmp_path: Path) -> None:
+    def pages(env: dict) -> list:
+        for tid, active in (("a", 2), ("b", 2), ("c", 1)):
+            insert_thread(
+                env["repos"],
+                thread_id=tid,
+                agent_id="agt",
+                user_id=env["owner"],
+                title="red sky" if tid == "c" else "other",
+                last_active=active,
+                store=env["store"],
+            )
+            for i, text in enumerate(("red and sky", "red sky", "red sky again")):
+                add_message(
+                    env["repos"],
+                    env["store"],
+                    thread_id=tid,
+                    agent_id="agt",
+                    user_id=env["owner"],
+                    seq_text=text,
+                    last_active=active,
+                    message_id=f"{tid}{i}",
+                )
+        env["search"].warmup(actor_user_id=env["owner"])
+        result = []
+        cursor = None
+        for _ in range(4):
+            page = env["search"].search(
+                actor_user_id=env["owner"], query="red sky", limit=3, cursor=cursor
+            )
+            assert not page.cursor_stale and not page.scan_pending
+            result.append(page.items)
+            cursor = page.next_cursor
+            if not cursor:
+                break
+        assert cursor is None
+        return result
+
+    pool = SqlitePool(tmp_path / "compare.db")
+    try:
+        repos = migrate(pool)
+        owner = seed_user_agent(repos, username="owner", role="user", agent_id="agt")
+        store = FakeSearchStore()
+        search = make_search(make_services(pool, tmp_path), FakeSearchWorker(store))
+        sqlite = pages({"repos": repos, "owner": owner, "store": store, "search": search})
+    finally:
+        pool.close()
+    assert pages(pg_env) == sqlite
+    assert [[(hit.thread_id, hit.msg_seq) for hit in page] for page in sqlite] == [
+        [("c", None), ("b", 3), ("b", 2)],
+        [("a", 3), ("a", 2), ("c", 3)],
+        [("c", 2), ("b", 1), ("a", 1)],
+        [("c", 1)],
+    ]
 
 
 def test_pg_repeatable_read_snapshot(pg_env: dict) -> None:

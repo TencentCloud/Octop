@@ -33,15 +33,16 @@ def normalize_with_map(text: str) -> tuple[str, list[int]]:
             mapping.append(index)
     collapsed: list[str] = []
     collapsed_map: list[int] = []
-    pending_space = False
+    pending_space: int | None = None
     for ch, src in zip(pieces, mapping, strict=True):
         if ch.isspace():
-            pending_space = bool(collapsed)
+            if collapsed and pending_space is None:
+                pending_space = src
             continue
-        if pending_space:
+        if pending_space is not None:
             collapsed.append(" ")
-            collapsed_map.append(src)
-            pending_space = False
+            collapsed_map.append(pending_space)
+            pending_space = None
         collapsed.append(ch)
         collapsed_map.append(src)
     return "".join(collapsed), collapsed_map

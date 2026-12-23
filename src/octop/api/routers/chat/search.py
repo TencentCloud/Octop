@@ -105,8 +105,9 @@ async def search_threads(
 
     ``scope`` defaults to ``conversations``. Each page returns the selected scope's
     results in ``items``. Pass ``next_cursor`` as ``cursor`` to continue.
-    Conversation pages default to 20 thread groups. ``cursor_stale`` means the
-    client should drop the old cursor and reload the first page.
+    Conversation pages default to 20 hits. Each matching title or message is
+    returned separately, including when filtering by ``thread_id``. If
+    ``cursor_stale`` is true, discard the cursor and reload the first page.
     """
     if agent_id:
         require_agent_row(agent_id, user=user, as_user=as_user, server=server)
