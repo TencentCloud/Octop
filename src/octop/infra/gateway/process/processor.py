@@ -1234,6 +1234,11 @@ class GlobalProcessor:
             channel_type=channel_type,
             metadata=msg.metadata,
         )
+        if agent_row is None:
+            error = OctopError.localized(ErrorCode.AGENT_NOT_FOUND, locale)
+            yield MessageEvent.error_event(f"[{error.code.value}] {error.message}")
+            yield MessageEvent.completed()
+            return
         if cmd is None:
             numbered = self._hitl.numeric_approval_command(
                 msg.text,
