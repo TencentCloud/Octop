@@ -12,6 +12,7 @@ from octop.infra.connectors.gateway.feishu_creds import prepare_feishu_cli_env
 from octop.infra.utils.paths import PathLayout
 
 _KIND = "feishu-cli"
+_SHEETS_CREATE_WORKBOOK = "sheets_create_workbook"
 # MCP tool name → lark-cli domain
 _DOMAIN_BY_TOOL = {
     "doc": "docs",
@@ -94,6 +95,19 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": _SHEETS_CREATE_WORKBOOK,
+        "description": (
+            "Create a blank Feishu spreadsheet (Sheets, not Bitable) with the given title. "
+            "Returns the spreadsheet and its URL. Uses the connected identity's Sheets permissions."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"title": {"type": "string", "description": "Spreadsheet title"}},
+            "required": ["title"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "help",
         "description": "Show lark-cli help for a domain (doc|base|calendar|im)",
         "inputSchema": {
@@ -115,6 +129,8 @@ def list_tools() -> list[dict[str, Any]]:
 
 
 def call_tool(creds: dict[str, Any], name: str, args: dict[str, Any]) -> str:
+    if name == _SHEETS_CREATE_WORKBOOK:
+        return _create_blank_workbook(creds, args)
     binary = resolve_binary("lark-cli")
     try:
         if name == "help":
@@ -150,6 +166,29 @@ def call_tool(creds: dict[str, Any], name: str, args: dict[str, Any]) -> str:
         return run_cli(argv, env=env)
     except ValueError as exc:
         raise ValueError(_humanize_cli_error(str(exc))) from exc
+
+
+def _create_blank_workbook(creds: dict[str, Any], args: dict[str, Any]) -> str:
+    title = args.get("title")
+    if set(args) != {"title"} or not isinstance(title, str) or not title.strip():
+        raise ValueError("provide only a non-empty spreadsheet title")
+
+    binary = resolve_binary("lark-cli")
+    identity = _identity_flag(creds) or "bot"
+    env = _prepare_env(creds, prefer_identity=identity)
+    return run_cli(
+        [
+            binary,
+            "sheets",
+            "+workbook-create",
+            "--format",
+            "json",
+            "--as",
+            identity,
+            f"--title={title}",
+        ],
+        env=env,
+    )
 
 
 def _has_user_scope(binary: str, env: dict[str, str], scope: str) -> bool:
