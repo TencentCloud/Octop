@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
@@ -18,8 +17,6 @@ from octop.infra.search.contracts import (
     ConversationGroupItem,
     ConversationHitItem,
     ConversationsPage,
-    ExpertHitItem,
-    ExpertsPage,
     FilesPage,
     HistoryAroundResponse,
     SearchHighlightSpan,
@@ -33,7 +30,6 @@ from octop.infra.search.files import file_tier, page_visible_files, parse_file_a
 from octop.infra.search.query_plan import (
     QueryPlan,
     is_contiguous_phrase,
-    nfkc_fold,
     prepare_query,
     verify_segments,
 )
@@ -141,7 +137,7 @@ class GlobalSearchService:
         cursor: str | None = None,
         limit: int = SEARCH_DEFAULT_CONVERSATION_LIMIT,
     ) -> SearchResponse:
-        if scope not in {"conversations", "files", "experts"}:
+        if scope not in {"conversations", "files"}:
             raise ValueError(f"unsupported search scope: {scope!r}")
         resolved = self._scope(
             actor_user_id=actor_user_id,
@@ -155,20 +151,6 @@ class GlobalSearchService:
         if not plan.normalized:
             return self._empty_response(snapshot, plan)
 
-        if scope == "experts":
-            experts_page = self._search_experts(
-                resolved, plan, snapshot, cursor=cursor, limit=page_limit
-            )
-            return SearchResponse(
-                items=experts_page.items,
-                next_cursor=experts_page.next_cursor,
-                scan_pending=False,
-                index_state=snapshot.state,
-                build_epoch=snapshot.build_epoch,
-                truncated=False,
-                single_char_title_only=False,
-                cursor_stale=experts_page.cursor_stale,
-            )
         if scope == "files":
             files_page = self._search_files(
                 resolved, plan, snapshot, cursor=cursor, limit=page_limit
@@ -242,76 +224,6 @@ class GlobalSearchService:
             single_char_title_only=plan.single_char_title_only,
             cursor_stale=False,
         )
-
-    def _search_experts(
-        self,
-        scope: SearchScopeFilter,
-        plan: QueryPlan,
-        snapshot: SearchStatusSnapshot,
-        *,
-        cursor: str | None,
-        limit: int,
-    ) -> ExpertsPage:
-        expected = _cursor_bind(scope, plan, snapshot, kind="experts")
-        after = None
-        if cursor is not None:
-            payload = decode_cursor(cursor)
-            if payload is None or not cursor_matches(payload, expected):
-                return ExpertsPage(items=(), next_cursor=None, cursor_stale=True)
-            pos = payload.get("pos")
-            if not isinstance(pos, dict):
-                return ExpertsPage(items=(), next_cursor=None, cursor_stale=True)
-            after_tier = pos.get("tier")
-            after_agent_id = pos.get("agent_id")
-            if (
-                type(after_tier) is not int
-                or not 0 <= after_tier <= 3
-                or not isinstance(after_agent_id, str)
-                or not after_agent_id
-            ):
-                return ExpertsPage(items=(), next_cursor=None, cursor_stale=True)
-            after = (after_tier, after_agent_id)
-
-        matches = []
-        for agent_id in scope.visible_agent_ids or ():
-            row = self._services.repos.agent_repo.get(agent_id)
-            if row is None:
-                continue
-            name_norm = nfkc_fold(row.name or "")
-            desc_norm = nfkc_fold(row.description or "")
-            if not all(seg in name_norm or seg in desc_norm for seg in plan.segments):
-                continue
-            if name_norm == plan.normalized:
-                tier = 0
-            elif is_contiguous_phrase(name_norm, plan):
-                tier = 1
-            elif all(seg in name_norm for seg in plan.segments):
-                tier = 2
-            else:
-                tier = 3
-            if after is None or (tier, agent_id) > after:
-                matches.append((tier, agent_id, row))
-
-        matches.sort(key=lambda match: match[:2])
-        text_api = self._text()
-        items = tuple(
-            ExpertHitItem(
-                agent_id=agent_id,
-                name=row.name or "",
-                description=row.description,
-                name_highlights=_highlights_on_display(row.name or "", plan, text_api),
-                description_highlights=_highlights_on_display(
-                    row.description or "", plan, text_api
-                ),
-                kind=getattr(row, "kind", None) or "expert",
-            )
-            for _, agent_id, row in matches[:limit]
-        )
-        next_cursor = None
-        if len(matches) > limit:
-            tier, agent_id, _ = matches[limit - 1]
-            next_cursor = encode_cursor({**expected, "pos": {"tier": tier, "agent_id": agent_id}})
-        return ExpertsPage(items=items, next_cursor=next_cursor)
 
     def _search_files(
         self,
@@ -1124,34 +1036,6 @@ def _hit_better(candidate: ConversationHitItem, current: ConversationHitItem) ->
     cand = (-(candidate.msg_seq or 0),)
     cur = (-(current.msg_seq or 0),)
     return cand < cur
-
-
-def _highlights_on_display(
-    display: str, plan: QueryPlan, text_api: SearchTextApi
-) -> tuple[SearchHighlightSpan, ...]:
-    if not display:
-        return ()
-    norm, mapping = text_api.normalize_with_map(display)
-    terms = (plan.normalized,) if is_contiguous_phrase(norm, plan) else plan.segments
-    spans = []
-    for term in terms:
-        idx = norm.find(term)
-        if idx < 0:
-            continue
-        start = mapping[idx]
-        # Map the last matched character, excluding any collapsed trailing whitespace.
-        end = mapping[idx + len(term) - 1] + 1
-        while end < len(display) and unicodedata.combining(display[end]):
-            end += 1
-        spans.append((start, end))
-
-    merged: list[SearchHighlightSpan] = []
-    for start, end in sorted(spans):
-        if merged and start < merged[-1].end:
-            previous = merged.pop()
-            start, end = previous.start, max(previous.end, end)
-        merged.append(SearchHighlightSpan(start=start, end=end))
-    return tuple(merged)
 
 
 def _snippet_and_highlights(

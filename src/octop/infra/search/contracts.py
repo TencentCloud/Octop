@@ -37,7 +37,7 @@ OutboxOp = Literal[
     "delete_agent",
     "delete_user",
 ]
-SearchScope = Literal["conversations", "files", "experts"]
+SearchScope = Literal["conversations", "files"]
 SearchIndexState = Literal["idle", "backfilling", "complete", "partial_failed", "degraded"]
 SearchThreadStatus = Literal["pending", "indexing", "ready", "failed"]
 AroundDirection = Literal["around", "older", "newer"]
@@ -184,26 +184,6 @@ class FileHitItem:
 
 
 @dataclass(frozen=True)
-class ExpertHitItem:
-    agent_id: str
-    name: str
-    description: str | None
-    name_highlights: tuple[SearchHighlightSpan, ...] = ()
-    description_highlights: tuple[SearchHighlightSpan, ...] = ()
-    kind: str = "expert"
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "agent_id": self.agent_id,
-            "name": self.name,
-            "description": self.description,
-            "name_highlights": [span.to_dict() for span in self.name_highlights],
-            "description_highlights": [span.to_dict() for span in self.description_highlights],
-            "kind": self.kind,
-        }
-
-
-@dataclass(frozen=True)
 class ConversationsPage:
     items: tuple[ConversationGroupItem, ...]
     next_cursor: str | None
@@ -226,24 +206,6 @@ class ConversationsPage:
 @dataclass(frozen=True)
 class FilesPage:
     items: tuple[FileHitItem, ...]
-    next_cursor: str | None
-    scan_pending: bool = False
-    truncated: bool = False
-    cursor_stale: bool = False
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "items": [item.to_dict() for item in self.items],
-            "next_cursor": self.next_cursor,
-            "scan_pending": self.scan_pending,
-            "truncated": self.truncated,
-            "cursor_stale": self.cursor_stale,
-        }
-
-
-@dataclass(frozen=True)
-class ExpertsPage:
-    items: tuple[ExpertHitItem, ...]
     next_cursor: str | None
     scan_pending: bool = False
     truncated: bool = False
@@ -436,8 +398,6 @@ __all__ = [
     "ConversationGroupItem",
     "ConversationHitItem",
     "ConversationsPage",
-    "ExpertHitItem",
-    "ExpertsPage",
     "FileHitItem",
     "FilesPage",
     "GlobalSearchServiceProtocol",

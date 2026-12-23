@@ -25,7 +25,7 @@ class WarmupBody(BaseModel):
     """Re-queue threads whose last index attempt failed."""
 
     agent_id: str | None = None
-    """When set, authorize and prefer this expert's visible threads."""
+    """When set, authorize and prefer this agent's visible threads."""
 
     as_user: int | None = Field(default=None, description="Admin impersonation target user id.")
 
@@ -51,7 +51,7 @@ async def warmup_search(
 ) -> dict[str, Any]:
     """Activate search for the caller and return the current index snapshot.
 
-    Titles, experts, and files stay searchable before message indexing finishes.
+    Conversation titles and files stay searchable before message indexing finishes.
     """
     payload = body or WarmupBody()
     if payload.agent_id:
@@ -89,10 +89,10 @@ async def search_status(
     return payload_out
 
 
-@router.get("/threads/search", summary="Search experts, files, and conversations")
+@router.get("/threads/search", summary="Search conversations and files")
 async def search_threads(
     q: str = Query(..., min_length=1, max_length=SEARCH_MAX_QUERY_CHARS),
-    scope: Literal["conversations", "files", "experts"] = "conversations",
+    scope: Literal["conversations", "files"] = "conversations",
     agent_id: str | None = None,
     thread_id: str | None = None,
     as_user: int | None = None,
@@ -101,7 +101,7 @@ async def search_threads(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Search the caller's visible experts, thread files, and conversation text.
+    """Search the caller's visible conversations and files.
 
     ``scope`` defaults to ``conversations``. Each page returns the selected scope's
     results in ``items``. Pass ``next_cursor`` as ``cursor`` to continue.
