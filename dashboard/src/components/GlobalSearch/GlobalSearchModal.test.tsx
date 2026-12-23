@@ -214,24 +214,17 @@ describe("GlobalSearchModal", () => {
     expect(screen.queryByText("加载更多")).not.toBeInTheDocument();
   });
 
-  it("shows the non-CJK single character hint", () => {
-    render(
-      <GlobalSearchModal
-        open
-        search={searchStub({ query: "a", singleCharTitleOnly: true })}
-        onClose={() => undefined}
-        onOpenExpert={() => undefined}
-        onOpenConversation={() => undefined}
-        onOpenFile={() => undefined}
-        onBackToThread={() => undefined}
-      />,
-    );
-    expect(
-      screen.getByText(
+  it.each(["conversations", "files", "experts"] as const)(
+    "limits the single-character title hint to conversations on the %s tab",
+    (scope) => {
+      renderModal(searchStub({ scope, query: "a", singleCharTitleOnly: true }));
+      const hint = screen.queryByText(
         "单个非中文字符只匹配会话标题，输入至少 2 个字符可搜索正文。",
-      ),
-    ).toBeInTheDocument();
-  });
+      );
+      if (scope === "conversations") expect(hint).toBeInTheDocument();
+      else expect(hint).not.toBeInTheDocument();
+    },
+  );
 
   it("submits immediately on Enter", async () => {
     const user = userEvent.setup();

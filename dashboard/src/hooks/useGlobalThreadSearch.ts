@@ -236,11 +236,17 @@ export function useGlobalThreadSearch(options: {
 
   const markStale = useCallback((scope: SearchScope) => {
     if (scope === "conversations") {
-      setConversations((state) => ({ ...state, loadedQuery: null }));
+      conversationsRef.current = {
+        ...conversationsRef.current,
+        loadedQuery: null,
+      };
+      setConversations(conversationsRef.current);
     } else if (scope === "files") {
-      setFiles((state) => ({ ...state, loadedQuery: null }));
+      filesRef.current = { ...filesRef.current, loadedQuery: null };
+      setFiles(filesRef.current);
     } else {
-      setExperts((state) => ({ ...state, loadedQuery: null }));
+      expertsRef.current = { ...expertsRef.current, loadedQuery: null };
+      setExperts(expertsRef.current);
     }
   }, []);
 
@@ -780,12 +786,6 @@ export function useGlobalThreadSearch(options: {
     [query, runSearch],
   );
 
-  const collapseThread = useCallback(() => {
-    setExpandedThreadId(null);
-    expandedThreadRef.current = null;
-    setExpanded(null);
-  }, []);
-
   const setQuery = useCallback(
     (value: string) => {
       queryRef.current = value;
@@ -807,8 +807,8 @@ export function useGlobalThreadSearch(options: {
     void runSearch(queryRef.current, scopeRef.current);
   }, [cancelDebounce, runSearch]);
 
-  const setScope = useCallback(
-    (next: SearchScope) => {
+  const showList = useCallback(
+    (next: SearchScope, activeQuery: string) => {
       cancelDebounce();
       invalidateRequests();
       setError(null);
@@ -817,24 +817,36 @@ export function useGlobalThreadSearch(options: {
       setScopeState(next);
       scopeRef.current = next;
       setScrollTop(0);
-      if (next !== "conversations") {
-        setExpandedThreadId(null);
-        expandedThreadRef.current = null;
-        setExpanded(null);
-      }
+      setExpandedThreadId(null);
+      expandedThreadRef.current = null;
+      setExpanded(null);
 
-      const activeQuery = queryRef.current.trim() || submittedRef.current;
       if (!activeQuery) return;
       const target = {
         conversations: conversationsRef.current,
         files: filesRef.current,
         experts: expertsRef.current,
       }[next];
-      if (target.loadedQuery !== activeQuery || expandedThreadRef.current) {
+      if (target.loadedQuery !== activeQuery) {
         void runSearch(activeQuery, next);
       }
     },
     [cancelDebounce, invalidateRequests, runSearch],
+  );
+
+  const setScope = useCallback(
+    (next: SearchScope) =>
+      showList(next, queryRef.current.trim() || submittedRef.current),
+    [showList],
+  );
+
+  const collapseThread = useCallback(
+    () =>
+      showList(
+        "conversations",
+        submittedRef.current || queryRef.current.trim(),
+      ),
+    [showList],
   );
 
   const restoreSnapshot = useCallback(
@@ -851,8 +863,10 @@ export function useGlobalThreadSearch(options: {
         next === "conversations" ? snapshot.expandedThreadId : null;
       skipDebounceRef.current = true;
       restoredQueryRef.current = snapshot.query;
+      queryRef.current = snapshot.query;
+      submittedRef.current = snapshot.query.trim();
       setQueryState(snapshot.query);
-      setSubmittedQuery(snapshot.query);
+      setSubmittedQuery(submittedRef.current);
       setScopeState(next);
       scopeRef.current = next;
       setExpandedThreadId(threadId);

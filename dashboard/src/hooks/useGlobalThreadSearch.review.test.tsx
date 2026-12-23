@@ -464,6 +464,52 @@ describe("useGlobalThreadSearch review regressions", () => {
     },
   );
 
+  it.each(["conversations", "files", "experts"] as const)(
+    "refetches %s when reselected before an invalidation renders",
+    async (scope) => {
+      search.mockResolvedValue(page([]));
+      const { result } = hook();
+      await act(async () => {
+        result.current.restoreSnapshot({
+          ...result.current.takeSnapshot(),
+          query: "find",
+          scope,
+        });
+      });
+      expect(result.current[scope].loadedQuery).toBe("find");
+      await act(async () => {
+        result.current.submitNow();
+        result.current.setScope(scope);
+      });
+      expect(search.mock.calls[1][0].signal?.aborted).toBe(true);
+      expect(search).toHaveBeenCalledTimes(3);
+      expect(search.mock.calls[2][0]).toMatchObject({ q: "find", scope });
+      expect(result.current[scope].loadedQuery).toBe("find");
+    },
+  );
+
+  it("uses the restored keyword when switching tabs before the next render", async () => {
+    search.mockResolvedValue(page([]));
+    const { result } = hook();
+    act(() => {
+      result.current.setQuery("old");
+    });
+    await act(async () => {
+      result.current.restoreSnapshot({
+        ...result.current.takeSnapshot(),
+        query: "  restored  ",
+      });
+      expect(result.current.takeSnapshot().query).toBe("restored");
+      result.current.setScope("files");
+    });
+    expect(result.current.query).toBe("  restored  ");
+    expect(result.current.files.loadedQuery).toBe("restored");
+    expect(search.mock.calls[1][0]).toMatchObject({
+      q: "restored",
+      scope: "files",
+    });
+  });
+
   it("uses conversations for unknown snapshot scopes", async () => {
     search.mockResolvedValue(page(groups(2)));
     const { result } = hook();
@@ -603,6 +649,42 @@ describe("useGlobalThreadSearch review regressions", () => {
     expect(result.current.conversations.items).toHaveLength(40);
   });
 
+  it.each(["back button", "conversations tab"])(
+    "loads missing groups when leaving a restored thread via the %s",
+    async (action) => {
+      search
+        .mockResolvedValueOnce(page([hit("t1", 1)]))
+        .mockResolvedValueOnce(page([group("t1")]));
+      const { result } = hook();
+      await act(async () => {
+        result.current.restoreSnapshot({
+          ...result.current.takeSnapshot(),
+          query: "foo",
+          expandedThreadId: "t1",
+        });
+      });
+      expect(result.current.expanded?.threadId).toBe("t1");
+      expect(result.current.conversations.loadedQuery).toBeNull();
+      await act(async () => {
+        if (action === "back button") result.current.collapseThread();
+        else result.current.setScope("conversations");
+      });
+      expect(result.current.expanded).toBeNull();
+      expect(result.current.expandedThreadId).toBeNull();
+      expect(result.current.conversations.items).toEqual([group("t1")]);
+      expect(
+        search.mock.calls.map(([{ q, scope, thread_id }]) => [
+          q,
+          scope,
+          thread_id,
+        ]),
+      ).toEqual([
+        ["foo", "conversations", "t1"],
+        ["foo", "conversations", null],
+      ]);
+    },
+  );
+
   it("pages expanded thread hits without loading ordinary conversation groups", async () => {
     search
       .mockResolvedValueOnce(page(groups(1), "first"))
@@ -626,6 +708,12 @@ describe("useGlobalThreadSearch review regressions", () => {
       search.mock.calls.slice(1).every((call) => call[0].thread_id === "t0"),
     ).toBe(true);
     expect(result.current.expanded?.nextCursor).toBe("e3");
+    act(() => {
+      result.current.setScope("conversations");
+    });
+    expect(result.current.expanded).toBeNull();
+    expect(result.current.conversations.nextCursor).toBe("first");
+    expect(search).toHaveBeenCalledTimes(4);
   });
 
   it("retries the last successful cursor after a load-more failure", async () => {

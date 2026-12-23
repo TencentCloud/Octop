@@ -181,7 +181,8 @@ export default function GlobalSearchModal({
 
   const status = search.status;
   const showTitleOnlyHint =
-    search.singleCharTitleOnly || isNonCjkSingleCharQuery(search.query);
+    search.scope === "conversations" &&
+    (search.singleCharTitleOnly || isNonCjkSingleCharQuery(search.query));
   const showEmpty =
     !search.loading &&
     !scanning &&
