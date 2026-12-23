@@ -8,7 +8,17 @@ import {
 import { clearInflightTail } from "../utils/inflightTranscriptCache";
 import { summarizeTurnFileChanges } from "../utils/turnFileChanges";
 import * as chatStore from "./chatStore";
-import { convertHistoryMessages, useChat } from "./useChat";
+import { convertHistoryMessages, useChat, type ChatMessage } from "./useChat";
+
+function toolRows(messages: ChatMessage[]) {
+  return messages
+    .filter((m) => m.toolData)
+    .map(({ toolData, status, errorInfo }) => ({
+      toolData,
+      status,
+      errorInfo,
+    }));
+}
 
 function call(id: string, name: string, input: object) {
   return { type: "tool_use", id, name, input };
@@ -18,7 +28,7 @@ function result(id: string, output: string) {
   return { type: "tool_result", id, output };
 }
 
-describe("multi-tool history", () => {
+describe("live and historical tool messages", () => {
   const thread = "multi-tool-history";
 
   afterEach(() => {
@@ -55,6 +65,7 @@ describe("multi-tool history", () => {
       for (const { id } of batch) {
         chatStore.ingestHarnessChunk(thread, {
           type: "tool_result",
+          node: "tools",
           messages: [
             { tool_call_id: id, content: id === "check" ? "ok" : output },
           ],
@@ -75,6 +86,7 @@ describe("multi-tool history", () => {
       ],
     });
     const hook = renderHook(() => useChat(thread, "agent"));
+    const liveTools = toolRows(hook.result.current.messages);
     const live = latestTodoPlan(hook.result.current.messages);
     expect(countCompletedTodos(live?.items ?? [])).toBe(3);
     await act(async () => {
@@ -83,6 +95,189 @@ describe("multi-tool history", () => {
     expect(history).toHaveBeenCalledOnce();
     expect(hook.result.current.historyError).toBe(false);
     expect(latestTodoPlan(hook.result.current.messages)).toEqual(live);
+    expect(toolRows(hook.result.current.messages)).toEqual(liveTools);
+  });
+
+  it("matches interleaved argument chunks and batched results to the same tools as history", () => {
+    // The first tool gets its real ID after the arguments have started.
+    for (const chunk of [
+      { index: 0, name: "read_file", args: '{"path":' },
+      { index: 1, id: "b", name: "ls", args: '{"path":' },
+      { index: 0, id: "a", name: "unknown", args: '"a"}' },
+      { index: 1, args: '"b"}' },
+    ]) {
+      chatStore.ingestHarnessChunk(thread, {
+        type: "tool_call_chunk",
+        ...chunk,
+      });
+    }
+    const artifact = { path: "b" };
+    const failure = JSON.stringify({
+      status: "failed",
+      error: { code: "missing", retryable: true },
+      message: "no file",
+    });
+    chatStore.ingestHarnessChunk(thread, {
+      type: "tool_result",
+      node: "tools",
+      messages: [
+        { type: "ai", content: "non-tool update" },
+        { tool_call_id: "b", content: "ok", artifact },
+        { tool_call_id: "a", content: failure, status: "error" },
+      ],
+    });
+    const live = toolRows(chatStore.getSnapshot(thread).messages);
+    const history = convertHistoryMessages([
+      {
+        role: "assistant",
+        content: [
+          call("a", "read_file", { path: "a" }),
+          call("b", "ls", { path: "b" }),
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          { ...result("b", "ok"), artifact },
+          { ...result("a", failure), error_code: "tool_error" },
+        ],
+      },
+    ]);
+    expect(live).toMatchObject([
+      {
+        status: "error",
+        toolData: {
+          callId: "a",
+          name: "read_file",
+          arguments: '{"path":"a"}',
+          output: failure,
+          errorCode: "missing",
+        },
+        errorInfo: { code: "missing", retryable: true },
+      },
+      {
+        status: "done",
+        toolData: {
+          callId: "b",
+          name: "ls",
+          arguments: '{"path":"b"}',
+          output: "ok",
+          artifact,
+        },
+      },
+    ]);
+    expect(toolRows(history)).toEqual(live);
+  });
+
+  it("does not let an unrelated result close a named call, but still accepts an ID-less result", () => {
+    chatStore.ingestHarnessChunk(thread, {
+      type: "tool_call_chunk",
+      id: "a",
+      name: "read_file",
+      args: "{}",
+    });
+    chatStore.ingestHarnessChunk(thread, {
+      type: "tool_result",
+      node: "tools",
+      messages: [{ tool_call_id: "other", content: "unrelated" }],
+    });
+    expect(chatStore.getSnapshot(thread).messages[0].status).toBe("streaming");
+    chatStore.ingestHarnessChunk(thread, {
+      type: "tool_result",
+      node: "tools",
+      messages: [{ content: "ok" }],
+    });
+    expect(chatStore.getSnapshot(thread).messages).toMatchObject([
+      { status: "done", toolData: { callId: "a", output: "ok" } },
+    ]);
+  });
+
+  it("keeps the same call ID separate for two speakers across a refresh", () => {
+    chatStore.setSessionTeamRoom(thread, true);
+    const speakers = ["writer", "reviewer"];
+    const calls = speakers.map((agent_id) => {
+      chatStore.ingestHarnessChunk(thread, {
+        type: "tool_call_chunk",
+        id: "shared",
+        name: "ls",
+        args: "{}",
+        agent_id,
+      });
+      return {
+        role: "assistant",
+        agent_id,
+        content: [call("shared", "ls", {})],
+      };
+    });
+    const results = [...speakers].reverse().map((agent_id) => {
+      chatStore.ingestHarnessChunk(thread, {
+        type: "tool_result",
+        node: "tools",
+        agent_id,
+        messages: [{ tool_call_id: "shared", content: agent_id }],
+      });
+      return { role: "tool", agent_id, content: [result("shared", agent_id)] };
+    });
+    // A result missing its speaker cannot identify one of two equal IDs.
+    chatStore.ingestHarnessChunk(thread, {
+      type: "tool_result",
+      node: "tools",
+      messages: [{ tool_call_id: "shared", content: "ambiguous" }],
+    });
+    const live = chatStore.getSnapshot(thread).messages;
+    const history = convertHistoryMessages([...calls, ...results]);
+    expect(live.map((m) => [m.speakerAgentId, m.toolData?.output])).toEqual([
+      ["writer", "writer"],
+      ["reviewer", "reviewer"],
+    ]);
+    expect(toolRows(history)).toEqual(toolRows(live));
+  });
+
+  it("preserves media and empty results and emits completion only on the live path", () => {
+    const media = [
+      { type: "text", text: "preview" },
+      { type: "image", url: "sample.png" },
+    ];
+    const calls = [call("a", "render", {}), call("b", "save", {})];
+    const done: string[] = [];
+    const unsubscribe = chatStore.onToolEvent((event) => {
+      if (event.sessionId === thread && event.kind === "toolDone")
+        done.push(event.toolId);
+    });
+    try {
+      for (const { id, name } of calls) {
+        chatStore.ingestHarnessChunk(thread, {
+          type: "tool_call_chunk",
+          id,
+          name,
+          args: "{}",
+        });
+      }
+      chatStore.ingestHarnessChunk(thread, {
+        type: "tool_result",
+        node: "tools",
+        messages: [
+          { tool_call_id: "a", content: media },
+          { tool_call_id: "b", content: "" },
+        ],
+      });
+      const history = convertHistoryMessages([
+        { role: "assistant", content: calls },
+        {
+          role: "tool",
+          content: [result("a", JSON.stringify(media)), result("b", "")],
+        },
+      ]);
+      const live = chatStore.getSnapshot(thread).messages;
+      expect(live.map((m) => m.toolData?.output)).toEqual([
+        JSON.stringify(media),
+        "",
+      ]);
+      expect(toolRows(history)).toEqual(toolRows(live));
+      expect(done).toEqual(["a", "b"]);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("pairs out-of-order results with both writes and counts the parent message only once", () => {

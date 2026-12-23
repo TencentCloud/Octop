@@ -178,25 +178,15 @@ function parseToolBlock(block: ContentBlock): ParsedToolBlock | undefined {
     if (d.name && d.arguments !== undefined) {
       return {
         kind: "call",
-        data: { name: d.name, callId: d.call_id, arguments: d.arguments },
+        data: {
+          name: d.name,
+          callId: d.call_id?.trim(),
+          arguments: d.arguments,
+        },
       };
     }
     if (d.output !== undefined) {
-      return {
-        kind: "result",
-        data: {
-          name: d.name,
-          callId: d.call_id,
-          output:
-            typeof d.output === "string"
-              ? d.output
-              : JSON.stringify(d.output ?? ""),
-          errorCode:
-            typeof d.error_code === "string" ? d.error_code : undefined,
-          returnCode:
-            typeof d.returncode === "number" ? d.returncode : undefined,
-        },
-      };
+      return toolResult(d, d.call_id, d.output);
     }
   }
 
@@ -205,7 +195,7 @@ function parseToolBlock(block: ContentBlock): ParsedToolBlock | undefined {
       kind: "call",
       data: {
         name: (block.name as string) || "",
-        callId: (block.id as string) || "",
+        callId: typeof block.id === "string" ? block.id.trim() : "",
         arguments:
           block.input !== undefined ? JSON.stringify(block.input) : "{}",
       },
@@ -213,25 +203,79 @@ function parseToolBlock(block: ContentBlock): ParsedToolBlock | undefined {
   }
 
   if (block.type === "tool_result") {
-    return {
-      kind: "result",
-      data: {
-        name: (block.name as string) || "",
-        callId: (block.id as string) || "",
-        output:
-          typeof block.output === "string"
-            ? block.output
-            : JSON.stringify(block.output ?? ""),
-        errorCode:
-          typeof block.error_code === "string" ? block.error_code : undefined,
-        returnCode:
-          typeof block.returncode === "number" ? block.returncode : undefined,
-        ...(block.artifact != null ? { artifact: block.artifact } : {}),
-      },
-    };
+    return toolResult(block, block.id, block.output);
   }
 
   return undefined;
+}
+
+function toolResult(
+  row: Record<string, unknown>,
+  id: unknown,
+  output: unknown,
+): ParsedToolBlock {
+  return {
+    kind: "result",
+    data: {
+      name: typeof row.name === "string" ? row.name : undefined,
+      callId: typeof id === "string" ? id.trim() : undefined,
+      output:
+        output == null
+          ? ""
+          : typeof output === "string"
+          ? output
+          : JSON.stringify(output),
+      errorCode:
+        typeof row.error_code === "string"
+          ? row.error_code
+          : row.status === "error"
+          ? "tool_error"
+          : undefined,
+      returnCode:
+        typeof row.returncode === "number" ? row.returncode : undefined,
+      ...(row.artifact != null ? { artifact: row.artifact } : {}),
+    },
+  };
+}
+
+/** A node update can contain several tool results alongside other messages. */
+export function extractStreamToolResults(
+  messages: unknown[],
+): ParsedToolBlock[] {
+  const results: ParsedToolBlock[] = [];
+  for (const raw of messages) {
+    if (!raw || typeof raw !== "object") continue;
+    const row = raw as Record<string, unknown>;
+    const id = row.tool_call_id ?? row.toolCallId;
+    const role = row.role ?? row.type;
+    if (!id && role && role !== "tool" && role !== "tool_result") continue;
+    const output = streamToolOutput(row);
+    if (!id && output === undefined && !row.status) continue;
+    results.push(toolResult(row, id, output ?? ""));
+  }
+  return results;
+}
+
+function streamToolOutput(row: Record<string, unknown>): unknown {
+  const content = row.content;
+  if (Array.isArray(content) && content.length) {
+    const text: string[] = [];
+    for (const part of content) {
+      if (!part || typeof part !== "object") continue;
+      // Keep media and structured payloads intact for the tool renderer.
+      if (["image", "file", "audio", "video"].includes(part.type))
+        return content;
+      if (typeof part.text === "string") text.push(part.text);
+    }
+    return text.length ? text.join("\n") : content;
+  }
+  if (!Array.isArray(content) && content) return content;
+  return (
+    row.output ||
+    row.artifact ||
+    row.result ||
+    (content === "" ? "" : undefined)
+  );
 }
 
 /**
