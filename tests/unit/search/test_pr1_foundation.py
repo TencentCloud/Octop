@@ -60,63 +60,29 @@ def _ops(repo: SearchOutboxRepo) -> list[str]:
 
 
 def test_search_scopes_default_to_conversations() -> None:
-    assert get_args(search.SearchScope) == ("conversations", "files", "experts")
+    assert get_args(search.SearchScope) == ("conversations", "files")
     params = signature(search.GlobalSearchServiceProtocol.search).parameters
     assert params["scope"].default == "conversations"
 
 
-def test_search_exports_experts_page_without_all_limits() -> None:
-    assert search.ExpertsPage is contracts.ExpertsPage
+def test_search_does_not_export_all_limits_or_expert_contracts() -> None:
     for module in (contracts, search):
-        assert "ExpertsPage" in module.__all__
-        assert not any(name.startswith("SEARCH_ALL_") for name in vars(module))
-        assert not any(name.startswith("SEARCH_ALL_") for name in module.__all__)
-
-
-def test_expert_hit_highlights_name_and_description_separately() -> None:
-    hit = search.ExpertHitItem(
-        agent_id="agt",
-        name="Data expert",
-        description="Explore data and compare data",
-        name_highlights=(search.SearchHighlightSpan(0, 4),),
-        description_highlights=(
-            search.SearchHighlightSpan(8, 12),
-            search.SearchHighlightSpan(25, 29),
-        ),
-    )
-    assert hit.to_dict() == {
-        "agent_id": "agt",
-        "name": "Data expert",
-        "description": "Explore data and compare data",
-        "name_highlights": [{"start": 0, "end": 4}],
-        "description_highlights": [{"start": 8, "end": 12}, {"start": 25, "end": 29}],
-        "kind": "expert",
-    }
-
-
-def test_experts_page_serializes_cursor_and_default_flags() -> None:
-    hit = search.ExpertHitItem(agent_id="agt", name="Team", description=None, kind="team")
-    page = search.ExpertsPage(items=(hit,), next_cursor="next")
-    assert page.to_dict() == {
-        "items": [
-            {
-                "agent_id": "agt",
-                "name": "Team",
-                "description": None,
-                "name_highlights": [],
-                "description_highlights": [],
-                "kind": "team",
-            }
-        ],
-        "next_cursor": "next",
-        "scan_pending": False,
-        "truncated": False,
-        "cursor_stale": False,
-    }
+        names = set(vars(module)) | set(module.__all__)
+        assert not any(name.startswith("SEARCH_ALL_") for name in names)
+        assert names.isdisjoint({"ExpertHitItem", "ExpertsPage"})
 
 
 def test_search_response_has_only_single_scope_fields() -> None:
-    hit = search.ExpertHitItem(agent_id="agt", name="Data expert", description=None)
+    hit = search.FileHitItem(
+        thread_id="thr",
+        agent_id="agt",
+        producer_agent_id="agt",
+        title="Project notes",
+        filename="notes.md",
+        relative_path="docs/notes.md",
+        last_active=123,
+        highlights=(search.SearchHighlightSpan(0, 5),),
+    )
     response = search.SearchResponse(
         items=(hit,),
         next_cursor="next",
