@@ -1410,6 +1410,7 @@
     "range_required": "请提供 start 和 end。",
     "summary_required": "请提供 summary。",
     "event_required": "请提供 event_url。",
+    "untrusted_url": "CalDAV 服务器指向了 {host}，它不是已配置的服务器，密码未发送过去。如果确认可信，请把它填为 CalDAV 地址。",
     "unknown_tool": "未知的 CalDAV 工具：{name}"
   },
   "cnb": {

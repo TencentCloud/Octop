@@ -1410,6 +1410,7 @@
     "range_required": "start and end are required.",
     "summary_required": "summary is required.",
     "event_required": "event_url is required.",
+    "untrusted_url": "The CalDAV server points to {host}, which is not the configured server, so the password was not sent there. If you trust it, set it as the CalDAV URL.",
     "unknown_tool": "Unknown CalDAV tool: {name}"
   },
   "cnb": {

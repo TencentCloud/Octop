@@ -25,6 +25,8 @@ _TEXT_CHARS = 2000
 _REDIRECTS = 5
 _WELL_KNOWN = "/.well-known/caldav"
 _DEFAULT_TIMEZONE = "Asia/Shanghai"
+# Providers that move an account between sibling hosts, e.g. p67-caldav.icloud.com.
+_SHARD_DOMAINS = ("icloud.com", "icloud.com.cn")
 
 
 class _HttpStatusError(ValueError):
@@ -229,6 +231,31 @@ def _checked_url(creds: dict[str, Any], raw: str, *, error_key: str) -> str:
     return checked
 
 
+def _port(scheme: str, port: int | None) -> int:
+    return port or (443 if scheme == "https" else 80)
+
+
+def _trusted_url(creds: dict[str, Any], url: str) -> bool:
+    """Whether url may receive the password configured for the account URL."""
+    home = urlsplit(_account(creds)[0])
+    target = urlsplit(url)
+    home_host = (home.hostname or "").rstrip(".")
+    host = (target.hostname or "").rstrip(".")
+    upgrade = home.scheme == "http" and target.scheme == "https"
+    if target.scheme != home.scheme and not upgrade:
+        return False
+    port = _port(target.scheme, target.port)
+    expected = 443 if upgrade and home.port is None else _port(home.scheme, home.port)
+    if port != expected:
+        return False
+    if host == home_host or host.endswith(f".{home_host}"):
+        return True
+    return any(
+        all(name == domain or name.endswith(f".{domain}") for name in (home_host, host))
+        for domain in _SHARD_DOMAINS
+    )
+
+
 def _request(
     creds: dict[str, Any],
     method: str,
@@ -257,6 +284,9 @@ def _request(
     try:
         with httpx.Client(timeout=30.0, follow_redirects=False) as client:
             for _ in range(_REDIRECTS + 1):
+                if not _trusted_url(creds, current):
+                    host = urlsplit(current).netloc
+                    raise ValueError(_text(creds, "untrusted_url", host=host))
                 response = client.request(method, current, headers=headers, content=body)
                 if not response.is_redirect:
                     break
@@ -487,33 +517,36 @@ def _unfold(ics: str) -> list[str]:
 
 
 def _unescape(value: str) -> str:
-    return (
-        value.replace("\\n", "\n")
-        .replace("\\N", "\n")
-        .replace("\\,", ",")
-        .replace("\\;", ";")
-        .replace("\\\\", "\\")
-    )
+    return re.sub(r"\\([\\;,nN])", lambda m: "\n" if m[1] in "nN" else m[1], value)
 
 
 def _escape(value: str) -> str:
+    value = value.replace("\r\n", "\n").replace("\r", "\n")
     return value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
 
 
 def _events_from_ics(ics: str) -> list[dict[str, str]]:
     events: list[dict[str, str]] = []
     current: dict[str, str] | None = None
+    nested = 0  # depth of components inside the VEVENT, such as VALARM
     for line in _unfold(ics):
         upper = line.upper()
         if upper == "BEGIN:VEVENT":
             current = {}
+            nested = 0
             continue
         if upper == "END:VEVENT":
             if current is not None:
                 events.append(current)
             current = None
             continue
-        if current is None or ":" not in line:
+        if current is None:
+            continue
+        if upper.startswith("BEGIN:"):
+            nested += 1
+        elif upper.startswith("END:"):
+            nested -= 1
+        if nested or ":" not in line:
             continue
         left, value = line.split(":", 1)
         name = left.split(";", 1)[0].upper()
@@ -569,7 +602,7 @@ def _choose_calendars(
     raise ValueError(_text(creds, "unknown_calendar"))
 
 
-def _expand_unsupported(creds: dict[str, Any], exc: ValueError) -> bool:
+def _expand_unsupported(creds: dict[str, Any], calendar_url: str, exc: ValueError) -> bool:
     message = str(exc)
     blocked = {
         _text(creds, "auth_error"),
@@ -577,6 +610,7 @@ def _expand_unsupported(creds: dict[str, Any], exc: ValueError) -> bool:
         _text(creds, "invalid_response"),
         _text(creds, "username_required"),
         _text(creds, "password_required"),
+        _text(creds, "untrusted_url", host=urlsplit(calendar_url).netloc),
     }
     return message not in blocked
 
@@ -593,7 +627,7 @@ def _report_events(
             body=_calendar_query(start, end, expand=True),
         )
     except ValueError as exc:
-        if not _expand_unsupported(creds, exc):
+        if not _expand_unsupported(creds, calendar_url, exc):
             raise
         return _request(
             creds,
@@ -650,7 +684,8 @@ def _event_calendar(creds: dict[str, Any], event_url: str) -> str:
     raise ValueError(_text(creds, "unknown_event"))
 
 
-def _require_event_url(creds: dict[str, Any], args: dict[str, Any]) -> str:
+def _require_event_url(creds: dict[str, Any], args: dict[str, Any]) -> tuple[str, str]:
+    """Return the event URL and the URL of the account calendar that holds it."""
     raw = str(args.get("event_url") or "").strip()
     if not raw:
         raise ValueError(_text(creds, "event_required"))
@@ -660,17 +695,15 @@ def _require_event_url(creds: dict[str, Any], args: dict[str, Any]) -> str:
         )
     except ValueError as exc:
         raise ValueError(_text(creds, "unknown_event")) from exc
-    _event_calendar(creds, event_url)
-    return event_url
+    return event_url, _event_calendar(creds, event_url)
 
 
 def _get_event(creds: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
-    event_url = _require_event_url(creds, args)
+    event_url, calendar_url = _require_event_url(creds, args)
     response = _request(creds, "GET", event_url)
     events = _events_from_ics(response.text)
     if not events:
         raise ValueError(_text(creds, "invalid_response"))
-    calendar_url = _event_calendar(creds, event_url)
     return _event_payload(
         events[0],
         url=event_url,
@@ -683,7 +716,8 @@ def _ics_time(creds: dict[str, Any], raw: Any, field: str) -> tuple[str, bool]:
     text = str(raw or "").strip()
     parsed = _parse_time(creds, text, field)
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
-        return parsed.strftime("%Y%m%d"), True
+        # Keep the written date: the UTC instant can fall on the previous day.
+        return date.fromisoformat(text).strftime("%Y%m%d"), True
     return _stamp(parsed), False
 
 
@@ -765,30 +799,54 @@ def _create_event(creds: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]
 
 
 def _replace_prop(ics: str, name: str, line: str) -> str:
+    """Set one property on the master VEVENT, leaving alarms and overrides alone."""
     lines = _unfold(ics)
-    out: list[str] = []
-    replaced = False
-    in_event = False
-    for current in lines:
+    blocks: list[tuple[int, int]] = []
+    begin = 0
+    for index, current in enumerate(lines):
         upper = current.upper()
         if upper == "BEGIN:VEVENT":
-            in_event = True
-        if in_event and upper.startswith(name):
-            if not replaced:
-                out.append(line)
-                replaced = True
-            continue
-        if upper == "END:VEVENT":
-            if in_event and not replaced:
-                out.append(line)
-                replaced = True
-            in_event = False
-        out.append(current)
-    return "\r\n".join(out) + ("\r\n" if not ics.endswith("\n") else "")
+            begin = index
+        elif upper == "END:VEVENT":
+            blocks.append((begin, index))
+    if blocks:
+        begin, end = next(
+            (
+                block
+                for block in blocks
+                if not any(
+                    item.upper().startswith(("RECURRENCE-ID:", "RECURRENCE-ID;"))
+                    for item in lines[block[0] : block[1]]
+                )
+            ),
+            blocks[0],
+        )
+        body: list[str] = []
+        nested = 0
+        replaced = False
+        insert_at: int | None = None
+        for current in lines[begin + 1 : end]:
+            upper = current.upper()
+            if upper.startswith("BEGIN:"):
+                if insert_at is None:
+                    insert_at = len(body)
+                nested += 1
+            elif upper.startswith("END:"):
+                nested -= 1
+            elif not nested and upper.startswith((f"{name}:", f"{name};")):
+                if not replaced:
+                    body.append(line)
+                    replaced = True
+                continue
+            body.append(current)
+        if not replaced:
+            body.insert(len(body) if insert_at is None else insert_at, line)
+        lines[begin + 1 : end] = body
+    return "\r\n".join(lines) + ("\r\n" if not ics.endswith("\n") else "")
 
 
 def _update_event(creds: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
-    event_url = _require_event_url(creds, args)
+    event_url, calendar_url = _require_event_url(creds, args)
     current = _request(creds, "GET", event_url)
     ics = current.text
     etag = str(args.get("etag") or current.headers.get("etag") or "")
@@ -825,12 +883,12 @@ def _update_event(creds: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]
     return {
         "url": event_url,
         "etag": response.headers.get("etag", etag),
-        "calendar_url": _event_calendar(creds, event_url),
+        "calendar_url": calendar_url,
     }
 
 
 def _delete_event(creds: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
-    event_url = _require_event_url(creds, args)
+    event_url, _calendar_url = _require_event_url(creds, args)
     etag = str(args.get("etag") or "")
     if not etag:
         current = _request(creds, "GET", event_url)

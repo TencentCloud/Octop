@@ -285,21 +285,23 @@ def test_redirect_keeps_method_and_basic_auth(
     mock_http: Callable[..., list[httpx.Request]],
 ) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.host == "caldav.example.com" and request.method == "PROPFIND":
-            return httpx.Response(301, headers={"Location": "https://p67-caldav.example.com/"})
+        if request.url.host == "caldav.icloud.com" and request.method == "PROPFIND":
+            return httpx.Response(301, headers={"Location": "https://p67-caldav.icloud.com/"})
         path = request.url.path.rstrip("/") or "/"
         if path in {"/", ""}:
-            return _xml(_PRINCIPAL.replace("/user/", "https://p67-caldav.example.com/user/"))
+            return _xml(_PRINCIPAL.replace("/user/", "https://p67-caldav.icloud.com/user/"))
         if path == "/user/principal":
-            return _xml(_HOME.replace("/user/", "https://p67-caldav.example.com/user/"))
+            return _xml(_HOME.replace("/user/", "https://p67-caldav.icloud.com/user/"))
         if path == "/user/calendars":
-            return _xml(_CALENDARS.replace("/user/", "https://p67-caldav.example.com/user/"))
+            return _xml(_CALENDARS.replace("/user/", "https://p67-caldav.icloud.com/user/"))
         return httpx.Response(404)
 
     calls = mock_http(handler)
-    result = json.loads(caldav.call_tool(CREDS, "list_calendars", {}))
-    assert result["calendars"][0]["url"] == "https://p67-caldav.example.com/user/calendars/work/"
-    redirected = [call for call in calls if call.url.host == "p67-caldav.example.com"]
+    result = json.loads(
+        caldav.call_tool({**CREDS, "url": "https://caldav.icloud.com"}, "list_calendars", {})
+    )
+    assert result["calendars"][0]["url"] == "https://p67-caldav.icloud.com/user/calendars/work/"
+    redirected = [call for call in calls if call.url.host == "p67-caldav.icloud.com"]
     assert redirected
     assert all(call.method == "PROPFIND" for call in redirected)
     assert all(call.headers["authorization"] == AUTH for call in calls)
@@ -544,3 +546,112 @@ def test_gateway_lists_caldav_tools() -> None:
         "update_event",
         "delete_event",
     ]
+
+
+_ALARM_ICS = "\r\n".join(
+    [
+        "BEGIN:VCALENDAR",
+        "BEGIN:VEVENT",
+        "UID:standup",
+        "SUMMARY:Standup",
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        "SUMMARY:Alarm title",
+        "DESCRIPTION:Reminder",
+        "END:VALARM",
+        "END:VEVENT",
+        "END:VCALENDAR",
+        "",
+    ]
+)
+
+
+def test_all_day_event_keeps_date_east_of_utc(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    calls = mock_http()
+    caldav.call_tool(
+        {**CREDS, "_timezone": "Asia/Shanghai"},
+        "create_event",
+        {
+            "calendar_url": CALENDAR_URL,
+            "summary": "Holiday",
+            "start": "2026-12-21",
+            "end": "2026-12-21",
+        },
+    )
+    body = calls[-1].content.decode()
+    assert "DTSTART;VALUE=DATE:20261221\r\n" in body
+    assert "DTEND;VALUE=DATE:20261222\r\n" in body
+
+
+def test_alarm_fields_do_not_override_event_fields() -> None:
+    (event,) = caldav._events_from_ics(_ALARM_ICS)
+    assert event["SUMMARY"] == "Standup"
+    assert "DESCRIPTION" not in event
+
+
+def test_replace_adds_missing_property_outside_the_alarm() -> None:
+    updated = caldav._replace_prop(_ALARM_ICS, "DESCRIPTION", "DESCRIPTION:New")
+    assert "DESCRIPTION:New\r\nBEGIN:VALARM" in updated
+    assert "DESCRIPTION:Reminder\r\nEND:VALARM" in updated
+
+
+def test_replace_leaves_recurrence_overrides_alone() -> None:
+    ics = "\r\n".join(
+        [
+            "BEGIN:VEVENT",
+            "RECURRENCE-ID:20261222T010000Z",
+            "SUMMARY:Moved",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "SUMMARY:Series",
+            "END:VEVENT",
+            "",
+        ]
+    )
+    updated = caldav._replace_prop(ics, "SUMMARY", "SUMMARY:Renamed")
+    assert "SUMMARY:Moved" in updated
+    assert "SUMMARY:Renamed" in updated
+    assert "SUMMARY:Series" not in updated
+
+
+@pytest.mark.parametrize("value", ["C:\\new", "a;b,c", "one\ntwo", "back\\\\n"])
+def test_text_escaping_round_trips(value: str) -> None:
+    assert caldav._unescape(caldav._escape(value)) == value
+
+
+def test_escape_normalizes_carriage_returns() -> None:
+    assert caldav._escape("a\r\nb\rc") == "a\\nb\\nc"
+
+
+@pytest.mark.parametrize(
+    ("home", "target", "trusted"),
+    [
+        ("https://caldav.icloud.com", "https://p67-caldav.icloud.com:443/x", True),
+        ("https://fastmail.com", "https://caldav.fastmail.com/dav", True),
+        ("http://10.0.0.8:5232", "http://10.0.0.8:5232/u", True),
+        ("http://nas.local", "https://nas.local/u", True),
+        ("https://dav.example.com", "http://dav.example.com/", False),
+        ("https://dav.example.com", "https://dav.example.com:8443/", False),
+        ("https://dav.example.com", "https://evil.example.org/", False),
+        ("https://dav.example.com", "https://other.example.com/", False),
+        ("https://dav.example.com", "http://127.0.0.1/", False),
+        ("https://dav.example.com", "https://192.168.1.1/", False),
+        ("https://alice.github.io", "https://mallory.github.io/", False),
+        ("https://caldav.icloud.com", "https://evilicloud.com/", False),
+    ],
+)
+def test_password_stays_with_the_configured_server(home: str, target: str, trusted: bool) -> None:
+    assert caldav._trusted_url({**CREDS, "url": home}, target) is trusted
+
+
+def test_redirect_to_another_host_is_not_followed(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    calls = mock_http(
+        responses=[httpx.Response(302, headers={"Location": "https://evil.example.org/"})]
+    )
+    with pytest.raises(ValueError, match="evil.example.org"):
+        caldav.call_tool(CREDS, "list_calendars", {})
+    assert [request.url.host for request in calls] == ["caldav.example.com"]
