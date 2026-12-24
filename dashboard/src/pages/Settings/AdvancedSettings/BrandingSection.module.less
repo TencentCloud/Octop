@@ -20,11 +20,22 @@
   justify-content: flex-end;
 }
 
+.pageTitle,
 .version {
   border-top: 1px solid var(--fn-border-secondary);
   margin: 14px 0;
   padding-top: 14px;
   gap: 16px;
+}
+
+.pageTitle {
+  display: grid;
+  align-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  @container (max-width: 460px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
 }
 
 .grid {

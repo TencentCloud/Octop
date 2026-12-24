@@ -126,6 +126,7 @@
           var brand = JSON.parse(
             localStorage.getItem("octop:branding:" + base.pathname) || "{}",
           );
+          if (brand.page_title) document.title = brand.page_title + " — 离线中";
           if (brand.mark && /^[a-f0-9]{20}$/.test(brand.revision)) {
             var mark = document.querySelector(".mark");
             mark.onerror = function () {

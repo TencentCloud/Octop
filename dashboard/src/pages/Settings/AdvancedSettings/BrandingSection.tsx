@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Checkbox, Switch, Tooltip } from "antd";
+import { Button, Checkbox, Input, Switch, Tooltip } from "antd";
 import { Crop, RotateCcw, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { brandingApi } from "../../../api/modules/appConfig";
@@ -25,6 +25,7 @@ import panel from "./AppConfigPanel.module.less";
 import styles from "./BrandingSection.module.less";
 
 const slots = ["mark", "light", "dark"] as const;
+const maxTitleLength = 64;
 type Changes = Partial<Record<LogoSlot, LogoDraft | null>>;
 
 function usePreview(file?: File | null) {
@@ -46,6 +47,7 @@ export default function BrandingSection() {
   const saved = useBranding();
   const [changes, setChanges] = useState<Changes>({});
   const [version, setVersion] = useState<boolean>();
+  const [titleDraft, setTitleDraft] = useState<string>();
   const [reuse, setReuse] = useState<boolean>();
   const [error, setError] = useState<{ slot: LogoSlot; text: string }>();
   const [busy, setBusy] = useState<"check" | "save">();
@@ -69,8 +71,13 @@ export default function BrandingSection() {
     hasImage("mark") && (!hasImage("light") || !hasImage("dark"));
   const useMark = canReuse && (reuse ?? saved.use_mark);
   const showVersion = version ?? saved.show_version;
+  const pageTitle = titleDraft ?? saved.page_title;
+  const trimmedTitle = pageTitle.trim();
+  const titleLength = Array.from(trimmedTitle).length;
+  const titleTooLong = titleLength > maxTitleLength;
   const dirty =
     Object.keys(changes).length > 0 ||
+    trimmedTitle !== saved.page_title ||
     showVersion !== saved.show_version ||
     useMark !== saved.use_mark;
 
@@ -151,6 +158,7 @@ export default function BrandingSection() {
 
   function discard() {
     setChanges({});
+    setTitleDraft(undefined);
     setVersion(undefined);
     setError(undefined);
     setReuse(undefined);
@@ -159,6 +167,7 @@ export default function BrandingSection() {
   async function save() {
     const data = new FormData();
     data.set("show_version", String(showVersion));
+    if (trimmedTitle !== saved.page_title) data.set("page_title", trimmedTitle);
     const reset = slots.every((slot) => changes[slot] === null);
     if (reset) data.set("reset", "true");
     else if (useMark !== saved.use_mark) data.set("use_mark", String(useMark));
@@ -354,6 +363,38 @@ export default function BrandingSection() {
           {t("branding.reuse")}
         </Checkbox>
       )}
+      <div className={styles.pageTitle}>
+        <div>
+          <label className={panel.sectionTitle} htmlFor="brand-page-title">
+            {t("branding.pageTitle")}
+          </label>
+          <p
+            id="brand-title-hint"
+            aria-live="polite"
+            className={titleTooLong ? styles.error : panel.sectionHint}
+          >
+            {titleTooLong
+              ? t("branding.pageTitleTooLong", {
+                  length: titleLength,
+                  max: maxTitleLength,
+                })
+              : t("branding.pageTitleHint", {
+                  defaultTitle: t("app.pageTitle"),
+                })}
+          </p>
+        </div>
+        <Input
+          id="brand-page-title"
+          aria-describedby="brand-title-hint"
+          aria-invalid={titleTooLong}
+          allowClear
+          disabled={!!busy}
+          placeholder={t("app.pageTitle")}
+          value={pageTitle}
+          status={titleTooLong ? "error" : undefined}
+          onChange={(event) => setTitleDraft(event.target.value)}
+        />
+      </div>
       <div className={styles.version}>
         <div className={panel.enableText}>
           <div id="brand-version-label" className={panel.sectionTitle}>
@@ -376,7 +417,7 @@ export default function BrandingSection() {
         )}
         <Button
           type="primary"
-          disabled={!dirty || !!busy}
+          disabled={!dirty || titleTooLong || !!busy}
           loading={busy === "save"}
           onClick={save}
         >

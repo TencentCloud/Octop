@@ -24,7 +24,7 @@ Server = Annotated[OctopServer, Depends(get_server)]
 Editor = Annotated[Any, Depends(require_permission("app_config"))]
 
 
-@router.get("/branding", openapi_extra={"security": []}, summary="Read public logo preferences")
+@router.get("/branding", openapi_extra={"security": []}, summary="Read public branding preferences")
 def get_branding(server: Server, response: Response) -> Branding:
     response.headers["Cache-Control"] = "no-store"
     return read_branding(server.services.settings_repo if server.services else None)
@@ -92,11 +92,24 @@ def get_manifest(server: Server) -> JSONResponse:
     )
 
 
-@router.put("/admin/app-config/branding", summary="Publish logos and version visibility")
+async def _page_title(
+    request: Request, page_title: Annotated[str | None, Form()] = None
+) -> str | None:
+    # FastAPI maps an empty form field to None. Only an explicit empty field
+    # clears the title, so older clients can still update logos independently.
+    if page_title is None and "page_title" in await request.form():
+        return ""
+    return page_title
+
+
+@router.put(
+    "/admin/app-config/branding", summary="Publish logos, page title and version visibility"
+)
 def put_branding(
     server: Server,
     _: Editor,
     show_version: Annotated[bool, Form()],
+    page_title: Annotated[str | None, Depends(_page_title)],
     mark: Annotated[UploadFile | None, File()] = None,
     light: Annotated[UploadFile | None, File()] = None,
     dark: Annotated[UploadFile | None, File()] = None,
@@ -105,7 +118,9 @@ def put_branding(
     reset: Annotated[bool, Form()] = False,
 ) -> Branding:
     """Upload independent square icons or 753:289 wordmarks (static PNG, JPEG or
-    WebP, up to 2 MiB each). Only use the mark in empty slots when opted in."""
+    WebP, up to 2 MiB each). Only use the mark in empty slots when opted in.
+    Omit page_title to keep it or send an empty value to restore the default.
+    The public title is a single line of up to 64 characters."""
     assert server.services is not None
     uploads = {
         name: upload.file.read(MAX_BYTES + 1)
@@ -115,6 +130,7 @@ def put_branding(
     return save_branding(
         server.services.settings_repo,
         show_version=show_version,
+        page_title=page_title,
         uploads=uploads,
         clear=list(clear or []),
         reset=reset,

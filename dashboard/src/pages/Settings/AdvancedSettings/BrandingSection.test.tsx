@@ -136,6 +136,56 @@ it("switches the wordmarks, both channel images and install links, then restores
   );
 });
 
+it("saves trimmed page titles separately from images and sends an explicit empty title on clear", async () => {
+  const published = { ...custom, show_version: false, page_title: "研发中心" };
+  applyBranding(published);
+  const updated = { ...published, page_title: "产品团队 🐙" };
+  vi.mocked(brandingApi.save)
+    .mockResolvedValueOnce(updated)
+    .mockResolvedValueOnce({ ...published, page_title: "" });
+  render(<BrandingSection />);
+  const input = screen.getByRole("textbox", { name: "branding.pageTitle" });
+  const save = screen.getByRole("button", { name: "branding.save" });
+  expect(input).toHaveValue(published.page_title);
+  fireEvent.change(input, { target: { value: "  产品团队 🐙  " } });
+  fireEvent.click(save);
+  await waitFor(() => expect(input).toHaveValue(updated.page_title));
+  expect(
+    Object.fromEntries(vi.mocked(brandingApi.save).mock.calls[0][0]),
+  ).toEqual({
+    page_title: updated.page_title,
+    show_version: "false",
+  });
+  fireEvent.change(input, { target: { value: "   " } });
+  fireEvent.click(save);
+  await waitFor(() => expect(input).toHaveValue(""));
+  expect(vi.mocked(brandingApi.save).mock.calls[1][0].get("page_title")).toBe(
+    "",
+  );
+  expect(save).toBeDisabled();
+});
+
+it("counts Unicode characters, keeps the title on logo reset and discards unsaved edits", () => {
+  applyBranding({ ...custom, page_title: "团队助手" });
+  render(<BrandingSection />);
+  const input = screen.getByRole("textbox", { name: "branding.pageTitle" });
+  const save = screen.getByRole("button", { name: "branding.save" });
+  fireEvent.change(input, { target: { value: "🐙".repeat(65) } });
+  expect(input).toHaveAttribute("aria-invalid", "true");
+  expect(input).toHaveAccessibleDescription("branding.pageTitleTooLong");
+  expect(save).toBeDisabled();
+  const valid = "🐙".repeat(64);
+  fireEvent.change(input, { target: { value: valid } });
+  expect(input).toHaveAccessibleDescription("branding.pageTitleHint");
+  expect(save).toBeEnabled();
+  fireEvent.click(screen.getByText("branding.reset"));
+  expect(input).toHaveValue(valid);
+  fireEvent.click(screen.getByText("branding.cancel"));
+  expect(input).toHaveValue("团队助手");
+  expect(save).toBeDisabled();
+  expect(brandingApi.save).not.toHaveBeenCalled();
+});
+
 it("saves version visibility without a logo and retains a number-free update action", async () => {
   vi.mocked(brandingApi.save).mockResolvedValueOnce({
     ...defaultBranding,

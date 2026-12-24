@@ -429,6 +429,7 @@
           var brand = JSON.parse(
             localStorage.getItem("octop:branding:%BASE_URL%") || "{}",
           );
+          if (brand.page_title) document.title = brand.page_title;
           if (/^[a-f0-9]{20}$/.test(brand.revision)) {
             ["light", "dark"].forEach(function (mode) {
               var img = document.querySelector(".octop-boot-logo-" + mode);
