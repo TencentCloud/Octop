@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import type { ResolvedModel } from "../../../api/types";
@@ -70,15 +76,12 @@ const baseProps = {
 };
 
 describe("ChatInputActionsRow plus menu", () => {
-  it("saves an auto priority model from the model menu", async () => {
+  it("hides preferred star buttons while keeping preferred hint on Auto", async () => {
     preferenceMocks.get.mockResolvedValue({
-      preferred_model: null,
+      preferred_model: "Provider/compact-model",
       locale: "en",
       remote_browser_bookmarks: [],
       model_reasoning: {},
-    });
-    preferenceMocks.patch.mockResolvedValue({
-      preferred_model: "Provider/compact-model",
     });
 
     render(
@@ -88,13 +91,15 @@ describe("ChatInputActionsRow plus menu", () => {
     );
 
     fireEvent.click(screen.getByLabelText("Model"));
-    fireEvent.click(await screen.findByLabelText("models.setAsPreferred"));
-
-    await waitFor(() => {
-      expect(preferenceMocks.patch).toHaveBeenCalledWith({
-        preferred_model: "Provider/compact-model",
-      });
-    });
+    expect(
+      await screen.findByText("chat.modelAutoPreferredHint"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("models.setAsPreferred"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("models.clearPreferred"),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps approval, shortcuts, and attachments on the toolbar", () => {
@@ -456,16 +461,198 @@ describe("ChatInputActionsRow plus menu", () => {
 
     fireEvent.click(screen.getByTestId("composer-plus"));
     fireEvent.click(await screen.findByText("Model"));
+    expect(await screen.findByText("Provider")).toBeInTheDocument();
+    expect(screen.getByText("Compact Model")).toBeInTheDocument();
+    expect(screen.getByText("Other")).toBeInTheDocument();
+    expect(screen.getByText("Other Model")).toBeInTheDocument();
     expect(
-      await screen.findByText("Provider / Compact Model"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Other / Other Model")).toBeInTheDocument();
+      screen.queryByText("Provider / Compact Model"),
+    ).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByPlaceholderText("Search models"), {
       target: { value: "compact" },
     });
-    expect(screen.getByText("Provider / Compact Model")).toBeInTheDocument();
-    expect(screen.queryByText("Other / Other Model")).not.toBeInTheDocument();
+    expect(screen.getByText("Provider")).toBeInTheDocument();
+    expect(screen.getByText("Compact Model")).toBeInTheDocument();
+    expect(screen.queryByText("Other")).not.toBeInTheDocument();
+    expect(screen.queryByText("Other Model")).not.toBeInTheDocument();
+  });
+
+  it("groups models by provider and keeps trigger label concise", async () => {
+    const onModelChange = vi.fn();
+    const groupedModels: ResolvedModel[] = [
+      {
+        provider_id: 1,
+        provider_name: "ds-account",
+        provider_display_name: "DeepSeek 账号",
+        provider_kind: "deepseek",
+        model: "deepseek-v4.1-flash",
+        name: "DeepSeek-V4.1-Flash",
+        context_window: 128_000,
+      },
+      {
+        provider_id: 1,
+        provider_name: "ds-account",
+        provider_display_name: "DeepSeek 账号",
+        provider_kind: "deepseek",
+        model: "deepseek-v4-pro",
+        name: "DeepSeek-V4-Pro",
+        context_window: 128_000,
+      },
+      {
+        provider_id: 2,
+        provider_name: "ds-api",
+        provider_display_name: "DeepSeek API",
+        provider_kind: "deepseek",
+        model: "deepseek-v4.1-flash",
+        name: "DeepSeek-V4.1-Flash",
+        context_window: 128_000,
+      },
+    ];
+    render(
+      <MemoryRouter>
+        <ChatInputActionsRow
+          {...baseProps}
+          availableModels={groupedModels}
+          selectedModel="ds-account/deepseek-v4.1-flash"
+          onModelChange={onModelChange}
+          availableConnectors={[]}
+          onConnectorsChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByTestId("composer-plus"));
+    expect(await screen.findByText("DeepSeek-V4.1-Flash")).toBeInTheDocument();
+    expect(
+      screen.queryByText("DeepSeek 账号 / DeepSeek-V4.1-Flash"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Model"));
+
+    const accountGroup = await screen.findByRole("group", {
+      name: "DeepSeek 账号",
+    });
+    const apiGroup = screen.getByRole("group", { name: "DeepSeek API" });
+    expect(
+      within(accountGroup).getByText("DeepSeek-V4.1-Flash"),
+    ).toBeInTheDocument();
+    expect(
+      within(accountGroup).getByText("DeepSeek-V4-Pro"),
+    ).toBeInTheDocument();
+    expect(
+      within(apiGroup).getByText("DeepSeek-V4.1-Flash"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(apiGroup).getByText("DeepSeek-V4.1-Flash"));
+    expect(onModelChange).toHaveBeenCalledWith("ds-api/deepseek-v4.1-flash");
+
+    // Re-open and verify searching by provider display name keeps that group.
+    fireEvent.click(screen.getByTestId("composer-plus"));
+    fireEvent.click(await screen.findByText("Model"));
+    fireEvent.change(await screen.findByPlaceholderText("Search models"), {
+      target: { value: "DeepSeek API" },
+    });
+    expect(
+      screen.queryByRole("group", { name: "DeepSeek 账号" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "DeepSeek API" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens another model's reasoning settings without switching models", async () => {
+    const onModelChange = vi.fn();
+    const onReasoningChange = vi.fn();
+    preferenceMocks.get.mockResolvedValue({
+      preferred_model: null,
+      locale: "en",
+      remote_browser_bookmarks: [],
+      model_reasoning: {},
+    });
+    preferenceMocks.patch.mockImplementation(
+      async (body: { model_reasoning?: Record<string, unknown> }) => ({
+        preferred_model: null,
+        locale: "en",
+        remote_browser_bookmarks: [],
+        model_reasoning: body.model_reasoning ?? {},
+      }),
+    );
+
+    const reasoningConfig = {
+      adapter: "openai" as const,
+      toggle: true,
+      default_mode: "auto" as const,
+      default_effort: null,
+      efforts: ["low", "high"],
+    };
+    const reasoningModels: ResolvedModel[] = [
+      {
+        provider_id: 1,
+        provider_name: "Provider",
+        provider_kind: "openai",
+        model: "model-a",
+        name: "Model A",
+        context_window: 128_000,
+        reasoning_config: reasoningConfig,
+      },
+      {
+        provider_id: 2,
+        provider_name: "Other",
+        provider_kind: "openai",
+        model: "model-b",
+        name: "Model B",
+        context_window: 128_000,
+        reasoning_config: reasoningConfig,
+      },
+    ];
+
+    render(
+      <MemoryRouter>
+        <ChatInputActionsRow
+          {...baseProps}
+          availableModels={reasoningModels}
+          selectedModel="Provider/model-a"
+          onModelChange={onModelChange}
+          onReasoningChange={onReasoningChange}
+          reasoningMode="auto"
+          reasoningEffort={null}
+          availableConnectors={[]}
+          onConnectorsChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByTestId("composer-plus"));
+    fireEvent.click(await screen.findByText("Model"));
+
+    fireEvent.click(await screen.findByLabelText("Other / Model B 思考模式"));
+    expect(onModelChange).not.toHaveBeenCalled();
+    expect(await screen.findByText("Model B")).toBeInTheDocument();
+    expect(screen.getByText("Other")).toBeInTheDocument();
+    expect(screen.queryByText("Other / Model B")).not.toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole("button", { name: "开启" }));
+    fireEvent.click(screen.getByRole("button", { name: "high" }));
+
+    expect(onModelChange).not.toHaveBeenCalled();
+    expect(onReasoningChange).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(preferenceMocks.patch).toHaveBeenLastCalledWith({
+        model_reasoning: {
+          "Other/model-b": { mode: "enabled", effort: "high" },
+        },
+      });
+    });
+
+    fireEvent.click(screen.getByLabelText("返回"));
+    const otherGroup = await screen.findByRole("group", { name: "Other" });
+    expect(within(otherGroup).getByText("high")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Provider / Model A 思考模式"));
+    fireEvent.click(await screen.findByRole("button", { name: "关闭" }));
+    expect(onModelChange).not.toHaveBeenCalled();
+    expect(onReasoningChange).toHaveBeenCalledWith("disabled", null);
   });
 
   it("shows a search box in the skill picker", async () => {
