@@ -5457,7 +5457,60 @@ class AgentManager:
             configurable = dict(req.get("configurable") or {})
             configurable["plugin_tool_configs"] = tool_configs
             req["configurable"] = configurable
+        self._stamp_observability_identity(req)
         return apply_agent_runtime_to_stream_request(req, agent_cfg)
+
+    def _stamp_observability_identity(self, req: dict[str, Any]) -> None:
+        """Attach readable identity fields for observability trace metadata.
+
+        octop-harness forwards every ``ChatRequest.metadata`` entry into the
+        root run's metadata next to its own ``langfuse_user_id`` / ``source``
+        keys, so each Langfuse trace gains a ``username`` (login name),
+        ``user_display_name``, ``expert_name`` and ``channel`` (``wecom`` /
+        ``feishu`` / ``dashboard`` ...) for cost dashboards and audit trails.
+
+        Field semantics: ``username`` is the unique login name — safe to
+        aggregate cost by. ``user_display_name`` is the human-readable label
+        and may repeat across users, so it is display-only. The authoritative
+        identifiers remain the harness-stamped ``langfuse_user_id`` (user) and
+        ``agent_id`` (expert).
+
+        Values already present in the caller-supplied metadata win over the
+        derived ones, and a present field skips its DB lookup entirely: no
+        users-table read happens when ``username`` is supplied, and no
+        agents-table read happens when ``expert_name`` is supplied. The
+        request's own config read (``get_config``) is left untouched so its
+        callers/mocks keep working.
+        """
+        metadata = dict(req.get("metadata") or {})
+
+        if "username" not in metadata:
+            user_row = None
+            raw_user = req.get("user")
+            if not isinstance(raw_user, bool) and isinstance(raw_user, int | str):
+                try:
+                    user_id = int(raw_user)
+                except ValueError:
+                    user_id = 0
+                if user_id > 0:
+                    user_row = self._repos.user_repo.get(user_id)
+            if user_row is not None:
+                metadata.setdefault("username", user_row.username.strip())
+                metadata.setdefault("user_display_name", (user_row.display_name or "").strip())
+            else:
+                metadata.setdefault("username", "")
+                metadata.setdefault("user_display_name", "")
+
+        if "expert_name" not in metadata:
+            agent_key = str(req.get("agent_id") or "").strip()
+            row = self.get_row(agent_key) if agent_key else None
+            metadata["expert_name"] = (row.name or "").strip() if row is not None else ""
+
+        if "channel" not in metadata:
+            source = str(req.get("source") or "").strip()
+            metadata["channel"] = source.split("/", 1)[0] if source else ""
+
+        req["metadata"] = metadata
 
     def _stream_model_label(self, agent_id: str, request: dict[str, Any], thread_id: str) -> str:
         raw = request.get("model")
