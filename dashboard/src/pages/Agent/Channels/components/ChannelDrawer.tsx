@@ -1344,6 +1344,7 @@ export function ChannelDrawer({
       for (const [k, v] of Object.entries(rest)) {
         if (
           k === "name" ||
+          k === "enabled" ||
           k === "c2c_streaming" ||
           v === undefined ||
           v === null ||

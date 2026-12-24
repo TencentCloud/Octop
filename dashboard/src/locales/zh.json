@@ -8349,7 +8349,6 @@
     }
   },
   "connectors": {
-    "platformId": "灵策智算",
     "tabMine": "我的连接",
     "loadFailed": "加载连接器失败",
     "tabCatalog": "服务目录",

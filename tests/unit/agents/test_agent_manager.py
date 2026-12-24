@@ -1781,6 +1781,22 @@ def test_cube_spec_uses_persisted_owner_and_host_connection_settings(manager: Ag
     assert manager._prepare_cube_backend(fixed, row)["octop_scope"] == "agent"
 
 
+def test_cube_runtime_keeps_workspace_backup_configuration(
+    manager: AgentManager, monkeypatch: Any
+) -> None:
+    backup = {"type": "s3", "bucket": "test-archive"}
+    monkeypatch.setenv("OCTOP_CUBE_WORKSPACE_BACKUP", json.dumps(backup))
+    monkeypatch.setenv("OCTOP_CUBE_WORKSPACE_BACKUP_PATH", "/workspace")
+    monkeypatch.setenv("OCTOP_CUBE_WORKSPACE_BACKUP_PREFIX", "test")
+
+    row = _row(agent_id="cube-agent")
+    prepared = manager._prepare_cube_backend({"type": "cubesandbox"}, row)
+
+    assert prepared["workspace_backup"] == backup
+    assert prepared["workspace_backup_path"] == "/workspace"
+    assert prepared["workspace_backup_prefix"] == "test"
+
+
 def test_backend_spec_for_row_neutralizes_host_root_on_windows(
     manager: AgentManager, monkeypatch: Any
 ) -> None:
@@ -3481,10 +3497,16 @@ def test_workspace_archiver_unwraps_composite_default() -> None:
 @pytest.mark.parametrize(
     ("scope", "destroyed"), [("agent", True), ("user", False), ("fixed", True)]
 )
+@pytest.mark.parametrize("composite", [False, True])
 async def test_delete_destroys_named_cube_sandbox_only_for_agent_scope(
-    manager: AgentManager, monkeypatch: Any, scope: str, destroyed: bool
+    manager: AgentManager, monkeypatch: Any, scope: str, destroyed: bool, composite: bool
 ) -> None:
     """A ``named`` ref is expanded first; shared (user) sandboxes outlive the expert."""
+    backup = {"type": "s3", "bucket": "test-archive"}
+    monkeypatch.setenv("OCTOP_CUBE_WORKSPACE_BACKUP", json.dumps(backup))
+    monkeypatch.setenv("OCTOP_CUBE_WORKSPACE_BACKUP_PATH", "/workspace")
+    monkeypatch.setenv("OCTOP_CUBE_WORKSPACE_BACKUP_PREFIX", "test")
+
     user_id = manager._repos.user_repo.create(username="alice", password_hash="x", role="admin")
     manager._repos.storage_backend_repo.create(
         name="cube-main",
@@ -3493,11 +3515,17 @@ async def test_delete_destroys_named_cube_sandbox_only_for_agent_scope(
         config_json=json.dumps({"sandbox_scope": scope}),
     )
     agent_id = "AGT_CUBE_DEL"
+    named = {"type": "named", "name": "cube-main"}
+    backend = (
+        {"type": "composite", "default": {"type": "filesystem"}, "routes": {"/cube": named}}
+        if composite
+        else named
+    )
     manager._repos.agent_repo.create(
         agent_id=agent_id,
         user_id=user_id,
         name="cube-del",
-        config_json=json.dumps({"backend": {"type": "named", "name": "cube-main"}}),
+        config_json=json.dumps({"backend": backend}),
     )
     created: list[dict[str, Any]] = []
 
@@ -3522,6 +3550,10 @@ async def test_delete_destroys_named_cube_sandbox_only_for_agent_scope(
     if destroyed:
         assert created[0]["octop_agent"] == agent_id
         assert created[0]["octop_scope"] == "agent"
+        assert created[0]["reuse_only"] is True
+        assert "workspace_backup" not in created[0]
+        assert "workspace_backup_path" not in created[0]
+        assert "workspace_backup_prefix" not in created[0]
 
 
 @pytest.mark.asyncio

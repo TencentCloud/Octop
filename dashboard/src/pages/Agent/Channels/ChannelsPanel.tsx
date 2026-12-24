@@ -248,6 +248,9 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
           if (v === undefined || v === null) continue;
           if (kept.has(k) || passwordNames.has(k) || k === "client_secret")
             continue;
+          // ``enabled`` belongs to the channel row, not config_json; ignore any
+          // legacy value leaked into stored config so it cannot overwrite row.enabled.
+          if (k === "enabled") continue;
           if (row.kind === "qq" && k === "show_progress") continue;
           if (
             CHANNEL_DISPLAY_CONFIG_KEYS.includes(

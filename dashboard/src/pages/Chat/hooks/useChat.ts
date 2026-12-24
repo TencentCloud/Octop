@@ -18,20 +18,17 @@ import * as chatStore from "./chatStore";
 import { shouldBlockHistoryRefresh } from "./wsResumeGate";
 import {
   generateId,
-  extractToolData,
+  extractToolBlocks,
   extractContentBlocks,
   extractText,
   mergeAttachments,
   type ContentBlock,
 } from "../../../utils/messageParser";
 import { normalizeComposerContext } from "../utils/chatMessages";
-import { isPlaceholderToolName, preferToolName } from "./toolDisplayNames";
+import { applyToolEvent } from "./toolMessages";
 import { resolveMessageTimestampMs } from "../../../utils/formatMessageTime";
 import { inferKindFromNameAndMime } from "../utils/chatAttachments";
-import {
-  agentAttachmentAccessUrl,
-  parseToolExecutionFeedback,
-} from "../../../utils/toolMediaBlocks";
+import { agentAttachmentAccessUrl } from "../../../utils/toolMediaBlocks";
 import { injectPendingHitlMessage } from "../../../utils/injectPendingHitlMessage";
 import {
   mergeHistoryWithLocalTail,
@@ -69,10 +66,6 @@ export {
   extractContentBlocks,
   extractText,
 } from "../../../utils/messageParser";
-
-interface InternalChatMessage extends ChatMessage {
-  _toolKind?: "call" | "result";
-}
 
 function normalizeTokenUsage(value: unknown): TokenUsage | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -415,11 +408,15 @@ function messageAuthor(raw: unknown): ChatMessage["author"] {
   };
 }
 
-function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
-  const raw: InternalChatMessage[] = entries.map((entry, index) => {
-    const tool = extractToolData(entry.content);
-    const toolFeedback = parseToolExecutionFeedback(tool?.data.output);
-    const toolErrorCode = toolFeedback?.code || tool?.data.errorCode;
+interface HistoryEntry extends CallEntry {
+  steer?: boolean;
+  speakerFace?: ChatMessage["speakerFace"];
+}
+
+function convertCallEntries(entries: HistoryEntry[]): ChatMessage[] {
+  const merged: ChatMessage[] = [];
+  const byCallId = new Map<string, number[]>();
+  entries.forEach((entry, index) => {
     const fromMeta =
       entry.role === "user"
         ? attachmentsFromInboundMeta(
@@ -445,7 +442,7 @@ function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
         ? stripInlineImageMarkdown(textContent, attachments)
         : textContent;
 
-    return {
+    const message: ChatMessage = {
       id: entry.message_id || entry.entry_index || `call-${index}`,
       role:
         entry.role === "user"
@@ -456,6 +453,7 @@ function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
           ? "system"
           : "assistant",
       content: cleanedText,
+      steer: entry.role === "user" && entry.steer === true ? true : undefined,
       contentBlocks:
         cleanedText !== textContent && contentBlocks
           ? contentBlocks.map((b) =>
@@ -479,7 +477,6 @@ function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
                 ?.composer_context,
             )
           : undefined,
-      toolData: tool?.data,
       usage: normalizeTokenUsage(entry.usage ?? undefined) ?? undefined,
       durationMs:
         typeof entry.duration_ms === "number" &&
@@ -489,14 +486,7 @@ function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
           : undefined,
       metadata: normalizeMessageMetadata(entry.metadata ?? undefined),
       errorInfo:
-        tool?.kind === "result" && (toolFeedback?.isError || toolErrorCode)
-          ? {
-              message: toolFeedback?.message || tool?.data.output,
-              code: toolErrorCode || "tool_error",
-              source: "tool_result",
-              retryable: toolFeedback?.retryable,
-            }
-          : entry.status === "error"
+        entry.status === "error"
           ? {
               code:
                 typeof entry.error_code === "string" && entry.error_code
@@ -505,19 +495,14 @@ function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
               source: "history",
             }
           : undefined,
-      _toolKind: tool?.kind,
-      status:
-        tool?.kind === "result" && (toolFeedback?.isError || toolErrorCode)
-          ? "error"
-          : entry.status === "error"
-          ? "error"
-          : "done",
+      status: entry.status === "error" ? "error" : "done",
       timestamp: resolveEntryTimestamp(entry),
       speakerAgentId:
         typeof entry.speaker_agent_id === "string" &&
         entry.speaker_agent_id.trim()
           ? entry.speaker_agent_id.trim()
           : undefined,
+      speakerFace: entry.speakerFace,
       teamWrapup: Boolean(entry.team_wrapup),
       author: messageAuthor(entry.author),
       decision: parseDecisionNotice(entry.decision) ?? undefined,
@@ -529,89 +514,31 @@ function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
             .map((p) => p.trim())
         : undefined,
     };
-  });
 
-  const merged: ChatMessage[] = [];
-  const callIdToMergedIndex: Record<string, number> = {};
-  for (const cur of raw) {
-    const { _toolKind, ...current } = cur;
-    if (_toolKind === "call") {
-      const callId = current.toolData?.callId;
-      const existingIdx = callId ? callIdToMergedIndex[callId] : undefined;
-      if (existingIdx !== undefined) {
-        const existing = merged[existingIdx];
-        const name = preferToolName(
-          current.toolData?.name,
-          existing.toolData?.name,
-        );
-        const existingArgs = existing.toolData?.arguments?.trim() ?? "";
-        const incomingArgs = current.toolData?.arguments?.trim() ?? "";
-        const argumentsJson =
-          !existingArgs || existingArgs === "{}"
-            ? incomingArgs || existing.toolData?.arguments
-            : existing.toolData?.arguments;
-        if (
-          (name && name !== existing.toolData?.name) ||
-          argumentsJson !== existing.toolData?.arguments
-        ) {
-          merged[existingIdx] = {
-            ...existing,
-            toolData: {
-              ...existing.toolData,
-              name: name || existing.toolData?.name,
-              arguments: argumentsJson,
-              displayName: isPlaceholderToolName(current.toolData?.name)
-                ? existing.toolData?.displayName
-                : current.toolData?.displayName ||
-                  existing.toolData?.displayName,
-            },
-          };
-        }
-        continue;
-      }
-      merged.push(current);
-      if (callId) callIdToMergedIndex[callId] = merged.length - 1;
-      continue;
-    }
-    if (_toolKind === "result") {
-      const callId = current.toolData?.callId;
-      const targetIdx = callId ? callIdToMergedIndex[callId] : undefined;
-      if (targetIdx !== undefined) {
-        const existing = merged[targetIdx];
-        const incomingAttachments = current.attachments;
-        const attachments =
-          incomingAttachments && incomingAttachments.length > 0
-            ? mergeAttachments(existing.attachments, incomingAttachments)
-            : existing.attachments;
-        merged[targetIdx] = {
-          ...existing,
-          attachments:
-            attachments && attachments.length > 0 ? attachments : undefined,
-          toolData: {
-            ...existing.toolData,
-            output: current.toolData?.output || existing.toolData?.output,
-            errorCode: current.toolData?.errorCode,
-            returnCode: current.toolData?.returnCode,
-            ...(current.toolData?.artifact != null
-              ? { artifact: current.toolData.artifact }
-              : {}),
-          },
-          status: current.status,
-          errorInfo: current.errorInfo,
-        };
-        continue;
-      }
-      // Unmatched tool results still belong to the assistant turn — keep them
-      // as assistant so history grouping does not split process summaries.
-      merged.push({ ...current, role: "assistant" });
-      continue;
-    }
-    if (current.role === "tool" && current.toolData) {
-      merged.push({ ...current, role: "assistant" });
-      continue;
-    }
-    merged.push(current);
-  }
+    const tools = extractToolBlocks(entry.content);
+    if (!tools.length) merged.push(message);
+    tools.forEach((tool, i) => {
+      // Text, attachments, duration and usage belong to the parent only.
+      const row: ChatMessage =
+        i === 0
+          ? message
+          : {
+              id: `${message.id}:tool:${i}`,
+              role: message.role,
+              content: "",
+              timestamp: message.timestamp,
+              status: message.status,
+              errorInfo: message.errorInfo,
+              speakerAgentId: message.speakerAgentId,
+              speakerFace: message.speakerFace,
+              teamWrapup: message.teamWrapup,
+            };
+      applyToolEvent(merged, tool, {
+        speaker: row.speakerAgentId,
+        history: { message: row, byCallId },
+      });
+    });
+  });
 
   // Roll up usage across a Turn so the UI reflects Turn-level totals.
   //
@@ -751,6 +678,7 @@ function isDisplayableHistoryMessage(message: ChatMessage): boolean {
 export function convertHistoryMessages(
   messages: Array<{
     role: string;
+    steer?: boolean;
     content: unknown;
     id?: string;
     usage?: unknown;
@@ -761,6 +689,7 @@ export function convertHistoryMessages(
     status?: string;
     error_code?: string;
     agent_id?: string;
+    speakerFace?: ChatMessage["speakerFace"];
     team_wrapup?: boolean;
     edited_files?: string[];
     decision?: unknown;
@@ -774,7 +703,7 @@ export function convertHistoryMessages(
   }>,
   agentId?: string,
 ): ChatMessage[] {
-  const entries: CallEntry[] = messages.map((message, index) => {
+  const entries = messages.map((message, index): HistoryEntry => {
     const meta: Record<string, unknown> = {};
     if (message.composer_context) {
       meta.composer_context = message.composer_context;
@@ -787,6 +716,8 @@ export function convertHistoryMessages(
       entry_index: `hist-${index}`,
       role: message.role,
       content: toHistoryContentBlocks(message.content),
+      steer: message.steer,
+      speakerFace: message.speakerFace,
       usage: normalizeTokenUsage(message.usage ?? undefined),
       duration_ms:
         typeof message.duration_ms === "number"

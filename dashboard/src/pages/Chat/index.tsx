@@ -115,8 +115,7 @@ import { useHistoryMigration } from "./hooks/useHistoryMigration";
 import HistoryMigrationBanner from "./components/HistoryMigrationBanner";
 import { apiErrorMessage } from "../../utils/apiError";
 import PwaInstallPrompt from "../../components/PwaInstallPrompt";
-import { TodoListView } from "../../components/TodoProgressPanel";
-import { latestTodoPlan } from "../../utils/parseWriteTodos";
+import TodoProgressDock from "./components/TodoProgressDock";
 import { promptNeedsUserInput } from "../../utils/quickInputPrefill";
 import { OPEN_NAV_RECORDS_EVENT } from "../../layouts/chatHistoryRail";
 import {
@@ -441,9 +440,6 @@ function ChatPageInner() {
     [messages],
   );
   const pendingAsk = useMemo(() => findPendingAsk(messages), [messages]);
-  const todoPlan = useMemo(() => latestTodoPlan(messages), [messages]);
-  const todoPlanLive =
-    Boolean(todoPlan?.inLatestTurn) && (isStreaming || liveSpeakers.length > 0);
 
   const refreshBrowserRef = useRef<() => void>(() => {});
 
@@ -2111,18 +2107,14 @@ function ChatPageInner() {
               showCard={!hasPendingHitlPause}
               onDecision={handleHitlDecision}
             />
-            {todoPlan ? (
-              <div className={styles.taskDock}>
-                <div className={styles.composerTaskDock}>
-                  <TodoListView
-                    key={activeThreadId ?? ""}
-                    items={todoPlan.items}
-                    isStreaming={todoPlanLive}
-                    interrupted={todoPlan.interrupted}
-                  />
-                </div>
-              </div>
-            ) : null}
+            <TodoProgressDock
+              key={activeThreadId ?? ""}
+              messages={messages}
+              isStreaming={isStreaming || liveSpeakers.length > 0}
+              turnStatus={
+                hasPendingHitlPause || pendingAsk ? "running" : lastTurn?.status
+              }
+            />
             <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
             <ChatInput
               ref={chatInputRef}

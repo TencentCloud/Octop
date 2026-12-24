@@ -269,25 +269,27 @@ gh pr create \
 
 ## Release checklist
 - [ ] CI green
-- [ ] Merge this PR into main
+- [ ] Merge this PR into main with a **merge commit** (not squash)
 - [ ] After merge, GitHub Action auto-pushes v{version} tag on main tip
 EOF
 )"
 ```
 
-- 成功时展示 PR URL，并明确告知：
-  - 合并前不要手动打 tag；
-  - 合并后会自动发版（自动打 tag）。
+- 成功后进入步骤 6。不要让用户去点 PR 链接操作。
 - 若 `gh` 失败：中止（此时尚未发版），提示手动创建 PR：
   `{RELEASE_BRANCH_PREFIX}{version}` → `{TARGET_BRANCH}`
 
 ### 步骤 6 — 等待合入后，由 Action 在 main tip 打 tag
 
-1. 询问用户 PR 是否已合并，或轮询：
-   ```bash
-   gh pr view {pr_url} --json state,mergedAt
+1. 询问：
    ```
-   未合并则等待；无需本地执行打 tag。
+   是否用 merge commit 合入 release PR？[y/N]
+   ```
+   用户输入 `y` 后执行（禁止 squash）：
+   ```bash
+   gh pr merge {pr_url} --merge
+   ```
+   未确认则中止。无需本地执行打 tag。
 
 2. 合并后：
    - `auto-tag-on-release.yml` 会读取合并后 `main` 的 `pyproject.toml` 版本并推送 `{TAG_PREFIX}{version}`。
