@@ -11,13 +11,11 @@ import { ArrowDownToLine, ArrowUpToLine, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
-import {
-  knowledgeBasesApi,
-  type KnowledgeDocument,
-} from "../../../api/modules/knowledgeBases";
+import { knowledgeBasesApi } from "../../../api/modules/knowledgeBases";
 import DocumentPreviewCore from "../../../components/DocumentPreviewCore";
 import DocumentPreviewLoading from "../../../components/DocumentPreviewLoading";
 import Markdown from "../../../components/Markdown";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { apiErrorMessage, isNotFoundApiError } from "../../../utils/apiError";
 import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
 import { getDocKind, type DocKind } from "../../../utils/docKind";
@@ -30,30 +28,10 @@ import {
 import { stripFrontmatter } from "../../../utils/markdown";
 import type { KnowledgeCitation } from "../../../utils/parseKnowledgeCitations";
 import chatStyles from "../index.module.less";
+import { resolveCitationDocument } from "../utils/resolveKnowledgeCitationDocument";
 import styles from "./KnowledgeCitationPanelContent.module.less";
 
 type PreviewMode = "rich" | "markdown" | "text";
-
-const DOC_LIST_TTL_MS = 30_000;
-const docListCache = new Map<
-  string,
-  { at: number; docs: KnowledgeDocument[] }
->();
-
-async function resolveCitationDocument(
-  kbId: string,
-  docId: string,
-): Promise<KnowledgeDocument | null> {
-  const now = Date.now();
-  const cached = docListCache.get(kbId);
-  let docs =
-    cached && now - cached.at <= DOC_LIST_TTL_MS ? cached.docs : undefined;
-  if (!docs) {
-    docs = await knowledgeBasesApi.listDocuments(kbId);
-    docListCache.set(kbId, { at: now, docs });
-  }
-  return docs.find((row) => row.id === docId && !row.is_dir) ?? null;
-}
 
 interface KnowledgeCitationPanelContentProps {
   citation: KnowledgeCitation;
@@ -72,7 +50,16 @@ export default function KnowledgeCitationPanelContent({
   const { t } = useTranslation();
   const { message } = App.useApp();
   const navigate = useNavigate();
+  const currentUser = useCurrentUser();
+  const currentUserKey = currentUser
+    ? `${currentUser.id ?? ""}:${currentUser.username ?? ""}`
+    : "";
+  const citationKey = `${currentUserKey}:${citation.kbId}:${citation.docId}`;
   const textBodyRef = useRef<HTMLDivElement | null>(null);
+  const requestSeqRef = useRef(0);
+  const activeCitationKeyRef = useRef(citationKey);
+  activeCitationKeyRef.current = citationKey;
+  const originalNotFoundKeyRef = useRef<string | null>(null);
 
   const [mode, setMode] = useState<PreviewMode>("text");
   const [kind, setKind] = useState<DocKind | null>(null);
@@ -83,13 +70,15 @@ export default function KnowledgeCitationPanelContent({
     citation.path,
   );
   const [canDownload, setCanDownload] = useState(false);
-  const [richMissing, setRichMissing] = useState(false);
+  const [richMissingKey, setRichMissingKey] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
 
+  const richMissing = richMissingKey === citationKey;
   const isRich = mode === "rich" && kind != null && !richMissing;
 
   const loadTextPreview = useCallback(
-    async (c: KnowledgeCitation) => {
+    async (c: KnowledgeCitation, isStale: () => boolean) => {
+      if (isStale()) return;
       setLoading(true);
       try {
         const asMarkdown = isKnowledgeMarkdownDocument({
@@ -101,7 +90,8 @@ export default function KnowledgeCitationPanelContent({
             c.kbId,
             c.docId,
           );
-          setFilename(payload.filename || c.filename);
+          if (isStale()) return;
+          setFilename((prev) => payload.filename || prev || c.filename);
           setText(
             payload.text.trim()
               ? payload.text
@@ -114,48 +104,72 @@ export default function KnowledgeCitationPanelContent({
           c.kbId,
           c.docId,
         );
-        setFilename(preview.filename || c.filename);
+        if (isStale()) return;
+        setFilename((prev) => preview.filename || prev || c.filename);
         setText(
           preview.text.trim() ? preview.text : t("knowledgeBases.previewEmpty"),
         );
         setMode("text");
       } finally {
-        setLoading(false);
+        if (!isStale()) {
+          setLoading(false);
+        }
       }
     },
     [t],
   );
 
   useEffect(() => {
+    const seq = ++requestSeqRef.current;
+    if (originalNotFoundKeyRef.current !== citationKey) {
+      originalNotFoundKeyRef.current = null;
+    }
+    const controller = new AbortController();
+    const isStale = () =>
+      controller.signal.aborted || requestSeqRef.current !== seq;
+
     if (!citation.kbId || !citation.docId) {
       message.error(t("chat.citationPreviewFailed"));
       setLoadFailed(true);
-      return;
+      setLoading(false);
+      setCanDownload(false);
+      setRichMissingKey(null);
+      return () => {
+        if (requestSeqRef.current === seq) {
+          requestSeqRef.current += 1;
+        }
+        controller.abort();
+      };
     }
 
-    let cancelled = false;
     setLoadFailed(false);
     setText("");
     setFilename(citation.filename);
     setResolvedPath(citation.path);
-    setRichMissing(false);
+    setRichMissingKey(null);
     setKind(null);
     setCanDownload(false);
-    textBodyRef.current?.scrollTo({ top: 0 });
+    textBodyRef.current?.scrollTo?.({ top: 0 });
 
     const hydrateMeta = async () => {
       try {
         const doc = await resolveCitationDocument(
           citation.kbId,
           citation.docId,
+          {
+            userScope: currentUserKey,
+            signal: controller.signal,
+          },
         );
-        if (cancelled || !doc) return;
+        if (isStale() || !doc) return;
         if (doc.path) setResolvedPath(doc.path);
         if (doc.filename) setFilename(doc.filename);
-        const originalOk = doc.has_original !== false;
+        const originalOk =
+          doc.has_original !== false &&
+          originalNotFoundKeyRef.current !== citationKey;
         setCanDownload(originalOk);
         if (!originalOk && isRichPreviewFilename(citation.filename)) {
-          setRichMissing(true);
+          setRichMissingKey(citationKey);
         }
       } catch {
         // Meta is best-effort; preview can still proceed.
@@ -175,29 +189,37 @@ export default function KnowledgeCitationPanelContent({
       setLoading(false);
       setCanDownload(true);
       return () => {
-        cancelled = true;
+        if (requestSeqRef.current === seq) {
+          requestSeqRef.current += 1;
+        }
+        controller.abort();
       };
     }
 
     setMode("text");
     setLoading(true);
-    void loadTextPreview(citation).catch((error: unknown) => {
-      if (cancelled) return;
+    void loadTextPreview(citation, isStale).catch((error: unknown) => {
+      if (isStale()) return;
       message.error(apiErrorMessage(error, t("chat.citationPreviewFailed"), t));
       setLoadFailed(true);
     });
 
     return () => {
-      cancelled = true;
+      if (requestSeqRef.current === seq) {
+        requestSeqRef.current += 1;
+      }
+      controller.abort();
     };
-  }, [citation, loadTextPreview, message, t]);
+  }, [citation, citationKey, currentUserKey, loadTextPreview, message, t]);
 
   useEffect(() => {
     if (!richMissing) return;
-    setCanDownload(false);
+    const seq = requestSeqRef.current;
     let cancelled = false;
-    void loadTextPreview(citation).catch((error: unknown) => {
-      if (cancelled) return;
+    const isStale = () => cancelled || requestSeqRef.current !== seq;
+    setCanDownload(false);
+    void loadTextPreview(citation, isStale).catch((error: unknown) => {
+      if (isStale()) return;
       message.error(apiErrorMessage(error, t("chat.citationPreviewFailed"), t));
       setLoadFailed(true);
     });
@@ -211,6 +233,7 @@ export default function KnowledgeCitationPanelContent({
       onProgress?: (loaded: number, total: number) => void,
       signal?: AbortSignal,
     ) => {
+      const activeKey = citationKey;
       try {
         const blob = await knowledgeBasesApi.fetchDocumentFile(
           citation.kbId,
@@ -219,21 +242,31 @@ export default function KnowledgeCitationPanelContent({
           onProgress,
           signal,
         );
-        setCanDownload(true);
+        if (
+          activeCitationKeyRef.current === activeKey &&
+          originalNotFoundKeyRef.current !== activeKey
+        ) {
+          setCanDownload(true);
+        }
         return blob;
       } catch (error) {
-        if (isNotFoundApiError(error)) {
-          setRichMissing(true);
+        if (
+          activeCitationKeyRef.current === activeKey &&
+          isNotFoundApiError(error)
+        ) {
+          originalNotFoundKeyRef.current = activeKey;
+          setRichMissingKey(activeKey);
           setCanDownload(false);
         }
         throw error;
       }
     },
-    [citation.docId, citation.kbId],
+    [citation.docId, citation.kbId, citationKey],
   );
 
   const downloadOriginal = useCallback(async () => {
     if (!canDownload) return;
+    const activeKey = citationKey;
     try {
       const blob = await knowledgeBasesApi.fetchDocumentFile(
         citation.kbId,
@@ -242,18 +275,25 @@ export default function KnowledgeCitationPanelContent({
       );
       await saveBlobAsFile(blob, filename || citation.filename || "download");
     } catch (error) {
-      if (isNotFoundApiError(error)) {
+      if (
+        activeCitationKeyRef.current === activeKey &&
+        isNotFoundApiError(error)
+      ) {
+        originalNotFoundKeyRef.current = activeKey;
         setCanDownload(false);
       }
-      message.error(
-        apiErrorMessage(error, t("knowledgeBases.downloadOriginalFailed"), t),
-      );
+      if (activeCitationKeyRef.current === activeKey) {
+        message.error(
+          apiErrorMessage(error, t("knowledgeBases.downloadOriginalFailed"), t),
+        );
+      }
     }
   }, [
     canDownload,
     citation.docId,
     citation.filename,
     citation.kbId,
+    citationKey,
     filename,
     message,
     t,
@@ -268,7 +308,7 @@ export default function KnowledgeCitationPanelContent({
   }, [citation, navigate, resolvedPath]);
 
   const scrollMarkdownTop = () => {
-    textBodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    textBodyRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
   };
 
   useLayoutEffect(() => {
@@ -326,7 +366,7 @@ export default function KnowledgeCitationPanelContent({
       <div className={styles.panel}>
         <div className={styles.richBody}>
           <DocumentPreviewCore
-            key={`${citation.kbId}:${citation.docId}`}
+            key={citationKey}
             kind={kind}
             filename={filename || citation.filename || ""}
             fetchBlob={fetchBlob}
