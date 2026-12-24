@@ -33,6 +33,7 @@ def make_manager(tmp_path):
     registry = AgentManager.__new__(AgentManager)
     registry._active_invocations = {}
     registry._archive_tasks = {}
+    registry._boot_starts = {}
     registry._invocation_waiters = {}
     registry._history_backfills = {}
     registry._reclaim_pending = set()

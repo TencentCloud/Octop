@@ -196,10 +196,22 @@ def _model_retry_on_failure(
 _PROVIDER_RELOAD_CONCURRENCY = 6
 # One hung remote backend must not block ``octop run`` from serving HTTP.
 _AGENT_BOOT_START_TIMEOUT = 60.0
+_AGENT_BOOT_SEED_TIMEOUT = 180.0
+_MAX_BOOT_CONCURRENCY = 8
 
 _AGENT_STATES_NEEDING_MODEL_RELOAD = frozenset({"failed", "created"})
 
 _HARNESS_AGENT_CONFIG_FIELDS = frozenset(item.name for item in fields(HarnessAgentConfig))
+
+
+def _boot_concurrency() -> int:
+    raw = os.environ.get("OCTOP_AGENT_BOOT_CONCURRENCY", "1")
+    with suppress(ValueError):
+        limit = int(raw)
+        if 1 <= limit <= _MAX_BOOT_CONCURRENCY:
+            return limit
+    logger.warning("Invalid OCTOP_AGENT_BOOT_CONCURRENCY; booting serially")
+    return 1
 
 
 def _reject_shared_memory_namespace(rows: list[Any], agent_id: str) -> None:
@@ -647,6 +659,7 @@ class AgentManager:
         # Serialize start/reload per agent so parallel provider reloads cannot
         # double-register the same harness id ("already exists in the registry").
         self._agent_lifecycle_locks: dict[str, asyncio.Lock] = {}
+        self._boot_starts: dict[int, asyncio.Task[HarnessAgent | None]] = {}
         # Serialize harness execution per thread. Dashboard turns are queued by
         # the channel debounce lock, but POST /chat/hitl/resume (and cron)
         # drive the same checkpoint without it — two concurrent executions on
@@ -819,35 +832,142 @@ class AgentManager:
             self._harness_manager.set_security_policy(self._security.harness_policy())
 
         rows = self._repos.agent_repo.list_all(include_disabled=False)
+        active = [row for row in rows if row.last_state != "stopped"]
+        limit = _boot_concurrency()
+        if limit == 1:
+            for row in active:
+                await self._boot_one(row)
+            return
+        await self._boot_agents(active, limit)
+
+    def _boot_sandbox(self, row: AgentRow) -> str | None:
+        """Only fan out experts with a known, user-scoped Docker sandbox."""
+        from octop_harness.backends.docker_sandbox import resolve_sandbox_name
+
+        from octop.infra.backend.adapter import row_to_backend_spec
+
+        if row.kind != "expert" or row.user_id is None:
+            return None
+        spec = self._agent_config_dict(row).get("backend")
+        if isinstance(spec, dict) and spec.get("type") == "named":
+            backend = self._repos.storage_backend_repo.get_by_name(str(spec.get("name") or ""))
+            if not backend or not backend.enabled or backend.kind != "docker":
+                return None
+            spec = row_to_backend_spec(backend)
+        if not isinstance(spec, dict) or spec.get("type") != "docker":
+            return None
+        if spec.get("sandbox_scope") != "user" or spec.get("container_name"):
+            return None
+        spec = self._prepare_docker_backend(spec, row)
+        if not spec.get("username"):
+            return None
+        return resolve_sandbox_name(
+            sandbox_scope="user",
+            sandbox_prefix=spec["sandbox_prefix"],
+            username=spec["username"],
+        )
+
+    async def _boot_agents(self, rows: list[AgentRow], limit: int) -> None:
+        from octop.infra.agents.teams import is_team_agent
+
+        owners: dict[str, int] = {}
+        queues: dict[int, list[AgentRow]] = {}
+        serial: list[AgentRow] = []
+        teams: list[AgentRow] = []
         for row in rows:
-            if row.last_state == "stopped":
+            if is_team_agent(row):
+                teams.append(row)
                 continue
-            try:
-                await asyncio.wait_for(
-                    self._start_agent(row),
-                    timeout=_AGENT_BOOT_START_TIMEOUT,
+            sandbox = self._boot_sandbox(row)
+            if not sandbox or row.user_id is None:
+                serial.append(row)
+                continue
+            # Usernames and prefixes can collide after Docker name sanitization.
+            if owners.setdefault(sandbox, row.user_id) != row.user_id:
+                logger.warning(
+                    "Multiple owners resolve to the same Docker sandbox; booting serially"
                 )
-            except TimeoutError:
-                if self._octop_harness_or_none(row.agent_id) is not None:
-                    self._repos.agent_repo.set_state(row.agent_id, "running", error=None)
-                    logger.warning(
-                        "Agent %s start exceeded %.0fs but is already registered",
-                        row.agent_id,
-                        _AGENT_BOOT_START_TIMEOUT,
+                for item in rows:
+                    await self._boot_one(item)
+                return
+            queues.setdefault(row.user_id, []).append(row)
+
+        for row in serial:
+            await self._boot_one(row)
+
+        # A worker owns the whole user queue. Schedule long queues first.
+        pending = iter(sorted(queues.values(), key=len, reverse=True))
+        retry: list[AgentRow] = []
+
+        async def worker() -> None:
+            for queue in pending:
+                for row in queue:
+                    if await self._boot_one(row, limit=limit):
+                        retry.append(row)
+
+        workers = min(limit, len(queues))
+        logger.info("Booting %d agents with %d Docker workers", len(rows), workers)
+        async with asyncio.TaskGroup() as group:
+            for _ in range(workers):
+                group.create_task(worker())
+
+        for row in retry:
+            logger.warning("Retrying agent %s serially after boot failure", row.agent_id)
+            await self._boot_one(row, limit=limit)
+        for row in teams:
+            await self._boot_one(row)
+
+    async def _boot_one(self, row: AgentRow, *, limit: int = 1) -> bool:
+        """Return whether an unregistered parallel start can be retried once."""
+        started = time.monotonic()
+        try:
+            async with asyncio.timeout(_AGENT_BOOT_START_TIMEOUT) as deadline:
+                # Cancelling acreate_agent's await cannot stop its builder thread.
+                # A late start still holds its user's sandbox and a worker slot.
+                owner = row.user_id
+                if owner is not None and owner in self._boot_starts:
+                    await asyncio.wait([self._boot_starts[owner]])
+                if limit == 1 or owner is None:
+                    await self._start_agent(row)
+                    return False
+                while len(self._boot_starts) >= limit:
+                    await asyncio.wait(
+                        list(self._boot_starts.values()), return_when=asyncio.FIRST_COMPLETED
                     )
-                    continue
+                task = asyncio.create_task(self._start_agent(row, boot_deadline=deadline))
+                self._boot_starts[owner] = task
+
+                def release(done: asyncio.Task[HarnessAgent | None]) -> None:
+                    self._boot_starts.pop(owner)
+                    if not done.cancelled() and (error := done.exception()) is not None:
+                        logger.error("Agent %s boot failed", row.agent_id, exc_info=error)
+
+                task.add_done_callback(release)
+                agent = await asyncio.shield(task)
+        except TimeoutError:
+            elapsed = time.monotonic() - started
+            if self._octop_harness_or_none(row.agent_id) is not None:
+                self._repos.agent_repo.set_state(row.agent_id, "running", error=None)
+                logger.warning(
+                    "Agent %s start exceeded %.0fs but is already registered", row.agent_id, elapsed
+                )
+            else:
                 logger.error(
-                    "Agent %s start timed out after %.0fs; continuing boot",
-                    row.agent_id,
-                    _AGENT_BOOT_START_TIMEOUT,
+                    "Agent %s start timed out after %.0fs; continuing boot", row.agent_id, elapsed
                 )
-                self._repos.agent_repo.set_state(
-                    row.agent_id,
-                    "failed",
-                    error=AGENT_START_TIMEOUT,
-                )
+                self._repos.agent_repo.set_state(row.agent_id, "failed", error=AGENT_START_TIMEOUT)
+            return False
+        return (
+            agent is None
+            and self._harness_manager is not None
+            and self._harness_manager.shared_factory is not None
+            and self._octop_harness_or_none(row.agent_id) is None
+        )
 
     async def shutdown(self) -> None:
+        # Finish late boot callbacks before tearing down the harness and its DB.
+        if self._boot_starts:
+            await asyncio.wait(list(self._boot_starts.values()))
         # The idle sweep reads the control-plane DB on a worker thread. Wait for
         # that read to finish before the caller closes the shared connection.
         sweep = self._reclaim_sweep_task
@@ -4662,7 +4782,11 @@ class AgentManager:
             logger.exception("Deferred bootstrap failed for agent %s", row.agent_id)
 
     async def _start_agent(
-        self, row: AgentRow, *, init_workspace: bool = True
+        self,
+        row: AgentRow,
+        *,
+        init_workspace: bool = True,
+        boot_deadline: asyncio.Timeout | None = None,
     ) -> HarnessAgent | None:
         assert self._harness_manager is not None, "_start_agent called before boot()"
         if self._harness_manager.shared_factory is None:
@@ -4683,7 +4807,9 @@ class AgentManager:
             try:
                 from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
 
-                cfg, metadata, tags, user_display = self._agent_runtime_bundle(row)
+                cfg, metadata, tags, user_display = self._agent_runtime_bundle(
+                    row, boot_deadline=boot_deadline
+                )
                 # Team hosts already have AGENTS/SOUL/MEMORY from seed_team_template.
                 # Managed agents only keep AGENTS.md; the ACP runner owns skills
                 # and subagents under its own project directory.
@@ -5302,7 +5428,7 @@ class AgentManager:
     # ------------------------------------------------------------------
 
     def _agent_runtime_bundle(
-        self, row: AgentRow
+        self, row: AgentRow, *, boot_deadline: asyncio.Timeout | None = None
     ) -> tuple[HarnessAgentConfig, dict[str, Any], list[str], str]:
         from octop.infra.utils.browser_media import (  # noqa: PLC0415
             agent_outbound_screenshots_dir,
@@ -5311,9 +5437,12 @@ class AgentManager:
             octop_browser_profiles_dir,
         )
 
-        configure_browser_screenshots_dir(
-            agent_outbound_screenshots_dir(self.resolve_workspace_dir(row.agent_id)),
-        )
+        screenshots = agent_outbound_screenshots_dir(self.resolve_workspace_dir(row.agent_id))
+        if boot_deadline is None:
+            configure_browser_screenshots_dir(screenshots)
+        else:
+            # Parallel starts must not redirect another worker's process-wide screenshot path.
+            screenshots.mkdir(parents=True, exist_ok=True)
         # Shared across agents — not under a single agent workspace.
         configure_browser_profiles_dir(octop_browser_profiles_dir(self._paths))
         user_display = "User"
@@ -5321,7 +5450,11 @@ class AgentManager:
             owner = self._repos.user_repo.get(row.user_id)
             if owner is not None:
                 user_display = owner.display_name or owner.username or user_display
-        cfg = self._build_harness_config(row)
+        cfg = (
+            self._build_harness_config(row)
+            if boot_deadline is None
+            else self._build_harness_config(row, boot_deadline=boot_deadline)
+        )
         metadata: dict[str, Any] = {
             "user_id": row.user_id,
             "description": row.description,
@@ -5557,7 +5690,9 @@ class AgentManager:
 
         return _on_aux_usage
 
-    def _build_harness_config(self, row: AgentRow) -> HarnessAgentConfig:
+    def _build_harness_config(
+        self, row: AgentRow, *, boot_deadline: asyncio.Timeout | None = None
+    ) -> HarnessAgentConfig:
         """Convert an AgentRow into a HarnessAgentConfig."""
         from octop_harness.middleware.bootstrap import bootstrap_marker_exists  # noqa: PLC0415
 
@@ -5623,6 +5758,18 @@ class AgentManager:
         from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
 
         team_host = is_team_agent(row)
+
+        if boot_deadline is not None:
+            from octop_harness._version import __version__
+            from octop_harness.backends.workspace import DEFAULT_BUILTIN_SKILLS_DIR
+            from octop_harness.builtin._sync import VERSION_FILE
+
+            # Cold Docker workspaces may need to copy all the built-in skills.
+            version = ws.read_text(f"{DEFAULT_BUILTIN_SKILLS_DIR}/{VERSION_FILE}", limit=128)
+            if (version or "").strip() != __version__:
+                boot_deadline.reschedule(
+                    asyncio.get_running_loop().time() + _AGENT_BOOT_SEED_TIMEOUT
+                )
 
         cron_tools: list[Any] | None = None
         if not team_host and self._cron_manager is not None:
