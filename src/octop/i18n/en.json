@@ -18,6 +18,14 @@
     "probe": "Test the connection before saving?"
   },
   "cls_cli": {
+    "metadata": "Custom trace fields",
+    "no_test_span": "Langfuse did not produce a single test span. Check whether tracing is enabled.",
+    "test_span_rejected": "CLS rejected the test span.",
+    "trace_id": "Trace ID",
+    "test_trace_local": "Run send-test-trace locally without --server-url. It uses the saved database configuration.",
+    "invalid_metadata": "Expected a flat JSON object with simple field names (letters, digits, _, . or -) and strings up to 200 characters, numbers or booleans.",
+    "metadata_unbound": "Configure a database-backed CLS topic first or include --metadata when binding a topic.",
+    "metadata_unsupported": "This Octop server does not support CLS metadata. Update the server before saving.",
     "environment_incomplete": "Check the region, Trace Topic ID, access type and Tencent Cloud credentials in the Octop server environment.",
     "saved_incomplete": "Complete the saved CLS settings with octop cls config before testing.",
     "token_required": "Set OCTOP_ACCESS_TOKEN to an Octop access token with observability permission.",
