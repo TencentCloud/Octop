@@ -607,6 +607,7 @@ async def test_global_processor_iter_turn_chunks_registers_hitl() -> None:
         }
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.stream = _stream
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
@@ -669,6 +670,7 @@ async def test_iter_turn_chunks_answers_ask_on_same_dashboard_thread() -> None:
         yield {"type": "token", "content": "answered"}
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.stream = _stream
     agent_manager.resume_hitl = _resume
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
@@ -750,6 +752,7 @@ async def test_iter_turn_chunks_does_not_answer_ask_on_other_dashboard_thread() 
         yield {"type": "token", "content": "fresh turn on new chat"}
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.stream = _stream
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
@@ -828,6 +831,7 @@ async def test_global_processor_iter_turn_chunks_expires_stale_hitl() -> None:
         yield {"type": "token", "content": "ok"}
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.stream = _stream
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
@@ -917,6 +921,7 @@ async def test_global_processor_iter_turn_chunks_slash(tmp_path: Path) -> None:
     harness = MagicMock()
     harness.aappend_messages = AsyncMock(return_value=[human, ai])
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.get_agent.return_value = harness
 
     dispatcher = build_default_dispatcher()

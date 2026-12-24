@@ -328,6 +328,7 @@ async def start_history_migration(
     """Queue a bounded batch; the gateway decodes exactly one checkpoint at a time."""
     require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     # Fail before changing persisted states when this agent is not actually available.
+    await server.app_runtime.agent_registry.ensure_expert_runtime(agent_id)
     server.app_runtime.agent_registry.get_agent(agent_id)
     effective_uid = as_user if as_user is not None else user.id
     if _agent_is_busy(server, agent_id):
@@ -637,6 +638,7 @@ async def fork_thread(
         )
     row = _require_thread(server, agent_id, thread_id, user, as_user, write=True)
     effective_uid = as_user if as_user is not None else user.id
+    await server.app_runtime.agent_registry.ensure_expert_runtime(agent_id)
     harness = server.app_runtime.agent_registry.get_agent(agent_id)
     return await fork_dashboard_thread(
         thread_registry=server.app_runtime.gateway.thread_registry,

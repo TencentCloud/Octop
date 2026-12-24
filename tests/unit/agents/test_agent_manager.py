@@ -1288,6 +1288,110 @@ def test_is_bootstrapped_returns_false_when_agent_not_running(manager: AgentMana
     assert manager.is_bootstrapped("NOPE") is False
 
 
+def test_is_bootstrapped_reads_marker_when_harness_is_cold(
+    manager: AgentManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent_id = "cold-marker"
+    manager._repos.agent_repo.create(agent_id=agent_id, user_id=None, name="cold")
+    seen = {"exists": False}
+    monkeypatch.setattr(manager, "workspace_for_agent", lambda _agent_id: object())
+
+    def _marker(workspace: object, **_kwargs: object) -> bool:
+        return seen["exists"]
+
+    monkeypatch.setattr(
+        "octop_harness.middleware.bootstrap.bootstrap_marker_exists",
+        _marker,
+    )
+    assert manager.is_bootstrapped(agent_id) is False
+    seen["exists"] = True
+    assert manager.is_bootstrapped(agent_id) is True
+
+
+@pytest.mark.asyncio
+async def test_push_host_seed_skips_runtime_files(manager: AgentManager) -> None:
+    agent_id = "push-1"
+    manager._repos.agent_repo.create(agent_id=agent_id, user_id=None, name="push")
+    host = manager.resolve_workspace_dir(agent_id)
+    (host / "SOUL.md").write_text("# published", encoding="utf-8")
+    (host / "memory.sqlite").write_bytes(b"db")
+    (host / "sessions").mkdir()
+    (host / "sessions" / "a.jsonl").write_text("x", encoding="utf-8")
+    uploaded: list[tuple[str, bytes]] = []
+
+    class _Workspace:
+        async def aupload_many(self, pairs: list[tuple[str, bytes]]) -> None:
+            uploaded.extend(pairs)
+
+    row = manager.get_row(agent_id)
+    assert row is not None
+    await manager._push_host_seed_into_live(row, SimpleNamespace(workspace=_Workspace()))
+    names = [name for name, _body in uploaded]
+    assert names == ["SOUL.md"]
+
+
+@pytest.mark.asyncio
+async def test_ensure_seeds_remote_template_and_pushes_published_snapshot(
+    manager: AgentManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager._repos.agent_repo.create(
+        agent_id="remote-template",
+        user_id=None,
+        name="remote-template",
+        template_name="my-expert",
+        config_json=json.dumps({"expert_runtime_pending": True}),
+    )
+    manager._repos.agent_repo.create(
+        agent_id="remote-published",
+        user_id=None,
+        name="remote-published",
+        published_expert_id="pub-1",
+        config_json=json.dumps({"expert_runtime_pending": True}),
+    )
+
+    async def _start(self: AgentManager, row: AgentRow, *, init_workspace: bool = True) -> Any:
+        return SimpleNamespace()
+
+    seeded: list[str] = []
+    pushed: list[str] = []
+
+    async def _seed(self: AgentManager, row: AgentRow, template_name: str) -> None:
+        seeded.append(template_name)
+
+    async def _push(self: AgentManager, row: AgentRow, agent: Any) -> None:
+        pushed.append(row.agent_id)
+
+    monkeypatch.setattr(AgentManager, "_start_agent", _start)
+    monkeypatch.setattr(
+        AgentManager, "_authorized_backend_spec_for_row", lambda self, row, **_kw: {}
+    )
+    monkeypatch.setattr(AgentManager, "_spec_is_ephemeral_remote", lambda self, _spec: True)
+    monkeypatch.setattr(AgentManager, "_seed_expert_template", _seed)
+    monkeypatch.setattr(AgentManager, "_push_host_seed_into_live", _push)
+
+    await manager.ensure_expert_runtime("remote-template")
+    await manager.ensure_expert_runtime("remote-published")
+
+    assert seeded == ["my-expert"]
+    assert pushed == ["remote-published"]
+
+
+def test_is_loaded_follows_the_live_harness_handle(manager: AgentManager) -> None:
+    manager._repos.agent_repo.create(agent_id="cold-loaded", user_id=None, name="cold")
+    assert manager.is_loaded("cold-loaded") is False
+    harness_manager = MagicMock()
+    harness_manager.get_agent.return_value = MagicMock(agent=MagicMock())
+    manager._harness_manager = harness_manager
+    assert manager.is_loaded("cold-loaded") is True
+    manager._harness_manager = SimpleNamespace()
+    assert manager.is_loaded("cold-loaded") is False
+
+
+def test_sync_skills_disabled_is_noop_when_agent_is_cold(manager: AgentManager) -> None:
+    manager._repos.agent_repo.create(agent_id="cold-skills", user_id=None, name="cold")
+    manager.sync_skills_disabled("cold-skills", {"pdf"})
+
+
 def test_is_bootstrapped_does_not_cache_an_incomplete_marker(manager: AgentManager) -> None:
     agent = MagicMock()
     agent.is_bootstrapped.side_effect = [False, True]
@@ -2585,6 +2689,7 @@ async def test_templated_agent_keeps_expert_soul_on_reload(
             config=dict(_MEMORY_OFF),
         ),
     )
+    await manager.ensure_expert_runtime(row.agent_id)
     agent = manager.get_agent(row.agent_id)
     soul_text = agent.workspace.read_text("SOUL.md") or ""
     assert expected_soul.strip() in soul_text.strip()

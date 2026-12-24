@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import re
@@ -571,6 +572,11 @@ async def _backfill_thread_projection(
         return
     try:
         await asyncio.to_thread(repo.mark_projection, thread_id, "running")
+        ensure = getattr(registry, "ensure_expert_runtime", None)
+        if callable(ensure):
+            loaded = ensure(agent_id)
+            if inspect.isawaitable(loaded):
+                await loaded
         harness = registry.get_agent(agent_id)
         raw = await asyncio.to_thread(
             _isolated_sqlite_checkpoint_messages,
