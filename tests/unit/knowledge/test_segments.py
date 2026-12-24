@@ -97,3 +97,50 @@ def test_rank_by_best_member_before_top_k_keep_source_and_never_mix_documents() 
         ("a:1", "intro\n\nanswer", 0.9),
         ("b:0", "elsewhere", 0.2),
     ]
+
+
+def test_complete_cards_list_operations_and_original_offsets() -> None:
+    text = (
+        "## Setup\n\n**[Start](https://a.org/start)** Try the app\n\n"
+        "**[Configure](https://a.org/config)** Choose a model\n\n"
+        "## Usage\n\n1. Open the app.\n"
+        "2. Bind [Chat](https://a.org/chat). Schedule [reminders](https://a.org/jobs). "
+        "See [Teams](https://a.org/team) and [roles](https://a.org/role).\n"
+        "3. Done."
+    )
+    parts = units(text, size=800, overlap=120)
+    assert [p.embedding_text for p in parts] == [
+        "Setup Start Try the app",
+        "Setup Configure Choose a model",
+        "Usage 1. Open the app.",
+        "Usage 2. Bind Chat.",
+        "Usage Schedule reminders.",
+        "Usage See Teams and roles.",
+        "Usage 3. Done.",
+    ]
+    assert all(text[p.start : p.start + len(p.text)] == p.text for p in parts)
+    meta = group_metadata(text, parts, [[1.0]] * len(parts), "m")
+    plan = graph_passages([(i, p.text, meta[i]) for i, p in enumerate(parts)])
+    assert list(plan.members.values()) == [[0], [1], [2], [3, 4, 5], [6]]
+    assert plan.chunks[3][1] == text.splitlines()[-2]
+    assert plan.headers[3]["reason"] == "item"
+    assert plan.headers[3]["section"] == "Usage"
+    assert plan.source_ordinal(3, "reminders") == 4
+
+
+def test_repeated_title_and_caption_stay_in_the_source_only() -> None:
+    text = "# Guide: Work together\n\nWork, together\n\nRead this.  \n*Screenshot*"
+    parts = units(text, size=800, overlap=120)
+    assert [(p.text, p.embedding_text) for p in parts] == [(text, "Read this.")]
+    assert (
+        units("# Visa\n\nPay\n\nVisa accepted", size=800, overlap=120)[0].embedding_text
+        == "Visa Pay"
+    )
+
+
+def test_nested_bullets_and_fenced_code_do_not_create_sibling_items() -> None:
+    code = "```md\n1. A\n2. B [test](https://example.org)\n```"
+    text = "- Parent\n  - Nested\n- Sibling\n\n" + code
+    parts = units(text, size=800, overlap=120)
+    assert [p.text for p in parts] == ["- Parent\n  - Nested", "- Sibling", code]
+    assert parts[-1].embedding_text == code
