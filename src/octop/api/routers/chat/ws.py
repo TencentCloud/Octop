@@ -176,8 +176,7 @@ async def dashboard_chat_ws(
                         {"type": "error", "message": f"thread {thread_id!r} not found"},
                     )
                     continue
-                gateway.steer.mark_cancelling(thread_id)
-                discarded = gateway.steer.discard(thread_id, reason="turn_cancelled")
+                discarded = gateway.cancel_thread_turn(agent_id, thread_id)
                 if discarded is not None:
                     await hub.push_to_thread(
                         thread_id,
@@ -191,11 +190,6 @@ async def dashboard_chat_ws(
                             "thread_id": thread_id,
                         },
                     )
-                mark = getattr(getattr(gateway, "processor", None), "mark_turn_stopped", None)
-                if callable(mark):
-                    mark(thread_id)
-                server.app_runtime.agent_registry.cancel_stream(agent_id, thread_id)
-                gateway.session_executions.cancel(thread_id)
                 continue
 
             if msg_type == "steer_remove":
