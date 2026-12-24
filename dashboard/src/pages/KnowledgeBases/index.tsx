@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type DragEvent,
 } from "react";
 import {
@@ -26,7 +25,6 @@ import {
   Spin,
   Switch,
   Tabs,
-  Tag,
   Tooltip,
   Tree,
   Typography,
@@ -81,9 +79,12 @@ import {
   type KnowledgeRerankOptions,
   type KnowledgeDocument,
   type KnowledgeDocumentChunks,
+  type KnowledgeDocumentNavigationItem,
   type KnowledgeGraphOptions,
   type KnowledgeOnnxModel,
 } from "../../api/modules/knowledgeBases";
+import { getApiUrl } from "../../api/config";
+import { UNAUTHORIZED_EVENT } from "../../api/request";
 import {
   isUploadedAvatarUrl,
   KNOWLEDGE_AVATAR_PRESETS,
@@ -91,21 +92,9 @@ import {
   avatarPickerStyles,
 } from "../../components/AvatarPicker";
 import {
-  OctopCard,
   OctopCardChip,
-  OctopCardChips,
-  OctopCardFooter,
-  OctopCardFooterRight,
-  OctopCardFooterStart,
   OctopCardGrid,
-  OctopCardHeader,
-  OctopCardHeaderActions,
-  OctopCardIcon,
   OctopCardMoreBtn,
-  OctopCardNameRow,
-  OctopCardState,
-  OctopCardTitleBlock,
-  octopCardStyles,
 } from "../../components/OctopCard";
 import { OctopEmptyMascot } from "../../components/EmptyState";
 import TabLabel from "../../components/TabLabel";
@@ -136,8 +125,7 @@ import { saveBlobAsFile } from "../../utils/saveBlobAsFile";
 import { createDetailRequestGate } from "../../utils/detailRequestGate";
 import { getDocKind, type DocKind } from "../../utils/docKind";
 import { isImeComposing } from "../../utils/ime";
-import { formatBytes, formatSizeGb } from "../../utils/embeddingDownload";
-import { fileTreeIconSpec } from "../../utils/fileTreeIcon";
+import { formatSizeGb } from "../../utils/embeddingDownload";
 import { formatServerDateTime } from "../../utils/formatMessageTime";
 import { stripFrontmatter } from "../../utils/markdown";
 import {
@@ -150,19 +138,48 @@ import skillStyles from "../Agent/Skills/index.module.less";
 import { KnowledgeBaseAvatar } from "./knowledgeIcons";
 import {
   buildKnowledgeFileTree,
-  buildKnowledgeMoveTree,
+  canMoveKnowledgeEntryTo,
   isDirectKnowledgeChild,
   joinKnowledgePath,
   KNOWLEDGE_DOC_TREE_ROOT,
   knowledgeBasename,
   knowledgeBreadcrumb,
+  knowledgeDocumentPath,
   knowledgeFileNameParts,
-  knowledgeMoveKey,
-  shouldOpenKnowledgeFolder,
+  normalizeKnowledgePath,
   type KnowledgeFileTreeNode,
-  type KnowledgeMoveTreeNode,
 } from "./knowledgeFolder";
 import { resolveKnowledgeDeepLink } from "./knowledgeDeepLink";
+import { knowledgeCitationDirectory } from "../../utils/knowledgeCitationDisplay";
+import {
+  applyStatusRowsToItems,
+  buildKnowledgeScopeKey,
+  compareKnowledgeEntries,
+  computeMutationInvalidation,
+  createEmptyFolderPageState,
+  extractTreeFoldersFromAllPage,
+  invalidateFolderCache,
+  isAbortError,
+  isCursorInvalidApiError,
+  isForbiddenApiError,
+  KB_EXCERPT_BATCH_SIZE,
+  KB_PAGE_SIZE,
+  KB_STATUS_POLL_BATCH_SIZE,
+  mergePageItems,
+  pollBackoffDelayMs,
+  removeDocumentFromItems,
+  resolveBrowsingMode,
+  selectPollBatch,
+  shouldAcceptExcerptResponse,
+  upsertDocumentInItems,
+  type ExcerptCacheEntry,
+  type FolderPageState,
+  type KnowledgeBrowsingMode,
+  type KnowledgeCapabilityStatus,
+  type TreeFolderPageState,
+} from "./knowledgeBrowserState";
+import { KnowledgeDocumentsView } from "./KnowledgeDocumentsView";
+import { KnowledgeMoveModal } from "./KnowledgeMoveModal";
 import {
   isKnowledgeDocumentLimitReached,
   knowledgeDocumentCap,
@@ -209,24 +226,6 @@ const OCR_DOCUMENT_TYPES = ".png,.jpg,.jpeg,.webp";
 function loadStoredView(key: string): DocsViewMode {
   const stored = localStorage.getItem(key);
   return stored === "table" ? "table" : "card";
-}
-
-function documentStatusStyle(
-  status: KnowledgeDocument["status"],
-): CSSProperties {
-  if (status === "ready") return { color: "#088f50", background: "#e7f8f0" };
-  if (status === "failed") return { color: "#d93026", background: "#fdecec" };
-  if (status === "processing") {
-    return { color: "#1a73e8", background: "#e8f0fe" };
-  }
-  return { color: "rgba(0,0,0,0.6)", background: "rgba(0,0,0,0.04)" };
-}
-
-function documentStatusColor(status: KnowledgeDocument["status"]) {
-  if (status === "ready") return "success";
-  if (status === "failed") return "error";
-  if (status === "processing") return "processing";
-  return "default";
 }
 
 function fileExtensionLabel(filename: string): string {
@@ -276,34 +275,14 @@ function formatKnowledgeOwner(
   return displayName || username || String(base.owner_user_id);
 }
 
-const FOLDER_ICON_COLOR = "#d97706";
+type DocTreeNode = TreeDataNode & {
+  path: string;
+  isDir: boolean;
+  isLoadMore?: boolean;
+};
 
-type DocTreeNode = TreeDataNode & { path: string; isDir: boolean };
-type MoveTreeNode = TreeDataNode & { kbId: string; path: string };
-
-function DocumentFormatIcon({
-  filename,
-  size = 14,
-  className,
-  isDir = false,
-}: {
-  filename: string;
-  size?: number;
-  className?: string;
-  isDir?: boolean;
-}) {
-  const { Icon, color } = isDir
-    ? { Icon: Folder, color: FOLDER_ICON_COLOR }
-    : fileTreeIconSpec(filename);
-  return (
-    <span
-      className={className ?? styles.docFormatIcon}
-      style={{ color, background: `${color}14` }}
-      aria-hidden
-    >
-      <Icon size={size} strokeWidth={2} />
-    </span>
-  );
+function treeLoadMoreKey(folder: string): string {
+  return `__kb_tree_load_more__:${folder}`;
 }
 
 function ReadinessRow({
@@ -435,6 +414,10 @@ export default function KnowledgeBasesPage() {
   const [pageTab, setPageTab] = useState<"mine" | "memory">("mine");
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const messageRef = useRef(message);
+  messageRef.current = message;
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const deepLinkConsumedRef = useRef<string | null>(null);
@@ -456,11 +439,40 @@ export default function KnowledgeBasesPage() {
   const [selected, setSelected] = useState<KnowledgeBase | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selected?.id ?? null;
-  const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
+  /** Paginated direct-child cache per folder path ("" is root) for v2 mode. */
+  const [folderPages, setFolderPages] = useState<
+    Record<string, FolderPageState>
+  >({});
+  const folderPagesRef = useRef<Record<string, FolderPageState>>({});
+  folderPagesRef.current = folderPages;
+  /** Lazy folder-only cache for sidebar tree nodes expanded before visiting content. */
+  const [treeFolderPages, setTreeFolderPages] = useState<
+    Record<string, TreeFolderPageState>
+  >({});
+  const treeFolderPagesRef = useRef<Record<string, TreeFolderPageState>>({});
+  treeFolderPagesRef.current = treeFolderPages;
+  /** Full-base document cache used strictly when server capability confirms legacy mode. */
+  const [legacyDocuments, setLegacyDocuments] = useState<KnowledgeDocument[]>(
+    [],
+  );
+  const legacyDocumentsRef = useRef<KnowledgeDocument[]>([]);
+  legacyDocumentsRef.current = legacyDocuments;
+  const legacyLoadedRef = useRef(false);
+  /** Visible-card excerpt cache (v2 only). */
+  const [excerptsById, setExcerptsById] = useState<Record<string, string>>({});
+  const [excerptLoadingIds, setExcerptLoadingIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [excerptSyncTick, setExcerptSyncTick] = useState(0);
+  const [pollSyncTick, setPollSyncTick] = useState(0);
   const [currentFolder, setCurrentFolder] = useState("");
+  const currentFolderRef = useRef("");
+  currentFolderRef.current = currentFolder;
   const [docTreeExpanded, setDocTreeExpanded] = useState<string[]>([
     KNOWLEDGE_DOC_TREE_ROOT,
   ]);
+  const docTreeScrollRef = useRef<HTMLDivElement | null>(null);
+  const [docTreeHeight, setDocTreeHeight] = useState(480);
   const [folderModalOpen, setFolderModalOpen] = useState(false);
   const [webModalOpen, setWebModalOpen] = useState(false);
   const [webUrl, setWebUrl] = useState("");
@@ -476,19 +488,40 @@ export default function KnowledgeBasesPage() {
   );
   const [renameName, setRenameName] = useState("");
   const [moveTarget, setMoveTarget] = useState<KnowledgeDocument | null>(null);
-  const [moveDestination, setMoveDestination] = useState<{
-    kbId: string;
-    path: string;
-  } | null>(null);
-  /** Documents of the other writable bases, loaded when the move dialog opens. */
-  const [moveDocsByBase, setMoveDocsByBase] = useState<
-    Record<string, KnowledgeDocument[]>
-  >({});
-  const [moveLoading, setMoveLoading] = useState(false);
   const [moving, setMoving] = useState(false);
   const [capability, setCapability] = useState<KnowledgeCapability | null>(
     null,
   );
+  const [capabilityStatus, setCapabilityStatus] =
+    useState<KnowledgeCapabilityStatus>("idle");
+  const capabilityRef = useRef<KnowledgeCapability | null>(null);
+  capabilityRef.current = capability;
+  const capabilityStatusRef = useRef<KnowledgeCapabilityStatus>("idle");
+  capabilityStatusRef.current = capabilityStatus;
+  const browsingMode: KnowledgeBrowsingMode = resolveBrowsingMode(
+    capability,
+    capabilityStatus,
+  );
+  const browsingModeRef = useRef<KnowledgeBrowsingMode>(browsingMode);
+  browsingModeRef.current = browsingMode;
+  const scopeKey = useMemo(() => {
+    let apiInstance = window.location.origin || "same-origin";
+    try {
+      apiInstance = `${window.location.origin}${getApiUrl("")}`;
+    } catch {
+      /* Vite BASE_URL define is absent in unit tests; fall back to origin. */
+    }
+    return buildKnowledgeScopeKey(user?.id, apiInstance);
+  }, [user?.id]);
+  const scopeKeyRef = useRef(scopeKey);
+  scopeKeyRef.current = scopeKey;
+  const [previewNavItems, setPreviewNavItems] = useState<
+    KnowledgeDocumentNavigationItem[]
+  >([]);
+  const previewNavLoadedBaseRef = useRef<string | null>(null);
+  const previewNavAbortRef = useRef<AbortController | null>(null);
+  const previewSwitchSeqRef = useRef(0);
+  const previewBaseIdRef = useRef<string | null>(null);
   const [catalog, setCatalog] = useState<KnowledgeOnnxModel[]>([]);
   const [onnxDownloading, setOnnxDownloading] = useState(false);
   const [downloadProgressOpen, setDownloadProgressOpen] = useState(false);
@@ -601,13 +634,16 @@ export default function KnowledgeBasesPage() {
     useState<TextDocumentFormat>("md");
   const [textEditorContent, setTextEditorContent] = useState("");
 
-  const previewableDocs = useMemo(
-    () =>
-      documents.filter(
-        (document) => !document.is_dir && canPreviewKnowledgeDocument(document),
-      ),
-    [documents],
-  );
+  const previewableDocs = useMemo(() => {
+    if (browsingMode === "v2") {
+      return previewNavItems.filter((item) =>
+        canPreviewKnowledgeDocument(item),
+      );
+    }
+    return legacyDocuments.filter(
+      (document) => !document.is_dir && canPreviewKnowledgeDocument(document),
+    );
+  }, [browsingMode, legacyDocuments, previewNavItems]);
   const previewNavIndex = useMemo(
     () =>
       previewDocId
@@ -897,6 +933,39 @@ export default function KnowledgeBasesPage() {
   const dragDepthRef = useRef(0);
   const [dragActive, setDragActive] = useState(false);
   const detailRequestGate = useRef(createDetailRequestGate());
+  const deepLinkResolvingRef = useRef(false);
+  const baseGenerationRef = useRef(0);
+  const scopeGenerationRef = useRef(0);
+  const capabilityPromiseRef = useRef<Promise<KnowledgeBrowsingMode> | null>(
+    null,
+  );
+  const baseDetailAbortRef = useRef<AbortController | null>(null);
+  const activeFolderContentAbortRef = useRef<{
+    folder: string;
+    controller: AbortController;
+  } | null>(null);
+  const allBaseControllersRef = useRef(new Set<AbortController>());
+  const inflightFolderRequestsRef = useRef(
+    new Map<string, Promise<KnowledgeDocument[]>>(),
+  );
+  const visibleRangeRef = useRef<{ startIndex: number; endIndex: number }>({
+    startIndex: 0,
+    endIndex: 0,
+  });
+  const excerptCacheRef = useRef(new Map<string, ExcerptCacheEntry>());
+  const excerptInflightRef = useRef(new Map<string, string>());
+  const docEpochRef = useRef(new Map<string, number>());
+  const trackedPendingIdsRef = useRef(new Set<string>());
+  const calibratedAfterReindexIdsRef = useRef(new Set<string>());
+  const pollTimerRef = useRef<number | null>(null);
+  const pollAbortRef = useRef<AbortController | null>(null);
+  const pollInFlightRef = useRef(false);
+  const pollRotationCursorRef = useRef(0);
+  const pollFailureCountRef = useRef(0);
+  const inBaseRef = useRef(inBase);
+  inBaseRef.current = inBase;
+  const baseViewRef = useRef<BaseView>(baseView);
+  baseViewRef.current = baseView;
   const { collapsed: docTreeCollapsed, toggle: toggleDocTree } =
     useListPanelCollapsed("octop:knowledge-bases:doc-tree-collapsed", {
       defaultCollapsed: true,
@@ -908,6 +977,21 @@ export default function KnowledgeBasesPage() {
       defaultSize: 220,
       storageKey: "octop:knowledge-bases:doc-tree-width",
     });
+
+  useEffect(() => {
+    if (isMobile || docTreeCollapsed || !inBase || baseView !== "docs") return;
+    const el = docTreeScrollRef.current;
+    if (!el) return;
+    const update = () => {
+      const next = Math.max(200, Math.floor(el.clientHeight) - 16);
+      setDocTreeHeight((prev) => (prev === next ? prev : next));
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [baseView, docTreeCollapsed, inBase, isMobile]);
 
   const canManageSelected = Boolean(
     selected && canManageKnowledgeBase(selected, user),
@@ -922,7 +1006,11 @@ export default function KnowledgeBasesPage() {
     ? bases.filter((base) => base.owner_user_id === user.id).length
     : 0;
   const atBaseLimit = ownedBaseCount >= limits.max_bases_per_owner;
-  const fileCount = documents.filter((document) => !document.is_dir).length;
+  const fileCount =
+    selected?.doc_count ??
+    (browsingMode === "legacy"
+      ? legacyDocuments.filter((document) => !document.is_dir).length
+      : 0);
   const documentCap = knowledgeDocumentCap(
     selected?.max_documents,
     limits.max_docs_per_kb,
@@ -931,18 +1019,30 @@ export default function KnowledgeBasesPage() {
     fileCount,
     documentCap,
   );
-  const folderEntries = documents
-    .filter((document) =>
-      isDirectKnowledgeChild(document.path || document.filename, currentFolder),
-    )
-    .sort((a, b) => {
-      const dirDelta = Number(Boolean(b.is_dir)) - Number(Boolean(a.is_dir));
-      if (dirDelta !== 0) return dirDelta;
-      return knowledgeBasename(a.path || a.filename).localeCompare(
-        knowledgeBasename(b.path || b.filename),
-      );
-    });
-  const cardEntries = folderEntries.filter((document) => !document.is_dir);
+  const currentFolderPage = folderPages[currentFolder];
+  const folderEntries = useMemo(() => {
+    if (browsingMode === "legacy") {
+      return legacyDocuments
+        .filter((document) =>
+          isDirectKnowledgeChild(
+            document.path || document.filename,
+            currentFolder,
+          ),
+        )
+        .sort(compareKnowledgeEntries);
+    }
+    return currentFolderPage?.items ?? [];
+  }, [browsingMode, currentFolder, currentFolderPage?.items, legacyDocuments]);
+  const folderEntriesRef = useRef<KnowledgeDocument[]>(folderEntries);
+  folderEntriesRef.current = folderEntries;
+  const currentFolderLoading =
+    browsingMode === "legacy"
+      ? detailLoading && !legacyLoadedRef.current
+      : Boolean(currentFolderPage?.loading && !currentFolderPage.loaded);
+  const currentFolderHasMore =
+    browsingMode === "v2" && Boolean(currentFolderPage?.hasMore);
+  const currentFolderLoadingMore =
+    browsingMode === "v2" && Boolean(currentFolderPage?.loadingMore);
   const folderCrumbs = knowledgeBreadcrumb(
     currentFolder,
     selected?.name || t("knowledgeBases.documents"),
@@ -957,39 +1057,6 @@ export default function KnowledgeBasesPage() {
       ),
     );
   }, [baseNeedle, bases]);
-  const docTreeData = useMemo(() => {
-    const toAntd = (node: KnowledgeFileTreeNode): DocTreeNode => ({
-      key: node.path,
-      path: node.path,
-      isDir: true,
-      isLeaf: !node.children?.length,
-      title: (
-        <span className={styles.docTreeNode}>
-          <Folder size={13} className={styles.docTreeFolderIcon} aria-hidden />
-          <span className={styles.docTreeName} title={node.name}>
-            {node.name}
-          </span>
-        </span>
-      ),
-      children: node.children?.length ? node.children.map(toAntd) : undefined,
-    });
-    const root: DocTreeNode = {
-      key: KNOWLEDGE_DOC_TREE_ROOT,
-      path: "",
-      isDir: true,
-      isLeaf: false,
-      title: (
-        <span className={styles.docTreeNode}>
-          <Folder size={13} className={styles.docTreeFolderIcon} aria-hidden />
-          <span className={styles.docTreeName}>
-            {t("knowledgeBases.documents")}
-          </span>
-        </span>
-      ),
-      children: buildKnowledgeFileTree(documents).map(toAntd),
-    };
-    return [root];
-  }, [documents, t]);
 
   /** Bases the user can write to, in list order: the places an entry can move to. */
   const moveBases = useMemo(
@@ -997,92 +1064,278 @@ export default function KnowledgeBasesPage() {
     [bases, user],
   );
 
-  /** Every writable base with its folders; where `moveTarget` cannot go is greyed out. */
-  const moveTree = useMemo(() => {
-    if (!moveTarget || !selected) return [];
-    return buildKnowledgeMoveTree(
-      moveBases,
-      { ...moveDocsByBase, [selected.id]: documents },
-      moveTarget,
-      selected.id,
-    );
-  }, [documents, moveBases, moveDocsByBase, moveTarget, selected]);
+  const currentBaseCachedFolders = useMemo(() => {
+    const map: Record<
+      string,
+      {
+        folders: KnowledgeDocument[];
+        hasMore: boolean;
+        nextAfterId: string | null;
+      }
+    > = {};
+    for (const [folder, page] of Object.entries(folderPages)) {
+      const extracted = extractTreeFoldersFromAllPage(page);
+      if (extracted) map[folder] = extracted;
+    }
+    for (const [folder, slice] of Object.entries(treeFolderPages)) {
+      if (slice.loaded) {
+        map[folder] = {
+          folders: slice.folders,
+          hasMore: slice.hasMore,
+          nextAfterId: slice.nextAfterId,
+        };
+      }
+    }
+    return map;
+  }, [folderPages, treeFolderPages]);
 
-  const moveTreeData = useMemo(() => {
-    const iconFor = (node: KnowledgeMoveTreeNode) => {
-      const base = node.path
-        ? null
-        : moveBases.find((row) => row.id === node.kbId);
-      return base ? (
-        <KnowledgeBaseAvatar
-          iconUrl={base.icon_url}
-          iconName={base.icon_name}
-          size={14}
-        />
-      ) : (
-        <Folder size={13} className={styles.docTreeFolderIcon} aria-hidden />
-      );
-    };
-    const toAntd = (node: KnowledgeMoveTreeNode): MoveTreeNode => ({
-      key: node.key,
-      kbId: node.kbId,
-      path: node.path,
-      disabled: node.disabled,
-      title: (
-        <span className={styles.docTreeNode}>
-          {iconFor(node)}
-          <span className={styles.docTreeName} title={node.name}>
-            {node.name}
-          </span>
-        </span>
-      ),
-      children: node.children.length ? node.children.map(toAntd) : undefined,
+  const getDocEpoch = useCallback(
+    (docId: string) => docEpochRef.current.get(docId) ?? 0,
+    [],
+  );
+
+  const invalidateExcerpts = useCallback((docIds: Iterable<string> | "all") => {
+    if (docIds === "all") {
+      for (const id of new Set([
+        ...excerptCacheRef.current.keys(),
+        ...docEpochRef.current.keys(),
+        ...folderEntriesRef.current.map((d) => d.id),
+      ])) {
+        docEpochRef.current.set(id, (docEpochRef.current.get(id) ?? 0) + 1);
+      }
+      excerptCacheRef.current.clear();
+      excerptInflightRef.current.clear();
+      setExcerptsById({});
+      setExcerptLoadingIds(new Set());
+      setExcerptSyncTick((tick) => tick + 1);
+      return;
+    }
+    const ids = [...docIds];
+    if (ids.length === 0) return;
+    for (const id of ids) {
+      docEpochRef.current.set(id, (docEpochRef.current.get(id) ?? 0) + 1);
+      excerptCacheRef.current.delete(id);
+      excerptInflightRef.current.delete(id);
+    }
+    setExcerptsById((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const id of ids) {
+        if (id in next) {
+          delete next[id];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
     });
-    return moveTree.map(toAntd);
-  }, [moveBases, moveTree]);
+    setExcerptLoadingIds((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (next.delete(id)) changed = true;
+      }
+      return changed ? next : prev;
+    });
+    setExcerptSyncTick((tick) => tick + 1);
+  }, []);
 
-  /** Open the current base fully; other bases show just their name until expanded. */
-  const moveExpandedKeys = useMemo(() => {
-    const keys: string[] = [];
-    const walk = (node: KnowledgeMoveTreeNode) => {
-      keys.push(node.key);
-      node.children.forEach(walk);
-    };
-    moveTree.filter((node) => node.kbId === selected?.id).forEach(walk);
-    return keys;
-  }, [moveTree, selected?.id]);
+  const stopStatusPolling = useCallback(() => {
+    if (pollTimerRef.current !== null) {
+      window.clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    pollAbortRef.current?.abort();
+    pollAbortRef.current = null;
+    pollInFlightRef.current = false;
+  }, []);
+
+  const invalidatePreviewNavigation = useCallback(() => {
+    previewNavAbortRef.current?.abort();
+    previewNavAbortRef.current = null;
+    previewNavLoadedBaseRef.current = null;
+    setPreviewNavItems([]);
+  }, []);
+
+  const clearBaseCaches = useCallback(() => {
+    baseGenerationRef.current += 1;
+    detailRequestGate.current.begin();
+    stopStatusPolling();
+    baseDetailAbortRef.current?.abort();
+    baseDetailAbortRef.current = null;
+    activeFolderContentAbortRef.current?.controller.abort();
+    activeFolderContentAbortRef.current = null;
+    for (const controller of allBaseControllersRef.current) {
+      controller.abort();
+    }
+    allBaseControllersRef.current.clear();
+    inflightFolderRequestsRef.current.clear();
+    invalidatePreviewNavigation();
+    excerptCacheRef.current.clear();
+    excerptInflightRef.current.clear();
+    docEpochRef.current.clear();
+    trackedPendingIdsRef.current.clear();
+    calibratedAfterReindexIdsRef.current.clear();
+    pollRotationCursorRef.current = 0;
+    pollFailureCountRef.current = 0;
+    visibleRangeRef.current = { startIndex: 0, endIndex: 0 };
+    legacyLoadedRef.current = false;
+    setFolderPages({});
+    setTreeFolderPages({});
+    setLegacyDocuments([]);
+    setExcerptsById({});
+    setExcerptLoadingIds(new Set());
+    setDetailLoading(false);
+  }, [invalidatePreviewNavigation, stopStatusPolling]);
+
+  const handleBaseForbidden = useCallback(
+    (kbId: string) => {
+      if (selectedIdRef.current === kbId) {
+        clearBaseCaches();
+      }
+    },
+    [clearBaseCaches],
+  );
 
   const loadBases = useCallback(async () => {
     try {
       const rows = await knowledgeBasesApi.list();
       setBases(rows);
-      setSelected((current) =>
-        current && !rows.some((row) => row.id === current.id) ? null : current,
+      setSelected((current) => {
+        if (!current) return null;
+        const fresh = rows.find((row) => row.id === current.id);
+        return fresh ?? null;
+      });
+    } catch (error) {
+      messageRef.current.error(
+        apiErrorMessage(
+          error,
+          tRef.current("knowledgeBases.loadFailed"),
+          tRef.current,
+        ),
       );
-    } catch (error) {
-      message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
     }
-  }, [t]);
+  }, []);
 
-  const loadCapability = useCallback(async () => {
-    try {
-      const nextCapability = await knowledgeBasesApi.getCapability();
-      setCapability(nextCapability);
-      setFeatureModel(nextCapability.selected_model || undefined);
-      setFeatureBackend(nextCapability.backend);
-      setFeatureProviderId(nextCapability.provider_id || undefined);
-      setFeatureEnabledDraft(Boolean(nextCapability.feature_enabled));
-      setOcrEnabledDraft(Boolean(nextCapability.ocr?.enabled));
-      setOcrBackend(nextCapability.ocr?.backend ?? "onnx");
-      setOcrModel(nextCapability.ocr?.model || "rapidocr");
-      setOcrProviderId(nextCapability.ocr?.provider_id || undefined);
-      setRerankEnabledDraft(Boolean(nextCapability.rerank?.enabled));
-      setRerankProviderId(nextCapability.rerank?.provider_id || undefined);
-      setRerankModel(nextCapability.rerank?.model || undefined);
-    } catch (error) {
-      message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
+  const loadCapability =
+    useCallback(async (): Promise<KnowledgeBrowsingMode> => {
+      const targetScope = scopeKeyRef.current;
+      const scopeGen = scopeGenerationRef.current;
+      setCapabilityStatus("loading");
+      capabilityStatusRef.current = "loading";
+      const task = (async (): Promise<KnowledgeBrowsingMode> => {
+        try {
+          const nextCapability = await knowledgeBasesApi.getCapability();
+          if (
+            scopeKeyRef.current !== targetScope ||
+            scopeGenerationRef.current !== scopeGen
+          ) {
+            return browsingModeRef.current;
+          }
+          setCapability(nextCapability);
+          capabilityRef.current = nextCapability;
+          setCapabilityStatus("ready");
+          capabilityStatusRef.current = "ready";
+          setFeatureModel(nextCapability.selected_model || undefined);
+          setFeatureBackend(nextCapability.backend);
+          setFeatureProviderId(nextCapability.provider_id || undefined);
+          setFeatureEnabledDraft(Boolean(nextCapability.feature_enabled));
+          setOcrEnabledDraft(Boolean(nextCapability.ocr?.enabled));
+          setOcrBackend(nextCapability.ocr?.backend ?? "onnx");
+          setOcrModel(nextCapability.ocr?.model || "rapidocr");
+          setOcrProviderId(nextCapability.ocr?.provider_id || undefined);
+          setRerankEnabledDraft(Boolean(nextCapability.rerank?.enabled));
+          setRerankProviderId(nextCapability.rerank?.provider_id || undefined);
+          setRerankModel(nextCapability.rerank?.model || undefined);
+          const mode = resolveBrowsingMode(nextCapability, "ready");
+          browsingModeRef.current = mode;
+          return mode;
+        } catch (error) {
+          if (
+            scopeKeyRef.current !== targetScope ||
+            scopeGenerationRef.current !== scopeGen
+          ) {
+            return browsingModeRef.current;
+          }
+          setCapability(null);
+          capabilityRef.current = null;
+          setCapabilityStatus("error");
+          capabilityStatusRef.current = "error";
+          browsingModeRef.current = "failed";
+          if (isForbiddenApiError(error)) {
+            clearBaseCaches();
+          }
+          messageRef.current.error(
+            apiErrorMessage(
+              error,
+              tRef.current("knowledgeBases.loadFailed"),
+              tRef.current,
+            ),
+          );
+          return "failed";
+        }
+      })();
+      capabilityPromiseRef.current = task;
+      return task;
+    }, [clearBaseCaches]);
+
+  const ensureBrowsingMode =
+    useCallback(async (): Promise<KnowledgeBrowsingMode> => {
+      if (
+        capabilityStatusRef.current === "ready" ||
+        capabilityStatusRef.current === "error"
+      ) {
+        return browsingModeRef.current;
+      }
+      if (capabilityPromiseRef.current) {
+        return capabilityPromiseRef.current;
+      }
+      return loadCapability();
+    }, [loadCapability]);
+
+  // Clear capability and caches whenever the authenticated user or API instance changes,
+  // or when the session becomes unauthorized (logout / 401).
+  const prevScopeKeyRef = useRef(scopeKey);
+  useEffect(() => {
+    if (prevScopeKeyRef.current === scopeKey) return;
+    prevScopeKeyRef.current = scopeKey;
+    scopeGenerationRef.current += 1;
+    capabilityPromiseRef.current = null;
+    clearBaseCaches();
+    setSelected(null);
+    setInBase(false);
+    setBaseView("docs");
+    setCurrentFolder("");
+    setCapability(null);
+    capabilityRef.current = null;
+    setCapabilityStatus("idle");
+    capabilityStatusRef.current = "idle";
+    browsingModeRef.current = "unknown";
+    if (user) {
+      setLoading(true);
+      void Promise.all([loadBases(), loadCapability()]).finally(() =>
+        setLoading(false),
+      );
+    } else {
+      setBases([]);
     }
-  }, [t]);
+  }, [clearBaseCaches, loadBases, loadCapability, scopeKey, user]);
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      scopeGenerationRef.current += 1;
+      capabilityPromiseRef.current = null;
+      clearBaseCaches();
+      setCapability(null);
+      capabilityRef.current = null;
+      setCapabilityStatus("error");
+      capabilityStatusRef.current = "error";
+      browsingModeRef.current = "failed";
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, [clearBaseCaches]);
+
+  useEffect(() => () => clearBaseCaches(), [clearBaseCaches]);
 
   const loadEmbeddingOptions = useCallback(
     async (allOnnx = false) => {
@@ -1243,53 +1496,738 @@ export default function KnowledgeBasesPage() {
 
   useEffect(() => () => stopOnnxDownloadWatch(), [stopOnnxDownloadWatch]);
 
-  const loadDetail = useCallback(
+  const refreshBaseDetail = useCallback(
     async (id: string, options?: { silent?: boolean }) => {
-      const requestId = detailRequestGate.current.begin();
-      if (!options?.silent) setDetailLoading(true);
+      const baseGen = baseGenerationRef.current;
+      baseDetailAbortRef.current?.abort();
+      const controller = new AbortController();
+      baseDetailAbortRef.current = controller;
+      allBaseControllersRef.current.add(controller);
       try {
-        const [base, nextDocuments] = await Promise.all([
-          knowledgeBasesApi.get(id),
-          knowledgeBasesApi.listDocuments(id),
-        ]);
-        if (!detailRequestGate.current.isCurrent(requestId)) return;
+        const base = await knowledgeBasesApi.get(id, {
+          signal: controller.signal,
+        });
+        if (
+          baseGenerationRef.current !== baseGen ||
+          selectedIdRef.current !== id
+        ) {
+          return null;
+        }
         setSelected(base);
-        setDocuments(nextDocuments);
+        setBases((prev) =>
+          prev.map((row) => (row.id === base.id ? base : row)),
+        );
+        return base;
       } catch (error) {
-        if (!detailRequestGate.current.isCurrent(requestId)) return;
+        if (isAbortError(error) || baseGenerationRef.current !== baseGen) {
+          return null;
+        }
+        if (isForbiddenApiError(error)) {
+          handleBaseForbidden(id);
+          if (!options?.silent) {
+            messageRef.current.error(
+              apiErrorMessage(
+                error,
+                tRef.current("knowledgeBases.loadFailed"),
+                tRef.current,
+              ),
+            );
+          }
+          return null;
+        }
         if (isNotFoundApiError(error)) {
+          clearBaseCaches();
           setSelected(null);
-          setDocuments([]);
           setInBase(false);
-          return;
+          return null;
         }
         if (!options?.silent) {
-          message.error(
-            apiErrorMessage(error, t("knowledgeBases.loadFailed"), t),
+          messageRef.current.error(
+            apiErrorMessage(
+              error,
+              tRef.current("knowledgeBases.loadFailed"),
+              tRef.current,
+            ),
           );
         }
+        return null;
       } finally {
-        if (
-          !options?.silent &&
-          detailRequestGate.current.isCurrent(requestId)
-        ) {
-          setDetailLoading(false);
+        allBaseControllersRef.current.delete(controller);
+        if (baseDetailAbortRef.current === controller) {
+          baseDetailAbortRef.current = null;
         }
       }
     },
-    [t],
+    [clearBaseCaches, handleBaseForbidden],
   );
 
+  const loadLegacyDocuments = useCallback(
+    async (id: string, options?: { silent?: boolean }) => {
+      const mode = await ensureBrowsingMode();
+      if (mode !== "legacy") return [];
+      const baseGen = baseGenerationRef.current;
+      const dedupeKey = `${scopeKeyRef.current}\u0000${id}\u0000legacy`;
+      const existing = inflightFolderRequestsRef.current.get(dedupeKey);
+      if (existing) return existing;
+
+      if (!options?.silent && !legacyLoadedRef.current) {
+        setDetailLoading(true);
+      }
+      const controller = new AbortController();
+      allBaseControllersRef.current.add(controller);
+      const task = (async () => {
+        try {
+          const rows = await knowledgeBasesApi.listDocuments(id, undefined, {
+            signal: controller.signal,
+          });
+          if (
+            baseGenerationRef.current !== baseGen ||
+            selectedIdRef.current !== id
+          ) {
+            return [];
+          }
+          legacyLoadedRef.current = true;
+          setLegacyDocuments(rows);
+          setPollSyncTick((tick) => tick + 1);
+          return rows;
+        } catch (error) {
+          if (isAbortError(error) || baseGenerationRef.current !== baseGen) {
+            return [];
+          }
+          if (isForbiddenApiError(error)) {
+            handleBaseForbidden(id);
+          } else if (isNotFoundApiError(error)) {
+            clearBaseCaches();
+            setSelected(null);
+            setInBase(false);
+            return [];
+          }
+          if (!options?.silent) {
+            messageRef.current.error(
+              apiErrorMessage(
+                error,
+                tRef.current("knowledgeBases.loadFailed"),
+                tRef.current,
+              ),
+            );
+          }
+          throw error;
+        } finally {
+          allBaseControllersRef.current.delete(controller);
+          inflightFolderRequestsRef.current.delete(dedupeKey);
+          if (
+            !options?.silent &&
+            baseGenerationRef.current === baseGen &&
+            selectedIdRef.current === id
+          ) {
+            setDetailLoading(false);
+          }
+        }
+      })();
+      inflightFolderRequestsRef.current.set(dedupeKey, task);
+      return task;
+    },
+    [clearBaseCaches, ensureBrowsingMode, handleBaseForbidden],
+  );
+
+  const loadFolderPage = useCallback(
+    async (
+      id: string,
+      folder: string,
+      options?: {
+        afterId?: string | null;
+        cursorRetried?: boolean;
+        silent?: boolean;
+      },
+    ): Promise<KnowledgeDocument[]> => {
+      const mode = await ensureBrowsingMode();
+      if (mode === "legacy") {
+        return loadLegacyDocuments(id, { silent: options?.silent });
+      }
+      if (mode !== "v2") {
+        return [];
+      }
+
+      const normalizedFolder = normalizeKnowledgePath(folder);
+      const afterId = options?.afterId ?? null;
+      const baseGen = baseGenerationRef.current;
+      const dedupeKey = `${
+        scopeKeyRef.current
+      }\u0000${id}\u0000${normalizedFolder}\u0000all\u0000${
+        afterId ?? ""
+      }\u0000${KB_PAGE_SIZE}`;
+      const existing = inflightFolderRequestsRef.current.get(dedupeKey);
+      if (existing) return existing;
+
+      // Cancel stale folder-switch content request for a different folder.
+      if (
+        !afterId &&
+        activeFolderContentAbortRef.current &&
+        activeFolderContentAbortRef.current.folder !== normalizedFolder
+      ) {
+        activeFolderContentAbortRef.current.controller.abort();
+        activeFolderContentAbortRef.current = null;
+      }
+
+      const controller = new AbortController();
+      allBaseControllersRef.current.add(controller);
+      if (!afterId) {
+        activeFolderContentAbortRef.current = {
+          folder: normalizedFolder,
+          controller,
+        };
+      }
+
+      setFolderPages((prev) => {
+        const current = prev[normalizedFolder] ?? createEmptyFolderPageState();
+        return {
+          ...prev,
+          [normalizedFolder]: {
+            ...current,
+            loading: !afterId ? true : current.loading,
+            loadingMore: Boolean(afterId),
+            error: null,
+          },
+        };
+      });
+
+      const task = (async () => {
+        try {
+          const rows = await knowledgeBasesApi.listDocuments(
+            id,
+            normalizedFolder,
+            {
+              limit: KB_PAGE_SIZE,
+              afterId: afterId ?? undefined,
+              kind: "all",
+              includeExcerpt: false,
+              signal: controller.signal,
+            },
+          );
+          if (
+            baseGenerationRef.current !== baseGen ||
+            selectedIdRef.current !== id
+          ) {
+            return [];
+          }
+          const hasMore = rows.length === KB_PAGE_SIZE;
+          const nextAfterId =
+            hasMore && rows.length > 0 ? rows[rows.length - 1].id : null;
+          setFolderPages((prev) => {
+            const current =
+              prev[normalizedFolder] ?? createEmptyFolderPageState();
+            const merged = afterId ? mergePageItems(current.items, rows) : rows;
+            return {
+              ...prev,
+              [normalizedFolder]: {
+                ...current,
+                items: merged,
+                hasMore,
+                nextAfterId,
+                loading: false,
+                loadingMore: false,
+                loaded: true,
+                stale: false,
+                reindexPendingCalibration: afterId
+                  ? current.reindexPendingCalibration
+                  : false,
+                error: null,
+              },
+            };
+          });
+          setExcerptSyncTick((tick) => tick + 1);
+          setPollSyncTick((tick) => tick + 1);
+          return rows;
+        } catch (error) {
+          if (isAbortError(error) || baseGenerationRef.current !== baseGen) {
+            return [];
+          }
+          if (
+            afterId &&
+            isCursorInvalidApiError(error) &&
+            !options?.cursorRetried
+          ) {
+            setFolderPages((prev) => ({
+              ...prev,
+              [normalizedFolder]: createEmptyFolderPageState(),
+            }));
+            return loadFolderPage(id, normalizedFolder, {
+              afterId: null,
+              cursorRetried: true,
+              silent: options?.silent,
+            });
+          }
+          if (isForbiddenApiError(error)) {
+            handleBaseForbidden(id);
+            if (!options?.silent) {
+              messageRef.current.error(
+                apiErrorMessage(
+                  error,
+                  tRef.current("knowledgeBases.loadFailed"),
+                  tRef.current,
+                ),
+              );
+            }
+            return [];
+          }
+          if (isNotFoundApiError(error)) {
+            clearBaseCaches();
+            setSelected(null);
+            setInBase(false);
+            return [];
+          }
+          setFolderPages((prev) => {
+            const current =
+              prev[normalizedFolder] ?? createEmptyFolderPageState();
+            return {
+              ...prev,
+              [normalizedFolder]: {
+                ...current,
+                loading: false,
+                loadingMore: false,
+                error: apiErrorMessage(
+                  error,
+                  tRef.current("knowledgeBases.loadFailed"),
+                  tRef.current,
+                ),
+              },
+            };
+          });
+          if (!options?.silent) {
+            messageRef.current.error(
+              apiErrorMessage(
+                error,
+                tRef.current("knowledgeBases.loadFailed"),
+                tRef.current,
+              ),
+            );
+          }
+          return [];
+        } finally {
+          allBaseControllersRef.current.delete(controller);
+          inflightFolderRequestsRef.current.delete(dedupeKey);
+          if (activeFolderContentAbortRef.current?.controller === controller) {
+            activeFolderContentAbortRef.current = null;
+          }
+        }
+      })();
+
+      inflightFolderRequestsRef.current.set(dedupeKey, task);
+      return task;
+    },
+    [
+      clearBaseCaches,
+      ensureBrowsingMode,
+      handleBaseForbidden,
+      loadLegacyDocuments,
+    ],
+  );
+
+  const loadTreeFolderPage = useCallback(
+    async (
+      id: string,
+      folder: string,
+      options?: { afterId?: string | null; cursorRetried?: boolean },
+    ): Promise<KnowledgeDocument[]> => {
+      const mode = await ensureBrowsingMode();
+      if (mode !== "v2") return [];
+      const normalizedFolder = normalizeKnowledgePath(folder);
+      const afterId = options?.afterId ?? null;
+      const baseGen = baseGenerationRef.current;
+
+      // Reuse already-loaded content page if it has all subfolders and we're fetching page 1.
+      if (!afterId) {
+        const fromAll = extractTreeFoldersFromAllPage(
+          folderPagesRef.current[normalizedFolder],
+        );
+        if (fromAll) {
+          setTreeFolderPages((prev) => ({
+            ...prev,
+            [normalizedFolder]: {
+              folders: fromAll.folders,
+              hasMore: fromAll.hasMore,
+              nextAfterId: fromAll.nextAfterId,
+              loading: false,
+              loadingMore: false,
+              loaded: true,
+            },
+          }));
+          return fromAll.folders;
+        }
+      }
+
+      const dedupeKey = `${
+        scopeKeyRef.current
+      }\u0000${id}\u0000${normalizedFolder}\u0000folders\u0000${
+        afterId ?? ""
+      }\u0000${KB_PAGE_SIZE}`;
+      const existing = inflightFolderRequestsRef.current.get(dedupeKey);
+      if (existing) return existing;
+
+      const controller = new AbortController();
+      allBaseControllersRef.current.add(controller);
+      setTreeFolderPages((prev) => {
+        const current = prev[normalizedFolder];
+        return {
+          ...prev,
+          [normalizedFolder]: {
+            folders: current?.folders ?? [],
+            hasMore: current?.hasMore ?? false,
+            nextAfterId: current?.nextAfterId ?? null,
+            loading: !afterId,
+            loadingMore: Boolean(afterId),
+            loaded: current?.loaded ?? false,
+          },
+        };
+      });
+
+      const task = (async () => {
+        try {
+          const rows = await knowledgeBasesApi.listDocuments(
+            id,
+            normalizedFolder,
+            {
+              limit: KB_PAGE_SIZE,
+              afterId: afterId ?? undefined,
+              kind: "folders",
+              includeExcerpt: false,
+              signal: controller.signal,
+            },
+          );
+          if (
+            baseGenerationRef.current !== baseGen ||
+            selectedIdRef.current !== id
+          ) {
+            return [];
+          }
+          const folders = rows.filter((row) => row.is_dir);
+          const hasMore = rows.length === KB_PAGE_SIZE;
+          const nextAfterId =
+            hasMore && rows.length > 0 ? rows[rows.length - 1].id : null;
+          setTreeFolderPages((prev) => {
+            const current = prev[normalizedFolder];
+            const merged =
+              afterId && current
+                ? mergePageItems(current.folders, folders)
+                : folders;
+            return {
+              ...prev,
+              [normalizedFolder]: {
+                folders: merged,
+                hasMore,
+                nextAfterId,
+                loading: false,
+                loadingMore: false,
+                loaded: true,
+              },
+            };
+          });
+          return folders;
+        } catch (error) {
+          if (isAbortError(error) || baseGenerationRef.current !== baseGen) {
+            return [];
+          }
+          if (
+            afterId &&
+            isCursorInvalidApiError(error) &&
+            !options?.cursorRetried
+          ) {
+            setTreeFolderPages((prev) => {
+              const next = { ...prev };
+              delete next[normalizedFolder];
+              return next;
+            });
+            return loadTreeFolderPage(id, normalizedFolder, {
+              afterId: null,
+              cursorRetried: true,
+            });
+          }
+          if (isForbiddenApiError(error)) {
+            handleBaseForbidden(id);
+          }
+          setTreeFolderPages((prev) => {
+            const current = prev[normalizedFolder];
+            if (!current) return prev;
+            return {
+              ...prev,
+              [normalizedFolder]: {
+                ...current,
+                loading: false,
+                loadingMore: false,
+              },
+            };
+          });
+          messageRef.current.error(
+            apiErrorMessage(
+              error,
+              tRef.current("knowledgeBases.loadFailed"),
+              tRef.current,
+            ),
+          );
+          return [];
+        } finally {
+          allBaseControllersRef.current.delete(controller);
+          inflightFolderRequestsRef.current.delete(dedupeKey);
+        }
+      })();
+
+      inflightFolderRequestsRef.current.set(dedupeKey, task);
+      return task;
+    },
+    [ensureBrowsingMode, handleBaseForbidden],
+  );
+
+  const docTreeData = useMemo<DocTreeNode[]>(() => {
+    if (browsingMode === "legacy") {
+      const toAntd = (node: KnowledgeFileTreeNode): DocTreeNode => ({
+        key: node.path,
+        path: node.path,
+        isDir: true,
+        isLeaf: !node.children?.length,
+        title: (
+          <span className={styles.docTreeNode}>
+            <Folder
+              size={13}
+              className={styles.docTreeFolderIcon}
+              aria-hidden
+            />
+            <span className={styles.docTreeName} title={node.name}>
+              {node.name}
+            </span>
+          </span>
+        ),
+        children: node.children?.length ? node.children.map(toAntd) : undefined,
+      });
+      return [
+        {
+          key: KNOWLEDGE_DOC_TREE_ROOT,
+          path: "",
+          isDir: true,
+          isLeaf: false,
+          title: (
+            <span className={styles.docTreeNode}>
+              <Folder
+                size={13}
+                className={styles.docTreeFolderIcon}
+                aria-hidden
+              />
+              <span className={styles.docTreeName}>
+                {t("knowledgeBases.documents")}
+              </span>
+            </span>
+          ),
+          children: buildKnowledgeFileTree(legacyDocuments).map(toAntd),
+        },
+      ];
+    }
+
+    const resolveSlice = (folder: string) => {
+      const explicit = treeFolderPages[folder];
+      if (explicit?.loaded) return explicit;
+      const fromAll = extractTreeFoldersFromAllPage(folderPages[folder]);
+      if (fromAll) {
+        return {
+          folders: fromAll.folders,
+          hasMore: fromAll.hasMore,
+          nextAfterId: fromAll.nextAfterId,
+          loading: false,
+          loadingMore: false,
+          loaded: true,
+        };
+      }
+      return null;
+    };
+
+    const buildNodes = (folder: string): DocTreeNode[] | undefined => {
+      const slice = resolveSlice(folder);
+      if (!slice) return undefined;
+      const nodes: DocTreeNode[] = slice.folders.map((row) => {
+        const path = row.path || row.filename;
+        const name = knowledgeBasename(path);
+        const childSlice = resolveSlice(path);
+        const children = buildNodes(path);
+        const isLeaf = Boolean(
+          childSlice && childSlice.folders.length === 0 && !childSlice.hasMore,
+        );
+        return {
+          key: path,
+          path,
+          isDir: true,
+          isLeaf,
+          title: (
+            <span className={styles.docTreeNode}>
+              <Folder
+                size={13}
+                className={styles.docTreeFolderIcon}
+                aria-hidden
+              />
+              <span className={styles.docTreeName} title={name}>
+                {name}
+              </span>
+            </span>
+          ),
+          children,
+        };
+      });
+
+      if (slice.hasMore && slice.nextAfterId) {
+        const afterId = slice.nextAfterId;
+        nodes.push({
+          key: treeLoadMoreKey(folder),
+          path: folder,
+          isDir: false,
+          isLeaf: true,
+          selectable: false,
+          isLoadMore: true,
+          title: (
+            <button
+              type="button"
+              className={styles.treeLoadMoreBtn}
+              disabled={slice.loadingMore}
+              onClick={(event) => {
+                event.stopPropagation();
+                const baseId = selectedIdRef.current;
+                if (!baseId) return;
+                void loadTreeFolderPage(baseId, folder, { afterId });
+              }}
+            >
+              {slice.loadingMore
+                ? t("knowledgeBases.loadingMore")
+                : t("knowledgeBases.loadMore")}
+            </button>
+          ),
+        });
+      }
+
+      return nodes;
+    };
+
+    const rootSlice = resolveSlice("");
+    const rootChildren = buildNodes("");
+    return [
+      {
+        key: KNOWLEDGE_DOC_TREE_ROOT,
+        path: "",
+        isDir: true,
+        isLeaf: Boolean(
+          rootSlice && rootSlice.folders.length === 0 && !rootSlice.hasMore,
+        ),
+        title: (
+          <span className={styles.docTreeNode}>
+            <Folder
+              size={13}
+              className={styles.docTreeFolderIcon}
+              aria-hidden
+            />
+            <span className={styles.docTreeName}>
+              {t("knowledgeBases.documents")}
+            </span>
+          </span>
+        ),
+        children: rootChildren,
+      },
+    ];
+  }, [
+    browsingMode,
+    folderPages,
+    legacyDocuments,
+    loadTreeFolderPage,
+    t,
+    treeFolderPages,
+  ]);
+
+  const loadDetail = useCallback(
+    async (
+      id: string,
+      options?: { silent?: boolean; folder?: string; includeDocs?: boolean },
+    ) => {
+      const includeDocs = options?.includeDocs !== false;
+      const targetFolder = options?.folder ?? currentFolderRef.current;
+      const detailTask = refreshBaseDetail(id, { silent: options?.silent });
+      if (!includeDocs) {
+        await detailTask;
+        return;
+      }
+      const docsTask = loadFolderPage(id, targetFolder, {
+        silent: options?.silent,
+      });
+      await Promise.all([detailTask, docsTask]);
+    },
+    [loadFolderPage, refreshBaseDetail],
+  );
+
+  // When entering docs view or navigating to an uncached/stale folder, load its first page.
   useEffect(() => {
-    setCurrentFolder("");
-    setDocTreeExpanded([KNOWLEDGE_DOC_TREE_ROOT]);
-  }, [selected?.id]);
+    const baseId = selected?.id;
+    if (!inBase || baseView !== "docs" || !baseId) return;
+    if (deepLinkResolvingRef.current) return;
+    if (browsingMode === "unknown" || browsingMode === "failed") return;
+    if (browsingMode === "legacy") {
+      if (!legacyLoadedRef.current) {
+        void loadLegacyDocuments(baseId);
+      }
+      return;
+    }
+    const page = folderPagesRef.current[currentFolder];
+    if (
+      !page ||
+      (!page.loaded && !page.loading) ||
+      (page.stale && !page.loading && !page.reindexPendingCalibration)
+    ) {
+      void loadFolderPage(baseId, currentFolder);
+    }
+  }, [
+    baseView,
+    browsingMode,
+    currentFolder,
+    inBase,
+    loadFolderPage,
+    loadLegacyDocuments,
+    selected?.id,
+  ]);
+
+  // When the user opens the sidebar folder tree in v2 mode, ensure the root
+  // folder's subfolders are available (reusing content cache when already loaded
+  // or waiting when root kind=all page 1 is already in flight).
+  useEffect(() => {
+    const baseId = selected?.id;
+    if (
+      isMobile ||
+      docTreeCollapsed ||
+      !inBase ||
+      baseView !== "docs" ||
+      !baseId ||
+      browsingMode !== "v2"
+    ) {
+      return;
+    }
+    const rootPage = folderPages[""];
+    if (
+      treeFolderPagesRef.current[""]?.loaded ||
+      treeFolderPagesRef.current[""]?.loading ||
+      rootPage?.loading ||
+      extractTreeFoldersFromAllPage(rootPage)
+    ) {
+      return;
+    }
+    void loadTreeFolderPage(baseId, "");
+  }, [
+    baseView,
+    browsingMode,
+    docTreeCollapsed,
+    folderPages,
+    inBase,
+    isMobile,
+    loadTreeFolderPage,
+    selected?.id,
+  ]);
 
   useEffect(() => {
     if (!graphAvailable && baseView === "graph") setBaseView("docs");
   }, [baseView, graphAvailable]);
 
   useEffect(() => {
+    if (isMobile || docTreeCollapsed) return;
     setDocTreeExpanded((prev) => {
       const keys = new Set(prev);
       keys.add(KNOWLEDGE_DOC_TREE_ROOT);
@@ -1302,7 +2240,7 @@ export default function KnowledgeBasesPage() {
       if (next.every((key) => prev.includes(key))) return prev;
       return next;
     });
-  }, [currentFolder]);
+  }, [currentFolder, docTreeCollapsed, isMobile]);
 
   useEffect(() => {
     void Promise.all([loadBases(), loadCapability()]).finally(() =>
@@ -1310,39 +2248,583 @@ export default function KnowledgeBasesPage() {
     );
   }, [loadBases, loadCapability]);
 
+  // Visible-card-only excerpt batching (v2 mode, Card view only; never Table/Tree/Move/Folders).
   useEffect(() => {
-    const indexing = documents.some(
-      (document) =>
-        !document.is_dir &&
-        (document.status === "pending" || document.status === "processing"),
-    );
-    if (!selected || !indexing) return;
-    const timer = window.setInterval(() => {
-      void loadDetail(selected.id, { silent: true });
-    }, 2500);
-    return () => window.clearInterval(timer);
-  }, [documents, loadDetail, selected]);
+    const baseId = selected?.id;
+    if (
+      !inBase ||
+      baseView !== "docs" ||
+      !showDocsCards ||
+      browsingMode !== "v2" ||
+      !baseId
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const entries = folderEntriesRef.current;
+      if (entries.length === 0) return;
+      const { startIndex, endIndex } = visibleRangeRef.current;
+      const start = Math.max(0, Math.min(startIndex, entries.length - 1));
+      const end = Math.max(start, Math.min(endIndex, entries.length - 1));
+      const needed: KnowledgeDocument[] = [];
+      for (let i = start; i <= end; i += 1) {
+        const doc = entries[i];
+        if (!doc || doc.is_dir || doc.status !== "ready") continue;
+        const epoch = getDocEpoch(doc.id);
+        const cached = excerptCacheRef.current.get(doc.id);
+        if (
+          cached &&
+          cached.updatedAt === doc.updated_at &&
+          cached.epoch === epoch
+        ) {
+          continue;
+        }
+        const versionKey = `${doc.updated_at}:${epoch}`;
+        if (excerptInflightRef.current.get(doc.id) === versionKey) {
+          continue;
+        }
+        needed.push(doc);
+      }
+      if (needed.length === 0) return;
+
+      const baseGen = baseGenerationRef.current;
+      for (
+        let offset = 0;
+        offset < needed.length;
+        offset += KB_EXCERPT_BATCH_SIZE
+      ) {
+        const batch = needed.slice(offset, offset + KB_EXCERPT_BATCH_SIZE);
+        const ids = batch.map((doc) => doc.id);
+        const capturedEpochById = new Map<string, number>();
+        const capturedDocById = new Map<string, KnowledgeDocument>();
+        for (const doc of batch) {
+          const epoch = getDocEpoch(doc.id);
+          capturedEpochById.set(doc.id, epoch);
+          capturedDocById.set(doc.id, doc);
+          excerptInflightRef.current.set(doc.id, `${doc.updated_at}:${epoch}`);
+        }
+        setExcerptLoadingIds((prev) => {
+          const next = new Set(prev);
+          ids.forEach((id) => next.add(id));
+          return next;
+        });
+
+        const controller = new AbortController();
+        allBaseControllersRef.current.add(controller);
+        void knowledgeBasesApi
+          .batchDocuments(
+            baseId,
+            { ids, view: "excerpt" },
+            { signal: controller.signal },
+          )
+          .then((rows) => {
+            if (
+              baseGenerationRef.current !== baseGen ||
+              selectedIdRef.current !== baseId
+            ) {
+              return;
+            }
+            const returnedById = new Map(rows.map((row) => [row.id, row]));
+            const latestById = new Map<string, KnowledgeDocument>();
+            for (const page of Object.values(folderPagesRef.current)) {
+              for (const item of page.items) {
+                latestById.set(item.id, item);
+              }
+            }
+            const updates: Record<string, string> = {};
+            for (const id of ids) {
+              const latestDoc = latestById.get(id) ?? capturedDocById.get(id);
+              const reqEpoch = capturedEpochById.get(id) ?? 0;
+              const curEpoch = getDocEpoch(id);
+              const row = returnedById.get(id);
+              if (row) {
+                if (
+                  shouldAcceptExcerptResponse({
+                    requestBaseGeneration: baseGen,
+                    currentBaseGeneration: baseGenerationRef.current,
+                    requestKbId: baseId,
+                    currentKbId: selectedIdRef.current,
+                    document: latestDoc,
+                    responseRow: row,
+                    requestDocEpoch: reqEpoch,
+                    currentDocEpoch: curEpoch,
+                  })
+                ) {
+                  const text = row.chunk_excerpt?.trim() || "";
+                  excerptCacheRef.current.set(id, {
+                    excerpt: text,
+                    updatedAt: Math.max(
+                      latestDoc?.updated_at ?? 0,
+                      row.updated_at,
+                    ),
+                    epoch: curEpoch,
+                  });
+                  updates[id] = text;
+                }
+              } else if (
+                latestDoc &&
+                !latestDoc.is_dir &&
+                latestDoc.status === "ready" &&
+                reqEpoch === curEpoch
+              ) {
+                // Omitted from response means no excerpt yet; cache "" for this version
+                // so scrolling does not spin-fetch an empty document repeatedly.
+                excerptCacheRef.current.set(id, {
+                  excerpt: "",
+                  updatedAt: latestDoc.updated_at,
+                  epoch: curEpoch,
+                });
+                updates[id] = "";
+              }
+            }
+            if (Object.keys(updates).length > 0) {
+              setExcerptsById((prev) => ({ ...prev, ...updates }));
+            }
+          })
+          .catch((error) => {
+            if (isAbortError(error) || baseGenerationRef.current !== baseGen) {
+              return;
+            }
+            if (isForbiddenApiError(error)) {
+              handleBaseForbidden(baseId);
+            }
+          })
+          .finally(() => {
+            allBaseControllersRef.current.delete(controller);
+            for (const id of ids) {
+              const doc = capturedDocById.get(id);
+              const epoch = capturedEpochById.get(id) ?? 0;
+              if (
+                doc &&
+                excerptInflightRef.current.get(id) ===
+                  `${doc.updated_at}:${epoch}`
+              ) {
+                excerptInflightRef.current.delete(id);
+              }
+            }
+            if (baseGenerationRef.current === baseGen) {
+              setExcerptLoadingIds((prev) => {
+                const next = new Set(prev);
+                ids.forEach((id) => next.delete(id));
+                return next;
+              });
+            }
+          });
+      }
+    }, 25);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    baseView,
+    browsingMode,
+    currentFolder,
+    excerptSyncTick,
+    folderEntries.length,
+    getDocEpoch,
+    handleBaseForbidden,
+    inBase,
+    selected?.id,
+    showDocsCards,
+  ]);
+
+  const collectPollCandidateIds = useCallback(
+    (includeAllVisibleForCalibration = false): string[] => {
+      const ids: string[] = [];
+      const seen = new Set<string>();
+      const push = (id: string) => {
+        if (!id || seen.has(id)) return;
+        seen.add(id);
+        ids.push(id);
+      };
+
+      const entries = folderEntriesRef.current;
+      const page = folderPagesRef.current[currentFolderRef.current];
+      const needsReindexCalibration = Boolean(page?.reindexPendingCalibration);
+
+      if (entries.length > 0) {
+        const { startIndex, endIndex } = visibleRangeRef.current;
+        const start = Math.max(0, Math.min(startIndex, entries.length - 1));
+        const end = Math.max(start, Math.min(endIndex, entries.length - 1));
+        for (let i = start; i <= end; i += 1) {
+          const doc = entries[i];
+          if (!doc || doc.is_dir) continue;
+          if (
+            doc.status === "pending" ||
+            doc.status === "processing" ||
+            includeAllVisibleForCalibration ||
+            (needsReindexCalibration &&
+              !calibratedAfterReindexIdsRef.current.has(doc.id))
+          ) {
+            push(doc.id);
+          }
+        }
+      }
+
+      for (const trackedId of trackedPendingIdsRef.current) {
+        push(trackedId);
+      }
+
+      return ids;
+    },
+    [],
+  );
+
+  const runStatusPollRef = useRef<
+    (options?: { immediate?: boolean; calibrateVisible?: boolean }) => void
+  >(() => {});
+
+  const scheduleStatusPoll = useCallback((delayMs: number) => {
+    if (pollTimerRef.current !== null) {
+      window.clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    if (
+      !inBaseRef.current ||
+      baseViewRef.current !== "docs" ||
+      !selectedIdRef.current ||
+      document.visibilityState === "hidden"
+    ) {
+      return;
+    }
+    pollTimerRef.current = window.setTimeout(() => {
+      pollTimerRef.current = null;
+      runStatusPollRef.current({ immediate: true });
+    }, delayMs);
+  }, []);
+
+  const runStatusPoll = useCallback(
+    (options?: { immediate?: boolean; calibrateVisible?: boolean }) => {
+      const baseId = selectedIdRef.current;
+      if (
+        !inBaseRef.current ||
+        baseViewRef.current !== "docs" ||
+        !baseId ||
+        document.visibilityState === "hidden"
+      ) {
+        stopStatusPolling();
+        return;
+      }
+      const mode = browsingModeRef.current;
+      if (mode === "unknown" || mode === "failed") return;
+
+      if (mode === "legacy") {
+        const hasPending = legacyDocumentsRef.current.some(
+          (doc) =>
+            !doc.is_dir &&
+            (doc.status === "pending" || doc.status === "processing"),
+        );
+        if (!hasPending && !options?.calibrateVisible) {
+          stopStatusPolling();
+          return;
+        }
+        if (pollInFlightRef.current) return;
+        if (!options?.immediate) {
+          if (pollTimerRef.current === null) {
+            scheduleStatusPoll(pollBackoffDelayMs(pollFailureCountRef.current));
+          }
+          return;
+        }
+        pollInFlightRef.current = true;
+        const baseGen = baseGenerationRef.current;
+        void loadLegacyDocuments(baseId, { silent: true })
+          .then(() => {
+            if (baseGenerationRef.current !== baseGen) return;
+            pollFailureCountRef.current = 0;
+          })
+          .catch((error) => {
+            if (isAbortError(error) || baseGenerationRef.current !== baseGen) {
+              return;
+            }
+            if (isForbiddenApiError(error)) {
+              handleBaseForbidden(baseId);
+              return;
+            }
+            pollFailureCountRef.current += 1;
+          })
+          .finally(() => {
+            pollInFlightRef.current = false;
+            if (
+              baseGenerationRef.current !== baseGen ||
+              !inBaseRef.current ||
+              baseViewRef.current !== "docs" ||
+              selectedIdRef.current !== baseId ||
+              document.visibilityState === "hidden"
+            ) {
+              return;
+            }
+            const stillPending = legacyDocumentsRef.current.some(
+              (doc) =>
+                !doc.is_dir &&
+                (doc.status === "pending" || doc.status === "processing"),
+            );
+            if (stillPending) {
+              scheduleStatusPoll(
+                pollBackoffDelayMs(pollFailureCountRef.current),
+              );
+            }
+          });
+        return;
+      }
+
+      const candidateIds = collectPollCandidateIds(
+        Boolean(options?.calibrateVisible),
+      );
+      if (candidateIds.length === 0) {
+        if (pollTimerRef.current !== null) {
+          window.clearTimeout(pollTimerRef.current);
+          pollTimerRef.current = null;
+        }
+        return;
+      }
+      if (pollInFlightRef.current) return;
+      if (!options?.immediate) {
+        if (pollTimerRef.current === null) {
+          scheduleStatusPoll(pollBackoffDelayMs(pollFailureCountRef.current));
+        }
+        return;
+      }
+
+      if (pollTimerRef.current !== null) {
+        window.clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+      const { batch, nextCursor } = selectPollBatch(
+        candidateIds,
+        pollRotationCursorRef.current,
+        KB_STATUS_POLL_BATCH_SIZE,
+      );
+      pollRotationCursorRef.current = nextCursor;
+      if (batch.length === 0) return;
+
+      const baseGen = baseGenerationRef.current;
+      const controller = new AbortController();
+      pollAbortRef.current = controller;
+      pollInFlightRef.current = true;
+
+      void knowledgeBasesApi
+        .batchDocuments(
+          baseId,
+          { ids: batch, view: "status" },
+          { signal: controller.signal },
+        )
+        .then((rows) => {
+          if (
+            baseGenerationRef.current !== baseGen ||
+            selectedIdRef.current !== baseId
+          ) {
+            return;
+          }
+          pollFailureCountRef.current = 0;
+          batch.forEach((id) => calibratedAfterReindexIdsRef.current.add(id));
+          const statusById = new Map(rows.map((row) => [row.id, row]));
+          for (const id of batch) {
+            const row = statusById.get(id);
+            if (!row || row.status === "ready" || row.status === "failed") {
+              trackedPendingIdsRef.current.delete(id);
+            } else {
+              trackedPendingIdsRef.current.add(id);
+            }
+          }
+
+          const newlyReadyAll: string[] = [];
+          setFolderPages((prev) => {
+            let anyChanged = false;
+            const next: Record<string, FolderPageState> = {};
+            for (const [folder, page] of Object.entries(prev)) {
+              const applied = applyStatusRowsToItems(page.items, statusById);
+              if (applied.changed) {
+                anyChanged = true;
+                newlyReadyAll.push(...applied.newlyReadyIds);
+                next[folder] = { ...page, items: applied.items };
+              } else {
+                next[folder] = page;
+              }
+            }
+            return anyChanged ? next : prev;
+          });
+          if (newlyReadyAll.length > 0) {
+            invalidateExcerpts(newlyReadyAll);
+          }
+        })
+        .catch((error) => {
+          if (isAbortError(error) || baseGenerationRef.current !== baseGen) {
+            return;
+          }
+          if (isForbiddenApiError(error)) {
+            handleBaseForbidden(baseId);
+            return;
+          }
+          pollFailureCountRef.current += 1;
+        })
+        .finally(() => {
+          if (pollAbortRef.current === controller) {
+            pollAbortRef.current = null;
+          }
+          pollInFlightRef.current = false;
+          if (
+            baseGenerationRef.current !== baseGen ||
+            !inBaseRef.current ||
+            baseViewRef.current !== "docs" ||
+            selectedIdRef.current !== baseId ||
+            document.visibilityState === "hidden"
+          ) {
+            return;
+          }
+          const remaining = collectPollCandidateIds(false);
+          if (remaining.length > 0) {
+            scheduleStatusPoll(pollBackoffDelayMs(pollFailureCountRef.current));
+          }
+        });
+    },
+    [
+      collectPollCandidateIds,
+      handleBaseForbidden,
+      invalidateExcerpts,
+      loadLegacyDocuments,
+      scheduleStatusPoll,
+      stopStatusPolling,
+    ],
+  );
+  runStatusPollRef.current = runStatusPoll;
+
+  useEffect(() => {
+    if (!inBase || baseView !== "docs" || !selected?.id) {
+      stopStatusPolling();
+      return;
+    }
+    const page = folderPagesRef.current[currentFolder];
+    const hasUncalibratedReindex =
+      Boolean(page?.reindexPendingCalibration) &&
+      collectPollCandidateIds(false).length > 0;
+    runStatusPoll({ immediate: hasUncalibratedReindex });
+  }, [
+    baseView,
+    browsingMode,
+    collectPollCandidateIds,
+    currentFolder,
+    inBase,
+    pollSyncTick,
+    runStatusPoll,
+    selected?.id,
+    stopStatusPolling,
+  ]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        stopStatusPolling();
+        return;
+      }
+      if (
+        inBaseRef.current &&
+        baseViewRef.current === "docs" &&
+        selectedIdRef.current
+      ) {
+        pollFailureCountRef.current = 0;
+        runStatusPollRef.current({ immediate: true, calibrateVisible: true });
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [stopStatusPolling]);
+
+  const markBaseReindexStarted = useCallback(
+    (kbId: string) => {
+      if (selectedIdRef.current !== kbId) return;
+      if (browsingModeRef.current === "legacy") {
+        void loadLegacyDocuments(kbId, { silent: true });
+        return;
+      }
+      calibratedAfterReindexIdsRef.current.clear();
+      invalidateExcerpts("all");
+      setFolderPages((prev) => {
+        const next: Record<string, FolderPageState> = {};
+        for (const [folder, page] of Object.entries(prev)) {
+          next[folder] = {
+            ...page,
+            stale: true,
+            reindexPendingCalibration: true,
+          };
+        }
+        return next;
+      });
+      // Immediately calibrate currently visible rows even if previously ready.
+      window.setTimeout(() => {
+        if (selectedIdRef.current === kbId) {
+          runStatusPollRef.current({ immediate: true, calibrateVisible: true });
+        }
+      }, 0);
+    },
+    [invalidateExcerpts, loadLegacyDocuments],
+  );
+
+  const handleVisibleRangeChange = useCallback(
+    (range: { startIndex: number; endIndex: number }) => {
+      visibleRangeRef.current = range;
+      setExcerptSyncTick((tick) => tick + 1);
+      setPollSyncTick((tick) => tick + 1);
+    },
+    [],
+  );
+
+  const handleLoadMoreCurrentFolder = useCallback(() => {
+    const baseId = selectedIdRef.current;
+    if (!baseId || browsingModeRef.current !== "v2") return;
+    const page = folderPagesRef.current[currentFolderRef.current];
+    if (!page || !page.hasMore || page.loadingMore || !page.nextAfterId) return;
+    void loadFolderPage(baseId, currentFolderRef.current, {
+      afterId: page.nextAfterId,
+    });
+  }, [loadFolderPage]);
+
+  const navigateToFolder = useCallback((nextFolder: string) => {
+    const normalized = normalizeKnowledgePath(nextFolder);
+    if (normalized === currentFolderRef.current) return;
+    if (
+      activeFolderContentAbortRef.current &&
+      activeFolderContentAbortRef.current.folder !== normalized
+    ) {
+      activeFolderContentAbortRef.current.controller.abort();
+      activeFolderContentAbortRef.current = null;
+    }
+    visibleRangeRef.current = { startIndex: 0, endIndex: 0 };
+    setCurrentFolder(normalized);
+  }, []);
+
   const refresh = async () => {
     setRefreshing(true);
     try {
       await Promise.all([
         loadBases(),
         loadCapability(),
-        selected ? loadDetail(selected.id) : Promise.resolve(),
+        inBase && selected
+          ? loadDetail(selected.id, { includeDocs: baseView === "docs" })
+          : Promise.resolve(),
       ]);
     } finally {
       setRefreshing(false);
     }
   };
 
-  const openBase = (base: KnowledgeBase, view: BaseView) => {
+  const openBase = (
+    base: KnowledgeBase,
+    view: BaseView,
+    options?: { skipInitialDocs?: boolean },
+  ) => {
     setInBase(true);
     setBaseView(view);
-    if (base.id !== selected?.id) {
+    if (base.id !== selectedIdRef.current) {
+      clearBaseCaches();
       setSelected(base);
-      setDocuments([]);
+      selectedIdRef.current = base.id;
       setCurrentFolder("");
-      void loadDetail(base.id);
+      currentFolderRef.current = "";
+      setDocTreeExpanded([KNOWLEDGE_DOC_TREE_ROOT]);
+      void refreshBaseDetail(base.id);
+      if (view === "docs" && !options?.skipInitialDocs) {
+        void loadFolderPage(base.id, "");
+      }
     }
   };
 
@@ -1351,6 +2833,8 @@ export default function KnowledgeBasesPage() {
   const openBaseGraph = (base: KnowledgeBase) => openBase(base, "graph");
 
   const leaveBase = () => {
+    clearBaseCaches();
+    setSelected(null);
     setInBase(false);
     setBaseView("docs");
     setCurrentFolder("");
@@ -1472,11 +2956,11 @@ export default function KnowledgeBasesPage() {
       );
       await loadBases();
       if (editingId) {
-        if (selected?.id === next.id) await loadDetail(next.id);
+        if (selected?.id === next.id) {
+          await refreshBaseDetail(next.id, { silent: true });
+        }
       } else {
-        setInBase(true);
-        setBaseView("docs");
-        await loadDetail(next.id);
+        openBase(next, "docs");
       }
     } catch (error) {
       message.error(apiErrorMessage(error, t("knowledgeBases.saveFailed"), t));
@@ -1487,10 +2971,8 @@ export default function KnowledgeBasesPage() {
     const deletedId = base.id;
     const deletingSelected = deletedId === selected?.id;
     if (deletingSelected) {
-      detailRequestGate.current.begin();
+      clearBaseCaches();
       setSelected(null);
-      setDocuments([]);
-      setDetailLoading(false);
       setInBase(false);
       setBaseView("docs");
     }
@@ -1516,6 +2998,29 @@ export default function KnowledgeBasesPage() {
     });
   };
 
+  const reindexBase = async (base: KnowledgeBase) => {
+    try {
+      const result = await knowledgeBasesApi.reindex(base.id);
+      message.success(
+        t("knowledgeBases.rebuildBaseSuccess", { count: result.enqueued }),
+      );
+      markBaseReindexStarted(base.id);
+    } catch (error) {
+      message.error(
+        apiErrorMessage(error, t("knowledgeBases.rebuildBaseFailed"), t),
+      );
+    }
+  };
+
+  const confirmReindexBase = (base: KnowledgeBase) => {
+    modal.confirm({
+      title: t("knowledgeBases.rebuildBaseConfirm"),
+      okText: t("common.confirm"),
+      cancelText: t("common.cancel"),
+      onOk: () => reindexBase(base),
+    });
+  };
+
   const addBaseToChat = (base: KnowledgeBase) => {
     setPendingAttachKnowledgeBaseId(base.id);
     navigate("/chat", { state: { attachKnowledgeBaseId: base.id } });
@@ -1538,6 +3043,17 @@ export default function KnowledgeBasesPage() {
     if (canManage) {
       if (items.length > 0) {
         items.push({ type: "divider" });
+      }
+      if (usable) {
+        items.push({
+          key: "rebuildBase",
+          icon: <RefreshCw size={14} />,
+          label: t("knowledgeBases.rebuildBase"),
+          onClick: ({ domEvent }) => {
+            domEvent.stopPropagation();
+            confirmReindexBase(base);
+          },
+        });
       }
       items.push(
         {
@@ -1664,6 +3180,13 @@ export default function KnowledgeBasesPage() {
         graph_model: graphModel ?? "",
       });
       setCapability(next);
+      capabilityRef.current = next;
+      setCapabilityStatus("ready");
+      capabilityStatusRef.current = "ready";
+      browsingModeRef.current = resolveBrowsingMode(next, "ready");
+      if (confirmed && selectedIdRef.current) {
+        markBaseReindexStarted(selectedIdRef.current);
+      }
       message.success(t("knowledgeBases.featureEnabled"));
     } catch (error) {
       message.error(
@@ -1782,10 +3305,42 @@ export default function KnowledgeBasesPage() {
     message.info(t("models.localDownloadBackground"));
   };
 
+  const upsertReturnedDocument = useCallback(
+    (kbId: string, folder: string, row: KnowledgeDocument) => {
+      if (selectedIdRef.current !== kbId) return;
+      const normalizedFolder = normalizeKnowledgePath(folder);
+      if (browsingModeRef.current === "legacy") {
+        setLegacyDocuments((prev) => upsertDocumentInItems(prev, row));
+      } else {
+        setFolderPages((prev) => {
+          const existing = prev[normalizedFolder];
+          if (!existing || !existing.loaded) return prev;
+          return {
+            ...prev,
+            [normalizedFolder]: {
+              ...existing,
+              items: upsertDocumentInItems(existing.items, row),
+            },
+          };
+        });
+      }
+      if (
+        !row.is_dir &&
+        (row.status === "pending" || row.status === "processing")
+      ) {
+        trackedPendingIdsRef.current.add(row.id);
+        setPollSyncTick((tick) => tick + 1);
+      }
+    },
+    [],
+  );
+
   const uploadDocuments = async (files: FileList | File[] | null) => {
     if (!selected || !files || !usable || isAtDocumentLimit) return;
     if (uploadInFlightRef.current) return;
+    // Pin the initial base and folder for the entire batch even if the user navigates away.
     const baseId = selected.id;
+    const targetFolder = currentFolderRef.current;
     const remaining =
       documentCap === null
         ? Number.POSITIVE_INFINITY
@@ -1822,6 +3377,7 @@ export default function KnowledgeBasesPage() {
       return;
     }
     uploadInFlightRef.current = true;
+    let uploadedCount = 0;
     try {
       for (const [index, file] of chosen.entries()) {
         setUploadState({
@@ -1831,10 +3387,10 @@ export default function KnowledgeBasesPage() {
           total: chosen.length,
           percent: 0,
         });
-        await knowledgeBasesApi.uploadDocument(
+        const created = await knowledgeBasesApi.uploadDocument(
           baseId,
           file,
-          joinKnowledgePath(currentFolder, file.name),
+          joinKnowledgePath(targetFolder, file.name),
           (percent) =>
             setUploadState((current) =>
               current &&
@@ -1844,17 +3400,17 @@ export default function KnowledgeBasesPage() {
                 : current,
             ),
         );
-        // Show each finished file while the remaining ones still upload.
-        // Skip when the user has opened another base — loadDetail would
-        // replace that view with this upload's base.
-        if (index < chosen.length - 1 && selectedIdRef.current === baseId) {
-          void loadDetail(baseId, { silent: true });
+        uploadedCount += 1;
+        // Apply returned row directly and queue pending/processing for status polling.
+        upsertReturnedDocument(baseId, targetFolder, created);
+        if (selectedIdRef.current === baseId) {
+          setSelected((current) =>
+            current && current.id === baseId
+              ? { ...current, doc_count: current.doc_count + 1 }
+              : current,
+          );
         }
       }
-      if (selectedIdRef.current === baseId) {
-        await loadDetail(baseId);
-      }
-      await loadBases();
       message.success(t("knowledgeBases.uploaded"));
     } catch (error) {
       message.error(
@@ -1866,6 +3422,19 @@ export default function KnowledgeBasesPage() {
         current?.baseId === baseId ? null : current,
       );
       if (uploadRef.current) uploadRef.current.value = "";
+      if (uploadedCount > 0) {
+        invalidatePreviewNavigation();
+        if (selectedIdRef.current === baseId) {
+          // Calibrate affected directory and base count exactly once after the batch.
+          await Promise.all([
+            loadFolderPage(baseId, targetFolder, { silent: true }),
+            refreshBaseDetail(baseId, { silent: true }),
+            loadBases(),
+          ]);
+        } else {
+          await loadBases();
+        }
+      }
     }
   };
 
@@ -1914,16 +3483,23 @@ export default function KnowledgeBasesPage() {
 
   const createFolder = async () => {
     if (!selected) return;
+    const baseId = selected.id;
+    const targetFolder = currentFolderRef.current;
     const name = folderName.trim();
     if (!name) return;
     try {
-      await knowledgeBasesApi.createFolder(
-        selected.id,
-        joinKnowledgePath(currentFolder, name),
+      const created = await knowledgeBasesApi.createFolder(
+        baseId,
+        joinKnowledgePath(targetFolder, name),
       );
       setFolderModalOpen(false);
       setFolderName("");
-      await loadDetail(selected.id, { silent: true });
+      upsertReturnedDocument(baseId, targetFolder, created);
+      setFolderPages((prev) => invalidateFolderCache(prev, [targetFolder]));
+      setTreeFolderPages((prev) => invalidateFolderCache(prev, [targetFolder]));
+      if (selectedIdRef.current === baseId) {
+        await loadFolderPage(baseId, targetFolder, { silent: true });
+      }
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.createFolderFailed"), t),
@@ -1933,28 +3509,37 @@ export default function KnowledgeBasesPage() {
 
   const addWebPage = async (action: "preview" | "add" = "add") => {
     if (!selected || webAction) return;
+    const baseId = selected.id;
+    const targetFolder = currentFolderRef.current;
     const url = webUrl.trim();
     if (!url) return;
     setWebAction(action);
     try {
       if (action === "preview") {
-        const preview = await knowledgeBasesApi.previewWebPage(
-          selected.id,
-          url,
-        );
-        if (selectedIdRef.current === selected.id) setWebPreview(preview);
+        const preview = await knowledgeBasesApi.previewWebPage(baseId, url);
+        if (selectedIdRef.current === baseId) setWebPreview(preview);
         return;
       }
-      await knowledgeBasesApi.addWebPage(selected.id, {
+      const created = await knowledgeBasesApi.addWebPage(baseId, {
         preview_hash: webPreview?.preview_hash,
         url,
-        ...(currentFolder ? { path: currentFolder } : {}),
+        ...(targetFolder ? { path: targetFolder } : {}),
       });
       message.success(t("knowledgeBases.addWebPageSuccess"));
       setWebModalOpen(false);
       setWebUrl("");
-      if (selectedIdRef.current === selected.id)
-        await loadDetail(selected.id, { silent: true });
+      invalidatePreviewNavigation();
+      upsertReturnedDocument(baseId, targetFolder, created);
+      if (selectedIdRef.current === baseId) {
+        setFolderPages((prev) => invalidateFolderCache(prev, [targetFolder]));
+        await Promise.all([
+          loadFolderPage(baseId, targetFolder, { silent: true }),
+          refreshBaseDetail(baseId, { silent: true }),
+          loadBases(),
+        ]);
+      } else {
+        await loadBases();
+      }
     } catch (error) {
       setWebPreview(null);
       message.error(
@@ -1967,22 +3552,29 @@ export default function KnowledgeBasesPage() {
 
   const refetchWebPage = async (documentId: string) => {
     if (!selected || refreshingPage) return;
+    const baseId = selected.id;
+    const targetFolder = currentFolderRef.current;
     setRefreshingPage(documentId);
     const done = message.loading(t("knowledgeBases.refetchWebPagePending"), 0);
     try {
-      const { changed } = await knowledgeBasesApi.refetchWebPage(
-        selected.id,
+      const returned = await knowledgeBasesApi.refetchWebPage(
+        baseId,
         documentId,
       );
       message.success(
         t(
-          changed
+          returned.changed
             ? "knowledgeBases.refetchWebPageSuccess"
             : "knowledgeBases.refetchWebPageUnchanged",
         ),
       );
-      if (selectedIdRef.current === selected.id)
-        await loadDetail(selected.id, { silent: true });
+      if (selectedIdRef.current === baseId) {
+        if (returned.changed) {
+          // Explicit same-second invalidation before polling / excerpt refresh.
+          invalidateExcerpts([documentId]);
+        }
+        upsertReturnedDocument(baseId, targetFolder, returned);
+      }
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.refetchWebPageFailed"), t),
@@ -2008,30 +3600,58 @@ export default function KnowledgeBasesPage() {
 
   const renameEntry = async () => {
     if (!selected || !renameTarget) return;
+    const baseId = selected.id;
+    const target = renameTarget;
     const trimmed = renameName.trim();
     if (!trimmed) return;
-    const current = knowledgeBasename(
-      renameTarget.path || renameTarget.filename,
-    );
-    const next = renameTarget.is_dir
+    const current = knowledgeBasename(target.path || target.filename);
+    const next = target.is_dir
       ? trimmed
       : `${trimmed}${knowledgeFileNameParts(current).suffix}`;
     if (next === current) {
       setRenameModalOpen(false);
       return;
     }
-    const renamingFile = !renameTarget.is_dir;
+    const renamingFile = !target.is_dir;
     try {
-      await knowledgeBasesApi.renameDocument(
-        selected.id,
-        renameTarget.id,
-        next,
-      );
+      await knowledgeBasesApi.renameDocument(baseId, target.id, next);
       setRenameModalOpen(false);
       setRenameTarget(null);
       setRenameName("");
-      if (previewDocId === renameTarget.id) setPreviewFilename(next);
-      await loadDetail(selected.id);
+      if (previewDocId === target.id) setPreviewFilename(next);
+      invalidatePreviewNavigation();
+
+      const oldPath = knowledgeDocumentPath(target);
+      const inv = computeMutationInvalidation({
+        oldPath,
+        isDir: Boolean(target.is_dir),
+        newName: next,
+        sameBase: true,
+      });
+      setFolderPages((prev) =>
+        invalidateFolderCache(prev, inv.sourceFolders, inv.sourceSubtrees),
+      );
+      setTreeFolderPages((prev) =>
+        invalidateFolderCache(prev, inv.sourceFolders, inv.sourceSubtrees),
+      );
+      const activeFolder = currentFolderRef.current;
+      let nextActiveFolder = activeFolder;
+      if (target.is_dir && oldPath) {
+        const parent = inv.sourceFolders[0] ?? "";
+        const renamedPath = joinKnowledgePath(parent, next);
+        if (activeFolder === oldPath) {
+          nextActiveFolder = renamedPath;
+          setCurrentFolder(renamedPath);
+        } else if (activeFolder.startsWith(`${oldPath}/`)) {
+          nextActiveFolder = `${renamedPath}${activeFolder.slice(
+            oldPath.length,
+          )}`;
+          setCurrentFolder(nextActiveFolder);
+        }
+      }
+      if (selectedIdRef.current === baseId) {
+        await loadFolderPage(baseId, nextActiveFolder, { silent: true });
+      }
       message.success(
         t(
           renamingFile
@@ -2054,42 +3674,83 @@ export default function KnowledgeBasesPage() {
     }
   };
 
-  const openMoveEntry = async (document: KnowledgeDocument) => {
+  const openMoveEntry = (document: KnowledgeDocument) => {
     setMoveTarget(document);
-    setMoveDestination(null);
-    const others = moveBases.filter((base) => base.id !== selected?.id);
-    if (!others.length) {
-      setMoveDocsByBase({});
-      return;
-    }
-    setMoveLoading(true);
-    const loaded = await Promise.allSettled(
-      others.map((base) => knowledgeBasesApi.listDocuments(base.id)),
-    );
-    const byBase: Record<string, KnowledgeDocument[]> = {};
-    loaded.forEach((result, index) => {
-      if (result.status === "fulfilled")
-        byBase[others[index].id] = result.value;
-    });
-    setMoveDocsByBase(byBase);
-    setMoveLoading(false);
   };
 
-  const moveEntry = async () => {
-    if (!selected || !moveTarget || moveDestination === null) return;
+  const moveEntry = async (destination: { kbId: string; path: string }) => {
+    if (!selected || !moveTarget) return;
+    const baseId = selected.id;
+    const target = moveTarget;
+    if (!moveBases.some((base) => base.id === destination.kbId)) {
+      message.error(t("knowledgeBases.moveFailed"));
+      return;
+    }
+    if (
+      destination.kbId === baseId &&
+      !canMoveKnowledgeEntryTo(target, destination.path)
+    ) {
+      message.error(t("knowledgeBases.moveFailed"));
+      return;
+    }
     setMoving(true);
     try {
       await knowledgeBasesApi.moveDocument(
-        selected.id,
-        moveTarget.id,
-        moveDestination.path,
-        moveDestination.kbId,
+        baseId,
+        target.id,
+        destination.path,
+        destination.kbId,
       );
       setMoveTarget(null);
-      await loadDetail(selected.id);
-      const destBase = bases.find((base) => base.id === moveDestination.kbId);
-      if (destBase && destBase.id !== selected.id) {
+      invalidatePreviewNavigation();
+
+      const oldPath = knowledgeDocumentPath(target);
+      const sameBase = destination.kbId === baseId;
+      const inv = computeMutationInvalidation({
+        oldPath,
+        isDir: Boolean(target.is_dir),
+        targetFolder: destination.path,
+        sameBase,
+      });
+      setFolderPages((prev) =>
+        invalidateFolderCache(prev, inv.sourceFolders, inv.sourceSubtrees),
+      );
+      setTreeFolderPages((prev) =>
+        invalidateFolderCache(prev, inv.sourceFolders, inv.sourceSubtrees),
+      );
+
+      let nextActiveFolder = currentFolderRef.current;
+      if (
+        target.is_dir &&
+        oldPath &&
+        (nextActiveFolder === oldPath ||
+          nextActiveFolder.startsWith(`${oldPath}/`))
+      ) {
+        nextActiveFolder = inv.sourceFolders[0] ?? "";
+        setCurrentFolder(nextActiveFolder);
+      }
+
+      if (!sameBase) {
+        trackedPendingIdsRef.current.delete(target.id);
+        invalidateExcerpts([target.id]);
+      }
+
+      const destBase = bases.find((base) => base.id === destination.kbId);
+      if (selectedIdRef.current === baseId) {
+        if (!sameBase) {
+          await Promise.all([
+            loadFolderPage(baseId, nextActiveFolder, { silent: true }),
+            refreshBaseDetail(baseId, { silent: true }),
+            loadBases(),
+          ]);
+        } else {
+          await loadFolderPage(baseId, nextActiveFolder, { silent: true });
+        }
+      } else if (!sameBase) {
         await loadBases();
+      }
+
+      if (destBase && destBase.id !== baseId) {
         message.success(
           t("knowledgeBases.moveSuccessTo", { name: destBase.name }),
         );
@@ -2097,19 +3758,67 @@ export default function KnowledgeBasesPage() {
         message.success(t("knowledgeBases.moveSuccess"));
       }
     } catch (error) {
+      if (isForbiddenApiError(error)) {
+        handleBaseForbidden(baseId);
+      }
       message.error(apiErrorMessage(error, t("knowledgeBases.moveFailed"), t));
     } finally {
       setMoving(false);
     }
   };
 
-  const deleteDocument = async (documentId: string) => {
+  const deleteDocument = async (document: KnowledgeDocument) => {
     if (!selected) return;
+    const baseId = selected.id;
     try {
-      await knowledgeBasesApi.deleteDocument(selected.id, documentId);
-      await loadDetail(selected.id);
-      await loadBases();
+      await knowledgeBasesApi.deleteDocument(baseId, document.id);
+      trackedPendingIdsRef.current.delete(document.id);
+      invalidateExcerpts([document.id]);
+      invalidatePreviewNavigation();
+
+      const oldPath = knowledgeDocumentPath(document);
+      const inv = computeMutationInvalidation({
+        oldPath,
+        isDir: Boolean(document.is_dir),
+        sameBase: true,
+      });
+      if (browsingModeRef.current === "legacy") {
+        setLegacyDocuments((prev) =>
+          removeDocumentFromItems(prev, document.id),
+        );
+      } else {
+        setFolderPages((prev) =>
+          invalidateFolderCache(prev, inv.sourceFolders, inv.sourceSubtrees),
+        );
+        setTreeFolderPages((prev) =>
+          invalidateFolderCache(prev, inv.sourceFolders, inv.sourceSubtrees),
+        );
+      }
+
+      let nextActiveFolder = currentFolderRef.current;
+      if (
+        document.is_dir &&
+        oldPath &&
+        (nextActiveFolder === oldPath ||
+          nextActiveFolder.startsWith(`${oldPath}/`))
+      ) {
+        nextActiveFolder = inv.sourceFolders[0] ?? "";
+        setCurrentFolder(nextActiveFolder);
+      }
+
+      if (selectedIdRef.current === baseId) {
+        await Promise.all([
+          loadFolderPage(baseId, nextActiveFolder, { silent: true }),
+          refreshBaseDetail(baseId, { silent: true }),
+          loadBases(),
+        ]);
+      } else {
+        await loadBases();
+      }
     } catch (error) {
+      if (isForbiddenApiError(error)) {
+        handleBaseForbidden(baseId);
+      }
       message.error(
         apiErrorMessage(error, t("knowledgeBases.deleteFailed"), t),
       );
@@ -2118,10 +3827,16 @@ export default function KnowledgeBasesPage() {
 
   const rebuildDocument = async (documentId: string) => {
     if (!selected) return;
+    const baseId = selected.id;
+    const targetFolder = currentFolderRef.current;
     try {
-      await knowledgeBasesApi.reindexDocument(selected.id, documentId);
+      const updated = await knowledgeBasesApi.reindexDocument(
+        baseId,
+        documentId,
+      );
       message.success(t("knowledgeBases.rebuildDocumentSuccess"));
-      await loadDetail(selected.id);
+      invalidateExcerpts([documentId]);
+      upsertReturnedDocument(baseId, targetFolder, updated);
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.rebuildDocumentFailed"), t),
@@ -2148,11 +3863,66 @@ export default function KnowledgeBasesPage() {
     }
   };
 
+  const ensurePreviewNavigation = useCallback(
+    async (kbId: string) => {
+      if (browsingModeRef.current !== "v2") return;
+      if (previewNavLoadedBaseRef.current === kbId) return;
+      const baseGen = baseGenerationRef.current;
+      previewNavAbortRef.current?.abort();
+      const controller = new AbortController();
+      previewNavAbortRef.current = controller;
+      try {
+        const items = await knowledgeBasesApi.listDocumentNavigation(kbId, {
+          signal: controller.signal,
+        });
+        if (
+          baseGenerationRef.current !== baseGen ||
+          selectedIdRef.current !== kbId
+        ) {
+          return;
+        }
+        previewNavLoadedBaseRef.current = kbId;
+        setPreviewNavItems(items);
+      } catch (error) {
+        if (isAbortError(error) || baseGenerationRef.current !== baseGen) {
+          return;
+        }
+        if (isForbiddenApiError(error)) {
+          handleBaseForbidden(kbId);
+          return;
+        }
+        // Navigation failure must never block or close the current preview.
+        setPreviewNavItems([]);
+      } finally {
+        if (previewNavAbortRef.current === controller) {
+          previewNavAbortRef.current = null;
+        }
+      }
+    },
+    [handleBaseForbidden],
+  );
+
+  const findCachedDocumentById = useCallback(
+    (docId: string): KnowledgeDocument | undefined => {
+      if (browsingModeRef.current === "legacy") {
+        return legacyDocumentsRef.current.find((row) => row.id === docId);
+      }
+      for (const page of Object.values(folderPagesRef.current)) {
+        const hit = page.items.find((row) => row.id === docId);
+        if (hit) return hit;
+      }
+      return undefined;
+    },
+    [],
+  );
+
   const openDocumentPreview = async (
     document: KnowledgeDocument,
     mode: "file" | "chunks" = "file",
+    explicitKbId?: string,
   ) => {
-    if (!selected || document.is_dir) return;
+    const kbId = explicitKbId ?? selectedIdRef.current;
+    if (!kbId || document.is_dir) return;
     const filePreview = canPreviewKnowledgeDocument(document);
     const chunkPreview = (document.chunk_count ?? 0) > 0;
     if (mode === "file" && !filePreview) return;
@@ -2163,6 +3933,7 @@ export default function KnowledgeBasesPage() {
     previewTextAbortRef.current?.abort();
     const abort = new AbortController();
     previewTextAbortRef.current = abort;
+    previewBaseIdRef.current = kbId;
     setPreviewOpen(true);
     setPreviewFilename(document.filename);
     setPreviewKind(kind);
@@ -2180,8 +3951,10 @@ export default function KnowledgeBasesPage() {
     setPreviewMode(filePreview ? mode : "chunks");
     setChunkData(null);
     setChunkError(null);
+    // Fetch whole-base lightweight navigation asynchronously ONLY after opening preview.
+    void ensurePreviewNavigation(kbId);
     if (mode === "chunks" || !filePreview) {
-      void loadDocumentChunks(selected.id, document.id);
+      void loadDocumentChunks(kbId, document.id);
     }
     if (!filePreview) {
       setPreviewLoading(false);
@@ -2197,7 +3970,7 @@ export default function KnowledgeBasesPage() {
       // Prefer raw UTF-8 for editable text so markdown preview matches the file.
       if (asMarkdown || isEditableKnowledgeDocument(document)) {
         const payload = await knowledgeBasesApi.getTextDocument(
-          selected.id,
+          kbId,
           document.id,
         );
         if (abort.signal.aborted) return;
@@ -2207,7 +3980,7 @@ export default function KnowledgeBasesPage() {
         );
       } else {
         const preview = await knowledgeBasesApi.previewDocument(
-          selected.id,
+          kbId,
           document.id,
         );
         if (abort.signal.aborted) return;
@@ -2224,6 +3997,49 @@ export default function KnowledgeBasesPage() {
       );
     } finally {
       if (!abort.signal.aborted) setPreviewLoading(false);
+    }
+  };
+
+  const openPreviewByNavIndex = async (targetIndex: number) => {
+    const kbId = previewBaseIdRef.current ?? selectedIdRef.current;
+    const targetNav = previewableDocs[targetIndex];
+    if (!kbId || !targetNav) return;
+    const seq = ++previewSwitchSeqRef.current;
+    const cached = findCachedDocumentById(targetNav.id);
+    if (cached) {
+      void openDocumentPreview(cached, "file", kbId);
+      return;
+    }
+    if (browsingModeRef.current !== "v2") return;
+    const baseGen = baseGenerationRef.current;
+    setPreviewLoading(true);
+    try {
+      const rows = await knowledgeBasesApi.batchDocuments(kbId, {
+        ids: [targetNav.id],
+        view: "metadata",
+      });
+      if (
+        previewSwitchSeqRef.current !== seq ||
+        baseGenerationRef.current !== baseGen
+      ) {
+        return;
+      }
+      const full = rows.find((row) => row.id === targetNav.id && !row.is_dir);
+      if (!full) {
+        setPreviewLoading(false);
+        message.error(t("knowledgeBases.previewFailed"));
+        return;
+      }
+      void openDocumentPreview(full, "file", kbId);
+    } catch (error) {
+      if (previewSwitchSeqRef.current !== seq) return;
+      setPreviewLoading(false);
+      if (isForbiddenApiError(error)) {
+        handleBaseForbidden(kbId);
+      }
+      message.error(
+        apiErrorMessage(error, t("knowledgeBases.previewFailed"), t),
+      );
     }
   };
 
@@ -2246,10 +4062,8 @@ export default function KnowledgeBasesPage() {
     }
   };
 
-  // Depend on selected.id (not the whole selected object). Silent indexing
-  // polls call setSelected(base) every 2.5s with a new object reference; that
-  // used to recreate fetchBlob and re-run DocumentPreviewCore's load effect,
-  // aborting slow Office parsers (docx/pptx/xlsx) while fast PDF survived.
+  // Depend on selected.id (not the whole selected object). Silent status
+  // updates preserve preview stability for slow Office parsers.
   const selectedId = selected?.id;
   const fetchPreviewBlob = useCallback(
     async (
@@ -2277,6 +4091,7 @@ export default function KnowledgeBasesPage() {
     const key = `${kb}:${doc}`;
     if (deepLinkConsumedRef.current === key) return;
     if (bases.length === 0) return;
+    if (browsingMode === "unknown") return;
 
     const clearDeepLinkParams = () => {
       const next = new URLSearchParams(searchParams);
@@ -2293,18 +4108,79 @@ export default function KnowledgeBasesPage() {
       return;
     }
 
+    if (browsingMode === "failed") {
+      deepLinkConsumedRef.current = key;
+      message.error(t("chat.citationDeepLinkFailed"));
+      clearDeepLinkParams();
+      return;
+    }
+
+    if (browsingMode === "v2") {
+      deepLinkConsumedRef.current = key;
+      deepLinkResolvingRef.current = true;
+      if (selectedIdRef.current !== kb) {
+        openBase(base, "docs", { skipInitialDocs: true });
+      } else {
+        setInBase(true);
+        setBaseView("docs");
+      }
+      const baseGen = baseGenerationRef.current;
+      const followV2DeepLink = async () => {
+        try {
+          const cached = findCachedDocumentById(doc);
+          let target = cached && !cached.is_dir ? cached : undefined;
+          if (!target) {
+            const rows = await knowledgeBasesApi.batchDocuments(kb, {
+              ids: [doc],
+              view: "metadata",
+            });
+            if (baseGenerationRef.current !== baseGen) return;
+            target = rows.find((row) => row.id === doc && !row.is_dir);
+          }
+          if (!target) {
+            message.error(t("chat.citationDeepLinkFailed"));
+            if (selectedIdRef.current === kb) {
+              deepLinkResolvingRef.current = false;
+              void loadFolderPage(kb, "");
+            }
+            return;
+          }
+          const folder = knowledgeCitationDirectory(
+            target.path || target.filename,
+          );
+          deepLinkResolvingRef.current = false;
+          setCurrentFolder(folder);
+          currentFolderRef.current = folder;
+          void loadFolderPage(kb, folder);
+          void openDocumentPreview(target, "file", kb);
+        } catch (error) {
+          if (baseGenerationRef.current !== baseGen) return;
+          if (isForbiddenApiError(error)) {
+            handleBaseForbidden(kb);
+          }
+          message.error(t("chat.citationDeepLinkFailed"));
+        } finally {
+          deepLinkResolvingRef.current = false;
+          clearDeepLinkParams();
+        }
+      };
+      void followV2DeepLink();
+      return;
+    }
+
+    // Legacy mode deep link: uses full-base document list.
     if (selected?.id !== kb) {
       selectBase(base);
       return;
     }
 
-    if (detailLoading) return;
+    if (detailLoading || !legacyLoadedRef.current) return;
 
     const resolved = resolveKnowledgeDeepLink({
       kb,
       doc,
       bases,
-      documents,
+      documents: legacyDocuments,
     });
     if (!resolved) {
       deepLinkConsumedRef.current = key;
@@ -2315,18 +4191,18 @@ export default function KnowledgeBasesPage() {
 
     deepLinkConsumedRef.current = key;
     setCurrentFolder(resolved.folder);
-    const full = documents.find((row) => row.id === resolved.document.id);
+    const full = legacyDocuments.find((row) => row.id === resolved.document.id);
     if (full) {
-      void openDocumentPreview(full);
+      void openDocumentPreview(full, "file", kb);
     }
     clearDeepLinkParams();
-    // selectBase / openDocumentPreview are stable-enough for this one-shot deep link;
-    // including them would re-fire while loadDetail is in flight.
+    // openBase / openDocumentPreview are stable-enough for this one-shot deep link.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deep-link one-shot
   }, [
     bases,
+    browsingMode,
     detailLoading,
-    documents,
+    legacyDocuments,
     message,
     searchParams,
     selected?.id,
@@ -2387,26 +4263,42 @@ export default function KnowledgeBasesPage() {
     content: string;
   }) => {
     if (!selected) return;
+    const baseId = selected.id;
+    const targetFolder = currentFolderRef.current;
     setTextEditorSaving(true);
     try {
       if (textEditorMode === "create") {
-        await knowledgeBasesApi.createTextDocument(selected.id, {
+        const created = await knowledgeBasesApi.createTextDocument(baseId, {
           name: values.name,
           format: values.format,
           content: values.content,
-          path: currentFolder || undefined,
+          path: targetFolder || undefined,
         });
         message.success(t("knowledgeBases.createFileSuccess"));
+        setTextEditorOpen(false);
+        invalidatePreviewNavigation();
+        upsertReturnedDocument(baseId, targetFolder, created);
+        if (selectedIdRef.current === baseId) {
+          setFolderPages((prev) => invalidateFolderCache(prev, [targetFolder]));
+          await Promise.all([
+            loadFolderPage(baseId, targetFolder, { silent: true }),
+            refreshBaseDetail(baseId, { silent: true }),
+            loadBases(),
+          ]);
+        } else {
+          await loadBases();
+        }
       } else if (textEditorDocId) {
-        await knowledgeBasesApi.updateTextDocument(
-          selected.id,
+        const updated = await knowledgeBasesApi.updateTextDocument(
+          baseId,
           textEditorDocId,
           values.content,
         );
         message.success(t("knowledgeBases.editDocumentSuccess"));
+        setTextEditorOpen(false);
+        invalidateExcerpts([textEditorDocId]);
+        upsertReturnedDocument(baseId, targetFolder, updated);
       }
-      setTextEditorOpen(false);
-      await loadDetail(selected.id);
     } catch (error) {
       message.error(
         apiErrorMessage(
@@ -2447,7 +4339,7 @@ export default function KnowledgeBasesPage() {
         okText: t("common.delete"),
         cancelText: t("common.cancel"),
         okButtonProps: { danger: true },
-        onOk: () => deleteDocument(document.id),
+        onOk: () => deleteDocument(document),
       });
     };
     const items: MenuProps["items"] = [
@@ -2552,7 +4444,7 @@ export default function KnowledgeBasesPage() {
         <OctopCardChip
           onClick={(event) => {
             event.stopPropagation();
-            setCurrentFolder(document.path || document.filename);
+            navigateToFolder(document.path || document.filename);
           }}
         >
           <Folder size={12} />
@@ -2784,11 +4676,6 @@ export default function KnowledgeBasesPage() {
                 </div>
               ) : inBase ? (
                 <section className={styles.baseWorkspace}>
-                  {detailLoading ? (
-                    <div className={styles.detailLoading}>
-                      <Spin />
-                    </div>
-                  ) : null}
                   {selected ? (
                     <div
                       className={cx(
@@ -2869,7 +4756,7 @@ export default function KnowledgeBasesPage() {
                                       type="button"
                                       className={styles.pathBreadcrumbLink}
                                       onClick={() => {
-                                        setCurrentFolder(seg.path);
+                                        navigateToFolder(seg.path);
                                         if (baseView === "graph") {
                                           setBaseView("docs");
                                         }
@@ -3069,10 +4956,43 @@ export default function KnowledgeBasesPage() {
                                 <div className={styles.docTreeHeader}>
                                   {t("knowledgeBases.folderTreeTitle")}
                                 </div>
-                                <div className={styles.docTreeScroll}>
+                                <div
+                                  ref={docTreeScrollRef}
+                                  className={styles.docTreeScroll}
+                                >
                                   <Tree
                                     blockNode
+                                    height={docTreeHeight}
                                     treeData={docTreeData}
+                                    loadData={(rawNode) => {
+                                      const baseId = selectedIdRef.current;
+                                      const node =
+                                        rawNode as unknown as DocTreeNode;
+                                      if (
+                                        !baseId ||
+                                        node.isLoadMore ||
+                                        browsingModeRef.current !== "v2"
+                                      ) {
+                                        return Promise.resolve();
+                                      }
+                                      const folder = String(node.path ?? "");
+                                      if (
+                                        treeFolderPagesRef.current[folder]
+                                          ?.loaded ||
+                                        extractTreeFoldersFromAllPage(
+                                          folderPagesRef.current[folder],
+                                        )
+                                      ) {
+                                        return Promise.resolve();
+                                      }
+                                      return loadTreeFolderPage(
+                                        baseId,
+                                        folder,
+                                      ).then(
+                                        () => undefined,
+                                        () => undefined,
+                                      );
+                                    }}
                                     selectedKeys={[
                                       currentFolder || KNOWLEDGE_DOC_TREE_ROOT,
                                     ]}
@@ -3083,7 +5003,8 @@ export default function KnowledgeBasesPage() {
                                     onSelect={(_keys, info) => {
                                       if (!info.selected) return;
                                       const node = info.node as DocTreeNode;
-                                      setCurrentFolder(node.path);
+                                      if (node.isLoadMore) return;
+                                      navigateToFolder(node.path);
                                     }}
                                   />
                                 </div>
@@ -3182,8 +5103,12 @@ export default function KnowledgeBasesPage() {
                                   )}
                                 />
                               ) : null}
-                              {folderEntries.length === 0 ? (
-                                !currentFolder && documents.length === 0 ? (
+                              {currentFolderLoading ? (
+                                <div className={styles.centered}>
+                                  <Spin />
+                                </div>
+                              ) : folderEntries.length === 0 ? (
+                                !currentFolder && fileCount === 0 ? (
                                   <StreamSetupGuide
                                     className={styles.emptyGuide}
                                     wide
@@ -3260,319 +5185,30 @@ export default function KnowledgeBasesPage() {
                                     )}
                                   />
                                 )
-                              ) : showDocsCards ? (
-                                cardEntries.length === 0 ? (
-                                  <Empty
-                                    image={Empty.PRESENTED_IMAGE_SIMPLE}
-                                    description={t(
-                                      "knowledgeBases.emptyFolderFiles",
-                                    )}
-                                  />
-                                ) : (
-                                  <OctopCardGrid className={styles.docCardGrid}>
-                                    {cardEntries.map((document) => {
-                                      const name = knowledgeBasename(
-                                        document.path || document.filename,
-                                      );
-                                      const spec = fileTreeIconSpec(name);
-                                      const FormatIcon = spec.Icon;
-                                      const typeLabel =
-                                        fileExtensionLabel(name) ||
-                                        t("knowledgeBases.file");
-                                      const updatedLabel = formatServerDateTime(
-                                        document.updated_at,
-                                        timeZone,
-                                      );
-                                      const excerpt =
-                                        document.chunk_excerpt?.trim() || "";
-                                      return (
-                                        <OctopCard
-                                          key={document.id}
-                                          className={styles.docEntryCard}
-                                        >
-                                          <OctopCardHeader centered>
-                                            <Tooltip
-                                              title={
-                                                <span>
-                                                  {name}
-                                                  <br />
-                                                  {t(
-                                                    "knowledgeBases.fileType",
-                                                  )}{" "}
-                                                  {typeLabel}
-                                                </span>
-                                              }
-                                            >
-                                              <span
-                                                className={styles.docIconTip}
-                                              >
-                                                <OctopCardIcon
-                                                  style={{
-                                                    color: spec.color,
-                                                    background: `${spec.color}14`,
-                                                  }}
-                                                >
-                                                  <FormatIcon
-                                                    size={22}
-                                                    strokeWidth={2}
-                                                  />
-                                                </OctopCardIcon>
-                                              </span>
-                                            </Tooltip>
-                                            <OctopCardTitleBlock>
-                                              <OctopCardNameRow>
-                                                {renderEntryName(
-                                                  document,
-                                                  octopCardStyles.name,
-                                                  {
-                                                    extension: false,
-                                                    rename: false,
-                                                  },
-                                                )}
-                                                <Tooltip
-                                                  title={
-                                                    document.error_message ||
-                                                    t(
-                                                      `knowledgeBases.statuses.${document.status}`,
-                                                    )
-                                                  }
-                                                >
-                                                  <OctopCardState
-                                                    style={documentStatusStyle(
-                                                      document.status,
-                                                    )}
-                                                  >
-                                                    {t(
-                                                      `knowledgeBases.statusesShort.${document.status}`,
-                                                    )}
-                                                  </OctopCardState>
-                                                </Tooltip>
-                                              </OctopCardNameRow>
-                                            </OctopCardTitleBlock>
-                                            <OctopCardHeaderActions>
-                                              {renderDocumentMenu(document)}
-                                            </OctopCardHeaderActions>
-                                          </OctopCardHeader>
-                                          <div className={styles.docFacts}>
-                                            <div className={styles.docFactRow}>
-                                              <span>
-                                                {formatBytes(
-                                                  document.byte_size,
-                                                )}
-                                              </span>
-                                              <span
-                                                className={styles.docFactDot}
-                                                aria-hidden
-                                              >
-                                                ·
-                                              </span>
-                                              <span>
-                                                {t(
-                                                  "knowledgeBases.chunkCount",
-                                                  {
-                                                    count: document.chunk_count,
-                                                  },
-                                                )}
-                                              </span>
-                                              <span
-                                                className={styles.docFactTime}
-                                                title={updatedLabel}
-                                              >
-                                                {updatedLabel}
-                                              </span>
-                                            </div>
-                                          </div>
-                                          <p
-                                            className={cx(
-                                              styles.docExcerpt,
-                                              !excerpt &&
-                                                styles.docExcerptEmpty,
-                                            )}
-                                            title={excerpt || undefined}
-                                          >
-                                            {excerpt ||
-                                              t(
-                                                "knowledgeBases.chunkExcerptEmpty",
-                                              )}
-                                          </p>
-                                          <OctopCardFooter>
-                                            <OctopCardFooterStart>
-                                              <OctopCardChips
-                                                data-kb-doc-actions=""
-                                                onClick={(event) =>
-                                                  event.stopPropagation()
-                                                }
-                                              >
-                                                {renderDocumentQuickActions(
-                                                  document,
-                                                  "start",
-                                                )}
-                                              </OctopCardChips>
-                                            </OctopCardFooterStart>
-                                            <OctopCardFooterRight
-                                              data-kb-doc-actions=""
-                                              onClick={(event) =>
-                                                event.stopPropagation()
-                                              }
-                                            >
-                                              {renderDocumentQuickActions(
-                                                document,
-                                                "end",
-                                              )}
-                                            </OctopCardFooterRight>
-                                          </OctopCardFooter>
-                                        </OctopCard>
-                                      );
-                                    })}
-                                  </OctopCardGrid>
-                                )
                               ) : (
-                                <ResizableTable
-                                  storageKey="kb-documents"
-                                  size="small"
-                                  rowKey="id"
-                                  pagination={false}
-                                  scroll={{ x: 720 }}
-                                  dataSource={folderEntries}
-                                  onRow={(document) => ({
-                                    onClick: document.is_dir
-                                      ? (event) => {
-                                          if (
-                                            !shouldOpenKnowledgeFolder(
-                                              true,
-                                              event,
-                                            )
-                                          ) {
-                                            return;
-                                          }
-                                          setCurrentFolder(
-                                            document.path || document.filename,
-                                          );
-                                        }
-                                      : undefined,
-                                  })}
-                                  locale={{
-                                    emptyText: t(
-                                      "knowledgeBases.emptyDocuments",
-                                    ),
-                                  }}
-                                  columns={[
-                                    {
-                                      title: t("knowledgeBases.filename"),
-                                      key: "filename",
-                                      ellipsis: true,
-                                      render: (_, document) => {
-                                        const name = knowledgeBasename(
-                                          document.path || document.filename,
-                                        );
-                                        return (
-                                          <span
-                                            className={styles.tableFilename}
-                                          >
-                                            <DocumentFormatIcon
-                                              filename={name}
-                                              size={13}
-                                              className={styles.docTableIcon}
-                                              isDir={document.is_dir}
-                                            />
-                                            {renderEntryName(document)}
-                                          </span>
-                                        );
-                                      },
-                                    },
-                                    {
-                                      title: t("knowledgeBases.entryType"),
-                                      key: "entry_type",
-                                      width: 88,
-                                      render: (_, document) =>
-                                        document.is_dir
-                                          ? t("knowledgeBases.folder")
-                                          : t("knowledgeBases.file"),
-                                    },
-                                    {
-                                      title: t("knowledgeBases.status"),
-                                      key: "status",
-                                      width: 100,
-                                      render: (_, document) =>
-                                        document.is_dir ? (
-                                          "—"
-                                        ) : (
-                                          <Tooltip
-                                            title={
-                                              document.error_message ||
-                                              undefined
-                                            }
-                                          >
-                                            <Tag
-                                              color={documentStatusColor(
-                                                document.status,
-                                              )}
-                                            >
-                                              {t(
-                                                `knowledgeBases.statusesShort.${document.status}`,
-                                              )}
-                                            </Tag>
-                                          </Tooltip>
-                                        ),
-                                    },
-                                    {
-                                      title: t("knowledgeBases.chunks"),
-                                      dataIndex: "chunk_count",
-                                      key: "chunk_count",
-                                      width: 80,
-                                      render: (chunkCount: number, document) =>
-                                        document.is_dir ? (
-                                          "—"
-                                        ) : (
-                                          <button
-                                            type="button"
-                                            className={styles.chunkCountButton}
-                                            disabled={!chunkCount}
-                                            onClick={(event) => {
-                                              event.stopPropagation();
-                                              void openDocumentPreview(
-                                                document,
-                                                "chunks",
-                                              );
-                                            }}
-                                          >
-                                            {chunkCount}
-                                          </button>
-                                        ),
-                                    },
-                                    {
-                                      title: t("knowledgeBases.updatedAt"),
-                                      dataIndex: "updated_at",
-                                      key: "updated_at",
-                                      width: 170,
-                                      render: (updatedAt: number) =>
-                                        formatServerDateTime(
-                                          updatedAt,
-                                          timeZone,
-                                        ),
-                                    },
-                                    {
-                                      title: t("common.actions"),
-                                      key: "actions",
-                                      width: 280,
-                                      render: (_, document) => (
-                                        <div
-                                          className={styles.tableActions}
-                                          data-kb-doc-actions=""
-                                          onClick={(event) =>
-                                            event.stopPropagation()
-                                          }
-                                        >
-                                          <OctopCardChips>
-                                            {renderDocumentQuickActions(
-                                              document,
-                                            )}
-                                          </OctopCardChips>
-                                          {renderDocumentMenu(document)}
-                                        </div>
-                                      ),
-                                    },
-                                  ]}
+                                <KnowledgeDocumentsView
+                                  entries={folderEntries}
+                                  viewMode={showDocsCards ? "card" : "table"}
+                                  isMobile={isMobile}
+                                  hasMore={currentFolderHasMore}
+                                  loadingMore={currentFolderLoadingMore}
+                                  timeZone={timeZone}
+                                  browsingMode={browsingMode}
+                                  excerptsById={excerptsById}
+                                  excerptLoadingIds={excerptLoadingIds}
+                                  onLoadMore={handleLoadMoreCurrentFolder}
+                                  onVisibleRangeChange={
+                                    handleVisibleRangeChange
+                                  }
+                                  onOpenFolder={navigateToFolder}
+                                  onOpenChunks={(document) =>
+                                    void openDocumentPreview(document, "chunks")
+                                  }
+                                  renderEntryName={renderEntryName}
+                                  renderDocumentQuickActions={
+                                    renderDocumentQuickActions
+                                  }
+                                  renderDocumentMenu={renderDocumentMenu}
                                 />
                               )}
                             </div>
@@ -3839,8 +5475,7 @@ export default function KnowledgeBasesPage() {
                     aria-label={t("knowledgeBases.previewPrev")}
                     disabled={previewNavIndex <= 0}
                     onClick={() => {
-                      const prev = previewableDocs[previewNavIndex - 1];
-                      if (prev) void openDocumentPreview(prev);
+                      void openPreviewByNavIndex(previewNavIndex - 1);
                     }}
                   >
                     <ChevronLeft size={14} strokeWidth={2} aria-hidden />
@@ -3856,8 +5491,7 @@ export default function KnowledgeBasesPage() {
                     aria-label={t("knowledgeBases.previewNext")}
                     disabled={previewNavIndex >= previewableDocs.length - 1}
                     onClick={() => {
-                      const next = previewableDocs[previewNavIndex + 1];
-                      if (next) void openDocumentPreview(next);
+                      void openPreviewByNavIndex(previewNavIndex + 1);
                     }}
                   >
                     <ChevronRight size={14} strokeWidth={2} aria-hidden />
@@ -4272,52 +5906,19 @@ export default function KnowledgeBasesPage() {
         />
       </Modal>
 
-      <Modal
-        title={t("knowledgeBases.moveTitle", {
-          name: moveTarget
-            ? knowledgeBasename(moveTarget.path || moveTarget.filename)
-            : "",
-        })}
+      <KnowledgeMoveModal
         open={moveTarget !== null}
+        target={moveTarget}
+        currentBase={selected}
+        moveBases={moveBases}
+        browsingMode={browsingMode}
+        currentBaseCachedFolders={currentBaseCachedFolders}
+        currentBaseLegacyDocs={legacyDocuments}
+        moving={moving}
         onCancel={() => setMoveTarget(null)}
-        onOk={() => void moveEntry()}
-        okText={t("knowledgeBases.moveConfirm")}
-        okButtonProps={{ disabled: moveDestination === null }}
-        confirmLoading={moving}
-        cancelText={t("common.cancel")}
-        destroyOnHidden
-      >
-        <p className={styles.moveHint}>{t("knowledgeBases.moveHint")}</p>
-        <div className={styles.moveTree}>
-          {moveLoading ? (
-            <div className={styles.centered}>
-              <Spin />
-            </div>
-          ) : (
-            <Tree
-              blockNode
-              defaultExpandedKeys={moveExpandedKeys}
-              treeData={moveTreeData}
-              selectedKeys={
-                moveDestination === null
-                  ? []
-                  : [
-                      knowledgeMoveKey(
-                        moveDestination.kbId,
-                        moveDestination.path,
-                      ),
-                    ]
-              }
-              onSelect={(_keys, info) => {
-                const node = info.node as MoveTreeNode;
-                setMoveDestination(
-                  info.selected ? { kbId: node.kbId, path: node.path } : null,
-                );
-              }}
-            />
-          )}
-        </div>
-      </Modal>
+        onConfirm={(destination) => void moveEntry(destination)}
+        onForbidden={handleBaseForbidden}
+      />
 
       <TextDocumentEditorModal
         open={textEditorOpen}

@@ -76,6 +76,8 @@ export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
     usable: boolean;
     stale_reason?: "provider_not_found";
   };
+  /** True when the server supports directory pagination, batch views, and preview navigation. */
+  document_browsing_v2?: boolean;
   limits?: KnowledgeLimits;
 }
 
@@ -176,6 +178,52 @@ export interface KnowledgeDocument {
   /** True when the uploaded original still exists on disk. */
   has_original?: boolean;
   source_url?: string;
+}
+
+export type KnowledgeDocumentsKind = "all" | "folders";
+
+export interface ListKnowledgeDocumentsOptions {
+  limit?: number;
+  afterId?: string;
+  kind?: KnowledgeDocumentsKind;
+  includeExcerpt?: boolean;
+  signal?: AbortSignal;
+  agentId?: string | null;
+}
+
+export type KnowledgeDocumentBatchView = "metadata" | "status" | "excerpt";
+
+export interface KnowledgeDocumentStatusRow {
+  id: string;
+  status: KnowledgeDocument["status"];
+  chunk_count: number;
+  error_message: string;
+  updated_at: number;
+}
+
+export interface KnowledgeDocumentExcerptRow {
+  id: string;
+  updated_at: number;
+  chunk_excerpt: string;
+}
+
+export interface KnowledgeDocumentBatchRowMap {
+  metadata: KnowledgeDocument;
+  status: KnowledgeDocumentStatusRow;
+  excerpt: KnowledgeDocumentExcerptRow;
+}
+
+export interface KnowledgeDocumentNavigationItem {
+  id: string;
+  path: string;
+  filename: string;
+  content_type: string;
+  source_url?: string;
+}
+
+export interface KnowledgeRequestOptions {
+  signal?: AbortSignal;
+  agentId?: string | null;
 }
 
 export interface KnowledgeOnnxModel {
@@ -300,6 +348,18 @@ export const DEFAULT_KNOWLEDGE_LIMITS: KnowledgeLimits = {
   max_document_bytes: 100 * 1024 * 1024,
 };
 
+function buildKnowledgeRequestInit(
+  options?: KnowledgeRequestOptions,
+): RequestInit | undefined {
+  if (!options) return undefined;
+  const headers = bridgeAgentHeaders(options.agentId);
+  if (!options.signal && !headers) return undefined;
+  return {
+    ...(options.signal ? { signal: options.signal } : {}),
+    ...(headers ? { headers } : {}),
+  };
+}
+
 export const knowledgeBasesApi = {
   getCapability: (agentId?: string | null) =>
     request<KnowledgeCapability>("/knowledge-bases/capability", {
@@ -414,7 +474,13 @@ export const knowledgeBasesApi = {
       },
     ),
 
-  get: (id: string) => request<KnowledgeBase>(`/knowledge-bases/${id}`),
+  get: (id: string, options?: KnowledgeRequestOptions) => {
+    const init = buildKnowledgeRequestInit(options);
+    const path = `/knowledge-bases/${encodeURIComponent(id)}`;
+    return init
+      ? request<KnowledgeBase>(path, init)
+      : request<KnowledgeBase>(path);
+  },
 
   create: (body: {
     name: string;
@@ -470,14 +536,66 @@ export const knowledgeBasesApi = {
       method: "DELETE",
     }),
 
-  listDocuments: (id: string, prefix?: string) =>
-    request<KnowledgeDocument[]>(
-      prefix
-        ? `/knowledge-bases/${id}/documents?prefix=${encodeURIComponent(
-            prefix,
-          )}`
-        : `/knowledge-bases/${id}/documents`,
-    ),
+  /** ``prefix`` "" lists the base root; omit it for every node in the base. */
+  listDocuments: (
+    id: string,
+    prefix?: string,
+    options?: ListKnowledgeDocumentsOptions,
+  ) => {
+    const queryParts: string[] = [];
+    if (prefix !== undefined) {
+      queryParts.push(`prefix=${encodeURIComponent(prefix)}`);
+      if (options?.limit !== undefined) {
+        queryParts.push(`limit=${encodeURIComponent(String(options.limit))}`);
+        if (options.afterId) {
+          queryParts.push(`after_id=${encodeURIComponent(options.afterId)}`);
+        }
+      }
+      if (options?.kind !== undefined) {
+        queryParts.push(`kind=${encodeURIComponent(options.kind)}`);
+      }
+    }
+    if (options?.includeExcerpt !== undefined) {
+      queryParts.push(
+        `include_excerpt=${options.includeExcerpt ? "true" : "false"}`,
+      );
+    }
+    const query = queryParts.length ? `?${queryParts.join("&")}` : "";
+    const path = `/knowledge-bases/${encodeURIComponent(id)}/documents${query}`;
+    const init = buildKnowledgeRequestInit(options);
+    return init
+      ? request<KnowledgeDocument[]>(path, init)
+      : request<KnowledgeDocument[]>(path);
+  },
+
+  /** Batch read up to 100 documents in metadata, status, or excerpt view. */
+  batchDocuments: <V extends KnowledgeDocumentBatchView>(
+    id: string,
+    body: { ids: string[]; view: V },
+    options?: KnowledgeRequestOptions,
+  ) => {
+    const headers = bridgeAgentHeaders(options?.agentId);
+    return request<KnowledgeDocumentBatchRowMap[V][]>(
+      `/knowledge-bases/${encodeURIComponent(id)}/documents/batch`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+        ...(options?.signal ? { signal: options.signal } : {}),
+        ...(headers ? { headers } : {}),
+      },
+    );
+  },
+
+  /** Lightweight whole-base file list for preview prev/next navigation only. */
+  listDocumentNavigation: (id: string, options?: KnowledgeRequestOptions) => {
+    const init = buildKnowledgeRequestInit(options);
+    const path = `/knowledge-bases/${encodeURIComponent(
+      id,
+    )}/documents/navigation`;
+    return init
+      ? request<KnowledgeDocumentNavigationItem[]>(path, init)
+      : request<KnowledgeDocumentNavigationItem[]>(path);
+  },
 
   createFolder: (id: string, path: string) =>
     request<KnowledgeDocument>(`/knowledge-bases/${id}/folders`, {

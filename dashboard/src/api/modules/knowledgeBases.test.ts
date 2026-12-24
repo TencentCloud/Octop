@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { request, requestUpload } = vi.hoisted(() => ({
+const { request, requestUpload, bridgeAgentHeaders } = vi.hoisted(() => ({
   request: vi.fn(),
   requestUpload: vi.fn(),
+  bridgeAgentHeaders: vi.fn((agentId?: string | null) =>
+    agentId ? { "X-Octop-Agent-Id": agentId } : undefined,
+  ),
 }));
 
 vi.mock("../request", () => ({
   request,
   requestUpload,
-  bridgeAgentHeaders: () => undefined,
+  bridgeAgentHeaders,
 }));
 
 import { knowledgeBasesApi } from "./knowledgeBases";
@@ -124,6 +127,130 @@ describe("knowledgeBasesApi", () => {
     expect(request).toHaveBeenNthCalledWith(
       2,
       "/knowledge-bases/kb-1/documents/doc-1/preview",
+    );
+  });
+
+  it("lists the base root when the folder path is empty", () => {
+    knowledgeBasesApi.listDocuments("kb-1");
+    knowledgeBasesApi.listDocuments("kb-1", "");
+    knowledgeBasesApi.listDocuments("kb-1", "docs/a b");
+
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/knowledge-bases/kb-1/documents",
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      "/knowledge-bases/kb-1/documents?prefix=",
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      3,
+      "/knowledge-bases/kb-1/documents?prefix=docs%2Fa%20b",
+    );
+  });
+
+  it("serializes directory paging parameters only when prefix is explicit", () => {
+    const controller = new AbortController();
+    knowledgeBasesApi.listDocuments("kb-1", undefined, {
+      limit: 40,
+      afterId: "doc-40",
+      kind: "folders",
+    });
+    knowledgeBasesApi.listDocuments("kb-1", "", {
+      limit: 40,
+      includeExcerpt: false,
+      signal: controller.signal,
+    });
+    knowledgeBasesApi.listDocuments("kb-1", "手册/a_b%c", {
+      limit: 40,
+      afterId: "doc-40",
+      kind: "folders",
+      includeExcerpt: false,
+      agentId: "agent-remote",
+    });
+    knowledgeBasesApi.listDocuments("kb-1", "", {
+      afterId: "doc-40",
+    });
+
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/knowledge-bases/kb-1/documents",
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      "/knowledge-bases/kb-1/documents?prefix=&limit=40&include_excerpt=false",
+      { signal: controller.signal },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      3,
+      "/knowledge-bases/kb-1/documents?prefix=%E6%89%8B%E5%86%8C%2Fa_b%25c&limit=40&after_id=doc-40&kind=folders&include_excerpt=false",
+      { headers: { "X-Octop-Agent-Id": "agent-remote" } },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      4,
+      "/knowledge-bases/kb-1/documents?prefix=",
+    );
+  });
+
+  it("calls batch document views (metadata, status, excerpt) and preview navigation", () => {
+    const controller = new AbortController();
+    knowledgeBasesApi.batchDocuments("kb-1", {
+      ids: ["d1", "d2"],
+      view: "metadata",
+    });
+    knowledgeBasesApi.batchDocuments(
+      "kb-1",
+      { ids: ["d1"], view: "status" },
+      { signal: controller.signal },
+    );
+    knowledgeBasesApi.batchDocuments(
+      "kb-1",
+      { ids: ["d1", "d2"], view: "excerpt" },
+      { agentId: "agent-2" },
+    );
+    knowledgeBasesApi.listDocumentNavigation("kb-1");
+    knowledgeBasesApi.listDocumentNavigation("kb-1", {
+      signal: controller.signal,
+      agentId: "agent-2",
+    });
+
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/knowledge-bases/kb-1/documents/batch",
+      {
+        method: "POST",
+        body: JSON.stringify({ ids: ["d1", "d2"], view: "metadata" }),
+      },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      "/knowledge-bases/kb-1/documents/batch",
+      {
+        method: "POST",
+        body: JSON.stringify({ ids: ["d1"], view: "status" }),
+        signal: controller.signal,
+      },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      3,
+      "/knowledge-bases/kb-1/documents/batch",
+      {
+        method: "POST",
+        body: JSON.stringify({ ids: ["d1", "d2"], view: "excerpt" }),
+        headers: { "X-Octop-Agent-Id": "agent-2" },
+      },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      4,
+      "/knowledge-bases/kb-1/documents/navigation",
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      5,
+      "/knowledge-bases/kb-1/documents/navigation",
+      {
+        signal: controller.signal,
+        headers: { "X-Octop-Agent-Id": "agent-2" },
+      },
     );
   });
 
