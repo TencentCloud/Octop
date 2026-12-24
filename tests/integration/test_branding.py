@@ -1,8 +1,6 @@
-"""The login surface is public. Changing or exporting it needs app_config."""
+"""The login surface is public. Changing it needs app_config."""
 
 from io import BytesIO
-from pathlib import Path
-from zipfile import ZipFile
 
 from PIL import Image
 
@@ -44,8 +42,6 @@ async def test_permissions_and_publication(env_admin_alice, tmp_path):
         assert (
             await client.put(ADMIN, headers=headers, data={"show_version": "false"})
         ).status_code == status
-        assert (await client.get(ADMIN + "/archive", headers=headers)).status_code == status
-    assert (await client.get(ADMIN + "/archive", headers=admin)).status_code == 404
     assert (await client.get(PUBLIC + "/image?slot=jwt")).status_code == 422
 
     async def save(**kwargs):
@@ -60,6 +56,7 @@ async def test_permissions_and_publication(env_admin_alice, tmp_path):
         data=hidden, files={"mark": ("icon.png", png()), "dark": ("dark.png", png(120, 40))}
     )
     assert view["dark"] and not view["light"] and view["revision"]
+    assert (await client.get(ADMIN + "/archive", headers=admin)).status_code == 404
     index = tmp_path / "index.html"
     index.write_text(
         '<img src="/prefix/logo_horizontal_white.png"><img src="/prefix/logo_horizontal_dark.png"><link href="/prefix/manifest.json">'
@@ -117,39 +114,6 @@ async def test_rejected_uploads_do_not_publish(env):
         assert (await client.get(PUBLIC)).json() == DEFAULT
 
 
-async def test_archive_matches_project_assets(env):
-    client, _, admin = env
-    res = await client.put(
-        ADMIN,
-        headers=admin,
-        data={"show_version": "true", "use_mark": "true"},
-        files={"mark": ("../mark.png", png()), "light": ("light.png", png(200, 50))},
-    )
-    assert res.status_code == 200
-    response = await client.get(ADMIN + "/archive", headers=admin)
-    assert response.status_code == 200
-    root = Path(__file__).resolve().parents[2]
-    with ZipFile(BytesIO(response.content)) as archive:
-        assert len(set(archive.namelist())) == 27
-        for name in archive.namelist():
-            assert "\\" not in name and ".." not in name and not name.startswith("/")
-            assert (root / name).is_file(), name
-            data = archive.read(name)
-            if name.endswith(".svg"):
-                assert b"data:image/png;base64," in data
-                assert b"<script" not in data
-            else:
-                with Image.open(BytesIO(data)) as image:
-                    if name.endswith("horizontal_dark.png"):
-                        assert image.size == (200, 50)
-                    elif name.endswith("horizontal_white.png"):
-                        assert image.size == (100, 100)
-                    else:
-                        with Image.open(root / name) as original:
-                            assert (image.size, image.format) == (original.size, original.format)
-                    image.load()
-
-
 async def test_independent_slots_and_optional_reuse(env, tmp_path):
     client, server, admin = env
     index = tmp_path / "index.html"
@@ -169,23 +133,14 @@ async def test_independent_slots_and_optional_reuse(env, tmp_path):
         assert response.status_code == 200, response.text
         return response.json()
 
-    async def exported():
-        response = await client.get(ADMIN + "/archive", headers=admin)
-        with ZipFile(BytesIO(response.content)) as archive:
-            return set(archive.namelist())
-
     mark = await save(mark=png())
     assert mark["mark"] and not mark["use_mark"]
     assert _branded_asset("light", server) is _branded_asset("dark", server) is None
     assert _branded_dashboard(index, server).body.count(b"logo_horizontal") == 2
-    files = await exported()
-    assert len(files) == 22
-    assert all("horizontal" not in name and not name.startswith("docs/") for name in files)
 
     reused = await save(use_mark="true")
     assert reused["revision"] != mark["revision"]
     assert _branded_asset("light", server).body == _branded_asset("mark", server).body
-    assert len(await exported()) == 27
     assert await save(use_mark="false") == mark
 
     # Clear only the main icon, retain a custom wordmark and leave the favicon built in.
@@ -199,14 +154,11 @@ async def test_independent_slots_and_optional_reuse(env, tmp_path):
         "image?" not in icon["src"]
         for icon in (await client.get(PUBLIC + "/manifest.webmanifest")).json()["icons"]
     )
-    assert len(await exported()) == 3
     original = _branded_asset("light", server).body
     await save(mark=png(), dark=png(500, 100))
     assert _branded_asset("light", server).body == original
-    assert len(await exported()) == 27
     assert await save(reset="true") == DEFAULT
     assert (await save(dark=png(300, 100)))["dark"]
-    assert len(await exported()) == 2
     assert await save(clear="dark") == DEFAULT
 
 

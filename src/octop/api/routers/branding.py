@@ -13,7 +13,6 @@ from octop.infra.branding import (
     MAX_BYTES,
     Branding,
     ImageSlot,
-    export_branding,
     read_branding,
     read_image,
     save_branding,
@@ -23,7 +22,6 @@ from octop.infra.server import OctopServer
 router = APIRouter()
 Server = Annotated[OctopServer, Depends(get_server)]
 Editor = Annotated[Any, Depends(require_permission("app_config"))]
-_ADMIN = "/admin/app-config/branding"
 
 
 @router.get("/branding", openapi_extra={"security": []}, summary="Read public logo preferences")
@@ -94,7 +92,7 @@ def get_manifest(server: Server) -> JSONResponse:
     )
 
 
-@router.put(_ADMIN, summary="Publish logos and version visibility")
+@router.put("/admin/app-config/branding", summary="Publish logos and version visibility")
 def put_branding(
     server: Server,
     _: Editor,
@@ -121,22 +119,4 @@ def put_branding(
         clear=list(clear or []),
         reset=reset,
         use_mark=use_mark,
-    )
-
-
-@router.get(
-    _ADMIN + "/archive",
-    summary="Download logos at their project paths",
-    response_class=Response,
-    responses={200: {"content": {"application/zip": {}}}},
-)
-def download_archive(server: Server, _: Editor) -> Response:
-    assert server.services is not None
-    return Response(
-        export_branding(server.services.settings_repo),
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": 'attachment; filename="octop-branding.zip"',
-            "Cache-Control": "no-store",
-        },
     )

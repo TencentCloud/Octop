@@ -5,10 +5,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-from functools import lru_cache
 from io import BytesIO
 from typing import Literal, Protocol
-from zipfile import ZipFile
 
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
@@ -58,9 +56,9 @@ def _invalid(slot: str, detail: str) -> OctopError:
     )
 
 
-def _encode(image: Image.Image, fmt: str = "PNG") -> bytes:
+def _encode(image: Image.Image) -> bytes:
     output = BytesIO()
-    image.save(output, format=fmt)
+    image.save(output, format="PNG")
     return output.getvalue()
 
 
@@ -166,72 +164,3 @@ def read_image(repo: Settings | None, slot: ImageSlot) -> bytes:
     if not raw:
         raise OctopError(ErrorCode.NOT_FOUND, "No custom logo")
     return base64.b64decode(raw)
-
-
-def _svg(png: bytes) -> bytes:
-    with Image.open(BytesIO(png)) as image:
-        width, height = image.size
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
-        f'viewBox="0 0 {width} {height}" width="{width}" height="{height}">'
-        f'<image width="{width}" height="{height}" xlink:href="data:image/png;base64,{_b64(png)}"/>'
-        "</svg>"
-    ).encode()
-
-
-def export_branding(repo: Settings) -> bytes:
-    sources = _sources(repo)
-    if not sources:
-        raise OctopError(ErrorCode.NOT_FOUND, "No custom logo")
-    view = read_branding(repo)
-
-    def image_for(slot: ImageSlot) -> bytes | None:
-        name = view.resolve(slot)
-        return base64.b64decode(sources[name]) if name and name in sources else None
-
-    return _archive(image_for("mark"), image_for("light"), image_for("dark"))
-
-
-@lru_cache(maxsize=1)
-def _archive(mark: bytes | None, light: bytes | None, dark: bytes | None) -> bytes:
-    """Mirror tracked source paths only. No user-supplied names or SVG markup."""
-    output = BytesIO()
-    with ZipFile(output, "w") as archive:
-        public = "dashboard/public/"
-        renderer = "desktop/src/renderer/src/assets/"
-        for prefix in (public, renderer):
-            if light:
-                archive.writestr(prefix + "logo_horizontal_dark.png", light)
-            if dark:
-                archive.writestr(prefix + "logo_horizontal_white.png", dark)
-        if light:
-            archive.writestr("docs/assets/octop-logo.svg", _svg(light))
-        if mark:
-            _write_icons(archive, mark)
-    return output.getvalue()
-
-
-def _write_icons(archive: ZipFile, mark: bytes) -> None:
-    with Image.open(BytesIO(mark)) as image:
-        public = "dashboard/public/"
-        svg = _svg(mark)
-        for name in ("favico", "logo_mark", "logo_vertical_dark", "logo_vertical_white"):
-            archive.writestr(f"{public}{name}.svg", svg)
-        for name in ("dashboard", "octop"):
-            archive.writestr(f"dashboard/src/assets/channels/{name}.svg", svg)
-        archive.writestr("desktop/src/renderer/src/assets/octop-mark.svg", svg)
-        icons = {n: _encode(_square(image, n)) for n in (64, 192, 256, 512)}
-        archive.writestr(public + "apple-touch-icon.png", _encode(_square(image, 180, opaque=True)))
-        for size in (192, 512):
-            archive.writestr(f"{public}pwa-{size}.png", icons[size])
-        archive.writestr("desktop/src/resources/icon.png", icons[512])
-        archive.writestr("desktop/src/resources/icon.ico", _encode(_square(image, 256), "ICO"))
-        archive.writestr("desktop/src/resources/icon.icns", _encode(_square(image, 1024), "ICNS"))
-        archive.writestr(
-            "src/octop/infra/control/desktop/scripts/linux/v1.0/start-menu.png", icons[192]
-        )
-        for host in ("docker", "native"):
-            archive.writestr(f"fnos/{host}/ICON.PNG", icons[512])
-            archive.writestr(f"fnos/{host}/ICON_256.PNG", icons[256])
-            for size in (64, 256):
-                archive.writestr(f"fnos/{host}/app/ui/images/icon_{size}.png", icons[size])

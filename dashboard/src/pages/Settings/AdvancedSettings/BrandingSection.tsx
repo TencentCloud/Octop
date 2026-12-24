@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Switch, Tooltip } from "antd";
-import { Crop, Download, RotateCcw, Upload } from "lucide-react";
+import { Crop, RotateCcw, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { brandingApi } from "../../../api/modules/appConfig";
 import { ApiResponseError } from "../../../api/responseError";
@@ -13,7 +13,6 @@ import {
 } from "../../../context/branding";
 import { message } from "../../../utils/antdMessage";
 import { publicUrl } from "../../../utils/publicUrl";
-import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
 import LogoCropDialog from "./LogoCropDialog";
 import {
   initialCrop,
@@ -50,7 +49,7 @@ export default function BrandingSection() {
   const [version, setVersion] = useState<boolean>();
   const [reuse, setReuse] = useState<boolean>();
   const [error, setError] = useState<{ slot: LogoSlot; text: string }>();
-  const [busy, setBusy] = useState<"check" | "save" | "download">();
+  const [busy, setBusy] = useState<"check" | "save">();
   const [editing, setEditing] = useState<{
     slot: LogoSlot;
     draft: LogoDraft;
@@ -188,17 +187,6 @@ export default function BrandingSection() {
       } else {
         message.error(t("branding.failed"));
       }
-    } finally {
-      setBusy(undefined);
-    }
-  }
-
-  async function download() {
-    setBusy("download");
-    try {
-      await saveBlobAsFile(await brandingApi.archive(), "octop-branding.zip");
-    } catch {
-      message.error(t("branding.downloadFailed"));
     } finally {
       setBusy(undefined);
     }
@@ -383,32 +371,20 @@ export default function BrandingSection() {
           onChange={setVersion}
         />
       </div>
-      <div className={styles.row}>
-        <Tooltip title={t("branding.exportHint")}>
-          <Button
-            disabled={!!busy || !saved.revision || dirty}
-            loading={busy === "download"}
-            icon={<Download size={15} />}
-            onClick={download}
-          >
-            {t("branding.download")}
+      <div className={styles.footer}>
+        {dirty && (
+          <Button disabled={!!busy} onClick={discard}>
+            {t("branding.cancel")}
           </Button>
-        </Tooltip>
-        <div className={panel.footerActions}>
-          {dirty && (
-            <Button disabled={!!busy} onClick={discard}>
-              {t("branding.cancel")}
-            </Button>
-          )}
-          <Button
-            type="primary"
-            disabled={!dirty || !!busy}
-            loading={busy === "save"}
-            onClick={save}
-          >
-            {t("branding.save")}
-          </Button>
-        </div>
+        )}
+        <Button
+          type="primary"
+          disabled={!dirty || !!busy}
+          loading={busy === "save"}
+          onClick={save}
+        >
+          {t("branding.save")}
+        </Button>
       </div>
     </section>
   );

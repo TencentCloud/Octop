@@ -34,12 +34,11 @@ vi.mock("../../Agent/Workspace/components/CodeEditor", () => ({
 }));
 vi.mock("../../../api/modules/appConfig", () => ({
   appConfigApi: { get: vi.fn(), save: vi.fn(), saveRaw: vi.fn() },
-  brandingApi: { save: vi.fn(), archive: vi.fn() },
+  brandingApi: { save: vi.fn() },
 }));
 vi.mock("../../../utils/antdMessage", () => ({
   message: { success: vi.fn(), error: vi.fn() },
 }));
-vi.mock("../../../utils/saveBlobAsFile", () => ({ saveBlobAsFile: vi.fn() }));
 vi.mock("../../../hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ role: "admin" }),
 }));
