@@ -662,6 +662,8 @@ function ChatPageInner() {
     preferredModel,
     reasoningMode,
     reasoningEffort,
+    modelReasoning,
+    setModelReasoning,
     handleReasoningChange,
     conversationMode,
     handleConversationModeChange,
@@ -2154,6 +2156,8 @@ function ChatPageInner() {
               onModelChange={setSelectedModel}
               reasoningMode={reasoningMode}
               reasoningEffort={reasoningEffort}
+              modelReasoning={modelReasoning}
+              onModelReasoningChange={setModelReasoning}
               onReasoningChange={handleReasoningChange}
               conversationMode={conversationMode}
               onConversationModeChange={handleConversationModeChange}
