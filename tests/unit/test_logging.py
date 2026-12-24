@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from octop import launch
 from octop.infra.server import (
     DEFAULT_LOG_MAX_BYTES,
     OctopServer,
@@ -30,23 +31,69 @@ from octop.infra.server import (
     delaycompress_rotated_logs,
     gzip_rotated_log,
 )
+from octop.infra.setup.tls.listeners import ListenPlan
 
 
 @pytest.fixture(autouse=True)
 def _isolate_root_logger() -> None:
     """Restore the global root/uvicorn loggers so tests never leak handlers/levels."""
-    root = logging.getLogger()
-    saved_root_handlers = list(root.handlers)
-    saved_root_level = root.level
-    saved_child = {
-        name: list(logging.getLogger(name).handlers)
-        for name in ("uvicorn", "uvicorn.access", "uvicorn.error")
-    }
+    loggers = [
+        logging.getLogger(name) for name in (None, "uvicorn", "uvicorn.access", "uvicorn.error")
+    ]
+    saved = [
+        (logger, list(logger.handlers), logger.level, logger.propagate, logger.disabled)
+        for logger in loggers
+    ]
     yield
-    root.handlers = saved_root_handlers
-    root.setLevel(saved_root_level)
-    for name, handlers in saved_child.items():
-        logging.getLogger(name).handlers = handlers
+    for logger, handlers, level, propagate, disabled in saved:
+        logger.handlers = handlers
+        logger.setLevel(level)
+        logger.propagate = propagate
+        logger.disabled = disabled
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("dual_listeners", [False, True], ids=["single", "dual"])
+async def test_run_suppresses_access_logs_and_keeps_warnings(
+    dual_listeners: bool,
+    tmp_octop_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    plan = ListenPlan(
+        bind_host="127.0.0.1",
+        http_port=8088,
+        https_port=8443 if dual_listeners else None,
+        ssl_certfile=str(tmp_octop_home / "cert.pem") if dual_listeners else None,
+        ssl_keyfile=str(tmp_octop_home / "key.pem") if dual_listeners else None,
+    )
+    monkeypatch.setattr("octop.infra.setup.tls.listeners.build_listen_plan", lambda *a, **kw: plan)
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_octop_home))
+    monkeypatch.setattr(launch, "_schedule_linux_bubblewrap_ensure", lambda: None)
+
+    async def serve(server):
+        server.config.configure_logging()
+        logging.getLogger("uvicorn.access").info(
+            '%s - "%s %s HTTP/%s" %d', "127.0.0.1", "GET", "/test-access", "1.1", 200
+        )
+        logging.getLogger("uvicorn.error").warning("test server warning on %s", server.config.port)
+
+    monkeypatch.setattr(launch, "_serve", serve)
+    await launch.run_foreground(
+        host=None,
+        port=None,
+        reload=False,
+        workers=1,
+        log_level="info",
+        ssl_certfile=None,
+        ssl_keyfile=None,
+    )
+
+    captured = capsys.readouterr()
+    assert "/test-access" not in captured.out + captured.err
+    assert "test server warning on 8088" in captured.err
+    if dual_listeners:
+        assert "test server warning on 8443" in captured.err
 
 
 def _stale_path(log_dir: Path, name: str, age_days: int) -> Path:
