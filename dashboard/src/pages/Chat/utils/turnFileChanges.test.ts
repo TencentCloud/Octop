@@ -244,6 +244,43 @@ describe("summarizeTurnFileChanges", () => {
 });
 
 describe("checkpointMatchesGroup", () => {
+  it("accepts a matching workspace alias for the latest checkpoint but rejects suffix collisions", () => {
+    const checkpoint = {
+      path: "/custom/root/output/report.md",
+      workspace_path: "output/report.md",
+    };
+    const write = (path: string) =>
+      tool({
+        name: "write_file",
+        arguments: { file_path: path, content: "new" },
+      });
+    for (const path of [
+      "/output/report.md",
+      "output/report.md",
+      checkpoint.path,
+    ]) {
+      expect(checkpointMatchesGroup([checkpoint], [write(path)], "main")).toBe(
+        true,
+      );
+    }
+    for (const path of [
+      "report.md",
+      "archive/output/report.md",
+      "/other/output/report.md",
+    ]) {
+      expect(checkpointMatchesGroup([checkpoint], [write(path)], "main")).toBe(
+        false,
+      );
+    }
+    expect(
+      checkpointMatchesGroup(
+        [{ path: "/other/output/report.md" }],
+        [write("/output/report.md")],
+        "main",
+      ),
+    ).toBe(false);
+  });
+
   it("adopts a checkpoint only when the paths are this group's files", () => {
     const messages = [
       tool({

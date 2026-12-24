@@ -63,6 +63,7 @@ async def test_project_stream_does_not_pop_file_changes_and_processor_drains_on_
         }
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.get_agent.return_value = _FakeAgent()
     agent_manager.get_config.return_value = {}
     agent_manager.get_row.return_value = None
@@ -157,6 +158,7 @@ async def test_processor_discards_file_changes_when_project_stream_fails() -> No
         yield {}
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.get_agent.return_value = _FakeAgent()
     agent_manager.get_config.return_value = {}
     agent_manager.get_row.return_value = None

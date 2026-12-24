@@ -10,7 +10,7 @@ import {
   type ConnectorCatalogEntry,
   type ConnectorInstance,
 } from "../../../api/modules/connectors";
-import { connectorCardId, isPlatformConnector } from "./connectorCardId";
+import { connectorCardId } from "./connectorCardId";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import {
   CONNECTOR_AVATAR_PRESETS,
@@ -153,14 +153,9 @@ export function ConnectorInstanceCard({
           </OctopCardNameRow>
           <OctopCardId
             value={instance.instance_id}
-            display={
-              isPlatformConnector(instance.kind)
-                ? t("connectors.platformId")
-                : connectorCardId(instance.instance_id)
-            }
+            display={connectorCardId(instance.instance_id)}
             label={t("skills.idLabel")}
             copyTitle={
-              !isPlatformConnector(instance.kind) &&
               connectorCardId(instance.instance_id) === instance.instance_id
                 ? t("skills.copyId")
                 : instance.instance_id

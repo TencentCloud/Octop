@@ -54,6 +54,8 @@ def _call(name: str, req_id: int = 2) -> dict[str, Any]:
 async def test_calls_share_one_runtime() -> None:
     init = await cus.handle_mcp_request("i1", {"jsonrpc": "2.0", "id": 1, "method": "initialize"})
     assert init["result"]["capabilities"] == {"tools": {}}
+    assert "xfdesktop" in init["result"]["instructions"]
+    assert "open-computer-use" in init["result"]["instructions"]
     assert await cus.handle_mcp_request("i1", {"method": "notifications/initialized"}) == {}
     listed = await cus.handle_mcp_request("i1", {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert [t["name"] for t in listed["result"]["tools"]] == ["click"]
@@ -100,6 +102,30 @@ async def test_probe_lists_tools() -> None:
     result = await cus.probe("i1")
     assert result["ok"] and result["tool_count"] == 1
     assert result["tools"] == [{"name": "click", "description": "Click"}]
+
+
+async def test_tools_list_appends_guidance_to_list_apps_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def list_with_apps(self: FakeClient) -> ListToolsResult:
+        return ListToolsResult(
+            tools=[
+                Tool(
+                    name="list_apps",
+                    description="List running apps",
+                    inputSchema={"type": "object"},
+                ),
+                Tool(name="click", description="Click", inputSchema={"type": "object"}),
+            ]
+        )
+
+    monkeypatch.setattr(FakeClient, "get_tools", list_with_apps)
+    listed = await cus.handle_mcp_request("i1", {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    tools = {t["name"]: t["description"] for t in listed["result"]["tools"]}
+    assert tools["list_apps"].startswith("List running apps")
+    assert "xfdesktop" in tools["list_apps"]
+    assert "element_index" in tools["list_apps"]
+    assert tools["click"] == "Click"
 
 
 async def test_close_all() -> None:

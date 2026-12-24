@@ -1,3 +1,4 @@
+import { useBranding } from "../../context/branding";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Tooltip } from "antd";
@@ -14,6 +15,7 @@ interface AppVersionBadgeProps {
 
 export default function AppVersionBadge({ isMobile }: AppVersionBadgeProps) {
   const { t } = useTranslation();
+  const { show_version } = useBranding();
   const navigate = useNavigate();
   const user = useCurrentUser();
   const { status, hasUpdate } = useUpdateStatus();
@@ -21,11 +23,13 @@ export default function AppVersionBadge({ isMobile }: AppVersionBadgeProps) {
   const canUpdate = userCan(user, "update");
   if (!status?.current_version || !hasUpdate || !canUpdate) return null;
 
-  const tooltip = t("header.versionUpdateAvailable", {
-    current: status.current_version,
-    latest: status.latest_version,
-    defaultValue: `当前 v${status.current_version}，新版本 v${status.latest_version} 可用，点击前往更新`,
-  });
+  const tooltip = !show_version
+    ? t("nav.newVersionBadge")
+    : t("header.versionUpdateAvailable", {
+        current: status.current_version,
+        latest: status.latest_version,
+        defaultValue: `当前 v${status.current_version}，新版本 v${status.latest_version} 可用，点击前往更新`,
+      });
 
   const handleClick = () => {
     navigate("/admin/advanced?tab=updates");

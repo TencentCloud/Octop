@@ -316,4 +316,58 @@ describe("SessionList nav scopes", () => {
       await screen.findByRole("dialog", { name: "cloud-drawer" }),
     ).toBeInTheDocument();
   });
+
+  it("hides aborted label in session rows while keeping failed label", () => {
+    render(
+      <MemoryRouter initialEntries={["/chat"]}>
+        <SessionList
+          agents={[agent({ agent_id: "local-expert", name: "本地专家" })]}
+          sessions={[
+            {
+              id: "thr_aborted",
+              threadId: "thr_aborted",
+              name: "已中止的对话",
+              updatedAt: null,
+              channelType: "dashboard",
+              lastTurn: {
+                id: "t1",
+                status: "aborted",
+                phase: "ended",
+                resume_count: 0,
+              },
+            },
+            {
+              id: "thr_failed",
+              threadId: "thr_failed",
+              name: "失败的对话",
+              updatedAt: null,
+              channelType: "dashboard",
+              lastTurn: {
+                id: "t2",
+                status: "failed",
+                phase: "ended",
+                resume_count: 0,
+              },
+            },
+          ]}
+          activeId={null}
+          activeAgentId="local-expert"
+          hasMore={false}
+          loadingMore={false}
+          onLoadMore={() => undefined}
+          onFetchAllSessions={() => undefined}
+          onSelect={() => undefined}
+          onAgentSelect={() => undefined}
+          onNewChat={() => undefined}
+          onDelete={() => undefined}
+          onRename={() => undefined}
+          onPin={() => undefined}
+          onFork={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText("chat.turn.aborted")).toBeNull();
+    expect(screen.getByText("chat.turn.failed")).toBeInTheDocument();
+  });
 });

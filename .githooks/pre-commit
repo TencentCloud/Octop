@@ -15,18 +15,30 @@ fi
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
-# Documentation-only commits do not need code checks or a dashboard build.
+# Classify staged changes so frontend-only commits skip backend checks and
+# backend-only commits skip the dashboard build.
 # Include deletions and both sides of renames when deciding what changed.
-DOCS_ONLY=1
 HAS_CHANGES=0
+HAS_BACKEND=0
+HAS_FRONTEND=0
+HAS_FRONTEND_I18N=0
 while IFS= read -r -d '' path; do
   HAS_CHANGES=1
   case "$path" in
     README.md|README.*.md) ;;
-    *) DOCS_ONLY=0 ;;
+    dashboard/src/locales/*)
+      HAS_FRONTEND=1
+      HAS_FRONTEND_I18N=1
+      ;;
+    dashboard/*)
+      HAS_FRONTEND=1
+      ;;
+    *)
+      HAS_BACKEND=1
+      ;;
   esac
 done < <(git diff --cached --name-only --no-renames -z)
-if [[ "$HAS_CHANGES" == "1" && "$DOCS_ONLY" == "1" ]]; then
+if [[ "$HAS_CHANGES" == "1" && "$HAS_BACKEND" == "0" && "$HAS_FRONTEND" == "0" ]]; then
   echo "[pre-commit] Documentation-only changes — skipping code checks and dashboard build"
   exit 0
 fi
@@ -34,16 +46,39 @@ fi
 # Remember staged paths so we can re-add them after auto-format rewrites the worktree.
 # Portable (bash 3.2+): avoid `mapfile` (bash 4+ only).
 STAGED_FILES=()
+STAGED_DASHBOARD_FILES=()
 while IFS= read -r line; do
-  [[ -n "$line" ]] && STAGED_FILES+=("$line")
+  if [[ -n "$line" ]]; then
+    STAGED_FILES+=("$line")
+    if [[ "$line" == dashboard/* ]]; then
+      STAGED_DASHBOARD_FILES+=("${line#dashboard/}")
+    fi
+  fi
 done < <(git diff --cached --name-only --diff-filter=ACMR || true)
 
-echo "[pre-commit] make precommit  (format-all + lint + typecheck + testmon-scoped test)"
 # Git exports GIT_DIR (and sometimes GIT_WORK_TREE) into hooks. Pytest's git
 # fixtures then run `git init` / `git config` against this repository and can
 # flip it bare or rewrite its identity. Discover the work tree normally.
 unset GIT_DIR GIT_WORK_TREE
-make precommit
+
+if [[ "$HAS_BACKEND" == "1" ]]; then
+  echo "[pre-commit] backend checks (format + lint + typecheck + test-affected)"
+  make format lint typecheck test-affected
+fi
+
+if [[ "$HAS_FRONTEND" == "1" ]]; then
+  if ((${#STAGED_DASHBOARD_FILES[@]} > 0)); then
+    echo "[pre-commit] prettier (${#STAGED_DASHBOARD_FILES[@]} staged dashboard files)"
+    (
+      cd "$ROOT/dashboard"
+      npx prettier --write --ignore-unknown -- "${STAGED_DASHBOARD_FILES[@]}"
+    )
+  fi
+  if [[ "$HAS_FRONTEND_I18N" == "1" && "$HAS_BACKEND" == "0" ]]; then
+    echo "[pre-commit] i18n parity check (tests/unit/i18n)"
+    uv run pytest tests/unit/i18n -q
+  fi
+fi
 
 # If format rewrote files that were already staged, refresh the index so the
 # commit includes the formatted content (worktree vs index drift).
@@ -59,10 +94,12 @@ if ((${#STAGED_FILES[@]} > 0)); then
   fi
 fi
 
-echo "[pre-commit] dashboard npm run build"
-(
-  cd "$ROOT/dashboard"
-  npm run build
-)
+if [[ "$HAS_FRONTEND" == "1" ]]; then
+  echo "[pre-commit] dashboard npm run build"
+  (
+    cd "$ROOT/dashboard"
+    npm run build
+  )
+fi
 
 echo "[pre-commit] all checks passed"

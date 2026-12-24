@@ -7,6 +7,7 @@ from typing import Any, Protocol
 from octop.infra.connectors.gateway.adapters import (
     agently_cli,
     baidu_map,
+    caldav,
     cnb,
     ctrip_wendao,
     dingtalk_cli,
@@ -57,6 +58,7 @@ _ADAPTERS: dict[str, GatewayAdapter] = {
     "ragflow": ragflow,
     "gitea": gitea,
     "cnb": cnb,
+    "caldav": caldav,
     "eastmoney-mxds": eastmoney_mxds,
     "wps-knowledgebase": wps_knowledgebase,
 }

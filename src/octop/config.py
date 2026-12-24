@@ -153,6 +153,7 @@ class OctopConfig:
     login_lockout_seconds: int = 900
     cors_origins: list[str] = field(default_factory=list)
     default_timezone: str = "Asia/Shanghai"
+    inject_current_time: bool = True
     # Optional explicit git executable for self-hosted installs whose service
     # PATH does not include it (Homebrew / Git for Windows / NixOS).
     git_binary: str = ""
@@ -573,7 +574,12 @@ def validate_persisted_config(raw: dict[str, Any]) -> None:
     _optional_str(raw, "git_binary")
     if "theme" in raw:
         normalize_theme_id(raw.get("theme"))
-    for key in ("enable_dashboard", "enable_api_docs", "require_setup_password"):
+    for key in (
+        "enable_dashboard",
+        "enable_api_docs",
+        "require_setup_password",
+        "inject_current_time",
+    ):
         _optional_bool(raw, key)
     upload = _optional_int(raw, "max_upload_mb")
     if upload is not None and not MIN_MAX_UPLOAD_MB <= upload <= MAX_MAX_UPLOAD_MB:
@@ -681,6 +687,10 @@ def load_config(path: Path) -> OctopConfig:
         v := os.environ.get("OCTOP_CRON_TIMEZONE")
     ):
         merged["default_timezone"] = v
+    _optional_bool(raw, "inject_current_time")
+    inject_current_time = raw.get("inject_current_time") is not False
+    if v := os.environ.get("OCTOP_INJECT_CURRENT_TIME"):
+        inject_current_time = _coerce_bool("OCTOP_INJECT_CURRENT_TIME", v, inject_current_time)
     if v := os.environ.get("OCTOP_CORS_ORIGINS"):
         merged["cors_origins"] = [s.strip() for s in v.split(",") if s.strip()]
     if v := os.environ.get("OCTOP_ENABLE_DASHBOARD"):
@@ -833,6 +843,7 @@ def load_config(path: Path) -> OctopConfig:
         login_lockout_seconds=int(merged.get("login_lockout_seconds", 900)),
         cors_origins=list(merged.get("cors_origins") or []),
         default_timezone=str(merged.get("default_timezone") or "Asia/Shanghai"),
+        inject_current_time=inject_current_time,
         git_binary=str(merged.get("git_binary") or "").strip(),
         enable_dashboard=bool(merged["enable_dashboard"]),
         theme=theme,

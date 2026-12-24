@@ -7,6 +7,7 @@ import { useChatFilePreview } from "../ChatFilePreviewContext";
 import { isWriteToolName } from "../constants";
 import type { ChatMessage } from "../hooks/useChat";
 import {
+  checkpointLookup,
   checkpointMatchesGroup,
   fileChangeChipLabel,
   summarizeTurnFileChanges,
@@ -17,7 +18,6 @@ import {
   type RewindPreview,
   type TurnSummary,
 } from "../../../api/modules/fileCheckpoints";
-import { canonicalizeDockFilePath } from "../utils/dockFilePath";
 import { apiErrorMessage } from "../../../utils/apiError";
 import styles from "../index.module.less";
 
@@ -294,43 +294,27 @@ export default function TurnFileChangeCard({
   // editedFiles entries) stay listed instead of silently disappearing.
   const displayFiles: TurnFileChange[] = useMemo(() => {
     if (!useServer) return summary.files;
-    // The client's display path and the harness's recorded path can differ in
-    // form (absolute vs workspace-relative); canonicalize both before joining.
-    const byPath = new Map(
-      serverFiles.map((f) => {
-        const canonical = canonicalizeDockFilePath(f.path, agentId) || f.path;
-        return [canonical, f] as const;
-      }),
-    );
-    const matchStats = (key: string) =>
-      byPath.get(key) ??
-      [...byPath.entries()].find(([canonical]) =>
-        key.endsWith(`/${canonical}`),
-      )?.[1];
+    const lookup = checkpointLookup(serverFiles, agentId);
     const merged: TurnFileChange[] = [];
     const seen = new Set<string>();
     for (const row of summary.files) {
-      const rowKey =
-        canonicalizeDockFilePath(row.displayPath, row.agentId ?? agentId) ||
-        row.displayPath;
-      seen.add(rowKey);
-      const stats = matchStats(rowKey);
-      merged.push(
-        stats
-          ? {
-              ...row,
-              checkpointPath: stats.path,
-              additions: stats.added,
-              deletions: stats.removed,
-              measured: true,
-            }
-          : row,
-      );
+      const stats = lookup(row);
+      if (!stats) {
+        merged.push(row);
+        continue;
+      }
+      if (seen.has(stats.path)) continue;
+      seen.add(stats.path);
+      merged.push({
+        ...row,
+        checkpointPath: stats.path,
+        additions: stats.added,
+        deletions: stats.removed,
+        measured: true,
+      });
     }
     for (const stats of serverFiles) {
-      const canonical =
-        canonicalizeDockFilePath(stats.path, agentId) || stats.path;
-      if (!seen.has(canonical)) {
+      if (!seen.has(stats.path)) {
         merged.push({
           openPath: stats.path,
           displayPath: stats.path,

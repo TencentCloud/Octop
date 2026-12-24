@@ -5,6 +5,8 @@ import { mount } from "./mount";
 import "./base.less";
 import styles from "./splash.module.less";
 
+const startupLogo = new URLSearchParams(window.location.search).get("logo");
+
 /**
  * Splash of the Early Window (§4). It owns no state: the main process loads the
  * Dashboard into this same window once ``/api/health`` is green, or replaces this
@@ -26,13 +28,13 @@ function Splash() {
       <div className={styles.stack}>
         <img
           className={`${styles.logo} ${styles.logoLight}`}
-          src={logoDarkUrl}
+          src={startupLogo || logoDarkUrl}
           alt="Octop"
           height={72}
         />
         <img
           className={`${styles.logo} ${styles.logoDark}`}
-          src={logoWhiteUrl}
+          src={startupLogo || logoWhiteUrl}
           alt="Octop"
           height={72}
         />

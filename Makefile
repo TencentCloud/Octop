@@ -254,10 +254,25 @@ precommit: format-all lint typecheck test-affected
 # silently run zero tests. The patch in conftest.py / tests/support/
 # testmon_staged_changes.py redirects detection to `git diff HEAD` (staged +
 # unstaged) so the gate actually fires on a commit's changes.
+# Max tests testmon may run single-process before falling back to parallel test-fast.
+TESTMON_MAX_SELECTED ?= 300
+
 .PHONY: test-affected
 test-affected:
-	@echo "[test] pytest (testmon: only tests affected by changes)..."
-	$(RUN) pytest --testmon
+	@if [ ! -f .testmondata ]; then \
+		echo "[test] .testmondata missing — running parallel test-fast (-n $(PYTEST_JOBS))..."; \
+		$(RUN) pytest -n $(PYTEST_JOBS) -m "not live and not slow"; \
+	else \
+		selected=$$($(RUN) pytest --testmon --collect-only -q 2>/dev/null | grep -c '::' || true); \
+		selected=$${selected:-0}; \
+		if [ "$$selected" -gt "$(TESTMON_MAX_SELECTED)" ] 2>/dev/null; then \
+			echo "[test] testmon baseline stale ($$selected > $(TESTMON_MAX_SELECTED) tests) — falling back to parallel test-fast (-n $(PYTEST_JOBS))..."; \
+			$(RUN) pytest -n $(PYTEST_JOBS) -m "not live and not slow"; \
+		else \
+			echo "[test] pytest (testmon: $$selected affected tests)..."; \
+			$(RUN) pytest --testmon; \
+		fi; \
+	fi
 
 # ─── Quality (frontend) ──────────────────────────────────────────────────────
 

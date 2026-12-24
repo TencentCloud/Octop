@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import logging
 from pathlib import Path
 from typing import Any
@@ -329,6 +328,7 @@ async def start_history_migration(
     """Queue a bounded batch; the gateway decodes exactly one checkpoint at a time."""
     require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     # Fail before changing persisted states when this agent is not actually available.
+    await server.app_runtime.agent_registry.ensure_expert_runtime(agent_id)
     server.app_runtime.agent_registry.get_agent(agent_id)
     effective_uid = as_user if as_user is not None else user.id
     if _agent_is_busy(server, agent_id):
@@ -608,22 +608,7 @@ async def cancel_thread_turn(
     """
     _require_thread(server, agent_id, thread_id, user, as_user)
     gateway = server.app_runtime.gateway
-    steer = getattr(gateway, "steer", None)
-    if steer is not None:
-        # Clearing the parked queue also drops a stale ``hitl_paused`` phase, so
-        # the next message starts a fresh turn instead of queueing forever.
-        with contextlib.suppress(Exception):
-            steer.mark_cancelling(thread_id)
-        with contextlib.suppress(Exception):
-            steer.discard(thread_id, reason="turn_cancelled")
-    mark = getattr(getattr(gateway, "processor", None), "mark_turn_stopped", None)
-    if callable(mark):
-        mark(thread_id)
-    server.app_runtime.agent_registry.cancel_stream(agent_id, thread_id)
-    executions = getattr(gateway, "session_executions", None)
-    cancel = getattr(executions, "cancel", None)
-    if callable(cancel):
-        cancel(thread_id)
+    gateway.cancel_thread_turn(agent_id, thread_id)
     return {"thread_id": thread_id, "cancelled": True}
 
 
@@ -653,6 +638,7 @@ async def fork_thread(
         )
     row = _require_thread(server, agent_id, thread_id, user, as_user, write=True)
     effective_uid = as_user if as_user is not None else user.id
+    await server.app_runtime.agent_registry.ensure_expert_runtime(agent_id)
     harness = server.app_runtime.agent_registry.get_agent(agent_id)
     return await fork_dashboard_thread(
         thread_registry=server.app_runtime.gateway.thread_registry,

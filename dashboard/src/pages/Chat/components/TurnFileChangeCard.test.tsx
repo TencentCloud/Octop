@@ -48,7 +48,7 @@ vi.mock("../../../api/modules/fileCheckpoints", () => ({
   fileCheckpointsApi: checkpoints,
 }));
 
-function writeMessage(): ChatMessage {
+function writeMessage(path = "src/app.py"): ChatMessage {
   return {
     id: "assistant-1",
     role: "assistant",
@@ -58,7 +58,7 @@ function writeMessage(): ChatMessage {
     toolData: {
       name: "write_file",
       arguments: JSON.stringify({
-        file_path: "src/app.py",
+        file_path: path,
         content: "one\ntwo\n",
       }),
       output: "Updated file src/app.py",
@@ -100,6 +100,62 @@ describe("TurnFileChangeCard", () => {
       deletions: 0,
       reverted: false,
     });
+  });
+
+  it("counts a virtual write and its absolute checkpoint once and reviews the original path", async () => {
+    const path = "/private/preview/home/agents/ag-1/output/report.md";
+    checkpoints.turnSummary.mockResolvedValue({
+      files: [
+        { path, workspace_path: "output/report.md", added: 121, removed: 0 },
+      ],
+      additions: 121,
+      deletions: 0,
+      reverted: false,
+    });
+    const message = writeMessage("/output/report.md");
+    const { openTurnDiff } = renderCard([message]);
+    await screen.findByTestId("turn-undo");
+    expect(screen.getByTestId("turn-change-card")).toHaveTextContent(
+      "1 个文件变更+121",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /1 个文件变更/ }));
+    expect(screen.getAllByTestId("turn-change-row")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "查看本轮改动" }));
+    expect(openTurnDiff).toHaveBeenCalledWith(
+      "ag-1",
+      "th-1",
+      "assistant-1",
+      path,
+      "/output/report.md",
+    );
+  });
+
+  it("retains unrelated files and counts an alias only once across tool and edited-file rows", async () => {
+    const path = "/custom/team/output/report.md";
+    checkpoints.turnSummary.mockResolvedValue({
+      files: [
+        { path, workspace_path: "output/report.md", added: 121, removed: 0 },
+        {
+          path: "/custom/team/archive/report.md",
+          workspace_path: "archive/report.md",
+          added: 4,
+          removed: 0,
+        },
+      ],
+      additions: 125,
+      deletions: 0,
+      reverted: false,
+    });
+    renderCard([
+      {
+        ...writeMessage("/output/report.md"),
+        editedFiles: [path, "drafts/report.md"],
+      },
+    ]);
+    await screen.findByTestId("turn-undo");
+    expect(screen.getByTestId("turn-change-card")).toHaveTextContent(
+      "3 个文件变更+125",
+    );
   });
 
   it("Review opens the turn diff in the right-side dock", async () => {

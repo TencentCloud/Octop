@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import shutil
 import signal
@@ -120,6 +121,117 @@ def test_native_main_stop_releases_listen_port() -> None:
     assert 'wait_rounds="${OCTOP_PORT_FREE_WAIT_ROUNDS:-50}"' in helpers
     launcher = (FNOS_NATIVE / "app" / "bin" / "octop").read_text(encoding="utf-8")
     assert 'chattr +C "$OCTOP_HOME"' in launcher
+    assert 'nc -z ::1 "$PORT"' in text
+    assert "OCTOP_BIND_HOST=::" not in text
+    assert 'run_as_service_bg "$BIN" --host' not in text
+    assert 'run --host "$OCTOP_BIND_HOST"' not in launcher
+
+
+def _native_launcher_env(
+    tmp_path: Path,
+    *,
+    config_host: str | None = None,
+    ipv6: bool = True,
+) -> tuple[dict[str, str], Path]:
+    """Prepare a fake FnOS host so the real launcher's bind resolution runs."""
+    appdest = tmp_path / "app"
+    pkgvar = tmp_path / "var"
+    data = tmp_path / "data"
+    fakebin = tmp_path / "fakebin"
+    for directory in (
+        appdest / "bin",
+        appdest / "cmd",
+        appdest / "site-packages",
+        pkgvar,
+        data / ".octop",
+        fakebin,
+    ):
+        directory.mkdir(parents=True, exist_ok=True)
+    shutil.copy(FNOS_NATIVE / "app" / "bin" / "octop", appdest / "bin" / "octop")
+    shutil.copy(COMMON_SH, appdest / "cmd" / "common.sh")
+    (data / ".octop" / "octop.db").write_text("", encoding="utf-8")
+    if config_host is not None:
+        (data / ".octop" / "config.json").write_text(
+            json.dumps({"bind_host": config_host}), encoding="utf-8"
+        )
+
+    capture = tmp_path / "capture.txt"
+    fake_python = fakebin / "python3.12"
+    fake_python.write_text(
+        "#!/bin/bash\n"
+        'if [ "${1:-}" = "-c" ]; then exit 0; fi\n'
+        'if [ "${1:-}" = "-m" ]; then\n'
+        '  { printf "ARGS=%s\\n" "$*"; printf "BIND=%s\\n" "${OCTOP_BIND_HOST:-}"; '
+        'printf "PORT=%s\\n" "${OCTOP_PORT:-}"; } > "$FAKE_OCTOP_CAPTURE"\n'
+        "  exit 0\n"
+        "fi\n"
+        'if [ "${1:-}" = "-" ] && [ "$#" -ge 2 ]; then\n'
+        "  cat >/dev/null\n"
+        '  printf "%s" "${FAKE_CONFIG_HOST:-}"\n'
+        "  exit 0\n"
+        "fi\n"
+        'if [ "${1:-}" = "-" ]; then\n'
+        "  cat >/dev/null\n"
+        '  [ "${FAKE_IPV6:-1}" = "1" ]\n'
+        "  exit $?\n"
+        "fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_python.chmod(0o755)
+    (fakebin / "uv").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    (fakebin / "uv").chmod(0o755)
+
+    env = {
+        **os.environ,
+        "PATH": f"{fakebin}{os.pathsep}{os.environ['PATH']}",
+        "TRIM_APPDEST": str(appdest),
+        "TRIM_PKGVAR": str(pkgvar),
+        "TRIM_DATA_SHARE_PATHS": str(data),
+        "FAKE_OCTOP_CAPTURE": str(capture),
+        "FAKE_CONFIG_HOST": config_host or "",
+        "FAKE_IPV6": "1" if ipv6 else "0",
+    }
+    env.pop("OCTOP_BIND_HOST", None)
+    env.pop("OCTOP_PORT", None)
+    return env, capture
+
+
+@posix_only
+@pytest.mark.parametrize(
+    ("env_host", "config_host", "ipv6", "expected"),
+    [
+        ("127.0.0.1", None, True, "127.0.0.1"),
+        (None, "0.0.0.0", True, "0.0.0.0"),
+        (None, None, True, "::"),
+        (None, None, False, "0.0.0.0"),
+    ],
+)
+def test_native_launcher_resolves_bind_host(
+    tmp_path: Path,
+    env_host: str | None,
+    config_host: str | None,
+    ipv6: bool,
+    expected: str,
+) -> None:
+    """Env > config.json > dual-stack default, with IPv4 fallback and no CLI rewrite."""
+    env, capture = _native_launcher_env(tmp_path, config_host=config_host, ipv6=ipv6)
+    if env_host is not None:
+        (tmp_path / "var" / ".env").write_text(f"OCTOP_BIND_HOST={env_host}\n", encoding="utf-8")
+    result = subprocess.run(
+        ["bash", str(tmp_path / "app" / "bin" / "octop")],
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    captured = capture.read_text(encoding="utf-8")
+    assert f"BIND={expected}\n" in captured
+    assert "PORT=8089\n" in captured
+    assert "--host" not in captured
+    assert "--port" not in captured
 
 
 def test_native_manifest_does_not_block_start_on_stale_port() -> None:
@@ -238,10 +350,7 @@ def test_native_main_stop_frees_port_after_wrapper_start(tmp_path: Path) -> None
     launcher.write_text(
         "#!/bin/bash\n"
         'if [ "${1:-}" = "--prepare" ]; then exit 0; fi\n'
-        "port=8089\n"
-        "while [ $# -gt 0 ]; do\n"
-        '  case "$1" in --port) port="$2"; shift 2 ;; *) shift ;; esac\n'
-        "done\n"
+        'port="${OCTOP_PORT:-8089}"\n'
         'python3 -c "import signal,socket,time;signal.signal(signal.SIGHUP,signal.SIG_IGN);'
         "s=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);"
         "s.bind(('127.0.0.1',int('$port')));s.listen(1);time.sleep(120)\" &\n"

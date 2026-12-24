@@ -374,6 +374,21 @@
   padding: 10px 4px 10px 14px;
 }
 
+.wordmark {
+  height: 36px;
+  max-width: 160px;
+}
+
+// Match the menu icons (12px rail + 12px item) and chat toggle (12px + 6px).
+// The desktop crop preview uses the same 56px row.
+.brandRowAligned {
+  padding: 8px 18px 8px 24px;
+  .wordmark {
+    height: 40px;
+    max-width: calc(100% - 34px); // Fold button plus gap.
+  }
+}
+
 .brandRowCollapsed {
   justify-content: center;
   padding: 10px 0 12px;

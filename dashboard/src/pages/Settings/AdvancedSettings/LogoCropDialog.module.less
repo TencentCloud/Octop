@@ -1,0 +1,223 @@
+.dialog {
+  .source,
+  .scope,
+  p,
+  .icons,
+  .zoom,
+  .previewHeader span {
+    color: var(--fn-text-secondary);
+    font-size: 13px;
+  }
+  p {
+    margin: 6px 0 0;
+  }
+  .warning {
+    color: var(--ant-color-warning-text, #b36a05);
+  }
+  .error {
+    color: var(--ant-color-error, #d4380d);
+    margin-top: 6px;
+  }
+}
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(235px, 1fr);
+  gap: 24px;
+  margin: 16px 0 10px;
+}
+.stage {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 304px;
+  background: repeating-conic-gradient(#f0f2f6 0 25%, #fff 0 50%) 0 / 18px 18px;
+  overflow: hidden;
+  border-radius: 10px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  &[data-slot="dark"] {
+    background-image: repeating-conic-gradient(#262939 0 25%, #1a1c28 0 50%);
+  }
+  &:active {
+    cursor: grabbing;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ant-color-primary, #1677ff);
+  }
+  &:active .frame::after {
+    background:
+      linear-gradient(to right, transparent calc(100% - 1px), #ffffff8c 0) 0 0 /
+        (100% / 3) 100%,
+      linear-gradient(to bottom, transparent calc(100% - 1px), #ffffff8c 0) 0 0 /
+        100% (100% / 3);
+  }
+}
+.frame,
+.clip {
+  position: relative;
+  pointer-events: none;
+  img {
+    display: block;
+    position: absolute;
+    max-width: none;
+    max-height: none;
+  }
+}
+.frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid white;
+  outline: 1px solid #0002;
+  box-shadow: 0 0 0 100vmax rgba(15, 20, 33, 0.58);
+}
+.zoom,
+.previewHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.zoom {
+  margin-top: 12px;
+  input {
+    flex: 1;
+    min-width: 52px;
+    accent-color: var(--fn-text-primary);
+    margin: 0;
+  }
+  :global(.octop-btn) {
+    padding-inline: 8px;
+    flex-shrink: 0;
+  }
+}
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.icons,
+.light,
+.dark {
+  margin-top: 8px;
+  display: flex;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--fn-border-primary);
+  padding: 0 6px;
+}
+.icons {
+  padding-block: 10px;
+  justify-content: space-around;
+  text-align: center;
+  gap: 8px;
+  > div {
+    display: grid;
+    grid-template-rows: 56px auto;
+    justify-items: center;
+    align-items: center;
+    gap: 6px;
+  }
+  > div:last-child .clip {
+    border-radius: 12px;
+    background: white;
+  }
+}
+.clip {
+  overflow: hidden;
+}
+.light {
+  background: #fff;
+  color: #414453;
+}
+.dark {
+  background: #1a1c28;
+  color: #dfe3f3;
+}
+.rail {
+  width: 220px;
+  max-width: 100%;
+  box-sizing: border-box;
+  .clip {
+    flex-shrink: 0;
+  }
+  span {
+    min-width: 0;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 18px;
+    border-radius: 10px;
+    padding: 0 8px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    background: #9296aa26;
+  }
+  svg {
+    margin-left: auto;
+    padding-inline: 6px;
+    box-sizing: content-box;
+    flex-shrink: 0;
+    opacity: 0.65;
+  }
+}
+@media (max-width: 767px) {
+  // layout.css adds margins to every modal element, including the mask and footer.
+  .root,
+  .root :global([class*="octop-modal"]) {
+    max-width: 100% !important;
+    margin: 0 !important;
+  }
+  .dialog:global(.octop-modal) {
+    width: 100% !important;
+    padding: 0;
+    top: 0;
+    :global(.octop-modal-content) {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      border-radius: 0;
+      padding: max(16px, env(safe-area-inset-top)) 16px
+        max(16px, env(safe-area-inset-bottom)) !important;
+    }
+    :global(.octop-modal-body) {
+      flex: 1;
+      overflow-y: auto;
+      padding-top: 10px;
+    }
+    :global(.octop-modal-footer) {
+      padding-top: 10px;
+    }
+    :global(.octop-btn) {
+      min-height: 40px;
+    }
+  }
+}
+@media (max-width: 640px) {
+  .editor {
+    grid-template-columns: 100%;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .controls {
+    gap: 10px;
+  }
+  .stage {
+    height: clamp(184px, 30dvh, 280px);
+  }
+  .zoom {
+    margin-top: 4px;
+    gap: 4px;
+    :global(.octop-btn-icon-only) {
+      width: 40px;
+    }
+    input {
+      height: 36px;
+    }
+  }
+}

@@ -38,6 +38,9 @@ else:
 # 2/3 means a 24h token renews after about 8h of use, so a workday's last
 # request still covers the next morning. A full day idle still expires.
 ACCESS_TOKEN_RESPONSE_HEADER = "X-Octop-Access-Token"
+# Request handlers for cacheable authenticated resources can opt out of sliding
+# renewal without coupling the JWT middleware to URL patterns.
+SKIP_SLIDING_RENEWAL_ATTR = "octop_skip_sliding_renewal"
 _SLIDING_RENEW_REMAINING_FRACTION = 2 / 3
 
 
@@ -115,7 +118,17 @@ def enforce_agent_token_boundary(request: Request, server: OctopServer) -> None:
 _PLUGIN_UI_ASSET_PATH_RE = re.compile(r"^/api/plugins/[A-Za-z0-9][A-Za-z0-9._-]*/ui/.+")
 
 
+def is_public_branding_request(request: Request) -> bool:
+    return request.method == "GET" and request.url.path in (
+        "/api/branding",
+        "/api/branding/image",
+        "/api/branding/manifest.webmanifest",
+    )
+
+
 def is_jwt_exempt_request(request: Request) -> bool:
+    if is_public_branding_request(request):
+        return True
     if request.method in ("GET", "HEAD") and _PLUGIN_UI_ASSET_PATH_RE.fullmatch(request.url.path):
         # Authenticated inside ``get_plugin_ui_asset`` via Bearer JWT or the
         # path-scoped ``octop_plugin_app_session`` HttpOnly cookie.

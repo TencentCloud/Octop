@@ -319,33 +319,50 @@
             sessionStorage.setItem(KEY, "1");
           } catch (e) {}
           recovering = true;
+          var reloaded = false;
+          var timer;
           var reload = function () {
+            if (reloaded) return;
+            reloaded = true;
+            clearTimeout(timer);
             location.reload();
           };
-          var bust = Promise.resolve();
+          timer = setTimeout(reload, 500);
+          var tasks = [];
           if ("serviceWorker" in navigator) {
-            bust = navigator.serviceWorker
-              .getRegistrations()
-              .then(function (regs) {
-                return Promise.all(
-                  regs.map(function (r) {
-                    return r.unregister();
-                  }),
-                );
-              });
+            tasks.push(
+              navigator.serviceWorker
+                .getRegistrations()
+                .then(function (regs) {
+                  return Promise.all(
+                    regs.map(function (r) {
+                      return r.unregister().catch(function () {});
+                    }),
+                  );
+                })
+                .catch(function () {}),
+            );
           }
           if ("caches" in window) {
-            bust = bust.then(function () {
-              return caches.keys().then(function (keys) {
-                return Promise.all(
-                  keys.map(function (k) {
-                    return caches.delete(k);
-                  }),
-                );
-              });
-            });
+            tasks.push(caches.delete("html-shell").catch(function () {}));
+            try {
+              caches
+                .keys()
+                .then(function (keys) {
+                  return Promise.all(
+                    keys
+                      .filter(function (k) {
+                        return k !== "html-shell";
+                      })
+                      .map(function (k) {
+                        return caches.delete(k).catch(function () {});
+                      }),
+                  );
+                })
+                .catch(function () {});
+            } catch (e) {}
           }
-          bust.then(reload, reload);
+          Promise.all(tasks).then(reload, reload);
         }
         window.addEventListener(
           "error",
@@ -403,6 +420,28 @@
           if (lang.indexOf("zh") === 0) el.textContent = "正在加载…";
         } catch (e) {}
       })();
+    </script>
+    <script>
+      // The Electron protocol serves a static shell before the API is ready.
+      // Use the last successful snapshot until React refreshes the preferences.
+      if (window.octopDesktop) {
+        try {
+          var brand = JSON.parse(
+            localStorage.getItem("octop:branding:%BASE_URL%") || "{}",
+          );
+          if (brand.page_title) document.title = brand.page_title;
+          if (/^[a-f0-9]{20}$/.test(brand.revision)) {
+            ["light", "dark"].forEach(function (mode) {
+              var img = document.querySelector(".octop-boot-logo-" + mode);
+              img.src =
+                "%BASE_URL%api/branding/image?slot=" +
+                (brand[mode] ? mode : "mark") +
+                "&v=" +
+                brand.revision;
+            });
+          }
+        } catch (e) {}
+      }
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

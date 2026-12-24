@@ -168,6 +168,7 @@ def _make_gateway(
 
 def _make_agent_manager(agent: MagicMock) -> MagicMock:
     mgr = MagicMock()
+    mgr.ensure_expert_runtime = AsyncMock()
     mgr.get_agent.return_value = agent
     mgr.get_row.return_value.user_id = 1
     mgr.get_config.return_value = {}

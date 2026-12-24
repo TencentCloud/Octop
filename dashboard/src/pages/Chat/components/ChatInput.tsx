@@ -23,6 +23,7 @@ import SlashCommandMenu from "./SlashCommandMenu";
 import { textAssistApi } from "../../../api/modules/textAssist";
 import type { ChatAttachment } from "../hooks/useChat";
 import type { AcpSessionMode } from "../../../api/modules/acp";
+import type { UserPreferences } from "../../../api/modules/preferences";
 import type { ResolvedModel } from "../../../api/types";
 import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
@@ -108,6 +109,10 @@ interface ChatInputProps {
   onModelChange?: (model: string | null) => void;
   reasoningMode?: "auto" | "enabled" | "disabled";
   reasoningEffort?: string | null;
+  modelReasoning?: UserPreferences["model_reasoning"];
+  onModelReasoningChange?: (
+    modelReasoning: UserPreferences["model_reasoning"],
+  ) => void;
   onReasoningChange?: (
     mode: "auto" | "enabled" | "disabled",
     effort: string | null,
@@ -186,6 +191,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       onModelChange,
       reasoningMode = "auto",
       reasoningEffort = null,
+      modelReasoning,
+      onModelReasoningChange,
       onReasoningChange,
       conversationMode = "craft",
       onConversationModeChange,
@@ -1059,6 +1066,8 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             onModelChange={onModelChange}
             reasoningMode={reasoningMode}
             reasoningEffort={reasoningEffort}
+            modelReasoning={modelReasoning}
+            onModelReasoningChange={onModelReasoningChange}
             onReasoningChange={onReasoningChange}
             conversationMode={conversationMode}
             onConversationModeChange={onConversationModeChange}

@@ -674,10 +674,55 @@ export default function MinimalAgentSessionNav({
         });
         return;
       }
+      if (event.kind === "turnSettled") {
+        setByAgent((prev) => {
+          let changed = false;
+          const next: Record<string, Session[]> = {};
+          for (const [aid, list] of Object.entries(prev)) {
+            let listChanged = false;
+            const updated = list.map((session) => {
+              if (
+                session.id !== event.sessionId ||
+                (!session.turnActive && !event.lastTurn)
+              ) {
+                return session;
+              }
+              listChanged = true;
+              return {
+                ...session,
+                turnActive: false,
+                lastTurn: event.lastTurn ?? session.lastTurn,
+              };
+            });
+            if (listChanged) {
+              changed = true;
+              next[aid] = updated;
+            } else {
+              next[aid] = list;
+            }
+          }
+          return changed ? next : prev;
+        });
+        if (event.agentId) {
+          catalog.patch(event.agentId, (prev) =>
+            prev.map((session) =>
+              session.id !== event.sessionId ||
+              (!session.turnActive && !event.lastTurn)
+                ? session
+                : {
+                    ...session,
+                    turnActive: false,
+                    lastTurn: event.lastTurn ?? session.lastTurn,
+                  },
+            ),
+          );
+        }
+        return;
+      }
       const target = event.agentId || activeAgentId;
       if (target) void refreshAgentPreview(target);
     });
-  }, [activeAgentId, refreshAgentPreview]);
+  }, [activeAgentId, catalog.patch, refreshAgentPreview]);
 
   const patchLocal = useCallback(
     (agentId: string, updater: (prev: Session[]) => Session[]) => {

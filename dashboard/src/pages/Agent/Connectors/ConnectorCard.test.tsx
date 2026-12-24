@@ -45,16 +45,15 @@ describe("<ConnectorCard />", () => {
     expect(title.className).toMatch(/name/);
   });
 
-  it("shows the platform in the ID spot for computer use", () => {
+  it("shows the connector kind in the ID spot for computer use", () => {
     render(
       <ConnectorCard
-        entry={makeEntry({ kind: "open-computer-use", name: "Octop 电脑操控" })}
+        entry={makeEntry({ kind: "open-computer-use", name: "电脑操控" })}
         onConfigure={() => undefined}
       />,
     );
 
-    expect(screen.getByText("connectors.platformId")).toBeTruthy();
-    expect(screen.queryByText("open-computer-use")).toBeNull();
+    expect(screen.getByText("open-computer-use")).toBeTruthy();
   });
 
   it("renders the OpenAlex catalog logo instead of the generic MCP fallback", () => {
@@ -74,7 +73,7 @@ describe("<ConnectorCard />", () => {
     );
   });
 
-  it.each(["kdocs", "eastmoney-mxds", "cnb", "wps-knowledgebase"])(
+  it.each(["kdocs", "eastmoney-mxds", "cnb", "wps-knowledgebase", "caldav"])(
     "resolves an official logo asset for %s",
     (kind) => {
       const { container } = render(
@@ -86,7 +85,9 @@ describe("<ConnectorCard />", () => {
 
       const src = container.querySelector("img")?.getAttribute("src") ?? "";
       expect(
-        src.startsWith("data:image/svg+xml,") || src.includes(`${kind}.svg`),
+        src.startsWith("data:image/svg+xml,") ||
+          src.includes(`${kind}.svg`) ||
+          src.includes(`${kind}.png`),
       ).toBe(true);
     },
   );
@@ -130,5 +131,63 @@ describe("<ConnectorCard />", () => {
     fireEvent.click(addBtn!);
     expect(onConfigure).toHaveBeenCalledTimes(2);
     expect(onConfigure).toHaveBeenLastCalledWith(entry, null);
+  });
+
+  it("adds a CalDAV instance from the template card and does not edit it", () => {
+    const entry = makeEntry({
+      kind: "caldav",
+      name: "CalDAV",
+      icon: "caldav",
+      category: "calendar",
+    });
+    const instance: ConnectorInstance = {
+      instance_id: "inst-caldav-1",
+      kind: "caldav",
+      display_name: "Fastmail",
+      status: "active",
+      mcp_server_name: "caldav-1",
+      has_credentials: true,
+      shared: false,
+      owner_user_id: 1,
+      can_manage: true,
+      created_at: 0,
+      updated_at: 0,
+    };
+    const onConfigure = vi.fn();
+
+    render(
+      <ConnectorCard
+        entry={entry}
+        connectedCount={1}
+        connectedInstance={instance}
+        onConfigure={onConfigure}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("CalDAV"));
+    expect(onConfigure).not.toHaveBeenCalled();
+
+    const addBtn = screen.getByText("添加").closest("button");
+    expect(addBtn).not.toBeNull();
+    fireEvent.click(addBtn!);
+    expect(onConfigure).toHaveBeenCalledTimes(1);
+    expect(onConfigure).toHaveBeenLastCalledWith(entry, null);
+  });
+
+  it("shows Add on the CalDAV template before any instance exists", () => {
+    const entry = makeEntry({
+      kind: "caldav",
+      name: "CalDAV",
+      icon: "caldav",
+      category: "calendar",
+    });
+    const onConfigure = vi.fn();
+
+    render(<ConnectorCard entry={entry} onConfigure={onConfigure} />);
+
+    fireEvent.click(screen.getByText("CalDAV"));
+    expect(onConfigure).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("添加").closest("button")!);
+    expect(onConfigure).toHaveBeenCalledWith(entry, null);
   });
 });

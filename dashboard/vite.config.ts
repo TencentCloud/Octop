@@ -176,17 +176,9 @@ export default defineConfig(({ mode }) => {
         injectRegister: false,
         // Use public/manifest.json directly instead of auto-generating one.
         manifest: false,
-        // Include the offline fallback in the SW precache.
-        includeAssets: [
-          "offline.html",
-          "logo_vertical_dark.svg",
-          "logo_vertical_white.svg",
-          "logo_horizontal_dark.png",
-          "logo_horizontal_white.png",
-          "pwa-192.png",
-          "pwa-512.png",
-          "apple-touch-icon.png",
-        ],
+        // Only the shell is immutable. Even legacy logo URLs can now
+        // serve different artwork after an administrator saves or resets.
+        includeAssets: ["offline.html"],
         workbox: {
           // Notification clicks are handled here. The production worker must
           // not skipWaiting; notify-sw.js only does that when it is the worker.
@@ -214,6 +206,25 @@ export default defineConfig(({ mode }) => {
           // Do not activate updated workers until the user confirms (SKIP_WAITING).
           skipWaiting: false,
           runtimeCaching: [
+            {
+              // A bounded copy of public artwork for offline starts. Revalidate
+              // online even after a reset, while a stale tab may still be open.
+              urlPattern: ({ url, sameOrigin }) =>
+                sameOrigin &&
+                (url.pathname.endsWith("/api/branding/image") ||
+                  (!url.pathname.includes("/api/") &&
+                    /\/(?:favico\.svg|logo_(?:mark|vertical_dark|vertical_white)\.svg|logo_horizontal_(?:dark|white)\.png|pwa-(?:192|512)\.png|apple-touch-icon\.png)$/.test(
+                      url.pathname,
+                    ))),
+              handler: "NetworkFirst",
+              options: {
+                cacheName: "octop-brand-assets",
+                expiration: {
+                  maxEntries: 16,
+                  maxAgeSeconds: 30 * 24 * 60 * 60,
+                },
+              },
+            },
             {
               // Always revalidate the HTML shell so a new deploy is picked up
               // without a hard refresh. Last good copy is kept for offline.

@@ -262,6 +262,7 @@ async def change_password(
     token, _ttl = MfaService(server.services).mint_access_token(user)
     response = Response(status_code=204)
     response.headers[ACCESS_TOKEN_RESPONSE_HEADER] = token
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 

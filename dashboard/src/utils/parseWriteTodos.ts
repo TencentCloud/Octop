@@ -169,16 +169,18 @@ export interface TodoPlanMessageSource extends WriteTodosMessageSource {
   role?: string;
   /** Optimistic mid-turn steer: it does not start a new turn. */
   steerPending?: boolean;
+  /** Accepted steers continue the same turn even after history reload. */
+  steer?: boolean;
 }
 
 export interface LatestTodoPlan {
   items: TodoListItem[];
-  /** No user message came after the plan, so its turn is the latest one. */
+  /** No new user turn started after this plan. */
   inLatestTurn: boolean;
 }
 
 function startsTurn(msg: TodoPlanMessageSource): boolean {
-  return msg.role === "user" && !msg.steerPending;
+  return msg.role === "user" && !msg.steerPending && !msg.steer;
 }
 
 /**

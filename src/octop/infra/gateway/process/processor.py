@@ -67,6 +67,7 @@ from octop.infra.gateway.process.harness_request import (
 )
 from octop.infra.gateway.process.message_keys import (
     INBOUND_ATTACHMENTS_KEY,
+    STEER_CONTINUATION_KEY,
     chat_type_from_message,
     conversation_api_user_id,
     resolve_user_id_for_message,
@@ -813,6 +814,15 @@ class GlobalProcessor:
     async def on_reply(self, event: ReplyEvent) -> None:
         await self.teams.on_reply(event)
 
+    async def _ensure_runtime_unless_cancel(self, agent_id: str, cmd: SlashCommand | None) -> None:
+        """Load a cold running agent before slash, approval, or a live turn.
+
+        ``/stop`` and ``/cancel`` only need the in-process turn table.
+        """
+        if cmd is not None and cmd.name in ("stop", "cancel"):
+            return
+        await self._agent_manager.ensure_expert_runtime(agent_id)
+
     def _slash_ctx(
         self,
         *,
@@ -1244,6 +1254,7 @@ class GlobalProcessor:
             if numbered is not None:
                 cmd = parse_slash(numbered)
         if cmd is not None and cmd.name in HITL_APPROVAL_COMMANDS:
+            await self._ensure_runtime_unless_cancel(agent_id, cmd)
             async for ev in self._relay_im_approval(
                 msg,
                 agent_id=agent_id,
@@ -1363,6 +1374,7 @@ class GlobalProcessor:
                 self._cancel_scheduled_run(bound, agent_id)
 
         if cmd is not None:
+            await self._ensure_runtime_unless_cancel(agent_id, cmd)
             previous_thread_id = self._thread_registry.get_bound_thread_id(session_key)
             sink = _MessageEventSink()
             handled = await self._dispatcher.handle(
@@ -1426,6 +1438,7 @@ class GlobalProcessor:
             yield MessageEvent.completed()
             return
 
+        await self._agent_manager.ensure_expert_runtime(agent_id)
         media_backend = media_backend_for_agent(self._agent_manager, agent_id)
         content = await build_content_from_message(
             msg,
@@ -1790,6 +1803,7 @@ class GlobalProcessor:
         )
         cmd = parse_slash(msg.text)
         if cmd is not None and cmd.name in HITL_APPROVAL_COMMANDS:
+            await self._ensure_runtime_unless_cancel(agent_id, cmd)
             parked = self._chat_turns.get(
                 self._thread_registry.get_bound_thread_id(session_key) or ""
             )
@@ -1920,6 +1934,8 @@ class GlobalProcessor:
             if isinstance(bound, str) and bound:
                 self._cancel_scheduled_run(bound, agent_id)
 
+        if cmd is not None:
+            await self._ensure_runtime_unless_cancel(agent_id, cmd)
         handled, slash_lines, slash_actions = await try_handle_slash(
             msg.text,
             dispatcher=self._dispatcher,
@@ -1986,6 +2002,7 @@ class GlobalProcessor:
             )
             yield _maybe_stamp_team_host({"type": "done"}, agent_id, team_host)
             return
+        await self._agent_manager.ensure_expert_runtime(agent_id)
         turn_started = time.perf_counter()
         self._hitl.expire_pending_for_thread(thread_id, agent_id=agent_id, user_id=user_id)
         self.teams.cancel_member_hitl(thread_id)
@@ -2318,6 +2335,8 @@ class GlobalProcessor:
         )
 
         message_kwargs: dict[str, Any] = {}
+        if meta.get(STEER_CONTINUATION_KEY) is True:
+            message_kwargs[STEER_CONTINUATION_KEY] = True
         composer = meta.get(COMPOSER_CTX_KEY)
         if isinstance(composer, dict) and composer:
             message_kwargs[COMPOSER_CTX_KEY] = composer

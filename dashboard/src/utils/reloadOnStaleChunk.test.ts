@@ -167,6 +167,103 @@ describe("bustServiceWorkerAndReload", () => {
     expect(cachesDelete).toHaveBeenCalledWith("workbox-precache");
     expect(reload).toHaveBeenCalledOnce();
   });
+
+  it("reloads even when serviceWorker or caches hang past the timeout", async () => {
+    const reload = stubReload();
+    const prevSw = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
+    const prevCaches = Object.getOwnPropertyDescriptor(window, "caches");
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        getRegistrations: vi.fn(() => new Promise(() => {})),
+      },
+    });
+    Object.defineProperty(window, "caches", {
+      configurable: true,
+      value: {
+        keys: vi.fn(() => new Promise(() => {})),
+        delete: vi.fn(() => new Promise(() => {})),
+      },
+    });
+
+    try {
+      await bustServiceWorkerAndReload(20);
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      if (prevSw) Object.defineProperty(navigator, "serviceWorker", prevSw);
+      else Reflect.deleteProperty(navigator, "serviceWorker");
+      if (prevCaches) Object.defineProperty(window, "caches", prevCaches);
+      else Reflect.deleteProperty(window, "caches");
+    }
+  });
+
+  it("reloads promptly without waiting for non-critical caches to finish deleting", async () => {
+    const reload = stubReload();
+    const prevSw = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
+    const prevCaches = Object.getOwnPropertyDescriptor(window, "caches");
+    const unregister = vi.fn().mockResolvedValue(true);
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        getRegistrations: vi.fn().mockResolvedValue([{ unregister }]),
+      },
+    });
+    const cachesDelete = vi.fn((key: string) =>
+      key === "html-shell" ? Promise.resolve(true) : new Promise(() => {}),
+    );
+    Object.defineProperty(window, "caches", {
+      configurable: true,
+      value: {
+        keys: vi.fn().mockResolvedValue(["html-shell", "3d-assets"]),
+        delete: cachesDelete,
+      },
+    });
+
+    try {
+      const start = Date.now();
+      await bustServiceWorkerAndReload(5000);
+      const elapsed = Date.now() - start;
+
+      expect(unregister).toHaveBeenCalledOnce();
+      expect(cachesDelete).toHaveBeenCalledWith("html-shell");
+      expect(reload).toHaveBeenCalledOnce();
+      expect(elapsed).toBeLessThan(1000);
+    } finally {
+      if (prevSw) Object.defineProperty(navigator, "serviceWorker", prevSw);
+      else Reflect.deleteProperty(navigator, "serviceWorker");
+      if (prevCaches) Object.defineProperty(window, "caches", prevCaches);
+      else Reflect.deleteProperty(window, "caches");
+    }
+  });
+
+  it("still reloads when getRegistrations or caches.delete rejects", async () => {
+    const reload = stubReload();
+    const prevSw = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
+    const prevCaches = Object.getOwnPropertyDescriptor(window, "caches");
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        getRegistrations: vi.fn().mockRejectedValue(new Error("sw error")),
+      },
+    });
+    Object.defineProperty(window, "caches", {
+      configurable: true,
+      value: {
+        keys: vi.fn().mockRejectedValue(new Error("keys error")),
+        delete: vi.fn().mockRejectedValue(new Error("delete error")),
+      },
+    });
+
+    try {
+      await bustServiceWorkerAndReload();
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      if (prevSw) Object.defineProperty(navigator, "serviceWorker", prevSw);
+      else Reflect.deleteProperty(navigator, "serviceWorker");
+      if (prevCaches) Object.defineProperty(window, "caches", prevCaches);
+      else Reflect.deleteProperty(window, "caches");
+    }
+  });
 });
 
 describe("index.html boot recover", () => {
@@ -177,6 +274,12 @@ describe("index.html boot recover", () => {
     expect(html).toContain("isStylesheetLink");
     expect(html).toContain("modulepreload");
     expect(html).not.toMatch(/<script type="module">[\s\S]*octop:chunk-reload/);
+  });
+
+  it("guards boot recovery with a timeout and only awaits html-shell cache deletion", () => {
+    const html = readFileSync(resolve(__dirname, "../../index.html"), "utf8");
+    expect(html).toContain("setTimeout(reload, 500)");
+    expect(html).toContain('"html-shell"');
   });
 
   it("does not recover on arbitrary LINK asset errors", () => {

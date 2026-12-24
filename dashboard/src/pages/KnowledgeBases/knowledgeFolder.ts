@@ -5,6 +5,8 @@
  */
 
 import {
+  isDirectKnowledgeChild,
+  knowledgeBasename,
   knowledgePathParent,
   normalizeKnowledgePath,
 } from "../../utils/knowledgePath";
@@ -183,4 +185,69 @@ export function buildKnowledgeMoveTree(
       ),
     };
   });
+}
+
+type KnowledgeFolderSummarySource = KnowledgeTreeSource & {
+  updated_at?: number | null;
+};
+
+export type KnowledgeFolderSummary = {
+  fileCount: number;
+  subfolderCount: number;
+  updatedAt: number;
+  previewNames: string[];
+  moreCount: number;
+};
+
+/**
+ * Aggregate recursive file/subfolder counts, latest timestamp, and up to
+ * `maxPreview` file names for a folder card from the flat KB document list.
+ */
+export function summarizeKnowledgeFolder(
+  folder: KnowledgeFolderSummarySource,
+  documents: KnowledgeFolderSummarySource[],
+  maxPreview = 3,
+): KnowledgeFolderSummary {
+  const folderPath = knowledgeDocumentPath(folder);
+  const prefix = folderPath ? `${folderPath}/` : "";
+  let fileCount = 0;
+  let subfolderCount = 0;
+  let updatedAt = folder.updated_at ?? 0;
+  const directFiles: string[] = [];
+  const nestedFiles: string[] = [];
+
+  if (prefix) {
+    for (const doc of documents) {
+      const path = knowledgeDocumentPath(doc);
+      if (!path || !path.startsWith(prefix)) continue;
+      if ((doc.updated_at ?? 0) > updatedAt) {
+        updatedAt = doc.updated_at ?? 0;
+      }
+      if (doc.is_dir) {
+        subfolderCount += 1;
+        continue;
+      }
+      fileCount += 1;
+      const baseName = knowledgeBasename(path);
+      if (isDirectKnowledgeChild(path, folderPath)) {
+        directFiles.push(baseName);
+      } else {
+        nestedFiles.push(baseName);
+      }
+    }
+  }
+
+  directFiles.sort((a, b) => a.localeCompare(b));
+  nestedFiles.sort((a, b) => a.localeCompare(b));
+  const orderedFiles = [...directFiles, ...nestedFiles];
+  const previewNames = orderedFiles.slice(0, maxPreview);
+  const moreCount = Math.max(0, fileCount - previewNames.length);
+
+  return {
+    fileCount,
+    subfolderCount,
+    updatedAt,
+    previewNames,
+    moreCount,
+  };
 }

@@ -18,6 +18,14 @@
     "probe": "Test the connection before saving?"
   },
   "cls_cli": {
+    "metadata": "Custom trace fields",
+    "no_test_span": "Langfuse did not produce a single test span. Check whether tracing is enabled.",
+    "test_span_rejected": "CLS rejected the test span.",
+    "trace_id": "Trace ID",
+    "test_trace_local": "Run send-test-trace locally without --server-url. It uses the saved database configuration.",
+    "invalid_metadata": "Expected a flat JSON object with simple field names (letters, digits, _, . or -) and strings up to 200 characters, numbers or booleans.",
+    "metadata_unbound": "Configure a database-backed CLS topic first or include --metadata when binding a topic.",
+    "metadata_unsupported": "This Octop server does not support CLS metadata. Update the server before saving.",
     "environment_incomplete": "Check the region, Trace Topic ID, access type and Tencent Cloud credentials in the Octop server environment.",
     "saved_incomplete": "Complete the saved CLS settings with octop cls config before testing.",
     "token_required": "Set OCTOP_ACCESS_TOKEN to an Octop access token with observability permission.",
@@ -1393,6 +1401,25 @@
     "query_required": "A search query is required.",
     "body_required": "Comment text must not be empty.",
     "unknown_tool": "Unknown Gitea tool: {name}"
+  },
+  "caldav": {
+    "invalid_url": "CalDAV URL must not contain credentials, a query string, or a fragment.",
+    "username_required": "A CalDAV username is required.",
+    "password_required": "A CalDAV password is required.",
+    "http_error": "CalDAV request failed: HTTP {status}. {reason}",
+    "network_error": "Unable to reach the CalDAV server. Check the URL and network connection.",
+    "invalid_response": "The CalDAV server returned an invalid response.",
+    "auth_error": "CalDAV login failed. Check the username and password.",
+    "no_calendars": "No calendars were found for this account.",
+    "calendar_required": "calendar_url is required when the account has more than one calendar.",
+    "unknown_calendar": "calendar_url is not one of the calendars on this account.",
+    "unknown_event": "event_url is not inside a calendar on this account.",
+    "invalid_time": "A valid {field} time is required.",
+    "range_required": "start and end are required.",
+    "summary_required": "summary is required.",
+    "event_required": "event_url is required.",
+    "untrusted_url": "The CalDAV server points to {host}, which is not the configured server, so the password was not sent there. If you trust it, set it as the CalDAV URL.",
+    "unknown_tool": "Unknown CalDAV tool: {name}"
   },
   "cnb": {
     "invalid_base_url": "CNB API URL must not contain credentials, a query string, or a fragment.",

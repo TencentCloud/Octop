@@ -914,6 +914,8 @@ export function useChatComposerResources(
     setSelectedModel: handleModelChange,
     reasoningMode,
     reasoningEffort,
+    modelReasoning,
+    setModelReasoning,
     handleReasoningChange,
     conversationMode,
     handleConversationModeChange,
