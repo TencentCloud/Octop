@@ -490,15 +490,17 @@ export async function request<T = unknown>(
  */
 export async function requestBlob(
   path: string,
-  options: RequestInit = {},
+  options: RequestInit & { consumeRenewedAccessToken?: boolean } = {},
   onProgress?: (loaded: number, total: number) => void,
 ): Promise<Blob> {
   assertNotSetupLocked(path);
 
+  const { consumeRenewedAccessToken = true, ...fetchOptions } = options;
+
   const url = getApiUrl(path);
   const headers = buildAuthHeaders(path);
   const response = await fetch(url, {
-    ...options,
+    ...fetchOptions,
     headers: { ...headers, ...(options.headers as Record<string, string>) },
   });
 
@@ -507,7 +509,9 @@ export async function requestBlob(
   }
 
   await throwIfUnauthorized(path, response);
-  applyRenewedAccessToken(response);
+  if (consumeRenewedAccessToken) {
+    applyRenewedAccessToken(response);
+  }
 
   if (!response.ok) {
     throw await responseError(response);

@@ -376,8 +376,7 @@ export function KnowledgeDocumentsView({
         return (
           <OctopCard
             clickable
-            role="button"
-            tabIndex={0}
+            aria-label={name}
             data-kb-card-kind="folder"
             data-kb-entry-id={document.id}
             className={cx(styles.docEntryCard, styles.docFolderCard)}
@@ -385,16 +384,10 @@ export function KnowledgeDocumentsView({
               if (!shouldOpenKnowledgeFolder(true, event)) return;
               onOpenFolder(folderPath);
             }}
-            onKeyDown={(event) => {
-              if (event.target !== event.currentTarget) return;
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                onOpenFolder(folderPath);
-              }
-            }}
           >
             <OctopCardHeader centered>
               <OctopCardIcon
+                aria-hidden
                 style={{
                   color: FOLDER_ICON_COLOR,
                   background: `${FOLDER_ICON_COLOR}14`,
@@ -411,7 +404,7 @@ export function KnowledgeDocumentsView({
                   <OctopCardState>{t("knowledgeBases.folder")}</OctopCardState>
                 </OctopCardNameRow>
               </OctopCardTitleBlock>
-              <OctopCardHeaderActions>
+              <OctopCardHeaderActions data-kb-doc-actions="">
                 {renderDocumentMenu(document)}
               </OctopCardHeaderActions>
             </OctopCardHeader>

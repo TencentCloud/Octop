@@ -53,6 +53,53 @@ describe("auth token remember / session-only", () => {
     expect(sessionStorage.getItem("auth_token")).toBe("renewed");
   });
 
+  it("does not consume a renewed token for a cached avatar blob", async () => {
+    mod.setAuthToken("fresh-token");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response("avatar", {
+            status: 200,
+            headers: {
+              "content-type": "image/png",
+              "X-Octop-Access-Token": "stale-token",
+            },
+          }),
+        ),
+      ),
+    );
+
+    await mod.requestBlob("/agents/agt/avatar", {
+      cache: "default",
+      consumeRenewedAccessToken: false,
+    });
+
+    expect(mod.getAuthToken()).toBe("fresh-token");
+  });
+
+  it("consumes a renewed token for an ordinary API request", async () => {
+    mod.setAuthToken("old-token");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              "X-Octop-Access-Token": "renewed-token",
+            },
+          }),
+        ),
+      ),
+    );
+
+    await mod.request("/auth/me");
+
+    expect(mod.getAuthToken()).toBe("renewed-token");
+  });
+
   it("reads and writes the SSO remember preference", () => {
     expect(mod.getRememberLoginPreference()).toBe(true);
     mod.setRememberLoginPreference(false);

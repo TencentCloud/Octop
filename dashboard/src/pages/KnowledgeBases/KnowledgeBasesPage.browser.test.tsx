@@ -409,8 +409,18 @@ describe("KnowledgeBasesPage v2 browser regressions", () => {
     await new Promise((r) => setTimeout(r, 60));
     expect(mocks.api.batchDocuments).not.toHaveBeenCalled();
 
+    // Clicking the folder card's action menu button must NOT open the folder
+    const moreBtn = screen.getByRole("button", { name: "common.more" });
+    fireEvent.click(moreBtn);
+    expect(mocks.api.listDocuments).not.toHaveBeenCalledWith(
+      "kb-1",
+      "Handbook",
+      expect.anything(),
+    );
+
     // Clicking the folder card enters Handbook
-    fireEvent.click(screen.getByText("Handbook"));
+    const folderCard = screen.getByRole("button", { name: "Handbook" });
+    fireEvent.click(folderCard);
     await screen.findByText("intro.md");
     expect(mocks.api.listDocuments).toHaveBeenCalledWith(
       "kb-1",

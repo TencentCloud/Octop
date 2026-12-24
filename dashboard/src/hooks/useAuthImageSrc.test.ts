@@ -60,7 +60,10 @@ describe("auth image cache", () => {
     expect(second).not.toBe(first);
     expect(requestBlob).toHaveBeenCalledWith(
       "/agents/agt/avatar",
-      expect.objectContaining({ cache: "default" }),
+      expect.objectContaining({
+        cache: "default",
+        consumeRenewedAccessToken: false,
+      }),
     );
     const avatarFetches = vi
       .mocked(requestBlob)
