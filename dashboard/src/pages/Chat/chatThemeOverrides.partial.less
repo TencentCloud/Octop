@@ -172,6 +172,7 @@
   padding-top: 2px;
 
   .sessionSearchWrap {
+    width: auto;
     margin: 0 4px 8px;
   }
 
@@ -414,6 +415,14 @@
   position: relative;
   flex-shrink: 0;
   margin: 0 12px 10px 0;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
 }
 
 /* The search field owns the header row now that the rail folds from its seam. */
@@ -569,32 +578,60 @@
 
 .sessionSearchInput {
   width: 100%;
+  min-width: 0;
   box-sizing: border-box;
   height: 36px;
-  padding: 0 12px 0 34px;
+  padding: 0 10px 0 34px;
   border: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.06));
   border-radius: 10px;
   background: var(--fn-bg-elevated, #fff);
-  color: var(--fn-text-primary);
   font-size: 13px;
-  outline: none;
   transition:
     border-color 0.15s,
     box-shadow 0.15s;
+}
 
-  &::placeholder {
-    color: var(--fn-text-tertiary);
-  }
+.sessionSearchTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  line-height: 1;
+}
 
-  &:focus {
-    border-color: color-mix(
-      in srgb,
-      var(--fn-color-brand) 40%,
-      var(--fn-border-secondary)
-    );
-    box-shadow: 0 0 0 2px
-      color-mix(in srgb, var(--fn-color-brand) 12%, transparent);
-  }
+.sessionSearchLabel {
+  color: var(--fn-text-tertiary);
+  font-weight: 400;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sessionSearchShortcut {
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--fn-text-quaternary, var(--fn-text-tertiary));
+  opacity: 0.75;
+}
+
+.sessionSearchWrap:hover .sessionSearchTrigger {
+  border-color: color-mix(
+    in srgb,
+    var(--fn-text-tertiary) 30%,
+    var(--fn-border-secondary)
+  );
+}
+
+.sessionSearchWrap:focus-visible .sessionSearchTrigger {
+  border-color: color-mix(
+    in srgb,
+    var(--fn-color-brand) 40%,
+    var(--fn-border-secondary)
+  );
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--fn-color-brand) 12%, transparent);
 }
 
 .sessionHeader {

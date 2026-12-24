@@ -82,6 +82,8 @@ export interface UseAutoScrollOptions {
   overscrollBottomThreshold?: number;
   /** When true on a deps tick, skip the automatic instant follow scroll. */
   skipNextDepsScrollRef?: React.MutableRefObject<boolean>;
+  /** Pause follow-to-bottom, used by the search anchor history window. */
+  pauseFollow?: boolean;
 }
 
 export interface UseAutoScrollReturn {
@@ -115,6 +117,7 @@ export function useAutoScroll({
   onOverscrollBottom,
   overscrollBottomThreshold = OVERSCROLL_BOTTOM_THRESHOLD,
   skipNextDepsScrollRef,
+  pauseFollow = false,
 }: UseAutoScrollOptions = {}): UseAutoScrollReturn {
   const internalContainerRef = useRef<HTMLDivElement>(null);
   const internalEndRef = useRef<HTMLDivElement>(null);
@@ -212,8 +215,12 @@ export function useAutoScroll({
     [armProgrammaticGuard],
   );
 
+  const pauseFollowRef = useRef(pauseFollow);
+  pauseFollowRef.current = pauseFollow;
+
   const scrollToBottomInFollowMode = useCallback(
     (instant = false, sync = false) => {
+      if (pauseFollowRef.current) return;
       if (scrollModeRef.current !== "follow") return;
 
       const run = () => {
@@ -295,6 +302,10 @@ export function useAutoScroll({
   // Layout-phase follow: pin before paint so growing bubbles never sit below
   // the fold for a frame. One trailing rAF re-pins after Virtuoso/tool measure.
   useLayoutEffect(() => {
+    if (pauseFollow) {
+      enterFreeMode();
+      return;
+    }
     if (skipNextDepsScrollRef?.current) {
       skipNextDepsScrollRef.current = false;
       return;
@@ -310,8 +321,15 @@ export function useAutoScroll({
         scrollToBottomInFollowMode(true, true);
       }
     });
+  }, [
     // eslint-disable-next-line react-hooks/exhaustive-deps -- caller supplies dynamic dependency list
-  }, [...deps, scrollToBottomInFollowMode, skipNextDepsScrollRef, getScroller]);
+    ...deps,
+    pauseFollow,
+    enterFreeMode,
+    scrollToBottomInFollowMode,
+    skipNextDepsScrollRef,
+    getScroller,
+  ]);
 
   useEffect(() => {
     const container = getScroller();
@@ -414,7 +432,7 @@ export function useAutoScroll({
       }
 
       // Scrolling down / settled: only resume follow when truly near the end.
-      if (isAtBottom(FOLLOW_RESUME_THRESHOLD)) {
+      if (!pauseFollowRef.current && isAtBottom(FOLLOW_RESUME_THRESHOLD)) {
         enterFollowMode();
       } else if (scrollModeRef.current === "free") {
         setShowScrollBtn(true);
@@ -488,6 +506,7 @@ export function useAutoScroll({
     };
 
     const handleResize = (): void => {
+      if (pauseFollowRef.current) return;
       if (scrollModeRef.current === "follow") {
         // Sync pin — RO already fires after layout; another double-rAF lag
         // is what made streaming follow feel late.

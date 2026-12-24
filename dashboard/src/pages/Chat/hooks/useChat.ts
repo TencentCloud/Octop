@@ -47,6 +47,12 @@ import {
 } from "../utils/inflightTranscriptCache";
 import { promoteAskUserToolMessage } from "../utils/pendingHitl";
 import { rewritePeerSpeakerId } from "../../../utils/remoteExpert";
+import { threadSearchApi } from "../../../api/modules/threadSearch";
+import {
+  convertAroundMessages,
+  mergeAroundPages,
+  type AnchoredChatMessage,
+} from "../utils/aroundHistory";
 import {
   parseDecisionNotice,
   type ChatAttachment,
@@ -1008,20 +1014,45 @@ export function useChat(
 
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyRefreshing, setHistoryRefreshing] = useState(false);
+  const [anchorWindow, setAnchorWindow] = useState<{
+    messages: AnchoredChatMessage[];
+    targetAnchorKey: string | null;
+    highlightQuery: string | null;
+    anchorStale: boolean;
+    hasOlder: boolean;
+    hasNewer: boolean;
+    olderCursor: string | null;
+    newerCursor: string | null;
+    generation: number;
+  } | null>(null);
+  const [anchorNotice, setAnchorNotice] = useState<
+    "stale" | "empty" | "generation" | null
+  >(null);
+  const [anchorLoading, setAnchorLoading] = useState(false);
   const loadGenRef = useRef(0);
+  const aroundGenRef = useRef(0);
+  const aroundPageInFlightRef = useRef(false);
   const loadMoreInFlightRef = useRef<number | null>(null);
   const refreshInFlightRef = useRef<number | null>(null);
   useEffect(() => {
     const generation = loadGenRef;
+    const aroundGeneration = aroundGenRef;
     ++generation.current;
+    ++aroundGeneration.current;
     loadMoreInFlightRef.current = null;
     refreshInFlightRef.current = null;
+    aroundPageInFlightRef.current = false;
     setHistoryLoading(false);
     setHistoryRefreshing(false);
+    setAnchorWindow(null);
+    setAnchorNotice(null);
+    setAnchorLoading(false);
     return () => {
       ++generation.current;
+      ++aroundGeneration.current;
       loadMoreInFlightRef.current = null;
       refreshInFlightRef.current = null;
+      aroundPageInFlightRef.current = false;
     };
   }, [stableSessionId, agentId]);
 
@@ -1035,6 +1066,14 @@ export function useChat(
     },
     [agentId],
   );
+
+  const resetAnchorWindow = useCallback(() => {
+    ++aroundGenRef.current;
+    aroundPageInFlightRef.current = false;
+    setAnchorWindow(null);
+    setAnchorNotice(null);
+    setAnchorLoading(false);
+  }, []);
 
   const sendMessage = useCallback(
     (
@@ -1055,6 +1094,7 @@ export function useChat(
       sessionMode?: string | null,
     ) => {
       const key = storeKey || stableSessionId;
+      if (key === stableSessionId) resetAnchorWindow();
 
       const userMsg: ChatMessage = {
         id: generateId(),
@@ -1101,7 +1141,7 @@ export function useChat(
         sessionMode,
       );
     },
-    [currentUser, stableSessionId],
+    [currentUser, resetAnchorWindow, stableSessionId],
   );
 
   const cancelStream = useCallback(() => {
@@ -1411,6 +1451,217 @@ export function useChat(
     else await loadHistory(stableSessionId);
   }, [loadMoreHistory, refreshHistory, loadHistory, stableSessionId]);
 
+  const openAnchorWindow = useCallback(
+    async (
+      targetThreadId: string,
+      anchor: string,
+      highlightQuery?: string | null,
+    ) => {
+      if (!agentId || !targetThreadId || !anchor) return;
+      const gen = ++aroundGenRef.current;
+      aroundPageInFlightRef.current = false;
+      setAnchorLoading(true);
+      try {
+        const around = await threadSearchApi.historyAround(
+          agentId,
+          targetThreadId,
+          { anchor, direction: "around" },
+        );
+        if (aroundGenRef.current !== gen) return;
+        const converted = convertAroundMessages(around.messages, agentId);
+        if (converted.length === 0) {
+          setAnchorWindow(null);
+          setAnchorNotice("empty");
+          setAnchorLoading(false);
+          chatStore.invalidateHistory(targetThreadId);
+          await loadHistory(targetThreadId);
+          return;
+        }
+        setAnchorWindow({
+          messages: converted,
+          targetAnchorKey: around.target_anchor_key,
+          highlightQuery: around.target_anchor_key
+            ? highlightQuery?.trim() || null
+            : null,
+          anchorStale: around.anchor_stale,
+          hasOlder: around.has_older,
+          hasNewer: around.has_newer,
+          olderCursor: around.older_cursor,
+          newerCursor: around.newer_cursor,
+          generation: around.generation,
+        });
+        setAnchorNotice(
+          around.anchor_stale && converted.length > 0 ? "stale" : null,
+        );
+        setHistoryError(false);
+      } catch {
+        if (aroundGenRef.current === gen) {
+          setAnchorWindow(null);
+          failedHistoryOperation.current = "initial";
+          setHistoryError(true);
+          setAnchorNotice("empty");
+          setAnchorLoading(false);
+          chatStore.invalidateHistory(targetThreadId);
+          await loadHistory(targetThreadId);
+        }
+      } finally {
+        if (aroundGenRef.current === gen) setAnchorLoading(false);
+      }
+    },
+    [agentId, loadHistory],
+  );
+
+  const loadOlderAround = useCallback(async (): Promise<boolean> => {
+    if (!agentId || !anchorWindow?.hasOlder || !anchorWindow.olderCursor) {
+      return false;
+    }
+    if (aroundPageInFlightRef.current) return false;
+    const gen = aroundGenRef.current;
+    aroundPageInFlightRef.current = true;
+    setAnchorLoading(true);
+    try {
+      const around = await threadSearchApi.historyAround(
+        agentId,
+        stableSessionId,
+        {
+          direction: "older",
+          cursor: anchorWindow.olderCursor,
+        },
+      );
+      if (aroundGenRef.current !== gen) return false;
+      if (around.generation !== anchorWindow.generation) {
+        setAnchorWindow(null);
+        setAnchorNotice("generation");
+        setAnchorLoading(false);
+        chatStore.invalidateHistory(stableSessionId);
+        await loadHistory(stableSessionId);
+        return false;
+      }
+      const incoming = convertAroundMessages(around.messages, agentId);
+      if (around.anchor_stale) {
+        setAnchorNotice(
+          incoming.length > 0 || anchorWindow.messages.length > 0
+            ? "stale"
+            : "empty",
+        );
+      }
+      if (incoming.length === 0 && anchorWindow.messages.length === 0) {
+        setAnchorWindow(null);
+        setAnchorNotice("empty");
+        chatStore.invalidateHistory(stableSessionId);
+        await loadHistory(stableSessionId);
+        return false;
+      }
+      setAnchorWindow((current) => {
+        if (!current) return current;
+        if (current.generation !== around.generation) return current;
+        return {
+          ...current,
+          messages: mergeAroundPages(current.messages, incoming, "older"),
+          hasOlder: around.has_older,
+          olderCursor: around.older_cursor,
+          anchorStale: current.anchorStale || around.anchor_stale,
+          generation: current.generation,
+        };
+      });
+      return true;
+    } catch {
+      if (aroundGenRef.current === gen) {
+        failedHistoryOperation.current = "older";
+        setHistoryError(true);
+      }
+      return false;
+    } finally {
+      if (aroundGenRef.current === gen) {
+        aroundPageInFlightRef.current = false;
+        setAnchorLoading(false);
+      }
+    }
+  }, [agentId, anchorWindow, loadHistory, stableSessionId]);
+
+  const loadNewerAround = useCallback(async (): Promise<boolean> => {
+    if (!agentId || !anchorWindow?.hasNewer || !anchorWindow.newerCursor) {
+      return false;
+    }
+    if (aroundPageInFlightRef.current) return false;
+    const gen = aroundGenRef.current;
+    aroundPageInFlightRef.current = true;
+    setAnchorLoading(true);
+    try {
+      const around = await threadSearchApi.historyAround(
+        agentId,
+        stableSessionId,
+        {
+          direction: "newer",
+          cursor: anchorWindow.newerCursor,
+        },
+      );
+      if (aroundGenRef.current !== gen) return false;
+      if (around.generation !== anchorWindow.generation) {
+        setAnchorWindow(null);
+        setAnchorNotice("generation");
+        setAnchorLoading(false);
+        chatStore.invalidateHistory(stableSessionId);
+        await loadHistory(stableSessionId);
+        return false;
+      }
+      const incoming = convertAroundMessages(around.messages, agentId);
+      if (around.anchor_stale) {
+        setAnchorNotice(
+          incoming.length > 0 || anchorWindow.messages.length > 0
+            ? "stale"
+            : "empty",
+        );
+      }
+      if (incoming.length === 0 && anchorWindow.messages.length === 0) {
+        setAnchorWindow(null);
+        setAnchorNotice("empty");
+        chatStore.invalidateHistory(stableSessionId);
+        await loadHistory(stableSessionId);
+        return false;
+      }
+      setAnchorWindow((current) => {
+        if (!current) return current;
+        if (current.generation !== around.generation) return current;
+        return {
+          ...current,
+          messages: mergeAroundPages(current.messages, incoming, "newer"),
+          hasNewer: around.has_newer,
+          newerCursor: around.newer_cursor,
+          anchorStale: current.anchorStale || around.anchor_stale,
+          generation: current.generation,
+        };
+      });
+      return true;
+    } catch {
+      if (aroundGenRef.current === gen) {
+        failedHistoryOperation.current = "latest";
+        setHistoryError(true);
+      }
+      return false;
+    } finally {
+      if (aroundGenRef.current === gen) {
+        aroundPageInFlightRef.current = false;
+        setAnchorLoading(false);
+      }
+    }
+  }, [agentId, anchorWindow, loadHistory, stableSessionId]);
+
+  const dismissAnchorHighlight = useCallback(() => {
+    setAnchorWindow((current) => {
+      if (!current || (!current.targetAnchorKey && !current.highlightQuery)) {
+        return current;
+      }
+      return { ...current, targetAnchorKey: null, highlightQuery: null };
+    });
+  }, []);
+
+  const exitAnchorWindow = useCallback(async () => {
+    resetAnchorWindow();
+    chatStore.invalidateHistory(stableSessionId);
+    await loadHistory(stableSessionId);
+  }, [loadHistory, resetAnchorWindow, stableSessionId]);
+
   /**
    * Edit a historical user message: truncate everything from that message
    * onwards, replace its content, then re-send to the backend.
@@ -1429,6 +1680,7 @@ export function useChat(
         newText,
       );
       if (!clientId) return;
+      resetAnchorWindow();
 
       // Re-send without appending a new user message — it is already in the store
       chatStore.sendTurn(
@@ -1450,12 +1702,13 @@ export function useChat(
         clientId,
       );
     },
-    [stableSessionId],
+    [resetAnchorWindow, stableSessionId],
   );
 
   const clearMessages = useCallback(() => {
+    resetAnchorWindow();
     chatStore.clearMessages(stableSessionId);
-  }, [stableSessionId]);
+  }, [resetAnchorWindow, stableSessionId]);
 
   const resumeHitl = useCallback(
     (
@@ -1487,17 +1740,27 @@ export function useChat(
   );
 
   return {
-    messages,
+    messages: anchorWindow ? anchorWindow.messages : messages,
+    liveTailActive: Boolean(
+      anchorWindow && (isStreaming || messages.length > 0),
+    ),
+    anchorWindowActive: Boolean(anchorWindow),
+    targetAnchorKey: anchorWindow?.targetAnchorKey ?? null,
+    anchorHighlightQuery: anchorWindow?.highlightQuery ?? null,
+    anchorStale: Boolean(anchorWindow?.anchorStale) || anchorNotice === "stale",
+    anchorNotice,
+    historyHasNewer: Boolean(anchorWindow?.hasNewer),
+    anchorLoading,
     isStreaming,
     thinkingStartedAt,
     runUsage,
     contextUsage,
     historyLoading,
     historyError,
-    historyHasMore,
-    historyLoadingMore,
+    historyHasMore: anchorWindow ? anchorWindow.hasOlder : historyHasMore,
+    historyLoadingMore: anchorWindow ? anchorLoading : historyLoadingMore,
     historyRefreshing,
-    historyHydrated,
+    historyHydrated: anchorWindow ? true : historyHydrated,
     pendingPlanPath,
     liveSpeakers,
     activeTurnId,
@@ -1506,10 +1769,14 @@ export function useChat(
     editAndResend,
     cancelStream,
     loadHistory,
-    loadMoreHistory,
+    loadMoreHistory: anchorWindow ? loadOlderAround : loadMoreHistory,
+    loadNewerHistory: loadNewerAround,
     refreshHistory,
     retryHistory,
     clearMessages,
     resumeHitl,
+    openAnchorWindow,
+    dismissAnchorHighlight,
+    exitAnchorWindow,
   };
 }

@@ -19,10 +19,10 @@ import {
   Pencil,
   Pin,
   PinOff,
-  Search,
   Share2,
   Trash2,
 } from "lucide-react";
+import SearchTriggerButton from "../../../components/GlobalSearch/SearchTriggerButton";
 import cx from "classnames";
 import type { OctopAgent } from "../../../context/AgentContext";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
@@ -412,7 +412,7 @@ export default function MinimalAgentSessionNav({
     [agents],
   );
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchQuery = "";
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
   // The editor pulls PDF, JSZip, and the skill catalog. Load it on first edit
   // and keep it mounted so the drawer can animate closed.
@@ -770,21 +770,7 @@ export default function MinimalAgentSessionNav({
           />
         </Suspense>
       ) : null}
-      <div className={styles.sessionSearchWrap}>
-        <Search
-          size={14}
-          className={styles.sessionSearchIcon}
-          strokeWidth={2}
-        />
-        <input
-          type="search"
-          className={styles.sessionSearchInput}
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={t("chat.searchSessions", "搜索会话")}
-          aria-label={t("chat.searchSessions", "搜索会话")}
-        />
-      </div>
+      <SearchTriggerButton />
       <div className={styles.sessionScopeRow}>
         <ChatNavScopeTabs value={navScope} onChange={setNavScope} />
       </div>

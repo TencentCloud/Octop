@@ -94,6 +94,13 @@ import {
   dockTabIdForToolCall,
 } from "./ChatToolDockContext";
 import ChatSidebarPanel from "./components/ChatSidebarPanel";
+import GlobalSearchHost from "../../components/GlobalSearch/GlobalSearchHost";
+import {
+  openGlobalSearch,
+  peekPendingSearchJump,
+  takePendingSearchJump,
+} from "../../components/GlobalSearch/globalSearchSession";
+import { revalidateSearchFileJump } from "./utils/searchFileJump";
 import ChatTitleBar, { ChatSidePanelToggle } from "./components/ChatTitleBar";
 import ShareConversationDialog from "./components/ShareConversationDialog";
 import { saveSessionShared } from "./utils/shareSession";
@@ -402,11 +409,61 @@ function ChatPageInner() {
     cancelStream,
     loadHistory,
     loadMoreHistory,
+    loadNewerHistory,
     refreshHistory,
     retryHistory,
     clearMessages,
     resumeHitl,
+    openAnchorWindow,
+    dismissAnchorHighlight,
+    exitAnchorWindow,
+    anchorWindowActive,
+    anchorLoading,
+    targetAnchorKey,
+    anchorHighlightQuery,
+    anchorStale,
+    anchorNotice,
+    historyHasNewer,
   } = useChat(activeThreadId, resolvedAgentId, isTeamChat);
+  const hasAnchorHighlight = Boolean(targetAnchorKey || anchorHighlightQuery);
+  const showAnchorNav =
+    anchorWindowActive && (hasAnchorHighlight || historyHasNewer);
+  const [searchJumpHold, setSearchJumpHold] = useState(() =>
+    Boolean(
+      peekPendingSearchJump()?.kind === "conversation" &&
+        peekPendingSearchJump()?.anchorKey,
+    ),
+  );
+  const searchJumpGenRef = useRef(0);
+  useEffect(() => {
+    const applyJump = () => {
+      const jump = peekPendingSearchJump();
+      if (!jump || jump.kind === "file") return;
+      if (jump.agentId && resolvedAgentId && jump.agentId !== resolvedAgentId) {
+        return;
+      }
+      if (jump.threadId && jump.threadId !== activeThreadId) return;
+      takePendingSearchJump();
+      if (jump.kind === "conversation" && jump.threadId && jump.anchorKey) {
+        const gen = ++searchJumpGenRef.current;
+        setSearchJumpHold(true);
+        void openAnchorWindow(
+          jump.threadId,
+          jump.anchorKey,
+          jump.query?.trim() || null,
+        ).finally(() => {
+          if (searchJumpGenRef.current === gen) setSearchJumpHold(false);
+        });
+      }
+    };
+    applyJump();
+    window.addEventListener("octop:search-jump", applyJump);
+    const jumpGen = searchJumpGenRef;
+    return () => {
+      ++jumpGen.current;
+      window.removeEventListener("octop:search-jump", applyJump);
+    };
+  }, [activeThreadId, openAnchorWindow, resolvedAgentId]);
   const scheduledRun = useThreadExecution(resolvedAgentId, activeThreadId);
   const scheduledLocksInput =
     scheduledRun.phase === "running" || scheduledRun.phase === "queued";
@@ -497,6 +554,48 @@ function ChatPageInner() {
     closeTab: closeDockTab,
     setActiveTab: setDockActiveTab,
   } = useChatDockPanel(isMobile, resolvedAgentId);
+
+  const fileJumpGenRef = useRef(0);
+  useEffect(() => {
+    const gen = ++fileJumpGenRef.current;
+    const applyFileJump = () => {
+      const jump = peekPendingSearchJump();
+      if (!jump || jump.kind !== "file") return;
+      if (!resolvedAgentId || !activeThreadId) return;
+      if (jump.agentId !== resolvedAgentId) return;
+      if (jump.threadId && jump.threadId !== activeThreadId) return;
+      takePendingSearchJump();
+      const requestGen = fileJumpGenRef.current;
+      const requestUserId = user?.id ?? null;
+      void revalidateSearchFileJump(jump).then((verified) => {
+        if (requestGen !== fileJumpGenRef.current) return;
+        if ((user?.id ?? null) !== requestUserId) return;
+        if (verified.status === "missing") {
+          antMessage.warning(
+            t("chat.globalSearch.fileMissing", "文件已缺失，仍可回到会话"),
+          );
+          return;
+        }
+        if (verified.status !== "ok") {
+          antMessage.warning(
+            t("chat.globalSearch.fileDenied", "无法打开该文件"),
+          );
+          return;
+        }
+        openFileAt(
+          verified.file.relative_path,
+          verified.file.producer_agent_id,
+        );
+      });
+    };
+    applyFileJump();
+    window.addEventListener("octop:search-jump", applyFileJump);
+    const fileGen = fileJumpGenRef;
+    return () => {
+      if (fileGen.current === gen) ++fileGen.current;
+      window.removeEventListener("octop:search-jump", applyFileJump);
+    };
+  }, [activeThreadId, openFileAt, resolvedAgentId, t, user?.id]);
 
   const chromeCheckInFlightRef = useRef(false);
   const bridgeConnectionId =
@@ -750,6 +849,14 @@ function ChatPageInner() {
     sessionsLoading,
     prefillInputRef,
     loadHistory,
+    skipHistoryLoad:
+      Boolean(anchorWindowActive) ||
+      Boolean(anchorLoading) ||
+      searchJumpHold ||
+      Boolean(
+        peekPendingSearchJump()?.kind === "conversation" &&
+          peekPendingSearchJump()?.anchorKey,
+      ),
     clearMessages,
     ensureThreadInList,
     fetchSessions,
@@ -1742,8 +1849,28 @@ function ChatPageInner() {
                       historyLoadingMore={historyLoadingMore}
                       historyRefreshing={historyRefreshing}
                       onLoadMoreHistory={loadMoreHistory}
+                      onLoadNewerHistory={loadNewerHistory}
+                      historyHasNewer={historyHasNewer}
                       onRefreshHistory={refreshHistory}
-                      isStreaming={isStreaming}
+                      pauseAutoScroll={anchorWindowActive}
+                      targetAnchorKey={targetAnchorKey}
+                      highlightQuery={anchorHighlightQuery}
+                      onDismissHighlight={
+                        hasAnchorHighlight ? dismissAnchorHighlight : undefined
+                      }
+                      anchorStale={anchorStale}
+                      anchorNotice={anchorNotice}
+                      onBackToLatest={
+                        showAnchorNav
+                          ? () => void exitAnchorWindow()
+                          : undefined
+                      }
+                      onBackToSearch={
+                        showAnchorNav
+                          ? () => openGlobalSearch({ restore: true })
+                          : undefined
+                      }
+                      isStreaming={anchorWindowActive ? false : isStreaming}
                       liveSpeakers={liveSpeakers}
                       thinkingStartedAt={thinkingStartedAt}
                       sessionKey={activeThreadId ?? undefined}
@@ -2125,6 +2252,9 @@ function ChatPageInner() {
             <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
             <ChatInput
               ref={chatInputRef}
+              onComposerFocus={
+                hasAnchorHighlight ? dismissAnchorHighlight : undefined
+              }
               leading={
                 activeAgent?.bridge && resolvedAgentId ? (
                   <LocalExecutionBar
@@ -2248,6 +2378,7 @@ function ChatPageInner() {
               onClose={() => setShareTarget(null)}
             />
           ) : null}
+          <GlobalSearchHost onOpenFilePreview={openFileAt} />
         </div>
       </ChatToolDockProvider>
     </ChatFilePreviewProvider>

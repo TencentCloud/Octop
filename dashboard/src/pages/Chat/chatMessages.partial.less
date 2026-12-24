@@ -8,6 +8,97 @@
   flex-direction: column;
 }
 
+[data-search-anchor="true"] {
+  border-radius: 12px;
+  background: color-mix(
+    in srgb,
+    var(--fn-color-brand, #2563eb) 5%,
+    transparent
+  );
+  box-shadow: inset 3px 0 0
+    color-mix(in srgb, var(--fn-color-brand, #2563eb) 48%, transparent);
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: searchAnchorPulse 500ms ease-out;
+  }
+}
+
+@keyframes searchAnchorPulse {
+  from {
+    background-color: color-mix(
+      in srgb,
+      var(--fn-color-brand, #2563eb) 14%,
+      transparent
+    );
+  }
+}
+
+::highlight(octop-search-hit) {
+  background-color: rgba(250, 204, 21, 0.42);
+  color: inherit;
+}
+
+/* Keep the scroller's bounds constant when the banner disappears. Only the
+   start of the history needs space to scroll clear of the controls. */
+@search-anchor-height: 44px;
+
+.anchorWindow .messageList {
+  padding-top: @search-anchor-height;
+}
+
+.historyLoadMore.searchAnchorBanner {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  box-sizing: border-box;
+  height: @search-anchor-height;
+  margin-bottom: -@search-anchor-height;
+  padding: 8px 12px;
+  background: var(--fn-bg-elevated, #fff);
+
+  button {
+    flex-shrink: 0;
+    cursor: pointer;
+    color: var(--fn-text-primary);
+    background: var(--fn-bg-secondary);
+    font-size: 12px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    border: none;
+
+    &:hover {
+      background: var(--fn-bg-hover);
+    }
+  }
+
+  .searchAnchorCloseBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--fn-text-secondary);
+    background: transparent;
+  }
+
+  @media (max-width: 480px) {
+    gap: 4px;
+    padding-inline: 6px;
+
+    button {
+      padding-inline: 5px;
+    }
+  }
+}
+
+.searchAnchorQuery {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Same gutters and column as `.chatInput` / `.inputWrapper`, so the notice
    shares the composer's left and right edges. */
 .scheduledRunBanner {
