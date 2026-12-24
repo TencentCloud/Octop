@@ -94,13 +94,13 @@ import {
   OctopCard,
   OctopCardChip,
   OctopCardChips,
-  OctopCardDesc,
   OctopCardFooter,
   OctopCardFooterRight,
   OctopCardFooterStart,
   OctopCardGrid,
   OctopCardHeader,
   OctopCardHeaderActions,
+  OctopCardHint,
   OctopCardIcon,
   OctopCardMoreBtn,
   OctopCardNameRow,
@@ -160,6 +160,7 @@ import {
   knowledgeFileNameParts,
   knowledgeMoveKey,
   shouldOpenKnowledgeFolder,
+  summarizeKnowledgeFolder,
   type KnowledgeFileTreeNode,
   type KnowledgeMoveTreeNode,
 } from "./knowledgeFolder";
@@ -434,7 +435,7 @@ function KnowledgeMemoryTab() {
 
 export default function KnowledgeBasesPage() {
   const [pageTab, setPageTab] = useState<"mine" | "memory">("mine");
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { modal, message } = App.useApp();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -3267,6 +3268,38 @@ export default function KnowledgeBasesPage() {
                                       document.path || document.filename,
                                     );
                                     if (document.is_dir) {
+                                      const summary = summarizeKnowledgeFolder(
+                                        document,
+                                        documents,
+                                      );
+                                      const updatedLabel =
+                                        summary.updatedAt > 0
+                                          ? formatServerDateTime(
+                                              summary.updatedAt,
+                                              timeZone,
+                                            )
+                                          : "";
+                                      const previewItems =
+                                        summary.previewNames.join(
+                                          i18n.language?.startsWith("zh")
+                                            ? "、"
+                                            : ", ",
+                                        );
+                                      const previewText =
+                                        summary.previewNames.length === 0
+                                          ? ""
+                                          : summary.moreCount > 0
+                                          ? t(
+                                              "knowledgeBases.folderPreviewMore",
+                                              {
+                                                items: previewItems,
+                                                count: summary.moreCount,
+                                              },
+                                            )
+                                          : t(
+                                              "knowledgeBases.folderPreviewItems",
+                                              { items: previewItems },
+                                            );
                                       return (
                                         <OctopCard
                                           key={document.id}
@@ -3305,16 +3338,86 @@ export default function KnowledgeBasesPage() {
                                                 {renderEntryName(
                                                   document,
                                                   octopCardStyles.name,
+                                                  {
+                                                    extension: false,
+                                                    rename: false,
+                                                  },
                                                 )}
+                                                <OctopCardState
+                                                  style={{
+                                                    color: FOLDER_ICON_COLOR,
+                                                    background: `${FOLDER_ICON_COLOR}14`,
+                                                  }}
+                                                >
+                                                  {t("knowledgeBases.folder")}
+                                                </OctopCardState>
                                               </OctopCardNameRow>
-                                              <OctopCardDesc>
-                                                {t("knowledgeBases.folder")}
-                                              </OctopCardDesc>
                                             </OctopCardTitleBlock>
                                             <OctopCardHeaderActions data-kb-doc-actions="">
                                               {renderDocumentMenu(document)}
                                             </OctopCardHeaderActions>
                                           </OctopCardHeader>
+                                          <div className={styles.docFacts}>
+                                            <div className={styles.docFactRow}>
+                                              <span>
+                                                {t(
+                                                  "knowledgeBases.folderFileCount",
+                                                  { count: summary.fileCount },
+                                                )}
+                                              </span>
+                                              {summary.subfolderCount > 0 ? (
+                                                <>
+                                                  <span
+                                                    className={
+                                                      styles.docFactDot
+                                                    }
+                                                    aria-hidden
+                                                  >
+                                                    ·
+                                                  </span>
+                                                  <span>
+                                                    {t(
+                                                      "knowledgeBases.folderSubfolderCount",
+                                                      {
+                                                        count:
+                                                          summary.subfolderCount,
+                                                      },
+                                                    )}
+                                                  </span>
+                                                </>
+                                              ) : null}
+                                              {updatedLabel ? (
+                                                <span
+                                                  className={styles.docFactTime}
+                                                  title={updatedLabel}
+                                                >
+                                                  {updatedLabel}
+                                                </span>
+                                              ) : null}
+                                            </div>
+                                          </div>
+                                          <p
+                                            className={cx(
+                                              styles.docExcerpt,
+                                              !previewText &&
+                                                styles.docExcerptEmpty,
+                                            )}
+                                            title={previewText || undefined}
+                                          >
+                                            {previewText ||
+                                              t(
+                                                "knowledgeBases.folderEmptyExcerpt",
+                                              )}
+                                          </p>
+                                          <OctopCardFooter>
+                                            <OctopCardFooterStart>
+                                              <OctopCardHint>
+                                                {t(
+                                                  "knowledgeBases.clickToOpenFolder",
+                                                )}
+                                              </OctopCardHint>
+                                            </OctopCardFooterStart>
+                                          </OctopCardFooter>
                                         </OctopCard>
                                       );
                                     }
