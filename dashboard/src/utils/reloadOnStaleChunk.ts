@@ -46,18 +46,43 @@ export function isChunkLoadError(error: unknown): boolean {
 }
 
 /** Drop SW + Cache Storage so the next load is not served a stale shell. */
-export async function bustServiceWorkerAndReload(): Promise<void> {
+export async function bustServiceWorkerAndReload(
+  timeoutMs = 1500,
+): Promise<void> {
+  const clearWorkers = async () => {
+    try {
+      if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {
+      // Best-effort cleanup before reload.
+    }
+  };
+
+  const clearCaches = async () => {
+    try {
+      if (typeof caches !== "undefined") {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {
+      // Best-effort cleanup before reload.
+    }
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map((r) => r.unregister()));
+    await Promise.race([
+      Promise.all([clearWorkers(), clearCaches()]),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
     }
-    if (typeof caches !== "undefined") {
-      const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k)));
-    }
-  } catch {
-    // Still reload — a soft refresh is better than staying on a blank page.
   }
   window.location.reload();
 }
