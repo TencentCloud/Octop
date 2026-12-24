@@ -62,6 +62,7 @@ from octop.infra.agents.security.hitl_session import (
 from octop.infra.agents.settings.acp import ACPSettingsStore, runtime_acp_config
 from octop.infra.agents.settings.cls_observability import (
     ClsAgentApplication,
+    ClsMetadata,
     ClsObservabilitySettings,
     ClsObservabilitySettingsStore,
     env_cls_enabled,
@@ -3783,6 +3784,7 @@ class AgentManager:
         use_internal_endpoint: bool = False,
         endpoint: str | None = None,
         mask_content: bool = False,
+        metadata: ClsMetadata | None = None,
         auth_mode: str | None = None,
         api_key: str | None = None,
         secret_id: str | None = None,
@@ -3841,6 +3843,7 @@ class AgentManager:
             use_internal_endpoint=use_internal_endpoint,
             endpoint=endpoint,
             mask_content=mask_content,
+            metadata=metadata,
             auth_mode=auth_mode,
             api_key=api_key,
             secret_id=secret_id,

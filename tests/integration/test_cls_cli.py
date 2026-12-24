@@ -20,6 +20,10 @@ import httpx
 import pytest
 import uvicorn
 from click.testing import CliRunner
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
+    ExportTraceServiceRequest,
+    ExportTraceServiceResponse,
+)
 from tencentcloud.common.exception.tencent_cloud_sdk_exception import TencentCloudSDKException
 
 from octop.cli.main import cli
@@ -28,6 +32,92 @@ from octop.infra.server import OctopServer
 from tests.support.app import octop_client
 
 RunCLI = Callable[..., Awaitable[dict[str, Any]]]
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "not-json",
+        "null",
+        "[]",
+        '{"a":{}}',
+        '{"a":[1]}',
+        '{"":1}',
+        '{"a":NaN}',
+        '{"a":9223372036854775808}',
+        json.dumps({"a": "x" * 201}),
+    ],
+)
+def test_invalid_cls_metadata_is_rejected_before_binding(
+    raw: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cloud = MagicMock()
+    monkeypatch.setattr(cls, "_call_cls_action", cloud)
+    result = CliRunner().invoke(cli, ["cls", "config", "--new", "--metadata", raw])
+    assert result.exit_code == 2
+    assert "--metadata" in result.output
+    cloud.assert_not_called()
+
+
+def test_send_test_trace_uses_one_off_metadata_and_reports_rejections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    monkeypatch.delenv("OCTOP_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("LANGFUSE_TRACING_ENABLED", "true")
+    runner = CliRunner()
+    saved = runner.invoke(
+        cli,
+        [
+            "cls",
+            "config",
+            "--cls-endpoint",
+            "ap-guangzhou.cls.tencentcs.com",
+            "--cls-topic-id",
+            "test",
+            "--cls-api-key",
+            "cls_ik_fake_test",
+            "--metadata",
+            '{"tenant":"original"}',
+        ],
+    )
+    assert saved.exit_code == 0, saved.output
+    sent = []
+    responses = [
+        (200, b""),
+        (200, b""),
+        (401, b"do not echo"),
+        (
+            200,
+            ExportTraceServiceResponse(partial_success={"rejected_spans": 1}).SerializeToString(),
+        ),
+    ]
+
+    def post(url: str, *, headers: dict[str, str], content: bytes, timeout: int) -> httpx.Response:
+        assert headers["topic_id"] == "test" and headers["x-cls-apikey"] == "cls_ik_fake_test"
+        payload = ExportTraceServiceRequest.FromString(content)
+        (span,) = payload.resource_spans[0].scope_spans[0].spans
+        sent.append(span)
+        status, body = responses.pop(0)
+        return httpx.Response(status, content=body, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    args = ["--json", "cls", "send-test-trace"]
+    once = runner.invoke(cli, [*args, "--metadata", '{"test_id":"demo"}'])
+    assert once.exit_code == 0, (once.output, once.exception)
+    assert json.loads(once.output)["trace_id"] == sent[0].trace_id.hex()
+    attrs = {a.key: a.value.string_value for a in sent[0].attributes}
+    assert attrs["langfuse.trace.metadata.test_id"] == "demo"
+    assert "langfuse.trace.metadata.tenant" not in attrs
+    assert runner.invoke(cli, args).exit_code == 0
+    assert any(
+        a.key == "langfuse.trace.metadata.tenant" and a.value.string_value == "original"
+        for a in sent[1].attributes
+    )
+    failed = runner.invoke(cli, args)
+    assert failed.exit_code == 1 and "401" in failed.output and "do not echo" not in failed.output
+    assert runner.invoke(cli, args).exit_code == 1
+    assert not responses
 
 
 async def test_local_config_is_loaded_at_startup(
@@ -72,11 +162,26 @@ async def test_local_config_is_loaded_at_startup(
     )
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)["api_key_masked"] == "cls_ik_****1234"
+    fields = {
+        "cls_uin": "12345",
+        "user_id": "test-machine",
+        "user_name": "demo",
+        "agents": "demo-agent",
+    }
+    result = await asyncio.to_thread(
+        CliRunner().invoke,
+        cli,
+        ["--json", "cls", "config", "--metadata", json.dumps(fields)],
+        env={"CLS_ENDPOINT": "ap-shanghai.cls.tencentcs.com", "CLS_API_KEY": "unrelated"},
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["metadata"] == fields
     register_tracer.assert_not_called()
 
     async with octop_client(tmp_path) as (_, server):
         assert server.app_runtime.agent_registry.active_observability_backend() == "cls"
         options = register_tracer.call_args.kwargs
+        assert options["metadata"] == fields
         assert (options["endpoint"], options["topic_id"], options["api_key"]) == (
             endpoint,
             "second",
@@ -226,6 +331,8 @@ async def test_configure_show_test_both_modes(
         "--app-name",
         "demo",
         "--mask-content",
+        "--metadata",
+        '{"tenant":"demo","batch":3,"trial":true}',
     ]
     saved = await run_cls(
         *flags,
@@ -242,6 +349,7 @@ async def test_configure_show_test_both_modes(
         "new-topic",
     )
     assert current["secret_key_set"] and current["mask_content"]
+    assert saved["metadata"] == current["metadata"] == {"tenant": "demo", "batch": 3, "trial": True}
     assert (await run_cls("test"))["otlp_ok"]
     assert probes[-1].get_header("Topic_id") == "new-topic"
     assert (await run_cls(*flags))["action"] == "reused"
@@ -250,6 +358,11 @@ async def test_configure_show_test_both_modes(
     # Wizard: accept the existing mode/region and saved credentials, then pick an application.
     selected = await run_cls("configure", stdin="\n\n\nlist\n1\n")
     assert (selected["action"], selected["application_id"]) == ("bound", "app-1")
+    assert selected["metadata"] == saved["metadata"]
+    cleared = await run_cls("config", "--metadata", "{}")
+    assert cleared["metadata"] == {} and cleared["mask_content"]
+    changed = await run_cls("config", "--metadata", '{"tenant":"other"}')
+    assert changed["metadata"] == {"tenant": "other"}
 
     push_only = True
     before = calls.copy()
@@ -257,6 +370,7 @@ async def test_configure_show_test_both_modes(
         "configure", "--existing", "--topic-id", "my-topic", "--region", "ap-shanghai"
     )
     assert bound["action"] == "bound" and bound["application_id"] == ""
+    assert bound["metadata"] == {}
     assert calls == before
     # A failed cloud-side provision must leave the working Topic binding intact.
     await run_cls(*flags, exit_code=1)
