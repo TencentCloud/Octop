@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties } from "react";
-import { Button, Checkbox, Modal, Segmented, Select } from "antd";
+import { Button, Checkbox, Modal, Select } from "antd";
 import { RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { LogoSlot } from "../../../api/modules/branding";
@@ -39,7 +39,7 @@ export default function LogoCropDialog({
   const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; y: number }>();
   const mark = slot === "mark";
-  const { ratio, zoom, fit } = crop;
+  const { ratio, zoom } = crop;
   const box = placement(source, crop);
   const size = outputSize(source, crop);
   const originalRatio = source.width / source.height;
@@ -171,8 +171,9 @@ export default function LogoCropDialog({
             <input
               id="logo-zoom"
               type="range"
-              min={fit ? 50 : 100}
-              max={fit ? 100 : 300}
+              min={10}
+              max={400}
+              aria-valuetext={`${Math.round(zoom * 100)}%`}
               value={Math.round(zoom * 100)}
               disabled={busy}
               onChange={(event) => {
@@ -221,26 +222,17 @@ export default function LogoCropDialog({
                   ...ratios.map((value) => ({ value, label: value + ":1" })),
                 ]}
                 onChange={(value) =>
-                  setCrop({ ...crop, ratio: value, zoom: 1, x: 0, y: 0 })
+                  setCrop({
+                    ...crop,
+                    ratio: value,
+                    x: box.offsetX,
+                    y: box.offsetY,
+                  })
                 }
               />
             )}
           </div>
-          <div>
-            <Segmented
-              block
-              disabled={busy}
-              value={fit ? "fit" : "fill"}
-              onChange={(value) =>
-                setCrop({ ...crop, fit: value === "fit", zoom: 1, x: 0, y: 0 })
-              }
-              options={[
-                { value: "fill", label: t("branding.fill") },
-                { value: "fit", label: t("branding.fit") },
-              ]}
-            />
-            <p>{t(fit ? "branding.fitHint" : "branding.fillHint")}</p>
-          </div>
+          <p>{t("branding.cropHint")}</p>
           <div>
             <div className={styles.ratio}>
               <strong>{t("branding.preview")}</strong>

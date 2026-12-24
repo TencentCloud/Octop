@@ -252,10 +252,15 @@ it.each([
     const original = preview.getAttribute("src");
     pickImage(slot, width, height);
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByRole("slider")).toHaveAttribute(
-      "min",
-      slot === "mark" ? "100" : "50",
-    );
+    const slider = screen.getByRole("slider");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(slider).toHaveAttribute("min", "10");
+    expect(slider).toHaveAttribute("max", "400");
+    for (const value of [50, 100, 200, 75]) {
+      fireEvent.change(slider, { target: { value } });
+      expect(slider).toHaveValue(String(value));
+      expect(screen.getByText(value + "%")).toBeInTheDocument();
+    }
     expect(preview).toHaveAttribute("src", original);
     fireEvent.click(screen.getByText("branding.cancel"));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -299,7 +304,7 @@ it("keeps the original for recropping and sends only the result on save", async 
   fireEvent.click(screen.getByText("branding.apply"));
   fireEvent.click(await screen.findByText("branding.adjust"));
   expect(await screen.findByRole("slider")).toHaveValue("200");
-  expect(screen.getByText("320 × 320 px")).toBeInTheDocument();
+  expect(screen.getByText("480 × 480 px")).toBeInTheDocument();
   fireEvent.click(screen.getByText("branding.recenter"));
   expect(screen.getByText("640 × 640 px")).toBeInTheDocument();
   fireEvent.click(

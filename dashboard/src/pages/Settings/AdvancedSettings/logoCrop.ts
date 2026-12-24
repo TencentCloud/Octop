@@ -10,7 +10,6 @@ export interface LogoSource {
 
 export interface Crop {
   ratio: number;
-  fit: boolean;
   zoom: number;
   x: number;
   y: number;
@@ -28,8 +27,11 @@ export function initialCrop(slot: LogoSlot, { width, height }: Size): Crop {
   const ratio = slot === "mark" ? 1 : Math.min(5, Math.max(2, width / height));
   return {
     ratio,
-    fit: slot !== "mark" && ratio !== width / height,
-    zoom: 1,
+    // 100% always shows the whole image. Start square icons closer in, with room to zoom both ways.
+    zoom:
+      slot === "mark"
+        ? Math.min(3, Math.max(width / height, height / width))
+        : 1,
     x: 0,
     y: 0,
   };
@@ -37,9 +39,8 @@ export function initialCrop(slot: LogoSlot, { width, height }: Size): Crop {
 
 // All distances are relative to frame height, so resizing the dialog preserves framing.
 export function placement(source: Size, crop: Crop) {
-  const { ratio, zoom, fit, x, y } = crop;
-  const scale =
-    (fit ? Math.min : Math.max)(ratio / source.width, 1 / source.height) * zoom;
+  const { ratio, zoom, x, y } = crop;
+  const scale = Math.min(ratio / source.width, 1 / source.height) * zoom;
   const width = source.width * scale;
   const height = source.height * scale;
   const dx = Math.abs(ratio - width) / 2;
@@ -129,23 +130,20 @@ export function outputSize(source: Size, crop: Crop) {
 export async function exportLogo(image: HTMLImageElement, draft: LogoDraft) {
   await image.decode();
   const { source, crop } = draft;
-  const box = placement(source, crop);
   const canvas = document.createElement("canvas");
   const size = outputSize(source, crop);
   canvas.width = size.width;
   canvas.height = size.height;
   const context = canvas.getContext("2d")!;
   const draw = () => {
-    // Match width as well as height when the original aspect has fractional pixels.
-    const h = (crop.fit ? Math.min : Math.max)(
-      canvas.height,
-      canvas.width / crop.ratio,
-    );
+    // Use the actual canvas ratio after rounding to whole pixels.
+    const h = canvas.height;
+    const box = placement(source, { ...crop, ratio: canvas.width / h });
     context.imageSmoothingQuality = "high";
     context.drawImage(
       image,
-      box.left * h + (canvas.width - crop.ratio * h) / 2,
-      box.top * h + (canvas.height - h) / 2,
+      box.left * h,
+      box.top * h,
       box.width * h,
       box.height * h,
     );
