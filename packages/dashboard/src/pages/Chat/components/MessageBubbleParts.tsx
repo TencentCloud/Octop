@@ -37,7 +37,7 @@ import type { ParsedToolOutput } from "@/plugins/toolRenderers/types";
 import type { ToolRendererRegistration } from "@/plugins/toolRenderers/types";
 
 export const MESSAGE_BUBBLE_BASE_CLASS =
-  "group/msg-bubble mb-6 grid w-full grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] items-start justify-center gap-x-(--chat-msg-gutter,0px) group-[]/assistant-turn:mb-0 max-md:gap-x-(--chat-msg-gutter)";
+  "group/msg-bubble mb-6 grid w-full grid-cols-[var(--chat-msg-avatar-slot,48px)_minmax(0,var(--chat-column-max,960px))_var(--chat-msg-avatar-slot,48px)] items-start justify-center gap-x-(--chat-msg-gutter,0px) max-md:gap-x-(--chat-msg-gutter)";
 
 export const ASSISTANT_BUBBLE_CLASS =
   "max-md:grid-cols-[var(--chat-msg-avatar-slot,44px)_minmax(0,1fr)] max-md:gap-x-(--chat-msg-gutter) max-md:gap-y-0 max-md:has-[>[data-slot=avatar-col]]:gap-y-1.5";

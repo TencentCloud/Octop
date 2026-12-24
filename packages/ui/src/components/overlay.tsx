@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import {
   Popover as ShadcnPopover,
   PopoverContent as ShadcnPopoverContent,
@@ -23,11 +24,11 @@ import {
 
 import { cn } from "../lib/utils";
 import { uiText } from "../lib/locale";
+import { popupMotion } from "../lib/popup-motion";
 import {
   Portal,
   useDismiss,
   useFloating,
-  useFloatingPresence,
   type Placement,
 } from "../lib/floating";
 import { Button, type ButtonProps } from "./button";
@@ -566,28 +567,25 @@ export function Dropdown({
   disabled,
   className,
 }: DropdownProps) {
-  const [innerOpen, setInnerOpen] = useState(false);
-  const open = controlledOpen ?? innerOpen;
-  const anchorRef = useRef<HTMLSpanElement>(null);
-  const setOpen = (next: boolean) => {
-    if (disabled) return;
-    if (controlledOpen === undefined) setInnerOpen(next);
-    onOpenChange?.(next);
-  };
+  const nodes = Children.toArray(children);
+  const singleButton =
+    nodes.length === 1 && isValidElement(nodes[0]) && nodes[0].type === "button"
+      ? (nodes[0] as ReactElement<any>)
+      : null;
+
   const triggers = Array.isArray(trigger) ? trigger : [trigger];
-  const { side, alignEnd } = normalize(placement);
-  const {
-    surfaceRef,
-    style,
-    side: actualSide,
-  } = useFloating(anchorRef, open, {
-    placement: side,
-    offset: 6,
-    alignEnd,
-    minWidth: 176,
-  });
-  const { mounted, exiting, animateEnter } = useFloatingPresence(open);
-  useDismiss([anchorRef, surfaceRef], () => setOpen(false), open);
+  const openOnHover = triggers.includes("hover");
+  const { side, align } = normalizePlacement(placement);
+
+  const { zIndex: overlayZIndex, ...restOverlayStyle } = overlayStyle ?? {};
+  const { zIndex: menuZIndex, ...restMenuStyle } = menu?.style ?? {};
+  const positionerZIndex = overlayZIndex ?? menuZIndex;
+  const hasPopupStyle =
+    Object.keys(restMenuStyle).length > 0 ||
+    Object.keys(restOverlayStyle).length > 0;
+  const popupStyle = hasPopupStyle
+    ? { ...restMenuStyle, ...restOverlayStyle }
+    : undefined;
 
   const handleItem = (
     item: MenuItemType,
@@ -607,7 +605,6 @@ export function Dropdown({
       domEvent: event,
       item,
     });
-    setOpen(false);
   };
 
   const renderItems = (
@@ -618,16 +615,22 @@ export function Dropdown({
       const key = String(item.key ?? index);
       const nextPath = [...keyPath, key];
       if (item.type === "divider") {
-        return <div key={`divider-${key}`} className="my-1 h-px bg-border" />;
+        return (
+          <MenuPrimitive.Separator
+            key={`divider-${key}`}
+            data-slot="menu-separator"
+            className="-mx-1 my-1 h-px bg-border"
+          />
+        );
       }
       if (item.type === "group") {
         return (
-          <div key={`group-${key}`} className="pb-1">
-            <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+          <MenuPrimitive.Group key={`group-${key}`} className="pb-1">
+            <MenuPrimitive.GroupLabel className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
               {item.label}
-            </div>
+            </MenuPrimitive.GroupLabel>
             {renderItems(item.children ?? [], nextPath)}
-          </div>
+          </MenuPrimitive.Group>
         );
       }
       if (item.children && item.children.length > 0) {
@@ -643,20 +646,16 @@ export function Dropdown({
       }
       const selected = menu?.selectedKeys?.includes(key);
       return (
-        <button
+        <MenuPrimitive.Item
           key={key}
-          type="button"
-          role="menuitem"
-          // `role="menuitem"` is not a widget that honours the native
-          // `disabled` attribute, so the state has to be mirrored for AT.
-          aria-disabled={item.disabled ? true : undefined}
+          data-slot="menu-item"
+          disabled={Boolean(item.disabled)}
           title={typeof item.title === "string" ? item.title : undefined}
-          disabled={item.disabled}
           onClick={(event) => handleItem(item, nextPath, event)}
           className={cn(
-            "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm text-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground disabled:pointer-events-none disabled:opacity-50",
+            "flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] leading-4 text-foreground outline-none transition-colors duration-120 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
             item.danger &&
-              "text-destructive hover:bg-destructive/10 hover:text-destructive",
+              "text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive",
             selected && "bg-accent/60 font-medium text-foreground",
           )}
         >
@@ -666,84 +665,70 @@ export function Dropdown({
             </span>
           ) : null}
           <span className="min-w-0 flex-1 truncate">{item.label}</span>
-        </button>
+        </MenuPrimitive.Item>
       );
     });
 
-  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const items = Array.from(
-      event.currentTarget.querySelectorAll<HTMLButtonElement>(
-        'button[role="menuitem"]:not(:disabled)',
-      ),
-    );
-    if (items.length === 0) return;
-    const activeIndex = items.indexOf(
-      document.activeElement as HTMLButtonElement,
-    );
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      items[(activeIndex + 1 + items.length) % items.length]?.focus();
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      items[(activeIndex - 1 + items.length) % items.length]?.focus();
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      items[0]?.focus();
-    } else if (event.key === "End") {
-      event.preventDefault();
-      items[items.length - 1]?.focus();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      setOpen(false);
-    }
-  };
-
-  const menuNode = overlay ?? (
-    <div role="menu" onKeyDown={handleMenuKeyDown}>
-      {menu?.items ? renderItems(menu.items) : null}
-    </div>
-  );
+  const menuNode = overlay ?? (menu?.items ? renderItems(menu.items) : null);
 
   return (
-    <>
-      <span
-        ref={anchorRef}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className={cn("inline-flex max-w-full", className)}
-        onMouseEnter={
-          triggers.includes("hover") ? () => setOpen(true) : undefined
-        }
-        onMouseLeave={
-          triggers.includes("hover") ? () => setOpen(false) : undefined
-        }
-        // Capture: session rows stop the click on the trigger so the row
-        // itself is not selected. A bubble listener on this span never runs.
-        onClickCapture={
-          triggers.includes("click") ? () => setOpen(!open) : undefined
-        }
-      >
-        {children}
-      </span>
-      {mounted ? (
-        <Portal>
-          <div
-            ref={surfaceRef}
-            data-side={actualSide}
-            data-open={animateEnter ? "" : undefined}
-            data-ending-style={exiting ? "" : undefined}
-            style={{ ...style, ...overlayStyle }}
+    <MenuPrimitive.Root
+      open={disabled ? false : controlledOpen}
+      onOpenChange={(next) => {
+        if (disabled) return;
+        onOpenChange?.(next);
+      }}
+      modal={false}
+    >
+      {singleButton ? (
+        <MenuPrimitive.Trigger
+          openOnHover={openOnHover}
+          disabled={disabled}
+          render={singleButton}
+          className={cn(singleButton.props.className, className)}
+        />
+      ) : (
+        <MenuPrimitive.Trigger
+          openOnHover={openOnHover}
+          disabled={disabled}
+          nativeButton={false}
+          render={
+            <span
+              data-slot="dropdown-trigger"
+              className={cn("inline-flex max-w-full", className)}
+            />
+          }
+        >
+          {children}
+        </MenuPrimitive.Trigger>
+      )}
+      <MenuPrimitive.Portal>
+        <MenuPrimitive.Positioner
+          side={side}
+          sideOffset={6}
+          align={align}
+          style={
+            positionerZIndex !== undefined
+              ? { zIndex: positionerZIndex }
+              : undefined
+          }
+          className="z-(--octop-popup-z-index,1200) outline-none"
+        >
+          <MenuPrimitive.Popup
+            data-slot="menu-content"
+            style={popupStyle}
             className={cn(
-              "rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none octop-overlay-motion",
+              "min-w-44 rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
+              popupMotion,
               menu?.className,
               overlayClassName,
             )}
           >
             {dropdownRender ? dropdownRender(menuNode) : menuNode}
-          </div>
-        </Portal>
-      ) : null}
-    </>
+          </MenuPrimitive.Popup>
+        </MenuPrimitive.Positioner>
+      </MenuPrimitive.Portal>
+    </MenuPrimitive.Root>
   );
 }
 

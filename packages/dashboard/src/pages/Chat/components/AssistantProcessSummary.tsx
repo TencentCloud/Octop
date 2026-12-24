@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, CircleCheck, LoaderCircle, Scale } from "lucide-react";
+import { ChevronRight, LoaderCircle, Scale } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import {
@@ -347,20 +347,15 @@ function AssistantProcessSummary({
           data-status={liveHint ? "running" : undefined}
           className="flex w-fit max-w-full min-w-0 items-center gap-2 text-sm"
         >
-          <span
-            data-slot="trace-icon"
-            aria-hidden="true"
-            className="flex size-4 shrink-0 items-center justify-center"
-          >
-            {liveHint ? (
+          {liveHint ? (
+            <span
+              data-slot="trace-icon"
+              aria-hidden="true"
+              className="flex size-4 shrink-0 items-center justify-center"
+            >
               <LoaderCircle className="size-4 animate-spin" />
-            ) : (
-              <CircleCheck
-                className="size-4 text-muted-foreground/75"
-                strokeWidth={1.75}
-              />
-            )}
-          </span>
+            </span>
+          ) : null}
           <span data-slot="trace-title" className="min-w-0 truncate">
             {liveHint ? (
               <Shimmer className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap">

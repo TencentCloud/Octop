@@ -570,8 +570,13 @@ html[data-theme="dark"],
 
 .octop-overlay-motion[data-ending-style],
 .octop-overlay-motion[data-ending-style][data-side] {
-  animation: octop-overlay-exit 100ms ease;
+  animation: octop-overlay-exit 100ms ease forwards;
   pointer-events: none;
+}
+
+.octop-overlay-motion[data-instant],
+.octop-overlay-motion[data-instant][data-side] {
+  animation: none;
 }
 
 .octop-msg-in {

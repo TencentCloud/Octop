@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import TurnOutcomeNotice, { shouldShowTurnOutcome } from "./TurnOutcomeNotice";
+import { TURN_INSET_CLASS } from "./messageListRender";
 
 describe("TurnOutcomeNotice", () => {
   it("hides completed turns", () => {
@@ -30,7 +31,7 @@ describe("TurnOutcomeNotice", () => {
   });
 
   it("renders aborted turns as a compact inline status pill", () => {
-    render(
+    const { container } = render(
       <TurnOutcomeNotice
         lastTurn={{
           id: "t2",
@@ -43,6 +44,12 @@ describe("TurnOutcomeNotice", () => {
         onResume={vi.fn()}
       />,
     );
+    expect(container.firstChild).toHaveClass(TURN_INSET_CLASS);
+    expect(container.firstChild).toHaveClass("-mt-2.5");
+    expect(container.firstElementChild?.className).not.toContain(
+      "px-(--chat-column-pad-x",
+    );
+    expect(container.innerHTML).not.toContain("pl-[calc(");
     const notice = screen.getByRole("status");
     expect(notice).toHaveTextContent("chat.turn.aborted");
     expect(notice.className).toContain("turnOutcome_aborted");

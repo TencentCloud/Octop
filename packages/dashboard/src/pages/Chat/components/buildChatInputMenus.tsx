@@ -46,7 +46,7 @@ import type { CompactPickerKey } from "./ChatInputActionsRow";
 
 export function buildChatInputMenus(outer: Record<string, any>) {
   const reasoningMenu = outer.reasoningModelCapability ? (
-    <div className="max-h-70 w-55 min-w-32 overflow-y-auto p-1 group-[]/flyout:max-h-none group-[]/flyout:w-full group-[]/flyout:min-w-0 group-[]/flyout:overflow-auto">
+    <div className="max-h-70 w-full min-w-0 overflow-y-auto p-1 group-[]/flyout:max-h-none group-[]/flyout:overflow-auto">
       <div className="flex min-h-8.5 items-center gap-1 overflow-hidden px-2 py-1.5 text-sm font-semibold text-foreground [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap">
         <button
           type="button"
@@ -139,9 +139,9 @@ export function buildChatInputMenus(outer: Record<string, any>) {
   ) : null;
 
   const modelMenu = (
-    <div className="flex max-w-[min(620px,calc(100vw-32px))] items-stretch p-1 group-[]/flyout:box-border group-[]/flyout:flex-col group-[]/flyout:min-w-[8rem] group-[]/flyout:max-w-[min(336px,calc(100vw-48px))] group-[]/flyout:p-0">
+    <div className="flex w-90 max-w-[min(360px,calc(100vw-32px))] items-stretch p-1 group-[]/flyout:box-border group-[]/flyout:flex-col group-[]/flyout:max-w-[min(360px,calc(100vw-48px))] group-[]/flyout:p-0">
       {!reasoningMenu && (
-        <div className="flex min-w-32 max-w-[min(336px,calc(100vw-32px))] flex-col group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none">
+        <div className="flex w-full min-w-0 flex-col group-[]/flyout:min-h-0">
           <div className="group/search relative mx-1.5 mt-1.5 mb-0.5 group-[]/flyout:shrink-0">
             <input
               type="search"
@@ -156,7 +156,7 @@ export function buildChatInputMenus(outer: Record<string, any>) {
               aria-hidden
             />
           </div>
-          <div className="flex max-h-70 min-w-32 max-w-[min(336px,calc(100vw-32px))] flex-col gap-0.5 overflow-y-auto pt-1.5 pb-0.5 group-[]/flyout:min-h-0 group-[]/flyout:min-w-0 group-[]/flyout:max-w-none group-[]/flyout:max-h-none group-[]/flyout:flex-1">
+          <div className="flex max-h-70 w-full min-w-0 flex-col gap-0.5 overflow-y-auto pt-1.5 pb-0.5 group-[]/flyout:min-h-0 group-[]/flyout:max-h-none group-[]/flyout:flex-1">
             {outer.showAutoModel ? (
               <button
                 type="button"

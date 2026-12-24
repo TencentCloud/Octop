@@ -58,7 +58,9 @@ export const virtuosoComponents: Components<MessageGroup, VirtuosoListContext> =
     Header: ({ context }) =>
       context?.historyHeader ? <div>{context.historyHeader}</div> : null,
     Footer: ({ context }) =>
-      context?.footer ? <div>{context.footer}</div> : null,
+      context?.footer ? (
+        <div className={MESSAGE_LIST_INNER_CLASS}>{context.footer}</div>
+      ) : null,
   };
 
 export interface MessageListProps {

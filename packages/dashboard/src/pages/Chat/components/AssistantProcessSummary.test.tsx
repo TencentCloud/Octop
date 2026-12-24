@@ -87,7 +87,7 @@ describe("thinking display preference", () => {
   });
 
   it("replaces the thinking summary with elapsed time once the reply is done", () => {
-    render(
+    const { container } = render(
       <AssistantProcessSummary
         split={thinkingSplit()}
         isStreaming={false}
@@ -96,6 +96,7 @@ describe("thinking display preference", () => {
     );
     expect(screen.getByText("耗时 8.4 秒")).toBeInTheDocument();
     expect(screen.queryByText(/深度思考/)).not.toBeInTheDocument();
+    expect(container.querySelector('[data-slot="trace-icon"]')).toBeNull();
   });
 
   it("shows only elapsed time once the reply is done, even when tools were called", () => {
@@ -132,7 +133,7 @@ describe("thinking display preference", () => {
   });
 
   it("keeps the live thinking hint while the reply is still streaming", () => {
-    render(
+    const { container } = render(
       <AssistantProcessSummary
         split={thinkingSplit()}
         isStreaming
@@ -141,6 +142,9 @@ describe("thinking display preference", () => {
     );
     expect(screen.getByText("深度思考中")).toBeInTheDocument();
     expect(screen.queryByText(/耗时/)).not.toBeInTheDocument();
+    expect(
+      container.querySelector('[data-slot="trace-icon"]'),
+    ).toBeInTheDocument();
   });
 
   it("shows a live hint while a tool is running", () => {

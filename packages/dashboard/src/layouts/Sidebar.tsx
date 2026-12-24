@@ -375,8 +375,13 @@ export default function Sidebar({
   const namedSections = navSections.filter((section) => section.id);
   const firstNamed = namedSections[0];
   const settingsPaneLabel = firstNamed ? navSectionLabel(firstNamed, t) : null;
-  const groupedItems = namedSections.flatMap((section) =>
-    section.id && isGroupCollapsed(section.id) ? [] : section.items,
+  const visibleGroupedSections = namedSections.filter(
+    (section) =>
+      !(section.id && isGroupCollapsed(section.id)) && section.items.length > 0,
+  );
+  const visibleCollapsedSections = navSections.filter(
+    (section) =>
+      !(section.id && isGroupCollapsed(section.id)) && section.items.length > 0,
   );
 
   useEffect(() => {
@@ -417,12 +422,7 @@ export default function Sidebar({
 
   const classicNavBody = isRailCollapsed ? (
     <SidebarCollapsedIconNav
-      items={navSections.flatMap((section) => {
-        if (section.id && isGroupCollapsed(section.id)) {
-          return [];
-        }
-        return section.items;
-      })}
+      sections={visibleCollapsedSections}
       selectedKey={selectedKey}
       onNavigate={handleNavigate}
       role={role}
@@ -459,7 +459,7 @@ export default function Sidebar({
           {paneToggle}
           {minimalPane === "settings" ? (
             <SidebarCollapsedIconNav
-              items={groupedItems}
+              sections={visibleGroupedSections}
               selectedKey={selectedKey}
               onNavigate={handleNavigate}
               role={role}

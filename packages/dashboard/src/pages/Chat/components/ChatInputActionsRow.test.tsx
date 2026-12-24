@@ -427,6 +427,7 @@ describe("ChatInputActionsRow plus menu", () => {
 
     const panel = await screen.findByTestId("composer-plus-panel");
     expect(panel.getAttribute("data-slot")).toBe("menu-sub-content");
+    expect(panel.querySelector(".w-90")).not.toBeNull();
     expect(panel.querySelector("img")).not.toBeNull();
     expect(document.querySelector(".octop-drawer")).toBeNull();
     expect(

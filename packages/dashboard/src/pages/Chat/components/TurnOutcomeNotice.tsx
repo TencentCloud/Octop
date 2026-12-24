@@ -2,6 +2,7 @@ import { Button, cn } from "@octop/ui";
 import { AlertCircle, AlertTriangle, Info, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TurnOutcome } from "@/api/modules/octopThreads";
+import { TURN_INSET_CLASS } from "./messageListRender";
 
 export interface TurnOutcomeNoticeProps {
   lastTurn: TurnOutcome;
@@ -82,8 +83,8 @@ export default function TurnOutcomeNotice({
   const icon = renderToneIcon(lastTurn, tone);
 
   return (
-    <div className="box-border w-full px-(--chat-column-pad-x,32px) max-md:px-3">
-      <div className="mx-auto max-w-(--chat-column-max,960px) min-w-70 pb-3 pl-[calc(var(--chat-msg-avatar-slot,48px)+var(--chat-msg-gutter,4px))]">
+    <div className={cn(TURN_INSET_CLASS, "-mt-2.5")}>
+      <div className="min-w-0 pb-3">
         <div
           className={cn(
             "inline-flex w-fit max-w-full box-border items-center gap-[7px] rounded-full border border-border/60 bg-muted/60 px-3 py-[5px] text-xs leading-normal text-muted-foreground",

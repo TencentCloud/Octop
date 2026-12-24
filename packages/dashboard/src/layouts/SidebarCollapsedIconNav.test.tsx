@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { TFunction } from "i18next";
 import { describe, expect, it, vi } from "vitest";
 import SidebarCollapsedIconNav from "./SidebarCollapsedIconNav";
-import type { NavItem } from "./sidebarNav";
+import type { NavItem, NavSection } from "./sidebarNav";
 
 /**
  * Collapsing the rail throws the row labels away, so each icon has to carry its
@@ -139,5 +139,109 @@ describe("collapsed icon nav", () => {
     await userEvent.setup().click(expand);
     expect(onExpand).toHaveBeenCalledTimes(1);
     expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("inserts dividers strictly between adjacent non-empty sections", () => {
+    const sections: NavSection[] = [
+      {
+        items: [
+          { key: "chat", path: "/chat", icon: <span />, labelKey: "nav.chat" },
+        ],
+      },
+      {
+        id: "settings",
+        groupKey: "nav.settings",
+        items: [
+          {
+            key: "experts",
+            path: "/experts",
+            icon: <span />,
+            labelKey: "nav.experts",
+          },
+        ],
+      },
+      {
+        id: "admin",
+        groupKey: "nav.admin",
+        items: [
+          {
+            key: "models",
+            path: "/admin/models",
+            icon: <span />,
+            labelKey: "nav.models",
+          },
+        ],
+      },
+    ];
+    const { container } = render(
+      <SidebarCollapsedIconNav
+        sections={sections}
+        selectedKey="chat"
+        onNavigate={vi.fn()}
+        role="admin"
+        hasUpdate={false}
+        t={t}
+      />,
+    );
+    const stack = container.querySelector(
+      '[data-slot="sidebar-collapsed-nav"]',
+    )!;
+    const children = Array.from(stack.children);
+    expect(
+      children.map(
+        (el) => el.getAttribute("data-nav-key") ?? el.getAttribute("data-slot"),
+      ),
+    ).toEqual([
+      "chat",
+      "sidebar-collapsed-nav-divider",
+      "experts",
+      "sidebar-collapsed-nav-divider",
+      "models",
+    ]);
+    for (const el of children) {
+      expect(el.parentElement).toBe(stack);
+    }
+  });
+
+  it("skips dividers for leading, middle, and trailing empty sections", () => {
+    const sections: NavSection[] = [
+      { id: "empty-start", items: [] },
+      {
+        items: [
+          { key: "chat", path: "/chat", icon: <span />, labelKey: "nav.chat" },
+        ],
+      },
+      { id: "empty-mid", items: [] },
+      {
+        id: "settings",
+        items: [
+          {
+            key: "experts",
+            path: "/experts",
+            icon: <span />,
+            labelKey: "nav.experts",
+          },
+        ],
+      },
+      { id: "empty-end", items: [] },
+    ];
+    const { container } = render(
+      <SidebarCollapsedIconNav
+        sections={sections}
+        selectedKey="chat"
+        onNavigate={vi.fn()}
+        role="user"
+        hasUpdate={false}
+        t={t}
+      />,
+    );
+    const stack = container.querySelector(
+      '[data-slot="sidebar-collapsed-nav"]',
+    )!;
+    expect(
+      Array.from(stack.children).map(
+        (el) => el.getAttribute("data-nav-key") ?? el.getAttribute("data-slot"),
+      ),
+    ).toEqual(["chat", "sidebar-collapsed-nav-divider", "experts"]);
   });
 });
