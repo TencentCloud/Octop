@@ -415,6 +415,7 @@ function ChatPageInner() {
     clearMessages,
     resumeHitl,
     openAnchorWindow,
+    dismissAnchorHighlight,
     exitAnchorWindow,
     anchorWindowActive,
     anchorLoading,
@@ -424,6 +425,9 @@ function ChatPageInner() {
     anchorNotice,
     historyHasNewer,
   } = useChat(activeThreadId, resolvedAgentId, isTeamChat);
+  const hasAnchorHighlight = Boolean(targetAnchorKey || anchorHighlightQuery);
+  const showAnchorNav =
+    anchorWindowActive && (hasAnchorHighlight || historyHasNewer);
   const [searchJumpHold, setSearchJumpHold] = useState(() =>
     Boolean(
       peekPendingSearchJump()?.kind === "conversation" &&
@@ -1851,15 +1855,18 @@ function ChatPageInner() {
                       pauseAutoScroll={anchorWindowActive}
                       targetAnchorKey={targetAnchorKey}
                       highlightQuery={anchorHighlightQuery}
+                      onDismissHighlight={
+                        hasAnchorHighlight ? dismissAnchorHighlight : undefined
+                      }
                       anchorStale={anchorStale}
                       anchorNotice={anchorNotice}
                       onBackToLatest={
-                        anchorWindowActive
+                        showAnchorNav
                           ? () => void exitAnchorWindow()
                           : undefined
                       }
                       onBackToSearch={
-                        anchorWindowActive
+                        showAnchorNav
                           ? () => openGlobalSearch({ restore: true })
                           : undefined
                       }
@@ -2245,6 +2252,9 @@ function ChatPageInner() {
             <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
             <ChatInput
               ref={chatInputRef}
+              onComposerFocus={
+                hasAnchorHighlight ? dismissAnchorHighlight : undefined
+              }
               leading={
                 activeAgent?.bridge && resolvedAgentId ? (
                   <LocalExecutionBar

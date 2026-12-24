@@ -101,6 +101,64 @@ describe("useChat around window", () => {
     expect(result.current.anchorHighlightQuery).toBeNull();
   });
 
+  it("dismisses only the highlight and keeps both page cursors and stale state", async () => {
+    const history = vi.spyOn(octopThreadsApi, "history");
+    const page = {
+      messages: [
+        {
+          anchor_key: "msg:8",
+          seq: 8,
+          message_id: null,
+          role: "user",
+          message: { role: "user", content: "nearby" },
+          created_at: 3,
+        },
+      ],
+      target_anchor_key: "msg:8",
+      anchor_stale: true,
+      has_older: true,
+      has_newer: true,
+      older_cursor: "old",
+      newer_cursor: "new",
+      generation: 2,
+    };
+    const around = vi
+      .spyOn(threadSearchApi, "historyAround")
+      .mockResolvedValue(page);
+    const { result } = renderHook(() => useChat(thread, "agent"));
+    await act(async () => {
+      await result.current.openAnchorWindow(thread, "msg:8", "nearby");
+    });
+    const messages = result.current.messages;
+    act(() => result.current.dismissAnchorHighlight());
+    act(() => result.current.dismissAnchorHighlight());
+    expect(result.current).toMatchObject({
+      targetAnchorKey: null,
+      anchorHighlightQuery: null,
+      anchorWindowActive: true,
+      anchorStale: true,
+      historyHasMore: true,
+      historyHasNewer: true,
+    });
+    expect(result.current.messages).toBe(messages);
+    expect(around).toHaveBeenCalledOnce();
+    expect(history).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.loadMoreHistory();
+    });
+    await act(async () => {
+      await result.current.loadNewerHistory();
+    });
+    expect(around.mock.calls.slice(1).map((call) => call[2])).toEqual([
+      { direction: "older", cursor: "old" },
+      { direction: "newer", cursor: "new" },
+    ]);
+    expect(result.current.targetAnchorKey).toBeNull();
+    expect(result.current.anchorHighlightQuery).toBeNull();
+    expect(result.current.anchorWindowActive).toBe(true);
+    expect(history).not.toHaveBeenCalled();
+  });
+
   it("falls back to latest history when the around window is empty", async () => {
     vi.spyOn(threadSearchApi, "historyAround").mockResolvedValue({
       messages: [],

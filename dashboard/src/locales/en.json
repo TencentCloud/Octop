@@ -1911,6 +1911,7 @@
         "assistant": "Assistant"
       },
       "jumpedTo": "Jumped to \"{{query}}\"",
+      "clearHighlight": "Clear highlight",
       "time": {
         "justNow": "Just now",
         "minutesAgo": "{{count}}m ago",

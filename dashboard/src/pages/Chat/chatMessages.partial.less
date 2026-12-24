@@ -38,8 +38,23 @@
   color: inherit;
 }
 
+/* Keep the scroller's bounds constant when the banner disappears. Only the
+   start of the history needs space to scroll clear of the controls. */
+@search-anchor-height: 44px;
+
+.anchorWindow .messageList {
+  padding-top: @search-anchor-height;
+}
+
 .historyLoadMore.searchAnchorBanner {
-  padding-inline: 12px;
+  position: relative;
+  z-index: 2;
+  flex: none;
+  box-sizing: border-box;
+  height: @search-anchor-height;
+  margin-bottom: -@search-anchor-height;
+  padding: 8px 12px;
+  background: var(--fn-bg-elevated, #fff);
 
   button {
     flex-shrink: 0;
@@ -53,6 +68,26 @@
 
     &:hover {
       background: var(--fn-bg-hover);
+    }
+  }
+
+  .searchAnchorCloseBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--fn-text-secondary);
+    background: transparent;
+  }
+
+  @media (max-width: 480px) {
+    gap: 4px;
+    padding-inline: 6px;
+
+    button {
+      padding-inline: 5px;
     }
   }
 }

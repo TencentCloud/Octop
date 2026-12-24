@@ -10,10 +10,12 @@ import {
   type ReactNode,
 } from "react";
 import { Spin, Button } from "antd";
+import { X } from "lucide-react";
 import { Virtuoso, type Components, type VirtuosoHandle } from "react-virtuoso";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import type { HitlDecisionHandler } from "../../../api/types/hitl";
+import { isGlobalSearchOpen } from "../../../components/GlobalSearch/globalSearchSession";
 import type { ChatMessage } from "../hooks/useChat";
 import type { ComposerTagLookups } from "./UserMessageComposerTags";
 import MessageBubble from "./MessageBubble";
@@ -103,6 +105,7 @@ interface MessageListProps {
   pauseAutoScroll?: boolean;
   targetAnchorKey?: string | null;
   highlightQuery?: string | null;
+  onDismissHighlight?: () => void;
   anchorStale?: boolean;
   anchorNotice?: "stale" | "empty" | "generation" | null;
   onBackToLatest?: () => void;
@@ -308,6 +311,7 @@ export default function MessageList(props: MessageListProps) {
     pauseAutoScroll = false,
     targetAnchorKey = null,
     highlightQuery = null,
+    onDismissHighlight,
     anchorStale = false,
     anchorNotice = null,
     onBackToLatest,
@@ -359,6 +363,41 @@ export default function MessageList(props: MessageListProps) {
     null,
   );
   const query = highlightQuery?.trim();
+  const dismissHighlight =
+    targetAnchorKey || query ? onDismissHighlight : undefined;
+  const handleMessageClick = dismissHighlight
+    ? () => {
+        if (!window.getSelection()?.toString()) dismissHighlight();
+      }
+    : undefined;
+
+  useEffect(() => {
+    if (!dismissHighlight) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        isGlobalSearchOpen()
+      )
+        return;
+      // Ant Design keeps closed dialogs mounted inside hidden wrappers.
+      const dialogs = document.querySelectorAll(
+        '[role="dialog"], [role="alertdialog"], .ant-modal-wrap',
+      );
+      for (const dialog of dialogs) {
+        if (
+          dialog.checkVisibility?.({ checkVisibilityCSS: true }) ??
+          !dialog.closest(
+            '[hidden], [style*="display: none"], [style*="display:none"]',
+          )
+        )
+          return;
+      }
+      dismissHighlight();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dismissHighlight]);
 
   const messageGroups = useMemo(
     () => groupConsecutiveAssistantMessages(messages, agentId ?? undefined),
@@ -767,10 +806,11 @@ export default function MessageList(props: MessageListProps) {
       center(useVirtual ? 8 : 0);
     };
     locate();
-    // Virtual rows can remount without new messages, and Markdown can finish
-    // rendering after the bubble itself. Rebuild ranges only for that bubble.
+    // Virtuoso can reuse a row and set its anchor after the parent effect.
+    // Markdown can also finish rendering after the bubble itself.
     const observer = new MutationObserver(locate);
     observer.observe(wrapper, {
+      attributeFilter: ["data-search-anchor"],
       childList: true,
       subtree: true,
       characterData: true,
@@ -1073,7 +1113,13 @@ export default function MessageList(props: MessageListProps) {
   }
 
   return (
-    <div ref={wrapperRef} className={styles.messageListWrapper}>
+    <div
+      ref={wrapperRef}
+      className={cx(
+        styles.messageListWrapper,
+        pauseAutoScroll && styles.anchorWindow,
+      )}
+    >
       <TurnTimelineRail
         messages={messages}
         messageGroups={messageGroups}
@@ -1113,7 +1159,10 @@ export default function MessageList(props: MessageListProps) {
           )}
         </div>
       ) : null}
-      {onBackToSearch || onBackToLatest || (targetAnchorKey && query) ? (
+      {onBackToSearch ||
+      onBackToLatest ||
+      dismissHighlight ||
+      (targetAnchorKey && query) ? (
         <div className={cx(styles.historyLoadMore, styles.searchAnchorBanner)}>
           {targetAnchorKey && query ? (
             <span className={styles.searchAnchorQuery} title={query}>
@@ -1132,6 +1181,17 @@ export default function MessageList(props: MessageListProps) {
               {t("chat.globalSearch.backToLatest", "回到最新消息")}
             </button>
           ) : null}
+          {dismissHighlight ? (
+            <button
+              type="button"
+              className={styles.searchAnchorCloseBtn}
+              aria-label={t("chat.globalSearch.clearHighlight", "清除高亮")}
+              title={t("chat.globalSearch.clearHighlight", "清除高亮")}
+              onClick={dismissHighlight}
+            >
+              <X size={14} aria-hidden />
+            </button>
+          ) : null}
         </div>
       ) : null}
       {useVirtual ? (
@@ -1139,6 +1199,7 @@ export default function MessageList(props: MessageListProps) {
           key={stableSessionKey}
           ref={virtuosoRef}
           className={styles.messageList}
+          onClick={handleMessageClick}
           style={{ height: "100%" }}
           data={messageGroups}
           context={virtuosoContext}
@@ -1163,7 +1224,11 @@ export default function MessageList(props: MessageListProps) {
           }
         />
       ) : (
-        <div className={styles.messageList} ref={bindNonVirtualScroller}>
+        <div
+          className={styles.messageList}
+          ref={bindNonVirtualScroller}
+          onClick={handleMessageClick}
+        >
           <div className={styles.messageListInner}>
             {historyHeader}
             {messageGroups.map((group, groupIndex) => (

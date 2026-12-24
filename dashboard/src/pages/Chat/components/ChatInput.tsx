@@ -84,6 +84,7 @@ interface ChatInputProps {
   onCancel: () => void;
   onNewChat: () => void;
   onUserInput?: () => void;
+  onComposerFocus?: () => void;
   browserRecording?: boolean;
   browserReplayBusy?: boolean;
   browserLastRecordingId?: string | null;
@@ -169,6 +170,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       onCancel,
       onNewChat,
       onUserInput,
+      onComposerFocus,
       browserRecording,
       browserReplayBusy,
       browserLastRecordingId,
@@ -694,6 +696,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       reasoningMode,
       reasoningEffort,
       defaultModel,
+      antMessage,
       t,
     ]);
 
@@ -760,6 +763,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         restoreAttachments,
         text,
         attachments.length,
+        modal,
         t,
         onConnectorsChange,
         onKnowledgeBaseIdsChange,
@@ -871,6 +875,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       disabled,
       selectedModel,
       defaultModel,
+      antMessage,
       t,
     ]);
 
@@ -931,6 +936,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               ref={textareaRef}
               className={styles.textarea}
               value={text}
+              onFocus={onComposerFocus}
               onChange={(e) => {
                 userHasEditedRef.current = true;
                 handleTextChange(e.target.value);

@@ -1911,6 +1911,7 @@
         "assistant": "助手"
       },
       "jumpedTo": "定位到「{{query}}」",
+      "clearHighlight": "清除高亮",
       "time": {
         "justNow": "刚刚",
         "minutesAgo": "{{count}}分钟前",

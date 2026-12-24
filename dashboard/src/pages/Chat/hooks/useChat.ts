@@ -1647,6 +1647,15 @@ export function useChat(
     }
   }, [agentId, anchorWindow, loadHistory, stableSessionId]);
 
+  const dismissAnchorHighlight = useCallback(() => {
+    setAnchorWindow((current) => {
+      if (!current || (!current.targetAnchorKey && !current.highlightQuery)) {
+        return current;
+      }
+      return { ...current, targetAnchorKey: null, highlightQuery: null };
+    });
+  }, []);
+
   const exitAnchorWindow = useCallback(async () => {
     resetAnchorWindow();
     chatStore.invalidateHistory(stableSessionId);
@@ -1767,6 +1776,7 @@ export function useChat(
     clearMessages,
     resumeHitl,
     openAnchorWindow,
+    dismissAnchorHighlight,
     exitAnchorWindow,
   };
 }
