@@ -1394,6 +1394,25 @@
     "body_required": "Comment text must not be empty.",
     "unknown_tool": "Unknown Gitea tool: {name}"
   },
+  "caldav": {
+    "invalid_url": "CalDAV URL must not contain credentials, a query string, or a fragment.",
+    "username_required": "A CalDAV username is required.",
+    "password_required": "A CalDAV password is required.",
+    "http_error": "CalDAV request failed: HTTP {status}. {reason}",
+    "network_error": "Unable to reach the CalDAV server. Check the URL and network connection.",
+    "invalid_response": "The CalDAV server returned an invalid response.",
+    "auth_error": "CalDAV login failed. Check the username and password.",
+    "no_calendars": "No calendars were found for this account.",
+    "calendar_required": "calendar_url is required when the account has more than one calendar.",
+    "unknown_calendar": "calendar_url is not one of the calendars on this account.",
+    "unknown_event": "event_url is not inside a calendar on this account.",
+    "invalid_time": "A valid {field} time is required.",
+    "range_required": "start and end are required.",
+    "summary_required": "summary is required.",
+    "event_required": "event_url is required.",
+    "untrusted_url": "The CalDAV server points to {host}, which is not the configured server, so the password was not sent there. If you trust it, set it as the CalDAV URL.",
+    "unknown_tool": "Unknown CalDAV tool: {name}"
+  },
   "cnb": {
     "invalid_base_url": "CNB API URL must not contain credentials, a query string, or a fragment.",
     "token_required": "A valid CNB Personal Access Token is required.",

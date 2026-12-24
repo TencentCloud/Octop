@@ -8360,6 +8360,7 @@
       "knowledge": "笔记与知识",
       "travel": "出行与地图",
       "productivity": "通讯与效率",
+      "calendar": "日历",
       "media": "资讯与娱乐",
       "professional": "专业工具",
       "self_hosted": "自托管 / 扩展"
@@ -8450,6 +8451,7 @@
     },
     "configuredBadge": "已连接",
     "clickToConnect": "点击连接此连接器",
+    "addInstanceHint": "添加实例",
     "noInstancesHint": "在「服务目录」中选择服务并完成授权",
     "browseCatalog": "浏览服务目录",
     "noInstances": "暂无连接",
@@ -8465,6 +8467,62 @@
     "hideManual": "收起手动输入",
     "qqMailAuthGuide": "如何获取邮箱授权码",
     "personalMailAuthGuide": "如何获取邮箱授权码",
+    "caldavProvider": "日历服务商",
+    "caldavOfficialGuide": "查看官方文档",
+    "caldavProviders": {
+      "icloud": "iCloud（Apple ID）",
+      "feishu": "飞书",
+      "dingtalk": "钉钉",
+      "wecom": "企业微信",
+      "qq": "QQ 邮箱",
+      "fastmail": "Fastmail",
+      "yahoo": "Yahoo",
+      "nextcloud": "Nextcloud",
+      "custom": "自定义"
+    },
+    "caldavProviderHints": {
+      "icloud": "用户名填 Apple ID 邮箱，密码填应用专用密码（不是账号登录密码）。",
+      "feishu": "在飞书日历设置的 CalDAV 同步中生成用户名和密码。",
+      "dingtalk": "在钉钉日历设置的 CalDAV 同步中生成用户名和密码。",
+      "wecom": "使用企业微信日程同步设置中显示的用户名和密码。",
+      "qq": "用户名填 QQ 邮箱地址，密码填授权码。",
+      "fastmail": "用户名填 Fastmail 邮箱，密码填允许访问日历的应用密码。",
+      "yahoo": "用户名填 Yahoo 邮箱，密码填应用密码。",
+      "nextcloud": "建议使用应用密码。",
+      "custom": "填写服务商提供的服务器、主体或日历主目录地址。"
+    },
+    "caldavProviderNames": {
+      "icloud": "iCloud 日历",
+      "feishu": "飞书日历",
+      "dingtalk": "钉钉日历",
+      "wecom": "企业微信日历",
+      "qq": "QQ 邮箱日历",
+      "fastmail": "Fastmail 日历",
+      "yahoo": "Yahoo 日历",
+      "nextcloud": "Nextcloud 日历"
+    },
+    "caldavProviderDescriptions": {
+      "icloud": "连接 iCloud 日历，列出日历并读写日程",
+      "feishu": "连接飞书日历，列出日历并读写日程",
+      "dingtalk": "连接钉钉日历，列出日历并读写日程",
+      "wecom": "连接企业微信日历，列出日历并读写日程",
+      "qq": "连接 QQ 邮箱日历，列出日历并读写日程",
+      "fastmail": "连接 Fastmail 日历，列出日历并读写日程",
+      "yahoo": "连接 Yahoo 日历，列出日历并读写日程",
+      "nextcloud": "连接 Nextcloud 日历，列出日历并读写日程"
+    },
+    "caldavUrlPresetHelp": "已按所选服务商自动填写，一般无需修改。",
+    "caldavUrlNextcloudHelp": "填写你的服务器地址：https://你的主机/remote.php/dav",
+    "caldavProviderGuides": {
+      "icloud": "https://support.apple.com/zh-cn/102654",
+      "feishu": "https://www.feishu.cn/hc/zh-CN/articles/360043178673",
+      "dingtalk": "https://alidocs.dingtalk.com/i/p/Y7kmbokZp3pgGLq2/docs/jkB7yl4ZK3vV6qvBNMZgWPMX2O6oxqw0",
+      "wecom": "https://open.work.weixin.qq.com/help2/pc/20223",
+      "qq": "https://help.mail.qq.com/detail/0/985",
+      "fastmail": "https://www.fastmail.help/hc/en-us/articles/360058752854",
+      "yahoo": "https://help.yahoo.com/kb/SLN15241.html",
+      "nextcloud": "https://docs.nextcloud.com/server/latest/user_manual/en/groupware/"
+    },
     "mailProvider": "邮箱服务商",
     "mailProviders": {
       "qq": "QQ 邮箱",

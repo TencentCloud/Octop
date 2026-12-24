@@ -71,6 +71,7 @@ are updating `catalog.json` in the same change.
 | `eastmoney-mxds` | Eastmoney Miaoxiang | 东方财富妙想 | professional | api_key | gateway |
 | `cnb` | CNB | CNB 代码托管 | professional | custom_fields | gateway |
 | `wps-knowledgebase` | WPS Knowledge Base | WPS 知识库 | knowledge | custom_fields | gateway |
+| `caldav` | CalDAV | CalDAV 日历 | calendar | custom_fields | gateway |
 
 ## MCP modes / MCP 模式
 

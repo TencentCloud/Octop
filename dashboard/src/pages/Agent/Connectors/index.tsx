@@ -56,6 +56,11 @@ import {
 import { OctopCardGrid } from "../../../components/OctopCard";
 import { ConnectorCard } from "./ConnectorCard";
 import { AgentlyAuth } from "./AgentlyAuth";
+import {
+  CALDAV_PROVIDERS,
+  caldavProviderById,
+  caldavProviderIdForUrl,
+} from "./caldavProviders";
 import { ConnectorInstanceCard } from "./ConnectorInstanceCard";
 import { CustomMcpDrawer } from "./CustomMcpDrawer";
 import {
@@ -278,6 +283,9 @@ function previewToFormValues(
       }
     }
   }
+  if (entry.kind === "caldav") {
+    values.caldav_provider = caldavProviderIdForUrl(String(values.url ?? ""));
+  }
   return values;
 }
 
@@ -471,6 +479,9 @@ function ConnectorConfigDrawer({
   const mailProvider = Form.useWatch("mail_provider", form) ?? "qq";
   const defaultOpen = Form.useWatch("default_open", form) === true;
   const selectedMailProvider = mailProviderById(String(mailProvider));
+  const caldavProvider = caldavProviderById(
+    String(Form.useWatch("caldav_provider", form) ?? "custom"),
+  );
   const draftScope = entry
     ? instance
       ? `connector:${instance.instance_id}`
@@ -589,6 +600,48 @@ function ConnectorConfigDrawer({
       applyConnectorDraft();
     }
   }, [open, entry, instance, form, applyConnectorDraft]);
+
+  /**
+   * Name and describe a new CalDAV instance after its provider. Text the user
+   * wrote is left alone, and so are saved instances.
+   */
+  const syncCaldavText = (id: string) => {
+    if (!entry || instance) return;
+    const textFor = (providerId: string) =>
+      providerId === "custom"
+        ? { name: entry.name, description: entry.description }
+        : {
+            name: t(`connectors.caldavProviderNames.${providerId}`),
+            description: t(
+              `connectors.caldavProviderDescriptions.${providerId}`,
+            ),
+          };
+    const unique = (name: string) =>
+      nextAvailableDisplayName(name, existingDisplayNamesRef.current);
+    const generated = CALDAV_PROVIDERS.map((item) => textFor(item.id));
+    const next = textFor(id);
+    const name = String(form.getFieldValue("display_name") ?? "");
+    const description = String(form.getFieldValue("description") ?? "");
+    if (!name || generated.some((item) => unique(item.name) === name)) {
+      form.setFieldsValue({ display_name: unique(next.name) });
+    }
+    if (
+      !description ||
+      generated.some((item) => item.description === description)
+    ) {
+      form.setFieldsValue({ description: next.description });
+    }
+  };
+
+  const applyCaldavProvider = (id: string) => {
+    const { url } = caldavProviderById(id);
+    const current = String(form.getFieldValue("url") ?? "");
+    const typed = caldavProviderIdForUrl(current) === "custom";
+    // Keep a hand-typed address when switching to a provider without a fixed one.
+    if (url || !typed) form.setFieldsValue({ url });
+    syncCaldavText(id);
+    if (draftScope) saveFormDraft(draftScope, form.getFieldsValue(true));
+  };
 
   const openUrl = (url: string | null | undefined) => {
     if (!url) return;
@@ -2020,7 +2073,12 @@ function ConnectorConfigDrawer({
           form={form}
           layout="vertical"
           autoComplete="off"
-          onValuesChange={(_, all) => {
+          onValuesChange={(changed, all) => {
+            if (entry.kind === "caldav" && changed.url !== undefined) {
+              const id = caldavProviderIdForUrl(String(changed.url));
+              form.setFieldValue("caldav_provider", id);
+              syncCaldavText(id);
+            }
             if (!restoringDraftRef.current && draftScope) {
               saveFormDraft(
                 draftScope,
@@ -2061,9 +2119,54 @@ function ConnectorConfigDrawer({
             }
           />
 
+          {entry.kind === "caldav" && (
+            <Form.Item
+              name="caldav_provider"
+              label={t("connectors.caldavProvider", "日历服务商")}
+              initialValue="custom"
+              extra={
+                <>
+                  {t(`connectors.caldavProviderHints.${caldavProvider.id}`)}
+                  {caldavProvider.id !== "custom" && (
+                    <>
+                      {" "}
+                      <a
+                        href={t(
+                          `connectors.caldavProviderGuides.${caldavProvider.id}`,
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {t("connectors.caldavOfficialGuide", "查看官方文档")}
+                      </a>
+                    </>
+                  )}
+                </>
+              }
+            >
+              <Select
+                options={CALDAV_PROVIDERS.map((item) => ({
+                  value: item.id,
+                  label: t(`connectors.caldavProviders.${item.id}`),
+                }))}
+                onChange={applyCaldavProvider}
+              />
+            </Form.Item>
+          )}
+
           {entry.auth_kind === "custom_fields" &&
             (entry.credential_fields ?? []).map((field) => {
               const isSecret = field.secret || field.field_type === "password";
+              const isCaldavUrl =
+                entry.kind === "caldav" && field.key === "url";
+              let help = field.help;
+              let placeholder = field.placeholder ?? undefined;
+              if (isCaldavUrl && caldavProvider.id === "nextcloud") {
+                help = t("connectors.caldavUrlNextcloudHelp");
+                placeholder = "https://cloud.example.com/remote.php/dav";
+              } else if (isCaldavUrl && caldavProvider.url) {
+                help = t("connectors.caldavUrlPresetHelp");
+              }
               const input = isSecret ? (
                 <Input.Password
                   autoComplete="new-password"
@@ -2077,11 +2180,15 @@ function ConnectorConfigDrawer({
                 />
               ) : (
                 <Input
-                  type={field.field_type === "url" ? "url" : "text"}
+                  type={
+                    field.field_type === "url" && entry.kind !== "caldav"
+                      ? "url"
+                      : "text"
+                  }
                   autoComplete="off"
                   data-1p-ignore="true"
                   data-lpignore="true"
-                  placeholder={field.placeholder ?? undefined}
+                  placeholder={placeholder}
                 />
               );
               return (
@@ -2113,7 +2220,7 @@ function ConnectorConfigDrawer({
                   ]}
                   extra={
                     configuredExtra(preview, `${field.key}_configured`, t) ??
-                    field.help
+                    help
                   }
                 >
                   {input}
