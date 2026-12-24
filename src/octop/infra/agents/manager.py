@@ -5410,10 +5410,7 @@ class AgentManager:
         req = dict(request)
         if req.get("agent_id") is None:
             req["agent_id"] = agent_id
-        # One agents-table read per turn: the row feeds both the harness config
-        # below and the observability identity stamped onto the request.
-        agent_row = self.get_row(agent_id)
-        agent_cfg = self._agent_config_dict(agent_row) if agent_row is not None else {}
+        agent_cfg = self.get_config(agent_id)
         plugins_cfg = agent_cfg.get("plugins")
         tool_configs = collect_plugin_tool_configs(
             plugins_cfg if isinstance(plugins_cfg, dict) else None
@@ -5422,12 +5419,10 @@ class AgentManager:
             configurable = dict(req.get("configurable") or {})
             configurable["plugin_tool_configs"] = tool_configs
             req["configurable"] = configurable
-        self._stamp_observability_identity(req, agent_row=agent_row)
+        self._stamp_observability_identity(req)
         return apply_agent_runtime_to_stream_request(req, agent_cfg)
 
-    def _stamp_observability_identity(
-        self, req: dict[str, Any], *, agent_row: AgentRow | None = None
-    ) -> None:
+    def _stamp_observability_identity(self, req: dict[str, Any]) -> None:
         """Attach readable identity fields for observability trace metadata.
 
         octop-harness forwards every ``ChatRequest.metadata`` entry into the
@@ -5444,9 +5439,10 @@ class AgentManager:
 
         Values already present in the caller-supplied metadata win over the
         derived ones, and a present field skips its DB lookup entirely: no
-        user read happens when ``username`` is supplied, and the agents-table
-        row passed in via ``agent_row`` is reused when it matches the
-        request's agent; a differing/missing row is looked up only then.
+        users-table read happens when ``username`` is supplied, and no
+        agents-table read happens when ``expert_name`` is supplied. The
+        request's own config read (``get_config``) is left untouched so its
+        callers/mocks keep working.
         """
         metadata = dict(req.get("metadata") or {})
 
@@ -5469,11 +5465,7 @@ class AgentManager:
 
         if "expert_name" not in metadata:
             agent_key = str(req.get("agent_id") or "").strip()
-            row = (
-                agent_row
-                if agent_row is not None and agent_key == agent_row.agent_id
-                else (self.get_row(agent_key) if agent_key else None)
-            )
+            row = self.get_row(agent_key) if agent_key else None
             metadata["expert_name"] = (row.name or "").strip() if row is not None else ""
 
         if "channel" not in metadata:

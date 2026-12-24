@@ -3166,15 +3166,15 @@ async def test_prepare_chat_mcp_stops_at_a_connector_that_lost_authorization(
     assert [(b["server"], b["auth_status"]) for b in blocked] == [("wiki", "expired")]
 
 
-def test_prepare_stream_request_maps_max_iters_to_recursion_limit(manager: AgentManager) -> None:
+def test_prepare_stream_request_maps_max_iters_to_recursion_limit(
+    manager: AgentManager,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     agent_id = "01AGENT"
-    # Stored config row (the single agents-table read per turn feeds both the
-    # harness config and the observability identity stamping).
-    manager._repos.agent_repo.create(
-        agent_id=agent_id,
-        user_id=None,
-        name="bot",
-        config_json=json.dumps({"max_iters": 17}),
+    monkeypatch.setattr(
+        manager,
+        "get_config",
+        lambda _agent_id: {"max_iters": 17},
     )
     req = manager._prepare_stream_request(agent_id, {"messages": "hi"})
     assert req["recursion_limit"] == 17
@@ -3182,20 +3182,18 @@ def test_prepare_stream_request_maps_max_iters_to_recursion_limit(manager: Agent
 
 def test_prepare_stream_request_maps_model_settings_and_max_input_tokens(
     manager: AgentManager,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     agent_id = "01AGENT"
-    manager._repos.agent_repo.create(
-        agent_id=agent_id,
-        user_id=None,
-        name="bot",
-        config_json=json.dumps(
-            {
-                "temperature": 0.2,
-                "top_p": 0.95,
-                "max_tokens": 2048,
-                "max_input_length": 32000,
-            }
-        ),
+    monkeypatch.setattr(
+        manager,
+        "get_config",
+        lambda _agent_id: {
+            "temperature": 0.2,
+            "top_p": 0.95,
+            "max_tokens": 2048,
+            "max_input_length": 32000,
+        },
     )
     req = manager._prepare_stream_request(agent_id, {"messages": "hi"})
     assert req["configurable"]["model_settings"] == {
@@ -3868,7 +3866,7 @@ def test_prepare_stream_request_observability_skips_db_when_supplied(
     manager: AgentManager,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Present metadata fields skip their DB lookups entirely (hot-path read avoidance)."""
+    """Present metadata fields skip their identity DB lookups entirely."""
     user_id = manager._repos.user_repo.create(username="zhangsan", role="user")
     manager._repos.agent_repo.create(agent_id="AGT_OBS3", user_id=user_id, name="bot")
 
@@ -3907,7 +3905,22 @@ def test_prepare_stream_request_observability_skips_db_when_supplied(
     )
     assert req["metadata"]["username"] == "custom-user"
     assert req["metadata"]["expert_name"] == "custom-expert"
-    # Only the single agents-table read the turn needs for its config; no extra
-    # lookups for identity fields that were already supplied.
     assert user_calls["count"] == 0
+    assert row_calls["count"] == 0
+
+    # Without caller metadata, each missing identity field costs one lookup,
+    # and repeated turns reuse the same derived values (no growth).
+    derived = manager._prepare_stream_request(
+        "AGT_OBS3",
+        {
+            "messages": [],
+            "thread_id": "t-derive",
+            "user": str(user_id),
+            "source": "wecom/wwid-1",
+            "agent_id": "AGT_OBS3",
+        },
+    )
+    assert derived["metadata"]["username"] == "zhangsan"
+    assert derived["metadata"]["expert_name"] == "bot"
     assert row_calls["count"] == 1
+    assert user_calls["count"] == 1
