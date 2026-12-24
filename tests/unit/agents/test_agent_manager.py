@@ -3956,3 +3956,576 @@ def test_prepare_stream_request_observability_skips_db_when_supplied(
     assert derived["metadata"]["expert_name"] == "bot"
     assert row_calls["count"] == 1
     assert user_calls["count"] == 1
+
+
+class _FakeEphemeralRemoteSandbox:
+    """In-memory BackendProtocol stand-in for ephemeral remote sandboxes."""
+
+    sandbox_fs = True
+    virtual_mode = True
+    sandbox_workspace_dir = "/workspace"
+
+    def __init__(self, **kwargs: Any) -> None:
+        self.kwargs = kwargs
+        self.files: dict[str, bytes] = {}
+        self.dirs: set[str] = set()
+        self.closed = False
+
+    def mkdir_path(self, path: str) -> None:
+        self.dirs.add(self._norm(path))
+
+    @staticmethod
+    def _norm(path: str) -> str:
+        text = str(path).replace("\\", "/")
+        return text if text.startswith("/") else f"/{text}"
+
+    def upload_files(self, files: list[tuple[str, bytes]]) -> list[Any]:
+        from deepagents.backends.protocol import FileUploadResponse
+
+        out: list[Any] = []
+        for path, data in files:
+            key = self._norm(path)
+            self.files[key] = bytes(data)
+            out.append(FileUploadResponse(path=key, error=None))
+        return out
+
+    def download_files(self, paths: list[str]) -> list[Any]:
+        from deepagents.backends.protocol import FileDownloadResponse
+
+        out: list[Any] = []
+        for path in paths:
+            key = self._norm(path)
+            data = self.files.get(key)
+            if data is None:
+                out.append(FileDownloadResponse(path=key, content=None, error="file_not_found"))
+            else:
+                out.append(FileDownloadResponse(path=key, content=data, error=None))
+        return out
+
+    def read(self, path: str, *_args: Any, **_kwargs: Any) -> Any:
+        from deepagents.backends.protocol import ReadResult
+
+        key = self._norm(path)
+        data = self.files.get(key)
+        if data is None:
+            return ReadResult(error="file_not_found")
+        return ReadResult(file_data={"content": data.decode("utf-8")})
+
+    def write(self, path: str, content: str) -> Any:
+        from deepagents.backends.protocol import WriteResult
+
+        key = self._norm(path)
+        if key in self.files:
+            return WriteResult(error="already_exists")
+        self.files[key] = content.encode("utf-8")
+        return WriteResult(path=key)
+
+    def ls(self, path: str = "/") -> Any:
+        from deepagents.backends.protocol import LsResult
+
+        prefix = self._norm(path).rstrip("/")
+        entries: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for key in sorted(self.files):
+            if prefix and not key.startswith(f"{prefix}/"):
+                continue
+            rest = key[len(prefix) + 1 :] if prefix else key.lstrip("/")
+            if not rest:
+                continue
+            head = rest.split("/", 1)[0]
+            entry_path = f"{prefix}/{head}" if prefix else f"/{head}"
+            if entry_path in seen:
+                continue
+            seen.add(entry_path)
+            entries.append({"path": entry_path, "is_dir": "/" in rest})
+        return LsResult(entries=entries)
+
+    def edit(self, path: str, old_string: str, new_string: str, replace_all: bool = False) -> Any:
+        from deepagents.backends.protocol import EditResult
+
+        key = self._norm(path)
+        data = self.files.get(key)
+        if data is None:
+            return EditResult(error="file_not_found")
+        text = data.decode("utf-8")
+        if old_string not in text:
+            return EditResult(error="not_found")
+        updated = (
+            text.replace(old_string, new_string)
+            if replace_all
+            else text.replace(old_string, new_string, 1)
+        )
+        self.files[key] = updated.encode("utf-8")
+        return EditResult(path=key, occurrences=1)
+
+    def glob(self, *_args: Any, **_kwargs: Any) -> Any:
+        return None
+
+    def grep(self, *_args: Any, **_kwargs: Any) -> Any:
+        return None
+
+    def close(self) -> None:
+        self.closed = True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "backend_kind",
+    ["opensandbox", "e2b_compat"],
+)
+async def test_team_create_seeds_live_ephemeral_remote_workspace(
+    manager: AgentManager,
+    monkeypatch: pytest.MonkeyPatch,
+    backend_kind: str,
+) -> None:
+    """Post-start team re-seed must write into the live remote sandbox, not host fallback."""
+    from octop_harness.backends import e2b_compat_sandbox, opensandbox_sandbox
+    from octop_harness.manager import HarnessAgentManager
+
+    from octop.infra.agents.manager import AgentCreateSpec
+    from octop.infra.backend import opensandbox_deps
+
+    created: list[_FakeEphemeralRemoteSandbox] = []
+
+    def _make_sandbox(**kwargs: Any) -> _FakeEphemeralRemoteSandbox:
+        box = _FakeEphemeralRemoteSandbox(**kwargs)
+        created.append(box)
+        return box
+
+    monkeypatch.setattr(opensandbox_deps, "ensure_opensandbox_deps", lambda **_kw: "ok")
+    monkeypatch.setattr(opensandbox_sandbox, "OpenSandbox", _make_sandbox)
+    monkeypatch.setattr(e2b_compat_sandbox, "E2BCompatSandbox", _make_sandbox)
+
+    backend_spec: dict[str, Any] = (
+        {"type": "opensandbox", "image": "python:3.12-slim"}
+        if backend_kind == "opensandbox"
+        else {"type": "e2b_compat", "lifecycle": "ephemeral", "template": "base"}
+    )
+
+    _seed_test_provider(manager)
+    manager._harness_manager = HarnessAgentManager(
+        providers=manager.providers.build_harness_configs(),
+        log_dir=str(manager.paths.logs_dir),
+    )
+    try:
+        row = await manager.create(
+            AgentCreateSpec(
+                name=f"remote-team-{backend_kind}",
+                kind="team",
+                member_ids=["m1", "m2"],
+                config={**_MEMORY_OFF, "backend": backend_spec},
+            ),
+        )
+        assert len(created) == 1
+        agent = manager.get_agent(row.agent_id)
+        manifest_raw = agent.workspace.read_text(".octop/manifest.json")
+        assert manifest_raw is not None
+        manifest = json.loads(manifest_raw)
+        assert manifest["kind"] == "team"
+        assert manifest["members"] == ["m1", "m2"]
+        assert agent.workspace.read_text("AGENTS.md") is not None
+        assert agent.workspace.read_text("SOUL.md") is not None
+    finally:
+        manager._harness_manager.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("defer_bootstrap", [False, True])
+@pytest.mark.parametrize(
+    "backend_kind",
+    ["opensandbox", "e2b_compat"],
+)
+async def test_expert_create_seeds_live_ephemeral_remote_workspace_before_ready(
+    manager: AgentManager,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    backend_kind: str,
+    defer_bootstrap: bool,
+) -> None:
+    """Sync and deferred catalog expert create must seed live ephemeral remote before ready."""
+    from octop_harness.backends import e2b_compat_sandbox, opensandbox_sandbox
+    from octop_harness.manager import HarnessAgentManager
+
+    from octop.infra.agents.experts.catalog import ExpertCatalog
+    from octop.infra.agents.manager import AgentCreateSpec
+    from octop.infra.backend import opensandbox_deps
+
+    created: list[_FakeEphemeralRemoteSandbox] = []
+
+    def _make_sandbox(**kwargs: Any) -> _FakeEphemeralRemoteSandbox:
+        box = _FakeEphemeralRemoteSandbox(**kwargs)
+        created.append(box)
+        return box
+
+    monkeypatch.setattr(opensandbox_deps, "ensure_opensandbox_deps", lambda **_kw: "ok")
+    monkeypatch.setattr(opensandbox_sandbox, "OpenSandbox", _make_sandbox)
+    monkeypatch.setattr(e2b_compat_sandbox, "E2BCompatSandbox", _make_sandbox)
+
+    slug = f"demo-{backend_kind}-{'deferred' if defer_bootstrap else 'sync'}"
+    expert_dir = tmp_path / slug
+    expert_dir.mkdir()
+    unique_soul = f"# Custom Ephemeral Expert ({slug})\nToken-O2-Seed-Verified"
+    (expert_dir / "SOUL.md").write_text(unique_soul, encoding="utf-8")
+    agents_dir = expert_dir / "agents"
+    agents_dir.mkdir()
+    (agents_dir / "helper.md").write_text(
+        "---\nname: helper\ndescription: Custom ephemeral subagent\n---\nHelper prompt\n",
+        encoding="utf-8",
+    )
+    (expert_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "id": slug,
+                "label": {"zh": "演示", "en": "Demo"},
+                "description": {"zh": "", "en": ""},
+                "welcome_message": {"zh": "远端欢迎", "en": "Remote Welcome"},
+                "prompt_files": ["SOUL.md"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    catalog = ExpertCatalog(tmp_path)
+    catalog.refresh()
+    manager._expert_catalog = catalog
+
+    started_event = asyncio.Event()
+    observed_at_start: dict[str, Any] = {}
+    reload_calls: list[str] = []
+    orig_reload = manager._reload_expert_subagents
+
+    async def _track_reload(agent: Any) -> None:
+        reload_calls.append(getattr(agent, "name", ""))
+        await orig_reload(agent)
+
+    monkeypatch.setattr(manager, "_reload_expert_subagents", _track_reload)
+
+    async def _on_started(agent_id: str) -> None:
+        live_agent = manager.get_agent(agent_id)
+        ws = live_agent.workspace
+        observed_at_start["soul"] = ws.read_text("SOUL.md")
+        observed_at_start["manifest"] = ws.read_text(".octop/manifest.json")
+        observed_at_start["reloaded_count"] = len(reload_calls)
+        observed_at_start["subagents"] = [
+            item["slug"] for item in await live_agent.list_subagent_summaries()
+        ]
+        started_event.set()
+
+    manager.set_on_agent_started(_on_started)
+
+    backend_spec: dict[str, Any] = (
+        {"type": "opensandbox", "image": "python:3.12-slim"}
+        if backend_kind == "opensandbox"
+        else {"type": "e2b_compat", "lifecycle": "ephemeral", "template": "base"}
+    )
+
+    _seed_test_provider(manager)
+    manager._harness_manager = HarnessAgentManager(
+        providers=manager.providers.build_harness_configs(),
+        log_dir=str(manager.paths.logs_dir),
+    )
+    row_id: str | None = None
+    try:
+        row = await manager.create(
+            AgentCreateSpec(
+                name=f"tpl-{slug}",
+                template_name=slug,
+                config={**_MEMORY_OFF, "backend": backend_spec},
+            ),
+            defer_bootstrap=defer_bootstrap,
+        )
+        row_id = row.agent_id
+        await asyncio.wait_for(started_event.wait(), timeout=10.0)
+        bootstrap_tasks = [
+            task
+            for task in asyncio.all_tasks()
+            if task.get_name() == f"bootstrap-agent-{row.agent_id}"
+        ]
+        if bootstrap_tasks:
+            await asyncio.wait_for(asyncio.gather(*bootstrap_tasks), timeout=10.0)
+
+        assert len(created) == 1
+        assert observed_at_start.get("soul") is not None
+        assert "Token-O2-Seed-Verified" in (observed_at_start["soul"] or "")
+        assert observed_at_start.get("manifest") is not None
+        assert json.loads(observed_at_start["manifest"] or "{}")["id"] == slug
+        assert observed_at_start.get("reloaded_count") == 1
+        assert "helper" in (observed_at_start.get("subagents") or [])
+        assert len(reload_calls) == 1
+
+        live_ws = manager.get_agent(row.agent_id).workspace
+        assert "Token-O2-Seed-Verified" in (live_ws.read_text("SOUL.md") or "")
+        live_manifest = json.loads(live_ws.read_text(".octop/manifest.json") or "{}")
+        assert live_manifest["welcome_message"]["en"] == "Remote Welcome"
+    finally:
+        if row_id is not None:
+            pending = [
+                task
+                for task in asyncio.all_tasks()
+                if task.get_name() == f"bootstrap-agent-{row_id}" and not task.done()
+            ]
+            for task in pending:
+                task.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+        manager._harness_manager.close()
+
+
+def test_spec_is_opensandbox_detects_string_and_composite_and_ensures_deps(
+    manager: AgentManager,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OpenSandbox predicate recurses into composite specs while keeping stopped fallback inert."""
+    from octop_harness.backends import opensandbox_sandbox
+
+    from octop.infra.backend import opensandbox_deps
+
+    composite_default = {
+        "type": "composite",
+        "default": {"type": "opensandbox", "image": "python:3.12-slim"},
+        "routes": {},
+    }
+    composite_route = {
+        "type": "composite",
+        "default": {
+            "type": "filesystem",
+            "root_dir": str(manager.paths.root),
+            "virtual_mode": True,
+        },
+        "routes": {"/sandbox": {"type": "opensandbox", "image": "python:3.12-slim"}},
+    }
+    nested_composite = {
+        "type": "composite",
+        "default": {
+            "type": "filesystem",
+            "root_dir": str(manager.paths.root),
+            "virtual_mode": True,
+        },
+        "routes": {"/outer": composite_route},
+    }
+
+    assert AgentManager._spec_is_opensandbox("opensandbox") is True
+    assert AgentManager._spec_is_opensandbox(" OpenSandbox ") is True
+    assert AgentManager._spec_is_opensandbox({"type": "opensandbox"}) is True
+    assert AgentManager._spec_is_opensandbox({"type": "OpenSandbox"}) is True
+    assert AgentManager._spec_is_opensandbox(composite_default) is True
+    assert AgentManager._spec_is_opensandbox(composite_route) is True
+    assert AgentManager._spec_is_opensandbox(nested_composite) is True
+    assert AgentManager._spec_is_opensandbox("filesystem") is False
+    assert AgentManager._spec_is_opensandbox({"type": "e2b_compat"}) is False
+    assert (
+        AgentManager._spec_is_opensandbox({"type": "composite", "default": None, "routes": None})
+        is False
+    )
+    assert (
+        AgentManager._spec_is_opensandbox({"type": "composite", "default": None, "routes": []})
+        is False
+    )
+    assert AgentManager._spec_is_opensandbox(None) is False
+    assert AgentManager._spec_is_opensandbox(123) is False
+
+    ensure_calls: list[bool] = []
+    sandbox_inits: list[dict[str, Any]] = []
+
+    def _fake_ensure(*, allow_install: bool = True) -> str:
+        ensure_calls.append(allow_install)
+        return "ok"
+
+    def _fake_sandbox(**kwargs: Any) -> _FakeEphemeralRemoteSandbox:
+        sandbox_inits.append(kwargs)
+        return _FakeEphemeralRemoteSandbox(**kwargs)
+
+    monkeypatch.setattr(opensandbox_deps, "ensure_opensandbox_deps", _fake_ensure)
+    monkeypatch.setattr(opensandbox_sandbox, "OpenSandbox", _fake_sandbox)
+
+    for idx, spec in enumerate((composite_default, composite_route)):
+        agent_id = f"AGT_OS_COMP_{idx}"
+        manager._repos.agent_repo.create(
+            agent_id=agent_id,
+            user_id=None,
+            name=f"os-comp-{idx}",
+            config_json=json.dumps({"backend": spec}),
+        )
+        row = manager._repos.agent_repo.get(agent_id)
+        assert row is not None
+
+        # Stopped-agent fallback must neither install SDK nor create a remote sandbox.
+        ensure_calls.clear()
+        sandbox_inits.clear()
+        manager._backend_workspace_for_row(row, allow_ephemeral_remote=False)
+        assert ensure_calls == []
+        assert sandbox_inits == []
+
+        # Live runtime path must ensure OpenSandbox deps before instantiating the composite leaf.
+        manager._backend_workspace_for_row(row, allow_ephemeral_remote=True)
+        assert ensure_calls == [True]
+        assert len(sandbox_inits) == 1
+
+
+@pytest.mark.asyncio
+async def test_ephemeral_start_failure_removes_half_initialized_agent_and_retries_cleanly(
+    manager: AgentManager,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Post-create seeding/reload error must evict the registry entry so retry runs full startup."""
+    from octop_harness.backends import e2b_compat_sandbox
+    from octop_harness.manager import HarnessAgentManager
+
+    from octop.infra.agents.experts.catalog import ExpertCatalog
+
+    created: list[_FakeEphemeralRemoteSandbox] = []
+
+    def _make_sandbox(**kwargs: Any) -> _FakeEphemeralRemoteSandbox:
+        box = _FakeEphemeralRemoteSandbox(**kwargs)
+        created.append(box)
+        return box
+
+    monkeypatch.setattr(e2b_compat_sandbox, "E2BCompatSandbox", _make_sandbox)
+
+    expert_dir = tmp_path / "retry-demo"
+    expert_dir.mkdir()
+    (expert_dir / "SOUL.md").write_text("# Retry Expert\nRetry-Verified", encoding="utf-8")
+    (expert_dir / "manifest.json").write_text(
+        json.dumps({"id": "retry-demo", "label": {"zh": "重试", "en": "Retry"}}),
+        encoding="utf-8",
+    )
+    catalog = ExpertCatalog(tmp_path)
+    catalog.refresh()
+    manager._expert_catalog = catalog
+
+    _seed_test_provider(manager)
+    manager._harness_manager = HarnessAgentManager(
+        providers=manager.providers.build_harness_configs(),
+        log_dir=str(manager.paths.logs_dir),
+    )
+    post_start_calls = 0
+    orig_post_start = manager._post_start_agent
+
+    async def _track_post_start(*args: Any, **kwargs: Any) -> None:
+        nonlocal post_start_calls
+        post_start_calls += 1
+        await orig_post_start(*args, **kwargs)
+
+    monkeypatch.setattr(manager, "_post_start_agent", _track_post_start)
+
+    fail_once = True
+    orig_reload = manager._reload_expert_subagents
+
+    async def _flaky_reload(agent: Any) -> None:
+        nonlocal fail_once
+        if fail_once:
+            fail_once = False
+            raise RuntimeError("transient reload failure")
+        await orig_reload(agent)
+
+    monkeypatch.setattr(manager, "_reload_expert_subagents", _flaky_reload)
+
+    manager._repos.agent_repo.create(
+        agent_id="AGT_RETRY_O2",
+        user_id=None,
+        name="retry-o2",
+        template_name="retry-demo",
+        config_json=json.dumps(
+            {
+                **_MEMORY_OFF,
+                "backend": {"type": "e2b_compat", "lifecycle": "ephemeral", "template": "base"},
+            }
+        ),
+    )
+    row = manager._repos.agent_repo.get("AGT_RETRY_O2")
+    assert row is not None
+
+    try:
+        first = await manager._start_agent(row, init_workspace=True, seed_ephemeral_template=True)
+        assert first is None
+        failed_row = manager._repos.agent_repo.get("AGT_RETRY_O2")
+        assert failed_row is not None
+        assert failed_row.last_state == "failed"
+        assert manager._octop_harness_or_none("AGT_RETRY_O2") is None
+        assert post_start_calls == 0
+
+        second = await manager._start_agent(row, init_workspace=True, seed_ephemeral_template=True)
+        assert second is not None
+        assert post_start_calls == 1
+        assert "Retry-Verified" in (second.workspace.read_text("SOUL.md") or "")
+    finally:
+        manager._harness_manager.close()
+
+
+@pytest.mark.asyncio
+async def test_deferred_bootstrap_with_missing_named_backend_marks_failed(
+    manager: AgentManager,
+) -> None:
+    """Broken backend during deferred bootstrap must transition state to failed, not stay starting."""
+    from octop_harness.manager import HarnessAgentManager
+
+    _seed_test_provider(manager)
+    manager._harness_manager = HarnessAgentManager(
+        providers=manager.providers.build_harness_configs(),
+        log_dir=str(manager.paths.logs_dir),
+    )
+    manager._repos.agent_repo.create(
+        agent_id="AGT_BAD_DEFER",
+        user_id=None,
+        name="bad-defer",
+        template_name="missing-demo",
+        config_json=json.dumps(
+            {**_MEMORY_OFF, "backend": {"type": "named", "name": "deleted-storage"}}
+        ),
+    )
+    manager._repos.agent_repo.set_state("AGT_BAD_DEFER", "starting")
+    row = manager._repos.agent_repo.get("AGT_BAD_DEFER")
+    assert row is not None
+
+    try:
+        await manager._complete_create_bootstrap(row)
+        after = manager._repos.agent_repo.get("AGT_BAD_DEFER")
+        assert after is not None
+        assert after.last_state == "failed"
+    finally:
+        manager._harness_manager.close()
+
+
+@pytest.mark.asyncio
+async def test_team_remote_reseed_failure_aborts_incomplete_create(
+    manager: AgentManager,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If post-start remote team upload fails, create() must abort and remove the live agent."""
+    from octop_harness.backends import e2b_compat_sandbox
+    from octop_harness.manager import HarnessAgentManager
+
+    from octop.infra.agents.manager import AgentCreateSpec
+
+    class _FailingUploadSandbox(_FakeEphemeralRemoteSandbox):
+        def upload_files(self, files: list[tuple[str, bytes]]) -> list[Any]:
+            raise RuntimeError("remote upload 503")
+
+    monkeypatch.setattr(e2b_compat_sandbox, "E2BCompatSandbox", _FailingUploadSandbox)
+
+    _seed_test_provider(manager)
+    manager._harness_manager = HarnessAgentManager(
+        providers=manager.providers.build_harness_configs(),
+        log_dir=str(manager.paths.logs_dir),
+    )
+    try:
+        with pytest.raises(RuntimeError, match="remote upload 503"):
+            await manager.create(
+                AgentCreateSpec(
+                    name="team-upload-fail",
+                    kind="team",
+                    member_ids=["m1"],
+                    config={
+                        **_MEMORY_OFF,
+                        "backend": {
+                            "type": "e2b_compat",
+                            "lifecycle": "ephemeral",
+                            "template": "base",
+                        },
+                    },
+                ),
+            )
+        assert manager._repos.agent_repo.list_all() == []
+        assert manager._harness_manager.list_agents() == []
+    finally:
+        manager._harness_manager.close()
