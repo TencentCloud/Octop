@@ -278,7 +278,18 @@ class Gateway:
             rows.append(row)
         return rows
 
-    async def boot(self, *, serve_background: bool = True) -> None:
+    async def boot(
+        self,
+        *,
+        serve_background: bool = True,
+        register_im_channels: bool = True,
+    ) -> None:
+        """Start the processor and built-in channels.
+
+        ``serve_background=False`` skips the channel reconcile loop.
+        ``register_im_channels=False`` skips DB-backed IM channels. ``octop acp``
+        uses that so an IDE handshake is not blocked on bot network setup.
+        """
         from octop.infra.gateway.process.channel_thinking import (
             install_channel_thinking_clean,
         )
@@ -331,15 +342,16 @@ class Gateway:
         )
         await self._channel_manager.add_channel(self._cli_channel)
 
-        self._claim_channels = serve_background
-        if serve_background:
+        self._claim_channels = serve_background and register_im_channels
+        if serve_background and register_im_channels:
             await self.reconcile_channels()
             self._reconcile_task = asyncio.create_task(
                 self._reconcile_loop(),
                 name="channel-reconcile",
             )
 
-        logger.info("Gateway booted; instance %s", self._instance_id)
+        skip = "" if register_im_channels else " (IM channels skipped)"
+        logger.info("Gateway booted; instance %s%s", self._instance_id, skip)
 
     async def refresh_media_backends(self) -> None:
         """Re-set media backends on all registered channels.

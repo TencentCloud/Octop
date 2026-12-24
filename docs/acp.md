@@ -97,10 +97,26 @@ octop acp --agent main
 
 | Option | Description |
 |--------|-------------|
-| `--agent ID` | Agent to expose (default: CLI `default_agent` or first agent) |
+| `--agent ID` | Default expert to expose (id or exact display name). Omit to use CLI `default_agent` or the first agent. |
 | `--debug` | Log to stderr |
 
-This starts a **standalone** `OctopServer` (reads `~/.octop`), boots the agent, and speaks ACP on stdin/stdout. It does **not** require `octop run` to be running; it is a separate process.
+This starts a **standalone** `OctopServer` (reads `~/.octop`) and speaks ACP on stdin/stdout. It does **not** require `octop run` to be running; it is a separate process. The server answers `initialize` before the default expert finishes starting. The first prompt or `session/load` waits for that boot. Startup skips IM channels, cron schedules, plugin dependency installs, and other background services that an IDE session does not need.
+
+Every enabled local agent is advertised as an ACP session config option:
+
+| Field | Value |
+|-------|--------|
+| `id` | `expert` |
+| `category` | `_expert` |
+| `type` | `select` |
+| `currentValue` | `--agent` / CLI default / first local agent |
+| `options[].value` | Octop `agent_id` |
+
+A client that supports `session/set_config_option` can switch experts without restarting `octop acp`. Clients that ignore config options keep using `currentValue`. The default expert starts during boot; any other expert starts the first time a session selects it.
+
+`session/load` replays that expert's prior turns. `session/resume` reconnects without replay. `session/list` returns sessions opened in this process. The selected expert is remembered for the life of the process, including after `session/close`.
+
+ACP `sessionId` maps to thread `acp:{sessionId}:{agent_id}` when experts are advertised. A single-agent harness keeps using the session id as the thread id.
 
 Pin the default agent for convenience:
 
@@ -140,7 +156,7 @@ From a dev checkout:
 }
 ```
 
-Create an agent thread in Zed and prompt as usual. Sessions map to `thread_id`; the agent workspace remains under `~/.octop/agents/<agent_id>/`.
+Create an agent thread in Zed and prompt as usual. The agent workspace remains under `~/.octop/agents/<agent_id>/`. Multi-expert mode needs an `octop-harness` build that accepts `experts` and `resolve_harness` on the inbound ACP server.
 
 ---
 

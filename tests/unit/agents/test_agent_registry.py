@@ -163,6 +163,25 @@ async def test_boot_leaves_running_agents_until_next_turn(
 
 
 @pytest.mark.asyncio
+async def test_boot_agent_ids_starts_only_requested_agents(tmp_path: Path, monkeypatch) -> None:
+    """``boot(agent_ids=...)`` starts the requested agent and leaves the others down."""
+    services = _make_services(tmp_path)
+    fake_hm = _patch_harness(monkeypatch)
+
+    services.repos.agent_repo.create(agent_id="keep", user_id=None, name="keep")
+    services.repos.agent_repo.create(agent_id="skip", user_id=None, name="skip")
+    services.repos.agent_repo.set_state("keep", "stopped")
+
+    registry = AgentManager(repos=services.repos, paths=services.paths)
+    await registry.boot(agent_ids=frozenset({"keep"}))
+
+    fake_hm.acreate_agent.assert_called_once()
+    with pytest.raises(OctopError) as excinfo:
+        registry.get_agent("skip")
+    assert excinfo.value.code == ErrorCode.AGENT_NOT_RUNNING
+
+
+@pytest.mark.asyncio
 async def test_boot_skips_disabled_agents(tmp_path: Path, monkeypatch) -> None:
     """boot() must not start agents that have enabled=0."""
     services = _make_services(tmp_path)
