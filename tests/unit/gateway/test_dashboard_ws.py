@@ -6,6 +6,7 @@ import base64
 import json
 from collections.abc import AsyncIterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -1014,6 +1015,7 @@ async def test_ws_channel_preempts_at_tool_boundary_when_steer_pending() -> None
         frames.append(frame)
 
     steer = SteerCoordinator()
+    requests: list[InboundMessage] = []
 
     class _FakeProcessor:
         def __init__(self) -> None:
@@ -1026,6 +1028,7 @@ async def test_ws_channel_preempts_at_tool_boundary_when_steer_pending() -> None
             self._cancelled = True
 
         async def iter_turn_chunks(self, msg: InboundMessage) -> AsyncIterator[dict[str, Any]]:
+            requests.append(msg)
             self.turn_texts.append(msg.text)
             if len(self.turn_texts) == 1:
                 yield {"type": "token", "content": "working"}
@@ -1053,13 +1056,18 @@ async def test_ws_channel_preempts_at_tool_boundary_when_steer_pending() -> None
     processor = _FakeProcessor()
     channel = WebSocketChannel(processor, hub=hub, steer=steer)  # type: ignore[arg-type]
     hub.register("conn-1", capture)
-    await channel.handle_inbound(_steer_inbound("run tests"))
+    original = _steer_inbound("run tests")
+    original.metadata["client_message_id"] = "question"
+    await channel.handle_inbound(original)
 
     assert processor.cancel_calls == [("agent-1", "thread-1")]
     assert processor.turn_texts == ["run tests", "wait, use plan B"]
     assert not any(f.get("type") == "token" and f.get("content") == "next" for f in frames)
     types = [f["type"] for f in frames]
-    assert "steer.drained" in types
+    drained = next(frame for frame in frames if frame["type"] == "steer.drained")
+    assert requests[0].metadata["client_message_id"] == "question"
+    assert requests[1].metadata["client_message_id"] == drained["message_id"] != "question"
+    assert requests[1].metadata["octop_steer_continuation"] is True
     assert "turn.resumed" in types
     resumed = next(frame for frame in frames if frame["type"] == "turn.resumed")
     assert {
@@ -1076,6 +1084,7 @@ async def test_ws_channel_preempts_at_tool_boundary_when_steer_pending() -> None
 async def test_ws_channel_hitl_pause_parks_steers_for_post_resume_drain() -> None:
     """hitl_required parks the queue; it drains only after the SSE resume."""
     from octop.infra.gateway.steer import SteerCoordinator
+    from octop.infra.gateway.ws.ws_channel import resume_parked_steers
 
     hub = WebSocketHub()
     frames: list[dict[str, Any]] = []
@@ -1094,6 +1103,9 @@ async def test_ws_channel_hitl_pause_parks_steers_for_post_resume_drain() -> Non
 
         async def iter_turn_chunks(self, msg: InboundMessage) -> AsyncIterator[dict[str, Any]]:
             self.turn_texts.append(msg.text)
+            if msg.text == "also tweak it":
+                yield {"type": "done"}
+                return
             yield {"type": "token", "content": "need approval"}
             assert (
                 steer.admit(
@@ -1118,12 +1130,33 @@ async def test_ws_channel_hitl_pause_parks_steers_for_post_resume_drain() -> Non
     assert steer.has_pending("thread-1") is True
     ended = [f for f in frames if f["type"] == "turn.ended"]
     assert len(ended) == 1 and ended[0].get("hitl_paused") is True
-    taken = steer.take_hitl_pending("thread-1")
-    assert taken is not None
-    bundle, seq = taken
-    assert bundle.text == "also tweak it"
-    assert bundle.client_pending_ids == ["cp1"]
-    assert seq > 0
+    queued: list[InboundMessage] = []
+    gateway = SimpleNamespace(
+        steer=steer,
+        ws_hub=hub,
+        channel_manager=SimpleNamespace(
+            _queues={WS_CHANNEL_ID: object()}, enqueue=lambda _, msg: queued.append(msg)
+        ),
+    )
+    await resume_parked_steers(
+        SimpleNamespace(app_runtime=SimpleNamespace(gateway=gateway)),
+        agent_id="agent-1",
+        thread_id="thread-1",
+        session_key="sk",
+        channel_type="dashboard",
+        user_id=7,
+    )
+    drained = next(frame for frame in frames if frame["type"] == "steer.drained")
+    assert drained["client_pending_ids"] == ["cp1"]
+    assert drained["seq"] > 0
+    (continuation,) = queued
+    assert continuation.text == "also tweak it"
+    assert continuation.metadata["client_message_id"] == drained["message_id"]
+    assert continuation.metadata["octop_steer_continuation"] is True
+    await channel.handle_inbound(continuation)
+    users = [f for f in frames if f["type"] == "user"]
+    assert len(users) == 2
+    assert users[-1]["meta"]["steer"] is True
     assert steer.has_pending("thread-1") is False
 
 

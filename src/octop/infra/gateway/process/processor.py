@@ -67,6 +67,7 @@ from octop.infra.gateway.process.harness_request import (
 )
 from octop.infra.gateway.process.message_keys import (
     INBOUND_ATTACHMENTS_KEY,
+    STEER_CONTINUATION_KEY,
     chat_type_from_message,
     conversation_api_user_id,
     resolve_user_id_for_message,
@@ -2318,6 +2319,8 @@ class GlobalProcessor:
         )
 
         message_kwargs: dict[str, Any] = {}
+        if meta.get(STEER_CONTINUATION_KEY) is True:
+            message_kwargs[STEER_CONTINUATION_KEY] = True
         composer = meta.get(COMPOSER_CTX_KEY)
         if isinstance(composer, dict) and composer:
             message_kwargs[COMPOSER_CTX_KEY] = composer

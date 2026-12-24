@@ -26,6 +26,7 @@ from octop.infra.gateway.process.message_keys import (
     CHECKPOINT_TS_KEY,
     COMPOSER_CTX_KEY,
     INBOUND_ATTACHMENTS_KEY,
+    STEER_CONTINUATION_KEY,
     STREAM_ERROR_CODE_KEY,
     STREAM_ERROR_FLAG,
     parse_checkpoint_ts_ms,
@@ -1185,6 +1186,8 @@ def _serialize_history_message(
     if isinstance(usage, dict) and usage:
         entry["usage"] = usage
     if role == "user":
+        if additional_kwargs.get(STEER_CONTINUATION_KEY) is True:
+            entry["steer"] = True
         raw_ctx = additional_kwargs.get(COMPOSER_CTX_KEY)
         if isinstance(raw_ctx, dict) and raw_ctx:
             entry["composer_context"] = raw_ctx

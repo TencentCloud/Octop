@@ -26,7 +26,7 @@ export function asImageUrlString(value: unknown): string | undefined {
   return undefined;
 }
 
-/** Preserve valid siblings and leave structured tool outputs for extractToolData. */
+/** Preserve valid siblings and leave structured tool outputs for extractToolBlocks. */
 export function toHistoryContentBlocks(content: unknown): unknown[] {
   if (typeof content === "string") {
     return content.trim() ? [{ type: "text", text: content }] : [];

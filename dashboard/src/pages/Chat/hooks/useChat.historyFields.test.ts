@@ -133,3 +133,33 @@ it("ignores invalid tool blocks but retains valid data outputs and approval card
   expect(messages[1].toolData?.output).toBe('{"count":2}');
   expect(messages[2].hitlData?.status).toBe("pending");
 });
+
+it("preserves steer and pairs all valid tools around malformed blocks", () => {
+  const speakerFace = { name: "Alice" };
+  const messages = convertHistoryMessages([
+    { role: "user", steer: true, content: "continue" },
+    {
+      role: "assistant",
+      speakerFace,
+      content: [
+        { type: "tool_use", id: "a", name: "ls" },
+        null,
+        { type: "data", data: { name: "bad", arguments: {} } },
+        { type: "tool_use", id: "b", name: "read_file" },
+      ],
+    },
+    {
+      role: "tool",
+      content: [
+        { type: "tool_result", id: "b", output: "second" },
+        { type: "image", url: { href: url } },
+        { type: "tool_result", id: "a", output: "first" },
+      ],
+    },
+  ]);
+  expect(messages).toMatchObject([
+    { role: "user", steer: true },
+    { speakerFace, toolData: { callId: "a", output: "first" } },
+    { speakerFace, toolData: { callId: "b", output: "second" } },
+  ]);
+});
