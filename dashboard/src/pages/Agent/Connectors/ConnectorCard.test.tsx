@@ -48,7 +48,7 @@ describe("<ConnectorCard />", () => {
   it("shows the connector kind in the ID spot for computer use", () => {
     render(
       <ConnectorCard
-        entry={makeEntry({ kind: "open-computer-use", name: "Octop 电脑操控" })}
+        entry={makeEntry({ kind: "open-computer-use", name: "电脑操控" })}
         onConfigure={() => undefined}
       />,
     );

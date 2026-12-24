@@ -35,26 +35,8 @@ export interface ComputerUseStatus {
   error?: string | null;
 }
 
-export interface ComputerUseInstallResult {
-  ok: boolean;
-  already_installed: boolean;
-  install_command: string;
-  status: ComputerUseStatus;
-  error?: string | null;
-}
-
-export interface AgentComputerUse {
-  enabled: boolean;
-  skill_enabled: boolean;
-  connector?: string | null;
-}
-
 export const computerUseApi = {
   status: () => request<ComputerUseStatus>("/computer-use/status"),
-  install: () =>
-    request<ComputerUseInstallResult>("/computer-use/install", {
-      method: "POST",
-    }),
   requestPermissions: () =>
     request<void>("/computer-use/permissions/request", { method: "POST" }),
   openPermission: (permission: ComputerUsePermission) =>
@@ -67,13 +49,4 @@ export const computerUseApi = {
       method: "PUT",
       body: JSON.stringify({ target }),
     }),
-  getAgent: (agentId: string) =>
-    request<AgentComputerUse>(
-      `/agents/${encodeURIComponent(agentId)}/computer-use`,
-    ),
-  setAgent: (agentId: string, enabled: boolean) =>
-    request<AgentComputerUse>(
-      `/agents/${encodeURIComponent(agentId)}/computer-use`,
-      { method: "PUT", body: JSON.stringify({ enabled }) },
-    ),
 };

@@ -2363,7 +2363,7 @@
   },
   "computerUse": {
     "title": "Computer use",
-    "desc": "Let this expert see and operate desktop apps on this computer: read the UI, take screenshots, click, type and scroll. Turning it on enables the matching skill and connector.",
+    "desc": "Let this expert see and operate desktop apps on this computer: read the UI, take screenshots, click, type and scroll. Add \"Computer use\" under Connectors and attach it to the expert.",
     "stateReady": "Ready",
     "stateNeedsSetup": "Needs setup",
     "runtime": "Runtime",
@@ -2397,7 +2397,7 @@
     "changeTarget": "Change",
     "connected": "Connected",
     "targetTitle": "Which computer should computer use operate?",
-    "targetLead": "This machine has both its own desktop and an Octop remote desktop. Pick the one the expert operates from chat; you can switch any time on the card.",
+    "targetLead": "This machine has both its own desktop and an Octop remote desktop. Pick the one the expert operates from chat; you can switch any time in the connector settings.",
     "targetConfirm": "Turn on computer use",
     "target": {
       "local": {

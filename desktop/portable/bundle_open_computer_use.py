@@ -9,7 +9,6 @@ and lays it out as:
     bin/ocu[.cmd]                 short alias, like the upstream npm package
     Open Computer Use.app/        macOS only; notarized upstream bundle, kept intact
                                   (run in-process, so permissions belong to the client)
-    open-computer-use.LICENSE
 
 ``templates/launch.py`` prepends ``tools/bin`` to PATH, so agent shells and the
 ``open-computer-use`` stdio connector resolve it without Node or npm.
@@ -65,9 +64,6 @@ ASSETS: dict[str, tuple[str, str]] = {
         "353ba42cd603e53b4ec6043834b87a3f6a5566f7666e305231cbce6ef92c93cb",
     ),
 }
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-LICENSE_SRC = REPO_ROOT / "src/octop/infra/agents/builtin_skills/open-computer-use/LICENSE"
 
 # In-process (no LaunchServices app agent): macOS then grants Accessibility and
 # Screen Recording to the desktop client that runs Octop, not to "Open Computer Use".
@@ -148,7 +144,6 @@ def install(plat: str, archive: Path, tools: Path) -> Path:
         entry.write_bytes(data)
         entry.chmod(0o755)
         _write(bin_dir / "ocu", _POSIX_ALIAS, executable=True)
-    shutil.copyfile(LICENSE_SRC, tools / "open-computer-use.LICENSE")
     return entry
 
 
