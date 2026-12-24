@@ -7716,8 +7716,6 @@
     "source": "原图 {{width}} × {{height}} 像素",
     "zoom": "缩放",
     "recenter": "复位",
-    "ratio": "目标比例",
-    "originalRatio": "原始比例",
     "cropHint": "拖动图片调整位置。缩放到 100% 可看到完整图片，框外内容会被裁掉，空白处自动补透明边。",
     "moveImage": "拖动图片或使用方向键调整位置",
     "preview": "实际效果",

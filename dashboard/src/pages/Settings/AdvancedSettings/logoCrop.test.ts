@@ -25,14 +25,15 @@ it("centers the square crop, clamps panning and permits transparent padding", ()
   expect(outputSize(poster, fit)).toEqual({ width: 960, height: 960 });
 });
 
-it("fits over-wide text inside the nearest valid ratio and fills only on request", () => {
+it("shows the whole wordmark centered without stretching or cropping at 100%", () => {
   const crop = initialCrop("light", banner);
-  expect(crop).toMatchObject({ zoom: 1, ratio: 5 });
+  const ratio = 753 / 289;
+  expect(crop).toMatchObject({ zoom: 1, ratio });
   const fitted = placement(banner, crop);
-  expect(fitted.width).toBeCloseTo(5);
-  expect(fitted.top).toBeCloseTo(20 / 240);
-  const fill = placement(banner, { ...crop, zoom: 1.2 });
-  expect(fill.left).toBeCloseTo(-0.5);
+  expect(fitted.width).toBeCloseTo(ratio);
+  expect(fitted.top).toBeCloseTo((1 - ratio / 6) / 2);
+  const fill = placement(banner, { ...crop, zoom: 6 / ratio });
+  expect(fill.left).toBeCloseTo((ratio - 6) / 2);
   expect(fill.width).toBeCloseTo(6);
 });
 
@@ -58,27 +59,26 @@ it.each(["mark", "light", "dark"] as const)(
   },
 );
 
-it.each([
-  [1, 4096],
-  [4096, 1],
-  [4096, 2048],
-  [1024, 205],
-  [720, 200],
-  [500, 100],
-  [501, 100],
-])(
-  "keeps the %i × %i wordmark within API bounds after rounding",
-  (width, height) => {
-    const source = { width, height };
-    const crop = initialCrop("dark", source);
-    const size = outputSize(source, crop);
-    expect(size.height).toBeGreaterThan(0);
-    expect(size.height).toBeLessThanOrEqual(384);
-    expect(size.width).toBeLessThanOrEqual(1024);
-    expect(size.width).toBeGreaterThanOrEqual(2 * size.height);
-    expect(size.width).toBeLessThanOrEqual(5 * size.height);
-    if (width / height >= 2 && width / height <= 5)
-      expect(crop.ratio).toBe(width / height);
+it.each(["light", "dark"] as const)(
+  "keeps the built-in %s wordmark canvas at every zoom and source size",
+  (slot) => {
+    for (const source of [
+      poster,
+      banner,
+      { width: 753, height: 289 },
+      { width: 1, height: 4096 },
+      { width: 4096, height: 1 },
+      { width: 600, height: 200 },
+    ]) {
+      const crop = initialCrop(slot, source);
+      expect(crop.ratio).toBe(753 / 289);
+      for (const zoom of [0.1, 1, 4]) {
+        expect(outputSize(source, { ...crop, zoom })).toEqual({
+          width: 753,
+          height: 289,
+        });
+      }
+    }
   },
 );
 

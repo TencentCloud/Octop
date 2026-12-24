@@ -7716,8 +7716,6 @@
     "source": "Original image · {{width}} × {{height}} px",
     "zoom": "Zoom",
     "recenter": "Reset",
-    "ratio": "Aspect ratio",
-    "originalRatio": "Original",
     "cropHint": "Drag to reposition. At 100% the whole image is visible. Areas outside the frame are cropped and empty space stays transparent.",
     "moveImage": "Drag or use arrow keys to reposition the image",
     "preview": "Preview",

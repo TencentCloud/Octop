@@ -26,7 +26,6 @@ import styles from "./BrandingSection.module.less";
 
 const slots = ["mark", "light", "dark"] as const;
 type Changes = Partial<Record<LogoSlot, LogoDraft | null>>;
-const proportions = { mark: "1:1", light: "2:1 – 5:1", dark: "2:1 – 5:1" };
 
 function usePreview(file?: File | null) {
   const [url, setUrl] = useState<string>();
@@ -261,18 +260,15 @@ export default function BrandingSection() {
                   {name}
                 </span>
                 <span className={styles.info} id={`brand-info-${slot}`}>
-                  <span>{proportions[slot]}</span>
-                  <span>
-                    {t(
-                      inherits(slot)
-                        ? "branding.linked"
-                        : value !== undefined
-                        ? "branding.pending"
-                        : hasImage(slot)
-                        ? "branding.custom"
-                        : "branding.builtin",
-                    )}
-                  </span>
+                  {t(
+                    inherits(slot)
+                      ? "branding.linked"
+                      : value !== undefined
+                      ? "branding.pending"
+                      : hasImage(slot)
+                      ? "branding.custom"
+                      : "branding.builtin",
+                  )}
                 </span>
               </button>
               {value !== undefined && (

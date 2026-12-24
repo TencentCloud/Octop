@@ -1,6 +1,8 @@
 import type { LogoSlot } from "../../../api/modules/branding";
 
 export const maxLogoBytes = 2 * 1024 * 1024;
+// Both built-in logo_horizontal_*.png files use this canvas.
+const wordmarkSize = { width: 753, height: 289 } as const;
 
 export interface LogoSource {
   file: File;
@@ -9,7 +11,7 @@ export interface LogoSource {
 }
 
 export interface Crop {
-  ratio: number;
+  readonly ratio: number;
   zoom: number;
   x: number;
   y: number;
@@ -24,9 +26,8 @@ export interface LogoDraft {
 type Size = Pick<LogoSource, "width" | "height">;
 
 export function initialCrop(slot: LogoSlot, { width, height }: Size): Crop {
-  const ratio = slot === "mark" ? 1 : Math.min(5, Math.max(2, width / height));
   return {
-    ratio,
+    ratio: slot === "mark" ? 1 : wordmarkSize.width / wordmarkSize.height,
     // 100% always shows the whole image. Start square icons closer in, with room to zoom both ways.
     zoom:
       slot === "mark"
@@ -113,18 +114,10 @@ export async function readLogo(file: File) {
 }
 
 export function outputSize(source: Size, crop: Crop) {
+  if (crop.ratio !== 1) return wordmarkSize;
   const { scale } = placement(source, crop);
-  const { ratio } = crop;
-  const height = Math.max(
-    1,
-    Math.min(
-      Math.round(1 / scale),
-      ratio === 1 ? 1024 : 384,
-      Math.floor(1024 / ratio),
-    ),
-  );
-  const width = Math.round(height * ratio);
-  return { width, height };
+  const side = Math.max(1, Math.min(Math.round(1 / scale), 1024));
+  return { width: side, height: side };
 }
 
 export async function exportLogo(image: HTMLImageElement, draft: LogoDraft) {
@@ -136,9 +129,8 @@ export async function exportLogo(image: HTMLImageElement, draft: LogoDraft) {
   canvas.height = size.height;
   const context = canvas.getContext("2d")!;
   const draw = () => {
-    // Use the actual canvas ratio after rounding to whole pixels.
     const h = canvas.height;
-    const box = placement(source, { ...crop, ratio: canvas.width / h });
+    const box = placement(source, crop);
     context.imageSmoothingQuality = "high";
     context.drawImage(
       image,

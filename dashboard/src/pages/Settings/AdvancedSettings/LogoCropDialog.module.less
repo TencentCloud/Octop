@@ -4,7 +4,7 @@
   p,
   .icons,
   .zoom,
-  .ratio span {
+  .previewHeader span {
     color: var(--fn-text-secondary);
     font-size: 13px;
   }
@@ -74,7 +74,7 @@
   box-shadow: 0 0 0 100vmax rgba(15, 20, 33, 0.58);
 }
 .zoom,
-.ratio {
+.previewHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -100,9 +100,6 @@
   flex-direction: column;
   gap: 18px;
   min-width: 0;
-}
-.ratio :global(.octop-select) {
-  min-width: 106px;
 }
 .icons,
 .light,

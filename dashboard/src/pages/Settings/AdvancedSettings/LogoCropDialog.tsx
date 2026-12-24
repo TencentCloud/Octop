@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties } from "react";
-import { Button, Checkbox, Modal, Select } from "antd";
+import { Button, Checkbox, Modal } from "antd";
 import { RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { LogoSlot } from "../../../api/modules/branding";
@@ -42,13 +42,6 @@ export default function LogoCropDialog({
   const { ratio, zoom } = crop;
   const box = placement(source, crop);
   const size = outputSize(source, crop);
-  const originalRatio = source.width / source.height;
-  const ratios = [2, 3, 4, 5];
-  const original =
-    !mark &&
-    originalRatio >= 2 &&
-    originalRatio <= 5 &&
-    !ratios.includes(originalRatio);
   const style: CSSProperties = {
     left: (box.left / ratio) * 100 + "%",
     top: box.top * 100 + "%",
@@ -201,40 +194,9 @@ export default function LogoCropDialog({
           </div>
         </div>
         <div className={styles.controls}>
-          <div className={styles.ratio}>
-            <strong>{t("branding.ratio")}</strong>
-            {mark ? (
-              <span>1:1</span>
-            ) : (
-              <Select
-                aria-label={t("branding.ratio")}
-                disabled={busy}
-                value={ratio}
-                options={[
-                  ...(original
-                    ? [
-                        {
-                          value: originalRatio,
-                          label: t("branding.originalRatio"),
-                        },
-                      ]
-                    : []),
-                  ...ratios.map((value) => ({ value, label: value + ":1" })),
-                ]}
-                onChange={(value) =>
-                  setCrop({
-                    ...crop,
-                    ratio: value,
-                    x: box.offsetX,
-                    y: box.offsetY,
-                  })
-                }
-              />
-            )}
-          </div>
           <p>{t("branding.cropHint")}</p>
           <div>
-            <div className={styles.ratio}>
+            <div className={styles.previewHeader}>
               <strong>{t("branding.preview")}</strong>
               <span>
                 {size.width} × {size.height} px

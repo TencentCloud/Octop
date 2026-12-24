@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from octop.infra.errors import ErrorCode, OctopError
 
 MAX_BYTES = 2 * 1024 * 1024
+_WORDMARK_SIZE = (753, 289)  # Both built-in logo_horizontal_*.png canvases.
 _META = "branding"
 _ORIGINALS = "branding.sources"
 _SLOTS = ("mark", "light", "dark")
@@ -80,17 +81,20 @@ def _normalize(data: bytes, *, slot: str) -> bytes:
             oriented = ImageOps.exif_transpose(source)
             width, height = oriented.size
             mark = slot == "mark"
-            valid_ratio = width == height if mark else 2 * height <= width <= 5 * height
+            target = (1024, 1024) if mark else _WORDMARK_SIZE
+            valid_ratio = width * target[1] == height * target[0]
             if not valid_ratio:
-                ratio = "1:1" if mark else "2:1–5:1"
+                ratio = "1:1" if mark else f"{target[0]}:{target[1]}"
                 raise _invalid(slot, f"{slot} {width} × {height} px, expected {ratio}")
             image = oriented.convert("RGBA")
             image.info.clear()
             if not image.getbbox():
                 raise ValueError
-            image.thumbnail((1024, 1024 if mark else 384), Image.Resampling.LANCZOS)
+            image.thumbnail(target, Image.Resampling.LANCZOS)
             normalized = _encode(image)
-            # Bound even incompressible artwork without rejecting an otherwise valid upload.
+            # Keep the exact wordmark frame even for noisy artwork over the desktop cache limit.
+            if not mark and len(normalized) > 512 * 1024:
+                return _encode(image.quantize(method=Image.Quantize.FASTOCTREE))
             while len(normalized) > 512 * 1024:
                 image.thumbnail((image.width * 3 // 4, max(1, image.height * 3 // 4)))
                 normalized = _encode(image)

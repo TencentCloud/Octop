@@ -231,7 +231,7 @@ it("previews only the selected logo, links empty slots by opt-in and never cover
   fireEvent.click(reuse);
   expect(light).toHaveAttribute("src", "blob:preview-mark");
   expect(dark).toHaveAttribute("src", "blob:preview-mark");
-  pickImage("dark", 600, 200);
+  pickImage("dark", 753, 289);
   await waitFor(() => expect(dark).toHaveAttribute("src", "blob:preview-dark"));
   fireEvent.click(reuse);
   expect(light).toHaveAttribute("src", lightDefault);
@@ -244,6 +244,8 @@ it.each([
   ["mark", 640, 960],
   ["light", 500, 500],
   ["dark", 501, 100],
+  ["light", 600, 200],
+  ["dark", 500, 100],
 ] as const)(
   "waits for confirmation before changing %s with a %i × %i image",
   async (slot, width, height) => {
@@ -255,11 +257,14 @@ it.each([
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     const slider = screen.getByRole("slider");
     expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
     expect(slider).toHaveAttribute("min", "10");
     expect(slider).toHaveAttribute("max", "400");
     for (const value of [50, 100, 200, 75]) {
       fireEvent.change(slider, { target: { value } });
       expect(slider).toHaveValue(String(value));
+      if (slot !== "mark")
+        expect(screen.getByText("753 × 289 px")).toBeInTheDocument();
       expect(screen.getByText(value + "%")).toBeInTheDocument();
     }
     expect(preview).toHaveAttribute("src", original);
@@ -327,7 +332,7 @@ it("undoes one direct preview without dropping a different logo or version chang
   applyBranding(custom);
   render(<BrandingSection />);
   fireEvent.click(screen.getByRole("switch"));
-  pickImage("light", 720, 200);
+  pickImage("light", 1506, 578);
   await screen.findByText("branding.pending");
   const original = screen.getByAltText("branding.mark").getAttribute("src");
   pickImage("mark", 512, 512);

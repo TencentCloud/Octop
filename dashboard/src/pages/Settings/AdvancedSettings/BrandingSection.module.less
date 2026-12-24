@@ -83,17 +83,11 @@
 }
 
 .info {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 2px 8px;
+  text-align: center;
   color: var(--fn-text-secondary);
   padding: 0 4px 8px;
   font-size: 11px;
   line-height: 16px;
-  span {
-    white-space: nowrap;
-  }
 }
 
 .error {
@@ -140,9 +134,6 @@
 }
 
 @container (max-width: 375px) {
-  .info {
-    flex-direction: column;
-  }
   .label {
     flex-direction: column;
     gap: 4px;
@@ -160,7 +151,6 @@
   .grid {
     grid-template-columns: 1fr;
   }
-  .info,
   .label {
     flex-direction: row;
   }

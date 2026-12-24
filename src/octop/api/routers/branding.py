@@ -104,7 +104,7 @@ def put_branding(
     use_mark: Annotated[bool | None, Form()] = None,
     reset: Annotated[bool, Form()] = False,
 ) -> Branding:
-    """Upload independent square icons or 2:1–5:1 wordmarks (static PNG, JPEG or
+    """Upload independent square icons or 753:289 wordmarks (static PNG, JPEG or
     WebP, up to 2 MiB each). Only use the mark in empty slots when opted in."""
     assert server.services is not None
     uploads = {

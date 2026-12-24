@@ -1,6 +1,8 @@
 """The login surface is public. Changing it needs app_config."""
 
 from io import BytesIO
+from pathlib import Path
+from random import Random
 
 from PIL import Image
 
@@ -53,7 +55,7 @@ async def test_permissions_and_publication(env_admin_alice, tmp_path):
     hidden = {"show_version": "false"}
     assert await save(data=hidden) == {**DEFAULT, "show_version": False}
     view = await save(
-        data=hidden, files={"mark": ("icon.png", png()), "dark": ("dark.png", png(120, 40))}
+        data=hidden, files={"mark": ("icon.png", png()), "dark": ("dark.png", png(1506, 578))}
     )
     assert view["dark"] and not view["light"] and view["revision"]
     assert (await client.get(ADMIN + "/archive", headers=admin)).status_code == 404
@@ -86,7 +88,9 @@ async def test_permissions_and_publication(env_admin_alice, tmp_path):
         ).status_code == 304
 
     assert await save(data={"show_version": "true"}) == {**view, "show_version": True}
-    assert (await client.get(PUBLIC + "/image?slot=dark")).status_code == 200
+    published = await client.get(PUBLIC + "/image?slot=dark")
+    assert published.status_code == 200
+    assert Image.open(BytesIO(published.content)).size == (753, 289)
     cleared = await save(data={**hidden, "clear": "dark"})
     assert cleared["revision"] != view["revision"] and not cleared["dark"]
     assert (await client.get(PUBLIC + "/image?slot=dark")).status_code == 404
@@ -101,8 +105,8 @@ async def test_rejected_uploads_do_not_publish(env):
         b"<svg/>",
         b"x" * (MAX_BYTES + 1),
         png(4097, 1),
-        png(200, 100, animated=True),
-        png(200, 100)[:30],
+        png(753, 289, animated=True),
+        png(753, 289)[:30],
     ):
         result = await client.put(
             ADMIN,
@@ -144,7 +148,7 @@ async def test_independent_slots_and_optional_reuse(env, tmp_path):
     assert await save(use_mark="false") == mark
 
     # Clear only the main icon, retain a custom wordmark and leave the favicon built in.
-    light = await save(light=png(200, 100), clear="mark")
+    light = await save(light=png(753, 289), clear="mark")
     assert light["light"] and not light["mark"] and not light["dark"]
     assert _branded_asset("mark", server) is None
     assert _branded_asset("dark", server) is None
@@ -155,11 +159,33 @@ async def test_independent_slots_and_optional_reuse(env, tmp_path):
         for icon in (await client.get(PUBLIC + "/manifest.webmanifest")).json()["icons"]
     )
     original = _branded_asset("light", server).body
-    await save(mark=png(), dark=png(500, 100))
+    await save(mark=png(), dark=png(753, 289))
     assert _branded_asset("light", server).body == original
     assert await save(reset="true") == DEFAULT
-    assert (await save(dark=png(300, 100)))["dark"]
+    assert (await save(dark=png(753, 289)))["dark"]
     assert await save(clear="dark") == DEFAULT
+
+
+async def test_wordmarks_match_built_in_canvases_even_for_large_pngs(env):
+    client, _, admin = env
+    public = Path(__file__).resolve().parents[2] / "dashboard" / "public"
+    with Image.open(public / "logo_horizontal_dark.png") as source:
+        size = source.size
+    with Image.open(public / "logo_horizontal_white.png") as source:
+        assert source.size == size
+    raw = BytesIO()
+    Image.frombytes("RGB", size, Random(42).randbytes(size[0] * size[1] * 3)).save(raw, "PNG")
+    assert len(raw.getvalue()) > 512 * 1024
+    result = await client.put(
+        ADMIN,
+        headers=admin,
+        data={"show_version": "true"},
+        files={"light": ("large.png", raw.getvalue())},
+    )
+    assert result.status_code == 200
+    image = await client.get(PUBLIC + "/image?slot=light")
+    assert len(image.content) <= 512 * 1024
+    assert Image.open(BytesIO(image.content)).size == size
 
 
 async def test_bad_ratios_are_rejected_before_publishing(env):
@@ -172,8 +198,10 @@ async def test_bad_ratios_are_rejected_before_publishing(env):
         ("mark", 640, 960),
         ("mark", 100, 99),
         ("mark", 500, 100),
-        ("light", 199, 100),
-        ("dark", 501, 100),
+        ("light", 200, 100),
+        ("dark", 500, 100),
+        ("light", 753, 288),
+        ("dark", 754, 289),
         ("light", 300, 300),
     ):
         result = await client.put(
@@ -190,7 +218,7 @@ async def test_bad_ratios_are_rejected_before_publishing(env):
 
     # EXIF rotation changes which edge is the width.
     buf = BytesIO()
-    image = Image.new("RGB", (300, 100), "red")
+    image = Image.new("RGB", (753, 289), "red")
     exif = Image.Exif()
     exif[274] = 6
     image.save(buf, "JPEG", exif=exif)
@@ -200,5 +228,5 @@ async def test_bad_ratios_are_rejected_before_publishing(env):
         data={"show_version": "false"},
         files={"light": ("rotated.jpg", buf.getvalue())},
     )
-    assert result.status_code == 400 and "100 × 300" in result.json()["error"]["details"]["detail"]
+    assert result.status_code == 400 and "289 × 753" in result.json()["error"]["details"]["detail"]
     assert (await client.get(PUBLIC)).json() == stored.json()
