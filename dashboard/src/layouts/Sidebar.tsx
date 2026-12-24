@@ -562,6 +562,7 @@ export default function Sidebar({
     if (isMobile) onToggle();
   };
 
+  const centerLogo = !isRailCollapsed && !branding.show_version;
   const brandInner = (
     <>
       <img
@@ -579,13 +580,22 @@ export default function Sidebar({
         style={{
           height: isRailCollapsed ? 26 : isMobile ? 38 : 36,
           width: "auto",
-          maxWidth: isRailCollapsed ? 36 : isMobile ? 190 : 160,
+          // Leave symmetric room for the fold or drawer close button.
+          maxWidth: isRailCollapsed
+            ? 36
+            : centerLogo
+            ? isMobile
+              ? "calc(100% - 80px)"
+              : "calc(100% - 76px)"
+            : isMobile
+            ? 190
+            : 160,
           objectFit: "contain",
           display: "block",
           flexShrink: 0,
         }}
       />
-      {!isRailCollapsed && !isMobile && (
+      {!isRailCollapsed && !isMobile && branding.show_version && (
         /* Let the version badges shrink without squeezing the wordmark. */
         <div className={styles.brandMeta}>
           <CurrentVersionBadge isMobile={isMobile} />
@@ -807,7 +817,10 @@ export default function Sidebar({
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            padding: "env(safe-area-inset-top, 0px) 12px 0 16px",
+            position: "relative",
+            padding: centerLogo
+              ? "env(safe-area-inset-top, 0px) 12px 0"
+              : "env(safe-area-inset-top, 0px) 12px 0 16px",
             boxSizing: "border-box",
             flexShrink: 0,
             gap: 8,
@@ -817,6 +830,7 @@ export default function Sidebar({
             style={{
               display: "flex",
               alignItems: "center",
+              justifyContent: centerLogo ? "center" : undefined,
               gap: 6,
               minWidth: 0,
               flex: 1,
@@ -829,6 +843,7 @@ export default function Sidebar({
             onClick={onToggle}
             aria-label={t("nav.collapseSidebar")}
             style={{
+              ...(centerLogo && { position: "absolute", right: 12 }),
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -930,6 +945,7 @@ export default function Sidebar({
           className={cx(
             styles.brandRow,
             isRailCollapsed && styles.brandRowCollapsed,
+            centerLogo && styles.brandRowCentered,
           )}
         >
           {brandInner}

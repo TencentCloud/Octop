@@ -135,7 +135,7 @@ export default function BrandingSection() {
         return;
       }
       setError(undefined);
-      const crop = initialCrop(slot, source);
+      const crop = initialCrop(slot);
       const next = { source, crop, file };
       if (crop.ratio !== width / height) {
         setEditing({ slot, draft: next });
@@ -317,6 +317,7 @@ export default function BrandingSection() {
       {editing && originalUrl && (
         <LogoCropDialog
           slot={editing.slot}
+          showVersion={showVersion}
           draft={editing.draft}
           url={originalUrl}
           linked={

@@ -1,11 +1,19 @@
 import { expect, it } from "vitest";
-import { initialCrop, isStaticLogo, outputSize, placement } from "./logoCrop";
+import {
+  initialCrop,
+  isStaticLogo,
+  outputSize,
+  placement,
+  transformCrop,
+} from "./logoCrop";
 
 const poster = { width: 640, height: 960 };
 const banner = { width: 1200, height: 200 };
 
 it("centers the square crop, clamps panning and permits transparent padding", () => {
-  const crop = initialCrop("mark", poster);
+  const fit = initialCrop("mark");
+  expect(fit.zoom).toBe(1);
+  const crop = { ...fit, zoom: 1.5 };
   expect(placement(poster, crop)).toMatchObject({
     left: 0,
     top: -0.25,
@@ -20,13 +28,12 @@ it("centers the square crop, clamps panning and permits transparent padding", ()
     width: 320,
     height: 320,
   });
-  const fit = { ...crop, zoom: 1 };
   expect(placement(poster, fit).left).toBeCloseTo(1 / 6);
   expect(outputSize(poster, fit)).toEqual({ width: 960, height: 960 });
 });
 
 it("shows the whole wordmark centered without stretching or cropping at 100%", () => {
-  const crop = initialCrop("light", banner);
+  const crop = initialCrop("light");
   const ratio = 753 / 289;
   expect(crop).toMatchObject({ zoom: 1, ratio });
   const fitted = placement(banner, crop);
@@ -41,7 +48,7 @@ it.each(["mark", "light", "dark"] as const)(
   "zooms %s continuously through 100% with no gaps or jumps",
   (slot) => {
     const source = slot === "mark" ? poster : banner;
-    const crop = initialCrop(slot, source);
+    const crop = initialCrop(slot);
     const full = placement(source, { ...crop, zoom: 1 });
     for (const zoom of [0.1, 0.99, 1, 1.01, 2, 4]) {
       const box = placement(source, { ...crop, zoom });
@@ -70,7 +77,7 @@ it.each(["light", "dark"] as const)(
       { width: 4096, height: 1 },
       { width: 600, height: 200 },
     ]) {
-      const crop = initialCrop(slot, source);
+      const crop = initialCrop(slot);
       expect(crop.ratio).toBe(753 / 289);
       for (const zoom of [0.1, 1, 4]) {
         expect(outputSize(source, { ...crop, zoom })).toEqual({
@@ -81,6 +88,25 @@ it.each(["light", "dark"] as const)(
     }
   },
 );
+
+it("keeps the pointer anchored when zooming and pans as the pinch center moves", () => {
+  const crop = initialCrop("mark");
+  const point = { x: 0.1, y: -0.15 };
+  const anchored = transformCrop(poster, crop, 2, point);
+  const before = placement(poster, crop);
+  const after = placement(poster, anchored);
+  expect((point.x - after.offsetX) / after.width).toBeCloseTo(
+    point.x / before.width,
+  );
+  expect((point.y - after.offsetY) / after.height).toBeCloseTo(
+    point.y / before.height,
+  );
+  const moved = transformCrop(poster, crop, 2, point, { x: 0.2, y: -0.25 });
+  expect(moved.x).toBeCloseTo(0);
+  expect(moved.y).toBeCloseTo(0.05);
+  expect(transformCrop(poster, crop, 10).zoom).toBe(4);
+  expect(transformCrop(poster, crop, 0).zoom).toBe(0.1);
+});
 
 it("rejects animated containers before exporting a still frame", () => {
   const png = new DataView(new ArrayBuffer(32));

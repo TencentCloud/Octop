@@ -1,19 +1,25 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Button, Checkbox, Modal } from "antd";
-import { RotateCcw } from "lucide-react";
+import { Minus, PanelLeftClose, Plus, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { readStoredUpdateStatus } from "../../../utils/updateStatusCache";
 import type { LogoSlot } from "../../../api/modules/branding";
 import {
   exportLogo,
   initialCrop,
+  minZoom,
+  maxZoom,
   outputSize,
   placement,
+  transformCrop,
   type LogoDraft,
+  type Point,
 } from "./logoCrop";
 import styles from "./LogoCropDialog.module.less";
 
 interface Props {
   slot: LogoSlot;
+  showVersion: boolean;
   draft: LogoDraft;
   url: string;
   linked: string[];
@@ -21,8 +27,24 @@ interface Props {
   onApply: (value: LogoDraft, unlink: boolean) => void;
 }
 
+function framePoint(
+  frame: HTMLDivElement,
+  event: { clientX: number; clientY: number },
+): Point {
+  const rect = frame.getBoundingClientRect();
+  return {
+    x: (event.clientX - rect.left - rect.width / 2) / rect.height,
+    y: (event.clientY - rect.top) / rect.height - 0.5,
+  };
+}
+
+function midpoint(a: Point, b: Point) {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
 export default function LogoCropDialog({
   slot,
+  showVersion,
   draft,
   url,
   linked,
@@ -37,7 +59,9 @@ export default function LogoCropDialog({
   const [busy, setBusy] = useState(false);
   const image = useRef<HTMLImageElement>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number }>();
+  const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  const pointers = useRef(new Map<number, Point>());
+  const [version] = useState(() => readStoredUpdateStatus()?.current_version);
   const mark = slot === "mark";
   const { ratio, zoom } = crop;
   const box = placement(source, crop);
@@ -49,18 +73,40 @@ export default function LogoCropDialog({
     height: box.height * 100 + "%",
   };
 
-  function setCrop(next: LogoDraft["crop"]) {
+  function zoomTo(next: number) {
     setError("");
-    updateCrop(next);
+    updateCrop((prev) => transformCrop(source, prev, next));
   }
 
-  function pan(dx: number, dy: number) {
-    const height = frame.current!.getBoundingClientRect().height;
-    setCrop({
-      ...crop,
-      x: box.offsetX + dx / height,
-      y: box.offsetY + dy / height,
-    });
+  function move(from: Point, to: Point, factor = 1) {
+    setError("");
+    updateCrop((prev) =>
+      transformCrop(source, prev, prev.zoom * factor, from, to),
+    );
+  }
+
+  useEffect(() => {
+    if (!stage || busy) return;
+    function wheel(event: WheelEvent) {
+      if (!frame.current || !event.deltaY) return;
+      event.preventDefault();
+      const anchor = framePoint(frame.current, event);
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
+      const factor = Math.exp(
+        -Math.max(-200, Math.min(200, event.deltaY * unit)) / 500,
+      );
+      setError("");
+      updateCrop((prev) =>
+        transformCrop(source, prev, prev.zoom * factor, anchor),
+      );
+    }
+    // React's delegated wheel handler is passive, so it cannot stop page scrolling.
+    stage.addEventListener("wheel", wheel, { passive: false });
+    return () => stage.removeEventListener("wheel", wheel);
+  }, [stage, busy, source]);
+
+  function release(event: { pointerId: number }) {
+    pointers.current.delete(event.pointerId);
   }
 
   async function apply() {
@@ -104,6 +150,7 @@ export default function LogoCropDialog({
       <div className={styles.editor}>
         <div>
           <div
+            ref={setStage}
             className={styles.stage}
             data-slot={slot}
             role="group"
@@ -116,31 +163,51 @@ export default function LogoCropDialog({
                 ArrowUp: [0, -1],
                 ArrowDown: [0, 1],
               };
-              const move = delta[event.key];
-              if (!move || busy) return;
+              const direction = delta[event.key];
+              if (!direction || busy) return;
               event.preventDefault();
-              const step = event.shiftKey ? 10 : 1;
-              pan(move[0] * step, move[1] * step);
+              const step =
+                (event.shiftKey ? 10 : 1) /
+                frame.current!.getBoundingClientRect().height;
+              move(
+                { x: 0, y: 0 },
+                { x: direction[0] * step, y: direction[1] * step },
+              );
             }}
             onPointerDown={(event) => {
-              if (busy || !event.isPrimary || event.button !== 0) return;
+              if (busy || event.button !== 0 || pointers.current.size >= 2)
+                return;
               event.currentTarget.setPointerCapture(event.pointerId);
-              drag.current = {
-                id: event.pointerId,
-                x: event.clientX,
-                y: event.clientY,
-              };
+              pointers.current.set(
+                event.pointerId,
+                framePoint(frame.current!, event),
+              );
             }}
             onPointerMove={(event) => {
-              const start = drag.current;
-              if (!start || start.id !== event.pointerId || busy) return;
-              pan(event.clientX - start.x, event.clientY - start.y);
-              start.x = event.clientX;
-              start.y = event.clientY;
+              const points = pointers.current;
+              const start = points.get(event.pointerId);
+              if (!start || busy) return;
+              const next = framePoint(frame.current!, event);
+              const other = [...points.values()].find(
+                (point) => point !== start,
+              );
+              points.set(event.pointerId, next);
+              if (!other) {
+                move(start, next);
+                return;
+              }
+              const before = Math.hypot(start.x - other.x, start.y - other.y);
+              const after = Math.hypot(next.x - other.x, next.y - other.y);
+              if (before && after)
+                move(
+                  midpoint(start, other),
+                  midpoint(next, other),
+                  after / before,
+                );
             }}
-            onLostPointerCapture={() => {
-              drag.current = undefined;
-            }}
+            onPointerUp={release}
+            onPointerCancel={release}
+            onLostPointerCapture={release}
           >
             <div
               ref={frame}
@@ -160,33 +227,38 @@ export default function LogoCropDialog({
             </div>
           </div>
           <div className={styles.zoom}>
-            <label htmlFor="logo-zoom">{t("branding.zoom")}</label>
+            <Button
+              type="text"
+              aria-label={t("branding.zoomOut")}
+              icon={<Minus size={17} />}
+              disabled={busy || zoom <= minZoom}
+              onClick={() => zoomTo((Math.round(zoom * 100) - 10) / 100)}
+            />
             <input
               id="logo-zoom"
               type="range"
-              min={10}
-              max={400}
-              aria-valuetext={`${Math.round(zoom * 100)}%`}
+              min={minZoom * 100}
+              max={maxZoom * 100}
+              aria-label={t("branding.zoom")}
+              aria-valuetext={String(Math.round(zoom * 100)) + "%"}
               value={Math.round(zoom * 100)}
               disabled={busy}
-              onChange={(event) => {
-                const next = event.target.valueAsNumber / 100;
-                setCrop({
-                  ...crop,
-                  zoom: next,
-                  x: (box.offsetX * next) / zoom,
-                  y: (box.offsetY * next) / zoom,
-                });
-              }}
+              onChange={(event) => zoomTo(event.target.valueAsNumber / 100)}
             />
-            <output htmlFor="logo-zoom">{Math.round(zoom * 100)}%</output>
             <Button
-              size="small"
+              type="text"
+              aria-label={t("branding.zoomIn")}
+              icon={<Plus size={17} />}
+              disabled={busy || zoom >= maxZoom}
+              onClick={() => zoomTo((Math.round(zoom * 100) + 10) / 100)}
+            />
+            <Button
               type="text"
               disabled={busy}
               icon={<RotateCcw size={14} />}
               onClick={() => {
-                setCrop(initialCrop(slot, source));
+                setError("");
+                updateCrop(initialCrop(slot));
               }}
             >
               {t("branding.recenter")}
@@ -227,14 +299,18 @@ export default function LogoCropDialog({
             ) : (
               [slot, slot === "light" ? "dark" : "light"].map((theme) => (
                 <div key={theme} className={styles[theme]}>
-                  <div
-                    className={styles.clip}
-                    style={{
-                      width: Math.min(160, 36 * ratio),
-                      aspectRatio: ratio,
-                    }}
-                  >
-                    <img alt="" src={url} style={style} />
+                  <div className={styles.rail} data-centered={!showVersion}>
+                    <div
+                      className={styles.clip}
+                      style={{
+                        width: Math.min(160, 36 * ratio),
+                        aspectRatio: ratio,
+                      }}
+                    >
+                      <img alt="" src={url} style={style} />
+                    </div>
+                    {showVersion && version && <span>v{version}</span>}
+                    <PanelLeftClose size={16} aria-hidden />
                   </div>
                 </div>
               ))

@@ -258,6 +258,7 @@ it.each([
     const slider = screen.getByRole("slider");
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("combobox")).toBeNull();
+    expect(slider).toHaveValue("100");
     expect(slider).toHaveAttribute("min", "10");
     expect(slider).toHaveAttribute("max", "400");
     for (const value of [50, 100, 200, 75]) {
@@ -265,8 +266,15 @@ it.each([
       expect(slider).toHaveValue(String(value));
       if (slot !== "mark")
         expect(screen.getByText("753 × 289 px")).toBeInTheDocument();
-      expect(screen.getByText(value + "%")).toBeInTheDocument();
+      expect(screen.queryByText(value + "%")).toBeNull();
+      expect(slider).toHaveAttribute("aria-valuetext", value + "%");
     }
+    fireEvent.click(screen.getByLabelText("branding.zoomIn"));
+    expect(slider).toHaveValue("85");
+    fireEvent.click(screen.getByLabelText("branding.zoomOut"));
+    expect(slider).toHaveValue("75");
+    fireEvent.click(screen.getByText("branding.recenter"));
+    expect(slider).toHaveValue("100");
     expect(preview).toHaveAttribute("src", original);
     fireEvent.click(screen.getByText("branding.cancel"));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -275,6 +283,32 @@ it.each([
     expect(brandingApi.save).not.toHaveBeenCalled();
   },
 );
+
+it("zooms with the wheel inside the crop stage and resets to the entire image", async () => {
+  render(<BrandingSection />);
+  pickImage("mark", 640, 960);
+  const slider = await screen.findByRole("slider");
+  const stage = screen.getByRole("group", { name: "branding.moveImage" });
+  vi.spyOn(stage.firstElementChild!, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 200, 200),
+  );
+  const wheel = (deltaY: number) =>
+    fireEvent.wheel(stage, {
+      deltaY,
+      clientX: 100,
+      clientY: 100,
+      cancelable: true,
+    });
+  expect(wheel(-100)).toBe(false);
+  expect(Number((slider as HTMLInputElement).value)).toBeGreaterThan(100);
+  wheel(100);
+  expect(slider).toHaveValue("100");
+  wheel(100);
+  expect(Number((slider as HTMLInputElement).value)).toBeLessThan(100);
+  fireEvent.click(screen.getByText("branding.recenter"));
+  expect(screen.getByText("960 × 960 px")).toBeInTheDocument();
+  expect(brandingApi.save).not.toHaveBeenCalled();
+});
 
 it("rejects oversized images before offering a crop", async () => {
   render(<BrandingSection />);
@@ -312,7 +346,7 @@ it("keeps the original for recropping and sends only the result on save", async 
   expect(await screen.findByRole("slider")).toHaveValue("200");
   expect(screen.getByText("480 × 480 px")).toBeInTheDocument();
   fireEvent.click(screen.getByText("branding.recenter"));
-  expect(screen.getByText("640 × 640 px")).toBeInTheDocument();
+  expect(screen.getByText("960 × 960 px")).toBeInTheDocument();
   fireEvent.click(
     within(screen.getByRole("dialog")).getByText("branding.cancel"),
   );

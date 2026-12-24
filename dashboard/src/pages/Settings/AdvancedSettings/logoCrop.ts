@@ -25,14 +25,13 @@ export interface LogoDraft {
 
 type Size = Pick<LogoSource, "width" | "height">;
 
-export function initialCrop(slot: LogoSlot, { width, height }: Size): Crop {
+export const minZoom = 0.1;
+export const maxZoom = 4;
+
+export function initialCrop(slot: LogoSlot): Crop {
   return {
     ratio: slot === "mark" ? 1 : wordmarkSize.width / wordmarkSize.height,
-    // 100% always shows the whole image. Start square icons closer in, with room to zoom both ways.
-    zoom:
-      slot === "mark"
-        ? Math.min(3, Math.max(width / height, height / width))
-        : 1,
+    zoom: 1,
     x: 0,
     y: 0,
   };
@@ -56,6 +55,30 @@ export function placement(source: Size, crop: Crop) {
     offsetY,
     left: (ratio - width) / 2 + offsetX,
     top: (1 - height) / 2 + offsetY,
+  };
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+// Keep the same image point under the cursor or pinch midpoint, even at zoom limits.
+export function transformCrop(
+  source: Size,
+  crop: Crop,
+  zoom: number,
+  from: Point = { x: 0, y: 0 },
+  to: Point = from,
+): Crop {
+  const next = Math.min(maxZoom, Math.max(minZoom, zoom));
+  const factor = next / crop.zoom;
+  const box = placement(source, crop);
+  return {
+    ...crop,
+    zoom: next,
+    x: to.x + (box.offsetX - from.x) * factor,
+    y: to.y + (box.offsetY - from.y) * factor,
   };
 }
 

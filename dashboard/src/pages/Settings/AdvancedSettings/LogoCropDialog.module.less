@@ -90,9 +90,9 @@
     accent-color: var(--fn-text-primary);
     margin: 0;
   }
-  output {
-    text-align: right;
-    width: 39px;
+  :global(.octop-btn) {
+    padding-inline: 8px;
+    flex-shrink: 0;
   }
 }
 .controls {
@@ -132,9 +132,45 @@
 }
 .light {
   background: #fff;
+  color: #414453;
 }
 .dark {
   background: #1a1c28;
+  color: #dfe3f3;
+}
+.rail {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 220px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 38px 0 14px;
+  gap: 6px;
+  &[data-centered="true"] {
+    justify-content: center;
+    padding: 0;
+  }
+  .clip {
+    flex-shrink: 0;
+  }
+  span {
+    min-width: 0;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 18px;
+    border-radius: 10px;
+    padding: 0 8px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    background: #9296aa26;
+  }
+  svg {
+    position: absolute;
+    right: 10px;
+    opacity: 0.65;
+  }
 }
 @media (max-width: 767px) {
   // layout.css adds margins to every modal element, including the mask and footer.
@@ -182,6 +218,10 @@
   }
   .zoom {
     margin-top: 4px;
+    gap: 4px;
+    :global(.octop-btn-icon-only) {
+      width: 40px;
+    }
     input {
       height: 36px;
     }

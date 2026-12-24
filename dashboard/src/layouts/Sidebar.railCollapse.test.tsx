@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,7 @@ vi.hoisted(() => {
 });
 import { LayoutModeProvider } from "../context/LayoutModeContext";
 import { LAYOUT_MODE_KEY } from "./layoutModeStorage";
+import { applyBranding, defaultBranding } from "../context/branding";
 import Sidebar from "./Sidebar";
 import styles from "./Sidebar.module.less";
 
@@ -83,6 +84,23 @@ describe("nav rail fold control", () => {
 
     await userEvent.setup().click(button);
     expect(onNavFold).toHaveBeenCalledTimes(1);
+  });
+
+  it("centers the expanded logo without leaving an empty version slot", () => {
+    const { container } = renderSidebar({ collapsed: false });
+    const row = container.querySelector<HTMLElement>(`.${styles.brandRow}`)!;
+    const fold = row.lastElementChild;
+    expect(row.querySelector(`.${styles.brandMeta}`)).toBeInTheDocument();
+    try {
+      act(() => applyBranding({ ...defaultBranding, show_version: false }));
+      expect(row).toHaveClass(styles.brandRowCentered);
+      expect(row.querySelector(`.${styles.brandMeta}`)).toBeNull();
+      expect(row.lastElementChild).toBe(fold);
+    } finally {
+      act(() => applyBranding(defaultBranding));
+    }
+    expect(row).not.toHaveClass(styles.brandRowCentered);
+    expect(row.querySelector(`.${styles.brandMeta}`)).toBeInTheDocument();
   });
 
   it("does not cover the mark when the rail is collapsed", () => {
