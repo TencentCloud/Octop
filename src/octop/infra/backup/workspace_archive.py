@@ -18,11 +18,17 @@ from octop.infra.agents.builtin_skills import (
     is_octop_builtin_skills_path,
 )
 from octop.infra.agents.workspace.dir import DEFAULT_SYSTEM_FILES_PATH
+from octop.infra.errors import ErrorCode, OctopError
 
 if TYPE_CHECKING:
     from octop_harness.backends.workspace import BackendWorkspace
 
 WorkspaceImportMode = Literal["merge", "replace"]
+
+# Twice the theme archive budget for the 200 MiB workspace upload limit.
+_MAX_ZIP_ENTRIES = 10_000
+_MAX_ZIP_UNCOMPRESSED_BYTES = 500 * 1024 * 1024
+_ZIP_READ_CHUNK = 64 * 1024
 
 _SKIP_DIR_NAMES = frozenset({".git", "__pycache__", ".venv", "node_modules"})
 # WAL index files. SQLite rebuilds them; a live one is memory-mapped and Windows
@@ -173,14 +179,44 @@ def _clear_local_workspace(workspace_dir: Path) -> None:
 
 def _iter_zip_entries(data: bytes) -> list[tuple[str, bytes]]:
     out: list[tuple[str, bytes]] = []
-    with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
-        for info in zf.infolist():
-            if info.is_dir():
-                continue
-            safe = _safe_zip_name(info.filename)
-            if safe is None:
-                continue
-            out.append((safe, zf.read(info)))
+    try:
+        with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+            infos = zf.infolist()
+            if len(infos) > _MAX_ZIP_ENTRIES:
+                raise OctopError(ErrorCode.SLASH_BAD_ARGS, "workspace archive has too many entries")
+            if sum(info.file_size for info in infos) > _MAX_ZIP_UNCOMPRESSED_BYTES:
+                raise OctopError(
+                    ErrorCode.SLASH_BAD_ARGS, "workspace archive uncompressed size too large"
+                )
+
+            total = 0
+            for info in infos:
+                if info.is_dir():
+                    continue
+                safe = _safe_zip_name(info.filename)
+                if safe is None:
+                    continue
+                chunks: list[bytes] = []
+                entry_size = 0
+                with zf.open(info) as source:
+                    while chunk := source.read(
+                        min(
+                            _ZIP_READ_CHUNK,
+                            info.file_size - entry_size + 1,
+                            _MAX_ZIP_UNCOMPRESSED_BYTES - total + 1,
+                        )
+                    ):
+                        entry_size += len(chunk)
+                        total += len(chunk)
+                        if entry_size > info.file_size or total > _MAX_ZIP_UNCOMPRESSED_BYTES:
+                            raise OctopError(
+                                ErrorCode.SLASH_BAD_ARGS,
+                                "workspace archive uncompressed size too large",
+                            )
+                        chunks.append(chunk)
+                out.append((safe, b"".join(chunks)))
+    except zipfile.BadZipFile as exc:
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "invalid workspace ZIP archive") from exc
     return out
 
 
