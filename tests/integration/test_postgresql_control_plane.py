@@ -13,12 +13,17 @@ from __future__ import annotations
 
 import os
 import shutil
+import threading
+import time
 import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
 
+from octop.infra.db.pool import PostgresPool
 from tests.support.postgresql import requires_postgresql
 
 
@@ -45,6 +50,75 @@ def _pg_payload_from_url(url: str) -> dict[str, object]:
         "password": parsed.password or "",
         "url": url,
     }
+
+
+def _isolated_auth_pool() -> tuple[PostgresPool, str, str]:
+    import psycopg
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+    schema = "auth_counter_" + uuid.uuid4().hex[:12]
+    application_name = "octop-auth-counter-" + uuid.uuid4().hex[:8]
+    url = _conninfo()
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(f'CREATE SCHEMA "{schema}"')
+    info = conninfo_to_dict(url)
+    info["options"] = f"-c search_path={schema}"
+    info["application_name"] = application_name
+    return PostgresPool(make_conninfo(**info), min_size=1, max_size=8), schema, application_name
+
+
+def _wait_for_pg_lock_waiters(application_name: str, expected: int) -> None:
+    import psycopg
+
+    deadline = time.monotonic() + 10
+    observed = 0
+    with psycopg.connect(_conninfo(), autocommit=True) as conn:
+        while time.monotonic() < deadline:
+            row = conn.execute(
+                "SELECT count(*) FROM pg_stat_activity "
+                "WHERE application_name = %s AND wait_event_type = 'Lock'",
+                (application_name,),
+            ).fetchone()
+            observed = int(row[0])
+            if observed >= expected:
+                return
+            time.sleep(0.01)
+    raise AssertionError(f"only {observed} of {expected} workers reached a PostgreSQL lock wait")
+
+
+def _run_with_pg_row_lock(
+    pool: PostgresPool,
+    application_name: str,
+    lock_sql: str,
+    row_id: int,
+    operation: Callable[[], object],
+) -> list[object]:
+    worker_count = 5
+    start = threading.Barrier(worker_count + 1)
+
+    def worker() -> object:
+        start.wait(timeout=10)
+        return operation()
+
+    with pool.connect() as holder:
+        holder.execute("BEGIN")
+        holder.execute(lock_sql, (row_id,))
+        with ThreadPoolExecutor(max_workers=worker_count) as executor:
+            futures = [executor.submit(worker) for _ in range(worker_count)]
+            start.wait(timeout=10)
+            try:
+                _wait_for_pg_lock_waiters(application_name, worker_count)
+            finally:
+                holder.execute("ROLLBACK")
+            return [future.result(timeout=10) for future in futures]
+
+
+def _drop_auth_test_schema(pool: PostgresPool, schema: str) -> None:
+    import psycopg
+
+    pool.close()
+    with psycopg.connect(_conninfo(), autocommit=True) as conn:
+        conn.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
 
 
 @requires_postgresql
@@ -168,6 +242,103 @@ def test_pg_control_plane_repo_smoke() -> None:
         assert len(ProviderRepo(pool).list_all()) >= 1
     finally:
         pool.close()
+
+
+@requires_postgresql
+@pytest.mark.postgresql
+def test_pg_auth_failure_counters_serialize_concurrent_failures() -> None:
+    from octop.infra.db.migrate import run_migrations
+    from octop.infra.db.repos.users import UserRepo
+
+    pool, schema, application_name = _isolated_auth_pool()
+    try:
+        run_migrations(pool)
+        users = UserRepo(pool)
+        user_id = users.create(
+            username=f"auth_counter_{uuid.uuid4().hex[:8]}", password_hash="x", role="user"
+        )
+        now = 1_800_000_000
+
+        login_results = _run_with_pg_row_lock(
+            pool,
+            application_name,
+            "SELECT id FROM users WHERE id = ? FOR UPDATE",
+            user_id,
+            lambda: users.record_failed_login(
+                user_id, max_attempts=5, lockout_seconds=900, now=now
+            ),
+        )
+        row = users.get(user_id)
+        assert row is not None
+        assert login_results.count(900) == 1
+        assert row.login_failed_count == 0
+        assert row.login_locked_until == now + 900
+        assert (
+            users.record_failed_login(user_id, max_attempts=5, lockout_seconds=900, now=now + 1)
+            == 899
+        )
+        row = users.get(user_id)
+        assert row is not None and row.login_failed_count == 0
+
+        mfa_results = _run_with_pg_row_lock(
+            pool,
+            application_name,
+            "SELECT id FROM users WHERE id = ? FOR UPDATE",
+            user_id,
+            lambda: users.record_mfa_failure(user_id, max_attempts=5, lockout_seconds=900, now=now),
+        )
+        row = users.get(user_id)
+        assert row is not None
+        assert mfa_results.count(900) == 1
+        assert row.mfa_failed_count == 0
+        assert row.mfa_locked_until == now + 900
+        assert (
+            users.record_mfa_failure(user_id, max_attempts=5, lockout_seconds=900, now=now + 1)
+            == 899
+        )
+        row = users.get(user_id)
+        assert row is not None and row.mfa_failed_count == 0
+    finally:
+        _drop_auth_test_schema(pool, schema)
+
+
+@requires_postgresql
+@pytest.mark.postgresql
+def test_pg_auth_challenge_attempts_serialize_and_burn() -> None:
+    from octop.infra.db.migrate import run_migrations
+    from octop.infra.db.repos.auth_challenges import KIND_MFA, AuthChallengeRepo
+    from octop.infra.db.repos.users import UserRepo
+
+    pool, schema, application_name = _isolated_auth_pool()
+    try:
+        run_migrations(pool)
+        user_id = UserRepo(pool).create(
+            username=f"challenge_counter_{uuid.uuid4().hex[:8]}",
+            password_hash="x",
+            role="user",
+        )
+        challenges = AuthChallengeRepo(pool)
+        challenge = challenges.insert(
+            kind=KIND_MFA,
+            user_id=user_id,
+            expires_at=1_900_000_000,
+        )
+        now = 1_800_000_000
+        results = _run_with_pg_row_lock(
+            pool,
+            application_name,
+            "SELECT id FROM auth_challenges WHERE id = ? FOR UPDATE",
+            challenge.id,
+            lambda: challenges.increment_attempts(challenge.id, max_attempts=5, now=now),
+        )
+        assert all(result is not None for result in results)
+        row = challenges.get(challenge.id)
+        assert row is not None
+        assert row.attempts == 5
+        assert row.consumed_at == now
+        assert challenges.increment_attempts(challenge.id, max_attempts=5, now=now + 1) is None
+    finally:
+        _drop_auth_test_schema(pool, schema)
 
 
 @requires_postgresql

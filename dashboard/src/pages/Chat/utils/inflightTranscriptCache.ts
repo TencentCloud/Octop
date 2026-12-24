@@ -39,6 +39,8 @@ function slimMessage(message: ChatMessage): ChatMessage {
         : undefined,
     speakerAgentId: message.speakerAgentId,
     turnId: message.turnId,
+    // Preserve the turn boundary without restoring a stale withdrawal action.
+    steer: message.steer || message.steerPending || undefined,
     author: message.author,
     teamWrapup: message.teamWrapup,
     errorInfo: message.errorInfo,
@@ -126,6 +128,7 @@ function parseTail(raw: string): ChatMessage[] | null {
           typeof row.turnId === "string" && row.turnId.trim()
             ? row.turnId
             : undefined,
+        steer: row.steer === true ? true : undefined,
         author: parseCachedAuthor(row.author),
         teamWrapup: row.teamWrapup === true ? true : undefined,
         toolData:

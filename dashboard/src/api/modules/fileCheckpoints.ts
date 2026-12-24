@@ -2,6 +2,8 @@ import { request } from "../request";
 
 export interface TurnSummaryFile {
   path: string;
+  /** Equivalent workspace-relative path for a checkpoint recorded on the host. */
+  workspace_path?: string | null;
   added: number;
   removed: number;
   write_count: number;

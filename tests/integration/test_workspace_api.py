@@ -6,6 +6,7 @@ through ``agent.workspace`` backed by ``local_shell`` on the agent dir.
 
 from __future__ import annotations
 
+import zipfile
 from io import BytesIO
 from typing import Any
 
@@ -135,6 +136,48 @@ async def test_read_missing_file_404(env: Any) -> None:
 
 
 # --- upload + download ------------------------------------------------------
+
+
+@pytest.mark.parametrize("mode", ["merge", "replace"])
+async def test_import_workspace_archive_roundtrip(env: Any, mode: str) -> None:
+    c, srv, auth, aid = env
+    workspace = srv.app_runtime.agent_registry.get_agent(aid).workspace
+    await workspace.aupload_bytes("old.txt", b"keep")
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("new.txt", b"new")
+
+    response = await c.post(
+        f"/api/agents/{aid}/workspace/archive",
+        params={"mode": mode},
+        headers=auth,
+        files={"file": ("workspace.zip", buf.getvalue(), "application/zip")},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"ok": True, "mode": mode, "imported": 1, "warnings": []}
+    assert await workspace.adownload_bytes("new.txt") == b"new"
+    assert (await workspace.adownload_bytes("old.txt") is not None) == (mode == "merge")
+
+
+@pytest.mark.parametrize("invalid", ["empty", "bad_zip", "oversize"])
+async def test_import_workspace_archive_bad_args(
+    env: Any, monkeypatch: pytest.MonkeyPatch, invalid: str
+) -> None:
+    from octop.api.routers import workspace
+
+    c, _srv, auth, aid = env
+    data = b"" if invalid == "empty" else b"not a zip"
+    if invalid == "oversize":
+        monkeypatch.setattr(workspace, "_MAX_WORKSPACE_ARCHIVE_BYTES", 4)
+    response = await c.post(
+        f"/api/agents/{aid}/workspace/archive",
+        headers=auth,
+        files={"file": ("workspace.zip", data, "application/zip")},
+    )
+
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == "SLASH_BAD_ARGS"
 
 
 async def test_upload_then_download_binary(env: Any) -> None:

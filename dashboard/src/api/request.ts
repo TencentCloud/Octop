@@ -432,6 +432,7 @@ async function retryWithDesktopSession(
 export async function request<T = unknown>(
   path: string,
   options: RequestInit = {},
+  onResponseStatus?: (status: number) => void,
 ): Promise<T> {
   assertNotSetupLocked(path);
 
@@ -446,6 +447,8 @@ export async function request<T = unknown>(
 
   const retried = await retryWithDesktopSession(path, url, options, response);
   if (retried) response = retried;
+  // Expose the final status even if decoding the body fails. Never pass the body or headers.
+  onResponseStatus?.(response.status);
 
   if (await check503ForSetupRequired(path, response)) {
     throw new SetupRequiredError();
