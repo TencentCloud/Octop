@@ -5731,13 +5731,15 @@ class AgentManager:
             extract_original_plugin_label,
             sanitize_plugin_tool_names,
         )
+        from octop.infra.agents.widget_tools import SHOW_WIDGET_TOOL  # noqa: PLC0415
 
         sanitize_plugin_tool_names(
             plugin_tools,
             reserved={
                 str(getattr(t, "name", ""))
                 for t in [*(cron_tools or []), *knowledge_tools, *api_tools, *mobile_tools]
-            },
+            }
+            | {SHOW_WIDGET_TOOL},
         )
         self._plugin_tool_labels[row.agent_id] = {
             str(getattr(tool, "name", "")): label
@@ -5824,6 +5826,9 @@ class AgentManager:
         merged_tools.extend(knowledge_tools)
         merged_tools.extend(api_tools)
         merged_tools.extend(mobile_tools)
+        from octop.infra.agents.widget_tools import build_show_widget_tool  # noqa: PLC0415
+
+        merged_tools.append(build_show_widget_tool())
         merged_tools.extend(plugin_tools)
         merged_tools.extend(
             shared_memory_tools(row, self._repos.secret_repo, self._repos.agent_repo.get)

@@ -1,6 +1,7 @@
 import * as React from "react";
 import * as ReactJSX from "react/jsx-runtime";
 import { DefaultToolRenderer } from "./builtin/DefaultToolRenderer";
+import { InlineWidgetRenderer } from "./builtin/InlineWidgetRenderer";
 import { builtinPluginHost } from "./host";
 import { registerToolRenderer } from "./registry";
 
@@ -29,6 +30,11 @@ export function ensureBuiltinToolRenderers(): void {
     id: "default",
     pluginId: "builtin",
     component: DefaultToolRenderer,
+  });
+  registerToolRenderer({
+    id: "inline_widget",
+    pluginId: "builtin",
+    component: InlineWidgetRenderer,
   });
   void builtinPluginHost;
 }
