@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, messages_from_dict
 from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
 
 from octop.infra.gateway.process.processor import GlobalProcessor, _overwrite_last_user_text
@@ -148,3 +149,31 @@ async def test_dashboard_turn_applies_hitl_policy() -> None:
         meta={"hitl_policy": {"mode": "allow_all"}},
     )
     assert processor.hitl_coordinator.session_policies.get("thr").mode == "allow_all"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("steer", [False, True])
+async def test_dashboard_history_distinguishes_steers_from_new_questions(steer: bool) -> None:
+    from octop.api.routers.chat.serialize import _serialize_history_message
+    from octop.infra.history.projection import TurnHistoryTracker
+
+    processor = _processor(thread=None)
+    meta = {"client_message_id": "question"}
+    if steer:
+        meta.update(octop_steer_continuation=True, client_message_id="correction")
+    msg = InboundMessage(
+        channel_id="ws",
+        channel_type="dashboard",
+        tenant_id="agent-1",
+        channel_subject=ChannelSubject(subject_id="1"),
+        content=[TextContent(text="use plan B")],
+        metadata=meta,
+    )
+    request = await processor._build_dashboard_request(
+        msg, agent_id="agent-1", user_id=1, session_key="sk", thread_id="thr", meta=meta
+    )
+    (stored,) = TurnHistoryTracker.from_request(request).inputs
+    (restored,) = messages_from_dict([json.loads(stored.message_json)])
+    row = _serialize_history_message(restored)
+    assert row is not None and row["id"] == meta["client_message_id"]
+    assert row.get("steer", False) is steer

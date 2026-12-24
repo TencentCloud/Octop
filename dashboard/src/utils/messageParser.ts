@@ -157,82 +157,125 @@ export function filterDialogueHistoryMessages<T extends DialogueHistoryMessage>(
     .filter((msg) => hasDialogueContent(msg.content));
 }
 
-/**
- * Extract tool call / result data from a message's `content` array.
- */
-export function extractToolData(
-  content: unknown,
-): { kind: "call" | "result"; data: ToolCallData } | undefined {
-  if (!Array.isArray(content)) return undefined;
-  const blocks = content as ContentBlock[];
+export interface ParsedToolBlock {
+  kind: "call" | "result";
+  data: ToolCallData;
+}
 
-  const dataBlock = blocks.find((c) => c.type === "data" && c.data);
-  if (dataBlock?.data) {
-    const d = dataBlock.data;
+/** A single history message may contain several calls or results. */
+export function extractToolBlocks(content: unknown[]): ParsedToolBlock[] {
+  const tools: ParsedToolBlock[] = [];
+  for (const block of content as ContentBlock[]) {
+    const tool = parseToolBlock(block);
+    if (tool) tools.push(tool);
+  }
+  return tools;
+}
+
+function parseToolBlock(block: ContentBlock): ParsedToolBlock | undefined {
+  if (block.type === "data" && block.data) {
+    const d = block.data;
     if (d.name && d.arguments !== undefined) {
       return {
         kind: "call",
-        data: { name: d.name, callId: d.call_id, arguments: d.arguments },
-      };
-    }
-    if (d.output !== undefined) {
-      return {
-        kind: "result",
         data: {
           name: d.name,
-          callId: d.call_id,
-          output:
-            typeof d.output === "string"
-              ? d.output
-              : JSON.stringify(d.output ?? ""),
-          errorCode:
-            typeof d.error_code === "string" ? d.error_code : undefined,
-          returnCode:
-            typeof d.returncode === "number" ? d.returncode : undefined,
+          callId: d.call_id?.trim(),
+          arguments: d.arguments,
         },
       };
     }
+    if (d.output !== undefined) {
+      return toolResult(d, d.call_id, d.output);
+    }
   }
 
-  const toolUseBlock = blocks.find((c) => c.type === "tool_use");
-  if (toolUseBlock) {
-    const b = toolUseBlock as Record<string, unknown>;
+  if (block.type === "tool_use") {
     return {
       kind: "call",
       data: {
-        name: (b.name as string) || "",
-        callId: (b.id as string) || "",
-        arguments: b.input !== undefined ? JSON.stringify(b.input) : "{}",
+        name: (block.name as string) || "",
+        callId: typeof block.id === "string" ? block.id.trim() : "",
+        arguments:
+          block.input !== undefined ? JSON.stringify(block.input) : "{}",
       },
     };
   }
 
-  const toolResultBlock = blocks.find((c) => c.type === "tool_result");
-  if (toolResultBlock) {
-    const b = toolResultBlock as Record<string, unknown>;
-    return {
-      kind: "result",
-      data: {
-        name: (b.name as string) || "",
-        callId: (b.id as string) || "",
-        output:
-          typeof b.output === "string"
-            ? b.output
-            : JSON.stringify(b.output ?? ""),
-        errorCode:
-          typeof b.error_code === "string"
-            ? (b.error_code as string)
-            : undefined,
-        returnCode:
-          typeof b.returncode === "number"
-            ? (b.returncode as number)
-            : undefined,
-        ...(b.artifact != null ? { artifact: b.artifact } : {}),
-      },
-    };
+  if (block.type === "tool_result") {
+    return toolResult(block, block.id, block.output);
   }
 
   return undefined;
+}
+
+function toolResult(
+  row: Record<string, unknown>,
+  id: unknown,
+  output: unknown,
+): ParsedToolBlock {
+  return {
+    kind: "result",
+    data: {
+      name: typeof row.name === "string" ? row.name : undefined,
+      callId: typeof id === "string" ? id.trim() : undefined,
+      output:
+        output == null
+          ? ""
+          : typeof output === "string"
+          ? output
+          : JSON.stringify(output),
+      errorCode:
+        typeof row.error_code === "string"
+          ? row.error_code
+          : row.status === "error"
+          ? "tool_error"
+          : undefined,
+      returnCode:
+        typeof row.returncode === "number" ? row.returncode : undefined,
+      ...(row.artifact != null ? { artifact: row.artifact } : {}),
+    },
+  };
+}
+
+/** A node update can contain several tool results alongside other messages. */
+export function extractStreamToolResults(
+  messages: unknown[],
+): ParsedToolBlock[] {
+  const results: ParsedToolBlock[] = [];
+  for (const raw of messages) {
+    if (!raw || typeof raw !== "object") continue;
+    const row = raw as Record<string, unknown>;
+    const id = row.tool_call_id ?? row.toolCallId;
+    const role = row.role ?? row.type;
+    if (!id && role && role !== "tool" && role !== "tool_result") continue;
+    const output = streamToolOutput(row);
+    if (!id && output === undefined && !row.status) continue;
+    results.push(toolResult(row, id, output ?? ""));
+  }
+  return results;
+}
+
+function streamToolOutput(row: Record<string, unknown>): unknown {
+  const content = row.content;
+  if (Array.isArray(content) && content.length) {
+    const text: string[] = [];
+    for (const part of content) {
+      if (!part || typeof part !== "object") continue;
+      // Keep media and structured payloads intact for the tool renderer.
+      if (["image", "file", "audio", "video"].includes(part.type))
+        return content;
+      if (typeof part.text === "string") text.push(part.text);
+    }
+    return text.length ? text.join("\n") : content;
+  }
+  if (!Array.isArray(content) && content) return content;
+  return (
+    row.output ||
+    row.artifact ||
+    row.result ||
+    (content === "" ? "" : undefined)
+  );
 }
 
 /**

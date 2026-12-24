@@ -4,6 +4,7 @@
  * the hunk (``old_string`` → ``new_string``).
  */
 
+import type { TurnSummaryFile } from "../../../api/modules/fileCheckpoints";
 import { isFileToolName } from "../constants";
 import type { ChatMessage } from "../hooks/sseHelpers";
 import {
@@ -379,35 +380,55 @@ export function summarizeTurnFileChanges(
   };
 }
 
-function checkpointPathKey(path: string, agentId?: string | null): string {
-  return canonicalizeDockFilePath(path, agentId) || path.replace(/\\/g, "/");
-}
+type CheckpointPath = Pick<TurnSummaryFile, "path" | "workspace_path">;
 
 /**
- * A live card may adopt the newest checkpoint only when it is exactly this
- * group's files. Another speaker's writes, or a wrap-up with no file tools,
- * stay on their own message.
+ * Match the full workspace path, never just a filename or arbitrary suffix.
+ * A tool can write "/output/a.md" while the checkpoint stores the absolute
+ * path under a custom workspace. Keep the original key for diff and rewind.
  */
+export function checkpointLookup<T extends CheckpointPath>(
+  files: readonly T[],
+  agentId?: string | null,
+): (row: TurnFileChange) => T | undefined {
+  const byPath = new Map<string, T | null>();
+  for (const file of files) {
+    const owner = agentIdFromWorkspacePath(file.path) ?? agentId ?? null;
+    const path = canonicalizeDockFilePath(file.path, owner) || file.path;
+    const relative =
+      file.workspace_path ?? (!isHostAbsolutePath(path) ? path : null);
+    const keys = [path];
+    if (relative) {
+      const local = relative.replace(/^\/+/, "");
+      keys.push(local, "/" + local);
+    }
+    for (const alias of keys) {
+      const key = fileKey(alias, owner);
+      // Ambiguous aliases must not attach another file's checkpoint.
+      byPath.set(
+        key,
+        byPath.has(key) && byPath.get(key) !== file ? null : file,
+      );
+    }
+  }
+  return (row) =>
+    byPath.get(fileKey(row.openPath, row.agentId ?? agentId ?? null)) ??
+    undefined;
+}
+
+/** Only adopt a live checkpoint when all paths match in both directions. */
 export function checkpointMatchesGroup(
-  files: readonly { path: string }[],
+  files: readonly CheckpointPath[],
   messages: readonly ChatMessage[],
   agentId?: string | null,
 ): boolean {
   if (!files.length) return false;
-  const summary = summarizeTurnFileChanges(messages, agentId);
-  const group = new Set(
-    summary.files
-      .map((file) =>
-        checkpointPathKey(file.displayPath || file.openPath, agentId),
-      )
-      .filter(Boolean),
-  );
-  const checkpoint = new Set(
-    files.map((file) => checkpointPathKey(file.path, agentId)).filter(Boolean),
-  );
-  if (group.size === 0 || group.size !== checkpoint.size) return false;
-  for (const key of checkpoint) {
-    if (!group.has(key)) return false;
+  const lookup = checkpointLookup(files, agentId);
+  const matched = new Set<CheckpointPath>();
+  for (const row of summarizeTurnFileChanges(messages, agentId).files) {
+    const file = lookup(row);
+    if (!file) return false;
+    matched.add(file);
   }
-  return true;
+  return matched.size === files.length;
 }

@@ -27,6 +27,7 @@ from octop.infra.gateway.media.attachment_hints import (
 )
 from octop.infra.gateway.process.message_keys import (
     INBOUND_ATTACHMENTS_KEY,
+    STEER_CONTINUATION_KEY,
     resolve_user_id_for_message,
 )
 from octop.infra.gateway.steer import DiscardBundle, DrainBundle, SteerCoordinator
@@ -185,7 +186,8 @@ class WebSocketChannel(BaseChannel):
                 },
             )
             msg_meta["_turn_id"] = turn_id
-            if not msg_meta.get("_resume_of"):
+            # Parked steers already emit their own user frame with meta.steer.
+            if not msg_meta.get("_resume_of") and not msg_meta.get(STEER_CONTINUATION_KEY):
                 await self._hub.push_to_thread(
                     thread_id,
                     _turn_user_frame(message, thread_id, processor),
@@ -302,11 +304,7 @@ class WebSocketChannel(BaseChannel):
                         "thread_id": thread_id,
                     },
                 )
-                current = _continuation_inbound(
-                    message,
-                    text=outcome.text,
-                    blocks=outcome.content_blocks,
-                )
+                current = _continuation_inbound(message, outcome)
         except Exception as exc:
             failed = True
             logger.exception("websocket turn failed")
@@ -552,16 +550,13 @@ def _media_kind(media: ContentPart) -> str:
     return "file"
 
 
-def _continuation_inbound(
-    original: InboundMessage,
-    *,
-    text: str,
-    blocks: tuple[dict[str, Any], ...] = (),
-) -> InboundMessage:
-    """Clone inbound for a steer continuation (same thread / connection)."""
+def _continuation_inbound(original: InboundMessage, bundle: DrainBundle) -> InboundMessage:
+    """Keep the steer frame's identity in history, distinct from the original question."""
     meta = dict(original.metadata or {})
     meta.pop("_resume_of", None)
-    content = _content_from_steer(text, blocks)
+    meta["client_message_id"] = bundle.message_id
+    meta[STEER_CONTINUATION_KEY] = True
+    content = _content_from_steer(bundle.text, bundle.content_blocks)
     attachments = inbound_attachments_from_parts(content)
     if attachments:
         meta[INBOUND_ATTACHMENTS_KEY] = attachments
@@ -616,6 +611,8 @@ async def resume_parked_steers(
         logger.error("steer resume has no dashboard queue thread=%s", thread_id)
         return
     meta = steer.continuation_metadata(thread_id)
+    meta["client_message_id"] = bundle.message_id
+    meta[STEER_CONTINUATION_KEY] = True
     meta["thread_id"] = thread_id
     meta["session_key"] = session_key
     # Subscribers already on the thread receive the turn. This id only

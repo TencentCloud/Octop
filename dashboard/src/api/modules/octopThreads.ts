@@ -92,6 +92,7 @@ export interface OctopThreadHistory {
   thread_id: string;
   messages: Array<{
     role: string;
+    steer?: boolean;
     content: unknown;
     id?: string;
     usage?: unknown;
