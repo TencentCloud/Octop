@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as store from "./chatStore";
 import { onCompletedLocalTurn } from "./completedLocalTurn";
-import { clearInflightTail } from "../utils/inflightTranscriptCache";
+import {
+  clearInflightTail,
+  flushInflightTail,
+  readInflightTail,
+} from "../utils/inflightTranscriptCache";
 
 const session = "reconnect-ordering";
 class Socket {
@@ -263,4 +267,46 @@ it("reconnects by subscribing without resending the user message", async () => {
     "first second",
   );
   expect(store.getSnapshot(session).isStreaming).toBe(false);
+});
+
+it("keeps a drained steer distinct from a new question through reconnect", async () => {
+  store.setMessages(session, [
+    { id: "u", role: "user", content: "问题", timestamp: 1 },
+  ]);
+  await store.attachThread(session, "agent", session);
+  const socket = Socket.instances[0];
+  expect(
+    store.sendSteerWhileBusy(session, "补充", { clientPendingId: "cp" }),
+  ).toBe("ok");
+  expect(store.getSnapshot(session).messages.at(-1)?.steerPending).toBe(true);
+  socket.frame({
+    type: "user",
+    thread_id: session,
+    message_id: "drained",
+    content: "补充",
+    meta: { steer: true },
+  });
+  const { messages } = store.getSnapshot(session);
+  expect(messages).toHaveLength(2);
+  expect(messages[1]).toMatchObject({ id: "drained", steer: true });
+  expect(messages[1].steerPending).toBeFalsy();
+  flushInflightTail(session, messages);
+  expect(readInflightTail(session)?.at(-1)?.steer).toBe(true);
+});
+
+it("treats a pending steer accepted as a fresh turn on an idle server as a new question", async () => {
+  store.setMessages(session, [
+    { id: "u", role: "user", content: "问题", timestamp: 1 },
+  ]);
+  await store.attachThread(session, "agent", session);
+  expect(store.sendSteerWhileBusy(session, "下一题", {})).toBe("ok");
+  Socket.instances[0].frame({
+    type: "turn.started",
+    thread_id: session,
+    turn_id: "new-turn",
+  });
+  const question = store.getSnapshot(session).messages.at(-1);
+  expect(question?.content).toBe("下一题");
+  expect(question?.steerPending).toBeFalsy();
+  expect(question?.steer).toBeFalsy();
 });

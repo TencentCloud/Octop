@@ -76,20 +76,22 @@ export default function SharePage() {
   const groups = useMemo(() => {
     if (state.kind !== "ready") return [];
     primeServerTimezone(state.view.timezone);
-    const faces = state.view.messages
-      .filter((message) => message.role === "assistant")
-      .map((message) => ({
-        name: message.speaker_name || state.view.agent_name,
-        iconUrl: message.speaker_icon_url ?? null,
-        iconName: message.speaker_icon_name ?? null,
-        color: message.speaker_color ?? null,
-      }));
+    // Attach the portrait before each assistant row expands into tool bubbles.
     const converted = convertHistoryMessages(
       state.view.messages.map((message) => ({
         role: message.role,
         content: message.content,
         timestamp: message.timestamp,
         decision: message.decision,
+        speakerFace:
+          message.role === "assistant"
+            ? {
+                name: message.speaker_name || state.view.agent_name,
+                iconUrl: message.speaker_icon_url ?? null,
+                iconName: message.speaker_icon_name ?? null,
+                color: message.speaker_color ?? null,
+              }
+            : undefined,
         author:
           message.role === "user"
             ? {
@@ -102,25 +104,7 @@ export default function SharePage() {
             : undefined,
       })),
     );
-    let faceIdx = 0;
-    let currentFace = faces[0] ?? {
-      name: state.view.agent_name,
-      iconUrl: null,
-      iconName: null,
-      color: null,
-    };
-    const messages = converted.map((message) => {
-      if (message.role === "assistant") {
-        currentFace = faces[faceIdx] ?? currentFace;
-        faceIdx += 1;
-        return { ...message, speakerFace: currentFace };
-      }
-      if (message.role === "tool") {
-        return { ...message, speakerFace: currentFace };
-      }
-      return message;
-    });
-    return groupConsecutiveAssistantMessages(messages);
+    return groupConsecutiveAssistantMessages(converted);
   }, [state, t]);
 
   return (
