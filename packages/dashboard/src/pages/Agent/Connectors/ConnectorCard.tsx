@@ -5,7 +5,7 @@ import type {
   ConnectorCatalogEntry,
   ConnectorInstance,
 } from "@/api/modules/connectors";
-import { connectorCardId, isPlatformConnector } from "./connectorCardId";
+import { connectorCardId } from "./connectorCardId";
 import {
   OctopCard,
   OctopCardDesc,

@@ -3,6 +3,7 @@ import { Alert, Button, Modal, Spin, Tag, Upload, cn } from "@octop/ui";
 import { Check, Palette, Trash2, Upload as UploadIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";
+import { modal } from "@/utils/modal";
 import {
   themesApi,
   type ThemeItemView,

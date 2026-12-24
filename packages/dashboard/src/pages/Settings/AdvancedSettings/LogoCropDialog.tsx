@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Button, Checkbox, Modal } from "antd";
-import cx from "classnames";
+import { Button, Checkbox, cn, Modal } from "@octop/ui";
 import { Minus, PanelLeftClose, Plus, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { readStoredUpdateStatus } from "../../../utils/updateStatusCache";
@@ -16,7 +15,6 @@ import {
   type LogoDraft,
   type Point,
 } from "./logoCrop";
-import sidebar from "../../../layouts/Sidebar.module.less";
 import styles from "./LogoCropDialog.module.less";
 
 interface Props {
@@ -302,14 +300,14 @@ export default function LogoCropDialog({
               [slot, slot === "light" ? "dark" : "light"].map((theme) => (
                 <div key={theme} className={styles[theme]}>
                   <div
-                    className={cx(
+                    className={cn(
                       styles.rail,
-                      sidebar.brandRow,
-                      !showVersion && sidebar.brandRowAligned,
+                      "relative flex min-w-0 shrink-0 items-center gap-1.5 pt-2 pr-2.5 pb-2 pl-3",
+                      !showVersion && "h-12 items-center",
                     )}
                   >
                     <div
-                      className={cx(styles.clip, sidebar.wordmark)}
+                      className={cn(styles.clip, "block h-7 w-auto")}
                       style={{ aspectRatio: ratio }}
                     >
                       <img alt="" src={url} style={style} />
@@ -331,7 +329,9 @@ export default function LogoCropDialog({
         <Checkbox
           disabled={busy}
           checked={!unlink}
-          onChange={(e) => setUnlink(!e.target.checked)}
+          onChange={(e: { target: { checked?: boolean } }) =>
+            setUnlink(!e.target.checked)
+          }
         >
           {t("branding.follow", { slots: linked.join(" / ") })}
         </Checkbox>

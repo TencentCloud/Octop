@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Checkbox, Input, Switch, Tooltip } from "antd";
+import { Button, Checkbox, Input, Switch, Tooltip } from "@octop/ui";
 import { Crop, RotateCcw, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { brandingApi } from "../../../api/modules/appConfig";
@@ -11,7 +11,7 @@ import {
   useBranding,
   wordmark,
 } from "../../../context/branding";
-import { message } from "../../../utils/antdMessage";
+import { message } from "@/utils/message";
 import { publicUrl } from "../../../utils/publicUrl";
 import LogoCropDialog from "./LogoCropDialog";
 import {
@@ -21,7 +21,6 @@ import {
   readLogo,
   type LogoDraft,
 } from "./logoCrop";
-import panel from "./AppConfigPanel.module.less";
 import styles from "./BrandingSection.module.less";
 
 const slots = ["mark", "light", "dark"] as const;
@@ -202,12 +201,12 @@ export default function BrandingSection() {
 
   return (
     <section
-      className={`${panel.section} ${styles.section}`}
+      className={`mb-4 rounded-lg border border-border bg-background px-[18px] py-4 ${styles.section}`}
       aria-labelledby="branding-title"
     >
-      <div className={panel.sectionHeader}>
+      <div className="mb-3 flex items-center justify-between gap-2">
         <div className={styles.row}>
-          <h4 className={panel.sectionTitle} id="branding-title">
+          <h4 className="m-0 text-sm leading-[1.4] font-semibold text-foreground" id="branding-title">
             {t("branding.title")}
           </h4>
           {custom && (
@@ -227,7 +226,7 @@ export default function BrandingSection() {
             </Button>
           )}
         </div>
-        <p className={panel.sectionHint}>{t("branding.description")}</p>
+        <p className="m-0 text-xs leading-normal text-muted-foreground">{t("branding.description")}</p>
       </div>
       <div className={styles.grid}>
         {slots.map((slot) => {
@@ -352,26 +351,28 @@ export default function BrandingSection() {
           {error.text}
         </p>
       )}
-      <p className={panel.sectionHint}>{t("branding.requirements")}</p>
+      <p className="m-0 text-xs leading-normal text-muted-foreground">{t("branding.requirements")}</p>
       {canReuse && (
         <Checkbox
           className={styles.reuse}
           disabled={!!busy}
           checked={useMark}
-          onChange={(event) => setReuse(event.target.checked)}
+          onChange={(event: { target: { checked?: boolean } }) =>
+            setReuse(Boolean(event.target.checked))
+          }
         >
           {t("branding.reuse")}
         </Checkbox>
       )}
       <div className={styles.pageTitle}>
         <div>
-          <label className={panel.sectionTitle} htmlFor="brand-page-title">
+          <label className="m-0 text-sm leading-[1.4] font-semibold text-foreground" htmlFor="brand-page-title">
             {t("branding.pageTitle")}
           </label>
           <p
             id="brand-title-hint"
             aria-live="polite"
-            className={titleTooLong ? styles.error : panel.sectionHint}
+            className={titleTooLong ? styles.error : "m-0 text-xs leading-normal text-muted-foreground"}
           >
             {titleTooLong
               ? t("branding.pageTitleTooLong", {
@@ -392,15 +393,17 @@ export default function BrandingSection() {
           placeholder={t("app.pageTitle")}
           value={pageTitle}
           status={titleTooLong ? "error" : undefined}
-          onChange={(event) => setTitleDraft(event.target.value)}
+          onChange={(event: { target: { value: string } }) =>
+            setTitleDraft(event.target.value)
+          }
         />
       </div>
       <div className={styles.version}>
-        <div className={panel.enableText}>
-          <div id="brand-version-label" className={panel.sectionTitle}>
+        <div className="min-w-0 flex-1">
+          <div id="brand-version-label" className="m-0 text-sm leading-[1.4] font-semibold text-foreground">
             {t("branding.version")}
           </div>
-          <p className={panel.sectionHint}>{t("branding.versionHint")}</p>
+          <p className="m-0 text-xs leading-normal text-muted-foreground">{t("branding.versionHint")}</p>
         </div>
         <Switch
           aria-labelledby="brand-version-label"

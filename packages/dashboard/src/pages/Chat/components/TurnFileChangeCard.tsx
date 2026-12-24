@@ -17,7 +17,6 @@ import {
   type RewindPreview,
   type TurnSummary,
 } from "@/api/modules/fileCheckpoints";
-import { canonicalizeDockFilePath } from "../utils/dockFilePath";
 import { apiErrorMessage } from "@/utils/apiError";
 
 const OPEN_BROWSER_PROMPT_ACTIVE_CLASS =

@@ -1,9 +1,7 @@
-import { Button } from "antd";
-import cx from "classnames";
+import { Button, cn } from "@octop/ui";
 import { AlertCircle, AlertTriangle, Info, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { TurnOutcome } from "../../../api/modules/octopThreads";
-import styles from "../index.module.less";
+import type { TurnOutcome } from "@/api/modules/octopThreads";
 
 export interface TurnOutcomeNoticeProps {
   lastTurn: TurnOutcome;
@@ -40,7 +38,7 @@ function renderToneIcon(lastTurn: TurnOutcome, tone: TurnOutcomeTone) {
     return <Info size={14} strokeWidth={1.9} />;
   }
   return (
-    <RefreshCw size={13} strokeWidth={2} className={styles.turnOutcomeSpin} />
+    <RefreshCw size={13} strokeWidth={2} className="animate-spin" />
   );
 }
 
@@ -86,29 +84,37 @@ export default function TurnOutcomeNotice({
   const icon = renderToneIcon(lastTurn, tone);
 
   return (
-    <div className={styles.turnInset}>
-      <div className={styles.turnOutcomeSlot}>
+    <div className="box-border w-full px-[var(--chat-column-pad-x,32px)] max-md:px-3">
+      <div className="mx-auto max-w-[var(--chat-column-max,960px)] min-w-[280px] py-2">
         <div
-          className={cx(
-            styles.turnOutcomeNotice,
-            styles[`turnOutcome_${tone}`],
-            hasBody && styles.turnOutcomeBlock,
+          className={cn(
+            "flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] leading-snug",
+            tone === "error" &&
+              "border-destructive/30 bg-destructive/8 text-destructive",
+            tone === "warning" &&
+              "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+            tone === "info" && "border-border bg-muted/60 text-foreground",
+            tone === "aborted" &&
+              "border-border bg-muted/40 text-muted-foreground",
+            hasBody && "items-start",
           )}
           role="status"
         >
           {icon ? (
-            <span className={styles.turnOutcomeIcon} aria-hidden>
+            <span className="mt-0.5 shrink-0" aria-hidden>
               {icon}
             </span>
           ) : null}
-          <div className={styles.turnOutcomeContent}>
-            <div className={styles.turnOutcomeTitle}>{message}</div>
+          <div className="min-w-0 flex-1">
+            <div className="font-medium">{message}</div>
             {description ? (
-              <div className={styles.turnOutcomeDesc}>{description}</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">
+                {description}
+              </div>
             ) : null}
           </div>
           {showResume ? (
-            <div className={styles.turnOutcomeAction}>
+            <div className="shrink-0">
               <Button
                 size="small"
                 disabled={isStreaming}

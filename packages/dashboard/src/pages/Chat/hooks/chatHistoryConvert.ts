@@ -2,7 +2,7 @@ import type { TokenUsage, CallEntry } from "@/api/types";
 import type { ThreadArtifact, TurnOutcome } from "@/api/modules/octopThreads";
 import * as chatStore from "./chatStore";
 import {
-  extractToolData,
+  extractToolBlocks,
   extractContentBlocks,
   extractText,
   mergeAttachments,
@@ -40,7 +40,9 @@ import {
 
 function convertCallEntries(entries: CallEntry[]): ChatMessage[] {
   const raw: InternalChatMessage[] = entries.map((entry, index) => {
-    const tool = extractToolData(entry.content);
+    const tool = Array.isArray(entry.content)
+      ? extractToolBlocks(entry.content)[0]
+      : undefined;
     const toolFeedback = parseToolExecutionFeedback(tool?.data.output);
     const toolErrorCode = toolFeedback?.code || tool?.data.errorCode;
     const fromMeta =

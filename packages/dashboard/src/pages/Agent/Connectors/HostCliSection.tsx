@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Button } from "antd";
+import { Button } from "@octop/ui";
 import { CheckCircle2, Copy, Download, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -8,7 +8,6 @@ import type {
   ConnectorCliInstallResult,
 } from "../../../api/modules/connectors";
 import ComputerUseHostPanel from "./ComputerUseHostPanel";
-import styles from "./index.module.less";
 
 export interface HostCliExtraPanelProps {
   open: boolean;
@@ -24,7 +23,7 @@ export interface HostCliConfig {
 function ObsidianCliGuide() {
   const { t } = useTranslation();
   return (
-    <div className={styles.cliInstallHint}>
+    <div className="mb-4 flex flex-col gap-2 rounded-md border border-border bg-muted px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground">
       <a href="https://obsidian.md/zh/cli" target="_blank" rel="noreferrer">
         {t(
           "connectors.obsidianCliGuide",
@@ -111,7 +110,7 @@ export function HostCliActions({
         </Button>
       )}
       {!canInstallCli && !installed && (
-        <span className={styles.feishuUserAuthHint}>
+        <span className="text-xs text-muted-foreground">
           {t(
             "connectors.cliInstallAdminOnly",
             "主机 CLI 需管理员安装；可复制命令交给管理员执行",
@@ -161,7 +160,9 @@ export function HostCliStatusPanel({
       {cliInfo && (
         <div
           className={
-            needsInstall ? styles.cliInstallHintError : styles.cliInstallHint
+            needsInstall
+              ? "mb-4 flex flex-col gap-2 rounded-md border border-[color-mix(in_srgb,var(--destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--destructive)_8%,var(--muted))] px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground"
+              : "mb-4 flex flex-col gap-2 rounded-md border border-border bg-muted px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground"
           }
         >
           {cliInfo.installed ? (
@@ -184,12 +185,12 @@ export function HostCliStatusPanel({
             </div>
           )}
           {needsInstall && cliInfo.install_command && (
-            <code className={styles.cliInstallCommand}>
+            <code className="block rounded-sm bg-card px-2.5 py-2 font-mono text-xs break-all text-foreground">
               {cliInfo.install_command}
             </code>
           )}
           {needsInstall && (
-            <div className={styles.cliInstallLinks}>
+            <div className="flex flex-wrap gap-3 text-[13px]">
               {(cliInfo.guide_url || entry.guide_url) && (
                 <a
                   href={cliInfo.guide_url || entry.guide_url || undefined}

@@ -7,7 +7,7 @@ import { parseToolExecutionFeedback } from "../../../utils/toolMediaBlocks";
 import { sameStreamingSpeaker } from "../utils/messageGrouping";
 import { promoteAskUserToolMessage } from "../utils/pendingHitl";
 import type { ChatMessage, ToolCallData } from "./sseHelpers";
-import { isPlaceholderToolName, preferToolName } from "./toolDisplayNames";
+import { isPlaceholderToolName, preferToolName } from "@/hooks/useToolDisplayNames";
 
 // A history call carries a snapshot. Only a live delta appends to the JSON.
 type ToolUpdate = ParsedToolBlock | { kind: "delta"; data: ToolCallData };

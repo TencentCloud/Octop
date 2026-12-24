@@ -10,7 +10,7 @@ import {
   type ConnectorCatalogEntry,
   type ConnectorInstance,
 } from "@/api/modules/connectors";
-import { connectorCardId, isPlatformConnector } from "./connectorCardId";
+import { connectorCardId } from "./connectorCardId";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   CONNECTOR_AVATAR_PRESETS,

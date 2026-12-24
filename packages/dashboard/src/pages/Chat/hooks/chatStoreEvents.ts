@@ -15,6 +15,7 @@ export type StreamEventKind = "streamStart" | "streamEnd" | "streamResume";
 export interface StreamEvent {
   kind: StreamEventKind;
   sessionId: string;
+  cancelled?: boolean;
 }
 
 export type SlashActionEvent = {

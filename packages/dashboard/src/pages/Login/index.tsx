@@ -36,6 +36,7 @@ import {
 } from "@/api/modules/auth";
 import { apiErrorMessage } from "@/utils/apiError";
 import { useBranding, wordmark } from "@/context/branding";
+import { useTheme } from "@/context/ThemeContext";
 import { refreshServerLabels } from "@/i18n";
 import { applyUserLocale, applyGuestLocale } from "@/utils/locale";
 import {

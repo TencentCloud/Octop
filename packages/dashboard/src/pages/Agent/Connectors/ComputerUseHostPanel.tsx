@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { App, Button, Tooltip } from "antd";
+import { App, Button, Tooltip } from "@octop/ui";
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";

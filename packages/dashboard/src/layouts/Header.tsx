@@ -26,9 +26,6 @@ export default function Header({ onToggle, isMobile }: HeaderProps) {
   const { t } = useTranslation();
   const branding = useBranding();
   const centered = !branding.show_version;
-  const mobileLogoSrc = isDark
-    ? publicUrl("logo_horizontal_white.png")
-    : publicUrl("logo_horizontal_dark.png");
 
   if (!isMobile) return null;
 

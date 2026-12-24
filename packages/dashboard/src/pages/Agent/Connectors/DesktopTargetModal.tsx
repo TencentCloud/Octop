@@ -12,7 +12,6 @@ import type {
   ComputerUseDesktop,
   ComputerUseTarget,
 } from "@/api/modules/computerUse";
-import styles from "./ComputerUseHostPanel.module.less";
 
 interface DesktopTargetModalProps {
   open: boolean;
