@@ -38,6 +38,7 @@ OutboxOp = Literal[
     "delete_user",
 ]
 SearchScope = Literal["conversations", "files"]
+ConversationHitRole = Literal["title", "user", "assistant"]
 SearchIndexState = Literal["idle", "backfilling", "complete", "partial_failed", "degraded"]
 SearchThreadStatus = Literal["pending", "indexing", "ready", "failed"]
 AroundDirection = Literal["around", "older", "newer"]
@@ -124,6 +125,8 @@ class ConversationHitItem:
     anchor_key: str | None
     last_active: int
     generation: int
+    role: ConversationHitRole = "title"
+    agent_name: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -136,6 +139,8 @@ class ConversationHitItem:
             "anchor_key": self.anchor_key,
             "last_active": self.last_active,
             "generation": self.generation,
+            "role": self.role,
+            "agent_name": self.agent_name,
         }
 
 
@@ -149,6 +154,7 @@ class FileHitItem:
     relative_path: str
     last_active: int
     highlights: tuple[SearchHighlightSpan, ...]
+    producer_agent_name: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -160,6 +166,7 @@ class FileHitItem:
             "relative_path": self.relative_path,
             "last_active": self.last_active,
             "highlights": [span.to_dict() for span in self.highlights],
+            "producer_agent_name": self.producer_agent_name,
         }
 
 
@@ -334,6 +341,15 @@ class GlobalSearchServiceProtocol(Protocol):
         as_user: int | None = None,
     ) -> SearchStatusSnapshot: ...
 
+    def recent(
+        self,
+        *,
+        actor_user_id: int,
+        agent_id: str | None = None,
+        as_user: int | None = None,
+        limit: int = 8,
+    ) -> tuple[ConversationHitItem, ...]: ...
+
     def search(
         self,
         *,
@@ -376,6 +392,7 @@ __all__ = [
     "AroundDirection",
     "AroundMessageItem",
     "ConversationHitItem",
+    "ConversationHitRole",
     "ConversationsPage",
     "FileHitItem",
     "FilesPage",

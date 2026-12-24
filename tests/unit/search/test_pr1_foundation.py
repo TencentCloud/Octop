@@ -6,7 +6,7 @@ import json
 import sqlite3
 from contextlib import closing, contextmanager
 from dataclasses import fields, replace
-from inspect import signature
+from inspect import Parameter, signature
 from pathlib import Path
 from types import SimpleNamespace
 from typing import get_args, get_type_hints
@@ -66,6 +66,34 @@ def test_search_scopes_default_to_conversations() -> None:
     assert params["limit"].default == 20
 
 
+def test_recent_conversations_protocol() -> None:
+    recent = search.GlobalSearchServiceProtocol.recent
+    params = signature(recent).parameters
+    assert tuple(params) == ("self", "actor_user_id", "agent_id", "as_user", "limit")
+    assert all(
+        param.kind == Parameter.KEYWORD_ONLY for name, param in params.items() if name != "self"
+    )
+    assert params["actor_user_id"].default is Parameter.empty
+    assert params["agent_id"].default is None
+    assert params["as_user"].default is None
+    assert params["limit"].default == 8
+    assert get_type_hints(recent) == {
+        "actor_user_id": int,
+        "agent_id": str | None,
+        "as_user": int | None,
+        "limit": int,
+        "return": tuple[search.ConversationHitItem, ...],
+    }
+
+
+def test_conversation_hit_role_is_exported() -> None:
+    assert search.ConversationHitRole is contracts.ConversationHitRole
+    assert get_args(search.ConversationHitRole) == ("title", "user", "assistant")
+    assert get_type_hints(search.ConversationHitItem)["role"] == search.ConversationHitRole
+    for module in (contracts, search):
+        assert "ConversationHitRole" in module.__all__
+
+
 def test_search_does_not_export_removed_contracts() -> None:
     for module in (contracts, search):
         names = set(vars(module)) | set(module.__all__)
@@ -88,11 +116,24 @@ def test_conversations_page_serializes_same_thread_hits_as_separate_rows() -> No
         last_active=123,
         generation=2,
     )
-    message_hit = replace(title_hit, snippet="Project update", msg_seq=4, anchor_key="m4")
+    message_hit = replace(
+        title_hit,
+        snippet="Project update",
+        msg_seq=4,
+        anchor_key="m4",
+        role="assistant",
+        agent_name="Planner",
+    )
     page = search.ConversationsPage(
         items=(title_hit, message_hit), next_cursor="next", scan_pending=False
     )
-    assert page.to_dict()["items"] == [title_hit.to_dict(), message_hit.to_dict()]
+    rows = page.to_dict()["items"]
+    assert rows == [title_hit.to_dict(), message_hit.to_dict()]
+    assert rows[0]["role"] == "title"
+    assert rows[0]["agent_name"] is None
+    assert rows[1]["role"] == "assistant"
+    assert rows[1]["agent_name"] == "Planner"
+    assert replace(message_hit, role="user").to_dict()["role"] == "user"
 
 
 def test_search_response_has_only_single_scope_fields() -> None:
@@ -106,6 +147,8 @@ def test_search_response_has_only_single_scope_fields() -> None:
         last_active=123,
         highlights=(search.SearchHighlightSpan(0, 5),),
     )
+    assert hit.to_dict()["producer_agent_name"] is None
+    hit = replace(hit, producer_agent_name="Writer")
     response = search.SearchResponse(
         items=(hit,),
         next_cursor="next",
@@ -127,7 +170,9 @@ def test_search_response_has_only_single_scope_fields() -> None:
         "cursor_stale": False,
     }
     assert {field.name for field in fields(response)} == expected.keys()
-    assert response.to_dict() == expected
+    payload = response.to_dict()
+    assert payload == expected
+    assert payload["items"][0]["producer_agent_name"] == "Writer"
 
 
 def test_sidecar_db_path_keeps_full_primary_filename() -> None:
