@@ -10,6 +10,7 @@ import {
   knowledgeBreadcrumb,
   normalizeKnowledgePath,
   shouldOpenKnowledgeFolder,
+  summarizeKnowledgeFolder,
 } from "./knowledgeFolder";
 
 describe("knowledgeFolder", () => {
@@ -149,5 +150,31 @@ describe("knowledgeFolder", () => {
     expect(tree[0].children[0].children[0].disabled).toBe(true);
     expect(tree[1].disabled).toBe(false);
     expect(tree[1].children[0].disabled).toBe(false);
+  });
+
+  it("summarizes recursive counts, latest timestamp, and preview file names", () => {
+    const folder = {
+      path: "Guides",
+      filename: "Guides",
+      is_dir: true,
+      updated_at: 100,
+    };
+    const docs = [
+      folder,
+      { path: "Guides/b.md", filename: "b.md", updated_at: 150 },
+      { path: "Guides/a.md", filename: "a.md", updated_at: 200 },
+      { path: "Guides/Sub", filename: "Sub", is_dir: true, updated_at: 120 },
+      { path: "Guides/Sub/c.pdf", filename: "c.pdf", updated_at: 300 },
+      { path: "Guides/Sub/d.txt", filename: "d.txt", updated_at: 250 },
+      { path: "Guides-old/x.md", filename: "x.md", updated_at: 999 },
+    ];
+
+    expect(summarizeKnowledgeFolder(folder, docs)).toEqual({
+      fileCount: 4,
+      subfolderCount: 1,
+      updatedAt: 300,
+      previewNames: ["a.md", "b.md", "c.pdf"],
+      moreCount: 1,
+    });
   });
 });
