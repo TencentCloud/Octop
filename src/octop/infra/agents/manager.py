@@ -5419,7 +5419,46 @@ class AgentManager:
             configurable = dict(req.get("configurable") or {})
             configurable["plugin_tool_configs"] = tool_configs
             req["configurable"] = configurable
+        self._stamp_observability_identity(req)
         return apply_agent_runtime_to_stream_request(req, agent_cfg)
+
+    def _stamp_observability_identity(self, req: dict[str, Any]) -> None:
+        """Attach readable identity fields for observability trace metadata.
+
+        octop-harness forwards every ``ChatRequest.metadata`` entry into the
+        root run's metadata next to its own ``langfuse_user_id`` / ``source``
+        keys, so each Langfuse trace gains a readable ``username``,
+        ``expert_name`` and ``channel`` (``wecom`` / ``feishu`` / ``dashboard``
+        ...) for cost dashboards and audit trails. Values already present in
+        the caller-supplied metadata win over the derived ones.
+        """
+        metadata = dict(req.get("metadata") or {})
+
+        username = ""
+        raw_user = req.get("user")
+        if not isinstance(raw_user, bool) and isinstance(raw_user, int | str):
+            try:
+                user_id = int(raw_user)
+            except ValueError:
+                user_id = 0
+            if user_id > 0:
+                user_row = self._repos.user_repo.get(user_id)
+                if user_row is not None:
+                    username = (user_row.display_name or "").strip() or user_row.username.strip()
+        metadata.setdefault("username", username)
+
+        expert_name = ""
+        agent_key = str(req.get("agent_id") or "").strip()
+        if agent_key:
+            agent_row = self.get_row(agent_key)
+            if agent_row is not None:
+                expert_name = (agent_row.name or "").strip()
+        metadata.setdefault("expert_name", expert_name)
+
+        source = str(req.get("source") or "").strip()
+        metadata.setdefault("channel", source.split("/", 1)[0] if source else "")
+
+        req["metadata"] = metadata
 
     def _stream_model_label(self, agent_id: str, request: dict[str, Any], thread_id: str) -> str:
         raw = request.get("model")

@@ -3794,3 +3794,60 @@ async def test_authorized_backend_spec_and_start_enforce_allowed_backend_types(
     updated = manager._repos.agent_repo.get("AGT_OMITTED")
     assert updated is not None
     assert updated.last_state == "failed"
+
+
+def test_prepare_stream_request_stamps_observability_identity(manager: AgentManager) -> None:
+    """Langfuse traces get readable username / expert_name / channel fields (#3654)."""
+    user_id = manager._repos.user_repo.create(
+        username="zhangsan",
+        role="user",
+        display_name="张三",
+    )
+    manager._repos.agent_repo.create(
+        agent_id="AGT_OBS",
+        user_id=user_id,
+        name="AI助手-研发",
+    )
+    req = manager._prepare_stream_request(
+        "AGT_OBS",
+        {
+            "messages": [{"role": "user", "content": "hi"}],
+            "thread_id": "t-obs",
+            "user": str(user_id),
+            "source": "wecom/wwid-42",
+            "agent_id": "AGT_OBS",
+        },
+    )
+    metadata = req["metadata"]
+    assert metadata["username"] == "张三"
+    assert metadata["expert_name"] == "AI助手-研发"
+    assert metadata["channel"] == "wecom"
+
+
+def test_prepare_stream_request_observability_fallbacks(manager: AgentManager) -> None:
+    """Caller metadata wins; login name backs up display name; unknown users stay empty."""
+    user_id = manager._repos.user_repo.create(username="lisi", role="user")
+    manager._repos.agent_repo.create(agent_id="AGT_OBS2", user_id=user_id, name="bot")
+    req = manager._prepare_stream_request(
+        "AGT_OBS2",
+        {
+            "messages": [{"role": "user", "content": "hi"}],
+            "thread_id": "t-obs2",
+            "user": str(user_id),
+            "source": "dashboard",
+            "metadata": {"username": "custom", "keep": 1},
+        },
+    )
+    metadata = req["metadata"]
+    assert metadata["username"] == "custom"
+    assert metadata["expert_name"] == "bot"
+    assert metadata["channel"] == "dashboard"
+    assert metadata["keep"] == 1
+
+    anon = manager._prepare_stream_request(
+        "AGT_OBS2",
+        {"messages": [], "thread_id": "t2", "user": "404", "source": "feishu/g-1"},
+    )
+    assert anon["metadata"]["username"] == ""
+    assert anon["metadata"]["expert_name"] == "bot"
+    assert anon["metadata"]["channel"] == "feishu"
