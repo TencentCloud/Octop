@@ -5991,6 +5991,8 @@ class AgentManager:
         )
 
         harness_fields: dict[str, Any] = {}
+        if "inject_current_time" in _HARNESS_AGENT_CONFIG_FIELDS:
+            harness_fields["inject_current_time"] = self._config.inject_current_time
         if "decision" in _HARNESS_AGENT_CONFIG_FIELDS:
             harness_fields["decision"] = self._decision.harness_config()
         if "on_aux_usage" in _HARNESS_AGENT_CONFIG_FIELDS:
