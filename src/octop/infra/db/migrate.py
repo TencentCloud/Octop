@@ -3211,3 +3211,7 @@ def run_migrations(db: DatabasePool) -> None:
     _grant_bridge_permission(db)
     _expand_page_tab_permissions(db)
     _repair_connector_text_credentials(db)
+    if db.dialect == "postgresql":
+        from octop.infra.db.file_store import ensure_postgres_content_tables_ready
+
+        ensure_postgres_content_tables_ready(db)

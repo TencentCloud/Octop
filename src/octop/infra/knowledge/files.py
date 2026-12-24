@@ -15,10 +15,21 @@ def knowledge_base_dir(kb_id: str) -> Path:
     return PathLayout.from_env().knowledge_dir / kb_id
 
 
+def documents_dir_path(kb_id: str) -> Path:
+    """Return the local original-files directory path without creating it."""
+    return knowledge_base_dir(kb_id) / "docs"
+
+
 def documents_dir(kb_id: str) -> Path:
-    path = knowledge_base_dir(kb_id) / "docs"
+    path = documents_dir_path(kb_id)
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def document_file_path(kb_id: str, doc_id: str, filename: str) -> Path:
+    """Return a document's local original-file path without mkdir side effects."""
+    suffix = Path(filename).suffix.lower()
+    return documents_dir_path(kb_id) / f"{doc_id}{suffix}"
 
 
 def document_path(kb_id: str, doc_id: str, filename: str) -> Path:

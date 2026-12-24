@@ -192,6 +192,15 @@ and `allow_download` still apply to users who can already view the package.
 | `POST` | `/agents/{id}/skill-packages/{package_id}/copy` | owner (`skill_packages`) | body `{skill_slugs: string[], overwrite?: boolean}`; copy selected package skills into the workspace |
 | `POST` | `/agents/{id}/skills/{slug}/push-to-package` | owner (`skill_packages`) | body `{package_id, overwrite?: boolean}`; copy a workspace skill into a package created by the user (or any package for admins) |
 
+## Knowledge bases (read & browsing)
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| `GET` | `/knowledge-bases/capability` | user | Feature capability, limits, OCR/rerank/graph status, and `document_browsing_v2: true` when paginated directory browsing, batch views, and navigation endpoints are available |
+| `GET` | `/knowledge-bases/{kb_id}/documents` | readable base | Omit `prefix` for the full-base document array (legacy). Pass `prefix=""` for root direct children or `prefix="<folder>"` for immediate children. When `prefix` is explicit, supports `limit` (1–100), `after_id` (requires `limit`; returns `409` if missing, cross-base, moved out of folder, or wrong kind), and `kind` (`all` \| `folders`). Ordered folders-first, path ascending. `include_excerpt` defaults to `true`; `false` skips index reads and returns empty `chunk_excerpt` |
+| `POST` | `/knowledge-bases/{kb_id}/documents/batch` | readable base | Read-only batch projection: body `{"ids": [...], "view": "metadata" \| "status" \| "excerpt"}`. `ids` accepts 1–100 items before deduplication and returns an array in deduplicated input order; missing, moved-out, or cross-base IDs are omitted. `metadata` returns full rows with accurate `has_original` and empty `chunk_excerpt`; `status` returns `{id, status, chunk_count, error_message, updated_at}`; `excerpt` returns `{id, updated_at, chunk_excerpt}` for readable, ready files |
+| `GET` | `/knowledge-bases/{kb_id}/documents/navigation` | readable base | Lightweight full-base file list (excluding folders) in path order with only `{id, path, filename, content_type, source_url}` for preview prev/next; performs no original-file or excerpt reads |
+
 ## Chat (WebSocket)
 
 | Path | Auth | Notes |
