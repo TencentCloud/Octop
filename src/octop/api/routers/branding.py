@@ -1,0 +1,140 @@
+"""Public, login-safe branding and the separate app_config editor."""
+
+from __future__ import annotations
+
+import hashlib
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from fastapi.responses import JSONResponse
+
+from octop.api.deps import get_server, require_permission
+from octop.infra.branding import (
+    MAX_BYTES,
+    Branding,
+    ImageSlot,
+    export_branding,
+    read_branding,
+    read_image,
+    save_branding,
+)
+from octop.infra.server import OctopServer
+
+router = APIRouter()
+Server = Annotated[OctopServer, Depends(get_server)]
+Editor = Annotated[Any, Depends(require_permission("app_config"))]
+_ADMIN = "/admin/app-config/branding"
+
+
+@router.get("/branding", openapi_extra={"security": []}, summary="Read public logo preferences")
+def get_branding(server: Server, response: Response) -> Branding:
+    response.headers["Cache-Control"] = "no-store"
+    return read_branding(server.services.settings_repo if server.services else None)
+
+
+@router.get(
+    "/branding/image",
+    summary="Read a published logo",
+    openapi_extra={"security": []},
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}},
+)
+def get_image(server: Server, slot: ImageSlot, request: Request) -> Response:
+    data = read_image(server.services.settings_repo if server.services else None, slot)
+    tag = '"' + hashlib.sha256(data).hexdigest() + '"'
+    headers = {
+        "Cache-Control": "public, no-cache",
+        "ETag": tag,
+        "X-Content-Type-Options": "nosniff",
+    }
+    if request.headers.get("if-none-match") == tag:
+        return Response(status_code=304, headers=headers)
+    return Response(data, media_type="image/png", headers=headers)
+
+
+@router.get(
+    "/branding/manifest.webmanifest",
+    openapi_extra={"security": []},
+    summary="Read the branded web app manifest",
+)
+def get_manifest(server: Server) -> JSONResponse:
+    """All paths resolve relative to this endpoint, including behind a path prefix."""
+    view = read_branding(server.services.settings_repo if server.services else None)
+    icons = [
+        {
+            "src": f"image?slot={slot}&v={view.revision}" if view.revision else f"../../{fallback}",
+            "sizes": f"{size}x{size}",
+            "type": "image/png",
+            "purpose": "maskable" if slot == "maskable" else "any",
+        }
+        for slot, size, fallback in (
+            ("mark", 192, "pwa-192.png"),
+            ("pwa", 512, "pwa-512.png"),
+            ("maskable", 512, "pwa-512.png"),
+            ("apple", 180, "apple-touch-icon.png"),
+        )
+    ]
+    return JSONResponse(
+        {
+            "id": "../../",
+            "name": "Octop",
+            "short_name": "Octop",
+            "start_url": "../../",
+            "scope": "../../",
+            "display": "standalone",
+            "orientation": "any",
+            "lang": "zh-CN",
+            "background_color": "#0f1117",
+            "theme_color": "#ffffff",
+            "icons": icons,
+            "categories": ["productivity", "utilities"],
+        },
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@router.put(_ADMIN, summary="Publish logos and version visibility")
+def put_branding(
+    server: Server,
+    _: Editor,
+    show_version: Annotated[bool, Form()],
+    mark: Annotated[UploadFile | None, File()] = None,
+    light: Annotated[UploadFile | None, File()] = None,
+    dark: Annotated[UploadFile | None, File()] = None,
+    clear: Annotated[list[Literal["light", "dark"]] | None, Form()] = None,
+    reset: Annotated[bool, Form()] = False,
+) -> Branding:
+    """Static PNG, JPEG or WebP, up to 2 MiB each. Omit to keep, clear a wordmark
+    to inherit the mark, or reset all images. The version preference is independent."""
+    assert server.services is not None
+    uploads = {
+        name: upload.file.read(MAX_BYTES + 1)
+        for name, upload in (("mark", mark), ("light", light), ("dark", dark))
+        if upload is not None
+    }
+    return save_branding(
+        server.services.settings_repo,
+        show_version=show_version,
+        uploads=uploads,
+        clear=list(clear or []),
+        reset=reset,
+    )
+
+
+@router.get(
+    _ADMIN + "/archive",
+    summary="Download logos at their project paths",
+    response_class=Response,
+    responses={200: {"content": {"application/zip": {}}}},
+)
+def download_archive(server: Server, _: Editor) -> Response:
+    assert server.services is not None
+    return Response(
+        export_branding(server.services.settings_repo),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="octop-branding.zip"',
+            "Cache-Control": "no-store",
+        },
+    )

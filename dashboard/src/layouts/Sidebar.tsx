@@ -43,6 +43,7 @@ import { preferencesApi } from "../api/modules/preferences";
 import { pluginsApi, type PluginAppItem } from "../api/modules/plugins";
 import { PLUGINS_CHANGED_EVENT } from "../pages/Admin/Plugins/pluginsEvents";
 import { publicUrl } from "../utils/publicUrl";
+import { useBranding, wordmark, brandMark } from "../context/branding";
 import {
   COLLAPSED_WIDTH,
   EXPANDED_WIDTH,
@@ -435,6 +436,7 @@ export default function Sidebar({
   const location = useLocation();
   const { t, i18n } = useTranslation();
   const { isDark } = useTheme();
+  const branding = useBranding();
   const role = useUserRole();
   const user = useCurrentUser();
   const setUser = useSetCurrentUser();
@@ -521,9 +523,7 @@ export default function Sidebar({
   // macOS traffic lights sit above the brand; Windows already has its own
   // caption row, so the logo starts at the top of the rail.
   const reserveTrafficLightBand = desktopChrome === "mac";
-  const wordmarkSrc = isDark
-    ? publicUrl("logo_horizontal_white.png")
-    : publicUrl("logo_horizontal_dark.png");
+  const wordmarkSrc = wordmark(branding, isDark);
 
   const selectMinimalPane = useCallback(
     (pane: MinimalNavPane, opts?: { expand?: boolean }) => {
@@ -565,9 +565,17 @@ export default function Sidebar({
   const brandInner = (
     <>
       <img
-        src={isRailCollapsed ? publicUrl("logo_mark.svg") : wordmarkSrc}
+        src={
+          isRailCollapsed
+            ? brandMark(branding) ?? publicUrl("logo_mark.svg")
+            : wordmarkSrc
+        }
         alt="Octop"
-        className={isRailCollapsed ? styles.brandMarkCollapsed : undefined}
+        className={
+          isRailCollapsed && !branding.revision
+            ? styles.brandMarkCollapsed
+            : undefined
+        }
         style={{
           height: isRailCollapsed ? 26 : isMobile ? 38 : 36,
           width: "auto",

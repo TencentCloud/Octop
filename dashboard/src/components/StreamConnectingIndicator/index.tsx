@@ -1,3 +1,4 @@
+import { brandMark, useBranding } from "../../context/branding";
 import type { ReactNode } from "react";
 import cx from "classnames";
 import styles from "./StreamConnectingIndicator.module.less";
@@ -25,6 +26,7 @@ export default function StreamConnectingIndicator({
   tone = "default",
   size = "md",
 }: StreamConnectingIndicatorProps) {
+  const customMark = brandMark(useBranding());
   const rootClass = cx(
     styles.root,
     tone === "onDark" && styles.onDark,
@@ -35,7 +37,7 @@ export default function StreamConnectingIndicator({
     <div className={rootClass}>
       <img
         className={styles.mascot}
-        src={MASCOT_TYPE}
+        src={customMark ?? MASCOT_TYPE}
         alt=""
         aria-hidden
         draggable={false}

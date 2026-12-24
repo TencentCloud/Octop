@@ -34,6 +34,7 @@ import { desktopLog, installDesktopLog } from "./log/desktop-log";
 import { DeviceCredentialStore } from "./session/device-credential";
 import { DeviceSessionClient } from "./session/device-session";
 import { safeStorageCipher, warnIfKeychainUnavailable } from "./session/safe-storage-cipher";
+import { loadStartupBranding, syncStartupBranding } from "./storage/branding";
 import { ClientSettingsStore, defaultClientSettingsPath } from "./storage/client-settings";
 import { readLoginShellEnv, resolveOctopHome } from "./supervisor/shell-env";
 import { reserveRandomPort } from "./supervisor/random-port";
@@ -331,6 +332,9 @@ function registerProtocol(staticRootDir: string, octopHome: string): void {
     );
   };
 
+  let brandingQueue = Promise.resolve();
+  let dockCustomized = false;
+  const originalTray = trayIcon;
   protocol.handle("octop", async (request) => {
     const url = new URL(request.url);
     const pathname = url.pathname;
@@ -340,13 +344,36 @@ function registerProtocol(staticRootDir: string, octopHome: string): void {
       const target = toBackendUrl(backendPort, pathname, url.search);
       const headers = sanitizeForwardHeaders(request.headers);
       headers["x-octop-proxy"] = "1";
-      return net.fetch(target, {
+      const response = await net.fetch(target, {
         method: request.method,
         headers,
         body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
         // @ts-expect-error duplex is required for streaming request bodies in undici
         duplex: "half",
       });
+      if (response.ok && (
+        (pathname === "/api/branding" && request.method === "GET") ||
+        (pathname === "/api/admin/app-config/branding" && request.method === "PUT")
+      )) {
+        const copy = response.clone();
+        const port = backendPort;
+        brandingQueue = brandingQueue.then(async () => {
+          const snapshot = await syncStartupBranding(octopHome, copy, (slot) =>
+            net.fetch(toBackendUrl(port, "/api/branding/image", "?slot=" + slot), { cache: "no-store" }),
+          );
+          const icon = snapshot.mark ? nativeImage.createFromDataURL(snapshot.mark) : null;
+          if (app.dock && (icon || dockCustomized)) {
+            app.dock.setIcon(icon ?? join(resourcesRoot(), "icon.png"));
+            dockCustomized = Boolean(icon);
+          }
+          if (tray && originalTray && !tray.isDestroyed()) {
+            const size = process.platform === "linux" ? 24 : 32;
+            trayIcon = icon?.resize({ width: size, height: size }) ?? originalTray;
+            tray.setImage(trayIcon);
+          }
+        }).catch(() => desktopLog().warn("Could not refresh startup branding"));
+      }
+      return response;
     }
 
     // Re-read config.json only when it, the manifest, or index.html changes.
@@ -1087,6 +1114,9 @@ async function boot(): Promise<void> {
     app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
   }
 
+  // Resolve the same home for the startup image and the sidecar. GUI apps
+  // on macOS and Linux may only receive OCTOP_HOME from the login shell.
+  const loginEnv = process.platform === "win32" ? Promise.resolve({}) : readLoginShellEnv(process.env.SHELL);
   appVersion = await resolveProductVersion();
   installWindowsAppMenu(appVersion);
 
@@ -1101,7 +1131,11 @@ async function boot(): Promise<void> {
   });
   const chromeTheme = resolveWindowChromeTheme(settings.themeBackground);
 
+  const loginShellEnv = await loginEnv;
+  const octopHome = resolveOctopHome(process.env, loginShellEnv);
+  const branding = await loadStartupBranding(octopHome);
   const early = createEarlyWindow({
+    branding,
     splashFile: SPLASH_PATH,
     errorFile: ERROR_PATH,
     version: appVersion,
@@ -1112,11 +1146,6 @@ async function boot(): Promise<void> {
   });
   watchLinuxCaptionState(early.browserWindow);
 
-  // Resolve OCTOP_HOME, reading the login shell on macOS/Linux (GUI apps don't
-  // inherit it). The extraction dir and the child env must agree on one root.
-  const loginShellEnv =
-    process.platform === "win32" ? {} : await readLoginShellEnv(process.env.SHELL);
-  const octopHome = resolveOctopHome(process.env, loginShellEnv);
   installDesktopLog(octopHome);
   desktopLog().info(`desktop ${appVersion} home=${octopHome}`);
   await installSystemTray();

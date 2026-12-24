@@ -292,6 +292,18 @@ plugin returns a large `octop_ui` payload, the backend offloads the envelope's
 | `POST`   | `/agents/{aid}/channels/{platform}/bot-creator/poll` | owner | poll progress |
 | `POST`   | `/agents/{aid}/channels/{platform}/bot-creator/stop` | owner | stop an in-flight bot creator |
 
+## Application branding
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| `GET` | `/branding` | public | Returns `show_version`, `revision` (empty for built-in artwork), and flags for `light` and `dark` overrides. Available before setup. |
+| `GET` | `/branding/image?slot=mark` | public | Normalized PNG for `mark`, `light`, `dark`, `apple`, `pwa`, or `maskable`. Unconfigured slots return 404. |
+| `GET` | `/branding/manifest.webmanifest` | public | Web app manifest with versioned icons. |
+| `PUT` | `/admin/app-config/branding` | `app_config` | Multipart form with `show_version`, optional `mark`, `light` and `dark` files (static PNG/JPEG/WebP, up to 2 MiB and 4096 × 4096 each). Omitted files are kept. Repeat `clear` for individual wordmarks, or send `reset=true` to restore all built-in images. |
+| `GET` | `/admin/app-config/branding/archive` | `app_config` | ZIP of customized assets at project-relative paths. Rebuild desktop and fnOS packages after applying the files. Returns 404 without a custom logo. |
+
+Version visibility controls the navigation and startup display. Update management, diagnostics, and API version reporting remain available.
+
 ## Cron
 
 | Method | Path | Auth | Notes |

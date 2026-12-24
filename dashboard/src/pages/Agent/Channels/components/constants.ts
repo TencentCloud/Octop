@@ -1,3 +1,4 @@
+import { brandMark } from "../../../../context/branding";
 import channelCatalog from "../../../../../../src/octop/infra/gateway/channels/catalog.json";
 import qqIcon from "../../../../assets/channels/qq.svg";
 import discordIcon from "../../../../assets/channels/discord.svg";
@@ -122,9 +123,13 @@ export const CHANNEL_ICONS: Record<ChannelKey, string> = {
   xiaoyi: xiaoyiIcon,
   mqtt: mqttIcon,
   telegram: telegramIcon,
-  dashboard: dashboardIcon,
+  get dashboard() {
+    return brandMark() ?? dashboardIcon;
+  },
   agentchat: consoleIcon,
-  octopbot: octopIcon,
+  get octopbot() {
+    return brandMark() ?? octopIcon;
+  },
 };
 
 /** Brand accent per channel — used for cron task card stripes, badges, etc. */

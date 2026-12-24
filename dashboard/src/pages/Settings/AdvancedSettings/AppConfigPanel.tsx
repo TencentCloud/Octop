@@ -27,6 +27,7 @@ import {
 import { useServiceRestartContext } from "../../../context/ServiceRestartContext";
 import { apiErrorMessage } from "../../../utils/apiError";
 import CodeEditor from "../../Agent/Workspace/components/CodeEditor";
+import BrandingSection from "./BrandingSection";
 import { TabPanelHeader } from "./TabPanelHeader";
 import tabStyles from "./tabContent.module.less";
 import styles from "./AppConfigPanel.module.less";
@@ -334,6 +335,7 @@ export default function AppConfigPanel() {
             }
           >
             <div className={styles.formPane}>
+              <BrandingSection />
               <Form<AppConfigInput>
                 form={form}
                 layout="vertical"

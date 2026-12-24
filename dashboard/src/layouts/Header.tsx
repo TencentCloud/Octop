@@ -5,7 +5,7 @@ import AppVersionBadge from "../components/AppVersionBadge";
 import CurrentVersionBadge from "../components/CurrentVersionBadge";
 import { useTheme } from "../context/ThemeContext";
 import { typeSize } from "../utils/mobileTypeScale";
-import { publicUrl } from "../utils/publicUrl";
+import { useBranding, wordmark } from "../context/branding";
 
 const { Header: AntHeader } = Layout;
 
@@ -22,9 +22,8 @@ interface HeaderProps {
  */
 export default function Header({ onToggle, isMobile }: HeaderProps) {
   const { isDark } = useTheme();
-  const mobileLogoSrc = isDark
-    ? publicUrl("logo_horizontal_white.png")
-    : publicUrl("logo_horizontal_dark.png");
+  const branding = useBranding();
+  const mobileLogoSrc = wordmark(branding, isDark);
 
   if (!isMobile) return null;
 

@@ -1,4 +1,5 @@
-import { request } from "../request";
+import type { Branding } from "./branding";
+import { request, requestUpload, requestBlob } from "../request";
 
 export interface DatabaseConfigInput {
   driver: "sqlite" | "postgresql";
@@ -65,4 +66,12 @@ export const appConfigApi = {
       method: "PUT",
       body: JSON.stringify({ raw }),
     }),
+};
+
+const brandingPath = "/admin/app-config/branding";
+
+export const brandingApi = {
+  save: (data: FormData) =>
+    requestUpload<Branding>(brandingPath, data, { method: "PUT" }),
+  archive: () => requestBlob(brandingPath + "/archive"),
 };
