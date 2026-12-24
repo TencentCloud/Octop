@@ -2424,12 +2424,6 @@ class GlobalProcessor:
                 if completed:
                     await self._atouch_thread_after_turn(thread_id, None)
                     await self.finish_chat(thread_id, turn.id, paused=turn.paused)
-                    await self._arecord_turn_usage(
-                        agent_id=agent_id,
-                        user_id=user_id,
-                        thread_id=thread_id,
-                        usage=usage_tracker.usage,
-                    )
                     await self._record_turn_history(thread_id, history_tracker, agent_id)
             finally:
                 self._untrack_turn(run_id)

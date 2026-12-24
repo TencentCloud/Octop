@@ -107,11 +107,6 @@ def _inbound() -> InboundMessage:
     )
 
 
-async def _spin(iterations: int = 20) -> None:
-    for _ in range(iterations):
-        await asyncio.sleep(0)
-
-
 @pytest.mark.asyncio
 async def test_shutdown_persists_partial_turn(tmp_path: Path) -> None:
     """A SIGTERM drain keeps the tokens streamed before the preemption."""
