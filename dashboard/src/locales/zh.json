@@ -1902,6 +1902,21 @@
       "open": "打开全局搜索",
       "trigger": "搜索会话或文件",
       "placeholder": "搜索会话或文件名",
+      "clear": "清空搜索",
+      "recent": "最近会话",
+      "shortcutHint": "↑↓ 选择 · ↵ 打开 · Esc 关闭",
+      "role": {
+        "title": "标题",
+        "user": "我",
+        "assistant": "助手"
+      },
+      "jumpedTo": "定位到「{{query}}」",
+      "time": {
+        "justNow": "刚刚",
+        "minutesAgo": "{{count}}分钟前",
+        "today": "今天 {{time}}",
+        "yesterday": "昨天 {{time}}"
+      },
       "scope": {
         "conversations": "会话",
         "files": "文件"

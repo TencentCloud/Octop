@@ -11,6 +11,7 @@ vi.mock("../api/modules/threadSearch", async (importOriginal) => {
     ...actual,
     threadSearchApi: {
       warmup: vi.fn(),
+      recent: vi.fn().mockResolvedValue({ items: [] }),
       status: vi.fn(),
       search: vi.fn(),
       historyAround: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock("../api/modules/threadSearch", async (importOriginal) => {
 
 const warmup = vi.mocked(threadSearchApi.warmup);
 const search = vi.mocked(threadSearchApi.search);
+const recent = vi.mocked(threadSearchApi.recent);
 const status = vi.mocked(threadSearchApi.status);
 
 function snapshot(
@@ -75,8 +77,64 @@ describe("useGlobalThreadSearch", () => {
       await Promise.resolve();
     });
     expect(warmup).toHaveBeenCalled();
+    expect(recent).toHaveBeenCalledTimes(1);
     expect(result.current.scope).toBe("conversations");
     expect(search).not.toHaveBeenCalled();
+  });
+
+  it("loads recent conversations only while open and aborts on close or identity change", async () => {
+    let resolveOld!: (value: { items: ReturnType<typeof hit>[] }) => void;
+    recent
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ items: [hit("new")] });
+    const { result, rerender } = renderHook(
+      ({ open, userId }) =>
+        useGlobalThreadSearch({
+          open,
+          identity: { userId, agentId: "agent", asUser: 99 },
+        }),
+      { initialProps: { open: false, userId: 1 } },
+    );
+    expect(recent).not.toHaveBeenCalled();
+    rerender({ open: true, userId: 1 });
+    expect(recent).toHaveBeenCalledWith(
+      expect.objectContaining({ agent_id: "agent", as_user: 99 }),
+    );
+    rerender({ open: true, userId: 2 });
+    expect(recent.mock.calls[0][0]?.signal?.aborted).toBe(true);
+    await waitFor(() => expect(result.current.recent).toEqual([hit("new")]));
+    await act(async () => {
+      resolveOld({ items: [hit("old")] });
+    });
+    expect(result.current.recent).toEqual([hit("new")]);
+    rerender({ open: false, userId: 2 });
+    expect(recent.mock.calls[1][0]?.signal?.aborted).toBe(true);
+    expect(result.current.recent).toEqual([]);
+    expect(recent).toHaveBeenCalledTimes(2);
+  });
+
+  it("never renders another identity's recent titles while switching users", async () => {
+    recent.mockResolvedValueOnce({ items: [hit("private")] });
+    const seen: string[] = [];
+    const { result, rerender } = renderHook(
+      (userId: number) => {
+        const api = useGlobalThreadSearch({ open: true, identity: { userId } });
+        if (userId === 2)
+          seen.push(...api.recent.map((item) => item.thread_id));
+        return api;
+      },
+      { initialProps: 1 },
+    );
+    await waitFor(() =>
+      expect(result.current.recent).toEqual([hit("private")]),
+    );
+    await act(async () => rerender(2));
+    expect(seen).toEqual([]);
   });
 
   it("fills a short first page while scan_pending stays true", async () => {

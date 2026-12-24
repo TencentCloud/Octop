@@ -1017,6 +1017,7 @@ export function useChat(
   const [anchorWindow, setAnchorWindow] = useState<{
     messages: AnchoredChatMessage[];
     targetAnchorKey: string | null;
+    highlightQuery: string | null;
     anchorStale: boolean;
     hasOlder: boolean;
     hasNewer: boolean;
@@ -1066,6 +1067,14 @@ export function useChat(
     [agentId],
   );
 
+  const resetAnchorWindow = useCallback(() => {
+    ++aroundGenRef.current;
+    aroundPageInFlightRef.current = false;
+    setAnchorWindow(null);
+    setAnchorNotice(null);
+    setAnchorLoading(false);
+  }, []);
+
   const sendMessage = useCallback(
     (
       text: string,
@@ -1085,6 +1094,7 @@ export function useChat(
       sessionMode?: string | null,
     ) => {
       const key = storeKey || stableSessionId;
+      if (key === stableSessionId) resetAnchorWindow();
 
       const userMsg: ChatMessage = {
         id: generateId(),
@@ -1131,7 +1141,7 @@ export function useChat(
         sessionMode,
       );
     },
-    [currentUser, stableSessionId],
+    [currentUser, resetAnchorWindow, stableSessionId],
   );
 
   const cancelStream = useCallback(() => {
@@ -1442,7 +1452,11 @@ export function useChat(
   }, [loadMoreHistory, refreshHistory, loadHistory, stableSessionId]);
 
   const openAnchorWindow = useCallback(
-    async (targetThreadId: string, anchor: string) => {
+    async (
+      targetThreadId: string,
+      anchor: string,
+      highlightQuery?: string | null,
+    ) => {
       if (!agentId || !targetThreadId || !anchor) return;
       const gen = ++aroundGenRef.current;
       aroundPageInFlightRef.current = false;
@@ -1466,6 +1480,9 @@ export function useChat(
         setAnchorWindow({
           messages: converted,
           targetAnchorKey: around.target_anchor_key,
+          highlightQuery: around.target_anchor_key
+            ? highlightQuery?.trim() || null
+            : null,
           anchorStale: around.anchor_stale,
           hasOlder: around.has_older,
           hasNewer: around.has_newer,
@@ -1479,6 +1496,7 @@ export function useChat(
         setHistoryError(false);
       } catch {
         if (aroundGenRef.current === gen) {
+          setAnchorWindow(null);
           failedHistoryOperation.current = "initial";
           setHistoryError(true);
           setAnchorNotice("empty");
@@ -1630,14 +1648,10 @@ export function useChat(
   }, [agentId, anchorWindow, loadHistory, stableSessionId]);
 
   const exitAnchorWindow = useCallback(async () => {
-    ++aroundGenRef.current;
-    aroundPageInFlightRef.current = false;
-    setAnchorWindow(null);
-    setAnchorNotice(null);
-    setAnchorLoading(false);
+    resetAnchorWindow();
     chatStore.invalidateHistory(stableSessionId);
     await loadHistory(stableSessionId);
-  }, [loadHistory, stableSessionId]);
+  }, [loadHistory, resetAnchorWindow, stableSessionId]);
 
   /**
    * Edit a historical user message: truncate everything from that message
@@ -1657,6 +1671,7 @@ export function useChat(
         newText,
       );
       if (!clientId) return;
+      resetAnchorWindow();
 
       // Re-send without appending a new user message — it is already in the store
       chatStore.sendTurn(
@@ -1678,12 +1693,13 @@ export function useChat(
         clientId,
       );
     },
-    [stableSessionId],
+    [resetAnchorWindow, stableSessionId],
   );
 
   const clearMessages = useCallback(() => {
+    resetAnchorWindow();
     chatStore.clearMessages(stableSessionId);
-  }, [stableSessionId]);
+  }, [resetAnchorWindow, stableSessionId]);
 
   const resumeHitl = useCallback(
     (
@@ -1721,6 +1737,7 @@ export function useChat(
     ),
     anchorWindowActive: Boolean(anchorWindow),
     targetAnchorKey: anchorWindow?.targetAnchorKey ?? null,
+    anchorHighlightQuery: anchorWindow?.highlightQuery ?? null,
     anchorStale: Boolean(anchorWindow?.anchorStale) || anchorNotice === "stale",
     anchorNotice,
     historyHasNewer: Boolean(anchorWindow?.hasNewer),

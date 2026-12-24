@@ -114,9 +114,11 @@ function ChatJumpHarness() {
       if (jump.agentId !== agentId || jump.threadId !== threadId) return;
       takePendingSearchJump();
       setSearchJumpHold(true);
-      void openAnchorWindow(jump.threadId!, jump.anchorKey).finally(() => {
-        setSearchJumpHold(false);
-      });
+      void openAnchorWindow(jump.threadId!, jump.anchorKey, jump.query).finally(
+        () => {
+          setSearchJumpHold(false);
+        },
+      );
     };
     applyJump();
     window.addEventListener("octop:search-jump", applyJump);
@@ -160,6 +162,7 @@ function ChatJumpHarness() {
             agentId: "lumen",
             threadId: "middle",
             anchorKey: "msg:m42",
+            query: " anchor ",
           });
           navigate("/chat/lumen/middle");
         }}
@@ -169,6 +172,7 @@ function ChatJumpHarness() {
       <button type="button" onClick={() => navigate("/chat/atlas/start")}>
         leave
       </button>
+      <div data-testid="query">{chat.anchorHighlightQuery}</div>
       <div data-testid="target">{chat.targetAnchorKey ?? ""}</div>
       <div data-testid="window">{chat.anchorWindowActive ? "1" : "0"}</div>
       <div data-testid="body">
@@ -259,10 +263,15 @@ describe("search jump across routes", () => {
     await waitFor(() => {
       expect(screen.getByTestId("target").textContent).toBe("msg:m42");
       expect(screen.getByTestId("window").textContent).toBe("1");
+      expect(screen.getByTestId("query")).toHaveTextContent("anchor");
       expect(screen.getByTestId("body").textContent).toContain("anchor m42");
     });
     await flushUpdates();
     expect(screen.getByTestId("body").textContent).not.toContain("tail m94");
+    await act(async () => {
+      screen.getByText("leave").click();
+    });
+    expect(screen.getByTestId("query")).toBeEmptyDOMElement();
   });
 
   it("discards a late around response after leaving the target route", async () => {
@@ -339,5 +348,6 @@ describe("search jump across routes", () => {
     });
     expect(screen.getByTestId("body").textContent).not.toContain("late around");
     expect(screen.getByTestId("window").textContent).toBe("0");
+    expect(screen.getByTestId("query")).toBeEmptyDOMElement();
   });
 });

@@ -8,6 +8,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Search, X } from "lucide-react";
+import { useServerTimezone } from "../../hooks/useServerTimezone";
+import { formatRelativeTime } from "../../utils/searchTime";
 import { isImeComposing } from "../../utils/ime";
 import type {
   ConversationHitItem,
@@ -27,6 +29,7 @@ type SearchApi = ReturnType<typeof useGlobalThreadSearch>;
 export interface GlobalSearchModalProps {
   open: boolean;
   search: SearchApi;
+  agentNames?: ReadonlyMap<string, string>;
   onClose: () => void;
   onOpenConversation: (item: ConversationHitItem) => void;
   onOpenFile: (item: FileHitItem) => void;
@@ -43,26 +46,43 @@ const SCOPE_LABELS = { conversations: "会话", files: "文件" };
 export default function GlobalSearchModal({
   open,
   search,
+  agentNames,
   onClose,
   onOpenConversation,
   onOpenFile,
   onBackToThread,
 }: GlobalSearchModalProps) {
   const { t } = useTranslation();
+  const timeZone = useServerTimezone();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
 
+  const showRecent =
+    search.scope === "conversations" &&
+    !search.query.trim() &&
+    !search.submittedQuery;
+  const conversationItems = showRecent
+    ? search.recent
+    : search.conversations.items;
   const flatItems = useMemo<FlatItem[]>(() => {
     if (search.scope === "files") {
       return search.files.items.map((item) => ({ kind: "file", item }));
     }
-    return search.conversations.items.map((item) => ({
+    return conversationItems.map((item) => ({
       kind: "conversation",
       item,
     }));
-  }, [search]);
+  }, [search.scope, search.files.items, conversationItems]);
+
+  const times = useMemo(() => {
+    if (!open) return [];
+    const now = new Date();
+    return flatItems.map(({ item }) =>
+      formatRelativeTime(item.last_active, timeZone, t, now),
+    );
+  }, [flatItems, open, timeZone, t]);
 
   useEffect(() => {
     if (!open) return;
@@ -71,7 +91,7 @@ export default function GlobalSearchModal({
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [open, search.scope, search.submittedQuery]);
+  }, [open, search.scope, search.submittedQuery, showRecent]);
 
   useEffect(() => {
     if (!open) return;
@@ -81,6 +101,7 @@ export default function GlobalSearchModal({
 
   const { nextCursor, scanPending: scanning } = search[search.scope];
   const loadMore =
+    !showRecent &&
     nextCursor &&
     !scanning &&
     (search.scope === "files"
@@ -128,22 +149,36 @@ export default function GlobalSearchModal({
       onClose();
       return;
     }
-    if (event.key === "ArrowDown") {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIndex((index) =>
-        flatItems.length === 0 ? 0 : Math.min(flatItems.length - 1, index + 1),
+      if (!flatItems.length) return;
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const next = Math.max(
+        0,
+        Math.min(flatItems.length - 1, activeIndex + step),
       );
-      return;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setActiveIndex((index) => Math.max(0, index - 1));
+      setActiveIndex(next);
+      bodyRef.current
+        ?.querySelector(`[data-search-index="${next}"]`)
+        ?.scrollIntoView?.({ block: "nearest" });
       return;
     }
     if (event.key === "Enter") {
       if (event.target === inputRef.current) {
+        const trimmed = search.query.trim();
+        const active = flatItems[activeIndex];
+        if (!trimmed && !active) return;
         event.preventDefault();
-        search.submitNow();
+        if (
+          !trimmed ||
+          (trimmed === search.submittedQuery.trim() &&
+            !search.loading &&
+            active)
+        ) {
+          activate(active);
+        } else {
+          search.submitNow();
+        }
         return;
       }
       const target = event.target;
@@ -161,6 +196,15 @@ export default function GlobalSearchModal({
   if (!open) return null;
 
   const status = search.status;
+  const busy = status?.running || status?.state === "backfilling";
+  const showStatus =
+    busy || status?.state === "partial_failed" || status?.state === "degraded";
+  const untitled = t("chat.globalSearch.untitled", "未命名会话");
+  const roleLabels = {
+    title: t("chat.globalSearch.role.title", "标题"),
+    user: t("chat.globalSearch.role.user", "我"),
+    assistant: t("chat.globalSearch.role.assistant", "助手"),
+  };
   const showTitleOnlyHint =
     search.scope === "conversations" &&
     (search.singleCharTitleOnly || isNonCjkSingleCharQuery(search.query));
@@ -187,15 +231,36 @@ export default function GlobalSearchModal({
         onKeyDown={onKeyDown}
       >
         <div className={styles.header}>
-          <Search size={16} aria-hidden />
-          <input
-            ref={inputRef}
-            className={styles.searchInput}
-            value={search.query}
-            onChange={(event) => search.setQuery(event.target.value)}
-            placeholder={t("chat.globalSearch.placeholder", "搜索会话或文件名")}
-            aria-label={t("chat.globalSearch.placeholder", "搜索会话或文件名")}
-          />
+          <div className={styles.inputWrap}>
+            <Search size={16} aria-hidden />
+            <input
+              ref={inputRef}
+              className={styles.searchInput}
+              value={search.query}
+              onChange={(event) => search.setQuery(event.target.value)}
+              placeholder={t(
+                "chat.globalSearch.placeholder",
+                "搜索会话或文件名",
+              )}
+              aria-label={t(
+                "chat.globalSearch.placeholder",
+                "搜索会话或文件名",
+              )}
+            />
+            {search.query.length > 0 ? (
+              <button
+                type="button"
+                className={styles.clearBtn}
+                aria-label={t("chat.globalSearch.clear", "清空搜索")}
+                onClick={() => {
+                  search.setQuery("");
+                  inputRef.current?.focus();
+                }}
+              >
+                <X size={14} aria-hidden />
+              </button>
+            ) : null}
+          </div>
           <button
             type="button"
             className={styles.closeBtn}
@@ -221,43 +286,43 @@ export default function GlobalSearchModal({
             </button>
           ))}
         </div>
-        <div className={styles.statusRow}>
-          {status?.state === "backfilling" || status?.running ? (
-            <span>
-              {t("chat.globalSearch.backfilling", "正在回填历史索引")}
-            </span>
-          ) : status?.state === "partial_failed" ? (
-            <span>
-              {t("chat.globalSearch.partialFailed", "部分会话索引失败")}
-            </span>
-          ) : status?.state === "degraded" ? (
-            <span>
-              {t(
-                "chat.globalSearch.degraded",
-                "正文索引不可用，仍可搜索会话标题和文件名",
-              )}
-            </span>
-          ) : (
-            <span>{t("chat.globalSearch.searchable", "可以搜索")}</span>
-          )}
-          {typeof search.progress === "number" && status?.running ? (
-            <div className={styles.progressTrack} aria-hidden>
-              <div
-                className={styles.progressBar}
-                style={{ width: `${search.progress}%` }}
-              />
-            </div>
-          ) : null}
-          {status?.state === "partial_failed" ? (
-            <button
-              type="button"
-              className={styles.linkBtn}
-              onClick={() => void search.retryFailedIndex()}
-            >
-              {t("chat.globalSearch.retryIndex", "重试失败项")}
-            </button>
-          ) : null}
-        </div>
+        {showStatus ? (
+          <div className={styles.statusRow}>
+            {busy ? (
+              <span>
+                {t("chat.globalSearch.backfilling", "正在回填历史索引")}
+              </span>
+            ) : status?.state === "partial_failed" ? (
+              <span>
+                {t("chat.globalSearch.partialFailed", "部分会话索引失败")}
+              </span>
+            ) : (
+              <span>
+                {t(
+                  "chat.globalSearch.degraded",
+                  "正文索引不可用，仍可搜索会话标题和文件名",
+                )}
+              </span>
+            )}
+            {typeof search.progress === "number" && status?.running ? (
+              <div className={styles.progressTrack} aria-hidden>
+                <div
+                  className={styles.progressBar}
+                  style={{ width: `${search.progress}%` }}
+                />
+              </div>
+            ) : null}
+            {status?.state === "partial_failed" ? (
+              <button
+                type="button"
+                className={styles.linkBtn}
+                onClick={() => void search.retryFailedIndex()}
+              >
+                {t("chat.globalSearch.retryIndex", "重试失败项")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {showTitleOnlyHint ? (
           <div className={styles.hint}>
             {t(
@@ -298,80 +363,115 @@ export default function GlobalSearchModal({
               {t("chat.globalSearch.scanning", "正在继续查找")}
             </div>
           ) : null}
-          {search.scope === "files" && search.files.items.length > 0 ? (
+          {flatItems.length > 0 ? (
             <section className={styles.section}>
-              <div className={styles.sectionTitle}>
-                <span>{t("chat.globalSearch.files", "文件")}</span>
-              </div>
-              {search.files.items.map((item, index) => {
+              {showRecent ? (
+                <div className={styles.sectionTitle}>
+                  {t("chat.globalSearch.recent", "最近会话")}
+                </div>
+              ) : null}
+              {flatItems.map((row, index) => {
+                const rowProps = {
+                  "data-search-index": index,
+                  className: `${styles.item} ${
+                    activeIndex === index ? styles.itemActive : ""
+                  }`,
+                  onMouseMove: () => setActiveIndex(index),
+                  onFocus: () => setActiveIndex(index),
+                };
+                const time = (
+                  <span className={styles.time}>{times[index]}</span>
+                );
+                if (row.kind === "file") {
+                  const { item } = row;
+                  const producer =
+                    item.producer_agent_name ||
+                    agentNames?.get(item.producer_agent_id) ||
+                    item.producer_agent_id;
+                  return (
+                    <div
+                      key={`${item.thread_id}-${item.producer_agent_id}-${item.relative_path}`}
+                      {...rowProps}
+                    >
+                      <div className={styles.itemHeader}>
+                        <div className={styles.itemTitle}>
+                          <HighlightedText
+                            text={item.filename}
+                            highlights={item.highlights}
+                          />
+                        </div>
+                        {time}
+                      </div>
+                      <div className={styles.itemMeta}>
+                        {producer} · {item.title || untitled}
+                      </div>
+                      <div className={styles.filePath}>
+                        {item.relative_path}
+                      </div>
+                      <div className={styles.itemActions}>
+                        <button
+                          type="button"
+                          className={styles.linkBtn}
+                          onClick={() => onOpenFile(item)}
+                        >
+                          {t("chat.globalSearch.openFile", "打开文件")}
+                        </button>
+                        <span aria-hidden>·</span>
+                        <button
+                          type="button"
+                          className={styles.linkBtn}
+                          onClick={() => onBackToThread(item)}
+                        >
+                          {t("chat.globalSearch.backToThread", "回到会话")}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+                const { item } = row;
+                const name =
+                  item.agent_name ||
+                  agentNames?.get(item.agent_id) ||
+                  item.agent_id;
+                const role =
+                  item.role ?? (item.msg_seq == null ? "title" : "assistant");
                 return (
-                  <div
-                    key={`${item.thread_id}-${item.producer_agent_id}-${item.relative_path}`}
-                    onMouseEnter={() => setActiveIndex(index)}
-                    onFocus={() => setActiveIndex(index)}
-                    className={`${styles.item} ${
-                      activeIndex === index ? styles.itemActive : ""
-                    }`}
+                  <button
+                    key={hitKey(item)}
+                    {...rowProps}
+                    type="button"
+                    onClick={() => onOpenConversation(item)}
                   >
+                    <div className={styles.itemHeader}>
+                      <span className={styles.agentName}>{name}</span>
+                      {!showRecent && (
+                        <span className={styles.roleBadge}>
+                          {roleLabels[role]}
+                        </span>
+                      )}
+                      {time}
+                    </div>
                     <div className={styles.itemTitle}>
-                      <HighlightedText
-                        text={item.filename}
-                        highlights={item.highlights}
-                      />
+                      {!showRecent && role === "title" ? (
+                        <HighlightedText
+                          text={item.snippet || item.title || untitled}
+                          highlights={item.highlights}
+                        />
+                      ) : (
+                        item.title || untitled
+                      )}
                     </div>
-                    <div className={`${styles.itemMeta} ${styles.filePath}`}>
-                      {item.relative_path}
-                    </div>
-                    <div className={styles.itemActions}>
-                      <button
-                        type="button"
-                        className={styles.linkBtn}
-                        onClick={() => onOpenFile(item)}
-                      >
-                        {t("chat.globalSearch.openFile", "打开文件")}
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.linkBtn}
-                        onClick={() => onBackToThread(item)}
-                      >
-                        {t("chat.globalSearch.backToThread", "回到会话")}
-                      </button>
-                    </div>
-                  </div>
+                    {!showRecent && role !== "title" ? (
+                      <div className={styles.itemMeta}>
+                        <HighlightedText
+                          text={item.snippet}
+                          highlights={item.highlights}
+                        />
+                      </div>
+                    ) : null}
+                  </button>
                 );
               })}
-            </section>
-          ) : null}
-          {search.scope === "conversations" &&
-          search.conversations.items.length > 0 ? (
-            <section className={styles.section}>
-              <div className={styles.sectionTitle}>
-                <span>{t("chat.globalSearch.conversations", "会话")}</span>
-              </div>
-              {search.conversations.items.map((item, index) => (
-                <button
-                  key={hitKey(item)}
-                  type="button"
-                  className={`${styles.item} ${
-                    activeIndex === index ? styles.itemActive : ""
-                  }`}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onFocus={() => setActiveIndex(index)}
-                  onClick={() => onOpenConversation(item)}
-                >
-                  <div className={styles.itemTitle}>
-                    {item.title ||
-                      t("chat.globalSearch.untitled", "未命名会话")}
-                  </div>
-                  <div className={styles.itemMeta}>
-                    <HighlightedText
-                      text={item.snippet}
-                      highlights={item.highlights}
-                    />
-                  </div>
-                </button>
-              ))}
             </section>
           ) : null}
           {showEmpty ? (
@@ -403,6 +503,9 @@ export default function GlobalSearchModal({
             </div>
           ) : null}
           <div ref={sentinelRef} style={{ height: 1 }} />
+        </div>
+        <div className={styles.footer}>
+          {t("chat.globalSearch.shortcutHint", "↑↓ 选择 · ↵ 打开 · Esc 关闭")}
         </div>
       </div>
     </div>

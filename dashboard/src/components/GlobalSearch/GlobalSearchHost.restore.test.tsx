@@ -17,6 +17,13 @@ import {
   clearGlobalSearchSnapshot,
 } from "./globalSearchSession";
 
+vi.mock("../../hooks/useServerTimezone", () => ({
+  useServerTimezone: () => "UTC",
+}));
+vi.mock("../../context/AgentContext", () => ({
+  useAgent: () => ({ agents: [{ agent_id: "lumen", name: "星图专家" }] }),
+}));
+
 vi.mock("../../api/modules/threadSearch", async (importOriginal) => {
   const actual = await importOriginal<
     typeof import("../../api/modules/threadSearch")
@@ -25,6 +32,7 @@ vi.mock("../../api/modules/threadSearch", async (importOriginal) => {
     ...actual,
     threadSearchApi: {
       warmup: vi.fn(),
+      recent: vi.fn().mockResolvedValue({ items: [] }),
       status: vi.fn(),
       search: vi.fn(),
       historyAround: vi.fn(),
@@ -251,6 +259,7 @@ describe("GlobalSearchHost restore", () => {
         agentId: "lumen",
         threadId: "middle",
         anchorKey: "msg:m24",
+        query: "星图",
       });
       expect(readGlobalSearchSnapshot()).toEqual({
         identityKey: "1::",
@@ -260,6 +269,40 @@ describe("GlobalSearchHost restore", () => {
       });
     },
   );
+
+  it("opens a recent title without passing a query to the thread", async () => {
+    const user = userEvent.setup();
+    vi.mocked(threadSearchApi.recent).mockResolvedValueOnce({
+      items: [
+        {
+          thread_id: "recent",
+          agent_id: "lumen",
+          title: "最近项目",
+          snippet: "",
+          msg_seq: null,
+          anchor_key: null,
+          generation: 1,
+          last_active: 1,
+          highlights: [],
+          role: "title",
+        },
+      ],
+    });
+    renderHost();
+    await act(async () => {
+      openGlobalSearch();
+    });
+    expect(await screen.findByText("最近会话")).toBeInTheDocument();
+    expect(screen.getByText("星图专家")).toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(search).not.toHaveBeenCalled();
+    expect(takePendingSearchJump()).toEqual({
+      kind: "conversation",
+      agentId: "lumen",
+      threadId: "recent",
+      anchorKey: null,
+    });
+  });
 
   it("searches the new keyword after opening a hit and pressing Meta+K", async () => {
     const user = userEvent.setup();

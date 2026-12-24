@@ -139,6 +139,7 @@ export function useGlobalThreadSearch(options: {
   const [status, setStatus] = useState<SearchStatusSnapshot | null>(null);
   const [indexState, setIndexState] = useState<SearchIndexState>("idle");
   const [buildEpoch, setBuildEpoch] = useState<number | null>(null);
+  const [recent, setRecent] = useState<ConversationHitItem[]>([]);
   const [conversations, setConversations] =
     useState<ConversationListState>(EMPTY_LIST);
   const [files, setFiles] = useState<FileListState>(EMPTY_LIST);
@@ -691,6 +692,22 @@ export function useGlobalThreadSearch(options: {
   }, [cancelDebounce, invalidateSession, open, warmup]);
 
   useEffect(() => {
+    setRecent([]);
+    if (!open) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void threadSearchApi
+      .recent({ agent_id: identity.agentId, as_user: identity.asUser, signal })
+      .then(({ items }) => {
+        if (!signal.aborted) setRecent(items);
+      })
+      .catch(() => {
+        // Recent conversations are optional. A failure must not block search.
+      });
+    return () => controller.abort();
+  }, [open, identity.userId, identity.agentId, identity.asUser]);
+
+  useEffect(() => {
     if (!open || !status?.running) return;
     const timer = window.setInterval(() => {
       const identityAtStart = identityRef.current;
@@ -796,6 +813,9 @@ export function useGlobalThreadSearch(options: {
     status,
     indexState,
     progress,
+    // The identity effect clears old results after the first render.
+    recent:
+      open && identityRef.current === searchIdentityKey(identity) ? recent : [],
     conversations,
     files,
     singleCharTitleOnly,

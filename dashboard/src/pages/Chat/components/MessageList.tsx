@@ -26,6 +26,7 @@ import {
   awaitingVisibleAssistantReply,
   chatGeneratingPhase,
 } from "./generatingGate";
+import { applyDomSearchHighlights } from "../../../utils/domSearchHighlight";
 import { useAutoScroll } from "../hooks/useAutoScroll";
 import { findLastBrowserTurnGroupIndex } from "../utils/messageContent";
 import {
@@ -101,6 +102,7 @@ interface MessageListProps {
   onRefreshHistory?: () => void;
   pauseAutoScroll?: boolean;
   targetAnchorKey?: string | null;
+  highlightQuery?: string | null;
   anchorStale?: boolean;
   anchorNotice?: "stale" | "empty" | "generation" | null;
   onBackToLatest?: () => void;
@@ -305,6 +307,7 @@ export default function MessageList(props: MessageListProps) {
     onRefreshHistory,
     pauseAutoScroll = false,
     targetAnchorKey = null,
+    highlightQuery = null,
     anchorStale = false,
     anchorNotice = null,
     onBackToLatest,
@@ -352,11 +355,23 @@ export default function MessageList(props: MessageListProps) {
   const [firstItemIndex, setFirstItemIndex] = useState(VIRTUOSO_START_INDEX);
   /** First group id when an older-page load starts. Appends must not count as prepends. */
   const prependAnchorIdRef = useRef<string | null>(null);
-  const locatedAnchorRef = useRef<string | null>(null);
+  const locatedAnchorRef = useRef<{ key: string; matched: boolean } | null>(
+    null,
+  );
+  const query = highlightQuery?.trim();
 
   const messageGroups = useMemo(
     () => groupConsecutiveAssistantMessages(messages, agentId ?? undefined),
     [messages, agentId],
+  );
+  const targetGroupIndex = useMemo(
+    () =>
+      targetAnchorKey
+        ? messageGroups.findIndex((group) =>
+            group.messages.some((msg) => msg.anchorKey === targetAnchorKey),
+          )
+        : -1,
+    [messageGroups, targetAnchorKey],
   );
   const messageGroupsRef = useRef(messageGroups);
   messageGroupsRef.current = messageGroups;
@@ -685,36 +700,95 @@ export default function MessageList(props: MessageListProps) {
       locatedAnchorRef.current = null;
       return;
     }
-    if (locatedAnchorRef.current === targetAnchorKey) return;
-    const groupIndex = messageGroups.findIndex((group) =>
-      group.messages.some((msg) => msg.anchorKey === targetAnchorKey),
-    );
-    if (groupIndex < 0) return;
-    if (useVirtual) {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const key = JSON.stringify([stableSessionKey, targetAnchorKey, query]);
+    if (targetGroupIndex < 0) return;
+    if (useVirtual && locatedAnchorRef.current?.key !== key) {
       virtuosoRef.current?.scrollToIndex({
-        index: groupIndex,
+        index: targetGroupIndex,
         align: "center",
       });
     }
-    const locate = () => {
-      const node = wrapperRef.current?.querySelector(
-        `[data-anchor-key="${CSS.escape(targetAnchorKey)}"]`,
+
+    let frame: number | undefined;
+    let target: HTMLElement | null = null;
+    let cleanup: (() => void) | undefined;
+    const locate = (changes: MutationRecord[] = []) => {
+      const node = wrapper.querySelector<HTMLElement>(
+        '[data-search-anchor="true"]',
       );
-      if (node instanceof HTMLElement) {
-        node.scrollIntoView({ block: "center" });
-        locatedAnchorRef.current = targetAnchorKey;
-        return true;
-      }
-      return false;
+      if (
+        target === node &&
+        !changes.some((change) => node?.contains(change.target))
+      )
+        return;
+      cleanup?.();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      target = node;
+      if (!node) return;
+
+      // The plain-text Suspense placeholder has different line wrapping.
+      if (query && node.querySelector("[data-markdown-pending]")) return;
+      const result = query ? applyDomSearchHighlights(node, query) : null;
+      cleanup = result?.cleanup;
+      const previous = locatedAnchorRef.current;
+      if (previous?.key === key && previous.matched) return;
+      const center = (framesLeft: number) => {
+        // Virtuoso positions the initial row after four animation frames.
+        // Let it finish before centering the narrower text range.
+        if (framesLeft > 4) {
+          frame = requestAnimationFrame(() => center(framesLeft - 1));
+          return;
+        }
+        const scroller = useVirtual
+          ? scrollerRef.current
+          : containerRef.current;
+        const rect = result?.firstRange?.getBoundingClientRect?.();
+        if (scroller && rect && rect.height > 0) {
+          const viewport = scroller.getBoundingClientRect();
+          const delta =
+            rect.top + rect.height / 2 - viewport.top - viewport.height / 2;
+          if (Math.abs(delta) > 1) {
+            armProgrammaticGuard();
+            scroller.scrollTop += delta;
+          }
+          // Recycling rows above the match may shift its measured position.
+          if (framesLeft > 0 && Math.abs(delta) > 1) {
+            frame = requestAnimationFrame(() => center(framesLeft - 1));
+          } else {
+            locatedAnchorRef.current = { key, matched: true };
+          }
+        } else if (previous?.key !== key) {
+          node.scrollIntoView?.({ block: "center" });
+          locatedAnchorRef.current = { key, matched: false };
+        }
+      };
+      center(useVirtual ? 8 : 0);
     };
-    if (locate()) return;
-    const timer = window.setTimeout(() => {
-      if (!locate() && useVirtual) {
-        locatedAnchorRef.current = targetAnchorKey;
-      }
-    }, 50);
-    return () => window.clearTimeout(timer);
-  }, [messageGroups, targetAnchorKey, useVirtual]);
+    locate();
+    // Virtual rows can remount without new messages, and Markdown can finish
+    // rendering after the bubble itself. Rebuild ranges only for that bubble.
+    const observer = new MutationObserver(locate);
+    observer.observe(wrapper, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    return () => {
+      observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      cleanup?.();
+    };
+  }, [
+    messages,
+    targetGroupIndex,
+    targetAnchorKey,
+    query,
+    stableSessionKey,
+    useVirtual,
+    armProgrammaticGuard,
+  ]);
 
   const refreshFooter = useMemo(() => {
     if (!historyRefreshing) return null;
@@ -976,6 +1050,13 @@ export default function MessageList(props: MessageListProps) {
   // History first paint uses a loading spinner with no scroll node. When messages
   // arrive the list mounts; bump scrollerMountKey so useAutoScroll re-binds
   // wheel/scroll listeners (deps would otherwise stay stale after a null bind).
+  const bindVirtualScroller = useCallback((el: HTMLElement | Window | null) => {
+    const next = el instanceof HTMLElement ? el : null;
+    if (next === scrollerRef.current) return;
+    scrollerRef.current = next;
+    if (next) setScrollerMountKey((k) => k + 1);
+  }, []);
+
   const bindNonVirtualScroller = useCallback((el: HTMLDivElement | null) => {
     containerRef.current = el;
     if (el) {
@@ -1032,8 +1113,15 @@ export default function MessageList(props: MessageListProps) {
           )}
         </div>
       ) : null}
-      {onBackToSearch || onBackToLatest ? (
-        <div className={styles.historyLoadMore}>
+      {onBackToSearch || onBackToLatest || (targetAnchorKey && query) ? (
+        <div className={cx(styles.historyLoadMore, styles.searchAnchorBanner)}>
+          {targetAnchorKey && query ? (
+            <span className={styles.searchAnchorQuery} title={query}>
+              {t("chat.globalSearch.jumpedTo", "定位到「{{query}}」", {
+                query,
+              })}
+            </span>
+          ) : null}
           {onBackToSearch ? (
             <button type="button" onClick={onBackToSearch}>
               {t("chat.globalSearch.backToSearch", "回到搜索")}
@@ -1056,7 +1144,9 @@ export default function MessageList(props: MessageListProps) {
           context={virtuosoContext}
           firstItemIndex={firstItemIndex}
           initialTopMostItemIndex={
-            messageGroups.length === 0
+            targetGroupIndex >= 0
+              ? targetGroupIndex
+              : messageGroups.length === 0
               ? firstItemIndex
               : firstItemIndex + messageGroups.length - 1
           }
@@ -1066,13 +1156,7 @@ export default function MessageList(props: MessageListProps) {
           atTopStateChange={handleAtTopStateChange}
           atTopThreshold={200}
           startReached={requestOlderMessages}
-          scrollerRef={(el) => {
-            const next = el instanceof HTMLElement ? el : null;
-            if (next !== scrollerRef.current) {
-              scrollerRef.current = next;
-              if (next) setScrollerMountKey((k) => k + 1);
-            }
-          }}
+          scrollerRef={bindVirtualScroller}
           components={virtuosoComponents}
           itemContent={(index, group) =>
             renderMessageGroup(group, index - firstItemIndex, groupContext)

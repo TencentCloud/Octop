@@ -1,5 +1,6 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import {
   searchIdentityKey,
@@ -29,6 +30,11 @@ export default function GlobalSearchHost({
 }) {
   const navigate = useNavigate();
   const user = useCurrentUser();
+  const { agents } = useAgent();
+  const agentNames = useMemo(
+    () => new Map(agents.map((agent) => [agent.agent_id, agent.name])),
+    [agents],
+  );
   const identity = { userId: user?.id ?? null };
   const identityKey = searchIdentityKey(identity);
   const identityKeyRef = useRef(identityKey);
@@ -96,8 +102,10 @@ export default function GlobalSearchHost({
     anchorKey?: string | null,
   ) => {
     rememberAndClose();
+    const query = search.submittedQuery || search.query.trim();
     setPendingSearchJump({
       kind: "conversation",
+      ...(anchorKey && query ? { query } : {}),
       agentId,
       threadId,
       anchorKey,
@@ -130,6 +138,7 @@ export default function GlobalSearchHost({
     <GlobalSearchModal
       open={open}
       search={search}
+      agentNames={agentNames}
       onClose={() => {
         saveGlobalSearchSnapshot(search.takeSnapshot());
         closeGlobalSearch();

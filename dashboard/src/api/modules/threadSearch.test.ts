@@ -27,6 +27,24 @@ describe("threadSearchApi", () => {
     );
   });
 
+  it("requests eight recent conversations by default and forwards scope filters and cancellation", async () => {
+    const signal = new AbortController().signal;
+    await threadSearchApi.recent();
+    expect(request).toHaveBeenCalledWith("/threads/search/recent?limit=8", {
+      signal: undefined,
+    });
+    await threadSearchApi.recent({
+      agent_id: "agent one",
+      as_user: 9,
+      limit: 3,
+      signal,
+    });
+    expect(request).toHaveBeenLastCalledWith(
+      "/threads/search/recent?limit=3&agent_id=agent+one&as_user=9",
+      { signal },
+    );
+  });
+
   it("defaults to 20 hits and preserves multiple anchors from the same conversation", async () => {
     const items = [1, 2].map((seq) => ({
       thread_id: "thr",

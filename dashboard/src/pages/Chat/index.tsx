@@ -419,6 +419,7 @@ function ChatPageInner() {
     anchorWindowActive,
     anchorLoading,
     targetAnchorKey,
+    anchorHighlightQuery,
     anchorStale,
     anchorNotice,
     historyHasNewer,
@@ -442,7 +443,11 @@ function ChatPageInner() {
       if (jump.kind === "conversation" && jump.threadId && jump.anchorKey) {
         const gen = ++searchJumpGenRef.current;
         setSearchJumpHold(true);
-        void openAnchorWindow(jump.threadId, jump.anchorKey).finally(() => {
+        void openAnchorWindow(
+          jump.threadId,
+          jump.anchorKey,
+          jump.query?.trim() || null,
+        ).finally(() => {
           if (searchJumpGenRef.current === gen) setSearchJumpHold(false);
         });
       }
@@ -1845,6 +1850,7 @@ function ChatPageInner() {
                       onRefreshHistory={refreshHistory}
                       pauseAutoScroll={anchorWindowActive}
                       targetAnchorKey={targetAnchorKey}
+                      highlightQuery={anchorHighlightQuery}
                       anchorStale={anchorStale}
                       anchorNotice={anchorNotice}
                       onBackToLatest={

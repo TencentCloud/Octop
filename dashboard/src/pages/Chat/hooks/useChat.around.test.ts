@@ -84,7 +84,7 @@ describe("useChat around window", () => {
     });
     const { result } = renderHook(() => useChat(thread, "agent"));
     await act(async () => {
-      await result.current.openAnchorWindow(thread, "seq:2:8");
+      await result.current.openAnchorWindow(thread, "seq:2:8", "body");
     });
     expect(result.current.anchorWindowActive).toBe(true);
     expect(result.current.targetAnchorKey).toBe("seq:2:8");
@@ -92,6 +92,13 @@ describe("useChat around window", () => {
       "anchor body",
     ]);
     expect(result.current.messages[0].id).toBe("seq:2:8");
+    expect(result.current.anchorHighlightQuery).toBe("body");
+    vi.spyOn(chatStore, "sendTurn").mockResolvedValue(undefined);
+    act(() => {
+      result.current.sendMessage("new question", thread, "agent");
+    });
+    expect(result.current.targetAnchorKey).toBeNull();
+    expect(result.current.anchorHighlightQuery).toBeNull();
   });
 
   it("falls back to latest history when the around window is empty", async () => {

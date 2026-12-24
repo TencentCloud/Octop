@@ -1,9 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import GlobalSearchModal from "./GlobalSearchModal";
 import styles from "./GlobalSearchModal.module.less";
 import type { useGlobalThreadSearch } from "../../hooks/useGlobalThreadSearch";
+
+vi.mock("../../hooks/useServerTimezone", () => ({
+  useServerTimezone: () => "UTC",
+}));
 
 function searchStub(
   partial: Partial<ReturnType<typeof useGlobalThreadSearch>> = {},
@@ -28,6 +32,7 @@ function searchStub(
     },
     indexState: "complete",
     progress: 100,
+    recent: [],
     conversations: {
       items: ["灰度回滚", "灰度发布"].map((snippet, index) => ({
         thread_id: "t1",
@@ -85,14 +90,24 @@ function searchStub(
 }
 
 describe("GlobalSearchModal", () => {
-  function renderModal(search = searchStub()) {
+  function renderModal(
+    search = searchStub(),
+    onOpenConversation = vi.fn(),
+    onOpenFile = vi.fn(),
+  ) {
     return render(
       <GlobalSearchModal
         open
         search={search}
         onClose={vi.fn()}
-        onOpenConversation={vi.fn()}
-        onOpenFile={vi.fn()}
+        agentNames={
+          new Map([
+            ["agt", "小林"],
+            ["prod", "文档专家"],
+          ])
+        }
+        onOpenConversation={onOpenConversation}
+        onOpenFile={onOpenFile}
         onBackToThread={vi.fn()}
       />,
     );
@@ -183,22 +198,120 @@ describe("GlobalSearchModal", () => {
     },
   );
 
-  it("submits immediately on Enter", async () => {
+  it("labels each source, shows time and highlights a title only once", () => {
+    const search = searchStub();
+    const [first, second] = search.conversations.items;
+    const title = {
+      ...first,
+      role: "title" as const,
+      title: "灰度方案",
+      snippet: "灰度方案",
+      agent_name: "接口专家",
+      last_active: Date.now() / 1000,
+    };
+    search.conversations.items = [
+      title,
+      { ...second, role: "user" },
+      { ...first, anchor_key: "m3", agent_id: "unknown" },
+    ];
+    renderModal(search);
+    const row = screen.getByText("接口专家").closest("button")!;
+    expect(row).toHaveTextContent("标题");
+    expect(row).toHaveTextContent("刚刚");
+    expect(row.querySelector("mark")).toHaveTextContent("灰度");
+    expect(row.querySelector(`.${styles.itemMeta}`)).toBeNull();
+    expect(row.textContent?.match(/灰度方案/g)).toHaveLength(1);
+    expect(screen.getByText("小林").closest("button")).toHaveTextContent("我");
+    expect(screen.getByText("unknown").closest("button")).toHaveTextContent(
+      "助手",
+    );
+    expect(screen.queryByText("可以搜索")).not.toBeInTheDocument();
+    expect(screen.getAllByText("会话")).toHaveLength(1);
+    expect(screen.getByText("↑↓ 选择 · ↵ 打开 · Esc 关闭")).toBeInTheDocument();
+  });
+
+  it("shows the file source, path and time and opens the selected file on Enter", async () => {
+    const user = userEvent.setup();
+    const search = searchStub({ scope: "files" });
+    const file = search.files.items[0];
+    file.last_active = Date.now() / 1000 - 125;
+    const onOpenFile = vi.fn();
+    renderModal(search, vi.fn(), onOpenFile);
+    expect(screen.getByText("文档专家 · 灰度会话")).toBeInTheDocument();
+    expect(screen.getByText("docs/notes.md")).toBeInTheDocument();
+    expect(screen.getByText("2分钟前")).toBeInTheDocument();
+    expect(screen.getAllByText("文件")).toHaveLength(1);
+    await user.keyboard("{Enter}");
+    expect(onOpenFile).toHaveBeenCalledWith(file);
+  });
+
+  it.each([
+    ["backfilling", "正在回填历史索引"],
+    ["partial_failed", "部分会话索引失败"],
+    ["degraded", "正文索引不可用，仍可搜索会话标题和文件名"],
+  ] as const)("keeps the %s status visible", (state, label) => {
+    const search = searchStub();
+    search.status = { ...search.status!, state };
+    renderModal(search);
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it("lets arrow keys and Enter navigate the recent list for an empty query", async () => {
+    const user = userEvent.setup();
+    const search = searchStub({ query: " ", submittedQuery: "" });
+    search.recent = search.conversations.items.map((hit, i) => ({
+      ...hit,
+      thread_id: String(i),
+      title: "最近项目" + i,
+    }));
+    const open = vi.fn();
+    renderModal(search, open);
+    expect(screen.getByText("最近会话")).toBeInTheDocument();
+    expect(screen.queryByText("助手")).not.toBeInTheDocument();
+    expect(screen.queryByText("加载更多")).not.toBeInTheDocument();
+    const scroll = vi.fn();
+    screen.getByText("最近项目1").closest("button")!.scrollIntoView = scroll;
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    expect(open).toHaveBeenCalledWith(search.recent[1]);
+    expect(search.submitNow).not.toHaveBeenCalled();
+  });
+
+  it("clears the search and restores input focus", async () => {
     const user = userEvent.setup();
     const search = searchStub();
-    render(
-      <GlobalSearchModal
-        open
-        search={search}
-        onClose={() => undefined}
-        onOpenConversation={() => undefined}
-        onOpenFile={() => undefined}
-        onBackToThread={() => undefined}
-      />,
-    );
-    await user.click(screen.getByLabelText("搜索会话或文件名"));
-    await user.keyboard("{Enter}");
-    expect(search.submitNow).toHaveBeenCalled();
+    renderModal(search);
+    await user.click(screen.getByRole("button", { name: "清空搜索" }));
+    expect(search.setQuery).toHaveBeenCalledWith("");
+    expect(screen.getByRole("textbox")).toHaveFocus();
+  });
+
+  it.each([{ query: "新的查询" }, { loading: true }])(
+    "submits a pending query on Enter %o",
+    async (partial) => {
+      const user = userEvent.setup();
+      const search = searchStub(partial);
+      const open = vi.fn();
+      renderModal(search, open);
+      await user.keyboard("{Enter}");
+      expect(search.submitNow).toHaveBeenCalledOnce();
+      expect(open).not.toHaveBeenCalled();
+    },
+  );
+
+  it("opens the active ready result unless Enter is composing", async () => {
+    const user = userEvent.setup();
+    const search = searchStub({ query: " 灰度 " });
+    const open = vi.fn();
+    renderModal(search, open);
+    fireEvent.keyDown(screen.getByRole("textbox"), {
+      key: "Enter",
+      isComposing: true,
+    });
+    expect(open).not.toHaveBeenCalled();
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(open).toHaveBeenCalledWith(search.conversations.items[1]);
+    expect(search.submitNow).not.toHaveBeenCalled();
   });
 
   it("does not steal Enter from a focused action button", async () => {

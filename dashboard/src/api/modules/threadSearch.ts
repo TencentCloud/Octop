@@ -29,7 +29,11 @@ export interface SearchStatusSnapshot {
   running: boolean;
 }
 
+export type ConversationHitRole = "title" | "user" | "assistant";
+
 export interface ConversationHitItem {
+  role?: ConversationHitRole;
+  agent_name?: string | null;
   thread_id: string;
   agent_id: string;
   title: string | null;
@@ -45,11 +49,16 @@ export interface FileHitItem {
   thread_id: string;
   agent_id: string;
   producer_agent_id: string;
+  producer_agent_name?: string | null;
   title: string | null;
   filename: string;
   relative_path: string;
   last_active: number;
   highlights: SearchHighlightSpan[];
+}
+
+export interface RecentConversationsResponse {
+  items: ConversationHitItem[];
 }
 
 export interface SearchResponse {
@@ -100,6 +109,10 @@ export interface SearchStatusParams {
   signal?: AbortSignal;
 }
 
+export interface RecentParams extends SearchStatusParams {
+  limit?: number;
+}
+
 export interface WarmupParams {
   retry_failed?: boolean;
   agent_id?: string | null;
@@ -146,6 +159,16 @@ export const threadSearchApi = {
     const suffix = query.toString();
     return request<SearchStatusSnapshot>(
       `/threads/search/status${suffix ? `?${suffix}` : ""}`,
+      { signal: params.signal },
+    );
+  },
+
+  recent: (params: RecentParams = {}) => {
+    const query = new URLSearchParams({ limit: String(params.limit ?? 8) });
+    appendOptional(query, "agent_id", params.agent_id);
+    appendOptional(query, "as_user", params.as_user);
+    return request<RecentConversationsResponse>(
+      `/threads/search/recent?${query.toString()}`,
       { signal: params.signal },
     );
   },

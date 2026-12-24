@@ -20,6 +20,7 @@ vi.mock("../api/modules/threadSearch", async (importOriginal) => {
     ...actual,
     threadSearchApi: {
       warmup: vi.fn(),
+      recent: vi.fn().mockResolvedValue({ items: [] }),
       status: vi.fn(),
       search: vi.fn(),
       historyAround: vi.fn(),
@@ -121,6 +122,24 @@ describe("useGlobalThreadSearch review regressions", () => {
   afterEach(() => {
     vi.clearAllMocks();
     vi.useRealTimers();
+  });
+
+  it("keeps normal search available when recent conversations fail", async () => {
+    vi.mocked(threadSearchApi.recent).mockRejectedValueOnce(
+      new Error("unavailable"),
+    );
+    search.mockResolvedValueOnce(page([hit("ok")]));
+    const { result } = hook();
+    await act(async () => {
+      result.current.restoreSnapshot({
+        ...result.current.takeSnapshot(),
+        query: "find",
+      });
+    });
+    expect(result.current.recent).toEqual([]);
+    expect(result.current.error).toBeNull();
+    expect(result.current.warmupError).toBeNull();
+    expect(result.current.conversations.items).toEqual([hit("ok")]);
   });
 
   it("fills the next page using remaining 12 of 20 and continues through empty scans", async () => {

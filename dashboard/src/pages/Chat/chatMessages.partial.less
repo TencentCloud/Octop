@@ -9,10 +9,59 @@
 }
 
 [data-search-anchor="true"] {
-  outline: 2px solid
-    color-mix(in srgb, var(--fn-color-brand, #2563eb) 55%, transparent);
-  outline-offset: 2px;
   border-radius: 12px;
+  background: color-mix(
+    in srgb,
+    var(--fn-color-brand, #2563eb) 5%,
+    transparent
+  );
+  box-shadow: inset 3px 0 0
+    color-mix(in srgb, var(--fn-color-brand, #2563eb) 48%, transparent);
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: searchAnchorPulse 500ms ease-out;
+  }
+}
+
+@keyframes searchAnchorPulse {
+  from {
+    background-color: color-mix(
+      in srgb,
+      var(--fn-color-brand, #2563eb) 14%,
+      transparent
+    );
+  }
+}
+
+::highlight(octop-search-hit) {
+  background-color: rgba(250, 204, 21, 0.42);
+  color: inherit;
+}
+
+.historyLoadMore.searchAnchorBanner {
+  padding-inline: 12px;
+
+  button {
+    flex-shrink: 0;
+    cursor: pointer;
+    color: var(--fn-text-primary);
+    background: var(--fn-bg-secondary);
+    font-size: 12px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    border: none;
+
+    &:hover {
+      background: var(--fn-bg-hover);
+    }
+  }
+}
+
+.searchAnchorQuery {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Same gutters and column as `.chatInput` / `.inputWrapper`, so the notice
