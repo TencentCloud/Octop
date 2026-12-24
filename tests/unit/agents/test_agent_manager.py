@@ -1214,6 +1214,35 @@ def test_build_harness_config_keeps_memory_after_bootstrap(
     assert cfg.memory is None
 
 
+def test_build_harness_config_passes_turn_clock_when_supported(
+    manager: AgentManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.agents import manager as module
+
+    monkeypatch.setattr(
+        manager,
+        "_config",
+        OctopConfig(default_timezone="America/New_York", inject_current_time=False),
+    )
+    # Exercise the host contract even with a pre-clock Harness installed.
+    original = module.HarnessAgentConfig
+    supported = module._HARNESS_AGENT_CONFIG_FIELDS
+    received = []
+
+    def capture(**kwargs: Any) -> Any:
+        received.append(kwargs.get("inject_current_time"))
+        if "inject_current_time" not in supported:
+            kwargs.pop("inject_current_time", None)
+        return original(**kwargs)
+
+    monkeypatch.setattr(module, "HarnessAgentConfig", capture)
+    for fields in (supported | {"inject_current_time"}, supported - {"inject_current_time"}):
+        monkeypatch.setattr(module, "_HARNESS_AGENT_CONFIG_FIELDS", fields)
+        cfg = manager._build_harness_config(_row(agent_id="AGT001"))
+        assert cfg.default_timezone == "America/New_York"
+    assert received == [False, None]
+
+
 def test_build_harness_config_language_follows_owner_locale(manager: AgentManager) -> None:
     from dataclasses import replace
 
