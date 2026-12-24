@@ -44,6 +44,12 @@ async def _run_locked(_agent_id: str, _session_key: str, operation) -> None:
     await operation()
 
 
+def _agent_manager() -> MagicMock:
+    manager = MagicMock()
+    manager.ensure_expert_runtime = AsyncMock()
+    return manager
+
+
 def _session(*, channel_type: str, thread_id: str = "thr1") -> MagicMock:
     session = MagicMock()
     session.channel_type = channel_type
@@ -87,7 +93,7 @@ async def test_text_dashboard_appends_checkpoint_before_push() -> None:
     human = HumanMessage(content="Task j1: 喝水提醒 executed.", id="cron:x:human")
     ai = AIMessage(content="记得喝水", id="cron:x:assistant")
     harness = MagicMock()
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     order: list[str] = []
@@ -128,7 +134,7 @@ async def test_text_checkpoint_failure_skips_push() -> None:
     session = _session(channel_type=ThreadRegistry.CHANNEL_DASHBOARD)
     harness = MagicMock()
     harness.aappend_messages = AsyncMock(side_effect=RuntimeError("checkpoint down"))
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     gateway = MagicMock()
@@ -158,7 +164,7 @@ async def test_text_projection_and_toast_failure_still_pushes() -> None:
             AIMessage(content="记得喝水", id="cron:x:assistant"),
         ]
     )
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     gateway = MagicMock()
@@ -179,7 +185,7 @@ async def test_text_projection_and_toast_failure_still_pushes() -> None:
 @pytest.mark.asyncio
 async def test_text_im_skips_checkpoint() -> None:
     session = _session(channel_type="feishu")
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     gateway = MagicMock()
     gateway.run_in_session = _run_locked
     gateway.require_session = MagicMock(return_value=session)
@@ -522,7 +528,7 @@ async def test_agent_hitl_does_not_push() -> None:
         yield {"type": "token", "content": "partial"}
         yield {"type": "hitl_required"}
 
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
     agent_manager.stream = _stream
@@ -554,7 +560,7 @@ async def test_agent_empty_reply_does_not_push() -> None:
     async def _stream(_aid: str, _request: dict):
         yield {"type": "token", "content": "   "}
 
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
     agent_manager.stream = _stream
@@ -588,7 +594,7 @@ async def test_agent_strips_orphan_thinking_prefix() -> None:
         yield {"type": "token", "content": "</think>"}
         yield {"type": "token", "content": "最终学习内容"}
 
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
     agent_manager.stream = _stream
@@ -664,7 +670,7 @@ async def test_delivery_binds_channel_to_latest_conversation(tmp_path: Path) -> 
 
     harness = MagicMock()
     harness.aappend_messages = append
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     gateway = MagicMock()
@@ -737,7 +743,7 @@ async def test_delivery_pins_historical_thread(tmp_path: Path) -> None:
 
     harness = MagicMock()
     harness.aappend_messages = append
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
     gateway = MagicMock()
     gateway.thread_registry = registry
@@ -801,7 +807,7 @@ async def test_fresh_thread_does_not_return_to_latest_conversation(tmp_path: Pat
 
     harness = MagicMock()
     harness.aappend_messages = append
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     gateway = MagicMock()
@@ -903,7 +909,7 @@ async def test_dashboard_text_projects_into_real_sqlite(tmp_path: Path) -> None:
     ai = AIMessage(content="记得喝水", id="cron:01TESTHUMAN00000000000000:assistant")
     harness = MagicMock()
     harness.aappend_messages = AsyncMock(return_value=[human, ai])
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     gateway = MagicMock()
@@ -944,7 +950,7 @@ async def test_agent_failure_projects_the_prompt(tmp_path: Path) -> None:
         yield {"type": "token", "content": "先查一下"}
         raise RuntimeError("tool call failed")
 
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
     agent_manager.stream = _stream

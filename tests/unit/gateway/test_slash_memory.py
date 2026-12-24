@@ -166,6 +166,7 @@ async def test_busy_or_permission_failure_returns_error_not_llm_fallback(ctx):
 @pytest.mark.asyncio
 async def test_existing_agent_manager_context_runs_maintenance_command():
     manager = MagicMock()
+    manager.ensure_expert_runtime = AsyncMock()
     manager.memory_slim.start_chat.return_value = 1
     ctx = build_slash_ctx(
         thread_registry=MagicMock(),

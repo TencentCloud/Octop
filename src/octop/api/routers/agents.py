@@ -107,6 +107,13 @@ def _bootstrap_pending_for(server: Any, agent_id: str) -> bool:
     return not server.app_runtime.agent_registry.is_bootstrapped(agent_id)
 
 
+def _loaded_for(server: Any, agent_id: str) -> bool:
+    runtime = getattr(server, "app_runtime", None) if server is not None else None
+    registry = getattr(runtime, "agent_registry", None) if runtime is not None else None
+    checker = getattr(registry, "is_loaded", None)
+    return bool(checker(agent_id)) if callable(checker) else False
+
+
 def _memory_maintenance_status(server: Any, agent_id: str) -> dict[str, Any] | None:
     """Phase snapshot while this agent's SQLite is being slimmed. None if idle/unloaded."""
     runtime = server.app_runtime
@@ -224,6 +231,7 @@ def _row_dict(
         "default_model": row.default_model,
         "system_prompt": "" if redact_shared_prompt else row.system_prompt,
         "state": row.last_state or "unknown",
+        "loaded": _loaded_for(server, row.agent_id),
         "last_error": row.last_error,
         "config": public_cfg,
         "icon": row.icon,
@@ -691,6 +699,7 @@ async def agent_status(
     cron_jobs = server.app_runtime.cron_manager.list_by_agent(agent_id)
     return {
         "state": row.last_state or "unknown",
+        "loaded": _loaded_for(server, agent_id),
         "last_error": row.last_error,
         "channels": [{"id": c.channel_id, "kind": c.kind, "name": c.name} for c in channels],
         "cron_jobs": [

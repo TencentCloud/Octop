@@ -593,8 +593,9 @@ def _bind_custom_mcp_tools(
 class AgentManager:
     """Process-wide singleton: owns harness HarnessAgentManager + all HarnessAgent instances.
 
-    On boot, loads all enabled agents from the DB and registers them with the
-    harness HarnessAgentManager. Provides CRUD that stays in sync between DB and runtime.
+    On boot, reads enabled agents from the DB. Agents already marked ``running``
+    stay unloaded until this process actually uses them. Provides CRUD that
+    stays in sync between DB and runtime.
 
     Row data is always read directly from the DB — no in-process row cache —
     so callers always see the latest persisted state.
@@ -822,6 +823,11 @@ class AgentManager:
         rows = self._repos.agent_repo.list_all(include_disabled=False)
         for row in rows:
             if row.last_state == "stopped":
+                continue
+            # ``running`` survives restart, but the harness does not. The next
+            # conversation or scheduled run loads it. Pending covers a failed
+            # first start that has not succeeded yet.
+            if row.last_state == "running" or self._expert_runtime_pending(row):
                 continue
             try:
                 await asyncio.wait_for(
@@ -1151,6 +1157,23 @@ class AgentManager:
                     config["system_files_path"] = managed_project_root(runner)
             profile = extract_profile_from_config(config)
             config = strip_profile_config(config)
+            from octop.infra.agents.experts.lazy_runtime import (  # noqa: PLC0415
+                mark_runtime_pending,
+                should_defer_expert_runtime,
+            )
+
+            template_for_defer = spec.template_name or profile.get("template_name")
+            published_for_defer = spec.published_expert_id or profile.get("published_expert_id")
+            kind_for_defer = spec.kind if spec.kind in {"expert", "team"} else "expert"
+            defer_runtime = should_defer_expert_runtime(
+                kind=kind_for_defer,
+                template_name=template_for_defer if isinstance(template_for_defer, str) else None,
+                published_expert_id=(
+                    published_for_defer if isinstance(published_for_defer, str) else None
+                ),
+            )
+            if defer_runtime:
+                mark_runtime_pending(config)
             package_ids_json = (
                 dump_id_list(spec.skill_package_ids)
                 if spec.skill_package_ids is not None
@@ -1249,7 +1272,13 @@ class AgentManager:
                 except Exception:
                     await self._abort_incomplete_create(agent_id)
                     raise
-            if defer_bootstrap:
+            if defer_runtime:
+                # Chat treats ``running`` as ready. The harness stays unloaded
+                # until the first turn or an explicit start.
+                self._repos.agent_repo.set_state(agent_id, "running", error=None)
+                row = self._repos.agent_repo.get(agent_id)
+                assert row is not None
+            elif defer_bootstrap:
                 self._repos.agent_repo.set_state(agent_id, "starting")
                 row = self._repos.agent_repo.get(agent_id)
                 assert row is not None
@@ -1612,7 +1641,88 @@ class AgentManager:
                     agent_id, "failed", error=format_agent_start_error(exc)
                 )
                 raise
+            if self._expert_runtime_pending(row):
+                await self.ensure_expert_runtime(agent_id, honor_stopped=False)
+                return
             await self._start_agent(row, init_workspace=False)
+
+    def _expert_runtime_pending(self, row: AgentRow) -> bool:
+        from octop.infra.agents.experts.lazy_runtime import runtime_pending  # noqa: PLC0415
+
+        return runtime_pending(self._agent_config_dict(row))
+
+    def _clear_expert_runtime_pending(self, agent_id: str) -> None:
+        from octop.infra.agents.experts.lazy_runtime import (  # noqa: PLC0415
+            PENDING_KEY,
+            runtime_pending,
+        )
+
+        cfg = self.get_config(agent_id)
+        if not runtime_pending(cfg):
+            return
+        cfg.pop(PENDING_KEY, None)
+        self.persist_harness_config(agent_id, cfg)
+
+    async def ensure_expert_runtime(self, agent_id: str, *, honor_stopped: bool = True) -> None:
+        """Load a harness the process does not have yet.
+
+        Used on the first conversation or scheduled run after start, and for
+        a template expert that has never been seeded. No-op once loaded, and
+        when the user has stopped the agent (unless ``honor_stopped`` is
+        false, i.e. an explicit start).
+        """
+        # object.__new__ stubs never attach a harness manager; a live manager
+        # always has the attribute, even before boot.
+        if not hasattr(self, "_harness_manager"):
+            return
+        if self._octop_harness_or_none(agent_id) is not None:
+            return
+        # Unit stubs construct AgentManager without repos; a live manager always has them.
+        if getattr(self, "_repos", None) is None:
+            return
+        row = self._repos.agent_repo.get(agent_id)
+        if row is None:
+            return
+        state = (row.last_state or "").strip().lower()
+        if honor_stopped and state == "stopped":
+            return
+        pending = self._expert_runtime_pending(row)
+        if state != "running" and not pending:
+            return
+        # ``_start_agent`` already serializes registration. A second caller
+        # sees the harness in place; re-seeding an OpenSandbox workspace is an
+        # overwrite of the same files.
+        agent = await self._start_agent(row, init_workspace=True)
+        if agent is None and self._octop_harness_or_none(row.agent_id) is None:
+            return
+        if pending and self._spec_is_ephemeral_remote(self._authorized_backend_spec_for_row(row)):
+            live = agent or self._octop_harness_or_none(row.agent_id)
+            if row.template_name:
+                # Create wrote these files only when the backend was a local disk.
+                # The live sandbox is still empty, so seed it now.
+                await self._seed_expert_template(row, row.template_name)
+            elif (row.published_expert_id or "").strip():
+                # Published snapshots were copied onto the host stand-in at create.
+                await self._push_host_seed_into_live(row, live)
+            reload = getattr(live, "reload_subagents", None) if live is not None else None
+            if callable(reload):
+                await asyncio.to_thread(reload)
+        if pending:
+            self._clear_expert_runtime_pending(row.agent_id)
+
+    async def ensure_opensandbox_expert_runtime(self, agent_id: str) -> None:
+        """Start a cold expert whose files live in a remote sandbox.
+
+        Local templates are copied at create. OpenSandbox and ephemeral E2B
+        skip that copy until a harness exists, so publishing the workspace
+        has to load it.
+        """
+        row = self._repos.agent_repo.get(agent_id)
+        if row is None or not self._spec_is_ephemeral_remote(
+            self._authorized_backend_spec_for_row(row)
+        ):
+            return
+        await self.ensure_expert_runtime(agent_id)
 
     def _lifecycle_lock_for(self, agent_id: str) -> asyncio.Lock:
         lock = self._agent_lifecycle_locks.get(agent_id)
@@ -1634,12 +1744,20 @@ class AgentManager:
         return "already exists in the registry" in str(exc)
 
     def _octop_harness_or_none(self, agent_id: str) -> HarnessAgent | None:
-        if self._harness_manager is None:
+        harness = getattr(self, "_harness_manager", None)
+        if harness is None:
+            return None
+        getter = getattr(harness, "get_agent", None)
+        if not callable(getter):
             return None
         try:
-            return self._harness_manager.get_agent(agent_id).agent
+            entry = getter(agent_id)
         except KeyError:
             return None
+        agent = getattr(entry, "agent", None)
+        if agent is None:
+            return None
+        return cast(HarnessAgent, agent)
 
     async def stop(self, agent_id: str) -> None:
         """Unload agent from harness runtime and persist ``last_state=stopped``."""
@@ -1978,7 +2096,9 @@ class AgentManager:
         try:
             agent = self.get_agent(agent_id)
         except OctopError:
-            return False
+            # A cold expert is not unloaded onboarding. The marker lives on the
+            # workspace, which can be read without registering the harness.
+            return self._bootstrap_marker_on_workspace(agent_id)
         if self._bootstrap_known.get(agent_id) is True:
             return True
         try:
@@ -1995,6 +2115,32 @@ class AgentManager:
         if known:
             self._bootstrap_known[agent_id] = True
         return known
+
+    def _bootstrap_marker_on_workspace(self, agent_id: str) -> bool:
+        if self.get_row(agent_id) is None:
+            return False
+        from octop_harness.middleware.bootstrap import bootstrap_marker_exists
+
+        try:
+            workspace = self.workspace_for_agent(agent_id)
+        except Exception:
+            logger.warning(
+                "bootstrap marker check failed for cold agent %s; assuming bootstrapped",
+                agent_id,
+                exc_info=True,
+            )
+            return True
+        if workspace is None:
+            return False
+        try:
+            return bool(bootstrap_marker_exists(workspace))
+        except Exception:
+            logger.warning(
+                "bootstrap marker check failed for cold agent %s; assuming bootstrapped",
+                agent_id,
+                exc_info=True,
+            )
+            return True
 
     def find_agents_using_provider(self, provider_name: str) -> list[dict[str, str]]:
         """Return agents referencing *provider_name* in config or default_model."""
@@ -2032,6 +2178,21 @@ class AgentManager:
             return self._harness_manager.get_agent(agent_id).agent
         except KeyError:
             raise self._unavailable_error(agent_id) from None
+
+    def is_loaded(self, agent_id: str) -> bool:
+        """True when this process currently holds a live harness handle."""
+        return self._octop_harness_or_none(agent_id) is not None
+
+    def uses_live_remote_workspace(self, agent_id: str) -> bool:
+        """True when workspace files live in a sandbox that exists only with a harness."""
+        row = self.get_row(agent_id)
+        if row is None:
+            return False
+        try:
+            spec = self._authorized_backend_spec_for_row(row)
+        except Exception:
+            return False
+        return self._spec_is_ephemeral_remote(spec)
 
     def _unavailable_error(self, agent_id: str) -> OctopError:
         """Map a missing live harness handle to the right public error code."""
@@ -2499,6 +2660,7 @@ class AgentManager:
             self._thread_execution_lock(agent_id, thread_id),
             self._track_invocation(agent_id),
         ):
+            await self.ensure_expert_runtime(agent_id)
             self._apply_pending_bootstrap_graph_refresh(agent_id)
             request = dict(request)
             recovery = request.pop("_octop_turn", None)
@@ -2564,6 +2726,7 @@ class AgentManager:
         if self._harness_manager is None:
             raise self._unavailable_error(agent_id)
         async with self._track_invocation(agent_id):
+            await self.ensure_expert_runtime(agent_id)
             self._apply_pending_bootstrap_graph_refresh(agent_id)
             req = self._prepare_stream_request(agent_id, request)
             thread_id = str(req.get("thread_id") or thread_id_from_request(req) or "")
@@ -2597,6 +2760,7 @@ class AgentManager:
             self._thread_execution_lock(agent_id, thread_id),
             self._track_invocation(agent_id),
         ):
+            await self.ensure_expert_runtime(agent_id)
             self._apply_pending_bootstrap_graph_refresh(agent_id)
             with (
                 hitl_thread_scope(thread_id),
@@ -3357,6 +3521,7 @@ class AgentManager:
 
         if is_team_agent(self.get_row(agent_id)):
             return []
+        await self.ensure_expert_runtime(agent_id)
         agent = self.get_agent(agent_id)
         row = self.get_row(agent_id)
         uid = self._connector_uid_for(row, connector_user_id=connector_user_id) if row else None
@@ -4447,6 +4612,7 @@ class AgentManager:
         """
         from octop.infra.utils.frontmatter import parse_frontmatter
 
+        await self.ensure_expert_runtime(agent_id)
         agent = self.get_agent(agent_id)
         cfg = self.get_config(agent_id)
         workspace_dir = self.resolve_workspace_dir(agent_id)
@@ -4587,14 +4753,23 @@ class AgentManager:
 
     async def list_subagent_summaries(self, agent_id: str) -> list[dict[str, Any]]:
         """Installed subagents for *agent_id* (delegates to octop-harness catalog)."""
+        await self.ensure_expert_runtime(agent_id)
         agent = self.get_agent(agent_id)
         rows = [dict(row) for row in await agent.list_subagent_summaries()]
         await _fill_missing_subagent_colors(agent, rows)
         return rows
 
     def sync_skills_disabled(self, agent_id: str, disabled: set[str]) -> None:
-        """Push ``skills_disabled`` to the running harness agent (hot update)."""
-        self.get_agent(agent_id).set_skills_disabled(disabled)
+        """Push ``skills_disabled`` to the running harness agent (hot update).
+
+        No-op when the agent is not loaded — persisted config still applies on
+        the next start via ``_build_harness_config``.
+        """
+        try:
+            agent = self.get_agent(agent_id)
+        except OctopError:
+            return
+        agent.set_skills_disabled(disabled)
 
     def sync_tools_disabled(self, agent_id: str, disabled: set[str]) -> None:
         """Push ``tools_disabled`` to the running harness agent (hot update).
@@ -4993,6 +5168,10 @@ class AgentManager:
             )
         return False
 
+    def _spec_is_ephemeral_remote(self, spec: Any) -> bool:
+        """OpenSandbox or ephemeral E2B: files are not on the host until a harness exists."""
+        return spec_has_ephemeral_sandbox(spec)
+
     def _prepare_e2b_compat_backend(self, backend: Any, row: AgentRow) -> Any:
         """Strip untrusted connection fields and bind persistent e2b_compat ownership."""
         if isinstance(backend, dict) and backend.get("type") == "composite":
@@ -5257,6 +5436,37 @@ class AgentManager:
             count,
         )
 
+    async def _push_host_seed_into_live(self, row: AgentRow, agent: HarnessAgent | None) -> None:
+        """Copy create-time host files into a remote sandbox that was still cold.
+
+        Published installs write the snapshot through the local stand-in.
+        Runtime databases and session logs stay on the host.
+        """
+        if agent is None:
+            return
+        host = self.resolve_workspace_dir(row.agent_id)
+        if not host.is_dir():
+            return
+        skip_names = {
+            "checkpoints.sqlite",
+            "checkpoints.sqlite-wal",
+            "checkpoints.sqlite-shm",
+            "memory.sqlite",
+            "memory.sqlite-wal",
+            "memory.sqlite-shm",
+        }
+        pairs: list[tuple[str, bytes]] = []
+        for path in host.rglob("*"):
+            if not path.is_file() or path.name in skip_names:
+                continue
+            rel = path.relative_to(host).as_posix()
+            if rel.startswith("sessions/"):
+                continue
+            pairs.append((rel, path.read_bytes()))
+        if not pairs:
+            return
+        await agent.workspace.aupload_many(pairs)
+
     # ------------------------------------------------------------------
     # Internal — background reload worker
     # ------------------------------------------------------------------
@@ -5266,6 +5476,14 @@ class AgentManager:
         async with self._lifecycle_lock_for(agent_id):
             self._bootstrap_graph_refresh_pending.discard(agent_id)
             row = self._repos.agent_repo.get(agent_id)
+            if (
+                row is not None
+                and self._octop_harness_or_none(agent_id) is None
+                and (row.last_state == "running" or self._expert_runtime_pending(row))
+            ):
+                return
+            if row is not None and self._expert_runtime_pending(row):
+                return
             if not row or not row.enabled or row.last_state == "stopped":
                 await asyncio.to_thread(self._quiesce_octop_memory, agent_id)
                 await self._harness_manager.aremove_agent(agent_id)

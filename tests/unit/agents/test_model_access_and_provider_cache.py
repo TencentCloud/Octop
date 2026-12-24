@@ -241,6 +241,7 @@ async def test_global_processor_im_and_ws_catch_forbidden_model_error_inside_try
     from octop_gateway.models import InboundMessage, TextContent
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.providers = MagicMock()
     agent_manager.providers.list_auto_route_candidates.return_value = [
         AutoRouteCandidate(ref="OpenAI/gpt-4o", max_input_tokens=128_000),

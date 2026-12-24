@@ -1102,19 +1102,18 @@ class Gateway:
         Restart and config edits do not pass through here. A channel that is
         already enabled stays quiet.
         """
-        try:
-            agent = self._agent_manager.get_agent(row.agent_id)
-        except Exception:
-            logger.info("skip install welcome; agent %s is not running", row.agent_id)
-            return
-        if agent is None:
-            return
         from octop.infra.gateway.install_welcome import run_install_welcome, welcome_setting_key
 
         if self._repos.settings_repo.get(welcome_setting_key(row.channel_id)) == "sent":
             return
 
         async def _welcome() -> None:
+            try:
+                await self._agent_manager.ensure_expert_runtime(row.agent_id)
+                self._agent_manager.get_agent(row.agent_id)
+            except Exception:
+                logger.info("skip install welcome; agent %s is not running", row.agent_id)
+                return
             await run_install_welcome(self, row)
 
         task = asyncio.create_task(

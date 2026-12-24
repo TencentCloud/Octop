@@ -62,10 +62,13 @@ async def test_publish_list_install_and_unpublish_preserves_installed_fork(
         json={"name": "Peer installed expert", "description": "Peer copy"},
     )
     assert installed.status_code == 201, installed.text
-    assert installed.json()["state"] == "starting"
+    assert installed.json()["state"] == "running"
     assert installed.json()["bootstrap_pending"] is True
     installed_agent_id = installed.json()["agent_id"]
     assert installed.json()["user_id"] != expert["created_by"]
+    cold = await client.get(f"/api/agents/{installed_agent_id}", headers=peer_auth)
+    assert cold.status_code == 200, cold.text
+    assert cold.json()["loaded"] is False
 
     denied = await client.delete(f"/api/experts/published/{expert_id}", headers=peer_auth)
     assert denied.status_code == 403, denied.text
