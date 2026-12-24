@@ -7,6 +7,7 @@ import logging
 import mimetypes
 from collections.abc import Sequence
 from dataclasses import dataclass
+from html import escape
 from pathlib import Path
 from typing import Any
 
@@ -211,11 +212,11 @@ def _branded_asset(slot: ImageSlot, server: OctopServer) -> Response | None:
 
 
 def _branded_dashboard(index: Path, server: OctopServer) -> HTMLResponse | None:
-    """Point the parser and install-time icon discovery at the right art before React starts."""
+    """Render the title and icon URLs before React starts."""
     if not server.services:
         return None
     view = read_branding(server.services.settings_repo)
-    if not view.revision:
+    if not view.revision and not view.page_title:
         return None
     html = index.read_text(encoding="utf-8")
     for filename in (
@@ -234,6 +235,8 @@ def _branded_dashboard(index: Path, server: OctopServer) -> HTMLResponse | None:
         html = html.replace(
             'manifest.json"', f'api/branding/manifest.webmanifest?v={view.revision}"'
         )
+    if view.page_title:
+        html = html.replace("<title>Octop</title>", f"<title>{escape(view.page_title)}</title>", 1)
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 

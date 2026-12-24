@@ -1,5 +1,6 @@
 """The login surface is public. Changing it needs app_config."""
 
+from html import escape
 from io import BytesIO
 from pathlib import Path
 from random import Random
@@ -16,6 +17,7 @@ DEFAULT = {
     "use_mark": False,
     "revision": "",
     "show_version": True,
+    "page_title": "",
     "light": False,
     "dark": False,
 }
@@ -36,6 +38,50 @@ async def test_before_setup(app_client):
     assert (await client.get(PUBLIC + "/manifest.webmanifest")).status_code == 200
     assert (await client.get(PUBLIC + "/image?slot=mark")).status_code == 404
     assert (await client.put(ADMIN, data={"show_version": "false"})).status_code == 503
+
+
+async def test_public_page_title_and_logo_updates_are_independent(env, tmp_path):
+    client, server, admin = env
+    index = tmp_path / "index.html"
+    index.write_text("<title>Octop</title>", encoding="utf-8")
+
+    async def save(**kwargs):
+        response = await client.put(ADMIN, headers=admin, **kwargs)
+        assert response.status_code == 200, response.text
+        assert (await client.get(PUBLIC)).json() == response.json()
+        return response.json()
+
+    title = '研发中心 & </title><script>alert("X")</script>'
+    fields = {"show_version": "true"}
+    view = await save(data={**fields, "page_title": f"  {title}  "})
+    assert view == {**DEFAULT, "page_title": title}
+    assert _branded_dashboard(index, server).body.decode() == f"<title>{escape(title)}</title>"
+
+    # Old clients omit page_title. Title-only changes keep image URLs stable.
+    uploaded = await save(data=fields, files={"mark": ("icon.png", png())})
+    assert uploaded["page_title"] == title and uploaded["revision"]
+    updated = await save(data={**fields, "page_title": "星" * 64})
+    assert updated == {**uploaded, "page_title": "星" * 64}
+    cleared = await save(data={**fields, "page_title": ""}, files={"clear": (None, "dark")})
+    assert cleared == {**uploaded, "page_title": ""}
+    assert await save(data={**fields, "page_title": title, "reset": "true"}) == view
+    assert await save(data={**fields, "reset": "true"}) == view
+    assert await save(data={**fields, "page_title": ""}) == DEFAULT
+    assert _branded_dashboard(index, server) is None
+
+
+async def test_invalid_page_title_does_not_publish_other_changes(env):
+    client, _, admin = env
+    for title in ("A" * 65, "two\nlines", "null\x00byte"):
+        response = await client.put(
+            ADMIN,
+            headers=admin,
+            data={"page_title": title, "show_version": "false"},
+            files={"mark": ("icon.png", png())},
+        )
+        assert response.status_code == 400
+        assert response.json()["error"]["details"]["slot"] == "page_title"
+        assert (await client.get(PUBLIC)).json() == DEFAULT
 
 
 async def test_permissions_and_publication(env_admin_alice, tmp_path):

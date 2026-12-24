@@ -3,6 +3,7 @@ import { getApiUrl } from "../config";
 export interface Branding {
   revision: string;
   show_version: boolean;
+  page_title: string;
   mark: boolean;
   use_mark: boolean;
   light: boolean;

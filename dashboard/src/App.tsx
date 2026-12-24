@@ -23,6 +23,7 @@ import { AntdAppProvider } from "./components/AntdAppProvider";
 import { popupLayer } from "./utils/overlayLayers";
 import GlobalErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
+import { useBranding } from "./context/branding";
 import { AgentProvider } from "./context/AgentContext";
 import { LayoutModeProvider } from "./context/LayoutModeContext";
 import { VoiceOutputProvider } from "./context/VoiceOutputContext";
@@ -74,10 +75,10 @@ function ThemedApp() {
     };
   }, [isZh]);
 
-  // Set document title based on current language
+  const pageTitle = useBranding().page_title || t("app.pageTitle");
   useEffect(() => {
-    document.title = t("app.pageTitle");
-  }, [t]);
+    document.title = pageTitle;
+  }, [pageTitle]);
 
   const themeConfig = useMemo(() => {
     // Black primary derives controlOutline ≈ rgba(0,0,0,0.75) at 2px, which reads as

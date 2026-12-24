@@ -10,6 +10,7 @@ import { publicUrl } from "../utils/publicUrl";
 export const defaultBranding: Branding = {
   revision: "",
   show_version: true,
+  page_title: "",
   mark: false,
   use_mark: false,
   light: false,
@@ -41,7 +42,7 @@ export function wordmark(view: Branding, dark: boolean) {
 }
 
 export function applyBranding(view: Branding) {
-  current = view;
+  current = { ...defaultBranding, ...view };
   const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   const apple = document.querySelector<HTMLLinkElement>(
     'link[rel="apple-touch-icon"]',

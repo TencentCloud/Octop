@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from octop.infra.errors import ErrorCode, OctopError
 
 MAX_BYTES = 2 * 1024 * 1024
+MAX_PAGE_TITLE_LENGTH = 64
 _WORDMARK_SIZE = (753, 289)  # Both built-in logo_horizontal_*.png canvases.
 _META = "branding"
 _ORIGINALS = "branding.sources"
@@ -28,6 +29,7 @@ class Settings(Protocol):
 
 class Branding(BaseModel):
     show_version: bool = True
+    page_title: str = Field(default="", max_length=MAX_PAGE_TITLE_LENGTH)
     revision: str = Field(default="", pattern=r"^(?:[0-9a-f]{20})?$")
     mark: bool = False
     light: bool = False
@@ -119,9 +121,17 @@ def save_branding(
     clear: list[str],
     reset: bool,
     use_mark: bool | None = None,
+    page_title: str | None = None,
 ) -> Branding:
+    current = read_branding(repo)
+    title = current.page_title if page_title is None else page_title.strip()
+    if len(title) > MAX_PAGE_TITLE_LENGTH or any(ord(c) < 32 for c in title):
+        raise _invalid(
+            "page_title",
+            f"Page title must be one line of at most {MAX_PAGE_TITLE_LENGTH} characters",
+        )
     if not reset and not uploads and not clear and use_mark is None:
-        view = read_branding(repo).model_copy(update={"show_version": show_version})
+        view = current.model_copy(update={"show_version": show_version, "page_title": title})
         repo.set_many({_META: view.model_dump_json()})
         return view
 
@@ -131,10 +141,10 @@ def save_branding(
     for name, data in uploads.items():
         sources[name] = _b64(_normalize(data, slot=name))
     if use_mark is None:
-        use_mark = not reset and read_branding(repo).use_mark
+        use_mark = not reset and current.use_mark
 
     images = dict.fromkeys((*_SLOTS, "apple", "pwa", "maskable"), "")
-    view = Branding(show_version=show_version)
+    view = Branding(show_version=show_version, page_title=title)
     originals = json.dumps(sources, sort_keys=True)
     if sources:
         view.mark = "mark" in sources
