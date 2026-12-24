@@ -47,7 +47,12 @@ vi.mock("../../../hooks/useUpdateStatus", () => ({
   }),
 }));
 
-const custom = { ...defaultBranding, revision: "a".repeat(20), dark: true };
+const custom = {
+  ...defaultBranding,
+  revision: "a".repeat(20),
+  mark: true,
+  dark: true,
+};
 beforeEach(() => {
   vi.stubGlobal("BASE_URL", "");
   document.head.innerHTML =
@@ -94,7 +99,9 @@ it("switches the wordmarks, both channel images and install links, then restores
   const original = CHANNEL_ICONS.dashboard;
   const other = CHANNEL_ICONS.weixin;
   applyBranding(custom);
-  expect(wordmark(custom, false)).toContain("slot=mark");
+  expect(wordmark(custom, false)).toBe("/logo_horizontal_dark.png");
+  expect(wordmark({ ...custom, use_mark: true }, false)).toContain("slot=mark");
+  expect(wordmark({ ...custom, use_mark: true }, true)).toContain("slot=dark");
   expect(wordmark(custom, true)).toContain("slot=dark");
   expect(CHANNEL_ICONS.octopbot).toContain("slot=mark");
   expect(CHANNEL_ICONS.dashboard).toContain(custom.revision);
@@ -162,3 +169,92 @@ it("keeps the published brand on a failed save, and resets just the images on re
     Object.fromEntries(vi.mocked(brandingApi.save).mock.calls[1][0]),
   ).toEqual({ reset: "true", show_version: "false" });
 });
+
+it("allows a single wordmark without replacing the application icon", () => {
+  const original = CHANNEL_ICONS.dashboard;
+  const view = { ...custom, mark: false };
+  applyBranding(view);
+  expect(wordmark(view, true)).toContain("slot=dark");
+  expect(wordmark(view, false)).toBe("/logo_horizontal_dark.png");
+  expect(CHANNEL_ICONS.dashboard).toBe(original);
+  expect(document.querySelector('link[rel="icon"]')).toHaveAttribute(
+    "href",
+    "/favico.svg",
+  );
+  expect(document.querySelector('link[rel="manifest"]')).toHaveAttribute(
+    "href",
+    "/manifest.json",
+  );
+});
+
+function pickImage(slot: string, width: number, height: number) {
+  vi.stubGlobal(
+    "Image",
+    class {
+      naturalWidth = width;
+      naturalHeight = height;
+      decode = () => Promise.resolve();
+    },
+  );
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static createObjectURL = () => "blob:preview-" + slot;
+      static revokeObjectURL = vi.fn();
+    },
+  );
+  fireEvent.change(document.getElementById("brand-" + slot)!, {
+    target: { files: [new File(["test"], "test.png", { type: "image/png" })] },
+  });
+}
+
+it("previews only the selected logo, links empty slots by opt-in and never covers an override", async () => {
+  render(<BrandingSection />);
+  const light = screen.getByAltText("branding.light");
+  const dark = screen.getByAltText("branding.dark");
+  const lightDefault = light.getAttribute("src");
+  const darkDefault = dark.getAttribute("src");
+  pickImage("mark", 512, 512);
+  await waitFor(() =>
+    expect(screen.getByAltText("branding.mark")).toHaveAttribute(
+      "src",
+      "blob:preview-mark",
+    ),
+  );
+  expect(light).toHaveAttribute("src", lightDefault);
+  expect(dark).toHaveAttribute("src", darkDefault);
+  const reuse = screen.getByRole("checkbox");
+  expect(reuse).not.toBeChecked();
+  fireEvent.click(reuse);
+  expect(light).toHaveAttribute("src", "blob:preview-mark");
+  expect(dark).toHaveAttribute("src", "blob:preview-mark");
+  pickImage("dark", 600, 200);
+  await waitFor(() => expect(dark).toHaveAttribute("src", "blob:preview-dark"));
+  fireEvent.click(reuse);
+  expect(light).toHaveAttribute("src", lightDefault);
+  expect(dark).toHaveAttribute("src", "blob:preview-dark");
+  fireEvent.click(screen.getByText("branding.cancel"));
+  expect(dark).toHaveAttribute("src", darkDefault);
+});
+
+it.each([
+  ["mark", 640, 960],
+  ["light", 500, 500],
+  ["dark", 501, 100],
+  ["mark", 4097, 4097],
+] as const)(
+  "rejects a %s upload of %i x %i before it replaces the preview",
+  async (slot, width, height) => {
+    applyBranding(custom);
+    render(<BrandingSection />);
+    const preview = screen.getByAltText("branding." + slot);
+    const original = preview.getAttribute("src");
+    pickImage(slot, width, height);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      width > 4096 ? "branding.oversize" : "branding.dimensions",
+    );
+    expect(preview).toHaveAttribute("src", original);
+    expect(screen.getByText("branding.save").closest("button")).toBeDisabled();
+    expect(brandingApi.save).not.toHaveBeenCalled();
+  },
+);

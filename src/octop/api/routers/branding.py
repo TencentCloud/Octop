@@ -62,7 +62,7 @@ def get_manifest(server: Server) -> JSONResponse:
     view = read_branding(server.services.settings_repo if server.services else None)
     icons = [
         {
-            "src": f"image?slot={slot}&v={view.revision}" if view.revision else f"../../{fallback}",
+            "src": f"image?slot={slot}&v={view.revision}" if view.mark else f"../../{fallback}",
             "sizes": f"{size}x{size}",
             "type": "image/png",
             "purpose": "maskable" if slot == "maskable" else "any",
@@ -102,11 +102,12 @@ def put_branding(
     mark: Annotated[UploadFile | None, File()] = None,
     light: Annotated[UploadFile | None, File()] = None,
     dark: Annotated[UploadFile | None, File()] = None,
-    clear: Annotated[list[Literal["light", "dark"]] | None, Form()] = None,
+    clear: Annotated[list[Literal["mark", "light", "dark"]] | None, Form()] = None,
+    use_mark: Annotated[bool | None, Form()] = None,
     reset: Annotated[bool, Form()] = False,
 ) -> Branding:
-    """Static PNG, JPEG or WebP, up to 2 MiB each. Omit to keep, clear a wordmark
-    to inherit the mark, or reset all images. The version preference is independent."""
+    """Upload independent square icons or 2:1–5:1 wordmarks (static PNG, JPEG or
+    WebP, up to 2 MiB each). Only use the mark in empty slots when opted in."""
     assert server.services is not None
     uploads = {
         name: upload.file.read(MAX_BYTES + 1)
@@ -119,6 +120,7 @@ def put_branding(
         uploads=uploads,
         clear=list(clear or []),
         reset=reset,
+        use_mark=use_mark,
     )
 
 

@@ -202,13 +202,11 @@ def _branded_asset(slot: ImageSlot, server: OctopServer) -> Response | None:
     if not server.services:
         return None
     repo = server.services.settings_repo
-    view = read_branding(repo)
-    if not view.revision:
+    resolved = read_branding(repo).resolve(slot)
+    if resolved is None:
         return None
-    if (slot == "light" and not view.light) or (slot == "dark" and not view.dark):
-        slot = "mark"
     return Response(
-        read_image(repo, slot), media_type="image/png", headers={"Cache-Control": "no-cache"}
+        read_image(repo, resolved), media_type="image/png", headers={"Cache-Control": "no-cache"}
     )
 
 
@@ -220,17 +218,22 @@ def _branded_dashboard(index: Path, server: OctopServer) -> HTMLResponse | None:
     if not view.revision:
         return None
     html = index.read_text(encoding="utf-8")
-    for filename, slot in (
-        ("favico.svg", "mark"),
-        ("apple-touch-icon.png", "apple"),
-        ("logo_horizontal_dark.png", "light" if view.light else "mark"),
-        ("logo_horizontal_white.png", "dark" if view.dark else "mark"),
+    for filename in (
+        "favico.svg",
+        "apple-touch-icon.png",
+        "logo_horizontal_dark.png",
+        "logo_horizontal_white.png",
     ):
+        slot = view.resolve(_LOGO_FILES[filename])
+        if slot:
+            html = html.replace(
+                filename + '"', f'api/branding/image?slot={slot}&amp;v={view.revision}"'
+            )
+    if view.mark:
+        html = html.replace('type="image/svg+xml"', 'type="image/png"', 1)
         html = html.replace(
-            filename + '"', f'api/branding/image?slot={slot}&amp;v={view.revision}"'
+            'manifest.json"', f'api/branding/manifest.webmanifest?v={view.revision}"'
         )
-    html = html.replace('type="image/svg+xml"', 'type="image/png"', 1)
-    html = html.replace('manifest.json"', f'api/branding/manifest.webmanifest?v={view.revision}"')
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
@@ -613,7 +616,11 @@ def build_app(server: OctopServer) -> FastAPI:
                 except ValueError:
                     return _dashboard_fallback(index_file, full_path, accept_encoding)
                 if candidate.is_file() and full_path != "index.html":
-                    if active_theme == DEFAULT_THEME and full_path in _LOGO_FILES:
+                    if (
+                        active_theme == DEFAULT_THEME
+                        and full_path in _LOGO_FILES
+                        and request.query_params.get("builtin") != "1"
+                    ):
                         asset = await asyncio.to_thread(
                             _branded_asset, _LOGO_FILES[full_path], server
                         )

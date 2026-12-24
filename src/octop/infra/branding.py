@@ -30,17 +30,32 @@ class Settings(Protocol):
 class Branding(BaseModel):
     show_version: bool = True
     revision: str = Field(default="", pattern=r"^(?:[0-9a-f]{20})?$")
+    mark: bool = False
     light: bool = False
     dark: bool = False
+    use_mark: bool = False
+
+    def resolve(self, slot: ImageSlot) -> ImageSlot | None:
+        if slot in ("light", "dark"):
+            if (slot == "light" and self.light) or (slot == "dark" and self.dark):
+                return slot
+            return "mark" if self.mark and self.use_mark else None
+        return slot if self.mark else None
 
 
 def read_branding(repo: Settings | None) -> Branding:
     raw = repo.get(_META) if repo else None
-    return Branding.model_validate_json(raw) if raw else Branding()
+    view = Branding.model_validate_json(raw) if raw else Branding()
+    # Older revisions always included a main logo, even without a mark flag.
+    if view.revision and "mark" not in view.model_fields_set:
+        view.mark = True
+    return view
 
 
-def _invalid(detail: str) -> OctopError:
-    return OctopError(ErrorCode.APP_CONFIG_INVALID, detail, details={"detail": detail})
+def _invalid(slot: str, detail: str) -> OctopError:
+    return OctopError(
+        ErrorCode.APP_CONFIG_INVALID, detail, details={"detail": detail, "slot": slot}
+    )
 
 
 def _encode(image: Image.Image, fmt: str = "PNG") -> bytes:
@@ -57,20 +72,25 @@ def _square(image: Image.Image, size: int, *, inset: int = 0, opaque: bool = Fal
     return canvas
 
 
-def _normalize(data: bytes, *, mark: bool) -> bytes:
+def _normalize(data: bytes, *, slot: str) -> bytes:
     if len(data) > MAX_BYTES:
-        raise _invalid("Logo > 2 MiB")
+        raise _invalid(slot, "Logo > 2 MiB")
     try:
         with Image.open(BytesIO(data), formats=("PNG", "JPEG", "WEBP")) as source:
             if max(source.size) > 4096 or getattr(source, "is_animated", False):
                 raise ValueError
-            image = ImageOps.exif_transpose(source).convert("RGBA")
+            oriented = ImageOps.exif_transpose(source)
+            width, height = oriented.size
+            mark = slot == "mark"
+            valid_ratio = width == height if mark else 2 * height <= width <= 5 * height
+            if not valid_ratio:
+                ratio = "1:1" if mark else "2:1–5:1"
+                raise _invalid(slot, f"{slot} {width} × {height} px, expected {ratio}")
+            image = oriented.convert("RGBA")
             image.info.clear()
             if not image.getbbox():
                 raise ValueError
             image.thumbnail((1024, 1024 if mark else 384), Image.Resampling.LANCZOS)
-            if mark:
-                image = _square(image, max(image.size))
             normalized = _encode(image)
             # Bound even incompressible artwork without rejecting an otherwise valid upload.
             while len(normalized) > 512 * 1024:
@@ -78,7 +98,7 @@ def _normalize(data: bytes, *, mark: bool) -> bytes:
                 normalized = _encode(image)
             return normalized
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
-        raise _invalid("Logo (PNG / JPEG / WebP, ≤ 4096 × 4096)") from exc
+        raise _invalid(slot, "Logo (static PNG / JPEG / WebP, ≤ 4096 × 4096)") from exc
 
 
 def _b64(data: bytes) -> str:
@@ -96,8 +116,9 @@ def save_branding(
     uploads: dict[str, bytes],
     clear: list[str],
     reset: bool,
+    use_mark: bool | None = None,
 ) -> Branding:
-    if not reset and not uploads and not clear:
+    if not reset and not uploads and not clear and use_mark is None:
         view = read_branding(repo).model_copy(update={"show_version": show_version})
         repo.set_many({_META: view.model_dump_json()})
         return view
@@ -106,24 +127,28 @@ def save_branding(
     for name in clear:
         sources.pop(name, None)
     for name, data in uploads.items():
-        sources[name] = _b64(_normalize(data, mark=name == "mark"))
-    if sources and "mark" not in sources:
-        raise _invalid("Logo")
+        sources[name] = _b64(_normalize(data, slot=name))
+    if use_mark is None:
+        use_mark = not reset and read_branding(repo).use_mark
 
     images = dict.fromkeys((*_SLOTS, "apple", "pwa", "maskable"), "")
     view = Branding(show_version=show_version)
     originals = json.dumps(sources, sort_keys=True)
     if sources:
-        view.revision = hashlib.sha256(originals.encode()).hexdigest()[:20]
+        view.mark = "mark" in sources
         view.light = "light" in sources
         view.dark = "dark" in sources
+        view.use_mark = use_mark and view.mark and not (view.light and view.dark)
+        revision = originals + ("+mark" if view.use_mark else "")
+        view.revision = hashlib.sha256(revision.encode()).hexdigest()[:20]
+    if view.mark:
         with Image.open(BytesIO(base64.b64decode(sources["mark"]))) as mark:
             images["mark"] = _b64(_encode(_square(mark, 192)))
             images["apple"] = _b64(_encode(_square(mark, 180, opaque=True)))
             images["pwa"] = _b64(_encode(_square(mark, 512)))
             images["maskable"] = _b64(_encode(_square(mark, 512, inset=112, opaque=True)))
-        for name in ("light", "dark"):
-            images[name] = sources.get(name, "")
+    for name in ("light", "dark"):
+        images[name] = sources.get(name, "")
     # A single transaction publishes all renditions. Reads of the public view
     # never deserialize the original uploads or any other settings.
     repo.set_many(
@@ -158,31 +183,43 @@ def export_branding(repo: Settings) -> bytes:
     sources = _sources(repo)
     if not sources:
         raise OctopError(ErrorCode.NOT_FOUND, "No custom logo")
-    mark = base64.b64decode(sources["mark"])
-    return _archive(
-        mark,
-        base64.b64decode(sources["light"]) if "light" in sources else mark,
-        base64.b64decode(sources["dark"]) if "dark" in sources else mark,
-    )
+    view = read_branding(repo)
+
+    def image_for(slot: ImageSlot) -> bytes | None:
+        name = view.resolve(slot)
+        return base64.b64decode(sources[name]) if name and name in sources else None
+
+    return _archive(image_for("mark"), image_for("light"), image_for("dark"))
 
 
 @lru_cache(maxsize=1)
-def _archive(mark: bytes, light: bytes, dark: bytes) -> bytes:
+def _archive(mark: bytes | None, light: bytes | None, dark: bytes | None) -> bytes:
     """Mirror tracked source paths only. No user-supplied names or SVG markup."""
     output = BytesIO()
-    with ZipFile(output, "w") as archive, Image.open(BytesIO(mark)) as image:
+    with ZipFile(output, "w") as archive:
         public = "dashboard/public/"
         renderer = "desktop/src/renderer/src/assets/"
-        svg = _svg(mark)
         for prefix in (public, renderer):
-            archive.writestr(prefix + "logo_horizontal_dark.png", light)
-            archive.writestr(prefix + "logo_horizontal_white.png", dark)
+            if light:
+                archive.writestr(prefix + "logo_horizontal_dark.png", light)
+            if dark:
+                archive.writestr(prefix + "logo_horizontal_white.png", dark)
+        if light:
+            archive.writestr("docs/assets/octop-logo.svg", _svg(light))
+        if mark:
+            _write_icons(archive, mark)
+    return output.getvalue()
+
+
+def _write_icons(archive: ZipFile, mark: bytes) -> None:
+    with Image.open(BytesIO(mark)) as image:
+        public = "dashboard/public/"
+        svg = _svg(mark)
         for name in ("favico", "logo_mark", "logo_vertical_dark", "logo_vertical_white"):
             archive.writestr(f"{public}{name}.svg", svg)
         for name in ("dashboard", "octop"):
             archive.writestr(f"dashboard/src/assets/channels/{name}.svg", svg)
-        archive.writestr(renderer + "octop-mark.svg", svg)
-        archive.writestr("docs/assets/octop-logo.svg", _svg(light))
+        archive.writestr("desktop/src/renderer/src/assets/octop-mark.svg", svg)
         icons = {n: _encode(_square(image, n)) for n in (64, 192, 256, 512)}
         archive.writestr(public + "apple-touch-icon.png", _encode(_square(image, 180, opaque=True)))
         for size in (192, 512):
@@ -198,4 +235,3 @@ def _archive(mark: bytes, light: bytes, dark: bytes) -> bytes:
             archive.writestr(f"fnos/{host}/ICON_256.PNG", icons[256])
             for size in (64, 256):
                 archive.writestr(f"fnos/{host}/app/ui/images/icon_{size}.png", icons[size])
-    return output.getvalue()

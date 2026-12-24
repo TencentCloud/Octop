@@ -76,7 +76,7 @@ export function createEarlyWindow(options: EarlyWindowOptions): EarlyWindow {
   });
   const { branding } = options;
   const version = branding.showVersion ? options.version : "";
-  const logo = branding[mode] ?? branding.mark ?? "";
+  const logo = branding[mode] ?? "";
   void win.loadFile(options.splashFile, {
     query: { version, theme: mode, logo },
   });

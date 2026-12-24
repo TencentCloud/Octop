@@ -11,10 +11,17 @@ from octop.infra.branding import MAX_BYTES
 
 ADMIN = "/api/admin/app-config/branding"
 PUBLIC = "/api/branding"
-DEFAULT = {"revision": "", "show_version": True, "light": False, "dark": False}
+DEFAULT = {
+    "mark": False,
+    "use_mark": False,
+    "revision": "",
+    "show_version": True,
+    "light": False,
+    "dark": False,
+}
 
 
-def png(width=100, height=60, *, animated=False):
+def png(width=100, height=100, *, animated=False):
     output = BytesIO()
     frames = [Image.new("RGB", (width, height), "red")] if animated else []
     Image.new("RGB", (width, height), "blue").save(
@@ -59,10 +66,14 @@ async def test_permissions_and_publication(env_admin_alice, tmp_path):
     )
     assert len(_LOGO_FILES) == 9
     for slot in _LOGO_FILES.values():
-        assert _branded_asset(slot, server).media_type == "image/png"
+        asset = _branded_asset(slot, server)
+        if slot == "light":
+            assert asset is None
+        else:
+            assert asset is not None and asset.media_type == "image/png"
     html = _branded_dashboard(index, server).body
     assert b"/prefix/api/branding/image?slot=dark" in html
-    assert b"/prefix/api/branding/image?slot=mark" in html
+    assert b"/prefix/logo_horizontal_dark.png" in html
     assert b"/prefix/api/branding/manifest.webmanifest" in html
 
     manifest = (await client.get(PUBLIC + "/manifest.webmanifest")).json()
@@ -89,7 +100,13 @@ async def test_permissions_and_publication(env_admin_alice, tmp_path):
 
 async def test_rejected_uploads_do_not_publish(env):
     client, _, admin = env
-    for binary in (b"<svg/>", b"x" * (MAX_BYTES + 1), png(4097, 1), png(animated=True), png()[:30]):
+    for binary in (
+        b"<svg/>",
+        b"x" * (MAX_BYTES + 1),
+        png(4097, 1),
+        png(200, 100, animated=True),
+        png(200, 100)[:30],
+    ):
         result = await client.put(
             ADMIN,
             headers=admin,
@@ -105,7 +122,7 @@ async def test_archive_matches_project_assets(env):
     res = await client.put(
         ADMIN,
         headers=admin,
-        data={"show_version": "true"},
+        data={"show_version": "true", "use_mark": "true"},
         files={"mark": ("../mark.png", png()), "light": ("light.png", png(200, 50))},
     )
     assert res.status_code == 200
@@ -131,3 +148,105 @@ async def test_archive_matches_project_assets(env):
                         with Image.open(root / name) as original:
                             assert (image.size, image.format) == (original.size, original.format)
                     image.load()
+
+
+async def test_independent_slots_and_optional_reuse(env, tmp_path):
+    client, server, admin = env
+    index = tmp_path / "index.html"
+    index.write_text(
+        '<img src="/logo_horizontal_dark.png"><img src="/logo_horizontal_white.png"><link href="/favico.svg"><link href="/manifest.json">'
+    )
+
+    async def save(**fields):
+        files = {
+            slot: (slot + ".png", fields.pop(slot))
+            for slot in ("mark", "light", "dark")
+            if slot in fields
+        }
+        response = await client.put(
+            ADMIN, headers=admin, data={"show_version": "true", **fields}, files=files
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    async def exported():
+        response = await client.get(ADMIN + "/archive", headers=admin)
+        with ZipFile(BytesIO(response.content)) as archive:
+            return set(archive.namelist())
+
+    mark = await save(mark=png())
+    assert mark["mark"] and not mark["use_mark"]
+    assert _branded_asset("light", server) is _branded_asset("dark", server) is None
+    assert _branded_dashboard(index, server).body.count(b"logo_horizontal") == 2
+    files = await exported()
+    assert len(files) == 22
+    assert all("horizontal" not in name and not name.startswith("docs/") for name in files)
+
+    reused = await save(use_mark="true")
+    assert reused["revision"] != mark["revision"]
+    assert _branded_asset("light", server).body == _branded_asset("mark", server).body
+    assert len(await exported()) == 27
+    assert await save(use_mark="false") == mark
+
+    # Clear only the main icon, retain a custom wordmark and leave the favicon built in.
+    light = await save(light=png(200, 100), clear="mark")
+    assert light["light"] and not light["mark"] and not light["dark"]
+    assert _branded_asset("mark", server) is None
+    assert _branded_asset("dark", server) is None
+    html = _branded_dashboard(index, server).body
+    assert b"slot=light" in html and b"/favico.svg" in html and b"/manifest.json" in html
+    assert all(
+        "image?" not in icon["src"]
+        for icon in (await client.get(PUBLIC + "/manifest.webmanifest")).json()["icons"]
+    )
+    assert len(await exported()) == 3
+    original = _branded_asset("light", server).body
+    await save(mark=png(), dark=png(500, 100))
+    assert _branded_asset("light", server).body == original
+    assert len(await exported()) == 27
+    assert await save(reset="true") == DEFAULT
+    assert (await save(dark=png(300, 100)))["dark"]
+    assert len(await exported()) == 2
+    assert await save(clear="dark") == DEFAULT
+
+
+async def test_bad_ratios_are_rejected_before_publishing(env):
+    client, _, admin = env
+    stored = await client.put(
+        ADMIN, headers=admin, data={"show_version": "true"}, files={"mark": ("icon.png", png())}
+    )
+    assert stored.status_code == 200
+    for slot, width, height in (
+        ("mark", 640, 960),
+        ("mark", 100, 99),
+        ("mark", 500, 100),
+        ("light", 199, 100),
+        ("dark", 501, 100),
+        ("light", 300, 300),
+    ):
+        result = await client.put(
+            ADMIN,
+            headers=admin,
+            data={"show_version": "false"},
+            files={slot: ("poster.png", png(width, height))},
+        )
+        assert result.status_code == 400
+        details = result.json()["error"]["details"]
+        assert details["slot"] == slot
+        assert f"{width} × {height}" in details["detail"]
+        assert (await client.get(PUBLIC)).json() == stored.json()
+
+    # EXIF rotation changes which edge is the width.
+    buf = BytesIO()
+    image = Image.new("RGB", (300, 100), "red")
+    exif = Image.Exif()
+    exif[274] = 6
+    image.save(buf, "JPEG", exif=exif)
+    result = await client.put(
+        ADMIN,
+        headers=admin,
+        data={"show_version": "false"},
+        files={"light": ("rotated.jpg", buf.getvalue())},
+    )
+    assert result.status_code == 400 and "100 × 300" in result.json()["error"]["details"]["detail"]
+    assert (await client.get(PUBLIC)).json() == stored.json()

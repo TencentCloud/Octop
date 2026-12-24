@@ -3,6 +3,8 @@ import { getApiUrl } from "../config";
 export interface Branding {
   revision: string;
   show_version: boolean;
+  mark: boolean;
+  use_mark: boolean;
   light: boolean;
   dark: boolean;
 }
@@ -20,8 +22,6 @@ export async function fetchBranding(): Promise<Branding> {
   return response.json();
 }
 
-export function brandImage(view: Branding, name: LogoSlot | "apple"): string {
-  const slot =
-    (name === "light" || name === "dark") && !view[name] ? "mark" : name;
+export function brandImage(view: Branding, slot: LogoSlot | "apple"): string {
   return getApiUrl(`/branding/image?slot=${slot}&v=${view.revision}`);
 }

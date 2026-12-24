@@ -10,6 +10,8 @@ import { publicUrl } from "../utils/publicUrl";
 export const defaultBranding: Branding = {
   revision: "",
   show_version: true,
+  mark: false,
+  use_mark: false,
   light: false,
   dark: false,
 };
@@ -26,15 +28,16 @@ export function useBranding() {
 }
 
 export function brandMark(view = current) {
-  return view.revision ? brandImage(view, "mark") : undefined;
+  return view.mark ? brandImage(view, "mark") : undefined;
 }
 
 export function wordmark(view: Branding, dark: boolean) {
-  return view.revision
-    ? brandImage(view, dark ? "dark" : "light")
-    : publicUrl(
-        dark ? "logo_horizontal_white.png" : "logo_horizontal_dark.png",
-      );
+  const slot = dark ? "dark" : "light";
+  if (view[slot]) return brandImage(view, slot);
+  if (view.use_mark && view.mark) return brandImage(view, "mark");
+  return publicUrl(
+    dark ? "logo_horizontal_white.png" : "logo_horizontal_dark.png",
+  );
 }
 
 export function applyBranding(view: Branding) {
@@ -47,15 +50,15 @@ export function applyBranding(view: Branding) {
     'link[rel="manifest"]',
   );
   if (icon) {
-    icon.type = view.revision ? "image/png" : "image/svg+xml";
+    icon.type = view.mark ? "image/png" : "image/svg+xml";
     icon.href = brandMark() ?? publicUrl("favico.svg");
   }
   if (apple)
-    apple.href = view.revision
+    apple.href = view.mark
       ? brandImage(view, "apple")
       : publicUrl("apple-touch-icon.png");
   if (manifest)
-    manifest.href = view.revision
+    manifest.href = view.mark
       ? getApiUrl(`/branding/manifest.webmanifest?v=${view.revision}`)
       : publicUrl("manifest.json");
   try {

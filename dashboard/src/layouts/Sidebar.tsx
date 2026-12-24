@@ -572,7 +572,7 @@ export default function Sidebar({
         }
         alt="Octop"
         className={
-          isRailCollapsed && !branding.revision
+          isRailCollapsed && !branding.mark
             ? styles.brandMarkCollapsed
             : undefined
         }

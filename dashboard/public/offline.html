@@ -126,7 +126,7 @@
           var brand = JSON.parse(
             localStorage.getItem("octop:branding:" + base.pathname) || "{}",
           );
-          if (/^[a-f0-9]{20}$/.test(brand.revision)) {
+          if (brand.mark && /^[a-f0-9]{20}$/.test(brand.revision)) {
             var mark = document.querySelector(".mark");
             mark.onerror = function () {
               mark.onerror = null;

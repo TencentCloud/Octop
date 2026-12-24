@@ -47,6 +47,9 @@
   font: inherit;
   cursor: pointer;
   color: var(--fn-text-primary);
+  &[aria-invalid="true"] {
+    border-color: var(--ant-color-error, #d4380d);
+  }
   &:disabled {
     cursor: not-allowed;
     color: var(--fn-text-tertiary);
@@ -64,13 +67,39 @@
   justify-content: center;
   gap: 6px;
   flex: 1;
-  padding: 8px 4px;
+  padding: 8px 4px 4px;
   border-top: 1px solid var(--fn-border-primary);
   font-size: 12px;
   line-height: 16px;
   svg {
     flex-shrink: 0;
   }
+}
+
+.info {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--fn-text-secondary);
+  padding: 0 4px 8px;
+  font-size: 11px;
+  line-height: 16px;
+  span {
+    white-space: nowrap;
+  }
+}
+
+.error {
+  margin: 6px 0;
+  line-height: 1.55;
+  font-size: 13px;
+  color: var(--ant-color-error, #d4380d);
+}
+
+.section .reuse {
+  margin-top: 10px;
+  font-size: 13px;
 }
 
 .mark,
@@ -98,13 +127,16 @@
   background: #1a1c28;
 }
 
-.slot .inherit {
+.slot .clear {
   position: absolute;
   right: 4px;
   top: 4px;
 }
 
 @container (max-width: 375px) {
+  .info {
+    flex-direction: column;
+  }
   .label {
     flex-direction: column;
     gap: 4px;
@@ -122,6 +154,7 @@
   .grid {
     grid-template-columns: 1fr;
   }
+  .info,
   .label {
     flex-direction: row;
   }

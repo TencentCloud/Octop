@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { Button, Switch, Tooltip } from "antd";
+import { Button, Checkbox, Switch, Tooltip } from "antd";
 import { Download, RotateCcw, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { brandingApi } from "../../../api/modules/appConfig";
-import type { LogoSlot } from "../../../api/modules/branding";
+import { ApiResponseError } from "../../../api/responseError";
+import { brandImage, type LogoSlot } from "../../../api/modules/branding";
 import {
   applyBranding,
-  brandMark,
   defaultBranding,
   useBranding,
   wordmark,
@@ -19,6 +19,19 @@ import styles from "./BrandingSection.module.less";
 
 const slots = ["mark", "light", "dark"] as const;
 type Changes = Partial<Record<LogoSlot, File | null>>;
+const proportions = { mark: "1:1", light: "2:1 – 5:1", dark: "2:1 – 5:1" };
+
+async function dimensions(file: File) {
+  const image = new Image();
+  const url = URL.createObjectURL(file);
+  try {
+    image.src = url;
+    await image.decode();
+    return { width: image.naturalWidth, height: image.naturalHeight };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 function usePreview(file?: File | null) {
   const [url, setUrl] = useState<string>();
@@ -39,50 +52,118 @@ export default function BrandingSection() {
   const saved = useBranding();
   const [changes, setChanges] = useState<Changes>({});
   const [version, setVersion] = useState<boolean>();
-  const [busy, setBusy] = useState<"save" | "download">();
-  const reset = changes.mark === null;
-  const custom = !reset && Boolean(changes.mark || saved.revision);
-  const showVersion = version ?? saved.show_version;
-  const dirty =
-    Object.keys(changes).length > 0 || showVersion !== saved.show_version;
-  const mark =
-    usePreview(changes.mark) ?? (reset ? undefined : brandMark(saved));
-  const light = usePreview(changes.light);
-  const dark = usePreview(changes.dark);
+  const [reuse, setReuse] = useState<boolean>();
+  const [error, setError] = useState<{ slot: LogoSlot; text: string }>();
+  const [busy, setBusy] = useState<"check" | "save" | "download">();
+  const draft = {
+    mark: usePreview(changes.mark),
+    light: usePreview(changes.light),
+    dark: usePreview(changes.dark),
+  };
 
-  function hasOverride(slot: "light" | "dark") {
+  function hasImage(slot: LogoSlot) {
     return changes[slot] === undefined ? saved[slot] : Boolean(changes[slot]);
   }
 
-  function preview(slot: LogoSlot) {
-    if (slot === "mark") return mark ?? publicUrl("favico.svg");
-    const uploaded = slot === "dark" ? dark : light;
-    if (uploaded) return uploaded;
-    if (!custom) return wordmark(defaultBranding, slot === "dark");
-    return hasOverride(slot) ? wordmark(saved, slot === "dark") : mark;
+  const custom = slots.some(hasImage);
+  const canReuse =
+    hasImage("mark") && (!hasImage("light") || !hasImage("dark"));
+  const useMark = canReuse && (reuse ?? saved.use_mark);
+  const showVersion = version ?? saved.show_version;
+  const dirty =
+    Object.keys(changes).length > 0 ||
+    showVersion !== saved.show_version ||
+    useMark !== saved.use_mark;
+
+  function inherits(slot: LogoSlot) {
+    return slot !== "mark" && useMark && !hasImage(slot);
   }
 
-  function select(slot: LogoSlot, file?: File) {
+  function preview(slot: LogoSlot) {
+    const source = inherits(slot) ? "mark" : slot;
+    if (hasImage(source))
+      return (
+        draft[source] ?? (saved[source] ? brandImage(saved, source) : undefined)
+      );
+    // These legacy URLs normally resolve to the saved brand. During a reset
+    // preview, show the original file even before the change is published.
+    const original =
+      source === "mark"
+        ? publicUrl("favico.svg")
+        : wordmark(defaultBranding, source === "dark");
+    return original + "?builtin=1";
+  }
+
+  function clearImage(slot: LogoSlot) {
+    setError(undefined);
+    if (slot === "mark") setReuse(false);
+    setChanges((prev) => {
+      const next = { ...prev };
+      if (saved[slot]) next[slot] = null;
+      else delete next[slot];
+      return next;
+    });
+  }
+
+  async function select(slot: LogoSlot, file?: File) {
     if (!file) return;
+    const name = t(`branding.${slot}`);
+    const reject = (text: string) => setError({ slot, text });
     if (
       !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
-      file.size > 2 * 1024 * 1024
+      !file.size
     ) {
-      message.error(t("branding.invalid"));
+      reject(t("branding.invalid", { slot: name }));
       return;
     }
-    setChanges((prev) => ({ ...prev, [slot]: file }));
+    if (file.size > 2 * 1024 * 1024) {
+      reject(t("branding.tooLarge", { slot: name }));
+      return;
+    }
+    setBusy("check");
+    try {
+      const { width, height } = await dimensions(file);
+      const validRatio =
+        slot === "mark"
+          ? width === height
+          : width >= 2 * height && width <= 5 * height;
+      if (!validRatio) {
+        reject(
+          t("branding.dimensions", {
+            slot: name,
+            width,
+            height,
+            ratio: proportions[slot],
+          }),
+        );
+        return;
+      }
+      if (Math.max(width, height) > 4096) {
+        reject(t("branding.oversize", { slot: name, width, height }));
+        return;
+      }
+      setError(undefined);
+      setChanges((prev) => ({ ...prev, [slot]: file }));
+    } catch {
+      reject(t("branding.invalid", { slot: name }));
+    } finally {
+      setBusy(undefined);
+    }
   }
 
   function discard() {
     setChanges({});
     setVersion(undefined);
+    setError(undefined);
+    setReuse(undefined);
   }
 
   async function save() {
     const data = new FormData();
     data.set("show_version", String(showVersion));
+    const reset = slots.every((slot) => changes[slot] === null);
     if (reset) data.set("reset", "true");
+    else if (useMark !== saved.use_mark) data.set("use_mark", String(useMark));
     for (const slot of slots) {
       const value = changes[slot];
       if (value) data.set(slot, value);
@@ -92,15 +173,21 @@ export default function BrandingSection() {
     try {
       applyBranding(await brandingApi.save(data));
       discard();
-      message.success(t("branding.saved"));
+      message.success({ key: "branding-saved", content: t("branding.saved") });
     } catch (error) {
-      message.error(
-        t(
-          (error as { status?: number })?.status === 400
-            ? "branding.invalid"
-            : "branding.failed",
-        ),
-      );
+      const invalidSlot =
+        error instanceof ApiResponseError
+          ? error.apiError?.details?.slot
+          : undefined;
+      const slot = slots.find((name) => name === invalidSlot);
+      if (slot) {
+        setError({
+          slot,
+          text: t("branding.invalid", { slot: t(`branding.${slot}`) }),
+        });
+      } else {
+        message.error(t("branding.failed"));
+      }
     } finally {
       setBusy(undefined);
     }
@@ -132,9 +219,13 @@ export default function BrandingSection() {
               size="small"
               type="link"
               disabled={!!busy}
-              onClick={() =>
-                setChanges({ mark: null, light: null, dark: null })
-              }
+              onClick={() => {
+                setError(undefined);
+                setReuse(false);
+                setChanges(
+                  saved.revision ? { mark: null, light: null, dark: null } : {},
+                );
+              }}
             >
               {t("branding.reset")}
             </Button>
@@ -151,14 +242,19 @@ export default function BrandingSection() {
               type="file"
               accept="image/png,image/jpeg,image/webp"
               onChange={(event) => {
-                select(slot, event.target.files?.[0]);
+                void select(slot, event.target.files?.[0]);
                 event.target.value = "";
               }}
             />
             <button
               type="button"
               className={styles.upload}
-              disabled={!!busy || (slot !== "mark" && !custom)}
+              disabled={!!busy}
+              aria-describedby={`brand-info-${slot}`}
+              aria-invalid={error?.slot === slot}
+              aria-errormessage={
+                error?.slot === slot ? "brand-error" : undefined
+              }
               aria-label={t("branding.uploadLabel", {
                 slot: t(`branding.${slot}`),
               })}
@@ -171,25 +267,56 @@ export default function BrandingSection() {
                 <Upload size={14} aria-hidden />
                 {t(`branding.${slot}`)}
               </span>
+              <span className={styles.info} id={`brand-info-${slot}`}>
+                <span>{proportions[slot]}</span>
+                <span>
+                  {t(
+                    inherits(slot)
+                      ? "branding.linked"
+                      : changes[slot]
+                      ? "branding.pending"
+                      : hasImage(slot)
+                      ? "branding.custom"
+                      : "branding.builtin",
+                  )}
+                </span>
+              </span>
             </button>
-            {slot !== "mark" && custom && hasOverride(slot) && (
-              <Tooltip title={t("branding.inherit")}>
+            {hasImage(slot) && (
+              <Tooltip
+                title={t("branding.clear", { slot: t(`branding.${slot}`) })}
+              >
                 <Button
-                  className={styles.inherit}
+                  className={styles.clear}
                   size="small"
                   icon={<RotateCcw size={13} />}
-                  aria-label={t("branding.inherit")}
+                  aria-label={t("branding.clear", {
+                    slot: t(`branding.${slot}`),
+                  })}
                   disabled={!!busy}
-                  onClick={() =>
-                    setChanges((prev) => ({ ...prev, [slot]: null }))
-                  }
+                  onClick={() => clearImage(slot)}
                 />
               </Tooltip>
             )}
           </div>
         ))}
       </div>
+      {error && (
+        <p role="alert" id="brand-error" className={styles.error}>
+          {error.text}
+        </p>
+      )}
       <p className={panel.sectionHint}>{t("branding.requirements")}</p>
+      {canReuse && (
+        <Checkbox
+          className={styles.reuse}
+          disabled={!!busy}
+          checked={useMark}
+          onChange={(event) => setReuse(event.target.checked)}
+        >
+          {t("branding.reuse")}
+        </Checkbox>
+      )}
       <div className={styles.version}>
         <div className={panel.enableText}>
           <div id="brand-version-label" className={panel.sectionTitle}>
