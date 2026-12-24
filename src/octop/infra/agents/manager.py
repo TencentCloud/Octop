@@ -5410,7 +5410,10 @@ class AgentManager:
         req = dict(request)
         if req.get("agent_id") is None:
             req["agent_id"] = agent_id
-        agent_cfg = self.get_config(agent_id)
+        # One agents-table read per turn: the row feeds both the harness config
+        # below and the observability identity stamped onto the request.
+        agent_row = self.get_row(agent_id)
+        agent_cfg = self._agent_config_dict(agent_row) if agent_row is not None else {}
         plugins_cfg = agent_cfg.get("plugins")
         tool_configs = collect_plugin_tool_configs(
             plugins_cfg if isinstance(plugins_cfg, dict) else None
@@ -5419,44 +5422,63 @@ class AgentManager:
             configurable = dict(req.get("configurable") or {})
             configurable["plugin_tool_configs"] = tool_configs
             req["configurable"] = configurable
-        self._stamp_observability_identity(req)
+        self._stamp_observability_identity(req, agent_row=agent_row)
         return apply_agent_runtime_to_stream_request(req, agent_cfg)
 
-    def _stamp_observability_identity(self, req: dict[str, Any]) -> None:
+    def _stamp_observability_identity(
+        self, req: dict[str, Any], *, agent_row: AgentRow | None = None
+    ) -> None:
         """Attach readable identity fields for observability trace metadata.
 
         octop-harness forwards every ``ChatRequest.metadata`` entry into the
         root run's metadata next to its own ``langfuse_user_id`` / ``source``
-        keys, so each Langfuse trace gains a readable ``username``,
-        ``expert_name`` and ``channel`` (``wecom`` / ``feishu`` / ``dashboard``
-        ...) for cost dashboards and audit trails. Values already present in
-        the caller-supplied metadata win over the derived ones.
+        keys, so each Langfuse trace gains a ``username`` (login name),
+        ``user_display_name``, ``expert_name`` and ``channel`` (``wecom`` /
+        ``feishu`` / ``dashboard`` ...) for cost dashboards and audit trails.
+
+        Field semantics: ``username`` is the unique login name — safe to
+        aggregate cost by. ``user_display_name`` is the human-readable label
+        and may repeat across users, so it is display-only. The authoritative
+        identifiers remain the harness-stamped ``langfuse_user_id`` (user) and
+        ``agent_id`` (expert).
+
+        Values already present in the caller-supplied metadata win over the
+        derived ones, and a present field skips its DB lookup entirely: no
+        user read happens when ``username`` is supplied, and the agents-table
+        row passed in via ``agent_row`` is reused when it matches the
+        request's agent; a differing/missing row is looked up only then.
         """
         metadata = dict(req.get("metadata") or {})
 
-        username = ""
-        raw_user = req.get("user")
-        if not isinstance(raw_user, bool) and isinstance(raw_user, int | str):
-            try:
-                user_id = int(raw_user)
-            except ValueError:
-                user_id = 0
-            if user_id > 0:
-                user_row = self._repos.user_repo.get(user_id)
-                if user_row is not None:
-                    username = (user_row.display_name or "").strip() or user_row.username.strip()
-        metadata.setdefault("username", username)
+        if "username" not in metadata:
+            user_row = None
+            raw_user = req.get("user")
+            if not isinstance(raw_user, bool) and isinstance(raw_user, int | str):
+                try:
+                    user_id = int(raw_user)
+                except ValueError:
+                    user_id = 0
+                if user_id > 0:
+                    user_row = self._repos.user_repo.get(user_id)
+            if user_row is not None:
+                metadata.setdefault("username", user_row.username.strip())
+                metadata.setdefault("user_display_name", (user_row.display_name or "").strip())
+            else:
+                metadata.setdefault("username", "")
+                metadata.setdefault("user_display_name", "")
 
-        expert_name = ""
-        agent_key = str(req.get("agent_id") or "").strip()
-        if agent_key:
-            agent_row = self.get_row(agent_key)
-            if agent_row is not None:
-                expert_name = (agent_row.name or "").strip()
-        metadata.setdefault("expert_name", expert_name)
+        if "expert_name" not in metadata:
+            agent_key = str(req.get("agent_id") or "").strip()
+            row = (
+                agent_row
+                if agent_row is not None and agent_key == agent_row.agent_id
+                else (self.get_row(agent_key) if agent_key else None)
+            )
+            metadata["expert_name"] = (row.name or "").strip() if row is not None else ""
 
-        source = str(req.get("source") or "").strip()
-        metadata.setdefault("channel", source.split("/", 1)[0] if source else "")
+        if "channel" not in metadata:
+            source = str(req.get("source") or "").strip()
+            metadata["channel"] = source.split("/", 1)[0] if source else ""
 
         req["metadata"] = metadata
 

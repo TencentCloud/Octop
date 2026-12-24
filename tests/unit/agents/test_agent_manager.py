@@ -3166,15 +3166,15 @@ async def test_prepare_chat_mcp_stops_at_a_connector_that_lost_authorization(
     assert [(b["server"], b["auth_status"]) for b in blocked] == [("wiki", "expired")]
 
 
-def test_prepare_stream_request_maps_max_iters_to_recursion_limit(
-    manager: AgentManager,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_prepare_stream_request_maps_max_iters_to_recursion_limit(manager: AgentManager) -> None:
     agent_id = "01AGENT"
-    monkeypatch.setattr(
-        manager,
-        "get_config",
-        lambda _agent_id: {"max_iters": 17},
+    # Stored config row (the single agents-table read per turn feeds both the
+    # harness config and the observability identity stamping).
+    manager._repos.agent_repo.create(
+        agent_id=agent_id,
+        user_id=None,
+        name="bot",
+        config_json=json.dumps({"max_iters": 17}),
     )
     req = manager._prepare_stream_request(agent_id, {"messages": "hi"})
     assert req["recursion_limit"] == 17
@@ -3182,18 +3182,20 @@ def test_prepare_stream_request_maps_max_iters_to_recursion_limit(
 
 def test_prepare_stream_request_maps_model_settings_and_max_input_tokens(
     manager: AgentManager,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     agent_id = "01AGENT"
-    monkeypatch.setattr(
-        manager,
-        "get_config",
-        lambda _agent_id: {
-            "temperature": 0.2,
-            "top_p": 0.95,
-            "max_tokens": 2048,
-            "max_input_length": 32000,
-        },
+    manager._repos.agent_repo.create(
+        agent_id=agent_id,
+        user_id=None,
+        name="bot",
+        config_json=json.dumps(
+            {
+                "temperature": 0.2,
+                "top_p": 0.95,
+                "max_tokens": 2048,
+                "max_input_length": 32000,
+            }
+        ),
     )
     req = manager._prepare_stream_request(agent_id, {"messages": "hi"})
     assert req["configurable"]["model_settings"] == {
@@ -3819,13 +3821,14 @@ def test_prepare_stream_request_stamps_observability_identity(manager: AgentMana
         },
     )
     metadata = req["metadata"]
-    assert metadata["username"] == "张三"
+    assert metadata["username"] == "zhangsan"
+    assert metadata["user_display_name"] == "张三"
     assert metadata["expert_name"] == "AI助手-研发"
     assert metadata["channel"] == "wecom"
 
 
 def test_prepare_stream_request_observability_fallbacks(manager: AgentManager) -> None:
-    """Caller metadata wins; login name backs up display name; unknown users stay empty."""
+    """Caller metadata wins; missing display name stays empty; unknown users stay empty."""
     user_id = manager._repos.user_repo.create(username="lisi", role="user")
     manager._repos.agent_repo.create(agent_id="AGT_OBS2", user_id=user_id, name="bot")
     req = manager._prepare_stream_request(
@@ -3835,19 +3838,76 @@ def test_prepare_stream_request_observability_fallbacks(manager: AgentManager) -
             "thread_id": "t-obs2",
             "user": str(user_id),
             "source": "dashboard",
-            "metadata": {"username": "custom", "keep": 1},
         },
     )
     metadata = req["metadata"]
-    assert metadata["username"] == "custom"
+    assert metadata["username"] == "lisi"
+    assert metadata["user_display_name"] == ""
     assert metadata["expert_name"] == "bot"
     assert metadata["channel"] == "dashboard"
-    assert metadata["keep"] == 1
 
+    # Unknown user id -> empty identity fields, expert/channel still stamped.
     anon = manager._prepare_stream_request(
         "AGT_OBS2",
         {"messages": [], "thread_id": "t2", "user": "404", "source": "feishu/g-1"},
     )
     assert anon["metadata"]["username"] == ""
+    assert anon["metadata"]["user_display_name"] == ""
     assert anon["metadata"]["expert_name"] == "bot"
     assert anon["metadata"]["channel"] == "feishu"
+
+    # Source without a "/" (cron / channel_type only) -> channel is the whole source.
+    flat = manager._prepare_stream_request(
+        "AGT_OBS2",
+        {"messages": [], "thread_id": "t3", "user": str(user_id), "source": "wecom"},
+    )
+    assert flat["metadata"]["channel"] == "wecom"
+
+
+def test_prepare_stream_request_observability_skips_db_when_supplied(
+    manager: AgentManager,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Present metadata fields skip their DB lookups entirely (hot-path read avoidance)."""
+    user_id = manager._repos.user_repo.create(username="zhangsan", role="user")
+    manager._repos.agent_repo.create(agent_id="AGT_OBS3", user_id=user_id, name="bot")
+
+    user_calls = {"count": 0}
+    original_user_get = manager._repos.user_repo.get
+
+    def counting_user_get(uid: int) -> Any:
+        user_calls["count"] += 1
+        return original_user_get(uid)
+
+    row_calls = {"count": 0}
+    original_row_get = manager.get_row
+
+    def counting_row_get(agent_id: str) -> Any:
+        row_calls["count"] += 1
+        return original_row_get(agent_id)
+
+    monkeypatch.setattr(manager._repos.user_repo, "get", counting_user_get)
+    monkeypatch.setattr(manager, "get_row", counting_row_get)
+
+    req = manager._prepare_stream_request(
+        "AGT_OBS3",
+        {
+            "messages": [],
+            "thread_id": "t-skip",
+            "user": str(user_id),
+            "source": "wecom/wwid-1",
+            "agent_id": "AGT_OBS3",
+            "metadata": {
+                "username": "custom-user",
+                "user_display_name": "Custom User",
+                "expert_name": "custom-expert",
+                "channel": "wecom",
+            },
+        },
+    )
+    assert req["metadata"]["username"] == "custom-user"
+    assert req["metadata"]["expert_name"] == "custom-expert"
+    # Only the single agents-table read the turn needs for its config; no extra
+    # lookups for identity fields that were already supplied.
+    assert user_calls["count"] == 0
+    assert row_calls["count"] == 1
