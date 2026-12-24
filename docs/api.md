@@ -303,7 +303,7 @@ plugin returns a large `octop_ui` payload, the backend offloads the envelope's
 
 In App Config, the dashboard opens a local editor if the selected image does not match its frame. Both wordmarks use the built-in 753 × 289 px canvas. The main logo uses a square frame. All three editors open and reset with the whole image centered. Use the slider, minus and plus buttons, mouse wheel or a two-finger pinch to zoom. Drag or use the arrow keys to move the image. Empty space is transparent and content outside the frame is cropped. You can adjust any newly selected image before saving. Applying a crop only updates the preview. Saving branding sends the resulting image and discards the local editing draft. To change the crop after saving, select the original file again. Direct API clients must supply images with the required aspect ratios.
 
-Version visibility controls the navigation and startup display. Hiding the version centers the wordmark in the expanded navigation rail and the mobile header. Update management, diagnostics, and API version reporting remain available.
+Version visibility controls the navigation and startup display. With the version hidden, the desktop wordmark aligns with the navigation icons and the fold button lines up with the chat toggle. The mobile wordmark remains centered. Update management, diagnostics, and API version reporting remain available.
 
 ## Cron
 

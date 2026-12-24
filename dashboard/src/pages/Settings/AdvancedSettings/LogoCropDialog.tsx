@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Button, Checkbox, Modal } from "antd";
+import cx from "classnames";
 import { Minus, PanelLeftClose, Plus, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { readStoredUpdateStatus } from "../../../utils/updateStatusCache";
@@ -15,6 +16,7 @@ import {
   type LogoDraft,
   type Point,
 } from "./logoCrop";
+import sidebar from "../../../layouts/Sidebar.module.less";
 import styles from "./LogoCropDialog.module.less";
 
 interface Props {
@@ -299,13 +301,16 @@ export default function LogoCropDialog({
             ) : (
               [slot, slot === "light" ? "dark" : "light"].map((theme) => (
                 <div key={theme} className={styles[theme]}>
-                  <div className={styles.rail} data-centered={!showVersion}>
+                  <div
+                    className={cx(
+                      styles.rail,
+                      sidebar.brandRow,
+                      !showVersion && sidebar.brandRowAligned,
+                    )}
+                  >
                     <div
-                      className={styles.clip}
-                      style={{
-                        width: Math.min(160, 36 * ratio),
-                        aspectRatio: ratio,
-                      }}
+                      className={cx(styles.clip, sidebar.wordmark)}
+                      style={{ aspectRatio: ratio }}
                     >
                       <img alt="" src={url} style={style} />
                     </div>

@@ -20,6 +20,7 @@ import CurrentVersionBadge from "../../../components/CurrentVersionBadge";
 import { CHANNEL_ICONS } from "../../Agent/Channels/components/constants";
 import AppConfigPanel from "./AppConfigPanel";
 import BrandingSection from "./BrandingSection";
+import sidebar from "../../../layouts/Sidebar.module.less";
 import * as crop from "./logoCrop";
 
 vi.mock("react-i18next", () => {
@@ -283,6 +284,23 @@ it.each([
     expect(brandingApi.save).not.toHaveBeenCalled();
   },
 );
+
+it("previews the desktop navigation alignment for the unsaved version setting", async () => {
+  render(<BrandingSection />);
+  fireEvent.click(screen.getByRole("switch"));
+  pickImage("light", 600, 200);
+  const dialog = await screen.findByRole("dialog");
+  expect(
+    dialog.querySelectorAll(`.${sidebar.brandRowAligned} .${sidebar.wordmark}`),
+  ).toHaveLength(2);
+  fireEvent.click(within(dialog).getByText("branding.cancel"));
+  fireEvent.click(screen.getByRole("switch"));
+  pickImage("dark", 600, 200);
+  const restored = await screen.findByRole("dialog");
+  expect(restored.querySelectorAll(`.${sidebar.brandRow}`)).toHaveLength(2);
+  expect(restored.querySelector(`.${sidebar.brandRowAligned}`)).toBeNull();
+  expect(brandingApi.save).not.toHaveBeenCalled();
+});
 
 it("zooms with the wheel inside the crop stage and resets to the entire image", async () => {
   render(<BrandingSection />);

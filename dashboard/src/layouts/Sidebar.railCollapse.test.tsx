@@ -86,20 +86,21 @@ describe("nav rail fold control", () => {
     expect(onNavFold).toHaveBeenCalledTimes(1);
   });
 
-  it("centers the expanded logo without leaving an empty version slot", () => {
+  it("aligns the expanded logo with navigation only when the version is hidden", () => {
     const { container } = renderSidebar({ collapsed: false });
     const row = container.querySelector<HTMLElement>(`.${styles.brandRow}`)!;
     const fold = row.lastElementChild;
     expect(row.querySelector(`.${styles.brandMeta}`)).toBeInTheDocument();
     try {
       act(() => applyBranding({ ...defaultBranding, show_version: false }));
-      expect(row).toHaveClass(styles.brandRowCentered);
+      expect(row).toHaveClass(styles.brandRowAligned);
+      expect(row.querySelector("img")).toHaveClass(styles.wordmark);
       expect(row.querySelector(`.${styles.brandMeta}`)).toBeNull();
       expect(row.lastElementChild).toBe(fold);
     } finally {
       act(() => applyBranding(defaultBranding));
     }
-    expect(row).not.toHaveClass(styles.brandRowCentered);
+    expect(row).not.toHaveClass(styles.brandRowAligned);
     expect(row.querySelector(`.${styles.brandMeta}`)).toBeInTheDocument();
   });
 

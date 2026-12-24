@@ -562,7 +562,7 @@ export default function Sidebar({
     if (isMobile) onToggle();
   };
 
-  const centerLogo = !isRailCollapsed && !branding.show_version;
+  const centerDrawerLogo = isMobile && !branding.show_version;
   const brandInner = (
     <>
       <img
@@ -572,24 +572,20 @@ export default function Sidebar({
             : wordmarkSrc
         }
         alt="Octop"
-        className={
-          isRailCollapsed && !branding.mark
-            ? styles.brandMarkCollapsed
-            : undefined
-        }
+        className={cx(
+          !isRailCollapsed && !isMobile && styles.wordmark,
+          isRailCollapsed && !branding.mark && styles.brandMarkCollapsed,
+        )}
         style={{
-          height: isRailCollapsed ? 26 : isMobile ? 38 : 36,
+          height: isRailCollapsed ? 26 : isMobile ? 38 : undefined,
           width: "auto",
-          // Leave symmetric room for the fold or drawer close button.
           maxWidth: isRailCollapsed
             ? 36
-            : centerLogo
-            ? isMobile
-              ? "calc(100% - 80px)"
-              : "calc(100% - 76px)"
+            : centerDrawerLogo
+            ? "calc(100% - 80px)"
             : isMobile
             ? 190
-            : 160,
+            : undefined,
           objectFit: "contain",
           display: "block",
           flexShrink: 0,
@@ -818,7 +814,7 @@ export default function Sidebar({
             alignItems: "center",
             justifyContent: "space-between",
             position: "relative",
-            padding: centerLogo
+            padding: centerDrawerLogo
               ? "env(safe-area-inset-top, 0px) 12px 0"
               : "env(safe-area-inset-top, 0px) 12px 0 16px",
             boxSizing: "border-box",
@@ -830,7 +826,7 @@ export default function Sidebar({
             style={{
               display: "flex",
               alignItems: "center",
-              justifyContent: centerLogo ? "center" : undefined,
+              justifyContent: centerDrawerLogo ? "center" : undefined,
               gap: 6,
               minWidth: 0,
               flex: 1,
@@ -843,7 +839,7 @@ export default function Sidebar({
             onClick={onToggle}
             aria-label={t("nav.collapseSidebar")}
             style={{
-              ...(centerLogo && { position: "absolute", right: 12 }),
+              ...(centerDrawerLogo && { position: "absolute", right: 12 }),
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -945,7 +941,9 @@ export default function Sidebar({
           className={cx(
             styles.brandRow,
             isRailCollapsed && styles.brandRowCollapsed,
-            centerLogo && styles.brandRowCentered,
+            !isRailCollapsed &&
+              !branding.show_version &&
+              styles.brandRowAligned,
           )}
         >
           {brandInner}

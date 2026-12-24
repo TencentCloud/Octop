@@ -109,9 +109,10 @@
   justify-content: center;
   border-radius: 8px;
   border: 1px solid var(--fn-border-primary);
-  padding: 10px 6px;
+  padding: 0 6px;
 }
 .icons {
+  padding-block: 10px;
   justify-content: space-around;
   text-align: center;
   gap: 8px;
@@ -139,18 +140,9 @@
   color: #dfe3f3;
 }
 .rail {
-  position: relative;
-  display: flex;
-  align-items: center;
   width: 220px;
   max-width: 100%;
   box-sizing: border-box;
-  padding: 0 38px 0 14px;
-  gap: 6px;
-  &[data-centered="true"] {
-    justify-content: center;
-    padding: 0;
-  }
   .clip {
     flex-shrink: 0;
   }
@@ -167,8 +159,10 @@
     background: #9296aa26;
   }
   svg {
-    position: absolute;
-    right: 10px;
+    margin-left: auto;
+    padding-inline: 6px;
+    box-sizing: content-box;
+    flex-shrink: 0;
     opacity: 0.65;
   }
 }
