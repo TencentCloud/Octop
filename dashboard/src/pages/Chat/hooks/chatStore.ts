@@ -4300,6 +4300,7 @@ function applySteerProtocolFrame(
         {
           id: messageId,
           role: "user",
+          steer: true,
           content,
           attachments,
           status: "done",

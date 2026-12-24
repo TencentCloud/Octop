@@ -165,6 +165,8 @@ export interface ChatMessage {
   attachments?: ChatAttachment[];
   /** Optimistic mid-turn steer that can still be withdrawn. */
   steerPending?: boolean;
+  /** A committed mid-turn instruction, including one replayed from history. */
+  steer?: boolean;
   composerContext?: UserComposerContext;
   toolData?: ToolCallData;
   hitlData?: HitlRequestData;

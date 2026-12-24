@@ -409,6 +409,7 @@ function messageAuthor(raw: unknown): ChatMessage["author"] {
 }
 
 interface HistoryEntry extends CallEntry {
+  steer?: boolean;
   speakerFace?: ChatMessage["speakerFace"];
 }
 
@@ -452,6 +453,7 @@ function convertCallEntries(entries: HistoryEntry[]): ChatMessage[] {
           ? "system"
           : "assistant",
       content: cleanedText,
+      steer: entry.role === "user" && entry.steer === true ? true : undefined,
       contentBlocks:
         cleanedText !== textContent && contentBlocks
           ? contentBlocks.map((b) =>
@@ -676,6 +678,7 @@ function isDisplayableHistoryMessage(message: ChatMessage): boolean {
 export function convertHistoryMessages(
   messages: Array<{
     role: string;
+    steer?: boolean;
     content: unknown;
     id?: string;
     usage?: unknown;
@@ -713,6 +716,7 @@ export function convertHistoryMessages(
       entry_index: `hist-${index}`,
       role: message.role,
       content: toHistoryContentBlocks(message.content),
+      steer: message.steer,
       speakerFace: message.speakerFace,
       usage: normalizeTokenUsage(message.usage ?? undefined),
       duration_ms:
