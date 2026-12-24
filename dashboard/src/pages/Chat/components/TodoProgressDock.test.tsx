@@ -63,6 +63,29 @@ describe("the task progress above the composer", () => {
     },
   );
 
+  it.each(["done", "aborted", "failed", "limit_reached"] as const)(
+    "labels unfinished progress using the confirmed turn outcome %s",
+    (turnStatus) => {
+      const messages = convertHistoryMessages([
+        first,
+        plan("image", "Image", "pending"),
+      ]);
+      const view = render(
+        <TodoProgressDock
+          messages={messages}
+          isStreaming={false}
+          turnStatus={turnStatus}
+        />,
+      );
+      expect(view.getByText("0/1")).toBeInTheDocument();
+      expect(
+        view.getByText(
+          turnStatus === "done" ? "Progress not updated" : "Stopped",
+        ),
+      ).toBeInTheDocument();
+    },
+  );
+
   it("does not treat cancelled items as completed", () => {
     const messages = convertHistoryMessages([
       first,
@@ -79,8 +102,8 @@ describe("the task progress above the composer", () => {
   });
 
   it.each([
-    ["pending", "alert"],
-    ["in_progress", "alert"],
+    ["pending", "active"],
+    ["in_progress", "active"],
   ])(
     "hides the %s plan on the next question and keeps it hidden after reload",
     (status, tone) => {

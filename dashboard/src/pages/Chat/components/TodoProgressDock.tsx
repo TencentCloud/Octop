@@ -28,7 +28,16 @@ export default function TodoProgressDock({
   return (
     <div className={styles.taskDock}>
       <div className={styles.composerTaskDock}>
-        <TodoListView items={plan.items} isStreaming={isStreaming} />
+        <TodoListView
+          items={plan.items}
+          isStreaming={isStreaming}
+          interrupted={
+            turnStatus === "aborted" ||
+            turnStatus === "failed" ||
+            turnStatus === "limit_reached" ||
+            (turnStatus !== "done" && plan.interrupted)
+          }
+        />
       </div>
     </div>
   );
