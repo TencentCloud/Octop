@@ -21,8 +21,65 @@ const first = { role: "user", content: "Generate an image" };
 const next = { role: "user", content: "Translate this" };
 
 describe("the task progress above the composer", () => {
+  it("shows 3/3 during the final answer, then hides the dock at completion and on reload", () => {
+    const history = [
+      first,
+      ...["a", "b", "c"].map((id) => plan(id, "Image " + id)),
+      { role: "assistant", content: "Images generated" },
+    ];
+    const messages = convertHistoryMessages(history);
+    const view = render(<TodoProgressDock messages={messages} isStreaming />);
+    expect(view.getByText("3/3")).toBeInTheDocument();
+    view.rerender(
+      <TodoProgressDock
+        messages={messages}
+        isStreaming={false}
+        turnStatus="done"
+      />,
+    );
+    expect(view.container.firstChild).toBeNull();
+    view.unmount();
+    const reload = render(
+      <TodoProgressDock
+        messages={convertHistoryMessages(history)}
+        isStreaming={false}
+      />,
+    );
+    expect(reload.container.firstChild).toBeNull();
+  });
+
+  it.each(["aborted", "failed", "limit_reached", "running"] as const)(
+    "keeps the last known progress if the reply is %s",
+    (turnStatus) => {
+      const messages = convertHistoryMessages([first, plan("image", "Image")]);
+      const view = render(
+        <TodoProgressDock
+          messages={messages}
+          isStreaming={false}
+          turnStatus={turnStatus}
+        />,
+      );
+      expect(view.getByText("1/1")).toBeInTheDocument();
+    },
+  );
+
+  it("does not treat cancelled items as completed", () => {
+    const messages = convertHistoryMessages([
+      first,
+      plan("image", "Image", "cancelled"),
+    ]);
+    const view = render(
+      <TodoProgressDock
+        messages={messages}
+        isStreaming={false}
+        turnStatus="done"
+      />,
+    );
+    expect(view.getByText("0/1")).toBeInTheDocument();
+  });
+
   it.each([
-    ["completed", "done"],
+    ["pending", "alert"],
     ["in_progress", "alert"],
   ])(
     "hides the %s plan on the next question and keeps it hidden after reload",
@@ -90,7 +147,7 @@ describe("the task progress above the composer", () => {
       <TodoProgressDock
         messages={convertHistoryMessages([
           ...replay,
-          plan("extra", "Thumbnail"),
+          plan("extra", "Thumbnail", "in_progress"),
         ])}
         isStreaming={false}
       />,

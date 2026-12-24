@@ -2111,6 +2111,9 @@ function ChatPageInner() {
               key={activeThreadId ?? ""}
               messages={messages}
               isStreaming={isStreaming || liveSpeakers.length > 0}
+              turnStatus={
+                hasPendingHitlPause || pendingAsk ? "running" : lastTurn?.status
+              }
             />
             <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
             <ChatInput
