@@ -177,9 +177,12 @@
   padding-right: 6px;
 
   @media (max-width: 767px) {
-    height: auto;
-    overflow: visible;
-    padding-right: 0;
+    display: contents;
+
+    // Keep branding below the file editor when the columns stack.
+    > .section {
+      order: 1;
+    }
   }
 }
 
@@ -211,6 +214,10 @@
   grid-template-columns: 1fr;
   gap: 16px;
   align-items: start;
+
+  @media (min-width: 768px) {
+    margin-bottom: 16px;
+  }
 
   @media (min-width: 1100px) {
     grid-template-columns: 1fr 1fr;

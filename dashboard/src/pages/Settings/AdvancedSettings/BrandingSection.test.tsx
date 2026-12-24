@@ -89,6 +89,8 @@ it("saves branding inside app config while keeping the server draft untouched", 
   render(<AppConfigPanel />);
   await screen.findByText("config.json");
   const host = screen.getByLabelText("adminAppConfig.bindHost");
+  const branding = screen.getByRole("region", { name: "branding.title" });
+  expect(host.closest("form")?.nextElementSibling).toBe(branding);
   fireEvent.change(host, { target: { value: "localhost" } });
   fireEvent.click(screen.getByRole("switch", { name: "branding.version" }));
   fireEvent.click(screen.getByText("branding.save"));
