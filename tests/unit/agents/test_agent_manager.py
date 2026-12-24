@@ -4165,12 +4165,13 @@ async def test_expert_create_seeds_live_ephemeral_remote_workspace_before_ready(
     expert_dir = tmp_path / slug
     expert_dir.mkdir()
     unique_soul = f"# Custom Ephemeral Expert ({slug})\nToken-O2-Seed-Verified"
-    (expert_dir / "SOUL.md").write_text(unique_soul, encoding="utf-8")
+    (expert_dir / "SOUL.md").write_text(unique_soul, encoding="utf-8", newline="\n")
     agents_dir = expert_dir / "agents"
     agents_dir.mkdir()
     (agents_dir / "helper.md").write_text(
         "---\nname: helper\ndescription: Custom ephemeral subagent\n---\nHelper prompt\n",
         encoding="utf-8",
+        newline="\n",
     )
     (expert_dir / "manifest.json").write_text(
         json.dumps(
@@ -4183,6 +4184,7 @@ async def test_expert_create_seeds_live_ephemeral_remote_workspace_before_ready(
             }
         ),
         encoding="utf-8",
+        newline="\n",
     )
     catalog = ExpertCatalog(tmp_path)
     catalog.refresh()
@@ -4384,10 +4386,13 @@ async def test_ephemeral_start_failure_removes_half_initialized_agent_and_retrie
 
     expert_dir = tmp_path / "retry-demo"
     expert_dir.mkdir()
-    (expert_dir / "SOUL.md").write_text("# Retry Expert\nRetry-Verified", encoding="utf-8")
+    (expert_dir / "SOUL.md").write_text(
+        "# Retry Expert\nRetry-Verified", encoding="utf-8", newline="\n"
+    )
     (expert_dir / "manifest.json").write_text(
         json.dumps({"id": "retry-demo", "label": {"zh": "重试", "en": "Retry"}}),
         encoding="utf-8",
+        newline="\n",
     )
     catalog = ExpertCatalog(tmp_path)
     catalog.refresh()
