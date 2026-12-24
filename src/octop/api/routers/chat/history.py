@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
+from langchain_core.messages import messages_from_dict
 
 from octop.api.common.agent import agent_is_shared, require_agent_row
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
@@ -16,9 +18,12 @@ from octop.api.deps import current_user, get_server
 from octop.api.routers.chat.models import ForkThreadBody, RebindSessionBody, RenameThreadBody
 from octop.api.routers.chat.serialize import (
     HISTORY_DEFAULT_LIMIT,
+    _alias_managed_file_delivery,
     _backfill_thread_projection,
     _clamp_history_limit,
+    _enrich_history_tool_media,
     _load_projected_thread_messages,
+    _serialize_history_message,
 )
 from octop.i18n import error_message
 from octop.infra.agents.security.hitl_session import parse_hitl_session_policy
@@ -450,6 +455,102 @@ async def get_thread_context_usage(
             if breakdown.segments.get(key, 0) > 0
         ],
     }
+
+
+@router.get(
+    "/agents/{agent_id}/threads/{thread_id}/history/around",
+    summary="History window around a search anchor",
+)
+async def get_thread_history_around(
+    agent_id: str,
+    thread_id: str,
+    anchor: str | None = None,
+    direction: Literal["around", "older", "newer"] = "around",
+    cursor: str | None = None,
+    before: int = 10,
+    after: int = 10,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return a bidirectional window around ``msg:<id>`` or ``seq:<gen>:<seq>``.
+
+    Each row carries a stable ``anchor_key``. A rebuilt generation marks the
+    previous ``seq`` anchor as ``anchor_stale``.
+    """
+    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    runtime = getattr(server, "app_runtime", None)
+    service = getattr(runtime, "search_service", None) if runtime is not None else None
+    if service is None:
+        raise OctopError(ErrorCode.NOT_FOUND, "search service is not available")
+    loop = asyncio.get_running_loop()
+    result = await loop.run_in_executor(
+        None,
+        lambda: service.history_around(
+            actor_user_id=user.id,
+            agent_id=agent_id,
+            thread_id=thread_id,
+            anchor=anchor,
+            direction=direction,
+            cursor=cursor,
+            before=before,
+            after=after,
+            as_user=as_user,
+        ),
+    )
+    payload: dict[str, Any] = result.to_dict()
+    payload["messages"] = _serialize_around_messages(
+        payload.get("messages") or [],
+        user=user,
+        agent_id=agent_id,
+    )
+    return payload
+
+
+def _serialize_around_messages(
+    rows: list[Any],
+    *,
+    user: Any,
+    agent_id: str,
+) -> list[dict[str, Any]]:
+    """Project stored wire messages into the dashboard history shape."""
+    serialized: list[dict[str, Any]] = []
+    meta: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        wire = row.get("message")
+        if not isinstance(wire, dict):
+            continue
+        try:
+            message = messages_from_dict([wire])[0]
+        except Exception:
+            logger.warning("invalid around history row seq=%s", row.get("seq"), exc_info=True)
+            continue
+        entry = _serialize_history_message(
+            message,
+            user=user,
+            fallback_created_at=row.get("created_at"),
+        )
+        if entry is None:
+            continue
+        serialized.append(entry)
+        meta.append(row)
+    _alias_managed_file_delivery(serialized)
+    serialized = _enrich_history_tool_media(serialized, agent_id=agent_id)
+    out: list[dict[str, Any]] = []
+    for row, entry in zip(meta, serialized, strict=False):
+        out.append(
+            {
+                "anchor_key": row.get("anchor_key"),
+                "seq": row.get("seq"),
+                "message_id": row.get("message_id"),
+                "role": entry.get("role"),
+                "message": entry,
+                "created_at": row.get("created_at"),
+            }
+        )
+    return out
 
 
 @router.get("/agents/{agent_id}/threads/{thread_id}/history", summary="Thread history")
