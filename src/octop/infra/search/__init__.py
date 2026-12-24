@@ -1,4 +1,4 @@
-"""Shared global-search contracts. Store, worker, and HTTP live in later waves."""
+"""Shared global-search contracts, tokenizer, stores, and index worker."""
 
 from octop.infra.search.contracts import (
     SEARCH_APP_OWNER,
@@ -34,6 +34,17 @@ from octop.infra.search.contracts import (
     SearchThreadStatus,
     sidecar_db_path,
 )
+from octop.infra.search.pg_store import PostgresSearchStore
+from octop.infra.search.sqlite_store import SqliteSearchStore
+from octop.infra.search.text import (
+    QueryRejected,
+    build_search_tokens,
+    encode_search_token,
+    extract_searchable_message_text,
+    normalize_with_map,
+    prepare_query_tokens,
+)
+from octop.infra.search.worker import SearchIndexWorker
 
 __all__ = [
     "SEARCH_APP_OWNER",
@@ -57,9 +68,12 @@ __all__ = [
     "HistoryAroundResponse",
     "OutboxEventRow",
     "OutboxOp",
+    "PostgresSearchStore",
+    "QueryRejected",
     "SearchHighlightSpan",
     "SearchIndexState",
     "SearchIndexStoreProtocol",
+    "SearchIndexWorker",
     "SearchLeaseRow",
     "SearchResponse",
     "SearchScope",
@@ -67,5 +81,11 @@ __all__ = [
     "SearchStatusSnapshot",
     "SearchThreadStateRow",
     "SearchThreadStatus",
+    "SqliteSearchStore",
+    "build_search_tokens",
+    "encode_search_token",
+    "extract_searchable_message_text",
+    "normalize_with_map",
+    "prepare_query_tokens",
     "sidecar_db_path",
 ]
