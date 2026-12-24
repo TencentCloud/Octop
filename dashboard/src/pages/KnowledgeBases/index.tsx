@@ -94,6 +94,7 @@ import {
   OctopCard,
   OctopCardChip,
   OctopCardChips,
+  OctopCardDesc,
   OctopCardFooter,
   OctopCardFooterRight,
   OctopCardFooterStart,
@@ -942,7 +943,6 @@ export default function KnowledgeBasesPage() {
         knowledgeBasename(b.path || b.filename),
       );
     });
-  const cardEntries = folderEntries.filter((document) => !document.is_dir);
   const folderCrumbs = knowledgeBreadcrumb(
     currentFolder,
     selected?.name || t("knowledgeBases.documents"),
@@ -3261,155 +3261,179 @@ export default function KnowledgeBasesPage() {
                                   />
                                 )
                               ) : showDocsCards ? (
-                                cardEntries.length === 0 ? (
-                                  <Empty
-                                    image={Empty.PRESENTED_IMAGE_SIMPLE}
-                                    description={t(
-                                      "knowledgeBases.emptyFolderFiles",
-                                    )}
-                                  />
-                                ) : (
-                                  <OctopCardGrid className={styles.docCardGrid}>
-                                    {cardEntries.map((document) => {
-                                      const name = knowledgeBasename(
-                                        document.path || document.filename,
-                                      );
-                                      const spec = fileTreeIconSpec(name);
-                                      const FormatIcon = spec.Icon;
-                                      const typeLabel =
-                                        fileExtensionLabel(name) ||
-                                        t("knowledgeBases.file");
-                                      const updatedLabel = formatServerDateTime(
-                                        document.updated_at,
-                                        timeZone,
-                                      );
-                                      const excerpt =
-                                        document.chunk_excerpt?.trim() || "";
+                                <OctopCardGrid className={styles.docCardGrid}>
+                                  {folderEntries.map((document) => {
+                                    const name = knowledgeBasename(
+                                      document.path || document.filename,
+                                    );
+                                    if (document.is_dir) {
                                       return (
                                         <OctopCard
                                           key={document.id}
                                           className={styles.docEntryCard}
+                                          aria-label={name}
+                                          clickable
+                                          onClick={(event) => {
+                                            if (
+                                              shouldOpenKnowledgeFolder(
+                                                true,
+                                                event,
+                                              )
+                                            ) {
+                                              setCurrentFolder(
+                                                document.path ||
+                                                  document.filename,
+                                              );
+                                            }
+                                          }}
                                         >
                                           <OctopCardHeader centered>
-                                            <Tooltip
-                                              title={
-                                                <span>
-                                                  {name}
-                                                  <br />
-                                                  {t(
-                                                    "knowledgeBases.fileType",
-                                                  )}{" "}
-                                                  {typeLabel}
-                                                </span>
-                                              }
+                                            <OctopCardIcon
+                                              aria-hidden
+                                              style={{
+                                                color: FOLDER_ICON_COLOR,
+                                                background: `${FOLDER_ICON_COLOR}14`,
+                                              }}
                                             >
-                                              <span
-                                                className={styles.docIconTip}
-                                              >
-                                                <OctopCardIcon
-                                                  style={{
-                                                    color: spec.color,
-                                                    background: `${spec.color}14`,
-                                                  }}
-                                                >
-                                                  <FormatIcon
-                                                    size={22}
-                                                    strokeWidth={2}
-                                                  />
-                                                </OctopCardIcon>
-                                              </span>
-                                            </Tooltip>
+                                              <Folder
+                                                size={22}
+                                                strokeWidth={2}
+                                              />
+                                            </OctopCardIcon>
                                             <OctopCardTitleBlock>
                                               <OctopCardNameRow>
                                                 {renderEntryName(
                                                   document,
                                                   octopCardStyles.name,
-                                                  {
-                                                    extension: false,
-                                                    rename: false,
-                                                  },
                                                 )}
-                                                <Tooltip
-                                                  title={
-                                                    document.error_message ||
-                                                    t(
-                                                      `knowledgeBases.statuses.${document.status}`,
-                                                    )
-                                                  }
-                                                >
-                                                  <OctopCardState
-                                                    style={documentStatusStyle(
-                                                      document.status,
-                                                    )}
-                                                  >
-                                                    {t(
-                                                      `knowledgeBases.statusesShort.${document.status}`,
-                                                    )}
-                                                  </OctopCardState>
-                                                </Tooltip>
                                               </OctopCardNameRow>
+                                              <OctopCardDesc>
+                                                {t("knowledgeBases.folder")}
+                                              </OctopCardDesc>
                                             </OctopCardTitleBlock>
-                                            <OctopCardHeaderActions>
+                                            <OctopCardHeaderActions data-kb-doc-actions="">
                                               {renderDocumentMenu(document)}
                                             </OctopCardHeaderActions>
                                           </OctopCardHeader>
-                                          <div className={styles.docFacts}>
-                                            <div className={styles.docFactRow}>
+                                        </OctopCard>
+                                      );
+                                    }
+                                    const spec = fileTreeIconSpec(name);
+                                    const FormatIcon = spec.Icon;
+                                    const typeLabel =
+                                      fileExtensionLabel(name) ||
+                                      t("knowledgeBases.file");
+                                    const updatedLabel = formatServerDateTime(
+                                      document.updated_at,
+                                      timeZone,
+                                    );
+                                    const excerpt =
+                                      document.chunk_excerpt?.trim() || "";
+                                    return (
+                                      <OctopCard
+                                        key={document.id}
+                                        className={styles.docEntryCard}
+                                      >
+                                        <OctopCardHeader centered>
+                                          <Tooltip
+                                            title={
                                               <span>
-                                                {formatBytes(
-                                                  document.byte_size,
-                                                )}
-                                              </span>
-                                              <span
-                                                className={styles.docFactDot}
-                                                aria-hidden
-                                              >
-                                                ·
-                                              </span>
-                                              <span>
+                                                {name}
+                                                <br />
                                                 {t(
-                                                  "knowledgeBases.chunkCount",
-                                                  {
-                                                    count: document.chunk_count,
-                                                  },
-                                                )}
+                                                  "knowledgeBases.fileType",
+                                                )}{" "}
+                                                {typeLabel}
                                               </span>
-                                              <span
-                                                className={styles.docFactTime}
-                                                title={updatedLabel}
-                                              >
-                                                {updatedLabel}
-                                              </span>
-                                            </div>
-                                          </div>
-                                          <p
-                                            className={cx(
-                                              styles.docExcerpt,
-                                              !excerpt &&
-                                                styles.docExcerptEmpty,
-                                            )}
-                                            title={excerpt || undefined}
+                                            }
                                           >
-                                            {excerpt ||
-                                              t(
-                                                "knowledgeBases.chunkExcerptEmpty",
+                                            <span className={styles.docIconTip}>
+                                              <OctopCardIcon
+                                                style={{
+                                                  color: spec.color,
+                                                  background: `${spec.color}14`,
+                                                }}
+                                              >
+                                                <FormatIcon
+                                                  size={22}
+                                                  strokeWidth={2}
+                                                />
+                                              </OctopCardIcon>
+                                            </span>
+                                          </Tooltip>
+                                          <OctopCardTitleBlock>
+                                            <OctopCardNameRow>
+                                              {renderEntryName(
+                                                document,
+                                                octopCardStyles.name,
+                                                {
+                                                  extension: false,
+                                                  rename: false,
+                                                },
                                               )}
-                                          </p>
-                                          <OctopCardFooter>
-                                            <OctopCardFooterStart>
-                                              <OctopCardChips
-                                                data-kb-doc-actions=""
-                                                onClick={(event) =>
-                                                  event.stopPropagation()
+                                              <Tooltip
+                                                title={
+                                                  document.error_message ||
+                                                  t(
+                                                    `knowledgeBases.statuses.${document.status}`,
+                                                  )
                                                 }
                                               >
-                                                {renderDocumentQuickActions(
-                                                  document,
-                                                  "start",
-                                                )}
-                                              </OctopCardChips>
-                                            </OctopCardFooterStart>
-                                            <OctopCardFooterRight
+                                                <OctopCardState
+                                                  style={documentStatusStyle(
+                                                    document.status,
+                                                  )}
+                                                >
+                                                  {t(
+                                                    `knowledgeBases.statusesShort.${document.status}`,
+                                                  )}
+                                                </OctopCardState>
+                                              </Tooltip>
+                                            </OctopCardNameRow>
+                                          </OctopCardTitleBlock>
+                                          <OctopCardHeaderActions>
+                                            {renderDocumentMenu(document)}
+                                          </OctopCardHeaderActions>
+                                        </OctopCardHeader>
+                                        <div className={styles.docFacts}>
+                                          <div className={styles.docFactRow}>
+                                            <span>
+                                              {formatBytes(document.byte_size)}
+                                            </span>
+                                            <span
+                                              className={styles.docFactDot}
+                                              aria-hidden
+                                            >
+                                              ·
+                                            </span>
+                                            <span>
+                                              {t("knowledgeBases.chunkCount", {
+                                                count: document.chunk_count,
+                                              })}
+                                            </span>
+                                            <span
+                                              className={styles.docFactTime}
+                                              title={updatedLabel}
+                                            >
+                                              {updatedLabel}
+                                            </span>
+                                          </div>
+                                        </div>
+                                        <p
+                                          className={cx(
+                                            styles.docExcerpt,
+                                            !excerpt && styles.docExcerptEmpty,
+                                          )}
+                                          title={excerpt || undefined}
+                                        >
+                                          {excerpt ||
+                                            t(
+                                              "knowledgeBases.chunkExcerptEmpty",
+                                            )}
+                                        </p>
+                                        <OctopCardFooter>
+                                          <OctopCardFooterStart>
+                                            <OctopCardChips
                                               data-kb-doc-actions=""
                                               onClick={(event) =>
                                                 event.stopPropagation()
@@ -3417,15 +3441,26 @@ export default function KnowledgeBasesPage() {
                                             >
                                               {renderDocumentQuickActions(
                                                 document,
-                                                "end",
+                                                "start",
                                               )}
-                                            </OctopCardFooterRight>
-                                          </OctopCardFooter>
-                                        </OctopCard>
-                                      );
-                                    })}
-                                  </OctopCardGrid>
-                                )
+                                            </OctopCardChips>
+                                          </OctopCardFooterStart>
+                                          <OctopCardFooterRight
+                                            data-kb-doc-actions=""
+                                            onClick={(event) =>
+                                              event.stopPropagation()
+                                            }
+                                          >
+                                            {renderDocumentQuickActions(
+                                              document,
+                                              "end",
+                                            )}
+                                          </OctopCardFooterRight>
+                                        </OctopCardFooter>
+                                      </OctopCard>
+                                    );
+                                  })}
+                                </OctopCardGrid>
                               ) : (
                                 <ResizableTable
                                   storageKey="kb-documents"
