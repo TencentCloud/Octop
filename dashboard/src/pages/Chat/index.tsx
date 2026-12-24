@@ -61,6 +61,9 @@ import { octopThreadsApi } from "../../api/modules/octopThreads";
 import type { TokenUsage } from "../../api/types";
 import type { ChatAttachment } from "./hooks/useChat";
 import MessageList from "./components/MessageList";
+import TurnOutcomeNotice, {
+  shouldShowTurnOutcome,
+} from "./components/TurnOutcomeNotice";
 import ChatInput, { type ChatInputHandle } from "./components/ChatInput";
 import WelcomeScreen from "./components/WelcomeScreen";
 import LocalExecutionBar from "./components/LocalExecutionBar";
@@ -1759,6 +1762,35 @@ function ChatPageInner() {
                         hasBrowserTool ? openBrowserTab : undefined
                       }
                       onEditFile={sharedExpertViewer ? undefined : openFileList}
+                      turnStatusNotice={
+                        !isTeamChat &&
+                        lastTurn &&
+                        shouldShowTurnOutcome(lastTurn) ? (
+                          <TurnOutcomeNotice
+                            lastTurn={lastTurn}
+                            canResume={Boolean(
+                              composerSession?.owned !== false &&
+                                activeThreadId &&
+                                resolvedAgentId &&
+                                !hasPendingHitlPause,
+                            )}
+                            isStreaming={isStreaming}
+                            onResume={(resumeTurnId) => {
+                              if (!activeThreadId || !resolvedAgentId) return;
+                              void chatStore.sendTurn(
+                                activeThreadId,
+                                { resumeTurnId },
+                                resolvedAgentId,
+                                "",
+                                undefined,
+                                () => void refreshHistory(),
+                                null,
+                                activeThreadId,
+                              );
+                            }}
+                          />
+                        ) : null
+                      }
                     />
                   </ChatAgentProfileProvider>
                 </>
@@ -1948,82 +1980,6 @@ function ChatPageInner() {
               </div>
             )}
 
-            {lastTurn &&
-              !isTeamChat &&
-              lastTurn.status !== "done" &&
-              (lastTurn.status !== "running" ||
-                ["waiting", "resuming", "unconfirmed"].includes(
-                  lastTurn.phase,
-                )) && (
-                <Alert
-                  showIcon
-                  type={
-                    lastTurn.status === "running"
-                      ? "info"
-                      : lastTurn.status === "failed"
-                      ? "error"
-                      : "warning"
-                  }
-                  message={
-                    lastTurn.status === "running"
-                      ? t(
-                          lastTurn.phase === "unconfirmed"
-                            ? "chat.turn.unconfirmed"
-                            : lastTurn.phase === "waiting"
-                            ? "chat.turn.waiting"
-                            : "chat.turn.resuming",
-                          {
-                            current:
-                              lastTurn.resume_count +
-                              (lastTurn.phase === "waiting" ? 1 : 0),
-                            max: lastTurn.max_attempts,
-                            seconds: Math.ceil(lastTurn.retry_after || 0),
-                          },
-                        )
-                      : t("chat.turn." + lastTurn.status) +
-                        (lastTurn.provider_status
-                          ? " (HTTP " + lastTurn.provider_status + ")"
-                          : lastTurn.recursion_limit
-                          ? " (" + lastTurn.recursion_limit + ")"
-                          : "")
-                  }
-                  description={
-                    lastTurn.status === "limit_reached" && !lastTurn.can_resume
-                      ? t("chat.turn.limitHint")
-                      : undefined
-                  }
-                  action={
-                    lastTurn.can_resume &&
-                    composerSession?.owned !== false &&
-                    activeThreadId &&
-                    resolvedAgentId &&
-                    !hasPendingHitlPause ? (
-                      <Button
-                        size="small"
-                        disabled={isStreaming}
-                        onClick={() =>
-                          void chatStore.sendTurn(
-                            activeThreadId,
-                            { resumeTurnId: lastTurn.id },
-                            resolvedAgentId,
-                            "",
-                            undefined,
-                            () => void refreshHistory(),
-                            null,
-                            activeThreadId,
-                          )
-                        }
-                      >
-                        {t(
-                          lastTurn.status === "limit_reached"
-                            ? "chat.turn.newBudget"
-                            : "chat.turn.resume",
-                        )}
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              )}
             {pendingAsk ? (
               <div className={styles.askQuestionDock}>
                 <div className={styles.askQuestionDockInner}>

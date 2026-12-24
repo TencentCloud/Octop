@@ -119,6 +119,8 @@ interface MessageListProps {
   compactProcess?: boolean;
   /** Notify chat chrome when the in-thread turn rail is shown (for gutter align). */
   onTurnRailVisibilityChange?: (visible: boolean) => void;
+  /** Optional inline turn status notice rendered below the last message. */
+  turnStatusNotice?: ReactNode;
 }
 
 interface GroupRenderContext {
@@ -288,6 +290,7 @@ export default function MessageList(props: MessageListProps) {
     shellCommandDisabledTitle,
     compactProcess,
     onTurnRailVisibilityChange,
+    turnStatusNotice,
   } = props;
 
   const { t } = useTranslation();
@@ -853,6 +856,7 @@ export default function MessageList(props: MessageListProps) {
             />
           </div>
         )}
+        {turnStatusNotice}
         {refreshFooter}
       </>
     ),
@@ -863,11 +867,13 @@ export default function MessageList(props: MessageListProps) {
       generatingMembersOnly,
       liveSpeakerNames,
       agentId,
+      turnStatusNotice,
       refreshFooter,
     ],
   );
 
-  const hasFooter = showGenerating || Boolean(refreshFooter);
+  const hasFooter =
+    showGenerating || Boolean(turnStatusNotice) || Boolean(refreshFooter);
 
   const virtuosoContext = useMemo<VirtuosoListContext>(
     () => ({
