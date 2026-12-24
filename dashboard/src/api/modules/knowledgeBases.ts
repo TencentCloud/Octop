@@ -5,6 +5,19 @@ import {
   requestUpload,
 } from "../request";
 
+export interface KnowledgeDocumentChunks {
+  id: string;
+  filename: string;
+  chunks: { ordinal: number; text: string }[];
+  groups?: {
+    ordinal: number;
+    text: string;
+    members: number[];
+    reason: "document" | "section" | "item" | "topic" | "limit" | null;
+    section: string | null;
+  }[];
+}
+
 export interface KnowledgeLimits {
   max_bases_per_owner: number;
   max_docs_per_kb: number;
@@ -66,6 +79,58 @@ export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
   limits?: KnowledgeLimits;
 }
 
+export type KnowledgePdfParseMode = "auto_per_page" | "text_only" | "force_ocr";
+export type KnowledgeRetrievalMode = "vector";
+export type KnowledgeBaseConfigPreset =
+  | "general"
+  | "strict_qa"
+  | "scanned_docs"
+  | "custom";
+
+export interface KnowledgeBaseIndexConfig {
+  pdf_parse_mode?: KnowledgePdfParseMode;
+  chunk_size?: number | null;
+  chunk_overlap?: number | null;
+}
+
+export interface KnowledgeBaseQueryConfig {
+  retrieval_mode?: KnowledgeRetrievalMode;
+  retrieval_k?: number | null;
+  context_char_budget?: number | null;
+  score_threshold?: number | null;
+  rerank_enabled?: boolean | null;
+  rerank_score_threshold?: number | null;
+  rerank_candidate_k?: number | null;
+  graph_enabled?: boolean | null;
+  graph_max_facts?: number | null;
+}
+
+export interface KnowledgeBaseConfig {
+  preset?: KnowledgeBaseConfigPreset;
+  index?: KnowledgeBaseIndexConfig;
+  query?: KnowledgeBaseQueryConfig;
+}
+
+export interface KnowledgeBaseEffectiveConfig {
+  preset: KnowledgeBaseConfigPreset;
+  index: {
+    pdf_parse_mode: KnowledgePdfParseMode;
+    chunk_size: number;
+    chunk_overlap: number;
+  };
+  query: {
+    retrieval_mode: KnowledgeRetrievalMode;
+    retrieval_k: number;
+    context_char_budget: number;
+    score_threshold: number;
+    rerank_enabled: boolean | null;
+    rerank_score_threshold: number;
+    rerank_candidate_k: number | null;
+    graph_enabled: boolean | null;
+    graph_max_facts: number;
+  };
+}
+
 export interface KnowledgeBase {
   id: string;
   knowledge_base_id?: string;
@@ -85,6 +150,8 @@ export interface KnowledgeBase {
   embedding_dim: number;
   doc_count: number;
   max_documents: number;
+  config?: KnowledgeBaseConfig;
+  effective_config?: KnowledgeBaseEffectiveConfig;
   created_at: number;
   updated_at: number;
 }
@@ -108,6 +175,7 @@ export interface KnowledgeDocument {
   updated_at: number;
   /** True when the uploaded original still exists on disk. */
   has_original?: boolean;
+  source_url?: string;
 }
 
 export interface KnowledgeOnnxModel {
@@ -169,6 +237,8 @@ export interface KnowledgeGraphStats {
   passages_total?: number;
   /** Passages whose extraction is stored; building again skips them. */
   passages_extracted?: number;
+  /** Passages the last finished attempt on their document could not extract. */
+  passages_failed?: number;
 }
 
 export interface KnowledgeGraphNode {
@@ -356,6 +426,7 @@ export const knowledgeBasesApi = {
     icon_name?: string;
     icon_url?: string;
     max_documents?: number;
+    config?: KnowledgeBaseConfig;
   }) =>
     request<KnowledgeBase>("/knowledge-bases", {
       method: "POST",
@@ -374,6 +445,7 @@ export const knowledgeBasesApi = {
       icon_name?: string;
       icon_url?: string;
       max_documents?: number;
+      config?: KnowledgeBaseConfig;
     },
   ) =>
     request<KnowledgeBase>(`/knowledge-bases/${id}`, {
@@ -427,6 +499,27 @@ export const knowledgeBasesApi = {
       body: JSON.stringify(body),
     }),
 
+  previewWebPage: (id: string, url: string) =>
+    request<{ filename: string; excerpt: string; preview_hash: string }>(
+      `/knowledge-bases/${id}/documents/web/preview`,
+      { method: "POST", body: JSON.stringify({ url }) },
+    ),
+
+  addWebPage: (
+    id: string,
+    body: { url: string; path?: string; preview_hash?: string },
+  ) =>
+    request<KnowledgeDocument>(`/knowledge-bases/${id}/documents/web`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  refetchWebPage: (id: string, documentId: string) =>
+    request<KnowledgeDocument & { changed: boolean }>(
+      `/knowledge-bases/${id}/documents/${documentId}/refetch`,
+      { method: "POST" },
+    ),
+
   getTextDocument: (id: string, documentId: string) =>
     request<{
       id: string;
@@ -478,11 +571,9 @@ export const knowledgeBasesApi = {
     ),
 
   listDocumentChunks: (id: string, documentId: string) =>
-    request<{
-      id: string;
-      filename: string;
-      chunks: { ordinal: number; text: string }[];
-    }>(`/knowledge-bases/${id}/documents/${documentId}/chunks`),
+    request<KnowledgeDocumentChunks>(
+      `/knowledge-bases/${id}/documents/${documentId}/chunks`,
+    ),
 
   /** Authenticated original-file bytes (download or preview). */
   fetchDocumentFile: (

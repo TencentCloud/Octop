@@ -188,7 +188,12 @@ function PageShell({
           {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
         {titleActions && (
-          <div style={{ flexShrink: 0, paddingTop: 2 }}>{titleActions}</div>
+          <div
+            className={DESKTOP_NO_DRAG_CLASS}
+            style={{ flexShrink: 0, paddingTop: 2 }}
+          >
+            {titleActions}
+          </div>
         )}
       </div>
 
@@ -259,11 +264,14 @@ function PageShellFillTabs({ children, titleGap, ...shell }: TabbedShellProps) {
 type PageShellTabbedProps = TabbedShellProps & {
   /** Custom tab bar rendered above the scrollable body. */
   tabBar: ReactNode;
+  /** Pin body as a non-scrolling flex column so inner tab content owns scrolling. */
+  pinBody?: boolean;
 };
 
 /** Custom tab bar + scrollable body (desktop pins the bar). */
 function PageShellTabbed({
   tabBar,
+  pinBody = false,
   children,
   titleGap,
   ...shell
@@ -273,7 +281,15 @@ function PageShellTabbed({
     <PageShell {...shell} titleGap={titleGap ?? 8} fill={!isMobile}>
       <div className={styles.tabbed}>
         {tabBar}
-        <div className={styles.tabbedBody}>{children}</div>
+        <div
+          className={
+            pinBody
+              ? `${styles.tabbedBody} ${styles.tabbedBodyPinned}`
+              : styles.tabbedBody
+          }
+        >
+          {children}
+        </div>
       </div>
     </PageShell>
   );

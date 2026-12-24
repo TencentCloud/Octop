@@ -482,28 +482,10 @@ export const STORAGE_TYPE_DEFS: StorageTypeDef[] = [
     icon: storageBrandIcon("e2b_compat"),
     fields: [
       {
-        key: "endpoint",
-        labelKey: "storage.e2bCompatApiUrlLabel",
-        requiredMessageKey: "storage.pleaseEnterEndpoint",
-        required: true,
-        placeholder: "https://api.example.com",
-      },
-      {
-        key: "secret_key",
-        labelKey: "storage.e2bCompatApiKeyLabel",
-        secret: true,
-        placeholder: "e2b_…",
-      },
-      {
         key: "bucket",
         labelKey: "storage.e2bCompatTemplateLabel",
         required: false,
         placeholder: "base",
-      },
-      {
-        key: "region",
-        labelKey: "storage.e2bCompatDomainLabel",
-        placeholder: "sandbox.example.com",
       },
     ],
   },

@@ -427,63 +427,6 @@ def render_default_theme_preview_svg() -> str:
 """
 
 
-def build_theme_template_zip() -> bytes:
-    """Build a ready-to-edit starter theme ZIP archive."""
-    manifest = {
-        "id": "theme-starter",
-        "name": "Octop Theme Starter",
-        "version": "1.0.0",
-        "entry": "dist",
-        "author": "Octop",
-        "description": "Minimal starter theme template for Octop.",
-        "min_octop_version": "0.1.0",
-        "preview": "preview.svg",
-    }
-    preview_svg = render_theme_preview_svg("Octop Theme Starter", "theme-starter")
-    index_html = """<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Octop Theme Starter</title>
-  <style>
-    body { margin: 0; padding: 32px 16px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0b1020; color: #e2e8f0; }
-    .card { max-width: 680px; margin: 24px auto; padding: 20px 24px; background: #131b33; border: 1px solid #263253; border-radius: 12px; }
-    pre { padding: 12px; background: #070b16; border-radius: 8px; overflow: auto; color: #bae6fd; }
-  </style>
-</head>
-<body>
-  <main class="card">
-    <h1>Octop Theme Starter</h1>
-    <p>Edit <code>theme.json</code> and <code>dist/index.html</code>, then zip and upload in Settings.</p>
-    <pre id="health">Loading /api/health ...</pre>
-  </main>
-  <script>
-    fetch("/api/health").then(r => r.json()).then(d => {
-      document.getElementById("health").textContent = JSON.stringify(d, null, 2);
-    }).catch(e => {
-      document.getElementById("health").textContent = String(e);
-    });
-  </script>
-</body>
-</html>
-"""
-    readme = (
-        "# Octop Theme Starter\n\n"
-        "1. Update `id`, `name`, `version`, and `description` in `theme.json`.\n"
-        "2. Replace `preview.svg` (or `preview.png`) with your own screenshot.\n"
-        "3. Build your frontend into `dist/` (must contain `index.html`).\n"
-        "4. Zip this folder and upload it in Octop Settings -> Themes.\n"
-    )
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("theme-starter/theme.json", json.dumps(manifest, indent=2) + "\n")
-        zf.writestr("theme-starter/preview.svg", preview_svg)
-        zf.writestr("theme-starter/dist/index.html", index_html)
-        zf.writestr("theme-starter/README.md", readme)
-    return buf.getvalue()
-
-
 def builtin_theme_info(builtin_dashboard_dir: Path) -> ThemeInfo:
     """Metadata for the built-in default dashboard."""
     has_index = (builtin_dashboard_dir / "index.html").is_file()

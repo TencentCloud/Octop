@@ -11,10 +11,20 @@ Admin keys may also carry a ``page`` so the picker can group by page / tab.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Protocol
 
 from octop.infra.errors import ErrorCode, OctopError
+
+PLUGIN_APP_PERMISSION_RE = re.compile(
+    r"^plugin_app:[a-z0-9][a-z0-9_-]{0,63}:[a-z0-9][a-z0-9_-]{0,47}$"
+)
+
+
+def is_plugin_app_permission(key: str) -> bool:
+    """True for dynamic plugin app permission keys (``plugin_app:<plugin_id>:<app_id>``)."""
+    return isinstance(key, str) and PLUGIN_APP_PERMISSION_RE.fullmatch(key) is not None
 
 
 class PermissionUser(Protocol):
@@ -278,8 +288,17 @@ PERMISSIONS: dict[str, PermissionDef] = {
         "已安装插件",
         "Installed plugins",
         page="plugins",
-        page_zh="插件",
-        page_en="Plugins",
+        page_zh="插件与主题",
+        page_en="Plugins & Themes",
+    ),
+    "themes": _p(
+        "themes",
+        "admin",
+        "已安装主题",
+        "Installed themes",
+        page="plugins",
+        page_zh="插件与主题",
+        page_en="Plugins & Themes",
     ),
     "plugin_market": _p(
         "plugin_market",
@@ -287,8 +306,8 @@ PERMISSIONS: dict[str, PermissionDef] = {
         "插件市场",
         "Plugin market",
         page="plugins",
-        page_zh="插件",
-        page_en="Plugins",
+        page_zh="插件与主题",
+        page_en="Plugins & Themes",
     ),
     # Retired: one chip used to cover every policy tab.
     "security": _p(
@@ -498,12 +517,17 @@ BASELINE_PERMISSIONS: set[str] = {
 def expand_permission_grants(keys: list[str]) -> list[str]:
     """Replace retired umbrella keys with the tab keys they cover.
 
-    Assignable keys pass through. Unknown keys are dropped; callers that must
-    reject them use ``validate_permission_keys`` first.
+    Assignable keys and dynamic plugin app keys pass through. Unknown keys are
+    dropped; callers that must reject them use ``validate_permission_keys`` first.
     """
     seen: set[str] = set()
     out: list[str] = []
     for key in keys:
+        if is_plugin_app_permission(key):
+            if key not in seen:
+                seen.add(key)
+                out.append(key)
+            continue
         additions = LEGACY_GRANTS.get(key, (key,))
         for item in additions:
             perm = PERMISSIONS.get(item)
@@ -532,8 +556,13 @@ def user_has_permission(user: PermissionUser, key: str) -> bool:
     """Return True if ``user`` may access the module ``key``.
 
     Unknown keys are denied. ``admin`` bypasses everything. A retired umbrella
-    still grants its tabs, and any tab satisfies the umbrella.
+    still grants its tabs, and any tab satisfies the umbrella. Dynamic plugin
+    app keys (``plugin_app:<plugin_id>:<app_id>``) match directly.
     """
+    if is_plugin_app_permission(key):
+        if user.is_admin:
+            return True
+        return key in set(user.permissions or [])
     if key not in PERMISSIONS:
         return False
     if user.is_admin:
@@ -552,9 +581,10 @@ def user_has_permission(user: PermissionUser, key: str) -> bool:
 def validate_permission_keys(keys: list[str]) -> list[str]:
     """Return a deduped assignable list or raise ``ValueError`` on unknown keys.
 
-    Retired umbrellas are accepted and expanded into their tab keys.
+    Retired umbrellas are accepted and expanded into their tab keys. Dynamic
+    ``plugin_app:<plugin_id>:<app_id>`` keys are accepted as-is.
     """
-    unknown = sorted({k for k in keys if k not in PERMISSIONS})
+    unknown = sorted({k for k in keys if k not in PERMISSIONS and not is_plugin_app_permission(k)})
     if unknown:
         raise ValueError(f"unknown permission keys: {unknown}")
     return expand_permission_grants(keys)

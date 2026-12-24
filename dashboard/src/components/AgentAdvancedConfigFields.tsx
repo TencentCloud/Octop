@@ -287,6 +287,19 @@ export function AgentAdvancedConfigFields({
           />
         </Form.Item>
       </RuntimeGroup>
+      <Form.Item
+        name="turn_resume_max_attempts"
+        label={t("agentConfig.turnResumeAttempts")}
+        tooltip={t("agentConfig.turnResumeHelp")}
+      >
+        <InputNumber
+          min={0}
+          max={10}
+          precision={0}
+          placeholder="0"
+          style={{ width: "100%" }}
+        />
+      </Form.Item>
       <RetryBudgetFields grouped={grouped} group="modelRetry" />
       <RetryBudgetFields grouped={grouped} group="toolRetry" />
 
@@ -332,7 +345,7 @@ export function AgentAdvancedConfigFields({
                   "compaction",
                   "trigger_fraction",
                 ]);
-                const limit = typeof trigger === "number" ? trigger : 0.85;
+                const limit = typeof trigger === "number" ? trigger : 0.8;
                 if (value >= limit) {
                   return Promise.reject(
                     new Error(t("agentConfig.compaction.keepBelowTrigger")),

@@ -1,12 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DesktopChromeProvider } from "../../hooks/useDesktopChrome";
-import {
-  DOCK_WINDOW_CONTROLS_PAD_PX,
-  WINDOW_CONTROLS_SPACER_ATTR,
-  resolveDesktopChromeStyle,
-  windowControlsInset,
-} from "../../utils/desktopChrome";
+import { WINDOW_CONTROLS_SPACER_ATTR } from "../../utils/desktopChrome";
 import ChatDockPanelShell from "./ChatDockPanelShell";
 
 const baseProps = {
@@ -26,25 +21,14 @@ function renderShell(
   );
 }
 
-function expectedDockSpacer(chrome: "mac" | "windows"): string {
-  return `${
-    windowControlsInset(chrome, "end") - DOCK_WINDOW_CONTROLS_PAD_PX
-  }px`;
-}
-
-function spacerWidth(container: HTMLElement): string | undefined {
-  const el = container.querySelector(
-    `[${WINDOW_CONTROLS_SPACER_ATTR}]`,
-  ) as HTMLElement | null;
-  return el?.style.width;
-}
-
 describe("ChatDockPanelShell chrome inset", () => {
-  it("reserves caption-button space on Windows only", () => {
-    // Windows caption buttons sit over the dock's toolbar, so the toolbar gets
-    // a spacer; macOS traffic lights are on the opposite edge.
+  it("does not reserve trailing window-control space on Windows or macOS", () => {
+    // Windows caption buttons live in the top #octop-chrome row above the stage,
+    // and macOS traffic lights are on the opposite edge.
     const { container, rerender } = renderShell("right", "windows");
-    expect(spacerWidth(container)).toBe(expectedDockSpacer("windows"));
+    expect(
+      container.querySelector(`[${WINDOW_CONTROLS_SPACER_ATTR}]`),
+    ).toBeNull();
 
     rerender(
       <DesktopChromeProvider value="mac">
@@ -60,7 +44,9 @@ describe("ChatDockPanelShell chrome inset", () => {
         <ChatDockPanelShell {...baseProps} mode="popup" />
       </DesktopChromeProvider>,
     );
-    expect(spacerWidth(container)).toBe(expectedDockSpacer("windows"));
+    expect(
+      container.querySelector(`[${WINDOW_CONTROLS_SPACER_ATTR}]`),
+    ).toBeNull();
 
     rerender(
       <DesktopChromeProvider value="windows">
@@ -130,9 +116,7 @@ describe("ChatDockPanelShell chrome inset", () => {
     ).toBeInTheDocument();
   });
 
-  it("still inserts the spacer from the preload bridge when chrome context is missing", () => {
-    // Without a provider the panel falls back to the platform UA; pin it to
-    // Windows so the expectation does not depend on the jsdom default.
+  it("does not insert a spacer from the preload bridge when chrome context is missing", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0",
     );
@@ -143,12 +127,9 @@ describe("ChatDockPanelShell chrome inset", () => {
     const { container } = render(
       <ChatDockPanelShell {...baseProps} mode="right" />,
     );
-    expect(spacerWidth(container)).toBe(
-      `${
-        windowControlsInset(resolveDesktopChromeStyle(), "end") -
-        DOCK_WINDOW_CONTROLS_PAD_PX
-      }px`,
-    );
+    expect(
+      container.querySelector(`[${WINDOW_CONTROLS_SPACER_ATTR}]`),
+    ).toBeNull();
     delete (window as Window & { octopDesktop?: unknown }).octopDesktop;
     vi.restoreAllMocks();
   });

@@ -13,7 +13,6 @@ from octop.config import DEFAULT_THEME, load_config, normalize_theme_id, validat
 from octop.infra.app_config import read_app_config, save_structured_config
 from octop.infra.themes import (
     SERVICE_WORKER_RESET_JS,
-    build_theme_template_zip,
     delete_theme,
     ensure_theme_usable,
     find_theme_preview,
@@ -196,13 +195,6 @@ def test_find_theme_preview_stays_inside_theme(tmp_path: Path) -> None:
     assert find_theme_preview(theme_dir) is None
 
 
-def test_build_theme_template_zip_is_installable(tmp_path: Path) -> None:
-    payload = build_theme_template_zip()
-    installed = install_theme_zip(tmp_path / "themes", payload)
-    assert installed.id == "theme-starter"
-    assert installed.has_preview is True
-
-
 def test_ensure_theme_usable_rejects_missing_theme(tmp_path: Path) -> None:
     builtin = tmp_path / "builtin"
     builtin.mkdir()
@@ -222,3 +214,25 @@ def test_render_theme_error_html_escapes_content(tmp_path: Path) -> None:
     )
     assert "<script>" not in html_text
     assert "OCTOP_THEME=default" in html_text
+
+
+def test_themes_permission_is_distinct_from_app_config() -> None:
+    from types import SimpleNamespace
+
+    from octop.api.routers import themes as themes_router
+    from octop.infra.users.permissions import PERMISSIONS, user_has_permission
+
+    assert "themes" in PERMISSIONS
+    assert PERMISSIONS["themes"].page == "plugins"
+
+    app_config_only = SimpleNamespace(is_admin=False, role="user", permissions=["app_config"])
+    themes_holder = SimpleNamespace(is_admin=False, role="user", permissions=["themes"])
+    assert user_has_permission(app_config_only, "themes") is False
+    assert user_has_permission(themes_holder, "themes") is True
+
+    # Every route in admin/themes must be gated by a permission dependency.
+    assert len(themes_router.router.routes) >= 5
+    for route in themes_router.router.routes:
+        dependant = getattr(route, "dependant", None)
+        assert dependant is not None
+        assert len(dependant.dependencies) >= 1

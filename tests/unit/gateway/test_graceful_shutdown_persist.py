@@ -118,10 +118,12 @@ async def test_shutdown_persists_partial_turn(tmp_path: Path) -> None:
     repo = _messages_repo(tmp_path)
     release = asyncio.Event()
     preempted = asyncio.Event()
+    stream_started = asyncio.Event()
 
     async def _stream(*_args: Any, **_kwargs: Any) -> Any:
         yield {"type": "token", "content": "你好，"}
         yield {"type": "token", "content": "正在生成"}
+        stream_started.set()
         await release.wait()
 
     processor = _processor(repo, stream=_stream)
@@ -136,7 +138,7 @@ async def test_shutdown_persists_partial_turn(tmp_path: Path) -> None:
         return [chunk async for chunk in processor.iter_turn_chunks(_inbound())]
 
     task = asyncio.create_task(_consume())
-    await _spin()
+    await asyncio.wait_for(stream_started.wait(), timeout=2.0)
     assert not task.done()
 
     processor.begin_shutdown()
@@ -159,9 +161,11 @@ async def test_stuck_stream_is_flushed_once(tmp_path: Path) -> None:
     """A stream that ignores preemption is flushed by the drain, exactly once."""
     repo = _messages_repo(tmp_path)
     never = asyncio.Event()
+    stream_started = asyncio.Event()
 
     async def _stream(*_args: Any, **_kwargs: Any) -> Any:
         yield {"type": "token", "content": "半截回复"}
+        stream_started.set()
         await never.wait()
 
     processor = _processor(repo, stream=_stream)
@@ -172,7 +176,7 @@ async def test_stuck_stream_is_flushed_once(tmp_path: Path) -> None:
             pass
 
     task = asyncio.create_task(_consume())
-    await _spin()
+    await asyncio.wait_for(stream_started.wait(), timeout=2.0)
     processor.begin_shutdown()
 
     started = time.monotonic()

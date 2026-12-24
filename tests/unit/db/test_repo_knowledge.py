@@ -50,7 +50,7 @@ def test_knowledge_tables_migrated(db: SqlitePool) -> None:
         "knowledge_bases",
         "knowledge_documents",
     }.issubset(names)
-    assert v == 28
+    assert v == 32
     assert "knowledge_base_members" not in names
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
     assert "knowledge_base_id" in cols
@@ -382,3 +382,31 @@ def test_delete_folder_is_case_sensitive(repo: KnowledgeRepo, owner_id: int) -> 
 
     assert {row.path for row in removed} == {"Docs", "Docs/upper.txt"}
     assert repo.get_document(survivor) is not None
+
+
+def test_v30_upgrade_keeps_existing_document_and_source_on_replay(tmp_path: Path) -> None:
+    pool = SqlitePool(tmp_path / "upgrade.db")
+    run_migrations(pool)
+    repo = KnowledgeRepo(pool)
+    owner = UserRepo(pool).create(username="web", password_hash="h", role="user")
+    kb = repo.create_base(owner_user_id=owner, name="Docs", embedding_model="model")
+    doc = repo.create_document(
+        kb_id=kb.id, filename="before.md", content_type="text/markdown", byte_size=5
+    )
+    with pool.connect() as conn:
+        conn.execute("ALTER TABLE knowledge_documents DROP COLUMN source_url")
+        conn.execute("UPDATE _schema_version SET version = 29")
+    run_migrations(pool)
+    existing = repo.get_document(doc.id)
+    assert existing is not None and existing.source_url == ""
+    web = repo.create_document(
+        kb_id=kb.id,
+        filename="web.md",
+        content_type="text/markdown",
+        byte_size=7,
+        source_url="https://example.com",
+    )
+    with pool.connect() as conn:
+        conn.execute("UPDATE _schema_version SET version = 29")
+    run_migrations(pool)
+    assert repo.get_document(web.id) == web

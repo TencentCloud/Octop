@@ -11,7 +11,7 @@ A theme is a **complete frontend**, not a CSS skin. One deployment has one activ
 Open **Application Settings → Themes** (`/admin/advanced?tab=themes`).
 
 - **Use** writes `theme` in `~/.octop/config.json` and applies it on the next page load. No process restart.
-- **Upload** installs a `.zip`. **Download template** returns the starter in `examples/theme-starter/`.
+- **Upload** installs a `.zip`.
 - The same `theme` field remains on **Application Settings → App config**. Saving a missing or broken id is rejected, so a typo does not replace a working theme.
 - `OCTOP_THEME` overrides the file for that process. The Themes page shows the override and disables switching until the variable is unset.
 
@@ -112,13 +112,3 @@ All routes require `app_config`.
 | `POST` | `/api/admin/themes/upload` | Multipart ZIP install |
 | `DELETE` | `/api/admin/themes/{id}` | Remove a non-active custom theme |
 | `GET` | `/api/admin/themes/{id}/preview` | Preview image |
-| `GET` | `/api/admin/themes/template` | Starter ZIP |
-
-## Try the starter
-
-```bash
-mkdir -p ~/.octop/themes
-cp -R examples/theme-starter ~/.octop/themes/theme-starter
-```
-
-On **Application Settings → Themes**, choose **Octop Theme Starter** and reload `http://127.0.0.1:8088/`.

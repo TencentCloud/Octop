@@ -164,7 +164,7 @@ install_packages() {
     if [ "$family" = debian ]; then
         DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             tigervnc-standalone-server tigervnc-tools x11-xserver-utils x11-utils openbox \
-            dbus dbus-x11 xdotool xauth imagemagick librsvg2-bin \
+            dbus dbus-x11 at-spi2-core xdotool xauth imagemagick librsvg2-bin \
             xfce4-panel xfce4-terminal xfce4-settings xfdesktop4 thunar mousepad \
             xfce4-appfinder \
             adwaita-icon-theme hicolor-icon-theme librsvg2-common \
@@ -190,7 +190,7 @@ install_packages() {
     elif [ "$family" = rhel ]; then
         local pkg=dnf
         command -v dnf >/dev/null 2>&1 || pkg=yum
-        $pkg install -y tigervnc-server openbox dbus dbus-x11 xdotool xorg-x11-xauth \
+        $pkg install -y tigervnc-server openbox dbus dbus-x11 at-spi2-core xdotool xorg-x11-xauth \
             xfce4-panel xfce4-terminal xfce4-settings xfdesktop thunar mousepad \
             adwaita-icon-theme hicolor-icon-theme librsvg2 \
             fcitx fcitx-pinyin fcitx-gtk3 \

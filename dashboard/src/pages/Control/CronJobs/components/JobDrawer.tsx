@@ -346,6 +346,11 @@ export function JobDrawer({
           description={t("cronJobs.form.sectionScheduleDesc")}
         />
 
+        {/* Register the original channel key so form submission retains it on edit. */}
+        <Form.Item name="session_key" hidden>
+          <Input />
+        </Form.Item>
+
         <Form.Item name={["schedule", "type"]} hidden>
           <Input />
         </Form.Item>

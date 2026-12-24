@@ -1,5 +1,4 @@
 import { memo } from "react";
-import { Button } from "antd";
 import { CheckCircle2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -20,6 +19,7 @@ import {
   OctopCardId,
   OctopCardName,
   OctopCardNameRow,
+  OctopCardOutlineBtn,
   OctopCardState,
   OctopCardTitleBlock,
 } from "../../../components/OctopCard";
@@ -76,7 +76,7 @@ export const ConnectorCard = memo(function ConnectorCard({
               {t(`connectors.category.${entry.category}`, entry.category)}
             </OctopCardFlag>
             {isConnected ? (
-              <OctopCardState>
+              <OctopCardState tone="success">
                 <CheckCircle2 size={12} aria-hidden />
                 {t("connectors.configuredBadge", "已连接")}
                 {connectedCount > 1 ? ` (${connectedCount})` : ""}
@@ -115,19 +115,16 @@ export const ConnectorCard = memo(function ConnectorCard({
         </OctopCardFooterStart>
         {isConnected && connectedInstance ? (
           <OctopCardFooterRight>
-            <Button
-              type="link"
-              size="small"
-              icon={<Plus size={12} aria-hidden />}
-              style={{ padding: 0, height: "auto" }}
+            <OctopCardOutlineBtn
               onClick={(e) => {
                 e.stopPropagation();
                 onConfigure(entry, null);
               }}
               onKeyDown={(e) => e.stopPropagation()}
             >
+              <Plus size={13} aria-hidden />
               {t("common.add", "添加")}
-            </Button>
+            </OctopCardOutlineBtn>
           </OctopCardFooterRight>
         ) : null}
       </OctopCardFooter>

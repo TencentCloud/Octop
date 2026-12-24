@@ -20,7 +20,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from octop.api.common.content_disposition import content_disposition
 from octop.api.common.upload_limit import read_upload_capped
@@ -67,17 +67,30 @@ from octop.infra.knowledge.ocr import (
     set_ocr_settings,
     validate_ocr_settings,
 )
-from octop.infra.knowledge.params import set_advanced_settings
+from octop.infra.knowledge.params import (
+    parse_kb_config_json,
+    resolve_kb_config,
+    set_advanced_settings,
+    validate_kb_config,
+    validate_kb_query_override,
+)
 from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing
 from octop.infra.knowledge.rerank import (
     get_rerank_capability,
     set_rerank_settings,
 )
+from octop.infra.knowledge.retrieve import retrieve_diagnostics
 from octop.infra.knowledge.service import (
     MAX_BASES_PER_OWNER,
     MAX_DOCS_PER_KB,
     MAX_DOCUMENT_BYTES,
     KnowledgeService,
+)
+from octop.infra.knowledge.web import (
+    WebFetchError,
+    WebSourceConflict,
+    fetch_web_page,
+    normalize_web_url,
 )
 from octop.infra.server import OctopServer
 from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
@@ -162,6 +175,13 @@ class GraphStats(BaseModel):
             "to the model."
         ),
     )
+    passages_failed: int = Field(
+        default=0,
+        description=(
+            "Passages that the last finished attempt on their document could not extract. "
+            "Building again retries them."
+        ),
+    )
 
 
 class GraphNode(BaseModel):
@@ -224,6 +244,27 @@ class GraphBuildResponse(BaseModel):
     enqueued: int = Field(description="Documents queued for extraction.")
 
 
+class WebPageRequest(BaseModel):
+    url: str = Field(
+        min_length=1,
+        max_length=2048,
+        description="Public https page to fetch. A missing scheme means https.",
+    )
+
+
+class AddWebPageBody(WebPageRequest):
+    preview_hash: str | None = Field(
+        default=None,
+        pattern="^[0-9a-f]{64}$",
+        description="Require the same content as the preview.",
+    )
+    path: str | None = Field(
+        default=None,
+        max_length=1024,
+        description="Folder to store the page in; the root when omitted.",
+    )
+
+
 class OnnxDownloadBody(BaseModel):
     model: str = Field(min_length=1, description="Catalog ONNX embedding model id to download.")
 
@@ -243,6 +284,15 @@ class CreateBaseBody(BaseModel):
         le=10_000,
         description="Per-base document limit. 0 = unlimited, default 100.",
     )
+    config: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional per-knowledge-base indexing and retrieval overrides.",
+    )
+
+    @field_validator("config")
+    @classmethod
+    def _check_config(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        return validate_kb_config(value) if value is not None else None
 
 
 class CreateFolderBody(BaseModel):
@@ -281,6 +331,35 @@ class UpdateBaseBody(BaseModel):
         le=10_000,
         description="Per-base document limit. 0 = unlimited.",
     )
+    config: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional per-knowledge-base indexing and retrieval overrides.",
+    )
+
+    @field_validator("config")
+    @classmethod
+    def _check_config(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        return validate_kb_config(value) if value is not None else None
+
+
+class HitTestBody(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    include_filtered: bool = True
+    config_override: dict[str, Any] | None = None
+
+    @field_validator("query")
+    @classmethod
+    def _query_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("query must not be empty")
+        return value
+
+    @field_validator("config_override")
+    @classmethod
+    def _check_config_override(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        return validate_kb_query_override(value)
 
 
 class RenameDocumentBody(BaseModel):
@@ -371,8 +450,16 @@ def _display_kb_icon_url(server: OctopServer, row: Any) -> str:
 
 def _base_payload(server: OctopServer, row: Any) -> dict[str, Any]:
     payload = asdict(row)
+    raw_config_json = payload.pop("config_json", "{}")
+    parsed_config = parse_kb_config_json(
+        raw_config_json if isinstance(raw_config_json, str) else None
+    )
     payload["knowledge_base_id"] = row.id
     payload["icon_url"] = _display_kb_icon_url(server, row)
+    payload["config"] = parsed_config
+    settings_repo = getattr(server.services, "settings_repo", None) if server.services else None
+    settings_get = settings_repo.get if settings_repo is not None else (lambda _k: None)
+    payload["effective_config"] = resolve_kb_config(settings_get, parsed_config).to_dict()
     access = _group_access(server)
     if access is not None:
         payload.update(
@@ -459,6 +546,17 @@ def _map_knowledge_error(
         return _missing_provider_error(exc, locale)
     if isinstance(exc, OctopError):
         return exc
+    if isinstance(exc, WebSourceConflict):
+        return OctopError.localized(ErrorCode.KNOWLEDGE_WEB_CONFLICT, locale)
+    if isinstance(exc, WebFetchError):
+        return OctopError.localized(
+            ErrorCode.KNOWLEDGE_WEB_FETCH_FAILED,
+            locale,
+            details={"cause": str(exc)},
+            cause=str(exc),
+        )
+    if "invalid knowledge web url" in str(exc).lower():
+        return OctopError.localized(ErrorCode.KNOWLEDGE_WEB_URL_INVALID, locale)
     if isinstance(exc, (LookupError, FileNotFoundError)):
         return OctopError.localized(ErrorCode.KNOWLEDGE_NOT_FOUND, locale)
     if isinstance(exc, PermissionError):
@@ -965,22 +1063,27 @@ async def create_base(
         access = _group_access(server)
         if body.visibility is not None and access is not None:
             access.validate_visibility(body.visibility, body.group_ids)
-        base = _knowledge_service(server).create_base(
-            owner_user_id=user.id,
-            name=body.name.strip(),
-            description=body.description.strip(),
-            default_open=body.default_open,
-            shared=(
+        create_kwargs: dict[str, Any] = {
+            "owner_user_id": user.id,
+            "name": body.name.strip(),
+            "description": body.description.strip(),
+            "default_open": body.default_open,
+            "shared": (
                 False
                 if body.visibility == "owner"
                 else True
                 if body.visibility in {"all", "groups"}
                 else body.shared
             ),
-            icon_name=body.icon_name.strip(),
-            icon_url=body.icon_url.strip(),
-            max_documents=body.max_documents if body.max_documents is not None else MAX_DOCS_PER_KB,
-        )
+            "icon_name": body.icon_name.strip(),
+            "icon_url": body.icon_url.strip(),
+            "max_documents": (
+                body.max_documents if body.max_documents is not None else MAX_DOCS_PER_KB
+            ),
+        }
+        if body.config is not None:
+            create_kwargs["config"] = body.config
+        base = _knowledge_service(server).create_base(**create_kwargs)
         if body.visibility is not None and access is not None:
             access.set_visibility(
                 RESOURCE_KNOWLEDGE_BASE,
@@ -1030,6 +1133,44 @@ async def get_base(
         ) from exc
 
 
+@router.post("/{kb_id}/hit-test", summary="Run diagnostic retrieval against one knowledge base")
+async def hit_test(
+    kb_id: str,
+    body: HitTestBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    try:
+        base = _knowledge_service(server).get_readable_base(
+            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        diag = await retrieve_diagnostics(
+            server.services,
+            user_id=user.id,
+            is_admin=_is_admin(user),
+            query=body.query.strip(),
+            knowledge_base_ids=[kb_id],
+            locale=resolve_request_locale(request),
+            visible_bases=[base],
+            config_override=body.config_override,
+            include_filtered=body.include_filtered,
+        )
+        return {
+            "kb_id": kb_id,
+            "query": body.query.strip(),
+            "effective_config": diag.effective_config,
+            "timings_ms": diag.timings_ms.to_dict(),
+            "hits": [hit.to_dict() for hit in diag.hits],
+            "facts": diag.facts,
+            "formatted_context_chars": len(diag.formatted_context),
+        }
+    except Exception as exc:
+        raise _map_knowledge_error(
+            exc, locale=resolve_request_locale(request), server=server
+        ) from exc
+
+
 @router.patch("/{kb_id}", summary="Update knowledge-base settings")
 async def update_base(
     kb_id: str,
@@ -1047,18 +1188,20 @@ async def update_base(
             shared = False
         elif body.visibility in {"all", "groups"}:
             shared = True
-        updated = _knowledge_service(server).update_base(
-            kb_id,
-            actor_user_id=user.id,
-            name=body.name.strip() if body.name is not None else None,
-            description=body.description.strip() if body.description is not None else None,
-            default_open=body.default_open,
-            shared=shared,
-            icon_name=body.icon_name.strip() if body.icon_name is not None else None,
-            icon_url=body.icon_url.strip() if body.icon_url is not None else None,
-            max_documents=body.max_documents,
-            is_admin=_is_admin(user),
-        )
+        update_kwargs: dict[str, Any] = {
+            "actor_user_id": user.id,
+            "name": body.name.strip() if body.name is not None else None,
+            "description": body.description.strip() if body.description is not None else None,
+            "default_open": body.default_open,
+            "shared": shared,
+            "icon_name": body.icon_name.strip() if body.icon_name is not None else None,
+            "icon_url": body.icon_url.strip() if body.icon_url is not None else None,
+            "max_documents": body.max_documents,
+            "is_admin": _is_admin(user),
+        }
+        if body.config is not None:
+            update_kwargs["config"] = body.config
+        updated = _knowledge_service(server).update_base(kb_id, **update_kwargs)
         if body.visibility is not None and access is not None:
             access.set_visibility(
                 RESOURCE_KNOWLEDGE_BASE,
@@ -1314,9 +1457,118 @@ async def upload_document(
         raise _map_knowledge_error(exc, locale=locale, server=server) from exc
 
 
+@router.post(
+    "/{kb_id}/documents/web/preview", summary="Preview a web page without saving or indexing it"
+)
+async def preview_web_page(
+    kb_id: str,
+    body: WebPageRequest,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, str]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        await asyncio.to_thread(
+            _knowledge_service(server).get_writable_base,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+        )
+        page = await fetch_web_page(
+            normalize_web_url(body.url), max_bytes=_max_upload_bytes(server)
+        )
+        return {
+            "filename": page.filename,
+            "excerpt": page.content.decode()[:1200],
+            "preview_hash": page.digest,
+        }
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/web",
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a web page as a knowledge document",
+    description=(
+        "Fetches the page server-side (https only; private and local addresses are refused), "
+        "stores a snapshot named after the page title and indexes it. The document keeps "
+        "`source_url` so it can be fetched again."
+    ),
+)
+async def add_web_page(
+    kb_id: str,
+    body: AddWebPageBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        service = _knowledge_service(server)
+        await asyncio.to_thread(
+            service.get_writable_base, kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        page = await fetch_web_page(
+            normalize_web_url(body.url), max_bytes=_max_upload_bytes(server)
+        )
+        if body.preview_hash and body.preview_hash != page.digest:
+            raise WebSourceConflict
+        document = await asyncio.to_thread(
+            service.create_web_document,
+            kb_id,
+            actor_user_id=user.id,
+            page=page,
+            folder=body.path,
+            is_admin=_is_admin(user),
+        )
+        assert server.services is not None
+        enqueue_index_document(server.services, kb_id, document.id)
+        return _row_payload(document, has_original=True)
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/{doc_id}/refetch",
+    summary="Fetch a web document again and reindex it",
+)
+async def refetch_web_page(
+    kb_id: str,
+    doc_id: str,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        service = _knowledge_service(server)
+        document = await asyncio.to_thread(
+            service.web_document, kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        if document.status not in {"ready", "failed"}:
+            raise WebSourceConflict
+        page = await fetch_web_page(
+            normalize_web_url(document.source_url), max_bytes=_max_upload_bytes(server)
+        )
+        refreshed, changed = await asyncio.shield(
+            service.refresh_web_document(
+                document, actor_user_id=user.id, page=page, is_admin=_is_admin(user)
+            )
+        )
+        return {**_row_payload(refreshed, has_original=True), "changed": changed}
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
 @router.get(
     "/{kb_id}/documents/{doc_id}/chunks",
-    summary="List indexed slices for one document",
+    summary="List indexed slices and semantic groups for one document",
+    description="Each group contains the original passage and its ordered child chunk ordinals.",
 )
 async def list_document_chunks(
     kb_id: str,

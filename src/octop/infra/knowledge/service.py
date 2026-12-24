@@ -6,12 +6,14 @@ Visibility is owner or instance-wide ``shared``.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
 from octop.config import DEFAULT_MAX_UPLOAD_MB, upload_mb_to_bytes
 from octop.infra.db.repos.knowledge import KnowledgeBaseRow, KnowledgeDocumentRow
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.knowledge import jobs
 from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import (
@@ -26,9 +28,11 @@ from octop.infra.knowledge.ocr import (
     load_ocr_config,
     optional_ocr_extractor,
 )
+from octop.infra.knowledge.params import dump_kb_config, resolve_kb_config
 from octop.infra.knowledge.parse import parse_document
 from octop.infra.knowledge.plane import open_knowledge_index, postgres_database
 from octop.infra.knowledge.relpath import normalize_kb_path, path_basename, path_parent
+from octop.infra.knowledge.web import WebPage, WebSourceConflict
 from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
@@ -122,6 +126,7 @@ class KnowledgeService:
         icon_name: str = "",
         icon_url: str = "",
         max_documents: int = MAX_DOCS_PER_KB,
+        config: Mapping[str, Any] | None = None,
     ) -> KnowledgeBaseRow:
         assert_knowledge_usable(
             self._services.settings_repo.get, getattr(self._services, "provider_repo", None)
@@ -131,6 +136,7 @@ class KnowledgeService:
         owned = self._repo.count_bases_for_owner(owner_user_id)
         if owned >= MAX_BASES_PER_OWNER:
             raise ValueError(f"a user can own at most {MAX_BASES_PER_OWNER} knowledge bases")
+        config_json = dump_kb_config(config) if config is not None else "{}"
         model = (self._services.settings_repo.get("knowledge_embedding_model") or "").strip()
         return cast(
             KnowledgeBaseRow,
@@ -144,6 +150,7 @@ class KnowledgeService:
                 icon_url=icon_url,
                 embedding_model=model,
                 max_documents=max_documents,
+                config_json=config_json,
             ),
         )
 
@@ -166,6 +173,7 @@ class KnowledgeService:
         icon_name: str | None = None,
         icon_url: str | None = None,
         max_documents: int | None = None,
+        config: Mapping[str, Any] | None = None,
         is_admin: bool = False,
     ) -> KnowledgeBaseRow:
         self.require_owner(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
@@ -173,6 +181,7 @@ class KnowledgeService:
             max_documents < 0 or max_documents > MAX_KB_MAX_DOCUMENTS
         ):
             raise ValueError(f"max_documents must be between 0 and {MAX_KB_MAX_DOCUMENTS}")
+        config_json = dump_kb_config(config) if config is not None else None
         self._repo.update_base(
             kb_id,
             name=name,
@@ -182,6 +191,7 @@ class KnowledgeService:
             icon_name=icon_name,
             icon_url=icon_url,
             max_documents=max_documents,
+            config_json=config_json,
         )
         return self._require_base(kb_id)
 
@@ -221,14 +231,21 @@ class KnowledgeService:
         self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
     ) -> dict[str, str]:
         """Return extracted plain text for a readable knowledge document."""
-        self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        base = self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         document = self._repo.get_document(doc_id)
         if document is None or document.kb_id != kb_id:
             raise LookupError("knowledge document not found")
         if document.is_dir:
             raise LookupError("knowledge document not found")
+        resolved = resolve_kb_config(
+            self._services.settings_repo.get, getattr(base, "config_json", None)
+        )
         path = self._blobs().ensure_local(kb_id, doc_id, document.filename)
-        text = parse_document(path, ocr=optional_ocr_extractor(self._services))
+        text = parse_document(
+            path,
+            ocr=optional_ocr_extractor(self._services),
+            pdf_parse_mode=resolved.pdf_parse_mode,
+        )
         if len(text) > _MAX_PREVIEW_CHARS:
             text = text[:_MAX_PREVIEW_CHARS]
         return {
@@ -247,11 +264,23 @@ class KnowledgeService:
         document = self._repo.get_document(doc_id)
         if document is None or document.kb_id != kb_id or document.is_dir:
             raise LookupError("knowledge document not found")
-        rows = open_knowledge_index(self._services, kb_id).list_doc_chunks(document.id)
+        passages = open_knowledge_index(self._services, kb_id).graph_passages(document.id)
         return {
             "id": document.id,
             "filename": document.filename,
-            "chunks": [{"ordinal": ordinal, "text": text} for ordinal, text in rows],
+            "chunks": [
+                {"ordinal": ordinal, "text": text} for ordinal, text in passages.units.items()
+            ],
+            "groups": [
+                {
+                    "ordinal": first,
+                    "text": text,
+                    "members": passages.members[first],
+                    "reason": passages.headers[first].get("reason"),
+                    "section": passages.headers[first].get("section"),
+                }
+                for first, text in passages.chunks
+            ],
         }
 
     def resolve_document_file(
@@ -366,6 +395,8 @@ class KnowledgeService:
             raise LookupError("knowledge document not found")
         if document.content_type not in _TEXT_CONTENT_TYPES:
             raise ValueError("unsupported knowledge document content type: not editable text")
+        if document.source_url:
+            raise PermissionError("web snapshots are read-only")
         encoded = content.encode("utf-8")
         limit = self._max_document_bytes()
         if len(encoded) > limit:
@@ -429,6 +460,7 @@ class KnowledgeService:
         content: bytes,
         is_admin: bool = False,
         path: str | None = None,
+        source_url: str = "",
     ) -> KnowledgeDocumentRow:
         assert_knowledge_usable(
             self._services.settings_repo.get, getattr(self._services, "provider_repo", None)
@@ -457,6 +489,7 @@ class KnowledgeService:
             content_type=resolved_type,
             byte_size=len(content),
             max_documents=base.max_documents,
+            source_url=source_url,
         )
         try:
             self._blobs().write(kb_id, document.id, name, content)
@@ -464,6 +497,137 @@ class KnowledgeService:
             self._repo.delete_document(document.id)
             raise
         return cast(KnowledgeDocumentRow, document)
+
+    def create_web_document(
+        self,
+        kb_id: str,
+        *,
+        actor_user_id: int,
+        page: WebPage,
+        folder: str | None = None,
+        is_admin: bool = False,
+    ) -> KnowledgeDocumentRow:
+        """Store a fetched web page; a taken name gets a numbered suffix."""
+        parent = normalize_kb_path(folder or "")
+        relative = self._free_path(kb_id, f"{parent}/{page.filename}" if parent else page.filename)
+        return self.upload_document(
+            kb_id,
+            actor_user_id=actor_user_id,
+            filename=path_basename(relative),
+            content_type=page.content_type,
+            content=page.content,
+            is_admin=is_admin,
+            path=relative,
+            source_url=page.url,
+        )
+
+    def web_document(
+        self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
+    ) -> KnowledgeDocumentRow:
+        """A writable document that was fetched from a web page."""
+        self.get_writable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        document = self._repo.get_document(doc_id)
+        if document is None or document.kb_id != kb_id or document.is_dir:
+            raise LookupError("knowledge document not found")
+        if not document.source_url:
+            raise ValueError("invalid knowledge web url: document has no web source")
+        return cast(KnowledgeDocumentRow, document)
+
+    async def refresh_web_document(
+        self,
+        previous: KnowledgeDocumentRow,
+        *,
+        actor_user_id: int,
+        page: WebPage,
+        is_admin: bool = False,
+    ) -> tuple[KnowledgeDocumentRow, bool]:
+        """Serialize with normal indexing. The old snapshot stays searchable during embedding."""
+        row, changed = await jobs.run_index_job(
+            previous.kb_id,
+            previous.id,
+            lambda: self._replace_web_document(previous, actor_user_id, page, is_admin),
+        )
+        if changed:
+            await jobs.refresh_document_graph(self._services, row.kb_id, row.id)
+        return row, changed
+
+    def _replace_web_document(
+        self,
+        previous: KnowledgeDocumentRow,
+        actor_user_id: int,
+        page: WebPage,
+        is_admin: bool,
+    ) -> tuple[KnowledgeDocumentRow, bool]:
+        assert_knowledge_usable(
+            self._services.settings_repo.get, getattr(self._services, "provider_repo", None)
+        )
+        kb_id, doc_id = previous.kb_id, previous.id
+        document = self.web_document(kb_id, doc_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        if (
+            document != previous
+            or document.source_url != page.url
+            or document.status not in {"ready", "failed"}
+        ):
+            raise WebSourceConflict
+        limit = self._max_document_bytes()
+        if len(page.content) > limit:
+            raise ValueError(f"knowledge document size exceeds maximum of {limit} bytes")
+        text = page.content.decode()
+        base = self._repo.get_base(kb_id)
+        kb_config = getattr(base, "config_json", None) if base is not None else None
+        digest = jobs.web_index_hash(self._services, text, kb_config)
+        index = open_knowledge_index(self._services, kb_id)
+        blobs = self._blobs()
+        try:
+            old = blobs.read_bytes(kb_id, doc_id, document.filename)
+        except FileNotFoundError:
+            old = None
+        if (
+            document.status == "ready"
+            and document.content_hash == digest
+            and old == page.content
+            and document.chunk_count > 0
+            and len(index.list_doc_chunks(doc_id)) == document.chunk_count
+        ):
+            return document, False
+        chunks, embeddings, metadata = jobs.PreparedIndex.from_text(self._services, text, kb_config)
+        if jobs.web_index_hash(self._services, text, kb_config) != digest:
+            raise WebSourceConflict
+        with self._repo.publish_web_document(
+            document,
+            content_hash=digest,
+            byte_size=len(page.content),
+            chunk_count=len(chunks),
+            embedding_dim=len(embeddings[0]),
+        ) as claimed:
+            if not claimed:
+                raise WebSourceConflict
+            blobs.write(kb_id, doc_id, document.filename, page.content)
+            try:
+                index.replace_doc_chunks(doc_id, chunks, embeddings, metadata=metadata)
+            except Exception:
+                if old is None:
+                    blobs.delete(kb_id, doc_id, document.filename)
+                else:
+                    blobs.write(kb_id, doc_id, document.filename, old)
+                raise
+        refreshed = self._repo.get_document(doc_id)
+        if refreshed is None:
+            raise LookupError("knowledge document not found")
+        return refreshed, True
+
+    def _free_path(self, kb_id: str, relative: str) -> str:
+        rel = normalize_kb_path(relative)
+        if self._repo.get_document_by_path(kb_id, rel) is None:
+            return rel
+        parent, name = path_parent(rel), path_basename(rel)
+        stem, suffix = Path(name).stem, Path(name).suffix
+        for index in range(2, 100):
+            candidate = f"{stem} ({index}){suffix}"
+            candidate = normalize_kb_path(f"{parent}/{candidate}" if parent else candidate)
+            if self._repo.get_document_by_path(kb_id, candidate) is None:
+                return candidate
+        raise ValueError("a knowledge document with this name already exists")
 
     def delete_document(
         self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
@@ -725,9 +889,10 @@ class KnowledgeService:
         open_knowledge_graph(self._services, kb_id).clear()
 
     def _graph_documents(self, kb_id: str) -> dict[str, int]:
-        """Indexed documents and their passage counts."""
+        """Indexed documents and their graph passage counts, including legacy indexes."""
+        counts = open_knowledge_index(self._services, kb_id).graph_passage_counts()
         return {
-            document.id: document.chunk_count
+            document.id: counts.get(document.id, document.chunk_count)
             for document in self._repo.list_documents(kb_id)
             if document.status == "ready" and not document.is_dir
         }

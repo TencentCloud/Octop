@@ -62,7 +62,7 @@ export function EmptyState({
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        padding: "48px 24px",
+        padding: "32px 24px",
         gap: 8,
         textAlign: "center",
       }}

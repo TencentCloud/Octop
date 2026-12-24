@@ -270,96 +270,24 @@ def _probe_opensandbox(row: BackendRow) -> dict[str, Any]:
 
 def _probe_cubesandbox(row: BackendRow) -> dict[str, Any]:
     """Check the command and file APIs in a disposable sandbox."""
-    from octop_harness.backends.cube_sandbox import CubeSandbox
-
     spec = row_to_backend_spec(row)
     if spec is None:
         return {"ok": False, "message": "CubeSandbox template ID is required"}
-
-    sandbox = None
-    path = "/workspace/octop-backend-probe.txt"
-    content = _PROBE_CONTENT.encode()
-    try:
-        sandbox = CubeSandbox(template=spec["template"], timeout=120, command_timeout=15)
-        uploaded = sandbox.upload_files([(path, content)])[0]
-        if uploaded.error:
-            return {"ok": False, "message": f"CubeSandbox upload failed: {uploaded.error}"}
-        result = sandbox.execute(f"test -s {path}")
-        if result.exit_code:
-            return {"ok": False, "message": "CubeSandbox command probe failed"}
-        downloaded = sandbox.download_files([path])[0]
-        if downloaded.error or downloaded.content != content:
-            return {"ok": False, "message": "CubeSandbox read-back failed"}
-        return {"ok": True, "message_key": "cubesandbox_probe_ok"}
-    except Exception as exc:
-        logger.info("CubeSandbox probe failed: %s", exc)
-        return {"ok": False, "message": str(exc)}
-    finally:
-        if sandbox is not None:
-            try:
-                sandbox.destroy()
-            except Exception:
-                logger.warning("Could not destroy CubeSandbox probe sandbox", exc_info=True)
-            finally:
-                with contextlib.suppress(Exception):
-                    sandbox.close()
+    result = probe_backend(spec)
+    if result.get("ok"):
+        result["message_key"] = "cubesandbox_probe_ok"
+    return result
 
 
 def _probe_e2b_compat(row: BackendRow) -> dict[str, Any]:
-    """Install the e2b SDK if needed, then verify command and file APIs in a disposable sandbox."""
-    from octop.infra.backend.e2b_compat_deps import ensure_e2b_compat_deps
-    from octop.infra.backend.e2b_compat_sandbox import E2BCompatSandbox
-
-    try:
-        ensure_e2b_compat_deps(allow_install=True)
-    except RuntimeError as exc:
-        return {"ok": False, "message": str(exc)}
-
+    """Verify command and file APIs in a disposable E2B-compatible sandbox."""
     spec = row_to_backend_spec(row)
     if spec is None:
         return {"ok": False, "message": "configuration incomplete"}
-
-    sandbox = None
-    content = _PROBE_CONTENT.encode()
-    try:
-        headers = spec.get("headers")
-        sandbox = E2BCompatSandbox(
-            template=spec.get("template"),
-            api_url=spec.get("api_url"),
-            api_key=spec.get("api_key"),
-            domain=spec.get("domain"),
-            headers=dict(headers) if isinstance(headers, dict) else None,
-            workspace_dir=str(spec.get("workspace_dir") or "/workspace"),
-            lifecycle="ephemeral",
-            timeout=120,
-            command_timeout=15,
-        )
-        path = f"{sandbox.sandbox_workspace_dir}/octop-backend-probe.txt"
-        uploaded = sandbox.upload_files([(path, content)])[0]
-        if uploaded.error:
-            return {
-                "ok": False,
-                "message": f"E2B-compatible sandbox upload failed: {uploaded.error}",
-            }
-        result = sandbox.execute(f"test -s {path}")
-        if result.exit_code:
-            return {"ok": False, "message": "E2B-compatible sandbox command probe failed"}
-        downloaded = sandbox.download_files([path])[0]
-        if downloaded.error or downloaded.content != content:
-            return {"ok": False, "message": "E2B-compatible sandbox read-back failed"}
-        return {"ok": True, "message_key": "e2b_compat_probe_ok"}
-    except Exception as exc:
-        logger.info("E2B-compatible sandbox probe failed: %s", exc)
-        return {"ok": False, "message": str(exc)}
-    finally:
-        if sandbox is not None:
-            try:
-                sandbox.destroy()
-            except Exception:
-                logger.warning("Could not destroy E2B-compatible probe sandbox", exc_info=True)
-            finally:
-                with contextlib.suppress(Exception):
-                    sandbox.close()
+    result = probe_backend(spec)
+    if result.get("ok"):
+        result["message_key"] = "e2b_compat_probe_ok"
+    return result
 
 
 def _probe_tos(spec: dict[str, Any]) -> dict[str, Any]:

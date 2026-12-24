@@ -45,6 +45,17 @@ describe("<ConnectorCard />", () => {
     expect(title.className).toMatch(/name/);
   });
 
+  it("shows the connector kind in the ID spot for computer use", () => {
+    render(
+      <ConnectorCard
+        entry={makeEntry({ kind: "open-computer-use", name: "Octop 电脑操控" })}
+        onConfigure={() => undefined}
+      />,
+    );
+
+    expect(screen.getByText("open-computer-use")).toBeTruthy();
+  });
+
   it("renders the OpenAlex catalog logo instead of the generic MCP fallback", () => {
     const { container } = render(
       <ConnectorCard

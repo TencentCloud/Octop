@@ -17,6 +17,7 @@ from octop.infra.db.repos.users import UserRepo
 from octop.infra.knowledge import jobs
 from octop.infra.knowledge.files import write_document
 from octop.infra.knowledge.index import KnowledgeIndex
+from octop.infra.knowledge.service import KnowledgeService
 
 
 def test_enqueue_index_document_limits_concurrency(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -54,6 +55,134 @@ def test_enqueue_index_document_limits_concurrency(monkeypatch: pytest.MonkeyPat
 
     asyncio.run(run())
     assert peak == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancel_first", [False, True])
+async def test_same_document_waits_without_blocking_another_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancel_first: bool
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    monkeypatch.setattr(jobs, "INDEX_CONCURRENCY", 2)
+    jobs.reset_index_semaphore_for_tests()
+    entered = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    started_newer = threading.Event()
+
+    def process(text: str, kb: str, doc: str) -> None:
+        if text == "older":
+            entered.set()
+            assert release.wait(10)
+        elif text == "newer":
+            started_newer.set()
+        KnowledgeIndex(kb).replace_doc_chunks(doc, [text], [[1.0, 0.0]])
+        if text == "older":
+            finished.set()
+
+    monkeypatch.setattr(jobs, "process_document", process)
+    monkeypatch.setattr(jobs, "mark_document_reindexed", lambda *_: False)
+    first = jobs.enqueue_index_document("older", "kb", "doc")
+    try:
+        assert await asyncio.to_thread(entered.wait, 3)
+        if cancel_first:
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+        second = jobs.enqueue_index_document("newer", "kb", "doc")
+        other = jobs.enqueue_index_document("other", "another-kb", "doc")
+        # The duplicate must not consume the spare slot while waiting.
+        await asyncio.wait_for(other, 3)
+        overlapped = started_newer.is_set()
+    finally:
+        release.set()
+    if not cancel_first:
+        await first
+    await asyncio.wait_for(second, 3)
+    assert await asyncio.to_thread(finished.wait, 3)
+    assert KnowledgeIndex("kb").list_doc_chunks("doc") == [(0, "newer")]
+    assert not overlapped
+
+
+@pytest.mark.asyncio
+async def test_cancelled_indexer_keeps_global_slot_until_thread_returns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs.reset_index_semaphore_for_tests()
+    entered = threading.Event()
+    release = threading.Event()
+
+    def process(*_: object) -> None:
+        entered.set()
+        assert release.wait(10)
+
+    monkeypatch.setattr(jobs, "process_document", process)
+    monkeypatch.setattr(jobs, "mark_document_reindexed", lambda *_: False)
+    first = jobs.enqueue_index_document(None, "kb", "doc")
+    try:
+        assert await asyncio.to_thread(entered.wait, 3)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        assert jobs.index_slot().locked()
+    finally:
+        release.set()
+    await asyncio.wait_for(jobs.enqueue_index_document(None, "kb", "other"), 3)
+
+
+@pytest.mark.asyncio
+async def test_failed_indexer_releases_document_and_slot_for_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs.reset_index_semaphore_for_tests()
+
+    def process(fail: bool, _kb: str, _doc: str) -> None:
+        if fail:
+            raise RuntimeError("embedding failed")
+
+    monkeypatch.setattr(jobs, "process_document", process)
+    monkeypatch.setattr(jobs, "mark_document_reindexed", lambda *_: False)
+    first = jobs.enqueue_index_document(True, "kb", "doc")
+    retry = jobs.enqueue_index_document(False, "kb", "doc")
+    with pytest.raises(RuntimeError, match="embedding failed"):
+        await first
+    await asyncio.wait_for(retry, 3)
+
+
+@pytest.mark.asyncio
+async def test_cancelled_waiters_do_not_block_the_next_index_job() -> None:
+    jobs.reset_index_semaphore_for_tests()
+
+    def queue() -> asyncio.Task[str]:
+        return asyncio.create_task(jobs.run_index_job("kb", "doc", lambda: "done"))
+
+    async with jobs.index_slot():
+        slot_waiter, lock_waiter, retry = queue(), queue(), queue()
+        await asyncio.sleep(0)  # First task waits for the slot, others for its document.
+        for waiter in (lock_waiter, slot_waiter):
+            waiter.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter
+    assert await asyncio.wait_for(retry, 3) == "done"
+
+
+@pytest.mark.asyncio
+async def test_index_submit_failure_releases_slot_and_idle_locks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs.reset_index_semaphore_for_tests()
+
+    def reject(*_: object) -> None:
+        raise RuntimeError("executor closed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(asyncio.get_running_loop(), "run_in_executor", reject)
+        with pytest.raises(RuntimeError, match="executor closed"):
+            await jobs.run_index_job("kb", "0", lambda: None)
+
+    work = (jobs.run_index_job("kb", str(i), lambda: None) for i in range(30))
+    await asyncio.wait_for(asyncio.gather(*work), 5)
+    assert not jobs._document_locks
 
 
 def test_process_document_marks_empty_extract_as_failed(
@@ -299,3 +428,39 @@ def test_indexing_succeeds_when_the_graph_cannot_be_checked(
         await jobs.enqueue_index_document(object(), "kb", "doc")
 
     asyncio.run(run())
+
+
+def test_index_search_and_preview_share_parents_without_embedding_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    repo = KnowledgeRepo(pool)
+    owner = UserRepo(pool).create(username="owner", password_hash="h", role="user")
+    kb = repo.create_base(owner_user_id=owner, name="Docs", embedding_model="m")
+    body = "1. 打开[通道](https://a.org)。添加[定时任务](https://b.org)。\n2. 完成。"
+    doc = repo.create_document(
+        kb_id=kb.id, filename="tasks.md", content_type="text/markdown", byte_size=len(body.encode())
+    )
+    write_document(kb.id, doc.id, doc.filename, body.encode())
+    services = SimpleNamespace(knowledge_repo=repo, settings_repo=SettingsRepo(pool))
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_: None)
+    calls = []
+
+    def embed(_services: object, texts: list[str]) -> list[list[float]]:
+        calls.append(texts)
+        return [[1.0, 0.0] if "任务" in t else [0.0, 1.0] for t in texts]
+
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", embed)
+    jobs.process_document(services, kb.id, doc.id)
+    index = KnowledgeIndex(kb.id)
+    best = index.search([1, 0], 1)[0]
+    assert best.ordinal == 1 and best.text == body.splitlines()[0]
+    assert index.graph_passages(doc.id).chunks == [(0, best.text), (2, "2. 完成。")]
+    preview = KnowledgeService(services).list_document_chunks(kb.id, doc.id, actor_user_id=owner)
+    assert preview["groups"] == [
+        {"ordinal": 0, "text": best.text, "members": [0, 1], "reason": "document", "section": None},
+        {"ordinal": 2, "text": "2. 完成。", "members": [2], "reason": "item", "section": None},
+    ]
+    assert calls == [["1. 打开通道。", "添加定时任务。", "2. 完成。"]]

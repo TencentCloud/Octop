@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
+import random
 import re
 import shutil
 import threading
@@ -17,6 +19,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from octop_harness import HarnessAgent, HarnessAgentConfig, HarnessAgentManager
+from octop_harness.backends import (
+    destroy_persistent_sandbox,
+    e2b_compat_spec_lifecycle,
+    e2b_compat_spec_scope,
+    spec_has_ephemeral_sandbox,
+    spec_has_remote_sandbox,
+)
 from octop_harness.registry import AgentEntry
 from octop_harness.security.models import SecurityPolicy
 from octop_memory import MemoryService
@@ -37,7 +46,11 @@ from octop.infra.agents.memory.backend import memory_backend_from_agent_config
 from octop.infra.agents.memory.slim import MemorySlimCoordinator
 from octop.infra.agents.memory_shared_access import shared_memory_tools
 from octop.infra.agents.providers import HostModelFactory, ProviderStore, sync_providers_to_harness
-from octop.infra.agents.providers.health import ModelHealthRegistry
+from octop.infra.agents.providers.health import (
+    ModelHealthRegistry,
+    provider_status,
+    transient_model_failure,
+)
 from octop.infra.agents.providers.reasoning import reasoning_request_parameters
 from octop.infra.agents.security import SecuritySettingsStore, ToolGuardRulesStore
 from octop.infra.agents.security.hitl_session import (
@@ -95,11 +108,7 @@ from octop.infra.agents.settings.runtime_limits import (
 from octop.infra.agents.settings.runtime_limits import (
     resolve_context_max_tokens as config_context_max_tokens,
 )
-from octop.infra.backend.adapter import (
-    cube_spec_scope,
-    e2b_compat_spec_lifecycle,
-    e2b_compat_spec_scope,
-)
+from octop.infra.backend.adapter import cube_spec_scope
 from octop.infra.backend.docker_spec import (
     enrich_docker_backend_spec,
     inject_docker_global_environment,
@@ -1096,7 +1105,6 @@ class AgentManager:
                     spec.user_id,
                     config.get("backend"),
                     named_kind=self._named_storage_kind,
-                    require_present=True,
                 )
                 self._assert_model_ref(spec.user_id, spec.default_model)
 
@@ -1232,9 +1240,7 @@ class AgentManager:
                     raise
                 if agent is not None and spec.kind == "team":
                     team_backend = self._backend_spec_for_row(row)
-                    if self._spec_is_opensandbox(
-                        team_backend
-                    ) or self._spec_is_ephemeral_e2b_compat(team_backend):
+                    if spec_has_ephemeral_sandbox(team_backend):
                         from octop.infra.agents.teams.service import seed_team_template
 
                         workspace = self._backend_workspace_for_row(row)
@@ -1244,9 +1250,7 @@ class AgentManager:
                         )
                 elif agent is not None and spec.template_name:
                     expert_backend = self._backend_spec_for_row(row)
-                    if self._spec_is_opensandbox(
-                        expert_backend
-                    ) or self._spec_is_ephemeral_e2b_compat(expert_backend):
+                    if spec_has_ephemeral_sandbox(expert_backend):
                         await self._seed_expert_template(row, spec.template_name)
                     reload = getattr(agent, "reload_subagents", None)
                     if callable(reload):
@@ -1371,19 +1375,22 @@ class AgentManager:
                 agent_id, parsed_profile_cfg, pin_workspace_dir=True
             )
             owner_row = self._repos.agent_repo.get(agent_id)
+            previous_cfg = parse_config_json(owner_row.config_json) if owner_row is not None else {}
             if owner_row is not None and getattr(owner_row, "kind", None) == "managed":
                 from octop.infra.agents.managed import preserve_managed_config  # noqa: PLC0415
 
                 preserve_managed_config(
                     parsed_profile_cfg,
-                    parse_config_json(owner_row.config_json),
+                    previous_cfg,
                 )
+            if "backend" not in parsed_profile_cfg and "backend" in previous_cfg:
+                parsed_profile_cfg["backend"] = previous_cfg["backend"]
             if (
                 not compaction_set
                 and COMPACTION_CONFIG_KEY not in parsed_profile_cfg
                 and owner_row is not None
             ):
-                previous = parse_config_json(owner_row.config_json).get(COMPACTION_CONFIG_KEY)
+                previous = previous_cfg.get(COMPACTION_CONFIG_KEY)
                 if isinstance(previous, dict):
                     parsed_profile_cfg[COMPACTION_CONFIG_KEY] = previous
             from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
@@ -1434,7 +1441,7 @@ class AgentManager:
                     owner_row.user_id,
                     parsed_profile_cfg.get("backend"),
                     named_kind=self._named_storage_kind,
-                    previous=parse_config_json(owner_row.config_json).get("backend"),
+                    previous=previous_cfg.get("backend"),
                 )
             lifted = extract_profile_from_config(parsed_profile_cfg)
             kwargs["config_json"] = dumps_config(parsed_profile_cfg)
@@ -1519,16 +1526,18 @@ class AgentManager:
             except (OctopError, ValueError):
                 logger.warning("cannot resolve backend of %s; skip CubeSandbox cleanup", agent_id)
                 backend_spec = None
-            cube = self._agent_cube_spec(backend_spec)
-            if cube is not None:
-                await asyncio.to_thread(
-                    self._destroy_agent_cube_sandbox, self._prepare_cube_backend(cube, row)
+            if (
+                self._agent_cube_spec(backend_spec) is not None
+                or self._agent_persistent_e2b_compat_spec(backend_spec) is not None
+            ):
+                prepared = self._prepare_e2b_compat_backend(
+                    self._prepare_cube_backend(backend_spec, row, include_workspace_backup=False),
+                    row,
                 )
-            e2b_compat = self._agent_persistent_e2b_compat_spec(backend_spec)
-            if e2b_compat is not None:
                 await asyncio.to_thread(
-                    self._destroy_agent_e2b_compat_sandbox,
-                    self._prepare_e2b_compat_backend(e2b_compat, row),
+                    destroy_persistent_sandbox,
+                    prepared,
+                    scopes=("agent",),
                 )
         self._bootstrap_known.pop(agent_id, None)
         self._plugin_tool_labels.pop(agent_id, None)
@@ -1569,6 +1578,14 @@ class AgentManager:
             row = self._repos.agent_repo.get(agent_id)
             if row is None:
                 raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+            cfg = self._agent_config_dict(row)
+            try:
+                self._assert_backend_types_allowed_for_row(row, cfg.get("backend"))
+            except OctopError as exc:
+                self._repos.agent_repo.set_state(
+                    agent_id, "failed", error=format_agent_start_error(exc)
+                )
+                raise
             await self._start_agent(row, init_workspace=False)
 
     def _lifecycle_lock_for(self, agent_id: str) -> asyncio.Lock:
@@ -1733,6 +1750,11 @@ class AgentManager:
     def get_row(self, agent_id: str) -> AgentRow | None:
         """Look up an agent row by its public agent_id (ULID). Returns None if absent."""
         return self._repos.agent_repo.get(agent_id)
+
+    @property
+    def connector_service(self) -> ConnectorService:
+        """The connector service agents load MCP specs from."""
+        return self._connector_svc
 
     def workspace_for_agent(self, agent_id: str) -> Any | None:
         """Return the agent's :class:`BackendWorkspace`.
@@ -2379,6 +2401,68 @@ class AgentManager:
         finally:
             self._end_invocation(agent_id)
 
+    def _chat_recovery(
+        self, agent_id: str, req: dict[str, Any], state: dict[str, Any]
+    ) -> dict[str, Any]:
+        from octop.infra.agents.managed import is_managed_agent
+
+        agent = self._octop_harness_or_none(agent_id)
+        protocol = getattr(agent, "protocol", None)
+        manual = state.pop("resume_checkpoint", None)
+        if getattr(protocol, "supports_model_resume", False) is not True or is_managed_agent(
+            self.get_row(agent_id)
+        ):
+            if manual:
+                raise ValueError("This agent does not support model recovery")
+            return {}
+        cfg = self.get_config(agent_id)
+        retry = resolve_model_retry(cfg)
+        attempts = cfg.get("turn_resume_max_attempts")
+        maximum = min(10, max(0, attempts)) if isinstance(attempts, int) else 0
+        # The signature is a guard, never a source of authority. Every request
+        # is rebuilt with the current user's permissions and resource policies.
+        scope = {
+            k: req.get(k)
+            for k in (
+                "agent_id",
+                "thread_id",
+                "user",
+                "allowed_tools",
+                "skills",
+                "mcp_servers",
+                "conversation_mode",
+            )
+        }
+        fingerprint = hashlib.sha256(
+            json.dumps(scope, sort_keys=True, default=str).encode()
+        ).hexdigest()
+        state.update(scope=fingerprint, maximum=maximum)
+        state.pop("checkpoint", None)
+        if manual and state.pop("resume_scope", None) != fingerprint:
+            raise ValueError("Turn resources changed, cannot resume")
+        opts = req.get("configurable") or {}
+        automatic = opts.get("octop_auto_route") is True
+        ref = str(req.get("model") or opts.get("model") or "")
+
+        def decide(exc: Exception, checkpoint: dict[str, Any]) -> float | None:
+            from langgraph.errors import GraphRecursionError
+
+            if isinstance(exc, GraphRecursionError) or transient_model_failure(exc):
+                state["checkpoint"] = checkpoint
+            count = int(state.get("count", 0))
+            if (
+                not transient_model_failure(exc)
+                or count >= maximum
+                or state.get("sent_partial")
+                or state.get("stopped")
+            ):
+                return None
+            state["interruption"] = provider_status(exc) or type(exc).__name__
+            delay = min(retry.max_delay, retry.initial_delay * 2**count) * random.uniform(0.8, 1.0)
+            return float(max(delay, self._model_health.retry_after(ref) if automatic else 0.0))
+
+        return {"on_model_failure": decide, "resume_checkpoint": manual}
+
     async def stream(self, agent_id: str, request: dict[str, Any]) -> AsyncIterator[Any]:
         """Stream harness chunks (Langfuse tracing handled inside octop-harness)."""
         if self._harness_manager is None:
@@ -2390,7 +2474,11 @@ class AgentManager:
             self._track_invocation(agent_id),
         ):
             self._apply_pending_bootstrap_graph_refresh(agent_id)
+            request = dict(request)
+            recovery = request.pop("_octop_turn", None)
             req = self._prepare_stream_request(agent_id, request)
+            if recovery is not None:
+                recovery["recursion_limit"] = req.get("recursion_limit") or 9999
             await attach_managed_turn(self, agent_id, req)
             from octop.infra.agents.teams.file_target import (  # noqa: PLC0415
                 bind_turn_file_target,
@@ -2402,7 +2490,10 @@ class AgentManager:
                 self._turn_model_access_from_request(req),
                 bind_turn_file_target(req),
             ):
-                chunk_stream = self._harness_manager.stream(agent_id, cast(Any, req))
+                options = (
+                    self._chat_recovery(agent_id, req, recovery) if recovery is not None else {}
+                )
+                chunk_stream = self._harness_manager.stream(agent_id, cast(Any, req), **options)
                 try:
                     async for chunk in chunk_stream:
                         yield chunk
@@ -4759,6 +4850,22 @@ class AgentManager:
         cfg = parse_config_json(row.config_json)
         return overlay_skill_package_ids(cfg, row)
 
+    def _assert_backend_types_allowed_for_row(
+        self,
+        row: AgentRow,
+        backend_spec: Any,
+    ) -> None:
+        if row.user_id is None:
+            return
+        from octop.infra.users.resource_policy import raise_if_backend_types_disallowed
+
+        raise_if_backend_types_disallowed(
+            self._repos.user_policy_repo,
+            row.user_id,
+            backend_spec,
+            named_kind=self._named_storage_kind,
+        )
+
     def _backend_spec_for_row(
         self,
         row: AgentRow,
@@ -4801,12 +4908,23 @@ class AgentManager:
         resolved = windows_neutralize_host_root(resolved, workspace_dir=workspace_dir)
         return omit_docker_volumes(resolved)
 
+    def _authorized_backend_spec_for_row(
+        self,
+        row: AgentRow,
+        *,
+        cfg: dict[str, Any] | None = None,
+        workspace_dir: Path | None = None,
+    ) -> Any:
+        effective_cfg = self._agent_config_dict(row) if cfg is None else cfg
+        self._assert_backend_types_allowed_for_row(row, effective_cfg.get("backend"))
+        return self._backend_spec_for_row(row, cfg=effective_cfg, workspace_dir=workspace_dir)
+
     def resolved_backend_spec(self, agent_id: str) -> Any:
         """Backend spec for *agent_id* with Octop docker enrichments applied."""
         row = self._repos.agent_repo.get(agent_id)
         if row is None:
             return None
-        spec = self._backend_spec_for_row(row)
+        spec = self._authorized_backend_spec_for_row(row)
         return self._prepare_e2b_compat_backend(
             self._prepare_cube_backend(self._prepare_docker_backend(spec, row), row),
             row,
@@ -4847,40 +4965,8 @@ class AgentManager:
             )
         return False
 
-    @classmethod
-    def _spec_is_ephemeral_e2b_compat(cls, spec: Any) -> bool:
-        if spec == "e2b_compat":
-            return True
-        if not isinstance(spec, dict):
-            return False
-        if str(spec.get("type") or "").lower() == "e2b_compat":
-            return e2b_compat_spec_lifecycle(spec) == "ephemeral"
-        if spec.get("type") == "composite":
-            routes = spec.get("routes")
-            children = routes.values() if isinstance(routes, dict) else ()
-            return any(
-                cls._spec_is_ephemeral_e2b_compat(child)
-                for child in (spec.get("default"), *children)
-            )
-        return False
-
-    @classmethod
-    def _spec_is_persistent_e2b_compat(cls, spec: Any) -> bool:
-        if not isinstance(spec, dict):
-            return False
-        if str(spec.get("type") or "").lower() == "e2b_compat":
-            return e2b_compat_spec_lifecycle(spec) == "persistent"
-        if spec.get("type") == "composite":
-            routes = spec.get("routes")
-            children = routes.values() if isinstance(routes, dict) else ()
-            return any(
-                cls._spec_is_persistent_e2b_compat(child)
-                for child in (spec.get("default"), *children)
-            )
-        return False
-
     def _prepare_e2b_compat_backend(self, backend: Any, row: AgentRow) -> Any:
-        """Bind persistent e2b_compat ownership while preserving per-instance connection fields."""
+        """Strip untrusted connection fields and bind persistent e2b_compat ownership."""
         if isinstance(backend, dict) and backend.get("type") == "composite":
             return {
                 **backend,
@@ -4893,18 +4979,32 @@ class AgentManager:
         if not self._spec_is_e2b_compat(backend):
             return backend
         spec = backend if isinstance(backend, dict) else {"type": "e2b_compat"}
-        if e2b_compat_spec_lifecycle(spec) != "persistent":
-            return backend
+        allowed = {
+            "template",
+            "timeout",
+            "command_timeout",
+            "workspace_dir",
+            "auto_pause",
+            "octop_backend",
+        }
+        lifecycle = e2b_compat_spec_lifecycle(spec)
+        prepared: dict[str, Any] = {
+            "type": "e2b_compat",
+            "lifecycle": lifecycle,
+            **{key: value for key, value in spec.items() if key in allowed},
+        }
+        if lifecycle != "persistent":
+            return prepared
         if row.user_id is None:
             raise ValueError("Persistent e2b_compat sandbox requires an agent with an owner")
-        return {
-            **spec,
-            "type": "e2b_compat",
-            "lifecycle": "persistent",
-            "octop_scope": e2b_compat_spec_scope(spec),
-            "octop_user": str(row.user_id),
-            "octop_agent": row.agent_id,
-        }
+        prepared.update(
+            {
+                "octop_scope": e2b_compat_spec_scope(spec),
+                "octop_user": str(row.user_id),
+                "octop_agent": row.agent_id,
+            }
+        )
+        return prepared
 
     @classmethod
     def _agent_persistent_e2b_compat_spec(cls, backend: Any) -> dict[str, Any] | None:
@@ -4926,35 +5026,20 @@ class AgentManager:
                     return found
         return None
 
-    @classmethod
-    def _destroy_agent_e2b_compat_sandbox(cls, backend: Any) -> None:
-        spec = cls._agent_persistent_e2b_compat_spec(backend)
-        if spec is None:
-            return
-        from octop.infra.backend.e2b_compat_deps import ensure_e2b_compat_deps
-        from octop.infra.backend.e2b_compat_sandbox import (
-            E2BCompatSandboxMissingError,
-            e2b_compat_backend_from_spec,
-        )
-
-        ensure_e2b_compat_deps(allow_install=True)
-        try:
-            sandbox = e2b_compat_backend_from_spec({**spec, "reuse_only": True})
-        except E2BCompatSandboxMissingError:
-            return
-        try:
-            sandbox.destroy()
-        finally:
-            sandbox.close()
-
-    def _prepare_cube_backend(self, backend: Any, row: AgentRow) -> Any:
+    def _prepare_cube_backend(
+        self, backend: Any, row: AgentRow, *, include_workspace_backup: bool = True
+    ) -> Any:
         """Bind CubeSandbox ownership to the persisted agent and trusted host settings."""
         if isinstance(backend, dict) and backend.get("type") == "composite":
             return {
                 **backend,
-                "default": self._prepare_cube_backend(backend.get("default"), row),
+                "default": self._prepare_cube_backend(
+                    backend.get("default"), row, include_workspace_backup=include_workspace_backup
+                ),
                 "routes": {
-                    prefix: self._prepare_cube_backend(route, row)
+                    prefix: self._prepare_cube_backend(
+                        route, row, include_workspace_backup=include_workspace_backup
+                    )
                     for prefix, route in (backend.get("routes") or {}).items()
                 },
             }
@@ -4972,7 +5057,10 @@ class AgentManager:
             "octop_user": str(row.user_id),
             "octop_agent": row.agent_id,
         }
-        prepared.update(self._cube_workspace_backup())
+        # Runtime startup resolves the backup spec. Deletion only reuses an
+        # existing sandbox, so it must not pass the raw restore configuration.
+        if include_workspace_backup:
+            prepared.update(self._cube_workspace_backup())
         return prepared
 
     @staticmethod
@@ -5019,24 +5107,6 @@ class AgentManager:
                     return cube
         return None
 
-    @classmethod
-    def _destroy_agent_cube_sandbox(cls, backend: Any) -> None:
-        spec = cls._agent_cube_spec(backend)
-        if spec is None:
-            return
-        from octop_harness.backends.cube_sandbox import CubeSandbox, CubeSandboxMissingError
-
-        try:
-            sandbox = CubeSandbox(
-                **{key: value for key, value in spec.items() if key != "type"}, reuse_only=True
-            )
-        except CubeSandboxMissingError:
-            return
-        try:
-            sandbox.destroy()
-        finally:
-            sandbox.close()
-
     def _prepare_docker_backend(self, backend: Any, row: AgentRow) -> Any:
         """Inject Octop docker defaults (prefix / agent_id / username) without overwrite."""
         if not isinstance(backend, dict) or backend.get("type") != "docker":
@@ -5062,7 +5132,6 @@ class AgentManager:
         from octop_harness.backends.workspace import BackendWorkspace  # noqa: PLC0415
 
         from octop.infra.agents.workspace.dir import system_files_path_from_config  # noqa: PLC0415
-        from octop.infra.backend.e2b_compat_deps import ensure_e2b_compat_deps  # noqa: PLC0415
         from octop.infra.backend.opensandbox_deps import ensure_opensandbox_deps  # noqa: PLC0415
         from octop.infra.backend.resolve_backend import resolve_octop_backend  # noqa: PLC0415
 
@@ -5071,14 +5140,12 @@ class AgentManager:
         if workspace_dir is None:
             workspace_dir = self.resolve_workspace_dir(row.agent_id)
         backend = self._prepare_docker_backend(
-            self._backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir),
+            self._authorized_backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir),
             row,
         )
         backend = self._prepare_cube_backend(backend, row)
         backend = self._prepare_e2b_compat_backend(backend, row)
-        if (
-            self._spec_is_opensandbox(backend) or self._spec_is_ephemeral_e2b_compat(backend)
-        ) and not allow_ephemeral_remote:
+        if spec_has_ephemeral_sandbox(backend) and not allow_ephemeral_remote:
             # Stopped-agent / seed fallback: do not create a throwaway remote sandbox.
             backend = {
                 "type": "filesystem",
@@ -5087,8 +5154,6 @@ class AgentManager:
             }
         elif self._spec_is_opensandbox(backend):
             ensure_opensandbox_deps(allow_install=True)
-        elif self._spec_is_e2b_compat(backend):
-            ensure_e2b_compat_deps(allow_install=True)
         from octop.infra.backend.compat import adapt_backend_protocol  # noqa: PLC0415
 
         return BackendWorkspace(
@@ -5125,10 +5190,8 @@ class AgentManager:
         if not expert.files and not (expert_dir / MANIFEST_FILENAME).is_file():
             return
 
-        seed_backend = self._backend_spec_for_row(row)
-        if self._spec_is_opensandbox(seed_backend) or self._spec_is_ephemeral_e2b_compat(
-            seed_backend
-        ):
+        seed_backend = self._authorized_backend_spec_for_row(row)
+        if spec_has_ephemeral_sandbox(seed_backend):
             if self._harness_manager is None:
                 logger.info(
                     "Agent %s: skip expert template seed until runtime (ephemeral remote sandbox)",
@@ -5202,6 +5265,9 @@ class AgentManager:
                     )
                     return
                 logger.exception("Background reload failed for agent %s", agent_id)
+                if isinstance(exc, OctopError) and exc.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED:
+                    await asyncio.to_thread(self._quiesce_octop_memory, agent_id)
+                    await self._harness_manager.aremove_agent(agent_id)
                 self._repos.agent_repo.set_state(
                     agent_id,
                     "failed",
@@ -5532,7 +5598,8 @@ class AgentManager:
 
         backend = self._prepare_e2b_compat_backend(
             self._prepare_cube_backend(
-                self._backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir), row
+                self._authorized_backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir),
+                row,
             ),
             row,
         )
@@ -5550,9 +5617,7 @@ class AgentManager:
             row,
             cfg=cfg,
             workspace_dir=workspace_dir,
-            allow_ephemeral_remote=(
-                self._spec_is_opensandbox(backend) or self._spec_is_ephemeral_e2b_compat(backend)
-            ),
+            allow_ephemeral_remote=spec_has_ephemeral_sandbox(backend),
         )
 
         from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
@@ -5660,6 +5725,9 @@ class AgentManager:
 
         from octop.infra.agents.middleware.binary_read_guard import BinaryReadGuardMiddleware
         from octop.infra.agents.middleware.browser_profile import BrowserProfileMiddleware
+        from octop.infra.agents.middleware.computer_use_activity import (
+            ComputerUseActivityMiddleware,
+        )
         from octop.infra.agents.middleware.host_dispatch_guard import HostDispatchGuardMiddleware
         from octop.infra.agents.middleware.mcp_output_schema import (
             McpOutputSchemaMiddleware,
@@ -5702,7 +5770,8 @@ class AgentManager:
             TeamDispatchBriefingMiddleware(),
             TeamFileTargetMiddleware(agent_id=row.agent_id, lookup=self.get_agent),
             KnowledgeSearchHintMiddleware(),
-            BrowserProfileMiddleware(),
+            BrowserProfileMiddleware(workspace_dir=workspace_dir),
+            ComputerUseActivityMiddleware(agent_name=row.name or row.agent_id, locale=agent_locale),
             BinaryReadGuardMiddleware(),
             SharedAgentAssetGuardMiddleware(
                 owner_user_id=uid if isinstance(uid, int) else None,
@@ -5833,9 +5902,7 @@ class AgentManager:
         harness_backend: Any = (
             ws.backend
             if (
-                self._spec_is_opensandbox(backend)
-                or self._spec_is_cubesandbox(backend)
-                or self._spec_is_e2b_compat(backend)
+                spec_has_remote_sandbox(backend)
                 or is_adapted_backend(ws.backend)
                 or is_remote_backend_spec(backend)
             )

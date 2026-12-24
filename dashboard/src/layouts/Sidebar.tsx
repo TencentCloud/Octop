@@ -40,11 +40,14 @@ import {
   railShortcutLabel,
 } from "../utils/railShortcuts";
 import { preferencesApi } from "../api/modules/preferences";
+import { pluginsApi, type PluginAppItem } from "../api/modules/plugins";
+import { PLUGINS_CHANGED_EVENT } from "../pages/Admin/Plugins/pluginsEvents";
 import { publicUrl } from "../utils/publicUrl";
 import {
   COLLAPSED_WIDTH,
   EXPANDED_WIDTH,
   buildNavSections,
+  navItemLabel,
   navSectionLabel,
   type NavItem,
   type NavSection,
@@ -130,6 +133,7 @@ function useNavGroupCollapse(navSections: NavSection[], selectedKey: string) {
 }
 
 interface SidebarProps {
+  onGuideReady?: (userId: number | null) => void;
   selectedKey: string;
   collapsed: boolean;
   onToggle: () => void;
@@ -237,7 +241,7 @@ function NavItemButton({
             minWidth: 0,
           }}
         >
-          {t(item.labelKey)}
+          {navItemLabel(item, t)}
           {item.key === "admin-advanced" && role === "admin" && hasUpdate ? (
             <span className={styles.navUpdateBadge}>
               {t("nav.newVersionBadge", "有新版本")}
@@ -420,6 +424,7 @@ function NavList({
 }
 
 export default function Sidebar({
+  onGuideReady,
   selectedKey,
   collapsed,
   onToggle,
@@ -428,7 +433,7 @@ export default function Sidebar({
 }: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { isDark } = useTheme();
   const role = useUserRole();
   const user = useCurrentUser();
@@ -441,14 +446,20 @@ export default function Sidebar({
   const [chatSidebarOpen, setChatSidebarOpen] = useChatSidebarOpen();
   const showChatRailToggle = !isMinimal;
   const chatRailOpen = showChatRailToggle && onChatPath && chatSidebarOpen;
+  const [pluginApps, setPluginApps] = useState<PluginAppItem[]>([]);
+  const locale = i18n.resolvedLanguage || i18n.language;
   const catalog = useMemo(
-    () => buildNavSections(user, { mobileEnabled }),
-    [user, mobileEnabled],
+    () => buildNavSections(user, { mobileEnabled, pluginApps, locale }),
+    [user, mobileEnabled, pluginApps, locale],
   );
   const [savedLayout, setSavedLayout] = useState<SidebarNavLayout | null>(null);
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const onboardingChecked = useRef(false);
+  const [guideDoneFor, setGuideDoneFor] = useState<number | null>(null);
+  useEffect(() => {
+    onGuideReady?.(onboardingOpen ? null : guideDoneFor);
+  }, [guideDoneFor, onboardingOpen, onGuideReady]);
   const navSections = useMemo(
     () => sectionsFromLayout(catalog, savedLayout),
     [catalog, savedLayout],
@@ -459,6 +470,30 @@ export default function Sidebar({
   );
 
   useEffect(() => {
+    if (!user) {
+      setPluginApps([]);
+      return;
+    }
+    let cancelled = false;
+    const loadPluginApps = () => {
+      void pluginsApi
+        .listApps()
+        .then((apps) => {
+          if (!cancelled) setPluginApps(apps);
+        })
+        .catch(() => {
+          /* plugin apps are optional */
+        });
+    };
+    loadPluginApps();
+    window.addEventListener(PLUGINS_CHANGED_EVENT, loadPluginApps);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(PLUGINS_CHANGED_EVENT, loadPluginApps);
+    };
+  }, [user]);
+
+  useEffect(() => {
     if (!user) return;
     let cancelled = false;
     void preferencesApi
@@ -466,6 +501,7 @@ export default function Sidebar({
       .then((prefs) => {
         if (cancelled) return;
         setSavedLayout(prefs.sidebar_nav ?? null);
+        setGuideDoneFor(prefs.onboarding_completed ? user.id : null);
         // Open the welcome guide once per session for users who have not
         // finished or skipped it yet.
         if (!onboardingChecked.current) {
@@ -589,6 +625,7 @@ export default function Sidebar({
   const onboarding = (
     <OnboardingGuide
       open={onboardingOpen}
+      onCompleted={() => setGuideDoneFor(user?.id ?? null)}
       onClose={() => setOnboardingOpen(false)}
     />
   );

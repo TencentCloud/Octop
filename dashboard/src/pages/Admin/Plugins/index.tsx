@@ -5,12 +5,14 @@ import { Tabs } from "antd";
 import PageShell from "../../../layouts/PageShell";
 import { InstalledPluginsPanel } from "./InstalledPluginsPanel";
 import { PluginMarketPanel } from "./PluginMarketPanel";
+import ThemesPanel from "./ThemesPanel";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { PLUGIN_TAB_PERMISSIONS, userCan } from "../../../utils/permissions";
 
-type TabKey = "installed" | "market";
+type TabKey = "installed" | "themes" | "market";
 
 function parseTab(raw: string | null): TabKey {
+  if (raw === "themes") return "themes";
   if (raw === "market") return "market";
   // Legacy ?tab=agent-tools redirects to installed (tools live in plugin detail).
   return "installed";
@@ -25,7 +27,7 @@ export default function AdminPluginsPage() {
   );
   const visibleTabs = useMemo(
     () =>
-      (["installed", "market"] as const).filter((key) =>
+      (["installed", "themes", "market"] as const).filter((key) =>
         userCan(user, PLUGIN_TAB_PERMISSIONS[key]),
       ),
     [user],
@@ -64,6 +66,15 @@ export default function AdminPluginsPage() {
                   key: "installed",
                   label: t("plugins.tabInstalled"),
                   children: <InstalledPluginsPanel />,
+                },
+              ]
+            : []),
+          ...(visibleTabs.includes("themes")
+            ? [
+                {
+                  key: "themes",
+                  label: t("plugins.tabThemes"),
+                  children: <ThemesPanel />,
                 },
               ]
             : []),

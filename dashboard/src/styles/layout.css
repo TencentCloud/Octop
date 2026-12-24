@@ -260,7 +260,14 @@ html[data-octop-desktop-chrome] [role="combobox"],
 html[data-octop-desktop-chrome] [role="menu"],
 html[data-octop-desktop-chrome] [role="dialog"],
 html[data-octop-desktop-chrome] [role="alertdialog"],
-html[data-octop-desktop-chrome] [tabindex],
+/* Antd drawers keep their fixed inset:0 wrapper (tabindex="-1",
+   pointer-events:none) mounted after closing; Blink ignores pointer-events
+   when collecting app-region rects, so tagging the wrapper no-drag would
+   permanently wipe out the macOS top drag strip. Mask + [role="dialog"]
+   cover the open drawer instead. */
+html[data-octop-desktop-chrome] [tabindex]:not(.octop-drawer):not(.ant-drawer),
+html[data-octop-desktop-chrome] .octop-drawer-mask,
+html[data-octop-desktop-chrome] .ant-drawer-mask,
 html[data-octop-desktop-chrome] [contenteditable]:not([contenteditable="false"]),
 html[data-octop-desktop-chrome] [draggable="true"],
 html[data-octop-desktop-chrome] [data-octop-no-drag] {
@@ -611,6 +618,8 @@ html[data-theme="dark"] .octop-ant-modal-header {
 /* Form */
 .octop-form-item-extra,
 .ant-form-item-extra {
+  margin-top: 6px;
+  min-height: unset;
   font-size: 12px;
   color: var(--fn-text-tertiary);
   line-height: 1.5;
@@ -875,4 +884,36 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb {
 }
 html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.18);
+}
+
+/* Match Monaco editor scrollbars to the dashboard 6px rounded thumb. */
+.monaco-editor .monaco-scrollable-element > .scrollbar {
+  background: transparent !important;
+}
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider {
+  border-radius: var(--fn-radius-full, 9999px) !important;
+  background: var(--fn-text-quaternary) !important;
+}
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider:hover,
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider.active {
+  background: var(--fn-text-tertiary) !important;
+}
+html[data-theme="dark"]
+  .monaco-editor
+  .monaco-scrollable-element
+  > .scrollbar
+  > .slider {
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+html[data-theme="dark"]
+  .monaco-editor
+  .monaco-scrollable-element
+  > .scrollbar
+  > .slider:hover,
+html[data-theme="dark"]
+  .monaco-editor
+  .monaco-scrollable-element
+  > .scrollbar
+  > .slider.active {
+  background: rgba(255, 255, 255, 0.24) !important;
 }
