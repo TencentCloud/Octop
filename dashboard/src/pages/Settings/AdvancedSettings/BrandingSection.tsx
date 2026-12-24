@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Switch, Tooltip } from "antd";
-import { Download, RotateCcw, Upload } from "lucide-react";
+import { Crop, Download, RotateCcw, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { brandingApi } from "../../../api/modules/appConfig";
 import { ApiResponseError } from "../../../api/responseError";
@@ -14,24 +14,20 @@ import {
 import { message } from "../../../utils/antdMessage";
 import { publicUrl } from "../../../utils/publicUrl";
 import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
+import LogoCropDialog from "./LogoCropDialog";
+import {
+  initialCrop,
+  maxLogoBytes,
+  outputSize,
+  readLogo,
+  type LogoDraft,
+} from "./logoCrop";
 import panel from "./AppConfigPanel.module.less";
 import styles from "./BrandingSection.module.less";
 
 const slots = ["mark", "light", "dark"] as const;
-type Changes = Partial<Record<LogoSlot, File | null>>;
+type Changes = Partial<Record<LogoSlot, LogoDraft | null>>;
 const proportions = { mark: "1:1", light: "2:1 – 5:1", dark: "2:1 – 5:1" };
-
-async function dimensions(file: File) {
-  const image = new Image();
-  const url = URL.createObjectURL(file);
-  try {
-    image.src = url;
-    await image.decode();
-    return { width: image.naturalWidth, height: image.naturalHeight };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 function usePreview(file?: File | null) {
   const [url, setUrl] = useState<string>();
@@ -55,10 +51,15 @@ export default function BrandingSection() {
   const [reuse, setReuse] = useState<boolean>();
   const [error, setError] = useState<{ slot: LogoSlot; text: string }>();
   const [busy, setBusy] = useState<"check" | "save" | "download">();
+  const [editing, setEditing] = useState<{
+    slot: LogoSlot;
+    draft: LogoDraft;
+  }>();
+  const originalUrl = usePreview(editing?.draft.source.file);
   const draft = {
-    mark: usePreview(changes.mark),
-    light: usePreview(changes.light),
-    dark: usePreview(changes.dark),
+    mark: usePreview(changes.mark?.file),
+    light: usePreview(changes.light?.file),
+    dark: usePreview(changes.dark?.file),
   };
 
   function hasImage(slot: LogoSlot) {
@@ -94,15 +95,18 @@ export default function BrandingSection() {
     return original + "?builtin=1";
   }
 
-  function clearImage(slot: LogoSlot) {
+  function undo(slot: LogoSlot) {
     setError(undefined);
-    if (slot === "mark") setReuse(false);
     setChanges((prev) => {
       const next = { ...prev };
-      if (saved[slot]) next[slot] = null;
-      else delete next[slot];
+      delete next[slot];
       return next;
     });
+  }
+
+  function clearImage(slot: LogoSlot) {
+    setError(undefined);
+    setChanges((prev) => ({ ...prev, [slot]: null }));
   }
 
   async function select(slot: LogoSlot, file?: File) {
@@ -116,34 +120,30 @@ export default function BrandingSection() {
       reject(t("branding.invalid", { slot: name }));
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
+    if (file.size > maxLogoBytes) {
       reject(t("branding.tooLarge", { slot: name }));
       return;
     }
     setBusy("check");
     try {
-      const { width, height } = await dimensions(file);
-      const validRatio =
-        slot === "mark"
-          ? width === height
-          : width >= 2 * height && width <= 5 * height;
-      if (!validRatio) {
-        reject(
-          t("branding.dimensions", {
-            slot: name,
-            width,
-            height,
-            ratio: proportions[slot],
-          }),
-        );
+      const source = await readLogo(file);
+      if (!source) {
+        reject(t("branding.transparent", { slot: name }));
         return;
       }
+      const { width, height } = source;
       if (Math.max(width, height) > 4096) {
         reject(t("branding.oversize", { slot: name, width, height }));
         return;
       }
       setError(undefined);
-      setChanges((prev) => ({ ...prev, [slot]: file }));
+      const crop = initialCrop(slot, source);
+      const next = { source, crop, file };
+      if (crop.ratio !== width / height) {
+        setEditing({ slot, draft: next });
+        return;
+      }
+      setChanges((prev) => ({ ...prev, [slot]: next }));
     } catch {
       reject(t("branding.invalid", { slot: name }));
     } finally {
@@ -166,7 +166,7 @@ export default function BrandingSection() {
     else if (useMark !== saved.use_mark) data.set("use_mark", String(useMark));
     for (const slot of slots) {
       const value = changes[slot];
-      if (value) data.set(slot, value);
+      if (value) data.set(slot, value.file);
       else if (!reset && value === null) data.append("clear", slot);
     }
     setBusy("save");
@@ -234,73 +234,125 @@ export default function BrandingSection() {
         <p className={panel.sectionHint}>{t("branding.description")}</p>
       </div>
       <div className={styles.grid}>
-        {slots.map((slot) => (
-          <div key={slot} className={styles.slot}>
-            <input
-              id={`brand-${slot}`}
-              hidden
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={(event) => {
-                void select(slot, event.target.files?.[0]);
-                event.target.value = "";
-              }}
-            />
-            <button
-              type="button"
-              className={styles.upload}
-              disabled={!!busy}
-              aria-describedby={`brand-info-${slot}`}
-              aria-invalid={error?.slot === slot}
-              aria-errormessage={
-                error?.slot === slot ? "brand-error" : undefined
-              }
-              aria-label={t("branding.uploadLabel", {
-                slot: t(`branding.${slot}`),
-              })}
-              onClick={() => document.getElementById(`brand-${slot}`)?.click()}
-            >
-              <span className={styles[slot]}>
-                <img src={preview(slot)} alt={t(`branding.${slot}`)} />
-              </span>
-              <span className={styles.label}>
-                <Upload size={14} aria-hidden />
-                {t(`branding.${slot}`)}
-              </span>
-              <span className={styles.info} id={`brand-info-${slot}`}>
-                <span>{proportions[slot]}</span>
-                <span>
-                  {t(
-                    inherits(slot)
-                      ? "branding.linked"
-                      : changes[slot]
-                      ? "branding.pending"
-                      : hasImage(slot)
-                      ? "branding.custom"
-                      : "branding.builtin",
-                  )}
-                </span>
-              </span>
-            </button>
-            {hasImage(slot) && (
-              <Tooltip
-                title={t("branding.clear", { slot: t(`branding.${slot}`) })}
+        {slots.map((slot) => {
+          const value = changes[slot];
+          const name = t(`branding.${slot}`);
+          return (
+            <div key={slot} className={styles.slot}>
+              <input
+                id={`brand-${slot}`}
+                hidden
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(event) => {
+                  void select(slot, event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                className={styles.upload}
+                disabled={!!busy}
+                aria-describedby={`brand-info-${slot}`}
+                aria-invalid={error?.slot === slot}
+                aria-errormessage={
+                  error?.slot === slot ? "brand-error" : undefined
+                }
+                aria-label={t("branding.uploadLabel", {
+                  slot: name,
+                })}
+                onClick={() =>
+                  document.getElementById(`brand-${slot}`)?.click()
+                }
               >
-                <Button
-                  className={styles.clear}
-                  size="small"
-                  icon={<RotateCcw size={13} />}
-                  aria-label={t("branding.clear", {
-                    slot: t(`branding.${slot}`),
-                  })}
-                  disabled={!!busy}
-                  onClick={() => clearImage(slot)}
-                />
-              </Tooltip>
-            )}
-          </div>
-        ))}
+                <span className={styles[slot]}>
+                  <img src={preview(slot)} alt={name} />
+                </span>
+                <span className={styles.label}>
+                  <Upload size={14} aria-hidden />
+                  {name}
+                </span>
+                <span className={styles.info} id={`brand-info-${slot}`}>
+                  <span>{proportions[slot]}</span>
+                  <span>
+                    {t(
+                      inherits(slot)
+                        ? "branding.linked"
+                        : value !== undefined
+                        ? "branding.pending"
+                        : hasImage(slot)
+                        ? "branding.custom"
+                        : "branding.builtin",
+                    )}
+                  </span>
+                </span>
+              </button>
+              {value !== undefined && (
+                <div className={styles.actions}>
+                  {value && (
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<Crop size={14} />}
+                      disabled={!!busy}
+                      aria-label={t("branding.editTitle", { slot: name })}
+                      onClick={() => setEditing({ slot, draft: value })}
+                    >
+                      {t("branding.adjust")}
+                    </Button>
+                  )}
+                  <Button
+                    size="small"
+                    type="text"
+                    disabled={!!busy}
+                    aria-label={t("branding.undoLabel", { slot: name })}
+                    onClick={() => undo(slot)}
+                  >
+                    {t("branding.undo")}
+                  </Button>
+                </div>
+              )}
+              {value === undefined && hasImage(slot) && (
+                <Tooltip title={t("branding.clear", { slot: name })}>
+                  <Button
+                    className={styles.clear}
+                    size="small"
+                    icon={<RotateCcw size={13} />}
+                    aria-label={t("branding.clear", {
+                      slot: name,
+                    })}
+                    disabled={!!busy}
+                    onClick={() => clearImage(slot)}
+                  />
+                </Tooltip>
+              )}
+            </div>
+          );
+        })}
       </div>
+      {editing && originalUrl && (
+        <LogoCropDialog
+          slot={editing.slot}
+          draft={editing.draft}
+          url={originalUrl}
+          linked={
+            editing.slot === "mark"
+              ? slots.filter(inherits).map((slot) => t(`branding.${slot}`))
+              : []
+          }
+          onCancel={() => setEditing(undefined)}
+          onApply={(value, unlink) => {
+            setError(undefined);
+            if (unlink) setReuse(false);
+            setChanges((prev) => ({ ...prev, [editing.slot]: value }));
+            setEditing(undefined);
+          }}
+        />
+      )}
+      {changes.mark &&
+        outputSize(changes.mark.source, changes.mark.crop).height < 512 && (
+          <p className={styles.warning}>{t("branding.lowResolution")}</p>
+        )}
       {error && (
         <p role="alert" id="brand-error" className={styles.error}>
           {error.text}

@@ -25,6 +25,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+  align-items: start;
   margin-bottom: 8px;
 }
 
@@ -38,7 +39,6 @@
   flex-direction: column;
   align-items: stretch;
   width: 100%;
-  height: 100%;
   overflow: hidden;
   padding: 0;
   border-radius: 8px;
@@ -164,4 +164,26 @@
     white-space: normal;
     height: auto;
   }
+}
+
+.actions {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 4px;
+  :global(.octop-btn) {
+    padding-inline: 5px;
+    font-size: 12px;
+    gap: 4px;
+    @media (pointer: coarse) {
+      min-height: 36px;
+    }
+  }
+}
+
+.warning {
+  color: var(--ant-color-warning-text, #b36a05);
+  font-size: 13px;
+  margin-bottom: 6px;
 }

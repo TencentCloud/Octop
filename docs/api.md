@@ -302,6 +302,8 @@ plugin returns a large `octop_ui` payload, the backend offloads the envelope's
 | `PUT` | `/admin/app-config/branding` | `app_config` | Multipart form with `show_version`, optional `mark`, `light` and `dark` files (static PNG/JPEG/WebP, up to 2 MiB and 4096 × 4096 each). Use 1:1 for the main logo and 2:1 through 5:1 for wordmarks after EXIF orientation. Omitted files are kept. Repeat `clear` for any slot or send `reset=true` to restore all built-in images. Set `use_mark=true` to explicitly use the main logo only for missing wordmarks. |
 | `GET` | `/admin/app-config/branding/archive` | `app_config` | ZIP of customized assets only (22 main logo paths, 3 light, 2 dark) at project-relative paths. Rebuild desktop and fnOS packages after applying the files. Returns 404 without a custom logo. |
 
+In App Config, the dashboard opens a local editor for images outside the accepted aspect ratios. It starts with a centered square crop for the main logo and transparent padding for wordmarks. You can adjust any newly selected image before saving. Applying a crop only updates the preview. Saving branding sends the resulting image and discards the local editing draft. To change the crop after saving, select the original file again. Direct API clients must supply images with the required aspect ratios.
+
 Version visibility controls the navigation and startup display. Update management, diagnostics, and API version reporting remain available.
 
 ## Cron

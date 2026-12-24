@@ -1,9 +1,11 @@
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -18,6 +20,7 @@ import CurrentVersionBadge from "../../../components/CurrentVersionBadge";
 import { CHANNEL_ICONS } from "../../Agent/Channels/components/constants";
 import AppConfigPanel from "./AppConfigPanel";
 import BrandingSection from "./BrandingSection";
+import * as crop from "./logoCrop";
 
 vi.mock("react-i18next", () => {
   const t = (key: string) => key;
@@ -59,9 +62,11 @@ beforeEach(() => {
     '<link rel="icon"><link rel="apple-touch-icon"><link rel="manifest">';
 });
 afterEach(() => {
+  cleanup();
   act(() => applyBranding(defaultBranding));
   document.head.innerHTML = "";
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -188,14 +193,11 @@ it("allows a single wordmark without replacing the application icon", () => {
 });
 
 function pickImage(slot: string, width: number, height: number) {
-  vi.stubGlobal(
-    "Image",
-    class {
-      naturalWidth = width;
-      naturalHeight = height;
-      decode = () => Promise.resolve();
-    },
-  );
+  vi.spyOn(crop, "readLogo").mockImplementationOnce(async (file) => ({
+    width,
+    height,
+    file,
+  }));
   vi.stubGlobal(
     "URL",
     class extends URL {
@@ -241,20 +243,98 @@ it.each([
   ["mark", 640, 960],
   ["light", 500, 500],
   ["dark", 501, 100],
-  ["mark", 4097, 4097],
 ] as const)(
-  "rejects a %s upload of %i x %i before it replaces the preview",
+  "waits for confirmation before changing %s with a %i × %i image",
   async (slot, width, height) => {
     applyBranding(custom);
     render(<BrandingSection />);
     const preview = screen.getByAltText("branding." + slot);
     const original = preview.getAttribute("src");
     pickImage(slot, width, height);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      width > 4096 ? "branding.oversize" : "branding.dimensions",
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("slider")).toHaveAttribute(
+      "min",
+      slot === "mark" ? "100" : "50",
     );
+    expect(preview).toHaveAttribute("src", original);
+    fireEvent.click(screen.getByText("branding.cancel"));
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(preview).toHaveAttribute("src", original);
     expect(screen.getByText("branding.save").closest("button")).toBeDisabled();
     expect(brandingApi.save).not.toHaveBeenCalled();
   },
 );
+
+it("rejects oversized images before offering a crop", async () => {
+  render(<BrandingSection />);
+  pickImage("mark", 4097, 3000);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "branding.oversize",
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText("branding.save").closest("button")).toBeDisabled();
+});
+
+it("keeps the original for recropping and sends only the result on save", async () => {
+  const file = new File(["cropped"], "logo.png", { type: "image/png" });
+  const encode = vi
+    .spyOn(crop, "exportLogo")
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(file);
+  vi.mocked(brandingApi.save).mockResolvedValueOnce(custom);
+  render(<BrandingSection />);
+  pickImage("mark", 640, 960);
+  const zoom = await screen.findByRole("slider");
+  fireEvent.change(zoom, { target: { value: 200 } });
+  fireEvent.click(screen.getByText("branding.apply"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "branding.emptyCrop",
+  );
+  expect(screen.queryByText("branding.pending")).toBeNull();
+  await waitFor(() =>
+    expect(
+      screen.getByText("branding.apply").closest("button"),
+    ).not.toHaveClass("ant-btn-loading"),
+  );
+  fireEvent.click(screen.getByText("branding.apply"));
+  fireEvent.click(await screen.findByText("branding.adjust"));
+  expect(await screen.findByRole("slider")).toHaveValue("200");
+  expect(screen.getByText("320 × 320 px")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("branding.recenter"));
+  expect(screen.getByText("640 × 640 px")).toBeInTheDocument();
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByText("branding.cancel"),
+  );
+  expect(encode).toHaveBeenCalledTimes(2);
+  expect(brandingApi.save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("branding.save"));
+  await waitFor(() =>
+    expect(screen.queryByText("branding.pending")).toBeNull(),
+  );
+  const payload = vi.mocked(brandingApi.save).mock.calls[0][0];
+  expect(payload.get("mark")).toBe(file);
+  expect(payload.has("light")).toBe(false);
+  expect(payload.has("dark")).toBe(false);
+});
+
+it("undoes one direct preview without dropping a different logo or version change", async () => {
+  applyBranding(custom);
+  render(<BrandingSection />);
+  fireEvent.click(screen.getByRole("switch"));
+  pickImage("light", 720, 200);
+  await screen.findByText("branding.pending");
+  const original = screen.getByAltText("branding.mark").getAttribute("src");
+  pickImage("mark", 512, 512);
+  await waitFor(() =>
+    expect(screen.getAllByText("branding.pending")).toHaveLength(2),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getAllByText("branding.undo")[0]);
+  expect(screen.getByAltText("branding.mark")).toHaveAttribute("src", original);
+  expect(screen.getByAltText("branding.light")).toHaveAttribute(
+    "src",
+    "blob:preview-light",
+  );
+  expect(screen.getByRole("switch")).not.toBeChecked();
+  expect(brandingApi.save).not.toHaveBeenCalled();
+});
