@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -156,6 +157,7 @@ def test_group_revoke_hides_shared_expert(env: dict) -> None:
         actor_user_id=env["owner"], query="grouped-title", scope="conversations"
     )
     assert [item.thread_id for item in page.items] == ["gt"]
+    assert [item.thread_id for item in env["search"].recent(actor_user_id=env["owner"])] == ["gt"]
     first = env["search"].search(actor_user_id=env["owner"], query="grouped-title", limit=1)
     assert first.next_cursor
     repos.user_group_member_repo.remove(group.user_group_id, env["owner"])
@@ -163,6 +165,7 @@ def test_group_revoke_hides_shared_expert(env: dict) -> None:
         actor_user_id=env["owner"], query="grouped-title", cursor=first.next_cursor
     )
     assert stale.cursor_stale and not stale.items and stale.next_cursor is None
+    assert env["search"].recent(actor_user_id=env["owner"]) == ()
     page = env["search"].search(
         actor_user_id=env["owner"], query="grouped-title", scope="conversations"
     )
@@ -540,6 +543,18 @@ def test_team_producer_and_protected_shared_path(env: dict) -> None:
     # Producer is a private expert owned by someone else, so the file stays hidden.
     assert hidden.items == ()
 
+    repos.agent_repo.set_shared("member", True)
+    agent_repo = env["services"].repos.agent_repo
+    with patch.object(agent_repo, "get", wraps=agent_repo.get) as get_agent:
+        visible = env["search"].search(
+            actor_user_id=env["owner"], query="result.txt", scope="files"
+        )
+    get_agent.assert_called_once_with("member")
+    (hit,) = visible.items
+    assert hit.agent_id == "team"
+    assert hit.producer_agent_id == "member"
+    assert hit.to_dict()["producer_agent_name"] == "Member"
+
     stranger = repos.user_repo.create(username="str", password_hash="h", role="user")
     repos.agent_repo.set_shared("agt", True)
     insert_thread(
@@ -650,8 +665,8 @@ def test_default_search_and_independent_scope_responses(env: dict) -> None:
 
     client, _ = _http_server(env)
     for scope, expected in (
-        ("conversations", {"thread_id": "a1"}),
-        ("files", {"filename": "block-title.txt"}),
+        ("conversations", {"thread_id": "a1", "role": "title", "agent_name": "Agent agt"}),
+        ("files", {"filename": "block-title.txt", "producer_agent_name": "Agent agt"}),
     ):
         response = client.get("/api/threads/search", params={"q": "block-title", "scope": scope})
         assert response.status_code == 200
@@ -753,6 +768,7 @@ def _http_server(env: dict) -> tuple[TestClient, User]:
         (),
         {
             "services": env["services"],
+            "user_manager": SimpleNamespace(get_by_id=env["repos"].user_repo.get),
             "app_runtime": type(
                 "R",
                 (),
@@ -768,6 +784,154 @@ def _http_server(env: dict) -> tuple[TestClient, User]:
     app.dependency_overrides[current_user] = lambda: user
     app.dependency_overrides[get_server] = lambda: server
     return TestClient(app), user
+
+
+def test_http_search_roles_and_agent_names(env: dict) -> None:
+    repos = env["repos"]
+    repos.agent_repo.create(agent_id="second", user_id=env["owner"], name="Second")
+    for agent_id in ("agt", "second"):
+        insert_thread(
+            repos,
+            thread_id=agent_id,
+            agent_id=agent_id,
+            user_id=env["owner"],
+            title="match",
+            last_active=10,
+            store=env["store"],
+        )
+        for i in (1, 2):
+            add_message(
+                repos,
+                env["store"],
+                thread_id=agent_id,
+                agent_id=agent_id,
+                user_id=env["owner"],
+                seq_text="match",
+                last_active=10,
+                message_id=f"{agent_id}{i}",
+            )
+    # The projected role is authoritative even when the serialized payload differs.
+    with repos.db.transaction() as conn:
+        for mid, role in (("agt2", "ai"), ("second1", " USER "), ("second2", "assistant")):
+            conn.execute("UPDATE thread_messages SET role = ? WHERE message_id = ?", (role, mid))
+    _activate(env)
+    client, _ = _http_server(env)
+    response = client.get("/api/threads/search", params={"q": "match"})
+    assert response.status_code == 200
+    assert [
+        (row["thread_id"], row["msg_seq"], row["role"], row["agent_name"])
+        for row in response.json()["items"]
+    ] == [
+        ("second", None, "title", "Second"),
+        ("agt", None, "title", "Agent agt"),
+        ("second", 2, "assistant", "Second"),
+        ("second", 1, "user", "Second"),
+        ("agt", 2, "assistant", "Agent agt"),
+        ("agt", 1, "user", "Agent agt"),
+    ]
+
+
+def test_http_recent_visibility_order_and_revocation(env: dict) -> None:
+    repos = env["repos"]
+    other = seed_user_agent(repos, username="other", role="user", agent_id="shared")
+    repos.agent_repo.set_shared("shared", True)
+    for tid, agent_id, user_id, active in (
+        ("mine", "agt", env["owner"], 10),
+        ("own-shared", "shared", env["owner"], 10),
+        ("contrib", "shared", other, 20),
+        ("private", "shared", other, 30),
+    ):
+        insert_thread(
+            repos, thread_id=tid, agent_id=agent_id, user_id=user_id, title=tid, last_active=active
+        )
+    repos.thread_repo.set_contributed("contrib", True)
+    with repos.db.transaction() as conn:
+        conn.execute(
+            "UPDATE thread_history_projection SET generation = 7 WHERE thread_id = ?", ("contrib",)
+        )
+    client, _ = _http_server(env)
+    path = "/api/threads/search/recent"
+    response = client.get(path)
+    assert response.status_code == 200
+    assert set(response.json()) == {"items"}
+    items = response.json()["items"]
+    assert [(row["thread_id"], row["agent_name"]) for row in items] == [
+        ("contrib", "Agent shared"),
+        ("own-shared", "Agent shared"),
+        ("mine", "Agent agt"),
+    ]
+    assert items[0] == {
+        "thread_id": "contrib",
+        "agent_id": "shared",
+        "agent_name": "Agent shared",
+        "title": "contrib",
+        "role": "title",
+        "snippet": "",
+        "highlights": [],
+        "msg_seq": None,
+        "anchor_key": None,
+        "last_active": 20,
+        "generation": 7,
+    }
+    assert client.get(path, params={"limit": 2}).json()["items"] == items[:2]
+    assert client.get(path, params={"agent_id": "shared"}).json()["items"] == items[:2]
+    assert client.get(path, params={"agent_id": "unknown"}).status_code == 404
+    assert client.get(path, params={"as_user": other}).status_code == 403
+    assert not env["worker"].activated
+
+    repos.thread_repo.set_contributed("contrib", False)
+    assert client.get(path).json()["items"] == items[1:]
+    repos.agent_repo.set_shared("shared", False)
+    assert client.get(path).json()["items"] == items[2:]
+    assert client.get(path, params={"agent_id": "shared"}).status_code == 403
+
+    admin = repos.user_repo.create(username="root", password_hash="h", role="admin")
+    client.app.dependency_overrides[current_user] = lambda: User(admin, "root", "admin", None)
+    proxy = client.get(path, params={"as_user": other, "agent_id": "shared"})
+    assert proxy.status_code == 200
+    assert [row["thread_id"] for row in proxy.json()["items"]] == ["private", "contrib"]
+    assert client.get(path, params={"as_user": other, "agent_id": "agt"}).status_code == 403
+
+
+def test_recent_limits_and_batched_names(env: dict) -> None:
+    env["repos"].agent_repo.create(agent_id="second", user_id=env["owner"], name="Second")
+    for i in range(21):
+        insert_thread(
+            env["repos"],
+            thread_id=f"recent{i}",
+            agent_id="agt" if i % 2 else "second",
+            user_id=env["owner"],
+            title="recent",
+            last_active=i,
+        )
+    client, _ = _http_server(env)
+    path = "/api/threads/search/recent"
+    assert len(client.get(path).json()["items"]) == 8
+    for limit in (0, 21):
+        assert client.get(path, params={"limit": limit}).status_code == 422
+    assert client.get("/api/threads/search", params={"q": " "}).json()["items"] == []
+    assert client.get("/api/threads/search", params={"q": ""}).status_code == 422
+    search = env["search"]
+    assert len(search.recent(actor_user_id=env["owner"], limit=0)) == 1
+    statements: list[str] = []
+    with env["pool"].connect() as conn:
+        conn.set_trace_callback(statements.append)
+        try:
+            recent = search.recent(actor_user_id=env["owner"], limit=21)
+            page = search.search(actor_user_id=env["owner"], query="recent")
+        finally:
+            conn.set_trace_callback(None)
+    assert len(recent) == len(page.items) == 20
+    assert (
+        {hit.agent_name for hit in recent}
+        == {hit.agent_name for hit in page.items}
+        == {
+            "Agent agt",
+            "Second",
+        }
+    )
+    # One lookup per snapshot even though every row needs a name.
+    assert sum("SELECT agent_id, name FROM agents" in sql for sql in statements) == 2
 
 
 def test_http_around_serializes_dashboard_history(env: dict) -> None:

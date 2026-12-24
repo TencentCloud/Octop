@@ -60,6 +60,18 @@ def threads_from_snapshot(conn: Any, thread_ids: Sequence[str]) -> dict[str, Thr
     return {str(row["thread_id"]): ThreadRow.from_row(row) for row in rows}
 
 
+def agent_names_from_snapshot(conn: Any, agent_ids: Sequence[str]) -> dict[str, str]:
+    wanted = tuple(dict.fromkeys(agent_ids))
+    if not wanted:
+        return {}
+    placeholders = ",".join("?" for _ in wanted)
+    rows = conn.execute(
+        f"SELECT agent_id, name FROM agents WHERE agent_id IN ({placeholders})",
+        wanted,
+    ).fetchall()
+    return {str(row["agent_id"]): str(row["name"]) for row in rows}
+
+
 def projection_from_snapshot(conn: Any, thread_id: str) -> tuple[str, int]:
     row = conn.execute(
         "SELECT status, generation FROM thread_history_projection WHERE thread_id = ?",

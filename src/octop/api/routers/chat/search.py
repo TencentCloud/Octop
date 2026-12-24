@@ -14,6 +14,7 @@ from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.search.contracts import (
     SEARCH_DEFAULT_CONVERSATION_LIMIT,
     SEARCH_MAX_QUERY_CHARS,
+    ConversationHitItem,
     SearchScope,
 )
 
@@ -28,6 +29,10 @@ class WarmupBody(BaseModel):
     """When set, authorize and prefer this agent's visible threads."""
 
     as_user: int | None = Field(default=None, description="Admin impersonation target user id.")
+
+
+class RecentConversationsResponse(BaseModel):
+    items: list[ConversationHitItem]
 
 
 def _search_service(server: Any) -> Any:
@@ -89,6 +94,35 @@ async def search_status(
     return payload_out
 
 
+@router.get(
+    "/threads/search/recent",
+    summary="List recently active visible conversations",
+    response_model=RecentConversationsResponse,
+)
+async def recent_conversations(
+    agent_id: str | None = None,
+    as_user: int | None = None,
+    limit: int = Query(default=8, ge=1, le=20),
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return visible conversation titles in ``items``, most recently active first.
+
+    Each item includes the agent name and last activity time. No search index is required.
+    """
+    if agent_id:
+        require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    service = _search_service(server)
+    items = await _run(
+        service.recent,
+        actor_user_id=user.id,
+        agent_id=agent_id,
+        as_user=as_user,
+        limit=limit,
+    )
+    return {"items": [item.to_dict() for item in items]}
+
+
 @router.get("/threads/search", summary="Search conversations and files")
 async def search_threads(
     q: str = Query(..., min_length=1, max_length=SEARCH_MAX_QUERY_CHARS),
@@ -106,7 +140,8 @@ async def search_threads(
     ``scope`` defaults to ``conversations``. Each page returns the selected scope's
     results in ``items``. Pass ``next_cursor`` as ``cursor`` to continue.
     Conversation pages default to 20 hits. Each matching title or message is
-    returned separately, including when filtering by ``thread_id``. If
+    returned separately with its ``role`` and ``agent_name``, including when filtering by
+    ``thread_id``. File hits include the producing agent's ``producer_agent_name``. If
     ``cursor_stale`` is true, discard the cursor and reload the first page.
     """
     if agent_id:

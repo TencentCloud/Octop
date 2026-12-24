@@ -15,6 +15,7 @@ from octop.infra.search.contracts import (
     SEARCH_DEFAULT_CONVERSATION_LIMIT,
     AroundDirection,
     ConversationHitItem,
+    ConversationHitRole,
     ConversationsPage,
     FilesPage,
     HistoryAroundResponse,
@@ -34,6 +35,7 @@ from octop.infra.search.query_plan import (
 )
 from octop.infra.search.scope import agent_ids_for_store, resolve_search_scope, thread_in_scope
 from octop.infra.search.snapshot import (
+    agent_names_from_snapshot,
     list_visible_threads_for_titles,
     message_map_from_snapshot,
     projections_from_snapshot,
@@ -120,6 +122,47 @@ class GlobalSearchService:
     ) -> SearchStatusSnapshot:
         scope = self._scope(actor_user_id=actor_user_id, as_user=as_user, agent_id=agent_id)
         return self._worker.status(scope=scope)
+
+    def recent(
+        self,
+        *,
+        actor_user_id: int,
+        agent_id: str | None = None,
+        as_user: int | None = None,
+        limit: int = 8,
+    ) -> tuple[ConversationHitItem, ...]:
+        resolved = self._scope(actor_user_id=actor_user_id, as_user=as_user, agent_id=agent_id)
+        page_limit = max(1, min(int(limit), 20))
+        agent_ids = (
+            None if resolved.visible_agent_ids is None else sorted(resolved.visible_agent_ids)
+        )
+        with read_snapshot(self._services.repos.db) as conn:
+            threads = list_visible_threads_for_titles(
+                conn,
+                effective_user_id=resolved.effective_user_id,
+                agent_ids=agent_ids,
+                thread_id=None,
+                after=None,
+                limit=page_limit,
+            )
+            agent_names = agent_names_from_snapshot(conn, [t.agent_id for t in threads])
+            projections = projections_from_snapshot(conn, [t.thread_id for t in threads])
+        return tuple(
+            ConversationHitItem(
+                thread_id=t.thread_id,
+                agent_id=t.agent_id,
+                title=t.title,
+                snippet="",
+                highlights=(),
+                msg_seq=None,
+                anchor_key=None,
+                last_active=t.last_active,
+                generation=projections.get(t.thread_id, ("pending", 1))[1],
+                role="title",
+                agent_name=agent_names.get(t.agent_id),
+            )
+            for t in threads
+        )
 
     def search(
         self,
@@ -495,6 +538,7 @@ class GlobalSearchService:
             wanted_msgs.append((str(cand.get("thread_id") or ""), parsed, generation))
         with read_snapshot(self._services.repos.db) as conn:
             threads = threads_from_snapshot(conn, thread_ids)
+            agent_names = agent_names_from_snapshot(conn, [t.agent_id for t in threads.values()])
             projections = projections_from_snapshot(conn, thread_ids)
             messages = message_map_from_snapshot(conn, wanted_msgs)
         for cand in batch:
@@ -504,6 +548,7 @@ class GlobalSearchService:
                 plan=plan,
                 tier=tier,
                 threads=threads,
+                agent_names=agent_names,
                 projections=projections,
                 messages=messages,
             )
@@ -516,6 +561,7 @@ class GlobalSearchService:
         plan: QueryPlan,
         tier: str,
         threads: Mapping[str, Any],
+        agent_names: Mapping[str, str],
         projections: Mapping[str, tuple[str, int]],
         messages: Mapping[tuple[str, int], Any],
     ) -> ConversationHitItem | None:
@@ -541,6 +587,8 @@ class GlobalSearchService:
                 anchor_key=None,
                 last_active=thread.last_active,
                 generation=_as_int(cand.get("generation")) or generation,
+                role="title",
+                agent_name=agent_names.get(thread.agent_id),
             )
         parsed_generation = _as_int(cand.get("generation") or 1)
         seq = _as_int(cand.get("msg_seq"))
@@ -565,6 +613,9 @@ class GlobalSearchService:
         snippet, highlights = _snippet_and_highlights(display, plan, self._text())
         message_id = row.message_id
         anchor = f"msg:{message_id}" if message_id else f"seq:{generation}:{int(seq)}"
+        role: ConversationHitRole = (
+            "user" if (row.role or "").strip().lower() in {"user", "human"} else "assistant"
+        )
         return ConversationHitItem(
             thread_id=thread.thread_id,
             agent_id=thread.agent_id,
@@ -575,6 +626,8 @@ class GlobalSearchService:
             anchor_key=anchor,
             last_active=thread.last_active,
             generation=generation,
+            role=role,
+            agent_name=agent_names.get(thread.agent_id),
         )
 
 

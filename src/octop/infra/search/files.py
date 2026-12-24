@@ -345,27 +345,29 @@ def _hits_for_thread(
         rel = safe_relative_path(artifact.path)
         if rel is None:
             continue
-        producer = artifact.agent_id or agent_id
+        producer_id = artifact.agent_id or agent_id
         if file_tier(rel, plan) != tier_name:
             continue
         if not file_path_allowed(
             services,
-            producer_agent_id=producer,
+            producer_agent_id=producer_id,
             relative_path=rel,
             scope=scope,
             cache=cache,
         ):
             continue
-        key = (producer, rel)
+        key = (producer_id, rel)
         if key in seen:
             continue
         seen.add(key)
         filename = Path(rel).name
+        producer = cache.agent(producer_id)
         hits.append(
             FileHitItem(
                 thread_id=thread_id,
                 agent_id=agent_id,
-                producer_agent_id=producer,
+                producer_agent_id=producer_id,
+                producer_agent_name=getattr(producer, "name", None),
                 title=title,
                 filename=filename,
                 relative_path=rel,

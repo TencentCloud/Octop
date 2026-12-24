@@ -86,16 +86,19 @@ def test_pg_title_body_files_and_around(pg_env: dict) -> None:
     )
     (title,) = titles.items
     assert title.thread_id == "p1" and title.snippet == "pg-title"
+    assert (title.role, title.agent_name) == ("title", "Agent agt")
     assert title.msg_seq is None and title.anchor_key is None
     body = pg_env["search"].search(
         actor_user_id=pg_env["owner"], query="回滚", scope="conversations"
     )
     (message,) = body.items
+    assert (message.role, message.agent_name) == ("user", "Agent agt")
     assert message.msg_seq == 1 and message.anchor_key == "msg:pm1"
     assert message.snippet == "postgres body 回滚"
     assert [(span.start, span.end) for span in message.highlights] == [(14, 16)]
     files = pg_env["search"].search(actor_user_id=pg_env["owner"], query="pg-title", scope="files")
     assert files.items[0].filename == "pg-title.txt"
+    assert files.items[0].producer_agent_name == "Agent agt"
     around = pg_env["search"].history_around(
         actor_user_id=pg_env["owner"],
         agent_id="agt",
@@ -106,13 +109,16 @@ def test_pg_title_body_files_and_around(pg_env: dict) -> None:
     assert around.anchor_stale is False
 
 
-def test_pg_and_sqlite_flat_pages_match(pg_env: dict, tmp_path: Path) -> None:
-    def pages(env: dict) -> list:
+def test_pg_and_sqlite_flat_pages_and_recent_match(pg_env: dict, tmp_path: Path) -> None:
+    def results(env: dict) -> tuple[list, tuple, tuple]:
+        repos = env["repos"]
+        repos.agent_repo.create(agent_id="team", user_id=env["owner"], name="Team", kind="team")
         for tid, active in (("a", 2), ("b", 2), ("c", 1)):
+            agent_id = "team" if tid == "b" else "agt"
             insert_thread(
-                env["repos"],
+                repos,
                 thread_id=tid,
-                agent_id="agt",
+                agent_id=agent_id,
                 user_id=env["owner"],
                 title="red sky" if tid == "c" else "other",
                 last_active=active,
@@ -120,15 +126,18 @@ def test_pg_and_sqlite_flat_pages_match(pg_env: dict, tmp_path: Path) -> None:
             )
             for i, text in enumerate(("red and sky", "red sky", "red sky again")):
                 add_message(
-                    env["repos"],
+                    repos,
                     env["store"],
                     thread_id=tid,
-                    agent_id="agt",
+                    agent_id=agent_id,
                     user_id=env["owner"],
                     seq_text=text,
                     last_active=active,
                     message_id=f"{tid}{i}",
                 )
+        with repos.db.transaction() as conn:
+            conn.execute("UPDATE thread_messages SET role = 'assistant' WHERE seq = 3")
+        set_artifacts(repos.thread_repo, "b", [{"path": "sky.txt", "agent_id": "agt"}])
         env["search"].warmup(actor_user_id=env["owner"])
         result = []
         cursor = None
@@ -142,7 +151,9 @@ def test_pg_and_sqlite_flat_pages_match(pg_env: dict, tmp_path: Path) -> None:
             if not cursor:
                 break
         assert cursor is None
-        return result
+        recent = env["search"].recent(actor_user_id=env["owner"])
+        files = env["search"].search(actor_user_id=env["owner"], query="sky", scope="files")
+        return result, recent, files.items
 
     pool = SqlitePool(tmp_path / "compare.db")
     try:
@@ -150,11 +161,27 @@ def test_pg_and_sqlite_flat_pages_match(pg_env: dict, tmp_path: Path) -> None:
         owner = seed_user_agent(repos, username="owner", role="user", agent_id="agt")
         store = FakeSearchStore()
         search = make_search(make_services(pool, tmp_path), FakeSearchWorker(store))
-        sqlite = pages({"repos": repos, "owner": owner, "store": store, "search": search})
+        sqlite = results({"repos": repos, "owner": owner, "store": store, "search": search})
     finally:
         pool.close()
-    assert pages(pg_env) == sqlite
-    assert [[(hit.thread_id, hit.msg_seq) for hit in page] for page in sqlite] == [
+    assert results(pg_env) == sqlite
+    pages, recent, (file,) = sqlite
+    assert [(item.thread_id, item.agent_name) for item in recent] == [
+        ("b", "Team"),
+        ("a", "Agent agt"),
+        ("c", "Agent agt"),
+    ]
+    assert (file.agent_id, file.producer_agent_id, file.producer_agent_name) == (
+        "team",
+        "agt",
+        "Agent agt",
+    )
+    assert [(item.role, item.agent_name) for item in pages[0]] == [
+        ("title", "Agent agt"),
+        ("assistant", "Team"),
+        ("user", "Team"),
+    ]
+    assert [[(hit.thread_id, hit.msg_seq) for hit in page] for page in pages] == [
         [("c", None), ("b", 3), ("b", 2)],
         [("a", 3), ("a", 2), ("c", 3)],
         [("c", 2), ("b", 1), ("a", 1)],
