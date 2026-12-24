@@ -3855,3 +3855,133 @@ async def test_authorized_backend_spec_and_start_enforce_allowed_backend_types(
     updated = manager._repos.agent_repo.get("AGT_OMITTED")
     assert updated is not None
     assert updated.last_state == "failed"
+
+
+def test_prepare_stream_request_stamps_observability_identity(manager: AgentManager) -> None:
+    """Langfuse traces get readable username / expert_name / channel fields (#3654)."""
+    user_id = manager._repos.user_repo.create(
+        username="zhangsan",
+        role="user",
+        display_name="张三",
+    )
+    manager._repos.agent_repo.create(
+        agent_id="AGT_OBS",
+        user_id=user_id,
+        name="AI助手-研发",
+    )
+    req = manager._prepare_stream_request(
+        "AGT_OBS",
+        {
+            "messages": [{"role": "user", "content": "hi"}],
+            "thread_id": "t-obs",
+            "user": str(user_id),
+            "source": "wecom/wwid-42",
+            "agent_id": "AGT_OBS",
+        },
+    )
+    metadata = req["metadata"]
+    assert metadata["username"] == "zhangsan"
+    assert metadata["user_display_name"] == "张三"
+    assert metadata["expert_name"] == "AI助手-研发"
+    assert metadata["channel"] == "wecom"
+
+
+def test_prepare_stream_request_observability_fallbacks(manager: AgentManager) -> None:
+    """Caller metadata wins; missing display name stays empty; unknown users stay empty."""
+    user_id = manager._repos.user_repo.create(username="lisi", role="user")
+    manager._repos.agent_repo.create(agent_id="AGT_OBS2", user_id=user_id, name="bot")
+    req = manager._prepare_stream_request(
+        "AGT_OBS2",
+        {
+            "messages": [{"role": "user", "content": "hi"}],
+            "thread_id": "t-obs2",
+            "user": str(user_id),
+            "source": "dashboard",
+        },
+    )
+    metadata = req["metadata"]
+    assert metadata["username"] == "lisi"
+    assert metadata["user_display_name"] == ""
+    assert metadata["expert_name"] == "bot"
+    assert metadata["channel"] == "dashboard"
+
+    # Unknown user id -> empty identity fields, expert/channel still stamped.
+    anon = manager._prepare_stream_request(
+        "AGT_OBS2",
+        {"messages": [], "thread_id": "t2", "user": "404", "source": "feishu/g-1"},
+    )
+    assert anon["metadata"]["username"] == ""
+    assert anon["metadata"]["user_display_name"] == ""
+    assert anon["metadata"]["expert_name"] == "bot"
+    assert anon["metadata"]["channel"] == "feishu"
+
+    # Source without a "/" (cron / channel_type only) -> channel is the whole source.
+    flat = manager._prepare_stream_request(
+        "AGT_OBS2",
+        {"messages": [], "thread_id": "t3", "user": str(user_id), "source": "wecom"},
+    )
+    assert flat["metadata"]["channel"] == "wecom"
+
+
+def test_prepare_stream_request_observability_skips_db_when_supplied(
+    manager: AgentManager,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Present metadata fields skip their identity DB lookups entirely."""
+    user_id = manager._repos.user_repo.create(username="zhangsan", role="user")
+    manager._repos.agent_repo.create(agent_id="AGT_OBS3", user_id=user_id, name="bot")
+
+    user_calls = {"count": 0}
+    original_user_get = manager._repos.user_repo.get
+
+    def counting_user_get(uid: int) -> Any:
+        user_calls["count"] += 1
+        return original_user_get(uid)
+
+    row_calls = {"count": 0}
+    original_row_get = manager.get_row
+
+    def counting_row_get(agent_id: str) -> Any:
+        row_calls["count"] += 1
+        return original_row_get(agent_id)
+
+    monkeypatch.setattr(manager._repos.user_repo, "get", counting_user_get)
+    monkeypatch.setattr(manager, "get_row", counting_row_get)
+
+    req = manager._prepare_stream_request(
+        "AGT_OBS3",
+        {
+            "messages": [],
+            "thread_id": "t-skip",
+            "user": str(user_id),
+            "source": "wecom/wwid-1",
+            "agent_id": "AGT_OBS3",
+            "metadata": {
+                "username": "custom-user",
+                "user_display_name": "Custom User",
+                "expert_name": "custom-expert",
+                "channel": "wecom",
+            },
+        },
+    )
+    assert req["metadata"]["username"] == "custom-user"
+    assert req["metadata"]["expert_name"] == "custom-expert"
+    assert user_calls["count"] == 0
+    assert row_calls["count"] == 0
+
+    # Without caller metadata, each missing identity field costs one lookup,
+    # and repeated turns reuse the same derived values (no growth).
+    derived = manager._prepare_stream_request(
+        "AGT_OBS3",
+        {
+            "messages": [],
+            "thread_id": "t-derive",
+            "user": str(user_id),
+            "source": "wecom/wwid-1",
+            "agent_id": "AGT_OBS3",
+        },
+    )
+    assert derived["metadata"]["username"] == "zhangsan"
+    assert derived["metadata"]["expert_name"] == "bot"
+    assert row_calls["count"] == 1
+    assert user_calls["count"] == 1

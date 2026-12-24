@@ -346,6 +346,7 @@ export type StreamEventKind = "streamStart" | "streamEnd" | "streamResume";
 export interface StreamEvent {
   kind: StreamEventKind;
   sessionId: string;
+  cancelled?: boolean;
 }
 export type SlashActionEvent = {
   action: string;
@@ -1177,7 +1178,7 @@ export function cancelStream(
   if (target?.threadId) settled.add(target.threadId);
   for (const id of settled) {
     if (!id || id === "__empty__") continue;
-    emitStreamEvent({ kind: "streamEnd", sessionId: id });
+    emitStreamEvent({ kind: "streamEnd", sessionId: id, cancelled: true });
     emitSessionEvent({ kind: "turnSettled", sessionId: id });
   }
   if (!state) return;
@@ -2814,7 +2815,7 @@ export async function attachThread(
   state.abortController = controller;
 
   let finished = false;
-  const finish = (mode: "all" | "host" = "all") => {
+  const finish = (mode: "all" | "host" = "all", cancelled = false) => {
     if (finished) return;
     finished = true;
     clearStreamingFlags(state);
@@ -2832,7 +2833,11 @@ export async function attachThread(
       sealInFlightAssistantMessages(state);
     }
     notify(state);
-    emitStreamEvent({ kind: "streamEnd", sessionId });
+    emitStreamEvent({
+      kind: "streamEnd",
+      sessionId,
+      ...(cancelled ? { cancelled: true } : {}),
+    });
     onStreamEnd?.();
   };
 
@@ -2853,7 +2858,7 @@ export async function attachThread(
       } catch {
         // ignore
       }
-      finish();
+      finish("all", true);
     };
     controller.signal.addEventListener("abort", onAbort, { once: true });
 
@@ -3072,7 +3077,7 @@ async function sendTurnWebSocket(
   text: string,
   messageContent: string | Array<Record<string, unknown>>,
   controller: AbortController,
-  finish: (mode?: "all" | "host") => void,
+  finish: (mode?: "all" | "host", cancelled?: boolean) => void,
   modelRef?: string | null,
   threadId?: string | null,
   mcpServers?: string[] | null,
@@ -3137,7 +3142,7 @@ async function sendTurnWebSocket(
       } catch {
         // ignore
       }
-      finish();
+      finish("all", true);
       settle(true);
     };
     controller.signal.addEventListener("abort", onAbort, { once: true });
@@ -3519,7 +3524,7 @@ export async function sendTurn(
   const messageContent = buildUserMessageContent(text, attachments);
 
   let finished = false;
-  const finish = (mode: "all" | "host" = "all") => {
+  const finish = (mode: "all" | "host" = "all", cancelled = false) => {
     if (finished) return;
     finished = true;
     clearStreamingFlags(state);
@@ -3535,7 +3540,11 @@ export async function sendTurn(
       sealInFlightAssistantMessages(state);
     }
     notify(state);
-    emitStreamEvent({ kind: "streamEnd", sessionId });
+    emitStreamEvent({
+      kind: "streamEnd",
+      sessionId,
+      ...(cancelled ? { cancelled: true } : {}),
+    });
     onStreamEnd?.();
   };
 

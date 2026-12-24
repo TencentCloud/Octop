@@ -359,11 +359,11 @@ class WebSocketChannel(BaseChannel):
                     )
                 except Exception:
                     logger.exception("websocket failed to deliver steer.discarded")
+            hitl_parked = self._steer.is_hitl_paused(thread_id)
             try:
                 # hitl_paused means the steer queue is parked server-side and
                 # survives the approval pause (drains after SSE resume) — the
                 # dashboard keeps its chips instead of clearing them.
-                hitl_parked = self._steer.is_hitl_paused(thread_id)
                 await self._hub.push_to_thread(
                     thread_id,
                     {
@@ -377,6 +377,25 @@ class WebSocketChannel(BaseChannel):
                 )
             except Exception:
                 logger.exception("websocket failed to deliver turn.ended thread=%s", thread_id)
+            if starter > 0:
+                agent_id = str(message.tenant_id or "").strip()
+                user_ended: dict[str, Any] = {
+                    "type": "turn.ended",
+                    "turn_id": turn_id,
+                    "thread_id": thread_id,
+                    **({"agent_id": agent_id} if agent_id else {}),
+                    **({"last_turn": summary} if summary else {}),
+                    **({"failed": True} if failed else {}),
+                    **({"hitl_paused": True} if hitl_parked else {}),
+                }
+                try:
+                    await self._hub.push_to_user(starter, user_ended)
+                except Exception:
+                    logger.exception(
+                        "websocket failed to deliver user turn.ended thread=%s user=%s",
+                        thread_id,
+                        starter,
+                    )
 
     async def _send_text(self, subject: ChannelSubject, text: str) -> None:
         if not text:

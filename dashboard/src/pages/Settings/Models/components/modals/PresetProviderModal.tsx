@@ -232,6 +232,7 @@ export function PresetProviderModal({
     if (!key) {
       return { ok: false, error: t("models.pleaseEnterApiKey") };
     }
+    const model = draftModels.find((m) => m.id === modelId);
     return testProviderDraft({
       name: values.name.trim(),
       kind: preset.protocol,
@@ -240,9 +241,8 @@ export function PresetProviderModal({
       model_id: modelId,
       api_mode: apiMode,
       api_fallback: apiFallback,
-      embedding:
-        embeddingLane ||
-        isEmbeddingModel(draftModels.find((m) => m.id === modelId)),
+      embedding: embeddingLane || isEmbeddingModel(model),
+      rerank: isRerankModel(model ?? { id: modelId }),
     });
   };
 

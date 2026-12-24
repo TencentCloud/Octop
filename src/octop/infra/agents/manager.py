@@ -62,6 +62,7 @@ from octop.infra.agents.security.hitl_session import (
 from octop.infra.agents.settings.acp import ACPSettingsStore, runtime_acp_config
 from octop.infra.agents.settings.cls_observability import (
     ClsAgentApplication,
+    ClsMetadata,
     ClsObservabilitySettings,
     ClsObservabilitySettingsStore,
     env_cls_enabled,
@@ -1033,14 +1034,17 @@ class AgentManager:
                 DEFAULT_SYSTEM_FILES_PATH,
                 assert_backend_not_control_plane,
                 assert_safe_workspace_dir,
+                default_agent_workspace_dir,
                 seed_workspace_dir_on_create,
             )
             from octop.infra.users.resource_policy import (
+                POLICY_MAX_AGENTS,
                 POLICY_WORKSPACE_ROOT_DIR,
                 apply_default_backend_type,
                 apply_workspace_root_to_config,
                 assert_agent_quota_available,
                 effective_workspace_root_dir,
+                max_agents_of,
                 raise_if_backend_outside_user_root,
                 raise_if_backend_types_disallowed,
                 raise_if_workspace_dir_outside_user_root,
@@ -1115,6 +1119,9 @@ class AgentManager:
                 storage_backend_repo=getattr(self._repos, "storage_backend_repo", None),
             )
             raw_explicit_ws = config.get("workspace_dir")
+            workspace_dir_was_configured = isinstance(raw_explicit_ws, str) and bool(
+                raw_explicit_ws.strip()
+            )
             if isinstance(raw_explicit_ws, str) and raw_explicit_ws.strip():
                 assert_safe_workspace_dir(
                     raw_explicit_ws,
@@ -1126,7 +1133,8 @@ class AgentManager:
             # Create-time: user-assigned workspace_dir wins when allowed by policy;
             # otherwise allocate the server-assigned default directory.
             # After insert, resolve_workspace_dir reads the DB value as source of truth.
-            seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id)
+            # Defer mkdir until the atomic quota check succeeds.
+            seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id, ensure=False)
             if kind == "managed":
                 from octop.infra.agents.managed import require_managed_fields  # noqa: PLC0415
 
@@ -1193,7 +1201,25 @@ class AgentManager:
                 knowledge_base_ids=knowledge_ids_json,
                 mcp_servers=mcp_servers_json,
                 kind=kind,
+                max_agents=(
+                    max_agents_of(self._repos.user_policy_repo.get(spec.user_id, POLICY_MAX_AGENTS))
+                    if spec.user_id is not None and kind != "team"
+                    else None
+                ),
             )
+            try:
+                if workspace_dir_was_configured:
+                    seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id)
+                else:
+                    default_agent_workspace_dir(
+                        self._paths,
+                        agent_id,
+                        cfg=config,
+                        ensure=True,
+                    )
+            except OSError:
+                self._repos.agent_repo.delete(agent_id)
+                raise
             row = self._repos.agent_repo.get(agent_id)
             assert row is not None
             if spec.is_shared:
@@ -3758,6 +3784,7 @@ class AgentManager:
         use_internal_endpoint: bool = False,
         endpoint: str | None = None,
         mask_content: bool = False,
+        metadata: ClsMetadata | None = None,
         auth_mode: str | None = None,
         api_key: str | None = None,
         secret_id: str | None = None,
@@ -3816,6 +3843,7 @@ class AgentManager:
             use_internal_endpoint=use_internal_endpoint,
             endpoint=endpoint,
             mask_content=mask_content,
+            metadata=metadata,
             auth_mode=auth_mode,
             api_key=api_key,
             secret_id=secret_id,
@@ -5429,7 +5457,60 @@ class AgentManager:
             configurable = dict(req.get("configurable") or {})
             configurable["plugin_tool_configs"] = tool_configs
             req["configurable"] = configurable
+        self._stamp_observability_identity(req)
         return apply_agent_runtime_to_stream_request(req, agent_cfg)
+
+    def _stamp_observability_identity(self, req: dict[str, Any]) -> None:
+        """Attach readable identity fields for observability trace metadata.
+
+        octop-harness forwards every ``ChatRequest.metadata`` entry into the
+        root run's metadata next to its own ``langfuse_user_id`` / ``source``
+        keys, so each Langfuse trace gains a ``username`` (login name),
+        ``user_display_name``, ``expert_name`` and ``channel`` (``wecom`` /
+        ``feishu`` / ``dashboard`` ...) for cost dashboards and audit trails.
+
+        Field semantics: ``username`` is the unique login name — safe to
+        aggregate cost by. ``user_display_name`` is the human-readable label
+        and may repeat across users, so it is display-only. The authoritative
+        identifiers remain the harness-stamped ``langfuse_user_id`` (user) and
+        ``agent_id`` (expert).
+
+        Values already present in the caller-supplied metadata win over the
+        derived ones, and a present field skips its DB lookup entirely: no
+        users-table read happens when ``username`` is supplied, and no
+        agents-table read happens when ``expert_name`` is supplied. The
+        request's own config read (``get_config``) is left untouched so its
+        callers/mocks keep working.
+        """
+        metadata = dict(req.get("metadata") or {})
+
+        if "username" not in metadata:
+            user_row = None
+            raw_user = req.get("user")
+            if not isinstance(raw_user, bool) and isinstance(raw_user, int | str):
+                try:
+                    user_id = int(raw_user)
+                except ValueError:
+                    user_id = 0
+                if user_id > 0:
+                    user_row = self._repos.user_repo.get(user_id)
+            if user_row is not None:
+                metadata.setdefault("username", user_row.username.strip())
+                metadata.setdefault("user_display_name", (user_row.display_name or "").strip())
+            else:
+                metadata.setdefault("username", "")
+                metadata.setdefault("user_display_name", "")
+
+        if "expert_name" not in metadata:
+            agent_key = str(req.get("agent_id") or "").strip()
+            row = self.get_row(agent_key) if agent_key else None
+            metadata["expert_name"] = (row.name or "").strip() if row is not None else ""
+
+        if "channel" not in metadata:
+            source = str(req.get("source") or "").strip()
+            metadata["channel"] = source.split("/", 1)[0] if source else ""
+
+        req["metadata"] = metadata
 
     def _stream_model_label(self, agent_id: str, request: dict[str, Any], thread_id: str) -> str:
         raw = request.get("model")

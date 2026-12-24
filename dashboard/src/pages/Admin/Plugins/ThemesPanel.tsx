@@ -3,6 +3,7 @@ import { Alert, Button, Modal, Spin, Tag, Upload } from "antd";
 import { Check, Palette, Trash2, Upload as UploadIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
+import { modal } from "@/utils/antdModal";
 import {
   themesApi,
   type ThemeItemView,
@@ -10,6 +11,7 @@ import {
 } from "../../../api/modules/themes";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { TabPanelHeader } from "../../Settings/AdvancedSettings/TabPanelHeader";
+import { bustServiceWorkerAndReload } from "../../../utils/reloadOnStaleChunk";
 import tabStyles from "../../Settings/AdvancedSettings/tabContent.module.less";
 import styles from "./ThemesPanel.module.less";
 
@@ -159,26 +161,12 @@ export default function ThemesPanel() {
     try {
       const updated = await themesApi.setActive(theme.id);
       setView(updated);
-      Modal.confirm({
+      modal.confirm({
         title: t("adminThemes.appliedTitle"),
         content: t("adminThemes.appliedHint", { name: theme.name || theme.id }),
         okText: t("adminThemes.reload"),
         cancelText: t("adminThemes.later"),
-        onOk: async () => {
-          try {
-            if ("serviceWorker" in navigator) {
-              const regs = await navigator.serviceWorker.getRegistrations();
-              await Promise.all(regs.map((reg) => reg.unregister()));
-            }
-            if ("caches" in window) {
-              const keys = await caches.keys();
-              await Promise.all(keys.map((key) => caches.delete(key)));
-            }
-          } catch {
-            // Best-effort cache cleanup before reload.
-          }
-          window.location.reload();
-        },
+        onOk: () => bustServiceWorkerAndReload(),
       });
     } catch (err) {
       message.error(apiErrorMessage(err, t("adminThemes.applyFailed"), t));
@@ -186,7 +174,7 @@ export default function ThemesPanel() {
   };
 
   const deleteTheme = (theme: ThemeItemView) => {
-    Modal.confirm({
+    modal.confirm({
       title: t("adminThemes.deleteTitle", { name: theme.name || theme.id }),
       content: t("adminThemes.deleteHint"),
       okText: t("adminThemes.delete"),

@@ -5,7 +5,7 @@ import AppVersionBadge from "../components/AppVersionBadge";
 import CurrentVersionBadge from "../components/CurrentVersionBadge";
 import { useTheme } from "../context/ThemeContext";
 import { typeSize } from "../utils/mobileTypeScale";
-import { publicUrl } from "../utils/publicUrl";
+import { useBranding, wordmark } from "../context/branding";
 
 const { Header: AntHeader } = Layout;
 
@@ -22,9 +22,8 @@ interface HeaderProps {
  */
 export default function Header({ onToggle, isMobile }: HeaderProps) {
   const { isDark } = useTheme();
-  const mobileLogoSrc = isDark
-    ? publicUrl("logo_horizontal_white.png")
-    : publicUrl("logo_horizontal_dark.png");
+  const branding = useBranding();
+  const centered = !branding.show_version;
 
   if (!isMobile) return null;
 
@@ -32,13 +31,33 @@ export default function Header({ onToggle, isMobile }: HeaderProps) {
   // under the status bar; pad the chrome so controls stay tappable (#664).
   const safeTop = "env(safe-area-inset-top, 0px)";
 
+  const logo = (
+    <img
+      src={wordmark(branding, isDark)}
+      alt="octop"
+      style={{
+        height: 36,
+        width: "auto",
+        maxWidth: centered ? "100%" : 160,
+        objectFit: "contain",
+        flexShrink: 0,
+        display: "block",
+        justifySelf: "center",
+      }}
+    />
+  );
+
   return (
     <AntHeader
       style={{
         height: `calc(var(--fn-header-height) + ${safeTop})`,
         padding: `${safeTop} calc(12px + var(--window-controls-inset-end, 0px)) 0 12px`,
         boxSizing: "border-box",
-        display: "flex",
+        display: centered ? "grid" : "flex",
+        // Reserve equal space on both sides for navigation, update and install.
+        gridTemplateColumns: centered
+          ? "1fr min(160px, 100% - 132px) 1fr"
+          : undefined,
         alignItems: "center",
         justifyContent: "space-between",
         background: "var(--fn-header-bg)",
@@ -78,40 +97,34 @@ export default function Header({ onToggle, isMobile }: HeaderProps) {
             <MenuIcon size={20} strokeWidth={1.8} />
           </button>
         )}
-        <img
-          src={mobileLogoSrc}
-          alt="octop"
-          style={{
-            height: 36,
-            width: "auto",
-            maxWidth: 160,
-            objectFit: "contain",
-            flexShrink: 0,
-            display: "block",
-          }}
-        />
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 4,
-            minWidth: 0,
-            flexShrink: 1,
-          }}
-        >
-          <CurrentVersionBadge isMobile />
-          <AppVersionBadge isMobile />
-        </div>
+        {!centered && (
+          <>
+            {logo}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 4,
+                minWidth: 0,
+              }}
+            >
+              <CurrentVersionBadge isMobile />
+              <AppVersionBadge isMobile />
+            </div>
+          </>
+        )}
       </div>
-
+      {centered && logo}
       <div
         style={{
           display: "flex",
+          justifyContent: "flex-end",
           alignItems: "center",
           gap: 4,
           flexShrink: 0,
         }}
       >
+        {centered && <AppVersionBadge isMobile />}
         <PwaInstallPrompt compact />
       </div>
     </AntHeader>

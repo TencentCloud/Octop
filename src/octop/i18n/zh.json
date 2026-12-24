@@ -18,6 +18,14 @@
     "probe": "保存前测试连接？"
   },
   "cls_cli": {
+    "metadata": "自定义追踪字段",
+    "no_test_span": "Langfuse 未能生成单条测试 Span，请检查是否已启用追踪。",
+    "test_span_rejected": "CLS 拒绝了测试 Span。",
+    "trace_id": "Trace ID",
+    "test_trace_local": "请在本机运行 send-test-trace 并省略 --server-url。该命令读取本地实例数据库中的配置。",
+    "invalid_metadata": "请传入扁平 JSON 对象。键名使用英文字母、数字、下划线、点或短横线，值使用不超过 200 字符的字符串、数字或布尔值。",
+    "metadata_unbound": "请先在实例数据库中配置并启用 CLS，或在绑定日志主题时一并传入 --metadata。",
+    "metadata_unsupported": "此 Octop 服务端不支持 CLS 自定义字段，请先更新服务端。",
     "environment_incomplete": "请检查 Octop 服务环境中的地域、Trace Topic ID、接入类型和腾讯云凭证。",
     "saved_incomplete": "请先用 octop cls config 补全 CLS 配置，再测试连接。",
     "token_required": "请通过 OCTOP_ACCESS_TOKEN 提供具有可观测权限的 Octop 访问令牌。",
@@ -1393,6 +1401,25 @@
     "query_required": "请提供检索关键词。",
     "body_required": "评论内容不能为空。",
     "unknown_tool": "未知的 Gitea 工具：{name}"
+  },
+  "caldav": {
+    "invalid_url": "CalDAV 地址不能包含用户名、密码、查询参数或片段。",
+    "username_required": "请填写 CalDAV 用户名。",
+    "password_required": "请填写 CalDAV 密码。",
+    "http_error": "CalDAV 请求失败：HTTP {status}。{reason}",
+    "network_error": "无法连接 CalDAV 服务器，请检查地址和网络连通。",
+    "invalid_response": "CalDAV 服务器返回了无效响应。",
+    "auth_error": "CalDAV 登录失败，请检查用户名和密码。",
+    "no_calendars": "这个账号下没有找到日历。",
+    "calendar_required": "账号下有多个日历时必须提供 calendar_url。",
+    "unknown_calendar": "calendar_url 不是这个账号下的日历。",
+    "unknown_event": "event_url 不在这个账号的日历中。",
+    "invalid_time": "请提供有效的 {field} 时间。",
+    "range_required": "请提供 start 和 end。",
+    "summary_required": "请提供 summary。",
+    "event_required": "请提供 event_url。",
+    "untrusted_url": "CalDAV 服务器指向了 {host}，它不是已配置的服务器，密码未发送过去。如果确认可信，请把它填为 CalDAV 地址。",
+    "unknown_tool": "未知的 CalDAV 工具：{name}"
   },
   "cnb": {
     "invalid_base_url": "CNB API 地址不能包含用户名、密码、查询参数或片段。",

@@ -107,7 +107,7 @@ def test_linux_status_names_the_remote_desktop(
     monkeypatch.setattr(cu, "_A11Y_BUS_SERVICE", service)
     monkeypatch.setattr(cu, "_platform", lambda: "linux")
     monkeypatch.setattr(cu.os, "environ", virtual_desktop)
-    monkeypatch.setattr(cu.shutil, "which", lambda _name: "/usr/bin/open-computer-use")
+    monkeypatch.setattr(cu, "locate_connector_binary", lambda _kind: "/usr/bin/open-computer-use")
     monkeypatch.setattr(
         cu,
         "_run",
@@ -127,7 +127,7 @@ def test_linux_status_without_desktop_or_atspi(
     monkeypatch.setattr(cu, "_platform", lambda: "linux")
     monkeypatch.setattr(cu.os, "environ", virtual_desktop)
     monkeypatch.setattr(ocu_launch, "display_socket_exists", lambda _d: False)
-    monkeypatch.setattr(cu.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(cu, "locate_connector_binary", lambda _kind: None)
     status = cu.computer_use_status()
     assert status.display is None
     assert status.remote_desktop is None
@@ -178,7 +178,7 @@ def test_set_target_feeds_status(
     monkeypatch.setattr(cu.os, "environ", environ)
     monkeypatch.setattr(cu, "_A11Y_BUS_SERVICE", tmp_path / "missing.service")
     monkeypatch.setattr(cu, "_streamed_displays", lambda: {":99"})
-    monkeypatch.setattr(cu.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(cu, "locate_connector_binary", lambda _kind: None)
     cu.set_target("remote")
     status = cu.computer_use_status()
     assert status.target == "remote"

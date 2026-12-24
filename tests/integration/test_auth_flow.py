@@ -76,6 +76,7 @@ async def test_change_password(client):
         json={"old_password": "OldPass12", "new_password": "NewPass12"},
     )
     assert r.status_code == 204
+    assert r.headers["cache-control"] == "no-store"
     renewed = r.headers.get("X-Octop-Access-Token")
     assert renewed
     assert renewed != tok

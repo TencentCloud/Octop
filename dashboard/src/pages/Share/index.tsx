@@ -9,6 +9,7 @@ import {
 import { isNotFoundApiError } from "../../utils/apiError";
 import { primeServerTimezone } from "../../hooks/useServerTimezone";
 import { VoiceOutputProvider } from "../../context/VoiceOutputContext";
+import { useBranding } from "../../context/branding";
 import { convertHistoryMessages } from "../Chat/hooks/useChat";
 import { groupConsecutiveAssistantMessages } from "../Chat/utils/messageGrouping";
 import AssistantTurnView from "../Chat/components/AssistantTurnView";
@@ -65,13 +66,14 @@ export default function SharePage() {
       ? state.view.title || t("chat.sharePage.fallbackTitle")
       : t("chat.sharePage.fallbackTitle");
 
+  const { page_title: pageTitle } = useBranding();
   useEffect(() => {
     const previous = document.title;
-    document.title = title;
+    document.title = pageTitle ? `${title} · ${pageTitle}` : title;
     return () => {
       document.title = previous;
     };
-  }, [title]);
+  }, [title, pageTitle]);
 
   const groups = useMemo(() => {
     if (state.kind !== "ready") return [];

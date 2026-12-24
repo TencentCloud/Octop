@@ -45,16 +45,60 @@ export function isChunkLoadError(error: unknown): boolean {
   return CHUNK_ERROR_RE.test(text);
 }
 
-/** Drop SW + Cache Storage so the next load is not served a stale shell. */
-export async function bustServiceWorkerAndReload(): Promise<void> {
+/** Max time to wait for SW unregistration and html-shell cache cleanup before reloading. */
+export const BUST_SW_TIMEOUT_MS = 500;
+
+const HTML_SHELL_CACHE = "html-shell";
+
+/** Drop SW + html-shell cache (with timeout) and clear other caches in the background before reloading. */
+export async function bustServiceWorkerAndReload(
+  timeoutMs: number = BUST_SW_TIMEOUT_MS,
+): Promise<void> {
   try {
+    const criticalTasks: Promise<unknown>[] = [];
+
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map((r) => r.unregister()));
+      criticalTasks.push(
+        Promise.resolve()
+          .then(() => navigator.serviceWorker.getRegistrations())
+          .then((regs) => Promise.allSettled(regs.map((r) => r.unregister()))),
+      );
     }
+
     if (typeof caches !== "undefined") {
-      const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k)));
+      criticalTasks.push(
+        Promise.resolve().then(() => caches.delete(HTML_SHELL_CACHE)),
+      );
+      try {
+        void caches
+          .keys()
+          .then((keys) =>
+            Promise.allSettled(
+              keys
+                .filter((k) => k !== HTML_SHELL_CACHE)
+                .map((k) => caches.delete(k)),
+            ),
+          )
+          .catch(() => {});
+      } catch {
+        // Best-effort background cleanup for non-critical caches.
+      }
+    }
+
+    if (criticalTasks.length > 0) {
+      let timerId: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.allSettled(criticalTasks),
+          new Promise<void>((resolve) => {
+            timerId = setTimeout(resolve, timeoutMs);
+          }),
+        ]);
+      } finally {
+        if (timerId !== undefined) {
+          clearTimeout(timerId);
+        }
+      }
     }
   } catch {
     // Still reload — a soft refresh is better than staying on a blank page.

@@ -43,6 +43,7 @@ import { preferencesApi } from "../api/modules/preferences";
 import { pluginsApi, type PluginAppItem } from "../api/modules/plugins";
 import { PLUGINS_CHANGED_EVENT } from "../pages/Admin/Plugins/pluginsEvents";
 import { publicUrl } from "../utils/publicUrl";
+import { useBranding, wordmark, brandMark } from "../context/branding";
 import {
   COLLAPSED_WIDTH,
   EXPANDED_WIDTH,
@@ -435,6 +436,7 @@ export default function Sidebar({
   const location = useLocation();
   const { t, i18n } = useTranslation();
   const { isDark } = useTheme();
+  const branding = useBranding();
   const role = useUserRole();
   const user = useCurrentUser();
   const setUser = useSetCurrentUser();
@@ -521,9 +523,7 @@ export default function Sidebar({
   // macOS traffic lights sit above the brand; Windows already has its own
   // caption row, so the logo starts at the top of the rail.
   const reserveTrafficLightBand = desktopChrome === "mac";
-  const wordmarkSrc = isDark
-    ? publicUrl("logo_horizontal_white.png")
-    : publicUrl("logo_horizontal_dark.png");
+  const wordmarkSrc = wordmark(branding, isDark);
 
   const selectMinimalPane = useCallback(
     (pane: MinimalNavPane, opts?: { expand?: boolean }) => {
@@ -562,22 +562,36 @@ export default function Sidebar({
     if (isMobile) onToggle();
   };
 
+  const centerDrawerLogo = isMobile && !branding.show_version;
   const brandInner = (
     <>
       <img
-        src={isRailCollapsed ? publicUrl("logo_mark.svg") : wordmarkSrc}
+        src={
+          isRailCollapsed
+            ? brandMark(branding) ?? publicUrl("logo_mark.svg")
+            : wordmarkSrc
+        }
         alt="Octop"
-        className={isRailCollapsed ? styles.brandMarkCollapsed : undefined}
+        className={cx(
+          !isRailCollapsed && !isMobile && styles.wordmark,
+          isRailCollapsed && !branding.mark && styles.brandMarkCollapsed,
+        )}
         style={{
-          height: isRailCollapsed ? 26 : isMobile ? 38 : 36,
+          height: isRailCollapsed ? 26 : isMobile ? 38 : undefined,
           width: "auto",
-          maxWidth: isRailCollapsed ? 36 : isMobile ? 190 : 160,
+          maxWidth: isRailCollapsed
+            ? 36
+            : centerDrawerLogo
+            ? "calc(100% - 80px)"
+            : isMobile
+            ? 190
+            : undefined,
           objectFit: "contain",
           display: "block",
           flexShrink: 0,
         }}
       />
-      {!isRailCollapsed && !isMobile && (
+      {!isRailCollapsed && !isMobile && branding.show_version && (
         /* Let the version badges shrink without squeezing the wordmark. */
         <div className={styles.brandMeta}>
           <CurrentVersionBadge isMobile={isMobile} />
@@ -799,7 +813,10 @@ export default function Sidebar({
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            padding: "env(safe-area-inset-top, 0px) 12px 0 16px",
+            position: "relative",
+            padding: centerDrawerLogo
+              ? "env(safe-area-inset-top, 0px) 12px 0"
+              : "env(safe-area-inset-top, 0px) 12px 0 16px",
             boxSizing: "border-box",
             flexShrink: 0,
             gap: 8,
@@ -809,6 +826,7 @@ export default function Sidebar({
             style={{
               display: "flex",
               alignItems: "center",
+              justifyContent: centerDrawerLogo ? "center" : undefined,
               gap: 6,
               minWidth: 0,
               flex: 1,
@@ -821,6 +839,7 @@ export default function Sidebar({
             onClick={onToggle}
             aria-label={t("nav.collapseSidebar")}
             style={{
+              ...(centerDrawerLogo && { position: "absolute", right: 12 }),
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -922,6 +941,9 @@ export default function Sidebar({
           className={cx(
             styles.brandRow,
             isRailCollapsed && styles.brandRowCollapsed,
+            !isRailCollapsed &&
+              !branding.show_version &&
+              styles.brandRowAligned,
           )}
         >
           {brandInner}

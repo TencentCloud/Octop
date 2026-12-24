@@ -19,6 +19,12 @@ import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import PageLoading from "../../components/PageLoading";
 import NotFoundPage from "../../components/NotFoundPage";
+import {
+  buildProxyRequestInit,
+  fetchAsDataUrl,
+  isStaticAvatarAssetPath,
+  normalizeProxyApiPath,
+} from "./proxy";
 import { PLUGIN_IFRAME_SANDBOX } from "./sandbox";
 
 export interface PluginAppContext {
@@ -47,66 +53,6 @@ interface PluginAppEsmModule {
   setup?: (
     host: PluginAppHost,
   ) => React.ComponentType<{ host: PluginAppHost }> | undefined;
-}
-
-const BLOCKED_PROXY_PREFIXES = [
-  "/auth/login",
-  "/auth/password",
-  "/auth/mfa",
-  "/auth/passkey",
-  "/auth/device",
-  "/setup",
-];
-
-function normalizeProxyApiPath(rawPath: unknown): string | null {
-  if (typeof rawPath !== "string") return null;
-  const trimmed = rawPath.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
-  if (trimmed.includes("://")) return null;
-  const stripped = trimmed.startsWith("/api/")
-    ? trimmed.slice(4)
-    : trimmed === "/api"
-    ? "/"
-    : trimmed;
-  const lower = stripped.toLowerCase();
-  for (const prefix of BLOCKED_PROXY_PREFIXES) {
-    if (lower === prefix || lower.startsWith(`${prefix}/`)) return null;
-  }
-  return stripped;
-}
-
-function isStaticAvatarAssetPath(rawPath: unknown): rawPath is string {
-  if (typeof rawPath !== "string") return false;
-  const trimmed = rawPath.trim();
-  return (
-    trimmed.startsWith("/experts/avatars/") &&
-    !trimmed.includes("..") &&
-    !trimmed.includes("://")
-  );
-}
-
-async function fetchAsDataUrl(url: string, withAuth: boolean): Promise<string> {
-  const headers: Record<string, string> = {};
-  if (withAuth) {
-    const token = getAuthToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-  }
-  const res = await fetch(url, { headers });
-  if (!res.ok) {
-    const err = new Error(`HTTP ${res.status}`) as Error & { status?: number };
-    err.status = res.status;
-    throw err;
-  }
-  const blob = await res.blob();
-  return await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () =>
-      typeof reader.result === "string"
-        ? resolve(reader.result)
-        : reject(new Error("Failed to read asset"));
-    reader.onerror = () => reject(new Error("Failed to read asset"));
-    reader.readAsDataURL(blob);
-  });
 }
 
 class AppErrorBoundary extends Component<
@@ -287,7 +233,8 @@ function IframePluginApp({
             respondErr(new Error("Blocked or invalid asset path"), 403);
             return;
           }
-          void fetchAsDataUrl(getApiUrl(assetApiPath), true)
+          const assetInit = buildProxyRequestInit(data.method, data.body);
+          void fetchAsDataUrl(getApiUrl(assetApiPath), true, assetInit)
             .then(respondOk)
             .catch((err) => respondErr(err));
           return;
@@ -298,18 +245,7 @@ function IframePluginApp({
           respondErr(new Error("Blocked or invalid API path"), 403);
           return;
         }
-        const method =
-          typeof data.method === "string" &&
-          /^(GET|POST|PUT|PATCH|DELETE)$/i.test(data.method)
-            ? data.method.toUpperCase()
-            : "GET";
-        const init: RequestInit = { method };
-        if (data.body !== undefined && method !== "GET") {
-          init.body =
-            typeof data.body === "string"
-              ? data.body
-              : JSON.stringify(data.body);
-        }
+        const init = buildProxyRequestInit(data.method, data.body);
         void request<unknown>(apiPath, init)
           .then(respondOk)
           .catch((err: unknown) => respondErr(err));

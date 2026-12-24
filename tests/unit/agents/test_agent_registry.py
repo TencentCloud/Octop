@@ -393,6 +393,118 @@ async def test_create_duplicate_name_rejected(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["expert", "managed"])
+async def test_create_rechecks_quota_before_workspace_side_effects(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    services = _make_services(tmp_path)
+    fake_hm = _make_fake_hm()
+    registry = _make_registry(services, fake_hm=fake_hm)
+    uid = services.user_repo.create(username="alice", password_hash="h", role="user")
+    services.user_policy_repo.set(uid, "max_agents", "1")
+    repo = services.agent_repo
+    original_create = repo.create
+
+    def create_after_competing_insert(**kwargs: Any) -> str:
+        original_create(agent_id="winner", user_id=uid, name="winner")
+        return original_create(**kwargs)
+
+    monkeypatch.setattr(repo, "create", create_after_competing_insert)
+    with pytest.raises(OctopError) as exc_info:
+        await registry.create(
+            AgentCreateSpec(
+                agent_id="loser1",
+                name="loser",
+                user_id=uid,
+                kind=kind,
+                config={"managed_runner": "codex"} if kind == "managed" else {},
+            )
+        )
+    assert exc_info.value.code is ErrorCode.AGENT_QUOTA_EXCEEDED
+    assert exc_info.value.details == {"used": 1, "quota": 1}
+    assert repo.get("loser1") is None
+    assert not services.paths.agent_workspace("loser1").exists()
+    fake_hm.acreate_agent.assert_not_called()
+    assert services.audit_repo.query(action="agent.create") == []
+
+
+@pytest.mark.asyncio
+async def test_create_workspace_failure_removes_inserted_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.agents.workspace.dir import seed_workspace_dir_on_create
+
+    services = _make_services(tmp_path)
+    registry = _make_registry(services)
+
+    def fail_directory_creation(config: dict[str, Any], **kwargs: Any) -> Path:
+        if kwargs.get("ensure", True):
+            raise OSError("cannot create workspace")
+        return seed_workspace_dir_on_create(config, **kwargs)
+
+    monkeypatch.setattr(
+        "octop.infra.agents.workspace.dir.seed_workspace_dir_on_create", fail_directory_creation
+    )
+    with pytest.raises(OSError, match="cannot create workspace"):
+        await registry.create(
+            AgentCreateSpec(
+                agent_id="failws",
+                name="failed-workspace",
+                config={
+                    "workspace_dir": str(tmp_path.parent / f"{tmp_path.name}-explicit-workspace")
+                },
+            )
+        )
+    assert services.agent_repo.get("failws") is None
+    assert services.audit_repo.query(action="agent.create") == []
+
+
+@pytest.mark.asyncio
+async def test_create_falls_back_when_scoped_workspace_root_is_unwritable(tmp_path: Path) -> None:
+    services = _make_services(tmp_path)
+    registry = _make_registry(services)
+    blocked_root = tmp_path.parent / f"{tmp_path.name}-not-a-directory"
+    blocked_root.write_text("file blocks workspace root", encoding="utf-8")
+
+    row = await registry.create(
+        AgentCreateSpec(
+            agent_id="fallback1",
+            name="fallback-workspace",
+            config={
+                "backend": {
+                    "type": "local_shell",
+                    "root_dir": str(blocked_root),
+                    "virtual_mode": True,
+                }
+            },
+        )
+    )
+
+    workspace = services.paths.agent_workspace(row.agent_id)
+    assert workspace.is_dir()
+    assert services.agent_repo.get(row.agent_id) is not None
+    assert registry.get_config(row.agent_id)["workspace_dir"] == str(workspace.resolve())
+
+    writable_root = tmp_path.parent / f"{tmp_path.name}-writable-root"
+    writable_root.mkdir()
+    scoped_row = await registry.create(
+        AgentCreateSpec(
+            agent_id="scoped1",
+            name="scoped-workspace",
+            config={
+                "backend": {
+                    "type": "local_shell",
+                    "root_dir": str(writable_root),
+                    "virtual_mode": True,
+                }
+            },
+        )
+    )
+    assert registry.get_config(scoped_row.agent_id)["workspace_dir"] == "/.octop/workspaces/scoped1"
+    assert (writable_root / ".octop" / "workspaces" / scoped_row.agent_id).is_dir()
+
+
+@pytest.mark.asyncio
 async def test_update_duplicate_name_rejected(tmp_path: Path) -> None:
     services = _make_services(tmp_path)
     registry = _make_registry(services)

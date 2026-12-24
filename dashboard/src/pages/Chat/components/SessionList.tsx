@@ -278,9 +278,7 @@ const SessionItem = memo(function SessionItem({
           <span className={styles.sessionRowTitleGroup}>
             {session.lastTurn &&
               !session.turnActive &&
-              ["failed", "aborted", "limit_reached"].includes(
-                session.lastTurn.status,
-              ) && (
+              ["failed", "limit_reached"].includes(session.lastTurn.status) && (
                 <span className={styles.turnResult}>
                   {t("chat.turn." + session.lastTurn.status)}
                 </span>

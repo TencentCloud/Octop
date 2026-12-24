@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ClipboardPaste,
   Copy,
-  Download,
   ExternalLink,
   Plug,
   Plus,
@@ -56,6 +55,16 @@ import {
 import { OctopCardGrid } from "../../../components/OctopCard";
 import { ConnectorCard } from "./ConnectorCard";
 import { AgentlyAuth } from "./AgentlyAuth";
+import {
+  HostCliActions,
+  HostCliStatusPanel,
+  isHostCliConnector,
+} from "./HostCliSection";
+import {
+  CALDAV_PROVIDERS,
+  caldavProviderById,
+  caldavProviderIdForUrl,
+} from "./caldavProviders";
 import { ConnectorInstanceCard } from "./ConnectorInstanceCard";
 import { CustomMcpDrawer } from "./CustomMcpDrawer";
 import {
@@ -278,6 +287,9 @@ function previewToFormValues(
       }
     }
   }
+  if (entry.kind === "caldav") {
+    values.caldav_provider = caldavProviderIdForUrl(String(values.url ?? ""));
+  }
   return values;
 }
 
@@ -382,16 +394,6 @@ function configuredExtra(
   return t("connectors.secretConfigured", "已配置，留空表示不修改");
 }
 
-function isHostCliConnector(kind: string): boolean {
-  return [
-    "feishu-cli",
-    "wecom-cli",
-    "agently-cli",
-    "obsidian-cli",
-    "dingtalk-cli",
-  ].includes(kind);
-}
-
 function ConnectorConfigDrawer({
   open,
   entry,
@@ -428,6 +430,7 @@ function ConnectorConfigDrawer({
     null,
   );
   const [installingCli, setInstallingCli] = useState(false);
+  const [cliRefreshTick, setCliRefreshTick] = useState(0);
   const [detectingLocalWeKnora, setDetectingLocalWeKnora] = useState(false);
   const [feishuUserAuth, setFeishuUserAuth] =
     useState<FeishuUserAuthStartResult | null>(null);
@@ -471,6 +474,9 @@ function ConnectorConfigDrawer({
   const mailProvider = Form.useWatch("mail_provider", form) ?? "qq";
   const defaultOpen = Form.useWatch("default_open", form) === true;
   const selectedMailProvider = mailProviderById(String(mailProvider));
+  const caldavProvider = caldavProviderById(
+    String(Form.useWatch("caldav_provider", form) ?? "custom"),
+  );
   const draftScope = entry
     ? instance
       ? `connector:${instance.instance_id}`
@@ -510,6 +516,7 @@ function ConnectorConfigDrawer({
     setInstanceDetail(null);
     setProbeResult(null);
     setCliInfo(null);
+    setCliRefreshTick(0);
     setFeishuUserAuth(null);
     setFeishuUserReady(false);
     setFeishuAuthNeedsReauth(false);
@@ -545,6 +552,7 @@ function ConnectorConfigDrawer({
         .then(setCliInfo)
         .catch(() => {
           setCliInfo(null);
+          setCliRefreshTick(0);
         });
     }
 
@@ -589,6 +597,48 @@ function ConnectorConfigDrawer({
       applyConnectorDraft();
     }
   }, [open, entry, instance, form, applyConnectorDraft]);
+
+  /**
+   * Name and describe a new CalDAV instance after its provider. Text the user
+   * wrote is left alone, and so are saved instances.
+   */
+  const syncCaldavText = (id: string) => {
+    if (!entry || instance) return;
+    const textFor = (providerId: string) =>
+      providerId === "custom"
+        ? { name: entry.name, description: entry.description }
+        : {
+            name: t(`connectors.caldavProviderNames.${providerId}`),
+            description: t(
+              `connectors.caldavProviderDescriptions.${providerId}`,
+            ),
+          };
+    const unique = (name: string) =>
+      nextAvailableDisplayName(name, existingDisplayNamesRef.current);
+    const generated = CALDAV_PROVIDERS.map((item) => textFor(item.id));
+    const next = textFor(id);
+    const name = String(form.getFieldValue("display_name") ?? "");
+    const description = String(form.getFieldValue("description") ?? "");
+    if (!name || generated.some((item) => unique(item.name) === name)) {
+      form.setFieldsValue({ display_name: unique(next.name) });
+    }
+    if (
+      !description ||
+      generated.some((item) => item.description === description)
+    ) {
+      form.setFieldsValue({ description: next.description });
+    }
+  };
+
+  const applyCaldavProvider = (id: string) => {
+    const { url } = caldavProviderById(id);
+    const current = String(form.getFieldValue("url") ?? "");
+    const typed = caldavProviderIdForUrl(current) === "custom";
+    // Keep a hand-typed address when switching to a provider without a fixed one.
+    if (url || !typed) form.setFieldsValue({ url });
+    syncCaldavText(id);
+    if (draftScope) saveFormDraft(draftScope, form.getFieldsValue(true));
+  };
 
   const openUrl = (url: string | null | undefined) => {
     if (!url) return;
@@ -654,6 +704,7 @@ function ConnectorConfigDrawer({
     try {
       const status = await connectorsApi.cliStatus(entry.kind);
       setCliInfo(status);
+      setCliRefreshTick((tick) => tick + 1);
       if (status.installed) {
         message.success(
           t("connectors.cliAlreadyInstalled", {
@@ -684,6 +735,7 @@ function ConnectorConfigDrawer({
     try {
       const result = await connectorsApi.installCli(entry.kind);
       setCliInfo(result);
+      setCliRefreshTick((tick) => tick + 1);
       if (result.ok) {
         message.success(
           result.already_installed
@@ -1700,79 +1752,16 @@ function ConnectorConfigDrawer({
               </Button>
             </>
           )}
-          {entry && isHostCliConnector(entry.kind) && (
-            <>
-              {canInstallCli && (
-                <Button
-                  type={cliInfo?.installed ? "default" : "primary"}
-                  icon={
-                    cliInfo?.installed ? (
-                      <CheckCircle2 size={14} />
-                    ) : (
-                      <Download size={14} />
-                    )
-                  }
-                  loading={installingCli}
-                  onClick={() => void handleInstallCli()}
-                >
-                  {cliInfo?.installed
-                    ? t("connectors.cliReady", "CLI 已就绪")
-                    : t("connectors.installCli", "安装 CLI")}
-                </Button>
-              )}
-              {!canInstallCli && cliInfo?.installed && (
-                <Button
-                  type="default"
-                  icon={<CheckCircle2 size={14} />}
-                  disabled
-                >
-                  {t("connectors.cliReady", "CLI 已就绪")}
-                </Button>
-              )}
-              {!canInstallCli && !cliInfo?.installed && (
-                <span className={styles.feishuUserAuthHint}>
-                  {t(
-                    "connectors.cliInstallAdminOnly",
-                    "主机 CLI 需管理员安装；可复制命令交给管理员执行",
-                  )}
-                </span>
-              )}
-              {(cliInfo?.install_command ||
-                entry.kind === "feishu-cli" ||
-                entry.kind === "wecom-cli") && (
-                <Button
-                  icon={<Copy size={14} />}
-                  onClick={() =>
-                    void handleCopyInstallCommand(
-                      cliInfo?.install_command ??
-                        (entry.kind === "feishu-cli"
-                          ? "npm install -g @larksuite/cli"
-                          : "npm install -g @wecom/cli"),
-                    )
-                  }
-                >
-                  {t("connectors.copyInstallCommand", "复制安装命令")}
-                </Button>
-              )}
-              {(cliInfo?.guide_url ||
-                cliInfo?.doc_url ||
-                entry.guide_url ||
-                entry.doc_url) && (
-                <Button
-                  icon={<ExternalLink size={14} />}
-                  onClick={() =>
-                    openUrl(
-                      cliInfo?.guide_url ||
-                        entry.guide_url ||
-                        cliInfo?.doc_url ||
-                        entry.doc_url,
-                    )
-                  }
-                >
-                  {t("connectors.openCliDocs", "安装文档")}
-                </Button>
-              )}
-            </>
+          {entry && (
+            <HostCliActions
+              entry={entry}
+              cliInfo={cliInfo}
+              canInstallCli={canInstallCli}
+              installingCli={installingCli}
+              onInstall={() => void handleInstallCli()}
+              onCopyCommand={(cmd) => void handleCopyInstallCommand(cmd)}
+              onOpenUrl={openUrl}
+            />
           )}
           {isBrowserLoginKind && (
             <Button
@@ -1919,77 +1908,13 @@ function ConnectorConfigDrawer({
           </div>
         )}
 
-        {entry && isHostCliConnector(entry.kind) && cliInfo && (
-          <div
-            className={
-              cliInfo.ok === false || !cliInfo.installed
-                ? styles.cliInstallHintError
-                : styles.cliInstallHint
-            }
-          >
-            {cliInfo.installed ? (
-              <div>
-                {t("connectors.cliInstalledHint", {
-                  binary: cliInfo.binary,
-                  version: cliInfo.version ?? "",
-                  defaultValue: cliInfo.version
-                    ? `主机已检测到 ${cliInfo.binary}（${cliInfo.version}）`
-                    : `主机已检测到 ${cliInfo.binary}`,
-                })}
-              </div>
-            ) : (
-              <div>
-                {cliInfo.error ??
-                  t(
-                    "connectors.cliMissingHint",
-                    "主机尚未安装 CLI。可点击「安装 CLI」，或在 Octop 主机终端手动执行下方命令。",
-                  )}
-              </div>
-            )}
-            {(!cliInfo.installed || cliInfo.ok === false) &&
-              cliInfo.install_command && (
-                <code className={styles.cliInstallCommand}>
-                  {cliInfo.install_command}
-                </code>
-              )}
-            {(!cliInfo.installed || cliInfo.ok === false) && (
-              <div className={styles.cliInstallLinks}>
-                {(cliInfo.guide_url || entry.guide_url) && (
-                  <a
-                    href={cliInfo.guide_url || entry.guide_url || undefined}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {t("connectors.openCliDocs", "安装文档")}
-                  </a>
-                )}
-                {(cliInfo.doc_url || entry.doc_url) && (
-                  <a
-                    href={cliInfo.doc_url || entry.doc_url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {t("connectors.openCliRepo", "项目主页")}
-                  </a>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {entry?.kind === "obsidian-cli" && (
-          <div className={styles.cliInstallHint}>
-            <a
-              href="https://obsidian.md/zh/cli"
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t(
-                "connectors.obsidianCliGuide",
-                "Obsidian-cli官方安装指引：https://obsidian.md/zh/cli",
-              )}
-            </a>
-          </div>
+        {entry && (
+          <HostCliStatusPanel
+            open={open}
+            entry={entry}
+            cliInfo={cliInfo}
+            refreshKey={cliRefreshTick}
+          />
         )}
 
         {open &&
@@ -2020,7 +1945,12 @@ function ConnectorConfigDrawer({
           form={form}
           layout="vertical"
           autoComplete="off"
-          onValuesChange={(_, all) => {
+          onValuesChange={(changed, all) => {
+            if (entry.kind === "caldav" && changed.url !== undefined) {
+              const id = caldavProviderIdForUrl(String(changed.url));
+              form.setFieldValue("caldav_provider", id);
+              syncCaldavText(id);
+            }
             if (!restoringDraftRef.current && draftScope) {
               saveFormDraft(
                 draftScope,
@@ -2061,9 +1991,54 @@ function ConnectorConfigDrawer({
             }
           />
 
+          {entry.kind === "caldav" && (
+            <Form.Item
+              name="caldav_provider"
+              label={t("connectors.caldavProvider", "日历服务商")}
+              initialValue="custom"
+              extra={
+                <>
+                  {t(`connectors.caldavProviderHints.${caldavProvider.id}`)}
+                  {caldavProvider.id !== "custom" && (
+                    <>
+                      {" "}
+                      <a
+                        href={t(
+                          `connectors.caldavProviderGuides.${caldavProvider.id}`,
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {t("connectors.caldavOfficialGuide", "查看官方文档")}
+                      </a>
+                    </>
+                  )}
+                </>
+              }
+            >
+              <Select
+                options={CALDAV_PROVIDERS.map((item) => ({
+                  value: item.id,
+                  label: t(`connectors.caldavProviders.${item.id}`),
+                }))}
+                onChange={applyCaldavProvider}
+              />
+            </Form.Item>
+          )}
+
           {entry.auth_kind === "custom_fields" &&
             (entry.credential_fields ?? []).map((field) => {
               const isSecret = field.secret || field.field_type === "password";
+              const isCaldavUrl =
+                entry.kind === "caldav" && field.key === "url";
+              let help = field.help;
+              let placeholder = field.placeholder ?? undefined;
+              if (isCaldavUrl && caldavProvider.id === "nextcloud") {
+                help = t("connectors.caldavUrlNextcloudHelp");
+                placeholder = "https://cloud.example.com/remote.php/dav";
+              } else if (isCaldavUrl && caldavProvider.url) {
+                help = t("connectors.caldavUrlPresetHelp");
+              }
               const input = isSecret ? (
                 <Input.Password
                   autoComplete="new-password"
@@ -2077,11 +2052,15 @@ function ConnectorConfigDrawer({
                 />
               ) : (
                 <Input
-                  type={field.field_type === "url" ? "url" : "text"}
+                  type={
+                    field.field_type === "url" && entry.kind !== "caldav"
+                      ? "url"
+                      : "text"
+                  }
                   autoComplete="off"
                   data-1p-ignore="true"
                   data-lpignore="true"
-                  placeholder={field.placeholder ?? undefined}
+                  placeholder={placeholder}
                 />
               );
               return (
@@ -2113,7 +2092,7 @@ function ConnectorConfigDrawer({
                   ]}
                   extra={
                     configuredExtra(preview, `${field.key}_configured`, t) ??
-                    field.help
+                    help
                   }
                 >
                   {input}

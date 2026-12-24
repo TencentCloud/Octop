@@ -4,6 +4,7 @@ import {
   claimSystemPush,
   markPushHandled,
   parseDashboardPushFrame,
+  parseTurnEndedFrame,
   PUSH_HANDLED_TTL_MS,
   readSystemNotifyPermission,
   resolvePushDelivery,
@@ -43,6 +44,66 @@ describe("parseDashboardPushFrame", () => {
       }),
     ).toBeNull();
     expect(parseDashboardPushFrame(null)).toBeNull();
+  });
+});
+
+describe("parseTurnEndedFrame", () => {
+  it("accepts a full turn.ended notification frame", () => {
+    expect(
+      parseTurnEndedFrame({
+        type: "turn.ended",
+        thread_id: " thr_1 ",
+        agent_id: " a1 ",
+        last_turn: {
+          id: "turn-1",
+          status: "aborted",
+          phase: "done",
+          updated_at: 10,
+        },
+        hitl_paused: true,
+      }),
+    ).toEqual({
+      type: "turn.ended",
+      thread_id: "thr_1",
+      agent_id: "a1",
+      last_turn: {
+        id: "turn-1",
+        status: "aborted",
+        phase: "done",
+        updated_at: 10,
+      },
+      hitl_paused: true,
+    });
+  });
+
+  it("accepts a minimal turn.ended frame with thread_id only", () => {
+    expect(
+      parseTurnEndedFrame({
+        type: "turn.ended",
+        thread_id: "thr_2",
+      }),
+    ).toEqual({
+      type: "turn.ended",
+      thread_id: "thr_2",
+    });
+  });
+
+  it("rejects non-matching or incomplete frames", () => {
+    expect(parseTurnEndedFrame(null)).toBeNull();
+    expect(parseTurnEndedFrame({ type: "pong" })).toBeNull();
+    expect(
+      parseTurnEndedFrame({ type: "turn.ended", thread_id: "  " }),
+    ).toBeNull();
+    expect(
+      parseTurnEndedFrame({
+        type: "turn.ended",
+        thread_id: "thr_3",
+        last_turn: { id: "turn-1" },
+      }),
+    ).toEqual({
+      type: "turn.ended",
+      thread_id: "thr_3",
+    });
   });
 });
 

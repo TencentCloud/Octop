@@ -28,7 +28,6 @@ import {
   Route,
   Info,
   Search,
-  Star,
 } from "lucide-react";
 import { Tooltip, Popover } from "antd";
 import cx from "classnames";
@@ -38,15 +37,20 @@ import {
   type AcpSessionMode,
 } from "../../../api/modules/acp";
 import { acpSessionModeText } from "../../../api/modules/acp";
-import { preferencesApi } from "../../../api/modules/preferences";
+import {
+  preferencesApi,
+  type UserPreferences,
+} from "../../../api/modules/preferences";
 import type { ResolvedModel } from "../../../api/types";
 import type { KnowledgeBase } from "../../../api/modules/knowledgeBases";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import type { AgentSubagentSummary } from "../../../api/modules/subagents";
 import {
+  modelNameLabel,
   modelOptionLabel,
   modelOptionValue,
+  providerDisplayLabel,
 } from "../../../utils/modelOptions";
 import { customProviderLogo, getProviderLogo } from "../../../assets/providers";
 import ContextWindowRing from "./ContextWindowRing";
@@ -164,6 +168,10 @@ interface ChatInputActionsRowProps {
   onModelChange?: (model: string | null) => void;
   reasoningMode?: "auto" | "enabled" | "disabled";
   reasoningEffort?: string | null;
+  modelReasoning?: UserPreferences["model_reasoning"];
+  onModelReasoningChange?: (
+    modelReasoning: UserPreferences["model_reasoning"],
+  ) => void;
   onReasoningChange?: (
     mode: "auto" | "enabled" | "disabled",
     effort: string | null,
@@ -239,6 +247,8 @@ export default function ChatInputActionsRow({
   onModelChange,
   reasoningMode = "auto",
   reasoningEffort = null,
+  modelReasoning,
+  onModelReasoningChange,
   onReasoningChange,
   conversationMode = "craft",
   onConversationModeChange,
@@ -295,13 +305,16 @@ export default function ChatInputActionsRow({
   const [preferredModelRef, setPreferredModelRef] = useState<string | null>(
     null,
   );
-  const [preferredBusy, setPreferredBusy] = useState(false);
   const [isCompact, setIsCompact] = useState(false);
   const [shortcutOpen, setShortcutOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [reasoningModelRef, setReasoningModelRef] = useState<string | null>(
     null,
   );
+  const [localModelReasoning, setLocalModelReasoning] = useState<
+    UserPreferences["model_reasoning"]
+  >({});
+  const reasoningSaveSeqRef = useRef(0);
 
   // Press-and-hold dictation: start on pointerdown, finish on release or when
   // the pointer slides off the button (also covers touch cancel).
@@ -388,7 +401,10 @@ export default function ChatInputActionsRow({
     preferencesApi
       .get()
       .then((prefs) => {
-        if (!cancelled) setPreferredModelRef(prefs.preferred_model ?? null);
+        if (!cancelled) {
+          setPreferredModelRef(prefs.preferred_model ?? null);
+          setLocalModelReasoning(prefs.model_reasoning ?? {});
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -518,26 +534,55 @@ export default function ChatInputActionsRow({
       : t("chat.reasoningDisabled", "关闭");
 
   const selectedModelTriggerLabel = selectedModel
-    ? modelOptionLabel(
-        availableModels?.find((m) => modelOptionValue(m) === selectedModel) ?? {
-          provider_name: selectedModel.split("/")[0] || "",
-          model: selectedModel.split("/").slice(1).join("/") || selectedModel,
-        },
-      )
+    ? modelNameLabel(selectedModel, availableModels)
     : t("chat.modelAuto", "Auto");
 
   const modelQueryNormalized = modelQuery.trim().toLowerCase();
-  const filteredModels = (availableModels ?? []).filter((model) => {
-    if (!modelQueryNormalized) return true;
-    return (
-      modelOptionLabel(model).toLowerCase().includes(modelQueryNormalized) ||
-      model.model.toLowerCase().includes(modelQueryNormalized) ||
-      model.provider_name.toLowerCase().includes(modelQueryNormalized) ||
-      (model.provider_display_name ?? "")
-        .toLowerCase()
-        .includes(modelQueryNormalized)
-    );
-  });
+  const filteredModels = useMemo(
+    () =>
+      (availableModels ?? []).filter((model) => {
+        if (!modelQueryNormalized) return true;
+        return (
+          modelOptionLabel(model)
+            .toLowerCase()
+            .includes(modelQueryNormalized) ||
+          model.model.toLowerCase().includes(modelQueryNormalized) ||
+          model.provider_name.toLowerCase().includes(modelQueryNormalized) ||
+          (model.provider_display_name ?? "")
+            .toLowerCase()
+            .includes(modelQueryNormalized)
+        );
+      }),
+    [availableModels, modelQueryNormalized],
+  );
+  const groupedFilteredModels = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        provider_name: string;
+        provider_kind: string;
+        providerLabel: string;
+        models: ResolvedModel[];
+      }
+    >();
+    for (const model of filteredModels) {
+      const key = `${model.provider_id}:${model.provider_name}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          key,
+          provider_name: model.provider_name,
+          provider_kind: model.provider_kind,
+          providerLabel: providerDisplayLabel(model),
+          models: [],
+        };
+        groups.set(key, group);
+      }
+      group.models.push(model);
+    }
+    return Array.from(groups.values());
+  }, [filteredModels]);
   const autoLabel = t("chat.modelAuto", "Auto");
   const preferredModel = (availableModels ?? []).find(
     (model) => modelOptionValue(model) === preferredModelRef,
@@ -548,27 +593,12 @@ export default function ChatInputActionsRow({
       })
     : t("chat.modelAutoHint", "Use agent default");
 
-  const togglePreferredModel = async (value: string, label: string) => {
-    const next = preferredModelRef === value ? null : value;
-    setPreferredBusy(true);
-    try {
-      const prefs = await preferencesApi.patch({ preferred_model: next });
-      setPreferredModelRef(prefs.preferred_model ?? null);
-      message.success(
-        next
-          ? t("models.preferredModelSet", { model: label })
-          : t("models.preferredModelCleared"),
-      );
-    } catch {
-      message.error(t("models.preferredModelFailed"));
-    } finally {
-      setPreferredBusy(false);
-    }
-  };
   const showAutoModel = !modelQueryNormalized
     ? true
     : autoLabel.toLowerCase().includes(modelQueryNormalized) ||
       autoHint.toLowerCase().includes(modelQueryNormalized);
+
+  const effectiveModelReasoning = modelReasoning ?? localModelReasoning;
 
   const reasoningSummary = (model: ResolvedModel, active: boolean) => {
     const capability = model.reasoning_config;
@@ -577,17 +607,74 @@ export default function ChatInputActionsRow({
       return t("chat.reasoningAlways", "始终推理");
     }
     if (active) {
-      return reasoningEffort || reasoningModeLabel(reasoningMode);
+      return reasoningMode === "disabled"
+        ? reasoningModeLabel("disabled")
+        : reasoningEffort || reasoningModeLabel(reasoningMode);
     }
-    return (
-      capability.default_effort ||
-      reasoningModeLabel(capability.default_mode || "auto")
-    );
+    const saved = effectiveModelReasoning[modelOptionValue(model)];
+    if (saved) {
+      return saved.mode === "disabled"
+        ? reasoningModeLabel("disabled")
+        : saved.effort || reasoningModeLabel(saved.mode);
+    }
+    const defaultMode = capability.default_mode || "auto";
+    return defaultMode === "disabled"
+      ? reasoningModeLabel("disabled")
+      : capability.default_effort || reasoningModeLabel(defaultMode);
   };
 
   const openModelReasoning = (modelRef: string) => {
-    if (selectedModel !== modelRef) modelChange?.(modelRef);
     setReasoningModelRef(modelRef);
+  };
+
+  const isEditingSelectedModel =
+    Boolean(reasoningModelRef) && reasoningModelRef === selectedModel;
+  const savedReasoning = reasoningModelRef
+    ? effectiveModelReasoning[reasoningModelRef]
+    : undefined;
+  const activeReasoningMode: "auto" | "enabled" | "disabled" =
+    isEditingSelectedModel
+      ? reasoningMode
+      : savedReasoning?.mode ||
+        reasoningModelCapability?.default_mode ||
+        "auto";
+  const activeReasoningEffort: string | null = isEditingSelectedModel
+    ? reasoningEffort
+    : savedReasoning !== undefined
+    ? savedReasoning.effort ?? null
+    : reasoningModelCapability?.default_effort ?? null;
+
+  const applyModelReasoningChange = (
+    nextMode: "auto" | "enabled" | "disabled",
+    nextEffort: string | null,
+  ) => {
+    if (!reasoningModelRef || lockThreadSettings) return;
+    if (isEditingSelectedModel) {
+      reasoningChange?.(nextMode, nextEffort);
+      return;
+    }
+    const prevMap = effectiveModelReasoning;
+    const nextMap: UserPreferences["model_reasoning"] = {
+      ...prevMap,
+      [reasoningModelRef]: { mode: nextMode, effort: nextEffort },
+    };
+    const seq = ++reasoningSaveSeqRef.current;
+    setLocalModelReasoning(nextMap);
+    onModelReasoningChange?.(nextMap);
+    void preferencesApi
+      .patch({ model_reasoning: nextMap })
+      .then((prefs) => {
+        if (seq !== reasoningSaveSeqRef.current) return;
+        const synced = prefs.model_reasoning ?? nextMap;
+        setLocalModelReasoning(synced);
+        onModelReasoningChange?.(synced);
+      })
+      .catch(() => {
+        if (seq !== reasoningSaveSeqRef.current) return;
+        setLocalModelReasoning(prevMap);
+        onModelReasoningChange?.(prevMap);
+        message.error(t("common.saveFailed"));
+      });
   };
 
   const reasoningMenu = reasoningModelCapability ? (
@@ -601,12 +688,16 @@ export default function ChatInputActionsRow({
         >
           <ChevronLeft size={16} />
         </button>
-        <Tooltip
-          title={reasoningModel ? modelOptionLabel(reasoningModel) : ""}
-          mouseEnterDelay={0.4}
-        >
-          <span>{reasoningModel ? modelOptionLabel(reasoningModel) : ""}</span>
-        </Tooltip>
+        {reasoningModel ? (
+          <div className={styles.reasoningMenuTitle}>
+            <span className={styles.reasoningMenuModelName}>
+              {reasoningModel.name || reasoningModel.model}
+            </span>
+            <span className={styles.reasoningMenuProviderName}>
+              {providerDisplayLabel(reasoningModel)}
+            </span>
+          </div>
+        ) : null}
       </div>
       {reasoningModelCapability.adapter === "status_only" ? (
         <div className={styles.reasoningStatusRow}>
@@ -628,12 +719,15 @@ export default function ChatInputActionsRow({
               type="button"
               className={cx(
                 styles.reasoningMenuChoice,
-                reasoningMode === mode && styles.reasoningMenuChoiceActive,
+                activeReasoningMode === mode &&
+                  styles.reasoningMenuChoiceActive,
               )}
-              onClick={() => reasoningChange?.(mode, reasoningEffort)}
+              onClick={() =>
+                applyModelReasoningChange(mode, activeReasoningEffort)
+              }
             >
               <span>{reasoningModeLabel(mode)}</span>
-              {reasoningMode === mode && <Check size={16} />}
+              {activeReasoningMode === mode && <Check size={16} />}
             </button>
           ))}
           {reasoningModelCapability.efforts.length > 0 && (
@@ -648,18 +742,20 @@ export default function ChatInputActionsRow({
                   type="button"
                   className={cx(
                     styles.reasoningMenuChoice,
-                    reasoningEffort === effort &&
+                    activeReasoningEffort === effort &&
                       styles.reasoningMenuChoiceActive,
                   )}
                   onClick={() =>
-                    reasoningChange?.(
-                      reasoningMode === "disabled" ? "enabled" : reasoningMode,
+                    applyModelReasoningChange(
+                      activeReasoningMode === "disabled"
+                        ? "enabled"
+                        : activeReasoningMode,
                       effort,
                     )
                   }
                 >
                   <span>{effort}</span>
-                  {reasoningEffort === effort && <Check size={16} />}
+                  {activeReasoningEffort === effort && <Check size={16} />}
                 </button>
               ))}
             </>
@@ -707,86 +803,72 @@ export default function ChatInputActionsRow({
                 <span className={styles.modelMenuHint}>{autoHint}</span>
               </button>
             ) : null}
-            {filteredModels.map((model) => {
-              const value = modelOptionValue(model);
-              const active = selectedModel === value;
-              const capability = model.reasoning_config;
-              const summary = reasoningSummary(model, active);
-              return (
-                <div
-                  key={value}
-                  className={cx(
-                    styles.modelMenuRow,
-                    active && styles.modelMenuItemActive,
-                  )}
-                >
-                  <button
-                    type="button"
-                    className={styles.modelMenuSelect}
-                    onClick={() => {
-                      modelChange?.(active ? null : value);
-                      closePlusMenu();
-                    }}
-                  >
-                    <img
-                      src={resolveModelLogo(model)}
-                      alt=""
-                      className={styles.modelMenuIcon}
-                    />
-                    <Tooltip
-                      title={modelOptionLabel(model)}
-                      mouseEnterDelay={0.4}
-                      placement="top"
-                    >
-                      <span className={styles.modelMenuLabel}>
-                        {modelOptionLabel(model)}
-                      </span>
-                    </Tooltip>
-                  </button>
-                  <button
-                    type="button"
-                    className={cx(
-                      styles.modelMenuPrefer,
-                      preferredModelRef === value && styles.modelMenuPreferOn,
-                    )}
-                    aria-label={
-                      preferredModelRef === value
-                        ? t("models.clearPreferred")
-                        : t("models.setAsPreferred")
-                    }
-                    disabled={preferredBusy}
-                    onClick={() =>
-                      void togglePreferredModel(value, modelOptionLabel(model))
-                    }
-                  >
-                    <Star
-                      size={14}
-                      fill={
-                        preferredModelRef === value ? "currentColor" : "none"
-                      }
-                    />
-                  </button>
-                  {capability && onReasoningChange && (
-                    <button
-                      type="button"
-                      className={styles.modelMenuReasoning}
-                      onClick={() => openModelReasoning(value)}
-                      aria-label={`${modelOptionLabel(model)} ${t(
-                        "chat.reasoningMode",
-                        "思考模式",
-                      )}`}
-                    >
-                      <Brain size={14} />
-                      {summary && <span>{summary}</span>}
-                      {capability.adapter !== "status_only" && (
-                        <ChevronRight size={15} />
-                      )}
-                    </button>
-                  )}
+            {groupedFilteredModels.map((group) => (
+              <div
+                key={group.key}
+                className={styles.modelMenuGroup}
+                role="group"
+                aria-label={group.providerLabel}
+              >
+                <div className={styles.modelMenuGroupHeader}>
+                  <img
+                    src={resolveModelLogo(group)}
+                    alt=""
+                    className={styles.modelMenuGroupIcon}
+                  />
+                  <span className={styles.modelMenuGroupLabel}>
+                    {group.providerLabel}
+                  </span>
                 </div>
-              );
-            })}
-            {!showAutoModel && filteredModels.length === 0 ? (
+                {group.models.map((model) => {
+                  const value = modelOptionValue(model);
+                  const active = selectedModel === value;
+                  const capability = model.reasoning_config;
+                  const summary = reasoningSummary(model, active);
+                  const modelDisplayName = model.name || model.model;
+                  return (
+                    <div
+                      key={value}
+                      className={cx(
+                        styles.modelMenuRow,
+                        active && styles.modelMenuItemActive,
+                      )}
+                    >
+                      <button
+                        type="button"
+                        className={styles.modelMenuSelect}
+                        onClick={() => {
+                          modelChange?.(active ? null : value);
+                          closePlusMenu();
+                        }}
+                      >
+                        <span className={styles.modelMenuLabel}>
+                          {modelDisplayName}
+                        </span>
+                      </button>
+                      {capability && onReasoningChange && (
+                        <button
+                          type="button"
+                          className={styles.modelMenuReasoning}
+                          onClick={() => openModelReasoning(value)}
+                          aria-label={`${modelOptionLabel(model)} ${t(
+                            "chat.reasoningMode",
+                            "思考模式",
+                          )}`}
+                        >
+                          <Brain size={14} />
+                          {summary && <span>{summary}</span>}
+                          {capability.adapter !== "status_only" && (
+                            <ChevronRight size={15} />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+            {!showAutoModel && groupedFilteredModels.length === 0 ? (
               <div className={styles.skillPickerEmpty}>
                 {t("chat.modelPickerEmpty", "No matching models")}
               </div>
@@ -911,11 +993,9 @@ export default function ChatInputActionsRow({
             <span>{t("chat.selectModel", "Model")}</span>
           </span>
           <span className={styles.mobileOverflowItemMeta}>
-            <Tooltip title={selectedModelTriggerLabel} mouseEnterDelay={0.4}>
-              <span className={styles.mobileOverflowItemMetaLabel}>
-                {selectedModelTriggerLabel}
-              </span>
-            </Tooltip>
+            <span className={styles.mobileOverflowItemMetaLabel}>
+              {selectedModelTriggerLabel}
+            </span>
             <ChevronRight size={16} />
           </span>
         </button>

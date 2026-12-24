@@ -2,6 +2,7 @@
 // registered synchronously before Chrome fires the event (which can happen
 // before React mounts and useEffect runs).
 import "./pwa-prompt";
+import { initBranding } from "./context/branding";
 
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
@@ -67,7 +68,7 @@ if (typeof window !== "undefined") {
 
 const bootInChinese = resolveInitialLocale() === "zh";
 
-void Promise.all([initI18n(), loadAntdLocale(bootInChinese)])
+void Promise.all([initI18n(), loadAntdLocale(bootInChinese), initBranding()])
   .then(() => {
     applyDayjsLocale(bootInChinese);
     createRoot(document.getElementById("root")!).render(<App />);

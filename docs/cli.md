@@ -123,6 +123,43 @@ the saved options. For STS, use the server's CLS environment configuration,
 including `TENCENTCLOUD_TOKEN`. Use `octop cls create-api-key` to call CLS
 `CreateApiKey` for an application using saved or environment Cloud API keys.
 
+### Custom CLS trace fields
+
+Pass `--metadata` as a flat JSON object to `octop cls config` when binding a
+topic or on its own to update an enabled database-backed configuration.
+The object replaces the saved fields. Omit it to keep the fields on the same
+topic. Changing topics clears them unless you provide a new object.
+
+```bash
+# Send one synthetic span with temporary fields, leaving the saved fields unchanged.
+octop --json cls send-test-trace --metadata '{"cls_uin":"12345","user_id":"test-machine","user_name":"demo","agents":"example"}'
+
+# Save fields for all spans on this instance. Restart Octop after local changes.
+octop cls config --metadata '{"tenant":"demo","release":12,"trial":true}'
+
+# Send one synthetic span with the saved fields, or clear them for future runs.
+octop --json cls send-test-trace
+octop cls config --metadata '{}'
+```
+
+`send-test-trace` uses the enabled CLS settings in the local instance database.
+It sends no chat messages and needs no LLM or running server. An accepted
+request returns a `trace_id`. Search for `traceID:"<trace_id>"` in the CLS
+Trace Topic to verify ingestion. The existing `cls test` connection probe
+sends an empty OTLP request.
+
+Use letters, digits, or underscores at the start of a field name. Subsequent
+characters may also include dots and hyphens. Values can be strings up to 200
+characters, finite numbers (integers must fit in signed 64 bits), or booleans.
+Quote identifiers to preserve leading zeros. Each field becomes an individual
+span attribute. For a key named `tenant`, inspect
+`attribute.langfuse.trace.metadata.tenant` in Langfuse mode or
+`attribute.agent.custom.tenant` in Agent mode. Existing request attributes
+take precedence in Langfuse mode. A custom `user_id` does not change `user.id`.
+
+These fields are visible in CLS settings and survive content masking.
+Keep credentials, message text and sensitive personal data out of metadata.
+
 `show` identifies the active backend and displays masked settings. `test` probes
 the management API and the configured OTLP ingestion endpoint from the server.
 Both use the server's environment when its active backend is `cls_env`.

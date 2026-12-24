@@ -273,6 +273,42 @@ def _purge_stale_logs(log_dir: Path, retention_days: int) -> None:
                 entry.unlink()
 
 
+_SENSITIVE_QUERY_RE = re.compile(
+    r"(?i)([?&](?:token|access_token|refresh_token|api_key|apikey|secret|corpsecret|client_secret|password)=)([^&\s\"'<>#]+)"
+)
+_BEARER_TOKEN_RE = re.compile(r"(?i)(Bearer\s+)([A-Za-z0-9\-._~+/]+=*)")
+
+
+def redact_log_secrets(text: str) -> str:
+    """Mask query-string tokens/secrets and Bearer credentials in log text."""
+    redacted = _SENSITIVE_QUERY_RE.sub(r"\1[REDACTED]", text)
+    return _BEARER_TOKEN_RE.sub(r"\1[REDACTED]", redacted)
+
+
+class _SensitiveLogRedactionFilter(logging.Filter):
+    """Redact credential query parameters and Bearer tokens from log records."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact_log_secrets(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                redact_log_secrets(arg) if isinstance(arg, str) else arg for arg in record.args
+            )
+        elif isinstance(record.args, dict):
+            record.args = {
+                k: redact_log_secrets(v) if isinstance(v, str) else v
+                for k, v in record.args.items()
+            }
+        return True
+
+
+def _attach_redaction_filter(target: logging.Logger | logging.Handler) -> None:
+    """Attach the log-redaction filter to ``target`` at most once."""
+    if not any(isinstance(f, _SensitiveLogRedactionFilter) for f in target.filters):
+        target.addFilter(_SensitiveLogRedactionFilter())
+
+
 def _attach_log_handler(target: logging.Logger, handler: TimedRotatingFileHandler) -> None:
     """Add ``handler`` to ``target`` only if an equivalent one is not present yet."""
     if not any(
@@ -956,11 +992,17 @@ class OctopServer:
         # Catch up: gzip older plains, leave the newest rotated file plain (delaycompress).
         delaycompress_rotated_logs(log_dir, enabled=compress_rotated)
 
+        _attach_redaction_filter(handler)
+
         root = logging.getLogger()
         _attach_log_handler(root, handler)
-        # Persist framework (uvicorn) request/error logs into the same file too.
+        _attach_redaction_filter(root)
+        # Persist framework (uvicorn) request/error logs into the same file too,
+        # and filter query-string tokens (e.g. WS ?token=...) before console or file output.
         for name in ("uvicorn", "uvicorn.access", "uvicorn.error"):
-            _attach_log_handler(logging.getLogger(name), handler)
+            uv_logger = logging.getLogger(name)
+            _attach_log_handler(uv_logger, handler)
+            _attach_redaction_filter(uv_logger)
 
         level = os.environ.get("OCTOP_LOG_LEVEL", "info").upper()
         root.setLevel(getattr(logging, level, logging.INFO))
