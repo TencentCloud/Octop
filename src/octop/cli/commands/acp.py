@@ -77,11 +77,25 @@ def _load_acp_experts(agent_id: str | None) -> tuple[str, list[_ExpertInfo]]:
     The default is ``--agent``, the CLI ``default_agent``, or the first enabled
     agent. Every enabled agent is advertised so the IDE can switch without a
     restart. Only the default starts at process boot; the others start on use.
-    """
-    from octop.cli.support.db import open_cli_services
 
+    When an acting user is set (root ``--user`` or the pinned ``default_user``),
+    only that user's agents are advertised, as for the other CLI commands.
+    """
+    from octop.cli.support.ctx import resolve_user
+    from octop.cli.support.db import open_cli_services
+    from octop.cli.support.state import default_state_path, load
+    from octop.infra.errors import OctopError
+    from octop.infra.users.acting import resolve_user_id_by_username
+
+    username = resolve_user(None) or getattr(load(default_state_path()), "default_user", None)
     with open_cli_services() as svc:
         rows = list(svc.agent_repo.list_all(include_disabled=False))
+        if username:
+            try:
+                user_id = resolve_user_id_by_username(svc, str(username))
+            except OctopError as exc:
+                raise click.ClickException(str(exc)) from exc
+            rows = [row for row in rows if getattr(row, "user_id", None) == user_id]
 
     class _Rows:
         def list_rows(self) -> list[Any]:
@@ -134,6 +148,21 @@ def _require_multi_expert_acp(run_harness_acp_server: Any) -> None:
             "octop acp needs an octop-harness release with inbound multi-expert "
             "ACP (session configOptions). Upgrade octop-harness, then retry.",
         )
+
+
+def _session_store_options(run_harness_acp_server: Any) -> dict[str, Any]:
+    """Where ACP session records live, when the installed harness can keep them.
+
+    With the store, an IDE can list and resume a session after ``octop acp``
+    restarts. The directory is per ``OCTOP_HOME``.
+    """
+    import inspect
+
+    from octop.infra.utils.paths import PathLayout
+
+    if "session_store_dir" not in inspect.signature(run_harness_acp_server).parameters:
+        return {}
+    return {"session_store_dir": PathLayout.from_env().root / "acp" / "sessions"}
 
 
 async def _run_acp_server(*, agent_id: str | None, debug: bool) -> None:
@@ -190,6 +219,7 @@ async def _run_acp_server(*, agent_id: str | None, debug: bool) -> None:
             agent_id=aid,
             experts=experts,
             resolve_harness=_resolve_harness,
+            **_session_store_options(run_harness_acp_server),
         )
     finally:
         # Let boot finish so a client disconnect cannot cancel DB setup halfway.

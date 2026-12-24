@@ -147,6 +147,67 @@ def test_load_acp_experts_lists_all_and_puts_default_first(
     assert experts[0].name == "Beta"
 
 
+def test_load_acp_experts_only_lists_the_acting_users_agents(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = [
+        SimpleNamespace(agent_id="a1", name="Alpha", description="", user_id=1),
+        SimpleNamespace(agent_id="b1", name="Beta", description="", user_id=2),
+    ]
+
+    class _Svc:
+        class agent_repo:
+            @staticmethod
+            def list_all(*, include_disabled: bool = False) -> list[Any]:
+                return rows
+
+        class user_repo:
+            @staticmethod
+            def get_by_username(username: str) -> Any:
+                return SimpleNamespace(id=2) if username == "bob" else None
+
+    class _CM:
+        def __enter__(self) -> _Svc:
+            return _Svc()
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    monkeypatch.setattr("octop.cli.support.db.open_cli_services", lambda: _CM())
+    monkeypatch.setattr("octop.cli.support.state.default_state_path", lambda: "cli_state.json")
+    monkeypatch.setattr(
+        "octop.cli.support.state.load",
+        lambda _path: SimpleNamespace(default_agent=None, default_user="bob"),
+    )
+    default_id, experts = _load_acp_experts(None)
+    assert default_id == "b1"
+    assert [item.value for item in experts] == ["b1"]
+
+    monkeypatch.setattr(
+        "octop.cli.support.state.load",
+        lambda _path: SimpleNamespace(default_agent=None, default_user="nobody"),
+    )
+    with pytest.raises(click.ClickException, match="user not found"):
+        _load_acp_experts(None)
+
+
+def test_session_store_is_passed_only_when_the_harness_accepts_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from octop.cli.commands.acp import _session_store_options
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+
+    async def _old(harness: Any = None, *, agent_id: str = "") -> None: ...
+
+    async def _new(
+        harness: Any = None, *, agent_id: str = "", session_store_dir: Any = None
+    ) -> None: ...
+
+    assert _session_store_options(_old) == {}
+    assert _session_store_options(_new) == {"session_store_dir": tmp_path / "acp" / "sessions"}
+
+
 @pytest.mark.asyncio
 async def test_ensure_running_harness_starts_stopped_agent() -> None:
     rows = [SimpleNamespace(agent_id="ops", name="Ops", description="")]

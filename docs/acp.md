@@ -100,29 +100,41 @@ octop acp --agent main
 | `--agent ID` | Default expert to expose (id or exact display name). Omit to use CLI `default_agent` or the first agent. |
 | `--debug` | Log to stderr |
 
-This starts a **standalone** `OctopServer` (reads `~/.octop`) and speaks ACP on stdin/stdout. It does **not** require `octop run` to be running; it is a separate process. The server answers `initialize` before the default expert finishes starting. The first prompt or `session/load` waits for that boot. Startup skips IM channels, cron schedules, plugin dependency installs, and other background services that an IDE session does not need.
+This starts a **standalone** `OctopServer` (reads `~/.octop`) and speaks ACP on stdin/stdout. It does **not** require `octop run` to be running; it is a separate process. The server answers `initialize` before the default expert finishes starting. The first prompt, `session/load`, or `session/resume` waits for that boot. Startup skips IM channels, cron schedules, plugin dependency installs, and other background services that an IDE session does not need.
 
-Every enabled local agent is advertised as an ACP session config option:
+`octop acp` negotiates [ACP protocol v2](https://agentclientprotocol.com/protocol/v2/overview) and still serves v1 on the same stdio connection. A client that requests version 2 gets the v2 baseline: `session/new`, `session/list`, `session/resume`, `session/close`, `session/prompt`, `session/cancel`, and `session/update`. The prompt response returns the inserted user `messageId`; progress and the stop reason arrive as `state_update`. History replay is `session/resume` with `replayFrom: { "type": "start" }`, followed by `replay_complete`. A v1 client keeps the previous v1 methods, including `session/load`.
 
-| Field | Value |
-|-------|--------|
-| `id` | `expert` |
-| `category` | `_expert` |
-| `type` | `select` |
-| `currentValue` | `--agent` / CLI default / first local agent |
-| `options[].value` | Octop `agent_id` |
+Every enabled local agent is advertised as an ACP session config option. That option is the Octop extension on top of the standard session config list:
 
-A client that supports `session/set_config_option` can switch experts without restarting `octop acp`. Clients that ignore config options keep using `currentValue`. The default expert starts during boot; any other expert starts the first time a session selects it.
+| Field | v1 | v2 |
+|-------|----|----|
+| option id | `id`: `expert` | `configId`: `expert` |
+| `category` | `_expert` | `_expert` |
+| `type` | `select` | `select` |
+| `currentValue` | `--agent` / CLI default / first local agent | same |
+| `options[].value` | Octop `agent_id` | same |
 
-`session/load` replays that expert's prior turns. `session/resume` reconnects without replay. `session/list` returns sessions opened in this process. The selected expert is remembered for the life of the process, including after `session/close`.
+A client that supports `session/set_config_option` can switch experts without restarting `octop acp`. On v2 the request uses `configId` and `type: "id"`. A switch during an active v2 turn is accepted and applies to the next prompt. Clients that ignore config options keep using `currentValue`. The default expert starts during boot; any other expert starts the first time a session selects it.
+
+On v1, `session/load` replays that expert's prior turns and `session/resume` reconnects without replay. On v2, `session/resume` reconnects without replay unless the client asks for `replayFrom`.
+
+Session records are kept under `OCTOP_HOME/acp/sessions/`, one file per session: working directory, selected expert, title, last activity, and the prompt idempotency keys. The conversation itself stays in the expert's own history. A restarted `octop acp` can therefore list earlier sessions with `session/list` (newest first) and resume them with the same expert, the same user message ids, and the same idempotency keys.
+
+When an expert needs approval before running a tool, `octop acp` sends `session/request_permission` with an allow and a reject option and continues the turn with the answer. On v2 the session reports `requires_action` while it waits. A rejected tool call is reported as cancelled. A question the expert wants to put to the user through its own question tool cannot be relayed over ACP; the expert is told to ask in plain text instead.
+
+A turn that fails ends with `stopReason: "error"` and an `error` object on v2, and with a JSON-RPC error response on v1. Credentials that appear in the failure text are redacted.
+
+The v2 server advertises no MCP transport, so `session/new` and `session/resume` reject `mcpServers` entries with `-32602`. It also does not yet advertise session delete, titles, extra workspace roots, or system prompts, and it accepts only text and `resource_link` prompt content.
+
+When an acting user is set (`octop --user NAME acp`, or a pinned `default_user`), only that user's experts are advertised.
 
 ACP `sessionId` maps to thread `acp:{sessionId}:{agent_id}` when experts are advertised. A single-agent harness keeps using the session id as the thread id.
 
 Pin the default agent for convenience:
 
 ```bash
-octop user login --username you
-# set default_agent in ~/.octop/cli_state.json, or:
+octop agent use main
+# or pass it once:
 octop --agent main acp
 ```
 
@@ -156,7 +168,7 @@ From a dev checkout:
 }
 ```
 
-Create an agent thread in Zed and prompt as usual. The agent workspace remains under `~/.octop/agents/<agent_id>/`. Multi-expert mode needs an `octop-harness` build that accepts `experts` and `resolve_harness` on the inbound ACP server.
+Create an agent thread in Zed and prompt as usual. The agent workspace remains under `~/.octop/agents/<agent_id>/`. Multi-expert mode and ACP v2 need an `octop-harness` build that accepts `experts` and `resolve_harness` on the inbound ACP server and that depends on `agent-client-protocol` 1.2 or newer.
 
 ---
 
