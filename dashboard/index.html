@@ -404,6 +404,27 @@
         } catch (e) {}
       })();
     </script>
+    <script>
+      // The Electron protocol serves a static shell before the API is ready.
+      // Use the last successful snapshot until React refreshes the preferences.
+      if (window.octopDesktop) {
+        try {
+          var brand = JSON.parse(
+            localStorage.getItem("octop:branding:%BASE_URL%") || "{}",
+          );
+          if (/^[a-f0-9]{20}$/.test(brand.revision)) {
+            ["light", "dark"].forEach(function (mode) {
+              var img = document.querySelector(".octop-boot-logo-" + mode);
+              img.src =
+                "%BASE_URL%api/branding/image?slot=" +
+                (brand[mode] ? mode : "mark") +
+                "&v=" +
+                brand.revision;
+            });
+          }
+        } catch (e) {}
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -31,6 +31,7 @@ import {
   type DashboardPushEvent,
 } from "../utils/dashboardPushToast";
 import { peekSystemNotifyRegistration } from "../sw-register";
+import { brandMark } from "../context/branding";
 import { publicUrl } from "../utils/publicUrl";
 import styles from "./useDashboardPushToast.module.less";
 
@@ -50,7 +51,8 @@ function browserStorage(): Storage | null {
 }
 
 function notificationIcon(): string {
-  return new URL(publicUrl("pwa-192.png"), window.location.href).href;
+  return new URL(brandMark() ?? publicUrl("pwa-192.png"), window.location.href)
+    .href;
 }
 
 function pushChatPath(parsed: DashboardPushEvent): string {
