@@ -326,7 +326,7 @@ function EsmPluginApp({
           listenersRef.current.delete(listener);
         };
       },
-      request: <T = unknown,>(path: string, init?: RequestInit) => {
+      request: <T = unknown>(path: string, init?: RequestInit) => {
         const apiPath = normalizeProxyApiPath(path);
         if (!apiPath) {
           return Promise.reject(new Error("Blocked or invalid API path"));

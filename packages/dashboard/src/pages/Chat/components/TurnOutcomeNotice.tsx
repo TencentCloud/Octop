@@ -15,9 +15,9 @@ export function shouldShowTurnOutcome(
 ): boolean {
   return Boolean(
     lastTurn &&
-      lastTurn.status !== "done" &&
-      (lastTurn.status !== "running" ||
-        ["waiting", "resuming", "unconfirmed"].includes(lastTurn.phase)),
+    lastTurn.status !== "done" &&
+    (lastTurn.status !== "running" ||
+      ["waiting", "resuming", "unconfirmed"].includes(lastTurn.phase)),
   );
 }
 
@@ -37,9 +37,7 @@ function renderToneIcon(lastTurn: TurnOutcome, tone: TurnOutcomeTone) {
   if (lastTurn.phase === "unconfirmed") {
     return <Info size={14} strokeWidth={1.9} />;
   }
-  return (
-    <RefreshCw size={13} strokeWidth={2} className="animate-spin" />
-  );
+  return <RefreshCw size={13} strokeWidth={2} className="animate-spin" />;
 }
 
 export default function TurnOutcomeNotice({
@@ -58,8 +56,8 @@ export default function TurnOutcomeNotice({
           lastTurn.phase === "unconfirmed"
             ? "chat.turn.unconfirmed"
             : lastTurn.phase === "waiting"
-            ? "chat.turn.waiting"
-            : "chat.turn.resuming",
+              ? "chat.turn.waiting"
+              : "chat.turn.resuming",
           {
             current:
               lastTurn.resume_count + (lastTurn.phase === "waiting" ? 1 : 0),
@@ -71,8 +69,8 @@ export default function TurnOutcomeNotice({
         (lastTurn.provider_status
           ? " (HTTP " + lastTurn.provider_status + ")"
           : lastTurn.recursion_limit
-          ? " (" + lastTurn.recursion_limit + ")"
-          : "");
+            ? " (" + lastTurn.recursion_limit + ")"
+            : "");
 
   const description =
     lastTurn.status === "limit_reached" && !lastTurn.can_resume
@@ -84,29 +82,47 @@ export default function TurnOutcomeNotice({
   const icon = renderToneIcon(lastTurn, tone);
 
   return (
-    <div className="box-border w-full px-[var(--chat-column-pad-x,32px)] max-md:px-3">
-      <div className="mx-auto max-w-[var(--chat-column-max,960px)] min-w-[280px] py-2">
+    <div className="box-border w-full px-(--chat-column-pad-x,32px) max-md:px-3">
+      <div className="mx-auto max-w-(--chat-column-max,960px) min-w-70 pb-3 pl-[calc(var(--chat-msg-avatar-slot,48px)+var(--chat-msg-gutter,4px))]">
         <div
           className={cn(
-            "flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] leading-snug",
-            tone === "error" &&
-              "border-destructive/30 bg-destructive/8 text-destructive",
-            tone === "warning" &&
-              "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-            tone === "info" && "border-border bg-muted/60 text-foreground",
+            "inline-flex w-fit max-w-full box-border items-center gap-[7px] rounded-full border border-border/60 bg-muted/60 px-3 py-[5px] text-xs leading-normal text-muted-foreground",
+            `turnOutcome_${tone}`,
             tone === "aborted" &&
-              "border-border bg-muted/40 text-muted-foreground",
-            hasBody && "items-start",
+              "rounded-none border-0 bg-transparent p-0 text-[13px] text-muted-foreground",
+            tone === "error" &&
+              "border-[color-mix(in_srgb,var(--ant-color-error,#ff4d4f)_24%,transparent)] bg-[color-mix(in_srgb,var(--ant-color-error,#ff4d4f)_8%,transparent)] text-foreground",
+            tone === "warning" &&
+              "border-[color-mix(in_srgb,var(--ant-color-warning,#faad14)_24%,transparent)] bg-[color-mix(in_srgb,var(--ant-color-warning,#faad14)_9%,transparent)] text-foreground",
+            tone === "info" &&
+              "border-[color-mix(in_srgb,var(--ant-color-info,#1677ff)_24%,transparent)] bg-[color-mix(in_srgb,var(--ant-color-info,#1677ff)_8%,transparent)] text-foreground",
+            hasBody &&
+              "turnOutcomeBlock flex items-start rounded-[10px] px-3 py-2",
           )}
           role="status"
         >
           {icon ? (
-            <span className="mt-0.5 shrink-0" aria-hidden>
+            <span
+              className={cn(
+                "mt-px inline-flex flex-none items-center justify-center",
+                tone === "error" && "text-[#ff4d4f]",
+                tone === "warning" && "text-[#faad14]",
+                tone === "info" && "text-[#1677ff]",
+              )}
+              aria-hidden
+            >
               {icon}
             </span>
           ) : null}
           <div className="min-w-0 flex-1">
-            <div className="font-medium">{message}</div>
+            <div
+              className={cn(
+                "break-words",
+                tone === "aborted" ? "font-normal" : "font-medium",
+              )}
+            >
+              {message}
+            </div>
             {description ? (
               <div className="mt-0.5 text-xs text-muted-foreground">
                 {description}
@@ -114,7 +130,7 @@ export default function TurnOutcomeNotice({
             ) : null}
           </div>
           {showResume ? (
-            <div className="shrink-0">
+            <div className="ms-1.5 flex-none self-center">
               <Button
                 size="small"
                 disabled={isStreaming}

@@ -1,11 +1,10 @@
 import { useMemo } from "react";
-import type { TurnOutcome } from "../../../api/modules/octopThreads";
-import { TodoListView } from "../../../components/TodoProgressPanel";
+import type { TurnOutcome } from "@/api/modules/octopThreads";
+import { TodoListView } from "@/components/TodoProgressPanel";
 import {
   latestTodoPlan,
   type TodoPlanMessageSource,
-} from "../../../utils/parseWriteTodos";
-import styles from "../index.module.less";
+} from "@/utils/parseWriteTodos";
 
 export default function TodoProgressDock({
   messages,
@@ -26,8 +25,8 @@ export default function TodoProgressDock({
   }
 
   return (
-    <div className={styles.taskDock}>
-      <div className={styles.composerTaskDock}>
+    <div className="box-border w-full shrink-0 px-(--chat-column-pad-x,32px) max-md:px-3">
+      <div className="mx-auto max-w-(--chat-column-max,1000px) min-w-70 px-3">
         <TodoListView items={plan.items} isStreaming={isStreaming} />
       </div>
     </div>

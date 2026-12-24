@@ -94,6 +94,8 @@ export interface MessageListProps {
   compactProcess?: boolean;
   /** Notify chat chrome when the in-thread turn rail is shown (for gutter align). */
   onTurnRailVisibilityChange?: (visible: boolean) => void;
+  /** Optional inline turn status notice rendered below the last message. */
+  turnStatusNotice?: ReactNode;
 }
 
 export interface GroupRenderContext {

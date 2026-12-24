@@ -1,4 +1,4 @@
-import { Form } from "antd";
+import { Form } from "@octop/ui";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -22,7 +22,7 @@ vi.mock("../../../../api/modules/connectors", () => ({
 vi.mock("../../../../api/modules/octopThreads", () => ({
   octopThreadsApi: { list: async () => [] },
 }));
-vi.mock("../../../Experts/components/ExpertComposerDefaultsFields", () => ({
+vi.mock("@/components/ExpertComposerDefaultsFields", () => ({
   default: () => null,
 }));
 vi.mock("./ScriptPathSelect", () => ({ ScriptPathSelect: () => null }));

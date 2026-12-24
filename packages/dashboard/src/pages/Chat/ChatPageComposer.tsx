@@ -41,6 +41,8 @@ export function ChatPageComposer({ outer }: { outer: Record<string, any> }) {
       onModelChange={outer.setSelectedModel}
       reasoningMode={outer.reasoningMode}
       reasoningEffort={outer.reasoningEffort}
+      modelReasoning={outer.modelReasoning}
+      onModelReasoningChange={outer.setModelReasoning}
       onReasoningChange={outer.handleReasoningChange}
       conversationMode={outer.conversationMode}
       onConversationModeChange={outer.handleConversationModeChange}

@@ -19,8 +19,8 @@ export function normalizeProxyApiPath(rawPath: unknown): string | null {
   const stripped = trimmed.startsWith("/api/")
     ? trimmed.slice(4)
     : trimmed === "/api"
-    ? "/"
-    : trimmed;
+      ? "/"
+      : trimmed;
   const lower = stripped.toLowerCase();
   for (const prefix of BLOCKED_PROXY_PREFIXES) {
     if (lower === prefix || lower.startsWith(`${prefix}/`)) return null;

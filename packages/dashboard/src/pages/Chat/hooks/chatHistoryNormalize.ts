@@ -1,9 +1,14 @@
 import type { MessageMetadata, TokenUsage, CallEntry } from "@/api/types";
-import { type ContentBlock } from "@/utils/messageParser";
 import { resolveMessageTimestampMs } from "@/utils/formatMessageTime";
 import { inferKindFromNameAndMime } from "../utils/chatAttachments";
 import { agentAttachmentAccessUrl } from "@/utils/toolMediaBlocks";
 import { type ChatAttachment, type ChatMessage } from "./sseHelpers";
+import {
+  asImageUrlString,
+  asNonEmptyString,
+  asTrimmedString,
+  isPlainRecord,
+} from "./historyFields";
 
 export interface InternalChatMessage extends ChatMessage {
   _toolKind?: "call" | "result";
@@ -150,26 +155,22 @@ function normalizeExtractedAttachmentUrl(
 
 export function extractAttachments(content: unknown): ChatAttachment[] {
   if (!Array.isArray(content)) return [];
-  return (content as ContentBlock[])
+  return content
     .map((c) => {
-      const anyBlock = c as Record<string, unknown>;
-      const type = String(c.type || "");
+      if (!isPlainRecord(c)) return null;
+      const anyBlock = c;
+      const type = asNonEmptyString(anyBlock.type);
+      if (!type) return null;
       const filename =
-        (anyBlock.filename as string | undefined) ||
-        (anyBlock.name as string | undefined) ||
+        asNonEmptyString(anyBlock.filename) ??
+        asNonEmptyString(anyBlock.name) ??
         "";
       let workspacePath =
-        (anyBlock.workspace_path as string | undefined) ||
-        (anyBlock.workspacePath as string | undefined);
+        asTrimmedString(anyBlock.workspace_path) ??
+        asTrimmedString(anyBlock.workspacePath);
 
       if (type === "image_url") {
-        const imageUrlField = anyBlock.image_url;
-        const rawUrl =
-          typeof imageUrlField === "string"
-            ? imageUrlField
-            : typeof imageUrlField === "object" && imageUrlField !== null
-              ? String((imageUrlField as { url?: string }).url || "")
-              : "";
+        const rawUrl = asImageUrlString(anyBlock.image_url) ?? "";
         const normalized = normalizeExtractedAttachmentUrl(
           rawUrl,
           workspacePath,
@@ -177,10 +178,10 @@ export function extractAttachments(content: unknown): ChatAttachment[] {
         workspacePath = normalized.workspacePath;
         if (!normalized.url && !workspacePath) return null;
         const mediaType =
-          (anyBlock.mime_type as string | undefined) ||
-          (anyBlock.media_type as string | undefined) ||
+          asNonEmptyString(anyBlock.mime_type) ??
+          asNonEmptyString(anyBlock.media_type) ??
           (normalized.url.startsWith("data:")
-            ? normalized.url.slice(5).split(";")[0]
+            ? asNonEmptyString(normalized.url.slice(5).split(";")[0])
             : undefined);
         return {
           url: normalized.url,
@@ -199,31 +200,26 @@ export function extractAttachments(content: unknown): ChatAttachment[] {
       )
         return null;
 
-      const previewUrl = anyBlock.preview_url as string | undefined;
-      const source = anyBlock.source as
-        | string
-        | { type?: string; url?: string; media_type?: string; data?: string }
-        | undefined;
+      const previewUrl = asNonEmptyString(anyBlock.preview_url);
+      const source = anyBlock.source;
+      const sourceObj = isPlainRecord(source) ? source : undefined;
+      const sourceType = asNonEmptyString(sourceObj?.type);
       const sourceUrl =
-        typeof source === "string"
-          ? source
-          : source?.type === "url"
-            ? source.url
-            : undefined;
+        asNonEmptyString(source) ??
+        (sourceType === "url" ? asNonEmptyString(sourceObj?.url) : undefined);
+      const sourceMediaType = asNonEmptyString(sourceObj?.media_type);
       const mediaType =
-        (typeof source === "string" ? undefined : source?.media_type) ||
-        (anyBlock.media_type as string | undefined);
+        sourceMediaType ??
+        asNonEmptyString(anyBlock.media_type) ??
+        asNonEmptyString(anyBlock.mime_type);
+      const base64Data =
+        sourceType === "base64" ? asNonEmptyString(sourceObj?.data) : undefined;
 
-      if (
-        source &&
-        typeof source !== "string" &&
-        source.type === "base64" &&
-        source.data
-      ) {
+      if (base64Data) {
         return {
-          url: `data:${source.media_type || "application/octet-stream"};base64,${source.data}`,
+          url: `data:${mediaType || "application/octet-stream"};base64,${base64Data}`,
           filename,
-          mediaType: source.media_type,
+          mediaType,
           workspacePath,
           kind: inferKindFromNameAndMime(
             mediaType,
@@ -236,12 +232,10 @@ export function extractAttachments(content: unknown): ChatAttachment[] {
       }
 
       const finalUrl =
-        previewUrl ||
-        (typeof anyBlock.image_url === "string"
-          ? (anyBlock.image_url as string)
-          : undefined) ||
-        (anyBlock.file_url as string | undefined) ||
-        (anyBlock.url as string | undefined) ||
+        previewUrl ??
+        asImageUrlString(anyBlock.image_url) ??
+        asNonEmptyString(anyBlock.file_url) ??
+        asNonEmptyString(anyBlock.url) ??
         sourceUrl;
       const normalized = normalizeExtractedAttachmentUrl(
         finalUrl || "",
@@ -274,14 +268,16 @@ export function attachmentsFromInboundMeta(
   if (!Array.isArray(raw)) return [];
   return raw
     .map((item) => {
-      if (!item || typeof item !== "object") return null;
-      const row = item as Record<string, unknown>;
-      const workspacePath = String(
-        row.workspace_path || row.workspacePath || "",
-      ).trim();
-      const filename = String(row.filename || "attachment");
-      const mediaType = String(row.media_type || row.mediaType || "");
-      const kindRaw = String(row.kind || "");
+      if (!isPlainRecord(item)) return null;
+      const row = item;
+      const workspacePath =
+        asTrimmedString(row.workspace_path) ??
+        asTrimmedString(row.workspacePath);
+      if (!workspacePath) return null;
+      const filename = asNonEmptyString(row.filename) ?? "attachment";
+      const mediaType =
+        asNonEmptyString(row.media_type) ?? asNonEmptyString(row.mediaType);
+      const kindRaw = asNonEmptyString(row.kind);
       const kind = inferKindFromNameAndMime(
         mediaType,
         filename,
@@ -289,11 +285,10 @@ export function attachmentsFromInboundMeta(
           ? kindRaw
           : "file",
       );
-      if (!workspacePath) return null;
       return {
         url: "",
         filename,
-        mediaType: mediaType || undefined,
+        mediaType,
         workspacePath,
         kind,
       } satisfies ChatAttachment;
@@ -332,7 +327,7 @@ export function enrichAttachmentPreviewUrls(
 }
 
 export function messageAuthor(raw: unknown): ChatMessage["author"] {
-  if (!raw || typeof raw !== "object") return undefined;
+  if (!isPlainRecord(raw)) return undefined;
   const row = raw as {
     user_id?: unknown;
     display_name?: unknown;
@@ -340,7 +335,12 @@ export function messageAuthor(raw: unknown): ChatMessage["author"] {
     avatar_url?: unknown;
     avatar_icon?: unknown;
   };
-  if (typeof row.user_id !== "number" || row.user_id <= 0) return undefined;
+  if (
+    typeof row.user_id !== "number" ||
+    !Number.isFinite(row.user_id) ||
+    row.user_id <= 0
+  )
+    return undefined;
   return {
     userId: row.user_id,
     displayName: typeof row.display_name === "string" ? row.display_name : "",

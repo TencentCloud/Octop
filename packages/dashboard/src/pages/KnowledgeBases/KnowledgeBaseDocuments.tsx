@@ -10,7 +10,14 @@ import {
   cn,
 } from "@octop/ui";
 import { ResizableTable } from "@/components/ResizableTable";
-import { ChevronLeft, ChevronRight, FilePlus, FileUp } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FilePlus,
+  FileUp,
+  Folder,
+} from "lucide-react";
 import {
   OctopCard,
   OctopCardChips,
@@ -20,6 +27,7 @@ import {
   OctopCardGrid,
   OctopCardHeader,
   OctopCardHeaderActions,
+  OctopCardHint,
   OctopCardIcon,
   OctopCardNameRow,
   OctopCardState,
@@ -36,10 +44,12 @@ import {
   KNOWLEDGE_DOC_TREE_ROOT,
   knowledgeBasename,
   shouldOpenKnowledgeFolder,
+  summarizeKnowledgeFolder,
 } from "./knowledgeFolder";
 import {
   type DocTreeNode,
   DocumentFormatIcon,
+  FOLDER_ICON_COLOR,
   TABLE_ACTIONS_CLASS,
   TABLE_FILENAME_CLASS,
   documentStatusColor,
@@ -52,10 +62,10 @@ export function KnowledgeBaseDocuments({
 }: {
   kbPage: KnowledgeBasesPageModel;
 }) {
+  const { i18n } = useTranslation();
   const {
     canWriteSelected,
     capability,
-    cardEntries,
     currentFolder,
     docTreeCollapsed,
     docTreeData,
@@ -289,17 +299,133 @@ export function KnowledgeBaseDocuments({
               />
             )
           ) : showDocsCards ? (
-            cardEntries.length === 0 ? (
+            folderEntries.length === 0 ? (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={t("knowledgeBases.emptyFolderFiles")}
               />
             ) : (
               <OctopCardGrid className="pt-1 pr-0 pb-4 pl-0">
-                {cardEntries.map((document) => {
+                {folderEntries.map((document) => {
                   const name = knowledgeBasename(
                     document.path || document.filename,
                   );
+                  if (document.is_dir) {
+                    const summary = summarizeKnowledgeFolder(
+                      document,
+                      documents,
+                    );
+                    const updatedLabel =
+                      summary.updatedAt > 0
+                        ? formatServerDateTime(summary.updatedAt, timeZone)
+                        : "";
+                    const previewItems = summary.previewNames.join(
+                      i18n.language?.startsWith("zh") ? "、" : ", ",
+                    );
+                    const previewText =
+                      summary.previewNames.length === 0
+                        ? ""
+                        : summary.moreCount > 0
+                          ? t("knowledgeBases.folderPreviewMore", {
+                              items: previewItems,
+                              count: summary.moreCount,
+                            })
+                          : t("knowledgeBases.folderPreviewItems", {
+                              items: previewItems,
+                            });
+                    return (
+                      <OctopCard
+                        key={document.id}
+                        className="min-h-0"
+                        aria-label={name}
+                        clickable
+                        onClick={(event) => {
+                          if (shouldOpenKnowledgeFolder(true, event)) {
+                            setCurrentFolder(
+                              document.path || document.filename,
+                            );
+                          }
+                        }}
+                      >
+                        <OctopCardHeader centered>
+                          <OctopCardIcon
+                            aria-hidden
+                            style={{
+                              color: FOLDER_ICON_COLOR,
+                              background: `${FOLDER_ICON_COLOR}14`,
+                            }}
+                          >
+                            <Folder size={22} strokeWidth={2} />
+                          </OctopCardIcon>
+                          <OctopCardTitleBlock>
+                            <OctopCardNameRow>
+                              {renderEntryName(document, octopCardStyles.name, {
+                                extension: false,
+                                rename: false,
+                              })}
+                              <OctopCardState
+                                style={{
+                                  color: FOLDER_ICON_COLOR,
+                                  background: `${FOLDER_ICON_COLOR}14`,
+                                }}
+                              >
+                                {t("knowledgeBases.folder")}
+                              </OctopCardState>
+                            </OctopCardNameRow>
+                          </OctopCardTitleBlock>
+                          <OctopCardHeaderActions data-kb-doc-actions="">
+                            {renderDocumentMenu(document)}
+                          </OctopCardHeaderActions>
+                        </OctopCardHeader>
+                        <div className="mx-4 mt-2 mb-0 flex min-w-0 flex-col gap-0.5 text-xs leading-5 text-muted-foreground">
+                          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap [&>span]:shrink-0">
+                            <span>
+                              {t("knowledgeBases.folderFileCount", {
+                                count: summary.fileCount,
+                              })}
+                            </span>
+                            {summary.subfolderCount > 0 ? (
+                              <>
+                                <span
+                                  className="shrink-0 text-muted-foreground"
+                                  aria-hidden
+                                >
+                                  ·
+                                </span>
+                                <span>
+                                  {t("knowledgeBases.folderSubfolderCount", {
+                                    count: summary.subfolderCount,
+                                  })}
+                                </span>
+                              </>
+                            ) : null}
+                            {updatedLabel ? (
+                              <span
+                                className="ml-auto min-w-0 shrink! overflow-hidden text-right text-ellipsis text-muted-foreground"
+                                title={updatedLabel}
+                              >
+                                {updatedLabel}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                        <p
+                          className="mx-4 mt-1 mb-3 line-clamp-2 min-h-11 overflow-hidden text-[13px] leading-[22px] wrap-break-word text-muted-foreground"
+                          title={previewText || undefined}
+                        >
+                          {previewText ||
+                            t("knowledgeBases.folderEmptyExcerpt")}
+                        </p>
+                        <OctopCardFooter>
+                          <OctopCardFooterStart>
+                            <OctopCardHint>
+                              {t("knowledgeBases.clickToOpenFolder")}
+                            </OctopCardHint>
+                          </OctopCardFooterStart>
+                        </OctopCardFooter>
+                      </OctopCard>
+                    );
+                  }
                   const spec = fileTreeIconSpec(name);
                   const FormatIcon = spec.Icon;
                   const typeLabel =

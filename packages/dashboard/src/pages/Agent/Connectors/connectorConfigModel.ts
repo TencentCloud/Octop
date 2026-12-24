@@ -4,6 +4,7 @@ import type {
   ConnectorCredentialsPreview,
   ConnectorInstanceDetail,
 } from "@/api/modules/connectors";
+import { caldavProviderIdForUrl } from "./caldavProviders";
 
 export const AUTH_HINT_CLASS =
   "mt-0 mb-3 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-normal text-muted-foreground";
@@ -212,6 +213,9 @@ export function previewToFormValues(
       }
     }
   }
+  if (entry.kind === "caldav") {
+    values.caldav_provider = caldavProviderIdForUrl(String(values.url ?? ""));
+  }
   return values;
 }
 
@@ -316,12 +320,4 @@ export function configuredExtra(
   return t("connectors.secretConfigured", "已配置，留空表示不修改");
 }
 
-export function isHostCliConnector(kind: string): boolean {
-  return [
-    "feishu-cli",
-    "wecom-cli",
-    "agently-cli",
-    "obsidian-cli",
-    "dingtalk-cli",
-  ].includes(kind);
-}
+export { isHostCliConnector } from "./HostCliSection";

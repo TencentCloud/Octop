@@ -310,399 +310,403 @@ export function JobDrawer({
                 label={t("cronJobs.form.id")}
                 tooltip={t("cronJobs.form.idTooltip")}
               >
-            <Input disabled />
-          </Form.Item>
-        )}
-
-        <Form.Item
-          name="name"
-          label={t("cronJobs.form.name")}
-          rules={[
-            { required: true, message: t("cronJobs.pleaseInputName") },
-            {
-              max: CRON_NAME_MAX_LEN,
-              message: t("cronJobs.form.nameTooLong", {
-                max: CRON_NAME_MAX_LEN,
-              }),
-            },
-          ]}
-          tooltip={t("cronJobs.form.nameTooltip")}
-        >
-          <Input
-            maxLength={CRON_NAME_MAX_LEN}
-            showCount
-            placeholder={t("cronJobs.jobNamePlaceholder")}
-          />
-        </Form.Item>
-
-        <Form.Item
-          name="enabled"
-          label={t("cronJobs.form.enabled")}
-          valuePropName="checked"
-          tooltip={t("cronJobs.form.enabledTooltip")}
-        >
-          <Switch />
-        </Form.Item>
-
-        <SectionHeader
-          title={t("cronJobs.form.sectionSchedule")}
-          description={t("cronJobs.form.sectionScheduleDesc")}
-        />
-
-        {/* Register the original channel key so form submission retains it on edit. */}
-        <Form.Item name="session_key" hidden>
-          <Input />
-        </Form.Item>
-
-        <Form.Item name={["schedule", "type"]} hidden>
-          <Input />
-        </Form.Item>
-
-        <Form.Item
-          name="_scheduleMode"
-          label={t("cronJobs.form.scheduleMode")}
-          tooltip={t("cronJobs.form.scheduleModeTooltip")}
-        >
-          <Select
-            onChange={(mode) => {
-              if (mode === "once" && !form.getFieldValue("run_at")) {
-                form.setFieldValue(
-                  "run_at",
-                  dayjs(defaultOnceRunAt(cronTimezone)),
-                );
-              }
-            }}
-          >
-            <Select.Option value="once">
-              {t("cronJobs.form.scheduleModeOnce")}
-            </Select.Option>
-            <Select.Option value="preset">
-              {t("cronJobs.form.scheduleModePreset")}
-            </Select.Option>
-            <Select.Option value="custom">
-              {t("cronJobs.form.scheduleModeCustom")}
-            </Select.Option>
-            {(mailOptions.length > 0 || scheduleMode === "agently") && (
-              <Select.Option value="agently">
-                {t("cronJobs.form.agentlyNewMail")}
-              </Select.Option>
+                <Input disabled />
+              </Form.Item>
             )}
-          </Select>
-        </Form.Item>
 
-        {scheduleMode === "once" ? (
-          <Form.Item
-            name="run_at"
-            label={t("cronJobs.form.onceAt")}
-            dependencies={["enabled"]}
-            rules={[
-              {
-                validator: (_, value: Dayjs | undefined) => {
-                  if (!value || !dayjs.isDayjs(value)) {
-                    return Promise.reject(
-                      new Error(t("cronJobs.form.pleaseSelectOnceTime")),
-                    );
-                  }
-                  const enabled = Boolean(form.getFieldValue("enabled"));
-                  const text = value.format("YYYY-MM-DDTHH:mm:ss");
-                  if (enabled && !isFutureWallClock(text, cronTimezone)) {
-                    return Promise.reject(
-                      new Error(t("cronJobs.form.onceMustBeFuture")),
-                    );
-                  }
-                  return Promise.resolve();
-                },
-              },
-            ]}
-            extra={<FieldHint>{t("cronJobs.form.onceHint")}</FieldHint>}
-          >
-            <DatePicker
-              showTime={{ format: "HH:mm" }}
-              format="YYYY-MM-DD HH:mm"
-              style={{ width: "100%" }}
-            />
-          </Form.Item>
-        ) : scheduleMode === "agently" ? (
-          <Form.Item
-            name="mail_instance_id"
-            label={t("cronJobs.form.agentlyMailbox")}
-            rules={[
-              {
-                required: true,
-                message: t("cronJobs.form.agentlySelectMailbox"),
-              },
-            ]}
-            extra={<FieldHint>{t("cronJobs.form.agentlyHint")}</FieldHint>}
-          >
-            <Select options={mailOptions} loading={connectorsLoading} />
-          </Form.Item>
-        ) : scheduleMode === "preset" ? (
-          <Form.Item
-            name="_preset"
-            label={t("cronJobs.form.preset")}
-            rules={[
-              { required: true, message: t("cronJobs.pleaseSelectPreset") },
-            ]}
-            tooltip={t("cronJobs.form.presetTooltip")}
-          >
-            <Select options={presetOptions} />
-          </Form.Item>
-        ) : (
-          <>
             <Form.Item
-              label={t("cronJobs.form.cronQuickPick")}
-              tooltip={t("cronJobs.form.cronQuickPickTooltip")}
-            >
-              <Select
-                allowClear
-                placeholder={t("cronJobs.form.cronQuickPickPlaceholder")}
-                options={presetOptions}
-                onChange={(value) => {
-                  if (!value) return;
-                  const cron = presetToCron(value);
-                  if (cron) {
-                    form.setFieldValue(["schedule", "cron"], cron);
-                  }
-                }}
-              />
-            </Form.Item>
-            <Form.Item
-              name={["schedule", "cron"]}
-              label={t("cronJobs.form.cron")}
+              name="name"
+              label={t("cronJobs.form.name")}
               rules={[
-                { required: true, message: t("cronJobs.pleaseInputCron") },
+                { required: true, message: t("cronJobs.pleaseInputName") },
+                {
+                  max: CRON_NAME_MAX_LEN,
+                  message: t("cronJobs.form.nameTooLong", {
+                    max: CRON_NAME_MAX_LEN,
+                  }),
+                },
               ]}
-              tooltip={t("cronJobs.form.cronTooltip")}
-              extra={<FieldHint>{t("cronJobs.form.cronExamples")}</FieldHint>}
+              tooltip={t("cronJobs.form.nameTooltip")}
             >
               <Input
-                placeholder="0 9 * * *"
-                style={{ fontFamily: "monospace" }}
+                maxLength={CRON_NAME_MAX_LEN}
+                showCount
+                placeholder={t("cronJobs.jobNamePlaceholder")}
               />
             </Form.Item>
-          </>
-        )}
 
-        <Form.Item
-          name={["schedule", "timezone"]}
-          label={t("cronJobs.form.timezone")}
-          tooltip={t("cronJobs.form.timezoneTooltip")}
-        >
-          <Input readOnly disabled />
-        </Form.Item>
-
-        <SectionHeader
-          title={t("cronJobs.form.sectionTask")}
-          description={t("cronJobs.form.sectionTaskDesc")}
-        />
-
-        <Form.Item
-          name="task_type"
-          label={t("cronJobs.form.taskType")}
-          tooltip={t("cronJobs.form.taskTypeTooltip")}
-          rules={[
-            { required: true, message: t("cronJobs.pleaseSelectTaskType") },
-          ]}
-        >
-          <Select>
-            <Select.Option value="agent">
-              {t("cronJobs.form.taskTypeAgent")}
-            </Select.Option>
-            <Select.Option value="text">
-              {t("cronJobs.form.taskTypeText")}
-            </Select.Option>
-            <Select.Option value="script" disabled={!scriptSupported}>
-              {t("cronJobs.form.taskTypeScript")}
-            </Select.Option>
-          </Select>
-        </Form.Item>
-
-        {!scriptSupported && taskType === "script" ? (
-          <Alert
-            type="warning"
-            showIcon
-            style={{ marginBottom: 16 }}
-            message={t("cronJobs.form.scriptBackendUnsupported")}
-          />
-        ) : null}
-
-        {taskType === "agent" ? (
-          <Form.Item
-            name="allow_all"
-            label={t("cronJobs.form.allowAll")}
-            valuePropName="checked"
-            tooltip={t("cronJobs.form.allowAllTooltip")}
-          >
-            <Switch />
-          </Form.Item>
-        ) : null}
-
-        {taskType === "script" ? (
-          <>
             <Form.Item
-              name="script_lang"
-              label={t("cronJobs.form.scriptLang")}
-              rules={[
-                {
-                  required: true,
-                  message: t("cronJobs.form.scriptLangRequired"),
-                },
-              ]}
+              name="enabled"
+              label={t("cronJobs.form.enabled")}
+              valuePropName="checked"
+              tooltip={t("cronJobs.form.enabledTooltip")}
             >
-              <Select>
-                <Select.Option value="python">
-                  {t("cronJobs.form.scriptLangPython")}
+              <Switch />
+            </Form.Item>
+
+            <SectionHeader
+              title={t("cronJobs.form.sectionSchedule")}
+              description={t("cronJobs.form.sectionScheduleDesc")}
+            />
+
+            {/* Register the original channel key so form submission retains it on edit. */}
+            <Form.Item name="session_key" hidden>
+              <Input />
+            </Form.Item>
+
+            <Form.Item name={["schedule", "type"]} hidden>
+              <Input />
+            </Form.Item>
+
+            <Form.Item
+              name="_scheduleMode"
+              label={t("cronJobs.form.scheduleMode")}
+              tooltip={t("cronJobs.form.scheduleModeTooltip")}
+            >
+              <Select
+                onChange={(mode) => {
+                  if (mode === "once" && !form.getFieldValue("run_at")) {
+                    form.setFieldValue(
+                      "run_at",
+                      dayjs(defaultOnceRunAt(cronTimezone)),
+                    );
+                  }
+                }}
+              >
+                <Select.Option value="once">
+                  {t("cronJobs.form.scheduleModeOnce")}
                 </Select.Option>
-                <Select.Option value="bash">
-                  {t("cronJobs.form.scriptLangBash")}
+                <Select.Option value="preset">
+                  {t("cronJobs.form.scheduleModePreset")}
                 </Select.Option>
-                <Select.Option value="powershell">
-                  {t("cronJobs.form.scriptLangPowershell")}
+                <Select.Option value="custom">
+                  {t("cronJobs.form.scheduleModeCustom")}
                 </Select.Option>
+                {(mailOptions.length > 0 || scheduleMode === "agently") && (
+                  <Select.Option value="agently">
+                    {t("cronJobs.form.agentlyNewMail")}
+                  </Select.Option>
+                )}
               </Select>
             </Form.Item>
-            <Form.Item
-              name="script_source"
-              label={t("cronJobs.form.scriptSource")}
-              initialValue="inline"
-            >
-              <Select>
-                <Select.Option value="inline">
-                  {t("cronJobs.form.scriptSourceInline")}
-                </Select.Option>
-                <Select.Option value="file">
-                  {t("cronJobs.form.scriptSourceFile")}
-                </Select.Option>
-              </Select>
-            </Form.Item>
-            {scriptFile ? (
+
+            {scheduleMode === "once" ? (
               <Form.Item
-                name="script_path"
-                label={t("cronJobs.form.scriptPath")}
-                tooltip={t("cronJobs.form.scriptPathTooltip")}
+                name="run_at"
+                label={t("cronJobs.form.onceAt")}
+                dependencies={["enabled"]}
+                rules={[
+                  {
+                    validator: (_, value: Dayjs | undefined) => {
+                      if (!value || !dayjs.isDayjs(value)) {
+                        return Promise.reject(
+                          new Error(t("cronJobs.form.pleaseSelectOnceTime")),
+                        );
+                      }
+                      const enabled = Boolean(form.getFieldValue("enabled"));
+                      const text = value.format("YYYY-MM-DDTHH:mm:ss");
+                      if (enabled && !isFutureWallClock(text, cronTimezone)) {
+                        return Promise.reject(
+                          new Error(t("cronJobs.form.onceMustBeFuture")),
+                        );
+                      }
+                      return Promise.resolve();
+                    },
+                  },
+                ]}
+                extra={<FieldHint>{t("cronJobs.form.onceHint")}</FieldHint>}
+              >
+                <DatePicker
+                  showTime={{ format: "HH:mm" }}
+                  format="YYYY-MM-DD HH:mm"
+                  style={{ width: "100%" }}
+                />
+              </Form.Item>
+            ) : scheduleMode === "agently" ? (
+              <Form.Item
+                name="mail_instance_id"
+                label={t("cronJobs.form.agentlyMailbox")}
                 rules={[
                   {
                     required: true,
-                    message: t("cronJobs.form.scriptPathRequired"),
+                    message: t("cronJobs.form.agentlySelectMailbox"),
                   },
                 ]}
+                extra={<FieldHint>{t("cronJobs.form.agentlyHint")}</FieldHint>}
               >
-                <ScriptPathSelect
-                  agentId={activeAgentId}
-                  lang={scriptLang || "python"}
-                />
+                <Select options={mailOptions} loading={connectorsLoading} />
+              </Form.Item>
+            ) : scheduleMode === "preset" ? (
+              <Form.Item
+                name="_preset"
+                label={t("cronJobs.form.preset")}
+                rules={[
+                  { required: true, message: t("cronJobs.pleaseSelectPreset") },
+                ]}
+                tooltip={t("cronJobs.form.presetTooltip")}
+              >
+                <Select options={presetOptions} />
+              </Form.Item>
+            ) : (
+              <>
+                <Form.Item
+                  label={t("cronJobs.form.cronQuickPick")}
+                  tooltip={t("cronJobs.form.cronQuickPickTooltip")}
+                >
+                  <Select
+                    allowClear
+                    placeholder={t("cronJobs.form.cronQuickPickPlaceholder")}
+                    options={presetOptions}
+                    onChange={(value) => {
+                      if (!value) return;
+                      const cron = presetToCron(value);
+                      if (cron) {
+                        form.setFieldValue(["schedule", "cron"], cron);
+                      }
+                    }}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name={["schedule", "cron"]}
+                  label={t("cronJobs.form.cron")}
+                  rules={[
+                    { required: true, message: t("cronJobs.pleaseInputCron") },
+                  ]}
+                  tooltip={t("cronJobs.form.cronTooltip")}
+                  extra={
+                    <FieldHint>{t("cronJobs.form.cronExamples")}</FieldHint>
+                  }
+                >
+                  <Input
+                    placeholder="0 9 * * *"
+                    style={{ fontFamily: "monospace" }}
+                  />
+                </Form.Item>
+              </>
+            )}
+
+            <Form.Item
+              name={["schedule", "timezone"]}
+              label={t("cronJobs.form.timezone")}
+              tooltip={t("cronJobs.form.timezoneTooltip")}
+            >
+              <Input readOnly disabled />
+            </Form.Item>
+
+            <SectionHeader
+              title={t("cronJobs.form.sectionTask")}
+              description={t("cronJobs.form.sectionTaskDesc")}
+            />
+
+            <Form.Item
+              name="task_type"
+              label={t("cronJobs.form.taskType")}
+              tooltip={t("cronJobs.form.taskTypeTooltip")}
+              rules={[
+                { required: true, message: t("cronJobs.pleaseSelectTaskType") },
+              ]}
+            >
+              <Select>
+                <Select.Option value="agent">
+                  {t("cronJobs.form.taskTypeAgent")}
+                </Select.Option>
+                <Select.Option value="text">
+                  {t("cronJobs.form.taskTypeText")}
+                </Select.Option>
+                <Select.Option value="script" disabled={!scriptSupported}>
+                  {t("cronJobs.form.taskTypeScript")}
+                </Select.Option>
+              </Select>
+            </Form.Item>
+
+            {!scriptSupported && taskType === "script" ? (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 16 }}
+                message={t("cronJobs.form.scriptBackendUnsupported")}
+              />
+            ) : null}
+
+            {taskType === "agent" ? (
+              <Form.Item
+                name="allow_all"
+                label={t("cronJobs.form.allowAll")}
+                valuePropName="checked"
+                tooltip={t("cronJobs.form.allowAllTooltip")}
+              >
+                <Switch />
               </Form.Item>
             ) : null}
-          </>
-        ) : null}
 
-        <Form.Item
-          name="prompt"
-          hidden={scriptFile}
-          label={
-            taskType === "script"
-              ? t("cronJobs.form.scriptBody")
-              : t("cronJobs.form.agentPrompt")
-          }
-          rules={
-            scriptFile
-              ? []
-              : [
-                  {
-                    required: true,
-                    message:
-                      taskType === "script"
-                        ? t("cronJobs.form.scriptBodyRequired")
-                        : t("cronJobs.form.agentPromptRequired"),
-                  },
-                  {
-                    max: promptMax,
-                    message: t(
-                      taskType === "script"
-                        ? "cronJobs.form.scriptBodyTooLong"
-                        : "cronJobs.form.agentPromptTooLong",
-                      { max: promptMax },
-                    ),
-                  },
-                ]
-          }
-          tooltip={
-            taskType === "script"
-              ? t("cronJobs.form.scriptBodyTooltip")
-              : t("cronJobs.form.agentPromptTooltip")
-          }
-        >
-          <Input.TextArea
-            rows={taskType === "script" ? 10 : 4}
-            maxLength={promptMax}
-            showCount
-            placeholder={t("cronJobs.form.agentPromptPlaceholder")}
-          />
-        </Form.Item>
-
-        {taskType !== "script" ? (
-          <>
-            <Form.Item
-              name="model"
-              label={t("cronJobs.form.model")}
-              tooltip={t("cronJobs.form.modelTooltip")}
-              initialValue={MODEL_AUTO_VALUE}
-            >
-              <Select
-                showSearch
-                loading={modelsLoading}
-                options={modelOptions}
-                filterOption={(input, option) =>
-                  (option?.label?.toString() || "")
-                    .toLowerCase()
-                    .includes(input.toLowerCase())
-                }
-              />
-            </Form.Item>
-
-            <ExpertComposerDefaultsFields
-              agentId={remote ? activeAgentId : undefined}
-              knowledgeTooltip={t("cronJobs.form.knowledgeBasesTooltip")}
-              connectorsTooltip={t("cronJobs.form.connectorsTooltip")}
-            />
-          </>
-        ) : null}
-
-        <Form.Item
-          name="fresh_thread"
-          label={t("cronJobs.form.freshThread")}
-          valuePropName="checked"
-          tooltip={t("cronJobs.form.freshThreadTooltip")}
-        >
-          <Switch />
-        </Form.Item>
-
-        {!freshThread && (
-          <>
-            <SectionHeader
-              title={t("cronJobs.form.sectionRouting")}
-              description={t("cronJobs.form.sectionRoutingDesc")}
-            />
+            {taskType === "script" ? (
+              <>
+                <Form.Item
+                  name="script_lang"
+                  label={t("cronJobs.form.scriptLang")}
+                  rules={[
+                    {
+                      required: true,
+                      message: t("cronJobs.form.scriptLangRequired"),
+                    },
+                  ]}
+                >
+                  <Select>
+                    <Select.Option value="python">
+                      {t("cronJobs.form.scriptLangPython")}
+                    </Select.Option>
+                    <Select.Option value="bash">
+                      {t("cronJobs.form.scriptLangBash")}
+                    </Select.Option>
+                    <Select.Option value="powershell">
+                      {t("cronJobs.form.scriptLangPowershell")}
+                    </Select.Option>
+                  </Select>
+                </Form.Item>
+                <Form.Item
+                  name="script_source"
+                  label={t("cronJobs.form.scriptSource")}
+                  initialValue="inline"
+                >
+                  <Select>
+                    <Select.Option value="inline">
+                      {t("cronJobs.form.scriptSourceInline")}
+                    </Select.Option>
+                    <Select.Option value="file">
+                      {t("cronJobs.form.scriptSourceFile")}
+                    </Select.Option>
+                  </Select>
+                </Form.Item>
+                {scriptFile ? (
+                  <Form.Item
+                    name="script_path"
+                    label={t("cronJobs.form.scriptPath")}
+                    tooltip={t("cronJobs.form.scriptPathTooltip")}
+                    rules={[
+                      {
+                        required: true,
+                        message: t("cronJobs.form.scriptPathRequired"),
+                      },
+                    ]}
+                  >
+                    <ScriptPathSelect
+                      agentId={activeAgentId}
+                      lang={scriptLang || "python"}
+                    />
+                  </Form.Item>
+                ) : null}
+              </>
+            ) : null}
 
             <Form.Item
-              name="session_target"
-              label={t("cronJobs.form.sessionKey")}
-              tooltip={t("cronJobs.form.sessionKeyTooltip")}
-              initialValue={LATEST_SESSION_TARGET}
-              extra={
-                <FieldHint>{t("cronJobs.form.sessionKeyDefault")}</FieldHint>
+              name="prompt"
+              hidden={scriptFile}
+              label={
+                taskType === "script"
+                  ? t("cronJobs.form.scriptBody")
+                  : t("cronJobs.form.agentPrompt")
+              }
+              rules={
+                scriptFile
+                  ? []
+                  : [
+                      {
+                        required: true,
+                        message:
+                          taskType === "script"
+                            ? t("cronJobs.form.scriptBodyRequired")
+                            : t("cronJobs.form.agentPromptRequired"),
+                      },
+                      {
+                        max: promptMax,
+                        message: t(
+                          taskType === "script"
+                            ? "cronJobs.form.scriptBodyTooLong"
+                            : "cronJobs.form.agentPromptTooLong",
+                          { max: promptMax },
+                        ),
+                      },
+                    ]
+              }
+              tooltip={
+                taskType === "script"
+                  ? t("cronJobs.form.scriptBodyTooltip")
+                  : t("cronJobs.form.agentPromptTooltip")
               }
             >
-              <Select
-                showSearch
-                loading={sessionsLoading}
-                options={sessionSelectOptions}
-                optionFilterProp="label"
+              <Input.TextArea
+                rows={taskType === "script" ? 10 : 4}
+                maxLength={promptMax}
+                showCount
+                placeholder={t("cronJobs.form.agentPromptPlaceholder")}
               />
             </Form.Item>
-          </>
-        )}
-      </Form>
+
+            {taskType !== "script" ? (
+              <>
+                <Form.Item
+                  name="model"
+                  label={t("cronJobs.form.model")}
+                  tooltip={t("cronJobs.form.modelTooltip")}
+                  initialValue={MODEL_AUTO_VALUE}
+                >
+                  <Select
+                    showSearch
+                    loading={modelsLoading}
+                    options={modelOptions}
+                    filterOption={(input, option) =>
+                      (option?.label?.toString() || "")
+                        .toLowerCase()
+                        .includes(input.toLowerCase())
+                    }
+                  />
+                </Form.Item>
+
+                <ExpertComposerDefaultsFields
+                  agentId={remote ? activeAgentId : undefined}
+                  knowledgeTooltip={t("cronJobs.form.knowledgeBasesTooltip")}
+                  connectorsTooltip={t("cronJobs.form.connectorsTooltip")}
+                />
+              </>
+            ) : null}
+
+            <Form.Item
+              name="fresh_thread"
+              label={t("cronJobs.form.freshThread")}
+              valuePropName="checked"
+              tooltip={t("cronJobs.form.freshThreadTooltip")}
+            >
+              <Switch />
+            </Form.Item>
+
+            {!freshThread && (
+              <>
+                <SectionHeader
+                  title={t("cronJobs.form.sectionRouting")}
+                  description={t("cronJobs.form.sectionRoutingDesc")}
+                />
+
+                <Form.Item
+                  name="session_target"
+                  label={t("cronJobs.form.sessionKey")}
+                  tooltip={t("cronJobs.form.sessionKeyTooltip")}
+                  initialValue={LATEST_SESSION_TARGET}
+                  extra={
+                    <FieldHint>
+                      {t("cronJobs.form.sessionKeyDefault")}
+                    </FieldHint>
+                  }
+                >
+                  <Select
+                    showSearch
+                    loading={sessionsLoading}
+                    options={sessionSelectOptions}
+                    optionFilterProp="label"
+                  />
+                </Form.Item>
+              </>
+            )}
+          </Form>
         </div>
         <div className="shrink-0 border-t border-border px-4 pt-2 pb-2.5">
           <div className="flex justify-end gap-2">

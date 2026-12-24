@@ -300,6 +300,8 @@ export default function LogoCropDialog({
               [slot, slot === "light" ? "dark" : "light"].map((theme) => (
                 <div key={theme} className={styles[theme]}>
                   <div
+                    data-brand-row=""
+                    data-aligned={!showVersion ? "true" : undefined}
                     className={cn(
                       styles.rail,
                       "relative flex min-w-0 shrink-0 items-center gap-1.5 pt-2 pr-2.5 pb-2 pl-3",
@@ -307,6 +309,7 @@ export default function LogoCropDialog({
                     )}
                   >
                     <div
+                      data-wordmark=""
                       className={cn(styles.clip, "block h-7 w-auto")}
                       style={{ aspectRatio: ratio }}
                     >

@@ -26,6 +26,7 @@ import {
   loadThreadHistory,
   messagesWithInflightCache,
 } from "./chatHistoryConvert";
+import { HistoryLoad } from "./historyDiagnostics";
 export {
   stripInlineImageMarkdown,
   extractAttachments,
@@ -249,12 +250,11 @@ export function useChat(
 
       const epoch = chatStore.beginHistoryRead(key);
       const gen = ++loadGenRef.current;
+      const load = new HistoryLoad("initial", targetThreadId);
       setHistoryLoading(true);
 
       try {
-        let loaded = await loadThreadHistory(agentId, targetThreadId, {
-          offset: 0,
-        });
+        let loaded = await loadThreadHistory(agentId, load);
         // Bounded: a stalled projection worker must not keep this loop polling
         // forever. 20 attempts ≈ 30s worst case, then we surface the state.
         let projectionAttempts = 0;
@@ -276,15 +276,15 @@ export function useChat(
             !chatStore.isHistoryReadCurrent(key, epoch)
           )
             return;
-          loaded = await loadThreadHistory(agentId, targetThreadId, {
-            offset: 0,
-          });
+          loaded = await loadThreadHistory(agentId, load);
         }
         if (
           loadGenRef.current !== gen ||
           !chatStore.isHistoryReadCurrent(key, epoch)
         )
           return;
+        load.stage = "apply";
+        loaded.applySessionMeta?.();
         // Re-read after the await. A send during this fetch appends a local
         // turn the server page does not have yet; replacing the list drops
         // that bubble while the websocket turn keeps running. A browser cache
@@ -332,14 +332,17 @@ export function useChat(
         ) {
           failedHistoryOperation.current = "initial";
           setHistoryError(true);
+          load.stage = "projection_timeout";
+          load.warn();
         }
-      } catch {
+      } catch (err) {
         if (
           loadGenRef.current === gen &&
           chatStore.isHistoryReadCurrent(key, epoch)
         ) {
           failedHistoryOperation.current = "initial";
           setHistoryError(true);
+          load.warn(err);
         }
       } finally {
         if (loadGenRef.current === gen) {
@@ -367,6 +370,7 @@ export function useChat(
     const offset = snap.historyNextOffset;
     const gen = loadGenRef.current;
     const epoch = chatStore.beginHistoryRead(key);
+    const load = new HistoryLoad("older", stableSessionId, offset);
     loadMoreInFlightRef.current = gen;
 
     try {
@@ -375,15 +379,13 @@ export function useChat(
         hasMore,
         nextOffset,
         nextCursor,
-      } = await loadThreadHistory(agentId, stableSessionId, {
-        offset,
-        cursor: snap.historyNextCursor,
-      });
+      } = await loadThreadHistory(agentId, load, snap.historyNextCursor);
       if (
         loadGenRef.current !== gen ||
         !chatStore.isHistoryReadCurrent(key, epoch)
       )
         return false;
+      load.stage = "apply";
       chatStore.prependHistoryMessages(key, older, {
         hasMore,
         nextOffset,
@@ -391,13 +393,14 @@ export function useChat(
       });
       if (loadGenRef.current === gen) setHistoryError(false);
       return true;
-    } catch {
+    } catch (err) {
       if (
         loadGenRef.current === gen &&
         chatStore.isHistoryReadCurrent(key, epoch)
       ) {
         failedHistoryOperation.current = "older";
         setHistoryError(true);
+        load.warn(err);
       }
       return false;
     } finally {
@@ -441,6 +444,7 @@ export function useChat(
       // Always clear the refreshing flag in finally so the footer cannot stick.
       const gen = ++loadGenRef.current;
       const epoch = chatStore.beginHistoryRead(key);
+      const load = new HistoryLoad("latest", key);
       refreshInFlightRef.current = gen;
       setHistoryRefreshing(true);
 
@@ -452,7 +456,8 @@ export function useChat(
           nextOffset,
           nextCursor,
           turnActive,
-        } = await loadThreadHistory(agentId, key, { offset: 0 });
+          applySessionMeta,
+        } = await loadThreadHistory(agentId, load);
         // Stale after a concurrent loadHistory / newer refresh — drop apply only.
         if (
           loadGenRef.current !== gen ||
@@ -460,6 +465,8 @@ export function useChat(
         )
           return;
 
+        load.stage = "apply";
+        applySessionMeta?.();
         chatStore.hydrateTurn(key, lastTurn, turnActive);
         // Keep older pages and any local turn sent while this refresh was
         // in flight. `snap` is from before the await and must not be the
@@ -487,13 +494,14 @@ export function useChat(
         );
         dropInflightCacheIfCaughtUp(key, latest);
         setHistoryError(false);
-      } catch {
+      } catch (err) {
         if (
           loadGenRef.current === gen &&
           chatStore.isHistoryReadCurrent(key, epoch)
         ) {
           failedHistoryOperation.current = "latest";
           setHistoryError(true);
+          load.warn(err);
         }
       } finally {
         if (refreshInFlightRef.current === gen) {

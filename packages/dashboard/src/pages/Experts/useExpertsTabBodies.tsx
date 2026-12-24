@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { Segmented, Tooltip, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import { Cable, Cloudy, LayoutGrid, List, Plus, Store } from "lucide-react";
-import BetaBadge from "@/components/BetaBadge";
 import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import { AgentCard } from "./components/AgentCard";
 import { TeamCard } from "./components/TeamCard";
@@ -12,7 +11,6 @@ import {
   CARD_GRID_CLASS,
   GRID_TOOLBAR_CLASS,
   GRID_TOOLBAR_RIGHT_CLASS,
-  TITLE_WITH_BETA_CLASS,
   TOOLBAR_BTN_PRIMARY_CLASS,
   VIEW_MODE_LABEL_CLASS,
 } from "./expertStyles";
@@ -115,12 +113,7 @@ export function useExpertsTabBodies({ kbPage }: { kbPage: ExpertsPageModel }) {
             }
             moreActions={[
               {
-                label: (
-                  <span className={TITLE_WITH_BETA_CLASS}>
-                    {t("experts.managed.createTitle")}
-                    <BetaBadge />
-                  </span>
-                ),
+                label: t("experts.managed.createTitle"),
                 onClick: () => setManagedOpen(true),
                 icon: <Cable size={14} />,
                 type: "default",
@@ -186,10 +179,7 @@ export function useExpertsTabBodies({ kbPage }: { kbPage: ExpertsPageModel }) {
               onClick={() => setManagedOpen(true)}
             >
               <Cable size={14} />
-              <span className={TITLE_WITH_BETA_CLASS}>
-                {t("experts.managed.createTitle")}
-                <BetaBadge />
-              </span>
+              {t("experts.managed.createTitle")}
             </button>
             <button
               className={TOOLBAR_BTN_CLASS}

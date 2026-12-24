@@ -7,7 +7,10 @@ import { parseToolExecutionFeedback } from "../../../utils/toolMediaBlocks";
 import { sameStreamingSpeaker } from "../utils/messageGrouping";
 import { promoteAskUserToolMessage } from "../utils/pendingHitl";
 import type { ChatMessage, ToolCallData } from "./sseHelpers";
-import { isPlaceholderToolName, preferToolName } from "@/hooks/useToolDisplayNames";
+import {
+  isPlaceholderToolName,
+  preferToolName,
+} from "@/hooks/useToolDisplayNames";
 
 // A history call carries a snapshot. Only a live delta appends to the JSON.
 type ToolUpdate = ParsedToolBlock | { kind: "delta"; data: ToolCallData };
@@ -69,7 +72,7 @@ function findToolIndex(
       fallback = i;
     }
   }
-  return ambiguous ? undefined : unlabeled ?? fallback;
+  return ambiguous ? undefined : (unlabeled ?? fallback);
 }
 
 function mergeCall(current: ChatMessage, event: ToolUpdate): ChatMessage {
@@ -128,7 +131,7 @@ function mergeResult(
       returnCode: data.returnCode,
       ...(data.artifact != null ? { artifact: data.artifact } : {}),
     },
-    status: errorCode ? "error" : result?.status ?? "done",
+    status: errorCode ? "error" : (result?.status ?? "done"),
     errorInfo: errorCode
       ? {
           message: feedback?.message || output,

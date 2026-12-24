@@ -1,10 +1,8 @@
 import { Button, Spin, Alert } from "@octop/ui";
 import { message } from "@/utils/message";
 import {
-  CheckCircle2,
   ClipboardPaste,
   Copy,
-  Download,
   ExternalLink,
   RefreshCw,
   Sparkles,
@@ -12,17 +10,13 @@ import {
 import { copyText } from "@/utils/copyText";
 import { connectorsApi } from "@/api/modules/connectors";
 import { AgentlyAuth } from "./AgentlyAuth";
+import { HostCliActions, HostCliStatusPanel } from "./HostCliSection";
 import {
   FEISHU_USER_AUTH_BOX_CLASS,
   FEISHU_USER_AUTH_HINT_CLASS,
   QUICK_AUTH_BAR_CLASS,
 } from "./connectorStyles";
-import {
-  AUTH_HINT_CLASS,
-  CLI_INSTALL_HINT_CLASS,
-  isHostCliConnector,
-  openAuthorizeLabel,
-} from "./connectorConfigModel";
+import { AUTH_HINT_CLASS, openAuthorizeLabel } from "./connectorConfigModel";
 import { useTranslation } from "react-i18next";
 
 export function ConnectorConfigPreamble<M extends Record<string, any>>({
@@ -42,6 +36,7 @@ export function ConnectorConfigPreamble<M extends Record<string, any>>({
     setInstanceDetail,
     loadingDetail,
     cliInfo,
+    cliRefreshTick,
     installingCli,
     detectingLocalWeKnora,
     browserLoginPhase,
@@ -168,75 +163,16 @@ export function ConnectorConfigPreamble<M extends Record<string, any>>({
             </Button>
           </>
         )}
-        {entry && isHostCliConnector(entry.kind) && (
-          <>
-            {canInstallCli && (
-              <Button
-                type={cliInfo?.installed ? "default" : "primary"}
-                icon={
-                  cliInfo?.installed ? (
-                    <CheckCircle2 size={14} />
-                  ) : (
-                    <Download size={14} />
-                  )
-                }
-                loading={installingCli}
-                onClick={() => void handleInstallCli()}
-              >
-                {cliInfo?.installed
-                  ? t("connectors.cliReady", "CLI 已就绪")
-                  : t("connectors.installCli", "安装 CLI")}
-              </Button>
-            )}
-            {!canInstallCli && cliInfo?.installed && (
-              <Button type="default" icon={<CheckCircle2 size={14} />} disabled>
-                {t("connectors.cliReady", "CLI 已就绪")}
-              </Button>
-            )}
-            {!canInstallCli && !cliInfo?.installed && (
-              <span className={FEISHU_USER_AUTH_HINT_CLASS}>
-                {t(
-                  "connectors.cliInstallAdminOnly",
-                  "主机 CLI 需管理员安装；可复制命令交给管理员执行",
-                )}
-              </span>
-            )}
-            {(cliInfo?.install_command ||
-              entry.kind === "feishu-cli" ||
-              entry.kind === "wecom-cli") && (
-              <Button
-                icon={<Copy size={14} />}
-                onClick={() =>
-                  void handleCopyInstallCommand(
-                    cliInfo?.install_command ??
-                      (entry.kind === "feishu-cli"
-                        ? "npm install -g @larksuite/cli"
-                        : "npm install -g @wecom/cli"),
-                  )
-                }
-              >
-                {t("connectors.copyInstallCommand", "复制安装命令")}
-              </Button>
-            )}
-            {(cliInfo?.guide_url ||
-              cliInfo?.doc_url ||
-              entry.guide_url ||
-              entry.doc_url) && (
-              <Button
-                icon={<ExternalLink size={14} />}
-                onClick={() =>
-                  openUrl(
-                    cliInfo?.guide_url ||
-                      entry.guide_url ||
-                      cliInfo?.doc_url ||
-                      entry.doc_url,
-                  )
-                }
-              >
-                {t("connectors.openCliDocs", "安装文档")}
-              </Button>
-            )}
-          </>
+        {entry && (
+          <HostCliActions
+            entry={entry}
+            cliInfo={cliInfo}
+            canInstallCli={canInstallCli}
+            installingCli={installingCli}
+            onInstall={() => void handleInstallCli()}
+            onCopyCommand={(cmd) => void handleCopyInstallCommand(cmd)}
+            onOpenUrl={openUrl}
+          />
         )}
         {isBrowserLoginKind && (
           <Button
@@ -383,73 +319,13 @@ export function ConnectorConfigPreamble<M extends Record<string, any>>({
         </div>
       )}
 
-      {entry && isHostCliConnector(entry.kind) && cliInfo && (
-        <div
-          className={
-            cliInfo.ok === false || !cliInfo.installed
-              ? "mb-4 flex flex-col gap-2 rounded-md border border-[color-mix(in_srgb,var(--destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--destructive)_8%,var(--muted))] px-3 py-2.5 text-[13px] leading-normal text-muted-foreground"
-              : CLI_INSTALL_HINT_CLASS
-          }
-        >
-          {cliInfo.installed ? (
-            <div>
-              {t("connectors.cliInstalledHint", {
-                binary: cliInfo.binary,
-                version: cliInfo.version ?? "",
-                defaultValue: cliInfo.version
-                  ? `主机已检测到 ${cliInfo.binary}（${cliInfo.version}）`
-                  : `主机已检测到 ${cliInfo.binary}`,
-              })}
-            </div>
-          ) : (
-            <div>
-              {cliInfo.error ??
-                t(
-                  "connectors.cliMissingHint",
-                  "主机尚未安装 CLI。可点击「安装 CLI」，或在 Octop 主机终端手动执行下方命令。",
-                )}
-            </div>
-          )}
-          {(!cliInfo.installed || cliInfo.ok === false) &&
-            cliInfo.install_command && (
-              <code className="block rounded-sm bg-card px-2.5 py-2 font-mono text-xs break-all text-foreground">
-                {cliInfo.install_command}
-              </code>
-            )}
-          {(!cliInfo.installed || cliInfo.ok === false) && (
-            <div className="flex flex-wrap gap-3 text-[13px]">
-              {(cliInfo.guide_url || entry.guide_url) && (
-                <a
-                  href={cliInfo.guide_url || entry.guide_url || undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t("connectors.openCliDocs", "安装文档")}
-                </a>
-              )}
-              {(cliInfo.doc_url || entry.doc_url) && (
-                <a
-                  href={cliInfo.doc_url || entry.doc_url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t("connectors.openCliRepo", "项目主页")}
-                </a>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {entry?.kind === "obsidian-cli" && (
-        <div className={CLI_INSTALL_HINT_CLASS}>
-          <a href="https://obsidian.md/zh/cli" target="_blank" rel="noreferrer">
-            {t(
-              "connectors.obsidianCliGuide",
-              "Obsidian-cli官方安装指引：https://obsidian.md/zh/cli",
-            )}
-          </a>
-        </div>
+      {entry && (
+        <HostCliStatusPanel
+          open={open}
+          entry={entry}
+          cliInfo={cliInfo}
+          refreshKey={cliRefreshTick}
+        />
       )}
 
       {open &&

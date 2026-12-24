@@ -223,14 +223,14 @@ function toolResult(
         output == null
           ? ""
           : typeof output === "string"
-          ? output
-          : JSON.stringify(output),
+            ? output
+            : JSON.stringify(output),
       errorCode:
         typeof row.error_code === "string"
           ? row.error_code
           : row.status === "error"
-          ? "tool_error"
-          : undefined,
+            ? "tool_error"
+            : undefined,
       returnCode:
         typeof row.returncode === "number" ? row.returncode : undefined,
       ...(row.artifact != null ? { artifact: row.artifact } : {}),

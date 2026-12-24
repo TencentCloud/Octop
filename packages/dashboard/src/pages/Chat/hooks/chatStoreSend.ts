@@ -77,7 +77,7 @@ async function sendTurnWebSocket(
   text: string,
   messageContent: string | Array<Record<string, unknown>>,
   controller: AbortController,
-  finish: (mode?: "all" | "host") => void,
+  finish: (mode?: "all" | "host", cancelled?: boolean) => void,
   modelRef?: string | null,
   threadId?: string | null,
   mcpServers?: string[] | null,
@@ -142,7 +142,7 @@ async function sendTurnWebSocket(
       } catch {
         // ignore
       }
-      finish();
+      finish("all", true);
       settle(true);
     };
     controller.signal.addEventListener("abort", onAbort, { once: true });
@@ -524,7 +524,7 @@ export async function sendTurn(
   const messageContent = buildUserMessageContent(text, attachments);
 
   let finished = false;
-  const finish = (mode: "all" | "host" = "all") => {
+  const finish = (mode: "all" | "host" = "all", cancelled = false) => {
     if (finished) return;
     finished = true;
     clearStreamingFlags(state);
@@ -540,7 +540,11 @@ export async function sendTurn(
       sealInFlightAssistantMessages(state);
     }
     notify(state);
-    emitStreamEvent({ kind: "streamEnd", sessionId });
+    emitStreamEvent({
+      kind: "streamEnd",
+      sessionId,
+      ...(cancelled ? { cancelled: true } : {}),
+    });
     onStreamEnd?.();
   };
 

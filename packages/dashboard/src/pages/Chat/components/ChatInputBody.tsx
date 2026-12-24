@@ -195,6 +195,8 @@ export function ChatInputBody(outer: Record<string, any>) {
           onModelChange={outer.onModelChange}
           reasoningMode={outer.reasoningMode}
           reasoningEffort={outer.reasoningEffort}
+          modelReasoning={outer.modelReasoning}
+          onModelReasoningChange={outer.onModelReasoningChange}
           onReasoningChange={outer.onReasoningChange}
           conversationMode={outer.conversationMode}
           onConversationModeChange={outer.onConversationModeChange}

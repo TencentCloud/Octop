@@ -251,9 +251,7 @@ const SessionItem = memo(function SessionItem({
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
             {session.lastTurn &&
               !session.turnActive &&
-              ["failed", "aborted", "limit_reached"].includes(
-                session.lastTurn.status,
-              ) && (
+              ["failed", "limit_reached"].includes(session.lastTurn.status) && (
                 <span className="me-1 flex-none text-[11px] text-[var(--ant-color-warning-text,#ad6800)]">
                   {t("chat.turn." + session.lastTurn.status)}
                 </span>

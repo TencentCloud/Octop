@@ -17,10 +17,9 @@ import {
 } from "../../../context/branding";
 import AppVersionBadge from "../../../components/AppVersionBadge";
 import CurrentVersionBadge from "../../../components/CurrentVersionBadge";
-import { CHANNEL_ICONS } from "../../Agent/Channels/components/constants";
+import { CHANNEL_ICONS } from "@/constants/channels";
 import AppConfigPanel from "./AppConfigPanel";
 import BrandingSection from "./BrandingSection";
-import sidebar from "../../../layouts/Sidebar.module.less";
 import * as crop from "./logoCrop";
 
 vi.mock("react-i18next", () => {
@@ -37,7 +36,7 @@ vi.mock("../../../api/modules/appConfig", () => ({
   appConfigApi: { get: vi.fn(), save: vi.fn(), saveRaw: vi.fn() },
   brandingApi: { save: vi.fn() },
 }));
-vi.mock("../../../utils/antdMessage", () => ({
+vi.mock("@/utils/message", () => ({
   message: { success: vi.fn(), error: vi.fn() },
 }));
 vi.mock("../../../hooks/useCurrentUser", () => ({
@@ -90,7 +89,7 @@ it("saves branding inside app config while keeping the server draft untouched", 
   await screen.findByText("config.json");
   const host = screen.getByLabelText("adminAppConfig.bindHost");
   const branding = screen.getByRole("region", { name: "branding.title" });
-  expect(host.closest("form")?.previousElementSibling).toBe(branding);
+  expect(host.closest("form")?.firstElementChild).toBe(branding);
   const headings = screen.getAllByRole("heading", { level: 4 });
   expect(headings[0]).toHaveTextContent("branding.title");
   expect(headings[1]).toHaveTextContent("adminAppConfig.sectionServer");
@@ -344,14 +343,18 @@ it("previews the desktop navigation alignment for the unsaved version setting", 
   pickImage("light", 600, 200);
   const dialog = await screen.findByRole("dialog");
   expect(
-    dialog.querySelectorAll(`.${sidebar.brandRowAligned} .${sidebar.wordmark}`),
+    dialog.querySelectorAll(
+      '[data-brand-row][data-aligned="true"] [data-wordmark]',
+    ),
   ).toHaveLength(2);
   fireEvent.click(within(dialog).getByText("branding.cancel"));
   fireEvent.click(screen.getByRole("switch"));
   pickImage("dark", 600, 200);
   const restored = await screen.findByRole("dialog");
-  expect(restored.querySelectorAll(`.${sidebar.brandRow}`)).toHaveLength(2);
-  expect(restored.querySelector(`.${sidebar.brandRowAligned}`)).toBeNull();
+  expect(restored.querySelectorAll("[data-brand-row]")).toHaveLength(2);
+  expect(
+    restored.querySelector('[data-brand-row][data-aligned="true"]'),
+  ).toBeNull();
   expect(brandingApi.save).not.toHaveBeenCalled();
 });
 

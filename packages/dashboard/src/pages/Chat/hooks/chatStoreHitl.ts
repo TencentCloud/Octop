@@ -321,7 +321,7 @@ export async function attachThread(
   state.abortController = controller;
 
   let finished = false;
-  const finish = (mode: "all" | "host" = "all") => {
+  const finish = (mode: "all" | "host" = "all", cancelled = false) => {
     if (finished) return;
     finished = true;
     clearStreamingFlags(state);
@@ -339,7 +339,11 @@ export async function attachThread(
       sealInFlightAssistantMessages(state);
     }
     notify(state);
-    emitStreamEvent({ kind: "streamEnd", sessionId });
+    emitStreamEvent({
+      kind: "streamEnd",
+      sessionId,
+      ...(cancelled ? { cancelled: true } : {}),
+    });
     onStreamEnd?.();
   };
 
@@ -360,7 +364,7 @@ export async function attachThread(
       } catch {
         // ignore
       }
-      finish();
+      finish("all", true);
     };
     controller.signal.addEventListener("abort", onAbort, { once: true });
 

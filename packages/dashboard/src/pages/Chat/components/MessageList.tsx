@@ -79,6 +79,7 @@ export default function MessageList(props: MessageListProps) {
     shellCommandDisabledTitle,
     compactProcess,
     onTurnRailVisibilityChange,
+    turnStatusNotice,
   } = props;
 
   const { t } = useTranslation();
@@ -644,6 +645,7 @@ export default function MessageList(props: MessageListProps) {
             />
           </div>
         )}
+        {turnStatusNotice}
         {refreshFooter}
       </>
     ),
@@ -654,11 +656,13 @@ export default function MessageList(props: MessageListProps) {
       generatingMembersOnly,
       liveSpeakerNames,
       agentId,
+      turnStatusNotice,
       refreshFooter,
     ],
   );
 
-  const hasFooter = showGenerating || Boolean(refreshFooter);
+  const hasFooter =
+    showGenerating || Boolean(turnStatusNotice) || Boolean(refreshFooter);
 
   const virtuosoContext = useMemo<VirtuosoListContext>(
     () => ({

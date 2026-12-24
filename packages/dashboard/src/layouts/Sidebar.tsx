@@ -292,7 +292,7 @@ export default function Sidebar({
       <img
         src={
           isRailCollapsed
-            ? brandMark(branding) ?? publicUrl("logo_mark.svg")
+            ? (brandMark(branding) ?? publicUrl("logo_mark.svg"))
             : wordmarkSrc
         }
         alt="Octop"
@@ -308,10 +308,10 @@ export default function Sidebar({
           maxWidth: isRailCollapsed
             ? 36
             : centerDrawerLogo
-            ? "calc(100% - 80px)"
-            : isMobile
-            ? 190
-            : "100%",
+              ? "calc(100% - 80px)"
+              : isMobile
+                ? 190
+                : "100%",
           minWidth: 0,
           flex: isRailCollapsed ? "0 0 auto" : "0 1 auto",
           objectFit: "contain",

@@ -95,10 +95,10 @@ export default function ComputerUseHostPanel({
   const desktopText = !status?.display
     ? t("computerUse.desktopMissing")
     : status.remote_desktop
-    ? t("computerUse.desktopRemote", { display: status.display })
-    : canPick
-    ? t("computerUse.desktopLocal", { display: status.display })
-    : t("computerUse.desktopSession", { display: status.display });
+      ? t("computerUse.desktopRemote", { display: status.display })
+      : canPick
+        ? t("computerUse.desktopLocal", { display: status.display })
+        : t("computerUse.desktopSession", { display: status.display });
   const needsPermissions = Boolean(
     isMac && status?.installed && status.missing_permissions.length,
   );

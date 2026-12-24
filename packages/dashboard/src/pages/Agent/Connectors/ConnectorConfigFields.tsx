@@ -5,6 +5,7 @@ import {
 } from "@/components/ResourceVisibilityFields";
 import { TextAssistBar } from "@/components/TextAssistBar";
 import { MAIL_PROVIDERS } from "@/components/connectorDefs";
+import { CALDAV_PROVIDERS } from "./caldavProviders";
 import { isDifyMcpServerUrl } from "./guidedConnectorUtils";
 import {
   FEISHU_USER_AUTH_BOX_CLASS,
@@ -51,6 +52,8 @@ export function ConnectorConfigFields<M extends Record<string, any>>({
     mailProvider,
     defaultOpen,
     selectedMailProvider,
+    caldavProvider,
+    applyCaldavProvider,
     openUrl,
     hasOAuthPopup,
     manualUrl,
@@ -94,9 +97,53 @@ export function ConnectorConfigFields<M extends Record<string, any>>({
         }
       />
 
+      {entry.kind === "caldav" && (
+        <Form.Item
+          name="caldav_provider"
+          label={t("connectors.caldavProvider", "日历服务商")}
+          initialValue="custom"
+          extra={
+            <>
+              {t(`connectors.caldavProviderHints.${caldavProvider.id}`)}
+              {caldavProvider.id !== "custom" && (
+                <>
+                  {" "}
+                  <a
+                    href={t(
+                      `connectors.caldavProviderGuides.${caldavProvider.id}`,
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t("connectors.caldavOfficialGuide", "查看官方文档")}
+                  </a>
+                </>
+              )}
+            </>
+          }
+        >
+          <Select
+            options={CALDAV_PROVIDERS.map((item) => ({
+              value: item.id,
+              label: t(`connectors.caldavProviders.${item.id}`),
+            }))}
+            onChange={applyCaldavProvider}
+          />
+        </Form.Item>
+      )}
+
       {entry.auth_kind === "custom_fields" &&
         (entry.credential_fields ?? []).map((field: any) => {
           const isSecret = field.secret || field.field_type === "password";
+          const isCaldavUrl = entry.kind === "caldav" && field.key === "url";
+          let help = field.help;
+          let placeholder = field.placeholder ?? undefined;
+          if (isCaldavUrl && caldavProvider.id === "nextcloud") {
+            help = t("connectors.caldavUrlNextcloudHelp");
+            placeholder = "https://cloud.example.com/remote.php/dav";
+          } else if (isCaldavUrl && caldavProvider.url) {
+            help = t("connectors.caldavUrlPresetHelp");
+          }
           const input = isSecret ? (
             <Input.Password
               autoComplete="new-password"
@@ -110,11 +157,15 @@ export function ConnectorConfigFields<M extends Record<string, any>>({
             />
           ) : (
             <Input
-              type={field.field_type === "url" ? "url" : "text"}
+              type={
+                field.field_type === "url" && entry.kind !== "caldav"
+                  ? "url"
+                  : "text"
+              }
               autoComplete="off"
               data-1p-ignore="true"
               data-lpignore="true"
-              placeholder={field.placeholder ?? undefined}
+              placeholder={placeholder}
             />
           );
           return (
@@ -145,8 +196,7 @@ export function ConnectorConfigFields<M extends Record<string, any>>({
                   : []),
               ]}
               extra={
-                configuredExtra(preview, `${field.key}_configured`, t) ??
-                field.help
+                configuredExtra(preview, `${field.key}_configured`, t) ?? help
               }
             >
               {input}

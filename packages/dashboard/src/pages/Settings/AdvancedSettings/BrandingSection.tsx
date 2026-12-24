@@ -206,7 +206,10 @@ export default function BrandingSection() {
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className={styles.row}>
-          <h4 className="m-0 text-sm leading-[1.4] font-semibold text-foreground" id="branding-title">
+          <h4
+            className="m-0 text-sm leading-[1.4] font-semibold text-foreground"
+            id="branding-title"
+          >
             {t("branding.title")}
           </h4>
           {custom && (
@@ -226,7 +229,9 @@ export default function BrandingSection() {
             </Button>
           )}
         </div>
-        <p className="m-0 text-xs leading-normal text-muted-foreground">{t("branding.description")}</p>
+        <p className="m-0 text-xs leading-normal text-muted-foreground">
+          {t("branding.description")}
+        </p>
       </div>
       <div className={styles.grid}>
         {slots.map((slot) => {
@@ -272,10 +277,10 @@ export default function BrandingSection() {
                     inherits(slot)
                       ? "branding.linked"
                       : value !== undefined
-                      ? "branding.pending"
-                      : hasImage(slot)
-                      ? "branding.custom"
-                      : "branding.builtin",
+                        ? "branding.pending"
+                        : hasImage(slot)
+                          ? "branding.custom"
+                          : "branding.builtin",
                   )}
                 </span>
               </button>
@@ -351,7 +356,9 @@ export default function BrandingSection() {
           {error.text}
         </p>
       )}
-      <p className="m-0 text-xs leading-normal text-muted-foreground">{t("branding.requirements")}</p>
+      <p className="m-0 text-xs leading-normal text-muted-foreground">
+        {t("branding.requirements")}
+      </p>
       {canReuse && (
         <Checkbox
           className={styles.reuse}
@@ -366,13 +373,20 @@ export default function BrandingSection() {
       )}
       <div className={styles.pageTitle}>
         <div>
-          <label className="m-0 text-sm leading-[1.4] font-semibold text-foreground" htmlFor="brand-page-title">
+          <label
+            className="m-0 text-sm leading-[1.4] font-semibold text-foreground"
+            htmlFor="brand-page-title"
+          >
             {t("branding.pageTitle")}
           </label>
           <p
             id="brand-title-hint"
             aria-live="polite"
-            className={titleTooLong ? styles.error : "m-0 text-xs leading-normal text-muted-foreground"}
+            className={
+              titleTooLong
+                ? styles.error
+                : "m-0 text-xs leading-normal text-muted-foreground"
+            }
           >
             {titleTooLong
               ? t("branding.pageTitleTooLong", {
@@ -400,10 +414,15 @@ export default function BrandingSection() {
       </div>
       <div className={styles.version}>
         <div className="min-w-0 flex-1">
-          <div id="brand-version-label" className="m-0 text-sm leading-[1.4] font-semibold text-foreground">
+          <div
+            id="brand-version-label"
+            className="m-0 text-sm leading-[1.4] font-semibold text-foreground"
+          >
             {t("branding.version")}
           </div>
-          <p className="m-0 text-xs leading-normal text-muted-foreground">{t("branding.versionHint")}</p>
+          <p className="m-0 text-xs leading-normal text-muted-foreground">
+            {t("branding.versionHint")}
+          </p>
         </div>
         <Switch
           aria-labelledby="brand-version-label"

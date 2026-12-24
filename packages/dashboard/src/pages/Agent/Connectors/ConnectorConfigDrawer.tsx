@@ -32,6 +32,11 @@ import {
   type FeishuUserAuthStartResult,
 } from "@/api/modules/connectors";
 import {
+  CALDAV_PROVIDERS,
+  caldavProviderById,
+  caldavProviderIdForUrl,
+} from "./caldavProviders";
+import {
   INLINE_CREDENTIAL_GUIDE_KINDS,
   HIDE_INLINE_FIELD_GUIDE_KINDS,
   mailProviderById,
@@ -91,6 +96,7 @@ export function ConnectorConfigDrawer({
   const [cliInfo, setCliInfo] = useState<ConnectorCliInstallResult | null>(
     null,
   );
+  const [cliRefreshTick, setCliRefreshTick] = useState(0);
   const [installingCli, setInstallingCli] = useState(false);
   const [detectingLocalWeKnora, setDetectingLocalWeKnora] = useState(false);
   const [feishuUserAuth, setFeishuUserAuth] =
@@ -135,6 +141,9 @@ export function ConnectorConfigDrawer({
   const mailProvider = Form.useWatch("mail_provider", form) ?? "qq";
   const defaultOpen = Form.useWatch("default_open", form) === true;
   const selectedMailProvider = mailProviderById(String(mailProvider));
+  const caldavProvider = caldavProviderById(
+    String(Form.useWatch("caldav_provider", form) ?? "custom"),
+  );
   const draftScope = entry
     ? instance
       ? `connector:${instance.instance_id}`
@@ -294,11 +303,50 @@ export function ConnectorConfigDrawer({
     }
   };
 
+  const syncCaldavText = (id: string) => {
+    if (!entry || instance) return;
+    const textFor = (providerId: string) =>
+      providerId === "custom"
+        ? { name: entry.name, description: entry.description }
+        : {
+            name: t(`connectors.caldavProviderNames.${providerId}`),
+            description: t(
+              `connectors.caldavProviderDescriptions.${providerId}`,
+            ),
+          };
+    const unique = (name: string) =>
+      nextAvailableDisplayName(name, existingDisplayNamesRef.current);
+    const generated = CALDAV_PROVIDERS.map((item) => textFor(item.id));
+    const next = textFor(id);
+    const name = String(form.getFieldValue("display_name") ?? "");
+    const description = String(form.getFieldValue("description") ?? "");
+    if (!name || generated.some((item) => unique(item.name) === name)) {
+      form.setFieldsValue({ display_name: unique(next.name) });
+    }
+    if (
+      !description ||
+      generated.some((item) => item.description === description)
+    ) {
+      form.setFieldsValue({ description: next.description });
+    }
+  };
+
+  const applyCaldavProvider = (id: string) => {
+    const { url } = caldavProviderById(id);
+    const current = String(form.getFieldValue("url") ?? "");
+    const typed = caldavProviderIdForUrl(current) === "custom";
+    // Keep a hand-typed address when switching to a provider without a fixed one.
+    if (url || !typed) form.setFieldsValue({ url });
+    syncCaldavText(id);
+    if (draftScope) saveFormDraft(draftScope, form.getFieldsValue(true));
+  };
+
   const handleRefreshCliStatus = async () => {
     if (!entry || !isHostCliConnector(entry.kind)) return;
     try {
       const status = await connectorsApi.cliStatus(entry.kind);
       setCliInfo(status);
+      setCliRefreshTick((tick) => tick + 1);
       if (status.installed) {
         message.success(
           t("connectors.cliAlreadyInstalled", {
@@ -329,6 +377,7 @@ export function ConnectorConfigDrawer({
     try {
       const result = await connectorsApi.installCli(entry.kind);
       setCliInfo(result);
+      setCliRefreshTick((tick) => tick + 1);
       if (result.ok) {
         message.success(
           result.already_installed
@@ -665,6 +714,7 @@ export function ConnectorConfigDrawer({
                 setInstanceDetail,
                 loadingDetail,
                 cliInfo,
+                cliRefreshTick,
                 installingCli,
                 detectingLocalWeKnora,
                 browserLoginPhase,
@@ -697,7 +747,12 @@ export function ConnectorConfigDrawer({
               form={form}
               layout="vertical"
               autoComplete="off"
-              onValuesChange={(_, all) => {
+              onValuesChange={(changed, all) => {
+                if (entry.kind === "caldav" && changed.url !== undefined) {
+                  const id = caldavProviderIdForUrl(String(changed.url));
+                  form.setFieldValue("caldav_provider", id);
+                  syncCaldavText(id);
+                }
                 if (!restoringDraftRef.current && draftScope) {
                   saveFormDraft(
                     draftScope,
@@ -725,6 +780,8 @@ export function ConnectorConfigDrawer({
                   mailProvider,
                   defaultOpen,
                   selectedMailProvider,
+                  caldavProvider,
+                  applyCaldavProvider,
                   openUrl,
                   hasOAuthPopup,
                   manualUrl,

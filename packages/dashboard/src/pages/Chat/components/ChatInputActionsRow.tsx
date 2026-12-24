@@ -4,13 +4,21 @@ import { useNavigate } from "react-router-dom";
 import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import { type AcpSessionMode } from "@/api/modules/acp";
-import { preferencesApi } from "@/api/modules/preferences";
+import {
+  preferencesApi,
+  type UserPreferences,
+} from "@/api/modules/preferences";
 import type { ResolvedModel } from "@/api/types";
 import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import type { AgentSubagentSummary } from "@/api/modules/subagents";
-import { modelOptionLabel, modelOptionValue } from "@/utils/modelOptions";
+import {
+  modelNameLabel,
+  modelOptionLabel,
+  modelOptionValue,
+  providerDisplayLabel,
+} from "@/utils/modelOptions";
 import { customProviderLogo, getProviderLogo } from "@/assets/providers";
 import type { SlashMenuGroup } from "@/utils/slashCategories";
 import type { SlashMenuItem } from "../hooks/useSlashMentionInput";
@@ -141,6 +149,10 @@ interface ChatInputActionsRowProps {
   onModelChange?: (model: string | null) => void;
   reasoningMode?: "auto" | "enabled" | "disabled";
   reasoningEffort?: string | null;
+  modelReasoning?: UserPreferences["model_reasoning"];
+  onModelReasoningChange?: (
+    modelReasoning: UserPreferences["model_reasoning"],
+  ) => void;
   onReasoningChange?: (
     mode: "auto" | "enabled" | "disabled",
     effort: string | null,
@@ -216,6 +228,8 @@ export default function ChatInputActionsRow({
   onModelChange,
   reasoningMode = "auto",
   reasoningEffort = null,
+  modelReasoning,
+  onModelReasoningChange,
   onReasoningChange,
   conversationMode = "craft",
   onConversationModeChange,
@@ -279,8 +293,6 @@ export default function ChatInputActionsRow({
     null,
   );
 
-  const [preferredBusy, setPreferredBusy] = useState(false);
-
   const [isCompact, setIsCompact] = useState(false);
 
   const [shortcutOpen, setShortcutOpen] = useState(false);
@@ -290,6 +302,12 @@ export default function ChatInputActionsRow({
   const [reasoningModelRef, setReasoningModelRef] = useState<string | null>(
     null,
   );
+
+  const [localModelReasoning, setLocalModelReasoning] = useState<
+    UserPreferences["model_reasoning"]
+  >({});
+
+  const reasoningSaveSeqRef = useRef(0);
 
   // Press-and-hold dictation: start on pointerdown, finish on release or when
   // the pointer slides off the button (also covers touch cancel).
@@ -347,7 +365,10 @@ export default function ChatInputActionsRow({
     preferencesApi
       .get()
       .then((prefs) => {
-        if (!cancelled) setPreferredModelRef(prefs.preferred_model ?? null);
+        if (!cancelled) {
+          setPreferredModelRef(prefs.preferred_model ?? null);
+          setLocalModelReasoning(prefs.model_reasoning ?? {});
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -495,27 +516,57 @@ export default function ChatInputActionsRow({
         : t("chat.reasoningDisabled", "关闭");
 
   const selectedModelTriggerLabel = selectedModel
-    ? modelOptionLabel(
-        availableModels?.find((m) => modelOptionValue(m) === selectedModel) ?? {
-          provider_name: selectedModel.split("/")[0] || "",
-          model: selectedModel.split("/").slice(1).join("/") || selectedModel,
-        },
-      )
+    ? modelNameLabel(selectedModel, availableModels)
     : t("chat.modelAuto", "Auto");
 
   const modelQueryNormalized = modelQuery.trim().toLowerCase();
 
-  const filteredModels = (availableModels ?? []).filter((model) => {
-    if (!modelQueryNormalized) return true;
-    return (
-      modelOptionLabel(model).toLowerCase().includes(modelQueryNormalized) ||
-      model.model.toLowerCase().includes(modelQueryNormalized) ||
-      model.provider_name.toLowerCase().includes(modelQueryNormalized) ||
-      (model.provider_display_name ?? "")
-        .toLowerCase()
-        .includes(modelQueryNormalized)
-    );
-  });
+  const filteredModels = useMemo(
+    () =>
+      (availableModels ?? []).filter((model) => {
+        if (!modelQueryNormalized) return true;
+        return (
+          modelOptionLabel(model)
+            .toLowerCase()
+            .includes(modelQueryNormalized) ||
+          model.model.toLowerCase().includes(modelQueryNormalized) ||
+          model.provider_name.toLowerCase().includes(modelQueryNormalized) ||
+          (model.provider_display_name ?? "")
+            .toLowerCase()
+            .includes(modelQueryNormalized)
+        );
+      }),
+    [availableModels, modelQueryNormalized],
+  );
+
+  const groupedFilteredModels = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        provider_name: string;
+        provider_kind: string;
+        providerLabel: string;
+        models: ResolvedModel[];
+      }
+    >();
+    for (const model of filteredModels) {
+      const key = `${model.provider_id}:${model.provider_name}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          key,
+          provider_name: model.provider_name,
+          provider_kind: model.provider_kind,
+          providerLabel: providerDisplayLabel(model),
+          models: [],
+        };
+        groups.set(key, group);
+      }
+      group.models.push(model);
+    }
+    return Array.from(groups.values());
+  }, [filteredModels]);
 
   const autoLabel = t("chat.modelAuto", "Auto");
 
@@ -529,28 +580,12 @@ export default function ChatInputActionsRow({
       })
     : t("chat.modelAutoHint", "Use agent default");
 
-  const togglePreferredModel = async (value: string, label: string) => {
-    const next = preferredModelRef === value ? null : value;
-    setPreferredBusy(true);
-    try {
-      const prefs = await preferencesApi.patch({ preferred_model: next });
-      setPreferredModelRef(prefs.preferred_model ?? null);
-      message.success(
-        next
-          ? t("models.preferredModelSet", { model: label })
-          : t("models.preferredModelCleared"),
-      );
-    } catch {
-      message.error(t("models.preferredModelFailed"));
-    } finally {
-      setPreferredBusy(false);
-    }
-  };
-
   const showAutoModel = !modelQueryNormalized
     ? true
     : autoLabel.toLowerCase().includes(modelQueryNormalized) ||
       autoHint.toLowerCase().includes(modelQueryNormalized);
+
+  const effectiveModelReasoning = modelReasoning ?? localModelReasoning;
 
   const reasoningSummary = (model: ResolvedModel, active: boolean) => {
     const capability = model.reasoning_config;
@@ -559,17 +594,74 @@ export default function ChatInputActionsRow({
       return t("chat.reasoningAlways", "始终推理");
     }
     if (active) {
-      return reasoningEffort || reasoningModeLabel(reasoningMode);
+      return reasoningMode === "disabled"
+        ? reasoningModeLabel("disabled")
+        : reasoningEffort || reasoningModeLabel(reasoningMode);
     }
-    return (
-      capability.default_effort ||
-      reasoningModeLabel(capability.default_mode || "auto")
-    );
+    const saved = effectiveModelReasoning[modelOptionValue(model)];
+    if (saved) {
+      return saved.mode === "disabled"
+        ? reasoningModeLabel("disabled")
+        : saved.effort || reasoningModeLabel(saved.mode);
+    }
+    const defaultMode = capability.default_mode || "auto";
+    return defaultMode === "disabled"
+      ? reasoningModeLabel("disabled")
+      : capability.default_effort || reasoningModeLabel(defaultMode);
   };
 
   const openModelReasoning = (modelRef: string) => {
-    if (selectedModel !== modelRef) modelChange?.(modelRef);
     setReasoningModelRef(modelRef);
+  };
+
+  const isEditingSelectedModel =
+    Boolean(reasoningModelRef) && reasoningModelRef === selectedModel;
+  const savedReasoning = reasoningModelRef
+    ? effectiveModelReasoning[reasoningModelRef]
+    : undefined;
+  const activeReasoningMode: "auto" | "enabled" | "disabled" =
+    isEditingSelectedModel
+      ? reasoningMode
+      : savedReasoning?.mode ||
+        reasoningModelCapability?.default_mode ||
+        "auto";
+  const activeReasoningEffort: string | null = isEditingSelectedModel
+    ? reasoningEffort
+    : savedReasoning !== undefined
+      ? (savedReasoning.effort ?? null)
+      : (reasoningModelCapability?.default_effort ?? null);
+
+  const applyModelReasoningChange = (
+    nextMode: "auto" | "enabled" | "disabled",
+    nextEffort: string | null,
+  ) => {
+    if (!reasoningModelRef || lockThreadSettings) return;
+    if (isEditingSelectedModel) {
+      reasoningChange?.(nextMode, nextEffort);
+      return;
+    }
+    const prevMap = effectiveModelReasoning;
+    const nextMap: UserPreferences["model_reasoning"] = {
+      ...prevMap,
+      [reasoningModelRef]: { mode: nextMode, effort: nextEffort },
+    };
+    const seq = ++reasoningSaveSeqRef.current;
+    setLocalModelReasoning(nextMap);
+    onModelReasoningChange?.(nextMap);
+    void preferencesApi
+      .patch({ model_reasoning: nextMap })
+      .then((prefs) => {
+        if (seq !== reasoningSaveSeqRef.current) return;
+        const synced = prefs.model_reasoning ?? nextMap;
+        setLocalModelReasoning(synced);
+        onModelReasoningChange?.(synced);
+      })
+      .catch(() => {
+        if (seq !== reasoningSaveSeqRef.current) return;
+        setLocalModelReasoning(prevMap);
+        onModelReasoningChange?.(prevMap);
+        message.error(t("common.saveFailed"));
+      });
   };
 
   const menus = buildChatInputMenus({
@@ -599,6 +691,10 @@ export default function ChatInputActionsRow({
     conversationMode,
     disabled,
     filteredModels,
+    groupedFilteredModels,
+    activeReasoningMode,
+    activeReasoningEffort,
+    applyModelReasoningChange,
     handleExpertSelect,
     handleSubagentSelect,
     i18n,
@@ -627,7 +723,6 @@ export default function ChatInputActionsRow({
     openModelReasoning,
     polishDisabled,
     polishing,
-    preferredBusy,
     preferredModelRef,
     reasoningChange,
     reasoningEffort,
@@ -660,7 +755,6 @@ export default function ChatInputActionsRow({
     slashMenuItems,
     slashPickerGroups,
     t,
-    togglePreferredModel,
     useCompactControls,
   });
 

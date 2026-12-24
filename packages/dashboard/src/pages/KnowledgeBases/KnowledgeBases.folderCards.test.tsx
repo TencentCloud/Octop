@@ -1,4 +1,4 @@
-import { App } from "antd";
+import { App } from "@octop/ui";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";

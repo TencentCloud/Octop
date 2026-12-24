@@ -377,7 +377,7 @@ export function cancelStream(
   if (target?.threadId) settled.add(target.threadId);
   for (const id of settled) {
     if (!id || id === "__empty__") continue;
-    emitStreamEvent({ kind: "streamEnd", sessionId: id });
+    emitStreamEvent({ kind: "streamEnd", sessionId: id, cancelled: true });
     emitSessionEvent({ kind: "turnSettled", sessionId: id });
   }
   if (!state) return;

@@ -30,7 +30,10 @@ import TeamChatBadge from "./components/TeamChatBadge";
 import RemoteExpertHint from "./components/RemoteExpertHint";
 import ChatComposerChrome from "./components/ChatComposerChrome";
 import AskQuestionCard from "@/components/hitl/AskQuestionCard";
-import { TodoListView } from "@/components/TodoProgressPanel";
+import TodoProgressDock from "./components/TodoProgressDock";
+import TurnOutcomeNotice, {
+  shouldShowTurnOutcome,
+} from "./components/TurnOutcomeNotice";
 import MemoryMaintenanceBanner from "./components/MemoryMaintenanceBanner";
 import HistoryMigrationBanner from "./components/HistoryMigrationBanner";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
@@ -376,6 +379,40 @@ export function ChatPageView(outer: Record<string, any>) {
                             ? undefined
                             : outer.openFileList
                         }
+                        turnStatusNotice={
+                          !outer.isTeamChat &&
+                          outer.lastTurn &&
+                          shouldShowTurnOutcome(outer.lastTurn) ? (
+                            <TurnOutcomeNotice
+                              lastTurn={outer.lastTurn}
+                              canResume={Boolean(
+                                outer.composerSession?.owned !== false &&
+                                outer.activeThreadId &&
+                                outer.resolvedAgentId &&
+                                !outer.hasPendingHitlPause,
+                              )}
+                              isStreaming={outer.isStreaming}
+                              onResume={(resumeTurnId) => {
+                                if (
+                                  !outer.activeThreadId ||
+                                  !outer.resolvedAgentId
+                                ) {
+                                  return;
+                                }
+                                void chatStore.sendTurn(
+                                  outer.activeThreadId,
+                                  { resumeTurnId },
+                                  outer.resolvedAgentId,
+                                  "",
+                                  undefined,
+                                  () => void outer.refreshHistory(),
+                                  null,
+                                  outer.activeThreadId,
+                                );
+                              }}
+                            />
+                          ) : undefined
+                        }
                       />
                     </ChatAgentProfileProvider>
                   </>
@@ -571,86 +608,6 @@ export function ChatPageView(outer: Record<string, any>) {
                   </div>
                 )}
 
-              {outer.lastTurn &&
-                !outer.isTeamChat &&
-                outer.lastTurn.status !== "done" &&
-                (outer.lastTurn.status !== "running" ||
-                  ["waiting", "resuming", "unconfirmed"].includes(
-                    outer.lastTurn.phase,
-                  )) && (
-                  <Alert
-                    showIcon
-                    type={
-                      outer.lastTurn.status === "running"
-                        ? "info"
-                        : outer.lastTurn.status === "failed"
-                          ? "error"
-                          : "warning"
-                    }
-                    message={
-                      outer.lastTurn.status === "running"
-                        ? outer.t(
-                            outer.lastTurn.phase === "unconfirmed"
-                              ? "chat.turn.unconfirmed"
-                              : outer.lastTurn.phase === "waiting"
-                                ? "chat.turn.waiting"
-                                : "chat.turn.resuming",
-                            {
-                              current:
-                                outer.lastTurn.resume_count +
-                                (outer.lastTurn.phase === "waiting" ? 1 : 0),
-                              max: outer.lastTurn.max_attempts,
-                              seconds: Math.ceil(
-                                outer.lastTurn.retry_after || 0,
-                              ),
-                            },
-                          )
-                        : outer.t("chat.turn." + outer.lastTurn.status) +
-                          (outer.lastTurn.provider_status
-                            ? " (HTTP " + outer.lastTurn.provider_status + ")"
-                            : outer.lastTurn.recursion_limit
-                              ? " (" + outer.lastTurn.recursion_limit + ")"
-                              : "")
-                    }
-                    description={
-                      outer.lastTurn.status === "limit_reached" &&
-                      !outer.lastTurn.can_resume
-                        ? outer.t("chat.turn.limitHint")
-                        : undefined
-                    }
-                    action={
-                      outer.lastTurn.can_resume &&
-                      outer.composerSession?.owned !== false &&
-                      outer.activeThreadId &&
-                      outer.resolvedAgentId &&
-                      !outer.hasPendingHitlPause ? (
-                        <Button
-                          size="small"
-                          disabled={outer.isStreaming}
-                          onClick={() =>
-                            void chatStore.sendTurn(
-                              outer.activeThreadId,
-                              { resumeTurnId: outer.lastTurn.id },
-                              outer.resolvedAgentId,
-                              "",
-                              undefined,
-                              () => void outer.refreshHistory(),
-                              null,
-                              outer.activeThreadId,
-                            )
-                          }
-                        >
-                          {outer.t(
-                            outer.lastTurn.status === "limit_reached"
-                              ? "chat.turn.newBudget"
-                              : "chat.turn.resume",
-                          )}
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                )}
-
               {outer.pendingAsk ? (
                 <div className={cn("ask-question-dock", outer.DOCK_BAR_CLASS)}>
                   <div
@@ -762,17 +719,16 @@ export function ChatPageView(outer: Record<string, any>) {
                 showCard={!outer.hasPendingHitlPause}
                 onDecision={outer.handleHitlDecision}
               />
-              {outer.todoPlan ? (
-                <div className="box-border w-full shrink-0 px-(--chat-column-pad-x,32px) max-md:px-3">
-                  <div className="mx-auto max-w-(--chat-column-max,1000px) min-w-70 px-3">
-                    <TodoListView
-                      key={outer.activeThreadId ?? ""}
-                      items={outer.todoPlan.items}
-                      isStreaming={outer.todoPlanLive}
-                    />
-                  </div>
-                </div>
-              ) : null}
+              <TodoProgressDock
+                key={outer.activeThreadId ?? ""}
+                messages={outer.messages}
+                isStreaming={outer.isStreaming || outer.liveSpeakers.length > 0}
+                turnStatus={
+                  outer.hasPendingHitlPause || outer.pendingAsk
+                    ? "running"
+                    : outer.lastTurn?.status
+                }
+              />
               <ChatComposerChrome sessionUsageLabel={outer.sessionUsageLabel} />
               <ChatPageComposer outer={outer} />
             </div>

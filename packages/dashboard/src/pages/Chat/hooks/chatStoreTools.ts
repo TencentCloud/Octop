@@ -1,18 +1,13 @@
-import { generateId } from "@/utils/messageParser";
+import { extractStreamToolResults } from "@/utils/messageParser";
 import { type SessionStreamState } from "./sseHelpers";
 import { type ToolCallChunk } from "@/utils/parseHarnessChunk";
 import { isChatStreamError } from "@/utils/chatStreamError";
-import { parseToolExecutionFeedback } from "@/utils/toolMediaBlocks";
-import {
-  isPlaceholderToolName,
-  preferToolName,
-} from "@/hooks/useToolDisplayNames";
 import {
   isRoomHostSpeaker,
   sameStreamingSpeaker,
 } from "../utils/messageGrouping";
 import { mergePatchedToolOutput } from "@/plugins/toolRenderers/parseToolOutput";
-import { promoteAskUserToolMessage } from "../utils/pendingHitl";
+import { applyToolEvent } from "./toolMessages";
 import { emitToolEvent } from "./chatStoreEvents";
 import {
   getFocusedChatSession,
@@ -22,6 +17,7 @@ import { sessionHostAgentId } from "./chatStoreHarness";
 import { notify } from "./chatStoreRuntime";
 import { sessionStates } from "./chatStoreState";
 import { sealPriorStreamingAssistants } from "./chatStoreStreamText";
+import type { ChatMessage } from "./sseHelpers";
 
 /** Start or update a tool-call bubble. Prefer harness ``id`` over ``index`` so
  *  parallel tool calls do not share name/args. */
@@ -80,83 +76,38 @@ function unregisterToolCallKeys(
   }
 }
 
-function extractToolCallIdFromResult(messages: unknown[]): string | undefined {
-  for (const raw of messages) {
-    if (!raw || typeof raw !== "object") continue;
-    const obj = raw as Record<string, unknown>;
-    const tid = obj.tool_call_id ?? obj.toolCallId;
-    if (typeof tid === "string" && tid.trim()) return tid.trim();
-  }
-  return undefined;
-}
-
 export function upsertToolCall(
   state: SessionStreamState,
   chunk: ToolCallChunk,
   sessionId?: string,
   speaker?: string,
 ): void {
-  const id = chunk.id?.trim() || undefined;
-  const indexKey = toolIndexKey(chunk.index);
-  const callId = id ?? indexKey;
-  let existingMsgId = resolveToolMessageId(state, chunk, speaker);
-  if (!existingMsgId && id) {
-    const prior = state.messages.find((m) => m.toolData?.callId === id);
-    if (prior) existingMsgId = prior.id;
-  }
-  if (existingMsgId) {
-    const idx = state.messages.findIndex((m) => m.id === existingMsgId);
-    if (idx >= 0) {
-      const m = state.messages[idx];
-      const prevArgs = m.toolData?.arguments ?? "";
-      const nextArgs = prevArgs + (chunk.args ?? "");
-      const nextName = preferToolName(chunk.name, m.toolData?.name);
-      const nextDisplay = isPlaceholderToolName(chunk.name)
-        ? m.toolData?.displayName
-        : chunk.display_name || m.toolData?.displayName;
-      const nextCallId =
-        m.toolData?.callId?.startsWith("idx-") && id
-          ? id
-          : (m.toolData?.callId ?? callId);
-      state.messages = [
-        ...state.messages.slice(0, idx),
-        promoteAskUserToolMessage({
-          ...m,
-          speakerAgentId: speaker ?? m.speakerAgentId,
-          toolData: {
-            ...m.toolData,
-            name: nextName,
-            displayName: nextDisplay,
-            callId: nextCallId,
-            arguments: nextArgs,
-          },
-        }),
-        ...state.messages.slice(idx + 1),
-      ];
-      registerToolCallKeys(state, existingMsgId, chunk, speaker);
-    }
-    return;
-  }
-  sealPriorStreamingAssistants(state, speaker);
-  const msgId = generateId();
-  registerToolCallKeys(state, msgId, chunk, speaker);
-  state.messages = [
-    ...state.messages,
-    promoteAskUserToolMessage({
-      id: msgId,
-      role: "assistant",
-      content: "",
-      toolData: {
+  const callId = chunk.id?.trim() || toolIndexKey(chunk.index);
+  const draft = state.messages.slice();
+  const next = applyToolEvent(
+    draft,
+    {
+      kind: "delta",
+      data: {
         name: chunk.name,
         displayName: chunk.display_name,
         callId,
         arguments: chunk.args ?? "",
       },
-      status: "streaming",
-      timestamp: Date.now(),
-      speakerAgentId: speaker,
-    }),
-  ];
+    },
+    {
+      speaker,
+      hostId: sessionHostAgentId(state, sessionId),
+      teamRoom: state.isTeamRoom,
+      messageId: resolveToolMessageId(state, chunk, speaker),
+    },
+  );
+  if (!next) return;
+  const started = draft.length > state.messages.length;
+  registerToolCallKeys(state, next.id, chunk, speaker);
+  state.messages = draft;
+  if (!started) return;
+  sealPriorStreamingAssistants(state, speaker);
   emitToolEvent({
     kind: "toolStart",
     sessionId: sessionId ?? "",
@@ -165,183 +116,37 @@ export function upsertToolCall(
   });
 }
 
-/** Close the tool bubble that matches ``tool_call_id`` in the result, or the
- *  most recently opened streaming tool bubble as a fallback. */
-function extractToolResultOutput(messages: unknown[]): string {
-  const mediaTypes = new Set(["image", "file", "audio", "video"]);
-  for (const raw of messages) {
-    if (!raw || typeof raw !== "object") continue;
-    const obj = raw as Record<string, unknown>;
-    const content = obj.content;
-
-    if (Array.isArray(content)) {
-      const hasMedia = content.some(
-        (part) =>
-          part &&
-          typeof part === "object" &&
-          mediaTypes.has(String((part as Record<string, unknown>).type || "")),
-      );
-      if (hasMedia) {
-        return JSON.stringify(content);
-      }
-      const textParts: string[] = [];
-      for (const part of content) {
-        if (
-          part &&
-          typeof part === "object" &&
-          typeof (part as Record<string, unknown>).text === "string"
-        ) {
-          textParts.push(String((part as Record<string, unknown>).text));
-        }
-      }
-      if (textParts.length > 0) {
-        return textParts.join("\n");
-      }
-      // Non-text structured blocks (rare) — keep JSON for UI parsers.
-      if (content.length > 0) {
-        return JSON.stringify(content);
-      }
-      continue;
-    }
-
-    // Already-parsed JSON object (e.g. octop_ui envelope) — must not drop.
-    if (content && typeof content === "object") {
-      return JSON.stringify(content);
-    }
-
-    if (typeof content === "string" && content) {
-      return content;
-    }
-
-    // Some runtimes put the payload on ``output`` / ``artifact`` instead.
-    for (const key of ["output", "artifact", "result"] as const) {
-      const v = obj[key];
-      if (typeof v === "string" && v) return v;
-      if (v && typeof v === "object") return JSON.stringify(v);
-    }
-  }
-  return "";
-}
-
-/** First non-null ToolMessage ``artifact`` in a tool_result frame, if any. */
-function extractToolResultArtifact(messages: unknown[]): unknown {
-  for (const raw of messages) {
-    if (!raw || typeof raw !== "object") continue;
-    const artifact = (raw as Record<string, unknown>).artifact;
-    if (artifact !== undefined && artifact !== null) return artifact;
-  }
-  return undefined;
-}
-
-export function closeToolCall(
+export function closeToolCalls(
   state: SessionStreamState,
   messages: unknown[],
   sessionId?: string,
   speaker?: string,
 ): void {
-  const toolCallId = extractToolCallIdFromResult(messages);
-  let toolIdx = -1;
-
-  if (toolCallId) {
-    const mapped =
-      state.toolCallIdIndex[speakerToolKey(speaker, toolCallId)] ??
-      state.toolCallIdIndex[toolCallId];
-    if (mapped) {
-      toolIdx = state.messages.findIndex((m) => m.id === mapped);
-    }
-    if (toolIdx < 0) {
-      for (let i = state.messages.length - 1; i >= 0; i--) {
-        const m = state.messages[i];
-        if (
-          m.role === "assistant" &&
-          m.toolData?.callId === toolCallId &&
-          (m.status === "streaming" || m.toolData.output === undefined) &&
-          sameStreamingSpeaker(
-            m.speakerAgentId,
-            speaker,
-            sessionHostAgentId(state, sessionId),
-            Boolean(state.isTeamRoom),
-          )
-        ) {
-          toolIdx = i;
-          break;
-        }
-      }
-    }
+  const context = {
+    speaker,
+    hostId: sessionHostAgentId(state, sessionId),
+    teamRoom: state.isTeamRoom,
+  };
+  const draft = state.messages.slice();
+  const closed: ChatMessage[] = [];
+  for (const result of extractStreamToolResults(messages)) {
+    const next = applyToolEvent(draft, result, context);
+    if (next) closed.push(next);
   }
-
-  if (toolIdx < 0 && toolCallId) {
-    for (let i = state.messages.length - 1; i >= 0; i--) {
-      if (state.messages[i].toolData?.callId === toolCallId) {
-        toolIdx = i;
-        break;
-      }
+  if (!closed.length) return;
+  state.messages = draft;
+  for (const target of closed) {
+    unregisterToolCallKeys(state, target.id);
+    if (target.toolData?.name === "ask_agent") {
+      sealPriorStreamingAssistants(state, speaker);
     }
+    emitToolEvent({
+      kind: "toolDone",
+      sessionId: sessionId ?? "",
+      toolName: target.toolData?.name ?? "",
+      toolId: target.toolData?.callId ?? "",
+    });
   }
-  if (toolIdx < 0) {
-    for (let i = state.messages.length - 1; i >= 0; i--) {
-      const m = state.messages[i];
-      if (
-        m.role === "assistant" &&
-        m.toolData &&
-        m.status === "streaming" &&
-        sameStreamingSpeaker(
-          m.speakerAgentId,
-          speaker,
-          sessionHostAgentId(state, sessionId),
-          Boolean(state.isTeamRoom),
-        )
-      ) {
-        toolIdx = i;
-        break;
-      }
-    }
-  }
-  if (toolIdx < 0) return;
-  const target = state.messages[toolIdx];
-  const output = extractToolResultOutput(messages) || target.toolData?.output;
-  const artifact = extractToolResultArtifact(messages);
-  const explicitToolError = messages.some(
-    (raw) =>
-      raw !== null &&
-      typeof raw === "object" &&
-      (raw as Record<string, unknown>).status === "error",
-  );
-  const feedback = parseToolExecutionFeedback(output);
-  const isToolError = explicitToolError || feedback?.isError === true;
-  const errorCode = feedback?.code || (isToolError ? "tool_error" : undefined);
-  state.messages = [
-    ...state.messages.slice(0, toolIdx),
-    {
-      ...target,
-      status: isToolError ? "error" : "done",
-      errorInfo: isToolError
-        ? {
-            message: feedback?.message || output,
-            code: errorCode,
-            source: "tool_result",
-            retryable: feedback?.retryable,
-          }
-        : undefined,
-      toolData: {
-        ...target.toolData,
-        output,
-        errorCode,
-        ...(artifact != null ? { artifact } : {}),
-      },
-    },
-    ...state.messages.slice(toolIdx + 1),
-  ];
-  unregisterToolCallKeys(state, target.id);
-  if ((target.toolData?.name || "") === "ask_agent") {
-    sealPriorStreamingAssistants(state, speaker);
-  }
-  emitToolEvent({
-    kind: "toolDone",
-    sessionId: sessionId ?? "",
-    toolName: target.toolData?.name ?? "",
-    toolId: target.toolData?.callId ?? "",
-  });
 }
 
 /**
