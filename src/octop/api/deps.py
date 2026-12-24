@@ -38,6 +38,9 @@ else:
 # 2/3 means a 24h token renews after about 8h of use, so a workday's last
 # request still covers the next morning. A full day idle still expires.
 ACCESS_TOKEN_RESPONSE_HEADER = "X-Octop-Access-Token"
+# Request handlers for cacheable authenticated resources can opt out of sliding
+# renewal without coupling the JWT middleware to URL patterns.
+SKIP_SLIDING_RENEWAL_ATTR = "octop_skip_sliding_renewal"
 _SLIDING_RENEW_REMAINING_FRACTION = 2 / 3
 
 

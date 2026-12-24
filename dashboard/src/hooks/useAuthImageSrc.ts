@@ -72,6 +72,7 @@ export async function fetchAuthImageBlob(
   }
   const blob = await requestBlob(apiPathFromUrl(url), {
     cache: isCacheableAvatarUrl(url) ? "default" : "no-store",
+    consumeRenewedAccessToken: !isCacheableAvatarUrl(url),
   });
   return asImageBlob(blob, filename);
 }
