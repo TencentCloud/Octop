@@ -1,3 +1,5 @@
+import type { TurnOutcome } from "../api/modules/octopThreads";
+
 export type DashboardPushEvent = {
   type: "dashboard_push";
   agent_id: string;
@@ -5,6 +7,41 @@ export type DashboardPushEvent = {
   text: string;
   agent_name?: string;
 };
+
+export type TurnEndedNotifyEvent = {
+  type: "turn.ended";
+  thread_id: string;
+  agent_id?: string;
+  last_turn?: TurnOutcome;
+  hitl_paused?: boolean;
+};
+
+export function parseTurnEndedFrame(raw: unknown): TurnEndedNotifyEvent | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.type !== "turn.ended") return null;
+  const threadId =
+    typeof obj.thread_id === "string" ? obj.thread_id.trim() : "";
+  if (!threadId) return null;
+  const agentId = typeof obj.agent_id === "string" ? obj.agent_id.trim() : "";
+  const rawLastTurn = obj.last_turn;
+  const lastTurn =
+    rawLastTurn !== null &&
+    typeof rawLastTurn === "object" &&
+    typeof (rawLastTurn as Record<string, unknown>).id === "string" &&
+    Boolean(((rawLastTurn as Record<string, unknown>).id as string).trim()) &&
+    typeof (rawLastTurn as Record<string, unknown>).status === "string" &&
+    Boolean(((rawLastTurn as Record<string, unknown>).status as string).trim())
+      ? (rawLastTurn as TurnOutcome)
+      : undefined;
+  return {
+    type: "turn.ended",
+    thread_id: threadId,
+    ...(agentId ? { agent_id: agentId } : {}),
+    ...(lastTurn ? { last_turn: lastTurn } : {}),
+    ...(obj.hitl_paused === true ? { hitl_paused: true } : {}),
+  };
+}
 
 export function parseDashboardPushFrame(
   raw: unknown,

@@ -221,4 +221,40 @@ describe("minimal expert conversation pagination", () => {
     await screen.findByText("shared 会话 23");
     expect(screen.queryByText("展开更多")).toBeNull();
   });
+
+  it("clears the working spinner in place on turnSettled without refetching", async () => {
+    list.mockImplementation(async (id: string, limit = 50) => {
+      const rows = pageFor(id).slice(0, limit);
+      if (id === "shared") {
+        return rows.map((row) =>
+          row.thread_id === "shared-1" ? { ...row, turn_active: true } : row,
+        );
+      }
+      return rows;
+    });
+
+    renderNav();
+    const shared = (await screen.findByText("共享专家")).closest("section")!;
+    await within(shared).findByLabelText("chat.sessionWorking");
+    const callsBefore = list.mock.calls.length;
+
+    act(() => {
+      emitSessionEvent({
+        kind: "turnSettled",
+        sessionId: "shared-1",
+        agentId: "shared",
+        lastTurn: {
+          id: "turn-1",
+          status: "aborted",
+          phase: "done",
+          updated_at: 1,
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(within(shared).queryByLabelText("chat.sessionWorking")).toBeNull();
+    });
+    expect(list.mock.calls.length).toBe(callsBefore);
+  });
 });

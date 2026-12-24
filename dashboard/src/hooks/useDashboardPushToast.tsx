@@ -23,6 +23,7 @@ import {
   claimSystemPush,
   markPushHandled,
   parseDashboardPushFrame,
+  parseTurnEndedFrame,
   pushDedupeKey,
   readSystemNotifyPermission,
   resolvePushDelivery,
@@ -301,6 +302,18 @@ export function useDashboardPushToast(): void {
           typeof raw === "object" &&
           (raw as { type?: string }).type === "pong"
         ) {
+          return;
+        }
+        const turnEnded = parseTurnEndedFrame(raw);
+        if (turnEnded) {
+          emitSessionEvent({
+            kind: "turnSettled",
+            sessionId: turnEnded.thread_id,
+            ...(turnEnded.agent_id ? { agentId: turnEnded.agent_id } : {}),
+            ...(turnEnded.last_turn && turnEnded.last_turn.status !== "running"
+              ? { lastTurn: turnEnded.last_turn }
+              : {}),
+          });
           return;
         }
         const parsed = parseDashboardPushFrame(raw);

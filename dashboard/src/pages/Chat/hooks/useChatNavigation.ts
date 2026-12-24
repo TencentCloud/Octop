@@ -99,6 +99,7 @@ export function useChatNavigation({
     return chatStore.onStreamEvent((event) => {
       if (
         event.kind === "streamEnd" &&
+        !event.cancelled &&
         event.sessionId === (activeThreadId ?? "")
       ) {
         void fetchSessions(activeThreadId ?? undefined);

@@ -730,6 +730,145 @@
   flex-shrink: 0;
 }
 
+/* ---------- Inline turn outcome notice (below last message) ---------- */
+.turnOutcomeSlot {
+  padding: 0 0 12px;
+  min-width: 0;
+}
+
+.turnOutcomeNotice {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fn-text-secondary);
+  border: 1px solid var(--fn-border-secondary, rgba(127, 127, 127, 0.14));
+  background: var(--fn-bg-secondary, rgba(127, 127, 127, 0.08));
+}
+
+.turnOutcomeBlock {
+  display: flex;
+  align-items: flex-start;
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+
+.turnOutcome_aborted {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--fn-text-tertiary);
+  font-size: 13px;
+
+  .turnOutcomeTitle {
+    font-weight: 400;
+  }
+}
+
+.turnOutcome_error {
+  color: var(--fn-text-primary);
+  background: color-mix(
+    in srgb,
+    var(--ant-color-error, #ff4d4f) 8%,
+    transparent
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--ant-color-error, #ff4d4f) 24%,
+    transparent
+  );
+
+  .turnOutcomeIcon {
+    color: var(--ant-color-error, #ff4d4f);
+  }
+}
+
+.turnOutcome_warning {
+  color: var(--fn-text-primary);
+  background: color-mix(
+    in srgb,
+    var(--ant-color-warning, #faad14) 9%,
+    transparent
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--ant-color-warning, #faad14) 24%,
+    transparent
+  );
+
+  .turnOutcomeIcon {
+    color: var(--ant-color-warning, #faad14);
+  }
+}
+
+.turnOutcome_info {
+  color: var(--fn-text-primary);
+  background: color-mix(
+    in srgb,
+    var(--ant-color-info, #1677ff) 8%,
+    transparent
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--ant-color-info, #1677ff) 24%,
+    transparent
+  );
+
+  .turnOutcomeIcon {
+    color: var(--ant-color-info, #1677ff);
+  }
+}
+
+.turnOutcomeIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  margin-top: 1px;
+}
+
+.turnOutcomeContent {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.turnOutcomeTitle {
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.turnOutcomeDesc {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--fn-text-secondary);
+}
+
+.turnOutcomeAction {
+  flex: none;
+  margin-inline-start: 6px;
+  align-self: center;
+}
+
+.turnOutcomeSpin {
+  animation: turnOutcomeSpin 1s linear infinite;
+}
+
+@keyframes turnOutcomeSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* ---------- Tool-only message row (no bubble wrapper) ---------- */
 .toolOnlyRow {
   padding: 2px 0;
