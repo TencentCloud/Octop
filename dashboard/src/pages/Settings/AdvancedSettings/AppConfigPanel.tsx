@@ -335,6 +335,7 @@ export default function AppConfigPanel() {
             }
           >
             <div className={styles.formPane}>
+              <BrandingSection />
               <Form<AppConfigInput>
                 form={form}
                 layout="vertical"
@@ -851,7 +852,6 @@ export default function AppConfigPanel() {
                   </section>
                 </div>
               </Form>
-              <BrandingSection />
             </div>
             <aside className={fileOpen ? styles.rawColumn : styles.fileRail}>
               {fileOpen ? (
