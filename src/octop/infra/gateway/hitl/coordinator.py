@@ -178,6 +178,7 @@ async def iter_with_session_auto_approve(
     policies: Any,
     resume: Callable[[list[dict[str, Any]]], AsyncIterator[dict[str, Any]]],
     max_rounds: int = 8,
+    is_stopped: Callable[[], bool] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Continue a paused graph when the session policy already allows the tools.
 
@@ -194,6 +195,9 @@ async def iter_with_session_auto_approve(
         try:
             try:
                 async for chunk in source:
+                    if callable(is_stopped) and is_stopped():
+                        decisions = None
+                        break
                     if isinstance(chunk, dict) and chunk.get("type") == "hitl_required":
                         allowed = approve_decisions_if_allowed(policies, thread_id, chunk)
                         if allowed is not None:
@@ -211,6 +215,8 @@ async def iter_with_session_auto_approve(
                 raise
             _log.exception("session auto-approve resume failed thread=%s", thread_id)
             yield card
+            return
+        if callable(is_stopped) and is_stopped():
             return
         if decisions is None:
             return

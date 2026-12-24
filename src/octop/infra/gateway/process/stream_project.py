@@ -228,6 +228,7 @@ def _with_session_auto_approve(
     agent_id: str,
     thread_id: str,
     hitl_coordinator: HitlChannelCoordinator | None,
+    is_stopped: Callable[[], bool] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Skip a follow-up card when this chat already allows the tool."""
     if hitl_coordinator is None or not thread_id:
@@ -239,6 +240,7 @@ def _with_session_auto_approve(
         thread_id=thread_id,
         policies=hitl_coordinator.session_policies,
         resume=lambda decisions: agent_manager.resume_hitl(agent_id, thread_id, decisions),
+        is_stopped=is_stopped,
     )
 
 
@@ -255,6 +257,7 @@ async def project_stream(
     hitl_coordinator: HitlChannelCoordinator | None = None,
     hitl_ctx: HitlStreamContext | None = None,
     chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+    is_stopped: Callable[[], bool] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     del media_backend  # IM tool media uses agent.backend directly
     thread_id = hitl_ctx.thread_id if hitl_ctx is not None else ""
@@ -265,6 +268,7 @@ async def project_stream(
         agent_id=agent_id,
         thread_id=thread_id,
         hitl_coordinator=hitl_coordinator,
+        is_stopped=is_stopped,
     )
     chunk_stream = _project_chunks(
         chunks,
@@ -280,6 +284,8 @@ async def project_stream(
     )
     try:
         async for ev in chunk_stream:
+            if callable(is_stopped) and is_stopped():
+                break
             yield ev
     finally:
         await close_event_stream(chunk_stream)

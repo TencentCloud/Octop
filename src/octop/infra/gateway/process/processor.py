@@ -1569,14 +1569,17 @@ class GlobalProcessor:
                         channel_type=channel_type,
                     ),
                     chunk_observer=observe_im,
+                    is_stopped=lambda: turn.stopped,
                 )
                 try:
                     async for ev in turn_stream:
+                        if turn.stopped:
+                            break
                         yield ev
                 finally:
                     await close_event_stream(turn_stream)
-                stream_ok = True
-                hitl_paused = projection_state.hitl_paused
+                stream_ok = not turn.stopped
+                hitl_paused = projection_state.hitl_paused and not turn.stopped
                 if hitl_paused:
                     await self.finish_chat(thread_id, turn.id, paused=True)
         except Exception as exc:
@@ -2058,7 +2061,10 @@ class GlobalProcessor:
                     resume=lambda next_decisions: self._agent_manager.resume_hitl(
                         agent_id, thread_id, next_decisions
                     ),
+                    is_stopped=lambda: turn.stopped,
                 ):
+                    if turn.stopped:
+                        break
                     if chunk.get("type") == "custom" and chunk.get("data") == {
                         "type": "model.retry"
                     }:
@@ -2136,7 +2142,7 @@ class GlobalProcessor:
                         user_id=user_id,
                     )
                     yield _maybe_stamp_team_host(chunk, agent_id, team_host)
-                stream_ok = True
+                stream_ok = not turn.stopped
         except Exception as exc:
             result = await self.finish_chat(thread_id, turn.id, exc)
             await self._record_stream_error(
@@ -2159,7 +2165,7 @@ class GlobalProcessor:
             if stream_ok:
                 history_tracker.note_turn_duration(_elapsed_ms(turn_started))
             if not failure_saved and not stream_ok:
-                if not turn.finished:
+                if not turn.finished and not meta.get("_turn_id"):
                     turn.stopped = True
                     await self.finish_chat(thread_id, turn.id)
                 discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
@@ -2217,7 +2223,10 @@ class GlobalProcessor:
                     resume=lambda next_decisions: self._agent_manager.resume_hitl(
                         agent_id, thread_id, next_decisions
                     ),
+                    is_stopped=lambda: turn.stopped,
                 ):
+                    if turn.stopped:
+                        break
                     if chunk.get("type") == "hitl_required":
                         turn.paused = True
                     usage_tracker.observe(chunk)
@@ -2239,7 +2248,7 @@ class GlobalProcessor:
                             live=saw_tool_call,
                         )
                     yield _maybe_stamp_team_host(chunk, agent_id, team_host)
-                completed = True
+                completed = not turn.stopped
         except Exception as exc:
             await self.finish_chat(thread_id, turn.id, exc)
             await self._record_stream_error(

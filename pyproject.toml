@@ -235,3 +235,7 @@ markers = [
 filterwarnings = [
     "ignore::starlette.exceptions.StarletteDeprecationWarning",
 ]
+
+# Local sibling checkout. uv uses this; pip/PyPI ignore it.
+[tool.uv.sources]
+octop-harness = { path = "../octop-harness", editable = true }
