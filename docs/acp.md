@@ -118,7 +118,7 @@ A client that supports `session/set_config_option` can switch experts without re
 
 On v1, `session/load` replays that expert's prior turns and `session/resume` reconnects without replay. On v2, `session/resume` reconnects without replay unless the client asks for `replayFrom`.
 
-The session's `cwd` (the IDE project folder) is the expert's working directory for that session: shell commands start there and relative file paths resolve there. The expert's own files (skills, memory, `SOUL.md`, `AGENTS.md`, and its `.octop` tree) stay in its Octop workspace, so a project file with one of those names has to be addressed by absolute path. An expert whose storage cannot reach the folder is refused with `-32602` on `session/new`, `session/load`, `session/resume`, and on a switch to that expert. That covers Docker and other sandboxes, remote storage, a jailed local root that does not contain the folder, and managed experts backed by an external runner. On Windows the default local root is the expert's workspace, so only folders inside it are accepted. Because the check needs the running expert, session setup now waits for the expert to start.
+The session's `cwd` (the IDE project folder) is the expert's working directory for that session: shell commands start there and relative file paths resolve there, including names such as `AGENTS.md` that the expert also keeps in its own workspace. The expert's own files (skills, memory, `SOUL.md`, `AGENTS.md`, and its `.octop` tree) stay in the Octop workspace and are reached by absolute path. A `cwd` that is missing or is not an existing directory is refused with `-32602`. An expert whose storage cannot reach the folder is refused the same way on `session/new`, `session/load`, `session/resume`, and on a switch to that expert. That covers Docker and other sandboxes, remote storage, a jailed local root that does not contain the folder, and managed experts backed by an external runner. On Windows the default local root is the expert's workspace, so only folders inside it are accepted. Because the check needs the running expert, session setup now waits for the expert to start.
 
 Session records are kept under `OCTOP_HOME/acp/sessions/`, one file per session: working directory, selected expert, title, last activity, and the prompt idempotency keys. The conversation itself stays in the expert's own history. A restarted `octop acp` can therefore list earlier sessions with `session/list` (newest first) and resume them with the same expert, the same user message ids, and the same idempotency keys.
 
@@ -126,7 +126,7 @@ When an expert needs approval before running a tool, `octop acp` sends `session/
 
 A turn that fails ends with `stopReason: "error"` and an `error` object on v2, and with a JSON-RPC error response on v1. Credentials that appear in the failure text are redacted.
 
-The v2 server advertises no MCP transport, so `session/new` and `session/resume` reject `mcpServers` entries with `-32602`. It also does not yet advertise session delete, titles, extra workspace roots, or system prompts, and it accepts only text and `resource_link` prompt content.
+The v2 server advertises no MCP transport, so `session/new` and `session/resume` reject `mcpServers` entries with `-32602`. It does not advertise session delete, client-set titles, extra workspace roots, or system prompts. A request that still includes `systemPrompt` is refused with `-32602` and does not create or resume the session. Prompt content is limited to text and `resource_link`. A request whose `id` is `null` is refused with `-32600`. Replay includes every retained message, and a prompt idempotency key stays recognized for as long as that message is retained.
 
 When an acting user is set (`octop --user NAME acp`, or a pinned `default_user`), only that user's experts are advertised.
 
@@ -170,7 +170,7 @@ From a dev checkout:
 }
 ```
 
-Create an agent thread in Zed and prompt as usual. The agent workspace remains under `~/.octop/agents/<agent_id>/`. Multi-expert mode and ACP v2 need an `octop-harness` build that accepts `experts` and `resolve_harness` on the inbound ACP server and that depends on `agent-client-protocol` 1.2 or newer.
+Create an agent thread in Zed and prompt as usual. The session works in the folder Zed opened. The expert's own files stay under `~/.octop/agents/<agent_id>/`. Multi-expert mode and ACP v2 need an `octop-harness` build that accepts `experts` and `resolve_harness` on the inbound ACP server and that depends on `agent-client-protocol` 1.2 or newer.
 
 ---
 
