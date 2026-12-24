@@ -167,6 +167,33 @@ describe("bustServiceWorkerAndReload", () => {
     expect(cachesDelete).toHaveBeenCalledWith("workbox-precache");
     expect(reload).toHaveBeenCalledOnce();
   });
+
+  it("reloads even when serviceWorker or caches hang past the timeout", async () => {
+    const reload = stubReload();
+    const prevSw = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
+    const prevCaches = Object.getOwnPropertyDescriptor(window, "caches");
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        getRegistrations: vi.fn(() => new Promise(() => {})),
+      },
+    });
+    Object.defineProperty(window, "caches", {
+      configurable: true,
+      value: {
+        keys: vi.fn(() => new Promise(() => {})),
+        delete: vi.fn(),
+      },
+    });
+
+    try {
+      await bustServiceWorkerAndReload(20);
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      if (prevSw) Object.defineProperty(navigator, "serviceWorker", prevSw);
+      if (prevCaches) Object.defineProperty(window, "caches", prevCaches);
+    }
+  });
 });
 
 describe("index.html boot recover", () => {
