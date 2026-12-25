@@ -30,6 +30,7 @@ import { showConfirmModal } from "../../../utils/confirmModal";
 import { OctopEmptyMascot } from "../../../components/EmptyState";
 import { ResizableTable } from "../../../components/ResizableTable";
 import PageShell from "../../../layouts/PageShell";
+import { isSharedAutomationExpert } from "../../../utils/sharedExpert";
 import { useAgent } from "../../../context/AgentContext";
 import { taskExampleColumns } from "./taskExamples";
 import { useTaskExamples } from "./useTaskExamples";
@@ -97,7 +98,8 @@ function CronJobsPage() {
     useCardTableView("card");
   const navigate = useNavigate();
   const { activeAgentId, activeAgent } = useAgent();
-  const canManageJobs = activeAgent?.is_owner === true;
+  const sharedScope = isSharedAutomationExpert(activeAgent);
+  const canManageJobs = activeAgent?.is_owner === true || sharedScope;
   const taskExamples = useTaskExamples(activeAgentId);
   const {
     jobs,
@@ -263,8 +265,6 @@ function CronJobsPage() {
     stickyColumns: !isMobile,
   });
 
-  // Shared experts are not a task scope. Non-owners should see the same
-  // "pick an agent" empty as if nothing were selected — no shared-expert copy.
   if (!activeAgentId || !canManageJobs) {
     return (
       <PageShell
@@ -272,6 +272,7 @@ function CronJobsPage() {
         subtitle={t("pageShell.tasks.subtitle")}
         agentScoped
         showTeams
+        showSharedExperts
       >
         <Card>
           <Empty description={t("cronJobs.noAgentSelected")} />
@@ -294,6 +295,7 @@ function CronJobsPage() {
       subtitle={t("pageShell.tasks.subtitle")}
       agentScoped
       showTeams
+      showSharedExperts
     >
       {activeAgent?.bridge ? (
         <Alert
@@ -437,6 +439,7 @@ function CronJobsPage() {
         open={drawerOpen}
         editingJob={editingJob}
         activeAgentId={activeAgentId}
+        sharedScope={sharedScope}
         scriptSupported={
           activeAgent?.script_cron_supported ??
           (activeAgent?.kind !== "managed" && activeAgent?.kind !== "team")

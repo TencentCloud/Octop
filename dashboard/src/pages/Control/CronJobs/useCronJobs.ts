@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { octopCronApi } from "../../../api/modules/cronjob";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import { useAgent } from "../../../context/AgentContext";
+import { isSharedAutomationExpert } from "../../../utils/sharedExpert";
 import type { CronJobSpecOutput, OctopCronRow } from "../../../api/types";
 import {
   LATEST_SESSION_TARGET,
@@ -278,7 +279,8 @@ function toOctopPatchBody(values: CronJobFormValues) {
 export function useCronJobs() {
   const { t } = useTranslation();
   const { activeAgentId, activeAgent } = useAgent();
-  const canManageJobs = activeAgent?.is_owner === true;
+  const canManageJobs =
+    activeAgent?.is_owner === true || isSharedAutomationExpert(activeAgent);
   const [jobs, setJobs] = useState<CronJob[]>([]);
   /** Which agent the currently painted `jobs` belong to (may lag activeAgent). */
   const [jobsOwnerId, setJobsOwnerId] = useState<string | null>(null);

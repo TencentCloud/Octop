@@ -8,6 +8,13 @@ const agents = [
   { agent_id: "writer", name: "Writer", kind: "expert", is_owner: true },
   { agent_id: "crew", name: "Research team", kind: "team", is_owner: true },
   {
+    agent_id: "shared-expert",
+    name: "Shared expert",
+    kind: "expert",
+    is_owner: false,
+    is_shared: true,
+  },
+  {
     agent_id: "shared",
     name: "Shared team",
     kind: "team",
@@ -56,6 +63,25 @@ import CronJobsPage from "./index";
 describe("cron task scope picker", () => {
   beforeEach(() => {
     state.activeAgentId = null;
+  });
+
+  it("keeps a shared expert selected after switching from an owned expert", () => {
+    state.activeAgentId = "writer";
+    const { rerender } = render(
+      <MemoryRouter>
+        <CronJobsPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Shared expert/ }));
+    rerender(
+      <MemoryRouter>
+        <CronJobsPage />
+      </MemoryRouter>,
+    );
+
+    expect(state.activeAgentId).toBe("shared-expert");
+    expect(screen.getByText("cronJobs.noJobs")).toBeInTheDocument();
   });
 
   it.each([null, "writer", "crew"])(

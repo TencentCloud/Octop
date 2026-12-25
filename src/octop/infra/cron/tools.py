@@ -122,7 +122,7 @@ def _require_agent_owner(mgr: CronManager, agent_id: str, user_id: int) -> None:
 def _get_owned(mgr: CronManager, cron_id: str, agent_id: str, user_id: int) -> CronJobRow:
     _require_agent_owner(mgr, agent_id, user_id)
     row = mgr.get(cron_id)
-    if row is None or row.agent_id != agent_id:
+    if row is None or row.agent_id != agent_id or row.user_id != user_id:
         raise ValueError(f"cron job not found: {cron_id}")
     return row
 
@@ -249,7 +249,7 @@ def build_cronjob_tools(cron_manager: CronManager) -> list[StructuredTool]:
             agent_id, user_id, _session_key = _tool_ctx()
             if not _user_owns_agent(mgr, agent_id, user_id):
                 return _ok([])
-            rows = mgr.list_by_agent(agent_id, include_disabled=include_disabled)
+            rows = mgr.list_by_agent(agent_id, user_id=user_id, include_disabled=include_disabled)
             return _ok([r.to_public_dict() for r in rows])
         except Exception as exc:
             return _err(exc)

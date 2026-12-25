@@ -7,9 +7,10 @@ from typing import Any, cast
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from octop.api.common.agent import assert_agent_access, require_agent_row, user_owns_agent
+from octop.api.common.agent import assert_agent_access, require_agent_row
 from octop.api.deps import current_user, get_server
 from octop.infra.agents.experts.catalog import resolve_agent_display_task_examples
+from octop.infra.cron.access import can_schedule_expert
 from octop.infra.cron.task_type import (
     DEFAULT_CRON_TASK_TYPE,
     normalize_cron_task,
@@ -72,16 +73,10 @@ def _get_cron_manager(server: Any) -> Any:
     return server.app_runtime.cron_manager
 
 
-def _user_may_manage_agent_cron(*, agent_row: Any, user: Any) -> bool:
-    return user_owns_agent(agent_row, user)
-
-
-def _assert_cron_manage(
-    *, agent_id: str, agent_row: Any, user: Any, row: Any | None = None
-) -> None:
-    if row is not None and row.agent_id != agent_id:
+def _assert_cron_manage(server: Any, *, agent_row: Any, user: Any, row: Any) -> None:
+    if row.agent_id != agent_row.agent_id:
         raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
-    if not _user_may_manage_agent_cron(agent_row=agent_row, user=user):
+    if row.user_id != user.id or not can_schedule_expert(server.services.repos, agent_row, user.id):
         raise OctopError(ErrorCode.FORBIDDEN, "cron job not accessible to user")
 
 
@@ -124,11 +119,11 @@ async def list_cron(
 ) -> list[dict[str, Any]]:
     """List scheduled jobs for an agent."""
     agent_row = require_agent_row(agent_id, user=user, as_user=None, server=server)
-    if not _user_may_manage_agent_cron(agent_row=agent_row, user=user):
+    if not can_schedule_expert(server.services.repos, agent_row, user.id):
         return []
     return [
         r.to_public_dict(include_agent=True)
-        for r in _get_cron_manager(server).list_by_agent(agent_id)
+        for r in _get_cron_manager(server).list_by_agent(agent_id, user_id=user.id)
     ]
 
 
@@ -177,12 +172,13 @@ async def create_cron(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Schedule a prompt on a timer or on new mail from a visible Agent Mail instance."""
+    """Schedule a personal job. Shared experts support agent jobs with tool approval."""
     from octop.api.common.validators import validate_chat_mcp_servers  # noqa: PLC0415
     from octop.infra.cron.manager import CronCreateSpec  # noqa: PLC0415
 
     agent_row = require_agent_row(agent_id, user=user, as_user=None, server=server)
-    _assert_cron_manage(agent_id=agent_id, agent_row=agent_row, user=user)
+    if not can_schedule_expert(server.services.repos, agent_row, user.id):
+        raise OctopError(ErrorCode.FORBIDDEN, "expert unavailable to the cron job owner")
     task = normalize_cron_task(
         task_type=body.task_type,
         prompt=body.prompt,
@@ -244,7 +240,7 @@ async def get_cron(
     row = _get_cron_manager(server).get(cron_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
-    _assert_cron_manage(agent_id=agent_id, agent_row=agent_row, user=user, row=row)
+    _assert_cron_manage(server, agent_row=agent_row, user=user, row=row)
     return cast(dict[str, Any], row.to_public_dict(include_agent=True))
 
 
@@ -265,7 +261,7 @@ async def patch_cron(
     existing = mgr.get(cron_id)
     if existing is None:
         raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
-    _assert_cron_manage(agent_id=agent_id, agent_row=agent_row, user=user, row=existing)
+    _assert_cron_manage(server, agent_row=agent_row, user=user, row=existing)
     if body.trigger is not None:
         build_trigger(body.trigger)
     patch_fields = body.model_dump(exclude_unset=True)
@@ -356,7 +352,7 @@ async def delete_cron(
     existing = mgr.get(cron_id)
     if existing is None:
         raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
-    _assert_cron_manage(agent_id=agent_id, agent_row=agent_row, user=user, row=existing)
+    _assert_cron_manage(server, agent_row=agent_row, user=user, row=existing)
     await mgr.delete(cron_id)
 
 
@@ -405,7 +401,7 @@ async def list_cron_runs(
     row = _get_cron_manager(server).get(cron_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
-    _assert_cron_manage(agent_id=agent_id, agent_row=agent_row, user=user, row=row)
+    _assert_cron_manage(server, agent_row=agent_row, user=user, row=row)
     repo = server.services.cron_run_repo
     total = repo.count_for_cron(cron_id)
     items = repo.list_for_cron(cron_id, limit=page_size, offset=(page - 1) * page_size)
@@ -430,5 +426,5 @@ async def run_now(
     existing = mgr.get(cron_id)
     if existing is None:
         raise OctopError(ErrorCode.NOT_FOUND, "cron job not found")
-    _assert_cron_manage(agent_id=agent_id, agent_row=agent_row, user=user, row=existing)
+    _assert_cron_manage(server, agent_row=agent_row, user=user, row=existing)
     await mgr.run_now(cron_id)
