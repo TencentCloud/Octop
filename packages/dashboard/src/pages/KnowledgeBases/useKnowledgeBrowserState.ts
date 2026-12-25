@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   KnowledgeCapability,
   KnowledgeDocument,
@@ -22,6 +22,27 @@ export function useKnowledgeBrowserState(
   const [capabilityStatus, setCapabilityStatus] =
     useState<KnowledgeCapabilityStatus>("idle");
   const browsingMode = resolveBrowsingMode(capability, capabilityStatus);
+  const [documentQuery, setDocumentQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [documentStatus, setDocumentStatus] = useState<
+    KnowledgeDocument["status"] | undefined
+  >();
+  useEffect(() => {
+    const query = documentQuery.trim();
+    if (!query) {
+      setDebouncedQuery("");
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 300);
+    return () => window.clearTimeout(timer);
+  }, [documentQuery]);
+
+  const clearDocumentFilters = useCallback(() => {
+    setDocumentQuery("");
+    setDebouncedQuery("");
+    setDocumentStatus(undefined);
+  }, []);
+
   const [folderPages, setFolderPages] = useState<
     Record<string, FolderPageState>
   >({});
@@ -119,17 +140,24 @@ export function useKnowledgeBrowserState(
     statusPollCursorRef.current = 0;
     statusPollFailuresRef.current = 0;
     statusPollInflightRef.current = false;
+    clearDocumentFilters();
     setFolderPages({});
     setTreeFolderPages({});
     setNavigationDocs(null);
     setVisibleRange({ startIndex: 0, endIndex: 11 });
     invalidateExcerpts("all");
-  }, [invalidateExcerpts]);
+  }, [clearDocumentFilters, invalidateExcerpts]);
 
   return {
     capabilityStatus,
     setCapabilityStatus,
     browsingMode,
+    documentQuery,
+    setDocumentQuery,
+    debouncedQuery,
+    documentStatus,
+    setDocumentStatus,
+    clearDocumentFilters,
     folderPages,
     setFolderPages,
     treeFolderPages,

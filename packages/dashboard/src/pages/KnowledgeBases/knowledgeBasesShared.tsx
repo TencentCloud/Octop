@@ -1,5 +1,5 @@
-import { useMemo, useState, type CSSProperties } from "react";
-import { Alert, Empty, Typography, type TreeDataNode } from "@octop/ui";
+import { lazy, Suspense, useMemo, useState, type CSSProperties } from "react";
+import { Alert, Empty, Spin, Typography, type TreeDataNode } from "@octop/ui";
 import { Check, Folder, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { OctopUser } from "@/api/modules/auth";
@@ -11,8 +11,6 @@ import AgentSelector from "@/components/AgentSelector";
 import { useAgent } from "@/context/AgentContext";
 import { ownedExperts } from "@/utils/sharedExpert";
 import type { AtomItem } from "@/api/modules/memoryDashboard";
-import MemoryAtlas from "../Agent/Memory/MemoryAtlas";
-import { AtomDetailDrawer } from "../Agent/Memory/MemoryTree";
 import { fileTreeIconSpec } from "@/utils/fileTreeIcon";
 
 export const MD_FIND_FLASH_CLASSES = [
@@ -273,6 +271,13 @@ export function withMissingProviderOption(
   return [{ value: storedId, label: missingLabel }, ...options];
 }
 
+const MemoryAtlas = lazy(() => import("../Agent/Memory/MemoryAtlas"));
+const AtomDetailDrawer = lazy(() =>
+  import("../Agent/Memory/MemoryTree").then(({ AtomDetailDrawer }) => ({
+    default: AtomDetailDrawer,
+  })),
+);
+
 export function KnowledgeMemoryTab() {
   const { t } = useTranslation();
   const { activeAgentId, agents } = useAgent((state) => ({
@@ -318,13 +323,15 @@ export function KnowledgeMemoryTab() {
         )}
       </div>
       {agentId && selectedAtom && (
-        <AtomDetailDrawer
-          open
-          atom={selectedAtom}
-          agentId={agentId}
-          onClose={() => setSelectedAtom(null)}
-          readOnly
-        />
+        <Suspense fallback={<Spin />}>
+          <AtomDetailDrawer
+            open
+            atom={selectedAtom}
+            agentId={agentId}
+            onClose={() => setSelectedAtom(null)}
+            readOnly
+          />
+        </Suspense>
       )}
     </div>
   );

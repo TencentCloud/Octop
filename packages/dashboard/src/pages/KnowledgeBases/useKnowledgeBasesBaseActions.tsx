@@ -45,6 +45,7 @@ export function useKnowledgeBasesBaseActions(
     modal,
     navigate,
     pendingAvatarFile,
+    clearDocumentFilters,
     resetBrowserCaches,
     selected,
     setBaseConfig,
@@ -97,6 +98,7 @@ export function useKnowledgeBasesBaseActions(
   const openBaseGraph = (base: KnowledgeBase) => openBase(base, "graph");
 
   const leaveBase = () => {
+    clearDocumentFilters();
     setInBase(false);
     setBaseView("docs");
     setCurrentFolder("");

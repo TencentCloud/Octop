@@ -224,10 +224,12 @@ class KnowledgeService:
         limit: int | None = None,
         after_id: str | None = None,
         kind: Literal["all", "folders"] = "all",
+        query: str | None = None,
+        status: str | None = None,
     ) -> list[KnowledgeDocumentRow]:
         self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         if prefix is None:
-            if limit is not None or after_id is not None or kind != "all":
+            if limit is not None or after_id is not None or kind != "all" or query or status:
                 raise ValueError("pagination parameters require an explicit prefix")
             return cast(list[KnowledgeDocumentRow], self._repo.list_documents(kb_id))
         return cast(
@@ -238,6 +240,8 @@ class KnowledgeService:
                 limit=limit,
                 after_id=after_id,
                 kind=kind,
+                query=query,
+                status=status,
             ),
         )
 
@@ -281,6 +285,8 @@ class KnowledgeService:
         limit: int | None = None,
         after_id: str | None = None,
         kind: Literal["all", "folders"] = "all",
+        query: str | None = None,
+        status: str | None = None,
         include_excerpt: bool = True,
     ) -> DocumentListResult:
         """Read-only directory listing with batched originals and optional excerpts."""
@@ -292,6 +298,8 @@ class KnowledgeService:
             limit=limit,
             after_id=after_id,
             kind=kind,
+            query=query,
+            status=status,
         )
         has_original = self.documents_have_original(documents)
         if include_excerpt:

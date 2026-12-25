@@ -2117,6 +2117,73 @@ async def test_list_documents_rejects_pagination_without_prefix_or_limit() -> No
         assert exc_info.value.status_code == 422
 
 
+def test_list_documents_search_in_subtree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from octop.api.routers import knowledge_bases
+    from octop.infra.db.migrate import run_migrations
+    from octop.infra.db.pool import SqlitePool
+    from octop.infra.db.repos.knowledge import KnowledgeRepo
+    from octop.infra.db.repos.users import UserRepo
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    owner = UserRepo(pool).create(username="owner", password_hash="h", role="user")
+    repo = KnowledgeRepo(pool)
+    kb = repo.create_base(owner_user_id=owner, name="Test")
+    for path, status in (
+        ("docs/A%_report.txt", "failed"),
+        ("docs/Bxyreport.txt", "failed"),
+        ("docs/sub/C%_report.txt", "failed"),
+        ("docs/sub/D%_report.txt", "ready"),
+        ("outside/E%_report.txt", "failed"),
+    ):
+        repo.create_document(
+            kb_id=kb.id,
+            filename=path.split("/")[-1],
+            path=path,
+            status=status,
+            byte_size=1,
+            content_type="text/plain",
+        )
+
+    app = FastAPI()
+    app.include_router(knowledge_bases.router, prefix="/api")
+    app.dependency_overrides[knowledge_bases.get_server] = lambda: SimpleNamespace(
+        services=_services(knowledge_repo=repo)
+    )
+    app.dependency_overrides[knowledge_bases.current_user] = lambda: SimpleNamespace(
+        id=owner, is_admin=False
+    )
+    url = f"/api/knowledge-bases/{kb.id}/documents"
+    with TestClient(app) as client:
+        params = {
+            "prefix": "docs",
+            "q": " %_REPORT ",
+            "status": "failed",
+            "limit": 1,
+            "include_excerpt": False,
+        }
+        first = client.get(url, params=params)
+        assert first.status_code == 200, first.text
+        assert [d["path"] for d in first.json()] == ["docs/A%_report.txt"]
+        params["after_id"] = first.json()[0]["id"]
+        second = client.get(url, params=params)
+        assert [d["path"] for d in second.json()] == ["docs/sub/C%_report.txt"]
+        assert client.get(url, params={**params, "prefix": "outside"}).status_code == 409
+        assert client.get(url, params={**params, "status": "ready"}).status_code == 409
+        for invalid in (
+            {"q": "report"},
+            {"status": "failed"},
+            {"prefix": "", "q": "a" * 201},
+            {"prefix": "", "status": "invalid"},
+            {"prefix": "", "kind": "folders", "q": "docs"},
+        ):
+            assert client.get(url, params=invalid).status_code == 422
+
+
 def test_blobs_exists_many_local_does_not_mkdir_and_normalizes_suffix(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

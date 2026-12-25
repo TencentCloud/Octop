@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
 import { KnowledgeBaseDocuments } from "./KnowledgeBaseDocuments";
 import { KnowledgeHitTestPanel } from "./KnowledgeHitTestPanel";
@@ -19,11 +20,12 @@ import {
   GRID_TOOLBAR_RIGHT_CLASS,
   VIEW_MODE_LABEL_CLASS,
 } from "../Agent/Skills/skillStyles";
-import KnowledgeGraphModal from "./KnowledgeGraphModal";
 import {
   type BaseView,
   PATH_BREADCRUMB_LABEL_CLASS,
 } from "./knowledgeBasesShared";
+
+const KnowledgeGraphModal = lazy(() => import("./KnowledgeGraphModal"));
 
 export function KnowledgeBaseDetail({
   kbPage,
@@ -333,16 +335,18 @@ export function KnowledgeBaseDetail({
           </div>
           {baseView === "graph" ? (
             <div className="flex min-h-0 min-w-0 flex-auto flex-col overflow-visible">
-              <KnowledgeGraphModal
-                embedded
-                open
-                kbId={selected.id}
-                kbName={selected.name}
-                canWrite={canWriteSelected}
-                canBuild={Boolean(capability?.graph?.usable)}
-                actionsHost={graphActionsHost}
-                onClose={() => setBaseView("docs")}
-              />
+              <Suspense fallback={<Spin />}>
+                <KnowledgeGraphModal
+                  embedded
+                  open
+                  kbId={selected.id}
+                  kbName={selected.name}
+                  canWrite={canWriteSelected}
+                  canBuild={Boolean(capability?.graph?.usable)}
+                  actionsHost={graphActionsHost}
+                  onClose={() => setBaseView("docs")}
+                />
+              </Suspense>
             </div>
           ) : baseView === "hit-test" ? (
             <KnowledgeHitTestPanel

@@ -2,14 +2,22 @@ import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
 import {
   Alert,
   Empty,
+  Input,
   Progress,
+  Select,
   Spin,
   Tooltip,
   Tree,
   Typography,
   cn,
 } from "@octop/ui";
-import { ChevronLeft, ChevronRight, FilePlus, FileUp } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FilePlus,
+  FileUp,
+  Search,
+} from "lucide-react";
 import { OctopEmptyMascot } from "@/components/EmptyState";
 import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
 import { GRID_COUNT_CLASS } from "../Agent/Skills/skillStyles";
@@ -37,6 +45,13 @@ export function KnowledgeBaseDocuments({
     docTreeScrollRef,
     docTreeWidth,
     documentCap,
+    documentQuery,
+    documentSearch,
+    documentStatus,
+    setDocumentQuery,
+    setDocumentStatus,
+    currentPageKey,
+    currentFolderPage,
     documents,
     excerptLoadingIds,
     excerptsById,
@@ -68,12 +83,45 @@ export function KnowledgeBaseDocuments({
     v2DocTreeData,
   } = kbPage;
 
+  const uploadHint = t(
+    capability?.ocr?.usable
+      ? "knowledgeBases.uploadHintOcr"
+      : "knowledgeBases.uploadHint",
+    { sizeMb: Math.round(limits.max_document_bytes / (1024 * 1024)) },
+  );
   const activeDocTreeData =
     browsingMode === "v2" && v2DocTreeData ? v2DocTreeData : docTreeData;
 
   return (
     <>
-      <div className="m-0 mb-2 flex min-w-0 shrink-0 flex-nowrap items-center justify-between gap-x-4 gap-y-3">
+      <div className="m-0 mb-2 flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2 max-sm:w-full">
+          <Input
+            className="w-64 min-w-0 max-sm:flex-1"
+            prefix={<Search size={14} />}
+            allowClear
+            maxLength={200}
+            value={documentQuery}
+            aria-label={t("knowledgeBases.searchDocuments")}
+            placeholder={t("knowledgeBases.searchDocuments")}
+            onChange={(event) => setDocumentQuery(event.target.value)}
+          />
+          <Select
+            className="w-32 shrink-0"
+            aria-label={t("knowledgeBases.status")}
+            value={documentStatus ?? "all"}
+            options={[
+              { value: "all", label: t("knowledgeBases.allStatuses") },
+              ...["ready", "pending", "processing", "failed"].map((value) => ({
+                value,
+                label: t(`knowledgeBases.statuses.${value}`),
+              })),
+            ]}
+            onChange={(value) =>
+              setDocumentStatus(value === "all" ? undefined : value)
+            }
+          />
+        </div>
         <span className={cn(GRID_COUNT_CLASS, "shrink-0 whitespace-nowrap")}>
           {documentCap === null
             ? t("knowledgeBases.documentCount", {
@@ -87,17 +135,11 @@ export function KnowledgeBaseDocuments({
         {canWriteSelected ? (
           <Typography.Text
             type="secondary"
-            className="m-0 ml-auto block min-w-0 flex-auto text-right text-xs leading-normal"
-            ellipsis={{ tooltip: true }}
+            className="m-0 ml-auto hidden min-w-0 flex-1 text-right text-xs leading-normal lg:block"
+            ellipsis
+            title={uploadHint}
           >
-            {t(
-              capability?.ocr?.usable
-                ? "knowledgeBases.uploadHintOcr"
-                : "knowledgeBases.uploadHint",
-              {
-                sizeMb: Math.round(limits.max_document_bytes / (1024 * 1024)),
-              },
-            )}
+            {uploadHint}
           </Typography.Text>
         ) : null}
       </div>
@@ -240,7 +282,15 @@ export function KnowledgeBaseDocuments({
               <Spin />
             </div>
           ) : folderEntries.length === 0 ? (
-            !currentFolder && fileCount === 0 ? (
+            documentSearch ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={
+                  currentFolderPage?.error ||
+                  t("knowledgeBases.noMatchingDocuments")
+                }
+              />
+            ) : !currentFolder && fileCount === 0 ? (
               <StreamSetupGuide
                 className="flex-1"
                 wide
@@ -297,6 +347,8 @@ export function KnowledgeBaseDocuments({
             )
           ) : (
             <KnowledgeDocumentsView
+              key={currentPageKey}
+              showPath={Boolean(documentSearch)}
               entries={folderEntries}
               legacyDocuments={
                 browsingMode === "legacy" ? documents : undefined
