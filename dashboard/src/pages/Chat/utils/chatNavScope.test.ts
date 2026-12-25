@@ -25,4 +25,11 @@ describe("matchesChatNavScope", () => {
     expect(matchesChatNavScope(localExpert, "cloud")).toBe(false);
     expect(matchesChatNavScope(localTeam, "cloud")).toBe(false);
   });
+
+  it("matches no agents on the cron tab", () => {
+    expect(matchesChatNavScope(localExpert, "cron")).toBe(false);
+    expect(matchesChatNavScope(cloudExpert, "cron")).toBe(false);
+    expect(matchesChatNavScope(localTeam, "cron")).toBe(false);
+    expect(matchesChatNavScope(cloudTeam, "cron")).toBe(false);
+  });
 });

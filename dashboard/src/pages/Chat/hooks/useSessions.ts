@@ -607,7 +607,16 @@ export function useSessions(agentId: string | null) {
         // Agent switched while the probe was in flight — do not rewrite URL.
         if (_storeAgentId !== agentId) return "unknown";
         const found = valid.some((s) => s.id === threadId);
-        if (!found) return "missing";
+        if (!found) {
+          // Cron execution threads are hidden from the chat list but can still
+          // be opened directly (e.g. from the Tasks tab or a bookmark).
+          const allRows = await octopThreadsApi.list(agentId, 200, {
+            includeCron: true,
+          });
+          return allRows.some((row) => row.thread_id === threadId)
+            ? "found"
+            : "missing";
+        }
         applySessionPage(
           valid,
           more || valid.length > limit,

@@ -16,6 +16,7 @@ class ThreadRegistry:
     CHANNEL_DASHBOARD = "dashboard"
     CHANNEL_CLI = "cli"
     CHANNEL_MCP = "mcp"
+    CHANNEL_CRON = "cron"
     CHAT_TYPE_DM = "dm"
     CHAT_TYPE_GROUP = "group"
 
@@ -26,6 +27,7 @@ class ThreadRegistry:
             cls.CHANNEL_DASHBOARD,
             cls.CHANNEL_CLI,
             cls.CHANNEL_MCP,
+            cls.CHANNEL_CRON,
         }
 
     @classmethod
@@ -89,6 +91,16 @@ class ThreadRegistry:
             agent_id=agent_id,
             channel_type=ThreadRegistry.CHANNEL_DASHBOARD,
             channel_subject_id=str(user_id),
+            channel_chat_type=ThreadRegistry.CHAT_TYPE_DM,
+        )
+
+    @staticmethod
+    def cron_key(*, agent_id: str, cron_id: str) -> str:
+        """Session key of one cron job's own execution channel."""
+        return ThreadRegistry.make_key(
+            agent_id=agent_id,
+            channel_type=ThreadRegistry.CHANNEL_CRON,
+            channel_subject_id=str(cron_id),
             channel_chat_type=ThreadRegistry.CHAT_TYPE_DM,
         )
 
@@ -447,14 +459,52 @@ class ThreadRegistry:
     def get_thread(self, thread_id: str) -> ThreadRow | None:
         return self._threads.get(thread_id)
 
-    def list_threads(self, *, agent_id: str, user_id: int, limit: int = 50) -> list[ThreadRow]:
-        return self._threads.list_by_agent_user(agent_id=agent_id, user_id=user_id, limit=limit)
+    def list_threads(
+        self,
+        *,
+        agent_id: str,
+        user_id: int,
+        limit: int = 50,
+        include_cron: bool = False,
+    ) -> list[ThreadRow]:
+        return self._threads.list_by_agent_user(
+            agent_id=agent_id,
+            user_id=user_id,
+            limit=limit,
+            include_cron=include_cron,
+        )
 
     def list_visible_threads(
-        self, *, agent_id: str, user_id: int, limit: int = 50
+        self,
+        *,
+        agent_id: str,
+        user_id: int,
+        limit: int = 50,
+        include_cron: bool = False,
     ) -> list[ThreadRow]:
         """Threads this user owns, plus ones contributed on the same expert."""
-        return self._threads.list_visible(agent_id=agent_id, user_id=user_id, limit=limit)
+        return self._threads.list_visible(
+            agent_id=agent_id,
+            user_id=user_id,
+            limit=limit,
+            include_cron=include_cron,
+        )
+
+    def list_cron_threads(
+        self,
+        *,
+        user_id: int,
+        limit: int = 50,
+        offset: int = 0,
+        cron_id: str | None = None,
+    ) -> list[ThreadRow]:
+        """Cron execution threads for one user, newest first."""
+        return self._threads.list_cron_threads(
+            user_id=user_id,
+            limit=limit,
+            offset=offset,
+            cron_id=cron_id,
+        )
 
     def set_contributed(self, thread_id: str, contributed: bool) -> None:
         self._threads.set_contributed(thread_id, contributed)

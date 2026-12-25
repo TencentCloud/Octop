@@ -225,11 +225,31 @@ export function fetchPublicShare(shareId: string): Promise<PublicShareView> {
   return request<PublicShareView>(`/shares/${encodeURIComponent(shareId)}`);
 }
 
+export interface CronThreadItem {
+  thread_id: string;
+  agent_id: string;
+  agent_name: string;
+  cron_id: string | null;
+  cron_name: string | null;
+  title: string | null;
+  last_active: number;
+  created_at: number;
+  status: string | null;
+  last_error: string | null;
+  has_messages: boolean;
+  turn_active: boolean;
+}
+
 export const octopThreadsApi = {
-  list: (agentId: string, limit = 50) =>
+  list: (agentId: string, limit = 50, options?: { includeCron?: boolean }) =>
     request<OctopThread[]>(
-      `/agents/${encodeURIComponent(agentId)}/threads?limit=${limit}`,
+      `/agents/${encodeURIComponent(agentId)}/threads?limit=${limit}${
+        options?.includeCron ? "&include_cron=true" : ""
+      }`,
     ),
+
+  listCron: (limit = 100, offset = 0) =>
+    request<CronThreadItem[]>(`/cron/threads?limit=${limit}&offset=${offset}`),
 
   create: (agentId: string, options?: { rebind?: boolean }) =>
     request<{ thread_id: string; session_key: string }>(

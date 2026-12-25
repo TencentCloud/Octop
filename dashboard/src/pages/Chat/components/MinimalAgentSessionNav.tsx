@@ -55,6 +55,7 @@ import ChatNavScopeTabs, {
   ChatNavCreateButton,
   ChatNavScopeEmpty,
 } from "./ChatNavScopeTabs";
+import CronSessionList from "./CronSessionList";
 import ExpertSortMenu from "./ExpertSortMenu";
 import SessionRefreshButton from "./SessionRefreshButton";
 import {
@@ -569,6 +570,7 @@ export default function MinimalAgentSessionNav({
   );
 
   const [refreshingSessions, setRefreshingSessions] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const refreshSessions = useCallback(async () => {
     const ids = rosterRef.current.split(",").filter(Boolean);
     setRefreshingSessions(true);
@@ -578,6 +580,7 @@ export default function MinimalAgentSessionNav({
         onRefreshSessions?.(),
         catalog.reload(),
       ]);
+      setRefreshTick((tick) => tick + 1);
     } finally {
       setRefreshingSessions(false);
     }
@@ -805,6 +808,8 @@ export default function MinimalAgentSessionNav({
     [patchLocal, t],
   );
 
+  const agentBlocks = navScope === "cron" ? [] : navBlocks;
+
   return (
     <div className={cx(styles.sessionList, styles.minimalAgentNav)}>
       {editDrawerMounted.current ? (
@@ -845,7 +850,16 @@ export default function MinimalAgentSessionNav({
         <ExpertSortMenu mode={sortMode} onChange={setSortMode} />
       </div>
       <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
-      {visibleAgents.length === 0 &&
+      {navScope === "cron" ? (
+        <CronSessionList
+          activeId={activeId}
+          searchQuery={searchQuery}
+          refreshKey={refreshTick}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {navScope !== "cron" &&
+      visibleAgents.length === 0 &&
       (searching || loading || hiddenAgents.length === 0) ? (
         searching ? (
           <div className={styles.minimalAgentEmpty}>
@@ -860,7 +874,7 @@ export default function MinimalAgentSessionNav({
           />
         )
       ) : null}
-      {navBlocks.map((block) => {
+      {agentBlocks.map((block) => {
         if (block.kind === "toggle") {
           return (
             <HiddenExpertsToggle

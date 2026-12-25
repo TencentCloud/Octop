@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { Plus } from "lucide-react";
-import { CHAT_NAV_SCOPES, type ChatNavScope } from "../utils/chatNavScope";
+import { CHAT_NAV_TABS, type ChatNavScope } from "../utils/chatNavScope";
 import styles from "../index.module.less";
 
 const NAV_SCOPE_LABELS: Record<
@@ -39,11 +39,19 @@ const NAV_SCOPE_LABELS: Record<
     hintKey: "chat.navScopeEmptyCloudHint",
     hintFallback: "连上一台云端 Octop，这里会列出那边的专家和团队。",
   },
+  cron: {
+    key: "chat.navScopeCron",
+    fallback: "任务",
+    emptyKey: "chat.navScopeEmptyCron",
+    emptyFallback: "还没有定时任务",
+    hintKey: "chat.navScopeEmptyCronHint",
+    hintFallback:
+      "在「自动化」里创建定时任务后，每次运行的会话都会出现在这里。",
+  },
 };
 
-const NAV_SCOPE_CREATE: Record<
-  ChatNavScope,
-  { key: string; fallback: string }
+const NAV_SCOPE_CREATE: Partial<
+  Record<ChatNavScope, { key: string; fallback: string }>
 > = {
   experts: { key: "chat.createExpert", fallback: "去创建专家" },
   teams: {
@@ -56,9 +64,8 @@ const NAV_SCOPE_CREATE: Record<
   },
 };
 
-const NAV_CREATE_BUTTON: Record<
-  ChatNavScope,
-  { key: string; fallback: string }
+const NAV_CREATE_BUTTON: Partial<
+  Record<ChatNavScope, { key: string; fallback: string }>
 > = {
   experts: { key: "chat.navCreateExpert", fallback: "创建专家" },
   teams: { key: "chat.navCreateTeam", fallback: "创建团队" },
@@ -75,6 +82,7 @@ export function ChatNavCreateButton({
 }) {
   const { t } = useTranslation();
   const action = NAV_CREATE_BUTTON[scope];
+  if (!action) return null;
   return (
     <button
       type="button"
@@ -108,13 +116,15 @@ export function ChatNavScopeEmpty({
           ? t(meta.hintKey)
           : t(meta.hintKey, meta.hintFallback)}
       </p>
-      <button
-        type="button"
-        className={styles.sessionEmptyAgentsLink}
-        onClick={onCreate}
-      >
-        {scope === "experts" ? t(action.key) : t(action.key, action.fallback)}
-      </button>
+      {action ? (
+        <button
+          type="button"
+          className={styles.sessionEmptyAgentsLink}
+          onClick={onCreate}
+        >
+          {scope === "experts" ? t(action.key) : t(action.key, action.fallback)}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -130,7 +140,7 @@ export default function ChatNavScopeTabs({
   const { t } = useTranslation();
   return (
     <div className={styles.sessionScopeTabs} role="tablist">
-      {CHAT_NAV_SCOPES.map((scope) => {
+      {CHAT_NAV_TABS.map((scope) => {
         const meta = NAV_SCOPE_LABELS[scope];
         const selected = value === scope;
         return (

@@ -13,8 +13,6 @@ from typing import Any
 
 from octop.i18n import tr
 from octop.infra.cron.delivery import CronDeliveryCommand
-from octop.infra.cron.session_target import pinned_thread_id
-from octop.infra.db.repos.threads import ThreadRow
 from octop.infra.gateway.session_execution import (
     APPROVAL_WAIT_SECONDS,
     ApprovalTimeout,
@@ -145,20 +143,10 @@ async def deliver_tracked(
 
 
 async def _prepare_session(service: Any, command: CronDeliveryCommand) -> Any:
-    session_key, pinned = service._target_session(command)
+    service._require_delivery_target(command)
+    session_key, pinned = service._run_session_key(command)
     registry = service._gateway.thread_registry
-    recovered_thread_id = None
-    if registry.get_session(session_key) is None:
-        if session_key != ThreadRegistry.dashboard_key(
-            agent_id=command.agent_id, user_id=command.user_id
-        ):
-            raise service._missing_target_error(command.user_id)
-        recovered_thread_id = await registry.get_or_create_by_key(
-            session_key=session_key,
-            agent_id=command.agent_id,
-            user_id=command.user_id,
-            channel_type=ThreadRegistry.CHANNEL_DASHBOARD,
-        )
+    recovered_thread_id = await service._ensure_run_session(command, session_key)
     holder: dict[str, Any] = {}
 
     async def _bind() -> None:
@@ -190,12 +178,7 @@ async def _prepare_session(service: Any, command: CronDeliveryCommand) -> Any:
 
 
 async def _in_session(service: Any, command: CronDeliveryCommand, operation: Any) -> Any:
-    pinned = pinned_thread_id(command.session_key)
-    session_key = command.session_key
-    if pinned:
-        row = service._gateway.thread_registry.get_thread(pinned)
-        if isinstance(row, ThreadRow):
-            session_key = row.session_key
+    session_key, _pinned = service._run_session_key(command)
     holder: dict[str, Any] = {}
 
     async def _locked() -> None:
@@ -242,6 +225,7 @@ async def _publish_chunk(service: Any, thread_id: str, chunk: dict[str, Any]) ->
 
 async def _push_approval(
     service: Any,
+    command: CronDeliveryCommand,
     session: Any,
     request: dict[str, Any],
     pending_id: str,
@@ -257,35 +241,34 @@ async def _push_approval(
         session.thread_id,
         {"type": "hitl_required", "request": {**request, "pending_id": pending_id}},
     )
-    if session.channel_type == ThreadRegistry.CHANNEL_DASHBOARD:
+    target = await service._delivery_target_session(command, session)
+    if ThreadRegistry.is_virtual_channel(target.channel_type):
         return
     if prompt is None:
-        await service._gateway.push_session_text(session, f"/approve {pending_id}\n/reject")
+        await service._gateway.push_session_text(target, f"/approve {pending_id}\n/reject")
         return
     manager = getattr(service._gateway, "channel_manager", None)
     channel_id = ""
     try:
-        channel_id = service._gateway._channel_id_for_session(session)
+        channel_id = service._gateway._channel_id_for_session(target)
     except Exception:
         channel_id = ""
     channel = manager.get_channel(channel_id) if manager is not None and channel_id else None
     request_approval = getattr(channel, "request_approval", None)
-    subject = session.to_channel_subject() if hasattr(session, "to_channel_subject") else None
+    subject = target.to_channel_subject() if hasattr(target, "to_channel_subject") else None
     if callable(request_approval) and subject is not None:
         try:
             await request_approval(subject, prompt)
             return
         except Exception:
-            logger.warning(
-                "native approval card failed thread=%s", session.thread_id, exc_info=True
-            )
+            logger.warning("native approval card failed thread=%s", target.thread_id, exc_info=True)
     try:
         from octop_gateway.approval import approval_fallback_text
     except ImportError:
-        await service._gateway.push_session_text(session, f"/approve {pending_id}\n/reject")
+        await service._gateway.push_session_text(target, f"/approve {pending_id}\n/reject")
         return
 
-    await service._gateway.push_session_text(session, approval_fallback_text(prompt))
+    await service._gateway.push_session_text(target, approval_fallback_text(prompt))
 
 
 async def _run_agent(
@@ -379,7 +362,7 @@ async def _run_agent(
                 )
                 if repo is not None:
                     repo.attach(run_id, status="waiting_approval", pending_id=record.pending_id)
-                await _push_approval(service, session, raw_request, record.pending_id)
+                await _push_approval(service, command, session, raw_request, record.pending_id)
                 try:
                     decisions = await registry.wait(
                         record.pending_id,
@@ -426,8 +409,7 @@ async def _run_agent(
             agent_name=str(getattr(agent_row, "name", "") or ""),
             username=str(getattr(user_row, "username", "") or ""),
         )
-    await service._gateway.push_session_text(session, outbound, title_source=command.prompt)
-    await service._notify_best_effort(session, command.agent_id, outbound)
+    await service._push_outbound(command, session, outbound, title_source=command.prompt)
     return outbound[:500]
 
 

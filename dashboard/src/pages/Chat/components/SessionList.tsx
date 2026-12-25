@@ -67,6 +67,7 @@ import ChatNavScopeTabs, {
   ChatNavCreateButton,
   ChatNavScopeEmpty,
 } from "./ChatNavScopeTabs";
+import CronSessionList from "./CronSessionList";
 import { ChatNavDrawerHost, useChatNavDrawers } from "./useChatNavDrawers";
 import ExpertSortMenu from "./ExpertSortMenu";
 import SessionRefreshButton from "./SessionRefreshButton";
@@ -678,6 +679,7 @@ export default function SessionList({
   const { mode: sortMode, setMode: setSortMode } = useExpertSort();
   const navCreate = useChatNavDrawers();
   const [refreshingSessions, setRefreshingSessions] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   const hiddenAgents = useMemo(
     () =>
@@ -719,6 +721,7 @@ export default function SessionList({
     setRefreshingSessions(true);
     try {
       await Promise.all([onRefreshSessions?.(), catalog.reload()]);
+      setRefreshTick((tick) => tick + 1);
     } finally {
       setRefreshingSessions(false);
     }
@@ -953,7 +956,16 @@ export default function SessionList({
       <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
 
       <div className={styles.sessionItems}>
-        {listedAgents.length === 0 &&
+        {navScope === "cron" ? (
+          <CronSessionList
+            activeId={activeId}
+            searchQuery={searchQuery}
+            refreshKey={refreshTick}
+            onSelect={onSelect}
+          />
+        ) : null}
+        {navScope !== "cron" &&
+        listedAgents.length === 0 &&
         (searching || catalog.loading || hiddenAgents.length === 0) ? (
           searching || catalog.loading ? (
             <div className={styles.agentCardSessionsEmpty}>
@@ -983,10 +995,10 @@ export default function SessionList({
               onCreate={() => navCreate.open(navScope)}
             />
           )
-        ) : (
+        ) : navScope !== "cron" ? (
           listedAgents.map((agent) => renderAgentRow(agent, false))
-        )}
-        {hiddenAgents.length > 0 ? (
+        ) : null}
+        {navScope !== "cron" && hiddenAgents.length > 0 ? (
           <>
             <HiddenExpertsToggle
               expanded={showingHidden}
