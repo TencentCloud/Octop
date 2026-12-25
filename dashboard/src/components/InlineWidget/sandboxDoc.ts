@@ -12,10 +12,6 @@ const CSP = [
   "form-action 'none'",
 ].join("; ");
 
-function escapeScriptEnd(code: string): string {
-  return code.replace(/<\/script/gi, "<\\/script");
-}
-
 export function buildWidgetDocument(
   code: string,
   kind: WidgetKind,
@@ -50,7 +46,7 @@ export function buildWidgetDocument(
     "<style>html,body{margin:0;padding:0;background:#fff;color:#171717;font-family:system-ui,sans-serif}" +
     "body{padding:12px;overflow-x:hidden}.widget-svg{display:flex;justify-content:center}" +
     "svg,img,canvas{max-width:100%;height:auto}</style></head><body>" +
-    escapeScriptEnd(body) +
+    body +
     bridge +
     "</body></html>"
   );

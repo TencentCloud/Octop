@@ -13,12 +13,13 @@ describe("inline widget sandbox", () => {
     expect(document).toContain("ResizeObserver");
   });
 
-  it("escapes script terminators in generated content", () => {
+  it("keeps user scripts separate from the resize bridge", () => {
     const document = buildWidgetDocument(
-      "</script><p>safe</p>",
+      "<script>window.widgetReady = true;</script><p>safe</p>",
       "html",
       "test",
     );
-    expect(document).toContain("<\\/script>");
+    expect(document).toContain("window.widgetReady = true;</script><p>safe</p>");
+    expect(document).toContain("<script>(function () {");
   });
 });
