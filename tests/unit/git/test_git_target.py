@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -170,3 +171,102 @@ async def test_host_status_without_binary_reports_unavailable(tmp_path: Path) ->
     snapshot = await get_status(HostGitTarget(tmp_path, None))
     assert snapshot.is_repo is True
     assert snapshot.git_available is False
+
+
+@posix_only
+def test_resolve_git_binary_does_not_cache_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    script = _fake_git(tmp_path, "2.43.0")
+    monkeypatch.setattr("shutil.which", lambda _name: None)
+    monkeypatch.setattr("octop.infra.git.binary._platform_candidates", lambda: [])
+
+    attempts = 0
+
+    def flaky_run(*args: object, **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise subprocess.TimeoutExpired([str(script), "--version"], 5.0)
+        return subprocess.CompletedProcess([str(script), "--version"], 0, b"git version 2.43.0\n")
+
+    monkeypatch.setattr("octop.infra.git.binary.run_subprocess_safe", flaky_run)
+    assert resolve_git_binary(str(script)) is None
+    resolved = resolve_git_binary(str(script))
+    assert resolved is not None
+    assert resolved.version == (2, 43, 0)
+    assert attempts == 2
+
+
+@posix_only
+async def test_host_git_target_timeout_reaps_grandchild(tmp_path: Path) -> None:
+    import time
+
+    from octop.infra.git.binary import GitBinary
+
+    pidfile = tmp_path / "grandchild.pid"
+    script = tmp_path / "git"
+    script.write_text(
+        f'#!/bin/sh\nsleep 30 &\necho $! > "{pidfile}"\nexit 0\n',
+        encoding="utf-8",
+    )
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+
+    target = HostGitTarget(
+        tmp_path, GitBinary(path=str(script), version=(2, 43, 0), source="config")
+    )
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        await target.run(["status"], timeout=0.4, max_bytes=1024)
+    assert time.monotonic() - started < 3.0
+
+    grandchild_pid = int(pidfile.read_text(encoding="utf-8").strip())
+    deadline = time.monotonic() + 1.0
+    exited = False
+    while time.monotonic() < deadline:
+        try:
+            os.kill(grandchild_pid, 0)
+        except ProcessLookupError:
+            exited = True
+            break
+        time.sleep(0.02)
+    try:
+        assert exited, f"grandchild {grandchild_pid} still alive after HostGitTarget timeout"
+    finally:
+        with suppress(ProcessLookupError):
+            os.kill(grandchild_pid, 9)
+
+
+async def test_workspace_git_target_resolves_binary_off_event_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+    from types import SimpleNamespace
+
+    from octop.api.routers import workspace_git
+
+    loop_thread_id = threading.get_ident()
+    seen_thread_ids: list[int] = []
+
+    def fake_resolve(preferred: str | None = None) -> None:
+        seen_thread_ids.append(threading.get_ident())
+        return None
+
+    monkeypatch.setattr(workspace_git, "resolve_git_binary", fake_resolve)
+    monkeypatch.setattr(
+        workspace_git,
+        "require_agent_owner_row",
+        lambda *_a, **_kw: SimpleNamespace(config_json="{}"),
+    )
+    monkeypatch.setattr(workspace_git, "resolve_agent_workspace_dir", lambda *_a, **_kw: tmp_path)
+
+    target = await workspace_git._git_target(
+        "agent-1",
+        user=SimpleNamespace(id=1),
+        as_user=None,
+        server=SimpleNamespace(config=SimpleNamespace(git_binary="")),
+    )
+    assert isinstance(target, HostGitTarget)
+    assert seen_thread_ids and seen_thread_ids[0] != loop_thread_id

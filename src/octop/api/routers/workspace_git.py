@@ -68,7 +68,7 @@ async def _git_target(
         )
         return SandboxGitTarget(workspace)
     ws_dir = resolve_agent_workspace_dir(server, agent_id)
-    binary = resolve_git_binary(_configured_git(server))
+    binary = await asyncio.to_thread(resolve_git_binary, _configured_git(server))
     return HostGitTarget(ws_dir, binary)
 
 

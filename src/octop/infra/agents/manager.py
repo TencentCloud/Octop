@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib
 import json
 import logging
 import os
 import random
 import re
 import shutil
+import sys
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterable, Sequence
 from contextlib import asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
@@ -585,6 +587,47 @@ def _bind_custom_mcp_tools(
     agent._mcp_attached_user = attached
 
 
+_WINDOWS_PROVIDER_SDKS: dict[str, str] = {
+    "openai": "langchain_openai",
+    "openai_responses": "langchain_openai",
+    "anthropic": "langchain_anthropic",
+}
+
+
+def _preload_windows_provider_sdks(
+    providers: object,
+    *,
+    platform: str | None = None,
+) -> list[str]:
+    """Import configured provider SDKs on the main thread on Windows.
+
+    Prevents ``.pyd`` imports from racing with AnyIO ``WorkerThread.start()``
+    during the first lazy agent build after uvicorn starts listening.
+    """
+    if (sys.platform if platform is None else platform) != "win32":
+        return []
+    if not isinstance(providers, Iterable):
+        return []
+
+    seen: set[str] = set()
+    loaded: list[str] = []
+    for provider in providers:
+        proto = getattr(provider, "protocol", None)
+        if not isinstance(proto, str):
+            continue
+        sdk = _WINDOWS_PROVIDER_SDKS.get(proto.strip().lower())
+        if sdk is None or sdk in seen or sdk in sys.modules:
+            continue
+        seen.add(sdk)
+        try:
+            importlib.import_module(sdk)
+        except Exception:
+            logger.debug("failed to preload Windows provider SDK %s", sdk, exc_info=True)
+            continue
+        loaded.append(sdk)
+    return loaded
+
+
 # ---------------------------------------------------------------------------
 # AgentManager
 # ---------------------------------------------------------------------------
@@ -785,13 +828,18 @@ class AgentManager:
         return self._teams
 
     async def boot(self) -> None:
+        from octop.infra.agents.middleware.lazy_prompt_caching import (  # noqa: PLC0415
+            install_lazy_prompt_caching,
+        )
         from octop.infra.agents.middleware.subagent_model_access import (  # noqa: PLC0415
             install_subagent_model_guard,
         )
 
+        install_lazy_prompt_caching()
         install_subagent_model_guard()
         self._tool_guard_rules.ensure_seeded()
         providers = self._providers.build_harness_configs()
+        _preload_windows_provider_sdks(providers)
         self._harness_manager = HarnessAgentManager(
             providers=providers,
             langfuse=self._resolve_observability_harness_config(),
