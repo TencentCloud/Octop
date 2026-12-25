@@ -6,10 +6,17 @@ describe("inline widget sandbox", () => {
     const document = buildWidgetDocument("<svg></svg>", "svg", "test");
     expect(document).toContain("connect-src 'none'");
     expect(document).toContain("octop-inline-widget");
+    expect(document).toContain("type: 'resize'");
+    expect(document).toContain("body.scrollHeight");
+    expect(document).toContain("ResizeObserver");
   });
 
   it("escapes script terminators in generated content", () => {
-    const document = buildWidgetDocument("</script><p>safe</p>", "html", "test");
+    const document = buildWidgetDocument(
+      "</script><p>safe</p>",
+      "html",
+      "test",
+    );
     expect(document).toContain("<\\/script>");
   });
 });

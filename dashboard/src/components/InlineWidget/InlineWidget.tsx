@@ -34,36 +34,54 @@ export function InlineWidget({
       if (event.source !== frame.current?.contentWindow) return;
       if (!event.data || typeof event.data !== "object") return;
       const message = event.data as Record<string, unknown>;
+      const detail =
+        message.detail && typeof message.detail === "object"
+          ? (message.detail as Record<string, unknown>)
+          : undefined;
+      const reportedHeight = detail?.height ?? message.height;
       if (
         message.channel !== "octop-inline-widget" ||
         message.id !== instance ||
-        typeof message.height !== "number" ||
-        !Number.isFinite(message.height)
+        typeof reportedHeight !== "number" ||
+        !Number.isFinite(reportedHeight)
       )
         return;
-      setHeight(Math.max(80, Math.min(2000, Math.ceil(message.height))));
+      setHeight(Math.max(80, Math.min(2000, Math.ceil(reportedHeight))));
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [instance]);
 
   if (status === "running") {
-    return <div role="status" style={{ padding: 24 }}>{t("chat.inlineWidget.rendering")}</div>;
+    return (
+      <div role="status" style={{ padding: 24 }}>
+        {t("chat.inlineWidget.rendering")}
+      </div>
+    );
   }
   if (!code) return <div role="alert">{t("chat.inlineWidget.empty")}</div>;
   return (
-    <section style={{ border: "1px solid #e5e7eb", borderRadius: 8, overflow: "hidden" }}>
+    <section
+      style={{
+        border: "1px solid #e5e7eb",
+        borderRadius: 8,
+        overflow: "hidden",
+      }}
+    >
       <div style={{ padding: "8px 12px", fontWeight: 600 }}>
         {payload.title || t("chat.inlineWidget.title")}
       </div>
-      <iframe
-        ref={frame}
-        title={payload.title || t("chat.inlineWidget.ariaLabel")}
-        srcDoc={document}
-        sandbox="allow-scripts"
-        referrerPolicy="no-referrer"
-        style={{ width: "100%", height, border: 0, display: "block" }}
-      />
+      <div style={{ position: "relative", width: "100%", height, overflow: "hidden" }}>
+        <iframe
+          ref={frame}
+          title={payload.title || t("chat.inlineWidget.ariaLabel")}
+          srcDoc={document}
+          sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
+          scrolling="no"
+          style={{ width: "100%", height: "100%", border: 0, display: "block" }}
+        />
+      </div>
     </section>
   );
 }
