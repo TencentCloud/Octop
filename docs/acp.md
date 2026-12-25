@@ -102,7 +102,7 @@ octop acp --agent main
 
 This starts a **standalone** `OctopServer` (reads `~/.octop`) and speaks ACP on stdin/stdout. It does **not** require `octop run` to be running; it is a separate process. The server answers `initialize` before the default expert finishes starting. The first prompt, `session/load`, or `session/resume` waits for that boot. Startup skips IM channels, cron schedules, plugin dependency installs, and other background services that an IDE session does not need.
 
-`octop acp` negotiates [ACP protocol v2](https://agentclientprotocol.com/protocol/v2/overview) and still serves v1 on the same stdio connection. A client that requests version 2 gets the v2 baseline: `session/new`, `session/list`, `session/resume`, `session/close`, `session/prompt`, `session/cancel`, and `session/update`. The prompt response returns the inserted user `messageId`; progress and the stop reason arrive as `state_update`. History replay is `session/resume` with `replayFrom: { "type": "start" }`, followed by `replay_complete`. A v1 client keeps the previous v1 methods, including `session/load`.
+`octop acp` negotiates [ACP protocol v2](https://agentclientprotocol.com/protocol/v2/overview) and still serves v1 on the same stdio connection. A client that requests version 2 gets the v2 baseline: `session/new`, `session/list`, `session/resume`, `session/close`, `session/prompt`, `session/cancel`, and `session/update`. The prompt response returns the inserted user `messageId`; progress and the stop reason arrive as `state_update`. History replay is `session/resume` with `replayFrom: { "type": "start" }`, followed by `replay_complete`. Each model call is reported with a `usage_update` (`used` is the prompt size of that call, `size` the expert's context window), and the setup responses carry `availableCommands: []` because `octop acp` exposes no slash commands. A repeated `initialize` after the handshake is refused with `-32600`. A v1 client keeps the previous v1 methods, including `session/load`.
 
 Every enabled local agent is advertised as an ACP session config option. That option is the Octop extension on top of the standard session config list:
 
@@ -114,7 +114,13 @@ Every enabled local agent is advertised as an ACP session config option. That op
 | `currentValue` | `--agent` / CLI default / first local agent | same |
 | `options[].value` | Octop `agent_id` | same |
 
-A client that supports `session/set_config_option` can switch experts without restarting `octop acp`. On v2 the request uses `configId` and `type: "id"`. A switch during an active v2 turn is accepted and applies to the next prompt. Clients that ignore config options keep using `currentValue`. The default expert starts during boot; any other expert starts the first time a session selects it.
+A client that supports `session/set_config_option` can switch experts without restarting `octop acp`. The request is discriminated at the params level: `configId` names the option, `value` is the bare expert id, and `type` is `"id"`.
+
+```json
+{"sessionId": "<session-id>", "configId": "expert", "value": "<agent_id>", "type": "id"}
+```
+
+Do not nest `type` inside `value`; the agent answers that with `-32602` (`Field required: 'type'`). A switch during an active v2 turn is accepted and applies to the next prompt. Clients that ignore config options keep using `currentValue`. The default expert starts during boot; any other expert starts the first time a session selects it.
 
 On v1, `session/load` replays that expert's prior turns and `session/resume` reconnects without replay. On v2, `session/resume` reconnects without replay unless the client asks for `replayFrom`.
 

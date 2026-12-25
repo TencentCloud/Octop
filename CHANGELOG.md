@@ -11,6 +11,7 @@
 - `octop acp` 的 v2 连接在每次模型调用后发送 `usage_update`，`session/new` 和 `session/resume` 返回 `availableCommands: []`，握手完成后重复的 `initialize` 返回 `-32600`（依赖支持这些行为的 octop-harness 版本）。
 - `octop acp` 的会话记录保存在 `OCTOP_HOME/acp/sessions/`，重启后仍可用 `session/list` 列出并用原专家恢复。专家的工具需要审批时，会通过 `session/request_permission` 询问 IDE 用户。设置了操作用户（`--user` 或 `default_user`）时只列出该用户的专家。
 - `octop acp` 会话以 IDE 传入的 `cwd` 作为专家的工作目录，shell 命令和相对路径都从该目录开始，包括与专家文件同名的相对路径。专家自己的文件仍留在专家工作区，用绝对路径访问。目录不存在，或专家无法访问该目录（沙箱、远程存储、受限本地根目录、托管专家）时，拒绝建立会话。
+
 ## [1.0.3] - 2026-12-25
 
 ### 新增
