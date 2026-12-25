@@ -35,6 +35,9 @@ function hasFoldContent(
 ): boolean {
   const { toolCount, thinkingCount } = countProcessStats(split);
   if (toolCount > 0 || thinkingCount > 0) return true;
+  // Prose the answer bubble does not carry (text → tool → text) keeps the fold
+  // alive even when every tool moved into a pinned rich UI (#3402).
+  if (split.processSteps.some((step) => step.kind === "text")) return true;
   // A decision that arrives before tools would flash as its own row, then
   // jump into the tool fold. Hold it until the reply has tools or settles.
   if (opts?.deferLoneDecision) return false;
