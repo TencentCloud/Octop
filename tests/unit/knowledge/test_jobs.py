@@ -58,6 +58,62 @@ def test_enqueue_index_document_limits_concurrency(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.asyncio
+async def test_remote_slots_run_alongside_ocr_but_share_document_lock(monkeypatch) -> None:
+    jobs.reset_index_semaphore_for_tests()
+    settings = {
+        "knowledge_embedding_backend": "remote",
+        "knowledge_ocr_enabled": "true",
+        "knowledge_ocr_backend": "onnx",
+    }
+    services = SimpleNamespace(
+        settings_repo=settings,
+        knowledge_repo=SimpleNamespace(
+            get_document=lambda doc: SimpleNamespace(filename=doc),
+            get_base=lambda _: SimpleNamespace(config_json=None),
+        ),
+    )
+    remote = SimpleNamespace(settings_repo={"knowledge_embedding_backend": "remote"})
+    local_started = threading.Event()
+    remote_started = threading.Event()
+    release = threading.Event()
+    duplicate = threading.Event()
+    started = set()
+    lock = threading.Lock()
+
+    def work(source, _kb, doc):
+        if source is remote:
+            duplicate.set()
+            return
+        if doc == "scan.pdf":
+            local_started.set()
+        else:
+            with lock:
+                started.add(doc)
+                if len(started) == 3:
+                    remote_started.set()
+        assert release.wait(10)
+
+    monkeypatch.setattr(jobs, "process_document", work)
+    monkeypatch.setattr(jobs, "mark_document_reindexed", lambda *_: False)
+    tasks = [jobs.enqueue_index_document(services, "kb", "scan.pdf")]
+    try:
+        assert await asyncio.to_thread(local_started.wait, 5)
+        assert jobs.index_slot().locked()
+        # A duplicate from a different backend still waits before taking a slot.
+        tasks.append(jobs.enqueue_index_document(remote, "kb", "scan.pdf"))
+        tasks.extend(jobs.enqueue_index_document(services, "kb", f"{i}.txt") for i in range(4))
+        assert await asyncio.to_thread(remote_started.wait, 5)
+        assert jobs.index_slot(remote=True).locked()
+        assert len(started) == 3
+        assert not duplicate.is_set()
+    finally:
+        release.set()
+        await asyncio.wait_for(asyncio.gather(*tasks), 5)
+    assert duplicate.is_set()
+    assert len(started) == 4
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("cancel_first", [False, True])
 async def test_same_document_waits_without_blocking_another_base(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancel_first: bool
