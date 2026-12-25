@@ -47,7 +47,9 @@ def open_knowledge_index(services: Any, kb_id: str) -> KnowledgeIndex | PgVector
     database = postgres_database(services)
     if database is None:
         return KnowledgeIndex(kb_id)
-    return PgVectorKnowledgeIndex(kb_id, database)
+    raw_db = getattr(services, "db", None)
+    pool = raw_db if getattr(raw_db, "dialect", None) == "postgresql" else None
+    return PgVectorKnowledgeIndex(kb_id, database, pool=pool)
 
 
 def read_first_chunk_texts(services: Any, kb_id: str, doc_ids: Sequence[str]) -> dict[str, str]:

@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import math
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -13,6 +18,8 @@ from octop.infra.agents.providers.probe import provider_headers
 
 # Remote OpenAI-compatible embedding APIs cap the number of inputs per request.
 _KNOWLEDGE_EMBEDDING_BATCH_LIMIT = 20
+_RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+_MAX_RETRY_DELAY = 10.0
 
 
 def embed_knowledge_texts(services: Any, texts: list[str]) -> list[list[float]]:
@@ -39,6 +46,17 @@ def embed_knowledge_texts(services: Any, texts: list[str]) -> list[list[float]]:
         return _embed_remote_batched(client, provider.base_url.rstrip("/"), headers, model, texts)
 
 
+def _retry_delay(retry_after: str, attempt: int) -> float:
+    delay: float = 0.5 * 2**attempt
+    if retry_after.isdecimal():
+        delay = float(retry_after)
+    elif retry_after:
+        # An invalid HTTP date falls back to exponential backoff.
+        with suppress(ValueError, TypeError, OverflowError):
+            delay = (parsedate_to_datetime(retry_after) - datetime.now(UTC)).total_seconds()
+    return min(_MAX_RETRY_DELAY, max(0.0, delay))
+
+
 def _embed_remote_batched(
     client: httpx.Client,
     base: str,
@@ -53,17 +71,28 @@ def _embed_remote_batched(
     """
     if not texts:
         return []
-    out: list[list[float]] = []
-    # Every vector in one operation must share the first vector's dimension.
-    width: int | None = None
-    for start in range(0, len(texts), _KNOWLEDGE_EMBEDDING_BATCH_LIMIT):
-        batch = texts[start : start + _KNOWLEDGE_EMBEDDING_BATCH_LIMIT]
-        response = client.post(
-            f"{base}/embeddings",
-            headers=headers,
-            json={"model": model, "input": batch},
-        )
-        response.raise_for_status()
+
+    def request(batch: list[str]) -> list[list[float]]:
+        for attempt in range(3):
+            retry_after = ""
+            try:
+                response = client.post(
+                    f"{base}/embeddings",
+                    headers=headers,
+                    json={"model": model, "input": batch},
+                )
+                response.raise_for_status()
+                break
+            except httpx.HTTPStatusError as exc:
+                if attempt == 2 or exc.response.status_code not in _RETRYABLE_STATUS:
+                    raise
+                retry_after = exc.response.headers.get("Retry-After", "").strip()
+            except httpx.TransportError:
+                if attempt == 2:
+                    raise
+            time.sleep(_retry_delay(retry_after, attempt))
+
+        width: int | None = None
         data = response.json().get("data")
         if not isinstance(data, list):
             raise RuntimeError("knowledge embedding response has no data")
@@ -89,7 +118,17 @@ def _embed_remote_batched(
             ordered[index] = list(embedding)
         if any(embedding is None for embedding in ordered):
             raise RuntimeError("knowledge embedding response has missing index")
-        out.extend(embedding for embedding in ordered if embedding is not None)
-    if len(out) != len(texts):
-        raise RuntimeError("knowledge embedding count mismatch")
+        return [embedding for embedding in ordered if embedding is not None]
+
+    limit = _KNOWLEDGE_EMBEDDING_BATCH_LIMIT
+    if len(texts) <= limit:
+        return request(texts)
+    batches = (texts[i : i + limit] for i in range(0, len(texts), limit))
+    out: list[list[float]] = []
+    # httpx.Client is thread-safe. map retains input order even across retries.
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        for vectors in executor.map(request, batches):
+            if out and len(vectors[0]) != len(out[0]):
+                raise RuntimeError("knowledge embedding response has inconsistent dimensions")
+            out.extend(vectors)
     return out
