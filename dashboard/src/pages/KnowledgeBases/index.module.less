@@ -801,7 +801,9 @@
 }
 
 .docExcerpt {
+  height: 44px;
   min-height: 44px;
+  max-height: 44px;
   margin: 4px 16px 12px;
   color: var(--fn-text-secondary);
   font-size: 13px;
@@ -811,6 +813,10 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
+}
+
+.docFolderCard {
+  cursor: pointer;
 }
 
 .docExcerptEmpty {
@@ -1040,9 +1046,75 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
-  padding: 12px 14px 16px;
+  overflow: hidden;
+  padding: 12px 14px 12px;
   background: var(--fn-bg-container);
+}
+
+.docsViewport {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+
+  @media (max-width: 767px) {
+    height: calc(100dvh - 240px);
+    min-height: 360px;
+  }
+}
+
+.docCardGridVirtual {
+  display: grid;
+  gap: 16px;
+  padding: 4px 2px 16px;
+  width: 100%;
+  box-sizing: border-box;
+
+  @media (max-width: 767px) {
+    gap: 12px;
+  }
+}
+
+.docCardGridItem {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.docsLoadMoreFooter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 0 4px;
+  flex-shrink: 0;
+}
+
+.docsLoadMoreStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--fn-text-tertiary);
+}
+
+.treeLoadMoreBtn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--fn-color-brand, #1677ff);
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+
+  &:disabled {
+    color: var(--fn-text-tertiary);
+    cursor: not-allowed;
+  }
 }
 
 .docsPathRow {
