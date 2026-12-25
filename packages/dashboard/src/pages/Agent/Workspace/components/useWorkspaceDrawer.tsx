@@ -54,7 +54,7 @@ export function useWorkspaceDrawer({
   const { modal, message } = App.useApp();
   const isMobile = useIsMobile();
   const timeZone = useServerTimezone();
-  const { agents } = useAgent();
+  const { agents } = useAgent((state) => ({ agents: state.agents }));
   const activeAgent =
     (agent && agent.agent_id === agentId ? agent : null) ??
     agents.find((a) => a.agent_id === agentId) ??

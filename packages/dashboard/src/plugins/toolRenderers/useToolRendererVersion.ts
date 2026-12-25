@@ -1,11 +1,6 @@
-import { useSyncExternalStore } from "react";
-import { getToolRendererVersion, subscribeToolRenderers } from "./registry";
+import { useToolRendererRegistryStore } from "./registry";
 
 /** Re-render when plugin UI modules register/unregister renderers. */
 export function useToolRendererVersion(): number {
-  return useSyncExternalStore(
-    subscribeToolRenderers,
-    getToolRendererVersion,
-    getToolRendererVersion,
-  );
+  return useToolRendererRegistryStore((s) => s.version);
 }

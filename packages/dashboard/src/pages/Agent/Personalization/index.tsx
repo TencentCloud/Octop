@@ -68,7 +68,11 @@ export default function PersonalizationPage() {
   const mcpAccessActive = Boolean(useMatch("/personalization/memory/mcp"));
   const isMobile = useIsMobile();
   const user = useCurrentUser();
-  const { activeAgentId, agents, loading } = useAgent();
+  const { activeAgentId, agents, loading } = useAgent((state) => ({
+    activeAgentId: state.activeAgentId,
+    agents: state.agents,
+    loading: state.loading,
+  }));
   // Personalization edits the selected expert, so it must be one the user
   // owns. The agent list puts other users' shared experts first, and the
   // agent bar only corrects the selection when the user owns an expert, so a

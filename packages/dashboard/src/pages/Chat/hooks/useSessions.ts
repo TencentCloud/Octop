@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { deleteConversation } from "../utils/deleteConversation";
 import { octopThreadsApi } from "@/api/modules/octopThreads";
@@ -19,7 +20,6 @@ import {
   fetchAndSyncSessionArtifacts,
   fetchSessionsPage,
   getLoadedLimit,
-  getSessionSnapshot,
   isPendingThread,
   isTempSessionId,
   markPendingThread,
@@ -33,7 +33,6 @@ import {
   setModuleLoading,
   setModuleLoadingMore,
   setModuleSessions,
-  subscribeSessionStore,
   syncSessionArtifacts,
   syncSessionComposerSettings,
   syncSessionConversationMode,
@@ -41,6 +40,7 @@ import {
   syncSessionMode,
   syncSessionModel,
   syncStoreToAgent,
+  useSessionStore,
   visibleSessionsForAgent,
   type SessionComposerSettings,
 } from "./sessionStore";
@@ -65,13 +65,32 @@ export {
 };
 export type { SessionComposerSettings };
 
+const EMPTY_SESSIONS: Session[] = [];
+
 export function useSessions(agentId: string | null) {
   const { t } = useTranslation();
-  syncStoreToAgent(agentId);
-  const { sessions, loading, hasMore, loadingMore } = useSyncExternalStore(
-    subscribeSessionStore,
-    getSessionSnapshot,
+  const {
+    storeAgentId,
+    sessions: rawSessions,
+    loading: rawLoading,
+    hasMore: rawHasMore,
+    loadingMore: rawLoadingMore,
+  } = useSessionStore(
+    useShallow((s) => ({
+      storeAgentId: s.storeAgentId,
+      sessions: s.sessions,
+      loading: s.loading,
+      hasMore: s.hasMore,
+      loadingMore: s.loadingMore,
+    })),
   );
+  // Avoid writing to Zustand during render; mask stale agent rows synchronously
+  // until the effect below resets the store to the new agent.
+  const agentMismatch = storeAgentId !== agentId;
+  const sessions = agentMismatch ? EMPTY_SESSIONS : rawSessions;
+  const loading = agentMismatch ? agentId != null : rawLoading;
+  const hasMore = agentMismatch ? false : rawHasMore;
+  const loadingMore = agentMismatch ? false : rawLoadingMore;
 
   const fetchSessions = useCallback(
     async (activeThreadId?: string) => {
@@ -169,8 +188,9 @@ export function useSessions(agentId: string | null) {
     [agentId],
   );
 
-  // Fetch only: agent switches are synced in-render via syncStoreToAgent.
+  // Reset store and fetch whenever the active agent changes.
   useEffect(() => {
+    syncStoreToAgent(agentId);
     if (!agentId) return;
     resetSessionPagination(agentId);
     setModuleLoading(true);

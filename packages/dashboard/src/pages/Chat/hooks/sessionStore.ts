@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import {
   normalizeThreadArtifacts,
   octopThreadsApi,
@@ -8,6 +9,22 @@ import * as chatStore from "./chatStore";
 import { parseHitlSessionPolicy } from "@/utils/hitlSessionPolicy";
 import { sortSessions, toSession, type Session } from "./sessionModel";
 
+export interface SessionStoreState {
+  storeAgentId: string | null;
+  sessions: Session[];
+  loading: boolean;
+  hasMore: boolean;
+  loadingMore: boolean;
+}
+
+export const useSessionStore = create<SessionStoreState>()(() => ({
+  storeAgentId: null,
+  sessions: [],
+  loading: true,
+  hasMore: false,
+  loadingMore: false,
+}));
+
 /** Update one thread already held in the chat session store. */
 export function patchStoredSession(id: string, patch: Partial<Session>) {
   setModuleSessions((prev) =>
@@ -17,14 +34,8 @@ export function patchStoredSession(id: string, patch: Partial<Session>) {
   );
 }
 
-let _sessions: Session[] = [];
-let _loading = true;
-let _hasMore = false;
-let _loadingMore = false;
 export const SESSION_PAGE_SIZE = 10;
-let _storeAgentId: string | null = null;
 const _loadedLimitByAgent = new Map<string, number>();
-const _listeners = new Set<() => void>();
 
 /** Thread ids mid-create; stale-thread redirect must ignore these until listed. */
 const _pendingThreadIds = new Set<string>();
@@ -243,48 +254,26 @@ export function isPendingThread(threadId: string): boolean {
   return threadId === "__pending__" || _pendingThreadIds.has(threadId);
 }
 
-function notifyListeners() {
-  for (const cb of _listeners) cb();
-}
-
 export function setModuleSessions(
   updater: Session[] | ((prev: Session[]) => Session[]),
 ) {
-  _sessions = typeof updater === "function" ? updater(_sessions) : updater;
-  _snapshot = {
-    sessions: _sessions,
-    loading: _loading,
-    hasMore: _hasMore,
-    loadingMore: _loadingMore,
-  };
-  notifyListeners();
+  useSessionStore.setState((prev) => ({
+    sessions: typeof updater === "function" ? updater(prev.sessions) : updater,
+  }));
 }
 
 export function setModuleLoading(value: boolean) {
-  _loading = value;
-  _snapshot = {
-    sessions: _sessions,
-    loading: _loading,
-    hasMore: _hasMore,
-    loadingMore: _loadingMore,
-  };
-  notifyListeners();
+  useSessionStore.setState({ loading: value });
 }
 
 export function subscribeSessionStore(cb: () => void) {
-  _listeners.add(cb);
-  return () => _listeners.delete(cb);
+  return useSessionStore.subscribe(() => cb());
 }
 
-let _snapshot = {
-  sessions: _sessions,
-  loading: _loading,
-  hasMore: _hasMore,
-  loadingMore: _loadingMore,
-};
-
 export function getSessionSnapshot() {
-  return _snapshot;
+  const { sessions, loading, hasMore, loadingMore } =
+    useSessionStore.getState();
+  return { sessions, loading, hasMore, loadingMore };
 }
 
 export function isTempSessionId(id: string): boolean {
@@ -298,8 +287,7 @@ export function getLoadedLimit(agentId: string): number {
 
 export function resetSessionPagination(agentId: string) {
   _loadedLimitByAgent.set(agentId, SESSION_PAGE_SIZE);
-  _hasMore = false;
-  _loadingMore = false;
+  useSessionStore.setState({ hasMore: false, loadingMore: false });
 }
 
 export function visibleSessionsForAgent(
@@ -342,72 +330,55 @@ export function applySessionPage(
   activeThreadId?: string,
 ) {
   _loadedLimitByAgent.set(agentId, limit);
-  _hasMore = hasMore;
-  setModuleSessions(
-    visibleSessionsForAgent(allSessions, agentId, activeThreadId),
-  );
+  useSessionStore.setState({
+    hasMore,
+    sessions: visibleSessionsForAgent(allSessions, agentId, activeThreadId),
+  });
 }
 
 export function setModuleLoadingMore(value: boolean) {
-  _loadingMore = value;
-  _snapshot = {
-    sessions: _sessions,
-    loading: _loading,
-    hasMore: _hasMore,
-    loadingMore: _loadingMore,
-  };
-  notifyListeners();
+  useSessionStore.setState({ loadingMore: value });
 }
 
 /**
- * Drop previous-agent threads before the first paint of a new agent.
- * Clearing only in useEffect leaks stale sessions for one render, and
- * chat nav can then write `/chat/{newAgent}/{oldThread}` into the URL.
+ * Drop previous-agent threads when switching agents.
  */
 export function syncStoreToAgent(agentId: string | null) {
-  if (_storeAgentId === agentId) return;
-  _storeAgentId = agentId;
-  _sessions = [];
-  _loading = agentId != null;
-  _hasMore = false;
-  _loadingMore = false;
-  _snapshot = {
-    sessions: _sessions,
-    loading: _loading,
-    hasMore: _hasMore,
-    loadingMore: _loadingMore,
-  };
+  if (useSessionStore.getState().storeAgentId === agentId) return;
+  useSessionStore.setState({
+    storeAgentId: agentId,
+    sessions: [],
+    loading: agentId != null,
+    hasMore: false,
+    loadingMore: false,
+  });
 }
 
 /** Reset module session store between vitest cases. */
 export function resetSessionStoreForTests() {
-  _storeAgentId = null;
-  _sessions = [];
-  _loading = true;
-  _hasMore = false;
-  _loadingMore = false;
   _loadedLimitByAgent.clear();
   _pendingThreadIds.clear();
-  _snapshot = {
-    sessions: _sessions,
-    loading: _loading,
-    hasMore: _hasMore,
-    loadingMore: _loadingMore,
-  };
+  useSessionStore.setState({
+    storeAgentId: null,
+    sessions: [],
+    loading: true,
+    hasMore: false,
+    loadingMore: false,
+  });
 }
 
 export function readStoreAgentId() {
-  return _storeAgentId;
+  return useSessionStore.getState().storeAgentId;
 }
 
 export function readStoreSessions() {
-  return _sessions;
+  return useSessionStore.getState().sessions;
 }
 
 export function readStoreLoadingMore() {
-  return _loadingMore;
+  return useSessionStore.getState().loadingMore;
 }
 
 export function readStoreHasMore() {
-  return _hasMore;
+  return useSessionStore.getState().hasMore;
 }

@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import type { ComponentType } from "react";
 import type {
   ParsedToolOutput,
@@ -7,34 +8,32 @@ import type {
 
 const byKey = new Map<string, ToolRendererRegistration>();
 const byToolName = new Map<string, ToolRendererRegistration>();
-const listeners = new Set<() => void>();
-let version = 0;
+
+export const useToolRendererRegistryStore = create<{ version: number }>()(
+  () => ({ version: 0 }),
+);
 
 function rendererKey(pluginId: string, id: string): string {
   return `${pluginId}::${id}`;
 }
 
 function bump(): void {
-  version += 1;
-  for (const fn of listeners) {
-    try {
-      fn();
-    } catch {
-      /* ignore */
-    }
-  }
+  useToolRendererRegistryStore.setState((s) => ({ version: s.version + 1 }));
 }
 
 /** Subscribe to registry changes (plugin UI load / unload). */
 export function subscribeToolRenderers(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return useToolRendererRegistryStore.subscribe(() => {
+    try {
+      listener();
+    } catch {
+      /* ignore */
+    }
+  });
 }
 
 export function getToolRendererVersion(): number {
-  return version;
+  return useToolRendererRegistryStore.getState().version;
 }
 
 export function clearToolRenderers(): void {

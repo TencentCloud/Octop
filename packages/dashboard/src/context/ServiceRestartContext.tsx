@@ -1,11 +1,13 @@
-import { createContext, useContext, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import ServiceRestartOverlay from "../components/ServiceRestartOverlay";
+import { useServiceRestart } from "../hooks/useServiceRestart";
 import {
-  useServiceRestart,
+  useServiceRestartStore,
   type RestartPhase,
-} from "../hooks/useServiceRestart";
+} from "../stores/serviceRestartStore";
 
-interface ServiceRestartContextValue {
+export interface ServiceRestartContextValue {
   restartPhase: RestartPhase;
   isRestarting: boolean;
   requestRestart: () => void;
@@ -13,15 +15,21 @@ interface ServiceRestartContextValue {
   resetRestart: () => void;
 }
 
-const ServiceRestartContext = createContext<ServiceRestartContextValue | null>(
-  null,
-);
+const selectAllServiceRestart = (
+  s: ServiceRestartContextValue,
+): ServiceRestartContextValue => ({
+  restartPhase: s.restartPhase,
+  isRestarting: s.isRestarting,
+  requestRestart: s.requestRestart,
+  executeRestart: s.executeRestart,
+  resetRestart: s.resetRestart,
+});
 
 export function ServiceRestartProvider({ children }: { children: ReactNode }) {
   const restart = useServiceRestart();
 
   return (
-    <ServiceRestartContext.Provider value={restart}>
+    <>
       {children}
       <ServiceRestartOverlay
         phase={restart.restartPhase}
@@ -30,16 +38,14 @@ export function ServiceRestartProvider({ children }: { children: ReactNode }) {
         onDismiss={restart.resetRestart}
         onRetry={() => void restart.executeRestart()}
       />
-    </ServiceRestartContext.Provider>
+    </>
   );
 }
 
-export function useServiceRestartContext(): ServiceRestartContextValue {
-  const ctx = useContext(ServiceRestartContext);
-  if (!ctx) {
-    throw new Error(
-      "useServiceRestartContext must be used within ServiceRestartProvider",
-    );
-  }
-  return ctx;
+export function useServiceRestartContext<T = ServiceRestartContextValue>(
+  selector: (
+    state: ServiceRestartContextValue,
+  ) => T = selectAllServiceRestart as (state: ServiceRestartContextValue) => T,
+): T {
+  return useServiceRestartStore(useShallow(selector));
 }

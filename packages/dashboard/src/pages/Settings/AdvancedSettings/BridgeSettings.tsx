@@ -42,7 +42,9 @@ export default function BridgeSettingsPanel({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const isMobile = useIsMobile();
-  const { refresh: refreshAgents } = useAgent();
+  const { refresh: refreshAgents } = useAgent((state) => ({
+    refresh: state.refresh,
+  }));
   const { viewMode, setViewMode, showCardView } = useCardTableView("card");
   const [audience, setAudience] = useState<ResourceAudience>("all");
   const [scope, setScope] = useState<BridgeScope>("all");

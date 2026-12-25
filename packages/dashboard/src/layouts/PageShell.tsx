@@ -113,7 +113,9 @@ function PageShell({
   children,
 }: PageShellProps) {
   const isMobile = useIsMobile();
-  const { activeAgent } = useAgent();
+  const { activeAgent } = useAgent((state) => ({
+    activeAgent: state.activeAgent,
+  }));
   const outerPad = isMobile ? 12 : 32;
   const outerPadTop = isMobile ? 12 : 24;
   // Bottom is tighter than the sides. Desktop was 32 + 24; keep about half.

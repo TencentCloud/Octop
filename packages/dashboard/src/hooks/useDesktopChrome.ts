@@ -3,17 +3,26 @@ import {
   createElement,
   useContext,
   useEffect,
+  useLayoutEffect,
   useState,
   type ReactNode,
 } from "react";
+import { useStore } from "zustand";
 import {
   applyDesktopChrome,
   resolveDesktopChromeStyle,
   type DesktopChromeStyle,
 } from "../utils/desktopChrome";
 import { getDesktopBridge, isDesktopShell } from "../utils/desktopBridge";
+import {
+  createDesktopChromeStore,
+  desktopChromeStore,
+  type DesktopChromeStoreApi,
+} from "../stores/desktopChromeStore";
 
-const DesktopChromeContext = createContext<DesktopChromeStyle | null>(null);
+const DesktopChromeStoreContext = createContext<DesktopChromeStoreApi | null>(
+  null,
+);
 
 /**
  * Activate desktop window chrome when the Electron preload bridge is present.
@@ -22,8 +31,6 @@ const DesktopChromeContext = createContext<DesktopChromeStyle | null>(null);
  * (`app-region`), no JS listeners needed.
  */
 export function useDesktopChrome(): DesktopChromeStyle | null {
-  const [style, setStyle] = useState<DesktopChromeStyle | null>(null);
-
   useEffect(() => {
     if (!isDesktopShell()) return;
     const next = resolveDesktopChromeStyle();
@@ -31,7 +38,7 @@ export function useDesktopChrome(): DesktopChromeStyle | null {
     const publish = () =>
       applyDesktopChrome(next, document.documentElement, fullscreen);
     publish();
-    setStyle(next);
+    desktopChromeStore.setState({ style: next });
     // Fullscreen removes the native buttons. Drop the inset so the menu row
     // and the page stop reserving their strip.
     const unsubscribe = getDesktopBridge()?.onWindowFullscreenChange?.(
@@ -40,10 +47,13 @@ export function useDesktopChrome(): DesktopChromeStyle | null {
         publish();
       },
     );
-    return () => unsubscribe?.();
+    return () => {
+      unsubscribe?.();
+      desktopChromeStore.setState({ style: null });
+    };
   }, []);
 
-  return style;
+  return useStore(desktopChromeStore, (s) => s.style);
 }
 
 export function DesktopChromeProvider({
@@ -53,9 +63,20 @@ export function DesktopChromeProvider({
   value: DesktopChromeStyle | null;
   children: ReactNode;
 }) {
-  return createElement(DesktopChromeContext.Provider, { value }, children);
+  const [store] = useState(() => createDesktopChromeStore(value));
+
+  useLayoutEffect(() => {
+    store.setState({ style: value });
+  }, [store, value]);
+
+  return createElement(
+    DesktopChromeStoreContext.Provider,
+    { value: store },
+    children,
+  );
 }
 
 export function useDesktopChromeStyle(): DesktopChromeStyle | null {
-  return useContext(DesktopChromeContext);
+  const store = useContext(DesktopChromeStoreContext) ?? desktopChromeStore;
+  return useStore(store, (s) => s.style);
 }

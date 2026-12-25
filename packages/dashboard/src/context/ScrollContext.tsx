@@ -1,9 +1,6 @@
 /**
- * ScrollContext — optional cross-component scroll state sharing.
- *
- * Use this when multiple components (e.g., a floating action button outside
- * MessageList) need to react to scroll state or trigger scrolls without
- * prop-drilling through the component tree.
+ * ScrollContext — optional cross-component scroll state sharing backed by a
+ * scoped vanilla Zustand store.
  *
  * Usage:
  *   // In a parent component (e.g., ChatPage):
@@ -16,58 +13,40 @@
  *   const { isAtBottom, autoScrollEnabled, resumeAutoScroll } = useScrollContext();
  */
 
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+  createScrollStore,
+  type ScrollContextInternal,
+  type ScrollContextValue,
+  type ScrollStoreApi,
+} from "../stores/scrollStore";
 
-/* ── Types ──────────────────────────────────────────────────────────────── */
+export type { ScrollContextInternal, ScrollContextValue };
 
-export interface ScrollContextValue {
-  /** Whether the message list is currently at the bottom. */
-  isAtBottom: boolean;
+const ScrollStoreContext = createContext<ScrollStoreApi | null>(null);
 
-  /** Whether programmatic auto-scroll is enabled. */
-  autoScrollEnabled: boolean;
+const fallbackStore = createScrollStore();
 
-  /** Scroll to the bottom immediately. Pass `instant=true` to skip animation. */
-  scrollToBottom: (instant?: boolean) => void;
+const selectPublic = (s: ScrollContextInternal): ScrollContextValue => ({
+  isAtBottom: s.isAtBottom,
+  autoScrollEnabled: s.autoScrollEnabled,
+  scrollToBottom: s.scrollToBottom,
+  resumeAutoScroll: s.resumeAutoScroll,
+});
 
-  /** Re-enable auto-scroll and scroll to the bottom. */
-  resumeAutoScroll: () => void;
-}
-
-/**
- * Internal context value — extends public interface with registration methods.
- * Only used by the scroll implementation (e.g., MessageList / useAutoScroll).
- */
-export interface ScrollContextInternal extends ScrollContextValue {
-  _register: (actions: ScrollActions) => void;
-  _update: (state: ScrollState) => void;
-}
-
-interface ScrollActions {
-  scrollToBottom: (instant?: boolean) => void;
-  resumeAutoScroll: () => void;
-}
-
-interface ScrollState {
-  isAtBottom: boolean;
-  autoScrollEnabled: boolean;
-}
-
-/* ── Context creation ───────────────────────────────────────────────────── */
-
-const ScrollContext = createContext<ScrollContextInternal | null>(null);
-
-/* ── Provider ───────────────────────────────────────────────────────────── */
+const selectInternal = (s: ScrollContextInternal): ScrollContextInternal => ({
+  isAtBottom: s.isAtBottom,
+  autoScrollEnabled: s.autoScrollEnabled,
+  scrollToBottom: s.scrollToBottom,
+  resumeAutoScroll: s.resumeAutoScroll,
+  _register: s._register,
+  _update: s._update,
+});
 
 interface ScrollProviderProps {
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 /**
@@ -75,57 +54,14 @@ interface ScrollProviderProps {
  * to any descendant without prop drilling.
  */
 export function ScrollProvider({ children }: ScrollProviderProps) {
-  const [isAtBottom, setIsAtBottom] = useState(true);
-  const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
-
-  // Store the imperative handles provided by the inner MessageList.
-  const actionsRef = useRef<ScrollActions>({
-    scrollToBottom: () => {},
-    resumeAutoScroll: () => {},
-  });
-
-  const _register = useCallback((actions: ScrollActions) => {
-    actionsRef.current = actions;
-  }, []);
-
-  const _update = useCallback((state: ScrollState) => {
-    setIsAtBottom(state.isAtBottom);
-    setAutoScrollEnabled(state.autoScrollEnabled);
-  }, []);
-
-  const scrollToBottom = useCallback((instant?: boolean) => {
-    actionsRef.current.scrollToBottom(instant);
-  }, []);
-
-  const resumeAutoScroll = useCallback(() => {
-    actionsRef.current.resumeAutoScroll();
-  }, []);
-
-  const value = useMemo<ScrollContextInternal>(
-    () => ({
-      isAtBottom,
-      autoScrollEnabled,
-      scrollToBottom,
-      resumeAutoScroll,
-      _register,
-      _update,
-    }),
-    [
-      isAtBottom,
-      autoScrollEnabled,
-      scrollToBottom,
-      resumeAutoScroll,
-      _register,
-      _update,
-    ],
-  );
+  const [store] = useState(() => createScrollStore());
 
   return (
-    <ScrollContext.Provider value={value}>{children}</ScrollContext.Provider>
+    <ScrollStoreContext.Provider value={store}>
+      {children}
+    </ScrollStoreContext.Provider>
   );
 }
-
-/* ── Consumer hook ──────────────────────────────────────────────────────── */
 
 /**
  * Access scroll state and actions from any component inside a ScrollProvider.
@@ -133,11 +69,11 @@ export function ScrollProvider({ children }: ScrollProviderProps) {
  * @throws {Error} if used outside of a ScrollProvider.
  */
 export function useScrollContext(): ScrollContextValue {
-  const ctx = useContext(ScrollContext);
-  if (!ctx) {
+  const store = useContext(ScrollStoreContext);
+  if (!store) {
     throw new Error("useScrollContext must be used inside a <ScrollProvider>.");
   }
-  return ctx;
+  return useStore(store, useShallow(selectPublic));
 }
 
 /**
@@ -145,7 +81,9 @@ export function useScrollContext(): ScrollContextValue {
  * Useful for components that optionally participate in scroll coordination.
  */
 export function useScrollContextSafe(): ScrollContextValue | null {
-  return useContext(ScrollContext);
+  const store = useContext(ScrollStoreContext);
+  const value = useStore(store ?? fallbackStore, useShallow(selectPublic));
+  return store ? value : null;
 }
 
 /**
@@ -153,11 +91,11 @@ export function useScrollContextSafe(): ScrollContextValue | null {
  * Only for use by the scroll implementation (e.g., MessageList).
  */
 export function useScrollContextInternal(): ScrollContextInternal {
-  const ctx = useContext(ScrollContext);
-  if (!ctx) {
+  const store = useContext(ScrollStoreContext);
+  if (!store) {
     throw new Error(
       "useScrollContextInternal must be used inside a <ScrollProvider>.",
     );
   }
-  return ctx;
+  return useStore(store, useShallow(selectInternal));
 }

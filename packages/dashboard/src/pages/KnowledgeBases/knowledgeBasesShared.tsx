@@ -267,7 +267,10 @@ export function withMissingProviderOption(
 
 export function KnowledgeMemoryTab() {
   const { t } = useTranslation();
-  const { activeAgentId, agents } = useAgent();
+  const { activeAgentId, agents } = useAgent((state) => ({
+    activeAgentId: state.activeAgentId,
+    agents: state.agents,
+  }));
   const ownedAgents = useMemo(() => ownedExperts(agents), [agents]);
   const activeAgent = ownedAgents.find((a) => a.agent_id === activeAgentId);
   const agentId = activeAgent?.agent_id ?? null;

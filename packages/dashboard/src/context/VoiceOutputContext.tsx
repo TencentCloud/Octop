@@ -1,29 +1,32 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { useVoiceOutput } from "../hooks/useVoiceOutput";
+import { useEffect, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
+import {
+  useVoiceOutputStore,
+  type VoiceOutputStoreState,
+} from "../stores/voiceOutputStore";
 
-type VoiceOutputValue = ReturnType<typeof useVoiceOutput>;
+type VoiceOutputValue = VoiceOutputStoreState;
 
-const VoiceOutputContext = createContext<VoiceOutputValue | null>(null);
+const selectAllVoiceOutput = (s: VoiceOutputValue): VoiceOutputValue => ({
+  speakingId: s.speakingId,
+  speak: s.speak,
+  stop: s.stop,
+});
 
 export function VoiceOutputProvider({ children }: { children: ReactNode }) {
-  const { speakingId, speak, stop } = useVoiceOutput();
-  const value = useMemo(
-    () => ({ speakingId, speak, stop }),
-    [speakingId, speak, stop],
+  useEffect(
+    () => () => {
+      useVoiceOutputStore.getState().stop();
+    },
+    [],
   );
-  return (
-    <VoiceOutputContext.Provider value={value}>
-      {children}
-    </VoiceOutputContext.Provider>
-  );
+  return <>{children}</>;
 }
 
-export function useVoiceOutputContext(): VoiceOutputValue {
-  const ctx = useContext(VoiceOutputContext);
-  if (!ctx) {
-    throw new Error(
-      "useVoiceOutputContext must be used within VoiceOutputProvider",
-    );
-  }
-  return ctx;
+export function useVoiceOutputContext<T = VoiceOutputValue>(
+  selector: (state: VoiceOutputValue) => T = selectAllVoiceOutput as (
+    state: VoiceOutputValue,
+  ) => T,
+): T {
+  return useVoiceOutputStore(useShallow(selector));
 }

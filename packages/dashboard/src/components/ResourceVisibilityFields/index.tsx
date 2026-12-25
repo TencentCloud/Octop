@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { create } from "zustand";
 import { Button, Form, Radio, Select, Tag, cn } from "@octop/ui";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -43,7 +44,7 @@ type AudienceState = AudienceSnapshot & {
 /** Collapse the gate and the fields mounting back-to-back into one request. */
 const FRESH_MS = 500;
 
-let audienceState: AudienceState = {
+export const useResourceAudienceStore = create<AudienceState>()(() => ({
   status: "loading",
   userCount: null,
   groupCount: null,
@@ -51,20 +52,16 @@ let audienceState: AudienceState = {
   groupCountFromList: 0,
   groups: [],
   loadedAt: 0,
-};
+}));
 let audienceInflight: Promise<void> | null = null;
-const audienceListeners = new Set<() => void>();
 
 function publishAudience(next: AudienceState) {
-  audienceState = next;
-  audienceListeners.forEach((listener) => listener());
+  useResourceAudienceStore.setState(next);
 }
 
 function loadAudience(): Promise<void> {
-  if (
-    audienceState.status === "ready" &&
-    Date.now() - audienceState.loadedAt < FRESH_MS
-  ) {
+  const current = useResourceAudienceStore.getState();
+  if (current.status === "ready" && Date.now() - current.loadedAt < FRESH_MS) {
     return Promise.resolve();
   }
   if (audienceInflight) return audienceInflight;
@@ -103,15 +100,10 @@ function loadAudience(): Promise<void> {
 }
 
 function useResourceAudience(): AudienceState {
-  const [snap, setSnap] = useState(audienceState);
+  const snap = useResourceAudienceStore();
 
   useEffect(() => {
-    const sync = () => setSnap(audienceState);
-    audienceListeners.add(sync);
-    void loadAudience().then(sync);
-    return () => {
-      audienceListeners.delete(sync);
-    };
+    void loadAudience();
   }, []);
 
   return snap;

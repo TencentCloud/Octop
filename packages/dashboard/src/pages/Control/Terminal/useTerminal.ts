@@ -6,7 +6,9 @@
  * unmount of one surface from closing shells the other still needs.
  * Output is multi-cast to every registered UI listener.
  */
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect } from "react";
+import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { getAuthToken } from "@/api/request";
 import { resolveWsUrl } from "@/utils/desktopWsUrl";
 
@@ -148,31 +150,22 @@ function emptySession(id: string, agentId = ""): TerminalSession {
 
 const sessions = new Map<string, TerminalSession>();
 const resizeTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const storeListeners = new Set<() => void>();
 const validAgentIds = new Set<string>();
 
 type Snapshot = { sessionIds: string[]; activeId: string | null };
 
+export const useTerminalStore = create<Snapshot>()(() => ({
+  sessionIds: [],
+  activeId: null,
+}));
+
 let sessionIds: string[] = [];
 let activeId: string | null = null;
-let snapshot: Snapshot = { sessionIds: [], activeId: null };
 let consumerCount = 0;
 let hydrated = false;
 
 function emitStore() {
-  snapshot = { sessionIds: [...sessionIds], activeId };
-  for (const l of storeListeners) l();
-}
-
-function subscribeStore(onChange: () => void): () => void {
-  storeListeners.add(onChange);
-  return () => {
-    storeListeners.delete(onChange);
-  };
-}
-
-function getStoreSnapshot(): Snapshot {
-  return snapshot;
+  useTerminalStore.setState({ sessionIds: [...sessionIds], activeId });
 }
 
 function persistNow() {
@@ -616,10 +609,8 @@ function getConnState(id: string): TerminalConnState {
  * All hook instances share one process-scoped session store.
  */
 export function useTerminal() {
-  const snap = useSyncExternalStore(
-    subscribeStore,
-    getStoreSnapshot,
-    getStoreSnapshot,
+  const snap = useTerminalStore(
+    useShallow((s) => ({ sessionIds: s.sessionIds, activeId: s.activeId })),
   );
 
   useEffect(() => {

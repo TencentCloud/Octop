@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Tooltip,
   Dialog,
@@ -16,8 +16,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Download, MonitorDown, Share } from "lucide-react";
 import {
-  subscribePwaPrompt,
-  getPwaInstallSnapshot,
+  usePwaInstallSnapshot,
   triggerInstall,
   waitForInstallPrompt,
 } from "@/pwa-prompt";
@@ -160,7 +159,7 @@ interface PwaInstallPromptProps {
 
 /**
  * Android/Desktop: reads the deferred prompt captured at module load time
- * (pwa-prompt.ts) via useSyncExternalStore, so it correctly reflects the event
+ * (pwa-prompt.ts) via Zustand, so it correctly reflects the event
  * even when it fires before React mounts.
  *
  * iOS: shows an install button that opens the step-by-step guide sheet.
@@ -170,10 +169,7 @@ export default function PwaInstallPrompt({
   appearance = "default",
 }: PwaInstallPromptProps) {
   const { t } = useTranslation();
-  const installState = useSyncExternalStore(
-    subscribePwaPrompt,
-    getPwaInstallSnapshot,
-  );
+  const installState = usePwaInstallSnapshot();
   const [showIosGuide, setShowIosGuide] = useState(false);
   const [showDesktopGuide, setShowDesktopGuide] = useState(false);
   const [installing, setInstalling] = useState(false);

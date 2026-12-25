@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from "react";
+import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 
 import { desktopApi } from "../api/modules/desktop";
 
@@ -16,42 +17,24 @@ export interface DesktopInstallState {
 // Module-level store so the install progress (and its SSE stream) persists
 // across RemoteDesktopPage mount/unmount. Leaving and re-entering the page
 // keeps showing the ongoing installation instead of aborting it.
-let state: DesktopInstallState = { phase: "idle", logs: [] };
+export const useDesktopInstallStore = create<DesktopInstallState>()(() => ({
+  phase: "idle",
+  logs: [],
+}));
 let controller: AbortController | null = null;
-const listeners = new Set<() => void>();
-
-function emit(): void {
-  for (const listener of listeners) {
-    listener();
-  }
-}
-
-function setState(next: DesktopInstallState): void {
-  state = next;
-  emit();
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-function getSnapshot(): DesktopInstallState {
-  return state;
-}
 
 export function startDesktopInstall(): void {
-  if (state.phase === "installing") return;
+  if (useDesktopInstallStore.getState().phase === "installing") return;
   controller?.abort();
-  setState({ phase: "installing", logs: [] });
+  useDesktopInstallStore.setState({ phase: "installing", logs: [] });
   controller = desktopApi.installDesktop(
-    (line) => setState({ ...state, logs: [...state.logs, line] }),
+    (line) =>
+      useDesktopInstallStore.setState((s) => ({
+        logs: [...s.logs, line],
+      })),
     (success) => {
       controller = null;
-      setState({
-        ...state,
+      useDesktopInstallStore.setState({
         phase: success ? "install_success" : "install_failed",
       });
     },
@@ -61,14 +44,16 @@ export function startDesktopInstall(): void {
 export function cancelDesktopInstall(): void {
   controller?.abort();
   controller = null;
-  setState({ phase: "idle", logs: [] });
+  useDesktopInstallStore.setState({ phase: "idle", logs: [] });
 }
 
 export function resetDesktopInstall(): void {
-  if (state.phase === "installing") return;
-  setState({ phase: "idle", logs: [] });
+  if (useDesktopInstallStore.getState().phase === "installing") return;
+  useDesktopInstallStore.setState({ phase: "idle", logs: [] });
 }
 
 export function useDesktopInstall(): DesktopInstallState {
-  return useSyncExternalStore(subscribe, getSnapshot);
+  return useDesktopInstallStore(
+    useShallow((s) => ({ phase: s.phase, logs: s.logs })),
+  );
 }

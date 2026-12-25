@@ -1,19 +1,21 @@
 import {
   createContext,
   useContext,
-  useMemo,
+  useLayoutEffect,
+  useState,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
 } from "react";
+import { useStore } from "zustand";
 import type { OctopUser } from "../api/modules/auth";
+import {
+  createCurrentUserStore,
+  currentUserStore,
+  type CurrentUserStoreApi,
+} from "../stores/currentUserStore";
 
-type CurrentUserContextValue = {
-  user: OctopUser | null;
-  setUser: Dispatch<SetStateAction<OctopUser | null>>;
-};
-
-const CurrentUserContext = createContext<CurrentUserContextValue | null>(null);
+const CurrentUserStoreContext = createContext<CurrentUserStoreApi | null>(null);
 
 export function CurrentUserProvider({
   user,
@@ -24,11 +26,24 @@ export function CurrentUserProvider({
   setUser: Dispatch<SetStateAction<OctopUser | null>>;
   children: ReactNode;
 }) {
-  const value = useMemo(() => ({ user, setUser }), [user, setUser]);
+  const [store] = useState(() => createCurrentUserStore(user, setUser));
+
+  useLayoutEffect(() => {
+    store.setState({ user, setUser });
+    currentUserStore.setState({ user, setUser });
+  }, [store, user, setUser]);
+
+  useLayoutEffect(
+    () => () => {
+      currentUserStore.setState({ user: null, setUser: () => undefined });
+    },
+    [],
+  );
+
   return (
-    <CurrentUserContext.Provider value={value}>
+    <CurrentUserStoreContext.Provider value={store}>
       {children}
-    </CurrentUserContext.Provider>
+    </CurrentUserStoreContext.Provider>
   );
 }
 
@@ -37,15 +52,13 @@ export function CurrentUserProvider({
  * ``null`` while loading or when the provider is not mounted.
  */
 export function useCurrentUser(): OctopUser | null {
-  return useContext(CurrentUserContext)?.user ?? null;
+  const store = useContext(CurrentUserStoreContext) ?? currentUserStore;
+  return useStore(store, (s) => s.user);
 }
 
 export function useSetCurrentUser(): Dispatch<
   SetStateAction<OctopUser | null>
 > {
-  const ctx = useContext(CurrentUserContext);
-  if (!ctx) {
-    return () => undefined;
-  }
-  return ctx.setUser;
+  const store = useContext(CurrentUserStoreContext) ?? currentUserStore;
+  return useStore(store, (s) => s.setUser);
 }

@@ -430,7 +430,9 @@ export default function PluginAppPage() {
   }>();
   const { isDark, palette, customColor } = useTheme();
   const { i18n } = useTranslation();
-  const { activeAgentId } = useAgent();
+  const { activeAgentId } = useAgent((state) => ({
+    activeAgentId: state.activeAgentId,
+  }));
   const user = useCurrentUser();
   const locale = i18n.resolvedLanguage || i18n.language || "en";
   const [apps, setApps] = useState<PluginAppItem[] | null>(null);

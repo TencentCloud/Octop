@@ -56,7 +56,11 @@ export default function ProjectWorkspaceLayout({
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const { agents, activeAgentId, setActiveAgent } = useAgent();
+  const { agents, activeAgentId, setActiveAgent } = useAgent((state) => ({
+    agents: state.agents,
+    activeAgentId: state.activeAgentId,
+    setActiveAgent: state.setActiveAgent,
+  }));
   const { isDark, setPreference } = useTheme();
   const { setMinimalNewUiPreview } = useLayoutMode();
   const user = useCurrentUser();

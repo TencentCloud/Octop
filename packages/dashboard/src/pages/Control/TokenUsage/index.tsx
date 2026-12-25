@@ -80,7 +80,9 @@ export default function TokenUsagePage() {
   const isMobile = useIsMobile();
   const userRole = useUserRole();
   const isAdmin = userRole === "admin";
-  const { agents: liveAgents } = useAgent();
+  const { agents: liveAgents } = useAgent((state) => ({
+    agents: state.agents,
+  }));
   const { mode, palette, customColor } = useTheme();
   const isDark = mode === "dark";
   const brandColor = brandPrimary(palette, isDark, customColor);

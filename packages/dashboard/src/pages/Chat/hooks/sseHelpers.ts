@@ -233,7 +233,6 @@ export interface SessionStreamState {
   historyHydrated: boolean;
   /** Server-side messages changed outside this client — refetch on next load. */
   historyStale: boolean;
-  listeners: Set<() => void>;
   /** Cached snapshot reference (updated on every notify). */
   _snapshot: SessionSnapshot;
   /** Room / chat agent id — team host tokens are stamped with this. */

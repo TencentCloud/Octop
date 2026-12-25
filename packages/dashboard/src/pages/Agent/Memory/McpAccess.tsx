@@ -39,7 +39,10 @@ import { memorySettingsStyles as styles } from "./memorySettingsStyles";
 
 export default function McpAccess() {
   const { t } = useTranslation();
-  const { agents, activeAgentId } = useAgent();
+  const { agents, activeAgentId } = useAgent((state) => ({
+    agents: state.agents,
+    activeAgentId: state.activeAgentId,
+  }));
 
   const [tokenList, setTokenList] = useState<{
     spaceId: string | null;

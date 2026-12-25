@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { create } from "zustand";
 import {
   brandImage,
   fetchBranding,
@@ -17,18 +17,15 @@ export const defaultBranding: Branding = {
   dark: false,
 };
 
-let current = defaultBranding;
-const listeners = new Set<() => void>();
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+export const useBrandingStore = create<{ branding: Branding }>()(() => ({
+  branding: defaultBranding,
+}));
 
 export function useBranding() {
-  return useSyncExternalStore(subscribe, () => current);
+  return useBrandingStore((s) => s.branding);
 }
 
-export function brandMark(view = current) {
+export function brandMark(view = useBrandingStore.getState().branding) {
   return view.mark ? brandImage(view, "mark") : undefined;
 }
 
@@ -42,7 +39,7 @@ export function wordmark(view: Branding, dark: boolean) {
 }
 
 export function applyBranding(view: Branding) {
-  current = { ...defaultBranding, ...view };
+  const next = { ...defaultBranding, ...view };
   const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   const apple = document.querySelector<HTMLLinkElement>(
     'link[rel="apple-touch-icon"]',
@@ -52,7 +49,7 @@ export function applyBranding(view: Branding) {
   );
   if (icon) {
     icon.type = view.mark ? "image/png" : "image/svg+xml";
-    icon.href = brandMark() ?? publicUrl("favico.svg");
+    icon.href = brandMark(next) ?? publicUrl("favico.svg");
   }
   if (apple)
     apple.href = view.mark
@@ -70,7 +67,7 @@ export function applyBranding(view: Branding) {
   } catch {
     /* Private browsing. */
   }
-  listeners.forEach((listener) => listener());
+  useBrandingStore.setState({ branding: next });
 }
 
 export async function initBranding() {

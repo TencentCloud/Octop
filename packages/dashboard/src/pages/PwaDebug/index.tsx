@@ -1,7 +1,7 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import {
-  subscribePwaPrompt,
   getPwaInstallSnapshot,
+  usePwaInstallSnapshot,
   triggerInstall,
   waitForInstallPrompt,
 } from "@/pwa-prompt";
@@ -64,10 +64,7 @@ export default function PwaDebugPage() {
       /iphone|ipad|ipod/i.test(navigator.userAgent) ||
       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
   );
-  const installSnap = useSyncExternalStore(
-    subscribePwaPrompt,
-    getPwaInstallSnapshot,
-  );
+  const installSnap = usePwaInstallSnapshot();
 
   useEffect(() => {
     const items: CheckItem[] = [];
@@ -307,7 +304,7 @@ export default function PwaDebugPage() {
       });
 
     // ── 7. beforeinstallprompt ───────────────────────────────────
-    // Checked via useSyncExternalStore below, but add as static check here
+    // Checked via usePwaInstallSnapshot below, but add as static check here
     items.push({
       id: "bip",
       label: "beforeinstallprompt 状态",

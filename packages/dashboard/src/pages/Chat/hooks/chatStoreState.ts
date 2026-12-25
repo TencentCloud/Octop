@@ -1,5 +1,17 @@
+import { createStore } from "zustand/vanilla";
 import { type SessionSnapshot, type SessionStreamState } from "./sseHelpers";
 import { type UsageChunk } from "@/utils/parseHarnessChunk";
+
+export interface ChatSnapshotsStoreState {
+  snapshots: Record<string, SessionSnapshot>;
+}
+
+/** Reactive Zustand store holding published SessionSnapshots per session key. */
+export const chatSnapshotsStore = createStore<ChatSnapshotsStoreState>()(
+  () => ({
+    snapshots: {},
+  }),
+);
 
 export const chatStoreMut = {
   focusedChatSessionId: null as string | null,

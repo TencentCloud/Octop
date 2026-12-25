@@ -15,6 +15,7 @@ import {
 } from "./chatStoreFocus";
 import {
   EMPTY_SNAPSHOT,
+  chatSnapshotsStore,
   chatStoreMut,
   liveSockets,
   sessionStates,
@@ -120,7 +121,6 @@ export function getOrCreate(sessionId: string): SessionStreamState {
       historyHydrated: false,
       historyStale: false,
       pendingPlanPath: null,
-      listeners: new Set(),
       _snapshot: EMPTY_SNAPSHOT,
       roomAgentId: undefined,
       isTeamRoom: false,
@@ -158,13 +158,17 @@ export function cancelStreamPaint(state: SessionStreamState): void {
 }
 
 function publish(state: SessionStreamState): void {
-  for (const fn of state.listeners) {
-    try {
-      fn();
-    } catch {
-      /* ignore */
-    }
+  const keys: string[] = [];
+  for (const [k, s] of sessionStates) {
+    if (s === state) keys.push(k);
   }
+  if (keys.length === 0 && state.sessionKey) keys.push(state.sessionKey);
+  if (keys.length === 0) return;
+  chatSnapshotsStore.setState((prev) => {
+    const next = { ...prev.snapshots };
+    for (const k of keys) next[k] = state._snapshot;
+    return { snapshots: next };
+  });
 }
 
 function rememberInflight(state: SessionStreamState): void {
@@ -185,7 +189,7 @@ function rememberInflight(state: SessionStreamState): void {
 }
 
 export function notify(state: SessionStreamState) {
-  // Rebuild the snapshot reference so useSyncExternalStore sees the change.
+  // Rebuild the snapshot reference so Zustand subscribers see the change.
   cancelStreamPaint(state);
   state._snapshot = buildSnapshot(state);
   rememberInflight(state);

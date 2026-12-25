@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState } from "react";
+import { create } from "zustand";
 import { beginPointerDragSession } from "@/hooks/usePointerDragSession";
 
 export const CHAT_SIDEBAR_KEY = "octop:chat-sidebar:open";
@@ -40,7 +41,7 @@ function loadSidebarWidth(): number {
   return SIDEBAR_WIDTH_DEFAULT;
 }
 
-let sidebarOpen = (() => {
+function loadInitialSidebarOpen(): boolean {
   let stored: string | null = null;
   try {
     stored = localStorage.getItem(CHAT_SIDEBAR_KEY);
@@ -52,49 +53,33 @@ let sidebarOpen = (() => {
       ? window.innerWidth
       : 0;
   return resolveChatSidebarDefaultOpen(stored, width);
-})();
+}
 
-const sidebarListeners = new Set<() => void>();
-
-function setSidebarOpenGlobal(value: boolean | ((prev: boolean) => boolean)) {
-  const next = typeof value === "function" ? value(sidebarOpen) : value;
-  if (next === sidebarOpen) return;
-  sidebarOpen = next;
-  try {
-    localStorage.setItem(CHAT_SIDEBAR_KEY, String(next));
-  } catch {
-    /* ignore */
-  }
-  for (const fn of sidebarListeners) {
+export const useChatSidebarStore = create<{
+  open: boolean;
+  setOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
+}>()((set, get) => ({
+  open: loadInitialSidebarOpen(),
+  setOpen: (value) => {
+    const prev = get().open;
+    const next = typeof value === "function" ? value(prev) : value;
+    if (next === prev) return;
     try {
-      fn();
+      localStorage.setItem(CHAT_SIDEBAR_KEY, String(next));
     } catch {
       /* ignore */
     }
-  }
-}
-
-function subscribeSidebar(listener: () => void) {
-  sidebarListeners.add(listener);
-  return () => {
-    sidebarListeners.delete(listener);
-  };
-}
-
-function getSidebarSnapshot() {
-  return sidebarOpen;
-}
+    set({ open: next });
+  },
+}));
 
 export function useChatSidebarOpen(): [
   boolean,
   (v: boolean | ((prev: boolean) => boolean)) => void,
 ] {
-  const value = useSyncExternalStore(
-    subscribeSidebar,
-    getSidebarSnapshot,
-    getSidebarSnapshot,
-  );
-  return [value, setSidebarOpenGlobal];
+  const open = useChatSidebarStore((s) => s.open);
+  const setOpen = useChatSidebarStore((s) => s.setOpen);
+  return [open, setOpen];
 }
 
 function clampSidebarWidth(n: number): number {

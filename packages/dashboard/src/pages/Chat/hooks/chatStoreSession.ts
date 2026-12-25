@@ -25,6 +25,7 @@ import {
 } from "./chatStoreRuntime";
 import {
   EMPTY_SNAPSHOT,
+  chatSnapshotsStore,
   chatStoreMut,
   liveSockets,
   pendingResumeBySession,
@@ -34,15 +35,29 @@ import {
   usageSamplesByState,
 } from "./chatStoreState";
 
+function dropSnapshotKey(sessionId: string): void {
+  if (!(sessionId in chatSnapshotsStore.getState().snapshots)) return;
+  chatSnapshotsStore.setState((prev) => {
+    if (!(sessionId in prev.snapshots)) return prev;
+    const next = { ...prev.snapshots };
+    delete next[sessionId];
+    return { snapshots: next };
+  });
+}
+
 // ── Public API ────────────────────────────────────────────────────────────
 
 /** Subscribe to state changes for a session. Returns unsubscribe fn. */
 export function subscribe(sessionId: string, listener: () => void): () => void {
-  const state = getOrCreate(sessionId);
-  state.listeners.add(listener);
-  return () => {
-    state.listeners.delete(listener);
-  };
+  return chatSnapshotsStore.subscribe((curr, prev) => {
+    if (curr.snapshots[sessionId] !== prev.snapshots[sessionId]) {
+      try {
+        listener();
+      } catch {
+        /* ignore */
+      }
+    }
+  });
 }
 
 /** Capture the session revision before an asynchronous history read. */
@@ -411,6 +426,7 @@ export function removeSession(sessionId: string) {
     state.abortController?.abort();
     sessionStates.delete(sessionId);
   }
+  dropSnapshotKey(sessionId);
   pendingResumeBySession.delete(sessionId);
   clearStreamActivity(sessionId);
   clearStreamWatchdog(sessionId);
@@ -427,6 +443,7 @@ export function removeSession(sessionId: string) {
  */
 export function detachSessionKey(sessionId: string): void {
   sessionStates.delete(sessionId);
+  dropSnapshotKey(sessionId);
 }
 
 /** Rename a cached session's key (e.g. temp id → real UUID).
@@ -477,6 +494,7 @@ export function renameSessionKey(oldId: string, newId: string) {
         sessionStates.get(newId) === state
       ) {
         sessionStates.delete(oldId);
+        dropSnapshotKey(oldId);
       }
     });
   }

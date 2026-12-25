@@ -1,13 +1,9 @@
-import {
-  useState,
-  useCallback,
-  useRef,
-  useSyncExternalStore,
-  useEffect,
-} from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
+import { useStore } from "zustand";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import type { HitlSessionPolicy } from "@/api/types/hitl";
 import * as chatStore from "./chatStore";
+import { EMPTY_SNAPSHOT, chatSnapshotsStore } from "./chatStoreState";
 import { shouldBlockHistoryRefresh } from "./wsResumeGate";
 import { generateId } from "@/utils/messageParser";
 import {
@@ -84,15 +80,6 @@ export function useChat(
     };
   }, [stableSessionId]);
 
-  // Subscribe to the external store for this session
-  const subscribeStore = useCallback(
-    (cb: () => void) => chatStore.subscribe(stableSessionId, cb),
-    [stableSessionId],
-  );
-  const getStoreSnapshot = useCallback(
-    () => chatStore.getSnapshot(stableSessionId),
-    [stableSessionId],
-  );
   const {
     messages,
     isStreaming,
@@ -106,7 +93,10 @@ export function useChat(
     liveSpeakers,
     lastTurn,
     activeTurnId,
-  } = useSyncExternalStore(subscribeStore, getStoreSnapshot);
+  } = useStore(
+    chatSnapshotsStore,
+    (s) => s.snapshots[stableSessionId] ?? EMPTY_SNAPSHOT,
+  );
 
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyRefreshing, setHistoryRefreshing] = useState(false);

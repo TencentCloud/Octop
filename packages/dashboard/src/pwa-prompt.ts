@@ -1,3 +1,5 @@
+import { create } from "zustand";
+
 /**
  * Capture beforeinstallprompt synchronously at module load time.
  *
@@ -6,7 +8,7 @@
  * the page load event — which can happen BEFORE React mounts and runs useEffect.
  * If we register the listener inside a component useEffect, we always miss it.
  *
- * Pattern: capture here → store in module-level variable → React component reads it.
+ * Pattern: capture here → store in Zustand store → React component reads it.
  */
 
 export interface BeforeInstallPromptEvent extends Event {
@@ -14,51 +16,63 @@ export interface BeforeInstallPromptEvent extends Event {
   readonly userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-/** Stored prompt event captured before React mounts. */
-let _deferredPrompt: BeforeInstallPromptEvent | null = null;
-let _installed = false;
-/** True once a service worker controls (or has activated on) this origin. */
-let _swReady = false;
-
 export interface PwaInstallSnapshot {
   prompt: BeforeInstallPromptEvent | null;
   swReady: boolean;
   installed: boolean;
 }
 
-let _installSnapshot: PwaInstallSnapshot = {
+interface PwaPromptStoreState {
+  deferredPrompt: BeforeInstallPromptEvent | null;
+  installed: boolean;
+  swReady: boolean;
+  snapshot: PwaInstallSnapshot;
+}
+
+const initialSnapshot: PwaInstallSnapshot = {
   prompt: null,
   swReady: false,
   installed: false,
 };
 
-// Listeners to notify React components when the state changes.
-const _listeners = new Set<() => void>();
+export const usePwaPromptStore = create<PwaPromptStoreState>()(() => ({
+  deferredPrompt: null,
+  installed: false,
+  swReady: false,
+  snapshot: initialSnapshot,
+}));
 
-function _syncInstallSnapshot(): void {
-  const prompt = _installed ? null : _deferredPrompt;
-  if (
-    _installSnapshot.prompt === prompt &&
-    _installSnapshot.swReady === _swReady &&
-    _installSnapshot.installed === _installed
-  ) {
-    return;
-  }
-  _installSnapshot = { prompt, swReady: _swReady, installed: _installed };
-}
-
-function _notify() {
-  _syncInstallSnapshot();
-  _listeners.forEach((fn) => fn());
+function updatePwaState(
+  partial: Partial<
+    Pick<PwaPromptStoreState, "deferredPrompt" | "installed" | "swReady">
+  >,
+): void {
+  usePwaPromptStore.setState((prev) => {
+    const deferredPrompt =
+      partial.deferredPrompt !== undefined
+        ? partial.deferredPrompt
+        : prev.deferredPrompt;
+    const installed =
+      partial.installed !== undefined ? partial.installed : prev.installed;
+    const swReady =
+      partial.swReady !== undefined ? partial.swReady : prev.swReady;
+    const prompt = installed ? null : deferredPrompt;
+    const snapshot =
+      prev.snapshot.prompt === prompt &&
+      prev.snapshot.swReady === swReady &&
+      prev.snapshot.installed === installed
+        ? prev.snapshot
+        : { prompt, swReady, installed };
+    return { deferredPrompt, installed, swReady, snapshot };
+  });
 }
 
 function _refreshSwReady(): void {
   if (!("serviceWorker" in navigator)) return;
   void navigator.serviceWorker.getRegistration("/").then((reg) => {
     const ready = !!(reg?.active || navigator.serviceWorker.controller);
-    if (ready !== _swReady) {
-      _swReady = ready;
-      _notify();
+    if (ready !== usePwaPromptStore.getState().swReady) {
+      updatePwaState({ swReady: ready });
     }
   });
 }
@@ -67,14 +81,11 @@ function _refreshSwReady(): void {
 if (typeof window !== "undefined") {
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
-    _deferredPrompt = e as BeforeInstallPromptEvent;
-    _notify();
+    updatePwaState({ deferredPrompt: e as BeforeInstallPromptEvent });
   });
 
   window.addEventListener("appinstalled", () => {
-    _installed = true;
-    _deferredPrompt = null;
-    _notify();
+    updatePwaState({ installed: true, deferredPrompt: null });
   });
 
   window.addEventListener("load", () => {
@@ -89,32 +100,39 @@ if (typeof window !== "undefined") {
   _refreshSwReady();
 }
 
-/** Subscribe to prompt state changes (for useSyncExternalStore). */
-export function subscribePwaPrompt(fn: () => void): () => void {
-  _listeners.add(fn);
-  return () => _listeners.delete(fn);
+/** Reactive hook for install UI state (prompt + SW readiness). */
+export function usePwaInstallSnapshot(): PwaInstallSnapshot {
+  return usePwaPromptStore((s) => s.snapshot);
 }
 
-/** Snapshot for useSyncExternalStore (legacy — prompt only). */
+/** Subscribe to prompt state changes. */
+export function subscribePwaPrompt(fn: () => void): () => void {
+  return usePwaPromptStore.subscribe((curr, prev) => {
+    if (curr.snapshot !== prev.snapshot) fn();
+  });
+}
+
+/** Snapshot (legacy — prompt only). */
 export function getPwaPromptSnapshot(): BeforeInstallPromptEvent | null {
-  if (_installed) return null;
-  return _deferredPrompt;
+  const s = usePwaPromptStore.getState();
+  if (s.installed) return null;
+  return s.deferredPrompt;
 }
 
 /** Broader install UI snapshot (prompt + SW readiness). */
 export function getPwaInstallSnapshot(): PwaInstallSnapshot {
-  return _installSnapshot;
+  return usePwaPromptStore.getState().snapshot;
 }
 
 /** Trigger the native install dialog. */
 export async function triggerInstall(): Promise<
   "accepted" | "dismissed" | "unavailable"
 > {
-  if (!_deferredPrompt) return "unavailable";
-  await _deferredPrompt.prompt();
-  const { outcome } = await _deferredPrompt.userChoice;
-  _deferredPrompt = null;
-  _notify();
+  const deferredPrompt = usePwaPromptStore.getState().deferredPrompt;
+  if (!deferredPrompt) return "unavailable";
+  await deferredPrompt.prompt();
+  const { outcome } = await deferredPrompt.userChoice;
+  updatePwaState({ deferredPrompt: null });
   return outcome;
 }
 
@@ -122,7 +140,8 @@ export async function triggerInstall(): Promise<
 export function waitForInstallPrompt(
   timeoutMs = 4000,
 ): Promise<BeforeInstallPromptEvent | null> {
-  if (_deferredPrompt) return Promise.resolve(_deferredPrompt);
+  const existing = usePwaPromptStore.getState().deferredPrompt;
+  if (existing) return Promise.resolve(existing);
   return new Promise((resolve) => {
     let settled = false;
     const finish = (prompt: BeforeInstallPromptEvent | null) => {
@@ -134,7 +153,8 @@ export function waitForInstallPrompt(
     };
     const timer = setTimeout(() => finish(null), timeoutMs);
     const unsub = subscribePwaPrompt(() => {
-      if (_deferredPrompt) finish(_deferredPrompt);
+      const prompt = usePwaPromptStore.getState().deferredPrompt;
+      if (prompt) finish(prompt);
     });
   });
 }
