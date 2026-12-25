@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Group, IdCard, KeyRound, Network, Users } from "lucide-react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { Network } from "lucide-react";
 import PageShell from "../../../layouts/PageShell";
@@ -24,7 +25,8 @@ import styles from "./index.module.less";
 
 type TabKey = "local" | "roles" | "groups" | OauthAppKind | "oidc" | "ldap";
 
-const OAUTH_BRAND_ICONS: Record<OauthAppKind, string> = {
+// external（外部系统免登）无品牌图标，用 lucide KeyRound 兜底
+const OAUTH_BRAND_ICONS: Record<Exclude<OauthAppKind, "external">, string> = {
   feishu: feishuIcon,
   wecom: wecomIcon,
   dingtalk: dingtalkIcon,
@@ -43,6 +45,7 @@ const TABS: TabBarItem<TabKey>[] = [
   { key: "dingtalk", labelKey: "adminUsers.tabDingtalk" },
   { key: "oidc", labelKey: "adminUsers.tabOidc" },
   { key: "ldap", labelKey: "adminUsers.tabLdap" },
+  { key: "external", labelKey: "adminUsers.tabExternal" },
 ];
 
 function parseTab(raw: string | null): TabKey {
@@ -53,7 +56,8 @@ function parseTab(raw: string | null): TabKey {
     raw === "wecom" ||
     raw === "dingtalk" ||
     raw === "oidc" ||
-    raw === "ldap"
+    raw === "ldap" ||
+    raw === "external"
   ) {
     return raw;
   }
@@ -73,7 +77,13 @@ function OauthTabPanel({ kind }: { kind: OauthAppKind }) {
   return (
     <div className={`${tabStyles.panelShell} ${styles.ssoPanel}`}>
       <TabPanelHeader
-        icon={<BrandPanelIcon src={OAUTH_BRAND_ICONS[kind]} />}
+        icon={
+          kind === "external" ? (
+            <KeyRound size={22} />
+          ) : (
+            <BrandTabIcon src={OAUTH_BRAND_ICONS[kind]} size={22} />
+          )
+        }        
         title={t(provider.titleKey)}
         description={t(provider.descKey)}
       />
@@ -137,7 +147,8 @@ function AdminUsersPageBody() {
   } else if (
     activeTab === "feishu" ||
     activeTab === "wecom" ||
-    activeTab === "dingtalk"
+    activeTab === "dingtalk" ||
+    activeTab === "external"
   ) {
     body = <OauthTabPanel kind={activeTab} />;
   }
