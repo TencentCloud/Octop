@@ -33,6 +33,11 @@ describe("resolveChatSidebarDefaultOpen", () => {
     expect(resolveChatSidebarDefaultOpen(null, 768)).toBe(false);
   });
 
+  it("starts the mobile drawer closed whatever the stored preference", () => {
+    expect(resolveChatSidebarDefaultOpen("true", 420)).toBe(false);
+    expect(resolveChatSidebarDefaultOpen(null, 420)).toBe(false);
+  });
+
   it("treats empty string like missing preference", () => {
     expect(resolveChatSidebarDefaultOpen("", 1400)).toBe(true);
     expect(resolveChatSidebarDefaultOpen("", 900)).toBe(false);
