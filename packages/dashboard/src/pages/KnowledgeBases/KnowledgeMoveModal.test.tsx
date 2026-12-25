@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { App as AntdApp } from "antd";
+import { App as AntdApp } from "@octop/ui";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -145,10 +145,10 @@ describe("KnowledgeMoveModal", () => {
     expect(confirmBtn).toBeDisabled();
 
     // Expand kb-2 lazily via its switcher
-    const kb2Node = screen
-      .getByText("Target KB")
-      .closest(".ant-tree-treenode")!;
-    const switcher = kb2Node.querySelector(".ant-tree-switcher")!;
+    const kb2Row = screen.getByText("Target KB").closest('[role="treeitem"]')!;
+    const switcher = kb2Row.querySelector(
+      'button[aria-label="Expand"]',
+    ) as HTMLButtonElement;
     fireEvent.click(switcher);
 
     await waitFor(() => {
@@ -163,14 +163,6 @@ describe("KnowledgeMoveModal", () => {
       );
     });
     await screen.findByText("folder-01");
-
-    // Scroll the virtualized tree to reveal the "Load more" leaf at item #41
-    const holder = document.querySelector(
-      ".ant-tree-list-holder",
-    ) as HTMLElement;
-    expect(holder).not.toBeNull();
-    holder.scrollTop = 1200;
-    fireEvent.scroll(holder);
 
     // Paginate kb-2 folders via Load more
     const loadMoreBtn = await screen.findByRole("button", {
@@ -190,9 +182,7 @@ describe("KnowledgeMoveModal", () => {
       );
     });
 
-    // Scroll back to top and select Target KB root to confirm cross-base move
-    holder.scrollTop = 0;
-    fireEvent.scroll(holder);
+    // Select Target KB root to confirm cross-base move
     fireEvent.click(await screen.findByText("Target KB"));
     expect(confirmBtn).not.toBeDisabled();
     fireEvent.click(confirmBtn);

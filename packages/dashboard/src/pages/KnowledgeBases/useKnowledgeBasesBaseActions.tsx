@@ -44,6 +44,7 @@ export function useKnowledgeBasesBaseActions(
     modal,
     navigate,
     pendingAvatarFile,
+    resetBrowserCaches,
     selected,
     setBaseConfig,
     setBaseDrawerOpen,
@@ -82,10 +83,11 @@ export function useKnowledgeBasesBaseActions(
     setInBase(true);
     setBaseView(view);
     if (base.id !== selected?.id) {
+      resetBrowserCaches();
       setSelected(base);
       setDocuments([]);
       setCurrentFolder("");
-      void loadDetail(base.id);
+      void loadDetail(base.id, { skipDocuments: view === "graph" });
     }
   };
 
@@ -231,6 +233,7 @@ export function useKnowledgeBasesBaseActions(
     const deletingSelected = deletedId === selected?.id;
     if (deletingSelected) {
       detailRequestGate.current.begin();
+      resetBrowserCaches();
       setSelected(null);
       setDocuments([]);
       setDetailLoading(false);

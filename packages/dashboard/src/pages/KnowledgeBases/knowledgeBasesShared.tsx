@@ -163,8 +163,16 @@ export function formatKnowledgeOwner(
 
 export const FOLDER_ICON_COLOR = "#d97706";
 
-export type DocTreeNode = TreeDataNode & { path: string; isDir: boolean };
+export type DocTreeNode = TreeDataNode & {
+  path: string;
+  isDir: boolean;
+  isLoadMore?: boolean;
+};
 export type MoveTreeNode = TreeDataNode & { kbId: string; path: string };
+
+export function treeLoadMoreKey(folder: string): string {
+  return `__kb_tree_load_more__:${folder}`;
+}
 
 export function DocumentFormatIcon({
   filename,

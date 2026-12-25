@@ -9,8 +9,7 @@ import {
   type ReactNode,
   type UIEvent,
 } from "react";
-import { Button, Spin, Tag, Tooltip } from "antd";
-import type { ColumnsType } from "antd/es/table";
+import { Button, Spin, Tag, Tooltip, cn, type ColumnsType } from "@octop/ui";
 import { Folder } from "lucide-react";
 import {
   VirtuosoGrid,
@@ -20,10 +19,8 @@ import {
   type GridListProps,
 } from "react-virtuoso";
 import { useTranslation } from "react-i18next";
-import cx from "classnames";
-
 import { ResizableTable } from "@/components/ResizableTable";
-import type { KnowledgeDocument } from "../../api/modules/knowledgeBases";
+import type { KnowledgeDocument } from "@/api/modules/knowledgeBases";
 import {
   OctopCard,
   OctopCardChips,
@@ -38,10 +35,10 @@ import {
   OctopCardState,
   OctopCardTitleBlock,
   octopCardStyles,
-} from "../../components/OctopCard";
-import { formatBytes } from "../../utils/embeddingDownload";
-import { fileTreeIconSpec } from "../../utils/fileTreeIcon";
-import { formatServerDateTime } from "../../utils/formatMessageTime";
+} from "@/components/OctopCard";
+import { formatBytes } from "@/utils/embeddingDownload";
+import { fileTreeIconSpec } from "@/utils/fileTreeIcon";
+import { formatServerDateTime } from "@/utils/formatMessageTime";
 import {
   computeCardGridColumns,
   type KnowledgeBrowsingMode,
@@ -157,7 +154,7 @@ const VirtuosoGridList = forwardRef<
     <div
       ref={ref}
       {...rest}
-      className={cx(DOC_CARD_GRID_VIRTUAL_CLASS, className)}
+      className={cn(DOC_CARD_GRID_VIRTUAL_CLASS, className)}
       style={{
         ...style,
         gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
@@ -179,7 +176,7 @@ const VirtuosoGridItem = forwardRef<
     <div
       ref={ref}
       {...rest}
-      className={cx(DOC_CARD_GRID_ITEM_CLASS, className)}
+      className={cn(DOC_CARD_GRID_ITEM_CLASS, className)}
       style={style}
     >
       {children}
@@ -512,7 +509,7 @@ export function KnowledgeDocumentsView({
               </div>
             </div>
             <p
-              className={cx(
+              className={cn(
                 DOC_EXCERPT_CLASS,
                 (!summary || !previewText) && DOC_EXCERPT_EMPTY_CLASS,
               )}
@@ -618,7 +615,7 @@ export function KnowledgeDocumentsView({
             </div>
           </div>
           <p
-            className={cx(DOC_EXCERPT_CLASS, !excerpt && DOC_EXCERPT_EMPTY_CLASS)}
+            className={cn(DOC_EXCERPT_CLASS, !excerpt && DOC_EXCERPT_EMPTY_CLASS)}
             title={excerpt || undefined}
           >
             {excerpt ||

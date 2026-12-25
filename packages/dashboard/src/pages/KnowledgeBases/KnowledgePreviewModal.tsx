@@ -1,5 +1,10 @@
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
 import {
+  knowledgeBasesApi,
+  type KnowledgeDocument,
+  type KnowledgeDocumentNavigationItem,
+} from "@/api/modules/knowledgeBases";
+import {
   Alert,
   Button,
   Empty,
@@ -87,6 +92,32 @@ export function KnowledgePreviewModal({
     t,
     togglePreviewFullscreen,
   } = kbPage;
+  const openNavItem = async (
+    item: KnowledgeDocument | KnowledgeDocumentNavigationItem,
+  ) => {
+    if ("kb_id" in item) {
+      await openDocumentPreview(item);
+      return;
+    }
+    const existing =
+      kbPage.folderEntries.find((d) => d.id === item.id) ??
+      kbPage.documents.find((d) => d.id === item.id);
+    if (existing) {
+      await openDocumentPreview(existing);
+      return;
+    }
+    if (!kbPage.selected) return;
+    try {
+      const rows = await knowledgeBasesApi.batchDocuments(kbPage.selected.id, {
+        ids: [item.id],
+        view: "metadata",
+      });
+      if (rows[0]) await openDocumentPreview(rows[0]);
+    } catch {
+      // Ignore navigation metadata failure; keep current preview open.
+    }
+  };
+
   return (
     <Modal
       title={
@@ -131,7 +162,7 @@ export function KnowledgePreviewModal({
                   disabled={previewNavIndex <= 0}
                   onClick={() => {
                     const prev = previewableDocs[previewNavIndex - 1];
-                    if (prev) void openDocumentPreview(prev);
+                    if (prev) void openNavItem(prev);
                   }}
                 >
                   <ChevronLeft size={14} strokeWidth={2} aria-hidden />
@@ -148,7 +179,7 @@ export function KnowledgePreviewModal({
                   disabled={previewNavIndex >= previewableDocs.length - 1}
                   onClick={() => {
                     const next = previewableDocs[previewNavIndex + 1];
-                    if (next) void openDocumentPreview(next);
+                    if (next) void openNavItem(next);
                   }}
                 >
                   <ChevronRight size={14} strokeWidth={2} aria-hidden />

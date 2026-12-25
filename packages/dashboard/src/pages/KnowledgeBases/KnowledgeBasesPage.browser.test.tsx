@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { App as AntdApp } from "antd";
+import { App as AntdApp } from "@octop/ui";
 import { MemoryRouter } from "react-router-dom";
 import { VirtuosoGridMockContext } from "react-virtuoso";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

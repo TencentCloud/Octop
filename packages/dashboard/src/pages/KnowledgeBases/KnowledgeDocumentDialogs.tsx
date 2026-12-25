@@ -1,18 +1,11 @@
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
-import { Button, Input, Modal, Spin, Tree, Typography } from "@octop/ui";
+import { Button, Input, Modal, Typography } from "@octop/ui";
 import { Eye } from "lucide-react";
 import { isImeComposing } from "@/utils/ime";
-import {
-  knowledgeBasename,
-  knowledgeFileNameParts,
-  knowledgeMoveKey,
-} from "./knowledgeFolder";
+import { knowledgeFileNameParts } from "./knowledgeFolder";
+import { KnowledgeMoveModal } from "./KnowledgeMoveModal";
 import TextDocumentEditorModal from "./TextDocumentEditorModal";
-import {
-  type MoveTreeNode,
-  CENTERED_CLASS,
-  SETTINGS_HINT_CLASS,
-} from "./knowledgeBasesShared";
+import { SETTINGS_HINT_CLASS } from "./knowledgeBasesShared";
 
 export function KnowledgeDocumentDialogs({
   kbPage,
@@ -21,24 +14,25 @@ export function KnowledgeDocumentDialogs({
 }) {
   const {
     addWebPage,
+    browsingMode,
     createFolder,
+    currentBaseCachedFolders,
+    documents,
     folderModalOpen,
     folderName,
-    moveDestination,
+    handleBaseForbidden,
+    moveBases,
     moveEntry,
-    moveExpandedKeys,
-    moveLoading,
     moveTarget,
-    moveTreeData,
     moving,
     renameEntry,
     renameModalOpen,
     renameName,
     renameTarget,
     saveTextDocument,
+    selected,
     setFolderModalOpen,
     setFolderName,
-    setMoveDestination,
     setMoveTarget,
     setRenameModalOpen,
     setRenameName,
@@ -169,54 +163,19 @@ export function KnowledgeDocumentDialogs({
         />
       </Modal>
 
-      <Modal
-        title={t("knowledgeBases.moveTitle", {
-          name: moveTarget
-            ? knowledgeBasename(moveTarget.path || moveTarget.filename)
-            : "",
-        })}
+      <KnowledgeMoveModal
         open={moveTarget !== null}
+        target={moveTarget}
+        currentBase={selected}
+        moveBases={moveBases}
+        browsingMode={browsingMode}
+        currentBaseCachedFolders={currentBaseCachedFolders}
+        currentBaseLegacyDocs={documents}
+        moving={moving}
         onCancel={() => setMoveTarget(null)}
-        onOk={() => void moveEntry()}
-        okText={t("knowledgeBases.moveConfirm")}
-        okButtonProps={{ disabled: moveDestination === null }}
-        confirmLoading={moving}
-        cancelText={t("common.cancel")}
-        destroyOnHidden
-      >
-        <p className="m-0 mb-2 text-[13px] text-muted-foreground">
-          {t("knowledgeBases.moveHint")}
-        </p>
-        <div className="max-h-90 overflow-auto rounded-lg border border-border p-1.5">
-          {moveLoading ? (
-            <div className={CENTERED_CLASS}>
-              <Spin />
-            </div>
-          ) : (
-            <Tree
-              blockNode
-              defaultExpandedKeys={moveExpandedKeys}
-              treeData={moveTreeData}
-              selectedKeys={
-                moveDestination === null
-                  ? []
-                  : [
-                      knowledgeMoveKey(
-                        moveDestination.kbId,
-                        moveDestination.path,
-                      ),
-                    ]
-              }
-              onSelect={(_keys, info) => {
-                const node = info.node as MoveTreeNode;
-                setMoveDestination(
-                  info.selected ? { kbId: node.kbId, path: node.path } : null,
-                );
-              }}
-            />
-          )}
-        </div>
-      </Modal>
+        onConfirm={(destination) => void moveEntry(destination)}
+        onForbidden={handleBaseForbidden}
+      />
 
       <TextDocumentEditorModal
         open={textEditorOpen}

@@ -49,6 +49,7 @@ export function useKnowledgePreviewActions(
 ) {
   const {
     bases,
+    browsingMode,
     canWriteSelected,
     currentFolder,
     deepLinkConsumedRef,
@@ -56,6 +57,7 @@ export function useKnowledgePreviewActions(
     detailLoading,
     documents,
     downloadDocumentOriginal,
+    handleBaseForbidden,
     loadDetail,
     loading,
     message,
@@ -74,6 +76,7 @@ export function useKnowledgePreviewActions(
     setCatalogView,
     setCurrentFolder,
     setDocsView,
+    setNavigationDocs,
     setSearchParams,
     setTextEditorContent,
     setTextEditorDocId,
@@ -140,6 +143,48 @@ export function useKnowledgePreviewActions(
       return;
     }
 
+    if (browsingMode === "v2") {
+      if (detailLoading) return;
+      const inCurrent = kbPage.folderEntries.find((row) => row.id === doc);
+      if (inCurrent) {
+        deepLinkConsumedRef.current = key;
+        setCurrentFolder(currentFolder);
+        void openDocumentPreview(inCurrent);
+        void knowledgeBasesApi
+          .listDocumentNavigation(kb)
+          .then((nav) => setNavigationDocs(nav))
+          .catch(() => undefined);
+        clearDeepLinkParams();
+        return;
+      }
+      deepLinkConsumedRef.current = key;
+      void knowledgeBasesApi
+        .batchDocuments(kb, { ids: [doc], view: "metadata" })
+        .then((rows) => {
+          const target = rows[0];
+          if (!target) {
+            message.error(t("chat.citationDeepLinkFailed"));
+            return;
+          }
+          const folder = target.path
+            ? target.path.split("/").slice(0, -1).join("/")
+            : "";
+          setCurrentFolder(folder);
+          void openDocumentPreview(target);
+          void knowledgeBasesApi
+            .listDocumentNavigation(kb)
+            .then((nav) => setNavigationDocs(nav))
+            .catch(() => undefined);
+        })
+        .catch(() => {
+          message.error(t("chat.citationDeepLinkFailed"));
+        })
+        .finally(() => {
+          clearDeepLinkParams();
+        });
+      return;
+    }
+
     if (detailLoading) return;
 
     const resolved = resolveKnowledgeDeepLink({
@@ -167,8 +212,10 @@ export function useKnowledgePreviewActions(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deep-link one-shot
   }, [
     bases,
+    browsingMode,
     detailLoading,
     documents,
+    handleBaseForbidden,
     message,
     searchParams,
     selected?.id,

@@ -3,6 +3,10 @@ import {
   knowledgeBasesApi,
   type KnowledgeDocument,
 } from "@/api/modules/knowledgeBases";
+import {
+  createEmptyFolderPageState,
+  upsertDocumentInItems,
+} from "./knowledgeBrowserState";
 import { apiErrorMessage } from "@/utils/apiError";
 import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
 import { getDocKind } from "@/utils/docKind";
@@ -32,6 +36,7 @@ export function useKnowledgeDocumentActions(
 ) {
   const {
     bases,
+    browsingMode,
     canWriteSelected,
     chunkRequestRef,
     currentFolder,
@@ -40,6 +45,7 @@ export function useKnowledgeDocumentActions(
     dragDepthRef,
     fileCount,
     folderName,
+    invalidateExcerpts,
     isAtDocumentLimit,
     limits,
     loadBases,
@@ -61,6 +67,7 @@ export function useKnowledgeDocumentActions(
     setDragActive,
     setFolderModalOpen,
     setFolderName,
+    setFolderPages,
     setMdActiveOutlineIndex,
     setMdFindHitCount,
     setMdFindIndex,
@@ -86,6 +93,7 @@ export function useKnowledgeDocumentActions(
     setRenameModalOpen,
     setRenameName,
     setRenameTarget,
+    setTreeFolderPages,
     setUploadState,
     setWebAction,
     setWebModalOpen,
@@ -150,7 +158,7 @@ export function useKnowledgeDocumentActions(
           total: chosen.length,
           percent: 0,
         });
-        await knowledgeBasesApi.uploadDocument(
+        const uploaded = await knowledgeBasesApi.uploadDocument(
           baseId,
           file,
           joinKnowledgePath(currentFolder, file.name),
@@ -163,15 +171,28 @@ export function useKnowledgeDocumentActions(
                 : current,
             ),
         );
-        // Show each finished file while the remaining ones still upload.
-        // Skip when the user has opened another base — loadDetail would
-        // replace that view with this upload's base.
-        if (index < chosen.length - 1 && selectedIdRef.current === baseId) {
-          void loadDetail(baseId, { silent: true });
+        if (selectedIdRef.current === baseId) {
+          if (browsingMode === "v2" && uploaded && typeof uploaded === "object") {
+            setFolderPages((prev) => {
+              const existing =
+                prev[currentFolder] ?? createEmptyFolderPageState();
+              return {
+                ...prev,
+                [currentFolder]: {
+                  ...existing,
+                  loaded: true,
+                  items: upsertDocumentInItems(existing.items, uploaded),
+                },
+              };
+            });
+          } else if (browsingMode !== "v2" && index < chosen.length - 1) {
+            // Show each finished file while remaining ones upload (legacy mode).
+            void loadDetail(baseId, { silent: true, folder: currentFolder });
+          }
         }
       }
       if (selectedIdRef.current === baseId) {
-        await loadDetail(baseId);
+        await loadDetail(baseId, { folder: currentFolder });
       }
       await loadBases();
       message.success(t("knowledgeBases.uploaded"));
@@ -242,7 +263,10 @@ export function useKnowledgeDocumentActions(
       );
       setFolderModalOpen(false);
       setFolderName("");
-      await loadDetail(selected.id, { silent: true });
+      if (browsingMode === "v2") {
+        setTreeFolderPages({});
+      }
+      await loadDetail(selected.id, { silent: true, folder: currentFolder });
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.createFolderFailed"), t),
@@ -376,6 +400,12 @@ export function useKnowledgeDocumentActions(
   const openMoveEntry = async (document: KnowledgeDocument) => {
     setMoveTarget(document);
     setMoveDestination(null);
+    if (browsingMode === "v2") {
+      // KnowledgeMoveModal lazily loads writable base folders in v2 mode.
+      setMoveDocsByBase({});
+      setMoveLoading(false);
+      return;
+    }
     const others = moveBases.filter((base) => base.id !== selected?.id);
     if (!others.length) {
       setMoveDocsByBase({});
@@ -394,19 +424,28 @@ export function useKnowledgeDocumentActions(
     setMoveLoading(false);
   };
 
-  const moveEntry = async () => {
-    if (!selected || !moveTarget || moveDestination === null) return;
+  const moveEntry = async (destinationOverride?: {
+    kbId: string;
+    path: string;
+  }) => {
+    const dest = destinationOverride ?? moveDestination;
+    if (!selected || !moveTarget || dest === null) return;
     setMoving(true);
     try {
       await knowledgeBasesApi.moveDocument(
         selected.id,
         moveTarget.id,
-        moveDestination.path,
-        moveDestination.kbId,
+        dest.path,
+        dest.kbId,
       );
       setMoveTarget(null);
-      await loadDetail(selected.id);
-      const destBase = bases.find((base) => base.id === moveDestination.kbId);
+      if (browsingMode === "v2") {
+        setFolderPages({});
+        setTreeFolderPages({});
+        invalidateExcerpts("all");
+      }
+      await loadDetail(selected.id, { folder: currentFolder });
+      const destBase = bases.find((base) => base.id === dest.kbId);
       if (destBase && destBase.id !== selected.id) {
         await loadBases();
         message.success(
@@ -426,7 +465,11 @@ export function useKnowledgeDocumentActions(
     if (!selected) return;
     try {
       await knowledgeBasesApi.deleteDocument(selected.id, documentId);
-      await loadDetail(selected.id);
+      if (browsingMode === "v2") {
+        setTreeFolderPages({});
+        invalidateExcerpts([documentId]);
+      }
+      await loadDetail(selected.id, { folder: currentFolder });
       await loadBases();
     } catch (error) {
       message.error(
@@ -440,7 +483,10 @@ export function useKnowledgeDocumentActions(
     try {
       await knowledgeBasesApi.reindexDocument(selected.id, documentId);
       message.success(t("knowledgeBases.rebuildDocumentSuccess"));
-      await loadDetail(selected.id);
+      if (browsingMode === "v2") {
+        invalidateExcerpts([documentId]);
+      }
+      await loadDetail(selected.id, { folder: currentFolder });
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.rebuildDocumentFailed"), t),

@@ -1,7 +1,11 @@
 import { useMemo } from "react";
 import { Folder } from "lucide-react";
-import { DEFAULT_KNOWLEDGE_LIMITS } from "@/api/modules/knowledgeBases";
+import {
+  DEFAULT_KNOWLEDGE_LIMITS,
+  type KnowledgeDocument,
+} from "@/api/modules/knowledgeBases";
 import { KnowledgeBaseAvatar } from "@/components/knowledgeIcons";
+import { extractTreeFoldersFromAllPage } from "./knowledgeBrowserState";
 import {
   buildKnowledgeFileTree,
   buildKnowledgeMoveTree,
@@ -33,13 +37,17 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
   const {
     baseQuery,
     bases,
+    browsingMode,
     capability,
     currentFolder,
     documents,
+    folderEntriesRef,
+    folderPages,
     moveDocsByBase,
     moveTarget,
     selected,
     t,
+    treeFolderPages,
     user,
   } = kbPage;
   const canManageSelected = Boolean(
@@ -55,7 +63,10 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
     ? bases.filter((base) => base.owner_user_id === user.id).length
     : 0;
   const atBaseLimit = ownedBaseCount >= limits.max_bases_per_owner;
-  const fileCount = documents.filter((document) => !document.is_dir).length;
+  const fileCount =
+    browsingMode === "v2"
+      ? (selected?.doc_count ?? 0)
+      : documents.filter((document) => !document.is_dir).length;
   const documentCap = knowledgeDocumentCap(
     selected?.max_documents,
     limits.max_docs_per_kb,
@@ -64,17 +75,56 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
     fileCount,
     documentCap,
   );
-  const folderEntries = documents
-    .filter((document) =>
-      isDirectKnowledgeChild(document.path || document.filename, currentFolder),
-    )
-    .sort((a, b) => {
-      const dirDelta = Number(Boolean(b.is_dir)) - Number(Boolean(a.is_dir));
-      if (dirDelta !== 0) return dirDelta;
-      return knowledgeBasename(a.path || a.filename).localeCompare(
-        knowledgeBasename(b.path || b.filename),
-      );
-    });
+  const currentFolderPage = folderPages[currentFolder];
+  const currentFolderLoading =
+    browsingMode === "v2"
+      ? Boolean(currentFolderPage?.loading && !currentFolderPage.loaded)
+      : false;
+  const currentFolderLoadingMore =
+    browsingMode === "v2" ? Boolean(currentFolderPage?.loadingMore) : false;
+  const currentFolderHasMore =
+    browsingMode === "v2" ? Boolean(currentFolderPage?.hasMore) : false;
+  const folderEntries = useMemo(() => {
+    if (browsingMode === "v2") {
+      return currentFolderPage?.items ?? [];
+    }
+    return documents
+      .filter((document) =>
+        isDirectKnowledgeChild(document.path || document.filename, currentFolder),
+      )
+      .sort((a, b) => {
+        const dirDelta = Number(Boolean(b.is_dir)) - Number(Boolean(a.is_dir));
+        if (dirDelta !== 0) return dirDelta;
+        return knowledgeBasename(a.path || a.filename).localeCompare(
+          knowledgeBasename(b.path || b.filename),
+        );
+      });
+  }, [browsingMode, currentFolder, currentFolderPage?.items, documents]);
+  folderEntriesRef.current = folderEntries;
+  const currentBaseCachedFolders = useMemo(() => {
+    const map: Record<
+      string,
+      {
+        folders: KnowledgeDocument[];
+        hasMore: boolean;
+        nextAfterId: string | null;
+      }
+    > = {};
+    for (const [folder, page] of Object.entries(folderPages)) {
+      const extracted = extractTreeFoldersFromAllPage(page);
+      if (extracted) map[folder] = extracted;
+    }
+    for (const [folder, slice] of Object.entries(treeFolderPages)) {
+      if (slice.loaded) {
+        map[folder] = {
+          folders: slice.folders,
+          hasMore: slice.hasMore,
+          nextAfterId: slice.nextAfterId,
+        };
+      }
+    }
+    return map;
+  }, [folderPages, treeFolderPages]);
   const cardEntries = folderEntries.filter((document) => !document.is_dir);
   const folderCrumbs = knowledgeBreadcrumb(
     currentFolder,
@@ -204,6 +254,11 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
     fileCount,
     documentCap,
     isAtDocumentLimit,
+    currentFolderPage,
+    currentFolderLoading,
+    currentFolderLoadingMore,
+    currentFolderHasMore,
+    currentBaseCachedFolders,
     folderEntries,
     cardEntries,
     folderCrumbs,

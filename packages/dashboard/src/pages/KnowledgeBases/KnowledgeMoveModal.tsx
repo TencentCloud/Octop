@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { App, Modal, Spin, Tree } from "antd";
-import type { TreeDataNode } from "antd";
+import { App, Modal, Spin, Tree, type TreeDataNode } from "@octop/ui";
 import { Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -8,8 +7,8 @@ import {
   knowledgeBasesApi,
   type KnowledgeBase,
   type KnowledgeDocument,
-} from "../../api/modules/knowledgeBases";
-import { apiErrorMessage } from "../../utils/apiError";
+} from "@/api/modules/knowledgeBases";
+import { apiErrorMessage } from "@/utils/apiError";
 import {
   isAbortError,
   isCursorInvalidApiError,
@@ -26,7 +25,7 @@ import {
   knowledgeMoveKey,
   type KnowledgeFileTreeNode,
 } from "./knowledgeFolder";
-import { KnowledgeBaseAvatar } from "./knowledgeIcons";
+import { KnowledgeBaseAvatar } from "@/components/knowledgeIcons";
 
 const DOC_TREE_NODE_CLASS =
   "inline-flex max-w-full min-w-0 items-center gap-1.5";

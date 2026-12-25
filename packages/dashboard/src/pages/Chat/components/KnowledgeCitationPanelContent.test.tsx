@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { App } from "antd";
+import { App } from "@octop/ui";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OctopUser } from "../../../api/modules/auth";
