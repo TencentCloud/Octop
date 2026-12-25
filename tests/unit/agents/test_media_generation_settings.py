@@ -465,6 +465,110 @@ async def test_openai_compatible_classifies_vendor_named_image_models_correctly(
 
 
 @pytest.mark.asyncio
+async def test_openai_compatible_openrouter_fetches_dedicated_media_model_endpoints() -> None:
+    seen_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(request.url))
+        assert request.headers.get("Authorization") == "Bearer or-test-key"
+        if request.url.path == "/api/v1/images/models":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {"id": "tencent/hy-image-v3.5-preview"},
+                        {"id": "bytedance-seed/seedream-5-5"},
+                        {"id": "offline-image", "status": "deprecated"},
+                    ]
+                },
+            )
+        if request.url.path == "/api/v1/videos/models":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {"id": "tbc/mischief-1"},
+                        {"id": "bytedance/seedance-2.6"},
+                    ]
+                },
+            )
+        raise AssertionError(f"unexpected URL: {request.url}")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        models = await fetch_media_provider_models(
+            "openai-compatible",
+            "or-test-key",
+            base_url="https://openrouter.ai/api/v1",
+            client=client,
+        )
+
+    assert seen_urls == [
+        "https://openrouter.ai/api/v1/images/models",
+        "https://openrouter.ai/api/v1/videos/models",
+    ]
+    assert models == {
+        "ok": True,
+        "image_models": [
+            "bytedance-seed/seedream-5-5",
+            "tencent/hy-image-v3.5-preview",
+        ],
+        "video_models": [
+            "bytedance/seedance-2.6",
+            "tbc/mischief-1",
+        ],
+        "three_d_models": [],
+        "total_remote": 4,
+    }
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_openrouter_partial_failure_and_auth_error() -> None:
+    def partial_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/images/models":
+            return httpx.Response(200, json={"data": [{"id": "qwen/qwen-image-3-pro"}]})
+        return httpx.Response(503, json={"error": {"message": "unavailable"}})
+
+    def auth_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": {"message": "unauthorized"}})
+
+    def both_fail_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(502, text="bad gateway")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(partial_handler)) as client:
+        partial = await fetch_media_provider_models(
+            "openai-compatible",
+            "or-key",
+            base_url="https://openrouter.ai/api/v1",
+            client=client,
+        )
+    assert partial == {
+        "ok": True,
+        "image_models": ["qwen/qwen-image-3-pro"],
+        "video_models": [],
+        "three_d_models": [],
+        "total_remote": 1,
+    }
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(auth_handler)) as client:
+        auth_fail = await fetch_media_provider_models(
+            "openai-compatible",
+            "bad-key",
+            base_url="https://openrouter.ai/api/v1",
+            client=client,
+        )
+    assert auth_fail == {"ok": False, "error": "Media provider authentication failed"}
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(both_fail_handler)) as client:
+        both_fail = await fetch_media_provider_models(
+            "openai-compatible",
+            "or-key",
+            base_url="https://openrouter.ai/api/v1",
+            client=client,
+        )
+    assert both_fail == {"ok": False, "error": "Model list endpoint returned HTTP 502"}
+
+
+@pytest.mark.asyncio
 async def test_openai_compatible_clear_api_key_skips_stored_key_on_probe_and_fetch(
     store: tuple[MediaGenerationSettingsStore, SettingsRepo, SecretRepo],
 ) -> None:

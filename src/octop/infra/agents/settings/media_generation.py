@@ -366,10 +366,19 @@ def _validate_provider(
         raise _bad_args(f"three_d_model is required for provider {item.id}")
 
 
-def _openai_compat_models_url(base_url: str) -> str:
+def _is_openrouter_endpoint(base_url: str) -> bool:
+    host = (urlsplit(base_url).hostname or "").lower()
+    return host == "openrouter.ai" or host.endswith(".openrouter.ai")
+
+
+def _openai_compat_subpath_url(base_url: str, subpath: str) -> str:
     base = base_url.rstrip("/")
     parsed = urlsplit(base)
-    return f"{base}/v1/models" if not parsed.path.strip("/") else f"{base}/models"
+    return f"{base}/v1{subpath}" if not parsed.path.strip("/") else f"{base}{subpath}"
+
+
+def _openai_compat_models_url(base_url: str) -> str:
+    return _openai_compat_subpath_url(base_url, "/models")
 
 
 def _probe_url(provider: MediaProviderName, base_url: str) -> str:
@@ -566,6 +575,80 @@ def _classify_remote_models(
     )
 
 
+def _extract_model_items(payload: object) -> list[dict[str, Any]]:
+    if not isinstance(payload, dict):
+        return []
+    if isinstance(payload.get("data"), list):
+        return [item for item in payload["data"] if isinstance(item, dict)]
+    if isinstance(payload.get("output"), dict) and isinstance(
+        payload["output"].get("models"), list
+    ):
+        return [item for item in payload["output"]["models"] if isinstance(item, dict)]
+    if isinstance(payload.get("models"), list):
+        return [item for item in payload["models"] if isinstance(item, dict)]
+    return []
+
+
+def _extract_online_model_ids(entries: list[dict[str, Any]]) -> list[str]:
+    found: set[str] = set()
+    for item in entries:
+        model_id = str(item.get("id") or item.get("model") or "").strip()
+        if not model_id:
+            continue
+        status = str(item.get("status") or "").strip().lower()
+        if status and status not in {"online", "active", "available", "enabled"}:
+            continue
+        found.add(model_id)
+    return sorted(found)
+
+
+async def _fetch_openrouter_media_models(
+    http: httpx.AsyncClient,
+    *,
+    api_key: str,
+    base_url: str,
+) -> dict[str, object]:
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    image_models: list[str] = []
+    video_models: list[str] = []
+    errors: list[str] = []
+    succeeded = 0
+
+    for subpath, bucket in (("/images/models", "image"), ("/videos/models", "video")):
+        url = _openai_compat_subpath_url(base_url, subpath)
+        try:
+            response = await http.get(url, headers=headers)
+        except httpx.HTTPError as exc:
+            errors.append(str(exc))
+            continue
+        if response.status_code in {401, 403}:
+            return {"ok": False, "error": "Media provider authentication failed"}
+        if response.is_error:
+            errors.append(f"Model list endpoint returned HTTP {response.status_code}")
+            continue
+        try:
+            payload = response.json()
+        except ValueError:
+            errors.append("Model list endpoint returned invalid JSON")
+            continue
+        ids = _extract_online_model_ids(_extract_model_items(payload))
+        if bucket == "image":
+            image_models = ids
+        else:
+            video_models = ids
+        succeeded += 1
+
+    if succeeded == 0:
+        return {"ok": False, "error": errors[0] if errors else "Failed to fetch models"}
+    return {
+        "ok": True,
+        "image_models": image_models,
+        "video_models": video_models,
+        "three_d_models": [],
+        "total_remote": len(image_models) + len(video_models),
+    }
+
+
 async def fetch_media_provider_models(
     provider: MediaProviderName,
     api_key: str,
@@ -574,6 +657,11 @@ async def fetch_media_provider_models(
     client: httpx.AsyncClient | None = None,
 ) -> dict[str, object]:
     """Fetch remote models from a provider's model-list endpoint and classify by modality."""
+    if provider == "openai-compatible" and _is_openrouter_endpoint(base_url):
+        if client is not None:
+            return await _fetch_openrouter_media_models(client, api_key=api_key, base_url=base_url)
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as http:
+            return await _fetch_openrouter_media_models(http, api_key=api_key, base_url=base_url)
 
     async def _request(http: httpx.AsyncClient) -> httpx.Response:
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
@@ -603,16 +691,7 @@ async def fetch_media_provider_models(
     except ValueError:
         return {"ok": False, "error": "Model list endpoint returned invalid JSON"}
 
-    raw_items: list[dict[str, Any]] = []
-    if isinstance(payload, dict):
-        if isinstance(payload.get("data"), list):
-            raw_items = [item for item in payload["data"] if isinstance(item, dict)]
-        elif isinstance(payload.get("output"), dict) and isinstance(
-            payload["output"].get("models"), list
-        ):
-            raw_items = [item for item in payload["output"]["models"] if isinstance(item, dict)]
-        elif isinstance(payload.get("models"), list):
-            raw_items = [item for item in payload["models"] if isinstance(item, dict)]
+    raw_items = _extract_model_items(payload)
 
     image_models, video_models, three_d_models = _classify_remote_models(provider, raw_items)
     return {
