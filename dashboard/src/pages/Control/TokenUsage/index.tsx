@@ -39,6 +39,7 @@ import type {
   UsageUserOption,
   UsageViewTab,
 } from "../../../api/types/usage";
+import { formatExpertLabel } from "./utils/expertLabel";
 import { ContextView } from "./components/ContextView";
 import { OverviewView } from "./components/OverviewView";
 import { RequestsView } from "./components/RequestsView";
@@ -275,8 +276,10 @@ export default function TokenUsagePage() {
         .map(([id, info]) => ({
           value: id,
           label: info.deleted
-            ? `${info.label} (${t("tokenUsage.studio.deletedBadge")})`
-            : info.label,
+            ? `${formatExpertLabel(info.label, id)} (${t(
+                "tokenUsage.studio.deletedBadge",
+              )})`
+            : formatExpertLabel(info.label, id),
         })),
     ];
   }, [liveAgents, overviewData?.filter_options.agents, t]);

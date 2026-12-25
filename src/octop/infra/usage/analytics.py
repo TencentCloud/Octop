@@ -11,7 +11,7 @@ import statistics
 import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from octop.infra.agents.providers.resolved import list_resolved_models
@@ -73,15 +73,19 @@ def _agent_maps(server: Any) -> dict[str, str]:
     return {str(r.agent_id): str(r.name or r.agent_id) for r in rows}
 
 
-def _user_maps(server: Any) -> dict[int, str]:
-    out: dict[int, str] = {}
+def _user_rows(server: Any) -> list[Any]:
     um = getattr(server, "user_manager", None)
     users = (
         um.list_all(include_disabled=True)
         if um is not None
         else server.services.user_repo.list(include_disabled=True)
     )
-    for user in users:
+    return cast("list[Any]", users)
+
+
+def _user_maps(server: Any) -> dict[int, str]:
+    out: dict[int, str] = {}
+    for user in _user_rows(server):
         uid = getattr(user, "id", None)
         if uid is None:
             continue
@@ -89,6 +93,31 @@ def _user_maps(server: Any) -> dict[int, str]:
         display = getattr(user, "display_name", None)
         preferred = display.strip() if isinstance(display, str) and display.strip() else username
         out[int(uid)] = preferred
+    return out
+
+
+def _agent_owner_maps(server: Any) -> dict[str, dict[str, Any]]:
+    """Map live agent ids to their creator's account info for display labels."""
+    users: dict[int, tuple[str, str]] = {}
+    for user in _user_rows(server):
+        uid = getattr(user, "id", None)
+        if uid is None:
+            continue
+        username = str(getattr(user, "username", None) or uid).strip() or str(uid)
+        display = getattr(user, "display_name", None)
+        display_name = display.strip() if isinstance(display, str) and display.strip() else username
+        users[int(uid)] = (username, display_name)
+    out: dict[str, dict[str, Any]] = {}
+    for row in server.services.agent_repo.list_all(include_disabled=True):
+        uid = getattr(row, "user_id", None)
+        if uid is None:
+            continue
+        username, display_name = users.get(int(uid), ("", ""))
+        out[str(row.agent_id)] = {
+            "owner_user_id": int(uid),
+            "owner_username": username,
+            "owner_display_name": display_name,
+        }
     return out
 
 
@@ -369,6 +398,7 @@ def build_usage_overview(
     valid_split = (
         split_by if split_by in ("model", "provider", "agent", "source", "user") else "model"
     )
+    live_owners = _agent_owner_maps(server) if valid_split == "agent" else {}
     agent_snap: dict[str, str] = {}
     user_snap: dict[int, str] = {}
     for r in window_all_source_rows:
@@ -407,11 +437,13 @@ def build_usage_overview(
         prefix = ""
         name = key
         deleted = False
+        owner_fields: dict[str, Any] = {}
         if not is_other:
             if valid_split == "model":
                 prefix, name = _split_model(key)
             elif valid_split == "agent":
                 name, deleted = _resolve_agent_label(key, live_agents, agent_snap.get(key, ""))
+                owner_fields = live_owners.get(key, {})
             elif valid_split == "user":
                 uid = int(key) if key.isdigit() else 0
                 name, deleted = _resolve_user_label(uid, live_users, user_snap.get(uid, ""))
@@ -437,6 +469,7 @@ def build_usage_overview(
             "deleted": deleted,
             "is_other": is_other,
             "other_count": other_count,
+            **owner_fields,
             "total_tokens": t_total,
             "calls": sum(r.model_calls for r in items),
             "turns": sum(1 for r in items if r.source == "chat") if not norm_source else len(items),
@@ -889,7 +922,7 @@ def build_usage_sessions(
             s
             for s in recent
             if q
-            in f"{s['title']} {s['thread_id']} {s['agent_name']} {s['model']} {s['channel_type']}".lower()
+            in f"{s['title']} {s['thread_id']} {s['agent_id']} {s['agent_name']} {s['model']} {s['channel_type']}".lower()
         ]
     safe_limit = max(1, min(int(limit), 100))
 

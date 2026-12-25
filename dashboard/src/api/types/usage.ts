@@ -50,6 +50,9 @@ export interface UsageTrendSeries {
   deleted: boolean;
   is_other: boolean;
   other_count: number;
+  owner_user_id?: number | null;
+  owner_username?: string | null;
+  owner_display_name?: string | null;
   total_tokens: number;
   calls: number;
   turns: number;

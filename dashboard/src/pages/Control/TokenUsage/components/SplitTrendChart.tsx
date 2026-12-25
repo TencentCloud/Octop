@@ -18,6 +18,7 @@ import {
   sampleAxisTickIndices,
   shortDayLabel,
 } from "../utils/chartMath";
+import { formatExpertLabel, formatExpertOwner } from "../utils/expertLabel";
 import styles from "../index.module.less";
 
 interface SplitTrendChartProps {
@@ -200,6 +201,17 @@ export function SplitTrendChart({
         return t(`tokenUsage.studio.sources.${s.key}`, {
           defaultValue: s.name || s.key,
         });
+      }
+      if (splitBy === "agent") {
+        const label = formatExpertLabel(s.name || s.key, s.key);
+        const owner = formatExpertOwner({
+          user_id: s.owner_user_id,
+          username: s.owner_username,
+          display_name: s.owner_display_name,
+        });
+        return owner
+          ? `${label}(${t("tokenUsage.studio.expertCreator", { owner })})`
+          : label;
       }
       return s.name || s.key;
     },

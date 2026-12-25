@@ -3652,6 +3652,7 @@
       "pageSubtitle": "Full-scope ledger across chat, teams, cron, and background memory/care calls with context health diagnostics",
       "allModels": "All models",
       "deletedBadge": "Deleted",
+      "expertCreator": "Creator: {{owner}}",
       "otherItems": "Other ({{count}})",
       "recordsCount": "{{count}} records",
       "vsPrevPeriod": "vs previous period",
