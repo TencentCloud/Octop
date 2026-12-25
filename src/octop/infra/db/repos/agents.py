@@ -7,6 +7,7 @@ from datetime import datetime
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import UNSET, DbRow, bool_int, map_rows, now_ts, optional_updates
+from octop.infra.db.repos.search_outbox import SearchOutboxRepo
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT, group_visibility_sql
 
@@ -122,8 +123,11 @@ class AgentRow:
 
 
 class AgentRepo:
-    def __init__(self, db: DatabasePool) -> None:
+    def __init__(
+        self, db: DatabasePool, search_outbox_repo: SearchOutboxRepo | None = None
+    ) -> None:
         self._db = db
+        self._search = search_outbox_repo or SearchOutboxRepo(db)
 
     def create(
         self,
@@ -336,6 +340,7 @@ class AgentRepo:
 
     def delete(self, agent_id: str) -> None:
         with self._db.transaction() as conn:
+            self._search.enqueue_if_activated_in_tx(conn, "delete_agent", agent_id=agent_id)
             # No foreign key. Thread and usage rows cascade from ``agents``.
             conn.execute("DELETE FROM care_push_records WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agents WHERE agent_id = ?", (agent_id,))

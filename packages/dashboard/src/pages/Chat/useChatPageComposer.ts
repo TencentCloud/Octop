@@ -9,6 +9,7 @@ import {
   type QueuedChatItem,
 } from "./hooks/useChatMessageQueue";
 import { useChatNavigation } from "./hooks/useChatNavigation";
+import { peekPendingSearchJump } from "@/components/GlobalSearch/globalSearchSession";
 import { useChatSessionActions } from "./hooks/useChatSessionActions";
 import { useChatComposerResources } from "./hooks/useChatComposerResources";
 import { useChatContextWindow } from "./hooks/useChatContextWindow";
@@ -123,6 +124,14 @@ export function useChatPageComposer(outer: Record<string, any>) {
     sessionsLoading: outer.sessionsLoading,
     prefillInputRef: outer.prefillInputRef,
     loadHistory: outer.loadHistory,
+    skipHistoryLoad:
+      Boolean(outer.anchorWindowActive) ||
+      Boolean(outer.anchorLoading) ||
+      Boolean(outer.searchJumpHold) ||
+      Boolean(
+        peekPendingSearchJump()?.kind === "conversation" &&
+        peekPendingSearchJump()?.anchorKey,
+      ),
     clearMessages: outer.clearMessages,
     ensureThreadInList: outer.ensureThreadInList,
     fetchSessions: outer.fetchSessions,

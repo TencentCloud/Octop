@@ -84,6 +84,7 @@ export function ChatInputBody(outer: Record<string, any>) {
             ref={outer.textareaRef}
             className="chat-user-text min-h-11 max-h-40 flex-1 px-0 py-1 text-base leading-relaxed text-foreground transition-[height] duration-150 placeholder:text-muted-foreground md:text-[15px] max-md:min-h-10"
             value={outer.text}
+            onFocus={outer.onComposerFocus}
             onChange={(e) => {
               outer.userHasEditedRef.current = true;
               outer.handleTextChange(e.target.value);

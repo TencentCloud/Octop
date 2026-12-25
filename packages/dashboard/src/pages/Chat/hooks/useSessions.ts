@@ -171,7 +171,7 @@ export function useSessions(agentId: string | null) {
         // Agent switched while the probe was in flight — do not rewrite URL.
         if (readStoreAgentId() !== agentId) return "unknown";
         const found = valid.some((s) => s.id === threadId);
-        if (!found) return "missing";
+        if (!found) return more ? "unknown" : "missing";
         applySessionPage(
           valid,
           more || valid.length > limit,

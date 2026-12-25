@@ -138,6 +138,24 @@ beforeEach(() => {
 });
 
 describe("ChatInput prefill clear-on-send", () => {
+  it("dismisses an active search highlight on composer focus without sending", () => {
+    const dismiss = vi.fn();
+    const onSend = vi.fn();
+    render(
+      <ChatInput
+        onComposerFocus={dismiss}
+        onSend={onSend}
+        onCancel={vi.fn()}
+        onNewChat={vi.fn()}
+        isStreaming={false}
+      />,
+    );
+    expect(dismiss).not.toHaveBeenCalled();
+    fireEvent.focus(screen.getByRole("textbox"));
+    expect(dismiss).toHaveBeenCalledOnce();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
   it("does not restore stale initialText after send (skill-card prefill path)", async () => {
     // Mirrors welcome skill/quick-card flow:
     // 1) setPrefillText fills the composer imperatively while parent initialText

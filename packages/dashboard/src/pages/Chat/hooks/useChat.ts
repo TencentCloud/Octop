@@ -13,6 +13,10 @@ import {
 } from "../utils/mergeHistoryTail";
 import { readInflightTail } from "../utils/inflightTranscriptCache";
 import {
+  useChatAnchorWindow,
+  type FailedHistoryOp,
+} from "./useChatAnchorWindow";
+import {
   type ChatAttachment,
   type ChatMessage,
   type UserComposerContext,
@@ -61,9 +65,7 @@ export function useChat(
     chatStore.setSessionTeamRoom(stableSessionId, isTeamRoom);
   }, [stableSessionId, isTeamRoom]);
   const [historyError, setHistoryError] = useState(false);
-  const failedHistoryOperation = useRef<"initial" | "older" | "latest">(
-    "initial",
-  );
+  const failedHistoryOperation = useRef<FailedHistoryOp>("initial");
   useEffect(() => {
     setHistoryError(false);
   }, [stableSessionId]);
@@ -117,6 +119,8 @@ export function useChat(
     };
   }, [stableSessionId, agentId]);
 
+  const resetAnchorWindowRef = useRef<() => void>(() => {});
+
   const attachAfterHistory = useCallback(
     (key: string, targetThreadId: string) => {
       if (!agentId || !targetThreadId) return;
@@ -147,6 +151,7 @@ export function useChat(
       sessionMode?: string | null,
     ) => {
       const key = storeKey || stableSessionId;
+      if (key === stableSessionId) resetAnchorWindowRef.current();
 
       const userMsg: ChatMessage = {
         id: generateId(),
@@ -503,12 +508,45 @@ export function useChat(
     [agentId, stableSessionId, historyRefreshing, historyLoading],
   );
 
+  const {
+    anchorWindow,
+    anchorNotice,
+    anchorLoading,
+    resetAnchorWindow,
+    openAnchorWindow,
+    loadOlderAround,
+    loadNewerAround,
+    dismissAnchorHighlight,
+    exitAnchorWindow,
+  } = useChatAnchorWindow({
+    stableSessionId,
+    agentId,
+    loadHistory,
+    setHistoryError,
+    failedHistoryOperation,
+  });
+  resetAnchorWindowRef.current = resetAnchorWindow;
+
   const retryHistory = useCallback(async () => {
-    if (failedHistoryOperation.current === "older") await loadMoreHistory();
-    else if (failedHistoryOperation.current === "latest")
+    if (failedHistoryOperation.current === "around_older") {
+      await loadOlderAround();
+    } else if (failedHistoryOperation.current === "around_newer") {
+      await loadNewerAround();
+    } else if (failedHistoryOperation.current === "older") {
+      await loadMoreHistory();
+    } else if (failedHistoryOperation.current === "latest") {
       await refreshHistory();
-    else await loadHistory(stableSessionId);
-  }, [loadMoreHistory, refreshHistory, loadHistory, stableSessionId]);
+    } else {
+      await loadHistory(stableSessionId);
+    }
+  }, [
+    loadOlderAround,
+    loadNewerAround,
+    loadMoreHistory,
+    refreshHistory,
+    loadHistory,
+    stableSessionId,
+  ]);
 
   /**
    * Edit a historical user message: truncate everything from that message
@@ -586,17 +624,18 @@ export function useChat(
   );
 
   return {
-    messages,
+    messages: anchorWindow ? anchorWindow.messages : messages,
     isStreaming,
     thinkingStartedAt,
     runUsage,
     contextUsage,
-    historyLoading,
+    historyLoading: anchorLoading || historyLoading,
     historyError,
-    historyHasMore,
-    historyLoadingMore,
+    historyHasMore: anchorWindow ? anchorWindow.hasOlder : historyHasMore,
+    historyHasNewer: anchorWindow ? anchorWindow.hasNewer : false,
+    historyLoadingMore: anchorWindow ? anchorLoading : historyLoadingMore,
     historyRefreshing,
-    historyHydrated,
+    historyHydrated: anchorWindow ? true : historyHydrated,
     pendingPlanPath,
     liveSpeakers,
     activeTurnId,
@@ -605,10 +644,21 @@ export function useChat(
     editAndResend,
     cancelStream,
     loadHistory,
-    loadMoreHistory,
+    loadMoreHistory: anchorWindow ? loadOlderAround : loadMoreHistory,
+    loadNewerHistory: anchorWindow ? loadNewerAround : undefined,
     refreshHistory,
     retryHistory,
     clearMessages,
     resumeHitl,
+    openAnchorWindow,
+    dismissAnchorHighlight,
+    exitAnchorWindow,
+    resetAnchorWindow,
+    anchorWindowActive: anchorWindow !== null,
+    anchorLoading,
+    targetAnchorKey: anchorWindow?.targetAnchorKey ?? null,
+    anchorHighlightQuery: anchorWindow?.highlightQuery ?? null,
+    anchorStale: anchorWindow?.anchorStale ?? false,
+    anchorNotice,
   };
 }

@@ -2,22 +2,30 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
+from langchain_core.messages import messages_from_dict
 
 from octop.api.common.agent import agent_is_shared, require_agent_row
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.deps import current_user, get_server
 from octop.api.routers.chat.models import ForkThreadBody, RebindSessionBody, RenameThreadBody
 from octop.api.routers.chat.serialize import (
+    _HISTORY_DATA_ERRORS,
     HISTORY_DEFAULT_LIMIT,
+    _alias_managed_file_delivery,
     _backfill_thread_projection,
     _clamp_history_limit,
+    _enrich_history_tool_media,
+    _HistoryPage,
     _load_projected_thread_messages,
+    _sanitize_surrogate_values,
+    _serialize_history_message,
 )
 from octop.i18n import error_message
 from octop.infra.agents.security.hitl_session import parse_hitl_session_policy
@@ -450,6 +458,124 @@ async def get_thread_context_usage(
             if breakdown.segments.get(key, 0) > 0
         ],
     }
+
+
+@router.get(
+    "/agents/{agent_id}/threads/{thread_id}/history/around",
+    summary="History window around a search anchor",
+)
+async def get_thread_history_around(
+    agent_id: str,
+    thread_id: str,
+    anchor: str | None = None,
+    direction: Literal["around", "older", "newer"] = "around",
+    cursor: str | None = None,
+    before: int = 10,
+    after: int = 10,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return a bidirectional window around ``msg:<id>`` or ``seq:<gen>:<seq>``.
+
+    Each row carries a stable ``anchor_key``. A rebuilt generation marks the
+    previous ``seq`` anchor as ``anchor_stale``.
+    """
+    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    runtime = getattr(server, "app_runtime", None)
+    service = getattr(runtime, "search_service", None) if runtime is not None else None
+    if service is None:
+        raise OctopError(ErrorCode.NOT_FOUND, "search service is not available")
+    loop = asyncio.get_running_loop()
+    result = await loop.run_in_executor(
+        None,
+        lambda: service.history_around(
+            actor_user_id=user.id,
+            agent_id=agent_id,
+            thread_id=thread_id,
+            anchor=anchor,
+            direction=direction,
+            cursor=cursor,
+            before=before,
+            after=after,
+            as_user=as_user,
+        ),
+    )
+    payload: dict[str, Any] = result.to_dict()
+    services = getattr(server, "services", None)
+    thread_repo = getattr(services, "thread_repo", None) or getattr(
+        getattr(services, "repos", None), "thread_repo", None
+    )
+    thread_row = thread_repo.get(thread_id) if thread_repo is not None else None
+    has_user_repo = getattr(services, "user_repo", None) is not None
+    payload["messages"] = _serialize_around_messages(
+        payload.get("messages") or [],
+        user=user,
+        agent_id=agent_id,
+        thread_id=thread_id,
+        server=server if has_user_repo else None,
+        owner_user_id=getattr(thread_row, "user_id", None),
+    )
+    return payload
+
+
+def _serialize_around_messages(
+    rows: list[Any],
+    *,
+    user: Any,
+    agent_id: str,
+    thread_id: str | None = None,
+    server: Any = None,
+    owner_user_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """Project stored wire messages into the dashboard history shape."""
+    serialized: list[dict[str, Any]] = []
+    meta: list[dict[str, Any]] = []
+    page = _HistoryPage(thread_id=thread_id)
+    for page_index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        wire = row.get("message")
+        if not isinstance(wire, dict):
+            continue
+        seq = row.get("seq")
+        seq_int = seq if isinstance(seq, int) else None
+        stage = "row_decode"
+        try:
+            message = messages_from_dict([wire])[0]
+            stage = "message_serialize"
+            entry = _serialize_history_message(
+                message,
+                user=user,
+                fallback_created_at=row.get("created_at"),
+                page=page,
+                seq=seq_int,
+            )
+            if entry is None:
+                continue
+            entry = _sanitize_surrogate_values(entry)
+        except _HISTORY_DATA_ERRORS as exc:
+            page.warn(stage, type(exc), seq=seq_int, page_index=page_index)
+            continue
+        serialized.append(entry)
+        meta.append(row)
+    _alias_managed_file_delivery(serialized, page=page)
+    serialized = _enrich_history_tool_media(serialized, agent_id=agent_id, page=page)
+    if server is not None and isinstance(owner_user_id, int) and owner_user_id > 0:
+        _attach_message_authors(server, serialized, owner_user_id=owner_user_id)
+    out: list[dict[str, Any]] = []
+    for row, entry in zip(meta, serialized, strict=True):
+        out.append(
+            {
+                "anchor_key": row.get("anchor_key"),
+                "seq": row.get("seq"),
+                "message_id": row.get("message_id"),
+                "role": entry.get("role"),
+                "message": entry,
+                "created_at": row.get("created_at"),
+            }
+        )
+    return out
 
 
 @router.get("/agents/{agent_id}/threads/{thread_id}/history", summary="Thread history")

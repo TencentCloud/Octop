@@ -199,6 +199,8 @@ export interface ChatMessage {
   editedFiles?: string[];
   /** Decision-model pass for this turn. Shown inside the process fold. */
   decision?: DecisionNotice;
+  /** Stable history locator from ``/history/around`` (`msg:<id>` or `seq:<gen>:<seq>`). */
+  anchorKey?: string;
 }
 
 /** Per-session state held in the chat store's module-scoped Map. */

@@ -82,6 +82,8 @@ export interface UseAutoScrollOptions {
   overscrollBottomThreshold?: number;
   /** When true on a deps tick, skip the automatic instant follow scroll. */
   skipNextDepsScrollRef?: React.MutableRefObject<boolean>;
+  /** Pause follow-to-bottom, used by the search anchor history window. */
+  pauseFollow?: boolean;
 }
 
 export interface UseAutoScrollReturn {
@@ -115,6 +117,7 @@ export function useAutoScroll({
   onOverscrollBottom,
   overscrollBottomThreshold = OVERSCROLL_BOTTOM_THRESHOLD,
   skipNextDepsScrollRef,
+  pauseFollow = false,
 }: UseAutoScrollOptions = {}): UseAutoScrollReturn {
   const internalContainerRef = useRef<HTMLDivElement>(null);
   const internalEndRef = useRef<HTMLDivElement>(null);
@@ -212,8 +215,13 @@ export function useAutoScroll({
     [armProgrammaticGuard],
   );
 
+  const pauseFollowRef = useRef(pauseFollow);
+  pauseFollowRef.current = pauseFollow;
+  const prevPauseFollowRef = useRef(pauseFollow);
+
   const scrollToBottomInFollowMode = useCallback(
-    (instant = false, sync = false) => {
+    (instant = false, sync = false, force = false) => {
+      if (!force && pauseFollowRef.current) return;
       if (scrollModeRef.current !== "follow") return;
 
       const run = () => {
@@ -278,7 +286,7 @@ export function useAutoScroll({
   const scrollToBottom = useCallback(
     (instant = false, sync = false) => {
       enterFollowMode();
-      scrollToBottomInFollowMode(instant, sync);
+      scrollToBottomInFollowMode(instant, sync, true);
     },
     [enterFollowMode, scrollToBottomInFollowMode],
   );
@@ -295,6 +303,15 @@ export function useAutoScroll({
   // Layout-phase follow: pin before paint so growing bubbles never sit below
   // the fold for a frame. One trailing rAF re-pins after Virtuoso/tool measure.
   useLayoutEffect(() => {
+    const wasPaused = prevPauseFollowRef.current;
+    prevPauseFollowRef.current = pauseFollow;
+    if (pauseFollow) {
+      enterFreeMode();
+      return;
+    }
+    if (wasPaused) {
+      enterFollowMode();
+    }
     if (skipNextDepsScrollRef?.current) {
       skipNextDepsScrollRef.current = false;
       return;
@@ -310,8 +327,16 @@ export function useAutoScroll({
         scrollToBottomInFollowMode(true, true);
       }
     });
+  }, [
     // eslint-disable-next-line react-hooks/exhaustive-deps -- caller supplies dynamic dependency list
-  }, [...deps, scrollToBottomInFollowMode, skipNextDepsScrollRef, getScroller]);
+    ...deps,
+    pauseFollow,
+    enterFollowMode,
+    enterFreeMode,
+    scrollToBottomInFollowMode,
+    skipNextDepsScrollRef,
+    getScroller,
+  ]);
 
   useEffect(() => {
     const container = getScroller();
@@ -414,7 +439,7 @@ export function useAutoScroll({
       }
 
       // Scrolling down / settled: only resume follow when truly near the end.
-      if (isAtBottom(FOLLOW_RESUME_THRESHOLD)) {
+      if (!pauseFollowRef.current && isAtBottom(FOLLOW_RESUME_THRESHOLD)) {
         enterFollowMode();
       } else if (scrollModeRef.current === "free") {
         setShowScrollBtn(true);
@@ -436,6 +461,7 @@ export function useAutoScroll({
       }
       // Bottom overscroll refresh must work even under programmatic pin.
       if (e.deltaY > 0 && isAtBottom()) {
+        if (pauseFollowRef.current) return;
         if (!isProgrammaticRef.current && isAtBottom(FOLLOW_RESUME_THRESHOLD)) {
           enterFollowMode();
         }
@@ -470,13 +496,14 @@ export function useAutoScroll({
       // Finger moves up → content scrolls down; when already at bottom, count
       // as overscroll toward refresh.
       if (dyStep > 0 && isAtBottom()) {
+        if (pauseFollowRef.current) return;
         accumulateOverscroll(dyStep);
       }
     };
 
     const handleTouchEnd = (): void => {
       setTimeout(() => {
-        if (isAtBottom(FOLLOW_RESUME_THRESHOLD)) {
+        if (!pauseFollowRef.current && isAtBottom(FOLLOW_RESUME_THRESHOLD)) {
           enterFollowMode();
         } else if (scrollModeRef.current === "free") {
           setShowScrollBtn(true);
@@ -488,6 +515,7 @@ export function useAutoScroll({
     };
 
     const handleResize = (): void => {
+      if (pauseFollowRef.current) return;
       // A manual disclosure (reasoning fold) grows in place. Following the
       // bottom would shove the row the user just opened up to the top.
       if (container.dataset.holdScroll) {

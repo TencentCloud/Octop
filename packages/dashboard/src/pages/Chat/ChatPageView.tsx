@@ -38,6 +38,7 @@ import MemoryMaintenanceBanner from "./components/MemoryMaintenanceBanner";
 import HistoryMigrationBanner from "./components/HistoryMigrationBanner";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import { OPEN_NAV_RECORDS_EVENT } from "@/layouts/chatHistoryRail";
+import { openGlobalSearch } from "@/components/GlobalSearch/globalSearchSession";
 import { ChatPageComposer } from "./ChatPageComposer";
 
 export function ChatPageView(outer: Record<string, any>) {
@@ -352,9 +353,35 @@ export function ChatPageView(outer: Record<string, any>) {
                         historyLoadingMore={outer.historyLoadingMore}
                         historyRefreshing={outer.historyRefreshing}
                         onLoadMoreHistory={outer.loadMoreHistory}
+                        onLoadNewerHistory={outer.loadNewerHistory}
+                        historyHasNewer={outer.historyHasNewer}
                         onRefreshHistory={outer.refreshHistory}
-                        isStreaming={outer.isStreaming}
-                        liveSpeakers={outer.liveSpeakers}
+                        pauseAutoScroll={outer.anchorWindowActive}
+                        targetAnchorKey={outer.targetAnchorKey}
+                        highlightQuery={outer.anchorHighlightQuery}
+                        onDismissHighlight={
+                          outer.hasAnchorHighlight
+                            ? outer.dismissAnchorHighlight
+                            : undefined
+                        }
+                        anchorStale={outer.anchorStale}
+                        anchorNotice={outer.anchorNotice}
+                        onBackToLatest={
+                          outer.showAnchorNav
+                            ? () => void outer.exitAnchorWindow()
+                            : undefined
+                        }
+                        onBackToSearch={
+                          outer.showAnchorNav
+                            ? () => openGlobalSearch({ restore: true })
+                            : undefined
+                        }
+                        isStreaming={
+                          outer.anchorWindowActive ? false : outer.isStreaming
+                        }
+                        liveSpeakers={
+                          outer.anchorWindowActive ? [] : outer.liveSpeakers
+                        }
                         thinkingStartedAt={outer.thinkingStartedAt}
                         sessionKey={outer.activeThreadId ?? undefined}
                         onRegenerate={outer.handleRegenerate}
@@ -380,6 +407,7 @@ export function ChatPageView(outer: Record<string, any>) {
                             : outer.openFileList
                         }
                         turnStatusNotice={
+                          !outer.anchorWindowActive &&
                           !outer.isTeamChat &&
                           outer.lastTurn &&
                           shouldShowTurnOutcome(outer.lastTurn) ? (
@@ -399,6 +427,7 @@ export function ChatPageView(outer: Record<string, any>) {
                                 ) {
                                   return;
                                 }
+                                outer.resetAnchorWindow?.();
                                 void chatStore.sendTurn(
                                   outer.activeThreadId,
                                   { resumeTurnId },

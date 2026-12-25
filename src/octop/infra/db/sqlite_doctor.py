@@ -16,7 +16,15 @@ from typing import Any, Literal
 
 _SQLITE_SUFFIXES = frozenset({".db", ".sqlite"})
 _SKIP_DIR_NAMES = frozenset({"backups", ".git", "__pycache__"})
-_SKIP_MARKERS = (".bak", ".tmp", ".corrupt", ".recovered", ".recovering", ".migrated-")
+_SKIP_MARKERS = (
+    ".bak",
+    ".tmp",
+    ".corrupt",
+    ".recovered",
+    ".recovering",
+    ".migrated-",
+    ".search.db",
+)
 
 
 @dataclass(frozen=True)

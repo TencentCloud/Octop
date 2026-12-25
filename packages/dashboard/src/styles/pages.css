@@ -274,6 +274,97 @@ html[data-theme="dark"] [data-dock-panel] {
     }
   }
 
+  [data-search-anchor="true"] {
+    border-radius: 12px;
+    background: color-mix(
+      in srgb,
+      var(--fn-color-brand, #2563eb) 5%,
+      transparent
+    );
+    box-shadow: inset 3px 0 0
+      color-mix(in srgb, var(--fn-color-brand, #2563eb) 48%, transparent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-search-anchor="true"] {
+      animation: searchAnchorPulse 500ms ease-out;
+    }
+  }
+
+  @keyframes searchAnchorPulse {
+    from {
+      background-color: color-mix(
+        in srgb,
+        var(--fn-color-brand, #2563eb) 14%,
+        transparent
+      );
+    }
+  }
+
+  ::highlight(octop-search-hit) {
+    background-color: rgba(250, 204, 21, 0.42);
+    color: inherit;
+  }
+
+  .anchor-window .messageList {
+    padding-top: 44px;
+  }
+
+  .search-anchor-banner {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    box-sizing: border-box;
+    height: 44px;
+    margin-bottom: -44px;
+    padding: 8px 12px;
+    background: var(--background, #fff);
+  }
+
+  .search-anchor-banner button {
+    flex-shrink: 0;
+    cursor: pointer;
+    color: var(--foreground);
+    background: var(--secondary);
+    font-size: 12px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    border: none;
+  }
+
+  .search-anchor-banner button:hover {
+    background: var(--accent);
+  }
+
+  .search-anchor-banner .search-anchor-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--muted-foreground);
+    background: transparent;
+  }
+
+  @media (max-width: 480px) {
+    .search-anchor-banner {
+      gap: 4px;
+      padding-inline: 6px;
+    }
+
+    .search-anchor-banner button {
+      padding-inline: 5px;
+    }
+  }
+
+  .search-anchor-query {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   @container chat-main (max-width: 560px) {
     .chat-input {
       padding-inline: 12px;

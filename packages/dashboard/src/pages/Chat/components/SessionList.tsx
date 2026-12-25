@@ -10,8 +10,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Search } from "lucide-react";
-import { cn } from "@octop/ui";
+import SearchTriggerButton from "../../../components/GlobalSearch/SearchTriggerButton";
 import { type Session } from "../hooks/useSessions";
 import { saveSessionShared } from "../utils/shareSession";
 import type { OctopAgent } from "@/context/AgentContext";
@@ -111,7 +110,7 @@ export default function SessionList({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const liveWorkingIds = useSessionWorkIds();
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchQuery = "";
   const [showingHidden, setShowingHidden] = useState(false);
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
   const editDrawerMounted = useRef(false);
@@ -369,22 +368,7 @@ export default function SessionList({
         <div className="mb-2.5 flex shrink-0 items-center px-3 md:mb-0 md:box-border md:h-14.5 md:py-0">
           {agents.length > 0 ? (
             <div className="relative m-0 min-w-0 flex-1" data-octop-no-drag>
-              <Search
-                size={14}
-                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
-                strokeWidth={2}
-              />
-              <input
-                type="search"
-                className={cn(
-                  "box-border h-9 w-full rounded-[10px] border border-foreground/8 bg-background pr-3 pl-8.5 text-[13px] text-foreground shadow-none outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground/70 focus:border-(--border-strong) focus:ring-2 focus:ring-[color-mix(in_srgb,var(--focus-accent)_14%,transparent)] [&::-webkit-search-cancel-button]:appearance-none",
-                  headerEnd && "pr-9",
-                )}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t("chat.searchSessions", "搜索会话")}
-                aria-label={t("chat.searchSessions", "搜索会话")}
-              />
+              <SearchTriggerButton hasTrailing={Boolean(headerEnd)} />
               {headerEnd ? (
                 <div className="absolute top-1/2 right-1 -translate-y-1/2">
                   {headerEnd}

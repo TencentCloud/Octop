@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, now_ts
+from octop.infra.db.repos.search_outbox import SearchOutboxRepo
 
 
 @dataclass(frozen=True)
@@ -57,8 +59,86 @@ class ThreadProjectionSummary:
 class ThreadMessageRepo:
     """Keep checkpoint-sized data out of normal dashboard history reads."""
 
-    def __init__(self, db: DatabasePool) -> None:
+    def __init__(
+        self, db: DatabasePool, search_outbox_repo: SearchOutboxRepo | None = None
+    ) -> None:
         self._db = db
+        self._search = search_outbox_repo or SearchOutboxRepo(db)
+
+    def get_projection_state(self, thread_id: str) -> tuple[str, int, int]:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT status, generation, write_version FROM thread_history_projection "
+                "WHERE thread_id = ?",
+                (thread_id,),
+            ).fetchone()
+        if row is None:
+            return ("pending", 1, 0)
+        return (str(row["status"]), int(row["generation"]), int(row["write_version"]))
+
+    def read_rows_if_ready(
+        self,
+        thread_id: str,
+        seqs: Sequence[int],
+        *,
+        expected_generation: int | None = None,
+    ) -> list[ThreadMessageRow] | None:
+        wanted = [int(seq) for seq in seqs]
+        with self._db.connect() as conn:
+            if not wanted:
+                state = conn.execute(
+                    "SELECT status, generation FROM thread_history_projection WHERE thread_id = ?",
+                    (thread_id,),
+                ).fetchone()
+                if state is None or str(state["status"]) != "ready":
+                    return None
+                generation = int(state["generation"])
+                if expected_generation is not None and generation != expected_generation:
+                    return None
+                return []
+            placeholders = ",".join("?" for _ in wanted)
+            rows = conn.execute(
+                "SELECT p.status, p.generation, tm.seq, tm.message_id, tm.role, "
+                "tm.message_json, tm.created_at FROM thread_history_projection p "
+                "LEFT JOIN thread_messages tm ON tm.thread_id = p.thread_id "
+                f"AND tm.seq IN ({placeholders}) WHERE p.thread_id = ? ORDER BY tm.seq",
+                (*wanted, thread_id),
+            ).fetchall()
+        if not rows:
+            return None
+        first = rows[0]
+        if str(first["status"]) != "ready":
+            return None
+        generation = int(first["generation"])
+        if expected_generation is not None and generation != expected_generation:
+            return None
+        return [ThreadMessageRow.from_row(row) for row in rows if row["seq"] is not None]
+
+    def bump_write_version(self, thread_id: str) -> int:
+        ts = now_ts()
+        with self._db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO thread_history_projection("
+                "thread_id, status, updated_at, error, generation, write_version"
+                ") VALUES (?, 'pending', ?, NULL, 1, 1) "
+                "ON CONFLICT(thread_id) DO UPDATE SET "
+                "write_version = thread_history_projection.write_version + 1, "
+                "updated_at = excluded.updated_at",
+                (thread_id, ts),
+            )
+            row = conn.execute(
+                "SELECT write_version FROM thread_history_projection WHERE thread_id = ?",
+                (thread_id,),
+            ).fetchone()
+        return int(row["write_version"]) if row is not None else 1
+
+    def _enqueue_rebuild_in_tx(self, conn: Any, thread_id: str, generation: int) -> None:
+        self._search.enqueue_thread_if_eligible_in_tx(
+            conn,
+            "rebuild_thread",
+            thread_id,
+            generation=generation,
+        )
 
     def head(self, thread_id: str) -> int:
         with self._db.connect() as conn:
@@ -254,6 +334,15 @@ class ThreadMessageRepo:
                 (thread_id,),
             ).fetchone()
             if state is None or str(state["status"]) != "ready":
+                # Turns can land while projection is pending/running. Bump
+                # write_version so an in-flight replace_all CAS cannot publish
+                # a stale checkpoint as ready.
+                if state is not None:
+                    conn.execute(
+                        "UPDATE thread_history_projection SET write_version = write_version + 1, "
+                        "updated_at = ? WHERE thread_id = ?",
+                        (now_ts(), thread_id),
+                    )
                 return 0
             if self._db.dialect == "postgresql":
                 conn.execute(
@@ -265,6 +354,8 @@ class ThreadMessageRepo:
                 (thread_id,),
             ).fetchone()
             seq = int(row["max_seq"]) if row else 0
+            first_new_seq = 0
+            last_new_seq = 0
             for message in messages:
                 if message.message_id:
                     duplicate = conn.execute(
@@ -287,19 +378,47 @@ class ThreadMessageRepo:
                         message.created_at,
                     ),
                 )
+                if inserted == 0:
+                    first_new_seq = seq
+                last_new_seq = seq
                 inserted += 1
+            if inserted > 0:
+                conn.execute(
+                    "UPDATE thread_history_projection SET write_version = write_version + 1, "
+                    "updated_at = ? WHERE thread_id = ?",
+                    (now_ts(), thread_id),
+                )
+                gen_row = conn.execute(
+                    "SELECT generation FROM thread_history_projection WHERE thread_id = ?",
+                    (thread_id,),
+                ).fetchone()
+                generation = int(gen_row["generation"]) if gen_row is not None else 1
+                self._search.enqueue_thread_if_eligible_in_tx(
+                    conn,
+                    "upsert_msg_range",
+                    thread_id,
+                    generation=generation,
+                    seq_start=first_new_seq,
+                    seq_end=last_new_seq,
+                )
         return inserted
 
     def replace_all(
         self,
         thread_id: str,
         messages: Sequence[ThreadMessageInput],
+        *,
+        expected_write_version: int | None = None,
     ) -> int:
         """Publish a decoded legacy checkpoint using short write batches.
 
         Readers are gated by ``status != ready``, so the batches stay invisible
         without holding SQLite's writer lock for the entire transcript.
         """
+        started = self._begin_replace_all(thread_id, expected_write_version)
+        if started is None:
+            return 0
+        captured_write_version = started
         with self._db.transaction() as conn:
             if self._db.dialect == "postgresql":
                 conn.execute(
@@ -324,5 +443,72 @@ class ThreadMessageRepo:
                             message.created_at,
                         ),
                     )
-        self.mark_projection(thread_id, "ready")
+        self._publish_replace_all(thread_id, captured_write_version)
         return len(messages)
+
+    def _begin_replace_all(self, thread_id: str, expected_write_version: int | None) -> int | None:
+        ts = now_ts()
+        with self._db.transaction() as conn:
+            if self._db.dialect == "postgresql":
+                conn.execute(
+                    "SELECT thread_id FROM threads WHERE thread_id = ? FOR UPDATE",
+                    (thread_id,),
+                ).fetchone()
+            row = conn.execute(
+                "SELECT write_version FROM thread_history_projection WHERE thread_id = ?",
+                (thread_id,),
+            ).fetchone()
+            current = int(row["write_version"]) if row is not None else 0
+            if expected_write_version is not None and current != expected_write_version:
+                return None
+            conn.execute(
+                "INSERT INTO thread_history_projection("
+                "thread_id, status, updated_at, error, generation, write_version"
+                ") VALUES (?, 'running', ?, NULL, 1, ?) "
+                "ON CONFLICT(thread_id) DO UPDATE SET "
+                "status = 'running', updated_at = excluded.updated_at, error = NULL",
+                (thread_id, ts, current),
+            )
+            return current
+
+    def _publish_replace_all(self, thread_id: str, captured_write_version: int) -> bool:
+        ts = now_ts()
+        with self._db.transaction() as conn:
+            if self._db.dialect == "postgresql":
+                conn.execute(
+                    "SELECT thread_id FROM thread_history_projection "
+                    "WHERE thread_id = ? FOR UPDATE",
+                    (thread_id,),
+                ).fetchone()
+            row = conn.execute(
+                "SELECT write_version, generation FROM thread_history_projection "
+                "WHERE thread_id = ?",
+                (thread_id,),
+            ).fetchone()
+            current = int(row["write_version"]) if row is not None else -1
+            if row is None or current != captured_write_version:
+                conn.execute(
+                    "INSERT INTO thread_history_projection("
+                    "thread_id, status, updated_at, error, generation, write_version"
+                    ") VALUES (?, 'pending', ?, NULL, 1, ?) "
+                    "ON CONFLICT(thread_id) DO UPDATE SET "
+                    "status = 'pending', updated_at = excluded.updated_at",
+                    (thread_id, ts, max(current, 0)),
+                )
+                return False
+            new_generation = int(row["generation"]) + 1
+            cur = conn.execute(
+                "UPDATE thread_history_projection SET status = 'ready', "
+                "generation = generation + 1, write_version = write_version + 1, "
+                "updated_at = ?, error = NULL WHERE thread_id = ? AND write_version = ?",
+                (ts, thread_id, captured_write_version),
+            )
+            if int(cur.rowcount or 0) != 1:
+                conn.execute(
+                    "UPDATE thread_history_projection SET status = 'pending', "
+                    "updated_at = ? WHERE thread_id = ?",
+                    (ts, thread_id),
+                )
+                return False
+            self._enqueue_rebuild_in_tx(conn, thread_id, new_generation)
+            return True
