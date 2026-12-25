@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.support.auth import create_user
+from tests.support.auth import create_user, resolve_user_id
 
 
 @pytest.fixture
@@ -57,6 +57,35 @@ async def test_admin_scope_all_lists_every_user(env) -> None:
     assert guest_agent_id in ids
 
 
+async def test_list_agents_exposes_owner_display_name(env) -> None:
+    c, _srv, admin_auth = env
+    guest_auth = await create_user(c, admin_auth, username="guest_owner")
+    guest_id = await resolve_user_id(c, admin_auth, "guest_owner")
+    patched = await c.patch(
+        f"/api/users/{guest_id}",
+        headers=admin_auth,
+        json={"display_name": "Guest Owner"},
+    )
+    assert patched.status_code == 200, patched.text
+    created = await c.post(
+        "/api/agents/from-expert/default",
+        headers=guest_auth,
+        json={"name": "owned-by-guest"},
+    )
+    assert created.status_code == 201, created.text
+    agent_id = created.json()["agent_id"]
+
+    admin_rows = (await c.get("/api/agents?scope=all", headers=admin_auth)).json()
+    admin_row = next(r for r in admin_rows if r["agent_id"] == agent_id)
+    assert admin_row["owner_username"] == "guest_owner"
+    assert admin_row["owner_display_name"] == "Guest Owner"
+
+    mine = (await c.get("/api/agents", headers=guest_auth)).json()
+    own_row = next(r for r in mine if r["agent_id"] == agent_id)
+    assert own_row["owner_username"] == "guest_owner"
+    assert own_row["owner_display_name"] == "Guest Owner"
+
+
 async def test_admin_can_update_another_users_agent(env) -> None:
     c, _srv, admin_auth = env
     guest_auth = await create_user(c, admin_auth, username="guest_manage")
@@ -86,6 +115,8 @@ async def test_admin_can_update_another_users_agent(env) -> None:
     assert renamed.json()["name"] == "renamed-by-admin"
     assert renamed.json()["description"] == "admin edit"
     assert renamed.json()["user_id"] == owner_id
+    assert renamed.json()["owner_username"] == "guest_manage"
+    assert renamed.json()["owner_display_name"] == "guest_manage"
 
 
 async def test_non_admin_cannot_use_scope_all(env) -> None:

@@ -16,6 +16,7 @@ import {
   Pencil,
   RefreshCw,
   Trash2,
+  User,
   Users,
   Waypoints,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import { request } from "../../../api/request";
 import type { OctopAgent } from "../../../context/AgentContext";
 import { useAgent } from "../../../context/AgentContext";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { expertOwnerLabel } from "../../../utils/ownerLabel";
 import {
   canManageExpert,
   canReadAgentRuntimeStatus,
@@ -70,6 +72,8 @@ const MAX_VISIBLE_MEMBERS = 6;
 export interface TeamCardProps {
   agent: OctopAgent;
   experts: OctopAgent[];
+  /** Show the creator label (admin all-users view). */
+  showOwner?: boolean;
   onEdit: (agentId: string) => void;
   onDeleted: (agentId: string) => void;
   onStateChange: (agentId: string, newState: string) => void;
@@ -134,6 +138,7 @@ function resolveMembers(
 export const TeamCard = memo(function TeamCard({
   agent,
   experts,
+  showOwner = false,
   onEdit,
   onDeleted,
   onStateChange,
@@ -204,6 +209,7 @@ export const TeamCard = memo(function TeamCard({
   const chatReady = isAgentChatReady(localState);
   const isOwner = agent.is_owner !== false;
   const canManage = canManageExpert(agent, user);
+  const ownerLabel = showOwner ? expertOwnerLabel(agent) : "";
   const meta = getStateMeta(localState);
   const friendlyError = formatAgentError(localError, t);
   const cardError = shortAgentError(localError, t);
@@ -344,6 +350,12 @@ export const TeamCard = memo(function TeamCard({
                 </button>
               </Tooltip>
             </div>
+            {ownerLabel ? (
+              <div className={styles.agentCardOwnerRow} title={ownerLabel}>
+                <User size={11} />
+                <span className={styles.agentCardOwnerText}>{ownerLabel}</span>
+              </div>
+            ) : null}
           </div>
 
           {canManage && (

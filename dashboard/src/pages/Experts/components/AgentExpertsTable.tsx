@@ -23,6 +23,7 @@ import {
   FolderOpen,
   RefreshCw,
   MessageSquare,
+  User,
 } from "lucide-react";
 import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
 import SubagentCatalogDrawer from "./SubagentCatalogDrawer";
@@ -61,6 +62,7 @@ import {
   isSharedExpertViewer,
 } from "../../../utils/sharedExpert";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { expertOwnerLabel } from "../../../utils/ownerLabel";
 import type { PublishedExpert } from "../../../api/modules/publishedExperts";
 import PublishTemplateButton from "./PublishTemplateButton";
 import AgentMoreActions from "./AgentMoreActions";
@@ -78,6 +80,8 @@ const TRANSIENT = new Set(["starting", "stopping"]);
 
 interface AgentExpertsTableProps {
   agents: OctopAgent[];
+  /** Show the creator column (admin all-users view). */
+  showOwner?: boolean;
   publishedByAgentId?: Record<string, PublishedExpert>;
   onPublishedChange?: () => void;
   onEdit: (agentId: string) => void;
@@ -87,6 +91,7 @@ interface AgentExpertsTableProps {
 
 export default function AgentExpertsTable({
   agents,
+  showOwner = false,
   publishedByAgentId = {},
   onPublishedChange,
   onEdit,
@@ -304,6 +309,29 @@ export default function AgentExpertsTable({
     setSubagentCatalogAgentId(null);
   }, []);
 
+  const ownerColumn: ColumnsType<OctopAgent> = showOwner
+    ? [
+        {
+          title: t("experts.table.creator", "创建人"),
+          dataIndex: "owner_username",
+          width: 180,
+          ellipsis: true,
+          render: (_owner: string | null | undefined, row) => {
+            const label = expertOwnerLabel(row);
+            if (!label) return "—";
+            return (
+              <Tooltip title={label}>
+                <span className={styles.tableOwnerCell}>
+                  <User size={12} />
+                  <span className={styles.tableOwnerText}>{label}</span>
+                </span>
+              </Tooltip>
+            );
+          },
+        },
+      ]
+    : [];
+
   const columns: ColumnsType<OctopAgent> = [
     {
       title: t("experts.table.name", "名称"),
@@ -365,6 +393,7 @@ export default function AgentExpertsTable({
         </Tooltip>
       ),
     },
+    ...ownerColumn,
     {
       title: t("experts.table.state", "状态"),
       dataIndex: "state",

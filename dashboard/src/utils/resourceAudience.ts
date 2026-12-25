@@ -5,7 +5,7 @@ import { isSharedExpertViewer } from "./sharedExpert";
 export type ResourceAudience = "all" | "local" | "shared";
 
 /** Experts also split local instances from cloud-collab shadows. */
-export type ExpertLocationFilter = ResourceAudience | "cloud";
+export type ExpertLocationFilter = ResourceAudience | "cloud" | "all_users";
 
 export function matchesResourceAudience(
   filter: ResourceAudience,
@@ -25,7 +25,7 @@ export function matchesExpertLocation(
   },
   filter: ExpertLocationFilter,
 ): boolean {
-  if (filter === "all") return true;
+  if (filter === "all" || filter === "all_users") return true;
   if (filter === "shared") return isSharedExpertViewer(agent);
   const remote = isRemoteShadowAgent(agent);
   if (filter === "cloud") return remote;

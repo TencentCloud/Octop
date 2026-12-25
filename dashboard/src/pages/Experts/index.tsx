@@ -67,7 +67,7 @@ import {
 } from "../../utils/resourceAudience";
 import { ResourceAudienceFilter } from "../../components/ResourceAudienceFilter";
 import { apiErrorMessage } from "../../utils/apiError";
-import { navAllowed } from "../../utils/permissions";
+import { navAllowed, userCan } from "../../utils/permissions";
 import styles from "./index.module.less";
 
 type TabKey = "my" | "teams" | "market";
@@ -125,6 +125,7 @@ export default function ExpertsPage() {
   const { agents, refresh: refreshAgents } = useAgent();
   const currentUser = useCurrentUser();
   const canAddCloudExpert = navAllowed(currentUser, "bridge");
+  const canViewAllExperts = userCan(currentUser, "users");
   const openCloudCollab = useCallback(() => {
     navigate("/bridge?create=1");
   }, [navigate]);
@@ -143,8 +144,31 @@ export default function ExpertsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchNeedle = searchQuery.trim().toLowerCase();
-  const [locationFilter, setLocationFilter] =
-    useState<ExpertLocationFilter>("all");
+  const [locationFilter, setLocationFilter] = useState<ExpertLocationFilter>(
+    () => (canViewAllExperts ? "all_users" : "all"),
+  );
+  const viewingAllExperts = locationFilter === "all_users";
+  const [allExperts, setAllExperts] = useState<OctopAgent[]>([]);
+  const [allExpertsLoading, setAllExpertsLoading] = useState(canViewAllExperts);
+
+  const refreshAllExperts = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!canViewAllExperts) return;
+      if (!options?.silent) setAllExpertsLoading(true);
+      try {
+        setAllExperts(await request<OctopAgent[]>("/agents?scope=all"));
+      } catch (err: unknown) {
+        message.error(apiErrorMessage(err, t("experts.loadFailed"), t));
+      } finally {
+        if (!options?.silent) setAllExpertsLoading(false);
+      }
+    },
+    [canViewAllExperts, t],
+  );
+
+  useEffect(() => {
+    if (viewingAllExperts) void refreshAllExperts();
+  }, [refreshAllExperts, viewingAllExperts]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -155,6 +179,9 @@ export default function ExpertsPage() {
       ]);
       setLocalAgents(agentList);
       setPublishedExperts(publishedList);
+      if (viewingAllExperts) {
+        await refreshAllExperts({ silent: true });
+      }
       await refreshAgents({ silent: true, force: true });
     } catch (err: unknown) {
       message.error(
@@ -163,7 +190,7 @@ export default function ExpertsPage() {
     } finally {
       setRefreshing(false);
     }
-  }, [refreshAgents, t]);
+  }, [refreshAgents, refreshAllExperts, t, viewingAllExperts]);
 
   const onViewChange = (value: string | number) => {
     const mode = value === "table" ? "table" : "card";
@@ -224,13 +251,14 @@ export default function ExpertsPage() {
   // ── Local agent state (extends AgentContext for optimistic updates) ──
   const ownedAgents = useMemo(() => ownedExperts(agents), [agents]);
   const [localAgents, setLocalAgents] = useState<OctopAgent[]>(agents);
+  const sourceAgents = viewingAllExperts ? allExperts : localAgents;
   const expertAgents = useMemo(
-    () => localAgents.filter((item) => item.kind !== "team"),
-    [localAgents],
+    () => sourceAgents.filter((item) => item.kind !== "team"),
+    [sourceAgents],
   );
   const teamAgents = useMemo(
-    () => localAgents.filter((item) => item.kind === "team"),
-    [localAgents],
+    () => sourceAgents.filter((item) => item.kind === "team"),
+    [sourceAgents],
   );
   const visibleExpertAgents = useMemo(
     () =>
@@ -260,11 +288,12 @@ export default function ExpertsPage() {
     () => (
       <ResourceAudienceFilter
         includeCloud
+        includeAllUsers={canViewAllExperts}
         value={locationFilter}
         onChange={(value) => setLocationFilter(value as ExpertLocationFilter)}
       />
     ),
-    [locationFilter],
+    [canViewAllExperts, locationFilter],
   );
   const pickableExperts = useMemo(
     () =>
@@ -284,15 +313,28 @@ export default function ExpertsPage() {
     setLocalAgents(agents);
   }, [agents]);
 
-  const handleStateChange = useCallback((agentId: string, newState: string) => {
-    setLocalAgents((prev) =>
-      prev.map((a) => (a.agent_id === agentId ? { ...a, state: newState } : a)),
-    );
-  }, []);
+  const updateAgentLists = useCallback(
+    (updater: (prev: OctopAgent[]) => OctopAgent[]) => {
+      setLocalAgents(updater);
+      setAllExperts(updater);
+    },
+    [],
+  );
+
+  const handleStateChange = useCallback(
+    (agentId: string, newState: string) => {
+      updateAgentLists((prev) =>
+        prev.map((a) =>
+          a.agent_id === agentId ? { ...a, state: newState } : a,
+        ),
+      );
+    },
+    [updateAgentLists],
+  );
 
   const handleDeleted = useCallback(
     (agentId: string) => {
-      setLocalAgents((prev) =>
+      updateAgentLists((prev) =>
         prev
           .filter((item) => item.agent_id !== agentId)
           .map((item) =>
@@ -306,7 +348,7 @@ export default function ExpertsPage() {
       );
       void refreshAgents();
     },
-    [refreshAgents],
+    [refreshAgents, updateAgentLists],
   );
 
   // ── Edit Drawer ────────────────────────────────────────────────
@@ -330,7 +372,7 @@ export default function ExpertsPage() {
       >,
     ) => {
       setEditAgent(null);
-      setLocalAgents((prev) =>
+      updateAgentLists((prev) =>
         prev.map((a) =>
           a.agent_id === updated.agent_id
             ? {
@@ -347,7 +389,7 @@ export default function ExpertsPage() {
       );
       void refreshAgents({ silent: true });
     },
-    [refreshAgents],
+    [refreshAgents, updateAgentLists],
   );
 
   // ── Create-from-expert Drawer / Market create success ──────────
@@ -358,11 +400,12 @@ export default function ExpertsPage() {
     (agentId: string, _agentName?: string) => {
       setCreateSource(null);
       void refreshAgents({ silent: true });
+      if (viewingAllExperts) void refreshAllExperts({ silent: true });
       setActiveTab("my");
       setNewAgentId(agentId);
       setTimeout(() => setNewAgentId(null), 1000);
     },
-    [refreshAgents],
+    [refreshAgents, refreshAllExperts, viewingAllExperts],
   );
 
   const [defaultCreating, setDefaultCreating] = useState(false);
@@ -442,6 +485,9 @@ export default function ExpertsPage() {
   // ── Render helpers ─────────────────────────────────────────────
 
   const myExpertsContent = useMemo(() => {
+    if (viewingAllExperts && allExpertsLoading && expertAgents.length === 0) {
+      return <div className={styles.searchEmpty}>{t("common.loading")}</div>;
+    }
     if (expertAgents.length === 0) {
       return (
         <div
@@ -610,9 +656,10 @@ export default function ExpertsPage() {
                   onPublishedChange={() => {
                     void refreshPublishedExperts();
                   }}
+                  showOwner={viewingAllExperts}
                   onEdit={(id) =>
                     setEditAgent(
-                      localAgents.find((a) => a.agent_id === id) ?? null,
+                      sourceAgents.find((a) => a.agent_id === id) ?? null,
                     )
                   }
                   onDeleted={handleDeleted}
@@ -624,6 +671,7 @@ export default function ExpertsPage() {
         ) : (
           <AgentExpertsTable
             agents={visibleExpertAgents}
+            showOwner={viewingAllExperts}
             publishedByAgentId={publishedByAgentId}
             onPublishedChange={() => {
               void refreshPublishedExperts();
@@ -641,6 +689,7 @@ export default function ExpertsPage() {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    allExpertsLoading,
     canAddCloudExpert,
     defaultCreating,
     expertAgents,
@@ -656,12 +705,17 @@ export default function ExpertsPage() {
     refreshPublishedExperts,
     searchNeedle,
     showCardView,
+    sourceAgents,
     t,
     toolbarSearch,
+    viewingAllExperts,
     visibleExpertAgents,
   ]);
 
   const teamsContent = useMemo(() => {
+    if (viewingAllExperts && allExpertsLoading && teamAgents.length === 0) {
+      return <div className={styles.searchEmpty}>{t("common.loading")}</div>;
+    }
     if (teamAgents.length === 0) {
       const canCreate = localTeamMembers.length >= 2;
       return (
@@ -738,6 +792,7 @@ export default function ExpertsPage() {
                 <TeamCard
                   agent={agent}
                   experts={pickableExperts}
+                  showOwner={viewingAllExperts}
                   onEdit={(id) => {
                     const row = teamAgents.find((item) => item.agent_id === id);
                     if (row?.bridge) {
@@ -756,6 +811,7 @@ export default function ExpertsPage() {
       </>
     );
   }, [
+    allExpertsLoading,
     handleDeleted,
     handleStateChange,
     isMobile,
@@ -768,6 +824,7 @@ export default function ExpertsPage() {
     t,
     teamAgents,
     toolbarSearch,
+    viewingAllExperts,
     visibleTeamAgents,
   ]);
 
@@ -848,6 +905,7 @@ export default function ExpertsPage() {
           setManagedOpen(false);
           setActiveTab("my");
           setNewAgentId(agentId);
+          if (viewingAllExperts) void refreshAllExperts({ silent: true });
           void refreshAgents({ silent: true, force: true });
           setTimeout(() => setNewAgentId(null), 1000);
         }}
@@ -860,7 +918,7 @@ export default function ExpertsPage() {
         experts={localTeamMembers}
         onClose={() => setTeamDrawer(null)}
         onIconUrlChange={(agentId, iconUrl) => {
-          setLocalAgents((prev) =>
+          updateAgentLists((prev) =>
             prev.map((item) =>
               item.agent_id === agentId ? { ...item, icon_url: iconUrl } : item,
             ),
@@ -870,7 +928,8 @@ export default function ExpertsPage() {
         onSaved={(saved: TeamRecord) => {
           setTeamDrawer(null);
           setActiveTab("teams");
-          setLocalAgents((prev) =>
+          if (viewingAllExperts) void refreshAllExperts({ silent: true });
+          updateAgentLists((prev) =>
             prev.map((item) =>
               item.agent_id === saved.agent_id
                 ? {
