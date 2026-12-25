@@ -6,7 +6,7 @@ audience to members of those groups. Owners, creators, and admins are unchanged.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TypeVar
 
 from octop.infra.agents.providers.store import provider_display_name_from_row
@@ -180,12 +180,30 @@ class GroupAccess:
         ``shared is False`` is the existing private state of a knowledge base or
         connector. Other resources pass ``shared=None`` and are ``all`` or ``groups``.
         """
+        return self.visibility_many(resource_type, {resource_key: shared})[resource_key]
+
+    def visibility_many(
+        self, resource_type: str, items: Mapping[str, bool | None]
+    ) -> dict[str, dict[str, Any]]:
+        """Resolve catalog visibility with one grant lookup, skipping private resources."""
+        shared_keys = [key for key, shared in items.items() if shared is not False]
+        grants: dict[str, set[str]] = {}
+        if len(shared_keys) == 1:
+            key = shared_keys[0]
+            grants[key] = self._grants.group_ids(resource_type, key)
+        elif shared_keys:
+            grants = self._grants.group_ids_by_resource(resource_type)
+        return {
+            key: self._visibility(shared, grants.get(key, set())) for key, shared in items.items()
+        }
+
+    @staticmethod
+    def _visibility(shared: bool | None, group_ids: set[str]) -> dict[str, Any]:
         if shared is False:
             return {"visibility": VISIBILITY_OWNER, "group_ids": []}
-        group_ids = sorted(self._grants.group_ids(resource_type, resource_key))
         if not group_ids:
             return {"visibility": VISIBILITY_ALL, "group_ids": []}
-        return {"visibility": VISIBILITY_GROUPS, "group_ids": group_ids}
+        return {"visibility": VISIBILITY_GROUPS, "group_ids": sorted(group_ids)}
 
     def validate_visibility(
         self,

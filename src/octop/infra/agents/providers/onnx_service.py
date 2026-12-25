@@ -15,9 +15,10 @@ import shutil
 import threading
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,8 @@ _LOCAL_EMBEDDING_PIP_SPECS: tuple[str, ...] = (
 _LOCAL_EMBEDDING_SPEC = PackageInstallSpec(packages=_LOCAL_EMBEDDING_PIP_SPECS)
 _MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$")
 _LOCAL_PROBE_TEXT = "octop onnx probe"
+_deps_lock = threading.Lock()
+_embedding_deps_available: bool | None = None
 
 
 def runtime_pip_allowed() -> bool:
@@ -60,6 +63,14 @@ def runtime_pip_allowed() -> bool:
 
 def local_embedding_deps_available() -> bool:
     """True when fastembed can be imported (preferred local embedding runtime)."""
+    global _embedding_deps_available
+    with _deps_lock:
+        if _embedding_deps_available is None:
+            _embedding_deps_available = _probe_embedding_deps()
+        return _embedding_deps_available
+
+
+def _probe_embedding_deps() -> bool:
     try:
         import fastembed  # noqa: F401
     except ImportError:
@@ -67,8 +78,17 @@ def local_embedding_deps_available() -> bool:
     return True
 
 
+def _reset_embedding_cache() -> None:
+    global _embedding_deps_available
+    with _deps_lock:
+        _embedding_deps_available = None
+        _model_weight_dirs.cache_clear()
+        _model_weight_paths.cache_clear()
+
+
 def _purge_failed_imports() -> None:
     purge_import_cache(("fastembed", "huggingface_hub"))
+    _reset_embedding_cache()
 
 
 def require_local_embedding_deps() -> None:
@@ -93,11 +113,15 @@ def ensure_local_embedding_deps(*, allow_install: bool | None = None) -> str:
         allow_install = runtime_pip_allowed()
     if not allow_install:
         require_local_embedding_deps()
-    outcome = install_packages(
-        _LOCAL_EMBEDDING_SPEC,
-        is_satisfied=local_embedding_deps_available,
-        import_modules=("fastembed", "huggingface_hub"),
-    )
+    try:
+        # The installer probes again after purging failed imports.
+        outcome = install_packages(
+            _LOCAL_EMBEDDING_SPEC,
+            is_satisfied=_probe_embedding_deps,
+            import_modules=("fastembed", "huggingface_hub"),
+        )
+    finally:
+        _reset_embedding_cache()
     if not local_embedding_deps_available():
         raise RuntimeError(
             "Local embedding components were installed but could not be loaded. "
@@ -201,6 +225,7 @@ def mark_model_downloaded(model_name: str) -> None:
     path = _downloaded_marker_path(model_name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(model_name, encoding="utf-8")
+    _model_weight_paths.cache_clear()
 
 
 def _safe_under_cache(path: Path) -> Path | None:
@@ -215,8 +240,8 @@ def _safe_under_cache(path: Path) -> Path | None:
     return None
 
 
-def _cache_has_onnx_weights(path: Path) -> bool:
-    """True when *path* holds at least one complete ONNX weight file.
+def _onnx_weight_paths(path: Path) -> Iterator[Path]:
+    """Find candidate weights, including snapshot links to unfinished downloads.
 
     Repos lay weights out inconsistently: ``model.onnx`` at the snapshot root,
     ``onnx/model_optimized.onnx`` on the Qdrant mirrors, or per-tower files such
@@ -228,17 +253,18 @@ def _cache_has_onnx_weights(path: Path) -> bool:
     snapshot entry whose blob is still downloading still does not count.
     """
     if not path.is_dir():
-        return False
+        return
     safe = _safe_under_cache(path)
     if safe is None:
-        return False
+        return
     try:
-        for weights in safe.rglob("*.onnx"):
-            if weights.is_file():
-                return True
+        yield from safe.rglob("*.onnx")
     except OSError:
-        return False
-    return False
+        return
+
+
+def _cache_has_onnx_weights(path: Path) -> bool:
+    return any(weights.is_file() for weights in _onnx_weight_paths(path))
 
 
 def _alias_cache_names(model_name: str) -> list[str]:
@@ -276,23 +302,34 @@ def _local_model_snapshot(model_name: str) -> Path | None:
     return None
 
 
+@lru_cache(maxsize=128)
+def _model_weight_dirs(root: Path, model_name: str) -> tuple[Path, ...]:
+    """Resolve aliases once, without caching whether their directories exist."""
+    candidates: list[Path] = []
+    for name in _alias_cache_names(model_name):
+        suffix = name.split("/")[-1]
+        candidates.extend((model_cache_dir(name), root / suffix, root / f"fast-{suffix}"))
+    return tuple(dict.fromkeys(candidates))
+
+
+@lru_cache(maxsize=128)
+def _model_weight_paths(dirs: tuple[Path, ...], _time_bucket: int) -> tuple[Path, ...]:
+    """Bound recursive scans while still noticing external cache changes."""
+    return tuple(weight for path in dirs for weight in _onnx_weight_paths(path))
+
+
 def is_model_downloaded(model_name: str) -> bool:
     """True only when catalog-safe id has actual ONNX weight files on disk."""
     try:
         model_name = normalize_onnx_model_id(model_name)
     except ValueError:
         return False
-    for name in _alias_cache_names(model_name):
-        if _cache_has_onnx_weights(model_cache_dir(name)):
-            return True
-        suffix = name.split("/")[-1] if "/" in name else name
-        for candidate in (
-            embedding_models_dir() / suffix,
-            embedding_models_dir() / f"fast-{suffix}",
-        ):
-            if _cache_has_onnx_weights(candidate):
-                return True
-    return False
+    # A catalog request can precede the creation of the model directory by milliseconds.
+    candidates = _model_weight_dirs(embedding_models_dir(), model_name)
+    dirs = tuple(path for path in candidates if path.is_dir())
+    paths = _model_weight_paths(dirs, int(time.monotonic()) // 5)
+    # Re-check the files, so a dangling Hugging Face link can become usable immediately.
+    return any(weights.is_file() for weights in paths)
 
 
 def list_downloaded_models() -> list[str]:
@@ -325,7 +362,10 @@ def delete_downloaded_model(model_name: str) -> bool:
             str(embedding_models_dir()),
         ):
             _embedding_instance = None
-        return _delete_downloaded_model_files(name)
+        try:
+            return _delete_downloaded_model_files(name)
+        finally:
+            _model_weight_paths.cache_clear()
 
 
 def _delete_downloaded_model_files(name: str) -> bool:
