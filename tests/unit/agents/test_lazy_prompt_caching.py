@@ -29,8 +29,18 @@ def _restore_prompt_caching_factories():
 
 
 def test_install_lazy_prompt_caching_is_idempotent():
-    orig_bedrock = prompt_caching._create_bedrock_prompt_caching_middleware
-    orig_fireworks = prompt_caching._create_fireworks_prompt_caching_middleware
+    orig_bedrock = getattr(
+        prompt_caching._create_bedrock_prompt_caching_middleware,
+        "_octop_original",
+        prompt_caching._create_bedrock_prompt_caching_middleware,
+    )
+    orig_fireworks = getattr(
+        prompt_caching._create_fireworks_prompt_caching_middleware,
+        "_octop_original",
+        prompt_caching._create_fireworks_prompt_caching_middleware,
+    )
+    prompt_caching._create_bedrock_prompt_caching_middleware = orig_bedrock
+    prompt_caching._create_fireworks_prompt_caching_middleware = orig_fireworks
 
     install_lazy_prompt_caching()
     first_bedrock = prompt_caching._create_bedrock_prompt_caching_middleware
