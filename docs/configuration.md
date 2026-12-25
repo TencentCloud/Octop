@@ -126,6 +126,7 @@ on each start. Schema (`OctopConfig` in `octop/config.py`):
   "login_lockout_seconds": 900,
   "cors_origins": [],
   "default_timezone": "Asia/Shanghai",
+  "inject_current_time": true,
   "enable_dashboard": true,
   "theme": "default",
   "enable_api_docs": false,
@@ -161,6 +162,11 @@ Notes:
   scheduling, and harness. Legacy `cron_timezone` in `config.json` and
   `OCTOP_CRON_TIMEZONE` are still accepted; the new key/env wins when both
   are set.
+- With a Harness version supporting `inject_current_time`, regular chat requests
+  include the turn start date, weekday, local time and UTC offset in the configured
+  timezone. The note stays out of chat history. Set `inject_current_time` to
+  `false` to disable the note while keeping the `current_time` tool available.
+  Older Harness versions (including 1.0.16) ignore this setting.
 - `database.password`: when the wizard configures PostgreSQL via discrete
   fields, this **may** be written into `config.json` (convenient for local
   first-run). In production, prefer using only `OCTOP_DATABASE_PASSWORD` or
@@ -213,6 +219,7 @@ Each variable, when set, takes precedence over the matching key in
 | `OCTOP_CAPTCHA_CAM_SECRET_KEY` | string | empty | Tencent only: CAM API SecretKey; never logged; `GET /api/envs` redacts it |
 | `OCTOP_CAPTCHA_V3_MIN_SCORE` | float | `0.5` | Minimum `recaptcha-v3` score; admin UI is read-only |
 | `OCTOP_DEFAULT_TIMEZONE` | IANA tz | `Asia/Shanghai` | Default timezone for display, scheduling, and harness (`cron_timezone` / `OCTOP_CRON_TIMEZONE` still accepted) |
+| `OCTOP_INJECT_CURRENT_TIME` | bool | `true` | Include a local time reference in each chat turn on supported Harness versions |
 | `OCTOP_CORS_ORIGINS` | comma-sep list | empty | Permitted CORS origins for the dashboard / external callers |
 | `OCTOP_ENABLE_DASHBOARD` | bool | `true` | Serve the built React SPA at `/` |
 | `OCTOP_THEME` | string | unset | Override `config.json` `theme` for this process. Unset leaves the file value |

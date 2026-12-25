@@ -4,7 +4,7 @@
 
 一次安装会部署 Octop，并默认带上含 pgvector 的 PostgreSQL。副本共用这套控制面。定时任务和 IM 通道通过数据库租约保证只有一个副本在执行。这个 chart 不安装 HorizontalPodAutoscaler。
 
-每个 Pod 仍是一个进程。每个副本启动时都会加载已启用的专家。Dashboard 的 WebSocket 和轨迹推送留在该进程内存里。Ingress cookie `OCTOP_AFFINITY` 把同一个浏览器粘在同一个 Pod 上。该 Pod 消失后，下一次请求会落到存活副本。Service 不要设置 `sessionAffinity`。
+每个 Pod 仍是一个进程。每个副本启动时会读取已启用的专家，但只有这台真正处理该专家的对话、定时任务或通道消息时，才把它装进内存。创建专家只写入共用数据库，不会让每个副本都启动它。Dashboard 的 WebSocket 和轨迹推送留在该进程内存里。Ingress cookie `OCTOP_AFFINITY` 把同一个浏览器粘在同一个 Pod 上。该 Pod 消失后，下一次请求会落到存活副本。Service 不要设置 `sessionAffinity`。
 
 集群里的专家工作区使用 PostgreSQL、OpenSandbox 或其他可迁移 backend。每个 Pod 的 `OCTOP_HOME` 是 emptyDir，不是共享工作区。用用户策略 `allowed_backend_types` 限制新建专家不要走本机文件系统。飞书去重库也在本机。持有该通道的 Pod 被换掉后，短时间可能重复处理飞书补发的消息。这个空档可以接受。
 

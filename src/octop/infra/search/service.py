@@ -317,8 +317,19 @@ class GlobalSearchService:
             )
         return FilesPage(items=tuple(page), next_cursor=next_cursor)
 
-    def _title_index_ready(self, snapshot: SearchStatusSnapshot, plan: QueryPlan) -> bool:
+    def _ensure_worker_store(self, snapshot: SearchStatusSnapshot) -> Any:
         store = getattr(self._worker, "store", None)
+        if not snapshot.activated:
+            return store
+        is_live = getattr(store, "is_live", None)
+        if store is None or (callable(is_live) and not is_live()):
+            ensure = getattr(self._worker, "ensure_store", None)
+            if callable(ensure):
+                store = ensure()
+        return store
+
+    def _title_index_ready(self, snapshot: SearchStatusSnapshot, plan: QueryPlan) -> bool:
+        store = self._ensure_worker_store(snapshot)
         return (
             store is not None
             and snapshot.activated
@@ -327,7 +338,7 @@ class GlobalSearchService:
         )
 
     def _body_index_ready(self, snapshot: SearchStatusSnapshot) -> bool:
-        store = getattr(self._worker, "store", None)
+        store = self._ensure_worker_store(snapshot)
         return store is not None and snapshot.activated and snapshot.state != "degraded"
 
     def _search_conversations(
@@ -482,9 +493,13 @@ class GlobalSearchService:
             if payload is None or "last_active" not in payload or "thread_id" not in payload:
                 raise _CursorInvalid
             try:
-                after = (int(payload["last_active"]), str(payload["thread_id"]))
+                last_active = int(payload["last_active"])
+                tid = str(payload["thread_id"])
             except (TypeError, ValueError) as exc:
                 raise _CursorInvalid from exc
+            if "\x00" in tid or not (-(2**63) <= last_active <= 2**63 - 1):
+                raise _CursorInvalid
+            after = (last_active, tid)
         agent_ids = None if scope.visible_agent_ids is None else sorted(scope.visible_agent_ids)
         with read_snapshot(self._services.repos.db) as conn:
             threads = list_visible_threads_for_titles(

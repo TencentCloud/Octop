@@ -138,6 +138,7 @@ class Gateway:
         from octop.infra.gateway.session_execution import SessionExecutionRegistry
 
         self._session_executions = SessionExecutionRegistry()
+        self._cancel_broadcaster: Callable[[str, str], None] | None = None
         self._ws_channel: WebSocketChannel | None = None
         self._cli_channel: CliChannel | None = None
         self._runtime_status: dict[str, ChannelRuntimeStatus] = {}
@@ -729,6 +730,54 @@ class Gateway:
             raise RuntimeError("gateway not booted")
         return self._channel_manager
 
+    def set_cancel_broadcaster(self, broadcaster: Callable[[str, str], None] | None) -> None:
+        """Register a cluster cancel publisher invoked on local stop requests.
+
+        Multi-replica deployments (e.g. PG LISTEN/NOTIFY) plug a publisher here;
+        peer replicas receiving a notification call
+        ``cancel_thread_turn(agent_id, thread_id, propagate=False)``.
+        """
+        self._cancel_broadcaster = broadcaster
+
+    def cancel_thread_turn(
+        self,
+        agent_id: str,
+        thread_id: str,
+        *,
+        propagate: bool = True,
+    ) -> Any:
+        """Cancel any active turn for *(agent_id, thread_id)* on this replica.
+
+        Returns any discarded steer bundle so WS callers can notify subscribers.
+        When *propagate* is True and a cluster broadcaster is registered, emits
+        a best-effort cross-replica cancel signal.
+        """
+        discarded = None
+        steer = self._steer
+        if steer is not None:
+            with suppress(Exception):
+                steer.mark_cancelling(thread_id)
+            with suppress(Exception):
+                discarded = steer.discard(thread_id, reason="turn_cancelled")
+        mark = getattr(self._processor, "mark_turn_stopped", None)
+        if callable(mark):
+            mark(thread_id)
+        self._agent_manager.cancel_stream(agent_id, thread_id)
+        cancel_exec = getattr(self._session_executions, "cancel", None)
+        if callable(cancel_exec):
+            cancel_exec(thread_id)
+        if propagate and self._cancel_broadcaster is not None:
+            try:
+                self._cancel_broadcaster(agent_id, thread_id)
+            except Exception:
+                logger.warning(
+                    "cancel broadcast failed: agent=%s thread=%s",
+                    agent_id,
+                    thread_id,
+                    exc_info=True,
+                )
+        return discarded
+
     async def _preempt_cancel_on_stop(self, _channel_id: str, message: Any) -> None:
         """Signal harness cancel for ``/stop`` / ``/cancel`` before the session lock.
 
@@ -752,7 +801,7 @@ class Gateway:
         if not thread_id:
             return
 
-        self._agent_manager.cancel_stream(agent_id.strip(), thread_id)
+        self.cancel_thread_turn(agent_id.strip(), thread_id)
         logger.info(
             "preempt cancel: agent=%s thread=%s cmd=/%s",
             agent_id,
@@ -1053,19 +1102,18 @@ class Gateway:
         Restart and config edits do not pass through here. A channel that is
         already enabled stays quiet.
         """
-        try:
-            agent = self._agent_manager.get_agent(row.agent_id)
-        except Exception:
-            logger.info("skip install welcome; agent %s is not running", row.agent_id)
-            return
-        if agent is None:
-            return
         from octop.infra.gateway.install_welcome import run_install_welcome, welcome_setting_key
 
         if self._repos.settings_repo.get(welcome_setting_key(row.channel_id)) == "sent":
             return
 
         async def _welcome() -> None:
+            try:
+                await self._agent_manager.ensure_expert_runtime(row.agent_id)
+                self._agent_manager.get_agent(row.agent_id)
+            except Exception:
+                logger.info("skip install welcome; agent %s is not running", row.agent_id)
+                return
             await run_install_welcome(self, row)
 
         task = asyncio.create_task(

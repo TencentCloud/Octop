@@ -84,6 +84,7 @@ from octop.infra.knowledge.service import (
     MAX_BASES_PER_OWNER,
     MAX_DOCS_PER_KB,
     MAX_DOCUMENT_BYTES,
+    InvalidDocumentCursorError,
     KnowledgeService,
 )
 from octop.infra.knowledge.web import (
@@ -380,6 +381,85 @@ class MoveDocumentBody(BaseModel):
             "to write to both."
         ),
     )
+
+
+class KnowledgeDocumentResponse(BaseModel):
+    id: str = Field(description="Public document or folder ULID.")
+    document_id: str = Field(description="Alias of `id` kept for backward compatibility.")
+    pk: int = Field(description="Internal integer primary key.")
+    kb_id: str = Field(description="Owning knowledge-base ID.")
+    path: str = Field(description="Normalized relative path within the knowledge base.")
+    filename: str = Field(description="Basename of the document or folder.")
+    is_dir: bool = Field(description="True for a folder row; false for a file row.")
+    content_type: str = Field(description="MIME type (or `application/x-directory` for folders).")
+    byte_size: int = Field(description="Stored byte length of the original file.")
+    content_hash: str = Field(description="Content hash recorded after indexing.")
+    status: str = Field(description="Indexing status: pending, processing, ready, or failed.")
+    error_message: str = Field(description="Last indexing error message, if any.")
+    chunk_count: int = Field(description="Indexed chunk count.")
+    created_at: int = Field(description="Creation timestamp (unix seconds).")
+    updated_at: int = Field(description="Last update timestamp (unix seconds).")
+    source_url: str = Field(default="", description="Origin URL for web-snapshot documents.")
+    has_original: bool = Field(description="Whether the uploaded original file currently exists.")
+    chunk_excerpt: str = Field(
+        default="",
+        description="Compacted first-chunk plain-text excerpt (up to 280 chars), or empty string.",
+    )
+
+
+class DocumentBatchBody(BaseModel):
+    ids: list[str] = Field(
+        ...,
+        min_length=1,
+        max_length=100,
+        description=(
+            "1 to 100 document IDs validated before deduplication; duplicates are removed "
+            "preserving input order."
+        ),
+    )
+    view: Literal["metadata", "status", "excerpt"] = Field(
+        ...,
+        description=(
+            "Fixed read-only projection: `metadata` (full document rows with accurate "
+            "`has_original` and empty `chunk_excerpt`), `status` (indexing state only), or "
+            "`excerpt` (compacted first-chunk excerpts for readable, ready files)."
+        ),
+    )
+
+    @field_validator("ids")
+    @classmethod
+    def _validate_ids(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for raw in value:
+            doc_id = raw.strip()
+            if not doc_id:
+                raise ValueError("document id must not be empty")
+            cleaned.append(doc_id)
+        return cleaned
+
+
+class DocumentBatchStatusItem(BaseModel):
+    id: str = Field(description="Public document ID.")
+    status: str = Field(description="Current indexing status.")
+    chunk_count: int = Field(description="Indexed chunk count.")
+    error_message: str = Field(description="Last indexing error message, if any.")
+    updated_at: int = Field(description="Last update timestamp (unix seconds).")
+
+
+class DocumentBatchExcerptItem(BaseModel):
+    id: str = Field(description="Public document ID.")
+    updated_at: int = Field(description="Last update timestamp (unix seconds).")
+    chunk_excerpt: str = Field(
+        description="Compacted first-chunk plain-text excerpt (up to 280 chars), or empty string."
+    )
+
+
+class DocumentNavigationItem(BaseModel):
+    id: str = Field(description="Public document ID.")
+    path: str = Field(description="Normalized relative path within the knowledge base.")
+    filename: str = Field(description="Document filename.")
+    content_type: str = Field(description="Document MIME type.")
+    source_url: str = Field(default="", description="Origin URL for web-snapshot documents.")
 
 
 def _knowledge_service(server: OctopServer) -> KnowledgeService:
@@ -685,6 +765,7 @@ def _capability_payload(server: OctopServer) -> dict[str, Any]:
         "max_docs_per_kb": MAX_DOCS_PER_KB,
         "max_document_bytes": _max_upload_bytes(server),
     }
+    payload["document_browsing_v2"] = True
     return payload
 
 
@@ -1332,29 +1413,206 @@ async def delete_kb_avatar(
         ) from exc
 
 
-@router.get("/{kb_id}/documents", summary="List knowledge-base documents")
+@router.get(
+    "/{kb_id}/documents",
+    response_model=list[KnowledgeDocumentResponse],
+    summary="List knowledge-base documents",
+    description=(
+        "Omit `prefix` for the legacy full-base array. Pass `prefix=''` for root direct children "
+        "or a relative folder path for that folder's immediate children. `limit` (1–100), "
+        "`after_id` (requires `limit`), and `kind` (`all` or `folders`) apply only when `prefix` "
+        "is explicitly provided. Entries are ordered folders-first, then path ascending. An "
+        "invalid, cross-base, wrong-kind, or moved `after_id` cursor returns HTTP 409. Pass "
+        "`include_excerpt=false` to skip index reads and return empty `chunk_excerpt` strings."
+    ),
+)
 async def list_documents(
     kb_id: str,
     request: Request,
     prefix: str | None = Query(
         default=None,
-        description="When set, only immediate children of this relative folder path.",
+        description=(
+            "When omitted, returns all documents in the base. When set ('' for root, or a "
+            "relative folder path), returns only immediate children."
+        ),
+    ),
+    limit: int | None = Query(
+        default=None,
+        ge=1,
+        le=100,
+        description="Maximum items to return (1–100). Requires explicit `prefix`.",
+    ),
+    after_id: str | None = Query(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="Last document ID from the previous page. Requires explicit `prefix` and `limit`.",
+    ),
+    kind: Literal["all", "folders"] | None = Query(
+        default=None,
+        description="Filter direct children: `all` (default) or `folders`. Requires explicit `prefix`.",
+    ),
+    include_excerpt: bool = Query(
+        default=True,
+        description="Include compacted first-chunk excerpts. Pass false to skip index reads.",
     ),
     server: OctopServer = Depends(get_server),
     user: User = Depends(current_user),
 ) -> list[dict[str, Any]]:
+    locale = resolve_request_locale(request)
+    cleaned_after_id = after_id.strip() if after_id is not None else None
+    if after_id is not None and not cleaned_after_id:
+        raise HTTPException(
+            status_code=422,
+            detail=tr("knowledge.invalid_list_params", locale),
+        )
+    if prefix is None and (limit is not None or cleaned_after_id is not None or kind is not None):
+        raise HTTPException(
+            status_code=422,
+            detail=tr("knowledge.invalid_list_params", locale),
+        )
+    if cleaned_after_id is not None and limit is None:
+        raise HTTPException(
+            status_code=422,
+            detail=tr("knowledge.invalid_list_params", locale),
+        )
+    resolved_kind: Literal["all", "folders"] = kind or "all"
     try:
         service = _knowledge_service(server)
-        documents = service.list_documents(
-            kb_id, actor_user_id=user.id, is_admin=_is_admin(user), prefix=prefix
+        result = await asyncio.to_thread(
+            service.list_documents_view,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+            prefix=prefix,
+            limit=limit,
+            after_id=cleaned_after_id,
+            kind=resolved_kind,
+            include_excerpt=include_excerpt,
         )
-        excerpts = service.document_chunk_excerpts(kb_id)
         return [
             {
-                **_row_payload(document, server=server),
-                "chunk_excerpt": excerpts.get(document.id, ""),
+                **_row_payload(
+                    document,
+                    has_original=result.has_original.get(document.id, False),
+                ),
+                "chunk_excerpt": result.excerpts.get(document.id, ""),
             }
-            for document in documents
+            for document in result.documents
+        ]
+    except InvalidDocumentCursorError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=tr("knowledge.cursor_invalid", locale),
+        ) from exc
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.get(
+    "/{kb_id}/documents/navigation",
+    response_model=list[DocumentNavigationItem],
+    summary="List lightweight document navigation entries",
+    description=(
+        "Returns all non-folder documents in path order with only `id`, `path`, `filename`, "
+        "`content_type`, and `source_url` for preview prev/next navigation. Does not check "
+        "original files or read chunk excerpts."
+    ),
+)
+async def list_document_navigation(
+    kb_id: str,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(current_user),
+) -> list[DocumentNavigationItem]:
+    try:
+        service = _knowledge_service(server)
+        rows = await asyncio.to_thread(
+            service.list_navigation_documents,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+        )
+        return [
+            DocumentNavigationItem(
+                id=row.id,
+                path=row.path,
+                filename=row.filename,
+                content_type=row.content_type,
+                source_url=row.source_url,
+            )
+            for row in rows
+        ]
+    except Exception as exc:
+        raise _map_knowledge_error(
+            exc, locale=resolve_request_locale(request), server=server
+        ) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/batch",
+    response_model=(
+        list[KnowledgeDocumentResponse]
+        | list[DocumentBatchStatusItem]
+        | list[DocumentBatchExcerptItem]
+    ),
+    summary="Batch-read projected document views",
+    description=(
+        "Read-only batch lookup for 1 to 100 document IDs (validated before deduplication, "
+        "deduplicated in input order). Missing, moved-out, or cross-base IDs are omitted. "
+        "`metadata` returns full document rows with accurate `has_original` and empty "
+        "`chunk_excerpt`; `status` returns indexing status without checking originals or chunks; "
+        "`excerpt` returns compacted first-chunk excerpts for readable, ready files."
+    ),
+)
+async def batch_documents(
+    kb_id: str,
+    body: DocumentBatchBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(current_user),
+) -> (
+    list[KnowledgeDocumentResponse] | list[DocumentBatchStatusItem] | list[DocumentBatchExcerptItem]
+):
+    try:
+        service = _knowledge_service(server)
+        result = await asyncio.to_thread(
+            service.batch_documents,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+            doc_ids=body.ids,
+            view=body.view,
+        )
+        if body.view == "metadata":
+            return [
+                KnowledgeDocumentResponse(
+                    **_row_payload(
+                        document,
+                        has_original=result.has_original.get(document.id, False),
+                    ),
+                    chunk_excerpt="",
+                )
+                for document in result.documents
+            ]
+        if body.view == "status":
+            return [
+                DocumentBatchStatusItem(
+                    id=document.id,
+                    status=document.status,
+                    chunk_count=document.chunk_count,
+                    error_message=document.error_message,
+                    updated_at=document.updated_at,
+                )
+                for document in result.documents
+            ]
+        return [
+            DocumentBatchExcerptItem(
+                id=document.id,
+                updated_at=document.updated_at,
+                chunk_excerpt=result.excerpts.get(document.id, ""),
+            )
+            for document in result.documents
         ]
     except Exception as exc:
         raise _map_knowledge_error(

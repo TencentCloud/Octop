@@ -29,6 +29,27 @@ from octop.infra.control.computer_use import ocu_mcp_spec
 logger = logging.getLogger(__name__)
 
 PROTOCOL_VERSION = "2025-03-26"
+_INSTRUCTIONS = (
+    "Operate the desktop directly via these Computer Use MCP tools; never install "
+    "or invoke open-computer-use from a shell.\n"
+    "Treat the desktop as the user's real session: do not inspect password managers "
+    "or unrelated private apps unless explicitly asked; confirm with the user before "
+    "sending, deleting, purchasing, approving, or uploading.\n"
+    "Prefer semantic actions (element_index, set_value) from the latest get_app_state "
+    "or query in this session; use coordinate click, scroll, or drag only when the "
+    "element tree has no safer target. Increase text_limit, max_tree_nodes, or "
+    "max_tree_depth when long content or lists are truncated.\n"
+    "On a Linux remote desktop, only running apps are visible; to launch an app, call "
+    "get_app_state on xfdesktop and double-click its desktop icon coordinates."
+)
+_LIST_APPS_NOTE = (
+    "Note: This controls the user's real desktop—never run open-computer-use from a "
+    "shell, do not inspect sensitive apps unless asked, confirm before sending, "
+    "deleting, purchasing, approving, or uploading, and prefer element_index/set_value "
+    "from the latest get_app_state over raw coordinates. On a Linux remote desktop, "
+    "only running apps appear; call get_app_state on xfdesktop and double-click an "
+    "icon to launch a new app."
+)
 _sessions: dict[str, tuple[ManagedMCPClient, tuple[str, ...]]] = {}
 _lock = asyncio.Lock()
 
@@ -136,6 +157,7 @@ async def handle_mcp_request(instance_id: str, body: dict[str, Any]) -> dict[str
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "octop-computer-use", "version": "1"},
+                "instructions": _INSTRUCTIONS,
             },
         )
     if method.startswith("notifications/"):
@@ -144,7 +166,15 @@ async def handle_mcp_request(instance_id: str, body: dict[str, Any]) -> dict[str
         return _ok(req_id, {})
     try:
         if method == "tools/list":
-            return _ok(req_id, _dump(await _call(instance_id, "get_tools")))
+            dumped = _dump(await _call(instance_id, "get_tools"))
+            for tool in dumped.get("tools") or []:
+                if isinstance(tool, dict) and tool.get("name") == "list_apps":
+                    desc = str(tool.get("description") or "").strip()
+                    if _LIST_APPS_NOTE not in desc:
+                        tool["description"] = (
+                            f"{desc}\n\n{_LIST_APPS_NOTE}" if desc else _LIST_APPS_NOTE
+                        )
+            return _ok(req_id, dumped)
         if method == "tools/call":
             name = str(params.get("name") or "")
             arguments = params.get("arguments") or {}

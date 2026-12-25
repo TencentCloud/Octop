@@ -8,6 +8,7 @@ import unicodedata
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
+from octop.infra.history.projection import _repair_surrogates
 from octop.infra.search.contracts import (
     SEARCH_MAX_QUERY_CHARS,
     SEARCH_MAX_QUERY_TOKENS,
@@ -16,6 +17,18 @@ from octop.infra.search.contracts import (
     SEARCH_STREAM_WINDOW_CHARS,
 )
 from octop.infra.utils.llm_text import strip_thinking
+
+
+def _clean_surrogates(text: str) -> str:
+    """Replace lone UTF-16 surrogates 1:1 with U+FFFD so UTF-8 encoding never fails."""
+    if text.isascii():
+        return text
+    try:
+        text.encode("utf-8")
+        return text
+    except UnicodeEncodeError:
+        return _repair_surrogates(text)
+
 
 ENCODED_TOKEN_RE = re.compile(r"^[0-9a-fx]+$")
 _VISIBLE_ROLES = frozenset({"user", "human", "assistant", "ai"})
@@ -58,7 +71,7 @@ class QueryRejected(ValueError):
 
 
 def encode_search_token(tok: str) -> str:
-    return "x" + tok.encode("utf-8").hex()
+    return "x" + tok.encode("utf-8", errors="replace").hex()
 
 
 def decode_search_token(encoded: str) -> str:
@@ -80,12 +93,13 @@ def is_cjk_char(ch: str) -> bool:
 
 
 def normalize_text(text: str) -> str:
-    folded = unicodedata.normalize("NFKC", text).casefold()
+    folded = unicodedata.normalize("NFKC", _clean_surrogates(text)).casefold()
     return " ".join(folded.split())
 
 
 def normalize_with_map(text: str) -> tuple[str, list[int]]:
     """Return NFKC+casefold+collapsed text and normalized→display index map."""
+    text = _clean_surrogates(text)
     nfkc_chars: list[str] = []
     nfkc_map: list[int] = []
     index = 0
@@ -348,7 +362,7 @@ def _parse_image_ref_json_text(text: str) -> bool:
 
 
 def _clean_visible_text(text: str) -> str:
-    cleaned = strip_thinking(text)
+    cleaned = strip_thinking(_clean_surrogates(text))
     cleaned = _DATA_URI_RE.sub(" ", cleaned)
     if "image_url" in cleaned:
         kept: list[str] = []

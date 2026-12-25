@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
@@ -43,8 +44,24 @@ def _turn_state(workspace: Any, thread_id: str, message_id: str, legacy: Any) ->
     return load_turn_state(workspace, thread_id, message_id, legacy_root=legacy)
 
 
+def _workspace_alias(path: str, workspace: Path) -> str | None:
+    """Match virtual tool paths without guessing a workspace from a filename suffix."""
+    recorded = Path(path)
+    if (
+        not recorded.is_absolute()
+        or ".." in recorded.parts
+        or not recorded.is_relative_to(workspace)
+    ):
+        return None
+    return recorded.relative_to(workspace).as_posix()
+
+
 class TurnSummaryFileModel(BaseModel):
     path: str
+    workspace_path: str | None = Field(
+        None,
+        description="Workspace-relative alias for an absolute checkpoint path inside the agent workspace",
+    )
     added: int = Field(..., description="Added lines in this turn")
     removed: int = Field(..., description="Removed lines in this turn")
     write_count: int = Field(1, description="Writes to this file during the turn")
@@ -159,6 +176,7 @@ async def turn_file_summary(
         files=[
             TurnSummaryFileModel(
                 path=f["path"],
+                workspace_path=_workspace_alias(f["path"], workspace),
                 added=f["added"],
                 removed=f["removed"],
                 write_count=f["write_count"],
@@ -172,10 +190,13 @@ async def turn_file_summary(
     )
 
 
-def _diff_sync(changes: list[dict[str, Any]], rel: str) -> str | None:
-    for ch in changes:
-        if ch["path"] == rel:
-            return turn_diff(ch.get("before"), ch.get("after"), rel)
+def _diff_sync(changes: list[dict[str, Any]], path: str) -> str | None:
+    # The card passes the original checkpoint key. Older clients may prefix a
+    # workspace-relative key with "/". Only look up stored diffs, never read the path.
+    for key in dict.fromkeys((path, workspace_api_path(path))):
+        for ch in changes:
+            if ch["path"] == key:
+                return turn_diff(ch.get("before"), ch.get("after"), key)
     return None
 
 
@@ -188,7 +209,7 @@ async def turn_file_diff(
     agent_id: str,
     thread_id: str,
     message_id: str,
-    path: str = Query(..., description="Workspace-relative file path"),
+    path: str = Query(..., description="File path returned by the turn summary"),
     as_user: int | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
@@ -199,7 +220,7 @@ async def turn_file_diff(
     rel = workspace_api_path(path)
     workspace_dir, legacy = _places(server, agent_id)
     state = await asyncio.to_thread(_turn_state, workspace_dir, thread_id, message_id, legacy)
-    diff = await asyncio.to_thread(_diff_sync, state["changes"], rel)
+    diff = await asyncio.to_thread(_diff_sync, state["changes"], path)
     if diff is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"no checkpoint for {rel!r} in this turn")
     return TurnDiffModel(path=rel, diff=diff)

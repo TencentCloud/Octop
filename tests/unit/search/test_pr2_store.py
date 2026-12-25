@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -74,7 +75,7 @@ def test_sidecar_permissions_wal_and_full_filename(tmp_path: Path) -> None:
             wal = Path(str(store.path) + "-wal")
             if wal.exists():
                 assert oct(wal.stat().st_mode & 0o777) == "0o600"
-        with sqlite3.connect(store.path) as conn:
+        with closing(sqlite3.connect(store.path)) as conn:
             mode = conn.execute("PRAGMA journal_mode").fetchone()
             assert str(mode[0]).lower() == "wal"
             owner = conn.execute(
@@ -219,7 +220,7 @@ def test_sqlite_rebuild_clears_old_shards(tmp_path: Path) -> None:
     store = _open_sqlite_store(db, repos)
     try:
         store.rebuild_thread(thread_id="thr", generation=generation)
-        with sqlite3.connect(store.path) as conn:
+        with closing(sqlite3.connect(store.path)) as conn:
             count = conn.execute(
                 "SELECT COUNT(*) FROM search_doc_meta WHERE thread_id = 'thr' AND kind = 'message'"
             ).fetchone()[0]
@@ -246,7 +247,7 @@ def test_sqlite_rebuild_clears_old_shards(tmp_path: Path) -> None:
         )
         _status, generation2, _wv = repos.thread_message_repo.get_projection_state("thr")
         store.rebuild_thread(thread_id="thr", generation=generation2)
-        with sqlite3.connect(store.path) as conn:
+        with closing(sqlite3.connect(store.path)) as conn:
             leftover = conn.execute(
                 "SELECT COUNT(*) FROM search_doc_meta WHERE shard_count > 1"
             ).fetchone()[0]

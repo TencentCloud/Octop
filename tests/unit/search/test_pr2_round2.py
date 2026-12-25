@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -201,7 +202,7 @@ def test_readonly_worker_does_not_rebuild_on_fts_mode_change(tmp_path: Path) -> 
     assert leader._hold_lease() is True
     sidecar = sidecar_db_path(paths.db)
     before = services.search_outbox_repo.get_build_epoch()
-    with sqlite3.connect(str(sidecar), isolation_level=None) as conn:
+    with closing(sqlite3.connect(str(sidecar), isolation_level=None)) as conn:
         conn.execute("UPDATE search_state SET value='previous_mode' WHERE key='fts5_mode'")
     old_id = sidecar.stat().st_ino
     follower = SearchIndexWorker(services, serve_background=False, instance_id="reader")
@@ -221,7 +222,7 @@ def test_leader_rebuilds_fts_mode_and_follower_remounts(tmp_path: Path) -> None:
     leader.warmup(scope=_scope(uid))
     assert leader._hold_lease() is True
     sidecar = sidecar_db_path(paths.db)
-    with sqlite3.connect(str(sidecar), isolation_level=None) as conn:
+    with closing(sqlite3.connect(str(sidecar), isolation_level=None)) as conn:
         conn.execute("UPDATE search_state SET value='previous_mode' WHERE key='fts5_mode'")
     leader.close_store()
     rebuilt = leader.ensure_store()

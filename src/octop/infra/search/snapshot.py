@@ -29,9 +29,17 @@ def read_snapshot(db: Any) -> Iterator[Any]:
                 started = True
             elif dialect == "postgresql":
                 # Isolation must be chosen before the first statement. A pooled
-                # connection can already be inside an implicit transaction.
-                conn.execute("ROLLBACK")
-                conn.execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                # psycopg connection can already be inside an implicit transaction
+                # or open one automatically on the first execute().
+                rollback = getattr(conn, "rollback", None)
+                if callable(rollback):
+                    rollback()
+                else:
+                    conn.execute("ROLLBACK")
+                if getattr(conn, "autocommit", False):
+                    conn.execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                else:
+                    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
                 started = True
             yield conn
             if started:
@@ -189,6 +197,10 @@ def searchable_message_payload(raw: str) -> dict[str, Any] | None:
     return data
 
 
+def _is_pg_conn(conn: Any) -> bool:
+    return getattr(conn, "_conn", None) is not None and type(conn).__name__ == "_PgConnectionProxy"
+
+
 def list_visible_threads_for_titles(
     conn: Any,
     *,
@@ -198,6 +210,7 @@ def list_visible_threads_for_titles(
     after: tuple[int, str] | None,
     limit: int,
 ) -> list[ThreadRow]:
+    is_pg = _is_pg_conn(conn)
     sql = [
         "SELECT * FROM threads WHERE (user_id = ? OR contributed = 1)",
     ]
@@ -212,9 +225,17 @@ def list_visible_threads_for_titles(
         sql.append(f"AND agent_id IN ({placeholders})")
         params.extend(agent_ids)
     if after is not None:
-        sql.append("AND (last_active < ? OR (last_active = ? AND thread_id < ?))")
+        if is_pg:
+            sql.append(
+                'AND (last_active < ? OR (last_active = ? AND thread_id COLLATE "C" < ? COLLATE "C"))'
+            )
+        else:
+            sql.append("AND (last_active < ? OR (last_active = ? AND thread_id < ?))")
         params.extend([after[0], after[0], after[1]])
-    sql.append("ORDER BY last_active DESC, thread_id DESC LIMIT ?")
+    if is_pg:
+        sql.append('ORDER BY last_active DESC, thread_id COLLATE "C" DESC LIMIT ?')
+    else:
+        sql.append("ORDER BY last_active DESC, thread_id DESC LIMIT ?")
     params.append(limit)
     rows = conn.execute(" ".join(sql), params).fetchall()
     return [ThreadRow.from_row(row) for row in rows]
@@ -229,6 +250,7 @@ def list_artifact_thread_batch(
     after: tuple[int, str] | None,
     limit: int,
 ) -> list[tuple[str, str, int, str | None, int, bool, str | None]]:
+    is_pg = _is_pg_conn(conn)
     sql = [
         "SELECT thread_id, agent_id, last_active, artifacts, user_id, contributed, title "
         "FROM threads WHERE artifacts IS NOT NULL AND artifacts != '[]' "
@@ -245,9 +267,17 @@ def list_artifact_thread_batch(
         sql.append(f"AND agent_id IN ({placeholders})")
         params.extend(agent_ids)
     if after is not None:
-        sql.append("AND (last_active < ? OR (last_active = ? AND thread_id < ?))")
+        if is_pg:
+            sql.append(
+                'AND (last_active < ? OR (last_active = ? AND thread_id COLLATE "C" < ? COLLATE "C"))'
+            )
+        else:
+            sql.append("AND (last_active < ? OR (last_active = ? AND thread_id < ?))")
         params.extend([after[0], after[0], after[1]])
-    sql.append("ORDER BY last_active DESC, thread_id DESC LIMIT ?")
+    if is_pg:
+        sql.append('ORDER BY last_active DESC, thread_id COLLATE "C" DESC LIMIT ?')
+    else:
+        sql.append("ORDER BY last_active DESC, thread_id DESC LIMIT ?")
     params.append(limit)
     rows = conn.execute(" ".join(sql), params).fetchall()
     out: list[tuple[str, str, int, str | None, int, bool, str | None]] = []

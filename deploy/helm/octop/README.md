@@ -4,7 +4,7 @@
 
 One release installs Octop and, by default, PostgreSQL with pgvector. Replicas share that control plane. Cron jobs and IM channels take a database lease so only one replica runs each of them. The chart does not install a HorizontalPodAutoscaler.
 
-Each Pod is still one process. Every replica loads enabled experts at startup. Dashboard WebSocket delivery and trajectory updates stay in that process. The Ingress cookie `OCTOP_AFFINITY` pins one browser to one Pod. After that Pod disappears, the next request moves to a live replica. Leave Service `sessionAffinity` unset.
+Each Pod is still one process. A replica reads enabled experts at startup and loads one into memory only when that replica actually handles its chat, cron job, or channel message. Creating an expert writes the shared database; it does not start that expert on every replica. Dashboard WebSocket delivery and trajectory updates stay in that process. The Ingress cookie `OCTOP_AFFINITY` pins one browser to one Pod. After that Pod disappears, the next request moves to a live replica. Leave Service `sessionAffinity` unset.
 
 Agent workspaces in this install use PostgreSQL, OpenSandbox, or another movable backend. `OCTOP_HOME` on each Pod is an emptyDir, so it is not a shared workspace. Use the user policy `allowed_backend_types` to keep new experts off the local filesystem. The Feishu dedup database is also local. After the Pod that held that channel is replaced, Feishu redelivery can be processed twice for a short time. That gap is accepted.
 

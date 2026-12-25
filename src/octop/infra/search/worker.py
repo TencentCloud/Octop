@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import sqlite3
 import threading
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from octop.infra.db.lease import LEASE_SECONDS, RENEW_SECONDS, unix_now_sql
@@ -40,6 +42,7 @@ _ACTIVATION_CACHE_TTL = 1.5
 _LEGACY_SCAN_LIMIT = 20
 _EVENT_BACKOFF_BASE = 0.4
 _EVENT_BACKOFF_CAP = 8.0
+_MAX_EVENT_FAILURES = 5
 _HISTORY_MAX_DEFER_TICKS = 3
 _EXPERT_VISIBILITY_SQL = (
     "NOT EXISTS ("
@@ -170,13 +173,13 @@ class SearchIndexWorker:
 
     async def start(self) -> None:
         if not self._serve_background:
-            if self._any_activated():
+            if await asyncio.to_thread(self._any_activated):
                 await _await_write_thread(self.ensure_store)
             return
         if self._task is not None and not self._task.done():
             return
         self._stop = asyncio.Event()
-        if self._any_activated():
+        if await asyncio.to_thread(self._any_activated):
             await _await_write_thread(self.ensure_store)
         self._running = True
         self._task = asyncio.create_task(self._loop(), name="search-index-worker")
@@ -400,10 +403,6 @@ class SearchIndexWorker:
         activated = (
             scope.effective_user_id in self._services.search_outbox_repo.list_activated_user_ids()
         )
-        if not activated:
-            activated = self._services.search_outbox_repo.is_any_user_activated() and (
-                scope.actor_user_id in self._services.search_outbox_repo.list_activated_user_ids()
-            )
         epoch = self._services.search_outbox_repo.get_build_epoch()
         counts = self._scope_counts(scope, epoch)
         store = self._store
@@ -623,7 +622,7 @@ class SearchIndexWorker:
             self._running = False
 
     async def _tick(self) -> None:
-        if not self._any_activated():
+        if not await asyncio.to_thread(self._any_activated):
             return
         store = await _await_write_thread(self.ensure_store)
         if store is None:
@@ -703,12 +702,25 @@ class SearchIndexWorker:
                 raise
             except Exception:
                 logger.exception("search outbox event failed id=%s op=%s", event.id, event.op)
-                self._note_event_failure(event)
+                failures = self._note_event_failure(event)
                 if event.thread_id and self._thread_exists(event.thread_id):
                     with contextlib.suppress(Exception):
                         self._services.search_outbox_repo.mark_thread_state_failed(
                             event.thread_id, f"{event.op} failed"
                         )
+                if failures >= _MAX_EVENT_FAILURES:
+                    logger.error(
+                        "dropping poisoned search outbox event id=%s op=%s after %s failures",
+                        event.id,
+                        event.op,
+                        failures,
+                    )
+                    self._require_lease()
+                    acked.append(event.id)
+                    self._event_retry_at.pop(event.id, None)
+                    self._event_failures.pop(event.id, None)
+                    progressed = True
+                    continue
                 break
             self._require_lease()
             acked.append(event.id)
@@ -720,11 +732,12 @@ class SearchIndexWorker:
             self._services.search_outbox_repo.ack_outbox_ids(acked)
         return progressed
 
-    def _note_event_failure(self, event: Any) -> None:
+    def _note_event_failure(self, event: Any) -> int:
         count = self._event_failures.get(event.id, 0) + 1
         self._event_failures[event.id] = count
         delay = min(_EVENT_BACKOFF_CAP, _EVENT_BACKOFF_BASE * (2 ** (count - 1)))
         self._event_retry_at[event.id] = time.monotonic() + delay
+        return count
 
     def _thread_exists(self, thread_id: str) -> bool:
         return self._services.thread_repo.get(thread_id) is not None
@@ -1195,6 +1208,93 @@ async def _load_legacy_history(harness: Any, thread_id: str) -> list[Any]:
     raise LegacyHistoryError(f"no readable history source for {thread_id}")
 
 
+def _load_offline_checkpoint_history(
+    registry: Any,
+    services: SharedServices,
+    agent_id: str,
+    thread_id: str,
+) -> list[Any] | None:
+    """Read the latest local/PG checkpoint without booting an idle expert harness."""
+    get_row = getattr(registry, "get_row", None)
+    get_config = getattr(registry, "get_config", None)
+    paths = getattr(services, "paths", None)
+    octop_config = getattr(registry, "octop_config", None) or getattr(services, "config", None)
+    if not callable(get_row) or not callable(get_config) or paths is None or octop_config is None:
+        return None
+    row = get_row(agent_id)
+    if row is None:
+        return None
+    cfg = get_config(agent_id)
+    if not isinstance(cfg, dict):
+        cfg = {}
+    if cfg.get("acp") or cfg.get("bridge"):
+        return None
+
+    from octop.infra.agents.memory.backend import open_memory_kwargs  # noqa: PLC0415
+    from octop.infra.agents.memory.thread_cleanup import workspace_for_agent_row  # noqa: PLC0415
+    from octop.infra.agents.workspace.dir import host_system_dir  # noqa: PLC0415
+    from octop.infra.history.retire_v2 import _checkpoint_messages  # noqa: PLC0415
+
+    workspace = workspace_for_agent_row(row, paths=paths)
+    _, backend, options = open_memory_kwargs(
+        agent_id=agent_id,
+        cfg=cfg,
+        octop_config=octop_config,
+        workspace_dir=workspace,
+    )
+    config: dict[str, Any] = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+    memory = cfg.get("memory")
+    memory_enabled = not isinstance(memory, dict) or memory.get("memory_enabled") is not False
+
+    if backend == "postgres" and memory_enabled and options:
+        from langgraph.checkpoint.postgres import PostgresSaver  # noqa: PLC0415
+        from psycopg import connect  # noqa: PLC0415
+        from psycopg.rows import dict_row  # noqa: PLC0415
+
+        try:
+            with connect(
+                options["dsn"], autocommit=True, row_factory=dict_row, prepare_threshold=0
+            ) as conn:
+                conn.execute("SET default_transaction_read_only=on")
+                conn.execute("SET search_path TO octop_memory, public")
+                messages = _checkpoint_messages(PostgresSaver(conn), config)
+                if messages is not None:
+                    return messages
+        except Exception as exc:
+            raise LegacyHistoryError(f"offline pg checkpoint read failed for {thread_id}") from exc
+
+    from octop_memory.storage.backends.sqlite_checkpoint import CompactSqliteSaver  # noqa: PLC0415
+
+    candidates = [host_system_dir(workspace, cfg) / "checkpoints.sqlite"]
+    if backend == "sqlite" and memory_enabled and options and options.get("db_path"):
+        candidates.insert(0, Path(options["db_path"]).expanduser())
+    seen_paths: set[Path] = set()
+    for path in candidates:
+        resolved = path.resolve()
+        if resolved in seen_paths or not path.is_file():
+            continue
+        seen_paths.add(resolved)
+        try:
+            with contextlib.closing(
+                sqlite3.connect(resolved.as_uri() + "?mode=ro", uri=True)
+            ) as conn:
+                conn.execute("PRAGMA query_only=ON")
+                if not conn.execute(
+                    "SELECT 1 FROM sqlite_schema WHERE name='checkpoints'"
+                ).fetchone():
+                    continue
+                saver = CompactSqliteSaver(conn)
+                saver.is_setup = True
+                messages = _checkpoint_messages(saver, config)
+                if messages is not None:
+                    return messages
+        except Exception as exc:
+            raise LegacyHistoryError(
+                f"offline sqlite checkpoint read failed for {thread_id}"
+            ) from exc
+    return None
+
+
 async def project_legacy_thread(
     registry: Any,
     services: SharedServices,
@@ -1204,32 +1304,43 @@ async def project_legacy_thread(
     guard: Callable[[], bool] | None = None,
     publish: Callable[..., Any] | None = None,
 ) -> None:
-    """Decode one idle legacy checkpoint through the live harness, if loaded."""
+    """Decode one idle legacy checkpoint through the live harness or read-only store."""
     from octop.infra.history.projection import message_inputs
 
-    status, _generation, write_version = services.thread_message_repo.get_projection_state(
-        thread_id
+    status, _generation, write_version = await asyncio.to_thread(
+        services.thread_message_repo.get_projection_state,
+        thread_id,
     )
     if status in {"ready", "queued", "running"}:
         return
     db = services.db
-    existing = services.thread_message_repo.head(thread_id)
+    existing = await asyncio.to_thread(services.thread_message_repo.head, thread_id)
     reserve = getattr(registry, "try_begin_history_backfill", None)
     release = getattr(registry, "end_history_backfill", None)
     reserved = reserve(agent_id) if callable(reserve) else True
     if reserved is False:
         return
     try:
+        raw: list[Any] | None = None
         getter = getattr(registry, "get_agent", None)
-        if not callable(getter):
-            return
-        try:
-            harness = getter(agent_id)
-        except Exception:
-            return
-        if harness is None or not _harness_can_read_history(harness):
-            return
-        raw = await _load_legacy_history(harness, thread_id)
+        harness: Any | None = None
+        live_loaded = False
+        if callable(getter):
+            try:
+                harness = getter(agent_id)
+                live_loaded = True
+            except Exception:
+                harness = None
+        if live_loaded:
+            if harness is None or not _harness_can_read_history(harness):
+                return
+            raw = await _load_legacy_history(harness, thread_id)
+        else:
+            raw = await asyncio.to_thread(
+                _load_offline_checkpoint_history, registry, services, agent_id, thread_id
+            )
+            if raw is None:
+                return
         try:
             projected = await asyncio.to_thread(message_inputs, list(raw))
         except Exception as exc:
@@ -1244,8 +1355,9 @@ async def project_legacy_thread(
             return
         if guard is not None and not guard():
             return
-        status_now, _gen_now, version_now = services.thread_message_repo.get_projection_state(
-            thread_id
+        status_now, _gen_now, version_now = await asyncio.to_thread(
+            services.thread_message_repo.get_projection_state,
+            thread_id,
         )
         if version_now != write_version or status_now in {"ready", "queued", "running"}:
             return

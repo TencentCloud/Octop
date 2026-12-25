@@ -222,3 +222,152 @@ def test_keyword_search_uses_unicode61_when_trigram_unavailable(tmp_path, monkey
     assert index.search_keyword("pgvector", 1)[0].ordinal == 0
     assert index.search_keyword("知识库配置", 1)[0].ordinal == 1
     assert {hit.ordinal for hit in index.search_keyword("pg 知识库配置", 2)} == {0, 1}
+
+
+def test_read_first_chunk_texts_sqlite_ro_never_creates_or_backfills_fts(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.knowledge import plane
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+
+    # 1. Empty doc_ids must perform zero reads and never create index files.
+    assert plane.read_first_chunk_texts(None, "kb-empty", []) == {}
+    assert not (tmp_path / "knowledge" / "kb-empty").exists()
+
+    # 2. Missing index file must stay nonexistent.
+    assert plane.read_first_chunk_texts(None, "kb-missing", ["doc-1"]) == {}
+    assert not (tmp_path / "knowledge" / "kb-missing" / "index.sqlite").exists()
+
+    # 3. Existing index with empty chunks_fts, legacy chunk_id, and corrupt PK mismatch.
+    kb_dir = tmp_path / "knowledge" / "kb-ro"
+    kb_dir.mkdir(parents=True)
+    db_path = kb_dir / "index.sqlite"
+    with sqlite3.connect(db_path) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE chunks (
+                chunk_id TEXT PRIMARY KEY,
+                doc_id TEXT NOT NULL,
+                ordinal INTEGER NOT NULL,
+                text TEXT NOT NULL,
+                embedding BLOB NOT NULL,
+                meta_json TEXT NOT NULL DEFAULT '{}'
+            );
+            CREATE INDEX idx_chunks_doc ON chunks(doc_id);
+            CREATE VIRTUAL TABLE chunks_fts USING fts5(chunk_id UNINDEXED, doc_id UNINDEXED, text);
+            """
+        )
+        conn.executemany(
+            "INSERT INTO chunks(chunk_id, doc_id, ordinal, text, embedding) VALUES (?, ?, ?, ?, ?)",
+            [
+                ("d1:0", "d1", 0, "first doc slice", struct.pack("<1f", 1.0)),
+                ("d1:1", "d1", 1, "second slice", struct.pack("<1f", 1.0)),
+                ("legacy-pk", "d2", 0, "legacy format slice", struct.pack("<1f", 1.0)),
+                # Mismatched doc_id on d3:0 must be rejected and fall back to doc_id lookup.
+                ("d3:0", "wrong-doc", 0, "poisoned", struct.pack("<1f", 1.0)),
+                ("d3:real0", "d3", 0, "real d3 slice", struct.pack("<1f", 1.0)),
+                ("d4:1", "d4", 1, "non-zero ordinal only", struct.pack("<1f", 1.0)),
+            ],
+        )
+        conn.commit()
+
+    def _forbid_init(*_args, **_kwargs):
+        raise AssertionError("KnowledgeIndex.__init__ must not be called on read-only excerpt path")
+
+    monkeypatch.setattr(KnowledgeIndex, "__init__", _forbid_init)
+    before_stat = db_path.stat()
+
+    got = plane.read_first_chunk_texts(None, "kb-ro", ["d1", "d2", "d3", "d4", "d5"])
+    assert got == {
+        "d1": "first doc slice",
+        "d2": "legacy format slice",
+        "d3": "real d3 slice",
+    }
+    after_stat = db_path.stat()
+    assert after_stat.st_size == before_stat.st_size
+    assert after_stat.st_mtime_ns == before_stat.st_mtime_ns
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM chunks_fts").fetchone() == (0,)
+
+
+def test_read_first_chunk_texts_sqlite_handles_corrupt_index_gracefully(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.knowledge import plane
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    kb_dir = tmp_path / "knowledge" / "kb-corrupt"
+    kb_dir.mkdir(parents=True)
+    (kb_dir / "index.sqlite").write_bytes(b"not a sqlite database")
+
+    assert plane.read_first_chunk_texts(None, "kb-corrupt", ["d1"]) == {}
+
+
+def test_read_first_chunk_texts_postgres_scopes_kb_and_falls_back_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    from octop.config import DatabaseConfig
+    from octop.infra.knowledge import pg_index, plane
+
+    monkeypatch.setattr(
+        pg_index.PgVectorKnowledgeIndex,
+        "__init__",
+        lambda *_a, **_k: (_ for _ in ()).throw(
+            AssertionError("PgVectorKnowledgeIndex must not be initialized for excerpts")
+        ),
+    )
+
+    executed: list[tuple[str, object]] = []
+
+    class _FakeConn:
+        def __init__(self, *, missing_table: bool = False) -> None:
+            self._missing_table = missing_table
+            self.rolled_back = False
+
+        def execute(self, sql: str, params=None):
+            executed.append((sql, params))
+            if self._missing_table:
+                err = RuntimeError("relation public.knowledge_chunks does not exist")
+                err.sqlstate = "42P01"  # type: ignore[attr-defined]
+                raise err
+            if "chunk_id = ANY(%s)" in sql:
+                return SimpleNamespace(fetchall=lambda: [("d1:0", "d1", 0, "pg primary")])
+            if "doc_id = ANY(%s)" in sql:
+                return SimpleNamespace(fetchall=lambda: [("d2", 0, "pg legacy")])
+            raise AssertionError(f"unexpected SQL: {sql}")
+
+        def rollback(self) -> None:
+            self.rolled_back = True
+
+    class _FakePool:
+        dialect = "postgresql"
+
+        def __init__(self, conn: _FakeConn) -> None:
+            self._conn = conn
+
+        @contextmanager
+        def connect(self):
+            yield SimpleNamespace(_conn=self._conn)
+
+    db_cfg = DatabaseConfig(driver="postgresql", host="localhost", database="octop")
+    services = SimpleNamespace(config=SimpleNamespace(database=db_cfg), db=_FakePool(_FakeConn()))
+
+    got = plane.read_first_chunk_texts(services, "kb-pg", ["d1", "d2"])
+    assert got == {"d1": "pg primary", "d2": "pg legacy"}
+    assert len(executed) == 2
+    assert "kb_id = %s" in executed[0][0]
+    assert executed[0][1] == ("kb-pg", ["d1:0", "d2:0"])
+    assert "kb_id = %s" in executed[1][0]
+    assert executed[1][1] == ("kb-pg", ["d2"])
+
+    # Missing table rolls back cleanly and returns empty dict.
+    missing_conn = _FakeConn(missing_table=True)
+    missing_services = SimpleNamespace(
+        config=SimpleNamespace(database=db_cfg), db=_FakePool(missing_conn)
+    )
+    assert plane.read_first_chunk_texts(missing_services, "kb-pg", ["d1"]) == {}
+    assert missing_conn.rolled_back is True

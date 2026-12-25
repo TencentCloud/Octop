@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 from pathlib import Path
@@ -12,7 +13,10 @@ from octop.infra.agents.security.shared_asset_guard import (
     is_protected_shared_workspace_path,
 )
 from octop.infra.agents.settings.profile import parse_config_json
-from octop.infra.agents.workspace.dir import resolve_workspace_host_path
+from octop.infra.agents.workspace.dir import (
+    agent_facing_workspace_dir_from_config,
+    resolve_workspace_host_path,
+)
 from octop.infra.search.contracts import FileHitItem, SearchHighlightSpan, SearchScopeFilter
 from octop.infra.search.query_plan import QueryPlan, nfkc_fold
 from octop.infra.search.snapshot import list_artifact_thread_batch, read_snapshot
@@ -51,9 +55,13 @@ class _DescText:
         return self.value >= other.value
 
 
+_INT64_MIN = -(2**63)
+_INT64_MAX = 2**63 - 1
+
+
 def safe_relative_path(path: str) -> str | None:
     raw = (path or "").strip().replace("\\", "/")
-    if not raw:
+    if not raw or "\x00" in raw:
         return None
     if raw.startswith("/") or raw.startswith("~") or raw.startswith("\\\\"):
         return None
@@ -69,6 +77,54 @@ def safe_relative_path(path: str) -> str | None:
     if not parts:
         return None
     return "/".join(parts)
+
+
+def _strip_strict_dir_prefix(raw_path: str, prefix_dir: str) -> str | None:
+    """Strip *prefix_dir* when *raw_path* lies strictly inside it."""
+    norm_prefix = (prefix_dir or "").strip().replace("\\", "/").rstrip("/")
+    if not norm_prefix or norm_prefix == "/":
+        return None
+    if os.name == "nt":
+        if raw_path.casefold().startswith((norm_prefix + "/").casefold()):
+            return raw_path[len(norm_prefix) + 1 :]
+        return None
+    if raw_path.startswith(norm_prefix + "/"):
+        return raw_path[len(norm_prefix) + 1 :]
+    return None
+
+
+def _artifact_relative_path(
+    artifact_path: str,
+    *,
+    producer_id: str,
+    cache: FileAccessCache,
+) -> str | None:
+    """Resolve stored artifact path (relative or workspace-absolute) to a safe relative path."""
+    raw = (artifact_path or "").strip().replace("\\", "/")
+    if not raw or "\x00" in raw:
+        return None
+    direct = safe_relative_path(raw)
+    if direct is not None:
+        return direct
+    if not cache.producer_visible(producer_id):
+        return None
+    prefixes: list[str] = []
+    ws_dir = cache.workspace(producer_id)
+    if ws_dir is not None:
+        prefixes.append(ws_dir.expanduser().as_posix())
+        with contextlib.suppress(OSError):
+            prefixes.append(Path(os.path.realpath(os.fspath(ws_dir))).as_posix())
+    producer = cache.agent(producer_id)
+    if producer is not None:
+        cfg = parse_config_json(getattr(producer, "config_json", None))
+        agent_facing = agent_facing_workspace_dir_from_config(cfg)
+        if agent_facing:
+            prefixes.append(agent_facing)
+    for prefix in prefixes:
+        stripped = _strip_strict_dir_prefix(raw, prefix)
+        if stripped is not None:
+            return safe_relative_path(stripped)
+    return None
 
 
 def _workspace_dir_for_agent(services: Any, agent_id: str, producer: Any) -> Path | None:
@@ -161,18 +217,17 @@ def file_path_allowed(
             return False
     candidate = ws_dir / relative_path
     try:
-        if candidate.exists() or candidate.is_symlink():
-            real = Path(os.path.realpath(os.fspath(candidate)))
-            real_ws = Path(os.path.realpath(os.fspath(ws_dir)))
-            if real != real_ws and not str(real).startswith(str(real_ws) + os.sep):
-                return False
-            if (
-                not is_owner
-                and not admin_unimpersonated
-                and is_protected_shared_workspace_path(None, str(real), workspace_dir=real_ws)
-            ):
-                return False
-    except OSError:
+        real = Path(os.path.realpath(os.fspath(candidate)))
+        real_ws = Path(os.path.realpath(os.fspath(ws_dir)))
+        if real != real_ws and not str(real).startswith(str(real_ws) + os.sep):
+            return False
+        if (
+            not is_owner
+            and not admin_unimpersonated
+            and is_protected_shared_workspace_path(None, str(real), workspace_dir=real_ws)
+        ):
+            return False
+    except (OSError, ValueError):
         return False
     return True
 
@@ -204,18 +259,29 @@ def file_tier(path: str, plan: QueryPlan) -> str | None:
 
     def term_hits(seg: str) -> bool:
         bare = seg[1:] if seg.startswith(".") else seg
-        return seg in name or seg in norm_path or bare == norm_ext or bare in name
+        if not bare:
+            return seg in name or seg in norm_path
+        return (
+            seg in name or seg in norm_path or (bool(norm_ext) and bare == norm_ext) or bare in name
+        )
 
     if not all(term_hits(seg) for seg in segs):
         return None
     if query == name:
         return "filename"
     query_ext = query[1:] if query.startswith(".") else query
-    if query_ext == norm_ext or query == f".{norm_ext}":
+    if norm_ext and query_ext and (query_ext == norm_ext or query == f".{norm_ext}"):
         return "extension"
-    if all((seg in name) or (seg.lstrip(".") == norm_ext) for seg in segs):
+    if all(
+        (seg in name) or (bool(norm_ext) and bool(seg.lstrip(".")) and seg.lstrip(".") == norm_ext)
+        for seg in segs
+    ):
         return "filename_substr"
-    if all(seg in norm_path or seg.lstrip(".") == norm_ext for seg in segs):
+    if all(
+        (seg in norm_path)
+        or (bool(norm_ext) and bool(seg.lstrip(".")) and seg.lstrip(".") == norm_ext)
+        for seg in segs
+    ):
         return "path_substr"
     return None
 
@@ -268,10 +334,19 @@ def parse_file_after(after: dict[str, Any]) -> tuple[int, tuple[Any, ...]] | Non
         last_active = int(after.get("last_active", 0))
     except (TypeError, ValueError):
         return None
+    if not (_INT64_MIN <= last_active <= _INT64_MAX) or not (0 <= tier <= 3):
+        return None
     thread_id = after.get("thread_id", "")
     producer = after.get("producer", "")
     path = after.get("path", "")
-    if not isinstance(thread_id, str) or not isinstance(producer, str) or not isinstance(path, str):
+    if (
+        not isinstance(thread_id, str)
+        or not isinstance(producer, str)
+        or not isinstance(path, str)
+        or "\x00" in thread_id
+        or "\x00" in producer
+        or "\x00" in path
+    ):
         return None
     return tier, file_sort_key(
         tier=tier,
@@ -342,10 +417,14 @@ def _hits_for_thread(
     hits: list[FileHitItem] = []
     seen: set[tuple[str, str]] = set()
     for artifact in parse_thread_artifacts(raw):
-        rel = safe_relative_path(artifact.path)
+        producer_id = artifact.agent_id or agent_id
+        rel = _artifact_relative_path(
+            artifact.path,
+            producer_id=producer_id,
+            cache=cache,
+        )
         if rel is None:
             continue
-        producer_id = artifact.agent_id or agent_id
         if file_tier(rel, plan) != tier_name:
             continue
         if not file_path_allowed(

@@ -9,7 +9,7 @@
 #                                         hosts — see "Why the flags" in README)
 #   bash scripts/run-dev.sh -- <args>     extra args passed to the Electron binary
 #
-# Requires: `uv sync` in the repo, `npm install` in dashboard/, and
+# Requires: `uv sync` and `pnpm install` at the repo root, and
 # `pnpm install` in desktop/src/ (pnpm via `corepack enable pnpm`).
 set -euo pipefail
 
@@ -125,6 +125,6 @@ echo "[dev] launching (port from OS, loopback only; dashboard via Vite)…"
 exec env OCTOP_PORTABLE_DIR="$DEV_RUNTIME" \
   OCTOP_DASHBOARD_DIR="$DASHBOARD_DIR" \
   OCTOP_DASHBOARD_DEV=1 \
-  OCTOP_DASHBOARD_SOURCE="$REPO_ROOT/dashboard" \
+  OCTOP_DASHBOARD_SOURCE="$REPO_ROOT/packages/dashboard" \
   OCTOP_DASHBOARD_DEV_PORT="${OCTOP_DASHBOARD_DEV_PORT:-5173}" \
   "${launch[@]}"

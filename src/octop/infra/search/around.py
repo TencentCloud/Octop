@@ -27,15 +27,28 @@ def message_anchor_key(*, message_id: str | None, generation: int, seq: int) -> 
     return f"seq:{generation}:{seq}"
 
 
+_INT64_MIN = -(2**63)
+_INT64_MAX = 2**63 - 1
+
+
+def _in_int64(value: int) -> bool:
+    return _INT64_MIN <= value <= _INT64_MAX
+
+
 def _parse_anchor(anchor: str) -> tuple[str, str | int, int | None]:
     text = (anchor or "").strip()
+    if "\x00" in text:
+        raise OctopError(ErrorCode.NOT_FOUND, "invalid history anchor", status=400)
     if text.startswith("msg:") and len(text) > 4:
         return ("msg", text[4:], None)
     if text.startswith("seq:"):
         parts = text.split(":")
         if len(parts) == 3:
             try:
-                return ("seq", int(parts[2]), int(parts[1]))
+                seq = int(parts[2])
+                gen = int(parts[1])
+                if _in_int64(seq) and _in_int64(gen):
+                    return ("seq", seq, gen)
             except ValueError:
                 pass
     raise OctopError(ErrorCode.NOT_FOUND, "invalid history anchor", status=400)
@@ -120,6 +133,8 @@ def history_around(
                 raise OctopError(
                     ErrorCode.NOT_FOUND, "invalid history cursor", status=400
                 ) from None
+            if not _in_int64(cursor_seq) or not _in_int64(cursor_generation):
+                raise OctopError(ErrorCode.NOT_FOUND, "invalid history cursor", status=400)
             if not cursor_matches(payload, expected):
                 raise OctopError(ErrorCode.FORBIDDEN, "history cursor is stale", status=409)
             if cursor_generation != generation:

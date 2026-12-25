@@ -192,6 +192,15 @@ and `allow_download` still apply to users who can already view the package.
 | `POST` | `/agents/{id}/skill-packages/{package_id}/copy` | owner (`skill_packages`) | body `{skill_slugs: string[], overwrite?: boolean}`; copy selected package skills into the workspace |
 | `POST` | `/agents/{id}/skills/{slug}/push-to-package` | owner (`skill_packages`) | body `{package_id, overwrite?: boolean}`; copy a workspace skill into a package created by the user (or any package for admins) |
 
+## Knowledge bases (read & browsing)
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| `GET` | `/knowledge-bases/capability` | user | Feature capability, limits, OCR/rerank/graph status, and `document_browsing_v2: true` when paginated directory browsing, batch views, and navigation endpoints are available |
+| `GET` | `/knowledge-bases/{kb_id}/documents` | readable base | Omit `prefix` for the full-base document array (legacy). Pass `prefix=""` for root direct children or `prefix="<folder>"` for immediate children. When `prefix` is explicit, supports `limit` (1–100), `after_id` (requires `limit`; returns `409` if missing, cross-base, moved out of folder, or wrong kind), and `kind` (`all` \| `folders`). Ordered folders-first, path ascending. `include_excerpt` defaults to `true`; `false` skips index reads and returns empty `chunk_excerpt` |
+| `POST` | `/knowledge-bases/{kb_id}/documents/batch` | readable base | Read-only batch projection: body `{"ids": [...], "view": "metadata" \| "status" \| "excerpt"}`. `ids` accepts 1–100 items before deduplication and returns an array in deduplicated input order; missing, moved-out, or cross-base IDs are omitted. `metadata` returns full rows with accurate `has_original` and empty `chunk_excerpt`; `status` returns `{id, status, chunk_count, error_message, updated_at}`; `excerpt` returns `{id, updated_at, chunk_excerpt}` for readable, ready files |
+| `GET` | `/knowledge-bases/{kb_id}/documents/navigation` | readable base | Lightweight full-base file list (excluding folders) in path order with only `{id, path, filename, content_type, source_url}` for preview prev/next; performs no original-file or excerpt reads |
+
 ## Chat (WebSocket)
 
 | Path | Auth | Notes |
@@ -296,6 +305,21 @@ plugin returns a large `octop_ui` payload, the backend offloads the envelope's
 | `POST`   | `/agents/{aid}/channels/{platform}/bot-creator/start` | owner | start a bot-creator flow |
 | `POST`   | `/agents/{aid}/channels/{platform}/bot-creator/poll` | owner | poll progress |
 | `POST`   | `/agents/{aid}/channels/{platform}/bot-creator/stop` | owner | stop an in-flight bot creator |
+
+## Application branding
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| `GET` | `/branding` | public | Returns `page_title` (empty for the default), `show_version`, `revision` (empty for built-in artwork), and independent `mark`, `light`, `dark` and `use_mark` flags. Available before setup. |
+| `GET` | `/branding/image?slot=mark` | public | Normalized PNG for `mark`, `light`, `dark`, `apple`, `pwa`, or `maskable`. Unconfigured slots return 404. |
+| `GET` | `/branding/manifest.webmanifest` | public | Web app manifest with versioned icons. |
+| `PUT` | `/admin/app-config/branding` | `app_config` | Multipart form with `show_version`, optional `mark`, `light` and `dark` files (static PNG/JPEG/WebP, up to 2 MiB and 4096 × 4096 each). Use 1:1 for the main logo and 753:289 for both wordmarks after EXIF orientation. Omitted files are kept. Repeat `clear` for any slot or send `reset=true` to restore all built-in images. Set `use_mark=true` to explicitly use the main logo only for missing wordmarks. |
+
+In App Config, the dashboard opens a local editor if the selected image does not match its frame. Both wordmarks use the built-in 753 × 289 px canvas. The main logo uses a square frame. All three editors open and reset with the whole image centered. Use the slider, minus and plus buttons, mouse wheel or a two-finger pinch to zoom. Drag or use the arrow keys to move the image. Empty space is transparent and content outside the frame is cropped. You can adjust any newly selected image before saving. Applying a crop only updates the preview. Saving branding sends the resulting image and discards the local editing draft. To change the crop after saving, select the original file again. Direct API clients must supply images with the required aspect ratios.
+
+The optional `page_title` form field sets the public browser tab title, including on the sign-in page. It accepts a single line of plain text up to 64 Unicode code points after trimming. Omit the field to preserve the current title or send an empty string to restore Octop. Resetting logos preserves the title. Shared conversations keep their own title and append the custom title when set.
+
+Version visibility controls the navigation and startup display. With the version hidden, the desktop wordmark aligns with the navigation icons and the fold button lines up with the chat toggle. The mobile wordmark remains centered. Update management, diagnostics, and API version reporting remain available.
 
 ## Cron
 
@@ -693,7 +717,7 @@ instead of `streamable_http`.
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET`/`PUT` | `/admin/observability` | admin | Langfuse configuration (host, project, env) |
-| `GET`/`PUT` | `/admin/observability/cls` | `observability` | Read or save the database-backed CLS configuration (`aksk` or `api_key`) |
+| `GET`/`PUT` | `/admin/observability/cls` | `observability` | Read or save CLS configuration (`aksk` or `api_key`). Optional [`metadata`](cli.md#custom-cls-trace-fields) replaces custom span fields. Omit to preserve them on the same topic, or pass `{}` to clear. |
 | `POST` | `/admin/observability/cls/api-keys` | `observability` | Create a CLS AgentObs API Key (`CreateApiKey`) for an application |
 | `GET` | `/admin/observability/cls/effective` | `observability` | Masked CLS settings, including deployment settings when `active_backend=cls_env` |
 | `POST` | `/admin/observability/cls/effective/test` | `observability` | Probe the configured Trace Topic from the server, using the same source as the effective settings view |

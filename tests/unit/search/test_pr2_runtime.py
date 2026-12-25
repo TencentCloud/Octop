@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -199,13 +200,12 @@ def test_primary_db_id_mismatch_rebuilds_sidecar(tmp_path: Path) -> None:
     )
     sidecar = sidecar_db_path(paths.db)
     worker.close_store()
-    with sqlite3.connect(sidecar) as conn:
+    with closing(sqlite3.connect(sidecar)) as conn, conn:
         conn.execute("UPDATE search_state SET value = 'other-db' WHERE key = 'primary_db_id'")
-        conn.commit()
     epoch = services.search_outbox_repo.get_build_epoch()
     worker.ensure_store()
     assert services.search_outbox_repo.get_build_epoch() == epoch + 1
-    with sqlite3.connect(sidecar) as conn:
+    with closing(sqlite3.connect(sidecar)) as conn:
         bound = conn.execute(
             "SELECT value FROM search_state WHERE key = 'primary_db_id'"
         ).fetchone()[0]

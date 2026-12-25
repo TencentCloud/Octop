@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -267,6 +268,10 @@ def test_live_sidecar_delete_rebuilds_store(tmp_path: Path) -> None:
     assert worker._hold_lease() is True
     worker._backfill_ready_batch()
     sidecar = sidecar_db_path(paths.db)
+    if os.name == "nt":
+        # Windows forbids unlinking a file with an open SQLite handle; verify
+        # external removal + rebuild after closing the handle.
+        worker.close_store()
     sidecar.unlink()
     Path(str(sidecar) + "-wal").unlink(missing_ok=True)
     Path(str(sidecar) + "-shm").unlink(missing_ok=True)

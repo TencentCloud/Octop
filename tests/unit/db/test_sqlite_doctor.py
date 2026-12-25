@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import sqlite3
+import subprocess
 from contextlib import closing
 from pathlib import Path
 
@@ -99,7 +100,19 @@ def test_recover_sqlite_file_python_iterdump_fallback(tmp_path: Path) -> None:
     assert rows == [(1, "alpha"), (2, "beta")]
 
 
-@pytest.mark.skipif(shutil.which("sqlite3") is None, reason="sqlite3 CLI not installed")
+def _sqlite3_supports_recover() -> bool:
+    exe = shutil.which("sqlite3")
+    if exe is None:
+        return False
+    probe = subprocess.run(
+        [exe, ":memory:", ".recover"],
+        capture_output=True,
+        check=False,
+    )
+    return probe.returncode == 0
+
+
+@pytest.mark.skipif(not _sqlite3_supports_recover(), reason="sqlite3 CLI .recover not available")
 def test_recover_sqlite_file_via_sqlite3_cli(tmp_path: Path) -> None:
     db_path = tmp_path / "octop.db"
     _create_sample_db(db_path)

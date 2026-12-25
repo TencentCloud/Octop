@@ -15,7 +15,12 @@ import httpx
 
 from octop.cli.support.ctx import json_output_enabled
 from octop.i18n import lookup, normalize_locale, tr
-from octop.infra.agents.settings.cls_observability import parse_cls_endpoint
+from octop.infra.agents.settings.cls_observability import (
+    CLS_METADATA,
+    ClsMetadata,
+    ClsObservabilitySettingsStore,
+    parse_cls_endpoint,
+)
 from octop.infra.errors import OctopError
 
 if TYPE_CHECKING:
@@ -50,6 +55,10 @@ class _ClsGroup(click.Group):
 @click.pass_context
 def cls_group(ctx: click.Context, server_url: str) -> None:
     """Manage Tencent Cloud CLS tracing."""
+    if ctx.invoked_subcommand == "send-test-trace":
+        if ctx.get_parameter_source("server_url") == click.core.ParameterSource.COMMANDLINE:
+            raise click.UsageError(_msg("test_trace_local"))
+        return
     if ctx.invoked_subcommand in {"config", "configure"} and (
         ctx.get_parameter_source("server_url") != click.core.ParameterSource.COMMANDLINE
     ):
@@ -251,6 +260,40 @@ def _choose_application(
     return dict(apps[index - 1])
 
 
+def _parse_metadata(
+    _ctx: click.Context, _param: click.Parameter, value: str | None
+) -> ClsMetadata | None:
+    if value is None:
+        return None
+    try:
+        return CLS_METADATA.validate_json(value)
+    except ValueError as exc:
+        raise click.BadParameter(_msg("invalid_metadata")) from exc
+
+
+@cls_group.command("send-test-trace")
+@click.option(
+    "--metadata",
+    metavar="JSON",
+    callback=_parse_metadata,
+    help="Override saved custom fields for this test only.",
+)
+def send_test_trace(metadata: ClsMetadata | None) -> None:
+    """Send a single synthetic trace using the locally saved CLS configuration."""
+    from octop.cli.support.db import open_cli_services
+
+    with open_cli_services() as services:
+        store = ClsObservabilitySettingsStore(
+            settings_repo=services.repos.settings_repo,
+            secret_repo=services.repos.secret_repo,
+        )
+        try:
+            result = store.send_test_trace(metadata=metadata, locale=_locale())
+        except OctopError as exc:
+            raise click.ClickException(exc.message) from exc
+    _display(result)
+
+
 @cls_group.command("config")
 @click.option(
     "--new", "new_app", is_flag=True, help="Create or reuse a matching AgentObs application."
@@ -288,6 +331,12 @@ def _choose_application(
 @click.option("--access-type", type=click.Choice(["Agent", "Langfuse"]))
 @click.option("--internal/--public", default=None, help="Use the internal or public endpoint.")
 @click.option("--mask-content/--no-mask-content", default=None, help="Mask trace content.")
+@click.option(
+    "--metadata",
+    metavar="JSON",
+    callback=_parse_metadata,
+    help="Replace custom fields on every CLS span with a flat JSON object. Use '{}' to clear.",
+)
 @click.pass_context
 def configure(
     ctx: click.Context,
@@ -302,12 +351,21 @@ def configure(
     access_type: str | None,
     internal: bool | None,
     mask_content: bool | None,
+    metadata: ClsMetadata | None,
 ) -> None:
     """Save CLS settings locally for the next Octop start. Omit the mode for the wizard."""
     if new_app and existing:
         raise click.UsageError(_msg("mode_conflict"))
     if new_app and topic_id is not None:
         raise click.UsageError(_msg("topic_conflict"))
+    metadata_only = metadata is not None and not any(
+        ctx.get_parameter_source(name) == click.core.ParameterSource.COMMANDLINE
+        for name in ctx.params
+        if name != "metadata"
+    )
+    # A metadata-only edit must not rotate credentials or rebind the endpoint via shell defaults.
+    if metadata_only:
+        cls_endpoint = api_key = None
     cleaned_api_key = (api_key or "").strip() or None
     api_key_from_flag = (
         ctx.get_parameter_source("api_key") == click.core.ParameterSource.COMMANDLINE
@@ -350,9 +408,9 @@ def configure(
             region = parsed_ep.region
             internal = parsed_ep.use_internal_endpoint
 
-    wizard = not (new_app or existing or topic_id is not None)
+    wizard = not (new_app or existing or topic_id is not None or metadata_only)
     # Take the invoking process's credentials before loading the service environment.
-    env_aksk = _env_aksk_credentials()
+    env_aksk = {} if metadata_only else _env_aksk_credentials()
     target: httpx.Client | AgentManager
     if ctx.obj is None:
         from octop.cli.support.db import open_cli_services
@@ -371,6 +429,14 @@ def configure(
         stored = _request(ctx.obj, "GET")
         backend = stored["active_backend"]
         current = _request(ctx.obj, "GET", "/effective") if backend == "cls_env" else stored
+        if metadata is not None and "metadata" not in stored:
+            raise click.ClickException(_msg("metadata_unsupported"))
+    if metadata_only:
+        if backend != "cls" or not stored["configured"]:
+            raise click.UsageError(_msg("metadata_unbound"))
+        topic_id = stored["topic_id"]
+        if stored["endpoint"] and parse_cls_endpoint(stored["endpoint"]).is_custom:
+            endpoint_override = stored["endpoint"]
     if wizard:
         if auth_mode == "api_key" or (auth_mode is None and cleaned_api_key):
             new_app = False
@@ -443,6 +509,8 @@ def configure(
     }
     if endpoint_override is not None:
         body["endpoint"] = endpoint_override
+    if metadata is not None:
+        body["metadata"] = metadata
     if isinstance(target, httpx.Client):
         saved = _request(target, "PUT", body=body)
     else:

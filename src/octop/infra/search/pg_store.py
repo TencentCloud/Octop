@@ -293,7 +293,8 @@ class PostgresSearchStore:
         if cursor is None:
             return "", []
         sql = (
-            f" AND ({alias}.last_active < ? OR ({alias}.last_active = ? AND {alias}.thread_id < ?) "
+            f" AND ({alias}.last_active < ? "
+            f'OR ({alias}.last_active = ? AND {alias}.thread_id COLLATE "C" < ? COLLATE "C") '
             f"OR ({alias}.last_active = ? AND {alias}.thread_id = ? AND COALESCE({alias}.msg_seq, 0) < ?) "
             f"OR ({alias}.last_active = ? AND {alias}.thread_id = ? AND COALESCE({alias}.msg_seq, 0) = ? "
             f"AND {alias}.doc_id < ?))"
@@ -348,7 +349,7 @@ class PostgresSearchStore:
                 "SELECT string_agg(t, ' & ')::tsquery FROM unnest(?::text[]) AS t)"
                 + extra
                 + keyset_sql
-                + " ORDER BY d.last_active DESC, d.thread_id DESC, "
+                + ' ORDER BY d.last_active DESC, d.thread_id COLLATE "C" DESC, '
                 "COALESCE(d.msg_seq, 0) DESC, d.doc_id DESC LIMIT ?"
             )
             rows = list(

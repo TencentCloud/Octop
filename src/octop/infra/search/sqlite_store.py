@@ -7,6 +7,7 @@ import json
 import os
 import sqlite3
 import threading
+import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -104,17 +105,30 @@ def encode_candidate_cursor(
     )
 
 
+_INT64_MIN = -(2**63)
+_INT64_MAX = 2**63 - 1
+
+
 def decode_candidate_cursor(cursor: str | None) -> dict[str, Any] | None:
     if not cursor:
         return None
     payload = json.loads(cursor)
     if not isinstance(payload, dict):
         raise ValueError("candidate cursor must be an object")
+    last_active = int(payload["last_active"])
+    msg_seq = int(payload["msg_seq"])
+    doc_id = int(payload["doc_id"])
+    thread_id = str(payload["thread_id"])
+    if "\x00" in thread_id:
+        raise ValueError("candidate cursor contains NUL byte")
+    for value in (last_active, msg_seq, doc_id):
+        if not (_INT64_MIN <= value <= _INT64_MAX):
+            raise ValueError("candidate cursor integer out of range")
     return {
-        "last_active": int(payload["last_active"]),
-        "thread_id": str(payload["thread_id"]),
-        "msg_seq": int(payload["msg_seq"]),
-        "doc_id": int(payload["doc_id"]),
+        "last_active": last_active,
+        "thread_id": thread_id,
+        "msg_seq": msg_seq,
+        "doc_id": doc_id,
     }
 
 
@@ -253,8 +267,15 @@ def sidecar_needs_rebuild(
 
 def _unlink_owned_sidecar(path: Path) -> None:
     for candidate in (path, Path(str(path) + "-wal"), Path(str(path) + "-shm")):
-        if candidate.exists():
-            candidate.unlink()
+        attempts = 5 if os.name == "nt" else 1
+        for attempt in range(attempts):
+            try:
+                candidate.unlink(missing_ok=True)
+                break
+            except PermissionError:
+                if attempt + 1 >= attempts:
+                    raise
+                time.sleep(0.02)
 
 
 def ensure_sqlite_sidecar(
@@ -343,31 +364,36 @@ class SqliteSearchStore:
             allow_rebuild=self._allow_rebuild,
         )
         conn = sqlite3.connect(str(self.path), check_same_thread=False, isolation_level=None)
-        _configure_write(conn)
-        self.fts_mode = detect_fts5_mode(conn)
-        initialized = False
         try:
-            row = conn.execute("SELECT value FROM search_state WHERE key = 'app_owner'").fetchone()
-            initialized = row is not None and str(row[0]) == SEARCH_APP_OWNER
-        except sqlite3.Error:
+            _configure_write(conn)
+            self.fts_mode = detect_fts5_mode(conn)
             initialized = False
-        if rebuilt or not initialized:
-            if not self._allow_rebuild:
-                conn.close()
-                raise SidecarNeedsRebuild(f"sidecar is not initialized: {self.path}")
-            conn.executescript(_META_SQL)
-            if self.fts_mode == "contentless_delete":
-                conn.execute(
-                    "CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5("
-                    "tokens, content='', contentless_delete=1, detail=none, tokenize='ascii')"
-                )
-            elif self.fts_mode == "fallback":
-                conn.execute(
-                    "CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5("
-                    "tokens, detail=none, tokenize='ascii')"
-                )
-            self._write_state(conn)
-            conn.commit()
+            try:
+                row = conn.execute(
+                    "SELECT value FROM search_state WHERE key = 'app_owner'"
+                ).fetchone()
+                initialized = row is not None and str(row[0]) == SEARCH_APP_OWNER
+            except sqlite3.Error:
+                initialized = False
+            if rebuilt or not initialized:
+                if not self._allow_rebuild:
+                    raise SidecarNeedsRebuild(f"sidecar is not initialized: {self.path}")
+                conn.executescript(_META_SQL)
+                if self.fts_mode == "contentless_delete":
+                    conn.execute(
+                        "CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5("
+                        "tokens, content='', contentless_delete=1, detail=none, tokenize='ascii')"
+                    )
+                elif self.fts_mode == "fallback":
+                    conn.execute(
+                        "CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5("
+                        "tokens, detail=none, tokenize='ascii')"
+                    )
+                self._write_state(conn)
+                conn.commit()
+        except Exception:
+            conn.close()
+            raise
         self._write = conn
         _chmod_sidecar(self.path)
 

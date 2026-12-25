@@ -2,8 +2,8 @@ import logoDarkUrl from "./assets/logo_horizontal_dark.png";
 import logoWhiteUrl from "./assets/logo_horizontal_white.png";
 import { LinuxWindowControls } from "./linux-window-controls";
 import { mount } from "./mount";
-import "./base.less";
-import styles from "./splash.module.less";
+
+const startupLogo = new URLSearchParams(window.location.search).get("logo");
 
 /**
  * Splash of the Early Window (§4). It owns no state: the main process loads the
@@ -15,36 +15,44 @@ import styles from "./splash.module.less";
  * above the shared arc and one line saying what is being waited on, plus the
  * build number at the bottom for support.
  *
- * 顶部 58px 的拖动热区由 base.less 提供，正文区域不参与窗口拖动。
+ * 顶部 58px 的拖动热区由 globals.css 提供，正文区域不参与窗口拖动。
  */
 function Splash() {
   const version = new URLSearchParams(window.location.search).get("version");
 
   return (
-    <main className={styles.splash} role="status" aria-live="polite">
+    <main
+      className="shell-splash-bg flex h-full flex-col items-center justify-center px-6 pt-8 pb-14 select-none"
+      role="status"
+      aria-live="polite"
+    >
       <LinuxWindowControls />
-      <div className={styles.stack}>
+      <div className="shell-animate-splash-in flex flex-col items-center">
         <img
-          className={`${styles.logo} ${styles.logoLight}`}
-          src={logoDarkUrl}
+          className="block h-[72px] w-auto max-w-[min(260px,75vw)] object-contain dark:hidden"
+          src={startupLogo || logoDarkUrl}
           alt="Octop"
           height={72}
         />
         <img
-          className={`${styles.logo} ${styles.logoDark}`}
-          src={logoWhiteUrl}
+          className="hidden h-[72px] w-auto max-w-[min(260px,75vw)] object-contain dark:block"
+          src={startupLogo || logoWhiteUrl}
           alt="Octop"
           height={72}
         />
-        <p className={styles.status}>
-          <span className={styles.spinner} aria-hidden="true">
-            <span className={styles.track} />
-            <span className={styles.ring} />
+        <p className="mt-6 mb-0 flex items-center gap-3 text-base leading-none font-medium tracking-[0.01em] text-(--text-secondary)">
+          <span className="relative block size-[22px] flex-none" aria-hidden="true">
+            <span className="absolute inset-0 box-border rounded-full border-2 border-[color-mix(in_srgb,var(--brand)_14%,transparent)]" />
+            <span className="shell-spinner-ring absolute inset-0 rounded-full" />
           </span>
           正在启动服务…
         </p>
       </div>
-      {version ? <p className={styles.version}>{version}</p> : null}
+      {version ? (
+        <p className="absolute inset-x-0 bottom-[18px] m-0 text-center text-[11.5px] tracking-[0.02em] text-(--text-tertiary) tabular-nums">
+          {version}
+        </p>
+      ) : null}
     </main>
   );
 }

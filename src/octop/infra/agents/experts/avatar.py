@@ -64,7 +64,7 @@ def published_expert_avatar_api_path(expert_id: str) -> str:
 
 def avatar_etag(data: bytes) -> str:
     """Return a strong ETag for avatar bytes."""
-    return f'"{hashlib.sha256(data).hexdigest()}"'
+    return f'"octop-avatar-v2-{hashlib.sha256(data).hexdigest()}"'
 
 
 def display_agent_icon_url(
