@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
     uploadDocument: vi.fn(),
     moveDocument: vi.fn(),
     reindex: vi.fn(),
+    hitTest: vi.fn(),
     reindexDocument: vi.fn(),
     refetchWebPage: vi.fn(),
     updateTextDocument: vi.fn(),
@@ -965,5 +966,69 @@ describe("KnowledgeBasesPage v2 browser regressions", () => {
     );
     expect(mocks.api.batchDocuments).not.toHaveBeenCalled();
     expect(mocks.api.listDocumentNavigation).not.toHaveBeenCalled();
+  });
+
+  it("switches into the Hit test view and runs diagnostic queries", async () => {
+    mocks.api.listDocuments.mockResolvedValue([]);
+    mocks.api.hitTest.mockResolvedValue({
+      kb_id: "kb-1",
+      query: "ERR-42",
+      effective_config: {
+        retrieval_mode: "hybrid",
+        retrieval_k: 8,
+        context_char_budget: 6000,
+        score_threshold: 0,
+        rerank_enabled: false,
+        rerank_score_threshold: 0,
+        rerank_candidate_k: null,
+        graph_enabled: false,
+        graph_max_facts: 8,
+      },
+      timings_ms: {
+        embed_ms: 4,
+        search_ms: 3,
+        graph_ms: 0,
+        rerank_ms: 0,
+        total_ms: 7,
+      },
+      hits: [
+        {
+          kb_id: "kb-1",
+          kb_name: "Engineering Docs",
+          doc_id: "doc-9",
+          filename: "guide.md",
+          chunk_id: "c-9",
+          ordinal: 0,
+          text: "ERR-42 recovery guide",
+          source: "keyword",
+          vector_score: null,
+          keyword_score: 0.95,
+          rerank_score: null,
+          status: "kept",
+        },
+      ],
+      facts: [],
+      formatted_context_chars: 21,
+    });
+
+    renderPage();
+    await screen.findByText("Engineering Docs");
+    fireEvent.click(screen.getByText("Engineering Docs"));
+
+    const hitTestTab = await screen.findByRole("radio", {
+      name: "knowledgeBases.hitTestView",
+    });
+    fireEvent.click(hitTestTab);
+
+    const queryBox = await screen.findByLabelText(
+      "knowledgeBases.hitTestQueryLabel",
+    );
+    fireEvent.change(queryBox, { target: { value: "ERR-42" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "knowledgeBases.hitTestRun" }),
+    );
+
+    expect(await screen.findByText("guide.md")).toBeInTheDocument();
+    expect(screen.getByText("ERR-42 recovery guide")).toBeInTheDocument();
   });
 });

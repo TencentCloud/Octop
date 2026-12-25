@@ -288,4 +288,24 @@ describe("knowledgeBasesApi", () => {
       { target_folder: "售后", target_kb_id: "kb-2" },
     ]);
   });
+
+  it("posts diagnostic hit-test queries with optional overrides and AbortSignal", () => {
+    const controller = new AbortController();
+    const payload = {
+      query: "ERR-9527 timeout",
+      include_filtered: true,
+      config_override: {
+        retrieval_mode: "hybrid" as const,
+        score_threshold: 0.25,
+      },
+    };
+
+    knowledgeBasesApi.hitTest("kb-1", payload, controller.signal);
+
+    expect(request).toHaveBeenCalledWith("/knowledge-bases/kb-1/hit-test", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+  });
 });
