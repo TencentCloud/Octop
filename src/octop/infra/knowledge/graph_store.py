@@ -16,14 +16,16 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import threading
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from octop.config import DatabaseConfig
+from octop.infra.db.file_store import _is_undefined_table, _pg_raw_connection
 from octop.infra.utils.paths import PathLayout
 
 STATUS_PENDING = "pending"
@@ -130,10 +132,12 @@ class KnowledgeGraphStore:
 
     def __init__(self, kb_id: str) -> None:
         self._kb_id = kb_id
+        self._read = threading.local()
 
     # -- connection plumbing -------------------------------------------------
 
-    def _connect(self) -> Any:
+    @contextmanager
+    def _session(self, *, write: bool = True) -> Iterator[Any]:
         raise NotImplementedError
 
     def _present(self) -> bool:
@@ -206,13 +210,20 @@ class KnowledgeGraphStore:
             conn.execute(statement)
 
     @contextmanager
-    def _session(self) -> Iterator[Any]:
-        conn = self._connect()
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
+    def read_session(self) -> Iterator[Any]:
+        """Share a connection across nested synchronous reads on this thread only."""
+        if hasattr(self._read, "conn"):
+            yield self._read.conn
+            return
+        if not self._present():
+            yield None
+            return
+        with self._session(write=False) as conn:
+            self._read.conn = conn
+            try:
+                yield conn
+            finally:
+                del self._read.conn
 
     def _sql(self, statement: str) -> str:
         if self._mark == "?":
@@ -221,11 +232,23 @@ class KnowledgeGraphStore:
         return statement.replace("%", "%%").replace("?", self._mark)
 
     def _fetch(self, statement: str, params: Sequence[object] = ()) -> list[tuple[Any, ...]]:
-        if not self._present():
-            return []
-        with self._session() as conn:
-            rows = conn.execute(self._sql(statement), tuple(params)).fetchall()
-        return [tuple(row) for row in rows]
+        with self.read_session() as conn:
+            if conn is None:
+                return []
+            try:
+                rows = conn.execute(self._sql(statement), tuple(params)).fetchall()
+            except Exception as exc:
+                # A first build can have created the file but not yet created the tables.
+                if isinstance(exc, sqlite3.OperationalError) and str(exc).startswith(
+                    "no such table:"
+                ):
+                    return []
+                if _is_undefined_table(exc):
+                    conn.rollback()
+                    return []
+                raise
+        # PostgresPool rows iterate over column names, unlike plain psycopg tuples.
+        return [tuple(row[i] for i in range(len(row))) for row in rows]
 
     def _fetch_in(
         self, statement: str, keys: Sequence[str], *, repeat: int = 1
@@ -584,6 +607,9 @@ def _most_common(counter: Counter[str]) -> str:
 class SqliteKnowledgeGraphStore(KnowledgeGraphStore):
     """``graph.sqlite`` beside the knowledge base's vector index."""
 
+    _prepared: dict[Path, tuple[int, int]] = {}
+    _prepare_lock = threading.Lock()
+
     def __init__(self, kb_id: str) -> None:
         super().__init__(kb_id)
         self._path = PathLayout.from_env().knowledge_dir / kb_id / "graph.sqlite"
@@ -595,13 +621,33 @@ class SqliteKnowledgeGraphStore(KnowledgeGraphStore):
     def _present(self) -> bool:
         return self._path.is_file()
 
-    def _connect(self) -> Any:
+    @contextmanager
+    def _session(self, *, write: bool = True) -> Iterator[Any]:
+        if not write:
+            uri = f"{self._path.resolve().as_uri()}?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True, timeout=1.0)) as conn:
+                yield conn
+            return
+        with closing(self._connect()) as conn, conn:
+            yield conn
+
+    def _connect(self) -> sqlite3.Connection:
+        """Open a writable connection with the graph's WAL and busy-timeout settings."""
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self._path)
-        conn.execute("PRAGMA busy_timeout = 30000")
-        conn.execute("PRAGMA journal_mode = WAL")
-        self._prepare(conn)
-        return conn
+        conn = sqlite3.connect(self._path, timeout=30.0)
+        try:
+            path = self._path.resolve()
+            with self._prepare_lock:
+                stat = path.stat()
+                identity = (stat.st_dev, stat.st_ino)
+                if not stat.st_size or self._prepared.get(path) != identity:
+                    conn.execute("PRAGMA journal_mode = WAL")
+                    self._prepare(conn)
+                    self._prepared[path] = identity
+            return conn
+        except BaseException:
+            conn.close()
+            raise
 
 
 class PgKnowledgeGraphStore(KnowledgeGraphStore):
@@ -612,14 +658,34 @@ class PgKnowledgeGraphStore(KnowledgeGraphStore):
     _documents = "public.knowledge_graph_documents"
     _chunks = "public.knowledge_graph_chunks"
     _mark = "%s"
+    _prepared: set[bytes] = set()
+    _prepare_lock = threading.Lock()
 
-    def __init__(self, kb_id: str, database: DatabaseConfig) -> None:
+    def __init__(self, kb_id: str, database: DatabaseConfig, pool: Any = None) -> None:
         super().__init__(kb_id)
-        self._conninfo = database.postgresql_conninfo()
-        with self._session() as conn:
-            self._prepare(conn)
+        self._database = database
+        self._pool = pool
+        self._checked = False
 
-    def _connect(self) -> Any:
-        import psycopg
+    @contextmanager
+    def _session(self, *, write: bool = True) -> Iterator[Any]:
+        with _pg_raw_connection(self._database, self._pool) as conn:
+            if write and not self._checked:
+                # Do not retain the connection string (which can include a password).
+                target = hashlib.sha256(self._database.postgresql_conninfo().encode()).digest()
+                with self._prepare_lock:
+                    if target not in self._prepared or not self._tables_present(conn):
+                        self._prepare(conn)
+                        # Publish the schema before letting another writer use it.
+                        conn.commit()
+                        self._prepared.add(target)
+                    self._checked = True
+            yield conn
 
-        return psycopg.connect(self._conninfo)
+    def _tables_present(self, conn: Any) -> bool:
+        # A database can be recreated under the same URL between builds.
+        tables = (self._entities, self._relations, self._documents, self._chunks)
+        row = conn.execute(
+            "SELECT " + ", ".join("to_regclass(%s)" for _ in tables), tables
+        ).fetchone()
+        return all(row[i] is not None for i in range(len(tables)))

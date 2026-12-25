@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -1413,8 +1415,10 @@ async def test_get_graph_passes_limit_and_search(monkeypatch: pytest.MonkeyPatch
     from octop.api.routers import knowledge_bases
 
     seen: dict[str, object] = {}
+    loop_thread = threading.get_ident()
 
     def get_graph(kb_id: str, **kwargs: object) -> dict[str, object]:
+        assert threading.get_ident() != loop_thread
         seen.update(kb_id=kb_id, **kwargs)
         return {"stats": {}, "nodes": [], "edges": []}
 
@@ -1447,7 +1451,10 @@ async def test_get_graph_entity_maps_missing_entity_to_not_found(
 ) -> None:
     from octop.api.routers import knowledge_bases
 
+    loop_thread = threading.get_ident()
+
     def missing(*_args: object, **_kwargs: object) -> None:
+        assert threading.get_ident() != loop_thread
         raise LookupError("knowledge graph entity not found")
 
     monkeypatch.setattr(
@@ -1474,14 +1481,25 @@ async def test_build_graph_enqueues_indexed_documents(monkeypatch: pytest.Monkey
 
     calls: list[tuple[object, str, list[str]]] = []
     server = SimpleNamespace(services=_services())
+    loop = asyncio.get_running_loop()
+    loop_thread = threading.get_ident()
+
+    def check_usable(*_args: object) -> None:
+        assert threading.get_ident() != loop_thread
+
+    def targets(*_args: object, **_kwargs: object) -> list[str]:
+        assert threading.get_ident() != loop_thread
+        return ["doc-1", "doc-2"]
+
     monkeypatch.setattr(
         knowledge_bases,
         "_knowledge_service",
-        lambda _server: SimpleNamespace(graph_build_targets=lambda *_a, **_k: ["doc-1", "doc-2"]),
+        lambda _server: SimpleNamespace(graph_build_targets=targets),
     )
-    monkeypatch.setattr(knowledge_bases, "_require_usable", lambda *_a, **_k: None)
+    monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", check_usable)
 
     def enqueue(services: object, kb_id: str, doc_ids: list[str]) -> int:
+        assert asyncio.get_running_loop() is loop
         calls.append((services, kb_id, doc_ids))
         return len(doc_ids)
 
@@ -1529,7 +1547,10 @@ async def test_build_graph_without_an_extraction_model_maps_not_ready(
 async def test_delete_graph_requires_write_access(monkeypatch: pytest.MonkeyPatch) -> None:
     from octop.api.routers import knowledge_bases
 
+    loop_thread = threading.get_ident()
+
     def forbidden(*_args: object, **_kwargs: object) -> None:
+        assert threading.get_ident() != loop_thread
         raise PermissionError("knowledge base write access is required")
 
     monkeypatch.setattr(
