@@ -39,6 +39,14 @@ def test_guidance_is_appended_to_existing_system_prompt() -> None:
     assert result.messages == request.messages
 
 
+def test_guidance_requires_html_fragments() -> None:
+    result = _with_inline_widget_guidance(_request(None))
+
+    assert result.system_message is not None
+    assert "<html>" in result.system_message.text
+    assert "fragment" in result.system_message.text
+
+
 def test_guidance_is_idempotent() -> None:
     request = _with_inline_widget_guidance(_request("agent prompt"))
 

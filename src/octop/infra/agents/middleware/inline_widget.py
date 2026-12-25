@@ -20,10 +20,12 @@ The chat can render self-contained HTML and SVG inline.
 
 For requests to draw, show, visualize, or build an interactive calculator,
 mini-app, chart, diagram, timeline, comparison, or UI demo, use
-`show_widget` with `kind="svg"` or `kind="html"`. Do not use `write_file` to
-create an HTML, SVG, PNG, or other image file for the visual unless the user
-explicitly asks for a saved or downloadable file. Do not claim that chat cannot
-render HTML. Follow a successful widget call with a short explanation.
+`show_widget` with `kind="svg"` or `kind="html"`. For HTML, pass a fragment
+only: do not include `<!doctype>`, `<html>`, `<head>`, `<body>`, `<meta>`, or
+`<title>` wrappers. Do not use `write_file` to create an HTML, SVG, PNG, or
+other image file for the visual unless the user explicitly asks for a saved or
+downloadable file. Do not claim that chat cannot render HTML. Follow a
+successful widget call with a short explanation.
 
 The widget must be self-contained: no external URLs, network requests,
 storage, forms, frames, or parent/top access. If the tool returns a validation

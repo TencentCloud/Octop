@@ -105,11 +105,19 @@ def validate_widget_code(code: str) -> str | None:
     if len(code.encode("utf-8")) > MAX_WIDGET_BYTES:
         return f"widget content exceeds {MAX_WIDGET_BYTES // 1024}KB"
     for pattern, reason in FORBIDDEN_WIDGET_PATTERNS:
-        if pattern.search(code):
+        match = pattern.search(code)
+        if match:
+            if reason == "tag":
+                tag = re.search(r"<\s*([a-zA-Z][\w:-]*)", match.group())
+                if tag:
+                    return f"widget tag <{tag.group(1)}> is not allowed"
             return f"widget content contains forbidden {reason}"
     for tag in re.findall(r"</?([a-zA-Z][\w:-]*)", code):
         if tag.lower() not in ALLOWED_WIDGET_TAGS:
-            return f"widget tag <{tag}> is not allowed"
+            return (
+                f"widget tag <{tag}> is not allowed; pass an HTML fragment "
+                "without document wrappers"
+            )
     return None
 
 
@@ -125,7 +133,8 @@ def build_show_widget_tool() -> StructuredTool:
             str,
             Field(
                 description=(
-                    "Self-contained SVG or HTML fragment, <=50KB. Use explicit colors; "
+                    "Self-contained SVG or HTML fragment (no <!doctype>, <html>, <head>, "
+                    "<body>, <meta> or <title> wrappers), <=50KB. Use explicit colors; "
                     "no external resources, external scripts, forms, iframes, storage or network."
                 )
             ),

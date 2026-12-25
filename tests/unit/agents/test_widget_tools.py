@@ -38,6 +38,14 @@ def test_validate_widget_code_rejects_stylesheet_and_script_exfiltration() -> No
     assert validate_widget_code("<svg><script src='https://evil.example/x.js'></script></svg>")
 
 
+def test_validate_widget_code_explains_document_wrapper_rejection() -> None:
+    error = validate_widget_code("<!doctype html><html><head><meta charset='utf-8'></head></html>")
+
+    assert error is not None
+    assert "<meta>" in error
+    assert "document wrappers" not in error
+
+
 def test_tool_description_prefers_inline_cards_over_files() -> None:
     description = build_show_widget_tool().description or ""
 
