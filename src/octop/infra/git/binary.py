@@ -19,7 +19,10 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
+
+from octop.infra.utils.subprocess_safe import run_subprocess_safe
 
 MIN_GIT_VERSION = (2, 23, 0)
 _VERSION_RE = re.compile(r"git version (\d+)\.(\d+)(?:\.(\d+))?")
@@ -36,25 +39,26 @@ class GitBinary:
         return ".".join(str(part) for part in self.version)
 
 
-def _probe(path: str) -> tuple[int, int, int] | None:
+def _probe(path: str) -> tuple[tuple[int, int, int] | None, bool]:
     if not path or not os.path.isfile(path) or not os.access(path, os.X_OK):
-        return None
+        return None, False
     try:
-        result = subprocess.run(
+        result = run_subprocess_safe(
             [path, "--version"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
+            timeout=5.0,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
         )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
+    except subprocess.TimeoutExpired:
+        return None, True
+    except OSError:
+        return None, False
     if result.returncode != 0:
-        return None
-    match = _VERSION_RE.search(result.stdout or "")
+        return None, False
+    stdout = result.stdout.decode("utf-8", errors="replace")
+    match = _VERSION_RE.search(stdout)
     if match is None:
-        return None
-    return tuple(int(part or 0) for part in match.groups())  # type: ignore[return-value]
+        return None, False
+    return tuple(int(part or 0) for part in match.groups()), False  # type: ignore[return-value]
 
 
 def _platform_candidates() -> list[str]:
@@ -92,14 +96,16 @@ def _platform_candidates() -> list[str]:
 
 
 _cache: dict[str, GitBinary | None] = {}
+_cache_lock = threading.Lock()
 
 
 def resolve_git_binary(preferred: str | None = None) -> GitBinary | None:
     """Return the first usable git without mutating PATH."""
     configured = (preferred or "").strip()
     key = configured
-    if key in _cache:
-        return _cache[key]
+    with _cache_lock:
+        if key in _cache:
+            return _cache[key]
 
     ordered: list[tuple[str, str]] = []
     if configured:
@@ -115,23 +121,30 @@ def resolve_git_binary(preferred: str | None = None) -> GitBinary | None:
     ordered.extend(("fallback", path) for path in _platform_candidates())
 
     seen: set[str] = set()
+    any_timeout = False
     for source, path in ordered:
         if path in seen:
             continue
         seen.add(path)
-        version = _probe(path)
+        version, timed_out = _probe(path)
+        if timed_out:
+            any_timeout = True
         if version is None or version < MIN_GIT_VERSION:
             continue
         resolved = GitBinary(path=path, version=version, source=source)
-        _cache[key] = resolved
+        with _cache_lock:
+            _cache[key] = resolved
         return resolved
 
-    _cache[key] = None
+    if not any_timeout:
+        with _cache_lock:
+            _cache[key] = None
     return None
 
 
 def clear_git_binary_cache() -> None:
-    _cache.clear()
+    with _cache_lock:
+        _cache.clear()
 
 
 __all__ = [
