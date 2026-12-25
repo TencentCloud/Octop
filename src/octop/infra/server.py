@@ -368,6 +368,7 @@ class OctopServer:
         self._started_at: int | None = None
         self.instance_id = uuid.uuid4().hex
         self._serve_background = True
+        self._boot_agent_ids: frozenset[str] | None = None
         self._started_extensions: tuple[str, ...] = ()
         self.cluster_active_theme: str | None = None
         self._theme_sync_task: asyncio.Task[None] | None = None
@@ -437,10 +438,23 @@ class OctopServer:
     def database_bound(self) -> bool:
         return self.services is not None and self.app_runtime is not None
 
-    async def start(self, *, serve_background: bool = True) -> None:
+    async def start(
+        self,
+        *,
+        serve_background: bool = True,
+        boot_agent_ids: frozenset[str] | None = None,
+    ) -> None:
+        """Boot the control plane and agents.
+
+        ``boot_agent_ids`` limits which agents start. ``octop acp`` uses this
+        so an IDE handshake is not blocked while every local agent boots, and
+        skips plugin dependency installs and other background services.
+        """
         if self._started:
             return
         self._serve_background = serve_background
+        self._boot_agent_ids = boot_agent_ids
+        lean = boot_agent_ids is not None
         self.paths.ensure_root()
         # fnOS/容器内非 root 用户场景：把用户级 npm 全局 bin 目录（~/.npm-global）
         # 纳入进程 PATH，保证连接器 CLI（wecom-cli / lark-cli）可被检测与调用。
@@ -473,7 +487,7 @@ class OctopServer:
             config_path=self.paths.config,
         )
         self.plugin_manager.seed_bundled()
-        self.plugin_manager.load_installed(install_deps=True)
+        self.plugin_manager.load_installed(install_deps=not lean)
         self._apply_plugin_channels()
         self._init_tailscale_manager()
 
@@ -568,8 +582,9 @@ class OctopServer:
             self.services.control_file_repo,
             self.services.settings_repo,
         )
+        lean = self._boot_agent_ids is not None
         self.plugin_manager.seed_bundled()
-        self.plugin_manager.load_installed(install_deps=True)
+        self.plugin_manager.load_installed(install_deps=not lean)
         if self.tailscale_manager is not None:
             self.tailscale_manager.set_settings_repo(self.services.settings_repo)
             self.tailscale_manager.attach_plugin_manager(self.plugin_manager)
@@ -612,7 +627,10 @@ class OctopServer:
             trajectory_service=trajectory_service,
             instance_id=self.instance_id,
         )
-        await gateway.boot(serve_background=self._serve_background)
+        await gateway.boot(
+            serve_background=self._serve_background,
+            register_im_channels=not lean,
+        )
 
         from octop import __version__  # noqa: PLC0415
 
@@ -638,7 +656,7 @@ class OctopServer:
             timezone=config.default_timezone,
             instance_id=self.instance_id,
         )
-        await cron_mgr.boot(serve_background=self._serve_background)
+        await cron_mgr.boot(serve_background=self._serve_background and not lean)
 
         if self._serve_background:
             from octop.infra.setup.tls.renewal import install_auto_renewal_job
@@ -679,13 +697,15 @@ class OctopServer:
         )
         registry.set_proactive_scheduler(proactive_scheduler)
 
-        await registry.boot()
+        await registry.boot(agent_ids=self._boot_agent_ids)
         registry.schedule_idle_reclaim_sweep()
-        await gateway.refresh_media_backends()
+        if not lean:
+            await gateway.refresh_media_backends()
 
         user_mgr = UserManager(self.services)
         await user_mgr.boot()
-        await proactive_scheduler.start_all()
+        if not lean:
+            await proactive_scheduler.start_all()
 
         from octop.infra.auth.mfa import MfaService
 
@@ -742,23 +762,24 @@ class OctopServer:
         from octop.infra.knowledge.jobs import resume_pending_index_jobs  # noqa: PLC0415
         from octop.infra.knowledge.ocr import warn_if_local_ocr_deps_missing  # noqa: PLC0415
 
-        warn_if_local_embedding_deps_missing(
-            self.services.settings_repo.get,
-            self.services.provider_repo,
-        )
-        warn_if_local_ocr_deps_missing(
-            self.services.settings_repo.get,
-            self.services.provider_repo,
-        )
-        resume_pending_index_jobs(self.services)
-        resume_pending_graph_jobs(self.services)
+        if not lean:
+            warn_if_local_embedding_deps_missing(
+                self.services.settings_repo.get,
+                self.services.provider_repo,
+            )
+            warn_if_local_ocr_deps_missing(
+                self.services.settings_repo.get,
+                self.services.provider_repo,
+            )
+            resume_pending_index_jobs(self.services)
+            resume_pending_graph_jobs(self.services)
 
-        # Resume Bridge links that opted into auto-reconnect (best-effort).
-        async def _resume_bridges() -> None:
-            with suppress(Exception):
-                await bridge_mgr.resume_auto_connections()
+            # Resume Bridge links that opted into auto-reconnect (best-effort).
+            async def _resume_bridges() -> None:
+                with suppress(Exception):
+                    await bridge_mgr.resume_auto_connections()
 
-        asyncio.create_task(_resume_bridges(), name="bridge-auto-resume")
+            asyncio.create_task(_resume_bridges(), name="bridge-auto-resume")
 
         from octop.infra.setup.completion import seal_setup_wizard_if_installed  # noqa: PLC0415
 
@@ -772,7 +793,8 @@ class OctopServer:
         with suppress(Exception):
             seed_examples_once(self)
         self._start_theme_sync_loop()
-        await self._resume_tailscale()
+        if not lean:
+            await self._resume_tailscale()
 
     def _start_theme_sync_loop(self) -> None:
         from octop.infra.theme_sync import (  # noqa: PLC0415

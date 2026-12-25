@@ -784,7 +784,14 @@ class AgentManager:
     def teams(self) -> Any:
         return self._teams
 
-    async def boot(self) -> None:
+    async def boot(self, *, agent_ids: frozenset[str] | None = None) -> None:
+        """Start the harness runtime and agents.
+
+        When ``agent_ids`` is set (``octop acp``), only those agents start,
+        including rows whose ``last_state`` is ``stopped`` or ``running``.
+        Full ``octop run`` leaves a previously running expert unloaded until
+        the next use, and starts an enabled expert that has not run yet.
+        """
         from octop.infra.agents.middleware.subagent_model_access import (  # noqa: PLC0415
             install_subagent_model_guard,
         )
@@ -822,13 +829,18 @@ class AgentManager:
 
         rows = self._repos.agent_repo.list_all(include_disabled=False)
         for row in rows:
-            if row.last_state == "stopped":
-                continue
-            # ``running`` survives restart, but the harness does not. The next
-            # conversation or scheduled run loads it. Pending covers a failed
-            # first start that has not succeeded yet.
-            if row.last_state == "running" or self._expert_runtime_pending(row):
-                continue
+            if agent_ids is not None:
+                if row.agent_id not in agent_ids:
+                    continue
+            else:
+                if row.last_state == "stopped":
+                    continue
+                # ``running`` survives restart, but the harness does not. The next
+                # conversation or scheduled run loads it. Pending covers a failed
+                # first start that has not succeeded yet. ``octop acp`` passes
+                # ``agent_ids`` and needs those harnesses in this process now.
+                if row.last_state == "running" or self._expert_runtime_pending(row):
+                    continue
             try:
                 await asyncio.wait_for(
                     self._start_agent(row),
