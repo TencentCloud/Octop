@@ -992,7 +992,9 @@
     "image_rejected": "[Image could not be processed and was omitted]"
   },
   "knowledge": {
+    "cursor_invalid": "This folder changed while loading more items. Refresh the folder and try again.",
     "invalid_advanced_settings": "Check the allowed ranges for chunking and retrieval settings. Chunk overlap must be smaller than chunk size.",
+    "invalid_list_params": "Pagination parameters require an explicit prefix, and after_id requires limit.",
     "retrieval": {
       "citation": "[Knowledge base: {name} | Source: {filename} | Chunk: {ordinal}]\n",
       "graph_preamble": "Relations between entities, extracted automatically from the same knowledge bases. Use them to connect the passages above; they are not sources to cite.",

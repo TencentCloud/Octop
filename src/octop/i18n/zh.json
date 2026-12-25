@@ -992,7 +992,9 @@
     "image_rejected": "[图片无法识别，已忽略]"
   },
   "knowledge": {
+    "cursor_invalid": "加载下一页时目录内容已变化，请刷新当前目录后重试。",
     "invalid_advanced_settings": "请检查分块与检索参数的取值范围。分块重叠必须小于分块大小。",
+    "invalid_list_params": "分页参数仅在显式传入 prefix 时可用，且 after_id 必须配合 limit 使用。",
     "retrieval": {
       "citation": "[知识库：{name}｜来源：{filename}｜片段：{ordinal}]\n",
       "graph_preamble": "以下是从同一批知识库中自动抽取的实体关系，可用于串联上面的内容，但不要把它们当作可引用的来源。",

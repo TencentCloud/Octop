@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Literal
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, bool_int, map_rows, now_ts, partial_updates
@@ -12,13 +13,37 @@ from octop.infra.knowledge.relpath import (
     ancestor_dirs,
     normalize_kb_path,
     path_basename,
-    path_is_direct_child,
     path_parent,
 )
 from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, group_visibility_sql
 from octop.infra.utils.ulid import new_short_id, new_ulid
 
 _DIR_CONTENT_TYPE = "application/x-directory"
+_BATCH_QUERY_CHUNK_SIZE = 200
+
+
+class InvalidDocumentCursorError(ValueError):
+    """Raised when a pagination cursor no longer anchors the requested folder view."""
+
+
+@dataclass(frozen=True)
+class KnowledgeNavigationRow:
+    id: str
+    path: str
+    filename: str
+    content_type: str
+    source_url: str = ""
+
+    @classmethod
+    def from_row(cls, r: DbRow) -> KnowledgeNavigationRow:
+        path = str(r["path"])
+        return cls(
+            id=str(r["document_id"]),
+            path=path,
+            filename=str(r["filename"] or path_basename(path)),
+            content_type=str(r["content_type"]),
+            source_url=str(r["source_url"] or ""),
+        )
 
 
 @dataclass(frozen=True)
@@ -374,9 +399,105 @@ class KnowledgeRepo:
             ).fetchall()
         return map_rows(rows, KnowledgeDocumentRow)
 
-    def list_children(self, kb_id: str, prefix: str = "") -> list[KnowledgeDocumentRow]:
+    def list_children(
+        self,
+        kb_id: str,
+        prefix: str = "",
+        *,
+        limit: int | None = None,
+        after_id: str | None = None,
+        kind: Literal["all", "folders"] = "all",
+    ) -> list[KnowledgeDocumentRow]:
+        """Immediate children of *prefix* ("" = root), pushed down to SQL."""
+        if kind not in ("all", "folders"):
+            raise ValueError(f"invalid knowledge document kind: {kind}")
+        if limit is not None and limit < 1:
+            raise ValueError("limit must be at least 1")
+        if after_id is not None and limit is None:
+            raise ValueError("after_id requires limit")
+
         parent = normalize_kb_path(prefix)
-        return [row for row in self.list_documents(kb_id) if path_is_direct_child(row.path, parent)]
+        with self._db.connect() as conn:
+            anchor: KnowledgeDocumentRow | None = None
+            if after_id is not None:
+                anchor_row = conn.execute(
+                    "SELECT * FROM knowledge_documents WHERE document_id = ?",
+                    (after_id,),
+                ).fetchone()
+                if anchor_row is None:
+                    raise InvalidDocumentCursorError("knowledge document cursor not found")
+                anchor = KnowledgeDocumentRow.from_row(anchor_row)
+                if anchor.kb_id != kb_id:
+                    raise InvalidDocumentCursorError(
+                        "knowledge document cursor belongs to another base"
+                    )
+                if path_parent(anchor.path) != parent:
+                    raise InvalidDocumentCursorError(
+                        "knowledge document cursor is outside the requested folder"
+                    )
+                if kind == "folders" and not anchor.is_dir:
+                    raise InvalidDocumentCursorError("knowledge document cursor is not a folder")
+
+            # Bind ``%/%`` as a parameter so ``qmark_to_pyformat`` never leaves
+            # a raw ``%`` in psycopg SQL. ``substr`` keeps ``%``, ``_``, Unicode,
+            # and letter case literal on both SQLite and PostgreSQL.
+            if parent:
+                branch = f"{parent}/"
+                sql = (
+                    "SELECT * FROM knowledge_documents "
+                    "WHERE kb_id = ? "
+                    "AND substr(path, 1, ?) = ? "
+                    "AND substr(path, ?) NOT LIKE ?"
+                )
+                params: list[object] = [kb_id, len(branch), branch, len(branch) + 1, "%/%"]
+            else:
+                sql = "SELECT * FROM knowledge_documents WHERE kb_id = ? AND path NOT LIKE ?"
+                params = [kb_id, "%/%"]
+            if kind == "folders":
+                sql += " AND is_dir = 1"
+            if anchor is not None:
+                anchor_dir = bool_int(anchor.is_dir)
+                sql += " AND (is_dir < ? OR (is_dir = ? AND path > ?))"
+                params.extend([anchor_dir, anchor_dir, anchor.path])
+            sql += " ORDER BY is_dir DESC, path"
+            if limit is not None:
+                sql += " LIMIT ?"
+                params.append(limit)
+            rows = conn.execute(sql, params).fetchall()
+        return map_rows(rows, KnowledgeDocumentRow)
+
+    def get_documents_by_ids(
+        self, kb_id: str, doc_ids: Sequence[str]
+    ) -> list[KnowledgeDocumentRow]:
+        """Return matching rows in *kb_id*, deduplicated in the caller's input order."""
+        unique_ids = list(dict.fromkeys(doc_id for doc_id in doc_ids if doc_id))
+        if not unique_ids:
+            return []
+        by_id: dict[str, KnowledgeDocumentRow] = {}
+        with self._db.connect() as conn:
+            for offset in range(0, len(unique_ids), _BATCH_QUERY_CHUNK_SIZE):
+                batch = unique_ids[offset : offset + _BATCH_QUERY_CHUNK_SIZE]
+                placeholders = ", ".join("?" * len(batch))
+                rows = conn.execute(
+                    f"SELECT * FROM knowledge_documents "
+                    f"WHERE kb_id = ? AND document_id IN ({placeholders})",
+                    [kb_id, *batch],
+                ).fetchall()
+                for mapped in map_rows(rows, KnowledgeDocumentRow):
+                    by_id[mapped.id] = mapped
+        return [by_id[doc_id] for doc_id in unique_ids if doc_id in by_id]
+
+    def list_navigation_documents(self, kb_id: str) -> list[KnowledgeNavigationRow]:
+        """Lightweight projection of all non-folder documents, in path order."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT document_id, path, filename, content_type, source_url "
+                "FROM knowledge_documents "
+                "WHERE kb_id = ? AND is_dir = 0 "
+                "ORDER BY path",
+                (kb_id,),
+            ).fetchall()
+        return map_rows(rows, KnowledgeNavigationRow)
 
     def get_document(self, doc_id: str) -> KnowledgeDocumentRow | None:
         with self._db.connect() as conn:

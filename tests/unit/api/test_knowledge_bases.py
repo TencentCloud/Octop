@@ -1868,3 +1868,281 @@ async def test_hit_test_returns_diagnostics_without_persisting_override(
     assert by_text["visible passage"]["status"] == "kept"
     assert by_text["borderline passage"]["status"] == "filtered_score"
     assert by_text["visible passage"]["keyword_score"] is None
+
+
+def test_capability_payload_advertises_document_browsing_v2() -> None:
+    from octop.api.routers import knowledge_bases
+
+    server = SimpleNamespace(services=_services())
+    payload = knowledge_bases._capability_payload(server)
+    assert payload["document_browsing_v2"] is True
+
+
+def test_static_document_routes_precede_dynamic_doc_id_routes_and_openapi() -> None:
+    from fastapi import FastAPI
+
+    from octop.api.routers import knowledge_bases
+
+    paths = [getattr(route, "path", "") for route in knowledge_bases.router.routes]
+    nav_idx = paths.index("/knowledge-bases/{kb_id}/documents/navigation")
+    batch_idx = paths.index("/knowledge-bases/{kb_id}/documents/batch")
+    dynamic_indices = [idx for idx, path in enumerate(paths) if "/documents/{doc_id}" in path]
+    assert dynamic_indices
+    assert nav_idx < min(dynamic_indices)
+    assert batch_idx < min(dynamic_indices)
+
+    app = FastAPI()
+    app.include_router(knowledge_bases.router, prefix="/api", tags=["knowledge-bases"])
+    schema = app.openapi()
+    assert "/api/knowledge-bases/{kb_id}/documents" in schema["paths"]
+    assert "/api/knowledge-bases/{kb_id}/documents/navigation" in schema["paths"]
+    assert "/api/knowledge-bases/{kb_id}/documents/batch" in schema["paths"]
+    list_params = {
+        p["name"]
+        for p in schema["paths"]["/api/knowledge-bases/{kb_id}/documents"]["get"]["parameters"]
+    }
+    assert {"prefix", "limit", "after_id", "kind", "include_excerpt"}.issubset(list_params)
+
+
+def test_document_batch_body_validates_limits_before_dedup() -> None:
+    from pydantic import ValidationError
+
+    from octop.api.routers import knowledge_bases
+
+    with pytest.raises(ValidationError):
+        knowledge_bases.DocumentBatchBody(ids=[], view="metadata")
+    with pytest.raises(ValidationError):
+        knowledge_bases.DocumentBatchBody(ids=["d1"] * 101, view="status")
+    with pytest.raises(ValidationError):
+        knowledge_bases.DocumentBatchBody(ids=["  "], view="excerpt")
+    with pytest.raises(ValidationError):
+        knowledge_bases.DocumentBatchBody(ids=["d1"], view="raw")  # type: ignore[arg-type]
+
+    ok = knowledge_bases.DocumentBatchBody(ids=["d2", "d1", "d2"], view="metadata")
+    assert ok.ids == ["d2", "d1", "d2"]
+
+
+@pytest.mark.asyncio
+async def test_list_documents_rejects_pagination_without_prefix_or_limit() -> None:
+    from fastapi import HTTPException
+
+    from octop.api.routers import knowledge_bases
+
+    server = SimpleNamespace(services=_services())
+    user = SimpleNamespace(id=1, is_admin=False)
+
+    for kwargs in (
+        {"prefix": None, "limit": 10, "after_id": None, "kind": None},
+        {"prefix": None, "after_id": "d1", "limit": 10, "kind": None},
+        {"prefix": None, "limit": None, "after_id": None, "kind": "folders"},
+        {"prefix": "", "after_id": "d1", "limit": None, "kind": None},
+        {"prefix": "", "after_id": "   ", "limit": 10, "kind": None},
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await knowledge_bases.list_documents(
+                "kb-1",
+                request=_request(),
+                include_excerpt=True,
+                server=server,
+                user=user,
+                **kwargs,  # type: ignore[arg-type]
+            )
+        assert exc_info.value.status_code == 422
+
+
+def test_blobs_exists_many_local_does_not_mkdir_and_normalizes_suffix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.knowledge.blobs import KnowledgeBlobs
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    blobs = KnowledgeBlobs(None)
+    missing_doc = _Document(id="d1", kb_id="kb-fresh", filename="REPORT.PDF")
+    folder = _Document(id="f1", kb_id="kb-fresh", filename="dir", is_dir=True)
+
+    got = blobs.exists_many([missing_doc, folder])
+    assert got == {"d1": False, "f1": False}
+    assert not (tmp_path / "knowledge" / "kb-fresh").exists()
+
+    # Writing uppercase suffix stores lowercase extension and is detected by exists_many.
+    blobs.write("kb-fresh", "d1", "REPORT.PDF", b"%PDF")
+    assert blobs.exists_many([missing_doc, folder]) == {"d1": True, "f1": False}
+
+
+def test_blobs_exists_many_postgres_batches_path_only_handles_missing_legacy_and_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import contextmanager
+
+    from octop.config import DatabaseConfig
+    from octop.infra.db import file_store
+    from octop.infra.knowledge import blobs as blobs_module
+
+    monkeypatch.setattr(
+        blobs_module,
+        "open_postgres_files",
+        lambda *_a, **_k: (_ for _ in ()).throw(
+            AssertionError("PostgresBackend must not be initialized during batch has_original")
+        ),
+    )
+
+    db_cfg = DatabaseConfig(driver="postgresql", host="localhost", database="octop")
+    docs = [
+        _Document(id="d1", kb_id="kb1", filename="REPORT.PDF"),
+        _Document(id="d2", kb_id="kb1", filename="notes.md"),
+        _Document(id="f1", kb_id="kb1", filename="folder", is_dir=True),
+    ]
+
+    # 1. Normal path query: 1 borrow, 1 SELECT path, 0 download_files.
+    queries: list[tuple[str, object]] = []
+    borrows = 0
+
+    class _NormalPool:
+        dialect = "postgresql"
+
+        @contextmanager
+        def connect(self):
+            nonlocal borrows
+            borrows += 1
+
+            class _Conn:
+                def execute(self, sql: str, params=None):
+                    queries.append((sql, params))
+                    return SimpleNamespace(fetchall=lambda: [("kb1/docs/d1.pdf",)])
+
+            yield SimpleNamespace(_conn=_Conn())
+
+    pg_blobs = blobs_module.KnowledgeBlobs(db_cfg, pool=_NormalPool())  # type: ignore[arg-type]
+    assert pg_blobs.exists_many(docs) == {"d1": True, "d2": False, "f1": False}
+    assert borrows == 1
+    assert len(queries) == 1
+    assert queries[0][0] == "SELECT path FROM public.knowledge_files WHERE path = ANY(%s)"
+    assert queries[0][1] == (["kb1/docs/d1.pdf", "kb1/docs/d2.md"],)
+
+    # Folder-only / empty list borrows 0 connections.
+    assert pg_blobs.exists_many([docs[2]]) == {"f1": False}
+    assert pg_blobs.exists_many([]) == {}
+    assert borrows == 1
+
+    # 2. Missing table (42P01) with no legacy table -> all False.
+    class _MissingTablePool:
+        dialect = "postgresql"
+
+        @contextmanager
+        def connect(self):
+            class _Conn:
+                def execute(self, sql: str, params=None):
+                    if "to_regclass" in sql:
+                        return SimpleNamespace(fetchone=lambda: (None,))
+                    err = RuntimeError("relation public.knowledge_files does not exist")
+                    err.sqlstate = "42P01"  # type: ignore[attr-defined]
+                    raise err
+
+                def rollback(self) -> None:
+                    pass
+
+            yield SimpleNamespace(_conn=_Conn())
+
+    missing_blobs = blobs_module.KnowledgeBlobs(db_cfg, pool=_MissingTablePool())  # type: ignore[arg-type]
+    assert missing_blobs.exists_many(docs) == {"d1": False, "d2": False, "f1": False}
+
+    # 3. Missing table (42P01) WITH legacy octop_knowledge.files -> adopts and finds file!
+    adopted_called = False
+
+    def _fake_adopt(_conn: object) -> None:
+        nonlocal adopted_called
+        adopted_called = True
+
+    monkeypatch.setattr(file_store, "_adopt_legacy_content_tables", _fake_adopt)
+
+    class _LegacyPool:
+        dialect = "postgresql"
+
+        @contextmanager
+        def connect(self):
+            class _Conn:
+                def execute(self, sql: str, params=None):
+                    if "to_regclass" in sql:
+                        return SimpleNamespace(fetchone=lambda: ("octop_knowledge.files",))
+                    if not adopted_called:
+                        err = RuntimeError("relation public.knowledge_files does not exist")
+                        err.sqlstate = "42P01"  # type: ignore[attr-defined]
+                        raise err
+                    return SimpleNamespace(fetchall=lambda: [("kb1/docs/d1.pdf",)])
+
+                def rollback(self) -> None:
+                    pass
+
+                def commit(self) -> None:
+                    pass
+
+            yield SimpleNamespace(_conn=_Conn())
+
+    legacy_blobs = blobs_module.KnowledgeBlobs(db_cfg, pool=_LegacyPool())  # type: ignore[arg-type]
+    assert legacy_blobs.exists_many(docs) == {"d1": True, "d2": False, "f1": False}
+    assert adopted_called is True
+
+    # 4. Real connection/operational error must propagate, never mark originals missing.
+    class _BrokenPool:
+        dialect = "postgresql"
+
+        @contextmanager
+        def connect(self):
+            raise ConnectionError("postgres unreachable")
+            yield  # pragma: no cover
+
+    broken_blobs = blobs_module.KnowledgeBlobs(db_cfg, pool=_BrokenPool())  # type: ignore[arg-type]
+    with pytest.raises(ConnectionError, match="postgres unreachable"):
+        broken_blobs.exists_many(docs)
+
+
+@pytest.mark.asyncio
+async def test_read_endpoints_do_not_swallow_metadata_or_auth_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.api.routers import knowledge_bases
+
+    def _boom(*_a: object, **_k: object) -> object:
+        raise RuntimeError("control-plane sqlite I/O error")
+
+    service = SimpleNamespace(
+        list_documents_view=_boom,
+        batch_documents=_boom,
+        list_navigation_documents=_boom,
+    )
+    server = SimpleNamespace(services=_services())
+    user = SimpleNamespace(id=1, is_admin=False)
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
+
+    with pytest.raises(OctopError) as list_err:
+        await knowledge_bases.list_documents(
+            "kb-1",
+            request=_request(),
+            prefix="",
+            limit=40,
+            after_id=None,
+            kind=None,
+            include_excerpt=False,
+            server=server,
+            user=user,
+        )
+    assert list_err.value.code == ErrorCode.INTERNAL_ERROR
+
+    with pytest.raises(OctopError) as batch_err:
+        await knowledge_bases.batch_documents(
+            "kb-1",
+            body=knowledge_bases.DocumentBatchBody(ids=["d1"], view="metadata"),
+            request=_request(),
+            server=server,
+            user=user,
+        )
+    assert batch_err.value.code == ErrorCode.INTERNAL_ERROR
+
+    with pytest.raises(OctopError) as nav_err:
+        await knowledge_bases.list_document_navigation(
+            "kb-1",
+            request=_request(),
+            server=server,
+            user=user,
+        )
+    assert nav_err.value.code == ErrorCode.INTERNAL_ERROR
