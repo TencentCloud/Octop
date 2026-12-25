@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Bot,
   Sparkles,
+  User,
 } from "lucide-react";
 import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
 import SubagentCatalogDrawer from "./SubagentCatalogDrawer";
@@ -52,6 +53,7 @@ import {
   isSharedExpertViewer,
 } from "../../../utils/sharedExpert";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { expertOwnerLabel } from "../../../utils/ownerLabel";
 import type { PublishedExpert } from "../../../api/modules/publishedExperts";
 import PublishTemplateButton from "./PublishTemplateButton";
 import AgentMoreActions from "./AgentMoreActions";
@@ -65,6 +67,8 @@ export interface AgentCardProps {
   accentColor?: string | null;
   publishedExpert?: PublishedExpert | null;
   onPublishedChange?: () => void;
+  /** Show the creator label (admin all-users view). */
+  showOwner?: boolean;
   onEdit: (agentId: string) => void;
   onDeleted: (agentId: string) => void;
   onStateChange: (agentId: string, newState: string) => void;
@@ -79,6 +83,7 @@ export const AgentCard = memo(function AgentCard({
   accentColor,
   publishedExpert = null,
   onPublishedChange,
+  showOwner = false,
   onEdit,
   onDeleted,
   onStateChange,
@@ -301,6 +306,7 @@ export const AgentCard = memo(function AgentCard({
   const chatReady = isAgentChatReady(localState);
   const sharedViewer = isSharedExpertViewer(agent);
   const canManage = canManageExpert(agent, user);
+  const ownerLabel = showOwner ? expertOwnerLabel(agent) : "";
 
   return (
     <>
@@ -371,6 +377,12 @@ export const AgentCard = memo(function AgentCard({
                 </button>
               </Tooltip>
             </div>
+            {ownerLabel ? (
+              <div className={styles.agentCardOwnerRow} title={ownerLabel}>
+                <User size={11} />
+                <span className={styles.agentCardOwnerText}>{ownerLabel}</span>
+              </div>
+            ) : null}
           </div>
 
           {canManage && (

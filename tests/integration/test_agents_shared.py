@@ -49,6 +49,7 @@ async def test_shared_agent_appears_for_other_user(env) -> None:
     assert agent_id in agents
     assert agents[agent_id]["is_owner"] is False
     assert agents[agent_id]["owner_username"] == "share_owner"
+    assert agents[agent_id]["owner_display_name"] == "share_owner"
 
     response = await client.get(f"/api/agents/{agent_id}", headers=peer_auth)
     assert response.status_code == 200

@@ -42,6 +42,7 @@
     "local": "本地",
     "cloud": "云端",
     "shared": "共享",
+    "allExperts": "所有专家",
     "empty": "没有符合当前筛选的结果"
   },
   "avatarPicker": {
@@ -1172,6 +1173,7 @@
     "table": {
       "name": "名称",
       "agentId": "专家 ID",
+      "creator": "创建人",
       "state": "状态",
       "description": "描述",
       "model": "模型",

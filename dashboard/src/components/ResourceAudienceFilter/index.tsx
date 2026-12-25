@@ -6,13 +6,16 @@ type Props = {
   onChange: (value: string) => void;
   /** Experts also split cloud-collab shadows out of local. */
   includeCloud?: boolean;
+  /** Admins can widen the list to experts created by every user. */
+  includeAllUsers?: boolean;
 };
 
-/** All / Local / Shared, with an optional Cloud segment on Experts. */
+/** All / Local / Shared, with optional Cloud and admin-only All experts segments. */
 export function ResourceAudienceFilter({
   value,
   onChange,
   includeCloud = false,
+  includeAllUsers = false,
 }: Props) {
   const { t } = useTranslation();
   const options = [
@@ -22,6 +25,9 @@ export function ResourceAudienceFilter({
       ? [{ value: "cloud", label: t("resourceAudience.cloud") }]
       : []),
     { value: "shared", label: t("resourceAudience.shared") },
+    ...(includeAllUsers
+      ? [{ value: "all_users", label: t("resourceAudience.allExperts") }]
+      : []),
   ];
   return (
     <Segmented

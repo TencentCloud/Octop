@@ -142,11 +142,14 @@ def _memory_maintenance_status(server: Any, agent_id: str) -> dict[str, Any] | N
     return status if isinstance(status, dict) else None
 
 
-def _owner_username(server: Any, row: Any) -> str | None:
+def _owner_fields(server: Any, row: Any) -> tuple[str | None, str | None]:
+    """Return ``(username, display_name)`` for the agent owner."""
     if row.user_id is None:
-        return None
+        return None, None
     owner = server.services.user_repo.get(row.user_id)
-    return owner.username if owner is not None else None
+    if owner is None:
+        return None, None
+    return owner.username, owner.display_name or owner.username
 
 
 def _agent_icon_url(row: Any, cfg: dict[str, Any]) -> str | None:
@@ -200,6 +203,7 @@ def _row_dict(
     viewer_user_id: int | None = None,
     viewer_is_admin: bool = False,
     owner_username: str | None = None,
+    owner_display_name: str | None = None,
     bootstrap_pending: bool | None = None,
     server: Any | None = None,
 ) -> dict[str, Any]:
@@ -251,6 +255,7 @@ def _row_dict(
         "is_shared": bool(int(getattr(row, "is_shared", 0) or 0)),
         "is_owner": is_owner,
         "owner_username": owner_username,
+        "owner_display_name": owner_display_name,
         "kind": getattr(row, "kind", None) or "expert",
         **agent_runtime_values(cfg),
         "compaction": compaction_for_api(cfg),
@@ -314,23 +319,28 @@ async def list_agents(
     registry = server.app_runtime.agent_registry
     if scope == "all":
         rows = registry.list_rows()
-        user_ids = {r.user_id for r in rows if r.user_id is not None}
-        username_by_id: dict[int, str] = {}
-        for uid in user_ids:
+        owner_ids = {r.user_id for r in rows if r.user_id is not None}
+        owners: dict[int, Any] = {}
+        for uid in owner_ids:
             owner = server.services.user_repo.get(uid)
             if owner is not None:
-                username_by_id[uid] = owner.username
-        payloads = [
-            _row_dict(
-                r,
-                viewer_user_id=user.id,
-                viewer_is_admin=bool(getattr(user, "is_admin", False)),
-                owner_username=username_by_id.get(r.user_id) if r.user_id is not None else None,
-                bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
-                server=server,
+                owners[uid] = owner
+        payloads = []
+        for r in rows:
+            owner = owners.get(r.user_id) if r.user_id is not None else None
+            payloads.append(
+                _row_dict(
+                    r,
+                    viewer_user_id=user.id,
+                    viewer_is_admin=bool(getattr(user, "is_admin", False)),
+                    owner_username=owner.username if owner is not None else None,
+                    owner_display_name=(
+                        (owner.display_name or owner.username) if owner is not None else None
+                    ),
+                    bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
+                    server=server,
+                )
             )
-            for r in rows
-        ]
         return _attach_viewer_stats(server, user.id, payloads)
 
     owned = registry.list_agents(user.id)
@@ -339,30 +349,29 @@ async def list_agents(
         viewer_user_id=None if user.is_admin else user.id,
     )
     rows = list({row.agent_id: row for row in [*shared, *owned]}.values())
-    shared_owner_username_by_id: dict[int, str] = {}
-    for row in shared:
-        if row.user_id is None or row.user_id in shared_owner_username_by_id:
-            continue
-        owner = server.services.user_repo.get(row.user_id)
+    owner_ids = {row.user_id for row in rows if row.user_id is not None}
+    shared_owners: dict[int, Any] = {}
+    for uid in owner_ids:
+        owner = server.services.user_repo.get(uid)
         if owner is not None:
-            shared_owner_username_by_id[row.user_id] = owner.username
-    return _attach_viewer_stats(
-        server,
-        user.id,
-        [
+            shared_owners[uid] = owner
+    payloads = []
+    for r in rows:
+        owner = shared_owners.get(r.user_id) if r.user_id is not None else None
+        payloads.append(
             _row_dict(
                 r,
                 viewer_user_id=user.id,
                 viewer_is_admin=bool(getattr(user, "is_admin", False)),
-                owner_username=(
-                    shared_owner_username_by_id.get(r.user_id) if r.user_id is not None else None
+                owner_username=owner.username if owner is not None else None,
+                owner_display_name=(
+                    (owner.display_name or owner.username) if owner is not None else None
                 ),
                 bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
                 server=server,
             )
-            for r in rows
-        ],
-    )
+        )
+    return _attach_viewer_stats(server, user.id, payloads)
 
 
 @router.post("", status_code=201, summary="Create agent")
@@ -429,6 +438,7 @@ async def create_agent(
         viewer_user_id=user.id,
         viewer_is_admin=bool(getattr(user, "is_admin", False)),
         owner_username=user.username,
+        owner_display_name=user.display_name or user.username,
         bootstrap_pending=_bootstrap_pending_for(server, row.agent_id),
         server=server,
     )
@@ -464,11 +474,13 @@ async def get_agent(
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
     assert_agent_access_row(row, user, repos=server.services.repos)
+    owner_username, owner_display_name = _owner_fields(server, row)
     return _row_dict(
         row,
         viewer_user_id=user.id,
         viewer_is_admin=bool(getattr(user, "is_admin", False)),
-        owner_username=_owner_username(server, row),
+        owner_username=owner_username,
+        owner_display_name=owner_display_name,
         bootstrap_pending=_bootstrap_pending_for(server, agent_id),
         server=server,
     )
@@ -544,11 +556,13 @@ async def patch_agent(
             group_ids=body.group_ids,
             shared=body.is_shared,
         )
+    owner_username, owner_display_name = _owner_fields(server, row)
     return _row_dict(
         row,
         viewer_user_id=user.id,
         viewer_is_admin=bool(getattr(user, "is_admin", False)),
-        owner_username=user.username,
+        owner_username=owner_username,
+        owner_display_name=owner_display_name,
         bootstrap_pending=_bootstrap_pending_for(server, agent_id),
         server=server,
     )

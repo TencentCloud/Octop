@@ -50,4 +50,11 @@ describe("matchesExpertLocation", () => {
     expect(matchesExpertLocation(cloud, "local")).toBe(false);
     expect(matchesExpertLocation(local, "cloud")).toBe(false);
   });
+
+  it("keeps every row on the admin all-users view", () => {
+    const otherUsers = { agent_id: "other", is_owner: false, is_shared: false };
+    expect(matchesExpertLocation(otherUsers, "all_users")).toBe(true);
+    expect(matchesExpertLocation(sharedIn, "all_users")).toBe(true);
+    expect(matchesExpertLocation(cloud, "all_users")).toBe(true);
+  });
 });

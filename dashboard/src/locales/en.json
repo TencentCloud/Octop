@@ -42,6 +42,7 @@
     "local": "Local",
     "cloud": "Cloud",
     "shared": "Shared",
+    "allExperts": "All experts",
     "empty": "Nothing matches the current filters"
   },
   "avatarPicker": {
@@ -1172,6 +1173,7 @@
     "table": {
       "name": "Name",
       "agentId": "Expert ID",
+      "creator": "Creator",
       "state": "State",
       "description": "Description",
       "model": "Model",

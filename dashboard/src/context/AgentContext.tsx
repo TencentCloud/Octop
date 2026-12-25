@@ -36,6 +36,8 @@ export interface OctopAgent extends AgentRuntimeApiFields {
   user_id?: number | null;
   /** Resolved username for admin list view. */
   owner_username?: string | null;
+  /** Resolved display name for admin list view. */
+  owner_display_name?: string | null;
   /** Whether the owner has shared this expert with other users. */
   is_shared?: boolean;
   /** Who may use a shared expert: owner, all logged-in users, or user groups. */
