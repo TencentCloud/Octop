@@ -405,6 +405,19 @@ describe("KnowledgeBasesPage v2 browser regressions", () => {
     fireEvent.click(screen.getByText("Engineering Docs"));
 
     await screen.findByText("Handbook");
+    // v2 folder card uses aligned four-section layout without fabricating 0-file summaries
+    expect(
+      screen.getByText("knowledgeBases.folderCardHint"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("knowledgeBases.clickToOpenFolder"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("knowledgeBases.folderEmptyExcerpt"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("knowledgeBases.folderFileCount(count=0)"),
+    ).not.toBeInTheDocument();
     // Pure folder root must NOT call batchDocuments(excerpt)
     await new Promise((r) => setTimeout(r, 60));
     expect(mocks.api.batchDocuments).not.toHaveBeenCalled();
@@ -899,6 +912,24 @@ describe("KnowledgeBasesPage v2 browser regressions", () => {
     const legacyDocs = [
       makeDoc({ id: "d1", filename: "notes", path: "notes", is_dir: true }),
       makeDoc({
+        id: "d1-sub",
+        filename: "sub",
+        path: "notes/sub",
+        is_dir: true,
+      }),
+      makeDoc({
+        id: "d1-f1",
+        filename: "a.md",
+        path: "notes/a.md",
+        chunk_excerpt: "Note A",
+      }),
+      makeDoc({
+        id: "d1-f2",
+        filename: "b.md",
+        path: "notes/sub/b.md",
+        chunk_excerpt: "Note B",
+      }),
+      makeDoc({
         id: "f1",
         filename: "readme.md",
         path: "readme.md",
@@ -913,6 +944,19 @@ describe("KnowledgeBasesPage v2 browser regressions", () => {
 
     await screen.findByText("readme.md");
     expect(screen.getByText("Legacy excerpt")).toBeInTheDocument();
+    // Legacy mode preserves #3669 recursive folder summary stats & filename preview
+    expect(
+      screen.getByText("knowledgeBases.folderFileCount(count=2)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("knowledgeBases.folderSubfolderCount(count=1)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("knowledgeBases.folderPreviewItems(items=a.md, b.md)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("knowledgeBases.clickToOpenFolder"),
+    ).toBeInTheDocument();
     // Legacy mode calls unprefixed listDocuments and never calls batch/navigation
     expect(mocks.api.listDocuments).toHaveBeenCalledWith(
       "kb-1",

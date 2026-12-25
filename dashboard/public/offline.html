@@ -121,6 +121,21 @@
       // Same stored preference the app honours, so an offline tab does not
       // flash the other theme. Falls back to the OS when nothing is stored.
       (function () {
+        try {
+          var base = new URL(".", location.href);
+          var brand = JSON.parse(
+            localStorage.getItem("octop:branding:" + base.pathname) || "{}",
+          );
+          if (brand.page_title) document.title = brand.page_title + " — 离线中";
+          if (brand.mark && /^[a-f0-9]{20}$/.test(brand.revision)) {
+            var mark = document.querySelector(".mark");
+            mark.onerror = function () {
+              mark.onerror = null;
+              mark.src = "favico.svg";
+            };
+            mark.src = "api/branding/image?slot=mark&v=" + brand.revision;
+          }
+        } catch (e) {}
         var mode = "light";
         try {
           var raw = localStorage.getItem("theme");

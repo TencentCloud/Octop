@@ -691,6 +691,7 @@ async def publish_agent_expert(
         raise OctopError(ErrorCode.FORBIDDEN, "agent not owned by user")
     assert server.app_runtime is not None
     assert server.services is not None
+    await server.app_runtime.agent_registry.ensure_opensandbox_expert_runtime(agent_id)
     workspace = server.app_runtime.agent_registry.workspace_for_agent(agent_id)
     if workspace is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
@@ -728,6 +729,7 @@ async def refresh_published_expert(
     source = require_agent_owner_row(row.source_agent_id, user=user, as_user=None, server=server)
     assert server.app_runtime is not None
     assert server.services is not None
+    await server.app_runtime.agent_registry.ensure_opensandbox_expert_runtime(row.source_agent_id)
     workspace = server.app_runtime.agent_registry.workspace_for_agent(row.source_agent_id)
     if workspace is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {row.source_agent_id!r} not found")

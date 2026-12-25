@@ -5188,6 +5188,11 @@ export default function KnowledgeBasesPage() {
                               ) : (
                                 <KnowledgeDocumentsView
                                   entries={folderEntries}
+                                  legacyDocuments={
+                                    browsingMode === "legacy"
+                                      ? legacyDocuments
+                                      : undefined
+                                  }
                                   viewMode={showDocsCards ? "card" : "table"}
                                   isMobile={isMobile}
                                   hasMore={currentFolderHasMore}

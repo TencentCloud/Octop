@@ -32,14 +32,27 @@ vi.mock("../../../api/modules/octopAgents", () => ({
 }));
 
 type StoreSessionEvent = { kind: string; sessionId: string; agentId?: string };
+type StoreStreamEvent = {
+  kind: string;
+  sessionId: string;
+  cancelled?: boolean;
+};
 const sessionListenerRef: {
   current: ((event: StoreSessionEvent) => void) | null;
+} = { current: null };
+const streamListenerRef: {
+  current: ((event: StoreStreamEvent) => void) | null;
 } = { current: null };
 const invalidateHistoryMock = vi.fn();
 
 vi.mock("./chatStore", () => ({
   getSnapshot: () => ({ messages: [], isStreaming: false }),
-  onStreamEvent: () => () => undefined,
+  onStreamEvent: (listener: (event: StoreStreamEvent) => void) => {
+    streamListenerRef.current = listener;
+    return () => {
+      streamListenerRef.current = null;
+    };
+  },
   onSessionEvent: (listener: (event: StoreSessionEvent) => void) => {
     sessionListenerRef.current = listener;
     return () => {
@@ -344,5 +357,28 @@ describe("useChatNavigation proactive session events", () => {
     } finally {
       delete (document as { visibilityState?: string }).visibilityState;
     }
+  });
+
+  it("skips fetchSessions on cancelled streamEnd and refreshes on normal streamEnd", async () => {
+    const loadHistory = vi.fn().mockResolvedValue(undefined);
+    const fetchSessions = vi.fn().mockResolvedValue([session("thr_open")]);
+    renderWithMocks(loadHistory, fetchSessions);
+
+    fetchSessions.mockClear();
+
+    streamListenerRef.current?.({
+      kind: "streamEnd",
+      sessionId: "thr_open",
+      cancelled: true,
+    });
+    expect(fetchSessions).not.toHaveBeenCalled();
+
+    streamListenerRef.current?.({
+      kind: "streamEnd",
+      sessionId: "thr_open",
+    });
+    await waitFor(() => {
+      expect(fetchSessions).toHaveBeenCalledWith("thr_open");
+    });
   });
 });

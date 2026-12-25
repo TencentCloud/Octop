@@ -1,8 +1,7 @@
 /**
  * DesktopTargetModal — asks which desktop computer use should operate when Octop
  * can reach two: the desktop session it runs in ("this computer") and its
- * virtual remote desktop. Shown when the user turns computer use on, and from
- * the card's "Change" button.
+ * virtual remote desktop.
  */
 
 import { useEffect, useState } from "react";
@@ -13,7 +12,7 @@ import type {
   ComputerUseDesktop,
   ComputerUseTarget,
 } from "../../../api/modules/computerUse";
-import styles from "./ComputerUseCard.module.less";
+import styles from "./ComputerUseHostPanel.module.less";
 
 interface DesktopTargetModalProps {
   open: boolean;

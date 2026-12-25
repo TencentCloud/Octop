@@ -35,7 +35,9 @@ describe("cancelStream during a tool call", () => {
     expect(tool?.status).toBe("done");
     expect(tool?.toolData?.output).toBeUndefined();
     expect(getSnapshot(SESSION).isStreaming).toBe(false);
-    expect(events.some((event) => event.kind === "streamEnd")).toBe(true);
+    expect(
+      events.some((event) => event.kind === "streamEnd" && event.cancelled),
+    ).toBe(true);
     unsubscribe();
   });
 });

@@ -132,6 +132,37 @@ async def test_boot_starts_pre_existing_agents(tmp_path: Path, monkeypatch) -> N
 
 
 @pytest.mark.asyncio
+async def test_boot_leaves_running_agents_until_next_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A previous chat marks the row running; restart waits for the next use."""
+    services = _make_services(tmp_path)
+    fake_hm = _patch_harness(monkeypatch)
+
+    def _constructor(**_kw: Any) -> MagicMock:
+        fake_hm.shared_factory = object()
+        return fake_hm
+
+    monkeypatch.setattr("octop.infra.agents.manager.HarnessAgentManager", _constructor)
+    services.repos.agent_repo.create(agent_id="hot1", user_id=None, name="already-used")
+    services.repos.agent_repo.set_state("hot1", "running")
+    services.repos.agent_repo.create(agent_id="fresh1", user_id=None, name="never-started")
+
+    registry = AgentManager(repos=services.repos, paths=services.paths)
+    await registry.boot()
+
+    fake_hm.acreate_agent.assert_awaited_once()
+    started = fake_hm.acreate_agent.await_args
+    assert started is not None
+    assert started.kwargs.get("agent_id") == "fresh1"
+
+    await registry.ensure_expert_runtime("hot1")
+    assert fake_hm.acreate_agent.await_count == 2
+    await registry.ensure_expert_runtime("hot1")
+    assert fake_hm.acreate_agent.await_count == 2
+
+
+@pytest.mark.asyncio
 async def test_boot_skips_disabled_agents(tmp_path: Path, monkeypatch) -> None:
     """boot() must not start agents that have enabled=0."""
     services = _make_services(tmp_path)
@@ -1288,6 +1319,7 @@ async def test_create_with_template_writes_files(tmp_path: Path) -> None:
     _bootstrap_factory_from_db(registry, fake_hm)
 
     await registry.create(AgentCreateSpec(name="expert-bot", template_name="my-expert"))
+    fake_hm.acreate_agent.assert_not_called()
 
     ws = services.paths.agent_workspace(
         services.repos.agent_repo.list_all()[0].agent_id,
@@ -1373,6 +1405,78 @@ async def test_create_with_unknown_template_does_not_crash(tmp_path: Path) -> No
     row = await registry.create(AgentCreateSpec(name="unknown-tmpl", template_name="ghost"))
 
     assert row.name == "unknown-tmpl"
+
+
+@pytest.mark.asyncio
+async def test_expert_runtime_stays_cold_until_first_turn(tmp_path: Path) -> None:
+    """Template files land at create; the harness starts on the first turn."""
+    from octop.infra.agents.experts.catalog import (  # noqa: PLC0415
+        Expert,
+        ExpertCatalog,
+        ExpertSummary,
+    )
+    from octop.infra.agents.experts.lazy_runtime import runtime_pending
+
+    services = _make_services(tmp_path)
+    expert_dir = tmp_path / "experts-lib" / "my-expert"
+    expert_dir.mkdir(parents=True)
+    (expert_dir / "SOUL.md").write_text("# Soul", encoding="utf-8")
+    fake_catalog = MagicMock(spec=ExpertCatalog)
+    fake_catalog.get = MagicMock(
+        return_value=Expert(
+            summary=ExpertSummary(
+                id="my-expert",
+                label_zh="测试",
+                label_en="Test",
+                description_zh="",
+                description_en="",
+            ),
+            files=["SOUL.md"],
+            prompt_files=["SOUL.md"],
+        )
+    )
+    fake_catalog.expert_dir = MagicMock(return_value=expert_dir)
+    fake_hm = _make_fake_hm()
+    fake_hm.shared_factory = object()
+    registry = _attach_registry(services, fake_hm=fake_hm, expert_catalog=fake_catalog)
+
+    row = await registry.create(AgentCreateSpec(name="cold-expert", template_name="my-expert"))
+    assert row.last_state == "running"
+    assert runtime_pending(registry.get_config(row.agent_id))
+    fake_hm.acreate_agent.assert_not_called()
+
+    await registry.ensure_opensandbox_expert_runtime(row.agent_id)
+    fake_hm.acreate_agent.assert_not_called()
+
+    await registry.ensure_expert_runtime(row.agent_id)
+    fake_hm.acreate_agent.assert_awaited_once()
+    assert not runtime_pending(registry.get_config(row.agent_id))
+
+    await fake_hm.aremove_agent(row.agent_id)
+    await registry.ensure_expert_runtime(row.agent_id)
+    assert fake_hm.acreate_agent.await_count == 2
+
+    (services.paths.agent_workspace(row.agent_id) / "SOUL.md").write_text(
+        "# Edited", encoding="utf-8"
+    )
+    await registry.ensure_expert_runtime(row.agent_id)
+    assert fake_hm.acreate_agent.await_count == 2
+    assert (services.paths.agent_workspace(row.agent_id) / "SOUL.md").read_text(
+        encoding="utf-8"
+    ) == "# Edited"
+
+
+@pytest.mark.asyncio
+async def test_stopped_expert_does_not_load_on_turn(tmp_path: Path) -> None:
+    services = _make_services(tmp_path)
+    fake_catalog = MagicMock()
+    fake_catalog.get = MagicMock(return_value=None)
+    fake_hm = _make_fake_hm()
+    registry = _attach_registry(services, fake_hm=fake_hm, expert_catalog=fake_catalog)
+    row = await registry.create(AgentCreateSpec(name="paused", template_name="ghost"))
+    await registry.stop(row.agent_id)
+    await registry.ensure_expert_runtime(row.agent_id)
+    fake_hm.acreate_agent.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

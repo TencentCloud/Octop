@@ -9,9 +9,8 @@ import { useMemo, useState } from "react";
 import cx from "classnames";
 import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import { canAccessKeys, userCan } from "../../../utils/permissions";
+import { canAccessKeys } from "../../../utils/permissions";
 import { ACPPanel } from "../ACP";
-import ComputerUseCard from "./ComputerUseCard";
 import ToolsPanel from "./ToolsPanel";
 import styles from "./ToolsTabs.module.less";
 
@@ -35,8 +34,6 @@ export default function ToolsTabs({
 }: ToolsTabsProps) {
   const user = useCurrentUser();
   const canAcp = canAccessKeys(user, "admin") && !managed;
-  // Computer use drives the host desktop: same gate as the remote desktop.
-  const canComputerUse = userCan(user, "desktop") && !managed;
   const [activeTab, setActiveTab] = useState<ToolsTab>("builtin");
 
   const tabs = useMemo(
@@ -62,16 +59,7 @@ export default function ToolsTabs({
         )}
       >
         {resolvedTab === "builtin" ? (
-          <ToolsPanel
-            agentId={agentId}
-            source="builtin"
-            managed={managed}
-            header={
-              agentId && canComputerUse ? (
-                <ComputerUseCard agentId={agentId} />
-              ) : null
-            }
-          />
+          <ToolsPanel agentId={agentId} source="builtin" managed={managed} />
         ) : resolvedTab === "plugin" ? (
           <ToolsPanel agentId={agentId} source="plugin" />
         ) : (

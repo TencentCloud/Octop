@@ -607,6 +607,7 @@ async def test_global_processor_iter_turn_chunks_registers_hitl() -> None:
         }
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.stream = _stream
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
@@ -669,6 +670,7 @@ async def test_iter_turn_chunks_answers_ask_on_same_dashboard_thread() -> None:
         yield {"type": "token", "content": "answered"}
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.stream = _stream
     agent_manager.resume_hitl = _resume
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
@@ -750,6 +752,7 @@ async def test_iter_turn_chunks_does_not_answer_ask_on_other_dashboard_thread() 
         yield {"type": "token", "content": "fresh turn on new chat"}
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.stream = _stream
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
@@ -828,6 +831,7 @@ async def test_global_processor_iter_turn_chunks_expires_stale_hitl() -> None:
         yield {"type": "token", "content": "ok"}
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.stream = _stream
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
@@ -917,6 +921,7 @@ async def test_global_processor_iter_turn_chunks_slash(tmp_path: Path) -> None:
     harness = MagicMock()
     harness.aappend_messages = AsyncMock(return_value=[human, ai])
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.get_agent.return_value = harness
 
     dispatcher = build_default_dispatcher()
@@ -1209,3 +1214,79 @@ async def test_ws_channel_pure_text_stream_is_never_preempted() -> None:
     types = [f["type"] for f in frames]
     assert "steer.drained" in types
     assert types[-1] == "turn.ended"
+
+
+@pytest.mark.asyncio
+async def test_ws_channel_broadcasts_turn_ended_to_user_even_after_thread_disconnect() -> None:
+    import asyncio
+
+    hub = WebSocketHub()
+    chat_frames: list[dict[str, Any]] = []
+    notify_frames: list[dict[str, Any]] = []
+    other_user_frames: list[dict[str, Any]] = []
+    gate = asyncio.Event()
+    last_turn = {"id": "turn-1", "status": "aborted", "phase": "done"}
+
+    async def capture_chat(frame: dict[str, Any]) -> None:
+        chat_frames.append(frame)
+
+    async def capture_notify(frame: dict[str, Any]) -> None:
+        notify_frames.append(frame)
+
+    async def capture_other(frame: dict[str, Any]) -> None:
+        other_user_frames.append(frame)
+
+    class _FakeProcessor:
+        async def iter_turn_chunks(self, msg: InboundMessage) -> AsyncIterator[dict[str, Any]]:
+            yield {"type": "token", "content": "partial"}
+            await gate.wait()
+            yield {"type": "done"}
+
+        async def finish_chat(
+            self,
+            thread_id: str,
+            turn_id: str,
+            error: Exception | None,
+            *,
+            paused: bool = False,
+        ) -> dict[str, Any]:
+            return {**last_turn, "id": turn_id}
+
+    channel = WebSocketChannel(_FakeProcessor(), hub=hub)  # type: ignore[arg-type]
+    hub.register("chat-1", capture_chat)
+    hub.register("notify-1", capture_notify, user_id=7)
+    hub.register("notify-other", capture_other, user_id=8)
+
+    msg = InboundMessage(
+        channel_id=WS_CHANNEL_ID,
+        channel_type="dashboard",
+        tenant_id="agent-1",
+        channel_subject=ChannelSubject(subject_id="7"),
+        content=[TextContent(text="hi")],
+        metadata={
+            "ws_connection_id": "chat-1",
+            "session_key": "sk",
+            "thread_id": "thread-1",
+        },
+    )
+    task = asyncio.create_task(channel.handle_inbound(msg))
+    for _ in range(50):
+        if any(frame.get("type") == "token" for frame in chat_frames):
+            break
+        await asyncio.sleep(0)
+
+    # Simulate client clicking Stop and closing the chat socket while the turn drains.
+    hub.unregister("chat-1")
+    gate.set()
+    await task
+
+    assert hub.is_turn_active("thread-1") is False
+    assert not any(frame.get("type") == "turn.ended" for frame in chat_frames)
+    assert other_user_frames == []
+    assert len(notify_frames) == 1
+    ended = notify_frames[0]
+    assert ended["type"] == "turn.ended"
+    assert ended["thread_id"] == "thread-1"
+    assert ended["agent_id"] == "agent-1"
+    assert ended["last_turn"]["status"] == "aborted"
+    assert ended["last_turn"]["id"] == ended["turn_id"]

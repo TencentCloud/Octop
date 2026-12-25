@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from octop_gateway.media import MediaBackend
 from octop_gateway.models import MessageEvent
+from octop_harness.backends.workspace import BackendWorkspace
 
 from octop.i18n import channel_tool_hint_end, channel_tool_hint_start, tool_display_name
 from octop.infra.gateway.hitl.format import normalize_hitl_request
@@ -99,7 +100,10 @@ async def _project_chunks(
 ) -> AsyncIterator[MessageEvent]:
     loc = normalize_locale(str(locale))
     tool_state = _ToolProjectionState()
-    harness_workspace = harness_workspace_for_agent(agent_manager, agent_id)
+    # stream() / resume_hitl() load a cold expert before the first chunk, so
+    # the workspace is resolved on the first tool result rather than up front.
+    harness_workspace: BackendWorkspace | None = None
+    workspace_resolved = False
 
     def _tool_label(raw: str) -> str:
         return tool_display_name(raw, loc)
@@ -185,6 +189,9 @@ async def _project_chunks(
                 tool_state.tool_name_buf.pop(idx, None)
                 tool_state.tool_started.discard(idx)
                 tool_state.active_tool_idx = None
+            if not workspace_resolved:
+                harness_workspace = harness_workspace_for_agent(agent_manager, agent_id)
+                workspace_resolved = True
             if harness_workspace is not None:
                 chunk_for_media = select_turn_tool_results(
                     chunk,

@@ -116,6 +116,9 @@ async def test_expert_to_chat_golden_path(env: Any) -> None:
       5. User creates agent from expert with default_model
       6. User starts the agent (POST /agents/{id}/start)
       7. User sends a chat message and receives SSE tokens
+
+    Create marks the expert ``running`` so it may be used. The harness
+    itself stays unloaded until start or the first turn.
     """
     c, _srv, _fake, home = env
 
@@ -185,7 +188,7 @@ async def test_expert_to_chat_golden_path(env: Any) -> None:
     body = r.json()
     agent_id = body["agent_id"]
     assert body["expert_id"] == "default"
-    assert body["state"] == "starting"
+    assert body["state"] == "running"
     assert body["bootstrap_pending"] is True
 
     # Verify config stored correctly
@@ -193,11 +196,14 @@ async def test_expert_to_chat_golden_path(env: Any) -> None:
     agent_row = next(a for a in rows if a["agent_id"] == agent_id)
     assert agent_row["default_model"] == default_model_val
     assert agent_row["template_name"] == "default"
+    assert agent_row["loaded"] is False
     assert "expert_id" not in (agent_row.get("config") or {})
 
     # 8) start the agent
     r = await c.post(f"/api/agents/{agent_id}/start", headers=bob_auth)
     assert r.status_code == 204, r.text
+    started = (await c.get(f"/api/agents/{agent_id}", headers=bob_auth)).json()
+    assert started["loaded"] is True
 
     # 9) chat — stream a message and verify we get tokens back (WebSocket transport)
     chunks = await _ws_turn(c, agent_id, bob_auth, text="你好")

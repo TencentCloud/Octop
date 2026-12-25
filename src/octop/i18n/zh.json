@@ -18,6 +18,14 @@
     "probe": "保存前测试连接？"
   },
   "cls_cli": {
+    "metadata": "自定义追踪字段",
+    "no_test_span": "Langfuse 未能生成单条测试 Span，请检查是否已启用追踪。",
+    "test_span_rejected": "CLS 拒绝了测试 Span。",
+    "trace_id": "Trace ID",
+    "test_trace_local": "请在本机运行 send-test-trace 并省略 --server-url。该命令读取本地实例数据库中的配置。",
+    "invalid_metadata": "请传入扁平 JSON 对象。键名使用英文字母、数字、下划线、点或短横线，值使用不超过 200 字符的字符串、数字或布尔值。",
+    "metadata_unbound": "请先在实例数据库中配置并启用 CLS，或在绑定日志主题时一并传入 --metadata。",
+    "metadata_unsupported": "此 Octop 服务端不支持 CLS 自定义字段，请先更新服务端。",
     "environment_incomplete": "请检查 Octop 服务环境中的地域、Trace Topic ID、接入类型和腾讯云凭证。",
     "saved_incomplete": "请先用 octop cls config 补全 CLS 配置，再测试连接。",
     "token_required": "请通过 OCTOP_ACCESS_TOKEN 提供具有可观测权限的 Octop 访问令牌。",

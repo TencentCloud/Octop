@@ -1,0 +1,96 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import TurnOutcomeNotice, { shouldShowTurnOutcome } from "./TurnOutcomeNotice";
+
+describe("TurnOutcomeNotice", () => {
+  it("hides completed turns", () => {
+    expect(
+      shouldShowTurnOutcome({
+        id: "t1",
+        status: "done",
+        phase: "ended",
+        resume_count: 0,
+      }),
+    ).toBe(false);
+    const { container } = render(
+      <TurnOutcomeNotice
+        lastTurn={{
+          id: "t1",
+          status: "done",
+          phase: "ended",
+          resume_count: 0,
+        }}
+        canResume={false}
+        isStreaming={false}
+        onResume={vi.fn()}
+      />,
+    );
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("renders aborted turns as a compact inline status pill", () => {
+    render(
+      <TurnOutcomeNotice
+        lastTurn={{
+          id: "t2",
+          status: "aborted",
+          phase: "ended",
+          resume_count: 0,
+        }}
+        canResume={false}
+        isStreaming={false}
+        onResume={vi.fn()}
+      />,
+    );
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent("chat.turn.aborted");
+    expect(notice.className).toContain("turnOutcome_aborted");
+    expect(notice.className).not.toContain("turnOutcomeBlock");
+    expect(notice.querySelector("svg")).toBeNull();
+  });
+
+  it("renders limit hint when non-resumable and triggers resume when resumable", async () => {
+    const user = userEvent.setup();
+    const onResume = vi.fn();
+    const { rerender } = render(
+      <TurnOutcomeNotice
+        lastTurn={{
+          id: "t3",
+          status: "limit_reached",
+          phase: "ended",
+          resume_count: 0,
+          recursion_limit: 25,
+          can_resume: false,
+        }}
+        canResume
+        isStreaming={false}
+        onResume={onResume}
+      />,
+    );
+    expect(
+      screen.getByText("chat.turn.limit_reached (25)"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("chat.turn.limitHint")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+
+    rerender(
+      <TurnOutcomeNotice
+        lastTurn={{
+          id: "t3",
+          status: "limit_reached",
+          phase: "ended",
+          resume_count: 0,
+          can_resume: true,
+        }}
+        canResume
+        isStreaming={false}
+        onResume={onResume}
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "chat.turn.newBudget" }),
+    );
+    expect(onResume).toHaveBeenCalledWith("t3");
+  });
+});

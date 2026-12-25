@@ -63,11 +63,19 @@
 
   blockquote {
     margin: 0.5em 0;
-    padding: 4px 12px;
+    padding: 8px 12px;
     border-left: 3px solid var(--fn-border-primary);
     color: var(--fn-text-tertiary);
     background: var(--fn-bg-secondary);
     border-radius: 0 4px 4px 0;
+
+    > :first-child {
+      margin-top: 0;
+    }
+
+    > :last-child {
+      margin-bottom: 0;
+    }
   }
 
   hr {

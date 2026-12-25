@@ -23,6 +23,7 @@ import {
   claimSystemPush,
   markPushHandled,
   parseDashboardPushFrame,
+  parseTurnEndedFrame,
   pushDedupeKey,
   readSystemNotifyPermission,
   resolvePushDelivery,
@@ -31,6 +32,7 @@ import {
   type DashboardPushEvent,
 } from "../utils/dashboardPushToast";
 import { peekSystemNotifyRegistration } from "../sw-register";
+import { brandMark } from "../context/branding";
 import { publicUrl } from "../utils/publicUrl";
 import styles from "./useDashboardPushToast.module.less";
 
@@ -50,7 +52,8 @@ function browserStorage(): Storage | null {
 }
 
 function notificationIcon(): string {
-  return new URL(publicUrl("pwa-192.png"), window.location.href).href;
+  return new URL(brandMark() ?? publicUrl("pwa-192.png"), window.location.href)
+    .href;
 }
 
 function pushChatPath(parsed: DashboardPushEvent): string {
@@ -299,6 +302,18 @@ export function useDashboardPushToast(): void {
           typeof raw === "object" &&
           (raw as { type?: string }).type === "pong"
         ) {
+          return;
+        }
+        const turnEnded = parseTurnEndedFrame(raw);
+        if (turnEnded) {
+          emitSessionEvent({
+            kind: "turnSettled",
+            sessionId: turnEnded.thread_id,
+            ...(turnEnded.agent_id ? { agentId: turnEnded.agent_id } : {}),
+            ...(turnEnded.last_turn && turnEnded.last_turn.status !== "running"
+              ? { lastTurn: turnEnded.last_turn }
+              : {}),
+          });
           return;
         }
         const parsed = parseDashboardPushFrame(raw);

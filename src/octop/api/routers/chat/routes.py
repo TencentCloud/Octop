@@ -19,6 +19,7 @@ from octop.infra.agents.experts.catalog import (
     display_task_examples_for_agent,
     parse_task_examples,
     read_workspace_manifest_data,
+    welcome_payload_from_expert,
     welcome_payload_from_manifest_data,
     welcome_payload_has_content,
 )
@@ -54,7 +55,8 @@ async def get_chat_welcome(
     Resolution order:
     1. Agent row ``welcome_message`` (instance-owned; set at create/edit).
     2. Agent workspace ``.octop/manifest.json`` (seeded at create; quick cards + fallback copy).
-    3. Default quick cards (``general-assistant`` or a small built-in set).
+    3. Catalog template for this expert, when the workspace has no manifest yet.
+    4. Default quick cards (``general-assistant`` or a small built-in set).
 
     Team hosts keep the team intro and show members' own quick cards — the host
     is not turned into cards.
@@ -78,6 +80,14 @@ async def get_chat_welcome(
             if welcome_payload_has_content(welcome):
                 payload = welcome
             parsed_examples = parse_task_examples(manifest)
+
+    if payload is None and row is not None and catalog is not None:
+        template_name = str(getattr(row, "template_name", None) or "").strip()
+        expert = catalog.get(template_name) if template_name else None
+        if expert is not None:
+            candidate = welcome_payload_from_expert(expert)
+            if welcome_payload_has_content(candidate):
+                payload = candidate
 
     if payload is None:
         payload = default_welcome_payload(catalog)

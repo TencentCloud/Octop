@@ -81,6 +81,7 @@ class MemorySlimCoordinator:
         from octop.infra.agents.memory.storage import inspect_storage
 
         self._check_ready(locale)
+        await self._ensure_runtime(agent_id)
         memory, blocked_reason = self._storage_target(agent_id, locale)
         return await asyncio.get_running_loop().run_in_executor(
             None, partial(inspect_storage, memory, blocked_reason=blocked_reason)
@@ -113,6 +114,7 @@ class MemorySlimCoordinator:
     async def backups(self, agent_id: str, *, locale: str = "en") -> list[dict[str, Any]]:
         from octop.infra.agents.memory.sqlite_restore import list_backups
 
+        await self._ensure_runtime(agent_id)
         memory, reason = self._storage_target(agent_id, locale)
         if self._memory_kind(agent_id, locale) != "sqlite" or reason:
             return []
@@ -126,6 +128,7 @@ class MemorySlimCoordinator:
 
         self._check_ready(locale)
         self._assert_owner(agent_id, owner_id, locale)
+        await self._ensure_runtime(agent_id)
         memory, reason = self._storage_target(agent_id, locale)
         if self._memory_kind(agent_id, locale) != "sqlite" or reason:
             raise ValueError(tr("memory_storage.delete_sqlite_only", locale))
@@ -232,9 +235,27 @@ class MemorySlimCoordinator:
             try:
                 self._memory_kind(row.agent_id, locale)
             except ValueError:
-                continue
+                if not self._cold_running_memory_candidate(row):
+                    continue
             result.append({"agent_id": row.agent_id, "name": row.name})
         return result
+
+    def _cold_running_memory_candidate(self, row: Any) -> bool:
+        """A restart leaves ``running`` agents unloaded; they are still slim targets."""
+        loaded = getattr(self._agent_manager, "is_loaded", None)
+        if callable(loaded) and loaded(row.agent_id):
+            return False
+        if str(getattr(row, "last_state", "") or "").strip().lower() != "running":
+            return False
+        getter = getattr(self._agent_manager, "get_config", None)
+        if not callable(getter):
+            return False
+        try:
+            cfg = getter(row.agent_id)
+        except Exception:
+            return False
+        mem = cfg.get("memory") if isinstance(cfg, dict) else None
+        return not (isinstance(mem, dict) and mem.get("memory_enabled") is False)
 
     @staticmethod
     def _require_live_support(locale: str) -> None:
@@ -242,6 +263,15 @@ class MemorySlimCoordinator:
 
         if not callable(getattr(checkpoint_maintenance, "slim_live_checkpoints", None)):
             raise ValueError(tr("memory_slim.upgrade", locale))
+
+    async def _ensure_runtime(self, agent_id: str) -> None:
+        manager = self._agent_manager
+        # Unit stubs construct AgentManager without repos; a live manager always has them.
+        if getattr(manager, "_repos", None) is None:
+            return
+        ensure = getattr(manager, "ensure_expert_runtime", None)
+        if callable(ensure):
+            await ensure(agent_id)
 
     def _require_memory(self, agent_id: str, locale: str) -> Any:
         from octop_memory.storage.backends.sqlite import SqliteMemoryBackend
@@ -423,6 +453,7 @@ class MemorySlimCoordinator:
                     raise ValueError(tr("memory_slim.wait_timeout", locale))
                 await asyncio.sleep(0.25)
             reserved = True
+            await self._ensure_runtime(agent_id)
             if owner_id is not None:
                 self._assert_owner(agent_id, owner_id, locale)
             from octop.infra.agents.memory.thread_cleanup import (  # noqa: PLC0415

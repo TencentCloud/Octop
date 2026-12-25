@@ -32,6 +32,7 @@ import {
   OctopCardFooterStart,
   OctopCardHeader,
   OctopCardHeaderActions,
+  OctopCardHint,
   OctopCardIcon,
   OctopCardNameRow,
   OctopCardState,
@@ -48,6 +49,7 @@ import {
 import {
   knowledgeBasename,
   shouldOpenKnowledgeFolder,
+  summarizeKnowledgeFolder,
 } from "./knowledgeFolder";
 import styles from "./index.module.less";
 
@@ -183,6 +185,8 @@ const virtuosoGridComponents: GridComponents<CardGridContext> = {
 
 export interface KnowledgeDocumentsViewProps {
   entries: KnowledgeDocument[];
+  /** Full KB document list when connected to a legacy (non-v2) server. */
+  legacyDocuments?: KnowledgeDocument[];
   viewMode: "card" | "table";
   isMobile: boolean;
   hasMore: boolean;
@@ -212,6 +216,7 @@ export interface KnowledgeDocumentsViewProps {
 
 export function KnowledgeDocumentsView({
   entries,
+  legacyDocuments,
   viewMode,
   isMobile,
   hasMore,
@@ -228,7 +233,7 @@ export function KnowledgeDocumentsView({
   renderDocumentQuickActions,
   renderDocumentMenu,
 }: KnowledgeDocumentsViewProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const lastReportedRangeRef = useRef<{
@@ -373,6 +378,34 @@ export function KnowledgeDocumentsView({
 
       if (document.is_dir) {
         const folderPath = document.path || document.filename;
+        const summary =
+          browsingMode === "legacy" && legacyDocuments
+            ? summarizeKnowledgeFolder(document, legacyDocuments)
+            : null;
+        const folderUpdatedAt = summary
+          ? summary.updatedAt
+          : document.updated_at;
+        const folderUpdatedLabel =
+          folderUpdatedAt > 0
+            ? formatServerDateTime(folderUpdatedAt, timeZone)
+            : "";
+        const previewItems = summary
+          ? summary.previewNames.join(
+              i18n.language?.startsWith("zh") ? "、" : ", ",
+            )
+          : "";
+        const previewText = !summary
+          ? ""
+          : summary.previewNames.length === 0
+          ? ""
+          : summary.moreCount > 0
+          ? t("knowledgeBases.folderPreviewMore", {
+              items: previewItems,
+              count: summary.moreCount,
+            })
+          : t("knowledgeBases.folderPreviewItems", {
+              items: previewItems,
+            });
         return (
           <OctopCard
             clickable
@@ -401,7 +434,14 @@ export function KnowledgeDocumentsView({
                     extension: false,
                     rename: false,
                   })}
-                  <OctopCardState>{t("knowledgeBases.folder")}</OctopCardState>
+                  <OctopCardState
+                    style={{
+                      color: FOLDER_ICON_COLOR,
+                      background: `${FOLDER_ICON_COLOR}14`,
+                    }}
+                  >
+                    {t("knowledgeBases.folder")}
+                  </OctopCardState>
                 </OctopCardNameRow>
               </OctopCardTitleBlock>
               <OctopCardHeaderActions data-kb-doc-actions="">
@@ -410,23 +450,55 @@ export function KnowledgeDocumentsView({
             </OctopCardHeader>
             <div className={styles.docFacts}>
               <div className={styles.docFactRow}>
-                <span>{t("knowledgeBases.folder")}</span>
-                <span className={styles.docFactTime} title={updatedLabel}>
-                  {updatedLabel}
-                </span>
+                {summary ? (
+                  <>
+                    <span>
+                      {t("knowledgeBases.folderFileCount", {
+                        count: summary.fileCount,
+                      })}
+                    </span>
+                    {summary.subfolderCount > 0 ? (
+                      <>
+                        <span className={styles.docFactDot} aria-hidden>
+                          ·
+                        </span>
+                        <span>
+                          {t("knowledgeBases.folderSubfolderCount", {
+                            count: summary.subfolderCount,
+                          })}
+                        </span>
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  <span>{t("knowledgeBases.folder")}</span>
+                )}
+                {folderUpdatedLabel ? (
+                  <span
+                    className={styles.docFactTime}
+                    title={folderUpdatedLabel}
+                  >
+                    {folderUpdatedLabel}
+                  </span>
+                ) : null}
               </div>
             </div>
-            <p className={cx(styles.docExcerpt, styles.docExcerptEmpty)}>
-              {t("knowledgeBases.folderCardHint")}
+            <p
+              className={cx(
+                styles.docExcerpt,
+                (!summary || !previewText) && styles.docExcerptEmpty,
+              )}
+              title={previewText || undefined}
+            >
+              {summary
+                ? previewText || t("knowledgeBases.folderEmptyExcerpt")
+                : t("knowledgeBases.folderCardHint")}
             </p>
             <OctopCardFooter>
               <OctopCardFooterStart>
-                <OctopCardChips
-                  data-kb-doc-actions=""
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  {renderDocumentQuickActions(document, "start")}
-                </OctopCardChips>
+                <OctopCardHint>
+                  {t("knowledgeBases.clickToOpenFolder")}
+                </OctopCardHint>
               </OctopCardFooterStart>
             </OctopCardFooter>
           </OctopCard>
@@ -552,6 +624,8 @@ export function KnowledgeDocumentsView({
       browsingMode,
       excerptLoadingIds,
       excerptsById,
+      i18n.language,
+      legacyDocuments,
       onOpenFolder,
       renderDocumentMenu,
       renderDocumentQuickActions,

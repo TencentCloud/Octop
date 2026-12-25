@@ -292,6 +292,21 @@ plugin returns a large `octop_ui` payload, the backend offloads the envelope's
 | `POST`   | `/agents/{aid}/channels/{platform}/bot-creator/poll` | owner | poll progress |
 | `POST`   | `/agents/{aid}/channels/{platform}/bot-creator/stop` | owner | stop an in-flight bot creator |
 
+## Application branding
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| `GET` | `/branding` | public | Returns `page_title` (empty for the default), `show_version`, `revision` (empty for built-in artwork), and independent `mark`, `light`, `dark` and `use_mark` flags. Available before setup. |
+| `GET` | `/branding/image?slot=mark` | public | Normalized PNG for `mark`, `light`, `dark`, `apple`, `pwa`, or `maskable`. Unconfigured slots return 404. |
+| `GET` | `/branding/manifest.webmanifest` | public | Web app manifest with versioned icons. |
+| `PUT` | `/admin/app-config/branding` | `app_config` | Multipart form with `show_version`, optional `mark`, `light` and `dark` files (static PNG/JPEG/WebP, up to 2 MiB and 4096 × 4096 each). Use 1:1 for the main logo and 753:289 for both wordmarks after EXIF orientation. Omitted files are kept. Repeat `clear` for any slot or send `reset=true` to restore all built-in images. Set `use_mark=true` to explicitly use the main logo only for missing wordmarks. |
+
+In App Config, the dashboard opens a local editor if the selected image does not match its frame. Both wordmarks use the built-in 753 × 289 px canvas. The main logo uses a square frame. All three editors open and reset with the whole image centered. Use the slider, minus and plus buttons, mouse wheel or a two-finger pinch to zoom. Drag or use the arrow keys to move the image. Empty space is transparent and content outside the frame is cropped. You can adjust any newly selected image before saving. Applying a crop only updates the preview. Saving branding sends the resulting image and discards the local editing draft. To change the crop after saving, select the original file again. Direct API clients must supply images with the required aspect ratios.
+
+The optional `page_title` form field sets the public browser tab title, including on the sign-in page. It accepts a single line of plain text up to 64 Unicode code points after trimming. Omit the field to preserve the current title or send an empty string to restore Octop. Resetting logos preserves the title. Shared conversations keep their own title and append the custom title when set.
+
+Version visibility controls the navigation and startup display. With the version hidden, the desktop wordmark aligns with the navigation icons and the fold button lines up with the chat toggle. The mobile wordmark remains centered. Update management, diagnostics, and API version reporting remain available.
+
 ## Cron
 
 | Method | Path | Auth | Notes |
@@ -688,7 +703,7 @@ instead of `streamable_http`.
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET`/`PUT` | `/admin/observability` | admin | Langfuse configuration (host, project, env) |
-| `GET`/`PUT` | `/admin/observability/cls` | `observability` | Read or save the database-backed CLS configuration (`aksk` or `api_key`) |
+| `GET`/`PUT` | `/admin/observability/cls` | `observability` | Read or save CLS configuration (`aksk` or `api_key`). Optional [`metadata`](cli.md#custom-cls-trace-fields) replaces custom span fields. Omit to preserve them on the same topic, or pass `{}` to clear. |
 | `POST` | `/admin/observability/cls/api-keys` | `observability` | Create a CLS AgentObs API Key (`CreateApiKey`) for an application |
 | `GET` | `/admin/observability/cls/effective` | `observability` | Masked CLS settings, including deployment settings when `active_backend=cls_env` |
 | `POST` | `/admin/observability/cls/effective/test` | `observability` | Probe the configured Trace Topic from the server, using the same source as the effective settings view |

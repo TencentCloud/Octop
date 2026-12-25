@@ -1,52 +1,12 @@
-.card {
+.panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px 18px;
-  border: 1px solid var(--fn-card-border-normal);
-  border-radius: 12px;
-  background: var(--fn-bg-elevated);
-}
-
-.header {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border-radius: 10px;
-  overflow: hidden;
-  box-shadow: 0 2px 6px rgb(88 80 236 / 22%);
-
-  img {
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-}
-
-.titleBlock {
-  flex: 1;
-  min-width: 0;
-}
-
-.titleRow {
-  display: flex;
-  align-items: center;
   gap: 8px;
-}
-
-.title {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--fn-text-primary);
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--fn-card-border-normal);
+  border-radius: 10px;
+  background: var(--fn-bg-elevated);
 }
 
 .pill {
@@ -62,28 +22,10 @@
   background: color-mix(in srgb, var(--fn-color-success) 12%, transparent);
 }
 
-.pillWarn {
-  .pill();
-  color: var(--fn-color-warning-text, var(--fn-color-warning));
-  background: var(--fn-bg-warning-light);
-}
-
-.desc {
-  margin: 4px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--fn-text-secondary);
-}
-
 .rows {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-left: 48px;
-
-  @media (max-width: 767px) {
-    padding-left: 0;
-  }
 }
 
 .row {
@@ -118,20 +60,6 @@
   font-size: 12px;
   line-height: 1.5;
   color: var(--fn-text-tertiary, var(--fn-text-secondary));
-}
-
-.errorHint {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.errorText {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--fn-color-error, #ff4d4f);
-  word-break: break-word;
 }
 
 .actions {

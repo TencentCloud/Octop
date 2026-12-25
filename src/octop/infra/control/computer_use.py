@@ -9,12 +9,10 @@ desktop client, not a separate "Open Computer Use" identity.
 
 from __future__ import annotations
 
-import contextlib
 import ctypes
 import json
 import logging
 import os
-import shutil
 import subprocess
 import sys
 import threading
@@ -24,13 +22,13 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from octop.infra.connectors.gateway.cli_install import locate_connector_binary
 from octop.infra.control import ocu_launch
 from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
 
 OCU_COMMAND = "open-computer-use"
-COMPUTER_USE_SKILL = "open-computer-use"
 COMPUTER_USE_CONNECTOR_KIND = "open-computer-use"
 # Keep the runtime inside the caller's process so macOS attributes it to Octop.
 OCU_ENV: dict[str, str] = {"OPEN_COMPUTER_USE_DISABLE_APP_AGENT_PROXY": "1"}
@@ -44,9 +42,6 @@ _PRIVACY_PANES: dict[str, str] = {
     "screenRecording": "Privacy_ScreenCapture",
 }
 _TIMEOUT_S = 15.0
-_INSTALL_TIMEOUT_S = 300.0
-_NPM_USER_PREFIX_NAME = ".npm-global"
-_DEFAULT_INSTALL_COMMAND = f"npm install -g {OCU_COMMAND}"
 
 
 @dataclass
@@ -86,26 +81,6 @@ class ComputerUseStatus:
         out = asdict(self)
         out["ready"] = self.ready
         return out
-
-
-@dataclass
-class ComputerUseInstallResult:
-    """Outcome of attempting to install ``open-computer-use`` on the Octop host."""
-
-    ok: bool
-    already_installed: bool
-    install_command: str
-    status: ComputerUseStatus
-    error: str | None = None
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "ok": self.ok,
-            "already_installed": self.already_installed,
-            "install_command": self.install_command,
-            "status": self.status.to_dict(),
-            "error": self.error,
-        }
 
 
 def ocu_mcp_spec() -> dict[str, Any]:
@@ -208,59 +183,12 @@ def picked_remote_display() -> str | None:
     return ocu_launch.available_desktops(os.environ).get("remote")
 
 
-def _prefix_bin_dir(prefix: str) -> str:
-    return prefix if os.name == "nt" else str(Path(prefix) / "bin")
-
-
-def _user_npm_prefix() -> tuple[str, str]:
-    prefix = os.path.join(os.path.expanduser("~"), _NPM_USER_PREFIX_NAME)
-    return prefix, _prefix_bin_dir(prefix)
-
-
-def _prepend_path(bin_dir: str) -> None:
-    if not bin_dir or not os.path.isdir(bin_dir):
-        return
-    current = os.environ.get("PATH", "")
-    parts = [part for part in current.split(os.pathsep) if part]
-    if bin_dir not in parts:
-        os.environ["PATH"] = bin_dir + os.pathsep + current
-
-
-def _ensure_user_npm_path() -> None:
-    _, bin_dir = _user_npm_prefix()
-    _prepend_path(bin_dir)
-
-
-def _npm_prefix(npm: str) -> str:
-    try:
-        completed = subprocess.run(
-            [npm, "config", "get", "prefix"],
-            capture_output=True,
-            text=True,
-            timeout=_TIMEOUT_S,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return ""
-    return (completed.stdout or "").strip()
-
-
-def _prefix_writable(prefix: str) -> bool:
-    if not prefix:
-        return False
-    try:
-        return os.access(prefix, os.W_OK)
-    except OSError:
-        return False
-
-
 def computer_use_status() -> ComputerUseStatus:
     """Probe the runtime (blocking: call through ``asyncio.to_thread``)."""
-    _ensure_user_npm_path()
     status = ComputerUseStatus(platform=_platform(), installed=False)
     if status.platform == "linux":
         _linux_desktop(status)
-    binary = shutil.which(OCU_COMMAND)
+    binary = locate_connector_binary(COMPUTER_USE_CONNECTOR_KIND)
     if binary is None:
         return status
     status.installed = True
@@ -280,103 +208,6 @@ def computer_use_status() -> ComputerUseStatus:
     status.screen_recording = bool(report.get("screenCaptureGranted"))
     status.missing_permissions = [str(item) for item in report.get("missingPermissions") or []]
     return status
-
-
-def install_computer_use_runtime() -> ComputerUseInstallResult:
-    """Install ``open-computer-use`` via npm on the Octop host.
-
-    Never raises for install failure — returns ``ok=False`` with ``error`` and
-    ``install_command`` so the UI can surface a manual fallback.
-    """
-    status = computer_use_status()
-    if status.installed:
-        return ComputerUseInstallResult(
-            ok=True,
-            already_installed=True,
-            install_command=_DEFAULT_INSTALL_COMMAND,
-            status=status,
-        )
-
-    npm = shutil.which("npm")
-    if not npm:
-        return ComputerUseInstallResult(
-            ok=False,
-            already_installed=False,
-            install_command=_DEFAULT_INSTALL_COMMAND,
-            status=status,
-            error="npm not found on PATH (install Node.js first)",
-        )
-
-    prefix = _npm_prefix(npm)
-    install_args = [npm, "install", "-g"]
-    install_command = _DEFAULT_INSTALL_COMMAND
-    user_prefix: str | None = None
-    if not _prefix_writable(prefix):
-        user_prefix, _ = _user_npm_prefix()
-        with contextlib.suppress(OSError):
-            os.makedirs(user_prefix, exist_ok=True)
-        install_args += ["--prefix", user_prefix]
-        install_command = f"npm install -g --prefix {user_prefix} {OCU_COMMAND}"
-
-    try:
-        completed = subprocess.run(
-            [*install_args, OCU_COMMAND],
-            capture_output=True,
-            text=True,
-            timeout=_INSTALL_TIMEOUT_S,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return ComputerUseInstallResult(
-            ok=False,
-            already_installed=False,
-            install_command=install_command,
-            status=status,
-            error=f"npm install timed out after {int(_INSTALL_TIMEOUT_S)}s",
-        )
-    except OSError as exc:
-        return ComputerUseInstallResult(
-            ok=False,
-            already_installed=False,
-            install_command=install_command,
-            status=status,
-            error=str(exc) or type(exc).__name__,
-        )
-
-    if completed.returncode != 0:
-        detail = (completed.stderr or completed.stdout or "").strip()
-        if len(detail) > 800:
-            detail = detail[-800:]
-        msg = f"npm install exited with code {completed.returncode}"
-        if detail:
-            msg = f"{msg}: {detail}"
-        return ComputerUseInstallResult(
-            ok=False,
-            already_installed=False,
-            install_command=install_command,
-            status=status,
-            error=msg,
-        )
-
-    if user_prefix is not None:
-        _ensure_user_npm_path()
-
-    refreshed = computer_use_status()
-    if not refreshed.installed:
-        return ComputerUseInstallResult(
-            ok=False,
-            already_installed=False,
-            install_command=install_command,
-            status=refreshed,
-            error=f"npm install completed, but {OCU_COMMAND!r} is still not on PATH",
-        )
-
-    return ComputerUseInstallResult(
-        ok=True,
-        already_installed=False,
-        install_command=install_command,
-        status=refreshed,
-    )
 
 
 def _framework(name: str) -> ctypes.CDLL:
@@ -514,14 +345,11 @@ __all__ = [
     "COMPUTER_USE_CONNECTOR_KIND",
     "STOP_FILE",
     "ComputerUseActivity",
-    "COMPUTER_USE_SKILL",
     "OCU_COMMAND",
     "OCU_ENV",
-    "ComputerUseInstallResult",
     "ComputerUseStatus",
     "MacPermission",
     "computer_use_status",
-    "install_computer_use_runtime",
     "ocu_mcp_spec",
     "open_mac_privacy_pane",
     "picked_remote_display",

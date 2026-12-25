@@ -62,19 +62,6 @@
   }
 }
 
-@container workspace-embed (max-width: 520px) {
-  .drawerTitleActions {
-    :global(.octop-btn),
-    :global(.ant-btn) {
-      /* Icon-only: the labels otherwise run under the dock edge. */
-      width: 28px;
-      padding: 0;
-      font-size: 0;
-      gap: 0;
-    }
-  }
-}
-
 .embeddedBody {
   display: flex;
   flex-direction: column;
@@ -153,6 +140,23 @@
     :global(.ant-btn) {
       min-width: 32px;
       padding-inline: 8px;
+    }
+  }
+}
+
+@container workspace-embed (max-width: 520px) {
+  .drawerTitleActions {
+    :global(.octop-btn),
+    :global(.ant-btn) {
+      /* Icon-only: the labels otherwise run under the dock edge. */
+      width: 28px;
+      min-width: 28px;
+      padding: 0;
+      gap: 0;
+
+      > :global(span:not(.octop-btn-icon):not(.ant-btn-icon)) {
+        display: none;
+      }
     }
   }
 }
