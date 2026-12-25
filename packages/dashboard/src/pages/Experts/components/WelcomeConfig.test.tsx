@@ -187,7 +187,7 @@ describe("WelcomeConfig", () => {
         editor.getByRole("button", { name: "experts.configDone" }),
       );
       await waitFor(() =>
-        expect(screen.getAllByRole("dialog")).toHaveLength(1),
+        expect(screen.getAllByRole("dialog")).toEqual([main]),
       );
       fireEvent.click(
         within(main).getByRole("button", { name: "Save expert" }),
