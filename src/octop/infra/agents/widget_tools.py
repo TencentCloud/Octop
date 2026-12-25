@@ -13,19 +13,88 @@ SHOW_WIDGET_TOOL = "show_widget"
 MAX_WIDGET_BYTES = 50 * 1024
 ALLOWED_WIDGET_TAGS = frozenset(
     {
-        "a", "b", "br", "canvas", "circle", "code", "div", "em", "g", "h1", "h2",
-        "h3", "hr", "i", "img", "label", "li", "line", "path", "p",
-        "polygon", "polyline", "rect", "select", "small", "span", "strong",
-        "svg", "style", "script", "table", "tbody", "td", "textarea", "th",
-        "thead", "tr", "ul", "button", "input",
+        "a",
+        "b",
+        "br",
+        "canvas",
+        "circle",
+        "code",
+        "defs",
+        "desc",
+        "div",
+        "em",
+        "ellipse",
+        "figure",
+        "figcaption",
+        "g",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "hr",
+        "i",
+        "img",
+        "label",
+        "li",
+        "line",
+        "lineargradient",
+        "marker",
+        "mask",
+        "main",
+        "nav",
+        "ol",
+        "option",
+        "path",
+        "p",
+        "polygon",
+        "polyline",
+        "pre",
+        "radialgradient",
+        "rect",
+        "section",
+        "select",
+        "small",
+        "stop",
+        "span",
+        "strong",
+        "svg",
+        "style",
+        "script",
+        "summary",
+        "sub",
+        "sup",
+        "table",
+        "tbody",
+        "td",
+        "textarea",
+        "th",
+        "thead",
+        "tr",
+        "tspan",
+        "u",
+        "ul",
+        "button",
+        "input",
+        "use",
     }
 )
 FORBIDDEN_WIDGET_PATTERNS = (
+    (re.compile(r"<script[^>]*\bsrc\s*=", re.I), "external script"),
     (re.compile(r"<(?:iframe|form|object|embed|frame|frameset|base|meta)\b", re.I), "tag"),
-    (re.compile(r"""(?:src|href|xlink:href)\s*=\s*["']?(?:https?:|//)""", re.I), "external"),
-    (re.compile(r"\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon)\b", re.I), "network"),
-    (re.compile(r"\b(?:localStorage|sessionStorage|indexedDB|document\.cookie)\b", re.I), "storage"),
-    (re.compile(r"\b(?:parent|top)\s*\.", re.I), "parent access"),
+    (re.compile(r"""(?:src|href|xlink:href)\s*=\s*["']?(?:https?:)?//""", re.I), "external"),
+    (re.compile(r"@import\b", re.I), "stylesheet import"),
+    (re.compile(r"<link\b", re.I), "link tag"),
+    (
+        re.compile(r"\b(?:fetch|XMLHttpRequest|WebSocket|navigator\s*\.\s*sendBeacon)\b", re.I),
+        "network",
+    ),
+    (
+        re.compile(r"\b(?:localStorage|sessionStorage|indexedDB|document\.cookie)\b", re.I),
+        "storage",
+    ),
+    (re.compile(r"\b(?:window\s*\.\s*)?(?:parent|top)\s*\.", re.I), "parent access"),
 )
 
 
@@ -54,40 +123,52 @@ def build_show_widget_tool() -> StructuredTool:
         ],
         code: Annotated[
             str,
-            Field(description="Self-contained SVG or HTML fragment, no external resources."),
+            Field(
+                description=(
+                    "Self-contained SVG or HTML fragment, <=50KB. Use explicit colors; "
+                    "no external resources, external scripts, forms, iframes, storage or network."
+                )
+            ),
         ],
         title: Annotated[str, Field(description="Short title shown above the widget.")] = "widget",
+        loading: Annotated[
+            list[str] | None,
+            Field(description="Optional short status phrases for the loading state."),
+        ] = None,
     ) -> str:
         normalized = kind.strip().lower()
         if normalized not in {"svg", "html"}:
-            return json.dumps({"error": "kind must be 'svg' or 'html'"})
+            return json.dumps({"error": "kind must be 'svg' or 'html'"}, ensure_ascii=False)
         if normalized == "svg" and not re.search(r"<svg\b", code, re.I):
-            return json.dumps({"error": "svg widgets require an <svg> root"})
+            return json.dumps(
+                {"error": "kind='svg' requires an <svg> root element"}, ensure_ascii=False
+            )
         problem = validate_widget_code(code)
         if problem:
-            return json.dumps({"error": problem})
+            return json.dumps({"error": problem}, ensure_ascii=False)
+        safe_title = title.strip()[:80] or "widget"
         payload = {
             "octop_ui": {"renderer": "inline_widget", "version": 1},
             "data": {
                 "kind": normalized,
-                "title": title.strip()[:80] or "widget",
+                "title": safe_title,
                 "code": code,
+                "loading": [str(item) for item in (loading or [])][:4],
             },
-            "text": "",
+            "text": f"Rendered inline widget: {safe_title}",
         }
-        return json.dumps(payload)
+        return json.dumps(payload, ensure_ascii=False)
 
     return StructuredTool.from_function(
         func=show_widget,
         name=SHOW_WIDGET_TOOL,
         description=(
-            "Render a small self-contained SVG or HTML visualization directly in chat. "
-            "Prefer it whenever the user asks for an interactive calculator, mini-app, "
-            "chart, diagram, timeline, comparison, or other visualization in the chat. "
-            "For these requests, call show_widget instead of write_file; only write an "
-            "HTML file when the user explicitly asks for a saved or downloadable file. "
-            "The widget is ephemeral and is not persisted. "
-            "Do not use external resources, network requests, storage, forms, or iframes."
+            "Render a self-contained SVG or HTML visualization as an inline card in chat. "
+            "Prefer it for interactive calculators, mini-apps, charts, diagrams, timelines, "
+            "comparisons, and UI demos. Do not write Python or image/HTML files for the "
+            "visual unless the user explicitly asks for a saved or downloadable file. "
+            "The widget is ephemeral. Do not use external resources, network requests, "
+            "storage, forms, or iframes."
         ),
     )
 

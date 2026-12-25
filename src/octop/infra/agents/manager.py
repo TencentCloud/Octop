@@ -5759,6 +5759,7 @@ class AgentManager:
             ComputerUseActivityMiddleware,
         )
         from octop.infra.agents.middleware.host_dispatch_guard import HostDispatchGuardMiddleware
+        from octop.infra.agents.middleware.inline_widget import InlineWidgetMiddleware
         from octop.infra.agents.middleware.mcp_output_schema import (
             McpOutputSchemaMiddleware,
             harness_handles_mcp_tool_errors,
@@ -5797,6 +5798,7 @@ class AgentManager:
                 usage_repo=self._repos.usage_repo,
             ),
             ReasoningRequestMiddleware(),
+            InlineWidgetMiddleware(),
             TeamDispatchBriefingMiddleware(),
             TeamFileTargetMiddleware(agent_id=row.agent_id, lookup=self.get_agent),
             KnowledgeSearchHintMiddleware(),
