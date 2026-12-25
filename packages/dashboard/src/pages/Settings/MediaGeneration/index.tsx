@@ -25,6 +25,7 @@ import {
   nextProviderId,
   normalizeRoutes,
   providerInput,
+  providerRequiresApiKey,
   type MediaGenerationDraft,
   type MediaProviderDraft,
   type ProviderFormValues,
@@ -32,7 +33,12 @@ import {
 } from "./mediaProviderDraft";
 
 export type { MediaProviderDraft } from "./mediaProviderDraft";
-export { buildProviderDraft, trimmedFormString } from "./mediaProviderDraft";
+export {
+  buildProviderDraft,
+  providerRequiresApiKey,
+  trimmedFormString,
+  validateMediaBaseUrl,
+} from "./mediaProviderDraft";
 
 export function MediaGenerationSettingsPanel() {
   const { t } = useTranslation();
@@ -107,6 +113,14 @@ export function MediaGenerationSettingsPanel() {
     [t],
   );
 
+  const presetDisplayName = useCallback(
+    (preset: MediaProviderPreset): string =>
+      preset.provider === "openai-compatible"
+        ? t("mediaGeneration.openaiCompatibleName")
+        : preset.display_name,
+    [t],
+  );
+
   const makeProvider = useCallback(
     (providerName: MediaProviderName): MediaProviderDraft | null => {
       if (!config) return null;
@@ -116,11 +130,11 @@ export function MediaGenerationSettingsPanel() {
       return {
         id: nextProviderId(providerName, config.providers),
         provider: providerName,
-        display_name: preset.display_name,
+        display_name: presetDisplayName(preset),
         enabled: true,
         base_url: preset.base_url,
-        image_enabled: true,
-        video_enabled: true,
+        image_enabled: preset.image_models.length > 0,
+        video_enabled: preset.video_models.length > 0,
         three_d_enabled: supportsThreeD,
         image_model: preset.image_models[0] || "",
         video_model: preset.video_models[0] || "",
@@ -128,9 +142,10 @@ export function MediaGenerationSettingsPanel() {
         api_key_set: false,
         configured: false,
         api_key: "",
+        clear_api_key: false,
       };
     },
-    [config, presetMap],
+    [config, presetDisplayName, presetMap],
   );
 
   const openProviderModal = (
@@ -145,6 +160,7 @@ export function MediaGenerationSettingsPanel() {
       display_name: provider.display_name,
       base_url: provider.base_url,
       api_key: "",
+      clear_api_key: false,
       image_enabled: provider.image_enabled,
       video_enabled: provider.video_enabled,
       three_d_enabled: provider.three_d_enabled,
@@ -169,6 +185,7 @@ export function MediaGenerationSettingsPanel() {
       provider: next.provider,
       display_name: next.display_name,
       base_url: next.base_url,
+      clear_api_key: false,
       image_enabled: next.image_enabled,
       video_enabled: next.video_enabled,
       three_d_enabled: next.three_d_enabled,
@@ -178,16 +195,34 @@ export function MediaGenerationSettingsPanel() {
     });
   };
 
-  const providerFromForm = async (): Promise<MediaProviderDraft | null> => {
+  const providerFromForm = async (
+    fields?: Array<keyof ProviderFormValues>,
+  ): Promise<MediaProviderDraft | null> => {
     if (!editingProvider) return null;
     try {
-      const values = await form.validateFields();
+      const values = fields
+        ? await form.validateFields(fields)
+        : await form.validateFields();
       // `validateFields()` only covers mounted fields, and the model inputs
       // unmount when their tool switch is off. Read the preserved store values
       // back in so a disabled tool keeps the model it was configured with.
       const stored = form.getFieldsValue(true) as Partial<ProviderFormValues>;
       return buildProviderDraft(editingProvider, values, stored);
-    } catch {
+    } catch (err) {
+      if (
+        err &&
+        typeof err === "object" &&
+        "errorFields" in err &&
+        Array.isArray(err.errorFields) &&
+        err.errorFields.length > 0
+      ) {
+        const firstField = (
+          err.errorFields[0] as { name?: Array<string | number> }
+        ).name;
+        if (firstField?.length) {
+          form.scrollToField(firstField);
+        }
+      }
       return null;
     }
   };
@@ -207,6 +242,7 @@ export function MediaGenerationSettingsPanel() {
       config.default_image_provider,
       config.default_video_provider,
       config.default_three_d_provider,
+      presetMap,
     );
     if (await persist({ ...config, providers, ...routes })) {
       setProviderModalOpen(false);
@@ -251,12 +287,24 @@ export function MediaGenerationSettingsPanel() {
   const handleModalTest = async (
     kind: "credentials" | "image" | "video" | "3d",
   ) => {
-    const provider = await providerFromForm();
+    const fields: Array<keyof ProviderFormValues> = [
+      "display_name",
+      "base_url",
+      "api_key",
+    ];
+    if (kind === "image") fields.push("image_model");
+    if (kind === "video") fields.push("video_model");
+    if (kind === "3d") fields.push("three_d_model");
+    const provider = await providerFromForm(fields);
     if (provider) await handleTest(provider, kind);
   };
 
   const handleFetchModels = async () => {
-    const provider = await providerFromForm();
+    const provider = await providerFromForm([
+      "display_name",
+      "base_url",
+      "api_key",
+    ]);
     if (!provider) return;
     setFetchingModels(true);
     try {
@@ -309,6 +357,7 @@ export function MediaGenerationSettingsPanel() {
       config.default_image_provider,
       config.default_video_provider,
       config.default_three_d_provider,
+      presetMap,
     );
     await persist({ ...config, providers, ...routes });
   };
@@ -332,6 +381,7 @@ export function MediaGenerationSettingsPanel() {
           config.default_image_provider,
           config.default_video_provider,
           config.default_three_d_provider,
+          presetMap,
         );
         await persist({ ...config, providers, ...routes });
       },
@@ -376,9 +426,17 @@ export function MediaGenerationSettingsPanel() {
   const modalThreeDModels =
     fetchedModels?.three_d_models ?? modalPreset?.three_d_models ?? [];
   const modalSupportsThreeD = (modalPreset?.three_d_models.length ?? 0) > 0;
+  const modalRequiresApiKey = editingProvider
+    ? providerRequiresApiKey(editingProvider.provider, modalPreset)
+    : true;
+  const modalAllowHttp =
+    modalPreset?.allow_http ??
+    editingProvider?.provider === "openai-compatible";
   const watchedApiKey = Form.useWatch("api_key", form) ?? "";
   const modalHasKey = editingProvider
-    ? editingProvider.api_key_set || Boolean(watchedApiKey.trim())
+    ? !modalRequiresApiKey ||
+      editingProvider.api_key_set ||
+      Boolean(watchedApiKey.trim())
     : false;
   const modalImageEnabled = Form.useWatch("image_enabled", form) ?? true;
   const modalVideoEnabled = Form.useWatch("video_enabled", form) ?? true;
@@ -508,6 +566,8 @@ export function MediaGenerationSettingsPanel() {
 
       <MediaProviderCards
         config={config}
+        presetMap={presetMap}
+        presetDisplayName={presetDisplayName}
         unconfiguredPresets={unconfiguredPresets}
         saving={saving}
         testing={testing}
@@ -520,6 +580,7 @@ export function MediaGenerationSettingsPanel() {
       <MediaProviderModal
         form={form}
         presets={presets}
+        presetDisplayName={presetDisplayName}
         providerModalOpen={providerModalOpen}
         setProviderModalOpen={setProviderModalOpen}
         providerModalMode={providerModalMode}
@@ -528,6 +589,8 @@ export function MediaGenerationSettingsPanel() {
         testing={testing}
         fetchingModels={fetchingModels}
         modalHasKey={modalHasKey}
+        modalRequiresApiKey={modalRequiresApiKey}
+        modalAllowHttp={modalAllowHttp}
         modalSupportsThreeD={modalSupportsThreeD}
         modalImageEnabled={modalImageEnabled}
         modalVideoEnabled={modalVideoEnabled}

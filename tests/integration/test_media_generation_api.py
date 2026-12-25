@@ -93,8 +93,13 @@ async def test_media_provider_presets_include_all_p0_adapters(
         "dashscope",
         "minimax",
         "tencent-tokenhub",
+        "openai-compatible",
     ]
     presets = {item["provider"]: item for item in response.json()}
+    assert presets["openai-compatible"]["requires_api_key"] is False
+    assert presets["openai-compatible"]["allow_http"] is True
+    assert "gpt-image-1" in presets["openai-compatible"]["image_models"]
+    assert presets["openai-compatible"]["video_models"] == []
     assert "doubao-seedream-5-0-pro-260628" in presets["volcengine"]["image_models"]
     assert "doubao-seedance-2-5-260628" in presets["volcengine"]["video_models"]
     assert presets["volcengine"]["three_d_models"] == []
@@ -164,3 +169,99 @@ async def test_media_generation_saves_three_d_route_and_dispatches_3d_test(
     assert call.kwargs == {"kind": "3d"}
     assert call.args[0].provider == "tencent-tokenhub"
     assert call.args[0].three_d_model == "hy-3d-3.6"
+
+
+@pytest.mark.asyncio
+async def test_media_generation_saves_openai_compatible_http_video_provider_without_key(
+    env_admin_client: tuple[httpx.AsyncClient, dict[str, str]],
+) -> None:
+    client, auth = env_admin_client
+    provider = {
+        "id": "selfhosted-video",
+        "provider": "openai-compatible",
+        "display_name": "Self-hosted Video",
+        "enabled": True,
+        "base_url": "http://127.0.0.1:8000/v1",
+        "image_enabled": False,
+        "video_enabled": True,
+        "three_d_enabled": False,
+        "image_model": "",
+        "video_model": "wan2.2-t2v",
+        "three_d_model": "",
+        "api_key": None,
+    }
+
+    saved = await client.put(
+        "/api/admin/media-generation",
+        headers=auth,
+        json={
+            "enabled": True,
+            "providers": [provider],
+            "default_image_provider": None,
+            "default_video_provider": "selfhosted-video",
+            "default_three_d_provider": None,
+        },
+    )
+
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert body["configured"] is True
+    assert body["default_video_provider"] == "selfhosted-video"
+    assert body["providers"][0]["provider"] == "openai-compatible"
+    assert body["providers"][0]["api_key_set"] is False
+    assert body["providers"][0]["configured"] is True
+
+
+@pytest.mark.asyncio
+async def test_media_generation_saves_multiple_openai_compatible_providers_without_keys(
+    env_admin_client: tuple[httpx.AsyncClient, dict[str, str]],
+) -> None:
+    client, auth = env_admin_client
+    image_provider = {
+        "id": "selfhosted-img",
+        "provider": "openai-compatible",
+        "display_name": "Self-hosted Image",
+        "enabled": True,
+        "base_url": "http://127.0.0.1:8001/v1",
+        "image_enabled": True,
+        "video_enabled": False,
+        "three_d_enabled": False,
+        "image_model": "flux-dev",
+        "video_model": "",
+        "three_d_model": "",
+        "api_key": None,
+    }
+    video_provider = {
+        "id": "selfhosted-video",
+        "provider": "openai-compatible",
+        "display_name": "Self-hosted Video",
+        "enabled": True,
+        "base_url": "http://127.0.0.1:8002/v1",
+        "image_enabled": False,
+        "video_enabled": True,
+        "three_d_enabled": False,
+        "image_model": "",
+        "video_model": "wan2.2-t2v",
+        "three_d_model": "",
+        "api_key": None,
+    }
+
+    saved = await client.put(
+        "/api/admin/media-generation",
+        headers=auth,
+        json={
+            "enabled": True,
+            "providers": [image_provider, video_provider],
+            "default_image_provider": "selfhosted-img",
+            "default_video_provider": "selfhosted-video",
+            "default_three_d_provider": None,
+        },
+    )
+
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert body["configured"] is True
+    assert body["default_image_provider"] == "selfhosted-img"
+    assert body["default_video_provider"] == "selfhosted-video"
+    assert [p["id"] for p in body["providers"]] == ["selfhosted-img", "selfhosted-video"]
+    assert all(p["provider"] == "openai-compatible" and p["configured"] for p in body["providers"])
