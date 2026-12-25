@@ -28,6 +28,7 @@ import type { CronJobFormValues } from "./useCronJobs";
 import { useCardTableView } from "@/hooks/useCardTableView";
 import { showConfirmModal } from "@/utils/confirmModal";
 import { OctopEmptyMascot } from "@/components/EmptyState";
+import { OctopCardGrid } from "@/components/OctopCard";
 import { ResizableTable } from "@/components/ResizableTable";
 import PageShell from "@/layouts/PageShell";
 import { useAgent } from "@/context/AgentContext";
@@ -317,7 +318,7 @@ function CronJobsPage() {
         />
       ) : null}
       {showToolbar ? (
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-3 px-0 pt-0 pb-0">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 px-0 pt-0 pb-0">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[13px] text-muted-foreground">
               {t("cronJobs.totalItems", { count: filteredJobs.length })}
@@ -342,7 +343,7 @@ function CronJobsPage() {
               ]}
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 max-sm:w-full max-sm:justify-between">
             <Segmented
               size="small"
               value={viewMode}
@@ -368,21 +369,23 @@ function CronJobsPage() {
                 },
               ]}
             />
-            <Tooltip title={t("common.refresh")}>
+            <div className="flex items-center gap-2">
+              <Tooltip title={t("common.refresh")}>
+                <Button
+                  icon={<RefreshCw size={15} />}
+                  loading={refreshing || listRefreshing || listStale}
+                  onClick={() => void handleRefresh()}
+                />
+              </Tooltip>
               <Button
-                icon={<RefreshCw size={15} />}
-                loading={refreshing || listRefreshing || listStale}
-                onClick={() => void handleRefresh()}
-              />
-            </Tooltip>
-            <Button
-              type="primary"
-              icon={<Plus size={15} />}
-              onClick={handleCreate}
-              disabled={listStale}
-            >
-              {t("cronJobs.createJob")}
-            </Button>
+                type="primary"
+                icon={<Plus size={15} />}
+                onClick={handleCreate}
+                disabled={listStale}
+              >
+                {t("cronJobs.createJob")}
+              </Button>
+            </div>
           </div>
         </div>
       ) : null}
@@ -420,7 +423,7 @@ function CronJobsPage() {
               />
             </div>
           ) : showCardView ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4 px-0 pt-1 pb-9 max-sm:grid-cols-1 max-sm:gap-3">
+            <OctopCardGrid>
               {filteredJobs.map((job) => (
                 <CronJobCard
                   key={job.id}
@@ -433,7 +436,7 @@ function CronJobsPage() {
                   onDelete={handleDelete}
                 />
               ))}
-            </div>
+            </OctopCardGrid>
           ) : (
             <ResizableTable
               className={CRON_TABLE_CLASS}
@@ -442,7 +445,7 @@ function CronJobsPage() {
               rowKey="id"
               size="middle"
               tableLayout="fixed"
-              scroll={{ x: 1562 }}
+              scroll={{ x: 1144 }}
               storageKey="cron-jobs-table-widths"
               minWidth={72}
               pagination={{

@@ -53,10 +53,9 @@ export const createColumns = (
       title: handlers.t("cronJobs.col.id"),
       dataIndex: "id",
       key: "id",
-      width: 118,
+      width: 104,
       fixed: sticky ? "left" : undefined,
       ellipsis: true,
-      onHeaderCell: () => ({ style: { paddingLeft: 28 } }),
       render: (id: string, record: CronJob) => {
         const meta = (record.meta as Record<string, unknown> | undefined) ?? {};
         const sessionKey =
@@ -80,7 +79,6 @@ export const createColumns = (
                 maxWidth: "100%",
                 overflow: "hidden",
                 cursor: "pointer",
-                paddingLeft: 8,
               }}
               onClick={() => handlers.onDetail(record)}
             >
@@ -134,7 +132,7 @@ export const createColumns = (
       title: handlers.t("cronJobs.col.name"),
       dataIndex: "name",
       key: "name",
-      width: 180,
+      width: 136,
       fixed: sticky ? "left" : undefined,
       ellipsis: true,
       render: (name: string, record: CronJob) => {
@@ -156,7 +154,7 @@ export const createColumns = (
       title: handlers.t("common.enabled"),
       dataIndex: "enabled",
       key: "enabled",
-      width: 120,
+      width: 84,
       render: (enabled: boolean, record: CronJob) => {
         const meta = (record.meta as Record<string, unknown> | undefined) ?? {};
         const lastStatus =
@@ -184,7 +182,6 @@ export const createColumns = (
               alignItems: "center",
               gap: 6,
               fontSize: 12,
-              paddingLeft: 8,
             }}
           >
             <span
@@ -204,7 +201,7 @@ export const createColumns = (
       title: handlers.t("cronJobs.col.trigger"),
       dataIndex: ["schedule", "cron"],
       key: "trigger",
-      width: 160,
+      width: 130,
       render: (trigger: string) => {
         const { display, title, isRawCron } = resolveScheduleDisplay(
           trigger,
@@ -224,27 +221,37 @@ export const createColumns = (
     {
       title: handlers.t("cronJobs.col.taskType"),
       key: "task_type",
-      width: 180,
+      width: 84,
       render: (_: unknown, record: CronJob) => {
         const taskType =
           record.task_type === "text" || record.task_type === "script"
             ? record.task_type
             : "agent";
-        const label =
+        const shortLabel =
+          taskType === "text"
+            ? handlers.t("cronJobs.filterText")
+            : taskType === "script"
+              ? handlers.t("cronJobs.filterScript")
+              : handlers.t("cronJobs.filterAgent");
+        const fullLabel =
           taskType === "text"
             ? handlers.t("cronJobs.form.taskTypeText")
             : taskType === "script"
               ? handlers.t("cronJobs.form.taskTypeScriptShort")
               : handlers.t("cronJobs.form.taskTypeAgent");
         return (
-          <Tag style={{ fontSize: 12, whiteSpace: "nowrap" }}>{label}</Tag>
+          <Tooltip title={fullLabel}>
+            <Tag style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+              {shortLabel}
+            </Tag>
+          </Tooltip>
         );
       },
     },
     {
       title: handlers.t("cronJobs.col.prompt"),
       key: "prompt",
-      width: 240,
+      width: 180,
       ellipsis: true,
       render: (_: unknown, record: CronJob) => {
         const content = extractPromptFromJob(record);
@@ -265,7 +272,7 @@ export const createColumns = (
     {
       title: handlers.t("cronJobs.col.lastRunAt"),
       key: "last_run_at",
-      width: 200,
+      width: 152,
       render: (_: unknown, record: CronJob) => {
         const meta = (record.meta as Record<string, unknown> | undefined) ?? {};
         const ts = meta.octop_last_run_at;
@@ -289,7 +296,7 @@ export const createColumns = (
     {
       title: handlers.t("cronJobs.col.lastStatus"),
       key: "last_status",
-      width: 100,
+      width: 80,
       render: (_: unknown, record: CronJob) => {
         const meta = (record.meta as Record<string, unknown> | undefined) ?? {};
         const status = meta.octop_last_status;
@@ -315,7 +322,7 @@ export const createColumns = (
     {
       title: handlers.t("cronJobs.col.freshThread"),
       key: "fresh_thread",
-      width: 96,
+      width: 76,
       render: (_: unknown, record: CronJob) => {
         const meta = (record.meta as Record<string, unknown> | undefined) ?? {};
         const fresh = Boolean(meta.octop_fresh_thread);
@@ -331,7 +338,7 @@ export const createColumns = (
     {
       title: handlers.t("cronJobs.action"),
       key: "action",
-      width: 120,
+      width: 118,
       fixed: sticky ? "right" : undefined,
       className: "overflow-hidden",
       render: (_: unknown, record: CronJob) => {
@@ -359,11 +366,12 @@ export const createColumns = (
         ];
 
         return (
-          <div className="flex items-center gap-2 whitespace-nowrap">
+          <div className="flex items-center gap-1 whitespace-nowrap">
             <Tooltip title={handlers.t("cronJobs.runs.open")}>
               <Button
                 type="text"
                 size="small"
+                className="size-7! p-0!"
                 icon={<History size={14} />}
                 aria-label={handlers.t("cronJobs.runs.open")}
                 onClick={() => handlers.onOpenRuns(record)}
@@ -373,17 +381,24 @@ export const createColumns = (
               <Button
                 type="text"
                 size="small"
+                className="size-7! p-0!"
                 icon={<Play size={14} />}
                 aria-label={handlers.t("cronJobs.executeNow")}
                 onClick={() => handlers.onExecuteNow(record)}
               />
             </Tooltip>
-            <Dropdown menu={{ items: menuItems }} placement="bottomRight">
-              <Button
-                type="text"
-                size="small"
-                icon={<MoreHorizontal size={14} />}
-              />
+            <Dropdown
+              menu={{ items: menuItems }}
+              trigger={["click"]}
+              placement="bottomRight"
+            >
+              <button
+                type="button"
+                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                aria-label={handlers.t("common.more")}
+              >
+                <MoreHorizontal size={14} />
+              </button>
             </Dropdown>
           </div>
         );

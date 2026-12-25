@@ -277,12 +277,12 @@ export function JobDrawer({
         className="gap-0 sm:max-w-none"
         style={{ width: 520, maxWidth: "100vw" }}
       >
-        <SheetHeader className="shrink-0 border-b border-border px-6 py-4 pr-12">
+        <SheetHeader className="shrink-0 border-b border-border px-4 py-3.5 pr-12 sm:px-6 sm:py-4 sm:pr-12">
           <SheetTitle className="min-w-0 truncate text-base leading-none">
             {editingJob ? t("cronJobs.editJob") : t("cronJobs.createJob")}
           </SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto p-6 text-sm">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm sm:p-6">
           {remote ? (
             <Alert
               type="info"

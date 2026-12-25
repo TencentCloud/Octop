@@ -24,7 +24,6 @@ import {
   OctopCardIcon,
   OctopCardIconBtn,
   OctopCardId,
-  OctopCardMoreBtn,
   OctopCardName,
   OctopCardNameRow,
   OctopCardState,
@@ -127,6 +126,12 @@ export function CronJobCard({
       : "agent";
   const taskTypeLabel =
     taskType === "text"
+      ? t("cronJobs.filterText")
+      : taskType === "script"
+        ? t("cronJobs.filterScript")
+        : t("cronJobs.filterAgent");
+  const taskTypeFullLabel =
+    taskType === "text"
       ? t("cronJobs.form.taskTypeText")
       : taskType === "script"
         ? t("cronJobs.form.taskTypeScriptShort")
@@ -228,11 +233,14 @@ export function CronJobCard({
             placement="bottomRight"
             trigger={["click"]}
           >
-            <Tooltip title={t("common.more", "更多")} mouseEnterDelay={0.5}>
-              <OctopCardMoreBtn aria-label={t("common.more", "更多")}>
-                <MoreHorizontal size={13} />
-              </OctopCardMoreBtn>
-            </Tooltip>
+            <button
+              type="button"
+              className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors duration-150 outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              aria-label={t("common.more", "更多")}
+              title={t("common.more", "更多")}
+            >
+              <MoreHorizontal size={13} />
+            </button>
           </Dropdown>
         </OctopCardHeaderActions>
       </OctopCardHeader>
@@ -268,12 +276,13 @@ export function CronJobCard({
             </button>
           </Tooltip>
         </span>
-        <span
-          className="inline-flex h-6 min-w-0 max-w-full items-center truncate rounded-md bg-secondary px-2 text-xs leading-[18px] text-secondary-foreground"
-          title={`${t("cronJobs.cardMessageType")}: ${taskTypeLabel}`}
+        <Tooltip
+          title={`${t("cronJobs.cardMessageType")}: ${taskTypeFullLabel}`}
         >
-          {taskTypeLabel}
-        </span>
+          <span className="inline-flex h-6 min-w-0 max-w-full items-center truncate rounded-md bg-secondary px-2 text-xs leading-[18px] text-secondary-foreground">
+            {taskTypeLabel}
+          </span>
+        </Tooltip>
       </div>
 
       <OctopCardDesc

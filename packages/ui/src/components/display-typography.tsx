@@ -439,6 +439,7 @@ Space.Compact = function SpaceCompact({
 export function Divider({
   type = "horizontal",
   orientation = "center",
+  orientationMargin: _orientationMargin,
   children,
   dashed,
   plain,
@@ -448,6 +449,7 @@ export function Divider({
 }: {
   type?: "horizontal" | "vertical";
   orientation?: "left" | "right" | "center";
+  orientationMargin?: string | number;
   children?: ReactNode;
   dashed?: boolean;
   plain?: boolean;

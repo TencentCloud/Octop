@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Drawer, Empty, Pagination, Spin } from "@octop/ui";
+import { Drawer, Empty, Pagination, Spin, cn } from "@octop/ui";
 import { ArrowUpRight, History } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -150,8 +150,11 @@ export function RunHistoryDrawer({
             return (
               <OctopCard
                 key={row.run_id}
-                className="min-h-0"
-                clickable={Boolean(row.thread_id)}
+                className={cn(
+                  "min-h-0",
+                  row.thread_id &&
+                    "cursor-pointer hover:border-(--border-strong)",
+                )}
                 onClick={
                   row.thread_id ? () => openThread(row.thread_id) : undefined
                 }

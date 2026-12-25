@@ -132,7 +132,11 @@ export function JobDetailDrawer({
             labelStyle={{ color: "var(--muted-foreground)", width: 120 }}
           >
             <Descriptions.Item label={t("cronJobs.col.id")}>
-              <Text copyable style={{ fontSize: 12, fontFamily: "monospace" }}>
+              <Text
+                copyable
+                className="break-all"
+                style={{ fontSize: 12, fontFamily: "monospace" }}
+              >
                 {job.id}
               </Text>
             </Descriptions.Item>
@@ -288,6 +292,7 @@ export function JobDetailDrawer({
                 ) : (
                   <Text
                     copyable
+                    className="break-all"
                     style={{ fontSize: 12, fontFamily: "monospace" }}
                   >
                     {sessionKey}
