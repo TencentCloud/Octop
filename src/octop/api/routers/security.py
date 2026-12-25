@@ -5,11 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from octop_harness.security.models import DEFAULT_HITL_TOOLS, SecurityPolicy
+from octop_harness.security.models import SecurityPolicy
 from pydantic import BaseModel, Field
 
 from octop.api.deps import current_user, get_server, require_any_permission, require_permission
 from octop.i18n.domains.tools import hitl_tool_catalog
+from octop.infra.agents.security.policy_store import DEFAULT_HITL_TOOLS_OCTOP
 from octop.infra.db.repos.audit import ACTOR_ADMIN
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
@@ -226,7 +227,7 @@ async def get_security_defaults(
     store = _rules_store(server)
     raw = store.list_catalog()
     return SecurityDefaultsResponse(
-        hitl_tools=list(DEFAULT_HITL_TOOLS),
+        hitl_tools=list(DEFAULT_HITL_TOOLS_OCTOP),
         hitl_tool_catalog=[
             HitlToolCatalogItem(name=e.name, label_zh=e.label_zh, label_en=e.label_en)
             for e in hitl_tool_catalog()
