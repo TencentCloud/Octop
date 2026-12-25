@@ -7,7 +7,7 @@ import logging
 from contextlib import suppress
 from dataclasses import asdict
 from functools import cache
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import (
     APIRouter,
@@ -1432,7 +1432,9 @@ async def delete_kb_avatar(
     summary="List knowledge-base documents",
     description=(
         "Omit `prefix` for the legacy full-base array. Pass `prefix=''` for root direct children "
-        "or a relative folder path for that folder's immediate children. `limit` (1–100), "
+        "or a relative folder path for that folder's immediate children. With an explicit "
+        "`prefix`, `q` or `status` searches files recursively and cannot be used with "
+        "`kind=folders`. `limit` (1–100), "
         "`after_id` (requires `limit`), and `kind` (`all` or `folders`) apply only when `prefix` "
         "is explicitly provided. Entries are ordered folders-first, then path ascending. An "
         "invalid, cross-base, wrong-kind, or moved `after_id` cursor returns HTTP 409. Pass "
@@ -1446,7 +1448,7 @@ async def list_documents(
         default=None,
         description=(
             "When omitted, returns all documents in the base. When set ('' for root, or a "
-            "relative folder path), returns only immediate children."
+            "relative folder path), scopes the listing or recursive file search."
         ),
     ),
     limit: int | None = Query(
@@ -1465,6 +1467,16 @@ async def list_documents(
         default=None,
         description="Filter direct children: `all` (default) or `folders`. Requires explicit `prefix`.",
     ),
+    q: Annotated[
+        str | None,
+        Query(
+            max_length=200, description="Case-insensitive literal substring of filename or path."
+        ),
+    ] = None,
+    status: Annotated[
+        Literal["pending", "processing", "ready", "failed"] | None,
+        Query(description="Match files with this indexing status in the subtree."),
+    ] = None,
     include_excerpt: bool = Query(
         default=True,
         description="Include compacted first-chunk excerpts. Pass false to skip index reads.",
@@ -1479,7 +1491,12 @@ async def list_documents(
             status_code=422,
             detail=tr("knowledge.invalid_list_params", locale),
         )
-    if prefix is None and (limit is not None or cleaned_after_id is not None or kind is not None):
+    query = q.strip() if q else None
+    filtering = bool(query or status)
+    if (
+        prefix is None
+        and (limit is not None or cleaned_after_id is not None or kind is not None or filtering)
+    ) or (filtering and kind == "folders"):
         raise HTTPException(
             status_code=422,
             detail=tr("knowledge.invalid_list_params", locale),
@@ -1501,6 +1518,8 @@ async def list_documents(
             limit=limit,
             after_id=cleaned_after_id,
             kind=resolved_kind,
+            query=query,
+            status=status,
             include_excerpt=include_excerpt,
         )
         return [

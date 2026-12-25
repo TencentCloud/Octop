@@ -245,6 +245,8 @@ export interface ListKnowledgeDocumentsOptions {
   limit?: number;
   afterId?: string;
   kind?: KnowledgeDocumentsKind;
+  q?: string;
+  status?: KnowledgeDocument["status"];
   includeExcerpt?: boolean;
   signal?: AbortSignal;
   agentId?: string | null;
@@ -612,6 +614,12 @@ export const knowledgeBasesApi = {
       }
       if (options?.kind !== undefined) {
         queryParts.push(`kind=${encodeURIComponent(options.kind)}`);
+      }
+      if (options?.q?.trim()) {
+        queryParts.push(`q=${encodeURIComponent(options.q.trim())}`);
+      }
+      if (options?.status) {
+        queryParts.push(`status=${options.status}`);
       }
     }
     if (options?.includeExcerpt !== undefined) {

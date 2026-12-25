@@ -26,6 +26,8 @@ export function useKnowledgeBasesLoaders(
     browsingGenRef,
     browsingMode,
     currentFolder,
+    currentPageKey,
+    documentSearch,
     detailRequestGate,
     documents,
     folderEntries,
@@ -439,7 +441,6 @@ export function useKnowledgeBasesLoaders(
     let cancelled = false;
     let timer: number | null = null;
     const baseId = selected.id;
-    const folder = currentFolder;
     const scopeGen = browsingGenRef.current;
 
     const scheduleNext = (delay: number) => {
@@ -478,13 +479,26 @@ export function useKnowledgeBasesLoaders(
         }
         statusPollFailuresRef.current = 0;
         setFolderPages((prev) => {
-          const page = prev[folder];
-          if (!page) return prev;
           const byId = new Map(rows.map((row) => [row.id, row]));
-          const nextItems = applyStatusRowsToItems(page.items, byId).items;
-          if (nextItems === page.items) return prev;
-          return { ...prev, [folder]: { ...page, items: nextItems } };
+          let next = prev;
+          // Keep the cached directory current when clearing a search after indexing.
+          for (const key of new Set([currentPageKey, currentFolder])) {
+            const page = prev[key];
+            if (!page) continue;
+            const { items, changed } = applyStatusRowsToItems(page.items, byId);
+            if (changed) next = { ...next, [key]: { ...page, items } };
+          }
+          return next;
         });
+        // A status transition can remove the last item (including the cursor) from a page.
+        if (
+          documentSearch?.status &&
+          rows.some((row) => row.status !== documentSearch.status)
+        ) {
+          void loadFolderPage(baseId, currentFolder, {
+            search: documentSearch,
+          });
+        }
         const newlyReady = rows
           .filter((row) => row.status === "ready")
           .map((row) => row.id);
@@ -528,6 +542,9 @@ export function useKnowledgeBasesLoaders(
   }, [
     browsingMode,
     currentFolder,
+    currentPageKey,
+    documentSearch,
+    loadFolderPage,
     documents,
     folderEntries,
     handleBaseForbidden,

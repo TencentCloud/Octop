@@ -1,6 +1,6 @@
+import { lazy, Suspense } from "react";
 import { useKnowledgeBasesPage } from "./useKnowledgeBasesPage";
 import { KnowledgeBasesMinePanel } from "./KnowledgeBasesMinePanel";
-import { KnowledgePreviewModal } from "./KnowledgePreviewModal";
 import { KnowledgeDocumentDialogs } from "./KnowledgeDocumentDialogs";
 import { KnowledgeBaseSheet } from "./KnowledgeBaseSheet";
 import { KnowledgeFeatureSettings } from "./KnowledgeFeatureSettings";
@@ -9,6 +9,12 @@ import { Settings } from "lucide-react";
 import TabLabel from "@/components/TabLabel";
 import PageShell from "@/layouts/PageShell";
 import { CENTERED_CLASS, KnowledgeMemoryTab } from "./knowledgeBasesShared";
+
+const KnowledgePreviewModal = lazy(() =>
+  import("./KnowledgePreviewModal").then(({ KnowledgePreviewModal }) => ({
+    default: KnowledgePreviewModal,
+  })),
+);
 
 export default function KnowledgeBasesPage() {
   const kbPage = useKnowledgeBasesPage();
@@ -60,12 +66,26 @@ export default function KnowledgeBasesPage() {
             {
               key: "memory",
               label: <TabLabel>{t("knowledgeBases.myMemory")}</TabLabel>,
-              children: <KnowledgeMemoryTab />,
+              children: pageTab === "memory" && (
+                <Suspense
+                  fallback={
+                    <div className={CENTERED_CLASS}>
+                      <Spin />
+                    </div>
+                  }
+                >
+                  <KnowledgeMemoryTab />
+                </Suspense>
+              ),
             },
           ]}
         />
       )}
-      <KnowledgePreviewModal kbPage={kbPage} />
+      {kbPage.previewOpen && (
+        <Suspense fallback={<Spin />}>
+          <KnowledgePreviewModal kbPage={kbPage} />
+        </Suspense>
+      )}
       <KnowledgeDocumentDialogs kbPage={kbPage} />
       <KnowledgeBaseSheet kbPage={kbPage} />
       <KnowledgeFeatureSettings kbPage={kbPage} />
