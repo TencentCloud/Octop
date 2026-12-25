@@ -8,6 +8,8 @@ describe("inline widget sandbox", () => {
     expect(document).toContain("octop-inline-widget");
     expect(document).toContain("type: 'resize'");
     expect(document).toContain("body.scrollHeight");
+    expect(document).toContain("body.offsetHeight");
+    expect(document).toContain("function settle()");
     expect(document).toContain("ResizeObserver");
   });
 

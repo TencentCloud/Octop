@@ -20,8 +20,10 @@ export function InlineWidget({
   const frame = useRef<HTMLIFrameElement>(null);
   const reactId = useId();
   const instance = "widget-" + reactId.replace(/[^a-zA-Z0-9_-]/g, "");
-  const [height, setHeight] = useState(280);
-  const payload = data && typeof data === "object" ? (data as WidgetPayload) : {};
+  // Keep a useful fallback while the sandbox reports its final layout height.
+  const [height, setHeight] = useState(640);
+  const payload =
+    data && typeof data === "object" ? (data as WidgetPayload) : {};
   const kind = payload.kind === "svg" ? "svg" : "html";
   const code = typeof payload.code === "string" ? payload.code : "";
   const document = useMemo(
@@ -78,7 +80,6 @@ export function InlineWidget({
           srcDoc={document}
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
-          scrolling="no"
           style={{ width: "100%", height: "100%", border: 0, display: "block" }}
         />
       </div>
