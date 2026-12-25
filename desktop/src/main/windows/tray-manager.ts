@@ -14,6 +14,7 @@ export interface TrayManager {
   install: () => Promise<void>;
   destroy: () => void;
   refreshIcon: () => void;
+  setCustomIcon: (icon: NativeImage | null) => void;
   isReady: () => boolean;
 }
 
@@ -50,6 +51,7 @@ export function createTrayManager(options: {
   // Kept for the life of the tray. A resized bitmap is dropped from the
   // notification area once the window hides, and a collected image goes blank.
   let trayIcon: NativeImage | null = null;
+  let originalTrayIcon: NativeImage | null = null;
 
   return {
     /** Notification-area icon. Left click and "show" open the window; "quit" exits. */
@@ -70,6 +72,7 @@ export function createTrayManager(options: {
       // what Windows removes from the notification area when the window is hidden.
       // The Linux panel wants a small PNG; a full app icon is dropped or drawn huge.
       trayIcon = process.platform === "linux" ? icon.resize({ width: 24, height: 24 }) : icon;
+      originalTrayIcon = trayIcon;
       const created = new Tray(trayIcon);
       created.setToolTip("Octop");
       const labels = trayMenuLabels(app.getLocale());
@@ -93,12 +96,20 @@ export function createTrayManager(options: {
       tray?.destroy();
       tray = null;
       trayIcon = null;
+      originalTrayIcon = null;
     },
 
     refreshIcon(): void {
       // Hiding the last window makes Windows drop a bitmap tray icon. Put the
       // same image back so the notification area still has a way to reopen.
       if (tray && trayIcon && !tray.isDestroyed()) tray.setImage(trayIcon);
+    },
+
+    setCustomIcon(icon: NativeImage | null): void {
+      if (!tray || !originalTrayIcon || tray.isDestroyed()) return;
+      const size = process.platform === "linux" ? 24 : 32;
+      trayIcon = icon ? icon.resize({ width: size, height: size }) : originalTrayIcon;
+      tray.setImage(trayIcon);
     },
 
     isReady(): boolean {

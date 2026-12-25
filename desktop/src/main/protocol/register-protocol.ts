@@ -1,9 +1,11 @@
-import { app, net, protocol } from "electron";
+import { app, nativeImage, net, protocol, type NativeImage } from "electron";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { isStarDashboard } from "../github-star";
+import { desktopLog } from "../log/desktop-log";
+import { syncStartupBranding } from "../storage/branding";
 import {
   contentTypeFor,
   renderThemeErrorHtml,
@@ -18,8 +20,10 @@ export interface RegisterProtocolOptions {
   staticRootDir: string;
   octopHome: string;
   appVersion: string;
+  resourcesRoot: () => string;
   getBackendPort: () => number;
   isApiAdmissionClosed: () => boolean;
+  onTrayIconChange?: (icon: NativeImage | null) => void;
 }
 
 export interface RegisterProtocolHandle {
@@ -27,7 +31,18 @@ export interface RegisterProtocolHandle {
 }
 
 export function registerProtocol(options: RegisterProtocolOptions): RegisterProtocolHandle {
-  const { staticRootDir, octopHome, appVersion, getBackendPort, isApiAdmissionClosed } = options;
+  const {
+    staticRootDir,
+    octopHome,
+    appVersion,
+    resourcesRoot,
+    getBackendPort,
+    isApiAdmissionClosed,
+    onTrayIconChange,
+  } = options;
+
+  let brandingQueue = Promise.resolve();
+  let dockCustomized = false;
 
   let cachedStamp = "";
   let cachedTheme: ReturnType<typeof resolveActiveThemeRoot> | null = null;
@@ -107,16 +122,40 @@ export function registerProtocol(options: RegisterProtocolOptions): RegisterProt
 
     if (isApiPath(pathname)) {
       if (isApiAdmissionClosed()) return new Response("update in progress", { status: 503 });
-      const target = toBackendUrl(getBackendPort(), pathname, url.search);
+      const port = getBackendPort();
+      const target = toBackendUrl(port, pathname, url.search);
       const headers = sanitizeForwardHeaders(request.headers);
       headers["x-octop-proxy"] = "1";
-      return net.fetch(target, {
+      const response = await net.fetch(target, {
         method: request.method,
         headers,
         body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
         // @ts-expect-error duplex is required for streaming request bodies in undici
         duplex: "half",
       });
+      if (
+        response.ok &&
+        ((pathname === "/api/branding" && request.method === "GET") ||
+          (pathname === "/api/admin/app-config/branding" && request.method === "PUT"))
+      ) {
+        const copy = response.clone();
+        brandingQueue = brandingQueue
+          .then(async () => {
+            const snapshot = await syncStartupBranding(octopHome, copy, (slot) =>
+              net.fetch(toBackendUrl(port, "/api/branding/image", "?slot=" + slot), {
+                cache: "no-store",
+              }),
+            );
+            const icon = snapshot.mark ? nativeImage.createFromDataURL(snapshot.mark) : null;
+            if (app.dock && (icon || dockCustomized)) {
+              app.dock.setIcon(icon ?? join(resourcesRoot(), "icon.png"));
+              dockCustomized = Boolean(icon);
+            }
+            onTrayIconChange?.(icon);
+          })
+          .catch(() => desktopLog().warn("Could not refresh startup branding"));
+      }
+      return response;
     }
 
     // Re-read config.json only when it, the manifest, or index.html changes.

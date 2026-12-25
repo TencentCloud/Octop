@@ -18,6 +18,7 @@ import { WsRelay } from "./protocol/ws-relay";
 import { DeviceCredentialStore } from "./session/device-credential";
 import { DeviceSessionClient } from "./session/device-session";
 import { safeStorageCipher, warnIfKeychainUnavailable } from "./session/safe-storage-cipher";
+import { loadStartupBranding } from "./storage/branding";
 import { ClientSettingsStore, defaultClientSettingsPath } from "./storage/client-settings";
 import {
   dashboardRoot,
@@ -286,6 +287,10 @@ async function boot(): Promise<void> {
     app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
   }
 
+  // Resolve the same home for the startup image and the sidecar. GUI apps
+  // on macOS and Linux may only receive OCTOP_HOME from the login shell.
+  const loginEnv =
+    process.platform === "win32" ? Promise.resolve({}) : readLoginShellEnv(process.env.SHELL);
   appVersion = await resolveProductVersion(resourcesRoot());
   installWindowsAppMenu(appVersion);
 
@@ -300,7 +305,11 @@ async function boot(): Promise<void> {
   });
   const chromeTheme = resolveWindowChromeTheme(settings.themeBackground);
 
+  const loginShellEnv = await loginEnv;
+  const octopHome = resolveOctopHome(process.env, loginShellEnv);
+  const branding = await loadStartupBranding(octopHome);
   const early = createEarlyWindow({
+    branding,
     splashFile: SPLASH_PATH,
     errorFile: ERROR_PATH,
     version: appVersion,
@@ -311,11 +320,6 @@ async function boot(): Promise<void> {
   });
   watchLinuxCaptionState(early.browserWindow);
 
-  // Resolve OCTOP_HOME, reading the login shell on macOS/Linux (GUI apps don't
-  // inherit it). The extraction dir and the child env must agree on one root.
-  const loginShellEnv =
-    process.platform === "win32" ? {} : await readLoginShellEnv(process.env.SHELL);
-  const octopHome = resolveOctopHome(process.env, loginShellEnv);
   installDesktopLog(octopHome);
   desktopLog().info(`desktop ${appVersion} home=${octopHome}`);
   await trayManager.install();
@@ -369,8 +373,10 @@ async function boot(): Promise<void> {
     staticRootDir: dashboardRoot(portableDir),
     octopHome,
     appVersion,
+    resourcesRoot,
     getBackendPort: () => backendPort,
     isApiAdmissionClosed: () => apiAdmissionClosed,
+    onTrayIconChange: (icon) => trayManager.setCustomIcon(icon),
   });
   allowLocalStar = proto.allowLocalStar;
 

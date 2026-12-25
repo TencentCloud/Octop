@@ -11,7 +11,7 @@ describe("ExpertSortMenu", () => {
 
     await user.click(screen.getByRole("button", { name: "排序：最近对话" }));
     expect(
-      screen.getByRole("menuitem", { name: "最近创建" }),
+      await screen.findByRole("menuitem", { name: "最近创建" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "最早创建" }),

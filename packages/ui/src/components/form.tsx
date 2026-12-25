@@ -108,13 +108,18 @@ function FormComponent<Values extends FieldValues = Record<string, unknown>>({
 
   // antd seeds the form from `initialValues` on first render. When the caller
   // owns the instance (the usual `const [form] = Form.useForm()` pattern) the
-  // hook created it without defaults, so apply them once here.
+  // hook created it without defaults, so apply them once here. Preserve dirty
+  // values so portal-mounted forms (e.g. inside `<Sheet>`) do not wipe values
+  // set by a parent effect before the form mounted.
   const seededRef = useRef<AnyForm | null>(null);
   useEffect(() => {
     const external = externalInstance?.getInternalForm?.();
     if (!external || !initialValues || seededRef.current === rhf) return;
     seededRef.current = rhf;
-    rhf.reset(initialValues as FieldValues, { keepDefaultValues: false });
+    rhf.reset(initialValues as FieldValues, {
+      keepDefaultValues: false,
+      keepDirtyValues: true,
+    });
   }, [rhf, initialValues, externalInstance]);
 
   // Bind a caller-supplied instance that was created before this <Form>.

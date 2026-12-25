@@ -140,8 +140,8 @@ describe("<CandidatesReview />", () => {
   it("renders the empty placeholder when no candidates match", async () => {
     api.listCandidates.mockResolvedValue(listCandidatesResp([]));
     render(<CandidatesReview agentId="ZYWZTD" />);
-    await waitFor(() => expect(api.listCandidates).toHaveBeenCalled());
-    expect(screen.getByText("暂无记忆内容")).toBeInTheDocument();
+    expect(await screen.findByText("暂无记忆内容")).toBeInTheDocument();
+    expect(api.listCandidates).toHaveBeenCalled();
   });
 
   it("shows the outcome and omits redundant actions for decided candidates", async () => {
