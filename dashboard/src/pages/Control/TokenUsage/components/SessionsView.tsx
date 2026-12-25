@@ -16,6 +16,7 @@ import {
   formatDurationMs,
   shortThreadTag,
 } from "../utils/chartMath";
+import { formatExpertLabel } from "../utils/expertLabel";
 import styles from "../index.module.less";
 
 interface SessionsViewProps {
@@ -228,7 +229,9 @@ export function SessionsView({
                           style={{ backgroundColor: color }}
                         />
                         <span className={styles.rankNameText}>
-                          {item.label}
+                          {distTab === "expert"
+                            ? formatExpertLabel(item.label, item.key)
+                            : item.label}
                         </span>
                         {item.deleted && (
                           <span className={styles.deletedTag}>
@@ -323,7 +326,7 @@ export function SessionsView({
                       </span>
                     </div>
                     <div className={styles.sessionMetaLine}>
-                      <span>{s.agent_name}</span>
+                      <span>{formatExpertLabel(s.agent_name, s.agent_id)}</span>
                       {s.agent_deleted && (
                         <span className={styles.deletedTag}>
                           {t("tokenUsage.studio.deletedBadge")}
@@ -499,7 +502,7 @@ export function SessionsView({
                     <td>
                       <span className={styles.cellFlex}>
                         <span className={styles.truncateName}>
-                          {s.agent_name}
+                          {formatExpertLabel(s.agent_name, s.agent_id)}
                         </span>
                         {s.agent_deleted && (
                           <span className={styles.deletedTag}>

@@ -7,6 +7,7 @@ import { useServerTimezone } from "../../../../hooks/useServerTimezone";
 import { formatServerDateTimeSeconds } from "../../../../utils/formatMessageTime";
 import { formatCompactCount } from "../formatUsageCount";
 import { shortThreadTag } from "../utils/chartMath";
+import { formatExpertLabel } from "../utils/expertLabel";
 import { ContextSparkline } from "./ContextSparkline";
 import { HealthScoreRing } from "./HealthScoreRing";
 import styles from "../index.module.less";
@@ -68,7 +69,7 @@ export function ContextView({
                 <span className={styles.insightWarnDot} aria-hidden="true" />
                 <span className={styles.insightBannerText}>
                   <span className={styles.insightAgentBadge}>
-                    {ins.agent_name}
+                    {formatExpertLabel(ins.agent_name, ins.agent_id)}
                   </span>{" "}
                   {ins.kind === "heavy_start"
                     ? t("tokenUsage.studio.context.insightHeavyStart", {
@@ -107,7 +108,7 @@ export function ContextView({
                 <div className={styles.expertHealthTitleWrap}>
                   <div className={styles.expertNameRow}>
                     <span className={styles.expertNameStrong}>
-                      {exp.agent_name}
+                      {formatExpertLabel(exp.agent_name, exp.agent_id)}
                     </span>
                     {exp.deleted && (
                       <span className={styles.deletedTag}>
@@ -307,7 +308,7 @@ export function ContextView({
                   }`}
                   onClick={() => setSelectedExpertId(exp.agent_id)}
                 >
-                  {exp.agent_name}
+                  {formatExpertLabel(exp.agent_name, exp.agent_id)}
                 </button>
               ))}
             </div>
@@ -353,7 +354,9 @@ export function ContextView({
                       </div>
                     )}
                     <div className={styles.watermarkMeta}>
-                      <span>{sess.agent_name}</span>
+                      <span>
+                        {formatExpertLabel(sess.agent_name, sess.agent_id)}
+                      </span>
                       <span>·</span>
                       <span>
                         {t("tokenUsage.turnsCount", { count: sess.turns })}

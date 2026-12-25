@@ -3660,6 +3660,7 @@
       "pageSubtitle": "覆盖主对话、团队协作、定时任务与后台记忆/关怀调用的全口径账本与上下文健康分析",
       "allModels": "全部模型",
       "deletedBadge": "已删除",
+      "expertCreator": "创建人：{{owner}}",
       "otherItems": "其他 ({{count}} 项)",
       "recordsCount": "{{count}} 条记录",
       "vsPrevPeriod": "较上一周期",

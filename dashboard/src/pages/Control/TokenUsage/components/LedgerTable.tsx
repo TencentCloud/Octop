@@ -6,6 +6,7 @@ import type { UsageLedgerResponse } from "../../../../api/types/usage";
 import { useServerTimezone } from "../../../../hooks/useServerTimezone";
 import { formatServerDateTimeSeconds } from "../../../../utils/formatMessageTime";
 import { formatCompactCount, formatExactCount } from "../formatUsageCount";
+import { formatExpertLabel } from "../utils/expertLabel";
 import styles from "../index.module.less";
 
 interface LedgerTableProps {
@@ -113,7 +114,7 @@ export function LedgerTable({
                     <td>
                       <span className={styles.cellFlex}>
                         <span className={styles.truncateName}>
-                          {row.agent_name}
+                          {formatExpertLabel(row.agent_name, row.agent_id)}
                         </span>
                         {row.agent_deleted && (
                           <span className={styles.deletedTag}>

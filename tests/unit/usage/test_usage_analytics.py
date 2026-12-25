@@ -32,7 +32,7 @@ def test_analytics_four_views_end_to_end(tmp_path: Path) -> None:
     traj = TrajectoryEventRepo(pool)
     usage = UsageRepo(pool)
 
-    uid = users.create(username="carol", password_hash="hash", role="user")
+    uid = users.create(username="carol", password_hash="hash", role="user", display_name="Carol")
     agents.create(agent_id="a-live", user_id=uid, name="Live Agent")
     agents.create(agent_id="a-team", user_id=uid, name="Team Agent")
 
@@ -148,6 +148,10 @@ def test_analytics_four_views_end_to_end(tmp_path: Path) -> None:
     assert ov["totals"]["chat_turns"] == 2
     assert len(ov["top_models"]) == 2
     assert len(ov["calendar"]["days"]) >= 360
+    series_by_key = {s["key"]: s for s in ov["trend"]["series"]}
+    assert series_by_key["a-live"]["owner_user_id"] == uid
+    assert series_by_key["a-live"]["owner_username"] == "carol"
+    assert series_by_key["a-live"]["owner_display_name"] == "Carol"
 
     led = build_usage_ledger(
         fake_server,
