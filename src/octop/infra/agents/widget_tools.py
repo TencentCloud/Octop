@@ -82,7 +82,11 @@ def build_show_widget_tool() -> StructuredTool:
         name=SHOW_WIDGET_TOOL,
         description=(
             "Render a small self-contained SVG or HTML visualization directly in chat. "
-            "Use it for diagrams, timelines, comparisons, and simple interactive demos. "
+            "Prefer it whenever the user asks for an interactive calculator, mini-app, "
+            "chart, diagram, timeline, comparison, or other visualization in the chat. "
+            "For these requests, call show_widget instead of write_file; only write an "
+            "HTML file when the user explicitly asks for a saved or downloadable file. "
+            "The widget is ephemeral and is not persisted. "
             "Do not use external resources, network requests, storage, forms, or iframes."
         ),
     )
