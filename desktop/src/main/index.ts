@@ -90,6 +90,7 @@ import {
   windowsMenuModel,
   type WindowsMenuCommandId,
 } from "./windows/app-menu";
+import { installEditContextMenus } from "./windows/edit-context-menu-host";
 import { createEarlyWindow } from "./windows/early-window";
 import { startComputerUseOverlay, stopComputerUseOverlay } from "./computer-use/overlay";
 import { createMainWindow, installDashboardGuards } from "./windows/main-window";
@@ -1119,6 +1120,7 @@ async function boot(): Promise<void> {
   const loginEnv = process.platform === "win32" ? Promise.resolve({}) : readLoginShellEnv(process.env.SHELL);
   appVersion = await resolveProductVersion();
   installWindowsAppMenu(appVersion);
+  installEditContextMenus();
 
   settingsStore = new ClientSettingsStore(defaultClientSettingsPath(app.getPath("userData")));
   const settings = settingsStore.load();
