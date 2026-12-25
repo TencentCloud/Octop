@@ -26,11 +26,11 @@ while IFS= read -r -d '' path; do
   HAS_CHANGES=1
   case "$path" in
     README.md|README.*.md) ;;
-    dashboard/src/locales/*)
+    packages/dashboard/src/locales/*)
       HAS_FRONTEND=1
       HAS_FRONTEND_I18N=1
       ;;
-    dashboard/*)
+    packages/dashboard/*|packages/ui/*|packages/.oxlintrc.json|packages/.oxfmtrc.json|package.json|pnpm-workspace.yaml|pnpm-lock.yaml)
       HAS_FRONTEND=1
       ;;
     *)
@@ -46,17 +46,17 @@ fi
 # Remember staged paths so we can re-add them after auto-format rewrites the worktree.
 # Portable (bash 3.2+): avoid `mapfile` (bash 4+ only).
 STAGED_FILES=()
-STAGED_DASHBOARD_FILES=()
+STAGED_FRONTEND_FILES=()
 while IFS= read -r line; do
   if [[ -n "$line" ]]; then
     STAGED_FILES+=("$line")
-    if [[ "$line" == dashboard/* ]]; then
-      STAGED_DASHBOARD_FILES+=("${line#dashboard/}")
+    if [[ "$line" == packages/dashboard/* || "$line" == packages/ui/* ]]; then
+      STAGED_FRONTEND_FILES+=("$line")
     fi
   fi
 done < <(git diff --cached --name-only --diff-filter=ACMR || true)
 
-echo "[pre-commit] make precommit  (format-all + lint + lint-frontend + typecheck + testmon-scoped test)"
+echo "[pre-commit] Running scoped checks (backend: make format lint typecheck test-affected; frontend: oxfmt + build)"
 # Git exports GIT_DIR (and sometimes GIT_WORK_TREE) into hooks. Pytest's git
 # fixtures then run `git init` / `git config` against this repository and can
 # flip it bare or rewrite its identity. Discover the work tree normally.
@@ -68,12 +68,9 @@ if [[ "$HAS_BACKEND" == "1" ]]; then
 fi
 
 if [[ "$HAS_FRONTEND" == "1" ]]; then
-  if ((${#STAGED_DASHBOARD_FILES[@]} > 0)); then
-    echo "[pre-commit] prettier (${#STAGED_DASHBOARD_FILES[@]} staged dashboard files)"
-    (
-      cd "$ROOT/dashboard"
-      npx prettier --write --ignore-unknown -- "${STAGED_DASHBOARD_FILES[@]}"
-    )
+  if ((${#STAGED_FRONTEND_FILES[@]} > 0)); then
+    echo "[pre-commit] oxfmt (${#STAGED_FRONTEND_FILES[@]} staged frontend files)"
+    pnpm exec oxfmt -c packages/.oxfmtrc.json --write --no-error-on-unmatched-pattern -- "${STAGED_FRONTEND_FILES[@]}"
   fi
   if [[ "$HAS_FRONTEND_I18N" == "1" && "$HAS_BACKEND" == "0" ]]; then
     echo "[pre-commit] i18n parity check (tests/unit/i18n)"
