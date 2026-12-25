@@ -6,6 +6,32 @@
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-25
+
+### 新增
+- **安全与权限**：支持 TOTP / Passkey 登录、用户组资源可见范围控制与模块细粒度权限。
+- **集群与部署**：支持 Helm 多实例集群部署（共用 PostgreSQL）、专家按需懒加载，以及 Docker / 飞牛精简版镜像。
+- **托管专家与 ACP**：支持将对话交由后端 Agent（如 OpenCode）托管；新增 DeepSeek Harness、Antigravity、Qwen Code 内置 Runner，Codex 支持 ChatGPT 账号登录。
+- **知识库**：支持知识图谱、父子段索引、重排序（Rerank）、关键词与混合检索、公开网页快照导入及跨库移动文档。
+- **电脑操控与内网**：支持 Octop 电脑操控（本机及远程虚拟桌面），内置 Tailscale 插件以便访问内网。
+- **渠道、连接器与沙箱**：新增 Slack、WhatsApp 渠道；新增 CalDAV、RAGFlow、WeKnora、GitHub、Gitea、金山文档、WPS 知识库等连接器；新增 CubeSandbox 与 E2B 兼容远程沙箱，以及 COS / S3 / TOS / WebDAV 远程备份。
+- **界面与插件**：支持可插拔前端主题、应用品牌定制（Logo / 标题 / 版本号开关）、对话只读分享、任务进度面板与运行轨迹、Token 用量四视图统计及腾讯云 CLS / Langfuse 观测接入。
+
+### 修复
+- 修复 SOCKS 代理下缺少 `socksio` 导致模型调用失败的问题。
+- 修复聊天历史与工具结果匹配错位、刷新后进度回退及文件重复统计问题，支持本轮失败/停止/上限状态展示与断点恢复。
+- 修复知识库并发索引、稀疏表格导入慢、远程浏览器点击坐标偏移及应用内升级版本显示异常等问题。
+- 修复云端协同断连、多副本配置同步、专家配额并发校验与存储后端策略绕过等问题。
+
+### 变更
+- 电脑操控迁移至宿主 CLI 连接器统一配置；桌面端改用 Electron 壳；内置专家并入专家市场。
+- 新增 `octop doctor db` 数据库诊断修复及 `octop migrate openclaw/hermes` 迁移命令。
+- 升级运行时依赖：`octop-harness` 1.0.17、`octop-gateway` 1.0.8、`octop-memory` 1.0.9、`octop-browser` 1.0.1。
+
+### 安全
+- 登录失败统一响应防账号枚举，PostgreSQL 下 MFA / 登录失败计数串行防竞态。
+- 限制备份 ZIP 解压范围、收紧本机 API 与工作区路径边界、禁止宿主机目录挂载进 Docker 专家，并脱敏日志中的 token / bearer 凭证。
+
 ## [1.0.3b15] - 2026-12-24
 
 ### 新增
