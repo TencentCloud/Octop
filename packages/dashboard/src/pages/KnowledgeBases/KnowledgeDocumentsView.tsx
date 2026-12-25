@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
   type UIEvent,
 } from "react";
@@ -39,27 +38,28 @@ import {
 import { formatBytes } from "@/utils/embeddingDownload";
 import { fileTreeIconSpec } from "@/utils/fileTreeIcon";
 import { formatServerDateTime } from "@/utils/formatMessageTime";
-import {
-  computeCardGridColumns,
-  type KnowledgeBrowsingMode,
-} from "./knowledgeBrowserState";
+import { computeCardGridColumns, type KnowledgeBrowsingMode } from "./knowledgeBrowserState";
 import {
   knowledgeBasename,
   shouldOpenKnowledgeFolder,
   summarizeKnowledgeFolder,
 } from "./knowledgeFolder";
+import {
+  DocumentFormatIcon,
+  FOLDER_ICON_COLOR,
+  TABLE_ACTIONS_CLASS,
+  TABLE_FILENAME_CLASS,
+  documentStatusColor,
+  documentStatusStyle,
+  fileExtensionLabel,
+} from "./knowledgeBasesShared";
 
-const DOC_FORMAT_ICON_CLASS =
-  "mt-px inline-flex size-7 shrink-0 items-center justify-center rounded-[7px]";
 const DOC_TABLE_ICON_CLASS =
-  "inline-flex size-[22px] shrink-0 items-center justify-center rounded-[6px]";
-const DOC_CARD_GRID_VIRTUAL_CLASS =
-  "box-border grid w-full gap-4 px-0.5 pt-1 pb-4 max-md:gap-3";
+  "inline-flex size-5.5 shrink-0 items-center justify-center rounded-[6px]";
+const DOC_CARD_GRID_VIRTUAL_CLASS = "box-border grid w-full gap-4 px-0.5 pt-1 pb-4 max-md:gap-3";
 const DOC_CARD_GRID_ITEM_CLASS = "flex min-w-0 flex-col";
-const DOCS_LOAD_MORE_FOOTER_CLASS =
-  "flex shrink-0 items-center justify-center pt-2.5 pb-1";
-const DOCS_LOAD_MORE_STATUS_CLASS =
-  "inline-flex items-center gap-2 text-xs text-muted-foreground";
+const DOCS_LOAD_MORE_FOOTER_CLASS = "flex shrink-0 items-center justify-center pt-2.5 pb-1";
+const DOCS_LOAD_MORE_STATUS_CLASS = "inline-flex items-center gap-2 text-xs text-muted-foreground";
 const DOC_FACTS_CLASS =
   "mx-4 mt-2 flex min-w-0 flex-col gap-0.5 text-xs leading-5 text-muted-foreground";
 const DOC_FACT_ROW_CLASS =
@@ -68,70 +68,16 @@ const DOC_FACT_DOT_CLASS = "shrink-0 text-muted-foreground";
 const DOC_FACT_TIME_CLASS =
   "ml-auto min-w-0 shrink overflow-hidden text-right text-ellipsis text-muted-foreground";
 const DOC_EXCERPT_CLASS =
-  "mx-4 mt-1 mb-3 line-clamp-2 h-11 max-h-11 min-h-11 overflow-hidden text-[13px] leading-[22px] break-words text-foreground/85";
+  "mx-4 mt-1 mb-3 line-clamp-2 h-11 max-h-11 min-h-11 overflow-hidden text-[13px] leading-5.5 wrap-break-word text-foreground/85";
 const DOC_EXCERPT_EMPTY_CLASS = "text-muted-foreground";
 const DOCS_VIEWPORT_CLASS =
-  "flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden max-md:h-[calc(100dvh-240px)] max-md:min-h-[360px]";
-const TABLE_FILENAME_CLASS =
-  "inline-flex max-w-full min-w-0 items-center gap-2";
-const TABLE_ACTIONS_CLASS = "inline-flex items-center gap-1.5";
+  "flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden max-md:h-[calc(100dvh-240px)] max-md:min-h-90";
 const CHUNK_COUNT_BTN_CLASS =
   "cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-primary disabled:cursor-not-allowed disabled:opacity-50";
 
-const FOLDER_ICON_COLOR = "#d97706";
 const TABLE_ROW_HEIGHT = 40;
 const TABLE_HEADER_HEIGHT = 40;
 const TABLE_FIXED_COLUMNS_WIDTH = 88 + 100 + 80 + 170 + 280;
-
-function documentStatusStyle(
-  status: KnowledgeDocument["status"],
-): CSSProperties {
-  if (status === "ready") return { color: "#088f50", background: "#e7f8f0" };
-  if (status === "failed") return { color: "#d93026", background: "#fdecec" };
-  if (status === "processing") {
-    return { color: "#1a73e8", background: "#e8f0fe" };
-  }
-  return { color: "rgba(0,0,0,0.6)", background: "rgba(0,0,0,0.04)" };
-}
-
-function documentStatusColor(status: KnowledgeDocument["status"]) {
-  if (status === "ready") return "success";
-  if (status === "failed") return "error";
-  if (status === "processing") return "processing";
-  return "default";
-}
-
-function fileExtensionLabel(filename: string): string {
-  const ext = filename.includes(".")
-    ? filename.slice(filename.lastIndexOf(".") + 1)
-    : "";
-  return ext.trim().toUpperCase().slice(0, 5);
-}
-
-function DocumentFormatIcon({
-  filename,
-  size = 14,
-  className,
-  isDir = false,
-}: {
-  filename: string;
-  size?: number;
-  className?: string;
-  isDir?: boolean;
-}) {
-  const { Icon, color } = isDir
-    ? { Icon: Folder, color: FOLDER_ICON_COLOR }
-    : fileTreeIconSpec(filename);
-  return (
-    <span
-      className={className ?? DOC_FORMAT_ICON_CLASS}
-      style={{ color, background: `${color}14` }}
-      aria-hidden
-    >
-      <Icon size={size} strokeWidth={2} />
-    </span>
-  );
-}
 
 interface CardGridContext {
   columns: number;
@@ -142,47 +88,34 @@ interface CardGridContext {
   loadingMoreLabel: string;
 }
 
-const VirtuosoGridList = forwardRef<
-  HTMLDivElement,
-  GridListProps & ContextProp<CardGridContext>
->(function VirtuosoGridList(
-  { style, children, className, context, ...rest },
-  ref,
-) {
-  const columns = context?.columns ?? 1;
-  return (
-    <div
-      ref={ref}
-      {...rest}
-      className={cn(DOC_CARD_GRID_VIRTUAL_CLASS, className)}
-      style={{
-        ...style,
-        gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-      }}
-    >
-      {children}
-    </div>
-  );
-});
+const VirtuosoGridList = forwardRef<HTMLDivElement, GridListProps & ContextProp<CardGridContext>>(
+  function VirtuosoGridList({ style, children, className, context, ...rest }, ref) {
+    const columns = context?.columns ?? 1;
+    return (
+      <div
+        ref={ref}
+        {...rest}
+        className={cn(DOC_CARD_GRID_VIRTUAL_CLASS, className)}
+        style={{
+          ...style,
+          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+        }}
+      >
+        {children}
+      </div>
+    );
+  },
+);
 
-const VirtuosoGridItem = forwardRef<
-  HTMLDivElement,
-  GridItemProps & ContextProp<CardGridContext>
->(function VirtuosoGridItem(
-  { children, className, style, context: _context, ...rest },
-  ref,
-) {
-  return (
-    <div
-      ref={ref}
-      {...rest}
-      className={cn(DOC_CARD_GRID_ITEM_CLASS, className)}
-      style={style}
-    >
-      {children}
-    </div>
-  );
-});
+const VirtuosoGridItem = forwardRef<HTMLDivElement, GridItemProps & ContextProp<CardGridContext>>(
+  function VirtuosoGridItem({ children, className, style, context: _context, ...rest }, ref) {
+    return (
+      <div ref={ref} {...rest} className={cn(DOC_CARD_GRID_ITEM_CLASS, className)} style={style}>
+        {children}
+      </div>
+    );
+  },
+);
 
 function VirtuosoGridFooter({ context }: ContextProp<CardGridContext>) {
   if (!context || (!context.hasMore && !context.loadingMore)) return null;
@@ -221,10 +154,7 @@ export interface KnowledgeDocumentsViewProps {
   excerptsById: Record<string, string>;
   excerptLoadingIds: Set<string>;
   onLoadMore: () => void;
-  onVisibleRangeChange: (range: {
-    startIndex: number;
-    endIndex: number;
-  }) => void;
+  onVisibleRangeChange: (range: { startIndex: number; endIndex: number }) => void;
   onOpenFolder: (folderPath: string) => void;
   onOpenChunks: (document: KnowledgeDocument) => void;
   renderEntryName: (
@@ -269,20 +199,10 @@ export function KnowledgeDocumentsView({
   const reportVisibleRange = useCallback(
     (startIndex: number, endIndex: number) => {
       if (entries.length === 0) return;
-      const clampedStart = Math.max(
-        0,
-        Math.min(startIndex, entries.length - 1),
-      );
-      const clampedEnd = Math.max(
-        clampedStart,
-        Math.min(endIndex, entries.length - 1),
-      );
+      const clampedStart = Math.max(0, Math.min(startIndex, entries.length - 1));
+      const clampedEnd = Math.max(clampedStart, Math.min(endIndex, entries.length - 1));
       const prev = lastReportedRangeRef.current;
-      if (
-        prev &&
-        prev.startIndex === clampedStart &&
-        prev.endIndex === clampedEnd
-      ) {
+      if (prev && prev.startIndex === clampedStart && prev.endIndex === clampedEnd) {
         return;
       }
       lastReportedRangeRef.current = {
@@ -321,11 +241,7 @@ export function KnowledgeDocumentsView({
   }, [viewMode]);
 
   const columnsCount = useMemo(
-    () =>
-      computeCardGridColumns(
-        viewportSize.width || (isMobile ? 390 : 1080),
-        isMobile,
-      ),
+    () => computeCardGridColumns(viewportSize.width || (isMobile ? 390 : 1080), isMobile),
     [isMobile, viewportSize.width],
   );
 
@@ -335,14 +251,8 @@ export function KnowledgeDocumentsView({
     (viewportSize.height || 520) - TABLE_HEADER_HEIGHT - footerHeight,
   );
   const tableContentWidth = Math.max(720, viewportSize.width || 960);
-  const filenameColWidth = Math.max(
-    220,
-    tableContentWidth - TABLE_FIXED_COLUMNS_WIDTH - 16,
-  );
-  const tableScrollX = Math.max(
-    tableContentWidth,
-    filenameColWidth + TABLE_FIXED_COLUMNS_WIDTH,
-  );
+  const filenameColWidth = Math.max(220, tableContentWidth - TABLE_FIXED_COLUMNS_WIDTH - 16);
+  const tableScrollX = Math.max(tableContentWidth, filenameColWidth + TABLE_FIXED_COLUMNS_WIDTH);
 
   // Report initial visible range for table view and JSDOM fallback (where
   // clientHeight is 0 so VirtuosoGrid's ResizeObserver cannot measure).
@@ -363,10 +273,7 @@ export function KnowledgeDocumentsView({
     (event: UIEvent<HTMLDivElement>) => {
       const target = event.currentTarget;
       const { scrollTop, clientHeight, scrollHeight } = target;
-      const startIndex = Math.max(
-        0,
-        Math.floor(scrollTop / TABLE_ROW_HEIGHT) - 2,
-      );
+      const startIndex = Math.max(0, Math.floor(scrollTop / TABLE_ROW_HEIGHT) - 2);
       const endIndex = Math.min(
         entries.length - 1,
         Math.ceil((scrollTop + clientHeight) / TABLE_ROW_HEIGHT) + 2,
@@ -407,30 +314,24 @@ export function KnowledgeDocumentsView({
           browsingMode === "legacy" && legacyDocuments
             ? summarizeKnowledgeFolder(document, legacyDocuments)
             : null;
-        const folderUpdatedAt = summary
-          ? summary.updatedAt
-          : document.updated_at;
+        const folderUpdatedAt = summary ? summary.updatedAt : document.updated_at;
         const folderUpdatedLabel =
-          folderUpdatedAt > 0
-            ? formatServerDateTime(folderUpdatedAt, timeZone)
-            : "";
+          folderUpdatedAt > 0 ? formatServerDateTime(folderUpdatedAt, timeZone) : "";
         const previewItems = summary
-          ? summary.previewNames.join(
-              i18n.language?.startsWith("zh") ? "、" : ", ",
-            )
+          ? summary.previewNames.join(i18n.language?.startsWith("zh") ? "、" : ", ")
           : "";
         const previewText = !summary
           ? ""
           : summary.previewNames.length === 0
-          ? ""
-          : summary.moreCount > 0
-          ? t("knowledgeBases.folderPreviewMore", {
-              items: previewItems,
-              count: summary.moreCount,
-            })
-          : t("knowledgeBases.folderPreviewItems", {
-              items: previewItems,
-            });
+            ? ""
+            : summary.moreCount > 0
+              ? t("knowledgeBases.folderPreviewMore", {
+                  items: previewItems,
+                  count: summary.moreCount,
+                })
+              : t("knowledgeBases.folderPreviewItems", {
+                  items: previewItems,
+                });
         return (
           <OctopCard
             clickable
@@ -499,10 +400,7 @@ export function KnowledgeDocumentsView({
                   <span>{t("knowledgeBases.folder")}</span>
                 )}
                 {folderUpdatedLabel ? (
-                  <span
-                    className={DOC_FACT_TIME_CLASS}
-                    title={folderUpdatedLabel}
-                  >
+                  <span className={DOC_FACT_TIME_CLASS} title={folderUpdatedLabel}>
                     {folderUpdatedLabel}
                   </span>
                 ) : null}
@@ -521,9 +419,7 @@ export function KnowledgeDocumentsView({
             </p>
             <OctopCardFooter>
               <OctopCardFooterStart>
-                <OctopCardHint>
-                  {t("knowledgeBases.clickToOpenFolder")}
-                </OctopCardHint>
+                <OctopCardHint>{t("knowledgeBases.clickToOpenFolder")}</OctopCardHint>
               </OctopCardFooterStart>
             </OctopCardFooter>
           </OctopCard>
@@ -533,10 +429,7 @@ export function KnowledgeDocumentsView({
       const spec = fileTreeIconSpec(name);
       const FormatIcon = spec.Icon;
       const typeLabel = fileExtensionLabel(name) || t("knowledgeBases.file");
-      const hasCachedExcerpt = Object.prototype.hasOwnProperty.call(
-        excerptsById,
-        document.id,
-      );
+      const hasCachedExcerpt = Object.prototype.hasOwnProperty.call(excerptsById, document.id);
       const excerpt =
         browsingMode === "v2"
           ? hasCachedExcerpt
@@ -550,11 +443,7 @@ export function KnowledgeDocumentsView({
         excerptLoadingIds.has(document.id);
 
       return (
-        <OctopCard
-          data-kb-card-kind="file"
-          data-kb-entry-id={document.id}
-          className="min-h-0"
-        >
+        <OctopCard data-kb-card-kind="file" data-kb-entry-id={document.id} className="min-h-0">
           <OctopCardHeader centered>
             <Tooltip
               title={
@@ -583,10 +472,7 @@ export function KnowledgeDocumentsView({
                   rename: false,
                 })}
                 <Tooltip
-                  title={
-                    document.error_message ||
-                    t(`knowledgeBases.statuses.${document.status}`)
-                  }
+                  title={document.error_message || t(`knowledgeBases.statuses.${document.status}`)}
                 >
                   <OctopCardState style={documentStatusStyle(document.status)}>
                     {t(`knowledgeBases.statusesShort.${document.status}`)}
@@ -594,9 +480,7 @@ export function KnowledgeDocumentsView({
                 </Tooltip>
               </OctopCardNameRow>
             </OctopCardTitleBlock>
-            <OctopCardHeaderActions>
-              {renderDocumentMenu(document)}
-            </OctopCardHeaderActions>
+            <OctopCardHeaderActions>{renderDocumentMenu(document)}</OctopCardHeaderActions>
           </OctopCardHeader>
           <div className={DOC_FACTS_CLASS}>
             <div className={DOC_FACT_ROW_CLASS}>
@@ -625,10 +509,7 @@ export function KnowledgeDocumentsView({
           </p>
           <OctopCardFooter>
             <OctopCardFooterStart>
-              <OctopCardChips
-                data-kb-doc-actions=""
-                onClick={(event) => event.stopPropagation()}
-              >
+              <OctopCardChips data-kb-doc-actions="" onClick={(event) => event.stopPropagation()}>
                 {renderDocumentQuickActions(document, "start")}
               </OctopCardChips>
             </OctopCardFooterStart>
@@ -684,9 +565,7 @@ export function KnowledgeDocumentsView({
         key: "entry_type",
         width: 88,
         render: (_, document) =>
-          document.is_dir
-            ? t("knowledgeBases.folder")
-            : t("knowledgeBases.file"),
+          document.is_dir ? t("knowledgeBases.folder") : t("knowledgeBases.file"),
       },
       {
         title: t("knowledgeBases.status"),
@@ -730,8 +609,7 @@ export function KnowledgeDocumentsView({
         dataIndex: "updated_at",
         key: "updated_at",
         width: 170,
-        render: (updatedAt: number) =>
-          formatServerDateTime(updatedAt, timeZone),
+        render: (updatedAt: number) => formatServerDateTime(updatedAt, timeZone),
       },
       {
         title: t("common.actions"),
@@ -743,9 +621,7 @@ export function KnowledgeDocumentsView({
             data-kb-doc-actions=""
             onClick={(event) => event.stopPropagation()}
           >
-            <OctopCardChips>
-              {renderDocumentQuickActions(document)}
-            </OctopCardChips>
+            <OctopCardChips>{renderDocumentQuickActions(document)}</OctopCardChips>
             {renderDocumentMenu(document)}
           </div>
         ),
@@ -764,11 +640,7 @@ export function KnowledgeDocumentsView({
 
   if (viewMode === "card") {
     return (
-      <div
-        ref={viewportRef}
-        className={DOCS_VIEWPORT_CLASS}
-        data-kb-view="card"
-      >
+      <div ref={viewportRef} className={DOCS_VIEWPORT_CLASS} data-kb-view="card">
         <VirtuosoGrid
           style={{ height: "100%", width: "100%" }}
           data={entries}
@@ -777,9 +649,7 @@ export function KnowledgeDocumentsView({
           overscan={{ main: 200, reverse: 150 }}
           initialItemCount={Math.min(entries.length, 12)}
           computeItemKey={(_index, item) => item.id}
-          rangeChanged={({ startIndex, endIndex }) =>
-            reportVisibleRange(startIndex, endIndex)
-          }
+          rangeChanged={({ startIndex, endIndex }) => reportVisibleRange(startIndex, endIndex)}
           endReached={() => {
             if (hasMore && !loadingMore) onLoadMore();
           }}
