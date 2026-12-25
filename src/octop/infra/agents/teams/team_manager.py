@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 from langchain_core.messages import AIMessage, HumanMessage
 from octop_harness.messages import extract_call_response
-from octop_harness.teams.inbox import InboxMessage
+from octop_harness.teams.inbox import HarnessAgentInboxManager, InboxMessage
 from octop_harness.teams.processor import ReplyEvent
 from octop_harness.teams.util import (
     PeerCall,
@@ -176,6 +176,7 @@ class TeamManager:
         self._usage_repo = usage_repo
         self._gateway = gateway
         self._hitl = hitl_coordinator
+        self._inbox: HarnessAgentInboxManager | None = None
         self._hitl_waiters: dict[str, asyncio.Future[list[dict[str, Any]]]] = {}
         self._peer_prompts: dict[tuple[str, str], tuple[str, str]] = {}
         self._live_host_replies: set[str] = set()
@@ -360,7 +361,8 @@ class TeamManager:
         self._end_job_from_reply(event)
         room = str(event.source_thread_id or "").strip()
         try:
-            await self._publish_reply(event, room)
+            if event.status != "cancelled":
+                await self._publish_reply(event, room)
         finally:
             self._finish_room_turn(room)
 
@@ -1369,6 +1371,7 @@ class TeamManager:
 
     def install_host_dispatch(self, harness_team: Any) -> None:
         """Force team hosts onto inbox dispatch and room streaming."""
+        self._inbox = getattr(harness_team, "inbox", None)
         wire_host_dispatch(
             harness_team,
             is_team=lambda agent_id: is_team_agent(self._agent_manager.get_row(agent_id)),
@@ -1377,6 +1380,22 @@ class TeamManager:
             take_prompt=self.take_peer_prompt,
             prepare_member=self._prepare_member_request,
         )
+
+    def cancel_room(self, host_id: str, room: str) -> None:
+        """Stop this room's delegated work even after its host stream ends."""
+        inbox = self._inbox
+        if inbox is None or not room:
+            return
+        for msg in inbox.list(source=host_id):
+            if msg.source_thread_id != room:
+                continue
+            # Cancelling the inbox job prevents a host follow-up, but a running
+            # member has its own harness stream on a separate peer thread.
+            running = msg.status == "running"
+            if inbox.cancel(msg.id) and running:
+                member = msg.target_agent_id
+                self._agent_manager.cancel_stream(member, derive_peer_thread_id(room, member))
+        self.cancel_member_hitl(room)
 
     # -- jobs / runtime -------------------------------------------------------
 
