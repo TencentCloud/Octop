@@ -13,7 +13,11 @@ interface EnvRowCardProps {
   checked: boolean;
   error?: string;
   onToggle: (idx: number) => void;
-  onChange: (idx: number, field: "key" | "value", val: string) => void;
+  onChange: (
+    idx: number,
+    field: "key" | "value" | "description",
+    val: string,
+  ) => void;
   onInsert: (idx: number) => void;
   onRemove: (idx: number) => void;
 }
@@ -102,6 +106,20 @@ export function EnvRowCard({
             </button>
           )}
         </div>
+      </div>
+
+      <div className={styles.envRowCardField}>
+        <label className={styles.envRowCardLabel}>
+          {t("environments.descriptionLabel", "Description")}
+        </label>
+        <Input
+          value={row.description}
+          placeholder={t(
+            "environments.descriptionPlaceholder",
+            "Optional note so the team knows what this key is for",
+          )}
+          onChange={(e) => onChange(idx, "description", e.target.value)}
+        />
       </div>
 
       {error && <div className={styles.rowError}>{error}</div>}

@@ -50,7 +50,13 @@ function EnvironmentsPage() {
   /* ---- derived state ---- */
 
   const workingRows: Row[] = useMemo(
-    () => rows ?? envVars.map((e) => ({ key: e.key, value: e.value })),
+    () =>
+      rows ??
+      envVars.map((e) => ({
+        key: e.key,
+        value: e.value,
+        description: e.description ?? "",
+      })),
     [rows, envVars],
   );
 
@@ -88,7 +94,7 @@ function EnvironmentsPage() {
   /* ---- row mutations ---- */
 
   const updateRow = useCallback(
-    (idx: number, field: "key" | "value", val: string) => {
+    (idx: number, field: "key" | "value" | "description", val: string) => {
       const next = ensureLocal();
       next[idx] = { ...next[idx], [field]: val };
       setRows(next);
@@ -105,14 +111,19 @@ function EnvironmentsPage() {
 
   const addRow = useCallback(() => {
     const next = ensureLocal();
-    next.push({ key: "", value: "", isNew: true });
+    next.push({ key: "", value: "", description: "", isNew: true });
     setRows(next);
   }, [ensureLocal]);
 
   const insertRowAfter = useCallback(
     (idx: number) => {
       const next = ensureLocal();
-      next.splice(idx + 1, 0, { key: "", value: "", isNew: true });
+      next.splice(idx + 1, 0, {
+        key: "",
+        value: "",
+        description: "",
+        isNew: true,
+      });
       setRows(next);
       setSelected((prev) => {
         const rebuilt = new Set<number>();
@@ -205,12 +216,18 @@ function EnvironmentsPage() {
   const handleSave = useCallback(async () => {
     if (!validate()) return;
     const dict: Record<string, string> = {};
+    const descriptions: Record<string, string> = {};
     for (const r of workingRows) {
-      dict[r.key.trim()] = r.value;
+      const key = r.key.trim();
+      dict[key] = r.value;
+      const note = (r.description ?? "").trim();
+      if (note) descriptions[key] = note;
     }
     setSaving(true);
     try {
       await api.batchSaveEnvs(dict);
+      // Values first: the API drops descriptions for keys it cannot see.
+      await api.saveEnvDescriptions(descriptions);
       message.success(t("environments.saveSuccess"));
       setRows(null);
       setKeyErrors({});
