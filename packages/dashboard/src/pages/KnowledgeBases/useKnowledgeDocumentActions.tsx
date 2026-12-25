@@ -172,7 +172,11 @@ export function useKnowledgeDocumentActions(
             ),
         );
         if (selectedIdRef.current === baseId) {
-          if (browsingMode === "v2" && uploaded && typeof uploaded === "object") {
+          if (
+            browsingMode === "v2" &&
+            uploaded &&
+            typeof uploaded === "object"
+          ) {
             setFolderPages((prev) => {
               const existing =
                 prev[currentFolder] ?? createEmptyFolderPageState();

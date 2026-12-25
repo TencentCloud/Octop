@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { App, Form, type InputRef } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -24,7 +31,11 @@ import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { createDetailRequestGate } from "@/utils/detailRequestGate";
 import { type DocKind } from "@/utils/docKind";
 import { stripFrontmatter } from "@/utils/markdown";
-import { extractMarkdownOutline, stripMdInlineMarks, type MdOutlineItem } from "./mdOutline";
+import {
+  extractMarkdownOutline,
+  stripMdInlineMarks,
+  type MdOutlineItem,
+} from "./mdOutline";
 import { KNOWLEDGE_DOC_TREE_ROOT } from "./knowledgeFolder";
 import { canPreviewKnowledgeDocument } from "@/utils/knowledgeDocPreview";
 import { type TextDocumentFormat } from "./TextDocumentEditorModal";
@@ -65,7 +76,9 @@ export function useKnowledgeBasesState() {
   selectedIdRef.current = selected?.id ?? null;
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
   const [currentFolder, setCurrentFolder] = useState("");
-  const [docTreeExpanded, setDocTreeExpanded] = useState<string[]>([KNOWLEDGE_DOC_TREE_ROOT]);
+  const [docTreeExpanded, setDocTreeExpanded] = useState<string[]>([
+    KNOWLEDGE_DOC_TREE_ROOT,
+  ]);
   const [folderModalOpen, setFolderModalOpen] = useState(false);
   const [webModalOpen, setWebModalOpen] = useState(false);
   const [webUrl, setWebUrl] = useState("");
@@ -76,7 +89,9 @@ export function useKnowledgeBasesState() {
   const [refreshingPage, setRefreshingPage] = useState<string | null>(null);
   const [folderName, setFolderName] = useState("");
   const [renameModalOpen, setRenameModalOpen] = useState(false);
-  const [renameTarget, setRenameTarget] = useState<KnowledgeDocument | null>(null);
+  const [renameTarget, setRenameTarget] = useState<KnowledgeDocument | null>(
+    null,
+  );
   const [renameName, setRenameName] = useState("");
   const [moveTarget, setMoveTarget] = useState<KnowledgeDocument | null>(null);
   const [moveDestination, setMoveDestination] = useState<{
@@ -84,10 +99,14 @@ export function useKnowledgeBasesState() {
     path: string;
   } | null>(null);
   /** Documents of the other writable bases, loaded when the move dialog opens. */
-  const [moveDocsByBase, setMoveDocsByBase] = useState<Record<string, KnowledgeDocument[]>>({});
+  const [moveDocsByBase, setMoveDocsByBase] = useState<
+    Record<string, KnowledgeDocument[]>
+  >({});
   const [moveLoading, setMoveLoading] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [capability, setCapability] = useState<KnowledgeCapability | null>(null);
+  const [capability, setCapability] = useState<KnowledgeCapability | null>(
+    null,
+  );
   const browserState = useKnowledgeBrowserState(capability);
   const { browsingMode, folderEntriesRef, navigationDocs } = browserState;
   const [catalog, setCatalog] = useState<KnowledgeOnnxModel[]>([]);
@@ -110,7 +129,8 @@ export function useKnowledgeBasesState() {
   const [refreshing, setRefreshing] = useState(false);
   const [inBase, setInBase] = useState(false);
   const [baseView, setBaseView] = useState<BaseView>("docs");
-  const [graphActionsHost, setGraphActionsHost] = useState<HTMLDivElement | null>(null);
+  const [graphActionsHost, setGraphActionsHost] =
+    useState<HTMLDivElement | null>(null);
   const [baseQuery, setBaseQuery] = useState("");
   const [baseDrawerOpen, setBaseDrawerOpen] = useState(false);
   const [editingBaseId, setEditingBaseId] = useState<string | null>(null);
@@ -128,7 +148,9 @@ export function useKnowledgeBasesState() {
   const [featureEnabledDraft, setFeatureEnabledDraft] = useState(false);
   const [featureSaving, setFeatureSaving] = useState(false);
   const [featureModel, setFeatureModel] = useState<string>();
-  const [featureBackend, setFeatureBackend] = useState<"onnx" | "remote">("onnx");
+  const [featureBackend, setFeatureBackend] = useState<"onnx" | "remote">(
+    "onnx",
+  );
   const [featureProviderId, setFeatureProviderId] = useState<string>();
   const [featureOptionsLoading, setFeatureOptionsLoading] = useState(false);
   const [ocrEnabledDraft, setOcrEnabledDraft] = useState(false);
@@ -138,7 +160,9 @@ export function useKnowledgeBasesState() {
   const [graphEnabledDraft, setGraphEnabledDraft] = useState(false);
   const [graphProviderId, setGraphProviderId] = useState<string>();
   const [graphModel, setGraphModel] = useState<string>();
-  const [graphProviders, setGraphProviders] = useState<KnowledgeGraphOptions["remote"]>([]);
+  const [graphProviders, setGraphProviders] = useState<
+    KnowledgeGraphOptions["remote"]
+  >([]);
   const [ocrRemoteProviders, setOcrRemoteProviders] = useState<
     {
       provider_id: string;
@@ -150,7 +174,9 @@ export function useKnowledgeBasesState() {
   const [rerankEnabledDraft, setRerankEnabledDraft] = useState(false);
   const [rerankProviderId, setRerankProviderId] = useState<string>();
   const [rerankModel, setRerankModel] = useState<string>();
-  const [rerankProviders, setRerankProviders] = useState<KnowledgeRerankOptions["providers"]>([]);
+  const [rerankProviders, setRerankProviders] = useState<
+    KnowledgeRerankOptions["providers"]
+  >([]);
   const [onnxExpanded, setOnnxExpanded] = useState(false);
   const [onnxExpanding, setOnnxExpanding] = useState(false);
   const onnxExpandedRef = useRef(false);
@@ -164,7 +190,9 @@ export function useKnowledgeBasesState() {
   const [previewAsMarkdown, setPreviewAsMarkdown] = useState(false);
   const [previewMode, setPreviewMode] = useState<"file" | "chunks">("file");
   const [previewFileAvailable, setPreviewFileAvailable] = useState(true);
-  const [chunkData, setChunkData] = useState<KnowledgeDocumentChunks | null>(null);
+  const [chunkData, setChunkData] = useState<KnowledgeDocumentChunks | null>(
+    null,
+  );
   const [chunkLoading, setChunkLoading] = useState(false);
   const [chunkError, setChunkError] = useState<string | null>(null);
   const [previewMaximized, setPreviewMaximized] = useState(false);
@@ -182,24 +210,33 @@ export function useKnowledgeBasesState() {
   const isRichPreview = Boolean(previewKind || previewAsMarkdown);
 
   const [textEditorOpen, setTextEditorOpen] = useState(false);
-  const [textEditorMode, setTextEditorMode] = useState<"create" | "edit">("create");
+  const [textEditorMode, setTextEditorMode] = useState<"create" | "edit">(
+    "create",
+  );
   const [textEditorLoading, setTextEditorLoading] = useState(false);
   const [textEditorSaving, setTextEditorSaving] = useState(false);
   const [textEditorDocId, setTextEditorDocId] = useState<string | null>(null);
   const [textEditorName, setTextEditorName] = useState("");
-  const [textEditorFormat, setTextEditorFormat] = useState<TextDocumentFormat>("md");
+  const [textEditorFormat, setTextEditorFormat] =
+    useState<TextDocumentFormat>("md");
   const [textEditorContent, setTextEditorContent] = useState("");
 
   const previewableDocs = useMemo(() => {
     if (browsingMode === "v2" && navigationDocs) {
-      return navigationDocs.filter((document) => canPreviewKnowledgeDocument(document));
+      return navigationDocs.filter((document) =>
+        canPreviewKnowledgeDocument(document),
+      );
     }
     const source = browsingMode === "v2" ? folderEntriesRef.current : documents;
-    return source.filter((document) => !document.is_dir && canPreviewKnowledgeDocument(document));
+    return source.filter(
+      (document) => !document.is_dir && canPreviewKnowledgeDocument(document),
+    );
   }, [browsingMode, documents, navigationDocs]);
   const previewNavIndex = useMemo(
     () =>
-      previewDocId ? previewableDocs.findIndex((document) => document.id === previewDocId) : -1,
+      previewDocId
+        ? previewableDocs.findIndex((document) => document.id === previewDocId)
+        : -1,
     [previewDocId, previewableDocs],
   );
 
@@ -260,22 +297,33 @@ export function useKnowledgeBasesState() {
       const hits = collectMdFindHits(host, q);
       mdFindHitsRef.current = hits;
       setMdFindHitCount(hits.length);
-      setMdFindIndex((prev) => (hits.length === 0 ? 0 : Math.min(prev, hits.length - 1)));
+      setMdFindIndex((prev) =>
+        hits.length === 0 ? 0 : Math.min(prev, hits.length - 1),
+      );
     };
     const raf = window.requestAnimationFrame(sync);
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(raf);
     };
-  }, [mdFindOpen, mdFindQuery, previewAsMarkdown, previewText, previewLoading, collectMdFindHits]);
+  }, [
+    mdFindOpen,
+    mdFindQuery,
+    previewAsMarkdown,
+    previewText,
+    previewLoading,
+    collectMdFindHits,
+  ]);
 
   const scrollToMdHeading = useCallback((item: MdOutlineItem) => {
     const host = mdBodyRef.current;
     if (!host) return;
-    const headings = Array.from(host.querySelectorAll("h1,h2,h3,h4,h5,h6")).map((heading) => ({
-      el: heading,
-      text: stripMdInlineMarks(heading.textContent ?? ""),
-    }));
+    const headings = Array.from(host.querySelectorAll("h1,h2,h3,h4,h5,h6")).map(
+      (heading) => ({
+        el: heading,
+        text: stripMdInlineMarks(heading.textContent ?? ""),
+      }),
+    );
     const byOccurrence = headings.filter((h) => h.text === item.title);
     const target =
       byOccurrence[item.occurrence] ??
@@ -295,7 +343,9 @@ export function useKnowledgeBasesState() {
     const host = mdBodyRef.current;
     if (!host) return;
     const update = () => {
-      const headings = Array.from(host.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6"));
+      const headings = Array.from(
+        host.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6"),
+      );
       if (headings.length === 0) return;
       const top = host.scrollTop + 12;
       let active = 0;
@@ -322,7 +372,8 @@ export function useKnowledgeBasesState() {
         setMdFindIndex(0);
         return;
       }
-      const next = (((mdFindIndex + direction) % hits.length) + hits.length) % hits.length;
+      const next =
+        (((mdFindIndex + direction) % hits.length) + hits.length) % hits.length;
       setMdFindIndex(next);
       const hit = hits[next];
       const el = hit.node.parentElement;
@@ -330,7 +381,10 @@ export function useKnowledgeBasesState() {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       try {
         const range = document.createRange();
-        const end = Math.min(hit.start + q.length, hit.node.textContent?.length ?? hit.start);
+        const end = Math.min(
+          hit.start + q.length,
+          hit.node.textContent?.length ?? hit.start,
+        );
         range.setStart(hit.node, hit.start);
         range.setEnd(hit.node, end);
         const selection = window.getSelection();
@@ -340,7 +394,10 @@ export function useKnowledgeBasesState() {
         /* ignore selection failures in odd text nodes */
       }
       el.classList.add(...MD_FIND_FLASH_CLASSES);
-      window.setTimeout(() => el.classList.remove(...MD_FIND_FLASH_CLASSES), 900);
+      window.setTimeout(
+        () => el.classList.remove(...MD_FIND_FLASH_CLASSES),
+        900,
+      );
     },
     [mdFindIndex, mdFindQuery, collectMdFindHits],
   );
@@ -395,13 +452,15 @@ export function useKnowledgeBasesState() {
       setPreviewMaximized(false);
       return;
     }
-    const fsEl = (document.querySelector<HTMLElement>("[data-preview-fullscreen-root]") ??
-      document.querySelector<HTMLElement>(".octop-modal-content")) as
+    const fsEl = (document.querySelector<HTMLElement>(
+      "[data-preview-fullscreen-root]",
+    ) ?? document.querySelector<HTMLElement>(".octop-modal-content")) as
       | (HTMLElement & {
           webkitRequestFullscreen?: () => Promise<void> | void;
         })
       | null;
-    const request = fsEl?.requestFullscreen?.bind(fsEl) ?? fsEl?.webkitRequestFullscreen;
+    const request =
+      fsEl?.requestFullscreen?.bind(fsEl) ?? fsEl?.webkitRequestFullscreen;
     if (!fsEl || !request) {
       setPreviewMaximized(true);
       return;
@@ -430,7 +489,10 @@ export function useKnowledgeBasesState() {
   useEffect(() => {
     if (!previewOpen || !previewAsMarkdown) return;
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== "f"
+      ) {
         return;
       }
       event.preventDefault();
@@ -446,7 +508,8 @@ export function useKnowledgeBasesState() {
   const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [defaultOpenChecked, setDefaultOpenChecked] = useState(false);
-  const [baseVisibility, setBaseVisibility] = useState<ResourceVisibilityMode>("owner");
+  const [baseVisibility, setBaseVisibility] =
+    useState<ResourceVisibilityMode>("owner");
   const [baseGroupIds, setBaseGroupIds] = useState<string[]>([]);
   const [baseConfig, setBaseConfig] = useState(defaultKnowledgeBaseConfig);
   const [uploadState, setUploadState] = useState<{
@@ -461,18 +524,17 @@ export function useKnowledgeBasesState() {
   const dragDepthRef = useRef(0);
   const [dragActive, setDragActive] = useState(false);
   const detailRequestGate = useRef(createDetailRequestGate());
-  const { collapsed: docTreeCollapsed, toggle: toggleDocTree } = useListPanelCollapsed(
-    "octop:knowledge-bases:doc-tree-collapsed",
-    {
+  const { collapsed: docTreeCollapsed, toggle: toggleDocTree } =
+    useListPanelCollapsed("octop:knowledge-bases:doc-tree-collapsed", {
       defaultCollapsed: true,
-    },
-  );
-  const { size: docTreeWidth, onResizeStart: onDocTreeResizeStart } = useHorizontalResize({
-    min: 180,
-    max: 420,
-    defaultSize: 220,
-    storageKey: "octop:knowledge-bases:doc-tree-width",
-  });
+    });
+  const { size: docTreeWidth, onResizeStart: onDocTreeResizeStart } =
+    useHorizontalResize({
+      min: 180,
+      max: 420,
+      defaultSize: 220,
+      storageKey: "octop:knowledge-bases:doc-tree-width",
+    });
 
   return {
     pageTab,

@@ -443,8 +443,8 @@ export function KnowledgeMoveModal({
           ? true
           : Boolean(
               childSlice?.loaded &&
-                childSlice.folders.length === 0 &&
-                !childSlice.hasMore,
+              childSlice.folders.length === 0 &&
+              !childSlice.hasMore,
             );
         return {
           key: knowledgeMoveKey(kbId, path),
@@ -504,8 +504,8 @@ export function KnowledgeMoveModal({
       const children = buildChildren(base.id, "", sameBase);
       const isLeaf = Boolean(
         rootSlice?.loaded &&
-          rootSlice.folders.length === 0 &&
-          !rootSlice.hasMore,
+        rootSlice.folders.length === 0 &&
+        !rootSlice.hasMore,
       );
       return {
         key: knowledgeMoveKey(base.id, ""),

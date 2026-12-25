@@ -1,5 +1,8 @@
 import { useCallback, useEffect } from "react";
-import { knowledgeBasesApi, type KnowledgeCapability } from "@/api/modules/knowledgeBases";
+import {
+  knowledgeBasesApi,
+  type KnowledgeCapability,
+} from "@/api/modules/knowledgeBases";
 import { apiErrorMessage, isNotFoundApiError } from "@/utils/apiError";
 import { KNOWLEDGE_DOC_TREE_ROOT } from "./knowledgeFolder";
 import {
@@ -15,7 +18,9 @@ import { useKnowledgeBrowserLoaders } from "./useKnowledgeBrowserLoaders";
 import type { KnowledgeBasesState } from "./useKnowledgeBasesState";
 import type { KnowledgeBasesDerived } from "./useKnowledgeBasesDerived";
 
-export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & KnowledgeBasesDerived) {
+export function useKnowledgeBasesLoaders(
+  kbPage: KnowledgeBasesState & KnowledgeBasesDerived,
+) {
   const {
     baseView,
     browsingGenRef,
@@ -95,30 +100,33 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
     }
   }, [t]);
 
-  const loadCapability = useCallback(async (): Promise<KnowledgeCapability | null> => {
-    setCapabilityStatus("loading");
-    try {
-      const nextCapability = await knowledgeBasesApi.getCapability();
-      setCapability(nextCapability);
-      setCapabilityStatus("ready");
-      setFeatureModel(nextCapability.selected_model || undefined);
-      setFeatureBackend(nextCapability.backend);
-      setFeatureProviderId(nextCapability.provider_id || undefined);
-      setFeatureEnabledDraft(Boolean(nextCapability.feature_enabled));
-      setOcrEnabledDraft(Boolean(nextCapability.ocr?.enabled));
-      setOcrBackend(nextCapability.ocr?.backend ?? "onnx");
-      setOcrModel(nextCapability.ocr?.model || "rapidocr");
-      setOcrProviderId(nextCapability.ocr?.provider_id || undefined);
-      setRerankEnabledDraft(Boolean(nextCapability.rerank?.enabled));
-      setRerankProviderId(nextCapability.rerank?.provider_id || undefined);
-      setRerankModel(nextCapability.rerank?.model || undefined);
-      return nextCapability;
-    } catch (error) {
-      setCapabilityStatus("error");
-      message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
-      return null;
-    }
-  }, [t]);
+  const loadCapability =
+    useCallback(async (): Promise<KnowledgeCapability | null> => {
+      setCapabilityStatus("loading");
+      try {
+        const nextCapability = await knowledgeBasesApi.getCapability();
+        setCapability(nextCapability);
+        setCapabilityStatus("ready");
+        setFeatureModel(nextCapability.selected_model || undefined);
+        setFeatureBackend(nextCapability.backend);
+        setFeatureProviderId(nextCapability.provider_id || undefined);
+        setFeatureEnabledDraft(Boolean(nextCapability.feature_enabled));
+        setOcrEnabledDraft(Boolean(nextCapability.ocr?.enabled));
+        setOcrBackend(nextCapability.ocr?.backend ?? "onnx");
+        setOcrModel(nextCapability.ocr?.model || "rapidocr");
+        setOcrProviderId(nextCapability.ocr?.provider_id || undefined);
+        setRerankEnabledDraft(Boolean(nextCapability.rerank?.enabled));
+        setRerankProviderId(nextCapability.rerank?.provider_id || undefined);
+        setRerankModel(nextCapability.rerank?.model || undefined);
+        return nextCapability;
+      } catch (error) {
+        setCapabilityStatus("error");
+        message.error(
+          apiErrorMessage(error, t("knowledgeBases.loadFailed"), t),
+        );
+        return null;
+      }
+    }, [t]);
 
   const loadEmbeddingOptions = useCallback(
     async (allOnnx = false) => {
@@ -139,7 +147,9 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
         }
         return options;
       } catch (error) {
-        message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
+        message.error(
+          apiErrorMessage(error, t("knowledgeBases.loadFailed"), t),
+        );
         return undefined;
       } finally {
         setFeatureOptionsLoading(false);
@@ -190,9 +200,13 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
       const pct = Math.max(0, Math.min(100, Math.round((progress || 0) * 100)));
       setDownloadProgress(pct);
       if (status === "loading") {
-        setDownloadProgressLabel(t("models.onnxDownloadLoading", { model: modelId }));
+        setDownloadProgressLabel(
+          t("models.onnxDownloadLoading", { model: modelId }),
+        );
       } else if (status === "downloading") {
-        setDownloadProgressLabel(t("models.onnxDownloading", { model: modelId }));
+        setDownloadProgressLabel(
+          t("models.onnxDownloading", { model: modelId }),
+        );
       } else {
         setDownloadProgressLabel(t("models.localDownloadPreparing"));
       }
@@ -212,7 +226,13 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
           message.success(t("knowledgeBases.onnxServiceEnabled"));
         } catch (activateError) {
           message.success(t("models.onnxDownloadDone", { model: modelId }));
-          message.warning(apiErrorMessage(activateError, t("knowledgeBases.featureSaveFailed"), t));
+          message.warning(
+            apiErrorMessage(
+              activateError,
+              t("knowledgeBases.featureSaveFailed"),
+              t,
+            ),
+          );
         }
         return;
       }
@@ -231,11 +251,19 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
         inFlight = true;
         try {
           const state = await knowledgeBasesApi.getOnnxDownloadStatus();
-          applyOnnxDownloadProgress(state.model_name || modelId, state.status, state.progress);
+          applyOnnxDownloadProgress(
+            state.model_name || modelId,
+            state.status,
+            state.progress,
+          );
           if (state.status === "done" || state.status === "failed") {
             stopped = true;
             stopOnnxDownloadWatch();
-            await finishOnnxDownload(state.model_name || modelId, state.status, state.error);
+            await finishOnnxDownload(
+              state.model_name || modelId,
+              state.status,
+              state.error,
+            );
           }
         } catch (error) {
           stopped = true;
@@ -311,10 +339,15 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
           return;
         }
         if (!options?.silent) {
-          message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
+          message.error(
+            apiErrorMessage(error, t("knowledgeBases.loadFailed"), t),
+          );
         }
       } finally {
-        if (!options?.silent && detailRequestGate.current.isCurrent(requestId)) {
+        if (
+          !options?.silent &&
+          detailRequestGate.current.isCurrent(requestId)
+        ) {
           setDetailLoading(false);
         }
       }
@@ -347,7 +380,9 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
   }, [currentFolder]);
 
   useEffect(() => {
-    void Promise.all([loadBases(), loadCapability()]).finally(() => setLoading(false));
+    void Promise.all([loadBases(), loadCapability()]).finally(() =>
+      setLoading(false),
+    );
   }, [loadBases, loadCapability]);
 
   // Load folder page lazily when navigating to a folder in v2 mode.
@@ -360,12 +395,24 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
       return;
     }
     void loadFolderPage(selected.id, currentFolder);
-  }, [baseView, browsingMode, currentFolder, folderPages, inBase, loadFolderPage, selected]);
+  }, [
+    baseView,
+    browsingMode,
+    currentFolder,
+    folderPages,
+    inBase,
+    loadFolderPage,
+    selected,
+  ]);
 
   // If capability settled to v2 or legacy while a base is already open, load it.
   useEffect(() => {
     if (!inBase || !selected || baseView !== "docs") return;
-    if (browsingMode === "legacy" && documents.length === 0 && !kbPage.detailLoading) {
+    if (
+      browsingMode === "legacy" &&
+      documents.length === 0 &&
+      !kbPage.detailLoading
+    ) {
       void loadDetail(selected.id, { silent: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run on browsingMode settle
@@ -376,7 +423,8 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
     const indexingIds = activeEntries
       .filter(
         (document) =>
-          !document.is_dir && (document.status === "pending" || document.status === "processing"),
+          !document.is_dir &&
+          (document.status === "pending" || document.status === "processing"),
       )
       .map((document) => document.id);
     if (!selected || indexingIds.length === 0) return;
@@ -421,7 +469,11 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
           ids: batch,
           view: "status",
         });
-        if (cancelled || browsingGenRef.current !== scopeGen || selectedIdRef.current !== baseId) {
+        if (
+          cancelled ||
+          browsingGenRef.current !== scopeGen ||
+          selectedIdRef.current !== baseId
+        ) {
           return;
         }
         statusPollFailuresRef.current = 0;
@@ -433,7 +485,9 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
           if (nextItems === page.items) return prev;
           return { ...prev, [folder]: { ...page, items: nextItems } };
         });
-        const newlyReady = rows.filter((row) => row.status === "ready").map((row) => row.id);
+        const newlyReady = rows
+          .filter((row) => row.status === "ready")
+          .map((row) => row.id);
         if (newlyReady.length > 0) {
           kbPage.invalidateExcerpts(newlyReady);
         }
@@ -445,7 +499,10 @@ export function useKnowledgeBasesLoaders(kbPage: KnowledgeBasesState & Knowledge
         }
         statusPollFailuresRef.current += 1;
         const backoff = pollBackoffDelayMs(statusPollFailuresRef.current);
-        scheduleNext(backoff || KB_STATUS_POLL_BACKOFF_MS[KB_STATUS_POLL_BACKOFF_MS.length - 1]);
+        scheduleNext(
+          backoff ||
+            KB_STATUS_POLL_BACKOFF_MS[KB_STATUS_POLL_BACKOFF_MS.length - 1],
+        );
       } finally {
         statusPollInflightRef.current = false;
       }

@@ -90,7 +90,10 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
     }
     return documents
       .filter((document) =>
-        isDirectKnowledgeChild(document.path || document.filename, currentFolder),
+        isDirectKnowledgeChild(
+          document.path || document.filename,
+          currentFolder,
+        ),
       )
       .sort((a, b) => {
         const dirDelta = Number(Boolean(b.is_dir)) - Number(Boolean(a.is_dir));

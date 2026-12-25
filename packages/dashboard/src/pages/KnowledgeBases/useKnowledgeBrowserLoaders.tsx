@@ -107,7 +107,9 @@ export function useKnowledgeBrowserLoaders(
           return;
         }
         const hasMore = rows.length >= KB_PAGE_SIZE;
-        const nextAfterId = hasMore ? (rows[rows.length - 1]?.id ?? null) : null;
+        const nextAfterId = hasMore
+          ? (rows[rows.length - 1]?.id ?? null)
+          : null;
         setFolderPages((prev) => {
           const existing = prev[folder] ?? createEmptyFolderPageState();
           return {
@@ -137,7 +139,9 @@ export function useKnowledgeBrowserLoaders(
         }
         if (isForbiddenApiError(error)) {
           handleBaseForbidden();
-          message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
+          message.error(
+            apiErrorMessage(error, t("knowledgeBases.loadFailed"), t),
+          );
           return;
         }
         if (
@@ -151,7 +155,11 @@ export function useKnowledgeBrowserLoaders(
           });
           return;
         }
-        const errorText = apiErrorMessage(error, t("knowledgeBases.loadFailed"), t);
+        const errorText = apiErrorMessage(
+          error,
+          t("knowledgeBases.loadFailed"),
+          t,
+        );
         setFolderPages((prev) => {
           const existing = prev[folder] ?? createEmptyFolderPageState();
           return {
@@ -225,7 +233,9 @@ export function useKnowledgeBrowserLoaders(
         }
         const foldersOnly = rows.filter((row) => row.is_dir);
         const hasMore = rows.length >= KB_PAGE_SIZE;
-        const nextAfterId = hasMore ? (rows[rows.length - 1]?.id ?? null) : null;
+        const nextAfterId = hasMore
+          ? (rows[rows.length - 1]?.id ?? null)
+          : null;
         setTreeFolderPages((prev) => {
           const existing = prev[folder];
           return {
@@ -320,7 +330,11 @@ export function useKnowledgeBrowserLoaders(
           isLeaf,
           title: (
             <span className={DOC_TREE_NODE_CLASS}>
-              <Folder size={13} className={DOC_TREE_FOLDER_ICON_CLASS} aria-hidden />
+              <Folder
+                size={13}
+                className={DOC_TREE_FOLDER_ICON_CLASS}
+                aria-hidden
+              />
               <span className={DOC_TREE_NAME_CLASS} title={name}>
                 {name}
               </span>
@@ -351,7 +365,9 @@ export function useKnowledgeBrowserLoaders(
                 void loadTreeFolderPage(baseId, folder, { afterId });
               }}
             >
-              {slice.loadingMore ? t("knowledgeBases.loadingMore") : t("knowledgeBases.loadMore")}
+              {slice.loadingMore
+                ? t("knowledgeBases.loadingMore")
+                : t("knowledgeBases.loadMore")}
             </button>
           ),
         });
@@ -365,11 +381,19 @@ export function useKnowledgeBrowserLoaders(
         key: KNOWLEDGE_DOC_TREE_ROOT,
         path: "",
         isDir: true,
-        isLeaf: Boolean(rootSlice && rootSlice.folders.length === 0 && !rootSlice.hasMore),
+        isLeaf: Boolean(
+          rootSlice && rootSlice.folders.length === 0 && !rootSlice.hasMore,
+        ),
         title: (
           <span className={DOC_TREE_NODE_CLASS}>
-            <Folder size={13} className={DOC_TREE_FOLDER_ICON_CLASS} aria-hidden />
-            <span className={DOC_TREE_NAME_CLASS}>{t("knowledgeBases.documents")}</span>
+            <Folder
+              size={13}
+              className={DOC_TREE_FOLDER_ICON_CLASS}
+              aria-hidden
+            />
+            <span className={DOC_TREE_NAME_CLASS}>
+              {t("knowledgeBases.documents")}
+            </span>
           </span>
         ),
         children: buildNodes(""),
@@ -388,7 +412,9 @@ export function useKnowledgeBrowserLoaders(
   const handleVisibleRangeChange = useCallback(
     (range: { startIndex: number; endIndex: number }) => {
       setVisibleRange((prev) =>
-        prev.startIndex === range.startIndex && prev.endIndex === range.endIndex ? prev : range,
+        prev.startIndex === range.startIndex && prev.endIndex === range.endIndex
+          ? prev
+          : range,
       );
     },
     [],
@@ -409,14 +435,21 @@ export function useKnowledgeBrowserLoaders(
         if (excerptInflightRef.current.has(doc.id)) return false;
         const cached = excerptCacheRef.current.get(doc.id);
         const epoch = getDocEpoch(doc.id);
-        return !cached || cached.updatedAt !== doc.updated_at || cached.epoch !== epoch;
+        return (
+          !cached ||
+          cached.updatedAt !== doc.updated_at ||
+          cached.epoch !== epoch
+        );
       })
       .slice(0, KB_EXCERPT_BATCH_SIZE);
     if (candidates.length === 0) return;
 
     const scopeGen = browsingGenRef.current;
     const requestMeta = new Map(
-      candidates.map((doc) => [doc.id, { updatedAt: doc.updated_at, epoch: getDocEpoch(doc.id) }]),
+      candidates.map((doc) => [
+        doc.id,
+        { updatedAt: doc.updated_at, epoch: getDocEpoch(doc.id) },
+      ]),
     );
     for (const doc of candidates) excerptInflightRef.current.add(doc.id);
     setExcerptLoadingIds((prev) => {
@@ -435,7 +468,10 @@ export function useKnowledgeBrowserLoaders(
         {},
       )
       .then((rows) => {
-        if (browsingGenRef.current !== scopeGen || selectedIdRef.current !== baseId) {
+        if (
+          browsingGenRef.current !== scopeGen ||
+          selectedIdRef.current !== baseId
+        ) {
           return;
         }
         const byId = new Map(rows.map((row) => [row.id, row]));

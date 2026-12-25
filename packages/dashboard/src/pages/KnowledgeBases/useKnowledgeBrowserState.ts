@@ -16,21 +16,30 @@ import {
  * Isolated state and cache refs for v2 paginated knowledge-base browsing
  * (folder pages, lazy tree slices, excerpt cache, and status polling).
  */
-export function useKnowledgeBrowserState(capability: KnowledgeCapability | null) {
-  const [capabilityStatus, setCapabilityStatus] = useState<KnowledgeCapabilityStatus>("idle");
+export function useKnowledgeBrowserState(
+  capability: KnowledgeCapability | null,
+) {
+  const [capabilityStatus, setCapabilityStatus] =
+    useState<KnowledgeCapabilityStatus>("idle");
   const browsingMode = resolveBrowsingMode(capability, capabilityStatus);
-  const [folderPages, setFolderPages] = useState<Record<string, FolderPageState>>({});
-  const [treeFolderPages, setTreeFolderPages] = useState<Record<string, TreeFolderPageState>>({});
+  const [folderPages, setFolderPages] = useState<
+    Record<string, FolderPageState>
+  >({});
+  const [treeFolderPages, setTreeFolderPages] = useState<
+    Record<string, TreeFolderPageState>
+  >({});
   const [excerptsById, setExcerptsById] = useState<Record<string, string>>({});
-  const [excerptLoadingIds, setExcerptLoadingIds] = useState<Set<string>>(() => new Set());
+  const [excerptLoadingIds, setExcerptLoadingIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [visibleRange, setVisibleRange] = useState<{
     startIndex: number;
     endIndex: number;
   }>({ startIndex: 0, endIndex: 11 });
   const [excerptSyncTick, setExcerptSyncTick] = useState(0);
-  const [navigationDocs, setNavigationDocs] = useState<KnowledgeDocumentNavigationItem[] | null>(
-    null,
-  );
+  const [navigationDocs, setNavigationDocs] = useState<
+    KnowledgeDocumentNavigationItem[] | null
+  >(null);
   const [docTreeHeight, setDocTreeHeight] = useState(320);
   const docTreeScrollRef = useRef<HTMLDivElement>(null);
   const docEpochRef = useRef<Map<string, number>>(new Map());
@@ -47,7 +56,10 @@ export function useKnowledgeBrowserState(capability: KnowledgeCapability | null)
   const navigationAbortRef = useRef<AbortController | null>(null);
   const browsingGenRef = useRef(0);
 
-  const getDocEpoch = useCallback((docId: string) => docEpochRef.current.get(docId) ?? 0, []);
+  const getDocEpoch = useCallback(
+    (docId: string) => docEpochRef.current.get(docId) ?? 0,
+    [],
+  );
 
   const invalidateExcerpts = useCallback((docIds: Iterable<string> | "all") => {
     if (docIds === "all") {

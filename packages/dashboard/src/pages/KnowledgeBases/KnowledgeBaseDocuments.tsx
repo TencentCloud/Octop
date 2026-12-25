@@ -1,5 +1,14 @@
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
-import { Alert, Empty, Progress, Spin, Tooltip, Tree, Typography, cn } from "@octop/ui";
+import {
+  Alert,
+  Empty,
+  Progress,
+  Spin,
+  Tooltip,
+  Tree,
+  Typography,
+  cn,
+} from "@octop/ui";
 import { ChevronLeft, ChevronRight, FilePlus, FileUp } from "lucide-react";
 import { OctopEmptyMascot } from "@/components/EmptyState";
 import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
@@ -289,7 +298,9 @@ export function KnowledgeBaseDocuments({
           ) : (
             <KnowledgeDocumentsView
               entries={folderEntries}
-              legacyDocuments={browsingMode === "legacy" ? documents : undefined}
+              legacyDocuments={
+                browsingMode === "legacy" ? documents : undefined
+              }
               viewMode={showDocsCards ? "card" : "table"}
               isMobile={isMobile}
               hasMore={currentFolderHasMore}
