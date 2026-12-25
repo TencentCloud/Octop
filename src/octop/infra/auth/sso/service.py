@@ -21,6 +21,7 @@ from octop.infra.auth.sso.id_token import verify_id_token
 from octop.infra.auth.sso.pkce import new_pkce_pair
 from octop.infra.auth.sso.providers import build_adapters
 from octop.infra.auth.sso.providers.base import SSO_KINDS, IdentityProvider
+from octop.infra.auth.sso.providers.wecom import WeComAdapter
 from octop.infra.auth.sso.public_base import build_redirect_uri, parse_strict_origin
 from octop.infra.auth.sso.redirect_after import sanitize_redirect_after
 from octop.infra.db.repos.secrets import SecretRepo
@@ -147,6 +148,15 @@ class SsoService:
     ) -> dict[str, Any]:
         adapter = self._adapter(kind)
         current = self._services.sso_repo.get_by_kind(kind)
+        client_id = self._string(body, "client_id", current, "")
+        # 企微 UserID 只在企业内唯一。更换企业不能沿用已有身份绑定。
+        if (
+            kind == "wecom"
+            and current is not None
+            and current.client_id != client_id
+            and self._services.sso_repo.has_linked_users(current.id)
+        ):
+            raise ValueError("Cannot change WeCom CorpID while users are linked")
         secret = body.get("client_secret")
         encrypted_secret: bytes | None = None
         if isinstance(secret, str) and secret:
@@ -189,7 +199,7 @@ class SsoService:
                 default_names.get(kind, "Octop SSO"),
             ),
             issuer=issuer,
-            client_id=self._string(body, "client_id", current, ""),
+            client_id=client_id,
             client_secret_enc=encrypted_secret,
             scopes=self._string(body, "scopes", current, adapter.default_scopes),
             dashboard_origin=dashboard_origin,
@@ -223,21 +233,29 @@ class SsoService:
         redirect_after: str | None,
         public_base: str,
         bind_user_id: int | None = None,
+        wecom_workbench: bool = False,
     ) -> dict[str, str]:
+        """生成授权地址并保存一次性状态。工作台仅用于企微登录，不能发起账号绑定。"""
         self._services.sso_repo.delete_expired()
         adapter = self._adapter(kind)
         provider = self._enabled_provider_for_kind(kind)
         nonce = secrets.token_urlsafe(32)
-        state = secrets.token_urlsafe(32)
+        # 企业微信网页授权的 state 限字母和数字。
+        state = secrets.token_hex(32) if wecom_workbench else secrets.token_urlsafe(32)
         verifier, challenge = new_pkce_pair()
         redirect_uri = build_redirect_uri(public_base, adapter.callback_path)
-        authorization_url = adapter.authorize_url(
-            row=provider,
-            state=state,
-            nonce=nonce,
-            code_challenge=challenge,
-            redirect_uri=redirect_uri,
-        )
+        if wecom_workbench:
+            if not isinstance(adapter, WeComAdapter) or bind_user_id is not None:
+                raise ValueError("WeCom workbench requires a WeCom login")
+            authorization_url = adapter.workbench_authorize_url(provider, state, redirect_uri)
+        else:
+            authorization_url = adapter.authorize_url(
+                row=provider,
+                state=state,
+                nonce=nonce,
+                code_challenge=challenge,
+                redirect_uri=redirect_uri,
+            )
         self._services.sso_repo.create_login_state(
             state=state,
             provider_id=provider.id,
@@ -252,6 +270,24 @@ class SsoService:
             "state": state,
         }
 
+    def start_sdk_login(self, kind: str) -> dict[str, str]:
+        """创建仅供飞书或钉钉内置浏览器使用的一次性登录状态，不接受绑定或外部跳转。"""
+        if kind not in {"feishu", "dingtalk"}:
+            raise ValueError("Unsupported workbench provider")
+        provider = self._enabled_provider_for_kind(kind)
+        self._services.sso_repo.delete_expired()
+        state = secrets.token_urlsafe(32)
+        self._services.sso_repo.create_login_state(
+            state=state,
+            provider_id=provider.id,
+            nonce="workbench:sdk",
+            code_verifier="",
+            redirect_after="/chat",
+            expires_at=int(time.time()) + _LOGIN_STATE_TTL_SECONDS,
+            user_id=None,
+        )
+        return {"state": state, "client_id": provider.client_id}
+
     async def handle_callback(
         self,
         *,
@@ -259,6 +295,7 @@ class SsoService:
         state: str | None,
         error: str | None,
         public_base: str,
+        sdk_login: bool = False,
     ) -> RedirectResult:
         self._services.sso_repo.delete_expired()
         frontend = self._frontend_base(public_base)
@@ -270,11 +307,15 @@ class SsoService:
             return self._error_redirect(frontend, "state")
 
         login_state = self._services.sso_repo.take_login_state(state)
-        if login_state is None:
+        if login_state is None or login_state.is_sdk_login != sdk_login:
             return self._error_redirect(frontend, "state")
         provider = self._services.sso_repo.get_by_id(login_state.provider_id)
         if provider is None or not provider.enabled:
             return self._error_redirect(frontend, "disabled")
+        if sdk_login and (
+            provider.kind not in {"feishu", "dingtalk"} or login_state.user_id is not None
+        ):
+            return self._error_redirect(frontend, "state")
         try:
             adapter = self._adapter(provider.kind)
         except ValueError:
@@ -300,7 +341,8 @@ class SsoService:
             logger.exception("SSO callback returned an invalid token (kind=%s)", provider.kind)
             return self._error_redirect(frontend, "invalid_token")
         except (httpx.HTTPError, ValueError):
-            logger.exception("SSO callback exchange failed (kind=%s)", provider.kind)
+            # 上游 HTTP 异常可能包含携带凭据的完整请求地址。
+            logger.warning("SSO callback exchange failed (kind=%s)", provider.kind)
             return self._error_redirect(frontend, "exchange")
 
         if not subject:
@@ -339,12 +381,23 @@ class SsoService:
         return RedirectResult(f"{frontend}/login/oidc/complete#{urlencode(params)}")
 
     async def exchange_login_code(self, code: str) -> User:
+        """一次性消费登录码，按数据库中的最新状态拒绝已删除或停用的账号。"""
         consumed = self._services.sso_repo.consume_login_code(code)
         if consumed is None:
             raise ValueError("invalid or expired SSO login code")
-        user = self._user_manager.get_by_id(consumed["user_id"])
-        if user is None:
+        row = self._services.user_repo.get(consumed["user_id"])
+        if row is None or row.disabled:
             raise ValueError("SSO user is unavailable")
+        # 回调和换码可能落在不同节点，以当前角色和权限更新本节点的用户缓存。
+        user = User(
+            id=row.id,
+            username=row.username,
+            role=str(row.role),
+            display_name=row.display_name,
+            locale=row.locale,
+            permissions=list(row.permissions),
+        )
+        self._user_manager.register_cached_user(user)
         self._services.user_repo.touch_last_login(user.id)
         self._services.audit_repo.write(
             actor=user.username, action="auth.oidc_login", target=user.username

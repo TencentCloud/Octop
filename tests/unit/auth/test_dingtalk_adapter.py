@@ -89,7 +89,7 @@ def test_dingtalk_complete_login_uses_union_id(service: SsoService) -> None:
         kwargs.pop("transport", None)
         return real_client(*args, transport=httpx.MockTransport(handler), **kwargs)
 
-    login_state = type("State", (), {"code_verifier": "n/a"})()
+    login_state = type("State", (), {"is_sdk_login": False, "code_verifier": "n/a"})()
     with patch("octop.infra.auth.sso.service.httpx.Client", side_effect=factory):
         subject, claims = adapter.complete_login(
             "auth-code",
@@ -119,7 +119,7 @@ def test_dingtalk_missing_subject_is_invalid_token(service: SsoService) -> None:
         kwargs.pop("transport", None)
         return real_client(*args, transport=httpx.MockTransport(handler), **kwargs)
 
-    login_state = type("State", (), {})()
+    login_state = type("State", (), {"is_sdk_login": False})()
     with (
         patch("octop.infra.auth.sso.service.httpx.Client", side_effect=factory),
         pytest.raises(jwt.InvalidTokenError),

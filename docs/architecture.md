@@ -78,6 +78,50 @@ The dashboard always talks to Octop over `/api` HTTP/WebSocket; the
 React SPA never imports a Python module and never opens the SQLite
 file directly.
 
+### Workbench sign-in
+
+```text
+WeCom → GET /wecom → WeCom OAuth (snsapi_base) → /api/auth/oauth/callback
+Feishu / DingTalk → /feishu or /dingtalk → workbench/start → client SDK → workbench/complete
+Both paths → verify browser state and identity → resolve or create user → one-time exchange → /chat
+```
+
+The browser identifier only selects a flow. The backend verifies WeCom UserID,
+Feishu union_id (or open_id) or DingTalk unionid under the configured provider.
+Usernames and email addresses do not link accounts. A linked WeCom provider
+keeps its CorpID. Exchange reads the current user
+record even when the callback ran on a different replica.
+
+```text
+dashboard/src/
+├── App.tsx                        # 在主布局外注册客户端入口
+├── api/modules/auth.ts            # 工作台登录请求和换码
+├── locales/{zh,en}.json           # 应用主页配置提示
+└── pages/Login/
+    ├── WorkbenchLogin.tsx         # 加载对应客户端 SDK 并获取一次性免登码
+    └── WorkbenchLogin.test.ts     # 验证授权参数和无效企业标识
+src/octop/
+├── api/
+│   ├── app.py                     # 先注册企微工作台入口，再挂载前端兜底路由
+│   ├── common/sso_cookie.py       # 发起授权与回调共用的浏览器状态
+│   ├── deps.py                    # 精确列出首次登录前可访问的接口
+│   ├── openapi_meta.py            # 描述登录端点
+│   └── routers/auth_oauth.py      # 工作台跳转、扫码登录和回调
+└── infra/
+    ├── auth/sso/
+    │   ├── providers/wecom.py     # 两种授权地址和企业成员身份校验
+    │   ├── providers/feishu.py    # 区分网页 PKCE 换码与客户端授权码
+    │   ├── providers/dingtalk.py  # 通过企业应用凭据验证钉钉免登码
+    │   └── service.py             # 协调一次性授权、身份解析和换码
+    ├── db/repos/sso.py            # 保存提供商和登录状态，查询已有绑定
+    └── users/manager.py           # 按绑定关系复用用户或按普通角色开户
+tests/
+├── integration/test_auth_oauth.py # 验证三端开户、再次登录、禁用与重放
+└── unit/auth/
+    ├── test_sso_service.py        # 验证一次性登录码与账号状态
+    └── test_{wecom,feishu,dingtalk}_adapter.py # 各平台授权协议回归
+```
+
 ## 3. Conversation surfaces
 
 Three surfaces share the same agent runtime:

@@ -15,7 +15,6 @@ from octop.infra.auth.sso.service import SsoService
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.services import build_shared_services
-from octop.infra.users.identity import Role, User
 from octop.infra.users.manager import UserManager
 from octop.infra.utils.paths import PathLayout
 
@@ -328,18 +327,21 @@ async def test_callback_verifies_id_token_against_discovery_issuer(
 
 @pytest.mark.asyncio
 async def test_exchange_login_code_is_one_shot_and_writes_audit(service: SsoService) -> None:
-    user = User(id=42, username="member", role=Role.USER, display_name=None)
+    """另一节点首次开户后，本节点换码时读取真实账号并且只记录一次成功登录。"""
+    uid = service._services.user_repo.create(username="member", role="user")
     provider = configure_provider(service)
     add_login_state(service, provider.id)
     service._services.sso_repo.attach_login_code(
-        "valid-state", login_code="one-shot", user_id=user.id, expires_at=int(time.time()) + 60
+        "valid-state", login_code="one-shot", user_id=uid, expires_at=int(time.time()) + 60
     )
-    with patch.object(service._user_manager, "get_by_id", return_value=user):
-        assert await service.exchange_login_code("one-shot") == user
-        with pytest.raises(ValueError, match="invalid or expired"):
-            await service.exchange_login_code("one-shot")
-        with pytest.raises(ValueError, match="invalid or expired"):
-            await service.exchange_login_code("unknown")
+    assert service._user_manager.get_by_id(uid) is None
+    user = await service.exchange_login_code("one-shot")
+    assert user.id == uid
+    assert service._user_manager.get_by_id(uid) == user
+    with pytest.raises(ValueError, match="invalid or expired"):
+        await service.exchange_login_code("one-shot")
+    with pytest.raises(ValueError, match="invalid or expired"):
+        await service.exchange_login_code("unknown")
 
     audit = service._services.audit_repo.query(action="auth.oidc_login")
     assert [(row.actor, row.target) for row in audit] == [("member", "member")]

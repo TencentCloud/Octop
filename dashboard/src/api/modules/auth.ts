@@ -428,6 +428,23 @@ export const authApi = {
       body: JSON.stringify({ kind, redirect_after }),
     }),
 
+  /** 获取应用公开标识并将一次性状态绑定到当前浏览器。 */
+  startWorkbench: (kind: "feishu" | "dingtalk") =>
+    request<{ client_id: string; state: string }>(
+      "/auth/oauth/workbench/start",
+      {
+        method: "POST",
+        body: JSON.stringify({ kind }),
+      },
+    ),
+
+  /** 在请求体中提交客户端临时凭据，由后端确认成员身份。 */
+  completeWorkbench: (state: string, code: string) =>
+    request<{ redirect: string }>("/auth/oauth/workbench/complete", {
+      method: "POST",
+      body: JSON.stringify({ state, code }),
+    }),
+
   /** Start an OAuth flow that binds the identity to the current user. */
   startOauthBind: (kind: string, redirect_after?: string) =>
     request<{ authorization_url: string }>("/auth/oauth/bind/start", {

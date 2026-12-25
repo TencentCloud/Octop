@@ -43,6 +43,8 @@ def _require_sso_kind(user: User, kind: str) -> None:
 
 
 router = APIRouter()
+# 工作台主页使用独立的浏览器入口，不受前端单页应用兜底路由影响。
+workbench_router = APIRouter()
 
 SsoKind = Literal["oidc", "feishu", "dingtalk", "wecom"]
 
@@ -83,6 +85,37 @@ def _login_error_redirect(server: Any, public_base: str) -> str:
     return _service(server).login_error_frontend(public_base)
 
 
+@workbench_router.get(
+    "/wecom",
+    summary="Open Octop from the WeCom workbench",
+    response_class=RedirectResponse,
+    status_code=302,
+)
+async def wecom_workbench(request: Request, server: Any = Depends(get_server)) -> RedirectResponse:
+    """从企业微信工作台发起静默授权。客户端标识仅用于选择入口，成员身份由回调验证。"""
+    headers = {"Cache-Control": "no-store", "Vary": "User-Agent"}
+    if "wxwork" not in request.headers.get("user-agent", "").lower():
+        return RedirectResponse("/login", status_code=302, headers=headers)
+    if server.user_manager is None or not server.user_manager.count():
+        return RedirectResponse("/setup", status_code=302, headers=headers)
+    try:
+        started = await asyncio.get_running_loop().run_in_executor(
+            None,
+            partial(
+                _service(server).start_login_for_kind,
+                "wecom",
+                public_base=_public_base(request),
+                redirect_after="/chat",
+                wecom_workbench=True,
+            ),
+        )
+    except ValueError:
+        return RedirectResponse("/login?oidc_error=disabled", status_code=302, headers=headers)
+    response = RedirectResponse(started["authorization_url"], status_code=302, headers=headers)
+    set_sso_state_cookie(response, request, started["state"])
+    return response
+
+
 @router.get("/oauth/status", summary="SSO login button status")
 async def oauth_status(server: Any = Depends(get_server)) -> dict[str, Any]:
     """Return enabled dashboard SSO providers for the login page."""
@@ -117,6 +150,88 @@ async def oauth_start(
     return response
 
 
+class WorkbenchStartBody(BaseModel):
+    """客户端免登只允许已接入 SDK 的应用。"""
+
+    kind: Literal["feishu", "dingtalk"]
+
+
+class WorkbenchCompleteBody(BaseModel):
+    """授权码仅在请求体中传递，避免代理记录在访问路径中。"""
+
+    code: str = Field(min_length=1, max_length=2048)
+    state: str = Field(min_length=1, max_length=128)
+
+
+class WorkbenchStartResponse(BaseModel):
+    """客户端 SDK 使用的公开应用标识和浏览器状态。"""
+
+    client_id: str
+    state: str
+
+
+class WorkbenchCompleteResponse(BaseModel):
+    """验证成功时跳转到换码页，失败时跳转到登录页。"""
+
+    redirect: str
+
+
+def _valid_state(request: Request, state: str | None) -> bool:
+    """校验一次性状态与当前浏览器的绑定，提前拒绝非法字符。"""
+    stored = cookie_state(request)
+    return bool(
+        state
+        and stored
+        and state.isascii()
+        and stored.isascii()
+        and secrets.compare_digest(stored, state)
+    )
+
+
+@router.post(
+    "/oauth/workbench/start",
+    summary="Start Feishu or DingTalk in-app login",
+    response_model=WorkbenchStartResponse,
+)
+async def workbench_start(
+    body: WorkbenchStartBody, request: Request, server: Any = Depends(get_server)
+) -> JSONResponse:
+    """返回公开的应用 ID 和本次登录状态，绝不下发应用密钥。"""
+    try:
+        started = await asyncio.get_running_loop().run_in_executor(
+            None, _service(server).start_sdk_login, body.kind
+        )
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+    response = JSONResponse(started, headers={"Cache-Control": "no-store"})
+    set_sso_state_cookie(response, request, started["state"])
+    return response
+
+
+@router.post(
+    "/oauth/workbench/complete",
+    summary="Verify an in-app authorization code",
+    response_model=WorkbenchCompleteResponse,
+)
+async def workbench_complete(
+    body: WorkbenchCompleteBody, request: Request, server: Any = Depends(get_server)
+) -> JSONResponse:
+    """验证当前浏览器取得的免登码，交给已有登录完成页消费一次性登录码。"""
+    redirect = "/login?oidc_error=state"
+    if _valid_state(request, body.state):
+        result = await _service(server).handle_callback(
+            code=body.code,
+            state=body.state,
+            error=None,
+            public_base=_public_base(request),
+            sdk_login=True,
+        )
+        redirect = result.url
+    response = JSONResponse({"redirect": redirect}, headers={"Cache-Control": "no-store"})
+    delete_sso_state_cookie(response, request)
+    return response
+
+
 @router.get("/oauth/callback", summary="OAuth identity provider callback")
 async def oauth_callback(
     request: Request,
@@ -128,9 +243,8 @@ async def oauth_callback(
 ) -> RedirectResponse:
     """Complete an OAuth authorization-code callback and redirect to the dashboard."""
     public_base = _public_base(request)
-    stored = cookie_state(request)
     auth_code = code or authCode
-    if not state or not stored or not secrets.compare_digest(stored, state):
+    if not _valid_state(request, state):
         frontend = _login_error_redirect(server, public_base)
         response = RedirectResponse(f"{frontend}/login?oidc_error=state", status_code=302)
     else:

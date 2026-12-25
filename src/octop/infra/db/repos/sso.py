@@ -87,6 +87,11 @@ class SsoLoginStateRow:
     consumed_at: int | None
     created_at: int
 
+    @property
+    def is_sdk_login(self) -> bool:
+        """客户端 SDK 不使用 OIDC nonce，用独立标记隔离网页授权和客户端授权码。"""
+        return self.nonce == "workbench:sdk"
+
     @classmethod
     def from_row(cls, row: DbRow) -> SsoLoginStateRow:
         return cls(
@@ -122,6 +127,18 @@ class SsoRepo:
         with self._db.connect() as conn:
             row = conn.execute("SELECT * FROM sso_providers WHERE kind = ?", (kind,)).fetchone()
         return SsoProviderRow.from_row(row) if row else None
+
+    def has_linked_users(self, provider_id: int) -> bool:
+        """检查提供商是否已有身份关联，兼容尚未回填多身份表的旧账号。"""
+        with self._db.connect() as conn:
+            return (
+                conn.execute(
+                    "SELECT 1 FROM user_sso_identities WHERE provider_id = ? "
+                    "UNION ALL SELECT 1 FROM users WHERE sso_provider_id = ? LIMIT 1",
+                    (provider_id, provider_id),
+                ).fetchone()
+                is not None
+            )
 
     def list(self) -> list[SsoProviderRow]:
         with self._db.connect() as conn:
