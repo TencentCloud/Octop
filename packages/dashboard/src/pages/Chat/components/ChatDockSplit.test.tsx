@@ -1,0 +1,249 @@
+import { act, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ChatDockSplit from "./ChatDockSplit";
+
+const GROUP_WIDTH = 1200;
+const SEPARATOR_WIDTH = 8;
+
+function mockLayoutGeometry(groupWidth = GROUP_WIDTH) {
+  const origOffsetWidth = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "offsetWidth",
+  );
+  const origOffsetHeight = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "offsetHeight",
+  );
+  const origGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+
+  const computePanelWidth = (el: HTMLElement): number => {
+    if (el.id === "chat-dock-split") return groupWidth;
+    if (el.id === "chat-dock-separator") return SEPARATOR_WIDTH;
+    if (el.id === "chat-main" || el.id === "chat-dock") {
+      const group = el.parentElement;
+      if (!group) return 0;
+      const hasSep = Boolean(group.querySelector("#chat-dock-separator"));
+      const avail = groupWidth - (hasSep ? SEPARATOR_WIDTH : 0);
+      const panels = Array.from(
+        group.querySelectorAll<HTMLElement>("[data-panel]"),
+      );
+      const grows = panels.map((p) => {
+        const g = parseFloat(p.style.flexGrow || "");
+        return Number.isFinite(g) ? g : p.style.flexBasis === "0px" ? 0 : 1;
+      });
+      const total = grows.reduce((a, b) => a + b, 0);
+      const idx = panels.indexOf(el);
+      if (idx < 0 || total <= 0) return 0;
+      return (avail * grows[idx]) / total;
+    }
+    return 0;
+  };
+
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+    configurable: true,
+    get() {
+      return computePanelWidth(this as HTMLElement);
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+    configurable: true,
+    get() {
+      return 800;
+    },
+  });
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    const width = computePanelWidth(this as HTMLElement);
+    return {
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: width,
+      bottom: 800,
+      width,
+      height: 800,
+      toJSON: () => ({}),
+    };
+  };
+
+  return () => {
+    if (origOffsetWidth) {
+      Object.defineProperty(
+        HTMLElement.prototype,
+        "offsetWidth",
+        origOffsetWidth,
+      );
+    }
+    if (origOffsetHeight) {
+      Object.defineProperty(
+        HTMLElement.prototype,
+        "offsetHeight",
+        origOffsetHeight,
+      );
+    }
+    HTMLElement.prototype.getBoundingClientRect = origGetBoundingClientRect;
+  };
+}
+
+function dockFlexGrow(container: HTMLElement): number {
+  const dock = container.querySelector<HTMLElement>("#chat-dock");
+  if (!dock) return -1;
+  return parseFloat(dock.style.flexGrow || "0");
+}
+
+describe("ChatDockSplit open/close width consistency", () => {
+  let restoreGeometry: (() => void) | null = null;
+
+  beforeEach(() => {
+    restoreGeometry = mockLayoutGeometry();
+  });
+
+  afterEach(() => {
+    restoreGeometry?.();
+    restoreGeometry = null;
+  });
+
+  it("restores the configured dockSize consistently on first open and reopen", async () => {
+    const onCommitSize = vi.fn();
+    const dockSize = 560;
+    const expectedFlex = (dockSize / (GROUP_WIDTH - SEPARATOR_WIDTH)) * 1.001;
+
+    const { container, rerender } = render(
+      <ChatDockSplit
+        active={false}
+        orientation="horizontal"
+        dockSize={dockSize}
+        dockMounted={false}
+        overflowVisible={false}
+        isMobile={false}
+        onCommitSize={onCommitSize}
+        dock={<div>dock</div>}
+      >
+        <div>main</div>
+      </ChatDockSplit>,
+    );
+
+    // 1. First open (mounts dock + separator)
+    await act(async () => {
+      rerender(
+        <ChatDockSplit
+          active={true}
+          orientation="horizontal"
+          dockSize={dockSize}
+          dockMounted={true}
+          overflowVisible={true}
+          isMobile={false}
+          onCommitSize={onCommitSize}
+          dock={<div>dock</div>}
+        >
+          <div>main</div>
+        </ChatDockSplit>,
+      );
+    });
+    const firstOpenFlex = dockFlexGrow(container);
+
+    // 2. Close (dock stays mounted for keep-alive)
+    await act(async () => {
+      rerender(
+        <ChatDockSplit
+          active={false}
+          orientation="horizontal"
+          dockSize={dockSize}
+          dockMounted={true}
+          overflowVisible={false}
+          isMobile={false}
+          onCommitSize={onCommitSize}
+          dock={<div>dock</div>}
+        >
+          <div>main</div>
+        </ChatDockSplit>,
+      );
+    });
+    const closedFlex = dockFlexGrow(container);
+
+    // 3. Reopen
+    await act(async () => {
+      rerender(
+        <ChatDockSplit
+          active={true}
+          orientation="horizontal"
+          dockSize={dockSize}
+          dockMounted={true}
+          overflowVisible={true}
+          isMobile={false}
+          onCommitSize={onCommitSize}
+          dock={<div>dock</div>}
+        >
+          <div>main</div>
+        </ChatDockSplit>,
+      );
+    });
+    const reopenFlex = dockFlexGrow(container);
+
+    expect(closedFlex).toBe(0);
+    expect(firstOpenFlex).toBeCloseTo(expectedFlex, 3);
+    expect(reopenFlex).toBeCloseTo(expectedFlex, 3);
+    expect(reopenFlex).toBeCloseTo(firstOpenFlex, 4);
+  });
+
+  it("restores a custom saved dockSize across repeated close/open cycles", async () => {
+    const onCommitSize = vi.fn();
+    const customSize = 420;
+    const expectedFlex = (customSize / (GROUP_WIDTH - SEPARATOR_WIDTH)) * 1.001;
+
+    const { container, rerender } = render(
+      <ChatDockSplit
+        active={true}
+        orientation="horizontal"
+        dockSize={customSize}
+        dockMounted={true}
+        overflowVisible={true}
+        isMobile={false}
+        onCommitSize={onCommitSize}
+        dock={<div>dock</div>}
+      >
+        <div>main</div>
+      </ChatDockSplit>,
+    );
+
+    expect(dockFlexGrow(container)).toBeCloseTo(expectedFlex, 3);
+
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => {
+        rerender(
+          <ChatDockSplit
+            active={false}
+            orientation="horizontal"
+            dockSize={customSize}
+            dockMounted={true}
+            overflowVisible={false}
+            isMobile={false}
+            onCommitSize={onCommitSize}
+            dock={<div>dock</div>}
+          >
+            <div>main</div>
+          </ChatDockSplit>,
+        );
+      });
+      expect(dockFlexGrow(container)).toBe(0);
+
+      await act(async () => {
+        rerender(
+          <ChatDockSplit
+            active={true}
+            orientation="horizontal"
+            dockSize={customSize}
+            dockMounted={true}
+            overflowVisible={true}
+            isMobile={false}
+            onCommitSize={onCommitSize}
+            dock={<div>dock</div>}
+          >
+            <div>main</div>
+          </ChatDockSplit>,
+        );
+      });
+      expect(dockFlexGrow(container)).toBeCloseTo(expectedFlex, 3);
+    }
+  });
+});

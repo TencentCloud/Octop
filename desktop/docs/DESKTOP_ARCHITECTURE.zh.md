@@ -37,7 +37,7 @@ Octop Desktop 每次随壳启动自己的 Python 进程，监听回环地址上�
 │        Python Sidecar (Octop Server)      │     │      Renderer Process (Dashboard)    │
 │                                           │     │                                      │
 │  - Runtime: install dir, all platforms    │     │  - Origin: octop://app/              │
-│  - Win: resources/sidecar; else portable  │     │  - React 18 + TypeScript + Vite      │
+│  - Win: resources/sidecar; else portable  │     │  - React 19 + TypeScript + Vite      │
 │  - Entry: launch.py run                   │     │  - sandbox: true                     │
 │  - Loopback API: http://127.0.0.1:<port>  │     │  - contextIsolation: true            │
 │  - FastAPI + Uvicorn + SQLite DB          │     │  - nodeIntegration: false            │
@@ -513,16 +513,17 @@ Octop/
         index.ts
       renderer/                 # 壳页：独立 Vite + React 应用（不依赖 Dashboard）
         vite.config.ts
+        components.json
         splash.html
         error.html
         src/
           mount.tsx
           splash.tsx
           error.tsx
-          base.less
-          splash.module.less
-          error.module.less
-          linux-window-controls.module.less
+          linux-window-controls.tsx
+          globals.css
+          components/ui/button.tsx
+          lib/utils.ts
           assets/octop-mark.svg
       shared/
         ipc-contract.ts
@@ -531,9 +532,10 @@ Octop/
 ```
 
 壳页（`renderer/`）是独立的 Vite + React 应用：配置在 `renderer/vite.config.ts`，
-用 `@vitejs/plugin-react` 编译 JSX，样式用 Less。它只依赖 `react` / `react-dom`，不引入
-Dashboard 的 antd 或任何共享组件，因为它必须能在 Sidecar 和 Dashboard 都还不存在时
-就渲染出第一帧。electron-vite 构建时直接使用这份配置。
+用 `@vitejs/plugin-react` 编译 JSX，样式使用 Tailwind CSS v4 + shadcn/ui（`globals.css`、
+`components/ui/button.tsx`、`lib/utils.ts`）。它不引入 Dashboard 的打包产物或任何共享组件，
+因为它必须能在 Sidecar 和 Dashboard 都还不存在时就渲染出第一帧。electron-vite 构建时
+直接使用这份配置。
 
 启动失败时，主进程把 `error.html` 装进同一个 Early Window，并把载荷以 base64url 编进
 query（页面是 `sandbox: true`、无 preload、无 IPC，这是两者唯一的通道）。载荷拆成两层：

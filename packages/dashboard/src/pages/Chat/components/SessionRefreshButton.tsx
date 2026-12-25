@@ -1,0 +1,31 @@
+import { RefreshCw } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+/** Reloads the session lists under the experts in the chat nav. */
+export default function SessionRefreshButton({
+  busy = false,
+  onClick,
+}: {
+  busy?: boolean;
+  onClick: () => void;
+}) {
+  const { t } = useTranslation();
+  const label = t("chat.refreshSessions", "刷新会话");
+  return (
+    <button
+      type="button"
+      className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border-0 bg-foreground/4 p-0 text-muted-foreground shadow-none transition-[background-color,color] duration-150 hover:bg-foreground/8 hover:text-foreground focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-1 disabled:cursor-default disabled:opacity-65"
+      aria-label={label}
+      title={label}
+      disabled={busy}
+      onClick={onClick}
+    >
+      <RefreshCw
+        size={14}
+        strokeWidth={2}
+        className={busy ? "animate-spin" : undefined}
+        aria-hidden
+      />
+    </button>
+  );
+}
