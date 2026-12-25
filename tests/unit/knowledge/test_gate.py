@@ -66,12 +66,18 @@ def test_weight_scan_cache_tracks_home_expiry_and_downloads(
         return rglob(path, pattern)
 
     monkeypatch.setattr(Path, "rglob", record)
+    assert not gate.is_model_downloaded(model)
     snapshot = onnx_service.model_cache_dir(model) / "snapshots" / "abc" / "onnx"
     snapshot.mkdir(parents=True)
+    weight = snapshot / "text_model.onnx"
+    weight.write_bytes(b"weights")
+    # Model activation can follow a catalog lookup immediately, without a marker.
+    assert gate.is_model_downloaded(model)
+    weight.unlink()
     assert not gate.is_model_downloaded(model)
     assert not gate.is_model_downloaded(model)
     assert len(scans) == 1
-    weight = snapshot / "text_model.onnx"
+    weight = snapshot / "model_optimized.onnx"
     weight.write_bytes(b"weights")
     onnx_service.mark_model_downloaded(model)
     assert gate.is_model_downloaded(model)

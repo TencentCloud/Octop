@@ -82,6 +82,7 @@ def _reset_embedding_cache() -> None:
     global _embedding_deps_available
     with _deps_lock:
         _embedding_deps_available = None
+        _model_weight_dirs.cache_clear()
         _model_weight_paths.cache_clear()
 
 
@@ -302,15 +303,19 @@ def _local_model_snapshot(model_name: str) -> Path | None:
 
 
 @lru_cache(maxsize=128)
-def _model_weight_paths(root: Path, model_name: str, _time_bucket: int) -> tuple[Path, ...]:
-    """Bound recursive scans while still noticing external cache changes."""
+def _model_weight_dirs(root: Path, model_name: str) -> tuple[Path, ...]:
+    """Resolve aliases once, without caching whether their directories exist."""
     candidates: list[Path] = []
     for name in _alias_cache_names(model_name):
         suffix = name.split("/")[-1]
         candidates.extend((model_cache_dir(name), root / suffix, root / f"fast-{suffix}"))
-    return tuple(
-        weight for path in dict.fromkeys(candidates) for weight in _onnx_weight_paths(path)
-    )
+    return tuple(dict.fromkeys(candidates))
+
+
+@lru_cache(maxsize=128)
+def _model_weight_paths(dirs: tuple[Path, ...], _time_bucket: int) -> tuple[Path, ...]:
+    """Bound recursive scans while still noticing external cache changes."""
+    return tuple(weight for path in dirs for weight in _onnx_weight_paths(path))
 
 
 def is_model_downloaded(model_name: str) -> bool:
@@ -319,7 +324,10 @@ def is_model_downloaded(model_name: str) -> bool:
         model_name = normalize_onnx_model_id(model_name)
     except ValueError:
         return False
-    paths = _model_weight_paths(embedding_models_dir(), model_name, int(time.monotonic()) // 5)
+    # A catalog request can precede the creation of the model directory by milliseconds.
+    candidates = _model_weight_dirs(embedding_models_dir(), model_name)
+    dirs = tuple(path for path in candidates if path.is_dir())
+    paths = _model_weight_paths(dirs, int(time.monotonic()) // 5)
     # Re-check the files, so a dangling Hugging Face link can become usable immediately.
     return any(weights.is_file() for weights in paths)
 
