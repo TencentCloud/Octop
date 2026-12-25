@@ -1,5 +1,8 @@
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
 import { KnowledgeBaseDocuments } from "./KnowledgeBaseDocuments";
+import { KnowledgeHitTestPanel } from "./KnowledgeHitTestPanel";
+import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
+import { apiErrorMessage } from "@/utils/apiError";
 import { Button, Segmented, Spin, cn } from "@octop/ui";
 import {
   ChevronLeft,
@@ -17,7 +20,10 @@ import {
   VIEW_MODE_LABEL_CLASS,
 } from "../Agent/Skills/skillStyles";
 import KnowledgeGraphModal from "./KnowledgeGraphModal";
-import { PATH_BREADCRUMB_LABEL_CLASS } from "./knowledgeBasesShared";
+import {
+  type BaseView,
+  PATH_BREADCRUMB_LABEL_CLASS,
+} from "./knowledgeBasesShared";
 
 export function KnowledgeBaseDetail({
   kbPage,
@@ -25,14 +31,18 @@ export function KnowledgeBaseDetail({
   kbPage: KnowledgeBasesPageModel;
 }) {
   const {
+    applyBaseConfig,
     baseView,
+    browsingMode,
     canDropUpload,
     canWriteSelected,
     capability,
     detailLoading,
     docsView,
+    documents,
     dragActive,
     folderCrumbs,
+    folderEntries,
     graphActionsHost,
     graphAvailable,
     handleDocsDragEnter,
@@ -41,8 +51,10 @@ export function KnowledgeBaseDetail({
     handleDocsDrop,
     isAtDocumentLimit,
     leaveBase,
+    message,
     onDocsViewChange,
     openCreateTextDocument,
+    openDocumentPreview,
     selected,
     setBaseView,
     setCurrentFolder,
@@ -59,6 +71,65 @@ export function KnowledgeBaseDetail({
     uploadRef,
     uploadingThisBase,
   } = kbPage;
+
+  const inspectHitDocument = async (docId: string) => {
+    if (!selected) return;
+    const localDoc =
+      folderEntries.find((doc) => doc.id === docId) ??
+      documents.find((doc) => doc.id === docId);
+    if (localDoc) {
+      void openDocumentPreview(localDoc, "chunks");
+      return;
+    }
+    try {
+      if (browsingMode === "v2") {
+        const docs = await knowledgeBasesApi.batchDocuments(selected.id, {
+          ids: [docId],
+          view: "metadata",
+        });
+        const found = docs.find((doc) => doc.id === docId);
+        if (found) {
+          void openDocumentPreview(found, "chunks");
+          return;
+        }
+      } else {
+        const list = await knowledgeBasesApi.listDocuments(selected.id);
+        const found = list.find((doc) => doc.id === docId);
+        if (found) {
+          void openDocumentPreview(found, "chunks");
+          return;
+        }
+      }
+      message.error(t("knowledgeBases.hitTestOpenDocumentFailed"));
+    } catch (error) {
+      message.error(
+        apiErrorMessage(
+          error,
+          t("knowledgeBases.hitTestOpenDocumentFailed"),
+          t,
+        ),
+      );
+    }
+  };
+
+  const viewOptions: { value: BaseView; label: string }[] = [
+    {
+      value: "docs",
+      label: t("knowledgeBases.docsView"),
+    },
+    {
+      value: "hit-test",
+      label: t("knowledgeBases.hitTestView"),
+    },
+    ...(graphAvailable
+      ? [
+          {
+            value: "graph" as const,
+            label: t("knowledgeBases.graphView"),
+          },
+        ]
+      : []),
+  ];
   return (
     <section
       className={cn(
@@ -143,7 +214,7 @@ export function KnowledgeBaseDetail({
                           className="inline-flex max-w-40 min-w-0 cursor-pointer items-center overflow-hidden rounded border-0 bg-transparent px-1 py-0.5 [font:inherit] text-muted-foreground hover:bg-accent hover:text-primary"
                           onClick={() => {
                             setCurrentFolder(seg.path);
-                            if (baseView === "graph") {
+                            if (baseView !== "docs") {
                               setBaseView("docs");
                             }
                           }}
@@ -158,26 +229,13 @@ export function KnowledgeBaseDetail({
                   );
                 })}
               </nav>
-              {graphAvailable ? (
-                <Segmented
-                  className="ml-2 flex-none"
-                  size="small"
-                  value={baseView}
-                  onChange={(value) =>
-                    setBaseView(value === "graph" ? "graph" : "docs")
-                  }
-                  options={[
-                    {
-                      value: "docs",
-                      label: t("knowledgeBases.docsView"),
-                    },
-                    {
-                      value: "graph",
-                      label: t("knowledgeBases.graphView"),
-                    },
-                  ]}
-                />
-              ) : null}
+              <Segmented
+                className="ml-2 flex-none"
+                size="small"
+                value={baseView}
+                onChange={(value) => setBaseView(value as BaseView)}
+                options={viewOptions}
+              />
             </div>
             <div className={GRID_TOOLBAR_RIGHT_CLASS}>
               {baseView === "docs" ? (
@@ -286,6 +344,14 @@ export function KnowledgeBaseDetail({
                 onClose={() => setBaseView("docs")}
               />
             </div>
+          ) : baseView === "hit-test" ? (
+            <KnowledgeHitTestPanel
+              base={selected}
+              capability={capability}
+              canWrite={canWriteSelected}
+              onApplyConfig={(config) => applyBaseConfig(selected.id, config)}
+              onInspectDocument={(docId) => void inspectHitDocument(docId)}
+            />
           ) : (
             <KnowledgeBaseDocuments kbPage={kbPage} />
           )}

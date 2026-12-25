@@ -4,6 +4,7 @@ import { MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
 import {
   knowledgeBasesApi,
   type KnowledgeBase,
+  type KnowledgeBaseConfig,
 } from "@/api/modules/knowledgeBases";
 import { apiErrorMessage } from "@/utils/apiError";
 import { setPendingAttachKnowledgeBaseId } from "../Chat/utils/pendingAttachKnowledgeBase";
@@ -87,7 +88,7 @@ export function useKnowledgeBasesBaseActions(
       setSelected(base);
       setDocuments([]);
       setCurrentFolder("");
-      void loadDetail(base.id, { skipDocuments: view === "graph" });
+      void loadDetail(base.id, { skipDocuments: view !== "docs" });
     }
   };
 
@@ -315,7 +316,29 @@ export function useKnowledgeBasesBaseActions(
     setOnnxProbe(null);
   }, [featureModel, featureBackend]);
 
+  const applyBaseConfig = async (
+    baseId: string,
+    config: KnowledgeBaseConfig,
+  ) => {
+    try {
+      const updated = await knowledgeBasesApi.update(baseId, { config });
+      setBases((prev) =>
+        prev.map((row) => (row.id === updated.id ? updated : row)),
+      );
+      if (selected?.id === updated.id) {
+        setSelected(updated);
+      }
+      message.success(t("knowledgeBases.hitTestApplySuccess"));
+    } catch (error) {
+      message.error(
+        apiErrorMessage(error, t("knowledgeBases.hitTestApplyFailed"), t),
+      );
+      throw error;
+    }
+  };
+
   return {
+    applyBaseConfig,
     refresh,
     openBase,
     selectBase,

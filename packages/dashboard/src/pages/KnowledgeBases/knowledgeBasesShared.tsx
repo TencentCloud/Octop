@@ -83,7 +83,7 @@ export type BaseFormValues = {
 };
 
 export type DocsViewMode = "card" | "table";
-export type BaseView = "docs" | "graph";
+export type BaseView = "docs" | "hit-test" | "graph";
 export const DOCS_VIEW_STORAGE_KEY = "octop:knowledge-bases-docs-view";
 export const CATALOG_VIEW_STORAGE_KEY = "octop:knowledge-bases-view";
 
