@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -486,6 +488,108 @@ def test_graph_stats_count_document_states(env: SimpleNamespace) -> None:
         # b finished with one of two missing and d failed outright; c is still running.
         "passages_failed": 5,
     }
+
+
+def test_graph_reads_legacy_index_without_backfill_and_reuses_connections(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = KnowledgeService(env.services)
+    document = env.repo.create_document(
+        kb_id=env.kb_id, filename="plan.md", content_type="text/plain", byte_size=1, status="ready"
+    )
+    doc = document.id
+    env.repo.update_document(doc, chunk_count=2)
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+    store.replace_document(doc, [_graph(1, [("Alice", "Apollo", "leads", "Why.", 8)])])
+    index = store.path.with_name("index.sqlite")
+    with closing(sqlite3.connect(index)) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE chunks (chunk_id TEXT PRIMARY KEY, doc_id TEXT, ordinal INTEGER,
+                                 text TEXT, embedding BLOB, meta_json TEXT);
+            CREATE INDEX idx_chunks_doc ON chunks(doc_id);
+            """
+        )
+        conn.executemany(
+            "INSERT INTO chunks VALUES (?, ?, ?, ?, zeroblob(4096), ?)",
+            [
+                (f"{doc}:0", doc, 0, "Intro", '{"group_count":1}'),
+                ("legacy-id", doc, 1, "Alice leads Apollo.", '{"semantic_group":0}'),
+            ],
+        )
+        conn.commit()
+    before = index.read_bytes(), index.stat().st_mtime_ns
+    connect = sqlite3.connect
+    opened: list[str] = []
+    statements: list[str] = []
+
+    def trace(path: str, **kwargs: object) -> sqlite3.Connection:
+        opened.append(str(path))
+        conn = connect(path, **kwargs)
+        conn.set_trace_callback(statements.append)
+        return conn
+
+    monkeypatch.setattr(sqlite3, "connect", trace)
+    view = service.get_graph(env.kb_id, actor_user_id=env.owner)
+    assert view["stats"]["passages_total"] == view["stats"]["passages_extracted"] == 1
+    assert [node["id"] for node in view["nodes"]] == ["alice", "apollo"]
+    assert view["edges"] == [
+        {"source": "alice", "target": "apollo", "labels": ["leads"], "weight": 8}
+    ]
+    graph_uri = store.path.resolve().as_uri() + "?mode=ro"
+    index_uri = index.resolve().as_uri() + "?mode=ro"
+    assert opened == [index_uri, graph_uri]
+    assert [s for s in statements if "FROM chunks " in s] == [
+        f"SELECT chunk_id, doc_id, ordinal, meta_json FROM chunks WHERE chunk_id IN ('{doc}:0') AND ordinal = 0"
+    ]
+    opened.clear()
+    entity = service.get_graph_entity(env.kb_id, "Alice", actor_user_id=env.owner)
+    assert entity["passages"] == [
+        {
+            "doc_id": doc,
+            "filename": "plan.md",
+            "path": "plan.md",
+            "ordinal": 1,
+            "text": "Alice leads Apollo.",
+        }
+    ]
+    assert opened == [graph_uri, index_uri]
+    assert all(s.startswith(("SELECT", "PRAGMA busy_timeout")) for s in statements)
+    assert (index.read_bytes(), index.stat().st_mtime_ns) == before
+    with closing(connect(index_uri, uri=True)) as conn:
+        assert (
+            conn.execute("SELECT 1 FROM sqlite_master WHERE name='chunks_fts'").fetchone() is None
+        )
+
+
+def test_unbuilt_graph_skips_aggregates_but_keeps_document_totals(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = KnowledgeService(env.services)
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+
+    def unexpected(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("unbuilt graphs must not query cached passages, entities or relations")
+
+    for name in ("cached_counts", "counts", "top_entity_keys", "entities", "relations_among"):
+        monkeypatch.setattr(SqliteKnowledgeGraphStore, name, unexpected)
+    with monkeypatch.context() as patch:
+        patch.setattr("octop.infra.knowledge.service.read_graph_passage_counts", unexpected)
+        assert not service.get_graph(env.kb_id, actor_user_id=env.owner)["stats"]["built"]
+    assert not store.path.parent.exists()
+    document = env.repo.create_document(
+        kb_id=env.kb_id, filename="plan.md", content_type="text/plain", byte_size=1, status="ready"
+    )
+    env.repo.update_document(document.id, chunk_count=3)
+    view = service.get_graph(env.kb_id, actor_user_id=env.owner)
+    assert not store.path.parent.exists()
+    assert view["nodes"] == view["edges"] == []
+    assert view["stats"]["built"] is False
+    assert view["stats"]["documents_total"] == 1
+    assert view["stats"]["passages_total"] == 3
+    store.mark_document(document.id, STATUS_PENDING)
+    store.clear()
+    assert service.get_graph(env.kb_id, actor_user_id=env.owner) == view
 
 
 def test_entity_view_lists_relations_and_source_passages(env: SimpleNamespace) -> None:

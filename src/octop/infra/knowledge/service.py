@@ -42,6 +42,7 @@ from octop.infra.knowledge.plane import (
     open_knowledge_index,
     postgres_database,
     read_first_chunk_texts,
+    read_graph_passage_counts,
 )
 from octop.infra.knowledge.relpath import normalize_kb_path, path_basename, path_parent
 from octop.infra.knowledge.web import WebPage, WebSourceConflict
@@ -994,10 +995,12 @@ class KnowledgeService:
         """Return graph statistics plus the most-mentioned entities and their relations."""
         self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         store = open_knowledge_graph(self._services, kb_id)
-        return {
-            "stats": graph_stats(store, self._graph_documents(kb_id)),
-            **graph_view(store, limit=limit, search=search),
-        }
+        documents = self._graph_documents(kb_id)
+        with store.read_session():
+            stats = graph_stats(store, documents)
+            if not stats["built"]:
+                return {"stats": stats, "nodes": [], "edges": []}
+            return {"stats": stats, **graph_view(store, limit=limit, search=search)}
 
     def get_graph_entity(
         self, kb_id: str, name: str, *, actor_user_id: int, is_admin: bool = False
@@ -1016,7 +1019,11 @@ class KnowledgeService:
         )
         if not capability["usable"]:
             raise RuntimeError("knowledge graph extraction is not ready")
-        return list(self._graph_documents(kb_id))
+        return [
+            document.id
+            for document in self._repo.list_documents(kb_id)
+            if document.status == "ready" and not document.is_dir
+        ]
 
     def clear_graph(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:
         """Drop the graph; documents indexed later are no longer extracted."""
@@ -1025,12 +1032,14 @@ class KnowledgeService:
 
     def _graph_documents(self, kb_id: str) -> dict[str, int]:
         """Indexed documents and their graph passage counts, including legacy indexes."""
-        counts = open_knowledge_index(self._services, kb_id).graph_passage_counts()
-        return {
-            document.id: counts.get(document.id, document.chunk_count)
+        documents = {
+            document.id: document.chunk_count
             for document in self._repo.list_documents(kb_id)
             if document.status == "ready" and not document.is_dir
         }
+        if documents:
+            documents.update(read_graph_passage_counts(self._services, kb_id, list(documents)))
+        return documents
 
     def delete_base(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:
         self.require_owner(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)

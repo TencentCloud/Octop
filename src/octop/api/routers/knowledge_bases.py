@@ -2115,8 +2115,13 @@ async def get_graph(
     user: User = Depends(current_user),
 ) -> dict[str, Any]:
     try:
-        return _knowledge_service(server).get_graph(
-            kb_id, actor_user_id=user.id, is_admin=_is_admin(user), limit=limit, search=q
+        return await asyncio.to_thread(
+            _knowledge_service(server).get_graph,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+            limit=limit,
+            search=q,
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -2137,8 +2142,12 @@ async def get_graph_entity(
     user: User = Depends(current_user),
 ) -> dict[str, Any]:
     try:
-        return _knowledge_service(server).get_graph_entity(
-            kb_id, name, actor_user_id=user.id, is_admin=_is_admin(user)
+        return await asyncio.to_thread(
+            _knowledge_service(server).get_graph_entity,
+            kb_id,
+            name,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -2166,9 +2175,12 @@ async def build_graph(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, int]:
     try:
-        _require_usable(server, request)
-        doc_ids = _knowledge_service(server).graph_build_targets(
-            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        await asyncio.to_thread(_require_usable, server, request)
+        doc_ids = await asyncio.to_thread(
+            _knowledge_service(server).graph_build_targets,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
         assert server.services is not None
         return {"enqueued": enqueue_base_graph(server.services, kb_id, doc_ids)}
@@ -2191,8 +2203,11 @@ async def delete_graph(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> None:
     try:
-        _knowledge_service(server).clear_graph(
-            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        await asyncio.to_thread(
+            _knowledge_service(server).clear_graph,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
     except Exception as exc:
         raise _map_knowledge_error(
