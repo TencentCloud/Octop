@@ -183,6 +183,7 @@ export default function PersonalizationPage() {
       agentScoped
       showTeams={showTeams}
       hideManaged={hideManaged}
+      runningAgentsOnly
       fill={!isMobile}
       pathTabs={pathTabs}
     >
