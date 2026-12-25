@@ -50,11 +50,47 @@ def test_knowledge_tables_migrated(db: SqlitePool) -> None:
         "knowledge_bases",
         "knowledge_documents",
     }.issubset(names)
-    assert v == 32
+    assert v == 33
     assert "knowledge_base_members" not in names
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
     assert "knowledge_base_id" in cols
     assert "max_documents" in cols
+
+
+@pytest.mark.parametrize("version", [32, 33])
+def test_document_order_index_upgrade_and_repair(db: SqlitePool, version: int) -> None:
+    with db.connect() as conn:
+        conn.execute("DROP INDEX idx_knowledge_documents_kb_dir_path")
+        conn.execute("UPDATE _schema_version SET version = ?", (version,))
+    run_migrations(db)
+    run_migrations(db)
+    with db.connect() as conn:
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 33
+        keys = conn.execute("PRAGMA index_xinfo(idx_knowledge_documents_kb_dir_path)").fetchall()
+    assert [(row["name"], row["desc"]) for row in keys if row["key"]] == [
+        ("kb_id", 0),
+        ("is_dir", 1),
+        ("path", 0),
+    ]
+
+
+@pytest.mark.parametrize("prefix", ["", "notes"])
+def test_list_children_uses_ordered_index(
+    db: SqlitePool, repo: KnowledgeRepo, owner_id: int, prefix: str
+) -> None:
+    kb = repo.create_base(owner_user_id=owner_id, name="Docs")
+    repo.ensure_folder(kb.id, "notes/law")
+    statements: list[str] = []
+    with db.connect() as conn:
+        conn.set_trace_callback(statements.append)
+        try:
+            assert repo.list_children(kb.id, prefix, limit=40)
+        finally:
+            conn.set_trace_callback(None)
+        query = next(sql for sql in statements if "FROM knowledge_documents" in sql)
+        plan = [row["detail"] for row in conn.execute("EXPLAIN QUERY PLAN " + query)]
+    assert any("idx_knowledge_documents_kb_dir_path" in step for step in plan)
+    assert not any("TEMP B-TREE" in step for step in plan)
 
 
 def test_path_layout_knowledge_dir(tmp_path: Path) -> None:

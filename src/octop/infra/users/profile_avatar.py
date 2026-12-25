@@ -7,6 +7,7 @@ for one owner kind.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable
 
 from fastapi import Response
 
@@ -55,10 +56,14 @@ class AvatarNamespace:
         self.kind = kind
 
     def url(self, key: str, api_path: str) -> str | None:
-        found = self._repo.get(self.kind, _stem(key))
-        if found is None:
+        updated_at = self._repo.get_updated_at(self.kind, _stem(key))
+        if updated_at is None:
             return None
-        return f"{api_path}?v={found.updated_at}"
+        return f"{api_path}?v={updated_at}"
+
+    def urls_for(self, keys: Iterable[str], api_path: Callable[[str], str]) -> dict[str, str]:
+        versions = self._repo.get_updated_at_many(self.kind, (_stem(key) for key in keys))
+        return {key: f"{api_path(key)}?v={version}" for key, version in versions.items()}
 
     def write(self, key: str, data: bytes) -> None:
         media_type = sniff_avatar_media_type(data)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -99,6 +101,10 @@ async def test_enabling_reindexes_documents_when_model_changes(
 ) -> None:
     from octop.api.routers import knowledge_bases
 
+    async def ready(**_kwargs: object) -> str:
+        return "ready"
+
+    monkeypatch.setattr(knowledge_bases, "ensure_local_embedding_deps_async", ready)
     settings = {
         "knowledge_bases_enabled": "true",
         "knowledge_embedding_model": "old-model",
@@ -217,9 +223,19 @@ async def test_upload_enqueues_document_indexing(monkeypatch: pytest.MonkeyPatch
     from octop.api.routers import knowledge_bases
 
     calls: list[tuple[object, str, str]] = []
-    service = SimpleNamespace(
-        upload_document=lambda *_args, **_kwargs: _Document(),
-    )
+    loop = asyncio.get_running_loop()
+    loop_thread = threading.get_ident()
+
+    def store(*_args, **kwargs):
+        assert threading.get_ident() != loop_thread
+        assert kwargs["content"] == b"# hi"
+        return _Document()
+
+    def enqueue(services, kb_id, doc_id):
+        assert asyncio.get_running_loop() is loop
+        calls.append((services, kb_id, doc_id))
+
+    service = SimpleNamespace(upload_document=store)
     server = SimpleNamespace(services=_services())
     user = SimpleNamespace(id=1, is_admin=False)
     upload = UploadFile(
@@ -229,26 +245,24 @@ async def test_upload_enqueues_document_indexing(monkeypatch: pytest.MonkeyPatch
     )
     monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
     monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", lambda *_a, **_k: None)
-    monkeypatch.setattr(
-        knowledge_bases,
-        "enqueue_index_document",
-        lambda services, kb_id, doc_id: calls.append((services, kb_id, doc_id)),
-    )
+    monkeypatch.setattr(knowledge_bases, "enqueue_index_document", enqueue)
 
     response = await knowledge_bases.upload_document(
         "kb-1", request=_request(), upload=upload, server=server, user=user
     )
 
     assert response["id"] == "doc-1"
+    assert response["has_original"] is True
     assert calls == [(server.services, "kb-1", "doc-1")]
 
 
 def test_base_payload_includes_owner_display_fields() -> None:
     from octop.api.routers import knowledge_bases
 
-    owner = SimpleNamespace(username="Test", display_name=None)
     server = SimpleNamespace(
-        services=SimpleNamespace(user_repo=SimpleNamespace(get=lambda _id: owner))
+        services=SimpleNamespace(
+            user_repo=SimpleNamespace(get_names_many=lambda _ids: {7: ("Test", None)})
+        )
     )
     base = _Base(owner_user_id=7)
 
@@ -259,6 +273,96 @@ def test_base_payload_includes_owner_display_fields() -> None:
     assert payload["owner_display_name"] == "Test"
     assert payload["config"] == {}
     assert payload["effective_config"]["index"]["pdf_parse_mode"] == "auto_per_page"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("count", [4, 20])
+async def test_catalog_batches_metadata_off_loop_without_avatar_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, count: int
+) -> None:
+    from octop.api.routers import knowledge_bases
+    from octop.config import OctopConfig
+    from octop.infra.db.migrate import run_migrations
+    from octop.infra.db.pool import SqlitePool
+    from octop.infra.db.services import build_shared_services
+    from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE
+    from octop.infra.utils.paths import PathLayout
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    db = SqlitePool(tmp_path / "octop.db")
+    run_migrations(db)
+    services = build_shared_services(db=db, paths=PathLayout(tmp_path), config=OctopConfig())
+    server = SimpleNamespace(services=services)
+    owners = [services.user_repo.create(username=name, role="user") for name in ("ada", "bob")]
+    services.user_repo.set_display_name(owners[1], "Robert")
+    user = SimpleNamespace(id=owners[0], is_admin=True)
+    services.settings_repo.set("knowledge_retrieval_k", "7")
+    bases = [
+        services.knowledge_repo.create_base(
+            owner_user_id=owners[i % 2],
+            name=f"KB {i:02}",
+            shared=i != 0,
+            icon_url="https://example.org/icon.png",
+            config_json='{"query":{"retrieval_k":2}}' if i == 0 else "{}",
+        )
+        for i in range(count)
+    ]
+    group = services.repos.user_group_repo.create(name="Team", description=None)
+    services.repos.resource_group_grant_repo.replace(
+        RESOURCE_KNOWLEDGE_BASE, bases[1].id, [group.user_group_id]
+    )
+    icons = [knowledge_bases._kb_avatar_api_path(base.id) for base in bases[:3]]
+    for base, url in zip(bases[:3], icons, strict=True):
+        services.knowledge_repo.update_base(base.id, icon_url=url + "?v=old")
+    for base in bases[:2]:
+        services.profile_avatar_repo.put(RESOURCE_KNOWLEDGE_BASE, base.id, b"image", "image/png")
+
+    loop_thread = threading.get_ident()
+    trace: list[tuple[int, str]] = []
+    with db.connect() as conn:
+        conn.set_trace_callback(lambda sql: trace.append((threading.get_ident(), sql)))
+    try:
+        payloads = await knowledge_bases.list_bases(server, user)
+    finally:
+        with db.connect() as conn:
+            conn.set_trace_callback(None)
+    assert all(thread_id != loop_thread for thread_id, _ in trace)
+    queries = [sql for _, sql in trace]
+    assert len(queries) == 8  # catalog + owners + grants + avatar versions + 4 settings
+    assert len([q for q in queries if "FROM settings" in q]) == 4
+    assert len([q for q in queries if "FROM users" in q]) == 1
+    assert len([q for q in queries if "FROM resource_group_grant" in q]) == 1
+    avatars = [q for q in queries if "FROM profile_avatars" in q]
+    assert len(avatars) == 1
+    assert "SELECT owner_id, updated_at FROM profile_avatars" in avatars[0]
+    assert [p["id"] for p in payloads] == [base.id for base in bases]
+    assert [p["visibility"] for p in payloads[:3]] == ["owner", "groups", "all"]
+    assert payloads[1]["group_ids"] == [group.user_group_id]
+    assert [p["owner_display_name"] for p in payloads[:2]] == ["ada", "Robert"]
+    assert [p["effective_config"]["query"]["retrieval_k"] for p in payloads[:2]] == [2, 7]
+    assert payloads[0]["icon_url"] == services.avatars(RESOURCE_KNOWLEDGE_BASE).url(
+        bases[0].id, icons[0]
+    )
+    assert payloads[2]["icon_url"] == icons[2]
+    assert payloads[3]["icon_url"] == "https://example.org/icon.png"
+    services.settings_repo.set("knowledge_retrieval_k", "9")
+    refreshed = await knowledge_bases.list_bases(server, user)
+    assert refreshed[1]["effective_config"]["query"]["retrieval_k"] == 9
+    db.close()
+
+
+@pytest.mark.asyncio
+async def test_capability_runs_off_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    from octop.api.routers import knowledge_bases
+
+    loop_thread = threading.get_ident()
+
+    def probe(_server):
+        assert threading.get_ident() != loop_thread
+        return {"usable": True}
+
+    monkeypatch.setattr(knowledge_bases, "_capability_payload", probe)
+    assert await knowledge_bases.capability(SimpleNamespace(), object()) == {"usable": True}
 
 
 def test_create_and_update_base_body_validate_config() -> None:
@@ -289,13 +393,13 @@ async def test_preview_document_returns_extracted_text(
 ) -> None:
     from octop.api.routers import knowledge_bases
 
-    service = SimpleNamespace(
-        preview_document=lambda *_args, **_kwargs: {
-            "id": "doc-1",
-            "filename": "notes.md",
-            "text": "# Hello",
-        }
-    )
+    loop_thread = threading.get_ident()
+
+    def preview(*_args, **_kwargs):
+        assert threading.get_ident() != loop_thread
+        return {"id": "doc-1", "filename": "notes.md", "text": "# Hello"}
+
+    service = SimpleNamespace(preview_document=preview)
     server = SimpleNamespace(services=_services())
     user = SimpleNamespace(id=1, is_admin=False)
     monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
@@ -315,13 +419,13 @@ async def test_download_document_file_returns_original_bytes(
 
     path = tmp_path / "doc.pdf"
     path.write_bytes(b"%PDF-1.4 test")
-    service = SimpleNamespace(
-        resolve_document_file=lambda *_args, **_kwargs: (
-            path,
-            "报告.pdf",
-            "application/pdf",
-        )
-    )
+    loop_thread = threading.get_ident()
+
+    def resolve(*_args, **_kwargs):
+        assert threading.get_ident() != loop_thread
+        return path, "报告.pdf", "application/pdf"
+
+    service = SimpleNamespace(resolve_document_file=resolve)
     server = SimpleNamespace(services=_services())
     user = SimpleNamespace(id=1, is_admin=False)
     monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: service)
@@ -703,6 +807,46 @@ async def test_reindex_document_enqueues_job(
 
 
 @pytest.mark.asyncio
+async def test_reindex_base_prepares_files_off_loop_then_enqueues_on_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.api.routers import knowledge_bases
+
+    loop_thread = threading.get_ident()
+    loop = asyncio.get_running_loop()
+    events = []
+
+    class Service:
+        def get_writable_base(self, *args, **kwargs):
+            assert threading.get_ident() != loop_thread
+
+        def list_documents(self, *args, **kwargs):
+            assert threading.get_ident() != loop_thread
+            return [_Document(is_dir=True), _Document(id="a"), _Document(id="b")]
+
+        def reindex_document(self, kb_id, doc_id, **kwargs):
+            assert threading.get_ident() != loop_thread
+            events.append(("prepare", doc_id))
+
+    def enqueue(_services, kb_id, doc_id):
+        assert asyncio.get_running_loop() is loop
+        events.append(("enqueue", doc_id))
+
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: Service())
+    monkeypatch.setattr(knowledge_bases, "_require_usable", lambda *_: None)
+    monkeypatch.setattr(knowledge_bases, "enqueue_index_document", enqueue)
+
+    result = await knowledge_bases.reindex_base(
+        "kb-1",
+        _request(),
+        SimpleNamespace(services=_services()),
+        SimpleNamespace(id=1, is_admin=False),
+    )
+    assert result == {"enqueued": 2}
+    assert events == [("prepare", "a"), ("enqueue", "a"), ("prepare", "b"), ("enqueue", "b")]
+
+
+@pytest.mark.asyncio
 async def test_onnx_download_starts_catalog_model(monkeypatch: pytest.MonkeyPatch) -> None:
     from octop.api.routers import knowledge_bases
 
@@ -846,21 +990,25 @@ async def test_move_document_to_another_base_queues_its_pending_files(
     calls: list[dict[str, object]] = []
     moved = _Document(id="doc-1", path="act.md", filename="act.md", kb_id="kb-2")
     queued: list[object] = []
+    loop = asyncio.get_running_loop()
+    loop_thread = threading.get_ident()
 
     class _FakeService:
         def move_document(self, kb_id: str, doc_id: str, **kwargs: object) -> _Document:
+            assert threading.get_ident() != loop_thread
             calls.append(kwargs)
             return moved
 
         def pending_file_ids(self, document: _Document) -> list[str]:
+            assert threading.get_ident() != loop_thread
             return ["doc-1", "doc-2"] if document is moved else []
 
+    def enqueue(_services, kb_id, doc_id):
+        assert asyncio.get_running_loop() is loop
+        queued.append((kb_id, doc_id))
+
     monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _server: _FakeService())
-    monkeypatch.setattr(
-        knowledge_bases,
-        "enqueue_index_document",
-        lambda _services, kb_id, doc_id: queued.append((kb_id, doc_id)),
-    )
+    monkeypatch.setattr(knowledge_bases, "enqueue_index_document", enqueue)
 
     result = await knowledge_bases.move_document(
         kb_id="kb-1",

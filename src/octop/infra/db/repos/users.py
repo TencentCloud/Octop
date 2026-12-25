@@ -4,11 +4,20 @@ from __future__ import annotations
 
 import builtins
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from itertools import batched
 from typing import Any
 
 from octop.infra.db.pool import DatabasePool
-from octop.infra.db.repos._base import DbRow, bool_int, insert_returning_id, map_rows, now_ts
+from octop.infra.db.repos._base import (
+    DbRow,
+    bool_int,
+    insert_returning_id,
+    map_rows,
+    now_ts,
+    sql_in_placeholders,
+)
 
 
 def _parse_permissions(raw: object) -> builtins.list[str]:
@@ -151,6 +160,20 @@ class UserRepo:
         with self._db.connect() as conn:
             r = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return UserRow.from_row(r) if r else None
+
+    def get_names_many(self, user_ids: Iterable[int]) -> dict[int, tuple[str, str | None]]:
+        """Return only the public name fields needed by resource catalogs."""
+        names: dict[int, tuple[str, str | None]] = {}
+        with self._db.connect() as conn:
+            for batch in batched(dict.fromkeys(user_ids), 900):
+                placeholders = sql_in_placeholders(len(batch))
+                rows = conn.execute(
+                    f"SELECT id, username, display_name FROM users WHERE id IN ({placeholders})",
+                    batch,
+                ).fetchall()
+                for row in rows:
+                    names[int(row["id"])] = (row["username"], row["display_name"])
+        return names
 
     def get_by_username(self, username: str) -> UserRow | None:
         with self._db.connect() as conn:
