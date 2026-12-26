@@ -54,6 +54,19 @@ The root can be overridden with `OCTOP_HOME` (absolute path). Most
 sub-paths are exposed as properties on `PathLayout` in
 `octop.infra.utils.paths`.
 
+## Remote knowledge embeddings with Volcengine Ark
+
+In Models, add an embedding model such as `doubao-embedding-vision-251215`
+with the Ark base URL `https://ark.cn-beijing.volces.com/api/v3` and your API key.
+Test the model, then select it under knowledge-base settings. For an opaque
+deployment ID (`ep-*`), use the full URL ending in `/embeddings/multimodal`
+and mark the model as an embedding model.
+
+Octop uses [Ark multimodal embeddings](https://docs.volcengine.com/docs/ark/vectorization?lang=zh)
+for text chunks and queries. Each request produces one dense vector, so indexing
+sends a separate request for each distinct chunk in a document. Coding Plan
+and other OpenAI-compatible base URLs keep standard text batching.
+
 ## Local knowledge indexing and systemd resource limits
 
 Local ONNX embeddings process one chunk at a time with two inference threads.
