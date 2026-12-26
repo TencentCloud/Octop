@@ -664,3 +664,29 @@ describe("pending HITL on older pages", () => {
     expect(messages.some((m) => m.content === "older question")).toBe(true);
   });
 });
+
+describe("refreshHistory live reattach", () => {
+  it("reattaches to the thread stream when refreshHistory reports an active turn", async () => {
+    chatStore.setHistoryPage(
+      thread,
+      [{ id: "u1", role: "user", content: "run tools", timestamp: 1 }],
+      { hasMore: false, nextOffset: 0 },
+    );
+    const attachSpy = vi
+      .spyOn(chatStore, "attachThread")
+      .mockResolvedValue(undefined);
+    vi.spyOn(octopThreadsApi, "history").mockResolvedValue({
+      thread_id: thread,
+      turn_active: true,
+      messages: [
+        { id: "u1", role: "user", content: "run tools", timestamp: 1 },
+      ],
+      has_more: false,
+    });
+    const { result } = renderHook(() => useChat(thread, "agent"));
+    await act(async () => {
+      await result.current.refreshHistory();
+    });
+    expect(attachSpy).toHaveBeenCalledWith(thread, "agent", thread);
+  });
+});

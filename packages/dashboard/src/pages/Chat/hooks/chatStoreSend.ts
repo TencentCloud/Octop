@@ -213,18 +213,34 @@ async function sendTurnWebSocket(
           settle(true);
           return;
         }
-        localTurn?.observe(data as unknown as Record<string, unknown>);
+        const frameTurnId =
+          typeof (data as { turn_id?: unknown }).turn_id === "string"
+            ? ((data as { turn_id?: unknown }).turn_id as string).trim()
+            : "";
         if (frameType === "turn.started" || frameType === "turn.resumed") {
           sawTurnStarted = true;
+        } else if (
+          frameTurnId &&
+          (frameType === "steer.queued" ||
+            (frameType === "steer.ack" &&
+              (String((data as { status?: unknown }).status || "") ===
+                "queued" ||
+                String((data as { status?: unknown }).status || "") ===
+                  "idempotent")))
+        ) {
+          sawTurnStarted = true;
+          if (!state.activeTurnId) state.activeTurnId = frameTurnId;
         }
-        const frameTurnId = (data as { turn_id?: unknown }).turn_id;
         if (
-          frameType === "turn.ended" &&
-          typeof frameTurnId === "string" &&
-          state.activeTurnId &&
-          frameTurnId !== state.activeTurnId
+          (frameType === "turn.ended" ||
+            frameType === "done" ||
+            frameType === "error") &&
+          frameTurnId &&
+          (!sawTurnStarted ||
+            (state.activeTurnId && frameTurnId !== state.activeTurnId))
         )
           return;
+        localTurn?.observe(data as unknown as Record<string, unknown>);
         if (applyThreadTitleFrame(data as unknown as Record<string, unknown>)) {
           return;
         }

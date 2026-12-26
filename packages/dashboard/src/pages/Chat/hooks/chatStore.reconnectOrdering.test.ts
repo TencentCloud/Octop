@@ -310,3 +310,198 @@ it("treats a pending steer accepted as a fresh turn on an idle server as a new q
   expect(question?.steerPending).toBeFalsy();
   expect(question?.steer).toBeFalsy();
 });
+
+it("ignores stale turn.ended and done from a prior turn before turn.started arrives", async () => {
+  store.appendUserMessage(session, {
+    id: "u2",
+    role: "user",
+    content: "second question",
+    timestamp: 1,
+  });
+  const pending = store.sendTurn(
+    session,
+    "second question",
+    "agent",
+    "",
+    undefined,
+    undefined,
+    null,
+    session,
+  );
+  await Promise.resolve();
+  const socket = Socket.instances[0];
+  // Previous turn unwinding in finally after the new socket already subscribed.
+  socket.frame({ type: "done", thread_id: session, turn_id: "old-turn" });
+  socket.frame({ type: "turn.ended", thread_id: session, turn_id: "old-turn" });
+  expect(store.getSnapshot(session).isStreaming).toBe(true);
+  expect(store.hasLiveSocket(session)).toBe(true);
+  expect(socket.readyState).toBe(Socket.OPEN);
+
+  socket.frame({
+    type: "turn.started",
+    thread_id: session,
+    turn_id: "new-turn",
+  });
+  socket.frame({
+    type: "tool_call_chunk",
+    thread_id: session,
+    turn_id: "new-turn",
+    id: "call_1",
+    name: "web_search",
+    args: '{"q":"octop"}',
+  });
+  expect(store.getSnapshot(session).isStreaming).toBe(true);
+  expect(
+    store
+      .getSnapshot(session)
+      .messages.some((m) => m.toolData?.name === "web_search"),
+  ).toBe(true);
+  socket.frame({
+    type: "token",
+    thread_id: session,
+    turn_id: "new-turn",
+    content: "final answer",
+  });
+  socket.frame({
+    type: "turn.ended",
+    thread_id: session,
+    turn_id: "new-turn",
+  });
+  await pending;
+  expect(store.getSnapshot(session).isStreaming).toBe(false);
+  expect(store.getSnapshot(session).messages.at(-1)?.content).toBe(
+    "final answer",
+  );
+});
+
+it("settles sendTurn when admitted as a queued steer on an already-active turn", async () => {
+  const pending = store.sendTurn(
+    session,
+    "follow-up",
+    "agent",
+    "",
+    undefined,
+    undefined,
+    null,
+    session,
+  );
+  await Promise.resolve();
+  const socket = Socket.instances[0];
+  socket.frame({
+    type: "steer.ack",
+    status: "queued",
+    thread_id: session,
+    turn_id: "active-turn",
+  });
+  expect(store.getSnapshot(session).activeTurnId).toBe("active-turn");
+  socket.frame({
+    type: "turn.ended",
+    thread_id: session,
+    turn_id: "active-turn",
+  });
+  await pending;
+  expect(store.getSnapshot(session).isStreaming).toBe(false);
+});
+
+it("re-arms finish and emits streamStart when a turn starts after turn_status idle on attachThread", async () => {
+  const events: string[] = [];
+  const off = store.onStreamEvent((event) => {
+    if (event.sessionId === session) events.push(event.kind);
+  });
+  try {
+    store.setMessages(session, [
+      { id: "u", role: "user", content: "question", timestamp: 1 },
+    ]);
+    await store.attachThread(session, "agent", session);
+    const socket = Socket.instances[0];
+    // Reconnect briefly observes idle before the server marks the turn active.
+    socket.frame({ type: "turn_status", active: true, thread_id: session });
+    socket.frame({ type: "turn_status", active: false, thread_id: session });
+    expect(store.getSnapshot(session).isStreaming).toBe(false);
+
+    // Subsequent turn.started on the same open socket must enter streaming and
+    // settle cleanly on turn.ended instead of hitting a latched finished flag.
+    socket.frame({
+      type: "turn.started",
+      thread_id: session,
+      turn_id: "t-next",
+    });
+    expect(store.getSnapshot(session).isStreaming).toBe(true);
+    socket.frame({
+      type: "tool_call_chunk",
+      thread_id: session,
+      turn_id: "t-next",
+      id: "call_2",
+      name: "read_file",
+      args: '{"path":"a.ts"}',
+    });
+    socket.frame({
+      type: "turn.ended",
+      thread_id: session,
+      turn_id: "t-next",
+    });
+    expect(store.getSnapshot(session).isStreaming).toBe(false);
+    expect(events).toEqual([
+      "streamStart",
+      "streamEnd",
+      "streamStart",
+      "streamEnd",
+    ]);
+  } finally {
+    off();
+  }
+});
+
+it("promotes an idle solo attachThread socket to streaming when live host chunks arrive", async () => {
+  const events: string[] = [];
+  const off = store.onStreamEvent((event) => {
+    if (event.sessionId === session) events.push(event.kind);
+  });
+  try {
+    store.setMessages(session, [
+      { id: "u", role: "user", content: "question", timestamp: 1 },
+    ]);
+    await store.attachThread(session, "agent", session);
+    const socket = Socket.instances[0];
+    socket.frame({ type: "turn_status", active: false, thread_id: session });
+    expect(store.getSnapshot(session).isStreaming).toBe(false);
+
+    socket.frame({
+      type: "tool_call_chunk",
+      thread_id: session,
+      id: "call_live",
+      name: "grep_search",
+      args: '{"query":"foo"}',
+    });
+    expect(store.getSnapshot(session).isStreaming).toBe(true);
+    expect(events).toEqual(["streamStart"]);
+
+    socket.frame({ type: "done", thread_id: session });
+    expect(store.getSnapshot(session).isStreaming).toBe(false);
+    expect(events).toEqual(["streamStart", "streamEnd"]);
+  } finally {
+    off();
+  }
+});
+
+it("keeps an idle attachThread listen socket open when a stray turn.ended arrives", async () => {
+  const events: string[] = [];
+  const off = store.onStreamEvent((event) => {
+    if (event.sessionId === session) events.push(event.kind);
+  });
+  try {
+    await store.attachThread(session, "agent", session);
+    const socket = Socket.instances[0];
+    socket.frame({ type: "turn_status", active: false, thread_id: session });
+    socket.frame({
+      type: "turn.ended",
+      thread_id: session,
+      turn_id: "stale-turn",
+    });
+    expect(socket.readyState).toBe(Socket.OPEN);
+    expect(store.hasLiveSocket(session)).toBe(true);
+    expect(events).toEqual([]);
+  } finally {
+    off();
+  }
+});
