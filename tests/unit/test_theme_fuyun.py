@@ -74,7 +74,7 @@ def test_packages_an_installable_theme(tmp_path: Path) -> None:
     assert "视疲劳" in manifest.description
     assert entry == out.resolve()
     with zipfile.ZipFile(archive) as zf:
-        assert {"theme.json", "preview.png", "theme.css", "index.html"} <= set(zf.namelist())
+        assert {"theme.json", "preview.webp", "theme.css", "index.html"} <= set(zf.namelist())
     install_theme_zip(tmp_path / "themes", archive.read_bytes())
     installed = json.loads((tmp_path / "themes" / "fuyun" / "theme.json").read_text(encoding="utf-8"))
     assert installed["id"] == "fuyun"
