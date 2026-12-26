@@ -481,6 +481,10 @@ while delivery is still appropriate. Empty visible text ends the round before
 any message or push record is written. Clients sending only the schedule
 preserve previously saved generation settings.
 
+Automatic capture skips expert-to-expert assignments and generated inbox
+follow-ups. They remain in conversation history. Proactive care also excludes
+older episodes from the receiving expert's peer threads before ranking them.
+
 The extraction-config API accepts independent `memory_capture_enabled` and
 `memory_recall_inject_enabled` booleans. Both default to `true`: set the first to
 `false` to stop automatic conversation-event capture, or the second to `false` to
