@@ -219,6 +219,16 @@ display the failure separately. Team rooms publish an `error` frame followed by
 history display. These diagnostics and automatic team failure notifications do
 not become long-term memory.
 
+### IM conversation updates
+
+For incoming IM turns, the user's `/api/notifications/ws` connection receives
+`{"type":"im.thread_changed","agent_id":"…","thread_id":"…"}` when the
+question is projected and when the turn ends or pauses. Refresh the session
+list and active history on receipt. The notification contains no message text
+and should not raise a toast. Ready projections store the question immediately
+and deduplicate it by ID at completion. While the turn runs, `turn_active`
+is local to the serving process. IM reply tokens are not mirrored to this socket.
+
 ### Legacy SSE
 
 The previous `POST /agents/{id}/chat/stream` is gone. The dashboard

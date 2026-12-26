@@ -2092,7 +2092,7 @@ class BridgeManager:
                     "frame": {
                         "type": "turn_status",
                         "thread_id": thread_id,
-                        "active": hub.is_turn_active(thread_id),
+                        "active": hub.is_streaming_turn(thread_id),
                     },
                 }
             )

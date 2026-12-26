@@ -23,6 +23,7 @@ import {
   claimSystemPush,
   markPushHandled,
   parseDashboardPushFrame,
+  parseImThreadChangedFrame,
   parseTurnEndedFrame,
   pushDedupeKey,
   readSystemNotifyPermission,
@@ -327,10 +328,11 @@ export function useDashboardPushToast(): void {
           });
           return;
         }
-        const parsed = parseDashboardPushFrame(raw);
+        const parsed =
+          parseImThreadChangedFrame(raw) ?? parseDashboardPushFrame(raw);
         if (!parsed) return;
         void refreshRef.current({ silent: true });
-        // A proactive run wrote to this thread outside the chat socket. Stale it
+        // A proactive or IM turn wrote to this thread outside the chat socket. Stale it
         // here (not in the chat page listener) so the cached page is dropped
         // even when the push lands while another route is open.
         invalidateHistory(parsed.thread_id);
@@ -340,6 +342,8 @@ export function useDashboardPushToast(): void {
           sessionId: parsed.thread_id,
           agentId: parsed.agent_id,
         });
+        // The IM client owns notifications. Only refresh the conversation here.
+        if (parsed.type === "im.thread_changed") return;
         const permission = readSystemNotifyPermission(
           window.isSecureContext,
           typeof Notification === "undefined" ? undefined : Notification,

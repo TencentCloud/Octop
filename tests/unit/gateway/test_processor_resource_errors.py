@@ -156,15 +156,19 @@ async def test_terminal_error_is_saved_before_delivery_even_if_consumer_closes(e
     if entry == "im":
         msg.channel_id, msg.channel_type = "feishu-test", "feishu"
     events = processor.iter_turn_chunks(msg) if entry == "dashboard" else processor(msg)
+    expected_writes = 2 if entry == "im" else 1
     try:
         async for event in events:
             if (event.get("type") if isinstance(event, dict) else event.type) == "error":
-                assert len(appended) == 1
-                assert any("octop_stream_error" in item.message_json for item in appended[0])
+                assert len(appended) == expected_writes
+                if entry == "im":
+                    assert [item.role for item in appended[0]] == ["human"]
+                    assert appended[0][0].message_id == appended[-1][0].message_id
+                assert any("octop_stream_error" in item.message_json for item in appended[-1])
                 break
     finally:
         await events.aclose()
-    assert len(appended) == 1  # Closing must not append a duplicate error turn.
+    assert len(appended) == expected_writes  # Closing must not append another error.
 
 
 def _duration_ms(items: list[Any]) -> int | None:
@@ -190,8 +194,9 @@ async def test_im_turn_records_duration_before_history_is_stored() -> None:
     events = [event async for event in processor(msg)]
 
     assert events[-1].type == "completed"
-    assert appended
-    duration = _duration_ms(appended[0])
+    assert len(appended) == 2
+    assert _duration_ms(appended[0]) is None
+    duration = _duration_ms(appended[-1])
     assert duration is not None
     assert duration >= 0
 

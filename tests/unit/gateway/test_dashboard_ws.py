@@ -66,6 +66,26 @@ def _stream_frames(frames: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def test_im_activity_is_independent_of_live_streams_and_other_turns() -> None:
+    hub = WebSocketHub()
+    hub.mark_im_turn_active("thread", "first")
+    hub.mark_im_turn_active("thread", "second")
+    hub.mark_im_turn_idle("thread", "first")
+    assert hub.is_turn_active("thread")
+    assert not hub.is_turn_active("other")
+    assert not hub.is_streaming_turn("thread")
+    hub.mark_turn_active("thread")
+    hub.mark_im_turn_idle("thread", "second")
+    assert hub.is_streaming_turn("thread")
+    assert hub.is_turn_active("thread")
+    hub.mark_im_turn_active("thread", "third")
+    hub.mark_turn_idle("thread")
+    assert hub.is_turn_active("thread")
+    assert not hub.is_streaming_turn("thread")
+    hub.mark_im_turn_idle("thread", "third")
+    assert not hub.is_turn_active("thread")
+
+
 @pytest.mark.asyncio
 async def test_ws_hub_push() -> None:
     hub = WebSocketHub()

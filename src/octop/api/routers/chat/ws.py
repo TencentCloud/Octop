@@ -145,7 +145,7 @@ async def dashboard_chat_ws(
                     {
                         "type": "turn_status",
                         "thread_id": thread_id,
-                        "active": hub.is_turn_active(thread_id),
+                        "active": hub.is_streaming_turn(thread_id),
                     },
                 )
                 expired = gateway.steer.sweep_expired(thread_id)

@@ -39,6 +39,7 @@ class WebSocketHub:
         self._user_conns: dict[int, set[str]] = {}
         self._conn_user: dict[str, int] = {}
         self._active_turns: set[str] = set()
+        self._im_turns: dict[str, set[str]] = {}
 
     def register(
         self,
@@ -108,8 +109,26 @@ class WebSocketHub:
     def mark_turn_idle(self, thread_id: str) -> None:
         self._active_turns.discard(thread_id.strip())
 
-    def is_turn_active(self, thread_id: str) -> bool:
+    def mark_im_turn_active(self, thread_id: str, turn_id: str) -> None:
+        tid = thread_id.strip()
+        if tid and turn_id:
+            self._im_turns.setdefault(tid, set()).add(turn_id)
+
+    def mark_im_turn_idle(self, thread_id: str, turn_id: str) -> None:
+        tid = thread_id.strip()
+        turns = self._im_turns.get(tid)
+        if turns is not None:
+            turns.discard(turn_id)
+            if not turns:
+                del self._im_turns[tid]
+
+    def is_streaming_turn(self, thread_id: str) -> bool:
+        """Only live Dashboard streams send tokens and a terminal frame to subscribers."""
         return thread_id.strip() in self._active_turns
+
+    def is_turn_active(self, thread_id: str) -> bool:
+        """History and busy checks also cover turns delivered over IM."""
+        return self.is_streaming_turn(thread_id) or thread_id.strip() in self._im_turns
 
     def has_subscribers(self, thread_id: str) -> bool:
         """True when at least one Dashboard socket is bound to *thread_id*."""

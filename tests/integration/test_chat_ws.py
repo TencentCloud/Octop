@@ -348,6 +348,27 @@ async def test_ws_subscribe_turn_status_idle(env: Any) -> None:
     assert frame == {"type": "turn_status", "thread_id": tid, "active": False}
 
 
+async def test_im_activity_is_visible_in_history_without_resuming_a_chat_stream(env: Any) -> None:
+    client, server, _fake, auth, _other, agent_id = env
+    threads = f"/api/agents/{agent_id}/threads"
+    created = await client.post(threads, headers=auth)
+    created.raise_for_status()
+    tid = created.json()["thread_id"]
+    hub = server.app_runtime.gateway.ws_hub
+    hub.mark_im_turn_active(tid, "im-1")
+    try:
+        history = await client.get(f"{threads}/{tid}/history", headers=auth)
+        assert history.json()["turn_active"] is True
+        listed = await client.get(threads, headers=auth)
+        assert next(row for row in listed.json() if row["thread_id"] == tid)["turn_active"] is True
+        frame = await _subscribe_ws(client, agent_id, auth, tid)
+        assert frame == {"type": "turn_status", "thread_id": tid, "active": False}
+    finally:
+        hub.mark_im_turn_idle(tid, "im-1")
+    history = await client.get(f"{threads}/{tid}/history", headers=auth)
+    assert history.json()["turn_active"] is False
+
+
 async def test_ws_subscribe_rejects_another_users_thread(env: Any) -> None:
     c, _srv, _fake, alice_auth, bob_auth, aid = env
     response = await c.patch(
