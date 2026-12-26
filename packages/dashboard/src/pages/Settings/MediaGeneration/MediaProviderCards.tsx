@@ -247,6 +247,15 @@ export function MediaProviderCards({
           })}
 
           {unconfiguredPresets.map((preset) => {
+            const imageModels = Array.isArray(preset.image_models)
+              ? preset.image_models
+              : [];
+            const videoModels = Array.isArray(preset.video_models)
+              ? preset.video_models
+              : [];
+            const threeDModels = Array.isArray(preset.three_d_models)
+              ? preset.three_d_models
+              : [];
             return (
               <OctopCard
                 key={`preset-${preset.provider}`}
@@ -298,11 +307,8 @@ export function MediaProviderCards({
                       <Images size={13} />
                       {t("mediaGeneration.image")}
                     </span>
-                    <span
-                      className={DETAIL_VALUE_CLASS}
-                      title={preset.image_models[0]}
-                    >
-                      {preset.image_models[0]}
+                    <span className={DETAIL_VALUE_CLASS} title={imageModels[0]}>
+                      {imageModels[0]}
                     </span>
                   </div>
                   <div className={DETAIL_ROW_CLASS}>
@@ -310,14 +316,11 @@ export function MediaProviderCards({
                       <Video size={13} />
                       {t("mediaGeneration.video")}
                     </span>
-                    <span
-                      className={DETAIL_VALUE_CLASS}
-                      title={preset.video_models[0]}
-                    >
-                      {preset.video_models[0]}
+                    <span className={DETAIL_VALUE_CLASS} title={videoModels[0]}>
+                      {videoModels[0]}
                     </span>
                   </div>
-                  {preset.three_d_models.length > 0 && (
+                  {threeDModels.length > 0 && (
                     <div className={DETAIL_ROW_CLASS}>
                       <span className={DETAIL_LABEL_CLASS}>
                         <Box size={13} />
@@ -325,9 +328,9 @@ export function MediaProviderCards({
                       </span>
                       <span
                         className={DETAIL_VALUE_CLASS}
-                        title={preset.three_d_models[0]}
+                        title={threeDModels[0]}
                       >
-                        {preset.three_d_models[0]}
+                        {threeDModels[0]}
                       </span>
                     </div>
                   )}
