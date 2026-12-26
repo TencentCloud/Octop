@@ -34,6 +34,8 @@ config:
 secrets:
   database: octop-pg
   admin: octop-admin
+  # Existing Secret with cloud.key for Tencent Cloud logins across Pods.
+  cloud: ""
 
 # Use an already deployed CubeSandbox. Pick an Octop release that includes
 # CubeSandbox support. Credentials stay in a Secret created beforehand. This

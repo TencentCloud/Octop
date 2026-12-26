@@ -128,11 +128,14 @@ def import_tccli(profile: str | None, as_user: str | None, as_json: bool, quiet:
 
     paths = PathLayout.from_env()
     with open_cli_services() as services:
-        store = open_cloud_credential_store(
-            paths.root,
-            services.config,
-            services.repos.secret_repo,
-        )
+        try:
+            store = open_cloud_credential_store(
+                paths.root,
+                services.config,
+                services.repos.secret_repo,
+            )
+        except OctopError as exc:
+            raise click.ClickException(exc.message) from exc
         store.save(uid, credential)
         owner_row = services.user_repo.get(uid)
         services.audit_repo.user_event(

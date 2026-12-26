@@ -228,6 +228,7 @@ Each variable, when set, takes precedence over the matching key in
 | `OCTOP_MAX_UPLOAD_MB` | int | `100` | Max upload size in MiB for chat attachments, IM inbound, and knowledge documents (1–1024) |
 | `OCTOP_SSRF_ALLOWLIST` | comma-sep list | empty | Outbound targets that may be private / LAN addresses for voice providers, OAuth MCP discovery and token calls, and other guarded probes: host names (`whisper.corp`), `.suffix` domains (`.lan`) or CIDRs (`192.168.1.0/24`). Targets are still resolved and pinned to the checked IP. Listing a name trusts its DNS answers. Empty keeps the default public-https-only policy |
 | `OCTOP_SSRF_ALLOW_HTTP` | bool | `false` | Let targets in `OCTOP_SSRF_ALLOWLIST` use plain `http`; everything else stays https-only |
+| `OCTOP_CLOUD_KEY_FILE` | absolute path | unset | Read-only [Tencent Cloud login key](#tencent-cloud-logins) shared by PostgreSQL replicas |
 | `OCTOP_DATABASE_URL` | string | empty | Full DSN — overrides the `OCTOP_DATABASE_*` fields below |
 | `OCTOP_DATABASE_DRIVER` | `sqlite` \| `postgresql` | `sqlite` | Storage backend |
 | `OCTOP_DATABASE_SQLITE_PATH` | path | `octop.db` | SQLite file path (relative to `OCTOP_HOME` unless absolute) |
@@ -366,6 +367,32 @@ old secret is overwritten in place — no zero-downtime rotation today.
 Per-agent provider credentials (e.g. API keys) live in the SQLite
 `providers` table and are surfaced through
 `infra/connectors/credential_crypto.py` for connector OAuth flows.
+
+### Tencent Cloud logins
+
+When several Octop processes share PostgreSQL, provide the **same Fernet key**
+to every server and `octop cloud import-tccli` process. Set
+`OCTOP_CLOUD_KEY_FILE` to the absolute path of a private, read-only file outside
+`OCTOP_HOME`. The [Helm chart](../deploy/helm/octop/README.md#tencent-cloud-logins)
+mounts this file when `secrets.cloud` names an existing Secret. Keep a separate
+backup of the key. A missing or malformed configured file blocks Cloud access.
+
+To retain existing logins, use the original `OCTOP_HOME/secrets/cloud.key` from
+the instance that saved them. For a new installation, generate a key once on a
+trusted host in a protected directory using the Octop Python environment.
+
+```sh
+(umask 077 && python -c 'from cryptography.fernet import Fernet; open("cloud.key", "xb").write(Fernet.generate_key())')
+```
+
+Update all replicas together before accepting new authorizations. Old logins
+sealed with a different or lost key need reauthorization. During import, an
+unreadable database row wins over a conflicting local login. Octop keeps the
+local ciphertext under `secrets/cloud/tencent-<id>.enc.<uuid>.bak` outside
+the automatic import path so it cannot restore a login after logout.
+
+If the variable is unset, a single PostgreSQL instance continues to use its
+local `cloud.key`. SQLite always keeps its own key and encrypted local files.
 
 ## Retired segmented history archive
 
