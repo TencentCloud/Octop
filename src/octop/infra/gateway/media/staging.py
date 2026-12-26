@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any, BinaryIO
+from typing import IO, Any
 
 from octop_gateway.channel import BaseChannel
 from octop_gateway.manager import ChannelManager
@@ -20,9 +20,10 @@ from octop_gateway.models import ContentPart, InboundMessage, TextContent
 from octop.infra.gateway.media.inbound_store import validate_inbound_size
 
 
-def _unique_name(resolve: Callable[..., str]) -> Callable[..., str]:
+def _unique_name(resolve: Callable[..., str], inbound: ContextVar[bool]) -> Callable[..., str]:
     def filename(*args: Any, **kwargs: Any) -> str:
-        return f"octop-{uuid.uuid4().hex}-{resolve(*args, **kwargs)}"
+        name = resolve(*args, **kwargs)
+        return f"octop-{uuid.uuid4().hex}-{name}" if inbound.get() else name
 
     return filename
 
@@ -31,6 +32,19 @@ class StagingChannelManager(ChannelManager):
     async def _register_channel(self, channel: BaseChannel) -> str:
         # The SDK stamps its own key onto the message after save() and ignores
         # the return value. Disambiguate before start(), on this instance only.
+        # Slack and WhatsApp also call the filename resolver for outgoing
+        # attachments. Only tag inbound files, even during concurrent sends.
+        inbound = ContextVar("preparing_inbound", default=False)
+        prepare = channel._prepare_inbound
+
+        async def prepare_inbound(*args: Any, **kwargs: Any) -> Any:
+            token = inbound.set(True)
+            try:
+                return await prepare(*args, **kwargs)
+            finally:
+                inbound.reset(token)
+
+        channel._prepare_inbound = prepare_inbound  # type: ignore[method-assign]
         # Weixin decrypts and names files before the shared persistence path.
         names = ["_resolve_media_filename"]
         if channel.channel_type == "weixin":
@@ -38,19 +52,19 @@ class StagingChannelManager(ChannelManager):
         for name in names:
             resolve = getattr(channel, name, None)
             if callable(resolve):
-                setattr(channel, name, _unique_name(resolve))
+                setattr(channel, name, _unique_name(resolve, inbound))
         return await super()._register_channel(channel)
 
 
 @dataclass
 class _Pending:
-    file: BinaryIO
+    file: IO[bytes]
     size: int
     expiry: asyncio.TimerHandle
     destination: str
 
 
-def _write_private(data: bytes) -> BinaryIO:
+def _write_private(data: bytes) -> IO[bytes]:
     # Anonymous where supported, otherwise an exclusive random file deleted on close.
     file = tempfile.TemporaryFile()  # noqa: SIM115 - owned by _Pending until expiry
     try:
@@ -62,7 +76,7 @@ def _write_private(data: bytes) -> BinaryIO:
     return file
 
 
-def _read(file: BinaryIO) -> bytes:
+def _read(file: IO[bytes]) -> bytes:
     file.seek(0)
     return file.read()
 
