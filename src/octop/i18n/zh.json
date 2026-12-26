@@ -1465,6 +1465,18 @@
     "unknown_tool": "未知的东方财富妙想工具：{name}"
   },
   "migrate": {
+    "database": {
+      "dsn": "请通过 OCTOP_MIGRATE_DATABASE_URL 指定新建 PostgreSQL 数据库的连接串。",
+      "integrity": "SQLite 完整性检查失败，请检查源数据库后重试。",
+      "schema": "数据库结构与当前 Octop 版本不匹配。请先使用当前版本的 Octop 升级 SQLite 数据库。",
+      "content": "源库包含知识库或全局技能包，其本地文件和索引需单独迁移。请继续使用 SQLite。",
+      "target": "请使用新建的 PostgreSQL 数据库，确保 public 为空且没有自定义模式。",
+      "copy": "复制 {table} 失败（{reason}），已回滚导入。",
+      "count": "表 {table} 的行数不一致，已回滚导入。",
+      "failed": "迁移失败（{reason}）。请检查 SQLite 源文件、目标数据库连接和权限。",
+      "checked": "已校验 {tables} 张表的 {rows} 行数据，并回滚 PostgreSQL 事务。配置未修改。",
+      "done": "已复制 {tables} 张表的 {rows} 行数据。请核对目标库后再切换数据库配置，并保留本地工作区和记忆文件。"
+    },
     "not_found": "未找到 {source} 的安装目录，请用 --from 指定。",
     "nothing": "在 {home} 中没有找到可迁移的内容。",
     "title": "{source}（{home}）→ 专家 {agent}",

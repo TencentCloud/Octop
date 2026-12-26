@@ -265,8 +265,10 @@ originals are stored in that same database (`public.skill_package_files` and
 `knowledge_bases`. SQLite keeps the local `skill-packages/` and
 `knowledge/` directories. The `vector` extension is not created by Octop
 migrations; enable it with `deploy/docker/postgres/init-vector.sql` or
-`CREATE EXTENSION vector` before indexing knowledge. There is no sqlite→PostgreSQL
-content migration in this release — pick the driver at install time.
+`CREATE EXTENSION vector` before indexing knowledge. The offline
+[SQLite to PostgreSQL transfer](cli.md#sqlite-to-postgresql) moves the control
+plane only. It refuses installations with knowledge bases or global skill packages
+because their local files and indexes need a separate transfer.
 
 ### Agent memory vs control plane
 

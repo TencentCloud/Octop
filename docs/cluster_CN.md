@@ -67,7 +67,9 @@ PostgreSQL 在这里仍然只有一台。数据库停了，所有 Octop 都不�
 
 ### 3.2 已有的 SQLite
 
-已经在用的 SQLite 数据不会自动迁过来。现在没有这个迁移工具。多台部署从一个新的 PostgreSQL 开始。
+已有实例可以用 [`octop migrate sqlite-to-postgres`](cli.md#sqlite-to-postgresql) 离线迁移控制面。请先备份、升级到当前版本并停止所有写入。通过环境变量 `OCTOP_MIGRATE_DATABASE_URL` 指定全新的 PostgreSQL 库，先运行 `octop migrate sqlite-to-postgres --from ~/.octop/octop.db --dry-run`。试跑也会向目标库发送包括凭据在内的全部数据，校验后回滚。核对目标后去掉 `--dry-run` 再执行，成功后手动切换服务的数据库配置。
+
+已有知识库或全局技能包的实例请继续使用 SQLite。迁移命令会拒绝这类实例，以免遗漏本地文件和索引。工作区、记忆和检查点文件仍需保留在原主机。未显式选择记忆后端的已有专家会继续使用 SQLite，部署多台之前请先规划这些本地数据的访问方式。
 
 ## 4. 一次请求会到哪一台
 

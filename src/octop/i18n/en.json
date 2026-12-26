@@ -1465,6 +1465,18 @@
     "unknown_tool": "Unknown Eastmoney Miaoxiang tool: {name}"
   },
   "migrate": {
+    "database": {
+      "dsn": "Set OCTOP_MIGRATE_DATABASE_URL to the connection string for a new PostgreSQL database.",
+      "integrity": "The SQLite integrity check failed. Check the source database before retrying.",
+      "schema": "The database schema does not match this Octop version. Upgrade SQLite with this version of Octop first.",
+      "content": "The source has knowledge bases or global skill packages. Their local files and indexes require a separate migration. Keep using SQLite.",
+      "target": "Use a new PostgreSQL database with an empty public schema and no custom schemas.",
+      "copy": "Could not copy {table} ({reason}). The import was rolled back.",
+      "count": "The row count for {table} differs. The import was rolled back.",
+      "failed": "Migration failed ({reason}). Check the source SQLite file, target connection and database privileges.",
+      "checked": "Verified {rows} rows across {tables} tables and rolled back the PostgreSQL transaction. No configuration changed.",
+      "done": "Copied {rows} rows across {tables} tables. Verify the target before switching database settings. Keep local workspaces and memory files."
+    },
     "not_found": "No {source} installation was found. Pass its directory with --from.",
     "nothing": "Nothing to migrate was found in {home}.",
     "title": "{source} ({home}) → expert {agent}",
