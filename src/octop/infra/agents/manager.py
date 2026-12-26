@@ -817,6 +817,10 @@ class AgentManager:
         """Attach the process-wide CronManager (must be set before boot())."""
         self._cron_manager = cron_manager
 
+    @property
+    def cron_manager(self) -> CronManager | None:
+        return self._cron_manager
+
     def set_on_agent_started(self, callback: Callable[[str], Awaitable[None]] | None) -> None:
         """Run after an expert finishes loading. Used to deliver a pending channel intro."""
         self._on_agent_started = callback

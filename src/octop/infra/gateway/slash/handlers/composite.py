@@ -13,7 +13,12 @@ from octop_harness.slash import SlashCommand, SlashSink, thread_message_count
 from octop.i18n.domains.agents import agent_error_message
 from octop.i18n.domains.slash import localized_rows, tr
 from octop.infra.agents.threads.context_breakdown import seed_and_shrink_snapshot
-from octop.infra.gateway.slash.ctx import SlashCtx, ensure_thread_id, lang_of
+from octop.infra.gateway.slash.ctx import (
+    SlashCtx,
+    ensure_thread_id,
+    lang_of,
+    list_owned_cron_jobs,
+)
 from octop.infra.gateway.slash.formatting import (
     format_duration,
     format_unix_datetime,
@@ -315,8 +320,7 @@ async def cmd_status(d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink:
             )
         )
     if ctx.cron_manager is not None:
-        cron_count = len(ctx.cron_manager.list_by_agent(ctx.agent_id, include_disabled=False))
-        rows.append(("cron_jobs", str(cron_count)))
+        rows.append(("cron_jobs", str(len(list_owned_cron_jobs(ctx)))))
     if agent_row is not None and agent_row.last_error:
         rows.append(
             (

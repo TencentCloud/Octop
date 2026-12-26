@@ -10,7 +10,13 @@ from octop.i18n.domains.slash import localized_rows, tr
 from octop.infra.agents.security import tool_execution_may_pause
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.slash.catalog import channel_origin
-from octop.infra.gateway.slash.ctx import SlashCtx, ensure_thread_id, lang_of, resolve_user_agent
+from octop.infra.gateway.slash.ctx import (
+    SlashCtx,
+    ensure_thread_id,
+    lang_of,
+    list_owned_cron_jobs,
+    resolve_user_agent,
+)
 from octop.infra.gateway.slash.formatting import markdown_bullets, markdown_kv_block
 from octop.infra.gateway.slash.help import format_help
 from octop.infra.gateway.slash.types import GatewayHandler
@@ -76,7 +82,7 @@ async def cmd_cron(d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink: S
     if sub != "list":
         await sink.text(tr("cron.usage", lang))
         return
-    jobs = ctx.cron_manager.list_by_agent(ctx.agent_id, include_disabled=False)
+    jobs = list_owned_cron_jobs(ctx)
     if not jobs:
         await sink.text(tr("cron.empty", lang))
         return

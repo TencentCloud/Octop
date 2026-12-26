@@ -83,7 +83,7 @@ from octop.infra.gateway.process.stream_project import (
 )
 from octop.infra.gateway.process.turn import ChatTurn
 from octop.infra.gateway.process.usage_record import UsageTracker, record_turn_usage
-from octop.infra.gateway.slash.catalog import HITL_APPROVAL_COMMANDS, spec_for
+from octop.infra.gateway.slash.catalog import HITL_APPROVAL_COMMANDS, channel_origin, spec_for
 from octop.infra.gateway.slash.ctx import SlashCtx, build_slash_ctx
 from octop.infra.gateway.slash.parser import parse_slash
 from octop.infra.gateway.slash.runner import try_handle_slash
@@ -845,6 +845,9 @@ class GlobalProcessor:
             agent_manager=self._agent_manager,
             usage_repo=self._usage_repo,
             message_repo=self._thread_message_repo,
+            cron_manager=(
+                None if channel_origin(channel_type) == "im" else self._agent_manager.cron_manager
+            ),
             agent_id=agent_id,
             user_id=user_id,
             channel_type=channel_type,
