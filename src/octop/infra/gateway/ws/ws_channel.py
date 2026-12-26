@@ -593,6 +593,21 @@ def _continuation_inbound(original: InboundMessage, bundle: DrainBundle) -> Inbo
     )
 
 
+async def fail_parked_steers(server: Any, thread_id: str, turn_id: str) -> None:
+    """Release only the interrupted turn, never a newly started continuation."""
+    gateway = getattr(getattr(server, "app_runtime", None), "gateway", None)
+    if gateway is None:
+        return
+    steer = gateway.steer
+    state = steer.get_state(thread_id)
+    if state is None or state.turn_id != turn_id or state.phase != "hitl_paused":
+        return
+    steer.release_staged_hitl(thread_id)
+    discarded = steer.end_turn(thread_id, failed=True)
+    if discarded is not None:
+        await _push_discarded(gateway.ws_hub, thread_id, discarded)
+
+
 async def resume_parked_steers(
     server: Any,
     *,

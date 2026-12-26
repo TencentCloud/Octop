@@ -399,6 +399,8 @@ class Gateway:
         logger.info("Gateway channels reloaded from DB (%d enabled)", len(enabled))
 
     async def shutdown(self) -> None:
+        if self._processor is not None:
+            await self._processor.hitl_coordinator.stop_dashboard_resumes()
         welcome_tasks = list(self._welcome_tasks)
         for welcome in welcome_tasks:
             welcome.cancel()
