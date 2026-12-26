@@ -323,8 +323,12 @@ class ProactiveCareService:
             logger.warning("ProactiveCareService: list_episodes failed agent=%s: %s", agent_id, exc)
             return
 
+        # Older captures stored peer assignments as user speech. Harness
+        # appends ~<callee> to the caller's thread on each delegation hop.
+        peer_suffix = f"~{agent_id}"
+        episodes = [ep for ep in episodes if not (ep.session_id or "").endswith(peer_suffix)]
         logger.info(
-            "ProactiveCareService: read %d episodes agent=%s",
+            "ProactiveCareService: read %d non-peer episodes agent=%s",
             len(episodes),
             agent_id,
         )
