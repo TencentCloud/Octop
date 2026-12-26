@@ -211,6 +211,16 @@ and `allow_download` still apply to users who can already view the package.
 | `POST /agents/{id}/chat/polish` | owner | **Deprecated** compat alias for `POST /text/assist` with `kind=chat.prompt` |
 | `POST /agents/{id}/chat/hitl/resume` | owner | body `{thread_id, decisions: [...], hitl_policy?}` → SSE chunk stream; finishes with `{"type":"done"}`. When the resume stops on another approval, the done frame is `{"type":"done","hitl_paused":true}` and parked steers stay queued. Optional `hitl_policy` (`ask` / `allow_all` / `allow_tools`) is a thread-scoped bypass and does not change global tool-approval settings. |
 
+`user_turn.extensions` accepts any valid JSON value, up to 64 KiB when encoded as
+compact UTF-8 JSON. It is a read-only snapshot scoped to one turn: omitting the
+field injects no extensions, while an explicit `null` is forwarded as JSON `null`.
+In-process tools read the snapshot through the companion octop-harness
+`current_extensions()`; script Skills read `OCTOP_EXTENSIONS_JSON` from each
+subprocess environment and decode it with `json.loads`. Octop does not interpret
+business fields, authenticate on the consumer's behalf, or construct headers for
+the consumer; do not put passwords or tokens in this field. A mid-turn steer does
+not replace the snapshot of the turn already running.
+
 Model calls retain LangChain's default retry eligibility and the configured
 retry budget/backoff. Exhausted calls raise and remain failed
 checkpoint tasks, without a synthetic assistant reply. WebUI, IM and team tasks

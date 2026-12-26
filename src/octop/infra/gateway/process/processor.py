@@ -2388,6 +2388,9 @@ class GlobalProcessor:
                     message_kwargs[COMPOSER_CTX_KEY] = built
 
         client_message_id = meta.get("client_message_id")
+        extensions_kwargs: dict[str, Any] = {}
+        if "extensions" in msg.metadata:
+            extensions_kwargs["extensions"] = msg.metadata["extensions"]
         request = build_harness_request(
             thread_id=thread_id,
             user_id=user_id,
@@ -2402,6 +2405,7 @@ class GlobalProcessor:
             reasoning_overrides=reasoning_overrides,
             message_id=client_message_id if isinstance(client_message_id, str) else None,
             api_user_id=conversation_api_user_id(msg),
+            **extensions_kwargs,
         )
         self.teams.stamp_host_runtime(request, agent_id)
         knowledge_ids = self._attach_turn_knowledge_config(
