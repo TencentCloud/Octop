@@ -1099,12 +1099,18 @@ class Gateway:
     def _schedule_install_welcome(self, row: ChannelRow) -> None:
         """Ask the expert to introduce itself once this channel is actually up.
 
-        Restart and config edits do not pass through here. A channel that is
-        already enabled stays quiet.
+        A restart may re-register a channel or retry a delayed runtime.
+        Only schedule a welcome if no push has been attempted.
         """
-        from octop.infra.gateway.install_welcome import run_install_welcome, welcome_setting_key
+        from octop.infra.gateway.install_welcome import (
+            run_install_welcome,
+            should_schedule_welcome,
+            welcome_setting_key,
+        )
 
-        if self._repos.settings_repo.get(welcome_setting_key(row.channel_id)) == "sent":
+        if not should_schedule_welcome(
+            self._repos.settings_repo.get(welcome_setting_key(row.channel_id))
+        ):
             return
 
         async def _welcome() -> None:
