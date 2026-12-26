@@ -39,6 +39,7 @@ export interface ReasoningChunk {
 
 export interface ToolCallChunk {
   type: "tool_call_chunk";
+  turn_id?: string;
   /** Stable tool-call id from the harness stream (preferred correlation key). */
   id?: string;
   /** Tool name; absent on continuation chunks for the same call. */
@@ -227,6 +228,7 @@ export function parseHarnessChunk(line: string): HarnessChunk | null {
     case "tool_call_chunk":
       return {
         type: "tool_call_chunk",
+        turn_id: optionalTurnId(obj),
         id:
           typeof obj.id === "string" && obj.id.trim()
             ? obj.id.trim()

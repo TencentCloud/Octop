@@ -5,6 +5,7 @@ import {
   readInflightTail,
   scheduleInflightTail,
 } from "./inflightTranscriptCache";
+import { currentUserStore } from "@/stores/currentUserStore";
 import type { ChatMessage } from "../hooks/sseHelpers";
 
 const thread = "inflight-cache-test";
@@ -21,9 +22,30 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   clearInflightTail(thread);
+  currentUserStore.setState({ user: null });
 });
 
 describe("inflight transcript cache", () => {
+  it("keeps queued and persisted writes with their original account", () => {
+    vi.useFakeTimers();
+    const user = {
+      id: 1,
+      username: "alice",
+      role: "user",
+      display_name: null,
+      locale: "en",
+    };
+    currentUserStore.setState({ user });
+    scheduleInflightTail(thread, [msg("u", "user", "private")]);
+    currentUserStore.setState({ user: { ...user, id: 2, username: "bob" } });
+    expect(readInflightTail(thread)).toBeNull();
+    vi.advanceTimersByTime(200);
+    expect(readInflightTail(thread)).toBeNull();
+    clearInflightTail(thread);
+    currentUserStore.setState({ user });
+    expect(readInflightTail(thread)?.[0].content).toBe("private");
+  });
+
   it("round-trips the turn id that keeps a later stream from joining this bubble", () => {
     flushInflightTail(thread, [
       msg("u", "user", "继续"),

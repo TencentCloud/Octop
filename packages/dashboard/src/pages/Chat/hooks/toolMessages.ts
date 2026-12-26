@@ -17,6 +17,7 @@ type ToolUpdate = ParsedToolBlock | { kind: "delta"; data: ToolCallData };
 
 interface ToolContext {
   speaker?: string;
+  turnId?: string;
   hostId?: string;
   teamRoom?: boolean;
   // Live continuations may carry only the provider's temporary tool index.
@@ -166,6 +167,7 @@ export function applyToolEvent(
       status: "streaming",
       timestamp: Date.now(),
       speakerAgentId: context.speaker,
+      turnId: context.turnId,
     };
   const next =
     event.kind === "result"
