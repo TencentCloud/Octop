@@ -23,6 +23,7 @@ import {
   buildProviderDraft,
   draftSettings,
   nextProviderId,
+  normalizeProviderPreset,
   normalizeRoutes,
   providerInput,
   type MediaGenerationDraft,
@@ -63,7 +64,11 @@ export function MediaGenerationSettingsPanel() {
         mediaGenerationApi.getPresets(),
       ]);
       setConfig(draftSettings(settings));
-      setPresets(providerPresets);
+      setPresets(
+        (Array.isArray(providerPresets) ? providerPresets : []).map(
+          normalizeProviderPreset,
+        ),
+      );
     } catch (err) {
       message.error(t("mediaGeneration.loadError"));
       console.error(err);
@@ -112,7 +117,16 @@ export function MediaGenerationSettingsPanel() {
       if (!config) return null;
       const preset = presetMap.get(providerName);
       if (!preset) return null;
-      const supportsThreeD = preset.three_d_models.length > 0;
+      const imageModels = Array.isArray(preset.image_models)
+        ? preset.image_models
+        : [];
+      const videoModels = Array.isArray(preset.video_models)
+        ? preset.video_models
+        : [];
+      const threeDModels = Array.isArray(preset.three_d_models)
+        ? preset.three_d_models
+        : [];
+      const supportsThreeD = threeDModels.length > 0;
       return {
         id: nextProviderId(providerName, config.providers),
         provider: providerName,
@@ -122,9 +136,9 @@ export function MediaGenerationSettingsPanel() {
         image_enabled: true,
         video_enabled: true,
         three_d_enabled: supportsThreeD,
-        image_model: preset.image_models[0] || "",
-        video_model: preset.video_models[0] || "",
-        three_d_model: preset.three_d_models[0] || "",
+        image_model: imageModels[0] || "",
+        video_model: videoModels[0] || "",
+        three_d_model: threeDModels[0] || "",
         api_key_set: false,
         configured: false,
         api_key: "",
@@ -267,24 +281,33 @@ export function MediaGenerationSettingsPanel() {
         message.error(result.error || t("mediaGeneration.fetchModelsFailed"));
         return;
       }
+      const imageModels = Array.isArray(result.image_models)
+        ? result.image_models
+        : [];
+      const videoModels = Array.isArray(result.video_models)
+        ? result.video_models
+        : [];
+      const threeDModels = Array.isArray(result.three_d_models)
+        ? result.three_d_models
+        : [];
       setFetchedModels({
-        image_models: result.image_models,
-        video_models: result.video_models,
-        three_d_models: result.three_d_models,
+        image_models: imageModels,
+        video_models: videoModels,
+        three_d_models: threeDModels,
       });
-      if (result.three_d_models.length > 0) {
+      if (threeDModels.length > 0) {
         message.success(
           t("mediaGeneration.fetchModelsSuccess", {
-            imageCount: result.image_models.length,
-            videoCount: result.video_models.length,
-            threeDCount: result.three_d_models.length,
+            imageCount: imageModels.length,
+            videoCount: videoModels.length,
+            threeDCount: threeDModels.length,
           }),
         );
       } else {
         message.success(
           t("mediaGeneration.fetchModelsSuccessNo3d", {
-            imageCount: result.image_models.length,
-            videoCount: result.video_models.length,
+            imageCount: imageModels.length,
+            videoCount: videoModels.length,
           }),
         );
       }
@@ -375,7 +398,7 @@ export function MediaGenerationSettingsPanel() {
     fetchedModels?.video_models ?? modalPreset?.video_models ?? [];
   const modalThreeDModels =
     fetchedModels?.three_d_models ?? modalPreset?.three_d_models ?? [];
-  const modalSupportsThreeD = (modalPreset?.three_d_models.length ?? 0) > 0;
+  const modalSupportsThreeD = (modalPreset?.three_d_models?.length ?? 0) > 0;
   const watchedApiKey = Form.useWatch("api_key", form) ?? "";
   const modalHasKey = editingProvider
     ? editingProvider.api_key_set || Boolean(watchedApiKey.trim())

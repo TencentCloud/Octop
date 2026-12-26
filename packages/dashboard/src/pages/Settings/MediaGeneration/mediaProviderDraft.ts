@@ -2,6 +2,7 @@ import type {
   MediaGenerationSettings,
   MediaProviderInput,
   MediaProviderName,
+  MediaProviderPreset,
   MediaProviderSettings,
 } from "@/api/modules/mediaGeneration";
 import { customProviderLogo, getProviderLogo } from "@/assets/providers";
@@ -106,13 +107,36 @@ export function providerInput(
   };
 }
 
+export function normalizeProviderPreset(
+  preset: MediaProviderPreset,
+): MediaProviderPreset {
+  return {
+    ...preset,
+    image_models: Array.isArray(preset.image_models) ? preset.image_models : [],
+    video_models: Array.isArray(preset.video_models) ? preset.video_models : [],
+    three_d_models: Array.isArray(preset.three_d_models)
+      ? preset.three_d_models
+      : [],
+  };
+}
+
 export function draftSettings(
   settings: MediaGenerationSettings,
 ): MediaGenerationDraft {
   return {
     ...settings,
-    providers: settings.providers.map((provider) => ({
+    default_image_provider: settings.default_image_provider ?? null,
+    default_video_provider: settings.default_video_provider ?? null,
+    default_three_d_provider: settings.default_three_d_provider ?? null,
+    providers: (Array.isArray(settings.providers)
+      ? settings.providers
+      : []
+    ).map((provider) => ({
       ...provider,
+      image_model: provider.image_model ?? "",
+      video_model: provider.video_model ?? "",
+      three_d_enabled: Boolean(provider.three_d_enabled),
+      three_d_model: provider.three_d_model ?? "",
       api_key: "",
     })),
   };
