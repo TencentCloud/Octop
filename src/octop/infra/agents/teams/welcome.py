@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from octop.infra.agents.experts.catalog import (
@@ -21,7 +22,7 @@ _TEAM_INTRO = {
 
 
 async def _workspace_welcome(registry: Any, agent_id: str) -> dict[str, Any] | None:
-    workspace = registry.workspace_for_agent(agent_id)
+    workspace = await asyncio.to_thread(registry.workspace_for_agent, agent_id)
     if workspace is None:
         return None
     manifest = await read_workspace_manifest_data(workspace)
@@ -107,7 +108,9 @@ async def team_host_welcome_payload(
     prompts: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str, str, str]] = set()
     teams = getattr(registry, "teams", None)
-    member_ids = teams.visible_member_ids(row.agent_id) if teams is not None else []
+    member_ids = (
+        await asyncio.to_thread(teams.visible_member_ids, row.agent_id) if teams is not None else []
+    )
     for member_id in member_ids:
         if member_id == row.agent_id:
             continue
