@@ -1335,8 +1335,14 @@ class AgentManager:
                     name=f"bootstrap-agent-{agent_id}",
                 )
             else:
+                seed_ephemeral_template = spec.kind != "team" and bool(spec.template_name)
                 try:
-                    agent = await self._start_agent(row, init_workspace=True)
+                    if seed_ephemeral_template:
+                        agent = await self._start_agent(
+                            row, init_workspace=True, seed_ephemeral_template=True
+                        )
+                    else:
+                        agent = await self._start_agent(row, init_workspace=True)
                 except Exception:
                     if spec.kind == "team":
                         await self._abort_incomplete_create(agent_id)
@@ -1346,18 +1352,17 @@ class AgentManager:
                     if spec_has_ephemeral_sandbox(team_backend):
                         from octop.infra.agents.teams.service import seed_team_template
 
-                        workspace = self._backend_workspace_for_row(row)
-                        await seed_team_template(
-                            workspace,
-                            member_ids=list(spec.member_ids or []),
-                        )
+                        try:
+                            await seed_team_template(
+                                agent.workspace,
+                                member_ids=list(spec.member_ids or []),
+                            )
+                        except Exception:
+                            await self._abort_incomplete_create(agent_id)
+                            raise
                 elif agent is not None and spec.template_name:
-                    expert_backend = self._backend_spec_for_row(row)
-                    if spec_has_ephemeral_sandbox(expert_backend):
-                        await self._seed_expert_template(row, spec.template_name)
-                    reload = getattr(agent, "reload_subagents", None)
-                    if callable(reload):
-                        await asyncio.to_thread(reload)
+                    if not spec_has_ephemeral_sandbox(self._backend_spec_for_row(row)):
+                        await self._reload_expert_subagents(agent)
             self._repos.audit_repo.write(
                 actor=ACTOR_SYSTEM, action="agent.create", target=agent_id, payload=spec.name
             )
@@ -4899,29 +4904,65 @@ class AgentManager:
     # ------------------------------------------------------------------
 
     async def _complete_create_bootstrap(self, row: AgentRow) -> None:
-        """Start harness runtime after create (expert files are already seeded on disk)."""
+        """Start harness runtime after create, seeding ephemeral remote templates when needed."""
         try:
             fresh = self._repos.agent_repo.get(row.agent_id)
             if fresh is None:
                 return
-            agent = await self._start_agent(fresh, init_workspace=True)
-            if agent is not None and fresh.template_name:
-                reload = getattr(agent, "reload_subagents", None)
-                if callable(reload):
-                    await asyncio.to_thread(reload)
+            from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
+
+            seed_ephemeral_template = bool(fresh.template_name) and not is_team_agent(fresh)
+            if seed_ephemeral_template:
+                agent = await self._start_agent(
+                    fresh, init_workspace=True, seed_ephemeral_template=True
+                )
+            else:
+                agent = await self._start_agent(fresh, init_workspace=True)
+            if (
+                agent is not None
+                and seed_ephemeral_template
+                and not spec_has_ephemeral_sandbox(self._backend_spec_for_row(fresh))
+            ):
+                await self._reload_expert_subagents(agent)
         except Exception:
             logger.exception("Deferred bootstrap failed for agent %s", row.agent_id)
 
+    async def _seed_ephemeral_expert_template(
+        self, row: AgentRow, agent: HarnessAgent, template_name: str
+    ) -> None:
+        await self._seed_expert_template(row, template_name)
+        await self._reload_expert_subagents(agent)
+
+    @staticmethod
+    async def _reload_expert_subagents(agent: HarnessAgent) -> None:
+        reload_subagents = getattr(agent, "reload_subagents", None)
+        if callable(reload_subagents):
+            await asyncio.to_thread(reload_subagents)
+
     async def _start_agent(
-        self, row: AgentRow, *, init_workspace: bool = True
+        self,
+        row: AgentRow,
+        *,
+        init_workspace: bool = True,
+        seed_ephemeral_template: bool = False,
     ) -> HarnessAgent | None:
         assert self._harness_manager is not None, "_start_agent called before boot()"
         if self._harness_manager.shared_factory is None:
             self._repos.agent_repo.set_state(row.agent_id, "failed", error=NO_MODELS_CONFIGURED)
             return None
         async with self._lifecycle_lock_for(row.agent_id):
+            from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
+
+            team_host = is_team_agent(row)
             existing = self._octop_harness_or_none(row.agent_id)
             if existing is not None:
+                if (
+                    seed_ephemeral_template
+                    and row.template_name
+                    and not team_host
+                    and spec_has_ephemeral_sandbox(self._backend_spec_for_row(row))
+                ):
+                    await self._seed_ephemeral_expert_template(row, existing, row.template_name)
                 # Idempotent: a concurrent reload/boot may have already registered.
                 self._repos.agent_repo.set_state(row.agent_id, "running", error=None)
                 logger.info(
@@ -4931,17 +4972,14 @@ class AgentManager:
                 )
                 return existing
             self._bootstrap_known.pop(row.agent_id, None)
+            created_now = False
             try:
-                from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
-
                 cfg, metadata, tags, user_display = self._agent_runtime_bundle(row)
                 # Team hosts already have AGENTS/SOUL/MEMORY from seed_team_template.
                 # Managed agents only keep AGENTS.md; the ACP runner owns skills
                 # and subagents under its own project directory.
                 seed_workspace = (
-                    init_workspace
-                    and not is_team_agent(row)
-                    and getattr(row, "kind", None) != "managed"
+                    init_workspace and not team_host and getattr(row, "kind", None) != "managed"
                 )
                 entry = await self._harness_manager.acreate_agent(
                     cfg,
@@ -4950,11 +4988,22 @@ class AgentManager:
                     tags=tags,
                     init_workspace=seed_workspace,
                 )
+                created_now = True
+                if (
+                    seed_ephemeral_template
+                    and row.template_name
+                    and not team_host
+                    and spec_has_ephemeral_sandbox(self._backend_spec_for_row(row))
+                ):
+                    await self._seed_ephemeral_expert_template(row, entry.agent, row.template_name)
                 await self._post_start_agent(row, entry.agent, cfg, user_display=user_display)
                 self._repos.agent_repo.set_state(row.agent_id, "running", error=None)
                 logger.info("Agent %s (%s) started", row.agent_id, row.name)
                 return entry.agent
             except Exception as exc:
+                if created_now:
+                    with suppress(Exception):
+                        await self._harness_manager.aremove_agent(row.agent_id)
                 recovered = self._octop_harness_or_none(row.agent_id)
                 if recovered is not None and self._is_already_registered_error(exc):
                     self._repos.agent_repo.set_state(row.agent_id, "running", error=None)
@@ -5191,7 +5240,20 @@ class AgentManager:
 
     @staticmethod
     def _spec_is_opensandbox(spec: Any) -> bool:
-        return isinstance(spec, dict) and str(spec.get("type") or "").lower() == "opensandbox"
+        if isinstance(spec, str):
+            return spec.strip().lower() == "opensandbox"
+        if not isinstance(spec, dict):
+            return False
+        kind = str(spec.get("type") or "").strip().lower()
+        if kind == "opensandbox":
+            return True
+        if kind != "composite":
+            return False
+        routes = spec.get("routes")
+        children = routes.values() if isinstance(routes, dict) else ()
+        return any(
+            AgentManager._spec_is_opensandbox(child) for child in (spec.get("default"), *children)
+        )
 
     @staticmethod
     def _spec_is_cubesandbox(spec: Any) -> bool:
@@ -5418,7 +5480,7 @@ class AgentManager:
         )
 
     async def _seed_expert_template(self, row: AgentRow, template_name: str) -> None:
-        """Copy bundled expert files into the agent workspace before harness start."""
+        """Copy bundled expert files into the agent workspace (pre-start, or post-start for ephemeral remotes)."""
         if self._expert_catalog is None:
             logger.warning(
                 "Agent %s: template_name=%r set but no expert_catalog configured; skipping",
