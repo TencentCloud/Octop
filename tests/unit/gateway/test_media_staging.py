@@ -33,7 +33,7 @@ from octop.infra.db.services import build_shared_services
 from octop.infra.errors import OctopError
 from octop.infra.gateway.gateway import Gateway
 from octop.infra.gateway.install_welcome import welcome_setting_key
-from octop.infra.gateway.media.staging import ChannelMedia, MediaStaging
+from octop.infra.gateway.media.staging import ChannelMedia, MediaStaging, StagingChannelManager
 from octop.infra.gateway.process.harness_request import build_content_from_message
 from octop.infra.utils.paths import PathLayout
 from octop.infra.utils.stream_close import close_event_stream
@@ -275,6 +275,87 @@ async def test_passive_group_media_reused_only_by_activated_turn() -> None:
     await renewed.promote(next_turn, target, current=lambda: True)
     assert not next_turn.group_context.messages[0].content
     assert target.save.await_count == 2
+
+
+@pytest.mark.parametrize("kind", ["weixin", "feishu"])
+@pytest.mark.parametrize("identical", [False, True], ids=["different-bytes", "same-bytes"])
+async def test_concurrent_same_second_uploads_are_isolated_until_promoted(
+    kind: str, identical: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Weixin names the first image in each message in_image_0.png. Feishu
+    # file uploads keep the sender's filename. Both SDK keys use whole seconds.
+    monkeypatch.setattr("time.time", lambda: 1_700_000_000)
+    data = {"alice": _PNG, "bob": _PNG if identical else _PNG + b"other"}
+    cls = WeixinChannel if kind == "weixin" else FeishuChannel
+    monkeypatch.setattr(cls, "start", AsyncMock())
+    monkeypatch.setattr(cls, "stop", AsyncMock())
+    monkeypatch.setattr(WeixinChannel, "_ensure_http", AsyncMock(return_value=object()))
+    monkeypatch.setattr(
+        "octop_gateway.channels.weixin.media.download_and_decrypt",
+        AsyncMock(side_effect=lambda _, media, _key: data[media["encrypt_query_param"]]),
+    )
+    monkeypatch.setattr(
+        FeishuChannel,
+        "fetch_remote_media",
+        AsyncMock(
+            side_effect=lambda url: (data["alice" if "alice" in url else "bob"], "image/png")
+        ),
+    )
+    staging = MediaStaging()
+    media = ChannelMedia(staging, kind, "ch", max_bytes=1024)
+    manager = StagingChannelManager(channels={}, media_backend=staging)
+    config = {"token": "fake"} if kind == "weixin" else {"app_id": "fake", "app_secret": "fake"}
+    await manager.start()
+    try:
+        with staging.during_start(media):
+            await manager.add_channel(
+                kind, config, channel_id="ch", tenant_id="bot", processor=MagicMock()
+            )
+        channel = manager.get_channel("ch")
+        assert channel is not None
+        channel.set_media_backend(media)
+
+        async def prepare(sender: str) -> InboundMessage:
+            if kind == "weixin":
+                payload = {
+                    "from_user_id": sender,
+                    "item_list": [
+                        {"type": 2, "image_item": {"media": {"encrypt_query_param": sender}}}
+                    ],
+                }
+            else:
+                payload = {
+                    "chat_id": sender,
+                    "sender": {"sender_id": sender},
+                    "message_id": sender,
+                    "message_type": "file",
+                    "content": json.dumps({"file_key": sender, "file_name": "photo.png"}),
+                }
+            prepared = await channel._prepare_inbound(payload)
+            assert prepared is not None
+            return prepared[0]
+
+        first, second = await asyncio.gather(prepare("alice"), prepare("bob"))
+        assert channel.get_debounce_key(first) != channel.get_debounce_key(second)
+        key1, key2 = first.content[0].local_path, second.content[0].local_path
+        assert key1 and key2 and key1 != key2 and staging.count == 2
+        target = AsyncMock()
+        await media.promote(second, target, current=lambda: True)
+        target.save.assert_awaited_once_with(data["bob"], second.content[0].local_path)
+        assert not await media.exists(key2)
+        assert await media.read(key1) == data["alice"]
+        await media.promote(first, target, current=lambda: True)
+        target.save.assert_awaited_with(data["alice"], first.content[0].local_path)
+        assert first.content[0].local_path != second.content[0].local_path
+        expected_name = (
+            "1700000000_in_image_0.png" if kind == "weixin" else "1700000000_0_photo.png"
+        )
+        assert Path(first.content[0].local_path).name == expected_name
+        assert Path(second.content[0].local_path).name == expected_name
+        assert staging.count == staging.size == 0
+    finally:
+        await manager.stop()
+        media.close()
 
 
 async def test_same_name_after_transfer_never_overwrites_first_image() -> None:

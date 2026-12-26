@@ -3,18 +3,43 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import tempfile
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
+from octop_gateway.channel import BaseChannel
+from octop_gateway.manager import ChannelManager
 from octop_gateway.media import MediaBackend
 from octop_gateway.models import ContentPart, InboundMessage, TextContent
 
 from octop.infra.gateway.media.inbound_store import validate_inbound_size
+
+
+def _unique_name(resolve: Callable[..., str]) -> Callable[..., str]:
+    def filename(*args: Any, **kwargs: Any) -> str:
+        return f"octop-{uuid.uuid4().hex}-{resolve(*args, **kwargs)}"
+
+    return filename
+
+
+class StagingChannelManager(ChannelManager):
+    async def _register_channel(self, channel: BaseChannel) -> str:
+        # The SDK stamps its own key onto the message after save() and ignores
+        # the return value. Disambiguate before start(), on this instance only.
+        # Weixin decrypts and names files before the shared persistence path.
+        names = ["_resolve_media_filename"]
+        if channel.channel_type == "weixin":
+            names.append("_inbound_filename")
+        for name in names:
+            resolve = getattr(channel, name, None)
+            if callable(resolve):
+                setattr(channel, name, _unique_name(resolve))
+        return await super()._register_channel(channel)
 
 
 @dataclass
@@ -106,6 +131,11 @@ class ChannelMedia(MediaBackend):
         validate_inbound_size(data, max_bytes=self._max_bytes)
         async with self._lock:
             self._validate(key)
+            prefix, _, filename = key.rpartition("/")
+            # Keep the per-upload prefix out of the durable basename. Weixin
+            # prepends the Unix timestamp after its filename hook.
+            filename = re.sub(r"^(\d+_)?octop-[0-9a-f]{32}-", r"\1", filename)
+            self._validate(f"{prefix}/{filename}")
             existing = self._pending.get(key)
             if existing is not None:
                 if (
@@ -134,7 +164,6 @@ class ChannelMedia(MediaBackend):
             expiry = asyncio.get_running_loop().call_later(self.TTL_SECONDS, self._discard, key)
             # SDK names can repeat in the same second. Give each accepted upload
             # its own durable path, kept unchanged for retries and group reuse.
-            prefix, _, filename = key.rpartition("/")
             destination = f"{prefix}/{uuid.uuid4().hex}/{filename}"
             self._pending[key] = _Pending(file, len(data), expiry, destination)
 

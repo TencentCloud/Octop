@@ -25,7 +25,7 @@ from octop.infra.db.repos.sessions import SessionRow
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli import CLI_CHANNEL_ID, CliChannel, CliHub
 from octop.infra.gateway.history_backfill import HistoryBackfillQueue
-from octop.infra.gateway.media.staging import ChannelMedia, MediaStaging
+from octop.infra.gateway.media.staging import ChannelMedia, MediaStaging, StagingChannelManager
 from octop.infra.gateway.process.processor import GlobalProcessor
 from octop.infra.gateway.process.response_mode import (
     ChannelResponseMode,
@@ -313,7 +313,7 @@ class Gateway:
 
         from octop.infra.gateway.channels.telegram_bridge import is_telegram_button_reply
 
-        self._channel_manager = ChannelManager(
+        self._channel_manager = StagingChannelManager(
             channels={},
             control_message_predicate=is_telegram_button_reply,
             media_backend=self._media_staging,
