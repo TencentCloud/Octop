@@ -2,12 +2,14 @@ import type {
   MediaGenerationSettings,
   MediaProviderInput,
   MediaProviderName,
+  MediaProviderPreset,
   MediaProviderSettings,
 } from "@/api/modules/mediaGeneration";
 import { customProviderLogo, getProviderLogo } from "@/assets/providers";
 
 export interface MediaProviderDraft extends MediaProviderSettings {
   api_key: string;
+  clear_api_key?: boolean;
 }
 
 export interface MediaGenerationDraft extends Omit<
@@ -24,12 +26,40 @@ export interface ProviderFormValues {
   display_name: string;
   base_url: string;
   api_key: string;
+  clear_api_key?: boolean;
   image_enabled: boolean;
   video_enabled: boolean;
   three_d_enabled: boolean;
   image_model: string;
   video_model: string;
   three_d_model: string;
+}
+
+export function validateMediaBaseUrl(
+  value: string,
+  allowHttp: boolean,
+): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (!parsed.hostname) return false;
+    return allowHttp
+      ? parsed.protocol === "http:" || parsed.protocol === "https:"
+      : parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function providerRequiresApiKey(
+  provider: MediaProviderName,
+  preset?: MediaProviderPreset,
+): boolean {
+  if (preset && typeof preset.requires_api_key === "boolean") {
+    return preset.requires_api_key;
+  }
+  return provider !== "openai-compatible";
 }
 
 export function nextProviderId(
@@ -71,11 +101,20 @@ export function buildProviderDraft(
   stored: Partial<ProviderFormValues>,
 ): MediaProviderDraft {
   const merged = { ...stored, ...validated };
+  const apiKey = trimmedFormString(validated.api_key);
   return {
     ...editingProvider,
     ...validated,
-    display_name: trimmedFormString(validated.display_name),
-    base_url: trimmedFormString(validated.base_url),
+    display_name: trimmedFormString(merged.display_name),
+    base_url: trimmedFormString(merged.base_url),
+    image_enabled:
+      typeof merged.image_enabled === "boolean"
+        ? merged.image_enabled
+        : editingProvider.image_enabled,
+    video_enabled:
+      typeof merged.video_enabled === "boolean"
+        ? merged.video_enabled
+        : editingProvider.video_enabled,
     image_model: trimmedFormString(merged.image_model),
     video_model: trimmedFormString(merged.video_model),
     three_d_enabled:
@@ -83,13 +122,15 @@ export function buildProviderDraft(
         ? merged.three_d_enabled
         : editingProvider.three_d_enabled,
     three_d_model: trimmedFormString(merged.three_d_model),
-    api_key: trimmedFormString(validated.api_key),
+    api_key: apiKey,
+    clear_api_key: !apiKey && Boolean(merged.clear_api_key),
   };
 }
 
 export function providerInput(
   provider: MediaProviderDraft,
 ): MediaProviderInput {
+  const apiKey = provider.api_key.trim();
   return {
     id: provider.id,
     provider: provider.provider,
@@ -102,7 +143,8 @@ export function providerInput(
     image_model: provider.image_model,
     video_model: provider.video_model,
     three_d_model: provider.three_d_model,
-    api_key: provider.api_key.trim() || null,
+    api_key: apiKey || null,
+    clear_api_key: !apiKey && Boolean(provider.clear_api_key),
   };
 }
 
@@ -114,11 +156,19 @@ export function draftSettings(
     providers: settings.providers.map((provider) => ({
       ...provider,
       api_key: "",
+      clear_api_key: false,
     })),
   };
 }
 
-export function hasCredential(provider: MediaProviderDraft): boolean {
+export function hasCredential(
+  provider: MediaProviderDraft,
+  presetMap?: Map<MediaProviderName, MediaProviderPreset>,
+): boolean {
+  const preset = presetMap?.get(provider.provider);
+  if (!providerRequiresApiKey(provider.provider, preset)) {
+    return true;
+  }
   return provider.api_key_set || Boolean(provider.api_key.trim());
 }
 
@@ -127,6 +177,7 @@ export function normalizeRoutes(
   imageRoute: string | null,
   videoRoute: string | null,
   threeDRoute: string | null,
+  presetMap?: Map<MediaProviderName, MediaProviderPreset>,
 ): Pick<
   MediaGenerationDraft,
   | "default_image_provider"
@@ -134,13 +185,16 @@ export function normalizeRoutes(
   | "default_three_d_provider"
 > {
   const imageProviders = providers.filter(
-    (item) => item.enabled && item.image_enabled && hasCredential(item),
+    (item) =>
+      item.enabled && item.image_enabled && hasCredential(item, presetMap),
   );
   const videoProviders = providers.filter(
-    (item) => item.enabled && item.video_enabled && hasCredential(item),
+    (item) =>
+      item.enabled && item.video_enabled && hasCredential(item, presetMap),
   );
   const threeDProviders = providers.filter(
-    (item) => item.enabled && item.three_d_enabled && hasCredential(item),
+    (item) =>
+      item.enabled && item.three_d_enabled && hasCredential(item, presetMap),
   );
   return {
     default_image_provider: imageProviders.some(
