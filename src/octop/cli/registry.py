@@ -41,6 +41,6 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "migrate": (
         ".commands.migrate",
         "migrate",
-        "Migrate an OpenClaw or Hermes Agent setup into an expert.",
+        "Migrate SQLite to PostgreSQL or import an OpenClaw or Hermes Agent setup.",
     ),
 }

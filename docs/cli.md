@@ -33,7 +33,7 @@ Commands:
   config     CLI state (base URL, defaults).
   cron       Cron job management commands.
   init       Bootstrap an Octop server install.
-  migrate    Migrate an OpenClaw or Hermes Agent setup into an expert.
+  migrate    Migrate SQLite to PostgreSQL or import an OpenClaw or Hermes Agent setup.
   models     Model catalog and active-model settings.
   plugin     Install and manage plugins.
   provider   Provider management (admin write).
@@ -594,6 +594,46 @@ Commands:
 ```
 
 ## `octop migrate`
+
+### SQLite to PostgreSQL
+
+Use `octop migrate sqlite-to-postgres` to move the **control plane** of an existing
+installation. It copies accounts, secrets, experts, providers, channels, jobs,
+chat history and other database rows. It leaves the source and server configuration
+unchanged. The source must match the current Octop schema. Extra tables and
+columns cause the import to fail.
+
+**Check the scope first.** If the installation has knowledge bases or global
+skill packages, keep using SQLite. The command refuses those installations
+because their local files and indexes need a separate transfer. Keep the original
+workspaces, memory and checkpoint files accessible on the same host. Agents
+with no explicit memory backend are pinned to SQLite on the target so they can
+still read those files. Explicit backend choices stay intact.
+
+1. Back up the installation. If needed, upgrade the SQLite instance by starting
+   this version of Octop once. Stop every writer, including background services.
+2. Create a dedicated PostgreSQL database with an empty `public` schema and no
+   custom schemas. Set `OCTOP_MIGRATE_DATABASE_URL` in the CLI environment to its
+   connection URL using a trusted secret source. The role needs permission to
+   create tables. Even a dry run sends **all data, including credentials**, to
+   this database. Use a trusted target and protected connection.
+3. Run both commands with the actual path to the control-plane database. The
+   first performs the full transfer and rolls it back. The second commits schema
+   and data together after checking each table's row count. A failed transfer
+   rolls back. A populated target is always refused.
+
+   ```sh
+   octop --json migrate sqlite-to-postgres --from ~/.octop/octop.db --dry-run
+   octop --json migrate sqlite-to-postgres --from ~/.octop/octop.db
+   ```
+
+4. Compare the reported counts with the source. Before accepting new traffic,
+   set [the server database configuration](configuration.md) to point to the
+   target, restart on the same host and verify logins, conversations and memory.
+   To revert before new writes, stop the service and restore the old configuration.
+   After cutover, new PostgreSQL writes are absent from the SQLite snapshot.
+
+### OpenClaw and Hermes Agent
 
 Bring an existing OpenClaw or Hermes Agent setup into one Octop expert. The
 source is read where it lives (`~/.openclaw`, `~/.hermes`, or `--from`) and is
