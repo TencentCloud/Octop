@@ -62,6 +62,17 @@ serialize inference. Switching the model or `OCTOP_HOME`, or deleting the cached
 model, releases the resident session. Knowledge indexing processes one document
 at a time; large imports continue in the background.
 
+On Windows, Octop checks `fastembed` and reads the model catalog in a separate
+Python process. A failed DLL import or a probe timeout leaves local embeddings
+unavailable. The preset catalog and configured remote embeddings remain
+available. Inference still runs in the server after a successful probe.
+
+If the log reports a Windows `fastembed/onnxruntime` probe failure, check the
+[ONNX Runtime requirements](https://onnxruntime.ai/docs/install/#requirements)
+and the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+for your Python architecture. Restart Octop after repairing the runtime to
+repeat the check. You can use a remote embedding provider in the meantime.
+
 Knowledge search and graph extraction share one semantic plan per indexed
 document. The indexer respects sections, fenced code and natural paragraphs.
 It embeds distinct base chunks once per document per indexing run. The chunk
