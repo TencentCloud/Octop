@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from octop_gateway.models import ChannelSubject
@@ -31,6 +31,14 @@ def _encode_metadata(meta: dict[str, Any] | None) -> str | None:
     if not meta:
         return None
     return json.dumps(meta, ensure_ascii=False)
+
+
+def virtual_dm_channel(session_key: str, *, agent_id: str, user_id: int) -> str | None:
+    """Only canonical, user-scoped dashboard and CLI keys identify a local DM."""
+    for channel in ("dashboard", "cli"):
+        if session_key == f"{agent_id}:{channel}:{user_id}:dm":
+            return channel
+    return None
 
 
 def _backfill_channel_fields(
@@ -84,7 +92,7 @@ class SessionRow:
             channel_metadata=metadata,
         )
         channel_id = r["channel_id"]
-        return cls(
+        session = cls(
             id=r["id"],
             session_key=r["session_key"],
             agent_id=r["agent_id"],
@@ -99,6 +107,22 @@ class SessionRow:
             channel_id=str(channel_id) if channel_id else None,
             unread_count=int(r["unread_count"]),
         )
+        # Older cross-channel rebinds copied an IM route into a local DM.
+        # Correct existing rows on read, including jobs that never rebind again.
+        local = virtual_dm_channel(
+            session.session_key, agent_id=session.agent_id, user_id=session.user_id
+        )
+        if local and session.channel_type != local:
+            return replace(
+                session,
+                channel_type=local,
+                chat_type="dm",
+                channel_subject_id=str(session.user_id),
+                channel_chat_type="dm",
+                channel_metadata={"channel_type": local, "user_id": session.user_id},
+                channel_id=None,
+            )
+        return session
 
     def to_channel_subject(self) -> ChannelSubject:
         meta = dict(self.channel_metadata or {})
@@ -230,7 +254,12 @@ class SessionRepo:
                 "AND channel_chat_type = ? AND channel_id = ? ORDER BY updated_at DESC",
                 (agent_id, channel_type, "dm", channel_id),
             ).fetchall()
-        return [SessionRow.from_row(r) for r in rows]
+        # Legacy virtual bindings can still match the stored IM columns.
+        return [
+            session
+            for r in rows
+            if (session := SessionRow.from_row(r)).channel_type == channel_type
+        ]
 
     def assign_dm_channel(self, *, agent_id: str, channel_type: str, channel_id: str) -> None:
         """Point this expert's direct-message sessions at the current binding.

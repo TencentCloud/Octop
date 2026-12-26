@@ -20,7 +20,9 @@ from octop.infra.db.repos.sessions import SessionRepo
 from octop.infra.db.repos.thread_messages import ThreadMessageRepo
 from octop.infra.db.repos.threads import ThreadRepo
 from octop.infra.db.repos.users import UserRepo
+from octop.infra.gateway.gateway import Gateway
 from octop.infra.gateway.threads import ThreadRegistry
+from octop.infra.gateway.ws.ws_channel import WS_CHANNEL_ID
 
 
 def _command(**overrides: object) -> CronDeliveryCommand:
@@ -386,6 +388,75 @@ async def test_script_pushes_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
         )
     )
     assert gateway.push_session_text.await_args.args[1] == "hello"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_dashboard_script_stays_on_dashboard_after_binding_feishu_thread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, legacy: bool
+) -> None:
+    db = SqlitePool(tmp_path / "octop.db")
+    run_migrations(db)
+    UserRepo(db).create(username="u", password_hash="h", role="user")
+    AgentRepo(db).create(agent_id="a1", user_id=1, name="bot")
+    service, _ = _script_service()
+    repos = service._repos
+    repos.thread_repo = ThreadRepo(db)
+    repos.session_repo = SessionRepo(db)
+    repos.thread_message_repo = ThreadMessageRepo(db)
+    service._agent_manager.ensure_expert_runtime = AsyncMock()
+    service._agent_manager.get_agent.return_value.aappend_messages = AsyncMock(return_value=[])
+    gateway = Gateway(agent_manager=service._agent_manager, repos=repos)
+    service._gateway = gateway
+    channels = MagicMock()
+    channels.run_in_session = AsyncMock(side_effect=_run_locked)
+    channels.push_text = AsyncMock()
+    gateway._channel_manager = channels
+    registry = gateway.thread_registry
+    thread_id = await registry.get_or_create(
+        agent_id="a1",
+        user_id=1,
+        channel_type="feishu",
+        channel_subject_id="ou_real",
+        channel_id="feishu-1",
+    )
+    key = registry.dashboard_key(agent_id="a1", user_id=1)
+    if legacy:
+        # Older versions copied the thread's IM binding but replaced its subject with the database user ID.
+        repos.session_repo.upsert(
+            session_key=key,
+            agent_id="a1",
+            user_id=1,
+            channel_type="feishu",
+            chat_type="dm",
+            thread_id=thread_id,
+            channel_subject_id="1",
+            channel_id="feishu-1",
+            channel_metadata={"channel_type": "feishu", "to_handle": "ou_real"},
+        )
+    else:
+        await registry.rebind(session_key=key, thread_id=thread_id, agent_id="a1", acting_user_id=1)
+    monkeypatch.setattr(
+        "octop.infra.cron.delivery.run_cron_script",
+        AsyncMock(return_value=ScriptRunResult(exit_code=0, stdout="status\n", stderr="")),
+    )
+    await service.deliver(
+        _command(session_key=key, task_type="script", script_lang="python", script_source="inline")
+    )
+    channels.push_text.assert_awaited_once()
+    channel, subject, text = channels.push_text.await_args.args
+    assert (channel, subject.subject_id, text) == (WS_CHANNEL_ID, "1", "status")
+    assert subject.metadata["thread_id"] == thread_id
+    assert "to_handle" not in subject.metadata
+    assert all(call.args[0] == WS_CHANNEL_ID for call in channels.run_in_session.await_args_list)
+
+    im = gateway.require_session("a1", "a1:feishu:ou_real:dm")
+    assert repos.session_repo.list_dm_by_binding(
+        agent_id="a1", channel_type="feishu", channel_id="feishu-1"
+    ) == [im]
+    await gateway.push_session_text(im, "direct")
+    channel, subject, _ = channels.push_text.await_args.args
+    assert (channel, subject.subject_id) == ("feishu-1", "ou_real")
 
 
 @pytest.mark.asyncio
