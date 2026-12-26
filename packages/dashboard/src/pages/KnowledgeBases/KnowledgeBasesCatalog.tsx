@@ -3,6 +3,7 @@ import { Button, Empty, Input, Segmented, Tooltip } from "@octop/ui";
 import { ResizableTable } from "@/components/ResizableTable";
 import {
   LayoutGrid,
+  Lock,
   List as ListIcon,
   MessageSquarePlus,
   Pencil,
@@ -42,6 +43,8 @@ export function KnowledgeBasesCatalog({
     baseQuery,
     catalogView,
     confirmDeleteBase,
+    canMakePrivate,
+    confirmMakePrivate,
     graphAvailable,
     onCatalogViewChange,
     openBaseGraph,
@@ -228,6 +231,17 @@ export function KnowledgeBasesCatalog({
                       />
                     </Tooltip>
                   ) : null}
+                  {canMakePrivate(base) && (
+                    <Tooltip title={t("knowledgeBases.makePrivate")}>
+                      <Button
+                        type="text"
+                        size="small"
+                        icon={<Lock size={14} />}
+                        aria-label={t("knowledgeBases.makePrivate")}
+                        onClick={() => confirmMakePrivate(base)}
+                      />
+                    </Tooltip>
+                  )}
                   {canManageKnowledgeBase(base, user) ? (
                     <Tooltip title={t("common.edit")}>
                       <Button

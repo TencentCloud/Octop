@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { App as AntdApp } from "@octop/ui";
 import { MemoryRouter } from "react-router-dom";
@@ -307,6 +308,110 @@ afterEach(() => {
 });
 
 describe("KnowledgeBasesPage v2 browser regressions", () => {
+  it("keeps the private-only create form free of sharing and settings controls", async () => {
+    mocks.currentUser = {
+      ...mocks.currentUser!,
+      role: "user",
+      permissions: ["knowledge_bases_private"],
+    };
+    renderPage();
+    await screen.findByText("Engineering Docs");
+    expect(
+      screen.queryByText("knowledgeBases.settingsTitle"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("knowledgeBases.myMemory"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "knowledgeBases.create" }),
+    );
+    await screen.findByText("knowledgeBases.privateOnly");
+    expect(
+      screen.queryByText("resourceVisibility.label"),
+    ).not.toBeInTheDocument();
+    mocks.api.create.mockResolvedValue(
+      makeBase({ id: "new", name: "Personal" }),
+    );
+    const drawer = within(screen.getByRole("dialog"));
+    fireEvent.change(drawer.getByLabelText("knowledgeBases.name"), {
+      target: { value: "Personal" },
+    });
+    fireEvent.click(drawer.getByRole("button", { name: "common.create" }));
+    await waitFor(() =>
+      expect(mocks.api.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          visibility: "owner",
+          shared: false,
+          group_ids: [],
+        }),
+      ),
+    );
+  });
+
+  it("allows private writes and revoking own shares without editing shared bases", async () => {
+    mocks.currentUser = {
+      ...mocks.currentUser!,
+      role: "user",
+      permissions: ["knowledge_bases_private"],
+    };
+    const shared = makeBase({
+      id: "shared",
+      name: "Shared",
+      shared: true,
+      visibility: "groups",
+    });
+    mocks.api.list.mockResolvedValue([
+      makeBase({ id: "mine", name: "Mine" }),
+      shared,
+      makeBase({ id: "other", name: "Other", owner_user_id: 2, shared: true }),
+    ]);
+    mocks.api.update.mockResolvedValue({
+      ...shared,
+      shared: false,
+      visibility: "owner",
+    });
+    renderPage();
+    fireEvent.click(await screen.findByText("knowledgeBases.viewTable"));
+    expect(
+      await screen.findAllByRole("button", { name: "common.edit" }),
+    ).toHaveLength(1);
+    expect(
+      screen.getAllByRole("button", { name: "common.delete" }),
+    ).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "knowledgeBases.makePrivate" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByText("knowledgeBases.makePrivate"));
+    await waitFor(() =>
+      expect(mocks.api.update).toHaveBeenCalledWith("shared", {
+        visibility: "owner",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("button", { name: "common.edit" }),
+      ).toHaveLength(2),
+    );
+  });
+
+  it("retains shared-base management for users with both grants", async () => {
+    mocks.currentUser = {
+      ...mocks.currentUser!,
+      role: "user",
+      permissions: ["knowledge_bases_private", "knowledge_bases"],
+    };
+    mocks.api.list.mockResolvedValue([
+      makeBase({ id: "shared", name: "Shared", shared: true }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByText("knowledgeBases.viewTable"));
+    await screen.findByRole("button", { name: "common.edit" });
+    expect(
+      screen.queryByText("knowledgeBases.makePrivate"),
+    ).not.toBeInTheDocument();
+  });
+
   it("loads memory and atom detail only on demand", async () => {
     renderPage();
     await screen.findByText("Engineering Docs");

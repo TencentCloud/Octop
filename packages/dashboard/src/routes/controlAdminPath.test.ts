@@ -9,6 +9,20 @@ import {
 import { isWorkbenchPath, resolveSelectedKey, routeConfigs } from "./index";
 
 describe("pathPermissionKeys", () => {
+  it("allows only the relevant routes for the optional limited roles", () => {
+    const packages = { role: "user", permissions: ["skill_packages_use"] };
+    const privateBases = {
+      role: "user",
+      permissions: ["knowledge_bases_private"],
+    };
+    expect(canAccessPath(packages, "/skill-packages")).toBe(true);
+    expect(canAccessPath(packages, "/personalization/skills")).toBe(true);
+    expect(canAccessPath(packages, "/knowledge-bases")).toBe(false);
+    expect(canAccessPath(privateBases, "/knowledge-bases")).toBe(true);
+    expect(canAccessPath(privateBases, "/skill-packages")).toBe(false);
+    expect(canAccessPath(privateBases, "/admin/advanced")).toBe(false);
+  });
+
   it("matches workbench and legacy aliases", () => {
     expect(isWorkbenchPath("/workbench")).toBe(true);
     expect(pathPermissionKeys("/workbench")).toEqual([...PERM.workbench]);
@@ -90,6 +104,7 @@ describe("pathPermissionKeys", () => {
       "skills",
       "skill_builtin",
       "skill_market",
+      "skill_packages_use",
     ]);
     expect(pathPermissionKeys("/personalization/channels")).toEqual([
       ...PERM.channels,

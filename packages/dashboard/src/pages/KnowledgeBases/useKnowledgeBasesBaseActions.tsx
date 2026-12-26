@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { MenuProps } from "@octop/ui";
-import { MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
+import { Lock, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
 import {
   knowledgeBasesApi,
   type KnowledgeBase,
@@ -17,6 +17,7 @@ import {
   type BaseFormValues,
   type BaseView,
   canManageKnowledgeBase,
+  isKnowledgeOwner,
 } from "./knowledgeBasesShared";
 import type { KnowledgeBasesState } from "./useKnowledgeBasesState";
 import type { KnowledgeBasesDerived } from "./useKnowledgeBasesDerived";
@@ -31,6 +32,7 @@ export function useKnowledgeBasesBaseActions(
     baseForm,
     baseGroupIds,
     baseVisibility,
+    privateOnly,
     capability,
     defaultOpenChecked,
     detailRequestGate,
@@ -165,7 +167,8 @@ export function useKnowledgeBasesBaseActions(
     } catch {
       return;
     }
-    if (baseVisibility === "groups" && baseGroupIds.length === 0) {
+    const visibility = privateOnly ? "owner" : baseVisibility;
+    if (visibility === "groups" && baseGroupIds.length === 0) {
       message.error(t("resourceVisibility.needGroup"));
       return;
     }
@@ -191,9 +194,9 @@ export function useKnowledgeBasesBaseActions(
           ? ""
           : values.icon_url?.trim() || "",
       default_open: defaultOpenChecked,
-      shared: baseVisibility !== "owner",
-      visibility: baseVisibility,
-      group_ids: baseGroupIds,
+      shared: visibility !== "owner",
+      visibility,
+      group_ids: privateOnly ? [] : baseGroupIds,
       config: normalizeKnowledgeBaseConfig(baseConfig),
     };
     try {
@@ -265,6 +268,34 @@ export function useKnowledgeBasesBaseActions(
     });
   };
 
+  const canMakePrivate = (base: KnowledgeBase) =>
+    privateOnly && base.shared && isKnowledgeOwner(base, user);
+
+  const confirmMakePrivate = (base: KnowledgeBase) => {
+    modal.confirm({
+      title: t("knowledgeBases.makePrivateConfirm", { name: base.name }),
+      okText: t("knowledgeBases.makePrivate"),
+      cancelText: t("common.cancel"),
+      onOk: async () => {
+        try {
+          const updated = await knowledgeBasesApi.update(base.id, {
+            visibility: "owner",
+          });
+          setBases((rows) =>
+            rows.map((row) => (row.id === updated.id ? updated : row)),
+          );
+          setSelected((current) =>
+            current?.id === updated.id ? updated : current,
+          );
+        } catch (error) {
+          message.error(
+            apiErrorMessage(error, t("knowledgeBases.saveFailed"), t),
+          );
+        }
+      },
+    });
+  };
+
   const addBaseToChat = (base: KnowledgeBase) => {
     setPendingAttachKnowledgeBaseId(base.id);
     navigate("/chat", { state: { attachKnowledgeBaseId: base.id } });
@@ -281,6 +312,17 @@ export function useKnowledgeBasesBaseActions(
         onClick: ({ domEvent }) => {
           domEvent.stopPropagation();
           addBaseToChat(base);
+        },
+      });
+    }
+    if (canMakePrivate(base)) {
+      items.push({
+        key: "makePrivate",
+        icon: <Lock size={14} />,
+        label: t("knowledgeBases.makePrivate"),
+        onClick: ({ domEvent }) => {
+          domEvent.stopPropagation();
+          confirmMakePrivate(base);
         },
       });
     }
@@ -351,6 +393,8 @@ export function useKnowledgeBasesBaseActions(
     saveBase,
     deleteBase,
     confirmDeleteBase,
+    canMakePrivate,
+    confirmMakePrivate,
     addBaseToChat,
     baseMenuItems,
   };

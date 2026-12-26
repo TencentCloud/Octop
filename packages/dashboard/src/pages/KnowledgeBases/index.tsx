@@ -21,6 +21,8 @@ export default function KnowledgeBasesPage() {
   const {
     baseView,
     canConfigureKb,
+    canViewMemory,
+    privateOnly,
     emptyLayoutClassName,
     inBase,
     loading,
@@ -32,7 +34,11 @@ export default function KnowledgeBasesPage() {
   return (
     <PageShell.FillTabs
       title={t("knowledgeBases.title")}
-      subtitle={t("knowledgeBases.subtitle")}
+      subtitle={t(
+        privateOnly
+          ? "knowledgeBases.privateSubtitle"
+          : "knowledgeBases.subtitle",
+      )}
       actions={
         canConfigureKb ? (
           <Button icon={<Settings size={15} />} onClick={openSettings}>
@@ -55,7 +61,7 @@ export default function KnowledgeBasesPage() {
               baseView === "graph" &&
               "**:data-[slot=tabs-content]:overflow-visible! [&_[data-slot=tabs-panel]:not([hidden])]:overflow-visible!",
           )}
-          activeKey={pageTab}
+          activeKey={canViewMemory ? pageTab : "mine"}
           onChange={(key) => setPageTab(key as "mine" | "memory")}
           items={[
             {
@@ -78,7 +84,7 @@ export default function KnowledgeBasesPage() {
                 </Suspense>
               ),
             },
-          ]}
+          ].filter((tab) => canViewMemory || tab.key === "mine")}
         />
       )}
       {kbPage.previewOpen && (

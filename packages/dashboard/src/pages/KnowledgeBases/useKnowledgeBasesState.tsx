@@ -59,6 +59,9 @@ export function useKnowledgeBasesState() {
   const isMobile = useIsMobile();
   const timeZone = useServerTimezone();
   const user = useCurrentUser();
+  const privateOnly =
+    userCan(user, "knowledge_bases_private") &&
+    !userCan(user, "knowledge_bases");
   const canConfigureKb = userCan(user, "knowledge_settings");
   const {
     viewMode: catalogView,
@@ -524,6 +527,8 @@ export function useKnowledgeBasesState() {
     timeZone,
     user,
     canConfigureKb,
+    privateOnly,
+    canViewMemory: userCan(user, "memory"),
     catalogView,
     setCatalogView,
     showCatalogCards,

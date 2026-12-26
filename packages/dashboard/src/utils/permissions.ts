@@ -22,6 +22,7 @@ export const PERM = {
     "skills",
     "skill_builtin",
     "skill_market",
+    "skill_packages_use",
     "subagents",
     "tools",
     "agent_plugins",
@@ -31,10 +32,14 @@ export const PERM = {
   ],
   channels: ["channels"],
   connectors: ["connector_enabled", "connector_builtin", "connector_custom"],
-  skillPackages: ["skill_packages"],
-  knowledgeBases: ["knowledge_bases"],
+  skillPackages: ["skill_packages", "skill_packages_use"],
+  knowledgeBases: ["knowledge_bases", "knowledge_bases_private"],
   knowledgeSettings: ["knowledge_settings"],
-  knowledgeBasesPage: ["knowledge_bases", "knowledge_settings"],
+  knowledgeBasesPage: [
+    "knowledge_bases",
+    "knowledge_bases_private",
+    "knowledge_settings",
+  ],
   bridge: ["bridge"],
   workbench: ["browser", "terminal", "cloud"],
   browser: ["browser"],
@@ -88,7 +93,7 @@ export const PERM = {
 
 /** Sidebar item key → permission keys. Shared with path guards. */
 export const PERSONALIZATION_TAB_PERMISSIONS = {
-  skills: ["skills", "skill_builtin", "skill_market"],
+  skills: ["skills", "skill_builtin", "skill_market", "skill_packages_use"],
   subagents: "subagents",
   tools: "tools",
   plugins: "agent_plugins",

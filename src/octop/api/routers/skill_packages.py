@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from octop.api.common.content_disposition import content_disposition
 from octop.api.common.workspace import coerce_read_content
-from octop.api.deps import get_server, require_permission
+from octop.api.deps import get_server, require_any_permission, require_permission
 from octop.infra.agents.experts.skillhub_market import (
     SkillHubMarketError,
     SkillHubMarketErrorKind,
@@ -36,10 +36,12 @@ from octop.infra.users.groups import (
     GroupAccess,
 )
 from octop.infra.users.identity import User
+from octop.infra.users.permissions import user_has_permission
 from octop.infra.utils.frontmatter import parse_frontmatter
 from octop.infra.utils.locale import Locale, resolve_request_locale
 
 router = APIRouter(prefix="/skill-packages")
+_package_reader = require_any_permission("skill_packages", "skill_packages_use")
 
 _SAFE_SKILLHUB_REASONS: dict[SkillHubMarketErrorKind, str] = {
     SkillHubMarketErrorKind.NOT_FOUND: "skillset not found",
@@ -373,10 +375,13 @@ def _package_skill_or_404(
 async def list_skill_packages(
     writable_only: bool = False,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("skill_packages")),
+    user: User = Depends(_package_reader),
 ) -> list[dict[str, Any]]:
     store = _store(server)
     access = _package_access(server)
+    manage = user_has_permission(user, "skill_packages")
+    if writable_only and not manage:
+        return []
     rows = access.filter_rows(
         _visible_packages(store, user),
         user_id=user.id,
@@ -390,9 +395,9 @@ async def list_skill_packages(
             **_row_public_dict(server, row),
             **_creator_fields(server, row.created_by),
             **access.visibility(RESOURCE_SKILL_PACKAGE, row.id, shared=bool(row.shared)),
-            "can_write": store.can_mutate(row, user),
-            "can_copy": store.can_copy(row, user),
-            "can_download": store.can_download(row, user),
+            "can_write": manage and store.can_mutate(row, user),
+            "can_copy": manage and store.can_copy(row, user),
+            "can_download": manage and store.can_download(row, user),
         }
         for row in rows
         if not writable_only or store.can_mutate(row, user)
@@ -524,11 +529,12 @@ async def get_skill_package(
     package_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("skill_packages")),
+    user: User = Depends(_package_reader),
 ) -> dict[str, Any]:
     store = _store(server)
     locale = resolve_request_locale(request)
     row = _package_visible_or_404(store, package_id, user, server, locale=locale)
+    manage = user_has_permission(user, "skill_packages")
     return {
         **_package_payload_with_creator(
             server,
@@ -539,9 +545,9 @@ async def get_skill_package(
         **_package_access(server).visibility(
             RESOURCE_SKILL_PACKAGE, row.id, shared=bool(row.shared)
         ),
-        "can_write": store.can_mutate(row, user),
-        "can_copy": store.can_copy(row, user),
-        "can_download": store.can_download(row, user),
+        "can_write": manage and store.can_mutate(row, user),
+        "can_copy": manage and store.can_copy(row, user),
+        "can_download": manage and store.can_download(row, user),
     }
 
 
@@ -668,7 +674,7 @@ async def get_skill_package_avatar(
     package_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("skill_packages")),
+    user: User = Depends(_package_reader),
 ) -> Response:
     from octop.infra.users.profile_avatar import avatar_response  # noqa: PLC0415
 
@@ -704,7 +710,7 @@ async def list_package_skills(
     package_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("skill_packages")),
+    user: User = Depends(_package_reader),
 ) -> list[dict[str, Any]]:
     store = _store(server)
     locale = resolve_request_locale(request)
@@ -718,7 +724,7 @@ async def get_package_skill(
     slug: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("skill_packages")),
+    user: User = Depends(_package_reader),
 ) -> dict[str, Any]:
     store = _store(server)
     locale = resolve_request_locale(request)
@@ -739,7 +745,7 @@ async def list_package_skill_tree(
     request: Request,
     path: str = Query(default="", description="Path relative to the skill root"),
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("skill_packages")),
+    user: User = Depends(_package_reader),
 ) -> list[dict[str, Any]]:
     store = _store(server)
     locale = resolve_request_locale(request)
@@ -758,7 +764,7 @@ async def read_package_skill_file(
     path: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("skill_packages")),
+    user: User = Depends(_package_reader),
 ) -> dict[str, Any]:
     store = _store(server)
     locale = resolve_request_locale(request)

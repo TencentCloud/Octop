@@ -412,6 +412,7 @@
     "passkeys": "Passkeys"
   },
   "skillPackages": {
+    "useSubtitle": "Mount available skill packages in your expert’s personalization settings.",
     "title": "Skill Packages",
     "myTab": "My skill packages",
     "marketTab": "Skill package market",
@@ -502,6 +503,10 @@
     "allowDownloadHint": "When off, other users who can view this package cannot export it as a ZIP. The creator and admins can still download it."
   },
   "knowledgeBases": {
+    "privateSubtitle": "Create private knowledge bases and read those shared with you.",
+    "privateOnly": "Only you can access this knowledge base.",
+    "makePrivate": "Make private",
+    "makePrivateConfirm": "Make “{{name}}” private? Other users will lose access.",
     "title": "Knowledge Graph",
     "subtitle": "Manage document knowledge bases and expert memory maps for retrieval in chat or sharing",
     "featureTitle": "Enable Knowledge Bases",
@@ -2994,6 +2999,7 @@
     "packagesEmptyStepMount": "Mount it on this expert",
     "packagesEmptyStepMountDetail": "Return to this page and turn the package on. Later chats use its enabled skills.",
     "openSkillPackages": "Open skill packages",
+    "unmountUnavailable": "Unmount unavailable packages",
     "packagesLostAccess": "Mounted packages you can no longer use are skipped: {{ids}}",
     "selectMountedPackage": "Select a mounted package to inspect its skills",
     "mountPackageToToggleSkills": "Mount this package to enable or disable its skills.",
@@ -5493,11 +5499,15 @@
         "tip": "Some platforms let you create the bot by scanning a QR code."
       },
       "knowledgeBases": {
+        "bodyMember": "Upload documents to a knowledge base only you can access.",
+        "tipMember": "You can also read knowledge bases shared with you.",
         "title": "Knowledge Bases",
         "body": "Upload documents to build a knowledge base that experts can search and cite in conversations.",
         "tip": "You can share a knowledge base with other users on this instance."
       },
       "skillPackages": {
+        "bodyMember": "Browse available skill packages and mount them in your expert’s personalization settings.",
+        "tipMember": "You can mount a package on multiple experts.",
         "title": "Skill Packages",
         "body": "Skill packages bundle skills into reusable capabilities. Create or import one and mount it on an expert to use those skills.",
         "tip": "One skill package can be mounted on several experts."

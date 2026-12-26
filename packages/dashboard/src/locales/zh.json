@@ -412,6 +412,7 @@
     "passkeys": "通行密钥"
   },
   "skillPackages": {
+    "useSubtitle": "在专家的个性化设置中挂载可用的技能包。",
     "title": "技能包",
     "myTab": "我的技能包",
     "marketTab": "技能包市场",
@@ -502,6 +503,10 @@
     "allowDownloadHint": "关闭后，其他已能访问此包的用户不能导出 ZIP。创建者和管理员仍可下载。"
   },
   "knowledgeBases": {
+    "privateSubtitle": "创建仅自己可见的知识库，也可查阅其他人共享的知识库。",
+    "privateOnly": "只有你可以访问此知识库。",
+    "makePrivate": "设为私有",
+    "makePrivateConfirm": "将「{{name}}」设为私有？其他用户将失去访问权限。",
     "title": "知识图谱",
     "subtitle": "管理文档知识库与专家记忆全景，在对话中检索引用或共享给同实例用户",
     "featureTitle": "启用知识库",
@@ -2994,6 +2999,7 @@
     "packagesEmptyStepMount": "挂到这个专家",
     "packagesEmptyStepMountDetail": "回到本页打开开关。之后的对话会使用包里已启用的技能。",
     "openSkillPackages": "前往技能包",
+    "unmountUnavailable": "卸载失效技能包",
     "packagesLostAccess": "已挂载但当前账号不能再使用的技能包会被跳过：{{ids}}",
     "selectMountedPackage": "选择已挂载的技能包以查看其中的技能",
     "mountPackageToToggleSkills": "请先启用该技能包，才能单独启用或禁用其中的技能。",
@@ -5493,11 +5499,15 @@
         "tip": "部分平台支持扫码一键创建机器人。"
       },
       "knowledgeBases": {
+        "bodyMember": "上传文档，创建只有你可访问的知识库。",
+        "tipMember": "你也可以查阅其他人共享给你的知识库。",
         "title": "知识库",
         "body": "上传文档建立知识库，专家在对话中可以检索并引用其中的内容。",
         "tip": "知识库可以共享给同一实例的其他用户。"
       },
       "skillPackages": {
+        "bodyMember": "查看可用技能包，前往专家的个性化设置挂载技能包。",
+        "tipMember": "同一个技能包可以挂载到多位专家。",
         "title": "技能包",
         "body": "技能包把一组技能打包成可复用的能力，创建或导入后挂载到专家上，专家就能使用这些技能。",
         "tip": "一个技能包可以同时挂载到多位专家。"

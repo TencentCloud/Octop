@@ -1016,7 +1016,7 @@ async def test_move_document_to_another_base_queues_its_pending_files(
         body=knowledge_bases.MoveDocumentBody(target_folder="", target_kb_id="kb-2"),
         request=_request(),
         server=SimpleNamespace(services=_services()),
-        user=SimpleNamespace(id=7, is_admin=False),
+        user=SimpleNamespace(id=7, is_admin=False, permissions=["knowledge_bases"]),
     )
 
     assert calls[0]["target_kb_id"] == "kb-2"
@@ -1252,7 +1252,7 @@ async def test_update_base_accepts_max_documents(monkeypatch: pytest.MonkeyPatch
         body=knowledge_bases.UpdateBaseBody(max_documents=42),
         request=_request(),
         server=SimpleNamespace(services=_services()),
-        user=SimpleNamespace(id=1, is_admin=False),
+        user=SimpleNamespace(id=1, is_admin=False, permissions=["knowledge_bases"]),
     )
     assert received["max_documents"] == 42
     assert response["max_documents"] == 42

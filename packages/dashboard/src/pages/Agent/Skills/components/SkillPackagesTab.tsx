@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  Button,
   Checkbox,
   Empty,
   Modal,
@@ -58,6 +59,8 @@ import {
 const PACKAGE_SKILL_ROW_EMOJI_CLASS = "text-base leading-none";
 
 interface SkillPackagesTabProps {
+  canManagePackages: boolean;
+  canManageSkills: boolean;
   agentId: string;
   skills: SkillSpec[];
   fetchSkills: () => Promise<void>;
@@ -101,6 +104,8 @@ function PackageSkillIcon({
 
 export default function SkillPackagesTab({
   agentId,
+  canManagePackages,
+  canManageSkills,
   skills,
   fetchSkills,
   toggleEnabled,
@@ -273,6 +278,8 @@ export default function SkillPackagesTab({
   }
 
   if (catalog.length === 0 && mountedIds.length === 0) {
+    if (!canManagePackages)
+      return <Empty description={t("skills.packagesEmptyTitle")} />;
     return (
       <StreamSetupGuide
         wide
@@ -317,6 +324,20 @@ export default function SkillPackagesTab({
           showIcon
           className="m-0 mb-4"
           message={t("skills.packagesLostAccess", { ids: lostIds.join(", ") })}
+          action={
+            <Button
+              size="small"
+              disabled={mountingId !== null}
+              onClick={() =>
+                void updateMounts(
+                  mountedIds.filter((id) => catalogIds.has(id)),
+                  lostIds[0],
+                )
+              }
+            >
+              {t("skills.unmountUnavailable")}
+            </Button>
+          }
         />
       ) : null}
       {packagesSupported ? (
@@ -381,7 +402,11 @@ export default function SkillPackagesTab({
                   <Switch
                     size="small"
                     checked={mounted}
-                    disabled={!packagesSupported && !mounted}
+                    disabled={
+                      mountingId !== null ||
+                      lostIds.length > 0 ||
+                      (!packagesSupported && !mounted)
+                    }
                     loading={mountingId === pack.id}
                     onChange={(checked) => handleToggleMount(pack, checked)}
                     aria-label={
@@ -410,20 +435,22 @@ export default function SkillPackagesTab({
                   </OctopCardChip>
                   {mounted ? <OctopCardEnabled /> : null}
                 </OctopCardFooterStart>
-                <OctopCardFooterRight onClick={(e) => e.stopPropagation()}>
-                  <OctopCardOutlineBtn
-                    disabled={pack.can_copy === false}
-                    title={
-                      pack.can_copy === false
-                        ? t("skills.copyDenied")
-                        : undefined
-                    }
-                    onClick={() => void openCopyModal(pack)}
-                  >
-                    <Copy size={13} />
-                    {t("skills.copySkills")}
-                  </OctopCardOutlineBtn>
-                </OctopCardFooterRight>
+                {canManagePackages && (
+                  <OctopCardFooterRight onClick={(e) => e.stopPropagation()}>
+                    <OctopCardOutlineBtn
+                      disabled={pack.can_copy === false}
+                      title={
+                        pack.can_copy === false
+                          ? t("skills.copyDenied")
+                          : undefined
+                      }
+                      onClick={() => void openCopyModal(pack)}
+                    >
+                      <Copy size={13} />
+                      {t("skills.copySkills")}
+                    </OctopCardOutlineBtn>
+                  </OctopCardFooterRight>
+                )}
               </OctopCardFooter>
             </OctopCard>
           );
@@ -459,12 +486,14 @@ export default function SkillPackagesTab({
                     {detailPackage.description}
                   </p>
                 ) : null}
-                {!detailMounted ? (
+                {canManageSkills && !detailMounted ? (
                   <p className="m-0 mb-4 text-muted-foreground">
                     {t("skills.mountPackageToToggleSkills")}
                   </p>
                 ) : null}
-                {detailPackage.skills.length === 0 ? (
+                {detailPackage.skills.length === 0 && !canManagePackages ? (
+                  <Empty description={t("skillPackages.emptySkills")} />
+                ) : detailPackage.skills.length === 0 ? (
                   <StreamSetupGuide
                     plain
                     icon={<OctopEmptyMascot />}
@@ -545,18 +574,20 @@ export default function SkillPackagesTab({
                                 </div>
                               </div>
                             </div>
-                            <div className="inline-flex shrink-0 items-center justify-center border-l border-border px-3">
-                              <Switch
-                                size="small"
-                                checked={installed?.enabled ?? true}
-                                disabled={!canToggle}
-                                onChange={() => {
-                                  if (canToggle && installed) {
-                                    void toggleEnabled(installed);
-                                  }
-                                }}
-                              />
-                            </div>
+                            {canManageSkills && (
+                              <div className="inline-flex shrink-0 items-center justify-center border-l border-border px-3">
+                                <Switch
+                                  size="small"
+                                  checked={installed?.enabled ?? true}
+                                  disabled={!canToggle}
+                                  onChange={() => {
+                                    if (canToggle && installed) {
+                                      void toggleEnabled(installed);
+                                    }
+                                  }}
+                                />
+                              </div>
+                            )}
                           </div>
                           {shadows ? (
                             <small className="my-1.5 mb-3 block text-warning">
