@@ -3,7 +3,7 @@
 Fuyun is a re-skin of the built-in dashboard: it keeps the shipped frontend
 bundle and overrides the ``--fn-*`` design tokens in ``theme.css`` (light and
 dark). The script copies a built dashboard, links ``theme.css`` into its
-``index.html``, adds ``theme.json`` and ``preview.png``, and writes an
+``index.html``, adds ``theme.json`` and ``preview.webp``, and writes an
 installable theme directory plus ZIP::
 
     uv run python examples/themes/fuyun/build.py
