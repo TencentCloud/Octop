@@ -484,6 +484,9 @@ export function useChat(
         );
         dropInflightCacheIfCaughtUp(key, latest);
         setHistoryError(false);
+        if (turnActive) {
+          attachAfterHistory(key, key);
+        }
       } catch (err) {
         if (
           loadGenRef.current === gen &&
@@ -500,7 +503,13 @@ export function useChat(
         }
       }
     },
-    [agentId, stableSessionId, historyRefreshing, historyLoading],
+    [
+      agentId,
+      attachAfterHistory,
+      stableSessionId,
+      historyRefreshing,
+      historyLoading,
+    ],
   );
 
   const retryHistory = useCallback(async () => {

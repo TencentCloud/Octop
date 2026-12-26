@@ -339,7 +339,7 @@ function armStreamWatchdog(sessionId: string): void {
       if (
         !shouldForceSealStream({
           isStreaming: state.isStreaming,
-          hasLiveSocket: isLiveSocketOpen(sessionId),
+          hasLiveSocket: hasLiveSocket(sessionId),
           lastActivityAt: streamActivityAt.get(sessionId) ?? null,
           now: Date.now(),
           staleWithoutSocketMs: STREAM_STALE_WITHOUT_SOCKET_MS,
