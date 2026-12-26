@@ -57,9 +57,9 @@ _JWT_EXEMPT_PREFIXES = (
     # External IM platform webhooks (verified by channel signature / verify_token).
     "/api/channels/webhook/",
 )
+HEALTH_PATHS = ("/api/health", "/api/health/", "/api/health/ready", "/api/health/ready/")
 _JWT_EXEMPT_EXACT = (
-    "/api/health",
-    "/api/health/",
+    *HEALTH_PATHS,
     "/api/memory-mcp/codex-review",  # Checks live Memory credential and per-token model grant.
     "/api/memory-mcp/codex-config",  # Authenticated through the live Memory space token.
     "/api/auth/login",

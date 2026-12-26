@@ -32,6 +32,13 @@ class DatabasePool(Protocol):
     def close(self) -> None: ...
 
 
+@runtime_checkable
+class ReadinessProbe(Protocol):
+    """Bounded readiness checks are a capability of the live server pools."""
+
+    def check_ready(self) -> bool: ...
+
+
 class SqlitePool:
     """Single shared SQLite connection guarded by an RLock."""
 
@@ -91,6 +98,14 @@ class SqlitePool:
             except Exception:
                 conn.execute("ROLLBACK")
                 raise
+
+    def check_ready(self) -> bool:
+        if not self._lock.acquire(timeout=1.0):
+            return False
+        try:
+            return bool(self._live_connection().execute("SELECT 1").fetchone()[0] == 1)
+        finally:
+            self._lock.release()
 
     def close(self) -> None:
         # Wait for an in-flight query. Closing the shared connection underneath
@@ -206,6 +221,14 @@ class PostgresPool:
     def transaction(self) -> Iterator[_PgConnectionProxy]:
         with self._pool.connection() as conn, conn.transaction():
             yield _PgConnectionProxy(conn)
+
+    def check_ready(self) -> bool:
+        # Use the application pool, including its capacity limit. SET LOCAL
+        # expires when the connection context ends the transaction.
+        with self._pool.connection(timeout=1.0) as conn:
+            conn.execute("SET LOCAL statement_timeout = '1s'")
+            row = conn.execute("SELECT 1").fetchone()
+            return row is not None and row[0] == 1
 
     def close(self) -> None:
         self._pool.close()

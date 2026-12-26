@@ -127,10 +127,12 @@ kubectl -n octop exec octop-pgvector-0 -- \
   sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dx"'
 
 kubectl -n octop port-forward svc/octop 8088:8088
-curl -fsS http://127.0.0.1:8088/api/health
+curl -fsS http://127.0.0.1:8088/api/health/ready
 ```
 
-`\dx` lists `vector`. `/api/health` returns JSON with `ok` and `db` both true.
+`\dx` lists `vector`. `/api/health/ready` returns `{"status":"ready"}` when the application pool can query the database. Use an image that includes this endpoint. An older image returning 404 will stay out of service.
+
+Readiness runs every five seconds. A failed probe marks the Pod unready. The endpoint returns 503 during shutdown, when the database is unbound, or when the pool cannot serve the check within its time budget. Startup and liveness keep using `/api/health` so a database outage alone does not restart the Pod.
 
 Sign in through the Ingress host with the `octop-admin` username and password. The replica that claimed a lease runs that channel or cron job. The others log a skip.
 

@@ -54,7 +54,7 @@ admin can clear the lockout with `POST /api/users/{id}/unlock-login`.
 
 ### Public endpoints (no token)
 
-`/api/docs`, `/api/openapi.json`, `/api/health`, `/api/setup/*`,
+`/api/docs`, `/api/openapi.json`, `/api/health`, `/api/health/ready`, `/api/setup/*`,
 `/api/auth/login`, `/api/auth/captcha`, `/api/auth/oidc/status`, `/api/auth/oidc/start`,
 `/api/auth/oidc/callback`, `/api/auth/oidc/exchange`, `/api/auth/oauth/status`,
 `/api/auth/oauth/start`, `/api/auth/oauth/callback`, `/api/auth/oauth/exchange`,
@@ -63,6 +63,14 @@ admin can clear the lockout with `POST /api/users/{id}/unlock-login`.
 `api/middleware/jwt_auth.py`; the setup lockdown middleware
 (`api/middleware/setup_lockdown.py`) additionally blocks non-setup
 routes until the wizard finishes.
+
+Both health probes are available before the wizard finishes. `GET /api/health`
+checks liveness. Its `db` field means the control plane has been bound.
+`GET /api/health/ready` returns HTTP 200 with `{"status":"ready"}` when the
+server has started and the current database pool can run `SELECT 1`. It returns
+HTTP 503 with `{"status":"unready"}` during setup without a bound database,
+while draining, or on database errors and timeouts. Each request waits up to
+two seconds. Concurrent probes share one database check per process.
 
 Password login may require a vendor captcha token. `GET /api/auth/captcha`
 returns `{provider: "slider"}` by default (dashboard slider only; no server

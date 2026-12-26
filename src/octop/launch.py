@@ -201,6 +201,8 @@ async def run_foreground(
     servers: list[Any] = []
 
     def _request_exit() -> None:
+        # Uvicorn drains connections before returning control to srv.stop().
+        srv.draining = True
         for server in servers:
             server.should_exit = True
 

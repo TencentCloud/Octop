@@ -29,6 +29,7 @@ from octop.infra.control.mobile.config_probe import ensure_mobile_capabilities_p
 from octop.infra.cron.manager import CronManager
 from octop.infra.db.factory import open_database, should_defer_control_plane_db
 from octop.infra.db.migrate import run_migrations
+from octop.infra.db.pool import ReadinessProbe
 from octop.infra.db.services import SharedServices, build_shared_services
 from octop.infra.gateway.gateway import Gateway
 from octop.infra.proactive.scheduler import ProactiveCareScheduler
@@ -52,6 +53,7 @@ logger = logging.getLogger(__name__)
 # Default 100 MiB per active log file before size-triggered rollover (in addition to daily).
 DEFAULT_LOG_MAX_BYTES = 100 * 1024 * 1024
 DEFAULT_LOG_RETENTION_DAYS = 14
+_READINESS_TIMEOUT_SECONDS = 2.0
 
 
 class SizeTimedRotatingFileHandler(TimedRotatingFileHandler):
@@ -366,6 +368,8 @@ class OctopServer:
         self.wizard_tokens = WizardTokenStore(ttl_seconds=300)
         self._started = False
         self._started_at: int | None = None
+        self.draining = False
+        self._readiness_check: asyncio.Task[bool] | None = None
         self.instance_id = uuid.uuid4().hex
         self._serve_background = True
         self._started_extensions: tuple[str, ...] = ()
@@ -437,9 +441,37 @@ class OctopServer:
     def database_bound(self) -> bool:
         return self.services is not None and self.app_runtime is not None
 
+    async def is_ready(self) -> bool:
+        """Accept traffic only while the active control-plane pool responds."""
+        if not self._started or self.draining or not self.database_bound:
+            return False
+        # A caller timing out cannot stop a blocking driver call. Share one
+        # worker until it finishes, even when every HTTP waiter has left.
+        if self._readiness_check is None or self._readiness_check.done():
+            assert self.services is not None
+            self._readiness_check = asyncio.create_task(self._probe_database(self.services))
+        try:
+            ready = await asyncio.wait_for(
+                asyncio.shield(self._readiness_check), timeout=_READINESS_TIMEOUT_SECONDS
+            )
+        except TimeoutError:
+            return False
+        return ready and self._started and not self.draining and self.database_bound
+
+    async def _probe_database(self, services: SharedServices) -> bool:
+        try:
+            db = services.db
+            if not isinstance(db, ReadinessProbe):
+                return False
+            ready = await asyncio.to_thread(db.check_ready)
+        except Exception:
+            return False
+        return ready and self.services is services
+
     async def start(self, *, serve_background: bool = True) -> None:
         if self._started:
             return
+        self.draining = False
         self._serve_background = serve_background
         self.paths.ensure_root()
         # fnOS/容器内非 root 用户场景：把用户级 npm 全局 bin 目录（~/.npm-global）
@@ -920,6 +952,7 @@ class OctopServer:
             )
 
     async def stop(self) -> None:
+        self.draining = True
         if not self._started:
             return
         try:
