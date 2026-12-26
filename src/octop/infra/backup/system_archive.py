@@ -87,6 +87,7 @@ _SKIP_DIR_NAMES = frozenset(
         "build",
     }
 )
+_PACKAGE_SKIP_DIR_NAMES = _SKIP_DIR_NAMES - {"dist", "build"}
 
 
 def _timestamp() -> str:
@@ -103,8 +104,9 @@ def _should_skip_path(
     *,
     skip_chats: bool,
     system_files_path: str = "",
+    skip_dirs: frozenset[str] = _SKIP_DIR_NAMES,
 ) -> bool:
-    if any(part in _SKIP_DIR_NAMES for part in rel.parts):
+    if any(part in skip_dirs for part in rel.parts):
         return True
     return skip_chats and is_chat_workspace_rel(
         rel,
@@ -119,6 +121,7 @@ def _add_dir(
     *,
     skip_chats: bool,
     system_files_path: str = "",
+    skip_dirs: frozenset[str] = _SKIP_DIR_NAMES,
 ) -> None:
     if not src.is_dir():
         return
@@ -130,6 +133,7 @@ def _add_dir(
             rel,
             skip_chats=skip_chats,
             system_files_path=system_files_path,
+            skip_dirs=skip_dirs,
         ):
             continue
         tf.add(path, arcname=f"{arc_root}/{rel.as_posix()}")
@@ -335,6 +339,7 @@ def create_system_backup(
                         paths.skill_packages_dir,
                         _SKILL_PACKAGES_DIR,
                         skip_chats=False,
+                        skip_dirs=_PACKAGE_SKIP_DIR_NAMES,
                     )
                 if include_plugins and paths.plugins_dir.is_dir():
                     _add_dir(
@@ -342,6 +347,7 @@ def create_system_backup(
                         paths.plugins_dir,
                         _PLUGINS_DIR,
                         skip_chats=False,
+                        skip_dirs=_PACKAGE_SKIP_DIR_NAMES,
                     )
                 if include_knowledge and paths.knowledge_dir.is_dir():
                     _add_dir(
