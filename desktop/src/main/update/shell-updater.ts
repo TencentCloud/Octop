@@ -129,9 +129,11 @@ export function createShellUpdater(deps: ShellUpdaterDeps): ShellUpdater {
 
   /** Stop Python cleanly and restart it when the installer never took over. */
   async function restartBackend(win: BrowserWindow | null): Promise<void> {
-    deps.setApiAdmissionClosed(false);
     const ready = await deps.startBackend();
-    if (ready) win?.webContents.reload();
+    if (ready) {
+      deps.setApiAdmissionClosed(false);
+      win?.webContents.reload();
+    }
   }
 
   async function runShellUpdate(
@@ -187,7 +189,9 @@ export function createShellUpdater(deps: ShellUpdaterDeps): ShellUpdater {
             sendUpdateProgress(win, "stopping", percent);
           }, 250);
           try {
-            return await supervisor.stop(UPDATE_STOP_GRACE_MS);
+            const exit = await supervisor.stop(UPDATE_STOP_GRACE_MS);
+            if (exit.clean && !(await supervisor.canReplace())) return { ...exit, clean: false };
+            return exit;
           } finally {
             clearInterval(ticker);
           }

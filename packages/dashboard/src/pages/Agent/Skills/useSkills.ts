@@ -101,6 +101,35 @@ const toDetail = (row: ServerDetail): SkillDetail => ({
   raw: row.raw || "",
 });
 
+/** Read the same installed and localized catalog in settings and chat. */
+export function useFetchInstalledSkills() {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  return useCallback(
+    async (agentId: string, signal?: AbortSignal) => {
+      const rows = await request<ServerSummary[]>(
+        `/agents/${encodeURIComponent(agentId)}/skills`,
+        {
+          cache: "no-store",
+          headers: { "X-Octop-Agent-Id": agentId },
+          signal,
+        },
+      );
+      const list = rows || [];
+      const corrupt = list.filter((row) => row.corrupt);
+      if (!signal?.aborted && corrupt.length > 0) {
+        message.warning(
+          t("skills.corruptSkipped", {
+            slugs: corrupt.map((row) => row.slug ?? row.name).join(", "),
+          }),
+        );
+      }
+      return list.filter((row) => !row.corrupt).map(toSpec);
+    },
+    [message, t],
+  );
+}
+
 /**
  * Manage the per-agent skills list for the current ``activeAgentId``.
  */
@@ -111,6 +140,7 @@ export function useSkills(
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
   const enabled = options?.enabled !== false && !!agentId;
+  const fetchInstalled = useFetchInstalledSkills();
 
   const {
     data: skills,
@@ -119,25 +149,8 @@ export function useSkills(
     setData: setSkills,
   } = useAsyncResource<SkillSpec[]>(
     [],
-    async () => {
-      const rows = await request<ServerSummary[]>(
-        `/agents/${encodeURIComponent(agentId!)}/skills`,
-        {
-          cache: "no-store",
-        },
-      );
-      const list = rows || [];
-      const corrupt = list.filter((row) => row.corrupt);
-      if (corrupt.length > 0) {
-        message.warning(
-          t("skills.corruptSkipped", {
-            slugs: corrupt.map((row) => row.slug ?? row.name).join(", "),
-          }),
-        );
-      }
-      return list.filter((row) => !row.corrupt).map(toSpec);
-    },
-    [agentId, message, t],
+    () => fetchInstalled(agentId!),
+    [agentId, fetchInstalled],
     {
       enabled,
       errorFallback: t("skills.loadFailed"),

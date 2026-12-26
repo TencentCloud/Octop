@@ -1,4 +1,4 @@
-import { agentApi as legacyAgentApi } from "../api/modules/agent";
+import { octopAgentsApi } from "../api/modules/octopAgents";
 import type { AgentRuntimeApiFields } from "../utils/agentRuntimeConfig";
 import { toBridgeShadowAgentId } from "../utils/remoteExpert";
 
@@ -54,6 +54,8 @@ export interface OctopAgent extends AgentRuntimeApiFields {
   bootstrap_pending?: boolean;
   /** ``expert`` (default) or ``team`` host. */
   kind?: "expert" | "team" | string;
+  /** A failed roster read is distinct from a confirmed empty team. */
+  roster_state?: "ready" | "unknown";
   /** Member agent ids when ``kind === "team"``. */
   member_ids?: string[];
   /** Roster display rows. Includes members the viewer cannot open alone. */
@@ -190,6 +192,7 @@ export function agentsSnapshotEqual(
         a.bridge_disconnected === b.bridge_disconnected &&
         a.bridge_inbound === b.bridge_inbound &&
         a.default_model === b.default_model &&
+        a.roster_state === b.roster_state &&
         sameMemberIds(a.member_ids, b.member_ids) &&
         sameTeamMembers(a.members, b.members) &&
         sameMemberIds(a.knowledge_base_ids, b.knowledge_base_ids) &&
@@ -245,13 +248,6 @@ export function projectChatAgentOption(agent: OctopAgent): {
   };
 }
 
-interface ListAgentsResponse {
-  // Server returns OctopAgent[]; typed loosely so legacy agent.ts module
-  // (which has a different ``agentApi`` shape for finnie endpoints) stays
-  // untouched.
-  list: () => Promise<OctopAgent[]>;
-}
-
 export interface FetchAgentsResult {
   agents: OctopAgent[];
   liveConnectionIds: Set<string>;
@@ -259,26 +255,13 @@ export interface FetchAgentsResult {
   resolvedConnectionIds: Set<string>;
 }
 
-/**
- * Fetch ``/api/agents``. Tries the orca-flavored ``listAll`` method first,
- * falls back to a direct request if the legacy module hasn't been
- * regenerated yet.
- */
 export async function fetchAgents(
   includeBridge: boolean,
+  signal: AbortSignal,
 ): Promise<FetchAgentsResult> {
-  const candidate = legacyAgentApi as Partial<ListAgentsResponse> &
-    Record<string, unknown>;
-  let local: OctopAgent[] = [];
-  if (typeof candidate.list === "function") {
-    local = await candidate.list();
-  } else {
-    // Direct fallback so 14.3 doesn't depend on 14.6's API module rewrite.
-    const { request } = await import("../api/request");
-    local = await request<OctopAgent[]>("/agents");
-  }
+  const local = await octopAgentsApi.list("mine", signal);
   const { remote, liveConnectionIds, resolvedConnectionIds } = includeBridge
-    ? await fetchBridgeShadowAgents()
+    ? await fetchBridgeShadowAgents(signal)
     : {
         remote: [] as OctopAgent[],
         liveConnectionIds: new Set<string>(),
@@ -292,7 +275,7 @@ export async function fetchAgents(
   };
 }
 
-async function fetchBridgeShadowAgents(): Promise<{
+async function fetchBridgeShadowAgents(signal: AbortSignal): Promise<{
   remote: OctopAgent[];
   liveConnectionIds: Set<string>;
   resolvedConnectionIds: Set<string>;
@@ -304,7 +287,7 @@ async function fetchBridgeShadowAgents(): Promise<{
   };
   try {
     const { bridgeApi } = await import("../api/modules/bridge");
-    const connections = await bridgeApi.list();
+    const connections = await bridgeApi.list(signal);
     const liveConnectionIds = new Set(
       connections.map((c) => c.connection_id).filter(Boolean),
     );
@@ -316,7 +299,7 @@ async function fetchBridgeShadowAgents(): Promise<{
     const batches = await Promise.all(
       connected.map(async (conn) => {
         try {
-          const agents = await bridgeApi.listAgents(conn.connection_id);
+          const agents = await bridgeApi.listAgents(conn.connection_id, signal);
           resolvedConnectionIds.add(conn.connection_id);
           return agents.map((agent) => mapBridgeAgent(agent, conn));
         } catch {

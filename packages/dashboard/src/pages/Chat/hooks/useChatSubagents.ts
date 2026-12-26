@@ -4,6 +4,8 @@ import {
   type AgentSubagentSummary,
 } from "@/api/modules/subagents";
 
+const EMPTY_SUBAGENTS: AgentSubagentSummary[] = [];
+
 /** Installed workspace subagents for the running chat agent (empty if not ready). */
 export function useChatSubagents(
   agentId: string | null,
@@ -15,18 +17,16 @@ export function useChatSubagents(
       setSubagents([]);
       return;
     }
-    let cancelled = false;
-    void listAgentSubagents(agentId)
+    const controller = new AbortController();
+    void listAgentSubagents(agentId, controller.signal)
       .then((rows) => {
-        if (!cancelled) setSubagents(rows);
+        if (!controller.signal.aborted) setSubagents(rows);
       })
       .catch(() => {
-        if (!cancelled) setSubagents([]);
+        if (!controller.signal.aborted) setSubagents([]);
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [agentId]);
 
-  return subagents;
+  return agentId ? subagents : EMPTY_SUBAGENTS;
 }

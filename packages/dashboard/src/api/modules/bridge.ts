@@ -67,7 +67,8 @@ export interface BridgeProbeResult {
 }
 
 export const bridgeApi = {
-  list: () => request<BridgeConnection[]>("/bridge/connections"),
+  list: (signal?: AbortSignal) =>
+    request<BridgeConnection[]>("/bridge/connections", { signal }),
 
   probe: (body: {
     peer_base_url: string;
@@ -167,8 +168,10 @@ export const bridgeApi = {
       },
     ),
 
-  listAgents: (connectionId: string) =>
-    request<BridgeRemoteAgent[]>(`/bridge/connections/${connectionId}/agents`),
+  listAgents: (connectionId: string, signal?: AbortSignal) =>
+    request<BridgeRemoteAgent[]>(`/bridge/connections/${connectionId}/agents`, {
+      signal,
+    }),
 
   listResolvedModels: (connectionId: string) =>
     request<ResolvedModel[]>(

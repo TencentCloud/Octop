@@ -43,7 +43,9 @@ function deferred<T>() {
 
 function setup() {
   const deps = {
-    fetchAgents: vi.fn(async () => result(agent("a"), agent("b"))),
+    fetchAgents: vi.fn(async (_signal: AbortSignal) =>
+      result(agent("a"), agent("b")),
+    ),
     readSelection: vi.fn((): string | null => "b"),
     writeSelection: vi.fn(),
     applySelection: vi.fn(),
@@ -157,21 +159,89 @@ describe("agent Zustand store", () => {
     expect(store.getState().activeAgentId).toBe("a");
   });
 
-  it("ignores out-of-order results and clears loading when a silent refresh wins", async () => {
+  it("shares a slow initial request with polls until it settles", async () => {
+    const { store, deps } = setup();
+    const first = deferred<FetchAgentsResult>();
+    deps.fetchAgents.mockReturnValueOnce(first.promise);
+    const initial = store.getState().refresh();
+    const poll = store.getState().refresh({ silent: true });
+    expect(poll).toBe(initial);
+    expect(deps.fetchAgents).toHaveBeenCalledTimes(1);
+    first.resolve(result(agent("loaded")));
+    await poll;
+    expect(store.getState()).toMatchObject({
+      activeAgentId: "loaded",
+      loading: false,
+    });
+    await store.getState().refresh({ silent: true });
+    expect(deps.fetchAgents).toHaveBeenCalledTimes(2);
+  });
+
+  it("coalesces writes into one trailing refresh and ignores the pre-write result", async () => {
     const { store, deps } = setup();
     const first = deferred<FetchAgentsResult>();
     const second = deferred<FetchAgentsResult>();
     deps.fetchAgents
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
+    const initial = store.getState().refresh();
+    const forced = store.getState().refresh({ force: true, silent: true });
+    expect(store.getState().refresh({ force: true })).toBe(forced);
+    expect(deps.fetchAgents).toHaveBeenCalledTimes(1);
+    first.resolve(result(agent("stale")));
+    await initial;
+    expect(deps.fetchAgents).toHaveBeenCalledTimes(2);
+    expect(deps.writeSelection).not.toHaveBeenCalled();
+    second.resolve(result(agent("fresh")));
+    await forced;
+    expect(store.getState()).toMatchObject({
+      activeAgentId: "fresh",
+      loading: false,
+    });
+  });
+
+  it("cancels stale reads and queued work when the provider scope changes", async () => {
+    const { store, deps } = setup();
+    const first = deferred<FetchAgentsResult>();
+    deps.fetchAgents.mockReturnValueOnce(first.promise);
     const old = store.getState().refresh();
-    const latest = store.getState().refresh({ silent: true });
-    second.resolve(result(agent("new")));
-    await latest;
-    first.resolve(result(agent("old")));
-    await old;
-    expect(store.getState().activeAgentId).toBe("new");
-    expect(store.getState().loading).toBe(false);
+    const queued = store.getState().refresh({ force: true });
+    store.dispose();
+    expect(deps.fetchAgents.mock.calls[0][0].aborted).toBe(true);
+    store.activate();
+    await store.getState().refresh();
+    first.resolve(result(agent("stale")));
+    await Promise.all([old, queued]);
+    expect(deps.fetchAgents).toHaveBeenCalledTimes(2);
+    expect(store.getState().activeAgentId).toBe("b");
+  });
+
+  it("releases the shared request on deadline and keeps the last good agents", async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, deps } = setup();
+      await store.getState().refresh();
+      deps.fetchAgents.mockImplementationOnce(
+        (signal) =>
+          new Promise((_, reject) => {
+            signal.addEventListener("abort", () =>
+              reject(new Error("timeout")),
+            );
+          }),
+      );
+      const stalled = store.getState().refresh();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await stalled;
+      expect(store.getState()).toMatchObject({
+        activeAgentId: "b",
+        error: "timeout",
+        loading: false,
+      });
+      await store.getState().refresh();
+      expect(store.getState().error).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("retains a good selection on failure and exposes the fetch error", async () => {

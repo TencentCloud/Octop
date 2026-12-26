@@ -26,6 +26,7 @@ from octop.infra.agents.experts.catalog import (
 from octop.infra.agents.settings.profile import welcome_from_row
 from octop.infra.agents.teams import is_team_agent
 from octop.infra.agents.teams.welcome import team_host_welcome_payload
+from octop.infra.agents.workspace.reads import run_workspace_read
 from octop.infra.gateway.hitl.coordinator import (
     HitlChannelCoordinator,
     HitlStreamContext,
@@ -70,7 +71,7 @@ async def get_chat_welcome(
         team_payload = await team_host_welcome_payload(row, registry, catalog)
         return {**team_payload, "task_examples": None}
 
-    workspace = registry.workspace_for_agent(agent_id)
+    workspace = await run_workspace_read(registry.workspace_for_agent, agent_id)
     payload: dict[str, Any] | None = None
     parsed_examples = None
     if workspace is not None:

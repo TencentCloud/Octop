@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { ChevronRight, FilePen, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { App, Button, Modal, Spin, cn } from "@octop/ui";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useChatFilePreview } from "../ChatFilePreviewContext";
 import { isWriteToolName } from "../constants";
 import type { ChatMessage } from "../hooks/useChat";
@@ -35,6 +36,7 @@ const TURN_REWIND_ROW_CLASS =
   "flex items-center justify-between gap-2 rounded-[6px] border border-border px-2.5 py-1.5 text-[12px]";
 
 const FILE_CHANGE_PREVIEW = 4;
+const EMPTY_SERVER_FILES: TurnSummary["files"] = [];
 // Delay before retrying an empty summary right after a turn settles.
 const SUMMARY_RETRY_MS = 800;
 
@@ -44,16 +46,15 @@ const SUMMARY_RETRY_MS = 800;
 // reverted state is authoritative again. Exported for tests to reset
 // between cases; failures are never cached.
 const TURN_SUMMARY_CACHE_MAX = 200;
-export const turnSummaryCache = new Map<string, TurnSummary>();
-
-function touchCacheSummary(key: string): TurnSummary {
-  const value = turnSummaryCache.get(key)!;
-  turnSummaryCache.delete(key);
-  turnSummaryCache.set(key, value);
-  return value;
+interface Checkpoint {
+  id: string;
+  summary: TurnSummary;
 }
 
-function cacheSummary(key: string, value: TurnSummary): void {
+export const turnSummaryCache = new Map<string, Checkpoint>();
+const pendingSummaries = new Map<string, Promise<Checkpoint | null>>();
+
+function cacheSummary(key: string, value: Checkpoint): void {
   turnSummaryCache.delete(key);
   turnSummaryCache.set(key, value);
   while (turnSummaryCache.size > TURN_SUMMARY_CACHE_MAX) {
@@ -63,13 +64,29 @@ function cacheSummary(key: string, value: TurnSummary): void {
   }
 }
 
-// Thread-first so a rewind evicts every speaker's entries in a team room
-// with one prefix.
-const summaryCacheKey = (
-  agentId: string,
-  threadId: string,
-  messageId: string,
-) => `${threadId}:${agentId}:${messageId}`;
+function readSummary(
+  key: string,
+  agent: string,
+  thread: string,
+  id: string,
+): Promise<Checkpoint | null> {
+  const cached = turnSummaryCache.get(key);
+  if (cached) return Promise.resolve(cached);
+  const existing = pendingSummaries.get(key);
+  if (existing) return existing;
+  const request = fileCheckpointsApi
+    .turnSummary(agent, thread, id)
+    .then((summary) => {
+      // A resumed stream or rewind may already have invalidated this read.
+      if (pendingSummaries.get(key) !== request) return null;
+      return { id, summary };
+    })
+    .finally(() => {
+      if (pendingSummaries.get(key) === request) pendingSummaries.delete(key);
+    });
+  pendingSummaries.set(key, request);
+  return request;
+}
 
 function changeDir(displayPath: string): string {
   const parts = displayPath.replace(/\\/g, "/").split("/").filter(Boolean);
@@ -106,7 +123,11 @@ export default function TurnFileChangeCard({
   const [expanded, setExpanded] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
-  const [serverSummary, setServerSummary] = useState<TurnSummary | null>(null);
+  const viewerId = useCurrentUser()?.id;
+  const [checkpoint, setCheckpoint] = useState<
+    (Checkpoint & { key: string }) | null
+  >(null);
+  const [revision, setRevision] = useState(0);
   const [rewindOpen, setRewindOpen] = useState(false);
   const [preview, setPreview] = useState<RewindPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -140,162 +161,99 @@ export default function TurnFileChangeCard({
     return null;
   }, [messages]);
 
-  // Live turns carry a client-side message id; checkpoints are keyed by the
-  // harness assistant id. The newest checkpoint in the thread is exactly this
-  // turn while it is the latest one, so resolve that id until a reload gives
-  // the real history id.
-  const [resolvedMessageId, setResolvedMessageId] = useState<string | null>(
-    null,
+  // Scope cached and pending reads by viewer, including when changing accounts
+  // without a full page reload. Rewinding affects all speakers in this thread.
+  const threadPrefix = JSON.stringify([viewerId, threadId]) + ":";
+  const key = threadPrefix + JSON.stringify([agentId, messageId]);
+  const current = !streaming && checkpoint?.key === key ? checkpoint : null;
+  const effectiveMessageId = current?.id ?? messageId;
+  const serverSummary = current?.summary;
+  const canCheckpoint = Boolean(agentId && threadId && effectiveMessageId);
+  // New message objects on each render should not restart the request or timer.
+  const matches = useEffectEvent((files: TurnSummary["files"]) =>
+    checkpointMatchesGroup(files, messages, agentId),
   );
+  const resolveLiveId = isLatestTurn && summary.files.length > 0;
+
   useEffect(() => {
-    setResolvedMessageId(null);
-  }, [messageId]);
-  useEffect(() => {
-    if (!isLatestTurn || !agentId || !threadId || !messageId || streaming)
+    if (!agentId || !threadId || !messageId) return;
+    const keyFor = (id: string) => threadPrefix + JSON.stringify([agentId, id]);
+    if (streaming) {
+      // Tool/HITL gaps can briefly settle a turn before all edits are in.
+      const alias = turnSummaryCache.get(key)?.id;
+      if (alias) turnSummaryCache.delete(keyFor(alias));
+      turnSummaryCache.delete(key);
+      pendingSummaries.delete(key);
+      setCheckpoint(null);
       return;
+    }
+
     let cancelled = false;
-    void (async () => {
+    let retryTimer: number | undefined;
+    const load = async (retry = false) => {
       try {
-        const own = await fileCheckpointsApi.turnSummary(
-          agentId,
-          threadId,
-          messageId,
-        );
-        if (cancelled || own.files.length > 0) {
-          if (!cancelled && own.files.length > 0) {
-            cacheSummary(summaryCacheKey(agentId, threadId, messageId), own);
+        // A subagent's writes may be invisible to the client, so always read
+        // the server summary, including for text-only history.
+        const cached = turnSummaryCache.has(key);
+        let value = await readSummary(key, agentId, threadId, messageId);
+        if (cancelled || !value) return;
+        // A live turn may still carry its client id. Only use another
+        // checkpoint for Review/Undo when both sets of paths match exactly.
+        if (!cached && resolveLiveId && !value.summary.files.length) {
+          const latest = await fileCheckpointsApi.latestMessage(
+            agentId,
+            threadId,
+          );
+          if (cancelled) return;
+          const id = latest.message_id;
+          if (id && id !== messageId) {
+            const candidate = await readSummary(
+              keyFor(id),
+              agentId,
+              threadId,
+              id,
+            );
+            if (cancelled || !candidate) return;
+            if (matches(candidate.summary.files)) {
+              cacheSummary(keyFor(id), candidate);
+              value = candidate;
+            }
           }
-          return;
         }
-        const latest = await fileCheckpointsApi.latestMessage(
-          agentId,
-          threadId,
-        );
-        if (
-          cancelled ||
-          !latest.message_id ||
-          latest.message_id === messageId
-        ) {
-          return;
+        if (!cached && isLatestTurn && !retry && !value.summary.files.length) {
+          // The done chunk can precede persistence; retry just the latest turn
+          // once, starting the delay after this read (even on a slow server).
+          retryTimer = window.setTimeout(
+            () => void load(true),
+            SUMMARY_RETRY_MS,
+          );
+        } else {
+          cacheSummary(key, value);
         }
-        const summary = await fileCheckpointsApi.turnSummary(
-          agentId,
-          threadId,
-          latest.message_id,
-        );
-        if (
-          cancelled ||
-          !checkpointMatchesGroup(summary.files, messages, agentId)
-        ) {
-          return;
-        }
-        cacheSummary(
-          summaryCacheKey(agentId, threadId, latest.message_id),
-          summary,
-        );
-        setResolvedMessageId(latest.message_id);
+        setCheckpoint({ key, ...value });
       } catch {
-        // A missing checkpoint leaves the card on its own message id.
+        // Keep the estimate and leave failures uncached for remount.
+        if (!cancelled) setCheckpoint(null);
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      window.clearTimeout(retryTimer);
     };
-  }, [isLatestTurn, agentId, threadId, messageId, streaming, messages]);
+  }, [
+    agentId,
+    threadId,
+    messageId,
+    key,
+    threadPrefix,
+    streaming,
+    isLatestTurn,
+    resolveLiveId,
+    revision,
+  ]);
 
-  const effectiveMessageId = resolvedMessageId ?? messageId;
-  const canCheckpoint = Boolean(agentId && threadId && effectiveMessageId);
-
-  const summaryRequestRef = useRef(0);
-  const summaryRetriedRef = useRef(false);
-  const summaryRetryTimerRef = useRef<number | null>(null);
-  const refreshSummary = useCallback(
-    async (cacheEmpty = false) => {
-      if (!canCheckpoint || streaming) {
-        // Invalidate any in-flight summary so a late response cannot
-        // repopulate serverSummary after the card fell back to the estimate.
-        summaryRequestRef.current += 1;
-        setServerSummary(null);
-        return;
-      }
-      const requestId = ++summaryRequestRef.current;
-      const key = summaryCacheKey(agentId!, threadId!, effectiveMessageId!);
-      if (turnSummaryCache.has(key)) {
-        setServerSummary(touchCacheSummary(key));
-        return;
-      }
-      try {
-        const res = await fileCheckpointsApi.turnSummary(
-          agentId!,
-          threadId!,
-          effectiveMessageId!,
-        );
-        if (requestId !== summaryRequestRef.current) return;
-        // Only the current request may touch the cache: a late response would
-        // otherwise shadow a post-rewind refresh with the stale summary. An
-        // empty first fetch is not cached — checkpoints are persisted after
-        // the stream's done chunk, so it can legitimately race an empty
-        // store — but the post-settle retry's (still-empty) result is: the
-        // race window has passed, and negative-caching keeps quiet turns
-        // from re-hitting the endpoint on every remount.
-        if (res.files.length > 0 || cacheEmpty) cacheSummary(key, res);
-        if (
-          res.files.length === 0 &&
-          !cacheEmpty &&
-          !summaryRetriedRef.current
-        ) {
-          // Checkpoints are written after the stream's done chunk; if the
-          // first fetch raced that write, retry once shortly after the
-          // response lands. Scheduling here (not from a fixed post-settle
-          // timer) means a slow first request still gets its retry.
-          summaryRetriedRef.current = true;
-          summaryRetryTimerRef.current = window.setTimeout(() => {
-            summaryRetryTimerRef.current = null;
-            void refreshSummary(true);
-          }, SUMMARY_RETRY_MS);
-        }
-        setServerSummary(res);
-      } catch {
-        // A rejection is a genuine failure: fall back to the client estimate
-        // and leave the miss uncached so a remount retries.
-        if (requestId !== summaryRequestRef.current) return;
-        setServerSummary(null);
-      }
-    },
-    [agentId, threadId, effectiveMessageId, streaming, canCheckpoint],
-  );
-
-  // Fetch the authoritative summary for every settled turn, even when the
-  // client estimate is empty: writes made by subagents (or any path the
-  // client-side tool scan cannot see) are only known to the server. The
-  // settle-race retry is scheduled inside refreshSummary; this effect only
-  // cleans its timer up.
-  const needsSummary = !streaming && canCheckpoint;
-  useEffect(() => {
-    if (!needsSummary) {
-      // Same invalidation as inside refreshSummary: an in-flight response
-      // must not populate state after the turn resumed streaming, and a
-      // summary cached during a mid-turn lull (tool/HITL gap) must not be
-      // served after the real settle.
-      summaryRequestRef.current += 1;
-      if (agentId && threadId && effectiveMessageId) {
-        turnSummaryCache.delete(
-          summaryCacheKey(agentId, threadId, effectiveMessageId),
-        );
-      }
-      setServerSummary(null);
-      return undefined;
-    }
-    void refreshSummary();
-    return () => {
-      if (summaryRetryTimerRef.current !== null) {
-        window.clearTimeout(summaryRetryTimerRef.current);
-        summaryRetryTimerRef.current = null;
-      }
-    };
-  }, [needsSummary, refreshSummary]);
-
-  const serverFiles = serverSummary?.files ?? [];
+  const serverFiles = serverSummary?.files ?? EMPTY_SERVER_FILES;
   const useServer = !streaming && serverFiles.length > 0;
   // Client-side file estimates are enough to show the changed-file card, but
   // Review and Undo require an authoritative server checkpoint. Without it,
@@ -426,11 +384,13 @@ export default function TurnFileChangeCard({
       // summary must not shadow the refresh.
       // Restoring this turn also discards files written by later turns,
       // so every cached summary in this thread may be stale.
-      const prefix = `${threadId}:`;
-      for (const key of Array.from(turnSummaryCache.keys())) {
-        if (key.startsWith(prefix)) turnSummaryCache.delete(key);
+      for (const cache of [turnSummaryCache, pendingSummaries]) {
+        for (const entry of cache.keys()) {
+          if (entry.startsWith(threadPrefix)) cache.delete(entry);
+        }
       }
-      void refreshSummary();
+      setCheckpoint(null);
+      setRevision((value) => value + 1);
     } catch (err) {
       message.error(apiErrorMessage(err, t("git.opFailed")));
     } finally {

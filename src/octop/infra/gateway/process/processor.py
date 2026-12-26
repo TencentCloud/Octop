@@ -24,6 +24,7 @@ from octop_harness.teams.inbox import InboxMessage
 from octop_harness.teams.processor import ReplyEvent
 from octop_harness.teams.util import PeerCall, PeerSession
 
+from octop.i18n.domains.attachment import attachment_media_unavailable
 from octop.i18n.domains.stream import format_stream_error
 from octop.infra.agents.providers.reasoning import reasoning_request_parameters
 from octop.infra.agents.settings.profile import parse_config_json
@@ -51,6 +52,7 @@ from octop.infra.gateway.media.attachment_hints import (
     content_blocks_need_vision,
     inbound_attachments_from_parts,
 )
+from octop.infra.gateway.media.staging import ChannelMedia
 from octop.infra.gateway.media.tool_media import (
     enrich_tool_result_for_dashboard,
     enrich_tool_result_with_backend,
@@ -85,6 +87,7 @@ from octop.infra.gateway.slash.catalog import HITL_APPROVAL_COMMANDS, spec_for
 from octop.infra.gateway.slash.ctx import SlashCtx, build_slash_ctx
 from octop.infra.gateway.slash.parser import parse_slash
 from octop.infra.gateway.slash.runner import try_handle_slash
+from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.history.projection import (
     TurnHistoryTracker,
     message_inputs,
@@ -106,7 +109,6 @@ if TYPE_CHECKING:
     from octop.infra.db.repos.connectors import ConnectorRepo
     from octop.infra.db.repos.users import UserRepo
     from octop.infra.gateway.slash.dispatcher import SlashDispatcher
-    from octop.infra.gateway.threads import ThreadRegistry
 
 logger = logging.getLogger(__name__)
 install_harness_hitl_compat()
@@ -312,6 +314,7 @@ class GlobalProcessor:
         thread_message_repo: Any | None = None,
         care_push_repo: Any | None = None,
         gateway: Any | None = None,
+        resolve_channel_media: Callable[[InboundMessage], ChannelMedia | None] | None = None,
         hitl: HitlChannelCoordinator | None = None,
         trajectory_service: Any | None = None,
     ) -> None:
@@ -335,6 +338,7 @@ class GlobalProcessor:
         self._thread_message_repo = thread_message_repo
         self._care_push_repo = care_push_repo
         self._gateway = gateway
+        self._resolve_channel_media = resolve_channel_media
         self._hitl = hitl or HitlChannelCoordinator()
         self._trajectory_service = trajectory_service
         self._chat_turns: dict[str, ChatTurn] = {}
@@ -1228,6 +1232,15 @@ class GlobalProcessor:
             yield MessageEvent.completed()
             return
 
+        channel_media = None
+        resolve = self._resolve_channel_media
+        if resolve is not None and not ThreadRegistry.is_virtual_channel(msg.channel_type):
+            channel_media = resolve(msg)
+            if channel_media is None:
+                logger.warning("Dropped IM message outside the current channel lease")
+                yield MessageEvent.completed()
+                return
+
         agent_row = self._agent_repo.get(agent_id)
         user_id = resolve_user_id_for_message(
             msg,
@@ -1406,11 +1419,10 @@ class GlobalProcessor:
             from octop.infra.gateway.install_welcome import (  # noqa: PLC0415
                 welcome_reply_for_inbound,
             )
-            from octop.infra.gateway.threads import ThreadRegistry as _Threads  # noqa: PLC0415
 
             if (
-                not _Threads.is_virtual_channel(channel_type)
-                and chat_type_from_message(msg) != _Threads.CHAT_TYPE_GROUP
+                not ThreadRegistry.is_virtual_channel(channel_type)
+                and chat_type_from_message(msg) != ThreadRegistry.CHAT_TYPE_GROUP
             ):
                 welcome_text = await welcome_reply_for_inbound(self._gateway, msg)
                 if welcome_text:
@@ -1440,6 +1452,26 @@ class GlobalProcessor:
 
         await self._agent_manager.ensure_expert_runtime(agent_id)
         media_backend = media_backend_for_agent(self._agent_manager, agent_id)
+        if channel_media is not None and resolve is not None:
+            if resolve(msg) is not channel_media:
+                yield MessageEvent.completed()
+                return
+
+            def current() -> bool:
+                return (
+                    resolve(msg) is channel_media
+                    and media_backend is not None
+                    and harness_workspace_for_agent(self._agent_manager, agent_id)
+                    is media_backend._workspace
+                )
+
+            try:
+                await channel_media.promote(msg, media_backend, current=current)
+            except Exception:
+                logger.warning("IM attachment transfer failed", exc_info=True)
+                yield MessageEvent.error_event(attachment_media_unavailable(locale))
+                yield MessageEvent.completed()
+                return
         content = await build_content_from_message(
             msg,
             media_backend=media_backend,

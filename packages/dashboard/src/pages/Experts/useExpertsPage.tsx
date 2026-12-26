@@ -39,6 +39,8 @@ export const SEARCH_EMPTY_CLASS =
 
 export type TabKey = "my" | "teams" | "market";
 
+const ROSTER_RETRY_MS = [1_000, 3_000, 10_000];
+
 export function tabFromQuery(raw: string | null): TabKey | null {
   if (raw === "library" || raw === "market") return "market";
   if (raw === "managed") return "my";
@@ -118,13 +120,11 @@ export function useExpertsPage() {
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      const [agentList, publishedList] = await Promise.all([
-        request<OctopAgent[]>("/agents"),
+      const [, publishedList] = await Promise.all([
+        refreshAgents({ silent: true, force: true }),
         fetchPublishedExperts(),
       ]);
-      setLocalAgents(agentList);
       setPublishedExperts(publishedList);
-      await refreshAgents({ silent: true, force: true });
     } catch (err: unknown) {
       message.error(
         err instanceof Error ? err.message : t("experts.loadFailed"),
@@ -201,6 +201,28 @@ export function useExpertsPage() {
     () => localAgents.filter((item) => item.kind === "team"),
     [localAgents],
   );
+  // A slow roster can finish in the background after the list is returned.
+  // Share one bounded retry sequence across cards and wait for each read.
+  const missingRoster = teamAgents.some(
+    (team) => team.roster_state === "unknown",
+  );
+  useEffect(() => {
+    if (!missingRoster) return;
+    let cancelled = false;
+    let timer: number;
+    let attempt = 0;
+    const schedule = () => {
+      if (cancelled || attempt === ROSTER_RETRY_MS.length) return;
+      timer = window.setTimeout(() => {
+        void refreshAgents({ silent: true }).then(schedule);
+      }, ROSTER_RETRY_MS[attempt++]);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [missingRoster, refreshAgents]);
   const visibleExpertAgents = useMemo(
     () =>
       expertAgents.filter(
@@ -273,7 +295,7 @@ export function useExpertsPage() {
               : item,
           ),
       );
-      void refreshAgents();
+      void refreshAgents({ force: true });
     },
     [refreshAgents],
   );
@@ -314,7 +336,7 @@ export function useExpertsPage() {
             : a,
         ),
       );
-      void refreshAgents({ silent: true });
+      void refreshAgents({ silent: true, force: true });
     },
     [refreshAgents],
   );
@@ -326,7 +348,7 @@ export function useExpertsPage() {
   const handleCreated = useCallback(
     (agentId: string, _agentName?: string) => {
       setCreateSource(null);
-      void refreshAgents({ silent: true });
+      void refreshAgents({ silent: true, force: true });
       setActiveTab("my");
       setNewAgentId(agentId);
       setTimeout(() => setNewAgentId(null), 1000);

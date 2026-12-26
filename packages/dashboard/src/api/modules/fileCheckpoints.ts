@@ -41,14 +41,18 @@ export const fileCheckpointsApi = {
     agentId: string,
     threadId: string,
   ): Promise<{ message_id: string | null }> =>
-    request(`/agents/${agentId}/threads/${threadId}/files/latest-message`),
+    request(`/agents/${agentId}/threads/${threadId}/files/latest-message`, {
+      signal: AbortSignal.timeout(30_000),
+    }),
 
   turnSummary: (
     agentId: string,
     threadId: string,
     messageId: string,
   ): Promise<TurnSummary> =>
-    request(`${base(agentId, threadId, messageId)}/summary`),
+    request(`${base(agentId, threadId, messageId)}/summary`, {
+      signal: AbortSignal.timeout(30_000),
+    }),
 
   turnDiff: (
     agentId: string,

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { reserveRandomPort } from "./random-port";
 import { SidecarSupervisor } from "./sidecar";
 
 /**
@@ -15,7 +17,7 @@ import { SidecarSupervisor } from "./sidecar";
  * `process-tree.ts` reaps the tree with `taskkill /T /F` instead, where "did the
  * child handle the signal" is not a question that can be asked. The three tests
  * below therefore carry `posixOnly` rather than pretending the platforms agree —
- * the Windows teardown path is covered by hand, not here.
+ * separate pipe and HTTP tests below also run on Windows.
  */
 const posixOnly =
   process.platform === "win32"
@@ -43,6 +45,14 @@ async function waitForFile(path: string, timeoutMs = 3_000): Promise<void> {
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 20));
   }
   throw new Error(`timed out waiting for ${path}`);
+}
+
+async function waitForOutput(sidecar: SidecarSupervisor, marker: string): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  while (!sidecar.outputTail().includes(marker) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.ok(sidecar.outputTail().includes(marker), sidecar.outputTail());
 }
 
 async function withSupervisor(
@@ -209,5 +219,98 @@ test("stop() is a no-op after the child already exited", async () => {
     assert.deepEqual(await supervisor.stop(50), { clean: true, exitCode: null });
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+for (const phase of ["headers", "body"]) {
+  test(`readiness deadline aborts stalled ${phase}, sends a sample then EOF, and releases the port`, async () => {
+    const port = await reserveRandomPort();
+    const script = `
+      const http = require("node:http");
+      const server = http.createServer((req, res) => {
+        console.log("REQUEST");
+        if ("${phase}" === "body") res.write('{"ok":');
+      });
+      process.on("SIGTERM", () => {});
+      process.stdin.on("data", chunk => console.log("SAMPLE", chunk.toString()));
+      process.stdin.on("end", () => process.stdout.write("EOF", () => process.exit(0)));
+      server.listen(${port}, "127.0.0.1", () => console.log("LISTENING"));
+    `;
+    const sidecar = new SidecarSupervisor({
+      executable: process.execPath, args: ["-e", script], port,
+      env: process.env, cwd: process.cwd(), onStall: () => {},
+    });
+    try {
+      sidecar.start();
+      await waitForOutput(sidecar, "LISTENING");
+      assert.throws(() => sidecar.start(), /already started/);
+      const started = Date.now();
+      const failSafe = setTimeout(() => void sidecar.stop(100), 4_000);
+      try {
+        assert.equal(await sidecar.waitUntilReady(500), false);
+      } finally {
+        clearTimeout(failSafe);
+      }
+      assert.ok(Date.now() - started < 4_000);
+      assert.match(sidecar.outputTail(), /REQUEST/);
+      await waitForOutput(sidecar, "SAMPLE ?");
+      assert.equal(sidecar.isRunning(), false);
+      assert.equal(await sidecar.canReplace(), true);
+    } finally {
+      await sidecar.stop(100);
+    }
+  });
+}
+
+test("concurrent stops share one forced exit and never disturb a surviving listener", async () => {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const sidecar = new SidecarSupervisor({
+    executable: process.execPath,
+    args: ["-e", "process.on('SIGTERM', () => {}); console.log('READY'); setInterval(() => {}, 1000)"],
+    env: process.env, cwd: process.cwd(), port: address.port,
+  });
+  try {
+    sidecar.start();
+    await waitForOutput(sidecar, "READY");
+    const stop = sidecar.stop(100);
+    assert.equal(sidecar.stop(), stop);
+    assert.equal((await stop).clean, false);
+    assert.equal(sidecar.isRunning(), false);
+    assert.equal(await sidecar.canReplace(), false);
+    assert.equal(server.listening, true);
+  } finally {
+    await sidecar.stop(100);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+  assert.equal(await sidecar.canReplace(), true);
+});
+
+test("forced shutdown releases a grandchild's listener even after a healthy launch", async () => {
+  const port = await reserveRandomPort();
+  const grandchild = `
+    process.on("SIGTERM", () => {});
+    require("node:http").createServer((req, res) => res.end('{"ok":true}'))
+      .listen(${port}, "127.0.0.1");
+    setTimeout(() => process.exit(1), 10_000);
+  `;
+  const sidecar = new SidecarSupervisor({
+    executable: process.execPath,
+    args: ["-e", `
+      process.on("SIGTERM", () => {});
+      require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}]);
+    `],
+    env: process.env, cwd: process.cwd(), port,
+    onStall: () => assert.fail("monitor outlived its sidecar"),
+  });
+  try {
+    sidecar.start();
+    assert.equal(await sidecar.waitUntilReady(5_000), true);
+    assert.equal((await sidecar.stop(100)).clean, false);
+    assert.equal(await sidecar.canReplace(), true);
+  } finally {
+    await sidecar.stop(100);
   }
 });
