@@ -1656,6 +1656,150 @@ async def test_waiting_agent_stream_prevents_next_history_backfill(
     manager.end_history_backfill(agent_id)
 
 
+@pytest.fixture
+def reload_harness(manager: AgentManager, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    manager._repos.agent_repo.create(agent_id="busy", user_id=None, name="Original")
+    manager._repos.agent_repo.set_state("busy", "running")
+    harness = MagicMock()
+    harness.arebuild_agent = AsyncMock()
+    manager._harness_manager = harness
+    monkeypatch.setattr(manager, "_agent_runtime_bundle", lambda row: (row.name, {}, [], "User"))
+    monkeypatch.setattr(manager, "_post_start_agent", AsyncMock())
+    return harness
+
+
+@pytest.mark.asyncio
+async def test_reload_coalesces_saves_until_last_stream_finishes(
+    manager: AgentManager, reload_harness: MagicMock
+) -> None:
+    opened, finish = asyncio.Event(), asyncio.Event()
+
+    async def stream(*args: Any, **kwargs: Any) -> AsyncIterator[str]:
+        opened.set()
+        await finish.wait()
+        yield "last message"
+
+    reload_harness.stream = stream
+    task = asyncio.create_task(_collect_async(manager.stream("busy", {"thread_id": "t"})))
+    await asyncio.wait_for(opened.wait(), timeout=2)
+    try:
+        async with manager._track_invocation("busy"):
+            await manager.update("busy", name="First save")
+            await asyncio.sleep(0)
+            await manager.update("busy", name="Latest save")
+        await asyncio.sleep(0)
+        reload_harness.arebuild_agent.assert_not_awaited()
+    finally:
+        finish.set()
+        assert await task == ["last message"]
+    await asyncio.sleep(0)
+    reload_harness.arebuild_agent.assert_awaited_once_with(
+        "busy", "Latest save", metadata={}, tags=[]
+    )
+
+
+@pytest.mark.asyncio
+async def test_reload_all_rebuilds_idle_agents_without_waiting_for_busy_agent(
+    manager: AgentManager, reload_harness: MagicMock
+) -> None:
+    manager._repos.agent_repo.create(agent_id="idle", user_id=None, name="Idle")
+    manager._repos.agent_repo.set_state("idle", "running")
+    async with manager._track_invocation("busy"):
+        await asyncio.wait_for(manager.reload_all(), timeout=2)
+        assert [call.args[0] for call in reload_harness.arebuild_agent.await_args_list] == ["idle"]
+    await asyncio.sleep(0)
+    assert [call.args[0] for call in reload_harness.arebuild_agent.await_args_list] == [
+        "idle",
+        "busy",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_reload_waits_for_backfill_and_does_not_strand_cancelled_waiters(
+    manager: AgentManager, reload_harness: MagicMock
+) -> None:
+    assert manager.try_begin_history_backfill("busy")
+    await manager.reload("busy")
+    reload_harness.arebuild_agent.assert_not_awaited()
+    waiter = asyncio.create_task(manager._begin_invocation("busy"))
+    await asyncio.sleep(0)
+    manager.end_history_backfill("busy")
+    waiter.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await waiter
+    await asyncio.sleep(0)
+    reload_harness.arebuild_agent.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_deferred_reload_keeps_connector_user_until_rebuild_only(
+    manager: AgentManager, reload_harness: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        manager,
+        "_agent_runtime_bundle",
+        lambda row: (manager._connector_uid_for(row), {}, [], "User"),
+    )
+    async with manager._track_invocation("busy"):
+        await manager.reload_connectors("busy", connector_user_id=37)
+        await manager.update("busy", name="Changed")
+        reload_harness.arebuild_agent.assert_not_awaited()
+        assert not manager._connector_user_override
+    await asyncio.sleep(0)
+    reload_harness.arebuild_agent.assert_awaited_once_with("busy", 37, metadata={}, tags=[])
+    assert not manager._connector_user_override
+
+
+@pytest.mark.asyncio
+async def test_connector_change_during_rebuild_keeps_the_second_users_identity(
+    manager: AgentManager, reload_harness: MagicMock
+) -> None:
+    seen: list[int] = []
+
+    async def rebuild(*args: Any, **kwargs: Any) -> Any:
+        seen.append(manager._connector_user_override["busy"])
+        if len(seen) == 1:
+            await manager.reload_connectors("busy", connector_user_id=42)
+        return MagicMock()
+
+    reload_harness.arebuild_agent.side_effect = rebuild
+    await manager.reload_connectors("busy", connector_user_id=37)
+    await asyncio.sleep(0)
+    assert seen == [37, 42]
+    assert not manager._connector_user_override
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_reload_holds_new_turns_and_releases_them_on_completion_or_cancel(
+    manager: AgentManager, reload_harness: MagicMock, cancel: bool
+) -> None:
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def rebuild(*args: Any, **kwargs: Any) -> Any:
+        started.set()
+        await finish.wait()
+        return MagicMock()
+
+    reload_harness.arebuild_agent.side_effect = rebuild
+    task = asyncio.create_task(manager.reload("busy"))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    assert not manager.try_begin_history_backfill("busy")
+    assert not manager._try_acquire_maintenance("busy")
+    waiter = asyncio.create_task(manager._begin_invocation("busy"))
+    await asyncio.sleep(0)
+    assert not waiter.done()
+    if cancel:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    else:
+        finish.set()
+        await task
+    await asyncio.wait_for(waiter, timeout=2)
+    manager._end_invocation("busy")
+
+
 @pytest.mark.asyncio
 async def test_reload_agent_clears_bootstrap_refresh_pending(manager: AgentManager) -> None:
     agent_id = "AGT_RELOAD"

@@ -178,9 +178,7 @@ class MemorySlimCoordinator:
         reserved = False
         try:
             deadline = time.monotonic() + 120
-            while agent_id in registry._reclaim_holds or not registry.try_begin_history_backfill(
-                agent_id
-            ):
+            while not registry.try_begin_history_backfill(agent_id):
                 if time.monotonic() >= deadline:
                     raise ValueError(tr("memory_slim.wait_timeout", locale))
                 await asyncio.sleep(0.25)
