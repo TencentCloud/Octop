@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import LiveControlButton from "../components/LiveControl/LiveControlButton";
 import AvatarDropdown from "../components/AvatarDropdown";
 import CurrentVersionBadge from "../components/CurrentVersionBadge";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
@@ -338,9 +339,15 @@ export default function Sidebar({
           ? `10px 0 calc((max(${COLLAPSED_WIDTH}px, var(--window-controls-inset-start, 0px)) - 32px) / 2)`
           : "10px 12px",
         display: "flex",
-        justifyContent: isRailCollapsed ? "center" : "stretch",
+        flexDirection: isRailCollapsed ? "column" : "row",
+        alignItems: "center",
+        gap: 4,
       }}
     >
+      <LiveControlButton
+        className={isRailCollapsed ? undefined : "order-last"}
+        onOpen={isMobile && !collapsed ? onToggle : undefined}
+      />
       <AvatarDropdown
         user={user}
         onUserChange={setUser}

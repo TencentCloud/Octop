@@ -1,4 +1,5 @@
 import { generateId } from "@/utils/messageParser";
+import { ASK_USER_TOOL_NAME } from "@/api/types/hitl";
 import {
   type ChatAttachment,
   type ChatMessage,
@@ -562,6 +563,16 @@ export function applySteerProtocolFrame(
         .map((m) => m.id.slice("steer:".length)),
     ]);
     state.pendingSteers = [];
+    // The model was interrupted while writing this call, so it never runs.
+    if (!state.isTeamRoom) {
+      state.messages = state.messages.filter(
+        (m) =>
+          !m.toolData ||
+          m.status !== "streaming" ||
+          m.toolData.output !== undefined ||
+          m.toolData.name === ASK_USER_TOOL_NAME,
+      );
+    }
     const content = String(data.content || "");
     const messageId = String(data.message_id || generateId());
     const frameAttachments = attachmentsFromSteerFrame(data.attachments);
@@ -630,6 +641,8 @@ export function sendSteerWhileBusy(
     expectedTurnId?: string;
     clientPendingId?: string;
     attachments?: ChatAttachment[];
+    /** Turn fields that apply when the server is already idle and starts a new turn. */
+    idleTurn?: { mcp_servers?: string[]; surface?: string };
   },
 ): "ok" | "empty" | "no_socket" {
   const trimmed = text.trim();
@@ -653,6 +666,7 @@ export function sendSteerWhileBusy(
         ...(turnId ? { expected_turn_id: turnId } : {}),
         client_pending_id: cpid,
         messages: [{ role: "user", content: messageContent }],
+        ...opts.idleTurn,
         ...localDirectoryPayload(live.agentId, live.threadId),
       }),
     );

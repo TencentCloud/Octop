@@ -668,3 +668,21 @@
     animation: none;
   }
 }
+
+/* Live Control capsule */
+@keyframes octop-live-wave {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* Its desktop window is transparent; only the capsule itself paints. */
+html[data-octop-live-control],
+html[data-octop-live-control] body,
+html[data-octop-live-control] #root {
+  background: transparent !important;
+}

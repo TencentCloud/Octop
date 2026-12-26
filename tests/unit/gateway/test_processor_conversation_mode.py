@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -10,6 +11,7 @@ import pytest
 from langchain_core.messages import HumanMessage, messages_from_dict
 from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
 
+from octop.infra.control.computer_use import ACTIVITY_FILE, ComputerUseActivity
 from octop.infra.gateway.process.processor import GlobalProcessor, _overwrite_last_user_text
 from octop.infra.gateway.slash.dispatcher import SlashDispatcher
 
@@ -177,3 +179,45 @@ async def test_dashboard_history_distinguishes_steers_from_new_questions(steer: 
     row = _serialize_history_message(restored)
     assert row is not None and row["id"] == meta["client_message_id"]
     assert row.get("steer", False) is steer
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("surface", ["live_control", None])
+async def test_dashboard_surface_reaches_configurable(surface: str | None) -> None:
+    processor = _processor(thread=None)
+    msg = InboundMessage(
+        channel_id="ws",
+        channel_type="dashboard",
+        tenant_id="agent-1",
+        channel_subject=ChannelSubject(subject_id="1"),
+        content=[TextContent(text="open the editor")],
+        metadata={"surface": surface} if surface else {},
+    )
+    request = await processor._build_dashboard_request(
+        msg,
+        agent_id="agent-1",
+        user_id=1,
+        session_key="sk",
+        thread_id="t1",
+        meta=msg.metadata,
+    )
+    assert request["configurable"].get("octop_surface") == surface
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("paused", [True, False])
+async def test_finished_or_paused_turn_clears_takeover_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, paused: bool
+) -> None:
+    """Stop and an approval pause both skip the middleware's after_agent."""
+    activity = ComputerUseActivity(tmp_path)
+    monkeypatch.setattr("octop.infra.gateway.process.processor.ACTIVITY", activity)
+    processor = _processor(thread=None)
+    processor._thread_registry.save_turn = None
+    turn = await processor._begin_chat("agent-1", "t1", 1)
+    activity.update("t1", agent="A", action="click")
+
+    await processor.finish_chat("t1", turn.id, paused=paused)
+
+    state = json.loads((tmp_path / ACTIVITY_FILE).read_text(encoding="utf-8"))
+    assert state["active"] is False

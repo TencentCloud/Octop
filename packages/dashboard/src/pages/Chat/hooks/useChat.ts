@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import type { HitlSessionPolicy } from "@/api/types/hitl";
 import * as chatStore from "./chatStore";
+import type { TurnSurface } from "./chatStoreSend";
 import { EMPTY_SNAPSHOT, chatSnapshotsStore } from "./chatStoreState";
 import { shouldBlockHistoryRefresh } from "./wsResumeGate";
 import { generateId } from "@/utils/messageParser";
@@ -145,6 +146,7 @@ export function useChat(
       conversationMode?: "ask" | "plan" | "craft" | null,
       hitlPolicy?: HitlSessionPolicy | null,
       sessionMode?: string | null,
+      surface?: TurnSurface,
     ) => {
       const key = storeKey || stableSessionId;
 
@@ -191,6 +193,7 @@ export function useChat(
         hitlPolicy,
         userMsg.id,
         sessionMode,
+        surface,
       );
     },
     [currentUser, stableSessionId],

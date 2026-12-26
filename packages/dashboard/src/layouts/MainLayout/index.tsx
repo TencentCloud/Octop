@@ -54,6 +54,7 @@ import RequirePermission from "@/components/RequirePermission";
 import { routeNeedsPermission } from "@/utils/permissions";
 import { useLayoutMode } from "@/context/LayoutModeContext";
 import { useGitHubStarInvite } from "@/hooks/useGitHubStarInvite";
+import { useLiveControlNavigation } from "@/components/LiveControl/useLiveControlNavigation";
 import { useDashboardPushToast } from "@/hooks/useDashboardPushToast";
 import { useRailShortcuts } from "@/hooks/useRailShortcuts";
 import { DESKTOP_CHROME_HEIGHT } from "@/utils/desktopChrome";
@@ -86,6 +87,7 @@ export default function MainLayout() {
   const isMobile = useIsMobile();
   const { layoutMode, minimalNewUiPreview } = useLayoutMode();
   useDashboardPushToast();
+  useLiveControlNavigation();
   useKeyboardOffset();
   const isMinimalLayout = layoutMode === "minimal";
   const isProjectWorkspacePreview =

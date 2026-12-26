@@ -355,3 +355,73 @@ async def test_dashboard_hitl_resume_deduplicates_duplicate_followup_hitl_requir
     pending_records = [r for r in hitl.store.bound_to_thread("thr-dup") if r.status == "pending"]
     assert len(pending_records) == 1
     assert hitl_chunks[0]["request"]["pending_id"] == pending_records[0].pending_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("surface", ["live_control", None])
+async def test_live_control_steer_interrupts_the_run_after_an_answer(surface: str | None) -> None:
+    from types import SimpleNamespace
+
+    from octop.infra.agents.middleware.live_control import MODEL_CALLS
+    from octop.infra.gateway.steer import SteerAdmitOk, SteerCoordinator
+
+    steer = SteerCoordinator()
+    steer.begin_turn("thr", user_id=1)
+    steer.remember_context("thr", {"surface": surface, "mcp_servers": ["desk"]})
+    steer.set_phase("thr", "hitl_paused")
+    steer.end_turn("thr")
+
+    live = surface == "live_control"
+    cancelled: list[str] = []
+    admitted: list[bool] = []
+
+    async def _resume(*_args: object, **_kwargs: object):
+        with MODEL_CALLS.running("thr"):
+            result = steer.admit(
+                "thr",
+                text="use the other file",
+                client_pending_id="cp",
+                expected_turn_id=None,
+            )
+            admitted.append(isinstance(result, SteerAdmitOk))
+            MODEL_CALLS.poke("thr")
+        yield {"type": "token", "content": "ok"}
+
+    queued: list[Any] = []
+    hub = SimpleNamespace(push_to_thread=AsyncMock())
+    manager = SimpleNamespace(
+        _queues={"octop-dashboard": object()},
+        enqueue=lambda _channel, message: queued.append(message),
+    )
+    gateway = SimpleNamespace(steer=steer, ws_hub=hub, channel_manager=manager)
+    processor = SimpleNamespace(
+        iter_hitl_resume_chunks=_resume,
+        cancel_agent_stream=lambda _agent, thread: cancelled.append(thread),
+    )
+    frames: list[str] = []
+    async for frame in iter_dashboard_hitl_resume_sse(
+        server=SimpleNamespace(app_runtime=SimpleNamespace(gateway=gateway)),
+        processor=processor,
+        hitl_coordinator=HitlChannelCoordinator(),
+        agent_id="agent-1",
+        thread_id="thr",
+        user_id=1,
+        decisions=[{"type": "respond", "message": "yes"}],
+        pending=None,
+        session_key="sk",
+        channel_type="dashboard",
+        locale="zh",
+        is_disconnected=AsyncMock(return_value=False),
+    ):
+        frames.append(frame)
+
+    done = _parse_sse_chunks("".join(frames))[-1]
+    assert done == ({"type": "done", "steer_continuing": True} if live else {"type": "done"})
+    assert admitted == [live]
+    assert cancelled == (["thr"] if live else [])
+    assert [message.text for message in queued] == (["use the other file"] if live else [])
+    if live:
+        assert queued[0].metadata["surface"] == "live_control"
+        assert queued[0].metadata["mcp_servers"] == ["desk"]
+    # Nothing keeps the thread busy after the run.
+    assert not steer.is_active("thr")

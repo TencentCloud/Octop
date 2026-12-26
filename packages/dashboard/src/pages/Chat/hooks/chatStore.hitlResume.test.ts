@@ -299,6 +299,82 @@ describe("resumeHitl", () => {
     expect(getSnapshot(SESSION).isStreaming).toBe(false);
   });
 
+  it("keeps streaming when what the user said meanwhile goes on as a turn", async () => {
+    const sent: string[] = [];
+    class FakeSocket {
+      static readonly CONNECTING = 0;
+      static readonly OPEN = 1;
+      static readonly CLOSING = 2;
+      static readonly CLOSED = 3;
+      readyState = FakeSocket.CONNECTING;
+      onopen: (() => void) | null = null;
+      onmessage: ((event: { data: string }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      constructor(_url: string) {
+        queueMicrotask(() => {
+          this.readyState = FakeSocket.OPEN;
+          this.onopen?.();
+        });
+      }
+      send(data: string) {
+        sent.push(data);
+      }
+      close() {
+        this.readyState = FakeSocket.CLOSED;
+        this.onclose?.();
+      }
+    }
+    vi.stubGlobal("WebSocket", FakeSocket);
+
+    const attachEnd = vi.fn();
+    await attachThread(SESSION, "agent-1", "thr-one", attachEnd);
+    setMessages(SESSION, [
+      {
+        id: "hitl",
+        role: "assistant",
+        content: "",
+        timestamp: 1,
+        status: "done",
+        hitlData: {
+          action_requests: [{ name: "execute", args: {} }],
+          pending_id: "pend-1",
+          status: "pending",
+        },
+      },
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          'event: chunk\ndata: {"type":"done","steer_continuing":true}\n\n',
+          {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream" },
+          },
+        ),
+      ),
+    );
+    const resumeEnd = vi.fn();
+
+    await resumeHitl(
+      SESSION,
+      "agent-1",
+      "thr-one",
+      [{ type: "approve" }],
+      resumeEnd,
+      false,
+      undefined,
+      "pend-1",
+    );
+
+    expect(sent.some((frame) => frame.includes('"cancel"'))).toBe(false);
+    expect(attachEnd).not.toHaveBeenCalled();
+    expect(resumeEnd).not.toHaveBeenCalled();
+    expect(getSnapshot(SESSION).messages[0]?.hitlData?.status).toBe("approved");
+    expect(getSnapshot(SESSION).isStreaming).toBe(true);
+  });
+
   it("keeps the approved member responding and leaves the other card pending", async () => {
     setSessionTeamRoom(SESSION, true);
     class FakeSocket {

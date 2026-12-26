@@ -69,6 +69,9 @@ import {
 } from "./chatStoreSteer";
 import { finalizeHostTurn } from "./chatStoreTools";
 
+/** Where a turn was sent from, when that surface has its own working rules. */
+export type TurnSurface = "live_control";
+
 // ── Send a message via Dashboard WebSocket (/api/agents/{id}/chat/ws) ────────
 async function sendTurnWebSocket(
   sessionId: string,
@@ -91,6 +94,7 @@ async function sendTurnWebSocket(
   clientMessageId?: string | null,
   sessionMode?: string | null,
   resumeId?: string,
+  surface?: TurnSurface,
 ): Promise<boolean> {
   const state = getOrCreate(sessionId);
   const resolvedThreadId = (threadId || sessionId).trim();
@@ -195,6 +199,7 @@ async function sendTurnWebSocket(
       const localDirectory = localDirectoryForTurn(agentId, threadId ?? null);
       if (localDirectory) payload.local_directory = localDirectory;
       if (hitlPolicy) payload.hitl_policy = hitlPolicy;
+      if (surface) payload.surface = surface;
       ws.send(JSON.stringify(payload));
     };
 
@@ -447,6 +452,7 @@ export async function sendTurn(
   hitlPolicy?: { mode: string; tools?: string[] } | null,
   clientMessageId?: string | null,
   sessionMode?: string | null,
+  surface?: TurnSurface,
 ): Promise<void> {
   const state = getOrCreate(sessionId);
   const resumeId = typeof input === "string" ? undefined : input.resumeTurnId;
@@ -569,6 +575,7 @@ export async function sendTurn(
     clientMessageId,
     sessionMode,
     resumeId,
+    surface,
   );
   if (!wsOk) {
     state.messages = [
@@ -613,6 +620,7 @@ async function consumeSseResponse(
       if (!line) continue;
       const chunk = parseHarnessChunk(line);
       if (!chunk) continue;
+      const activeTurnId = state.activeTurnId;
       handleHarnessChunk(state, chunk, sessionId);
       if (chunk.type === "done" || chunk.type === "error") {
         controller.abort();
@@ -621,6 +629,20 @@ async function consumeSseResponse(
         const cronContinuing =
           chunk.type === "done" && chunk.cron_continuing === true;
         const hitlPaused = chunk.type === "done" && chunk.hitl_paused === true;
+        if (
+          chunk.type === "done" &&
+          chunk.steer_continuing === true &&
+          isLiveSocketOpen(sessionId)
+        ) {
+          // What the user said goes on as a turn on the open socket.
+          if (state.abortController === controller)
+            state.abortController = null;
+          // Its ``turn.started`` may already be here.
+          state.activeTurnId = activeTurnId;
+          beginStream(state, sessionId);
+          notify(state);
+          return;
+        }
         finish(teamContinuing || cronContinuing || hitlPaused, hitlPaused);
         return;
       }

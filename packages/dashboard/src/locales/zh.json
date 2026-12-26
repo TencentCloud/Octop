@@ -2444,6 +2444,63 @@
     "bilibili_search_anime": "搜索番剧",
     "search_arxiv": "查询 arXiv 论文"
   },
+  "liveControl": {
+    "title": "实时操控",
+    "loadError": "加载失败，请重试",
+    "phase": {
+      "loading": "准备中",
+      "setup": "需要设置",
+      "idle": "待命",
+      "listening": "正在听",
+      "working": "正在操作",
+      "waiting": "等你确认",
+      "done": "已完成",
+      "stopped": "已停止",
+      "error": "出错了"
+    },
+    "pickExpert": "选择专家",
+    "newTask": "开始新任务",
+    "openChat": "在对话中查看",
+    "hide": "收起（Esc）",
+    "steps": "第 {{count}} 步",
+    "startListening": "开始说话",
+    "stopListening": "停止聆听",
+    "inputLabel": "告诉专家要做什么",
+    "send": "发送",
+    "stop": "停止",
+    "stopHint": "停止操作（Esc）",
+    "voiceProvider": "桌面客户端需要先配置语音识别服务：设置 → 模型 → 语音。也可以直接打字。",
+    "placeholder": {
+      "idle": "说说要在电脑上做什么",
+      "steer": "随时补充或纠正",
+      "listening": "正在听，说完一句就会执行",
+      "ask": "回答上面的问题",
+      "approval": "请先处理上面的确认"
+    },
+    "setup": {
+      "expert": "还没有可用的专家，先创建一个再回来。",
+      "expertAction": "去创建专家",
+      "runtime": "这台电脑还没有安装操控组件。",
+      "runtimeAction": "安装",
+      "runtimeFailed": "安装失败，请在连接器的「电脑操控」里查看手动安装方法。",
+      "macPermissions": "需要在系统设置里允许 Octop 使用「辅助功能」和「屏幕录制」。授权后回到这里会自动检测。",
+      "macPermissionsAction": "请求授权",
+      "desktop": "这台服务器没有桌面，先安装并启动 Octop 远程桌面。",
+      "atspi": "缺少系统组件 at-spi2-core，专家读不到应用界面。请在服务器上安装它，然后重启远程桌面。",
+      "connector": "开启后，专家可以查看并操作这台电脑上的应用。发送、删除、付款这类操作会先问你。",
+      "connectorAction": "开启电脑操控",
+      "recheck": "重新检测"
+    },
+    "shortcut": {
+      "title": "快捷键",
+      "label": "呼出或收起",
+      "record": "录制快捷键",
+      "press": "按下组合键",
+      "off": "未设置",
+      "turnOff": "关闭",
+      "taken": "这个组合键已被其他应用占用，请换一个。"
+    }
+  },
   "computerUse": {
     "title": "电脑操控",
     "desc": "让专家查看并操作这台电脑上的桌面应用：读取界面、截图、点击、输入和滚动。请在「连接器」中添加「电脑操控」并挂载到专家。",

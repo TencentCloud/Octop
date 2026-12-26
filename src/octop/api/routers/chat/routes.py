@@ -23,6 +23,7 @@ from octop.infra.agents.experts.catalog import (
     welcome_payload_from_manifest_data,
     welcome_payload_has_content,
 )
+from octop.infra.agents.middleware.live_control import MODEL_CALLS
 from octop.infra.agents.settings.profile import welcome_from_row
 from octop.infra.agents.teams import is_team_agent
 from octop.infra.agents.teams.welcome import team_host_welcome_payload
@@ -104,6 +105,38 @@ async def get_chat_welcome(
     return {**payload, "task_examples": task_examples}
 
 
+def _steer_coordinator(server: Any) -> Any:
+    runtime = getattr(server, "app_runtime", None)
+    return getattr(getattr(runtime, "gateway", None), "steer", None)
+
+
+async def _interruptible_resume(
+    steer: Any, processor: Any, *, agent_id: str, thread_id: str, **kwargs: Any
+) -> AsyncIterator[dict[str, Any]]:
+    """Resume chunks. Live Control can still correct the expert after an answer.
+
+    What the user says stops the model call; the caller then drains the queue
+    into a normal turn, as it does for steers parked across the pause.
+    """
+    chunks = processor.iter_hitl_resume_chunks(agent_id=agent_id, thread_id=thread_id, **kwargs)
+    if steer is None or not steer.unpark_live_control(thread_id):
+        async for chunk in chunks:
+            yield chunk
+        return
+
+    def interrupt() -> None:
+        if steer.has_pending(thread_id):
+            processor.cancel_agent_stream(agent_id, thread_id)
+
+    MODEL_CALLS.watch(thread_id, interrupt)
+    try:
+        async for chunk in chunks:
+            yield chunk
+    finally:
+        MODEL_CALLS.unwatch(thread_id)
+        steer.repark(thread_id)
+
+
 async def iter_dashboard_hitl_resume_sse(
     *,
     server: Any,
@@ -171,7 +204,9 @@ async def iter_dashboard_hitl_resume_sse(
             "rejected" if rejected else "approved",
         )
     try:
-        async for chunk in processor.iter_hitl_resume_chunks(
+        async for chunk in _interruptible_resume(
+            _steer_coordinator(server),
+            processor,
             agent_id=agent_id,
             thread_id=thread_id,
             user_id=user_id,
@@ -202,7 +237,13 @@ async def iter_dashboard_hitl_resume_sse(
                 yield format_sse("chunk", {"type": "done", "hitl_paused": True})
             return
         if not disconnected:
-            yield format_sse("chunk", {"type": "done"})
+            steer = _steer_coordinator(server)
+            continues = steer is not None and steer.live_control_continues(thread_id)
+            # The drained turn streams on the open socket, so the page must not
+            # show this one as finished.
+            yield format_sse(
+                "chunk", {"type": "done", **({"steer_continuing": True} if continues else {})}
+            )
         # Steers parked across the HITL pause drain at this
         # boundary and continue through a normal WS turn — also when the SSE
         # client disconnected, because the resume itself completed here.

@@ -40,6 +40,7 @@ export interface RegisterIpcContext {
   updater: ShellUpdater;
   starDocuments: WeakMap<WebContents, ReturnType<typeof createGitHubStar>>;
   allowLocalStar: (url: string) => boolean;
+  isLiveControl: (sender: WebContents) => boolean;
   onCloseBehaviorChange: (behavior: ClientSettings["closeBehavior"]) => void;
 }
 
@@ -147,7 +148,8 @@ export function registerIpcHandlers(ctx: RegisterIpcContext): void {
   // read the Dashboard's localStorage.
   ipcMain.on(IPC_CHANNELS.windowChromeTheme, (event, theme: unknown) => {
     const parsed = parseWindowChromeTheme(theme);
-    if (!parsed) return;
+    // The Live Control capsule has no native buttons to theme.
+    if (!parsed || ctx.isLiveControl(event.sender)) return;
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win) applyWindowChromeTheme(win, parsed);
     const settingsStore = ctx.getSettingsStore();
