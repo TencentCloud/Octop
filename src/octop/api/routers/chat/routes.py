@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
@@ -70,7 +71,7 @@ async def get_chat_welcome(
         team_payload = await team_host_welcome_payload(row, registry, catalog)
         return {**team_payload, "task_examples": None}
 
-    workspace = registry.workspace_for_agent(agent_id)
+    workspace = await asyncio.to_thread(registry.workspace_for_agent, agent_id)
     payload: dict[str, Any] | None = None
     parsed_examples = None
     if workspace is not None:

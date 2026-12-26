@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any, Literal
@@ -200,7 +201,7 @@ def _row_dict(
     viewer_user_id: int | None = None,
     viewer_is_admin: bool = False,
     owner_username: str | None = None,
-    bootstrap_pending: bool | None = None,
+    include_bootstrap: bool = False,
     server: Any | None = None,
 ) -> dict[str, Any]:
     cfg = parse_config_json(row.config_json)
@@ -259,13 +260,15 @@ def _row_dict(
         registry = getattr(getattr(server, "app_runtime", None), "agent_registry", None)
         teams = getattr(registry, "teams", None)
         if teams is not None:
-            payload["member_ids"] = teams.visible_member_ids(row.agent_id)
-            payload["members"] = teams.member_summaries(row.agent_id)
+            # The summaries already read and filter the remote team manifest.
+            members = teams.member_summaries(row.agent_id)
+            payload["member_ids"] = [member["agent_id"] for member in members]
+            payload["members"] = members
         else:
             payload["member_ids"] = []
             payload["members"] = []
-    if bootstrap_pending is not None:
-        payload["bootstrap_pending"] = bootstrap_pending
+    if include_bootstrap:
+        payload["bootstrap_pending"] = _bootstrap_pending_for(server, row.agent_id)
     repos = getattr(getattr(server, "services", None), "repos", None)
     if repos is not None:
         payload["script_cron_supported"] = can_agent_run_cron_script(
@@ -310,6 +313,14 @@ async def list_agents(
             details={"permission": "users"},
         )
 
+    # Bootstrap markers and team manifests can both require Docker I/O.
+    # A single worker per list bounds concurrency independently of roster size.
+    return await asyncio.to_thread(_list_agents_sync, server, user.id, user.is_admin, scope)
+
+
+def _list_agents_sync(
+    server: Any, viewer_id: int, is_admin: bool, scope: Literal["mine", "all"]
+) -> list[dict[str, Any]]:
     assert server.app_runtime is not None
     registry = server.app_runtime.agent_registry
     if scope == "all":
@@ -323,20 +334,20 @@ async def list_agents(
         payloads = [
             _row_dict(
                 r,
-                viewer_user_id=user.id,
-                viewer_is_admin=bool(getattr(user, "is_admin", False)),
+                viewer_user_id=viewer_id,
+                viewer_is_admin=is_admin,
                 owner_username=username_by_id.get(r.user_id) if r.user_id is not None else None,
-                bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
+                include_bootstrap=True,
                 server=server,
             )
             for r in rows
         ]
-        return _attach_viewer_stats(server, user.id, payloads)
+        return _attach_viewer_stats(server, viewer_id, payloads)
 
-    owned = registry.list_agents(user.id)
+    owned = registry.list_agents(viewer_id)
     shared = server.services.agent_repo.list_shared(
-        exclude_user_id=user.id,
-        viewer_user_id=None if user.is_admin else user.id,
+        exclude_user_id=viewer_id,
+        viewer_user_id=None if is_admin else viewer_id,
     )
     rows = list({row.agent_id: row for row in [*shared, *owned]}.values())
     shared_owner_username_by_id: dict[int, str] = {}
@@ -348,16 +359,16 @@ async def list_agents(
             shared_owner_username_by_id[row.user_id] = owner.username
     return _attach_viewer_stats(
         server,
-        user.id,
+        viewer_id,
         [
             _row_dict(
                 r,
-                viewer_user_id=user.id,
-                viewer_is_admin=bool(getattr(user, "is_admin", False)),
+                viewer_user_id=viewer_id,
+                viewer_is_admin=is_admin,
                 owner_username=(
                     shared_owner_username_by_id.get(r.user_id) if r.user_id is not None else None
                 ),
-                bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
+                include_bootstrap=True,
                 server=server,
             )
             for r in rows
@@ -424,12 +435,13 @@ async def create_agent(
             group_ids=body.group_ids,
             shared=body.is_shared,
         )
-    return _row_dict(
+    return await asyncio.to_thread(
+        _row_dict,
         row,
         viewer_user_id=user.id,
         viewer_is_admin=bool(getattr(user, "is_admin", False)),
         owner_username=user.username,
-        bootstrap_pending=_bootstrap_pending_for(server, row.agent_id),
+        include_bootstrap=True,
         server=server,
     )
 
@@ -464,12 +476,13 @@ async def get_agent(
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
     assert_agent_access_row(row, user, repos=server.services.repos)
-    return _row_dict(
+    return await asyncio.to_thread(
+        _row_dict,
         row,
         viewer_user_id=user.id,
         viewer_is_admin=bool(getattr(user, "is_admin", False)),
         owner_username=_owner_username(server, row),
-        bootstrap_pending=_bootstrap_pending_for(server, agent_id),
+        include_bootstrap=True,
         server=server,
     )
 
@@ -544,12 +557,13 @@ async def patch_agent(
             group_ids=body.group_ids,
             shared=body.is_shared,
         )
-    return _row_dict(
+    return await asyncio.to_thread(
+        _row_dict,
         row,
         viewer_user_id=user.id,
         viewer_is_admin=bool(getattr(user, "is_admin", False)),
         owner_username=user.username,
-        bootstrap_pending=_bootstrap_pending_for(server, agent_id),
+        include_bootstrap=True,
         server=server,
     )
 

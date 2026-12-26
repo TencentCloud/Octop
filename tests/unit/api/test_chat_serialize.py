@@ -272,3 +272,39 @@ async def test_dumps_ws_frame_serializes_tool_results_off_the_loop(
     text = await dumps_ws_frame(frame)
     assert calls == ["dumps_frame"]
     assert json.loads(text) == frame
+
+
+@pytest.mark.asyncio
+async def test_session_history_constructs_and_reads_backend_in_worker() -> None:
+    import threading
+    from types import SimpleNamespace
+
+    from octop.api.routers.chat.serialize import _load_thread_messages_from_sessions
+
+    loop_thread = threading.get_ident()
+
+    class Workspace:
+        def list_dir(self, path):
+            assert threading.get_ident() != loop_thread
+            return [{"path": "log.jsonl"}]
+
+        def read_text(self, path):
+            assert threading.get_ident() != loop_thread
+            assert path == "sessions/log.jsonl"
+            return json.dumps({"thread_id": "th", "role": "user", "content": "hello"})
+
+    def build_workspace(agent_id):
+        assert threading.get_ident() != loop_thread
+        return Workspace()
+
+    registry = SimpleNamespace(workspace_for_agent=build_workspace)
+    threads = SimpleNamespace(get_thread=lambda _thread_id: None)
+    runtime = SimpleNamespace(
+        agent_registry=registry, gateway=SimpleNamespace(thread_registry=threads)
+    )
+    server = SimpleNamespace(app_runtime=runtime)
+    messages, has_more = await _load_thread_messages_from_sessions(
+        server, "agent", "th", 10, user=None
+    )
+    assert len(messages) == 1 and messages[0]["role"] == "user"
+    assert not has_more
