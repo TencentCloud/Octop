@@ -45,6 +45,7 @@ async function loadTrayIcon(candidates: readonly string[]): Promise<NativeImage 
 export function createTrayManager(options: {
   resourcesRoot: () => string;
   onReveal: () => void;
+  onLiveControl: () => void;
 }): TrayManager {
   // Windows notification area. Null until the icon is actually on screen.
   let tray: Tray | null = null;
@@ -78,6 +79,7 @@ export function createTrayManager(options: {
       const labels = trayMenuLabels(app.getLocale());
       const menu = Menu.buildFromTemplate([
         { label: labels.show, click: () => options.onReveal() },
+        { label: labels.liveControl, click: () => options.onLiveControl() },
         { type: "separator" },
         { label: labels.quit, click: () => app.quit() },
       ]);

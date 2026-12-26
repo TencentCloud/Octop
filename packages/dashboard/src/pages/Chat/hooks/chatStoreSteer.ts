@@ -630,6 +630,8 @@ export function sendSteerWhileBusy(
     expectedTurnId?: string;
     clientPendingId?: string;
     attachments?: ChatAttachment[];
+    /** Turn fields that apply when the server is already idle and starts a new turn. */
+    idleTurn?: { mcp_servers?: string[]; surface?: string };
   },
 ): "ok" | "empty" | "no_socket" {
   const trimmed = text.trim();
@@ -653,6 +655,7 @@ export function sendSteerWhileBusy(
         ...(turnId ? { expected_turn_id: turnId } : {}),
         client_pending_id: cpid,
         messages: [{ role: "user", content: messageContent }],
+        ...opts.idleTurn,
         ...localDirectoryPayload(live.agentId, live.threadId),
       }),
     );

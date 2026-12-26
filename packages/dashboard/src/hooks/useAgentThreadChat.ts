@@ -4,7 +4,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { octopThreadsApi, type OctopThread } from "../api/modules/octopThreads";
+import type { HitlSessionPolicy } from "../api/types/hitl";
 import { useChat } from "../pages/Chat/hooks/useChat";
+import type { TurnSurface } from "../pages/Chat/hooks/chatStoreSend";
 import {
   pickPreferredSession,
   toSession,
@@ -222,7 +224,7 @@ export function useAgentThreadChat(
   }, [visibleThreadId, agentId, loadHistory]);
 
   const send = useCallback(
-    (text: string) => {
+    (text: string, turn?: { mcpServers?: string[]; surface?: TurnSurface }) => {
       const bound = boundRef.current;
       const tid =
         bound.agentId === agentId && bound.pinKey === pinIdentity
@@ -231,7 +233,24 @@ export function useAgentThreadChat(
       if (!agentId || !tid) return;
       const trimmed = text.trim();
       if (!trimmed) return;
-      sendMessage(trimmed, "", agentId, undefined, tid);
+      sendMessage(
+        trimmed,
+        "",
+        agentId,
+        undefined,
+        tid,
+        undefined,
+        turn?.mcpServers,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        turn?.surface,
+      );
     },
     [agentId, pinIdentity, sendMessage],
   );
@@ -288,8 +307,9 @@ export function useAgentThreadChat(
     (
       decisions: Array<{ type: string; message?: string }>,
       pendingId?: string,
+      policy?: HitlSessionPolicy,
     ) => {
-      resumeHitl(decisions, undefined, undefined, undefined, pendingId);
+      resumeHitl(decisions, undefined, undefined, policy, pendingId);
     },
     [resumeHitl],
   );

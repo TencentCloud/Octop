@@ -36,6 +36,7 @@ from octop.infra.agents.teams.team_manager import (
     stamp_team_host_chunk as _maybe_stamp_team_host,
 )
 from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_turn_mcp
+from octop.infra.control.computer_use import ACTIVITY
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli.events import message_event_to_cli_chunks
 from octop.infra.gateway.hitl.coordinator import (
@@ -1795,6 +1796,9 @@ class GlobalProcessor:
                         user_id=turn.user_id,
                         usage=turn.usage.usage,
                     )
+        # A stopped, failed or paused turn never reaches the middleware's
+        # after_agent, which would leave the desktop takeover banner up.
+        await asyncio.to_thread(ACTIVITY.finish, thread_id)
         return dict(turn.event()["result"])
 
     async def iter_turn_chunks(self, msg: InboundMessage) -> AsyncIterator[dict[str, Any]]:
@@ -2077,6 +2081,7 @@ class GlobalProcessor:
                     "knowledge_base_ids",
                     "conversation_mode",
                     "session_mode",
+                    "surface",
                 )
                 if k in meta
             }
@@ -2468,6 +2473,11 @@ class GlobalProcessor:
             mcp_servers=mcp_servers,
             locale=locale,
         )
+        surface = meta.get("surface")
+        if surface:
+            from octop.infra.agents.middleware.live_control import CONFIG_KEY  # noqa: PLC0415
+
+            request["configurable"] = {**(request.get("configurable") or {}), CONFIG_KEY: surface}
         from octop.infra.bridge.local_workspace import stamp_bridge_file_target
 
         agent = None

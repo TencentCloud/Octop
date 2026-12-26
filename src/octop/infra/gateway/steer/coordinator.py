@@ -54,6 +54,7 @@ _CONTINUATION_META_KEYS = frozenset(
         "reasoning_effort",
         "conversation_mode",
         "hitl_policy",
+        "surface",
         "target_agent_ids",
         COMPOSER_CTX_KEY,
     }

@@ -2444,6 +2444,63 @@
     "bilibili_search_anime": "Search Bilibili anime",
     "search_arxiv": "Search arXiv papers"
   },
+  "liveControl": {
+    "title": "Live Control",
+    "loadError": "Could not load. Try again.",
+    "phase": {
+      "loading": "Getting ready",
+      "setup": "Setup needed",
+      "idle": "Ready",
+      "listening": "Listening",
+      "working": "Working",
+      "waiting": "Needs your OK",
+      "done": "Done",
+      "stopped": "Stopped",
+      "error": "Something went wrong"
+    },
+    "pickExpert": "Choose an expert",
+    "newTask": "Start a new task",
+    "openChat": "Open in chat",
+    "hide": "Hide (Esc)",
+    "steps": "Step {{count}}",
+    "startListening": "Start talking",
+    "stopListening": "Stop listening",
+    "inputLabel": "Tell the expert what to do",
+    "send": "Send",
+    "stop": "Stop",
+    "stopHint": "Stop (Esc)",
+    "voiceProvider": "The desktop app needs a speech recognition service first: Settings → Models → Voice. You can also type.",
+    "placeholder": {
+      "idle": "What should I do on this computer?",
+      "steer": "Add or correct something",
+      "listening": "Listening. Each sentence is sent as you finish it",
+      "ask": "Answer the question above",
+      "approval": "Review the request above first"
+    },
+    "setup": {
+      "expert": "There is no expert to use yet. Create one, then come back.",
+      "expertAction": "Create an expert",
+      "runtime": "The computer use runtime is not installed on this computer.",
+      "runtimeAction": "Install",
+      "runtimeFailed": "Installation failed. Open the Computer use connector for the manual steps.",
+      "macPermissions": "Allow Octop to use Accessibility and Screen Recording in System Settings. This is checked again when you come back.",
+      "macPermissionsAction": "Request access",
+      "desktop": "This server has no desktop. Install and start the Octop remote desktop first.",
+      "atspi": "The system package at-spi2-core is missing, so the expert cannot read app windows. Install it on the server, then restart the remote desktop.",
+      "connector": "The expert will be able to see and operate apps on this computer. It asks before it sends, deletes or pays for anything.",
+      "connectorAction": "Turn on computer use",
+      "recheck": "Check again"
+    },
+    "shortcut": {
+      "title": "Shortcut",
+      "label": "Show or hide",
+      "record": "Record shortcut",
+      "press": "Press the keys",
+      "off": "Not set",
+      "turnOff": "Turn off",
+      "taken": "Another app already uses this shortcut. Choose a different one."
+    }
+  },
   "computerUse": {
     "title": "Computer use",
     "desc": "Let this expert see and operate desktop apps on this computer: read the UI, take screenshots, click, type and scroll. Add \"Computer use\" under Connectors and attach it to the expert.",

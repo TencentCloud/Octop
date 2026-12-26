@@ -252,6 +252,8 @@ export interface VoiceInputOptions {
   onInterim?: (text: string) => void;
   /** Cumulative transcript of the session; the realtime path calls it per sentence. */
   onText: (text: string) => void;
+  /** Shows problems in the caller's own UI. Default: a toast. */
+  onNotice?: (text: string) => void;
 }
 
 /** Live 16 kHz capture feeding the realtime STT WebSocket. */
@@ -296,6 +298,11 @@ export function useVoiceInput(options: VoiceInputOptions) {
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const { active } = useVoiceConfig();
+  const notify = useCallback((level: "error" | "info", text: string) => {
+    const { onNotice } = optionsRef.current;
+    if (onNotice) onNotice(text);
+    else antMessage[level](text);
+  }, []);
 
   // Follow dashboard UI locale — not navigator.language (often en-US on
   // machines used with Chinese UI / Chinese speech).
@@ -343,7 +350,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
       onDone: finishRealtime,
       onError: (message) => {
         finishRealtime();
-        antMessage.error(message || t("voice.realtimeFailed"));
+        notify("error", message || t("voice.realtimeFailed"));
       },
     });
 
@@ -411,20 +418,20 @@ export function useVoiceInput(options: VoiceInputOptions) {
       // "browser", ask the user to configure a server provider (or use the
       // click-to-talk browser path from a cold start).
       if (active.stt === "browser") {
-        antMessage.error(t("voice.sttProviderRequired"));
+        notify("error", t("voice.sttProviderRequired"));
         return;
       }
       const upload = await recordedBlobToWav(blob);
       const result = await voiceApi.transcribe(upload, language);
       const text = result.text?.trim() ?? "";
       if (text) optionsRef.current.onText(text);
-      else antMessage.info(t("voice.sttEmpty"));
+      else notify("info", t("voice.sttEmpty"));
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
       if (msg.includes("VOICE_BROWSER_ONLY") || msg.includes("422")) {
-        antMessage.error(t("voice.sttProviderRequired"));
+        notify("error", t("voice.sttProviderRequired"));
       } else {
-        antMessage.error(t("voice.sttFailed"));
+        notify("error", t("voice.sttFailed"));
       }
     } finally {
       setTranscribing(false);
@@ -442,7 +449,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
       try {
         await startRealtime();
       } catch {
-        antMessage.error(t("voice.micDenied"));
+        notify("error", t("voice.micDenied"));
         return;
       }
       if (pendingStopRef.current) stopRealtime();
@@ -455,13 +462,13 @@ export function useVoiceInput(options: VoiceInputOptions) {
       try {
         const text = await transcribeWithBrowser(language);
         if (text) optionsRef.current.onText(text);
-        else antMessage.info(t("voice.sttEmpty"));
+        else notify("info", t("voice.sttEmpty"));
       } catch (err) {
         const msg = err instanceof Error ? err.message : "";
         if (msg.includes("network")) {
-          antMessage.error(t("voice.sttNetworkFailed"));
+          notify("error", t("voice.sttNetworkFailed"));
         } else {
-          antMessage.error(t("voice.sttFailed"));
+          notify("error", t("voice.sttFailed"));
         }
       } finally {
         setTranscribing(false);
@@ -471,7 +478,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
 
     // Server STT: record audio via MediaRecorder, then transcribe.
     if (!canRecordAudio()) {
-      antMessage.error(t("voice.micNotAvailable"));
+      notify("error", t("voice.micNotAvailable"));
       return;
     }
 
@@ -492,7 +499,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
       recorder.start();
       setRecording(true);
     } catch {
-      antMessage.error(t("voice.micDenied"));
+      notify("error", t("voice.micDenied"));
     }
   }, [t, language, startRealtime, stopRealtime]);
 

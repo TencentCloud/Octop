@@ -13,12 +13,23 @@ const DEFAULTS: ClientSettings = {
   closeBehavior: "tray",
   themeBackground: "system",
   stableOnly: true,
+  // Free on all three platforms. Ctrl+Space switches Chinese input methods,
+  // Alt+Space opens the Windows window menu, Ctrl+Shift+Space is taken in IDEs.
+  liveControlShortcut: "Alt+Shift+Space",
 };
 
 const SETTING_KEYS = new Set(Object.keys(DEFAULTS));
 
+function isAccelerator(value: unknown): boolean {
+  return typeof value === "string" && value.length <= 64 && /^(?:[A-Za-z]+\+)*[A-Za-z0-9]+$/.test(value);
+}
+
 export class ClientSettingsStore {
-  constructor(private readonly filePath: string) {}
+  private readonly filePath: string;
+
+  constructor(filePath: string) {
+    this.filePath = filePath;
+  }
 
   load(): ClientSettings {
     if (!existsSync(this.filePath)) return { ...DEFAULTS };
@@ -54,6 +65,8 @@ export class ClientSettingsStore {
         sanitized[key] = ["system", "light", "dark"].includes(String(value))
           ? value
           : "system";
+      } else if (key === "liveControlShortcut") {
+        sanitized[key] = value === "" || isAccelerator(value) ? value : DEFAULTS[key];
       }
     }
     mkdirSync(dirname(this.filePath), { recursive: true });

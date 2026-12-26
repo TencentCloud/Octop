@@ -66,6 +66,10 @@ class ChatTurnBody(BaseModel):
         default=None,
         description="Thread-scoped tool-approval bypass for this turn (does not change global HITL).",
     )
+    surface: Literal["live_control"] | None = Field(
+        default=None,
+        description="Where the turn was sent from, when that surface has its own working rules.",
+    )
     target_agent_ids: list[str] | None = Field(
         default=None,
         description="Optional agent ids to involve via @mention (same user only).",
@@ -128,6 +132,7 @@ class ChatTurnBody(BaseModel):
             hitl_policy=payload.get("hitl_policy")
             if isinstance(payload.get("hitl_policy"), dict)
             else None,
+            surface="live_control" if payload.get("surface") == "live_control" else None,
             target_agent_ids=(
                 [str(x) for x in payload["target_agent_ids"]]
                 if isinstance(payload.get("target_agent_ids"), list)
@@ -162,6 +167,7 @@ class UserTurnWsFrame(BaseModel):
     conversation_mode: Literal["ask", "plan", "craft"] | None = None
     session_mode: str | None = None
     hitl_policy: HitlSessionPolicyBody | None = None
+    surface: Literal["live_control"] | None = None
     mcp_servers: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     skills: list[str] | None = None
