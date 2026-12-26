@@ -11,6 +11,7 @@ import { normalizeComposerContext } from "../utils/chatMessages";
 import { applyToolEvent } from "./toolMessages";
 import { injectPendingHitlMessage } from "@/utils/injectPendingHitlMessage";
 import {
+  inFlightTail,
   preferLocalTranscript,
   restoreUnpersistedTurn,
   serverCaughtUp,
@@ -491,21 +492,35 @@ export function messagesWithInflightCache(
   messages: ChatMessage[],
   loaded: ChatMessage[],
   turnActive = false,
+  lastTurn?: TurnOutcome | null,
 ): ChatMessage[] {
+  const base = messages.length ? messages : loaded;
   const cached = readInflightTail(sessionId);
+  if (!cached) return base;
+  // A different turn can be running in this thread after a tab reload.
+  // Check before merging even when the previous user is still on the page.
+  if (
+    turnActive &&
+    lastTurn &&
+    (lastTurn.status !== "running" ||
+      inFlightTail(cached).some(
+        (row) => row.turnId && row.turnId !== lastTurn.id,
+      ))
+  )
+    return base;
   // A reloaded cache's streaming flag cannot establish that a turn is active.
   const tail = turnActive
     ? cached
-    : cached?.map((message) =>
+    : cached.map((message) =>
         message.status === "streaming"
           ? { ...message, status: "done" as const }
           : message,
       );
-  const base = messages.length ? messages : loaded;
   return restoreUnpersistedTurn(
     preferLocalTranscript(base, tail),
     tail,
     turnActive,
+    lastTurn?.id,
   );
 }
 

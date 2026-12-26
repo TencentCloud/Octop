@@ -5,7 +5,11 @@ import {
   latestTodoPlan,
   countCompletedTodos,
 } from "../../../utils/parseWriteTodos";
-import { clearInflightTail } from "../utils/inflightTranscriptCache";
+import { parseHarnessChunk } from "@/utils/parseHarnessChunk";
+import {
+  clearInflightTail,
+  readInflightTail,
+} from "../utils/inflightTranscriptCache";
 import { summarizeTurnFileChanges } from "../utils/turnFileChanges";
 import * as chatStore from "./chatStore";
 import { convertHistoryMessages, useChat, type ChatMessage } from "./useChat";
@@ -33,9 +37,137 @@ describe("live and historical tool messages", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    chatStore.removeSession(thread);
+    act(() => chatStore.removeSession(thread));
     clearInflightTail(thread);
   });
+
+  function reloadDuringTool(name: string, returned: boolean) {
+    chatStore.appendUserMessage(thread, {
+      id: "question",
+      role: "user",
+      content: "Check this",
+      timestamp: 1,
+    });
+    chatStore.ingestHarnessChunk(thread, {
+      type: "token",
+      node: "agent",
+      turn_id: "live",
+      content: "Checking",
+    });
+    const call = parseHarnessChunk(
+      "data: " +
+        JSON.stringify({
+          type: "tool_call_chunk",
+          turn_id: "live",
+          name,
+          id: "call",
+          args: "{}",
+        }),
+    );
+    if (!call) throw new Error("tool frame was not parsed");
+    chatStore.ingestHarnessChunk(thread, call);
+    if (returned) {
+      chatStore.ingestHarnessChunk(thread, {
+        type: "tool_result",
+        node: "tools",
+        messages: [{ tool_call_id: "call", content: "found it" }],
+      });
+    }
+    // Persist through the real pagehide handler and discard the live store.
+    window.dispatchEvent(new Event("pagehide"));
+    chatStore.detachSessionKey(thread);
+    expect(readInflightTail(thread)?.map((row) => row.status)).toEqual([
+      undefined,
+      "done",
+      returned ? "done" : "streaming",
+    ]);
+  }
+
+  const running = {
+    id: "live",
+    status: "running",
+    phase: "started",
+    resume_count: 0,
+  } as const;
+
+  it.each([
+    { name: "read_file", returned: true },
+    { name: "task", returned: true },
+    { name: "task", returned: false },
+  ])(
+    "restores $name after reload with returned=$returned",
+    async ({ name, returned }) => {
+      reloadDuringTool(name, returned);
+      const previous = { id: "old", role: "assistant", content: "Earlier" };
+      vi.spyOn(octopThreadsApi, "history").mockResolvedValue({
+        thread_id: thread,
+        turn_active: true,
+        last_turn: running,
+        messages: name === "task" ? [] : [previous],
+      });
+      const { result } = renderHook(() => useChat(thread, "agent"));
+      await act(async () => {
+        if (name === "task") await result.current.loadHistory(thread);
+        else await result.current.refreshHistory();
+      });
+      expect(result.current.messages).toMatchObject([
+        ...(name === "task" ? [] : [previous]),
+        { id: "question", localPending: true, content: "Check this" },
+        { content: "Checking", status: "done" },
+        {
+          turnId: "live",
+          status: returned ? "done" : "streaming",
+          toolData: {
+            name,
+            callId: "call",
+            ...(returned ? { output: "found it" } : {}),
+          },
+        },
+      ]);
+      if (!returned) {
+        act(() =>
+          chatStore.ingestHarnessChunk(thread, {
+            type: "tool_result",
+            node: "tools",
+            messages: [{ tool_call_id: "call", content: "finished" }],
+          }),
+        );
+        expect(toolRows(result.current.messages)).toMatchObject([
+          { status: "done", toolData: { output: "finished" } },
+        ]);
+      }
+    },
+  );
+
+  it.each([
+    { active: false, last: running, returned: true },
+    {
+      active: true,
+      last: { ...running, status: "done" as const },
+      returned: true,
+    },
+    { active: true, last: { ...running, id: "next" }, returned: true },
+    { active: true, last: { ...running, id: "next" }, returned: false },
+    { active: true, last: null, returned: true },
+    { active: true, last: null, returned: false },
+  ])(
+    "rejects unconfirmed tool progress with active=$active last=$last returned=$returned",
+    async ({ active, last, returned }) => {
+      reloadDuringTool("task", returned);
+      vi.spyOn(octopThreadsApi, "history").mockResolvedValue({
+        thread_id: thread,
+        turn_active: active,
+        last_turn: last,
+        messages: [],
+      });
+      const { result } = renderHook(() => useChat(thread, "agent"));
+      await act(async () => {
+        await result.current.loadHistory(thread);
+      });
+      expect(result.current.historyError).toBe(false);
+      expect(result.current.messages).toEqual([]);
+    },
+  );
 
   it("keeps 3/3 after refreshing a turn whose final write_todos was the second call", async () => {
     const todos = [1, 2, 3].map((n) => ({
