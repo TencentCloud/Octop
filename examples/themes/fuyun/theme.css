@@ -1,0 +1,735 @@
+/* ==========================================================================
+   Octop Theme · 浮云 (id: fuyun)
+   --------------------------------------------------------------------------
+   低眩光的米白纸感配色：暖金点缀，衬线标题，克制、耐看。
+   全量重映射 Octop 的 --fn-* 设计变量，浅色 / 深色双套，长时间阅读不刺眼。
+
+   色板：
+     [浅色 Light]
+       纸 / 纸2 : #FBF8F2 / #F5F1E8
+       卡 / 卡2 : #FFFDF8 / #FAF6EC
+       线 / 线2 : #E5DCC9 / #EFE8D8
+       墨 / 墨2 / 墨3 : #1B1A17 / #4A463D / #8A8375
+       金 / 金2 / 金柔 : #8A6A12 / #C2A24A / #EFE3C2
+       状态 ok / warn / crit / info : #2F7D4F / #B4771B / #B3342B / #3B6B8C
+       暖调阴影 : rgba(60, 45, 20, …)
+
+     [深色 Dark]
+       纸 / 纸2 : #17150F / #12100B
+       卡 / 卡2 : #201D16 / #27231B
+       线 / 线2 : #332E24 / #2A261D
+       墨 / 墨2 / 墨3 : #F2ECE0 / #C9C1B0 / #8E8677
+       金 / 金2 : #D8B863 / #C2A24A
+       状态 ok / warn / crit / info : #4EA874 / #D99A36 / #E05B52 / #6FA3C7
+
+   如何修改：
+     1. 换强调色：改浅色/深色区块里的 --fn-color-brand、--fn-color-brand-hover、
+        --fn-color-brand-soft、--fn-btn-solid-bg 及对应的金色派生值。
+     2. 换纸面/卡片明暗：改 --fn-bg-layout / --fn-bg-page / --fn-bg-container / --fn-surface。
+     3. 换字族：改 --fy-font-display（标题衬线）与 --fy-font-body（正文无衬线）。
+     4. 本文件挂在 index.html 里内置 assets/index.<hash>.css 之后加载。
+   ========================================================================== */
+
+/* ==========================================================================
+   1. 浅色模式 Token（完整覆盖 Octop 1.0.3 全部 162 个 --fn-* 变量）
+   ========================================================================== */
+:root,
+html[data-theme="light"],
+html[data-palette]:not([data-theme="dark"]) {
+  color-scheme: light;
+
+  /* --- 主题私有字族辅助变量 --- */
+  --fy-font-display: "Songti SC", "Noto Serif SC", "Noto Serif CJK SC",
+    "Source Han Serif SC", "STSong", "SimSun", Georgia, serif;
+  --fy-font-body: -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+
+  /* --- 纸面 / 层次 / 容器底色 --- */
+  --fn-bg-page: #FBF8F2;
+  --fn-bg-layout: #FBF8F2;
+  --fn-bg-base: #FBF8F2;
+  --fn-bg-primary: #FFFDF8;
+  --fn-bg-container: #FFFDF8;
+  --fn-bg-elevated: #FFFDF8;
+  --fn-bg-modal: #FFFDF8;
+  --fn-surface: #FFFDF8;
+  --fn-bg-secondary: #FAF6EC;
+  --fn-bg-code: #FAF6EC;
+  --fn-bg-input-label: #FAF6EC;
+  --fn-bg-toolbar: #FBF8F2;
+  --fn-bg-toolbar-hover: #F5F1E8;
+  --fn-bg-sidebar: #F5F1E8;
+  --fn-bg-tertiary: #F5F1E8;
+  --fn-bg-subtle: #F5F1E8;
+  --fn-surface-sunken: #F5F1E8;
+  --fn-fill-tertiary: #F5F1E8;
+  --fn-bg-secondary-hover: #F5F1E8;
+  --fn-bg-secondary-active: #EFE8D8;
+  --fn-bg-quaternary: rgba(138, 106, 18, .04);
+  --fn-bg-hover: rgba(194, 162, 74, .09);
+  --fn-fill-hover: rgba(194, 162, 74, .09);
+  --fn-bg-selected: rgba(194, 162, 74, .14);
+  --fn-bg-active: rgba(194, 162, 74, .18);
+  --fn-bg-glass: rgba(251, 248, 242, .86);
+  --fn-bg-success-light: #EAF4EE;
+  --fn-bg-danger-light: #FDF6F5;
+  --fn-bg-warning-light: #FBF4E4;
+  --fn-bg-info-light: #EDF3F7;
+
+  /* --- 墨色 / 文本层级 --- */
+  --fn-text-primary: #1B1A17;
+  --fn-text-secondary: #4A463D;
+  --fn-text-tertiary: #8A8375;
+  --fn-text-quaternary: #BDB5A6;
+  --fn-text-placeholder: #AEA696;
+  --fn-text-disabled: #C7C0B2;
+  --fn-text-inverse: #FFFDF8;
+  --fn-text-brand: #8A6A12;
+  --fn-text-link: var(--fn-text-brand);
+  --fn-text-danger: #B3342B;
+  --fn-tab-text: #4A463D;
+  --fn-tab-text-active: #1B1A17;
+  --fn-tab-ink: #8A6A12;
+  --fn-card-desc-text: #8A8375;
+  --fn-logo-color: #8A6A12;
+  --fn-logo-filter: none;
+  --fn-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* --- 线条 / 边框 --- */
+  --fn-border: #E5DCC9;
+  --fn-border-color: #E5DCC9;
+  --fn-border-primary: #E5DCC9;
+  --fn-border-secondary: #EFE8D8;
+  --fn-border-tertiary: #F5F1E8;
+  --fn-border-subtle: rgba(138, 106, 18, .12);
+  --fn-border-input: #DDD3BE;
+  --fn-border-input-alt: #E5DCC9;
+  --fn-border-strong: #D3C6AC;
+  --fn-border-focus: #C2A24A;
+  --fn-border-success: #CBE3D6;
+
+  /* --- 品牌金 / 主色与派生 --- */
+  --fn-color-brand: #8A6A12;
+  --fn-color-brand-hover: #74570D;
+  --fn-color-brand-soft: #A27F1E;
+  --fn-on-brand: #FFFDF8;
+  --fn-color-on-brand: #FFFDF8;
+  --fn-accent: var(--fn-color-brand);
+  --fn-primary: var(--fn-color-brand);
+  --fn-color-primary: var(--fn-color-brand);
+  --fn-primary-bg: color-mix(in srgb, var(--fn-color-brand) 12%, transparent);
+  --fn-color-brand-bg: rgba(194, 162, 74, .14);
+  --fn-color-brand-light: #EFE3C2;
+  --fn-color-brand-border: color-mix(in srgb, var(--fn-color-brand) 30%, transparent);
+  --fn-color-brand-shadow: rgba(138, 106, 18, .20);
+  --fn-color-brand-glow: rgba(194, 162, 74, .16);
+
+  /* --- 助手气泡与对话栏 --- */
+  --fn-assistant-bubble-bg: rgba(255, 253, 248, .85);
+  --fn-assistant-bubble-bg-gradient: linear-gradient(
+    135deg,
+    rgba(250, 246, 236, .88) 0%,
+    rgba(255, 253, 248, .72) 50%,
+    rgba(239, 227, 194, .42) 100%
+  );
+  --fn-assistant-bubble-border: rgba(194, 162, 74, .28);
+  --fn-assistant-glow-color: 194, 162, 74;
+  --fn-chat-chrome-height: 58px;
+  --fn-chat-divider: var(--fn-border-primary);
+  --fn-chat-chrome-divider-inset: 8px;
+  --fn-chat-dock-divider-inset-left: 4px;
+
+  /* --- 语义状态色（ok / warn / crit / info） --- */
+  --fn-color-success: #2F7D4F;
+  --fn-success: #2F7D4F;
+  --fn-success-bg: #EAF4EE;
+  --fn-success-border: #CBE3D6;
+  --fn-color-success-border: #CBE3D6;
+  --fn-color-success-glow: rgba(47, 125, 79, .20);
+
+  --fn-color-warning: #B4771B;
+  --fn-warning-color: #B4771B;
+  --fn-color-warning-border: #EADFC0;
+  --fn-color-warning-text: #8F5C10;
+
+  --fn-color-danger: #B3342B;
+  --fn-danger: #B3342B;
+  --fn-color-danger-border: #E9C9C5;
+  --fn-color-error: #B3342B;
+  --fn-color-error-bg: #FDF6F5;
+  --fn-color-error-border: #E9C9C5;
+
+  --fn-color-info: #3B6B8C;
+  --fn-color-info-border: #C4D9E8;
+
+  /* --- 文件类型色（克制低饱和暖调化） --- */
+  --fn-color-file-zip: #B4771B;
+  --fn-color-file-word: #3B6B8C;
+  --fn-color-file-ppt: #B3342B;
+  --fn-color-file-image: #A85475;
+
+  /* --- Agent 状态徽章 --- */
+  --fn-agent-state-running-fg: #2F7D4F;
+  --fn-agent-state-running-bg: #EAF4EE;
+  --fn-agent-state-transient-fg: #3B6B8C;
+  --fn-agent-state-transient-bg: #EDF3F7;
+  --fn-agent-state-failed-fg: #B3342B;
+  --fn-agent-state-failed-bg: #FDF6F5;
+  --fn-agent-state-stopped-fg: #7C6F5A;
+  --fn-agent-state-stopped-bg: rgba(124, 111, 90, .10);
+
+  /* --- 来源 / 通道标签 --- */
+  --fn-tag-local-bg: #EDF3F7;
+  --fn-tag-local-text: #3B6B8C;
+  --fn-tag-local-border: #C4D9E8;
+  --fn-tag-remote-bg: #FBF4E4;
+  --fn-tag-remote-text: #B4771B;
+  --fn-tag-remote-border: #EADFC0;
+  --fn-tag-channel-text: #8A6A12;
+
+  /* --- 暖调阴影（rgba(60, 45, 20, …)） --- */
+  --fn-shadow-xs: 0 1px 2px rgba(60, 45, 20, .05);
+  --fn-shadow-sm: 0 1px 2px rgba(60, 45, 20, .04), 0 6px 14px -10px rgba(60, 45, 20, .22);
+  --fn-shadow-md: 0 1px 2px rgba(60, 45, 20, .04), 0 10px 24px -16px rgba(60, 45, 20, .28);
+  --fn-shadow-lg: 0 2px 6px rgba(60, 45, 20, .06), 0 16px 32px -16px rgba(60, 45, 20, .38);
+  --fn-shadow-xl: 0 8px 20px -4px rgba(60, 45, 20, .08), 0 24px 44px -18px rgba(60, 45, 20, .36);
+  --fn-shadow-brand: 0 4px 14px rgba(138, 106, 18, .18);
+  --fn-shadow-brand-lg: 0 8px 24px rgba(138, 106, 18, .24);
+
+  /* --- 表格 / 列表行选中态 --- */
+  --fn-row-selected-bg: rgba(194, 162, 74, .11);
+  --fn-row-selected-hover: rgba(194, 162, 74, .16);
+  --fn-row-selected-alt-bg: rgba(194, 162, 74, .07);
+  --fn-row-selected-alt-hover: rgba(194, 162, 74, .13);
+  --fn-row-selected-border: #C2A24A;
+
+  /* --- 卡片与按钮 --- */
+  --fn-card-radius: 12px;
+  --fn-card-border-normal: #E5DCC9;
+  --fn-card-border-subtle: #EFE8D8;
+  --fn-card-hover-bg: #FAF6EC;
+  --fn-card-shadow-normal: 0 1px 2px rgba(60, 45, 20, .04), 0 10px 24px -16px rgba(60, 45, 20, .28);
+
+  --fn-btn-solid-bg: #8A6A12;
+  --fn-btn-solid-bg-hover: #74570D;
+  --fn-btn-solid-text: #FFFDF8;
+  --fn-btn-outline-bg: #FFFDF8;
+  --fn-btn-outline-bg-hover: rgba(194, 162, 74, .09);
+  --fn-btn-outline-text: #4A463D;
+  --fn-btn-outline-border: #E5DCC9;
+
+  /* --- 侧边栏与顶栏 --- */
+  --fn-sidebar-width: 240px;
+  --fn-sidebar-bg: #F5F1E8;
+  --fn-sidebar-border: #E5DCC9;
+  --fn-sidebar-item-text: #4A463D;
+  --fn-sidebar-item-hover: rgba(194, 162, 74, .09);
+  --fn-sidebar-item-active: rgba(194, 162, 74, .14);
+  --fn-sidebar-item-active-bg: #EFE3C2;
+  --fn-sidebar-item-active-text: #8A6A12;
+  --fn-sidebar-group-text: #8A8375;
+
+  --fn-header-height: 56px;
+  --fn-header-bg: rgba(251, 248, 242, .86);
+  --fn-header-blur: 10px;
+
+  /* --- 圆角与动效 --- */
+  --fn-radius-sm: 6px;
+  --fn-radius-md: 8px;
+  --fn-radius-lg: 12px;
+  --fn-radius-xl: 16px;
+  --fn-radius-full: 9999px;
+
+  --fn-transition-fast: .12s cubic-bezier(.4, 0, .2, 1);
+  --fn-transition: .18s cubic-bezier(.4, 0, .2, 1);
+  --fn-transition-slow: .28s cubic-bezier(.4, 0, .2, 1);
+  --fn-transition-spring: .32s cubic-bezier(.34, 1.56, .64, 1);
+}
+
+/* ==========================================================================
+   2. 深色模式 Token（完整覆盖 Octop 1.0.3 全部 162 个 --fn-* 变量）
+   ========================================================================== */
+html[data-theme="dark"],
+html[data-palette][data-theme="dark"] {
+  color-scheme: dark;
+
+  /* --- 深纸面 / 层次 / 容器底色 --- */
+  --fn-bg-page: #12100B;
+  --fn-bg-layout: #12100B;
+  --fn-bg-base: #17150F;
+  --fn-bg-primary: #17150F;
+  --fn-bg-container: #201D16;
+  --fn-bg-elevated: #201D16;
+  --fn-bg-modal: #201D16;
+  --fn-surface: #201D16;
+  --fn-bg-secondary: #201D16;
+  --fn-bg-code: #27231B;
+  --fn-bg-input-label: #201D16;
+  --fn-bg-toolbar: #17150F;
+  --fn-bg-toolbar-hover: #27231B;
+  --fn-bg-sidebar: #17150F;
+  --fn-bg-tertiary: #27231B;
+  --fn-bg-subtle: #201D16;
+  --fn-surface-sunken: #12100B;
+  --fn-fill-tertiary: rgba(242, 236, 224, .06);
+  --fn-bg-secondary-hover: #27231B;
+  --fn-bg-secondary-active: #332E24;
+  --fn-bg-quaternary: rgba(242, 236, 224, .04);
+  --fn-bg-hover: rgba(216, 184, 99, .09);
+  --fn-fill-hover: rgba(216, 184, 99, .09);
+  --fn-bg-selected: rgba(216, 184, 99, .15);
+  --fn-bg-active: rgba(216, 184, 99, .20);
+  --fn-bg-glass: rgba(23, 21, 15, .88);
+  --fn-bg-success-light: rgba(78, 168, 116, .14);
+  --fn-bg-danger-light: rgba(224, 91, 82, .12);
+  --fn-bg-warning-light: rgba(217, 154, 54, .14);
+  --fn-bg-info-light: rgba(111, 163, 199, .14);
+
+  /* --- 暖米白墨色 / 文本层级 --- */
+  --fn-text-primary: #F2ECE0;
+  --fn-text-secondary: #C9C1B0;
+  --fn-text-tertiary: #8E8677;
+  --fn-text-quaternary: rgba(242, 236, 224, .28);
+  --fn-text-placeholder: rgba(242, 236, 224, .32);
+  --fn-text-disabled: rgba(242, 236, 224, .24);
+  --fn-text-inverse: #17150F;
+  --fn-text-brand: #D8B863;
+  --fn-text-link: var(--fn-text-brand);
+  --fn-text-danger: #E05B52;
+  --fn-tab-text: #C9C1B0;
+  --fn-tab-text-active: #F2ECE0;
+  --fn-tab-ink: #D8B863;
+  --fn-card-desc-text: #8E8677;
+  --fn-logo-color: #D8B863;
+  --fn-logo-filter: brightness(1.06) saturate(.95);
+  --fn-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* --- 线条 / 边框 --- */
+  --fn-border: #332E24;
+  --fn-border-color: #332E24;
+  --fn-border-primary: #332E24;
+  --fn-border-secondary: #2A261D;
+  --fn-border-tertiary: rgba(242, 236, 224, .05);
+  --fn-border-subtle: rgba(242, 236, 224, .08);
+  --fn-border-input: #3D372B;
+  --fn-border-input-alt: #332E24;
+  --fn-border-strong: #4A4335;
+  --fn-border-focus: #D8B863;
+  --fn-border-success: rgba(78, 168, 116, .32);
+
+  /* --- 品牌金 / 主色与派生 --- */
+  --fn-color-brand: #D8B863;
+  --fn-color-brand-hover: #E2C779;
+  --fn-color-brand-soft: #C2A24A;
+  --fn-on-brand: #17150F;
+  --fn-color-on-brand: #17150F;
+  --fn-accent: var(--fn-color-brand);
+  --fn-primary: var(--fn-color-brand);
+  --fn-color-primary: var(--fn-color-brand);
+  --fn-primary-bg: color-mix(in srgb, var(--fn-color-brand) 16%, transparent);
+  --fn-color-brand-bg: rgba(216, 184, 99, .15);
+  --fn-color-brand-light: rgba(216, 184, 99, .24);
+  --fn-color-brand-border: color-mix(in srgb, var(--fn-color-brand) 36%, transparent);
+  --fn-color-brand-shadow: rgba(216, 184, 99, .24);
+  --fn-color-brand-glow: rgba(216, 184, 99, .14);
+
+  /* --- 助手气泡与对话栏 --- */
+  --fn-assistant-bubble-bg: rgba(32, 29, 22, .78);
+  --fn-assistant-bubble-bg-gradient: linear-gradient(
+    135deg,
+    rgba(216, 184, 99, .12) 0%,
+    rgba(32, 29, 22, .65) 50%,
+    rgba(216, 184, 99, .08) 100%
+  );
+  --fn-assistant-bubble-border: rgba(216, 184, 99, .22);
+  --fn-assistant-glow-color: 216, 184, 99;
+  --fn-chat-chrome-height: 58px;
+  --fn-chat-divider: var(--fn-border-primary);
+  --fn-chat-chrome-divider-inset: 8px;
+  --fn-chat-dock-divider-inset-left: 4px;
+
+  /* --- 语义状态色（ok / warn / crit / info） --- */
+  --fn-color-success: #4EA874;
+  --fn-success: #4EA874;
+  --fn-success-bg: rgba(78, 168, 116, .14);
+  --fn-success-border: rgba(78, 168, 116, .32);
+  --fn-color-success-border: rgba(78, 168, 116, .32);
+  --fn-color-success-glow: rgba(78, 168, 116, .22);
+
+  --fn-color-warning: #D99A36;
+  --fn-warning-color: #D99A36;
+  --fn-color-warning-border: rgba(217, 154, 54, .36);
+  --fn-color-warning-text: #E9CE84;
+
+  --fn-color-danger: #E05B52;
+  --fn-danger: #E05B52;
+  --fn-color-danger-border: rgba(224, 91, 82, .35);
+  --fn-color-error: #E05B52;
+  --fn-color-error-bg: rgba(224, 91, 82, .12);
+  --fn-color-error-border: rgba(224, 91, 82, .35);
+
+  --fn-color-info: #6FA3C7;
+  --fn-color-info-border: rgba(111, 163, 199, .32);
+
+  /* --- 文件类型色 --- */
+  --fn-color-file-zip: #D99A36;
+  --fn-color-file-word: #6FA3C7;
+  --fn-color-file-ppt: #E05B52;
+  --fn-color-file-image: #D688A7;
+
+  /* --- Agent 状态徽章 --- */
+  --fn-agent-state-running-fg: #4EA874;
+  --fn-agent-state-running-bg: rgba(78, 168, 116, .16);
+  --fn-agent-state-transient-fg: #6FA3C7;
+  --fn-agent-state-transient-bg: rgba(111, 163, 199, .16);
+  --fn-agent-state-failed-fg: #E05B52;
+  --fn-agent-state-failed-bg: rgba(224, 91, 82, .16);
+  --fn-agent-state-stopped-fg: #8E8677;
+  --fn-agent-state-stopped-bg: rgba(242, 236, 224, .08);
+
+  /* --- 来源 / 通道标签 --- */
+  --fn-tag-local-bg: rgba(111, 163, 199, .14);
+  --fn-tag-local-text: #6FA3C7;
+  --fn-tag-local-border: rgba(111, 163, 199, .28);
+  --fn-tag-remote-bg: rgba(217, 154, 54, .14);
+  --fn-tag-remote-text: #D99A36;
+  --fn-tag-remote-border: rgba(217, 154, 54, .28);
+  --fn-tag-channel-text: #D8B863;
+
+  /* --- 深色柔和阴影 --- */
+  --fn-shadow-xs: 0 1px 2px rgba(0, 0, 0, .28);
+  --fn-shadow-sm: 0 1px 2px rgba(0, 0, 0, .32), 0 8px 18px -12px rgba(0, 0, 0, .58);
+  --fn-shadow-md: 0 1px 2px rgba(0, 0, 0, .32), 0 12px 28px -18px rgba(0, 0, 0, .68);
+  --fn-shadow-lg: 0 2px 8px rgba(0, 0, 0, .42), 0 18px 34px -16px rgba(0, 0, 0, .78);
+  --fn-shadow-xl: 0 12px 28px rgba(0, 0, 0, .48), 0 24px 48px -12px rgba(0, 0, 0, .72);
+  --fn-shadow-brand: 0 4px 14px rgba(216, 184, 99, .20);
+  --fn-shadow-brand-lg: 0 8px 24px rgba(216, 184, 99, .28);
+
+  /* --- 表格 / 列表行选中态 --- */
+  --fn-row-selected-bg: rgba(216, 184, 99, .12);
+  --fn-row-selected-hover: rgba(216, 184, 99, .18);
+  --fn-row-selected-alt-bg: rgba(216, 184, 99, .09);
+  --fn-row-selected-alt-hover: rgba(216, 184, 99, .14);
+  --fn-row-selected-border: #D8B863;
+
+  /* --- 卡片与按钮 --- */
+  --fn-card-radius: 12px;
+  --fn-card-border-normal: #332E24;
+  --fn-card-border-subtle: #2A261D;
+  --fn-card-hover-bg: #27231B;
+  --fn-card-shadow-normal: 0 1px 2px rgba(0, 0, 0, .32), 0 12px 28px -18px rgba(0, 0, 0, .68);
+
+  --fn-btn-solid-bg: #D8B863;
+  --fn-btn-solid-bg-hover: #E2C779;
+  --fn-btn-solid-text: #17150F;
+  --fn-btn-outline-bg: transparent;
+  --fn-btn-outline-bg-hover: rgba(216, 184, 99, .09);
+  --fn-btn-outline-text: #C9C1B0;
+  --fn-btn-outline-border: #332E24;
+
+  /* --- 侧边栏与顶栏 --- */
+  --fn-sidebar-width: 240px;
+  --fn-sidebar-bg: #17150F;
+  --fn-sidebar-border: #332E24;
+  --fn-sidebar-item-text: #C9C1B0;
+  --fn-sidebar-item-hover: rgba(216, 184, 99, .09);
+  --fn-sidebar-item-active: rgba(216, 184, 99, .15);
+  --fn-sidebar-item-active-bg: rgba(216, 184, 99, .18);
+  --fn-sidebar-item-active-text: #D8B863;
+  --fn-sidebar-group-text: #8E8677;
+
+  --fn-header-height: 56px;
+  --fn-header-bg: rgba(23, 21, 15, .88);
+  --fn-header-blur: 10px;
+
+  /* --- 圆角与动效 --- */
+  --fn-radius-sm: 6px;
+  --fn-radius-md: 8px;
+  --fn-radius-lg: 12px;
+  --fn-radius-xl: 16px;
+  --fn-radius-full: 9999px;
+
+  --fn-transition-fast: .12s cubic-bezier(.4, 0, .2, 1);
+  --fn-transition: .18s cubic-bezier(.4, 0, .2, 1);
+  --fn-transition-slow: .28s cubic-bezier(.4, 0, .2, 1);
+  --fn-transition-spring: .32s cubic-bezier(.34, 1.56, .64, 1);
+}
+
+/* ==========================================================================
+   3. 基础排版、选区与首帧启动页修饰（不改宽高 / display / position）
+   ========================================================================== */
+html,
+body {
+  font-family: var(--fy-font-body);
+  color: var(--fn-text-primary);
+  background-color: var(--fn-bg-layout);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 编辑风衬线标题（仅作用于主标题与卡片/弹窗头，不干扰紧凑导航项） */
+h1,
+h2,
+h3,
+.ant-card-head-title,
+.octop-card-head-title,
+.octop-ant-card-head-title,
+.ant-modal-title,
+.octop-modal-title,
+.octop-ant-modal-title,
+.ant-drawer-title,
+.octop-drawer-title,
+.octop-ant-drawer-title,
+.ant-statistic-content-value,
+.octop-statistic-content-value,
+.octop-ant-statistic-content-value,
+.ErrorFallback-module__title__ayjSH {
+  font-family: var(--fy-font-display);
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+
+/* 等宽数字对齐（表格单元格与统计数值） */
+.ant-statistic-content-value,
+.octop-statistic-content-value,
+.octop-ant-statistic-content-value,
+.ant-table-cell,
+.octop-table-cell,
+.octop-ant-table-cell {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 文本选区：柔和金底 */
+::selection {
+  background: #EFE3C2;
+  color: #1B1A17;
+}
+
+::-moz-selection {
+  background: #EFE3C2;
+  color: #1B1A17;
+}
+
+html[data-theme="dark"] ::selection {
+  background: rgba(216, 184, 99, .28);
+  color: #F2ECE0;
+}
+
+html[data-theme="dark"] ::-moz-selection {
+  background: rgba(216, 184, 99, .28);
+  color: #F2ECE0;
+}
+
+/* 统一键盘焦点金色提示环 */
+a:focus-visible,
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--fn-border-focus);
+  outline-offset: 2px;
+}
+
+/* 首帧启动页：与米白金纸感保持一致，消除冷灰 + 粉红闪屏 */
+#octop-boot {
+  background:
+    radial-gradient(720px 380px at 50% -8%, rgba(194, 162, 74, .14), transparent 68%),
+    var(--fn-bg-layout);
+  color: var(--fn-text-secondary);
+  font-family: var(--fy-font-body);
+}
+
+html[data-theme="dark"] #octop-boot {
+  background:
+    radial-gradient(720px 380px at 50% -8%, rgba(216, 184, 99, .12), transparent 68%),
+    var(--fn-bg-layout);
+  color: var(--fn-text-secondary);
+}
+
+.octop-boot-spinner-track {
+  border-color: rgba(194, 162, 74, .22);
+}
+
+html[data-theme="dark"] .octop-boot-spinner-track {
+  border-color: rgba(216, 184, 99, .20);
+}
+
+.octop-boot-spinner-ring {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0%,
+    transparent 55%,
+    rgba(194, 162, 74, .45) 80%,
+    #8A6A12 100%
+  );
+}
+
+html[data-theme="dark"] .octop-boot-spinner-ring {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0%,
+    transparent 55%,
+    rgba(216, 184, 99, .45) 80%,
+    #D8B863 100%
+  );
+}
+
+/* ==========================================================================
+   4. 克制组件修饰：卡片、按钮、输入框、表格、浮层与滚动条
+   ========================================================================== */
+
+/* 卡片：12px 圆角 + 暖调柔和阴影 */
+.ant-card,
+.octop-card,
+.octop-ant-card {
+  background-color: var(--fn-bg-container);
+  border-color: var(--fn-card-border-normal);
+  border-radius: var(--fn-card-radius);
+  box-shadow: var(--fn-card-shadow-normal);
+  transition: border-color var(--fn-transition-fast), box-shadow var(--fn-transition-fast);
+}
+
+.ant-card-hoverable:hover,
+.octop-card-hoverable:hover,
+.octop-ant-card-hoverable:hover {
+  border-color: var(--fn-color-brand-border);
+  box-shadow: var(--fn-shadow-lg);
+}
+
+.ant-card-head,
+.octop-card-head,
+.octop-ant-card-head {
+  border-bottom-color: var(--fn-border-secondary);
+}
+
+/* 主按钮：药丸形 + 暖金底色（排除 dangerous / ghost / disabled 以保留危险红与禁用态） */
+.ant-btn-primary,
+.octop-btn-primary,
+.octop-ant-btn-primary {
+  border-radius: var(--fn-radius-full);
+}
+
+.ant-btn-primary:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost),
+.octop-btn-primary:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost),
+.octop-ant-btn-primary:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost) {
+  background-color: var(--fn-btn-solid-bg);
+  border-color: var(--fn-btn-solid-bg);
+  color: var(--fn-btn-solid-text);
+  box-shadow: var(--fn-shadow-xs);
+}
+
+.ant-btn-primary:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost):hover,
+.octop-btn-primary:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost):hover,
+.octop-ant-btn-primary:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost):hover {
+  background-color: var(--fn-btn-solid-bg-hover);
+  border-color: var(--fn-btn-solid-bg-hover);
+  color: var(--fn-btn-solid-text);
+}
+
+/* 次级描边按钮：柔和纸白 + 悬停金边（排除 dangerous / ghost / disabled） */
+.ant-btn-default:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost),
+.octop-btn-default:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost),
+.octop-ant-btn-default:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost) {
+  background-color: var(--fn-btn-outline-bg);
+  border-color: var(--fn-btn-outline-border);
+  color: var(--fn-btn-outline-text);
+  border-radius: var(--fn-radius-md);
+}
+
+.ant-btn-default:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost):hover,
+.octop-btn-default:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost):hover,
+.octop-ant-btn-default:not(:disabled):not(.ant-btn-disabled):not(.octop-btn-disabled):not(.ant-btn-dangerous):not(.octop-btn-dangerous):not(.octop-ant-btn-dangerous):not(.ant-btn-background-ghost):not(.octop-btn-background-ghost):not(.octop-ant-btn-background-ghost):hover {
+  border-color: var(--fn-border-focus);
+  color: var(--fn-text-brand);
+  background-color: var(--fn-btn-outline-bg-hover);
+}
+
+/* 输入框与选择器聚焦态：柔金外环 */
+.ant-input-focused,
+.octop-input-focused,
+.ant-input:focus,
+.octop-input:focus,
+.ant-input-affix-wrapper-focused,
+.octop-input-affix-wrapper-focused,
+.ant-select-focused .ant-select-selector,
+.octop-select-focused .octop-select-selector {
+  border-color: var(--fn-border-focus);
+  box-shadow: 0 0 0 3px var(--fn-color-brand-bg);
+}
+
+/* 表格：浅色表头用卡2、行线用线2、悬停微金 */
+.ant-table-thead > tr > th,
+.octop-table-thead > tr > th,
+.octop-ant-table-thead > tr > th {
+  background-color: var(--fn-bg-secondary);
+  color: var(--fn-text-tertiary);
+  border-bottom-color: var(--fn-border-primary);
+  font-weight: 500;
+}
+
+.ant-table-tbody > tr > td,
+.octop-table-tbody > tr > td,
+.octop-ant-table-tbody > tr > td {
+  border-bottom-color: var(--fn-border-secondary);
+}
+
+.ant-table-tbody > tr.ant-table-row:hover > td,
+.octop-table-tbody > tr.octop-table-row:hover > td,
+.octop-ant-table-tbody > tr:hover > td {
+  background-color: var(--fn-bg-hover);
+}
+
+/* 弹窗、抽屉、下拉菜单、提示浮层：统一 12px 圆角与暖调阴影 */
+.ant-modal-content,
+.octop-modal-content,
+.octop-ant-modal-content,
+.ant-popover-inner,
+.octop-popover-inner,
+.octop-ant-popover-inner,
+.ant-select-dropdown,
+.octop-select-dropdown,
+.octop-ant-select-dropdown {
+  border-radius: var(--fn-card-radius);
+  box-shadow: var(--fn-shadow-xl);
+}
+
+/* 桌面端菜单浮层跟随暖纸/深纸变量 */
+html[data-octop-desktop-chrome="windows"] .octop-win-menu-popup {
+  background-color: var(--fn-bg-elevated);
+  border-color: var(--fn-border-primary);
+  box-shadow: var(--fn-shadow-xl);
+}
+
+/* 滚动条：浅色暖金灰 / 深色柔金半透 */
+::-webkit-scrollbar-thumb {
+  background: rgba(138, 106, 18, .22);
+  border-radius: var(--fn-radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(138, 106, 18, .40);
+}
+
+html[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: rgba(216, 184, 99, .18);
+}
+
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(216, 184, 99, .34);
+}
+
+/* Monaco 编辑器滚动条同步暖调 */
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider {
+  background: rgba(138, 106, 18, .22) !important;
+}
+
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider:hover,
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider.active {
+  background: rgba(138, 106, 18, .40) !important;
+}
+
+html[data-theme="dark"] .monaco-editor .monaco-scrollable-element > .scrollbar > .slider {
+  background: rgba(216, 184, 99, .20) !important;
+}
+
+html[data-theme="dark"] .monaco-editor .monaco-scrollable-element > .scrollbar > .slider:hover,
+html[data-theme="dark"] .monaco-editor .monaco-scrollable-element > .scrollbar > .slider.active {
+  background: rgba(216, 184, 99, .36) !important;
+}
