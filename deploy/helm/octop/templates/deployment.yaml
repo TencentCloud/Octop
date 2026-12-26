@@ -56,6 +56,10 @@ spec:
               value: {{ .Values.service.port | quote }}
             - name: OCTOP_DATABASE_DRIVER
               value: postgresql
+            {{- if .Values.secrets.cloud }}
+            - name: OCTOP_CLOUD_KEY_FILE
+              value: /run/secrets/octop-cloud/cloud.key
+            {{- end }}
             - name: OCTOP_DATABASE_HOST
               value: {{ include "octop.database.host" . | quote }}
             - name: OCTOP_DATABASE_PORT
@@ -144,6 +148,11 @@ spec:
           volumeMounts:
             - name: home
               mountPath: /data/.octop
+            {{- if .Values.secrets.cloud }}
+            - name: cloud-key
+              mountPath: /run/secrets/octop-cloud
+              readOnly: true
+            {{- end }}
             {{- if .Values.shm.enabled }}
             - name: shm
               mountPath: /dev/shm
@@ -151,6 +160,15 @@ spec:
       volumes:
         - name: home
           emptyDir: {}
+        {{- with .Values.secrets.cloud }}
+        - name: cloud-key
+          secret:
+            secretName: {{ . | quote }}
+            defaultMode: 0400
+            items:
+              - key: cloud.key
+                path: cloud.key
+        {{- end }}
         {{- if .Values.shm.enabled }}
         - name: shm
           emptyDir:
