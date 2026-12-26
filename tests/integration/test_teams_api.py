@@ -225,3 +225,50 @@ async def test_share_team_with_everyone_and_a_group(env):
     assert team_id in _team_ids((await c.get("/api/agents", headers=peer_auth)).json())
     assert team_id not in _team_ids((await c.get("/api/agents", headers=outsider_auth)).json())
     assert (await c.get(f"/api/teams/{team_id}", headers=outsider_auth)).status_code == 403
+
+
+async def test_patch_team_default_model_can_clear_to_auto(env):
+    c, srv, auth = env
+    alpha = await _expert(c, auth, "alpha-model")
+    beta = await _expert(c, auth, "beta-model")
+    created = await c.post(
+        "/api/teams",
+        headers=auth,
+        json={
+            "name": "model-squad",
+            "member_ids": [alpha, beta],
+            "default_model": "prov/model-a",
+        },
+    )
+    assert created.status_code == 200, created.text
+    team_id = created.json()["agent_id"]
+    assert created.json()["default_model"] == "prov/model-a"
+
+    # Omitting default_model leaves the existing model untouched.
+    untouched = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"description": "keep model"},
+    )
+    assert untouched.status_code == 200, untouched.text
+    assert untouched.json()["default_model"] == "prov/model-a"
+
+    # Explicit null (Auto) clears default_model to NULL in DB and response.
+    cleared = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"default_model": None},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["default_model"] is None
+    row = srv.app_runtime.agent_registry.get_row(team_id)
+    assert row is not None and row.default_model is None
+
+    # Setting a concrete model again updates normally.
+    updated = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"default_model": " prov/model-b "},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["default_model"] == "prov/model-b"
