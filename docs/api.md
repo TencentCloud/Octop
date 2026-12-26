@@ -180,19 +180,44 @@ These middleware settings apply the next time the expert starts.
 Skill copy operations create snapshots; they do not keep the source and
 destination synchronized after the request completes.
 
-Packages default to private (`shared=false`): only the creator (and admins) can
-list or open them. When `shared=true`, other users with the `skill_packages`
-permission can view and mount them; only the creator/admin can edit. `copy_policy`
-and `allow_download` still apply to users who can already view the package.
+Packages default to private (`shared=false`). The creator and administrators
+can see private packages. Sharing can make a package available to everyone or
+only to selected groups.
+
+To allow viewing and mounting without package management, grant
+`skill_packages_use` and remove `skill_packages` from the user or role.
+The read-only catalog respects package visibility and group membership.
+The list and detail endpoints return `can_write`, `can_copy` and `can_download`
+as false for this grant alone. Creation, import, editing, sharing, deletion,
+copying into a workspace, pushing to a package and downloads still require
+`skill_packages`. Ownership, `copy_policy` and `allow_download` continue to apply.
+On a supported expert the owner can browse, mount and unmount packages with
+`skill_packages_use` alone. No `experts` or `skills` grant is needed for those
+actions. Enabling or disabling an individual skill requires `skills`.
 
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
-| `GET` | `/skill-packages` | user (`skill_packages`) | Own packages + shared packages; admins see all |
-| `GET` | `/skill-packages?writable_only=true` | user (`skill_packages`) | List only packages the current user may modify; admins may modify all packages |
+| `GET` | `/skill-packages` | `skill_packages` or `skill_packages_use` | Own packages and visible shared packages |
+| `GET` | `/skill-packages?writable_only=true` | `skill_packages` or `skill_packages_use` | Returns an empty list with only `skill_packages_use` |
 | `POST` | `/agents/{id}/skill-packages/{package_id}/copy` | owner (`skill_packages`) | body `{skill_slugs: string[], overwrite?: boolean}`; copy selected package skills into the workspace |
 | `POST` | `/agents/{id}/skills/{slug}/push-to-package` | owner (`skill_packages`) | body `{package_id, overwrite?: boolean}`; copy a workspace skill into a package created by the user (or any package for admins) |
 
 ## Knowledge bases (read & browsing)
+
+To let users manage personal knowledge bases without sharing them, grant
+`knowledge_bases_private` and remove `knowledge_bases`. Users can still read
+and use shared bases visible to them. Creating or updating with `shared=true`,
+`visibility=all`, `visibility=groups` or nonempty `group_ids` returns HTTP 403.
+Previously shared bases remain read-only, including as move destinations.
+An owner can revoke sharing with a separate
+`PATCH /knowledge-bases/{kb_id}` containing `{"visibility":"owner"}`, then
+resume editing. Configuring instance-wide embedding and retrieval settings
+still requires `knowledge_settings`.
+
+Both limited grants are opt-in. Administrators retain full access, and a full
+management grant takes precedence when both are selected. Existing users and
+the default role keep their permissions. Update existing users separately
+when changing a role template.
 
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|

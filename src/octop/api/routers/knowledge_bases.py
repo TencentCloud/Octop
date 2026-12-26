@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from octop.api.common.content_disposition import content_disposition
 from octop.api.common.upload_limit import read_upload_capped
-from octop.api.deps import current_user, get_server, require_permission
+from octop.api.deps import current_user, get_server, require_any_permission, require_permission
 from octop.config import DEFAULT_MAX_UPLOAD_MB, MAX_MAX_UPLOAD_MB, upload_mb_to_bytes
 from octop.i18n import tr
 from octop.infra.agents.providers.model_flags import (
@@ -97,6 +97,7 @@ from octop.infra.knowledge.web import (
 from octop.infra.server import OctopServer
 from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
 from octop.infra.users.identity import User
+from octop.infra.users.permissions import user_has_permission
 from octop.infra.utils.locale import resolve_request_locale
 
 router = APIRouter(prefix="/knowledge-bases")
@@ -467,6 +468,42 @@ def _knowledge_service(server: OctopServer) -> KnowledgeService:
     if server.services is None:
         raise OctopError(ErrorCode.INTERNAL_ERROR, "knowledge services are not initialized")
     return KnowledgeService(server.services)
+
+
+_knowledge_editor = require_any_permission("knowledge_bases", "knowledge_bases_private")
+
+
+def _check_visibility_grant(user: User, body: CreateBaseBody | UpdateBaseBody) -> None:
+    # Reject both legacy and group-based sharing, including conflicting fields.
+    if (
+        body.shared or body.visibility in {"all", "groups"} or body.group_ids
+    ) and not user_has_permission(user, "knowledge_bases"):
+        raise PermissionError("sharing requires knowledge_bases")
+
+
+def _check_private_write(server: OctopServer, user: User, kb_id: str) -> None:
+    # Full managers still go through the operation's normal owner checks.
+    if user_has_permission(user, "knowledge_bases"):
+        return
+    base = _knowledge_service(server).get_writable_base(kb_id, actor_user_id=user.id)
+    if base.shared:
+        raise PermissionError("private knowledge base required")
+
+
+def _knowledge_writer(
+    kb_id: str,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(_knowledge_editor),
+) -> User:
+    """Keep previously shared bases read-only after a permission downgrade."""
+    try:
+        _check_private_write(server, user, kb_id)
+    except (LookupError, PermissionError) as exc:
+        raise _map_knowledge_error(
+            exc, locale=resolve_request_locale(request), server=server
+        ) from exc
+    return user
 
 
 def _row_payload(
@@ -1134,11 +1171,12 @@ async def create_base(
     body: CreateBaseBody,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_editor),
 ) -> dict[str, Any]:
     locale = resolve_request_locale(request)
 
     def _create() -> dict[str, Any]:
+        _check_visibility_grant(user, body)
         _require_usable(server, request)
         access = _group_access(server)
         if body.visibility is not None and access is not None:
@@ -1227,7 +1265,7 @@ async def hit_test(
     body: HitTestBody,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_editor),
 ) -> dict[str, Any]:
     try:
         base = _knowledge_service(server).get_readable_base(
@@ -1265,9 +1303,16 @@ async def update_base(
     body: UpdateBaseBody,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_editor),
 ) -> dict[str, Any]:
     def _update() -> dict[str, Any]:
+        _check_visibility_grant(user, body)
+        # A downgraded owner may revoke sharing before editing the base again.
+        unshare_only = (
+            body.shared is False or body.visibility == "owner"
+        ) and body.model_fields_set <= {"shared", "visibility", "group_ids"}
+        if not unshare_only:
+            _check_private_write(server, user, kb_id)
         access = _group_access(server)
         if body.visibility is not None and access is not None:
             access.validate_visibility(body.visibility, body.group_ids)
@@ -1297,6 +1342,12 @@ async def update_base(
                 body.visibility,
                 body.group_ids,
             )
+        elif (
+            shared is False
+            and access is not None
+            and not user_has_permission(user, "knowledge_bases")
+        ):
+            access.clear(RESOURCE_KNOWLEDGE_BASE, kb_id)
         return _base_payload(server, updated)
 
     try:
@@ -1314,7 +1365,7 @@ async def delete_base(
     kb_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> None:
     def _delete() -> None:
         _knowledge_service(server).delete_base(
@@ -1338,7 +1389,7 @@ async def upload_kb_avatar(
     request: Request,
     file: UploadFile = File(...),  # noqa: B008
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, str]:
     from octop.infra.users.profile_avatar import (  # noqa: PLC0415
         profile_avatar_url,
@@ -1405,7 +1456,7 @@ async def delete_kb_avatar(
     kb_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> None:
     from octop.infra.users.profile_avatar import delete_profile_avatar  # noqa: PLC0415
 
@@ -1662,7 +1713,7 @@ async def create_folder(
     body: CreateFolderBody,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, Any]:
     try:
         folder = await asyncio.to_thread(
@@ -1689,7 +1740,7 @@ async def create_text_document(
     body: CreateTextDocumentBody,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, Any]:
     locale = resolve_request_locale(request)
 
@@ -1730,7 +1781,7 @@ async def upload_document(
         description="Optional relative path including filename (for nested folders).",
     ),
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, Any]:
     locale = resolve_request_locale(request)
 
@@ -1769,7 +1820,7 @@ async def preview_web_page(
     body: WebPageRequest,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, str]:
     locale = resolve_request_locale(request)
     try:
@@ -1807,7 +1858,7 @@ async def add_web_page(
     body: AddWebPageBody,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, Any]:
     locale = resolve_request_locale(request)
     try:
@@ -1845,7 +1896,7 @@ async def refetch_web_page(
     doc_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, Any]:
     locale = resolve_request_locale(request)
     try:
@@ -1965,7 +2016,7 @@ async def get_text_document(
     doc_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, Any]:
     try:
         # Reads (and in PostgreSQL mode downloads) the whole file and decodes it.
@@ -1992,7 +2043,7 @@ async def update_text_document(
     body: UpdateTextDocumentBody,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, Any]:
     locale = resolve_request_locale(request)
 
@@ -2026,7 +2077,7 @@ async def rename_document(
     body: RenameDocumentBody,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, Any]:
     def _rename() -> dict[str, Any]:
         document = _knowledge_service(server).rename_document(
@@ -2056,7 +2107,7 @@ async def move_document(
     body: MoveDocumentBody,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, Any]:
     """Move a file or folder; a folder takes its contents along.
 
@@ -2066,6 +2117,9 @@ async def move_document(
 
     def _move() -> tuple[dict[str, Any], list[str]]:
         service = _knowledge_service(server)
+        target = (body.target_kb_id or "").strip()
+        if target and target != kb_id:
+            _check_private_write(server, user, target)
         document = service.move_document(
             kb_id,
             doc_id,
@@ -2099,7 +2153,7 @@ async def delete_document(
     doc_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> None:
     try:
         await asyncio.to_thread(
@@ -2124,7 +2178,7 @@ async def reindex_document(
     doc_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, Any]:
     def _reindex() -> dict[str, Any]:
         _require_usable(server, request)
@@ -2149,7 +2203,7 @@ async def reindex_base(
     kb_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, int]:
     service = _knowledge_service(server)
 
@@ -2260,7 +2314,7 @@ async def build_graph(
     kb_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> dict[str, int]:
     try:
         await asyncio.to_thread(_require_usable, server, request)
@@ -2288,7 +2342,7 @@ async def delete_graph(
     kb_id: str,
     request: Request,
     server: OctopServer = Depends(get_server),
-    user: User = Depends(require_permission("knowledge_bases")),
+    user: User = Depends(_knowledge_writer),
 ) -> None:
     try:
         await asyncio.to_thread(

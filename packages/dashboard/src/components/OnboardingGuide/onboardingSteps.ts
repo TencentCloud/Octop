@@ -1,4 +1,8 @@
-import { navAllowed, type PermissionHolder } from "@/utils/permissions";
+import {
+  navAllowed,
+  userCan,
+  type PermissionHolder,
+} from "@/utils/permissions";
 
 export type OnboardingStepKey =
   | "chat"
@@ -61,7 +65,11 @@ export function buildOnboardingSteps(
       key: "knowledgeBases",
       path: "/knowledge-bases",
       navKey: "knowledge-bases",
-      variant: "default",
+      variant:
+        userCan(user, "knowledge_bases_private") &&
+        !userCan(user, "knowledge_bases")
+          ? "member"
+          : "default",
     });
   }
   if (navAllowed(user, "skill-packages")) {
@@ -69,7 +77,7 @@ export function buildOnboardingSteps(
       key: "skillPackages",
       path: "/skill-packages",
       navKey: "skill-packages",
-      variant: "default",
+      variant: userCan(user, "skill_packages") ? "default" : "member",
     });
   }
   return steps;

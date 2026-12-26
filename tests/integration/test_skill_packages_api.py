@@ -732,3 +732,96 @@ async def test_create_package_skill_rejects_invalid_base64_files(env: Any) -> No
         },
     )
     assert response.status_code == 400, response.text
+
+
+async def test_use_only_skill_packages_can_view_and_mount_without_managing(
+    env_with_provider: Any,
+) -> None:
+    from tests.support.auth import create_agent, create_user
+
+    client, server, admin = env_with_provider
+    user = await create_user(
+        client, admin, username="packages_viewer", permissions=["skill_packages_use"]
+    )
+    agent_id = await create_agent(client, user, name="reader")
+    path = "/api/skill-packages"
+    created = await client.post(path, headers=admin, json={"name": "Published", "shared": True})
+    package_id = created.json()["id"]
+    package = f"{path}/{package_id}"
+    await client.post(path, headers=admin, json={"name": "Private"})
+    skill = await client.post(
+        f"{package}/skills", headers=admin, json={"name": "pdf-reader", "content": SAMPLE_SKILL}
+    )
+    assert skill.status_code == 200
+    listed = await client.get(path, headers=user)
+    assert [row["id"] for row in listed.json()] == [package_id]
+    detail = await client.get(package, headers=user)
+    for row in (listed.json()[0], detail.json()):
+        assert not row["can_write"] and not row["can_copy"] and not row["can_download"]
+    assert (await client.get(f"{path}?writable_only=true", headers=user)).json() == []
+    assert (await client.get(f"{package}/skills/pdf-reader", headers=user)).status_code == 200
+    mounts = f"/api/agents/{agent_id}/skill-packages"
+    mounted = await client.put(mounts, headers=user, json={"package_ids": [package_id]})
+    assert mounted.status_code == 200, mounted.text
+    assert mounted.json()["package_ids"] == [package_id]
+    assert (await client.get(mounts, headers=user)).json()["package_ids"] == [package_id]
+    assert (await client.get(f"/api/agents/{agent_id}/skills", headers=user)).status_code == 200
+    for method, url, payload in (
+        ("POST", f"/api/agents/{agent_id}/skills/pdf-reader/disable", None),
+        ("POST", path, {"name": "Mine"}),
+        ("POST", f"{path}/from-skillhub", {"slug": "example"}),
+        ("PATCH", package, {"visibility": "all"}),
+        ("DELETE", package, None),
+        ("GET", f"{package}/export", None),
+        ("POST", f"{mounts}/{package_id}/copy", {"skill_slugs": ["pdf-reader"]}),
+        (
+            "POST",
+            f"/api/agents/{agent_id}/skills/pdf-reader/push-to-package",
+            {"package_id": package_id},
+        ),
+    ):
+        response = await client.request(method, url, headers=user, json=payload)
+        assert response.status_code == 403, (url, response.text)
+    group = server.services.repos.user_group_repo.create(name="Team", description=None)
+    for restrict in (
+        {"visibility": "groups", "group_ids": [group.user_group_id]},
+        {"visibility": "owner"},
+    ):
+        changed = await client.patch(package, headers=admin, json=restrict)
+        assert changed.status_code == 200, changed.text
+        stale = await client.get(mounts, headers=user)
+        assert stale.json() == {"package_ids": [package_id], "packages": []}
+        summaries = await client.get(f"/api/agents/{agent_id}/skills", headers=user)
+        assert all(row.get("package_id") != package_id for row in summaries.json())
+        assert (await client.get(package, headers=user)).status_code == 404
+        remount = await client.put(mounts, headers=user, json={"package_ids": [package_id]})
+        assert remount.status_code in {403, 404}, remount.text
+    unmounted = await client.put(mounts, headers=user, json={"package_ids": []})
+    assert unmounted.json()["package_ids"] == []
+
+
+async def test_full_grant_works_with_use_and_downgraded_owner_cannot_share(env: Any) -> None:
+    from tests.support.auth import create_user
+
+    client, server, admin = env
+    user = await create_user(
+        client,
+        admin,
+        username="former_manager",
+        permissions=["skill_packages", "skill_packages_use"],
+    )
+    path = "/api/skill-packages"
+    created = await client.post(path, headers=user, json={"name": "Former package"})
+    assert created.status_code == 200, created.text
+    package = f"{path}/{created.json()['id']}"
+    assert (await client.get(package, headers=user)).json()["can_write"] is True
+    owner = server.services.user_repo.get_by_username("former_manager")
+    updated = await client.patch(
+        f"/api/users/{owner.id}", headers=admin, json={"permissions": ["skill_packages_use"]}
+    )
+    assert updated.status_code == 200, updated.text
+    readonly = await client.get(package, headers=user)
+    assert readonly.json()["can_write"] is False
+    assert (await client.get(f"{path}?writable_only=true", headers=user)).json() == []
+    assert (await client.patch(package, headers=user, json={"shared": True})).status_code == 403
+    assert not (await client.get(package, headers=admin)).json()["shared"]

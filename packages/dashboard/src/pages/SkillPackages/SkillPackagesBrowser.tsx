@@ -61,6 +61,7 @@ export function SkillPackagesBrowser({
   kbPage: SkillPackagesPageModel;
 }) {
   const {
+    canManagePackages,
     canMutate,
     deleteSkill,
     detailLoading,
@@ -97,6 +98,8 @@ export function SkillPackagesBrowser({
   const skillsContent =
     detailLoading && !selected ? (
       <CardSkeleton count={6} />
+    ) : skills.length === 0 && !canMutate ? (
+      <Empty description={t("skillPackages.emptySkills")} />
     ) : skills.length === 0 ? (
       <StreamSetupGuide
         className="flex-1"
@@ -175,6 +178,11 @@ export function SkillPackagesBrowser({
           <Spin />
         </div>
       </div>
+    ) : showEmptyGuide && !canManagePackages ? (
+      <Empty
+        className={CENTERED_CLASS}
+        description={t("skillPackages.empty")}
+      />
     ) : showEmptyGuide ? (
       <div className={EMPTY_LAYOUT_CLASS}>
         <StreamSetupGuide
@@ -254,16 +262,18 @@ export function SkillPackagesBrowser({
                   {packages.length}
                 </span>
               </div>
-              <div className="flex shrink-0 gap-2 [&>:first-child]:flex-1">
-                <Button
-                  type="primary"
-                  className="h-8 text-[13px]"
-                  icon={<Plus size={14} />}
-                  onClick={openCreatePackage}
-                >
-                  {t("skillPackages.createPackage")}
-                </Button>
-              </div>
+              {canManagePackages && (
+                <div className="flex shrink-0 gap-2 [&>:first-child]:flex-1">
+                  <Button
+                    type="primary"
+                    className="h-8 text-[13px]"
+                    icon={<Plus size={14} />}
+                    onClick={openCreatePackage}
+                  >
+                    {t("skillPackages.createPackage")}
+                  </Button>
+                </div>
+              )}
               {loading && packages.length === 0 ? (
                 <div className={CENTERED_CLASS}>
                   <Spin />
@@ -475,7 +485,9 @@ export function SkillPackagesBrowser({
                 <Spin />
               </div>
             ) : null}
-            {!selected && !detailLoading ? (
+            {!selected && !detailLoading && !canManagePackages ? (
+              <Empty description={t("skillPackages.selectPackageTitle")} />
+            ) : !selected && !detailLoading ? (
               <div className="flex h-full min-h-0 flex-1 flex-col overflow-auto">
                 <StreamSetupGuide
                   className="flex-1"
@@ -580,19 +592,21 @@ export function SkillPackagesBrowser({
                         />
                       </button>
                     </Tooltip>
-                    <button
-                      type="button"
-                      className={TOOLBAR_BTN_CLASS}
-                      disabled={
-                        !selected ||
-                        selected.skills.length === 0 ||
-                        selected.can_download === false
-                      }
-                      onClick={() => void exportPackage()}
-                    >
-                      <FileDown size={14} />
-                      {t("skills.exportSkill")}
-                    </button>
+                    {canManagePackages && (
+                      <button
+                        type="button"
+                        className={TOOLBAR_BTN_CLASS}
+                        disabled={
+                          !selected ||
+                          selected.skills.length === 0 ||
+                          selected.can_download === false
+                        }
+                        onClick={() => void exportPackage()}
+                      >
+                        <FileDown size={14} />
+                        {t("skills.exportSkill")}
+                      </button>
+                    )}
                     {canMutate ? (
                       <>
                         <button

@@ -549,3 +549,102 @@ async def test_document_read_endpoints_enforce_per_base_acl(env: Any) -> None:
     ):
         resp = await client.request(method, path, headers=owner_auth, json=body)
         assert resp.status_code == 404, (path, resp.text)
+
+
+async def test_private_knowledge_grant_disallows_sharing_and_writes_to_shared_bases(
+    env: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.api.routers import knowledge_bases as router
+    from octop.infra.knowledge import service
+    from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE
+
+    for module in (router, service):
+        monkeypatch.setattr(module, "assert_knowledge_usable", lambda *_args: None)
+    client, server, admin = env
+    path = "/api/knowledge-bases"
+    user = await create_user(
+        client, admin, username="private_kb", permissions=["knowledge_bases_private"]
+    )
+    created = await client.post(
+        path, headers=user, json={"name": "Personal", "visibility": "owner"}
+    )
+    assert created.status_code == 201, created.text
+    own_id = created.json()["id"]
+    own = f"{path}/{own_id}"
+    assert not created.json()["shared"]
+    assert (await client.patch(own, headers=user, json={"name": "New name"})).status_code == 200
+    folder = await client.post(f"{own}/folders", headers=user, json={"path": "notes"})
+    assert folder.status_code == 201, folder.text
+    denied = await client.put(f"{path}/feature", headers=user, json={"enabled": False})
+    assert denied.status_code == 403
+
+    for sharing in (
+        {"shared": True},
+        {"visibility": "all", "shared": False},
+        {"visibility": "groups", "group_ids": ["example"]},
+        {"visibility": "owner", "shared": True},
+        {"group_ids": ["example"]},
+    ):
+        post = await client.post(path, headers=user, json={"name": "Blocked", **sharing})
+        patch = await client.patch(own, headers=user, json=sharing)
+        assert post.status_code == patch.status_code == 403, (post.text, patch.text)
+    rows = (await client.get(path, headers=user)).json()
+    assert [row["id"] for row in rows] == [own_id]
+    assert not rows[0]["shared"]
+
+    public = await client.post(path, headers=admin, json={"name": "Published", "shared": True})
+    other = f"{path}/{public.json()['id']}"
+    assert (await client.get(other, headers=user)).status_code == 200
+    assert (await client.patch(other, headers=user, json={"shared": False})).status_code == 403
+
+    # An owner downgraded from full access may revoke sharing, but cannot
+    # publish more content via uploads, edits, or a cross-base move.
+    previously_shared = server.services.knowledge_repo.create_base(
+        owner_user_id=created.json()["owner_user_id"], name="Earlier", shared=True
+    )
+    shared = f"{path}/{previously_shared.id}"
+    assert (await client.delete(shared, headers=user)).status_code == 403
+    changed = await client.patch(shared, headers=user, json={"description": "private notes"})
+    assert changed.status_code == 403
+    moved = await client.post(
+        f"{own}/documents/{folder.json()['id']}/move",
+        headers=user,
+        json={"target_kb_id": previously_shared.id},
+    )
+    assert moved.status_code == 403, moved.text
+    write = await client.post(f"{shared}/folders", headers=user, json={"path": "notes"})
+    assert write.status_code == 403
+    revoked = await client.patch(shared, headers=user, json={"visibility": "owner"})
+    assert revoked.status_code == 200 and not revoked.json()["shared"]
+    repos = server.services.repos
+    group = repos.user_group_repo.create(name="Previous team", description=None)
+    restrict = {"visibility": "groups", "group_ids": [group.user_group_id]}
+    assert (await client.patch(shared, headers=admin, json=restrict)).status_code == 200
+    revoked = await client.patch(shared, headers=user, json={"shared": False})
+    assert revoked.status_code == 200 and not revoked.json()["shared"]
+    assert not repos.resource_group_grant_repo.group_ids(
+        RESOURCE_KNOWLEDGE_BASE, previously_shared.id
+    )
+    assert (await client.delete(shared, headers=user)).status_code == 204
+
+
+async def test_full_knowledge_grant_still_allows_sharing(
+    env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.api.routers import knowledge_bases as router
+    from octop.infra.knowledge import service
+
+    for module in (router, service):
+        monkeypatch.setattr(module, "assert_knowledge_usable", lambda *_args: None)
+    client, _server, admin = env
+    user = await create_user(
+        client,
+        admin,
+        username="kb_manager",
+        permissions=["knowledge_bases", "knowledge_bases_private"],
+    )
+    created = await client.post(
+        "/api/knowledge-bases", headers=user, json={"name": "Managed", "visibility": "all"}
+    )
+    assert created.status_code == 201 and created.json()["shared"]

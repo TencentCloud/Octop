@@ -91,6 +91,32 @@ function summarize(
 }
 
 describe("buildPermissionPickerGroups", () => {
+  it("groups limited permissions with their management permissions when available", () => {
+    const groups = summarize(null, [
+      ...CATALOG,
+      ...["skill_packages_use", "knowledge_bases_private"].map((key) => ({
+        key,
+        label: key,
+      })),
+    ]);
+    expect(groups.flatMap((group) => group.blocks)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "skill-packages",
+          keys: ["skill_packages", "skill_packages_use"],
+        }),
+        expect.objectContaining({
+          id: "knowledge-bases",
+          keys: [
+            "knowledge_bases",
+            "knowledge_bases_private",
+            "knowledge_settings",
+          ],
+        }),
+      ]),
+    );
+  });
+
   it("follows the default sidebar groups and nests tab permissions", () => {
     expect(summarize(null)).toEqual([
       {

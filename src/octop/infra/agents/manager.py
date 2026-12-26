@@ -4750,8 +4750,13 @@ class AgentManager:
         disabled = skills_disabled_set(cfg)
         store = self._skill_package_store()
         package_by_slug: dict[str, dict[str, Any]] = {}
+        agent_row = self._repos.agent_repo.get(agent_id)
+        owner_id = agent_row.user_id if agent_row is not None else None
         for package_id in package_ids:
-            if self._repos.skill_package_repo.get(package_id) is None:
+            package = self._repos.skill_package_repo.get(package_id)
+            if package is None:
+                continue
+            if owner_id is not None and not self._skill_package_visible(owner_id, package):
                 continue
             for summary in store.list_skill_summaries(package_id):
                 slug = str(summary.get("slug") or "").strip()

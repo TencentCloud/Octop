@@ -88,11 +88,13 @@ function makeDetail(
   };
 }
 
-function renderTab() {
+function renderTab(canManage = true) {
   return render(
     <MemoryRouter>
       <SkillPackagesTab
         agentId="a1"
+        canManagePackages={canManage}
+        canManageSkills={canManage}
         skills={[]}
         fetchSkills={vi.fn().mockResolvedValue(undefined)}
         toggleEnabled={vi.fn().mockResolvedValue(true)}
@@ -134,6 +136,51 @@ describe("<SkillPackagesTab /> detail request gate", () => {
       makePackage(BETA, "Beta Package"),
     ]);
     listMountedMock.mockResolvedValue({ package_ids: [] });
+  });
+
+  it("lets a limited user remove revoked mounts without dropping available ones", async () => {
+    const user = userEvent.setup();
+    listMountedMock.mockResolvedValue({ package_ids: [ALPHA, "revoked"] });
+    vi.mocked(skillPackagesApi.replaceMounted).mockResolvedValue({
+      package_ids: [ALPHA],
+    });
+    renderTab(false);
+    await user.click(
+      await screen.findByRole("button", { name: "skills.unmountUnavailable" }),
+    );
+    await waitFor(() =>
+      expect(skillPackagesApi.replaceMounted).toHaveBeenCalledWith("a1", [
+        ALPHA,
+      ]),
+    );
+    expect(await screen.findByLabelText("skills.mountPackage")).toBeEnabled();
+    expect(
+      screen.queryByText("skills.unmountUnavailable"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("allows mounting without exposing copy or individual skill controls", async () => {
+    const user = userEvent.setup();
+    vi.mocked(skillPackagesApi.replaceMounted).mockResolvedValue({
+      package_ids: [ALPHA],
+    });
+    getMock.mockResolvedValue(alphaDetail());
+    renderTab(false);
+    await screen.findByText("Alpha Package");
+    expect(screen.queryByText("skills.copySkills")).not.toBeInTheDocument();
+    await user.click(screen.getAllByLabelText("skills.mountPackage")[0]);
+    await waitFor(() =>
+      expect(skillPackagesApi.replaceMounted).toHaveBeenCalledWith("a1", [
+        ALPHA,
+      ]),
+    );
+    await user.click(
+      screen.getAllByRole("button", { name: "common.viewDetail" })[0],
+    );
+    await screen.findByText("alpha-skill");
+    expect(
+      within(screen.getByRole("dialog")).queryByRole("switch"),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps the newest drawer when an earlier detail request resolves later", async () => {

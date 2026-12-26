@@ -47,12 +47,16 @@ const NAV_PERMISSION_CHIPS: readonly {
   {
     key: "skill-packages",
     labelKey: "nav.skillPackages",
-    permissions: ["skill_packages"],
+    permissions: ["skill_packages", "skill_packages_use"],
   },
   {
     key: "knowledge-bases",
     labelKey: "nav.knowledgeBases",
-    permissions: ["knowledge_bases", "knowledge_settings"],
+    permissions: [
+      "knowledge_bases",
+      "knowledge_bases_private",
+      "knowledge_settings",
+    ],
   },
   {
     key: "bridge",
