@@ -620,6 +620,7 @@ async function consumeSseResponse(
       if (!line) continue;
       const chunk = parseHarnessChunk(line);
       if (!chunk) continue;
+      const activeTurnId = state.activeTurnId;
       handleHarnessChunk(state, chunk, sessionId);
       if (chunk.type === "done" || chunk.type === "error") {
         controller.abort();
@@ -628,6 +629,20 @@ async function consumeSseResponse(
         const cronContinuing =
           chunk.type === "done" && chunk.cron_continuing === true;
         const hitlPaused = chunk.type === "done" && chunk.hitl_paused === true;
+        if (
+          chunk.type === "done" &&
+          chunk.steer_continuing === true &&
+          isLiveSocketOpen(sessionId)
+        ) {
+          // What the user said goes on as a turn on the open socket.
+          if (state.abortController === controller)
+            state.abortController = null;
+          // Its ``turn.started`` may already be here.
+          state.activeTurnId = activeTurnId;
+          beginStream(state, sessionId);
+          notify(state);
+          return;
+        }
         finish(teamContinuing || cronContinuing || hitlPaused, hitlPaused);
         return;
       }

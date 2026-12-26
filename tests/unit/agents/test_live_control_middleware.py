@@ -10,7 +10,11 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from octop.api.routers.chat.models import UserTurnWsFrame
-from octop.infra.agents.middleware.live_control import CONFIG_KEY, LiveControlMiddleware
+from octop.infra.agents.middleware.live_control import (
+    CONFIG_KEY,
+    MODEL_CALLS,
+    LiveControlMiddleware,
+)
 
 
 def _system_text(monkeypatch: pytest.MonkeyPatch, surface: Any) -> str:
@@ -49,3 +53,39 @@ def test_other_turns_are_untouched(monkeypatch: pytest.MonkeyPatch, surface: Any
 def test_surface_survives_the_ws_frame() -> None:
     frame = UserTurnWsFrame.model_validate({"text": "hi", "surface": "live_control"})
     assert frame.to_turn_body().surface == "live_control"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("surface", "expected"), [("live_control", ["start", "said"]), (None, [])])
+async def test_new_input_interrupts_only_a_running_model_call(
+    monkeypatch: pytest.MonkeyPatch, surface: Any, expected: list[str]
+) -> None:
+    monkeypatch.setattr(
+        "octop.infra.agents.middleware.live_control.get_config",
+        lambda: {"configurable": {CONFIG_KEY: surface, "thread_id": "t1"}},
+    )
+    request: ModelRequest[Any] = ModelRequest(
+        model=FakeListChatModel(responses=["ok"]),
+        messages=[HumanMessage("open the editor")],
+        system_message=None,
+        tools=[],
+        state={"messages": []},
+        runtime=None,  # type: ignore[arg-type]
+    )
+    fired: list[str] = []
+    label = ["start"]
+    MODEL_CALLS.watch("t1", lambda: fired.append(label[0]))
+
+    async def handler(_req: ModelRequest[Any]) -> Any:
+        label[0] = "said"
+        MODEL_CALLS.poke("t1")
+        MODEL_CALLS.poke("another-thread")
+
+    try:
+        MODEL_CALLS.poke("t1")
+        await LiveControlMiddleware().awrap_model_call(request, handler)
+        # Tools run from here on: an action that has started is left to finish.
+        MODEL_CALLS.poke("t1")
+    finally:
+        MODEL_CALLS.unwatch("t1")
+    assert fired == expected

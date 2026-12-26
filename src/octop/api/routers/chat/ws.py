@@ -22,6 +22,7 @@ from octop.api.routers.chat.turn import (
     prepare_dashboard_turn,
     turn_has_content,
 )
+from octop.infra.agents.middleware.live_control import MODEL_CALLS
 from octop.infra.agents.teams.team_manager import subscribe_with_member_catchup
 from octop.infra.bridge.ids import parse_bridge_agent_id
 from octop.infra.errors import ErrorCode, OctopError
@@ -781,6 +782,7 @@ async def _maybe_admit_steer(
         }
     )
     if result.emit_queued and result.seq is not None:
+        MODEL_CALLS.poke(thread_id)
         await hub.push_to_thread(
             thread_id,
             {

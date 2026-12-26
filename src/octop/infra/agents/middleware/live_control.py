@@ -4,11 +4,15 @@ The capsule is a small bar floating over the desktop: the user talks, watches
 the expert work, and corrects it on the way. The turn is marked in
 ``configurable`` and these rules are appended to the system prompt at
 model-call time, so nothing is written into the conversation.
+
+What the user says meanwhile interrupts the model call that is running. Tools
+only start after the call returns, so an interrupt never cuts an action short.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
@@ -34,10 +38,48 @@ recipient, the text, the amount or the file. Do this even if the user asked for 
 - When you finish, say what changed. If you could not finish, say where you stopped."""
 
 
-def _with_rules(request: ModelRequest[Any]) -> ModelRequest[Any]:
+class ModelCallInterrupts:
+    """Lets the owner of a turn stop it only while its model is thinking.
+
+    Used from the event loop alone, so it needs no lock.
+    """
+
+    def __init__(self) -> None:
+        self._running: set[str] = set()
+        self._watchers: dict[str, Callable[[], None]] = {}
+
+    def watch(self, thread_id: str, on_model_call: Callable[[], None]) -> None:
+        """Call *on_model_call* when a model call starts, and on ``poke`` during one."""
+        self._watchers[thread_id] = on_model_call
+
+    def unwatch(self, thread_id: str) -> None:
+        self._watchers.pop(thread_id, None)
+
+    def poke(self, thread_id: str) -> None:
+        """Something new arrived for the thread."""
+        watcher = self._watchers.get(thread_id)
+        if watcher is not None and thread_id in self._running:
+            watcher()
+
+    @contextmanager
+    def running(self, thread_id: str) -> Iterator[None]:
+        self._running.add(thread_id)
+        try:
+            self.poke(thread_id)
+            yield
+        finally:
+            self._running.discard(thread_id)
+
+
+MODEL_CALLS = ModelCallInterrupts()
+
+
+def _live_configurable() -> dict[str, Any] | None:
     configurable = get_config().get("configurable") or {}
-    if configurable.get(CONFIG_KEY) != LIVE_CONTROL_SURFACE:
-        return request
+    return configurable if configurable.get(CONFIG_KEY) == LIVE_CONTROL_SURFACE else None
+
+
+def _with_rules(request: ModelRequest[Any]) -> ModelRequest[Any]:
     blocks: list[Any] = (
         list(request.system_message.content_blocks) if request.system_message else []
     )
@@ -46,21 +88,25 @@ def _with_rules(request: ModelRequest[Any]) -> ModelRequest[Any]:
 
 
 class LiveControlMiddleware(AgentMiddleware[Any, Any]):
-    """Append the Live Control rules to turns sent from the capsule."""
+    """Working rules and interruptible model calls for turns sent from the capsule."""
 
     def wrap_model_call(
         self,
         request: ModelRequest[Any],
         handler: Callable[[ModelRequest[Any]], ModelResponse[Any]],
     ) -> ModelResponse[Any]:
-        return handler(_with_rules(request))
+        return handler(_with_rules(request) if _live_configurable() else request)
 
     async def awrap_model_call(
         self,
         request: ModelRequest[Any],
         handler: Callable[[ModelRequest[Any]], Awaitable[ModelResponse[Any]]],
     ) -> ModelResponse[Any]:
-        return await handler(_with_rules(request))
+        configurable = _live_configurable()
+        if configurable is None:
+            return await handler(request)
+        with MODEL_CALLS.running(str(configurable.get("thread_id") or "")):
+            return await handler(_with_rules(request))
 
 
-__all__ = ["CONFIG_KEY", "LIVE_CONTROL_SURFACE", "LiveControlMiddleware"]
+__all__ = ["CONFIG_KEY", "LIVE_CONTROL_SURFACE", "MODEL_CALLS", "LiveControlMiddleware"]

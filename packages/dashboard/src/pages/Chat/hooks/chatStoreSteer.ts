@@ -1,4 +1,5 @@
 import { generateId } from "@/utils/messageParser";
+import { ASK_USER_TOOL_NAME } from "@/api/types/hitl";
 import {
   type ChatAttachment,
   type ChatMessage,
@@ -562,6 +563,16 @@ export function applySteerProtocolFrame(
         .map((m) => m.id.slice("steer:".length)),
     ]);
     state.pendingSteers = [];
+    // The model was interrupted while writing this call, so it never runs.
+    if (!state.isTeamRoom) {
+      state.messages = state.messages.filter(
+        (m) =>
+          !m.toolData ||
+          m.status !== "streaming" ||
+          m.toolData.output !== undefined ||
+          m.toolData.name === ASK_USER_TOOL_NAME,
+      );
+    }
     const content = String(data.content || "");
     const messageId = String(data.message_id || generateId());
     const frameAttachments = attachmentsFromSteerFrame(data.attachments);
