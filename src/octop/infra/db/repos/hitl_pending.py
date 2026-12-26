@@ -109,6 +109,15 @@ class HitlPendingRepo:
         with self._db.transaction() as conn:
             conn.execute(sql, params)
 
+    def claim(self, pending_id: str, status: str) -> bool:
+        """Only one dashboard request may consume a pending decision."""
+        with self._db.transaction() as conn:
+            result = conn.execute(
+                "UPDATE hitl_pending SET status = ? WHERE pending_id = ? AND status = 'pending'",
+                (status, pending_id),
+            )
+            return bool(result.rowcount == 1)
+
     def delete(self, pending_id: str) -> None:
         with self._db.transaction() as conn:
             conn.execute("DELETE FROM hitl_pending WHERE pending_id = ?", (pending_id,))

@@ -203,6 +203,13 @@ and `allow_download` still apply to users who can already view the package.
 
 ## Chat (WebSocket)
 
+Submit a dashboard approval with its `pending_id`. The server continues an
+accepted resume if the SSE connection closes during a reload. Read thread
+history to recover the result or the next approval. Replaying the same
+pending ID cannot start another resume. A stalled SSE reader can lose live
+frames while the server finishes the turn. Restarting the server can still
+interrupt that work.
+
 | Path | Auth | Notes |
 |------|------|-------|
 | `WS /agents/{id}/chat/ws?token=<jwt>` | owner | Primary dashboard turn endpoint. Send `{"type":"user_turn", ...}` frames (optional `hitl_policy` is a thread-scoped tool-approval bypass); server replies with harness stream chunks ending in `{"type":"done"}` or `{"type":"error","message":"..."}`. `{"type":"ping"}` → `{"type":"pong"}`. `{"type":"subscribe","thread_id"}` → `{"type":"turn_status","thread_id","active"}` plus a `steer.queue_snapshot` baseline (attach to an in-flight turn without cancelling on disconnect). `{"type":"cancel","thread_id"}` stops the active turn and discards its queued steers (explicit stop; disconnect alone does **not** cancel). See [Mid-turn steering](#mid-turn-steering) for steer frames. |

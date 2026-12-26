@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import aclosing
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -13,6 +15,7 @@ from octop.api.common.agent import assert_agent_access
 from octop.api.deps import current_user, get_server
 from octop.api.routers.chat.models import HitlResumeBody, PolishBody
 from octop.api.routers.chat.sse import format_sse
+from octop.i18n.domains.slash import tr as slash_tr
 from octop.i18n.domains.stream import format_stream_error
 from octop.infra.agents.experts.catalog import (
     default_welcome_payload,
@@ -38,7 +41,7 @@ from octop.infra.text_assist import (
     resolve_assist_model_for_user,
     run_text_assist,
 )
-from octop.infra.utils.locale import resolve_request_locale
+from octop.infra.utils.locale import normalize_locale, resolve_request_locale
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -103,7 +106,66 @@ async def get_chat_welcome(
     return {**payload, "task_examples": task_examples}
 
 
-async def iter_dashboard_hitl_resume_sse(
+async def _single_chunk(chunk: dict[str, Any]) -> AsyncIterator[str]:
+    yield format_sse("chunk", chunk)
+
+
+class _ResumeRelay:
+    """Bound the SSE backlog without tying processor lifetime to the socket."""
+
+    _PUT_TIMEOUT = 2.0
+
+    def __init__(self) -> None:
+        self._frames: asyncio.Queue[str | None] = asyncio.Queue(maxsize=32)
+        self._detached = False
+        self._finished = False
+        self.followup: dict[str, Any] | None = None
+
+    def detach(self) -> None:
+        self._detached = True
+        while not self._frames.empty():
+            self._frames.get_nowait()
+        self._frames.put_nowait(None)
+
+    def finish(self) -> None:
+        # Do not suspend the owner after publishing a follow-up in the store.
+        # A blocked receiver only needs waking when the queue is empty.
+        self._finished = True
+        if self._frames.empty():
+            self._frames.put_nowait(None)
+
+    async def send(self, chunk: dict[str, Any]) -> None:
+        if self._detached:
+            return
+        frame = format_sse("chunk", chunk)
+        if not self._frames.full():
+            self._frames.put_nowait(frame)
+            return
+        try:
+            # A failed ASGI send may leave the iterator suspended at yield.
+            # Never block history persistence indefinitely on a stalled reader.
+            async with asyncio.timeout(self._PUT_TIMEOUT):
+                await self._frames.put(frame)
+        except TimeoutError:
+            self.detach()
+
+    async def stream(self, is_disconnected: Callable[[], Awaitable[bool]]) -> AsyncIterator[str]:
+        try:
+            while not self._finished or not self._frames.empty():
+                frame = await self._frames.get()
+                if frame is None:
+                    break
+                if await is_disconnected():
+                    return
+                yield frame
+            if self.followup is not None and not self._detached and not await is_disconnected():
+                yield format_sse("chunk", self.followup)
+                yield format_sse("chunk", {"type": "done", "hitl_paused": True})
+        finally:
+            self.detach()
+
+
+def iter_dashboard_hitl_resume_sse(
     *,
     server: Any,
     processor: Any,
@@ -124,13 +186,10 @@ async def iter_dashboard_hitl_resume_sse(
     reload / refresh can reinject the approval card (same as the initial turn).
     """
     if pending is not None and hitl_coordinator.try_handoff(pending.pending_id, decisions):
-        yield format_sse("chunk", {"type": "done", "cron_continuing": True})
-        return
+        return _single_chunk({"type": "done", "cron_continuing": True})
+    expired = {"type": "error", "message": slash_tr("hitl.expired", normalize_locale(locale))}
     rejected = any(isinstance(d, dict) and d.get("type") == "reject" for d in decisions)
     if pending is not None and pending.resume_agent_id:
-        from octop.i18n.domains.slash import tr as slash_tr  # noqa: PLC0415
-        from octop.infra.utils.locale import normalize_locale  # noqa: PLC0415
-
         teams = getattr(processor, "teams", None)
         deliver = getattr(teams, "deliver_member_hitl", None) if teams is not None else None
         handed = hitl_coordinator.hand_member_pause(
@@ -140,19 +199,8 @@ async def iter_dashboard_hitl_resume_sse(
             rejected=rejected,
         )
         if handed:
-            # The member job keeps streaming on the room socket. A normal
-            # ``done`` makes the dashboard reload history immediately, which
-            # drops the live member answer before fan-in has saved it.
-            yield format_sse(
-                "chunk",
-                {"type": "done", "team_member_continuing": True},
-            )
-            return
-        yield format_sse(
-            "chunk",
-            {"type": "error", "message": slash_tr("hitl.expired", normalize_locale(locale))},
-        )
-        return
+            return _single_chunk({"type": "done", "team_member_continuing": True})
+        return _single_chunk(expired)
     hitl_ctx = HitlStreamContext(
         thread_id=thread_id,
         agent_id=agent_id,
@@ -160,73 +208,103 @@ async def iter_dashboard_hitl_resume_sse(
         session_key=session_key,
         channel_type=channel_type,
     )
-    disconnected = False
-    followup_pause = False
-    # Clear the in-memory pause before the (possibly long) resume stream so
-    # history reload cannot reinject the same card while the turn continues.
-    if pending is not None:
-        hitl_coordinator.store.mark_resolved(
-            pending.pending_id,
-            "rejected" if rejected else "approved",
-        )
-    try:
-        async for chunk in processor.iter_hitl_resume_chunks(
-            agent_id=agent_id,
-            thread_id=thread_id,
-            user_id=user_id,
-            decisions=decisions,
-        ):
-            if not disconnected:
-                disconnected = await is_disconnected()
-            if isinstance(chunk, dict) and chunk.get("type") == "hitl_required":
-                if followup_pause:
-                    # LangGraph astream v2 emits the same interrupt on both
-                    # updates and values frames; register and forward once.
-                    continue
-                followup_pause = True
-                request_payload = chunk.get("request")
-                if isinstance(request_payload, dict):
-                    request_payload = normalize_hitl_request(request_payload)
-                    record = hitl_coordinator.register_from_request(request_payload, ctx=hitl_ctx)
-                    request_payload["pending_id"] = record.pending_id
-                    chunk["request"] = request_payload
-            if not disconnected:
-                yield format_sse("chunk", chunk)
-        # A new approval card is still pending. Draining now would start a
-        # turn that expires that card. Keep the queue until a resume finishes
-        # without another pause. A plain ``done`` would also make the
-        # dashboard flush locally queued messages and reload history.
-        if followup_pause:
-            if not disconnected:
-                yield format_sse("chunk", {"type": "done", "hitl_paused": True})
-            return
-        if not disconnected:
-            yield format_sse("chunk", {"type": "done"})
-        # Steers parked across the HITL pause drain at this
-        # boundary and continue through a normal WS turn — also when the SSE
-        # client disconnected, because the resume itself completed here.
-        from octop.infra.gateway.ws.ws_channel import resume_parked_steers  # noqa: PLC0415
+    relay = _ResumeRelay()
 
+    async def run() -> None:
         try:
-            await resume_parked_steers(
-                server,
-                agent_id=agent_id,
-                thread_id=thread_id,
-                session_key=session_key,
-                channel_type=channel_type,
-                user_id=user_id,
+            if pending is not None and not hitl_coordinator.store.claim(
+                pending.pending_id, "rejected" if rejected else "approved"
+            ):
+                await relay.send(expired)
+                return
+            await _run_dashboard_resume(
+                server, processor, hitl_coordinator, hitl_ctx, pending, decisions, relay
             )
-        except Exception:
-            logging.getLogger(__name__).exception("steer resume drain failed thread=%s", thread_id)
-    except Exception as exc:
-        # Resume failed after we cleared the pause for reinject safety — do not
-        # leave the record looking like a successful approve/reject.
-        if pending is not None:
-            hitl_coordinator.store.mark_resolved(pending.pending_id, "expired")
-        yield format_sse(
-            "chunk",
-            {"type": "error", "message": format_stream_error(exc, locale)},
+        except asyncio.CancelledError:
+            relay.detach()
+            raise
+        except Exception as exc:
+            logger.exception("Dashboard HITL resume failed thread=%s", thread_id)
+            await relay.send({"type": "error", "message": format_stream_error(exc, locale)})
+        finally:
+            relay.finish()
+
+    task = hitl_coordinator.start_dashboard_resume(thread_id, run)
+    if task is None:
+        return _single_chunk(expired)
+    # Cancellation before the first event-loop tick bypasses run's finally.
+    task.add_done_callback(lambda done: relay.detach() if done.cancelled() else None)
+    return relay.stream(is_disconnected)
+
+
+async def _run_dashboard_resume(
+    server: Any,
+    processor: Any,
+    coordinator: HitlChannelCoordinator,
+    ctx: HitlStreamContext,
+    pending: HitlPendingRecord | None,
+    decisions: list[dict[str, Any]],
+    relay: _ResumeRelay,
+) -> None:
+    from octop.infra.gateway.ws.ws_channel import fail_parked_steers, resume_parked_steers
+
+    gateway = getattr(getattr(server, "app_runtime", None), "gateway", None)
+    steer = getattr(gateway, "steer", None)
+    parked = steer.get_state(ctx.thread_id) if steer else None
+    followup: dict[str, Any] | None = None
+    failed = False
+    completed = False
+    try:
+        stream = processor.iter_hitl_resume_chunks(
+            agent_id=ctx.agent_id,
+            thread_id=ctx.thread_id,
+            user_id=ctx.user_id,
+            decisions=decisions,
         )
+        async with aclosing(stream):
+            async for chunk in stream:
+                if chunk.get("type") == "error":
+                    # The processor can project a failed turn as a normal chunk.
+                    failed = True
+                if chunk.get("type") == "hitl_required":
+                    # LangGraph emits the same interrupt on updates and values.
+                    # The processor still has to save history and finish the turn.
+                    if followup is None and isinstance(chunk.get("request"), dict):
+                        followup = dict(chunk)
+                    continue
+                await relay.send(chunk)
+        if followup is not None and not failed:
+            # Publish only after successful finalization. No await between
+            # registration and task exit: the new card is immediately usable.
+            payload = normalize_hitl_request(followup["request"])
+            record = coordinator.register_from_request(payload, ctx=ctx)
+            payload["pending_id"] = record.pending_id
+            relay.followup = {**followup, "request": payload}
+            completed = True
+            return
+        completed = not failed
+        await relay.send({"type": "done"})
+        if completed:
+            try:
+                await resume_parked_steers(
+                    server,
+                    agent_id=ctx.agent_id,
+                    thread_id=ctx.thread_id,
+                    session_key=ctx.session_key,
+                    channel_type=ctx.channel_type,
+                    user_id=ctx.user_id,
+                )
+            except Exception:
+                logger.exception("steer resume drain failed thread=%s", ctx.thread_id)
+    finally:
+        try:
+            if not completed and pending is not None:
+                coordinator.store.mark_resolved(pending.pending_id, "expired")
+        finally:
+            # A second approval still owns its queue. Otherwise release any
+            # park left after failure, cancellation or a failed continuation.
+            if relay.followup is None and parked is not None:
+                await fail_parked_steers(server, ctx.thread_id, parked.turn_id)
 
 
 def _dashboard_hitl_stream_context(
@@ -267,9 +345,6 @@ async def resume_hitl(
         pending_id=requested_id or None,
     )
     if requested_id and pending is None:
-        from octop.i18n.domains.slash import tr as slash_tr  # noqa: PLC0415
-        from octop.infra.utils.locale import normalize_locale  # noqa: PLC0415
-
         locale = normalize_locale(resolve_request_locale(request))
 
         async def missing() -> AsyncIterator[str]:
@@ -294,24 +369,23 @@ async def resume_hitl(
     if body.hitl_policy is not None and thread_row.user_id == user.id:
         hitl_coordinator.session_policies.set(body.thread_id, body.hitl_policy.model_dump())
 
-    async def gen() -> AsyncIterator[str]:
-        async for frame in iter_dashboard_hitl_resume_sse(
-            server=server,
-            processor=processor,
-            hitl_coordinator=hitl_coordinator,
-            agent_id=agent_id,
-            thread_id=body.thread_id,
-            user_id=user.id,
-            decisions=body.decisions,
-            pending=pending,
-            session_key=session_key,
-            channel_type=channel_type,
-            locale=resolve_request_locale(request),
-            is_disconnected=request.is_disconnected,
-        ):
-            yield frame
-
-    return StreamingResponse(gen(), media_type="text/event-stream")
+    # Start before returning the response. A reload can abort even the first
+    # ASGI send, before StreamingResponse asks the iterator for a frame.
+    stream = iter_dashboard_hitl_resume_sse(
+        server=server,
+        processor=processor,
+        hitl_coordinator=hitl_coordinator,
+        agent_id=agent_id,
+        thread_id=body.thread_id,
+        user_id=user.id,
+        decisions=body.decisions,
+        pending=pending,
+        session_key=session_key,
+        channel_type=channel_type,
+        locale=resolve_request_locale(request),
+        is_disconnected=request.is_disconnected,
+    )
+    return StreamingResponse(stream, media_type="text/event-stream")
 
 
 @router.post(
