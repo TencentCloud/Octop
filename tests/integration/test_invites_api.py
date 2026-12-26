@@ -260,3 +260,24 @@ async def test_invite_expert_template_forwarded_on_redeem(env, monkeypatch) -> N
     )
     assert redeemed2.status_code == 200, redeemed2.text
     assert len(calls) == 1
+
+
+async def test_invite_role_keeps_plugin_app_permission(env) -> None:
+    c, _, auth = env
+    permissions = ["experts", "plugin_app:expert-workbench-app:workbench"]
+    role = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={"user_role_name": "Workbench", "permissions": permissions},
+    )
+    assert role.status_code == 201, role.text
+    invite = await c.post(
+        "/api/users/invites", headers=auth, json={"role": role.json()["user_role_id"]}
+    )
+    assert invite.status_code == 201, invite.text
+    redeem = await c.post(
+        "/api/auth/invite/redeem",
+        json={"code": invite.json()["code"], "username": "joined", "password": "InvitePass12"},
+    )
+    assert redeem.status_code == 200, redeem.text
+    assert set(permissions) <= set(redeem.json()["user"]["permissions"])
