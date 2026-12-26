@@ -28,6 +28,7 @@ import SubagentManager from "../../Experts/components/SubagentManager";
 import MBTISelector from "./components/MBTISelector";
 import AgentPluginsPanel from "./components/AgentPluginsPanel";
 import MemoryPanel from "../Memory/MemoryPanel";
+import { ManagedMemoryContext } from "../Memory/shared/managedMemory";
 import ChannelsPanel from "../Channels/ChannelsPanel";
 
 const PANEL_CLASS = "flex min-h-0 flex-1 flex-col overflow-auto";
@@ -307,17 +308,19 @@ export default function PersonalizationPage() {
             style={{ display: activeTab === "memory" ? "flex" : "none" }}
             aria-hidden={activeTab !== "memory"}
           >
-            {isMobile ? (
-              <MemoryPanel
-                agentId={agentId}
-                fill={false}
-                mcpAccess={mcpAccess}
-              />
-            ) : (
-              <div className={pageShellStyles.fillChild}>
-                <MemoryPanel agentId={agentId} fill mcpAccess={mcpAccess} />
-              </div>
-            )}
+            <ManagedMemoryContext.Provider value={managedAgent}>
+              {isMobile ? (
+                <MemoryPanel
+                  agentId={agentId}
+                  fill={false}
+                  mcpAccess={mcpAccess}
+                />
+              ) : (
+                <div className={pageShellStyles.fillChild}>
+                  <MemoryPanel agentId={agentId} fill mcpAccess={mcpAccess} />
+                </div>
+              )}
+            </ManagedMemoryContext.Provider>
           </div>
         )}
 

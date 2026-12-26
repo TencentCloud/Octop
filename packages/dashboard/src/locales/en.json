@@ -6129,6 +6129,14 @@
       "saved": "Saved — the agent will reload automatically",
       "saveFailed": "Save failed"
     },
+    "managed": {
+      "title": "Memory tools",
+      "description": "Managed experts do not automatically capture, distill or recall conversation memories. When memory tools are enabled, runners that support MCP can search, read and save memories on demand.",
+      "toolsOnly": "Memory tools only",
+      "toolsOff": "Memory tools off",
+      "advanced": "Inspect memory storage, check maintenance progress or migrate memories.",
+      "reloadHint": "Saving reloads this expert and keeps the current conversation."
+    },
     "settings": {
       "title": "Memory settings",
       "description": "Control whether this agent uses memory and when conversations become long-term memory.",

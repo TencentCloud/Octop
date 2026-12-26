@@ -12,8 +12,12 @@
  * defensive pattern in LineageStrip.
  */
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Empty, Skeleton } from "@octop/ui";
+import {
+  ManagedMemoryContext,
+  managedMemoryDescription,
+} from "./managedMemory";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -27,10 +31,12 @@ interface Props {
 
 export default function MemoryPipelineEmpty({ agentId }: Props) {
   const { t } = useTranslation();
+  const managed = useContext(ManagedMemoryContext);
   const [counts, setCounts] = useState<StatsCounts | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (managed) return;
     let cancelled = false;
     setLoading(true);
     setCounts(null);
@@ -50,7 +56,16 @@ export default function MemoryPipelineEmpty({ agentId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [agentId]);
+  }, [agentId, managed]);
+
+  if (managed) {
+    return (
+      <Empty
+        image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description={managedMemoryDescription(t)}
+      />
+    );
+  }
 
   if (loading) {
     return <Skeleton active paragraph={{ rows: 2 }} title={false} />;
