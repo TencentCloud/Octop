@@ -769,10 +769,25 @@ endpoint (public, mounted directly in `api/app.py`).
 
 ## Usage & admin
 
+The six `/usage/` views accept `agent_id` for a visible expert or a deleted
+expert with retained usage in the current account. An administrator can use
+`as_user` to select another account. Unknown IDs and deleted experts with
+usage only in other accounts return HTTP 404. An empty date range for a
+known expert returns an empty result.
+
+The overview keeps the expert dropdown stable while filtering the figures
+by `agent_id`. Historical options follow the account, date window and model.
+The ledger keeps the expert name recorded at the time of use.
+
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET`    | `/usage/summary` | user | token usage summary for the current user |
-| `GET`    | `/admin/usage` | admin | global token usage summary |
+| `GET`    | `/usage/overview` | user | totals, trends and filter options |
+| `GET`    | `/usage/ledger` | user | paginated usage records |
+| `GET`    | `/usage/sessions` | user | usage by session |
+| `GET`    | `/usage/context` | user | context usage by expert |
+| `GET`    | `/usage/export.xlsx` | user | usage workbook for the selected scope |
+| `GET`    | `/admin/usage/summary` | admin | global token usage summary |
 | `GET`    | `/admin/overview` | admin | `{user_count, agent_count, ...}` |
 | `GET`    | `/admin/audit-log` | admin | recent audit rows |
 | `GET`    | `/admin/metrics` | admin | `{messages_total, stream_errors_total, cron_runs_total, cron_errors_total, agent_active, ...}` |
