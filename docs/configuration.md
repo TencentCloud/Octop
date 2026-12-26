@@ -132,6 +132,7 @@ on each start. Schema (`OctopConfig` in `octop/config.py`):
   "enable_api_docs": false,
   "require_setup_password": true,
   "max_upload_mb": 100,
+  "browser_idle_timeout_minutes": 30,
   "database": {
     "driver": "sqlite",
     "sqlite_path": "octop.db",
@@ -152,6 +153,19 @@ on each start. Schema (`OctopConfig` in `octop/config.py`):
     "expires_at": "",
     "acme_staging": false,
     "http_port": 80
+  },
+  "backup": {
+    "auto_enabled": false,
+    "schedule": "cron:0 4 * * *",
+    "retention_count": 7,
+    "include_config": true,
+    "include_workspaces": true,
+    "include_skill_packages": true,
+    "include_plugins": true,
+    "include_knowledge": true,
+    "include_chats": false,
+    "remote_enabled": false,
+    "remote_backend_id": null
   }
 }
 ```
@@ -190,6 +204,11 @@ Notes:
   `~/.octop/themes/<id>/`. A missing or incompatible id is kept and `/`
   returns an error page; it does not fall back to `default`. Dashboard
   **Application Settings → Themes** is the admin UI. See [docs/themes.md](themes.md).
+- `backup` drives the automatic system backup feature. `schedule` uses the
+  `cron:<expr>` form and `retention_count` must be ≥ 1; `include_chats`
+  defaults to `false` because transcripts are both the largest and the most
+  sensitive part of an archive. Every key also has an `OCTOP_BACKUP_*`
+  environment override (see below).
 - `plugins.<id>.enabled` is the **global** plugin switch (Dashboard Admin →
   Plugins). Bundled plugins are copied into `~/.octop/plugins/` on init and
   server start with `enabled: false`. `bundled_plugins_seeded` lists ids
@@ -228,6 +247,19 @@ Each variable, when set, takes precedence over the matching key in
 | `OCTOP_MAX_UPLOAD_MB` | int | `100` | Max upload size in MiB for chat attachments, IM inbound, and knowledge documents (1–1024) |
 | `OCTOP_SSRF_ALLOWLIST` | comma-sep list | empty | Outbound targets that may be private / LAN addresses for voice providers, OAuth MCP discovery and token calls, and other guarded probes: host names (`whisper.corp`), `.suffix` domains (`.lan`) or CIDRs (`192.168.1.0/24`). Targets are still resolved and pinned to the checked IP. Listing a name trusts its DNS answers. Empty keeps the default public-https-only policy |
 | `OCTOP_SSRF_ALLOW_HTTP` | bool | `false` | Let targets in `OCTOP_SSRF_ALLOWLIST` use plain `http`; everything else stays https-only |
+| `OCTOP_BROWSER_IDLE_TIMEOUT_MINUTES` | int | `30` | Release an idle browser session after this many minutes |
+| `OCTOP_ENABLE_MOBILE` | bool | `false` | Force the Remote Android capability (`capabilities.mobile`) on or off, overriding the install-time probe |
+| `OCTOP_BACKUP_AUTO_ENABLED` | bool | `false` | Run scheduled automatic system backups |
+| `OCTOP_BACKUP_SCHEDULE` | cron string | `cron:0 4 * * *` | Backup cadence in `cron:<expr>` form; a blank value keeps the on-disk schedule |
+| `OCTOP_BACKUP_RETENTION_COUNT` | int | `7` | How many backups to keep; values `< 1` are logged and ignored |
+| `OCTOP_BACKUP_INCLUDE_CONFIG` | bool | `true` | Include `config.json` in the archive |
+| `OCTOP_BACKUP_INCLUDE_WORKSPACES` | bool | `true` | Include agent workspaces |
+| `OCTOP_BACKUP_INCLUDE_SKILL_PACKAGES` | bool | `true` | Include installed skill packages |
+| `OCTOP_BACKUP_INCLUDE_PLUGINS` | bool | `true` | Include installed plugins |
+| `OCTOP_BACKUP_INCLUDE_KNOWLEDGE` | bool | `true` | Include knowledge-base documents |
+| `OCTOP_BACKUP_INCLUDE_CHATS` | bool | `false` | Include chat transcripts |
+| `OCTOP_BACKUP_REMOTE_ENABLED` | bool | `false` | Enable remote backups. Requires a remote backend ID |
+| `OCTOP_BACKUP_REMOTE_BACKEND_ID` | int | unset | Storage backend ID for remote backups. Must be at least 1 when set |
 | `OCTOP_DATABASE_URL` | string | empty | Full DSN — overrides the `OCTOP_DATABASE_*` fields below |
 | `OCTOP_DATABASE_DRIVER` | `sqlite` \| `postgresql` | `sqlite` | Storage backend |
 | `OCTOP_DATABASE_SQLITE_PATH` | path | `octop.db` | SQLite file path (relative to `OCTOP_HOME` unless absolute) |
