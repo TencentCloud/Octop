@@ -26,15 +26,23 @@ def mock_http(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[httpx.Reque
     original_client = httpx.Client
 
     def install(
-        payload: Any = None, *, status: int = 200, text: str | None = None
+        payload: Any = None,
+        *,
+        status: int = 200,
+        text: str | None = None,
+        headers: dict[str, str] | None = None,
+        responses: list[httpx.Response] | None = None,
     ) -> list[httpx.Request]:
         calls: list[httpx.Request] = []
+        queue = list(responses) if responses is not None else None
 
         def handler(request: httpx.Request) -> httpx.Response:
             calls.append(request)
+            if queue is not None:
+                return queue.pop(0)
             if text is not None:
-                return httpx.Response(status, text=text)
-            return httpx.Response(status, json=payload)
+                return httpx.Response(status, text=text, headers=headers)
+            return httpx.Response(status, json=payload, headers=headers)
 
         def client(**kwargs: Any) -> httpx.Client:
             assert kwargs["follow_redirects"] is False
@@ -129,6 +137,27 @@ def test_search_repositories_maps_rows(mock_http: Callable[..., list[httpx.Reque
     assert result["repositories"][0]["stars"] == 3
 
 
+def test_get_repository_returns_permissions_and_description_truncation(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    calls = mock_http(
+        {
+            "full_name": "octop/docs",
+            "description": "d" * 1500,
+            "default_branch": "main",
+            "stars_count": 12,
+            "permissions": {"admin": False, "push": True, "pull": True},
+        }
+    )
+    result = json.loads(
+        gitea.call_tool(CREDS, "get_repository", {"owner": "octop", "repo": "docs"})
+    )
+    assert calls[0].url.path == "/api/v1/repos/octop/docs"
+    assert result["permissions"] == {"admin": False, "push": True, "pull": True}
+    assert len(result["description"]) == 1200
+    assert result["description_truncated"] is True
+
+
 def test_list_issues_filters_type_and_state(
     mock_http: Callable[..., list[httpx.Request]],
 ) -> None:
@@ -156,6 +185,26 @@ def test_list_issues_filters_type_and_state(
     assert issue["labels"] == ["bug"]
     assert issue["is_pull_request"] is False
     assert len(issue["body"]) == 1200
+    assert issue["body_truncated"] is True
+
+
+def test_list_issue_comments_marks_truncation(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    mock_http(
+        [
+            {"id": 1, "user": {"login": "alice"}, "body": "short"},
+            {"id": 2, "user": {"login": "bob"}, "body": "x" * 1500},
+        ]
+    )
+    result = json.loads(
+        gitea.call_tool(
+            CREDS, "list_issue_comments", {"owner": "octop", "repo": "docs", "index": 7}
+        )
+    )
+    assert result["comments"][0]["body_truncated"] is False
+    assert result["comments"][1]["body_truncated"] is True
+    assert len(result["comments"][1]["body"]) == 1200
 
 
 def test_add_issue_comment_posts_body(mock_http: Callable[..., list[httpx.Request]]) -> None:
@@ -220,7 +269,359 @@ def test_read_file_decodes_base64_and_truncates(
     assert dict(calls[0].url.params) == {"ref": "main"}
     assert result["type"] == "file"
     assert result["truncated"] is True
+    assert result["offset"] == 0
+    assert result["total_chars"] == len(content)
+    assert result["next_offset"] == 8000
     assert len(result["content"]) == 8000
+
+
+def test_read_file_slices_large_file_with_offset_and_max_chars(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    content = "0123456789" * 10
+    mock_http(
+        {
+            "path": "README.md",
+            "type": "file",
+            "size": len(content),
+            "sha": "abc",
+            "encoding": "base64",
+            "content": base64.b64encode(content.encode()).decode(),
+        }
+    )
+    first = json.loads(
+        gitea.call_tool(
+            CREDS,
+            "read_file",
+            {
+                "owner": "octop",
+                "repo": "docs",
+                "filepath": "README.md",
+                "offset": 20,
+                "max_chars": 30,
+            },
+        )
+    )
+    assert first["content"] == content[20:50]
+    assert first["offset"] == 20
+    assert first["next_offset"] == 50
+    assert first["truncated"] is True
+
+    tail = json.loads(
+        gitea.call_tool(
+            CREDS,
+            "read_file",
+            {
+                "owner": "octop",
+                "repo": "docs",
+                "filepath": "README.md",
+                "offset": 80,
+                "max_chars": 30,
+            },
+        )
+    )
+    assert tail["content"] == content[80:]
+    assert tail["next_offset"] is None
+    assert tail["content_omitted"] is False
+    assert tail["truncated"] is False
+
+
+def test_read_file_marks_truncated_when_upstream_omits_large_blob(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    mock_http(
+        {
+            "path": "assets/huge.bin",
+            "type": "file",
+            "size": 2_500_000,
+            "sha": "999",
+            "encoding": None,
+            "content": "",
+        }
+    )
+    result = json.loads(
+        gitea.call_tool(
+            CREDS, "read_file", {"owner": "octop", "repo": "docs", "filepath": "assets/huge.bin"}
+        )
+    )
+    assert result["content"] == ""
+    assert result["content_omitted"] is True
+    assert result["truncated"] is True
+
+
+def test_read_file_lists_repo_root_when_filepath_omitted(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    calls = mock_http(
+        [{"name": "README.md", "type": "file", "size": 42}, {"name": "src", "type": "dir"}]
+    )
+    result = json.loads(
+        gitea.call_tool(CREDS, "read_file", {"owner": "octop", "repo": "docs", "ref": "develop"})
+    )
+    assert calls[0].url.path == "/api/v1/repos/octop/docs/contents"
+    assert dict(calls[0].url.params) == {"ref": "develop"}
+    assert result["type"] == "dir"
+    assert result["path"] == ""
+    assert result["entries_total"] == 2
+    assert result["truncated"] is False
+    assert [entry["name"] for entry in result["entries"]] == ["README.md", "src"]
+
+
+def test_list_branches_supports_query_and_has_more(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    calls = mock_http(
+        [
+            {
+                "name": "main",
+                "protected": True,
+                "commit": {
+                    "id": "abc123",
+                    "message": "m" * 1400,
+                    "timestamp": "2026-12-01T00:00:00Z",
+                    "author": {"name": "Alice"},
+                    "url": "https://gitea.example.com/octop/docs/commit/abc123",
+                },
+            }
+        ],
+        headers={"x-total-count": "3"},
+    )
+    result = json.loads(
+        gitea.call_tool(
+            CREDS,
+            "list_branches",
+            {"owner": "octop", "repo": "docs", "query": "main", "page": 1, "limit": 1},
+        )
+    )
+    assert calls[0].url.path == "/api/v1/repos/octop/docs/branches"
+    assert dict(calls[0].url.params) == {"page": "1", "limit": "1", "q": "main"}
+    assert result["total"] == "3"
+    assert result["has_more"] is True
+    branch = result["branches"][0]
+    assert branch["name"] == "main"
+    assert branch["protected"] is True
+    assert branch["commit_sha"] == "abc123"
+    assert branch["commit_author"] == "Alice"
+    assert branch["commit_message_truncated"] is True
+
+
+def test_list_commits_passes_filters_and_paging(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    calls = mock_http(
+        [
+            {
+                "sha": "111aaa",
+                "created": "2026-12-02T10:00:00Z",
+                "html_url": "https://gitea.example.com/octop/docs/commit/111aaa",
+                "commit": {
+                    "message": "feat: add branches",
+                    "author": {
+                        "name": "Bob",
+                        "email": "bob@example.com",
+                        "date": "2026-12-02T10:00:00Z",
+                    },
+                },
+                "parents": [{"sha": "000zzz"}],
+            }
+        ],
+        headers={"x-total-count": "1"},
+    )
+    result = json.loads(
+        gitea.call_tool(
+            CREDS,
+            "list_commits",
+            {
+                "owner": "octop",
+                "repo": "docs",
+                "sha": "develop",
+                "path": "src/app.py",
+                "since": "2026-12-01T00:00:00Z",
+                "until": "2026-12-05T00:00:00Z",
+                "limit": 10,
+            },
+        )
+    )
+    assert calls[0].url.path == "/api/v1/repos/octop/docs/commits"
+    assert dict(calls[0].url.params) == {
+        "page": "1",
+        "limit": "10",
+        "stat": "false",
+        "verification": "false",
+        "files": "false",
+        "sha": "develop",
+        "path": "src/app.py",
+        "since": "2026-12-01T00:00:00Z",
+        "until": "2026-12-05T00:00:00Z",
+    }
+    assert result["has_more"] is False
+    commit = result["commits"][0]
+    assert commit["sha"] == "111aaa"
+    assert commit["author"] == "Bob"
+    assert commit["parents"] == ["000zzz"]
+    assert commit["message_truncated"] is False
+
+
+def test_get_commit_truncates_files_and_optional_diff(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    files = [{"filename": f"file_{i}.py", "status": "modified"} for i in range(60)]
+    commit_payload = {
+        "sha": "abc1234",
+        "html_url": "https://gitea.example.com/octop/docs/commit/abc1234",
+        "commit": {
+            "message": "refactor: split module",
+            "author": {
+                "name": "Alice",
+                "email": "alice@example.com",
+                "date": "2026-12-02T00:00:00Z",
+            },
+            "committer": {"name": "Alice"},
+        },
+        "parents": [{"sha": "000111"}],
+        "stats": {"total": 120, "additions": 80, "deletions": 40},
+        "files": files,
+    }
+    diff_body = "diff --git a/a.py b/a.py\n" + ("+line\n" * 2000)
+    calls = mock_http(
+        responses=[
+            httpx.Response(200, json=commit_payload),
+            httpx.Response(200, text=diff_body, headers={"content-type": "text/plain"}),
+        ]
+    )
+    result = json.loads(
+        gitea.call_tool(
+            CREDS,
+            "get_commit",
+            {"owner": "octop", "repo": "docs", "sha": "abc1234", "include_diff": True},
+        )
+    )
+    assert len(calls) == 2
+    assert calls[0].url.path == "/api/v1/repos/octop/docs/git/commits/abc1234"
+    assert calls[1].url.path == "/api/v1/repos/octop/docs/git/commits/abc1234.diff"
+    assert result["stats"] == {"total": 120, "additions": 80, "deletions": 40}
+    assert result["files_total"] == 60
+    assert result["files_truncated"] is True
+    assert len(result["files"]) == 50
+    assert result["diff_truncated"] is True
+    assert result["diff_total_chars"] == len(diff_body)
+    assert len(result["diff"]) == 8000
+
+
+def test_compare_commits_aggregates_files_and_handles_diff(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    compare_payload = {
+        "total_commits": 3,
+        "commits": [
+            {
+                "sha": "c1",
+                "commit": {
+                    "message": "first",
+                    "author": {"name": "Alice", "date": "2026-12-01T00:00:00Z"},
+                },
+                "stats": {"total": 5, "additions": 5, "deletions": 0},
+                "files": [
+                    {"filename": "a.py", "status": "added"},
+                    {"filename": "b.py", "status": "modified"},
+                ],
+            },
+            {
+                "sha": "c2",
+                "commit": {
+                    "message": "second",
+                    "author": {"name": "Bob", "date": "2026-12-02T00:00:00Z"},
+                },
+                "stats": {"total": 3, "additions": 1, "deletions": 2},
+                "files": [
+                    {"filename": "b.py", "status": "modified"},
+                    {"filename": "c.py", "status": "removed"},
+                ],
+            },
+        ],
+    }
+    calls = mock_http(
+        responses=[
+            httpx.Response(200, json=compare_payload),
+            httpx.Response(
+                200, text="diff --git a/a.py b/a.py\n+hi\n", headers={"content-type": "text/plain"}
+            ),
+        ]
+    )
+    result = json.loads(
+        gitea.call_tool(
+            CREDS,
+            "compare_commits",
+            {
+                "owner": "octop",
+                "repo": "docs",
+                "base": "release/1.0",
+                "head": "feat/gitea",
+                "limit": 1,
+                "include_diff": True,
+            },
+        )
+    )
+    assert calls[0].url.path == "/api/v1/repos/octop/docs/compare/release/1.0...feat/gitea"
+    assert calls[1].url.path == "/api/v1/repos/octop/docs/compare/release/1.0...feat/gitea"
+    assert dict(calls[1].url.params) == {"output": "diff"}
+    assert result["total_commits"] == 3
+    assert result["commits_truncated"] is True
+    assert len(result["commits"]) == 1
+    assert [item["filename"] for item in result["changed_files"]] == ["a.py", "b.py", "c.py"]
+    assert result["changed_files_total"] == 3
+    assert result["changed_files_truncated"] is False
+    assert result["diff_supported"] is True
+    assert result["diff_truncated"] is False
+    assert result["diff"].startswith("diff --git")
+
+
+def test_compare_commits_gracefully_handles_legacy_json_diff_response(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    payload = {"total_commits": 1, "commits": []}
+    mock_http(
+        responses=[
+            httpx.Response(200, json=payload),
+            httpx.Response(200, json=payload, headers={"content-type": "application/json"}),
+        ]
+    )
+    result = json.loads(
+        gitea.call_tool(
+            CREDS,
+            "compare_commits",
+            {
+                "owner": "octop",
+                "repo": "docs",
+                "base": "main",
+                "head": "develop",
+                "include_diff": True,
+            },
+        )
+    )
+    assert result["diff"] is None
+    assert result["diff_supported"] is False
+    assert result["diff_truncated"] is False
+
+
+def test_list_branches_falls_back_has_more_without_total_header(
+    mock_http: Callable[..., list[httpx.Request]],
+) -> None:
+    mock_http([{"name": "main", "protected": False, "commit": {"id": "aaa"}}])
+    result = json.loads(
+        gitea.call_tool(CREDS, "list_branches", {"owner": "octop", "repo": "docs", "limit": 1})
+    )
+    assert result["total"] is None
+    assert result["has_more"] is True
+
+
+def test_invalid_ref_error_is_localized_to_zh() -> None:
+    with pytest.raises(ValueError, match="请提供有效的 sha 分支、标签或提交 SHA"):
+        gitea.call_tool(
+            {**CREDS, "_locale": "zh"},
+            "get_commit",
+            {"owner": "octop", "repo": "docs", "sha": "../bad"},
+        )
 
 
 def test_read_file_lists_directories(mock_http: Callable[..., list[httpx.Request]]) -> None:
@@ -257,19 +658,35 @@ def test_read_file_allows_dotfiles(mock_http: Callable[..., list[httpx.Request]]
 
 
 @pytest.mark.parametrize(
-    "args",
+    ("tool", "args"),
     [
-        {"owner": "../evil", "repo": "docs", "index": 1},
-        {"owner": "octop", "repo": "docs/../../x", "index": 1},
-        {"owner": "octop", "repo": "docs", "index": "abc"},
-        {"owner": "octop", "repo": "docs", "filepath": "a/../b", "ref": ""},
-        {"owner": "octop", "repo": "docs", "filepath": "./README.md"},
-        {"owner": "octop", "repo": "docs", "filepath": "."},
+        ("get_issue", {"owner": "../evil", "repo": "docs", "index": 1}),
+        ("get_issue", {"owner": "octop", "repo": "docs/../../x", "index": 1}),
+        ("get_issue", {"owner": "octop", "repo": "docs", "index": "abc"}),
+        ("read_file", {"owner": "octop", "repo": "docs", "filepath": "a/../b", "ref": ""}),
+        ("read_file", {"owner": "octop", "repo": "docs", "filepath": "./README.md"}),
+        ("read_file", {"owner": "octop", "repo": "docs", "filepath": "."}),
+        ("read_file", {"owner": "octop", "repo": "docs", "filepath": "README.md", "offset": -1}),
+        ("read_file", {"owner": "octop", "repo": "docs", "filepath": "README.md", "offset": True}),
+        ("read_file", {"owner": "octop", "repo": "docs", "filepath": "README.md", "max_chars": 0}),
+        ("list_commits", {"owner": "octop", "repo": "docs", "path": "../secret"}),
+        ("get_commit", {"owner": "octop", "repo": "docs", "sha": "../main"}),
+        ("get_commit", {"owner": "octop", "repo": "docs", "sha": "abc?x=1"}),
+        ("get_commit", {"owner": "octop", "repo": "docs", "sha": "abc%2fdef"}),
+        ("compare_commits", {"owner": "octop", "repo": "docs", "base": "a..b", "head": "main"}),
+        ("compare_commits", {"owner": "octop", "repo": "docs", "base": "/main", "head": "dev"}),
+        ("compare_commits", {"owner": "octop", "repo": "docs", "base": "main", "head": "a//b"}),
+        (
+            "compare_commits",
+            {"owner": "octop", "repo": "docs", "base": "main", "head": "dev", "limit": False},
+        ),
+        ("list_branches", {"owner": "octop", "repo": "docs", "page": "abc"}),
+        ("list_branches", {"owner": "octop", "repo": "docs", "limit": True}),
+        ("get_commit", {"owner": "octop", "repo": "docs", "sha": "main", "include_diff": "false"}),
     ],
 )
-def test_tool_args_reject_path_injection(args: dict[str, Any]) -> None:
+def test_tool_args_reject_path_injection(tool: str, args: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
-        tool = "read_file" if "filepath" in args else "get_issue"
         gitea.call_tool(CREDS, tool, args)
 
 

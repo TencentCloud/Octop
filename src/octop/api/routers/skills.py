@@ -97,6 +97,7 @@ async def _ctx(
     require = require_agent_owner_row if owner_only else require_agent_row
     row = require(agent_id, user=user, as_user=as_user, server=server)
     cfg = registry.get_config(agent_id)
+    await registry.ensure_expert_runtime(agent_id)
     agent = registry.get_agent(agent_id)
     return _AgentCtx(runtime=row, workspace=agent.workspace, config=cfg)
 
@@ -504,7 +505,7 @@ async def get_skill(
         user=user,
         as_user=as_user,
         server=server,
-        owner_only=False,
+        owner_only=True,
     )
     resolved = await _resolve_skill(ctx.workspace, name)
     if resolved is None:

@@ -305,17 +305,18 @@ async def patch_user_role(
     if "description" in body.model_fields_set:
         description = _clean_description(body.description)
     avatar_icon: str | None | object = ...
-    if "avatar_icon" in body.model_fields_set:
-        from octop.infra.users.profile_avatar import clean_avatar_icon, delete_profile_avatar
+    avatar_icon_updated = "avatar_icon" in body.model_fields_set
+    if avatar_icon_updated:
+        from octop.infra.users.profile_avatar import clean_avatar_icon
 
         avatar_icon = clean_avatar_icon(body.avatar_icon)
-        delete_profile_avatar(server.services.avatars("role"), user_role_id)
     if current.is_admin:
         if name is None and description is ... and avatar_icon is ...:
             return _public(server, current)
         try:
-            updated = _repo(server).update(
+            updated = await server.user_manager.update_role_template_and_sync(
                 user_role_id,
+                actor=actor.username,
                 user_role_name=name,
                 description=description,
                 avatar_icon=avatar_icon,
@@ -323,7 +324,10 @@ async def patch_user_role(
         except ValueError as exc:
             _name_taken(exc)
             raise
-        assert updated is not None
+        if avatar_icon_updated:
+            from octop.infra.users.profile_avatar import delete_profile_avatar
+
+            delete_profile_avatar(server.services.avatars("role"), user_role_id)
         server.services.audit_repo.write(
             actor=actor.username,
             action="user_role.update",
@@ -338,19 +342,24 @@ async def patch_user_role(
         except ValueError as exc:
             raise OctopError(ErrorCode.FORBIDDEN, str(exc), status=400) from exc
         assert_can_assign_permissions(actor, permissions)
+    policies = _policies_for_write(body)
     try:
-        updated = _repo(server).update(
+        updated = await server.user_manager.update_role_template_and_sync(
             user_role_id,
+            actor=actor.username,
             user_role_name=name,
             description=description,
             permissions=permissions,
-            policies=_policies_for_write(body),
+            policies=policies,
             avatar_icon=avatar_icon,
         )
     except ValueError as exc:
         _name_taken(exc)
         raise
-    assert updated is not None
+    if avatar_icon_updated:
+        from octop.infra.users.profile_avatar import delete_profile_avatar
+
+        delete_profile_avatar(server.services.avatars("role"), user_role_id)
     server.services.audit_repo.write(
         actor=actor.username,
         action="user_role.update",

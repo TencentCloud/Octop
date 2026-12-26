@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -59,6 +60,9 @@ def team_env(tmp_path: Path) -> dict[str, object]:
 
     def workspace_for(agent_id: str) -> _PathWorkspace:
         return _PathWorkspace(workspaces / agent_id)
+
+    for team_id in ("host", "other-team"):
+        workspace_for(team_id).write_text(".octop/manifest.json", '{"kind":"team","members":[]}')
 
     return {
         "db": db,
@@ -189,7 +193,8 @@ def test_team_icon_url_falls_back_to_cartoon() -> None:
     assert team_icon_url(None) == TEAM_AVATAR_URL
     assert team_icon_url("  ") == TEAM_AVATAR_URL
     assert team_icon_url("/experts/avatars/multi-agent-orchestrator.svg") == TEAM_AVATAR_URL
-    assert team_icon_url("/experts/avatars/team-lead.svg") == "/experts/avatars/team-lead.svg"
+    assert team_icon_url("/experts/avatars/team-lead.svg") == TEAM_AVATAR_URL
+    assert team_icon_url("/experts/avatars/team-2.svg") == "/experts/avatars/team-2.svg"
     assert team_icon_url("/custom.png") == "/custom.png"
 
 
@@ -213,3 +218,96 @@ async def test_seed_team_template_writes_octop_manifest() -> None:
     data = json.loads(raw.decode("utf-8"))
     assert data["kind"] == "team"
     assert data["members"] == ["a", "b"]
+
+
+def test_display_roster_refresh_and_invalidation(team_env, monkeypatch):
+    from octop.infra.agents.teams import service
+
+    teams = team_env["teams"]
+    repo = team_env["agents"]
+    host = repo.get("host")
+    clock = SimpleNamespace(monotonic=lambda: 10.0)
+    monkeypatch.setattr(service, "time", clock)
+    teams.replace_members("host", ["b", "a"])
+
+    def listing():
+        return teams.roster_payload(host, display_deadline=time.monotonic() + 5)
+
+    assert listing()["member_ids"] == ["b", "a"]
+    # An external edit must take effect immediately for detail/authorization.
+    ws = team_env["workspace_for"]("host")
+    ws.write_text(".octop/manifest.json", '{"members":["c","a"]}')
+    assert teams.team_payload(host)["member_ids"] == ["c", "a"]
+    assert teams.visible_member_ids("host") == ["c", "a"]
+    # Display snapshots reuse only the ordered IDs, never member metadata.
+    repo.update_config("b", name="renamed")
+    assert listing()["members"][0]["name"] == "renamed"
+    clock.monotonic = lambda: 26.0
+    assert listing()["member_ids"] == ["c", "a"]
+    teams.replace_members("host", ["a", "b"])
+    assert listing()["member_ids"] == ["a", "b"]
+    ws.write_text(".octop/manifest.json", "not valid JSON")
+    with pytest.raises(OctopError) as exc:
+        teams.replace_members("host", ["a", "b"])
+    assert exc.value.code is ErrorCode.TEAM_ROSTER_UNAVAILABLE
+    assert ws.read_text(".octop/manifest.json") == "not valid JSON"
+    teams.clear_display_rosters()
+    assert listing()["roster_state"] == "unknown"
+    ws.write_text(".octop/manifest.json", '{"members":[]}')
+    assert listing() == {"roster_state": "ready", "members": [], "member_ids": []}
+
+
+def test_display_roster_does_not_republish_a_late_read(team_env, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    teams = team_env["teams"]
+    host = team_env["agents"].get("host")
+    entered, release = threading.Event(), threading.Event()
+    calls = []
+
+    def read(_team_id):
+        calls.append(_team_id)
+        if len(calls) == 1:
+            entered.set()
+            assert release.wait(5)
+            return ["a", "b"]
+        return ["b", "c"]
+
+    monkeypatch.setattr(teams, "_read_roster", read)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(teams.roster_payload, host, display_deadline=time.monotonic() + 5)
+        try:
+            assert entered.wait(5)
+            teams.replace_members("host", ["b", "c"])
+            assert teams.roster_payload(host, display_deadline=time.monotonic() + 5)[
+                "member_ids"
+            ] == ["b", "c"]
+        finally:
+            release.set()
+        assert first.result()["member_ids"] == ["a", "b"]
+    assert teams.roster_payload(host, display_deadline=time.monotonic() + 5)["member_ids"] == [
+        "b",
+        "c",
+    ]
+    assert calls == ["host", "host"]
+
+
+def test_display_roster_backend_failure_does_not_poison_next_read(team_env, monkeypatch):
+    teams = team_env["teams"]
+    host = team_env["agents"].get("host")
+    teams.replace_members("host", ["a", "b"])
+
+    def unavailable(_team_id):
+        raise RuntimeError("Docker backend unavailable")
+
+    with monkeypatch.context() as failing:
+        failing.setattr(teams, "_workspace_for", unavailable)
+        assert (
+            teams.roster_payload(host, display_deadline=time.monotonic() + 5)["roster_state"]
+            == "unknown"
+        )
+    assert teams.roster_payload(host, display_deadline=time.monotonic() + 5)["member_ids"] == [
+        "a",
+        "b",
+    ]

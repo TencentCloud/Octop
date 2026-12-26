@@ -12,10 +12,11 @@ from octop.infra.gateway.hitl.format import (
     extract_questions,
     format_ask_card,
     format_hitl_card,
+    format_question_fallback_text,
     is_ask_action_requests,
     parse_ask_reply,
 )
-from octop.infra.gateway.hitl.store import HitlPendingStore
+from octop.infra.gateway.hitl.store import HitlPendingRecord, HitlPendingStore
 
 SINGLE_CHOICE = [
     {
@@ -111,6 +112,18 @@ class TestDetection:
     def test_extract_questions_ignores_malformed(self) -> None:
         actions = [{"name": "ask_user_question", "args": {"questions": "nope"}}]
         assert extract_questions(actions) == []
+
+    def test_extract_questions_repairs_unescaped_inner_quotes(self) -> None:
+        malformed = (
+            '[{"question": "这个专家叫什么名字？", '
+            '"options": [{"label": "就叫"新闻猎手"", "description": "简洁直接"}, '
+            '{"label": "就叫"舆情监控专家"", "description": "偏专业感"}]}]'
+        )
+        actions = [{"name": "ask_user_question", "args": {"questions": malformed}}]
+        questions = extract_questions(actions)
+        assert len(questions) == 1
+        assert questions[0]["options"][0]["label"] == '就叫"新闻猎手"'
+        assert questions[0]["options"][1]["label"] == '就叫"舆情监控专家"'
 
 
 class TestCard:
@@ -309,6 +322,141 @@ class TestCoordinatorRouting:
         assert "Destination: Mountains" in resume
         assert "Budget: Premium" in resume
         assert "Transport: Train" in resume
+
+    @pytest.mark.asyncio
+    async def test_next_question_uses_native_card_when_channel_supports_it(self) -> None:
+        coordinator = HitlChannelCoordinator(HitlPendingStore())
+        sent: list[tuple[str, int]] = []
+
+        async def _send_native(rec: HitlPendingRecord) -> bool:
+            sent.append((rec.pending_id, rec.ask_question_index))
+            return True
+
+        coordinator.set_native_approval_sender(_send_native)
+        self._register(coordinator.store, THREE_QUESTIONS)
+        record = coordinator.resolve_ask_pending("sk1", agent_id="agent1", user_id=7)
+        assert record is not None
+
+        events = [
+            ev
+            async for ev in coordinator.iter_answer_resolution(
+                record,
+                "Mountains",
+                agent_manager=None,  # type: ignore[arg-type]
+                locale="zh",
+            )
+        ]
+        assert sent == [(record.pending_id, 1)]
+        assert events == []
+
+    def test_opt_id_selection_and_fallback_text_formatting(self) -> None:
+        questions = [
+            {
+                "header": "Stack",
+                "question": "Pick databases",
+                "multi_select": True,
+                "options": [
+                    {"label": "PostgreSQL", "description": "ACID"},
+                    {"label": "Redis", "description": "Cache"},
+                    {"label": "SQLite", "description": "Embedded"},
+                ],
+            }
+        ]
+        assert parse_ask_reply("opt_0; opt_2", questions, locale="en") == (
+            "User answered: PostgreSQL; SQLite"
+        )
+        rendered = format_question_fallback_text(questions, locale="zh", question_index=0)
+        assert "1. PostgreSQL — ACID" in rendered
+        assert "支持多选" in rendered
+
+        open_text = format_question_fallback_text(
+            [{"header": "猜城市", "question": "今天天气怎么样？"}],
+            locale="zh",
+            question_index=0,
+        )
+        assert open_text == "猜城市\n今天天气怎么样？"
+        assert "编号" not in open_text
+
+    def test_card_callback_rejects_stale_question_index_and_expired_cards(self) -> None:
+        coordinator = HitlChannelCoordinator(HitlPendingStore())
+        self._register(coordinator.store, THREE_QUESTIONS)
+        record = coordinator.resolve_ask_pending("sk1", agent_id="agent1", user_id=7)
+        assert record is not None
+
+        # Question 1 card matches index 0.
+        matched, stale = coordinator.resolve_ask_card_callback(
+            "sk1",
+            request_id=record.pending_id,
+            agent_id="agent1",
+            user_id=7,
+        )
+        assert not stale and matched is not None
+
+        # Advance to question 2.
+        coordinator.collect_ask_reply(record, "a", locale="en")
+
+        # Clicking question 1 again is stale and must not answer question 2.
+        matched, stale = coordinator.resolve_ask_card_callback(
+            "sk1",
+            request_id=record.pending_id,
+            agent_id="agent1",
+            user_id=7,
+        )
+        assert stale is True and matched is None
+
+        # Question 2 card matches index 1.
+        matched, stale = coordinator.resolve_ask_card_callback(
+            "sk1",
+            request_id=f"{record.pending_id}-q2",
+            agent_id="agent1",
+            user_id=7,
+        )
+        assert not stale and matched is not None
+
+        # Expiring the session invalidates the card callback.
+        coordinator.expire_pending_for_session("sk1", agent_id="agent1", user_id=7)
+        matched, stale = coordinator.resolve_ask_card_callback(
+            "sk1",
+            request_id=f"{record.pending_id}-q2",
+            agent_id="agent1",
+            user_id=7,
+        )
+        assert stale is True and matched is None
+
+    def test_expire_pending_for_session_clears_old_im_question(self) -> None:
+        coordinator = HitlChannelCoordinator(HitlPendingStore())
+        self._register(coordinator.store, SINGLE_CHOICE)
+        old = coordinator.resolve_ask_pending("sk1", agent_id="agent1", user_id=7)
+        assert old is not None
+        other = coordinator.store.register(
+            thread_id="thr2",
+            agent_id="agent1",
+            user_id=7,
+            session_key="sk2",
+            channel_type="wecom",
+            action_requests=SINGLE_CHOICE,
+            review_configs=None,
+        )
+
+        coordinator.expire_pending_for_session("sk1", agent_id="agent1", user_id=7)
+
+        assert old.status == "expired"
+        assert coordinator.resolve_ask_pending("sk1", agent_id="agent1", user_id=7) is None
+        assert other.status == "pending"
+
+    def test_resolve_ask_pending_ignores_previous_thread_after_rebind(self) -> None:
+        coordinator = HitlChannelCoordinator(HitlPendingStore())
+        self._register(coordinator.store, SINGLE_CHOICE)
+        assert (
+            coordinator.resolve_ask_pending(
+                "sk1", agent_id="agent1", user_id=7, thread_id="thr-new"
+            )
+            is None
+        )
+        assert (
+            coordinator.resolve_ask_pending("sk1", agent_id="agent1", user_id=7, thread_id="thr1")
+            is not None
+        )
 
 
 ASK_REVIEW = [{"action_name": "ask_user_question", "allowed_decisions": ["respond"]}]

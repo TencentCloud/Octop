@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from dataclasses import asdict, dataclass, field, replace
 from functools import cache
 from pathlib import Path
@@ -18,6 +19,23 @@ DEFAULT_MAX_UPLOAD_MB = 100
 MIN_MAX_UPLOAD_MB = 1
 MAX_MAX_UPLOAD_MB = 1024
 DEFAULT_BROWSER_IDLE_TIMEOUT_MINUTES = 30
+DEFAULT_THEME = "default"
+_THEME_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def normalize_theme_id(value: object) -> str:
+    """Return a validated theme id, defaulting empty/None to ``default``."""
+    if value is None:
+        return DEFAULT_THEME
+    if not isinstance(value, str):
+        raise ValueError("theme must be a string")
+    text = value.strip()
+    if not text:
+        return DEFAULT_THEME
+    if not _THEME_ID_RE.match(text):
+        raise ValueError("theme must be 1-64 characters of letters, digits, '.', '_', or '-'")
+    return text
+
 
 _VALID_DRIVERS = frozenset({"sqlite", "postgresql"})
 
@@ -135,10 +153,12 @@ class OctopConfig:
     login_lockout_seconds: int = 900
     cors_origins: list[str] = field(default_factory=list)
     default_timezone: str = "Asia/Shanghai"
+    inject_current_time: bool = True
     # Optional explicit git executable for self-hosted installs whose service
     # PATH does not include it (Homebrew / Git for Windows / NixOS).
     git_binary: str = ""
     enable_dashboard: bool = True
+    theme: str = DEFAULT_THEME
     enable_api_docs: bool = False
     require_setup_password: bool = True
     database: DatabaseConfig = field(default_factory=DatabaseConfig)
@@ -552,7 +572,14 @@ def validate_persisted_config(raw: dict[str, Any]) -> None:
         except ZoneInfoNotFoundError:
             raise ValueError("default_timezone must be an IANA timezone name") from None
     _optional_str(raw, "git_binary")
-    for key in ("enable_dashboard", "enable_api_docs", "require_setup_password"):
+    if "theme" in raw:
+        normalize_theme_id(raw.get("theme"))
+    for key in (
+        "enable_dashboard",
+        "enable_api_docs",
+        "require_setup_password",
+        "inject_current_time",
+    ):
         _optional_bool(raw, key)
     upload = _optional_int(raw, "max_upload_mb")
     if upload is not None and not MIN_MAX_UPLOAD_MB <= upload <= MAX_MAX_UPLOAD_MB:
@@ -660,12 +687,19 @@ def load_config(path: Path) -> OctopConfig:
         v := os.environ.get("OCTOP_CRON_TIMEZONE")
     ):
         merged["default_timezone"] = v
+    _optional_bool(raw, "inject_current_time")
+    inject_current_time = raw.get("inject_current_time") is not False
+    if v := os.environ.get("OCTOP_INJECT_CURRENT_TIME"):
+        inject_current_time = _coerce_bool("OCTOP_INJECT_CURRENT_TIME", v, inject_current_time)
     if v := os.environ.get("OCTOP_CORS_ORIGINS"):
         merged["cors_origins"] = [s.strip() for s in v.split(",") if s.strip()]
     if v := os.environ.get("OCTOP_ENABLE_DASHBOARD"):
         merged["enable_dashboard"] = _coerce_bool(
             "OCTOP_ENABLE_DASHBOARD", v, bool(merged["enable_dashboard"])
         )
+    theme = normalize_theme_id(merged.get("theme", DEFAULT_THEME))
+    if v := os.environ.get("OCTOP_THEME"):
+        theme = normalize_theme_id(v)
     if v := os.environ.get("OCTOP_ENABLE_API_DOCS"):
         merged["enable_api_docs"] = _coerce_bool(
             "OCTOP_ENABLE_API_DOCS", v, bool(merged["enable_api_docs"])
@@ -809,8 +843,10 @@ def load_config(path: Path) -> OctopConfig:
         login_lockout_seconds=int(merged.get("login_lockout_seconds", 900)),
         cors_origins=list(merged.get("cors_origins") or []),
         default_timezone=str(merged.get("default_timezone") or "Asia/Shanghai"),
+        inject_current_time=inject_current_time,
         git_binary=str(merged.get("git_binary") or "").strip(),
         enable_dashboard=bool(merged["enable_dashboard"]),
+        theme=theme,
         enable_api_docs=bool(merged["enable_api_docs"]),
         require_setup_password=bool(merged["require_setup_password"]),
         database=parse_database_config(merged_db),

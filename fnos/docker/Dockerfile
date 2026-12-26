@@ -16,6 +16,7 @@
 # 另外用 bake-desktop.sh 装入虚拟桌面和系统 Chromium，但不启动。
 # 桌面组件已包含浏览器，不再另下 Playwright Chromium。
 # 运行时带 Node.js 20（node / npm / npx），供依赖 Node 的技能使用。
+# 另装网络探测工具：ping、nc、telnet，以及 dnsutils（dig / nslookup / host）。
 # 飞牛 Docker 版安装包不构建本文件，而是拉取由 deploy/docker/Dockerfile 打出的镜像；
 # 两份 Dockerfile 的 Node 运行时保持一致。
 # Laya 不打进镜像：CPU 版 PyTorch 加多语言检查点大约要 4 GB 磁盘。
@@ -32,17 +33,23 @@ FROM node:20-slim AS frontend-builder
 # 与 docker/Dockerfile 相同：2048 在 Vite chunk 渲染时会触顶 abort（退出码 134）。
 ARG NODE_MAX_OLD_SPACE_SIZE=4096
 ARG NPM_REGISTRY=
-WORKDIR /build/dashboard
+WORKDIR /build
 
-COPY dashboard/package.json dashboard/package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm \
-    if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
-    && npm ci --prefer-offline --no-audit
+RUN corepack enable && corepack prepare pnpm@12.15.0 --activate
 
-COPY dashboard/ ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
+COPY packages/dashboard/package.json ./packages/dashboard/
+COPY packages/ui/package.json ./packages/ui/
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    if [ -n "$NPM_REGISTRY" ]; then pnpm config set registry "$NPM_REGISTRY"; fi \
+    && pnpm install --frozen-lockfile
 
-RUN mkdir -p ../src/octop/dashboard
-RUN NODE_ENV=production NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}" npx vite build
+COPY packages/dashboard/ ./packages/dashboard/
+COPY packages/ui/ ./packages/ui/
+COPY src/octop/infra/gateway/channels/catalog.json /build/src/octop/infra/gateway/channels/catalog.json
+
+RUN mkdir -p src/octop/dashboard
+RUN NODE_ENV=production NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}" pnpm --filter octop-dashboard run build:docker
 
 # ---------------------------------------------------------------------------
 # 阶段 2 — Python 运行时 + 预构建前端 + 全部附加组件
@@ -83,6 +90,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         git \
         postgresql-client \
         ripgrep \
+        dnsutils \
+        iputils-ping \
+        netcat-openbsd \
+        telnet \
     && rm -rf /var/lib/apt/lists/*
 
 # 技能和专家 shell 会调用 node / npm / npx。从前端构建阶段复用 Node 20。

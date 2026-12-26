@@ -277,3 +277,27 @@ test("stop() refuses connections afterwards", async () => {
   await relay.stop();
   await assert.rejects(dial(port, `/${endpoint.token}/api/terminal/ws`), /ECONNREFUSED/);
 });
+
+test("closeConnections() tears down active tunnels while keeping the relay listening", async () => {
+  const upstream = await startUpstream();
+  const relay = new WsRelay({ backendPort: () => upstream.port, allowedOrigin: ORIGIN });
+  const endpoint = await relay.start();
+  const port = Number(new URL(endpoint.baseUrl).port);
+  try {
+    const first = await dial(port, `/${endpoint.token}/api/terminal/ws`);
+    assert.equal(first.status, 101);
+    const socket = first.socket!;
+    const closed = new Promise<void>((resolve) => socket.once("close", () => resolve()));
+
+    relay.closeConnections();
+    await closed;
+    assert.notEqual(relay.endpoint, null);
+
+    const second = await dial(port, `/${endpoint.token}/api/terminal/ws`);
+    assert.equal(second.status, 101);
+    second.socket?.destroy();
+  } finally {
+    await relay.stop();
+    await upstream.close();
+  }
+});

@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from octop.infra.utils.host_dirs import assert_safe_host_file
+
 _INSTALL_TIMEOUT_S = 300.0
 _VERSION_RE = re.compile(r"(\d+\.\d+\.\d+(?:[-+][\w.]+)?)")
 # fnOS / 容器里 Octop 常以非 root 用户运行，npm 全局目录（/usr/local）不可写，
@@ -73,6 +75,13 @@ _SPECS: dict[str, CliInstallSpec] = {
         npm_package=None,
         doc_url="https://obsidian.md/cli",
         guide_url="https://obsidian.md/zh/cli",
+    ),
+    "open-computer-use": CliInstallSpec(
+        kind="open-computer-use",
+        binary="open-computer-use",
+        npm_package="open-computer-use",
+        doc_url="https://github.com/TencentCloud/Octop/blob/main/docs/computer-use.md",
+        guide_url=None,
     ),
 }
 
@@ -309,7 +318,23 @@ def _place_obsidian_binary(source: str, dest: str) -> None:
 
 
 def _locate_binary(spec: CliInstallSpec) -> str | None:
-    return shutil.which(spec.binary)
+    found = shutil.which(spec.binary)
+    if found is None and spec.npm_package:
+        npm = shutil.which("npm")
+        if npm:
+            _, prefix_bin = _npm_prefix_info(npm)
+            _prepend_path(prefix_bin)
+            found = shutil.which(spec.binary)
+    return found
+
+
+def locate_connector_binary(kind: str) -> str | None:
+    """Resolve the host binary for a CLI connector, adding npm bin dirs to PATH."""
+    ensure_cli_path()
+    spec = get_cli_install_spec(kind)
+    if spec is None:
+        return None
+    return _locate_binary(spec)
 
 
 def locate_obsidian_binary(explicit: str | None = None) -> str:
@@ -317,9 +342,10 @@ def locate_obsidian_binary(explicit: str | None = None) -> str:
     ensure_cli_path()
     path = str(explicit or "").strip()
     if path:
-        if not os.path.isfile(path):
-            raise ValueError(OBSIDIAN_CLI_MISSING)
-        return path
+        try:
+            return assert_safe_host_file(path, restrict_to_home=False)
+        except ValueError as exc:
+            raise ValueError(OBSIDIAN_CLI_MISSING) from exc
     found = shutil.which("obsidian")
     if found:
         return found
@@ -404,7 +430,7 @@ def install_connector_cli(kind: str) -> dict[str, Any]:
 
     # npm 全局目录（默认 /usr/local）不可写时（fnOS/容器内非 root 用户），
     # 自动降级到用户级目录 ~/.npm-global 安装，避免 EACCES 导致安装失败。
-    prefix, _ = _npm_prefix_info(npm)
+    prefix, prefix_bin = _npm_prefix_info(npm)
     install_args = [npm, "install", "-g"]
     user_prefix: str | None = None
     if not _prefix_writable(prefix):
@@ -450,9 +476,12 @@ def install_connector_cli(kind: str) -> dict[str, Any]:
             msg = f"{msg}。请在主机手动执行：{status['install_command']}"
         return _fail(status, msg)
 
-    # 降级安装到用户级目录后，把该 bin 目录加入进程 PATH，使状态检测与后续 CLI 调用可见。
+    # 安装完成后把实际安装的 bin 目录（用户级 ~/.npm-global 或可写全局 prefix）
+    # 加入进程 PATH，使状态检测与后续 CLI 调用立刻可见。
     if user_prefix is not None:
         ensure_cli_path()
+    else:
+        _prepend_path(prefix_bin)
 
     refreshed = cli_install_status(kind)
     if user_prefix is not None:

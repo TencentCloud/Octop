@@ -23,6 +23,9 @@ logger = logging.getLogger(__name__)
 
 HOST_KEY = "octop_team_file_host"
 DIR_KEY = "octop_team_file_dir"
+# Room thread and speaker for host-workspace checkpoints. The harness capture
+# on the member does not see these writes.
+ROOM_THREAD_KEY = "octop_team_room_thread"
 EXECUTE_KEY = "octop_team_file_execute"
 # Directories the member already passes to deepagents (skills, subagents, and
 # any later roots resolved the same way). Read-only for this turn.
@@ -130,6 +133,8 @@ class TurnFileTarget:
     execute: bool
     bridge_token: str = ""
     host_id: str = ""
+    room_thread: str = ""
+    speaker_id: str = ""
 
 
 _TURN: ContextVar[TurnFileTarget | None] = ContextVar("octop_turn_file_target", default=None)
@@ -152,6 +157,8 @@ def _turn_from_config(cfg: dict[str, Any] | None) -> TurnFileTarget | None:
         execute=capability_enabled(cfg, "execute"),
         bridge_token=bridge,
         host_id=host,
+        room_thread=str(cfg.get(ROOM_THREAD_KEY) or "").strip(),
+        speaker_id=str(cfg.get(MEMBER_KEY) or "").strip(),
     )
 
 

@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import Depends, Header, Query, Request
 
+from octop.infra.auth.agent_access import agent_request_allowed
 from octop.infra.auth.tokens import (
     PURPOSE_ACCESS,
+    PURPOSE_AGENT,
+    signed_token_purpose,
     token_mfa_version,
     token_password_version,
     token_purpose,
@@ -34,13 +38,15 @@ else:
 # 2/3 means a 24h token renews after about 8h of use, so a workday's last
 # request still covers the next morning. A full day idle still expires.
 ACCESS_TOKEN_RESPONSE_HEADER = "X-Octop-Access-Token"
+# Request handlers for cacheable authenticated resources can opt out of sliding
+# renewal without coupling the JWT middleware to URL patterns.
+SKIP_SLIDING_RENEWAL_ATTR = "octop_skip_sliding_renewal"
 _SLIDING_RENEW_REMAINING_FRACTION = 2 / 3
 
 
 # Paths that bypass JWT middleware (setup wizard, health, login).
 _JWT_EXEMPT_PREFIXES = (
     "/api/setup/",
-    "/api/health/",
     "/api/i18n/",
     "/api/connectors/oauth/callback",
     "/api/internal/mcp/",
@@ -48,9 +54,14 @@ _JWT_EXEMPT_PREFIXES = (
     "/api/downloads/link/",
     # Read-only conversation links: the unguessable token is the credential.
     "/api/shares/",
+    # External IM platform webhooks (verified by channel signature / verify_token).
+    "/api/channels/webhook/",
 )
 _JWT_EXEMPT_EXACT = (
     "/api/health",
+    "/api/health/",
+    "/api/memory-mcp/codex-review",  # Checks live Memory credential and per-token model grant.
+    "/api/memory-mcp/codex-config",  # Authenticated through the live Memory space token.
     "/api/auth/login",
     # Desktop shells renew an expired session here; the device token is the
     # credential and the router enforces shell-flag + loopback + digest match.
@@ -84,7 +95,44 @@ def is_jwt_exempt_path(path: str) -> bool:
     return path in ext.exact or any(path.startswith(p) for p in ext.prefixes)
 
 
+def enforce_agent_token_boundary(request: Request, server: OctopServer) -> None:
+    """Refuse an ``agent`` token outside its boundary, on every route.
+
+    Runs before the JWT exemptions: sign-in and other public routes ignore the
+    bearer token, so they would otherwise accept a request the agent boundary
+    forbids.
+    """
+    raw = extract_raw_token(
+        authorization=request.headers.get("authorization"),
+        access_token=request.query_params.get("access_token"),
+    )
+    if not raw or server.services is None:
+        return
+    secret = server.services.secret_repo.get("jwt")
+    if secret is None or signed_token_purpose(secret, raw) != PURPOSE_AGENT:
+        return
+    if not agent_request_allowed(request.method, request.url.path):
+        raise OctopError(ErrorCode.FORBIDDEN, "not available to agents")
+
+
+_PLUGIN_UI_ASSET_PATH_RE = re.compile(r"^/api/plugins/[A-Za-z0-9][A-Za-z0-9._-]*/ui/.+")
+
+
+def is_public_branding_request(request: Request) -> bool:
+    return request.method == "GET" and request.url.path in (
+        "/api/branding",
+        "/api/branding/image",
+        "/api/branding/manifest.webmanifest",
+    )
+
+
 def is_jwt_exempt_request(request: Request) -> bool:
+    if is_public_branding_request(request):
+        return True
+    if request.method in ("GET", "HEAD") and _PLUGIN_UI_ASSET_PATH_RE.fullmatch(request.url.path):
+        # Authenticated inside ``get_plugin_ui_asset`` via Bearer JWT or the
+        # path-scoped ``octop_plugin_app_session`` HttpOnly cookie.
+        return True
     return is_jwt_exempt_path(request.url.path)
 
 
@@ -130,12 +178,28 @@ def _decode(server: OctopServer, token: str) -> dict[str, Any]:
         raise OctopError(ErrorCode.AUTH_FAILED, "invalid token") from exc
 
 
-def resolve_user_from_token(server: OctopServer, token: str) -> User:
+def resolve_user_from_token(
+    server: OctopServer,
+    token: str,
+    *,
+    method: str | None = None,
+    path: str | None = None,
+) -> User:
+    """Resolve the user of an access token.
+
+    ``agent`` tokens (minted by the ``octop_api`` tool) are accepted too, but only
+    when the caller passes the request ``method`` and ``path`` and they fall inside
+    :func:`octop.infra.auth.agent_access.agent_request_allowed`.
+    """
     payload = _decode(server, token)
     try:
         purpose = token_purpose(payload)
     except InvalidToken as exc:
         raise OctopError(ErrorCode.AUTH_FAILED, "invalid token") from exc
+    if purpose == PURPOSE_AGENT and (
+        method is None or path is None or not agent_request_allowed(method, path)
+    ):
+        raise OctopError(ErrorCode.FORBIDDEN, "not available to agents")
     # Fail closed: only access tokens are accepted on normal API paths.
     # Missing purpose ≡ access only while the user's mfa_version is still 0.
     assert server.services is not None
@@ -148,7 +212,7 @@ def resolve_user_from_token(server: OctopServer, token: str) -> User:
     if purpose is None:
         if current_version != 0:
             raise OctopError(ErrorCode.AUTH_FAILED, "invalid token")
-    elif purpose != PURPOSE_ACCESS:
+    elif purpose not in (PURPOSE_ACCESS, PURPOSE_AGENT):
         raise OctopError(ErrorCode.AUTH_FAILED, "invalid token")
     try:
         claim_version = token_mfa_version(payload)
@@ -211,7 +275,7 @@ def authenticate_request(request: Request, server: OctopServer) -> User:
     )
     if not raw:
         raise OctopError(ErrorCode.MISSING_CREDENTIALS, "missing credentials")
-    return resolve_user_from_token(server, raw)
+    return resolve_user_from_token(server, raw, method=request.method, path=request.url.path)
 
 
 async def current_user(
@@ -226,7 +290,7 @@ async def current_user(
     raw = extract_raw_token(authorization=authorization, access_token=access_token)
     if not raw:
         raise OctopError(ErrorCode.MISSING_CREDENTIALS, "missing credentials")
-    return resolve_user_from_token(server, raw)
+    return resolve_user_from_token(server, raw, method=request.method, path=request.url.path)
 
 
 def require_permission(key: str) -> Callable[..., Awaitable[User]]:

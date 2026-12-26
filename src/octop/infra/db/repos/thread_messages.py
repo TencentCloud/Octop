@@ -199,6 +199,27 @@ class ThreadMessageRepo:
             ).fetchall()
         return [str(row["thread_id"]) for row in rows]
 
+    def recent_json(
+        self,
+        thread_id: str,
+        *,
+        roles: Sequence[str],
+        limit: int = 8,
+    ) -> list[str]:
+        """Return the newest projected messages for *roles*, newest first."""
+        wanted = [role for role in roles if role]
+        if not thread_id or not wanted or limit <= 0:
+            return []
+        placeholders = ",".join("?" for _ in wanted)
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT message_json FROM thread_messages "  # noqa: S608 - placeholders only
+                f"WHERE thread_id = ? AND role IN ({placeholders}) "
+                "ORDER BY seq DESC LIMIT ?",
+                (thread_id, *wanted, limit),
+            ).fetchall()
+        return [str(row["message_json"]) for row in rows]
+
     def page(
         self,
         thread_id: str,

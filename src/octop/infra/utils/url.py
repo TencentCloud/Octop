@@ -1,14 +1,18 @@
 """URL helpers shared across infra and API layers."""
 
+import re
+
+_SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*)://")
+
 
 def normalize_nav_url(raw: str) -> str:
     """``baidu.com`` → ``https://baidu.com``; empty input → ``\"\"``."""
     t = raw.strip()
     if not t:
         return ""
-    lower = t.lower()
-    if "://" in lower:
-        if lower.startswith(("http://", "https://")):
+    scheme = _SCHEME_RE.match(t)
+    if scheme:
+        if scheme.group(1).lower() in ("http", "https"):
             return t
         return ""
     if t.startswith("//"):

@@ -50,11 +50,47 @@ def test_knowledge_tables_migrated(db: SqlitePool) -> None:
         "knowledge_bases",
         "knowledge_documents",
     }.issubset(names)
-    assert v == 26
+    assert v == 33
     assert "knowledge_base_members" not in names
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
     assert "knowledge_base_id" in cols
     assert "max_documents" in cols
+
+
+@pytest.mark.parametrize("version", [32, 33])
+def test_document_order_index_upgrade_and_repair(db: SqlitePool, version: int) -> None:
+    with db.connect() as conn:
+        conn.execute("DROP INDEX idx_knowledge_documents_kb_dir_path")
+        conn.execute("UPDATE _schema_version SET version = ?", (version,))
+    run_migrations(db)
+    run_migrations(db)
+    with db.connect() as conn:
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 33
+        keys = conn.execute("PRAGMA index_xinfo(idx_knowledge_documents_kb_dir_path)").fetchall()
+    assert [(row["name"], row["desc"]) for row in keys if row["key"]] == [
+        ("kb_id", 0),
+        ("is_dir", 1),
+        ("path", 0),
+    ]
+
+
+@pytest.mark.parametrize("prefix", ["", "notes"])
+def test_list_children_uses_ordered_index(
+    db: SqlitePool, repo: KnowledgeRepo, owner_id: int, prefix: str
+) -> None:
+    kb = repo.create_base(owner_user_id=owner_id, name="Docs")
+    repo.ensure_folder(kb.id, "notes/law")
+    statements: list[str] = []
+    with db.connect() as conn:
+        conn.set_trace_callback(statements.append)
+        try:
+            assert repo.list_children(kb.id, prefix, limit=40)
+        finally:
+            conn.set_trace_callback(None)
+        query = next(sql for sql in statements if "FROM knowledge_documents" in sql)
+        plan = [row["detail"] for row in conn.execute("EXPLAIN QUERY PLAN " + query)]
+    assert any("idx_knowledge_documents_kb_dir_path" in step for step in plan)
+    assert not any("TEMP B-TREE" in step for step in plan)
 
 
 def test_path_layout_knowledge_dir(tmp_path: Path) -> None:
@@ -169,7 +205,7 @@ def test_migration_007_rebuilds_text_primary_keys(tmp_path: Path) -> None:
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         conn.execute("UPDATE _schema_version SET version = 6")
         conn.executescript(
@@ -382,3 +418,326 @@ def test_delete_folder_is_case_sensitive(repo: KnowledgeRepo, owner_id: int) -> 
 
     assert {row.path for row in removed} == {"Docs", "Docs/upper.txt"}
     assert repo.get_document(survivor) is not None
+
+
+def test_v30_upgrade_keeps_existing_document_and_source_on_replay(tmp_path: Path) -> None:
+    pool = SqlitePool(tmp_path / "upgrade.db")
+    run_migrations(pool)
+    repo = KnowledgeRepo(pool)
+    owner = UserRepo(pool).create(username="web", password_hash="h", role="user")
+    kb = repo.create_base(owner_user_id=owner, name="Docs", embedding_model="model")
+    doc = repo.create_document(
+        kb_id=kb.id, filename="before.md", content_type="text/markdown", byte_size=5
+    )
+    with pool.connect() as conn:
+        conn.execute("ALTER TABLE knowledge_documents DROP COLUMN source_url")
+        conn.execute("UPDATE _schema_version SET version = 29")
+    run_migrations(pool)
+    existing = repo.get_document(doc.id)
+    assert existing is not None and existing.source_url == ""
+    web = repo.create_document(
+        kb_id=kb.id,
+        filename="web.md",
+        content_type="text/markdown",
+        byte_size=7,
+        source_url="https://example.com",
+    )
+    with pool.connect() as conn:
+        conn.execute("UPDATE _schema_version SET version = 29")
+    run_migrations(pool)
+    assert repo.get_document(web.id) == web
+
+
+def test_list_children_root_returns_top_level_only(repo: KnowledgeRepo, owner_id: int) -> None:
+    """Opening a base must not pull nested rows: the root level is one query."""
+    kb = repo.create_base(owner_user_id=owner_id, name="Deep")
+    repo.ensure_folder(kb.id, "notes/law")
+    repo.create_document(
+        kb_id=kb.id,
+        filename="readme.md",
+        path="readme.md",
+        content_type="text/markdown",
+        byte_size=1,
+    )
+
+    assert {row.path for row in repo.list_children(kb.id)} == {"notes", "readme.md"}
+
+
+def test_list_children_ignores_like_wildcards_and_case(repo: KnowledgeRepo, owner_id: int) -> None:
+    kb = repo.create_base(owner_user_id=owner_id, name="Branch")
+    _folder_with_doc(repo, kb.id, "a_b", "a_b/keep.txt")
+    _folder_with_doc(repo, kb.id, "axb", "axb/other.txt")
+    _folder_with_doc(repo, kb.id, "a%b", "a%b/percent.txt")
+    _folder_with_doc(repo, kb.id, "Docs", "Docs/upper.txt")
+    _folder_with_doc(repo, kb.id, "docs", "docs/lower.txt")
+    _folder_with_doc(repo, kb.id, "产品 📁/子目录/深层", "产品 📁/子目录/深层/说明.md")
+
+    assert [row.path for row in repo.list_children(kb.id, "a_b")] == ["a_b/keep.txt"]
+    assert [row.path for row in repo.list_children(kb.id, "a%b")] == ["a%b/percent.txt"]
+    assert [row.path for row in repo.list_children(kb.id, "Docs")] == ["Docs/upper.txt"]
+    assert [row.path for row in repo.list_children(kb.id, "docs")] == ["docs/lower.txt"]
+    assert [row.path for row in repo.list_children(kb.id, "产品 📁")] == ["产品 📁/子目录"]
+    assert [row.path for row in repo.list_children(kb.id, "产品 📁/子目录")] == [
+        "产品 📁/子目录/深层"
+    ]
+    assert [row.path for row in repo.list_children(kb.id, "产品 📁/子目录/深层")] == [
+        "产品 📁/子目录/深层/说明.md"
+    ]
+    assert repo.list_children(kb.id, "不存在") == []
+
+
+def test_list_children_filters_files_recursively_and_validates_cursor(
+    repo: KnowledgeRepo, owner_id: int
+) -> None:
+    from octop.infra.db.repos.knowledge import InvalidDocumentCursorError
+
+    kb = repo.create_base(owner_user_id=owner_id, name="Search")
+    other = repo.create_base(owner_user_id=owner_id, name="Other")
+    folder, first = _folder_with_doc(repo, kb.id, "Docs", "Docs/A%_1.md")
+    _, second = _folder_with_doc(repo, kb.id, "Docs/Sub", "Docs/Sub/B%_2.md")
+    _, wildcard = _folder_with_doc(repo, kb.id, "Docs", "Docs/A%x1.md")
+    _, sibling = _folder_with_doc(repo, kb.id, "Docs2", "Docs2/C%_3.md")
+    _, foreign = _folder_with_doc(repo, other.id, "Docs", "Docs/D%_4.md")
+    repo.update_document(wildcard, status="failed")
+
+    assert [d.id for d in repo.list_children(kb.id, query="%_")] == [first, second, sibling]
+    assert [d.id for d in repo.list_children(kb.id, query="docs/SUB")] == [second]
+    assert [d.id for d in repo.list_children(kb.id, "Docs", status="failed")] == [wildcard]
+    assert repo.list_children(kb.id, "docs", query=".md") == []
+    page = repo.list_children(kb.id, "Docs", query=".MD", status="pending", limit=1)
+    assert [d.id for d in page] == [first]
+    next_page = repo.list_children(
+        kb.id, "Docs", query=".MD", status="pending", limit=1, after_id=first
+    )
+    assert [d.id for d in next_page] == [second]
+    assert repo.list_children(kb.id, "Docs", query=".MD", limit=1, after_id=second) == []
+    for invalid in (folder, wildcard, sibling, foreign):
+        with pytest.raises(InvalidDocumentCursorError):
+            repo.list_children(
+                kb.id, "Docs", query="%_", status="pending", limit=1, after_id=invalid
+            )
+    with pytest.raises(InvalidDocumentCursorError):
+        repo.list_children(kb.id, "Docs", query="Sub", limit=1, after_id=first)
+
+
+def test_list_children_folders_kind_and_pagination_boundaries(
+    repo: KnowledgeRepo, owner_id: int
+) -> None:
+    from octop.infra.db.repos.knowledge import InvalidDocumentCursorError
+
+    other_kb = repo.create_base(owner_user_id=owner_id, name="Other", max_documents=0)
+    other_doc = repo.create_document(
+        kb_id=other_kb.id,
+        filename="foreign.md",
+        content_type="text/markdown",
+        byte_size=1,
+    )
+
+    for count in (0, 39, 40, 41, 262):
+        kb = repo.create_base(owner_user_id=owner_id, name=f"Scale-{count}", max_documents=0)
+        folder_count = min(count, 5)
+        file_count = count - folder_count
+        with repo._db.transaction() as conn:
+            for idx in range(folder_count):
+                name = f"dir_{idx:04d}"
+                conn.execute(
+                    "INSERT INTO knowledge_documents("
+                    "document_id, kb_id, path, filename, is_dir, content_type, byte_size, "
+                    "content_hash, status, error_message, chunk_count, created_at, updated_at"
+                    ") VALUES (?, ?, ?, ?, 1, 'application/x-directory', 0, '', 'ready', '', 0, 1, 1)",
+                    (f"{kb.id}-d-{idx:04d}", kb.id, name, name),
+                )
+            for idx in range(file_count):
+                name = f"file_{idx:04d}.md"
+                conn.execute(
+                    "INSERT INTO knowledge_documents("
+                    "document_id, kb_id, path, filename, is_dir, content_type, byte_size, "
+                    "content_hash, status, error_message, chunk_count, created_at, updated_at"
+                    ") VALUES (?, ?, ?, ?, 0, 'text/markdown', 1, '', 'ready', '', 0, 1, 1)",
+                    (f"{kb.id}-f-{idx:04d}", kb.id, name, name),
+                )
+        expected_all = repo.list_children(kb.id, "")
+        assert len(expected_all) == count
+        stitched = []
+        cursor: str | None = None
+        pages = 0
+        while True:
+            page = repo.list_children(kb.id, "", limit=40, after_id=cursor)
+            pages += 1
+            stitched.extend(page)
+            if len(page) < 40:
+                break
+            cursor = page[-1].id
+        assert [row.id for row in stitched] == [row.id for row in expected_all]
+        if count == 40:
+            # Exact full page fetches one trailing empty page to confirm end.
+            assert pages == 2
+        if count > 0:
+            folders = repo.list_children(kb.id, "", kind="folders")
+            assert len(folders) == folder_count
+            assert all(row.is_dir for row in folders)
+            # Cross-KB cursor must be rejected.
+            with pytest.raises(InvalidDocumentCursorError):
+                repo.list_children(kb.id, "", limit=40, after_id=other_doc.id)
+
+
+def test_list_children_paginates_ten_thousand_items(repo: KnowledgeRepo, owner_id: int) -> None:
+    kb = repo.create_base(owner_user_id=owner_id, name="TenK", max_documents=0)
+    with repo._db.transaction() as conn:
+        conn.executemany(
+            "INSERT INTO knowledge_documents("
+            "document_id, kb_id, path, filename, is_dir, content_type, byte_size, "
+            "content_hash, status, error_message, chunk_count, created_at, updated_at"
+            ") VALUES (?, ?, ?, ?, 0, 'text/markdown', 1, '', 'ready', '', 0, 1, 1)",
+            [(f"tenk-{i:05d}", kb.id, f"doc_{i:05d}.md", f"doc_{i:05d}.md") for i in range(10_000)],
+        )
+
+    stitched: list[str] = []
+    cursor: str | None = None
+    pages = 0
+    while True:
+        page = repo.list_children(kb.id, "", limit=100, after_id=cursor)
+        pages += 1
+        stitched.extend(row.path for row in page)
+        if len(page) < 100:
+            break
+        cursor = page[-1].id
+
+    assert pages == 101
+    assert len(stitched) == 10_000
+    assert stitched == [f"doc_{i:05d}.md" for i in range(10_000)]
+
+
+def test_list_children_rejects_invalid_moved_and_wrong_kind_cursors(
+    repo: KnowledgeRepo, owner_id: int
+) -> None:
+    from octop.infra.db.repos.knowledge import InvalidDocumentCursorError
+
+    kb = repo.create_base(owner_user_id=owner_id, name="Cursor")
+    kb2 = repo.create_base(owner_user_id=owner_id, name="Other")
+    folder_a = repo.ensure_folder(kb.id, "alpha")
+    repo.ensure_folder(kb.id, "beta")
+    root_file = repo.create_document(
+        kb_id=kb.id, filename="root.md", content_type="text/markdown", byte_size=1
+    )
+    nested_file = repo.create_document(
+        kb_id=kb.id,
+        filename="child.md",
+        path="alpha/child.md",
+        content_type="text/markdown",
+        byte_size=1,
+    )
+    other_file = repo.create_document(
+        kb_id=kb2.id, filename="other.md", content_type="text/markdown", byte_size=1
+    )
+
+    with pytest.raises(ValueError, match="after_id requires limit"):
+        repo.list_children(kb.id, "", after_id=root_file.id)
+    with pytest.raises(InvalidDocumentCursorError):
+        repo.list_children(kb.id, "", limit=10, after_id="missing-id")
+    with pytest.raises(InvalidDocumentCursorError):
+        repo.list_children(kb.id, "", limit=10, after_id=other_file.id)
+    with pytest.raises(InvalidDocumentCursorError):
+        repo.list_children(kb.id, "", limit=10, after_id=nested_file.id)
+    with pytest.raises(InvalidDocumentCursorError):
+        repo.list_children(kb.id, "alpha", limit=10, after_id=folder_a.id)
+    with pytest.raises(InvalidDocumentCursorError):
+        repo.list_children(kb.id, "", limit=10, after_id=root_file.id, kind="folders")
+    with pytest.raises(InvalidDocumentCursorError):
+        repo.list_children(kb.id, "empty_missing", limit=10, after_id=root_file.id)
+
+    # Moving the anchor out of its directory invalidates the cursor.
+    repo.move_document(kb.id, nested_file.id, "beta")
+    with pytest.raises(InvalidDocumentCursorError):
+        repo.list_children(kb.id, "alpha", limit=10, after_id=nested_file.id)
+
+
+def test_list_children_sql_binds_like_pattern_without_raw_percent(
+    db: SqlitePool, owner_id: int
+) -> None:
+    from octop.infra.db.pool import qmark_to_pyformat
+
+    repo = KnowledgeRepo(db)
+    kb = repo.create_base(owner_user_id=owner_id, name="SqlCheck")
+    folder = repo.ensure_folder(kb.id, "dir_1")
+    doc = repo.create_document(
+        kb_id=kb.id,
+        filename="a.md",
+        path="dir_1/a.md",
+        content_type="text/markdown",
+        byte_size=1,
+    )
+
+    captured: list[str] = []
+
+    class _TracingPool:
+        dialect = "sqlite"
+
+        def connect(self):
+            from contextlib import contextmanager
+
+            @contextmanager
+            def _ctx():
+                with db.connect() as conn:
+
+                    class _Proxy:
+                        def execute(self, sql: str, params=()):
+                            captured.append(sql)
+                            return conn.execute(sql, params)
+
+                    yield _Proxy()
+
+            return _ctx()
+
+    traced = KnowledgeRepo(_TracingPool())  # type: ignore[arg-type]
+    traced.list_children(kb.id, "", limit=40)
+    traced.list_children(kb.id, "", query="dir_%", status="pending", limit=40)
+    traced.list_children(kb.id, "", limit=40, after_id=folder.id, kind="folders")
+    traced.list_children(kb.id, "dir_1", limit=40)
+    traced.list_children(kb.id, "dir_1", limit=40, after_id=doc.id)
+
+    assert captured
+    for sql in captured:
+        assert "%" not in sql, f"raw percent in SQL breaks psycopg placeholder conversion: {sql}"
+        converted = qmark_to_pyformat(sql)
+        try:
+            from psycopg._queries import _query2pg  # type: ignore[import-not-found]
+        except ImportError:
+            continue
+        _query2pg(converted.encode("utf-8"), "utf8")
+
+
+def test_get_documents_by_ids_and_navigation_projection(repo: KnowledgeRepo, owner_id: int) -> None:
+    kb = repo.create_base(owner_user_id=owner_id, name="Batch")
+    other = repo.create_base(owner_user_id=owner_id, name="Other")
+    folder = repo.ensure_folder(kb.id, "guide")
+    doc_b = repo.create_document(
+        kb_id=kb.id,
+        filename="b.md",
+        path="guide/b.md",
+        content_type="text/markdown",
+        byte_size=1,
+        source_url="https://example.com/b",
+    )
+    doc_a = repo.create_document(
+        kb_id=kb.id,
+        filename="a.txt",
+        path="a.txt",
+        content_type="text/plain",
+        byte_size=1,
+    )
+    other_doc = repo.create_document(
+        kb_id=other.id, filename="x.md", content_type="text/markdown", byte_size=1
+    )
+
+    picked = repo.get_documents_by_ids(
+        kb.id, [doc_b.id, "missing", other_doc.id, folder.id, doc_b.id, doc_a.id]
+    )
+    assert [row.id for row in picked] == [doc_b.id, folder.id, doc_a.id]
+    assert repo.get_documents_by_ids(kb.id, []) == []
+
+    nav = repo.list_navigation_documents(kb.id)
+    assert [(row.id, row.path, row.filename, row.content_type, row.source_url) for row in nav] == [
+        (doc_a.id, "a.txt", "a.txt", "text/plain", ""),
+        (doc_b.id, "guide/b.md", "b.md", "text/markdown", "https://example.com/b"),
+    ]

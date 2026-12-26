@@ -9,14 +9,52 @@ from types import SimpleNamespace
 import pytest
 from pypdf import PdfWriter
 
+from octop import __version__
 from octop.infra.knowledge import ocr
 from octop.infra.knowledge.parse import parse_document
 
 
+@pytest.mark.parametrize("backend", ["onnx", "remote"])
+def test_ocr_install_refreshes_both_dependency_probes(
+    monkeypatch: pytest.MonkeyPatch, backend: str
+) -> None:
+    probes = []
+    installed = False
+
+    def probe(*, local):
+        probes.append(local)
+        return installed and (not local or backend == "onnx")
+
+    def install(_spec, *, is_satisfied, import_modules):
+        nonlocal installed
+        assert not is_satisfied()
+        installed = True
+        assert is_satisfied()
+        return "installed"
+
+    monkeypatch.setattr(ocr, "_probe_ocr_deps", probe)
+    monkeypatch.setattr(ocr, "install_packages", install)
+    ocr._reset_ocr_deps_cache()
+    try:
+        for _ in range(2):
+            assert not ocr.local_ocr_deps_available()
+            assert not ocr.pdf_ocr_deps_available()
+        assert probes == [True, False]
+        assert ocr.ensure_ocr_deps(backend=backend) == "installed"
+        assert ocr.local_ocr_deps_available() is (backend == "onnx")
+        assert ocr.pdf_ocr_deps_available()
+        assert len(probes) == 6
+    finally:
+        ocr._reset_ocr_deps_cache()
+
+
+@pytest.mark.parametrize("in_container", [True, False])
 def test_warns_when_enabled_local_ocr_deps_are_missing(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    in_container: bool,
 ) -> None:
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "1" if in_container else "0")
     monkeypatch.setattr(ocr, "local_ocr_deps_available", lambda: False)
     monkeypatch.setattr(ocr, "pdf_ocr_deps_available", lambda: False)
     values = {
@@ -28,6 +66,7 @@ def test_warns_when_enabled_local_ocr_deps_are_missing(
         ocr.warn_if_local_ocr_deps_missing(values.get)
 
     assert "knowledge-ocr" in caplog.text
+    assert (f"octop:{__version__}-full" in caplog.text) is in_container
 
 
 def test_skips_ocr_dep_warning_when_runtime_is_present_or_unused(

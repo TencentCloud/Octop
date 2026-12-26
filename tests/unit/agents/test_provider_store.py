@@ -276,6 +276,52 @@ def test_kind_to_protocol_maps_openai_compatible_kinds() -> None:
     assert KIND_TO_PROTOCOL["anthropic"] == "anthropic"
 
 
+def test_build_harness_configs_maps_chatgpt_oauth(store: ProviderStore) -> None:
+    store._provider_repo.create(
+        name="openai-codex",
+        kind="openai",
+        base_url="https://api.openai.com/v1",
+        api_key="oauth-token",
+        extra_json=json.dumps({"auth_mode": "chatgpt_plan"}),
+        models_json=json.dumps([{"id": "gpt-5.5", "name": "GPT", "enabled": True}]),
+    )
+    store._provider_repo.create(
+        name="legacy-flag",
+        kind="openai",
+        base_url="https://api.openai.com/v1",
+        api_key="oauth-token",
+        extra_json=json.dumps({"chatgpt_plan": True}),
+        models_json=json.dumps([{"id": "gpt-5.5", "name": "GPT", "enabled": True}]),
+    )
+    store._provider_repo.create(
+        name="legacy-url",
+        kind="openai",
+        base_url="https://chatgpt.com/backend-api/codex",
+        api_key="oauth-token",
+        models_json=json.dumps([{"id": "gpt-5.5", "name": "GPT", "enabled": True}]),
+    )
+    store._provider_repo.create(
+        name="openai",
+        kind="openai",
+        base_url="https://api.openai.com/v1",
+        api_key="sk-test",
+        models_json=json.dumps([{"id": "gpt-4o", "name": "GPT", "enabled": True}]),
+    )
+
+    configs = {item.id: item for item in store.build_harness_configs()}
+    fields = type(configs["openai-codex"]).__dataclass_fields__
+    for key in ("openai-codex", "legacy-flag", "legacy-url"):
+        cfg = configs[key]
+        if "stateless_responses" in fields:
+            assert cfg.stateless_responses is True
+            assert "temperature" in cfg.unsupported_params
+        else:
+            assert not hasattr(cfg, "auth_mode")
+    if "stateless_responses" in fields:
+        assert configs["openai"].stateless_responses is False
+        assert configs["openai"].unsupported_params == ()
+
+
 def test_build_harness_configs_skips_disabled(store: ProviderStore) -> None:
     pid = store._provider_repo.create(
         name="disabled",
@@ -541,15 +587,21 @@ def test_build_harness_configs_infers_vision_from_model_id(store: ProviderStore)
         api_key="sk-test",
         models_json=json.dumps(
             [
-                {"id": "gpt-4o", "name": "GPT-4o", "enabled": True, "input": ["text"]},
+                {"id": "gpt-4o", "name": "GPT-4o", "enabled": True},
+                {"id": "qwen2.5-vl", "name": "Qwen VL", "enabled": True, "input": ["text"]},
+                {"id": "glm-5-w8a8-vllm-Bige", "name": "GLM vLLM", "enabled": True},
                 {"id": "deepseek-chat", "name": "DeepSeek", "enabled": True, "input": ["text"]},
             ]
         ),
     )
     models = store.build_harness_configs()[0].models
     gpt4o = next(m for m in models if m.id == "gpt-4o")
+    qwen_vl = next(m for m in models if m.id == "qwen2.5-vl")
+    glm_vllm = next(m for m in models if m.id == "glm-5-w8a8-vllm-Bige")
     deepseek = next(m for m in models if m.id == "deepseek-chat")
     assert "image" in gpt4o.input
+    assert qwen_vl.input == ["text"]
+    assert glm_vllm.input == ["text"]
     assert deepseek.input == ["text"]
 
 
@@ -613,11 +665,20 @@ def test_resolve_multimodal_model_ref_prefers_inferred_vision_model(store: Provi
         models_json=json.dumps(
             [
                 {"id": "text-only", "name": "text", "enabled": True, "input": ["text"]},
-                {"id": "gpt-4o", "name": "GPT-4o", "enabled": True, "input": ["text"]},
+                {
+                    "id": "glm-5-w8a8-vllm-Bige",
+                    "name": "GLM vLLM",
+                    "enabled": True,
+                    "input": ["text"],
+                },
+                {"id": "qwen2.5-vl", "name": "Qwen VL", "enabled": True, "input": ["text"]},
+                {"id": "gpt-4o", "name": "GPT-4o", "enabled": True},
             ]
         ),
     )
     assert store.resolve_multimodal_model_ref() == "p/gpt-4o"
+    multimodal = store.list_auto_route_candidates(needs_multimodal=True)
+    assert [c.ref for c in multimodal] == ["p/gpt-4o"]
 
 
 def test_list_auto_route_candidates_filters_and_preserves_capacity(

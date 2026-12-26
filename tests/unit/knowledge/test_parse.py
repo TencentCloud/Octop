@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -201,6 +203,115 @@ def test_parse_csv_xlsx_and_xls(tmp_path: Path) -> None:
     assert parse_document(xls) == "# Q1\nitem\tqty\napple\t2"
 
 
+def _rewrite_xlsx_member(path: Path, member: str, rewrite: Callable[[bytes], bytes]) -> None:
+    with zipfile.ZipFile(path) as source:
+        items = [(info, source.read(info)) for info in source.infolist()]
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as target:
+        for info, data in items:
+            target.writestr(info, rewrite(data) if info.filename == member else data)
+
+
+def test_parse_xlsx_does_not_pad_sparse_rows_to_declared_width(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from openpyxl import Workbook
+
+    from octop.infra.knowledge import parse
+
+    xlsx = tmp_path / "sparse.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet["A1"] = "first"
+    sheet["C4"] = "last"
+    workbook.save(xlsx)
+    _rewrite_xlsx_member(
+        xlsx,
+        "xl/worksheets/sheet1.xml",
+        lambda data: data.replace(b"A1:C4", b"A1:XFD1048576"),
+    )
+
+    # Count cells reaching the formatter instead of asserting a wall-clock limit.
+    widths: list[int] = []
+    trim = parse._trim_row
+
+    def record_width(cells: list[str]) -> list[str]:
+        widths.append(len(cells))
+        return trim(cells)
+
+    monkeypatch.setattr(parse, "_trim_row", record_width)
+    assert parse_document(xlsx) == "# Sheet\nfirst\n\t\tlast"
+    assert max(widths) == 3
+
+
+def test_parse_xlsx_preserves_last_column_and_underreported_cells(tmp_path: Path) -> None:
+    from openpyxl import Workbook
+
+    xlsx = tmp_path / "columns.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet["XFD1"] = "edge"
+    workbook.create_sheet("Empty")
+    extra = workbook.create_sheet("Extra")
+    extra["A1"] = "first"
+    extra["C2"] = "last"
+    workbook.save(xlsx)
+    _rewrite_xlsx_member(
+        xlsx,
+        "xl/worksheets/sheet3.xml",
+        lambda data: data.replace(b"A1:C2", b"A1:A1"),
+    )
+
+    assert parse_document(xlsx) == "# Sheet\n" + "\t" * 16383 + "edge\n\n# Extra\nfirst\n\t\tlast"
+
+
+def _single_cell_xlsx(path: Path) -> None:
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Q1"
+    sheet.append([12.25])
+    workbook.save(path)
+
+
+def test_parse_xlsx_ignores_invalid_created_property(tmp_path: Path) -> None:
+    xlsx = tmp_path / "ledger.xlsx"
+    _single_cell_xlsx(xlsx)
+    _rewrite_xlsx_member(
+        xlsx,
+        "docProps/core.xml",
+        lambda data: re.sub(rb"(<dcterms:created[^>]*>)[^<]*", rb"\1ASUS", data),
+    )
+    with zipfile.ZipFile(xlsx) as archive:
+        assert b">ASUS</dcterms:created>" in archive.read("docProps/core.xml")
+    original = xlsx.read_bytes()
+
+    assert parse_document(xlsx) == "# Q1\n12.25"
+    assert xlsx.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "rewrite",
+    [
+        lambda data: data[: len(data) // 2],
+        lambda data: data.replace(b"<v>12.25</v>", b"<v>not-a-number</v>"),
+    ],
+    ids=["truncated-sheet-xml", "invalid-cell-value"],
+)
+def test_parse_xlsx_still_rejects_invalid_sheet(
+    tmp_path: Path, rewrite: Callable[[bytes], bytes]
+) -> None:
+    xlsx = tmp_path / "broken.xlsx"
+    _single_cell_xlsx(xlsx)
+    _rewrite_xlsx_member(xlsx, "xl/worksheets/sheet1.xml", rewrite)
+
+    with pytest.raises((SyntaxError, ValueError)):
+        parse_document(xlsx)
+
+
 def test_parse_html_json_and_plain_variants(tmp_path: Path) -> None:
     html = tmp_path / "page.html"
     html.write_text(
@@ -257,3 +368,98 @@ def test_parse_wps_raises_when_anydoc_returns_empty(
     )
     with pytest.raises(ValueError, match="failed to extract"):
         parse_document(path)
+
+
+def test_parse_pdf_auto_per_page_falls_back_on_garbled_and_blank_pages(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from types import SimpleNamespace
+
+    pdf = tmp_path / "mixed.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    pages = [
+        SimpleNamespace(extract_text=lambda: "Chapter 1: Normal readable text."),
+        SimpleNamespace(extract_text=lambda: "/G21/G22/G23/G24/G25"),
+        SimpleNamespace(extract_text=lambda: ""),
+    ]
+    monkeypatch.setattr("pypdf.PdfReader", lambda _p: SimpleNamespace(pages=pages))
+
+    ocr_pages_called: list[list[int]] = []
+
+    class _PerPageOcr:
+        def __call__(self, _path: Path) -> str:
+            return "full-doc-ocr"
+
+        def extract_pages(self, _path: Path, page_indices: list[int]) -> dict[int, str]:
+            ocr_pages_called.append(list(page_indices))
+            return {1: "Recovered glyph page", 2: "Scanned page 3"}
+
+    result = parse_document(pdf, ocr=_PerPageOcr(), pdf_parse_mode="auto_per_page")
+    assert ocr_pages_called == [[1, 2]]
+    assert result == "Chapter 1: Normal readable text.\nRecovered glyph page\nScanned page 3"
+
+    # text_only never invokes OCR
+    ocr_pages_called.clear()
+    text_only = parse_document(pdf, ocr=_PerPageOcr(), pdf_parse_mode="text_only")
+    assert ocr_pages_called == []
+    assert "/G21/G22" in text_only
+
+    # force_ocr invokes full-doc OCR directly
+    assert parse_document(pdf, ocr=_PerPageOcr(), pdf_parse_mode="force_ocr") == "full-doc-ocr"
+
+    # force_ocr without OCR enabled fails explicitly
+    with pytest.raises(RuntimeError, match="OCR is not enabled"):
+        parse_document(pdf, ocr=None, pdf_parse_mode="force_ocr")
+
+
+def test_parse_pdf_all_garbled_triggers_plain_ocr_and_drops_garbage_without_ocr(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from types import SimpleNamespace
+
+    pdf = tmp_path / "garbled.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    pages = [
+        SimpleNamespace(extract_text=lambda: "/G21/G22/G23/G24"),
+        SimpleNamespace(extract_text=lambda: "(cid:12)(cid:13)(cid:14)(cid:15)"),
+    ]
+    monkeypatch.setattr("pypdf.PdfReader", lambda _p: SimpleNamespace(pages=pages))
+
+    # Without OCR, garbled glyph layers are dropped instead of indexed as garbage.
+    assert parse_document(pdf, ocr=None, pdf_parse_mode="auto_per_page") == ""
+
+    # With a plain callable OCR stub, OCR is invoked instead of skipped.
+    calls: list[Path] = []
+    text = parse_document(
+        pdf,
+        ocr=lambda p: calls.append(p) or "Recovered OCR text",
+        pdf_parse_mode="auto_per_page",
+    )
+    assert calls == [pdf]
+    assert text == "Recovered OCR text"
+
+
+def test_parse_pdf_does_not_misclassify_prose_mentioning_cid(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from types import SimpleNamespace
+
+    pdf = tmp_path / "article.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    prose = (
+        "This troubleshooting guide explains why some broken PDF fonts emit (cid:12) "
+        "tokens when ToUnicode tables are missing from the document."
+    )
+    monkeypatch.setattr(
+        "pypdf.PdfReader",
+        lambda _p: SimpleNamespace(pages=[SimpleNamespace(extract_text=lambda: prose)]),
+    )
+    called = False
+
+    def _fail_ocr(_p: Path) -> str:
+        nonlocal called
+        called = True
+        return "should not run"
+
+    assert parse_document(pdf, ocr=_fail_ocr, pdf_parse_mode="auto_per_page") == prose
+    assert not called

@@ -12,12 +12,10 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from octop.api.deps import is_public_branding_request
 from octop.infra.extensions import extension_public_paths
 
-_OPEN_PREFIXES = (
-    "/api/setup/",
-    "/api/health/",
-)
+_OPEN_PREFIXES = ("/api/setup/",)
 
 
 def install(app: Any, server: Any) -> None:
@@ -27,10 +25,10 @@ def install(app: Any, server: Any) -> None:
         call_next: Callable[[Request], Awaitable[Any]],
     ) -> Any:
         path = request.url.path
-        if not path.startswith("/api/"):
+        if not path.startswith("/api/") or is_public_branding_request(request):
             return await call_next(request)
         cfg = server.services.config if server.services else getattr(server, "config", None)
-        open_exact = ["/api/health"]
+        open_exact = ["/api/health", "/api/health/"]
         if cfg and cfg.enable_api_docs:
             open_exact.extend(("/api/docs", "/api/openapi.json"))
         if path in open_exact or any(path.startswith(p) for p in _OPEN_PREFIXES):

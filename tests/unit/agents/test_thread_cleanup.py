@@ -154,12 +154,14 @@ def test_thread_delete_removes_file_checkpoints(tmp_path: Path) -> None:
     workspace = paths.agent_workspace("Ab1")
     workspace.mkdir(parents=True)
     save_checkpoints(
-        paths.root,
-        "Ab1",
+        workspace,
         "thr_gone",
         "msg",
         [{"path": "a.md", "before": None, "after": "x"}],
     )
+    legacy = paths.root / "file_checkpoints" / "Ab1" / "thr_gone" / "msg.json"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("{}", encoding="utf-8")
 
     from octop.infra.agents.memory.thread_cleanup import delete_thread_from_agent_stores
 
@@ -172,6 +174,7 @@ def test_thread_delete_removes_file_checkpoints(tmp_path: Path) -> None:
         paths=paths,
     )
 
+    assert not (workspace / ".octop" / "file_checkpoints" / "thr_gone").exists()
     assert not (paths.root / "file_checkpoints" / "Ab1" / "thr_gone").exists()
 
 
@@ -185,8 +188,7 @@ def test_agent_delete_removes_file_checkpoints(tmp_path: Path) -> None:
     workspace.mkdir(parents=True)
     for thread_id in ("thr_a", "thr_b"):
         save_checkpoints(
-            paths.root,
-            "Ab1",
+            workspace,
             thread_id,
             "msg",
             [{"path": "a.md", "before": None, "after": "x"}],
@@ -201,7 +203,7 @@ def test_agent_delete_removes_file_checkpoints(tmp_path: Path) -> None:
         paths=paths,
     )
 
-    assert not (paths.root / "file_checkpoints" / "Ab1").exists()
+    assert not (workspace / ".octop" / "file_checkpoints").exists()
 
 
 def test_delete_agent_drops_its_namespace_and_checkpoints(tmp_path: Path) -> None:

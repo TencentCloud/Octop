@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,7 @@ from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.agents import AgentRepo, AgentRow
 from octop.infra.db.repos.users import UserRepo
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.ulid import new_ulid
 
 
@@ -41,6 +44,69 @@ def test_create_and_get(repo: AgentRepo, user_id: int):
     assert row.user_id == user_id
     assert row.name == "bot"
     assert row.enabled == 1
+
+
+@pytest.mark.parametrize("kind", ["expert", "managed"])
+def test_create_enforces_max_agents(repo: AgentRepo, user_id: int, kind: str) -> None:
+    for index in range(2):
+        repo.create(
+            agent_id=f"managed{index}",
+            user_id=user_id,
+            name=f"managed-{index}",
+            kind="managed",
+            max_agents=1,
+        )
+    repo.create(agent_id="expert", user_id=user_id, name="expert", max_agents=1)
+    repo.set_enabled("expert", False)
+    with pytest.raises(OctopError) as exc_info:
+        repo.create(agent_id="rejected", user_id=user_id, name="rejected", kind=kind, max_agents=1)
+    assert exc_info.value.code is ErrorCode.AGENT_QUOTA_EXCEEDED
+    assert exc_info.value.details == {"used": 1, "quota": 1}
+    assert repo.get("rejected") is None
+    repo.create(agent_id="team", user_id=user_id, name="team", kind="team", max_agents=1)
+    # Existing callers that omit max_agents retain their unrestricted insert.
+    repo.create(agent_id="legacy", user_id=user_id, name="legacy")
+
+
+def test_create_max_agents_zero_and_unowned(repo: AgentRepo, user_id: int) -> None:
+    with pytest.raises(OctopError) as exc_info:
+        repo.create(agent_id="rejected", user_id=user_id, name="rejected", max_agents=0)
+    assert exc_info.value.details == {"used": 0, "quota": 0}
+    repo.create(agent_id="system", user_id=None, name="system", max_agents=0)
+    assert repo.get("system") is not None
+
+
+def test_create_max_agents_missing_user(repo: AgentRepo, user_id: int) -> None:
+    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+        repo.create(agent_id="orphan", user_id=user_id + 1, name="orphan", max_agents=1)
+    assert repo.get("orphan") is None
+
+
+def test_concurrent_create_enforces_max_agents(db: SqlitePool, user_id: int) -> None:
+    second = SqlitePool(db.path)
+    repos = (AgentRepo(db), AgentRepo(second))
+    ready = threading.Barrier(2)
+
+    def create(index: int) -> str | OctopError:
+        ready.wait(timeout=10)
+        try:
+            return repos[index].create(
+                agent_id=f"quota{index}", user_id=user_id, name=f"expert-{index}", max_agents=1
+            )
+        except OctopError as exc:
+            return exc
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            results = list(workers.map(create, range(2)))
+        assert sum(isinstance(result, str) for result in results) == 1
+        errors = [result for result in results if isinstance(result, OctopError)]
+        assert len(errors) == 1
+        assert errors[0].code is ErrorCode.AGENT_QUOTA_EXCEEDED
+        assert errors[0].details == {"used": 1, "quota": 1}
+        assert repos[0].count_by_user(user_id, kind="expert") == 1
+    finally:
+        second.close()
 
 
 def test_unique_name_per_user(repo: AgentRepo, user_id: int):

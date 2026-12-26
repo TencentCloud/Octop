@@ -17,7 +17,9 @@ from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.skill_packages import SkillPackageRepo
 from octop.infra.knowledge.blobs import KnowledgeBlobs
+from octop.infra.knowledge.chunk import units
 from octop.infra.knowledge.pg_index import PgVectorKnowledgeIndex
+from octop.infra.knowledge.segments import group_metadata
 from octop.infra.skills.skill_package_store import SkillPackageStore
 from tests.support.postgresql import requires_postgresql
 
@@ -240,7 +242,162 @@ def test_knowledge_bytes_and_pgvector_search(
     assert hits[0].metadata == {"source": "a"}
     assert hits[0].score > 0.9
 
+    index.replace_doc_chunks("doc2", ["stale honey"], [[1.0, 0.0, 0.0]])
+    filtered = index.search([1.0, 0.0, 0.0], k=1, doc_ids={"doc1"})
+    assert [hit.text for hit in filtered] == ["honey bees"]
+    assert index.search([1.0, 0.0, 0.0], k=1, doc_ids=set()) == []
+    content = "intro\n\nhoney bees\n\ntax"
+    parts = units(content, size=800, overlap=120)
+    vectors = [[0.9, 0.1, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+    meta = group_metadata(content, parts, vectors, "model")
+    index.replace_doc_chunks("doc2", [p.text for p in parts], vectors, metadata=meta)
+    assert index.graph_passages("doc2").chunks == [(0, "intro\n\nhoney bees"), (2, "tax")]
+    assert index.graph_passage_counts() == {"doc2": 2}
+    assert PgVectorKnowledgeIndex("kb2", database).graph_passage_counts() == {}
+    hits = index.search([1.0, 0.0, 0.0], k=2, doc_ids={"doc2"})
+    assert [(h.ordinal, h.text) for h in hits] == [(1, "intro\n\nhoney bees"), (2, "tax")]
+    index.delete_doc("doc2")
+
+    with pytest.raises(ValueError, match="finite"):
+        index.replace_doc_chunks("doc1", ["bad"], [[float("nan"), 0.0, 0.0]])
+    assert index.list_doc_chunks("doc1") == [(0, "honey bees"), (1, "unrelated tax policy")]
+
     index.delete_doc("doc1")
     assert index.search([1.0, 0.0, 0.0], k=3) == []
     reloaded.delete("kb1", "doc1", "notes.md")
     assert reloaded.exists("kb1", "doc1", "notes.md") is False
+
+
+@requires_postgresql
+@pytest.mark.postgresql
+def test_postgres_batch_has_original_excerpts_and_download_counts(
+    tmp_path: Path, database: DatabaseConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Live PostgreSQL verification of batch has_original, excerpts, legacy adoption, and downloads."""
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import psycopg
+
+    from octop.infra.db.pool import PostgresPool
+    from octop.infra.knowledge import blobs as blobs_module
+    from octop.infra.knowledge import plane as plane_module
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+
+    pool = PostgresPool(database.postgresql_conninfo())
+    try:
+        borrows = 0
+
+        class _CountingPool:
+            dialect = "postgresql"
+
+            @contextmanager
+            def connect(self):
+                nonlocal borrows
+                borrows += 1
+                with pool.connect() as conn:
+                    yield conn
+
+        counting_pool = _CountingPool()
+        doc_upper = SimpleNamespace(
+            id="doc-upper", kb_id="kb-pg", filename="REPORT.PDF", is_dir=False
+        )
+        doc_lower = SimpleNamespace(
+            id="doc-lower", kb_id="kb-pg", filename="notes.md", is_dir=False
+        )
+        doc_missing = SimpleNamespace(
+            id="doc-miss", kb_id="kb-pg", filename="gone.txt", is_dir=False
+        )
+        doc_dir = SimpleNamespace(id="dir-1", kb_id="kb-pg", filename="folder", is_dir=True)
+
+        # 1. Missing public.knowledge_files table on a fresh DB -> all False.
+        fresh_blobs = KnowledgeBlobs(database, pool=counting_pool)  # type: ignore[arg-type]
+        assert fresh_blobs.exists_many([doc_upper, doc_missing, doc_dir]) == {
+            "doc-upper": False,
+            "doc-miss": False,
+            "dir-1": False,
+        }
+
+        # 2. Real Harness writes (mixed-case suffix) -> batch path-only check (1 borrow/page, 0 downloads).
+        writer = KnowledgeBlobs(database)
+        writer.write("kb-pg", "doc-upper", "REPORT.PDF", b"%PDF-upper")
+        writer.write("kb-pg", "doc-lower", "notes.md", b"# Lower")
+
+        reader = KnowledgeBlobs(database, pool=counting_pool)  # type: ignore[arg-type]
+        monkeypatch.setattr(
+            blobs_module,
+            "open_postgres_files",
+            lambda *_a, **_k: (_ for _ in ()).throw(
+                AssertionError("batch exists_many must not initialize PostgresBackend")
+            ),
+        )
+        borrows = 0
+        got = reader.exists_many([doc_upper, doc_lower, doc_missing, doc_dir])
+        assert got == {
+            "doc-upper": True,
+            "doc-lower": True,
+            "doc-miss": False,
+            "dir-1": False,
+        }
+        assert borrows == 1
+        # Second page borrows one more connection; folder-only borrows zero.
+        assert reader.exists_many([doc_upper]) == {"doc-upper": True}
+        assert borrows == 2
+        assert reader.exists_many([doc_dir]) == {"dir-1": False}
+        assert borrows == 2
+
+        # Original download still works via normal read path.
+        monkeypatch.undo()
+        monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+        downloader = KnowledgeBlobs(database)
+        assert downloader.read_bytes("kb-pg", "doc-upper", "REPORT.PDF") == b"%PDF-upper"
+
+        # 3. Unmigrated legacy octop_knowledge.files table is adopted instead of reporting missing.
+        with psycopg.connect(database.postgresql_conninfo()) as conn:
+            conn.execute("DROP TABLE IF EXISTS public.knowledge_files")
+            conn.execute("CREATE SCHEMA octop_knowledge")
+            conn.execute(
+                """
+                CREATE TABLE octop_knowledge.files (
+                    path TEXT PRIMARY KEY,
+                    content JSONB NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+                """
+            )
+            conn.execute(
+                "INSERT INTO octop_knowledge.files (path, content) "
+                "VALUES ('kb-pg/docs/doc-upper.pdf', '{}'::jsonb)"
+            )
+            conn.commit()
+        legacy_reader = KnowledgeBlobs(database, pool=counting_pool)  # type: ignore[arg-type]
+        assert legacy_reader.exists_many([doc_upper, doc_missing]) == {
+            "doc-upper": True,
+            "doc-miss": False,
+        }
+
+        # 4. Read-only PG excerpts scope to kb_id and fall back once for legacy chunk_id.
+        idx_a = PgVectorKnowledgeIndex("kb-a", database)
+        idx_b = PgVectorKnowledgeIndex("kb-b", database)
+        idx_a.replace_doc_chunks("d1", ["kb-a primary"], [[1.0, 0.0]])
+        idx_b.replace_doc_chunks("d1", ["kb-b primary"], [[1.0, 0.0]])
+        with psycopg.connect(database.postgresql_conninfo()) as conn:
+            conn.execute(
+                """
+                INSERT INTO public.knowledge_chunks (kb_id, chunk_id, doc_id, ordinal, text, embedding)
+                VALUES ('kb-a', 'legacy-chunk-0', 'd2', 0, 'kb-a legacy', '[1,0]'::vector)
+                """
+            )
+            conn.commit()
+        services = SimpleNamespace(config=SimpleNamespace(database=database), db=pool)
+        assert plane_module.read_first_chunk_texts(services, "kb-a", ["d1", "d2"]) == {
+            "d1": "kb-a primary",
+            "d2": "kb-a legacy",
+        }
+        assert plane_module.read_first_chunk_texts(services, "kb-b", ["d1", "d2"]) == {
+            "d1": "kb-b primary",
+        }
+    finally:
+        pool.close()

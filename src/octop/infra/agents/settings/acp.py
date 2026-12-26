@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -13,8 +14,38 @@ from octop_harness.acp.models import ACPConfig, default_acp_runners
 
 from octop.infra.db.repos.agents import AgentRepo, AgentRow
 from octop.infra.db.repos.settings import SettingsRepo
+from octop.infra.utils.host_dirs import assert_safe_host_file
 
 logger = logging.getLogger(__name__)
+
+
+_CURSOR_ACP_COMMANDS = {
+    "agent",
+    "agent.cmd",
+    "agent.exe",
+    "cursor-agent",
+    "cursor-agent.cmd",
+    "cursor-agent.exe",
+}
+# ``--yolo`` / ``-f`` also satisfy Cursor, but they skip command approval.
+_CURSOR_TRUST_FLAGS = frozenset({"--trust", "--yolo", "-f", "--force"})
+
+
+def cursor_acp_args(command: str, args: list[str]) -> list[str]:
+    """Put Cursor's global ``--trust`` before the ``acp`` subcommand.
+
+    ``agent acp`` refuses a workspace the CLI has not already trusted. The
+    flag is read from the parent command, so it has to precede ``acp``.
+    """
+    if Path(command).name.lower() not in _CURSOR_ACP_COMMANDS:
+        return args
+    if any(flag in args for flag in _CURSOR_TRUST_FLAGS):
+        return args
+    try:
+        index = args.index("acp")
+    except ValueError:
+        return args
+    return [*args[:index], "--trust", *args[index:]]
 
 
 def host_runner_argv(command: str, args: list[str], env: dict[str, str]) -> tuple[str, list[str]]:
@@ -24,16 +55,25 @@ def host_runner_argv(command: str, args: list[str], env: dict[str, str]) -> tupl
     shim = shutil.which(command, path=env.get("PATH"))
     if shim and Path(shim).suffix.lower() == ".cmd":
         root = Path(shim).parent
-        script = root / "node_modules" / "npm" / "bin" / "npx-cli.js"
+        candidate = root / "node_modules" / "npm" / "bin" / "npx-cli.js"
         node = shutil.which("node", path=env.get("PATH"))
-        if node and script.is_file():
-            return node, [str(script), *args]
+        if node:
+            try:
+                script = assert_safe_host_file(
+                    os.fspath(candidate),
+                    restrict_to_root=os.fspath(root),
+                )
+            except ValueError:
+                script = None
+            if script:
+                return node, [script, *args]
     return command, args
 
 
 def runtime_acp_config(runners: dict[str, Any]) -> ACPConfig:
     config = ACPConfig.from_dict({"runners": runners})
     for runner in config.runners.values():
+        runner.args = cursor_acp_args(runner.command, runner.args)
         if runner.enabled:
             runner.command, runner.args = host_runner_argv(runner.command, runner.args, runner.env)
     return config
@@ -50,13 +90,25 @@ _OCTOP_BUILTIN_RUNNERS: dict[str, dict[str, Any]] = {
     },
     "cursor_cli": {
         "command": "agent",
-        "args": ["acp"],
+        "args": ["--trust", "acp"],
         "trusted": True,
         "tool_parse_mode": "update_detail",
     },
     "pi": {
         "command": "npx",
         "args": ["-y", "pi-acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "antigravity": {
+        "command": "agy",
+        "args": ["acp"],
+        "trusted": True,
+        "tool_parse_mode": "update_detail",
+    },
+    "deepseek_harness": {
+        "command": "dsh",
+        "args": ["acp"],
         "trusted": True,
         "tool_parse_mode": "update_detail",
     },

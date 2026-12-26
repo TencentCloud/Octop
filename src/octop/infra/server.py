@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from octop.infra.auth.sso.service import SsoService
     from octop.infra.db.services import SharedServices
     from octop.infra.history.trajectory.service import TrajectoryService
+    from octop.infra.tailscale import TailscaleManager
 
 logger = logging.getLogger(__name__)
 
@@ -272,6 +273,42 @@ def _purge_stale_logs(log_dir: Path, retention_days: int) -> None:
                 entry.unlink()
 
 
+_SENSITIVE_QUERY_RE = re.compile(
+    r"(?i)([?&](?:token|access_token|refresh_token|api_key|apikey|secret|corpsecret|client_secret|password)=)([^&\s\"'<>#]+)"
+)
+_BEARER_TOKEN_RE = re.compile(r"(?i)(Bearer\s+)([A-Za-z0-9\-._~+/]+=*)")
+
+
+def redact_log_secrets(text: str) -> str:
+    """Mask query-string tokens/secrets and Bearer credentials in log text."""
+    redacted = _SENSITIVE_QUERY_RE.sub(r"\1[REDACTED]", text)
+    return _BEARER_TOKEN_RE.sub(r"\1[REDACTED]", redacted)
+
+
+class _SensitiveLogRedactionFilter(logging.Filter):
+    """Redact credential query parameters and Bearer tokens from log records."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact_log_secrets(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                redact_log_secrets(arg) if isinstance(arg, str) else arg for arg in record.args
+            )
+        elif isinstance(record.args, dict):
+            record.args = {
+                k: redact_log_secrets(v) if isinstance(v, str) else v
+                for k, v in record.args.items()
+            }
+        return True
+
+
+def _attach_redaction_filter(target: logging.Logger | logging.Handler) -> None:
+    """Attach the log-redaction filter to ``target`` at most once."""
+    if not any(isinstance(f, _SensitiveLogRedactionFilter) for f in target.filters):
+        target.addFilter(_SensitiveLogRedactionFilter())
+
+
 def _attach_log_handler(target: logging.Logger, handler: TimedRotatingFileHandler) -> None:
     """Add ``handler`` to ``target`` only if an equivalent one is not present yet."""
     if not any(
@@ -325,12 +362,15 @@ class OctopServer:
         self.expert_catalog: ExpertCatalog | None = None
         self.subagent_catalog: SubagentCatalog | None = None
         self.plugin_manager: PluginManager | None = None
+        self.tailscale_manager: TailscaleManager | None = None
         self.wizard_tokens = WizardTokenStore(ttl_seconds=300)
         self._started = False
         self._started_at: int | None = None
         self.instance_id = uuid.uuid4().hex
         self._serve_background = True
         self._started_extensions: tuple[str, ...] = ()
+        self.cluster_active_theme: str | None = None
+        self._theme_sync_task: asyncio.Task[None] | None = None
         self._sso_service: SsoService | None = None
         self._ldap_service: LdapAuthService | None = None
         self._ldap_bind_throttle: LdapBindThrottle | None = None
@@ -435,6 +475,7 @@ class OctopServer:
         self.plugin_manager.seed_bundled()
         self.plugin_manager.load_installed(install_deps=True)
         self._apply_plugin_channels()
+        self._init_tailscale_manager()
 
         import time  # noqa: PLC0415
 
@@ -480,9 +521,11 @@ class OctopServer:
         try:
             run_migrations(db)
             self.services = build_shared_services(db=db, paths=self.paths, config=config)
+            from octop.infra.agents.settings.search import sync_search_settings_env  # noqa: PLC0415
             from octop.infra.auth.captcha import boot_from_services  # noqa: PLC0415
 
             boot_from_services(self.services.settings_repo, self.services.secret_repo)
+            sync_search_settings_env(self.services.settings_repo)
             self._ensure_jwt_secret()
             await self._boot_runtime(config)
         except Exception:
@@ -527,6 +570,9 @@ class OctopServer:
         )
         self.plugin_manager.seed_bundled()
         self.plugin_manager.load_installed(install_deps=True)
+        if self.tailscale_manager is not None:
+            self.tailscale_manager.set_settings_repo(self.services.settings_repo)
+            self.tailscale_manager.attach_plugin_manager(self.plugin_manager)
 
         from octop.infra.utils.browser_media import (  # noqa: PLC0415
             configure_browser_idle_timeout,
@@ -604,6 +650,7 @@ class OctopServer:
             install_auto_backup_job(cron_mgr, server=self)
 
         registry.set_cron_manager(cron_mgr)
+        registry.set_on_agent_started(gateway.retry_install_welcomes)
         registry.set_team_processor(gateway.processor.teams)
         hitl_session_store = gateway.processor.hitl_coordinator.session_policies
         hitl_session_store.replace_repo(self.services.repos.thread_repo)
@@ -614,6 +661,7 @@ class OctopServer:
             care_push_repo=self.services.repos.care_push_repo,
             agent_manager=registry,
             thread_message_repo=self.services.repos.thread_message_repo,
+            usage_repo=self.services.repos.usage_repo,
             timezone=config.default_timezone,
         )
         proactive_scheduler = ProactiveCareScheduler(
@@ -719,6 +767,55 @@ class OctopServer:
         from octop.infra.extensions import run_startup_hooks  # noqa: PLC0415
 
         self._started_extensions = await run_startup_hooks(self)
+        from octop.infra.examples_seed import seed_examples_once  # noqa: PLC0415
+
+        with suppress(Exception):
+            seed_examples_once(self)
+        self._start_theme_sync_loop()
+        await self._resume_tailscale()
+
+    def _start_theme_sync_loop(self) -> None:
+        from octop.infra.theme_sync import (  # noqa: PLC0415
+            SYNC_INTERVAL_SECONDS,
+            is_cluster_theme_sync_enabled,
+            sync_themes_from_db,
+        )
+
+        if not is_cluster_theme_sync_enabled(self) or self.services is None:
+            return
+        services = self.services
+        with suppress(Exception):
+            synced = sync_themes_from_db(
+                services.repos.control_file_repo,
+                services.settings_repo,
+                self.paths.themes_dir,
+                self.paths.config,
+            )
+            if synced is not None:
+                self.cluster_active_theme = synced
+        if not self._serve_background:
+            return
+
+        async def _loop() -> None:
+            while True:
+                await asyncio.sleep(SYNC_INTERVAL_SECONDS)
+                if self.services is None:
+                    return
+                with suppress(Exception):
+                    synced = await asyncio.to_thread(
+                        sync_themes_from_db,
+                        self.services.repos.control_file_repo,
+                        self.services.settings_repo,
+                        self.paths.themes_dir,
+                        self.paths.config,
+                    )
+                    if synced is not None:
+                        self.cluster_active_theme = synced
+
+        prev = getattr(self, "_theme_sync_task", None)
+        if prev is not None and not prev.done():
+            prev.cancel()
+        self._theme_sync_task = asyncio.create_task(_loop(), name="cluster-theme-sync")
 
     async def refresh_plugin_channels(self) -> None:
         """Reconcile only changed kinds and report registration failures to callers."""
@@ -742,6 +839,22 @@ class OctopServer:
                 "plugin channel registration failed",
                 details={"registration_errors": errors},
             )
+
+    def _init_tailscale_manager(self) -> None:
+        """Create the instance Tailscale manager (daemon starts only when opted in)."""
+        from octop.infra.tailscale import TailscaleManager  # noqa: PLC0415
+
+        self.tailscale_manager = TailscaleManager(
+            paths=self.paths,
+            settings_repo=self.services.settings_repo if self.services is not None else None,
+            plugin_manager=self.plugin_manager,
+        )
+
+    async def _resume_tailscale(self) -> None:
+        if self.tailscale_manager is None:
+            return
+        # NeedsLogin can wait up to AuthURL timeout; do not block control-plane boot.
+        self.tailscale_manager.schedule_resume()
 
     def _apply_plugin_channels(self) -> None:
         """Register plugin-contributed channel kinds with the gateway.
@@ -767,17 +880,20 @@ class OctopServer:
         wizard_home = self.paths.root
         if config.require_setup_password:
             try:
-                new_pw = _wizard_pw.boot_self_heal(
-                    wizard_home,
-                    user_count=user_count,
-                    legacy_home=Path.home(),
+                has_wizard_secret = (
+                    _wizard_pw.boot_self_heal(
+                        wizard_home,
+                        user_count=user_count,
+                        legacy_home=Path.home(),
+                    )
+                    is not None
                 )
             except OSError as err:
                 logger.warning("wizard self-heal failed: %s", err)
-                new_pw = None
+                has_wizard_secret = False
         else:
-            new_pw = None
-        if new_pw is not None:
+            has_wizard_secret = False
+        if has_wizard_secret:
             file_path = _wizard_pw.resolve_password_path(wizard_home, legacy_home=Path.home())
             try:
                 rel = file_path.relative_to(Path.home())
@@ -791,7 +907,7 @@ class OctopServer:
                 "\n\033[33m"
                 "╔══════════════════════════════════════════════════════════╗\n"
                 "║  Octop first-run wizard password (one-time use):          ║\n"
-                f"║  {new_pw:<54}  ║\n"
+                "║  Saved to the local password file (not printed to logs). ║\n"
                 "║  Open the dashboard and paste it into the setup wizard.  ║\n"
                 f"║  {file_label:<54}  ║\n"
                 "╚══════════════════════════════════════════════════════════╝"
@@ -815,6 +931,10 @@ class OctopServer:
     async def _teardown_runtime(self) -> None:
         """Stop extensions and the runtime, close the DB, and clear both handles."""
         try:
+            theme_task = getattr(self, "_theme_sync_task", None)
+            if theme_task is not None and not theme_task.done():
+                theme_task.cancel()
+            self._theme_sync_task = None
             started, self._started_extensions = self._started_extensions, ()
             if started:
                 from octop.infra.extensions import run_shutdown_hooks  # noqa: PLC0415
@@ -830,9 +950,15 @@ class OctopServer:
                 await rt.gateway.shutdown()
                 await rt.agent_registry.shutdown()
                 await rt.user_manager.shutdown_all()
+            if self.tailscale_manager is not None:
+                with suppress(Exception):
+                    await self.tailscale_manager.shutdown()
             from octop.infra.backend.browse import dispose_all_browse_sessions
 
             dispose_all_browse_sessions()
+            from octop.infra.control import computer_use_session  # noqa: PLC0415
+
+            await computer_use_session.close_all()
         finally:
             if self.services is not None:
                 self.services.db.close()
@@ -866,11 +992,17 @@ class OctopServer:
         # Catch up: gzip older plains, leave the newest rotated file plain (delaycompress).
         delaycompress_rotated_logs(log_dir, enabled=compress_rotated)
 
+        _attach_redaction_filter(handler)
+
         root = logging.getLogger()
         _attach_log_handler(root, handler)
-        # Persist framework (uvicorn) request/error logs into the same file too.
+        _attach_redaction_filter(root)
+        # Persist framework (uvicorn) request/error logs into the same file too,
+        # and filter query-string tokens (e.g. WS ?token=...) before console or file output.
         for name in ("uvicorn", "uvicorn.access", "uvicorn.error"):
-            _attach_log_handler(logging.getLogger(name), handler)
+            uv_logger = logging.getLogger(name)
+            _attach_log_handler(uv_logger, handler)
+            _attach_redaction_filter(uv_logger)
 
         level = os.environ.get("OCTOP_LOG_LEVEL", "info").upper()
         root.setLevel(getattr(logging, level, logging.INFO))

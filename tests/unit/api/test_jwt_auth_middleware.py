@@ -24,6 +24,7 @@ from octop.infra.server import OctopServer
 def test_exempt_paths() -> None:
     assert is_jwt_exempt_path("/api/health")
     assert is_jwt_exempt_path("/api/health/")
+    assert not is_jwt_exempt_path("/api/health/details")
     assert is_jwt_exempt_path("/api/setup/status")
     assert is_jwt_exempt_path("/api/auth/login")
     assert is_jwt_exempt_path("/api/auth/captcha")
@@ -112,6 +113,7 @@ async def test_fresh_token_does_not_sliding_renew(client) -> None:
     r = await c.get("/api/auth/me", headers=bearer(token))
     assert r.status_code == 200
     assert ACCESS_TOKEN_RESPONSE_HEADER not in r.headers
+    assert "cache-control" not in r.headers
 
 
 async def test_near_expiry_token_gets_sliding_renew(client) -> None:
@@ -137,6 +139,7 @@ async def test_near_expiry_token_gets_sliding_renew(client) -> None:
     renewed = r.headers.get(ACCESS_TOKEN_RESPONSE_HEADER)
     assert renewed
     assert renewed != short
+    assert r.headers["cache-control"] == "no-store"
     payload = decode_token(secret, renewed)
     assert int(payload["exp"]) - int(payload["iat"]) == srv.services.config.access_token_ttl_seconds
 

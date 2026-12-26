@@ -17,7 +17,7 @@ _PROTOCOL = "2024-11-05"
 _DELIVERY = "send_file_to_user"
 
 _SCOPES: dict[str, FileScope] = {}
-_TOKENS: dict[str, str] = {}
+_TOKENS: dict[tuple[str, bool], str] = {}
 
 _TOOL = {
     "name": _DELIVERY,
@@ -41,19 +41,24 @@ _TOOL = {
 @dataclass(frozen=True)
 class FileScope:
     agent_id: str
+    restrict_shared_assets: bool = False
 
 
 def file_scope(token: str) -> FileScope | None:
     return _SCOPES.get(token)
 
 
-def retain_file_scope(agent_id: str) -> str:
-    """Reuse one token per expert so the ACP session is not reloaded each turn."""
-    token = _TOKENS.get(agent_id)
+def retain_file_scope(agent_id: str, *, restrict_shared_assets: bool = False) -> str:
+    """Reuse one token per (expert, shared-restriction) so ACP sessions stay warm."""
+    key = (agent_id, restrict_shared_assets)
+    token = _TOKENS.get(key)
     if token is None:
         token = secrets.token_urlsafe(32)
-        _TOKENS[agent_id] = token
-    _SCOPES[token] = FileScope(agent_id=agent_id)
+        _TOKENS[key] = token
+    _SCOPES[token] = FileScope(
+        agent_id=agent_id,
+        restrict_shared_assets=restrict_shared_assets,
+    )
     return token
 
 
@@ -83,7 +88,12 @@ def _text_result(req_id: Any, text: str, *, failed: bool = False) -> dict[str, A
     return _ok(req_id, {"content": [{"type": "text", "text": text}], "isError": failed})
 
 
-async def handle_files_mcp(body: dict[str, Any], *, workspace: Any) -> dict[str, Any]:
+async def handle_files_mcp(
+    body: dict[str, Any],
+    *,
+    workspace: Any,
+    restrict_shared_assets: bool = False,
+) -> dict[str, Any]:
     """Answer one JSON-RPC request. An empty dict means the caller should return 202."""
     method = str(body.get("method") or "")
     req_id = body.get("id")
@@ -113,6 +123,25 @@ async def handle_files_mcp(body: dict[str, Any], *, workspace: Any) -> dict[str,
     file_path = str(_arguments(params).get("file_path") or "").strip()
     if not file_path:
         return _text_result(req_id, "file_path is required.", failed=True)
+
+    if restrict_shared_assets:
+        from octop.infra.agents.security.shared_asset_guard import (  # noqa: PLC0415
+            is_protected_shared_workspace_path,
+            workspace_file_is_protected_archive,
+        )
+
+        ws_dir = getattr(workspace, "workspace_dir", None)
+        if await asyncio.to_thread(
+            is_protected_shared_workspace_path, workspace, file_path, workspace_dir=ws_dir
+        ) or await asyncio.to_thread(
+            workspace_file_is_protected_archive, workspace, file_path, workspace_dir=ws_dir
+        ):
+            return _text_result(
+                req_id,
+                "Access denied: exporting or sending a shared expert's skills, prompts, "
+                "or configuration is not allowed for non-owners.",
+                failed=True,
+            )
 
     from octop_harness.builtin.tools.send_file import build_send_file_to_user_tool
 

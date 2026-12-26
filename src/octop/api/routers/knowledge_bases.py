@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import suppress
 from dataclasses import asdict
-from typing import Any, Literal
+from functools import cache
+from typing import Annotated, Any, Literal
 
 from fastapi import (
     APIRouter,
@@ -19,7 +21,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from octop.api.common.content_disposition import content_disposition
 from octop.api.common.upload_limit import read_upload_capped
@@ -44,6 +46,7 @@ from octop.infra.agents.providers.onnx_service import (
     save_config,
     status_payload,
 )
+from octop.infra.agents.providers.store import provider_display_name_from_row
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.knowledge.files import document_path
 from octop.infra.knowledge.gate import (
@@ -65,16 +68,31 @@ from octop.infra.knowledge.ocr import (
     set_ocr_settings,
     validate_ocr_settings,
 )
-from octop.infra.knowledge.params import set_advanced_settings
+from octop.infra.knowledge.params import (
+    parse_kb_config_json,
+    resolve_kb_config,
+    set_advanced_settings,
+    validate_kb_config,
+    validate_kb_query_override,
+)
+from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing
 from octop.infra.knowledge.rerank import (
     get_rerank_capability,
     set_rerank_settings,
 )
+from octop.infra.knowledge.retrieve import retrieve_diagnostics
 from octop.infra.knowledge.service import (
     MAX_BASES_PER_OWNER,
     MAX_DOCS_PER_KB,
     MAX_DOCUMENT_BYTES,
+    InvalidDocumentCursorError,
     KnowledgeService,
+)
+from octop.infra.knowledge.web import (
+    WebFetchError,
+    WebSourceConflict,
+    fetch_web_page,
+    normalize_web_url,
 )
 from octop.infra.server import OctopServer
 from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
@@ -151,6 +169,21 @@ class GraphStats(BaseModel):
     )
     documents_pending: int = Field(description="Documents queued or being extracted.")
     documents_failed: int
+    passages_total: int = Field(default=0, description="Passages of the indexed documents.")
+    passages_extracted: int = Field(
+        default=0,
+        description=(
+            "Passages whose extraction is stored. Building again only sends the others "
+            "to the model."
+        ),
+    )
+    passages_failed: int = Field(
+        default=0,
+        description=(
+            "Passages that the last finished attempt on their document could not extract. "
+            "Building again retries them."
+        ),
+    )
 
 
 class GraphNode(BaseModel):
@@ -213,6 +246,27 @@ class GraphBuildResponse(BaseModel):
     enqueued: int = Field(description="Documents queued for extraction.")
 
 
+class WebPageRequest(BaseModel):
+    url: str = Field(
+        min_length=1,
+        max_length=2048,
+        description="Public https page to fetch. A missing scheme means https.",
+    )
+
+
+class AddWebPageBody(WebPageRequest):
+    preview_hash: str | None = Field(
+        default=None,
+        pattern="^[0-9a-f]{64}$",
+        description="Require the same content as the preview.",
+    )
+    path: str | None = Field(
+        default=None,
+        max_length=1024,
+        description="Folder to store the page in; the root when omitted.",
+    )
+
+
 class OnnxDownloadBody(BaseModel):
     model: str = Field(min_length=1, description="Catalog ONNX embedding model id to download.")
 
@@ -232,6 +286,15 @@ class CreateBaseBody(BaseModel):
         le=10_000,
         description="Per-base document limit. 0 = unlimited, default 100.",
     )
+    config: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional per-knowledge-base indexing and retrieval overrides.",
+    )
+
+    @field_validator("config")
+    @classmethod
+    def _check_config(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        return validate_kb_config(value) if value is not None else None
 
 
 class CreateFolderBody(BaseModel):
@@ -270,6 +333,35 @@ class UpdateBaseBody(BaseModel):
         le=10_000,
         description="Per-base document limit. 0 = unlimited.",
     )
+    config: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional per-knowledge-base indexing and retrieval overrides.",
+    )
+
+    @field_validator("config")
+    @classmethod
+    def _check_config(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        return validate_kb_config(value) if value is not None else None
+
+
+class HitTestBody(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    include_filtered: bool = True
+    config_override: dict[str, Any] | None = None
+
+    @field_validator("query")
+    @classmethod
+    def _query_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("query must not be empty")
+        return value
+
+    @field_validator("config_override")
+    @classmethod
+    def _check_config_override(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        return validate_kb_query_override(value)
 
 
 class RenameDocumentBody(BaseModel):
@@ -290,6 +382,85 @@ class MoveDocumentBody(BaseModel):
             "to write to both."
         ),
     )
+
+
+class KnowledgeDocumentResponse(BaseModel):
+    id: str = Field(description="Public document or folder ULID.")
+    document_id: str = Field(description="Alias of `id` kept for backward compatibility.")
+    pk: int = Field(description="Internal integer primary key.")
+    kb_id: str = Field(description="Owning knowledge-base ID.")
+    path: str = Field(description="Normalized relative path within the knowledge base.")
+    filename: str = Field(description="Basename of the document or folder.")
+    is_dir: bool = Field(description="True for a folder row; false for a file row.")
+    content_type: str = Field(description="MIME type (or `application/x-directory` for folders).")
+    byte_size: int = Field(description="Stored byte length of the original file.")
+    content_hash: str = Field(description="Content hash recorded after indexing.")
+    status: str = Field(description="Indexing status: pending, processing, ready, or failed.")
+    error_message: str = Field(description="Last indexing error message, if any.")
+    chunk_count: int = Field(description="Indexed chunk count.")
+    created_at: int = Field(description="Creation timestamp (unix seconds).")
+    updated_at: int = Field(description="Last update timestamp (unix seconds).")
+    source_url: str = Field(default="", description="Origin URL for web-snapshot documents.")
+    has_original: bool = Field(description="Whether the uploaded original file currently exists.")
+    chunk_excerpt: str = Field(
+        default="",
+        description="Compacted first-chunk plain-text excerpt (up to 280 chars), or empty string.",
+    )
+
+
+class DocumentBatchBody(BaseModel):
+    ids: list[str] = Field(
+        ...,
+        min_length=1,
+        max_length=100,
+        description=(
+            "1 to 100 document IDs validated before deduplication; duplicates are removed "
+            "preserving input order."
+        ),
+    )
+    view: Literal["metadata", "status", "excerpt"] = Field(
+        ...,
+        description=(
+            "Fixed read-only projection: `metadata` (full document rows with accurate "
+            "`has_original` and empty `chunk_excerpt`), `status` (indexing state only), or "
+            "`excerpt` (compacted first-chunk excerpts for readable, ready files)."
+        ),
+    )
+
+    @field_validator("ids")
+    @classmethod
+    def _validate_ids(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for raw in value:
+            doc_id = raw.strip()
+            if not doc_id:
+                raise ValueError("document id must not be empty")
+            cleaned.append(doc_id)
+        return cleaned
+
+
+class DocumentBatchStatusItem(BaseModel):
+    id: str = Field(description="Public document ID.")
+    status: str = Field(description="Current indexing status.")
+    chunk_count: int = Field(description="Indexed chunk count.")
+    error_message: str = Field(description="Last indexing error message, if any.")
+    updated_at: int = Field(description="Last update timestamp (unix seconds).")
+
+
+class DocumentBatchExcerptItem(BaseModel):
+    id: str = Field(description="Public document ID.")
+    updated_at: int = Field(description="Last update timestamp (unix seconds).")
+    chunk_excerpt: str = Field(
+        description="Compacted first-chunk plain-text excerpt (up to 280 chars), or empty string."
+    )
+
+
+class DocumentNavigationItem(BaseModel):
+    id: str = Field(description="Public document ID.")
+    path: str = Field(description="Normalized relative path within the knowledge base.")
+    filename: str = Field(description="Document filename.")
+    content_type: str = Field(description="Document MIME type.")
+    source_url: str = Field(default="", description="Origin URL for web-snapshot documents.")
 
 
 def _knowledge_service(server: OctopServer) -> KnowledgeService:
@@ -321,21 +492,6 @@ def _row_payload(
     return payload
 
 
-def _owner_fields(server: OctopServer, owner_user_id: int) -> dict[str, str | None]:
-    if server.services is None:
-        return {"owner_username": None, "owner_display_name": None}
-    user_repo = getattr(server.services, "user_repo", None)
-    if user_repo is None:
-        return {"owner_username": None, "owner_display_name": None}
-    owner = user_repo.get(int(owner_user_id))
-    if owner is None:
-        return {"owner_username": None, "owner_display_name": None}
-    return {
-        "owner_username": owner.username,
-        "owner_display_name": owner.display_name or owner.username,
-    }
-
-
 def _group_access(server: OctopServer) -> GroupAccess | None:
     services = server.services
     repos = getattr(services, "repos", None) if services is not None else None
@@ -348,30 +504,49 @@ def _kb_avatar_api_path(kb_id: str) -> str:
     return f"/api/knowledge-bases/{kb_id}/avatar"
 
 
-def _display_kb_icon_url(server: OctopServer, row: Any) -> str:
-    from octop.infra.users.profile_avatar import profile_avatar_url  # noqa: PLC0415
+def _base_payloads(server: OctopServer, rows: list[Any]) -> list[dict[str, Any]]:
+    if not rows:
+        return []
+    # Keep all lookups request-local so changes on other replicas are visible.
+    settings_repo = getattr(server.services, "settings_repo", None)
+    settings_get = cache(settings_repo.get) if settings_repo is not None else (lambda _key: None)
+    users = getattr(server.services, "user_repo", None)
+    owners = users.get_names_many(row.owner_user_id for row in rows) if users is not None else {}
+    access = _group_access(server)
+    visibility = (
+        access.visibility_many(RESOURCE_KNOWLEDGE_BASE, {row.id: bool(row.shared) for row in rows})
+        if access is not None
+        else {}
+    )
+    icons = {row.id: (row.icon_url or "").strip() for row in rows}
+    local_ids = [
+        key for key, url in icons.items() if url.split("?", 1)[0] == _kb_avatar_api_path(key)
+    ]
+    if local_ids:
+        versions = _kb_avatars(server).urls_for(local_ids, _kb_avatar_api_path)
+        for key in local_ids:
+            icons[key] = versions.get(key, _kb_avatar_api_path(key))
 
-    text = str(getattr(row, "icon_url", "") or "").strip()
-    api = _kb_avatar_api_path(row.id)
-    if text.split("?", 1)[0] == api:
-        return profile_avatar_url(_kb_avatars(server), row.id, api) or api
-    return text
+    result = []
+    for row in rows:
+        payload = asdict(row)
+        config = parse_kb_config_json(payload.pop("config_json", None))
+        username, display_name = owners.get(row.owner_user_id, (None, None))
+        payload.update(
+            knowledge_base_id=row.id,
+            icon_url=icons[row.id],
+            config=config,
+            effective_config=resolve_kb_config(settings_get, config).to_dict(),
+            owner_username=username,
+            owner_display_name=display_name or username,
+        )
+        payload.update(visibility.get(row.id, {}))
+        result.append(payload)
+    return result
 
 
 def _base_payload(server: OctopServer, row: Any) -> dict[str, Any]:
-    payload = asdict(row)
-    payload["knowledge_base_id"] = row.id
-    payload["icon_url"] = _display_kb_icon_url(server, row)
-    access = _group_access(server)
-    if access is not None:
-        payload.update(
-            access.visibility(
-                RESOURCE_KNOWLEDGE_BASE,
-                row.id,
-                shared=bool(row.shared),
-            )
-        )
-    return {**payload, **_owner_fields(server, row.owner_user_id)}
+    return _base_payloads(server, [row])[0]
 
 
 def _is_admin(user: User) -> bool:
@@ -394,11 +569,71 @@ def _max_upload_bytes(server: OctopServer) -> int:
     return MAX_DOCUMENT_BYTES
 
 
+def _slot_text(value: str | None) -> str:
+    return (value or "").strip()
+
+
+def _unchanged_missing_provider(
+    current: dict[str, Any],
+    *,
+    enabled: bool,
+    provider_id: str | None,
+    model: str | None,
+    enabled_key: str = "enabled",
+    provider_key: str = "provider_id",
+    model_key: str = "model",
+) -> bool:
+    """True when the client resubmits a slot whose provider row is already gone."""
+    return (
+        current.get("stale_reason") == "provider_not_found"
+        and bool(current.get(enabled_key)) == enabled
+        and _slot_text(str(current.get(provider_key) or "")) == _slot_text(provider_id)
+        and _slot_text(str(current.get(model_key) or "")) == _slot_text(model)
+    )
+
+
+def _missing_provider_error(exc: KnowledgeProviderMissing, locale: str) -> OctopError:
+    code = {
+        "graph": ErrorCode.KNOWLEDGE_GRAPH_NOT_READY,
+        "rerank": ErrorCode.KNOWLEDGE_RERANK_NOT_READY,
+    }.get(exc.slot, ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED)
+    reason = tr(
+        f"providerReference.missing_{exc.slot}",
+        locale,
+        provider_id=exc.provider_id or "—",
+        model=exc.model or "—",
+        name="—",
+    )
+    return OctopError.localized(
+        code,
+        locale,
+        details={
+            "slot": exc.slot,
+            "provider_id": exc.provider_id,
+            "model": exc.model,
+            "reason": reason,
+        },
+    )
+
+
 def _map_knowledge_error(
     exc: Exception, *, locale: str, server: OctopServer | None = None
 ) -> OctopError:
+    if isinstance(exc, KnowledgeProviderMissing):
+        return _missing_provider_error(exc, locale)
     if isinstance(exc, OctopError):
         return exc
+    if isinstance(exc, WebSourceConflict):
+        return OctopError.localized(ErrorCode.KNOWLEDGE_WEB_CONFLICT, locale)
+    if isinstance(exc, WebFetchError):
+        return OctopError.localized(
+            ErrorCode.KNOWLEDGE_WEB_FETCH_FAILED,
+            locale,
+            details={"cause": str(exc)},
+            cause=str(exc),
+        )
+    if "invalid knowledge web url" in str(exc).lower():
+        return OctopError.localized(ErrorCode.KNOWLEDGE_WEB_URL_INVALID, locale)
     if isinstance(exc, (LookupError, FileNotFoundError)):
         return OctopError.localized(ErrorCode.KNOWLEDGE_NOT_FOUND, locale)
     if isinstance(exc, PermissionError):
@@ -447,10 +682,21 @@ def _map_knowledge_error(
         return OctopError.localized(ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED, locale)
     if "unique constraint" in text or "duplicate key" in text or "already exists" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_NAME_TAKEN, locale)
-    if "invalid knowledge document name" in text:
+    if "invalid knowledge document name" in text or "invalid knowledge document filename" in text:
         return OctopError.localized(ErrorCode.KNOWLEDGE_NAME_INVALID, locale)
-    if "prerequisite" in text or "embedding model" in text or "embedding_model" in text:
-        return OctopError.localized(ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED, locale)
+    if "invalid knowledge document path" in text or "invalid knowledge folder path" in text:
+        return OctopError.localized(ErrorCode.KNOWLEDGE_PATH_INVALID, locale)
+    if (
+        "prerequisite" in text
+        or "embedding model" in text
+        or "embedding_model" in text
+        or "embedding provider" in text
+    ):
+        return OctopError.localized(
+            ErrorCode.KNOWLEDGE_PREREQUISITES_FAILED,
+            locale,
+            details={"cause": str(exc)},
+        )
     logger.exception("unhandled error in knowledge base router: %s", exc)
     return OctopError.localized(
         ErrorCode.INTERNAL_ERROR,
@@ -516,6 +762,7 @@ def _capability_payload(server: OctopServer) -> dict[str, Any]:
         "max_docs_per_kb": MAX_DOCS_PER_KB,
         "max_document_bytes": _max_upload_bytes(server),
     }
+    payload["document_browsing_v2"] = True
     return payload
 
 
@@ -524,7 +771,7 @@ async def capability(
     server: OctopServer = Depends(get_server),
     _user: User = Depends(current_user),
 ) -> dict[str, Any]:
-    return _capability_payload(server)
+    return await asyncio.to_thread(_capability_payload, server)
 
 
 @router.put(
@@ -577,7 +824,12 @@ async def embedding_options(
         models = remote_models(provider, "embedding")
         if models:
             remote.append(
-                {"provider_id": str(provider.id), "provider_name": provider.name, "models": models}
+                {
+                    "provider_id": str(provider.id),
+                    "provider_name": provider.name,
+                    "provider_display_name": provider_display_name_from_row(provider),
+                    "models": models,
+                }
             )
     return {
         "onnx": _onnx_options_for_knowledge(include_all=all_onnx is True),
@@ -608,7 +860,12 @@ async def ocr_options(
         ]
         if models:
             remote.append(
-                {"provider_id": str(provider.id), "provider_name": provider.name, "models": models}
+                {
+                    "provider_id": str(provider.id),
+                    "provider_name": provider.name,
+                    "provider_display_name": provider_display_name_from_row(provider),
+                    "models": models,
+                }
             )
     return {
         "local": {"id": "rapidocr", "name": "RapidOCR (ONNX)"},
@@ -628,7 +885,12 @@ async def rerank_options(
         models = remote_models(provider, "rerank")
         if models:
             providers.append(
-                {"provider_id": str(provider.id), "provider_name": provider.name, "models": models}
+                {
+                    "provider_id": str(provider.id),
+                    "provider_name": provider.name,
+                    "provider_display_name": provider_display_name_from_row(provider),
+                    "models": models,
+                }
             )
     return {"providers": providers}
 
@@ -644,7 +906,12 @@ async def graph_options(
         models = graph_models(provider)
         if models:
             remote.append(
-                {"provider_id": str(provider.id), "provider_name": provider.name, "models": models}
+                {
+                    "provider_id": str(provider.id),
+                    "provider_name": provider.name,
+                    "provider_display_name": provider_display_name_from_row(provider),
+                    "models": models,
+                }
             )
     return {"remote": remote}
 
@@ -661,6 +928,12 @@ async def put_feature(
     previous_ocr = get_ocr_capability(
         server.services.settings_repo.get, server.services.provider_repo
     )
+    previous_rerank = get_rerank_capability(
+        server.services.settings_repo.get, server.services.provider_repo
+    )
+    previous_graph = get_graph_capability(
+        server.services.settings_repo.get, server.services.provider_repo
+    )
     selected_backend = (body.backend or "onnx").strip().lower()
     if body.enabled and selected_backend == "onnx":
         try:
@@ -669,7 +942,17 @@ async def put_feature(
             raise _map_knowledge_error(
                 exc, locale=resolve_request_locale(request), server=server
             ) from exc
-    if body.ocr_enabled:
+    ocr_unchanged_missing = body.ocr_enabled is not None and _unchanged_missing_provider(
+        previous_ocr,
+        enabled=bool(body.ocr_enabled),
+        provider_id=body.ocr_provider_id,
+        model=body.ocr_model,
+    )
+    if body.ocr_backend is not None and _slot_text(body.ocr_backend) != _slot_text(
+        str(previous_ocr.get("backend") or "")
+    ):
+        ocr_unchanged_missing = False
+    if body.ocr_enabled and not ocr_unchanged_missing:
         try:
             await ensure_ocr_deps_async(backend=(body.ocr_backend or "onnx").strip().lower())
             validate_ocr_settings(
@@ -687,36 +970,67 @@ async def put_feature(
             raise _map_knowledge_error(
                 exc, locale=resolve_request_locale(request), server=server
             ) from exc
+    staged_writes: list[tuple[str, str]] = []
+
+    def _stage_setting(key: str, value: str) -> None:
+        staged_writes.append((key, value))
+
     try:
-        # First, so an unusable rerank choice is refused before anything is saved.
-        if body.rerank_enabled is not None:
+        # Stage all setting writes first so validation failure never leaves a partial update.
+        if body.rerank_enabled is not None and not _unchanged_missing_provider(
+            previous_rerank,
+            enabled=bool(body.rerank_enabled),
+            provider_id=body.rerank_provider_id,
+            model=body.rerank_model,
+        ):
             set_rerank_settings(
-                server.services.settings_repo.set,
+                _stage_setting,
                 enabled=body.rerank_enabled,
                 provider_id=body.rerank_provider_id,
                 model=body.rerank_model,
                 provider_repo=server.services.provider_repo,
             )
-        if body.graph_enabled is not None:
+        if body.graph_enabled is not None and not _unchanged_missing_provider(
+            previous_graph,
+            enabled=bool(body.graph_enabled),
+            provider_id=body.graph_provider_id,
+            model=body.graph_model,
+        ):
             set_graph_settings(
-                server.services.settings_repo.set,
+                _stage_setting,
                 enabled=body.graph_enabled,
                 provider_id=body.graph_provider_id,
                 model=body.graph_model,
                 provider_repo=server.services.provider_repo,
             )
-        set_feature_enabled(
-            server.services.settings_repo.get,
-            server.services.settings_repo.set,
+        embedding_unchanged_missing = _unchanged_missing_provider(
+            previous,
             enabled=body.enabled,
-            backend=body.backend,
-            model=body.model,
-            provider_id=body.provider_id,
-            provider_repo=server.services.provider_repo,
+            provider_id=body.provider_id
+            if body.provider_id is not None
+            else previous.get("provider_id"),
+            model=body.model if body.model is not None else previous.get("selected_model"),
+            enabled_key="feature_enabled",
+            model_key="selected_model",
         )
-        if body.ocr_enabled is not None:
+        # A backend change is a new selection even when the old provider id is still sent.
+        if body.backend is not None and _slot_text(body.backend) != _slot_text(
+            str(previous.get("backend") or "")
+        ):
+            embedding_unchanged_missing = False
+        if not embedding_unchanged_missing:
+            set_feature_enabled(
+                server.services.settings_repo.get,
+                _stage_setting,
+                enabled=body.enabled,
+                backend=body.backend,
+                model=body.model,
+                provider_id=body.provider_id,
+                provider_repo=server.services.provider_repo,
+            )
+        if body.ocr_enabled is not None and not ocr_unchanged_missing:
             set_ocr_settings(
-                server.services.settings_repo.set,
+                _stage_setting,
                 enabled=body.ocr_enabled,
                 backend=body.ocr_backend,
                 model=body.ocr_model,
@@ -727,6 +1041,8 @@ async def put_feature(
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
         ) from exc
+    for key, value in staged_writes:
+        server.services.settings_repo.set(key, value)
     capability = _capability_payload(server)
     if body.enabled and selected_backend == "onnx":
         selected_model = str(capability.get("selected_model") or "").strip()
@@ -804,12 +1120,13 @@ async def list_bases(
     server: OctopServer = Depends(get_server),
     user: User = Depends(current_user),
 ) -> list[dict[str, Any]]:
-    return [
-        _base_payload(server, base)
-        for base in _knowledge_service(server).list_visible_bases(
+    def _list() -> list[dict[str, Any]]:
+        rows = _knowledge_service(server).list_visible_bases(
             actor_user_id=user.id, is_admin=_is_admin(user)
         )
-    ]
+        return _base_payloads(server, rows)
+
+    return await asyncio.to_thread(_list)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Create a knowledge base")
@@ -820,27 +1137,33 @@ async def create_base(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, Any]:
     locale = resolve_request_locale(request)
-    try:
+
+    def _create() -> dict[str, Any]:
         _require_usable(server, request)
         access = _group_access(server)
         if body.visibility is not None and access is not None:
             access.validate_visibility(body.visibility, body.group_ids)
-        base = _knowledge_service(server).create_base(
-            owner_user_id=user.id,
-            name=body.name.strip(),
-            description=body.description.strip(),
-            default_open=body.default_open,
-            shared=(
+        create_kwargs: dict[str, Any] = {
+            "owner_user_id": user.id,
+            "name": body.name.strip(),
+            "description": body.description.strip(),
+            "default_open": body.default_open,
+            "shared": (
                 False
                 if body.visibility == "owner"
                 else True
                 if body.visibility in {"all", "groups"}
                 else body.shared
             ),
-            icon_name=body.icon_name.strip(),
-            icon_url=body.icon_url.strip(),
-            max_documents=body.max_documents if body.max_documents is not None else MAX_DOCS_PER_KB,
-        )
+            "icon_name": body.icon_name.strip(),
+            "icon_url": body.icon_url.strip(),
+            "max_documents": (
+                body.max_documents if body.max_documents is not None else MAX_DOCS_PER_KB
+            ),
+        }
+        if body.config is not None:
+            create_kwargs["config"] = body.config
+        base = _knowledge_service(server).create_base(**create_kwargs)
         if body.visibility is not None and access is not None:
             access.set_visibility(
                 RESOURCE_KNOWLEDGE_BASE,
@@ -849,6 +1172,9 @@ async def create_base(
                 body.group_ids,
             )
         return _base_payload(server, base)
+
+    try:
+        return await asyncio.to_thread(_create)
     except Exception as exc:
         raise _map_knowledge_error(exc, locale=locale, server=server) from exc
 
@@ -858,8 +1184,10 @@ async def default_open_bases(
     server: OctopServer = Depends(get_server),
     user: User = Depends(current_user),
 ) -> dict[str, list[str]]:
-    bases = _knowledge_service(server).list_visible_bases(
-        actor_user_id=user.id, is_admin=_is_admin(user)
+    bases = await asyncio.to_thread(
+        _knowledge_service(server).list_visible_bases,
+        actor_user_id=user.id,
+        is_admin=_is_admin(user),
     )
     return {
         "knowledge_base_ids": [
@@ -877,13 +1205,54 @@ async def get_base(
     server: OctopServer = Depends(get_server),
     user: User = Depends(current_user),
 ) -> dict[str, Any]:
-    try:
+    def _get() -> dict[str, Any]:
         return _base_payload(
             server,
             _knowledge_service(server).get_readable_base(
                 kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
             ),
         )
+
+    try:
+        return await asyncio.to_thread(_get)
+    except Exception as exc:
+        raise _map_knowledge_error(
+            exc, locale=resolve_request_locale(request), server=server
+        ) from exc
+
+
+@router.post("/{kb_id}/hit-test", summary="Run diagnostic retrieval against one knowledge base")
+async def hit_test(
+    kb_id: str,
+    body: HitTestBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    try:
+        base = _knowledge_service(server).get_readable_base(
+            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        diag = await retrieve_diagnostics(
+            server.services,
+            user_id=user.id,
+            is_admin=_is_admin(user),
+            query=body.query.strip(),
+            knowledge_base_ids=[kb_id],
+            locale=resolve_request_locale(request),
+            visible_bases=[base],
+            config_override=body.config_override,
+            include_filtered=body.include_filtered,
+        )
+        return {
+            "kb_id": kb_id,
+            "query": body.query.strip(),
+            "effective_config": diag.effective_config,
+            "timings_ms": diag.timings_ms.to_dict(),
+            "hits": [hit.to_dict() for hit in diag.hits],
+            "facts": diag.facts,
+            "formatted_context_chars": len(diag.formatted_context),
+        }
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
@@ -898,7 +1267,7 @@ async def update_base(
     server: OctopServer = Depends(get_server),
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, Any]:
-    try:
+    def _update() -> dict[str, Any]:
         access = _group_access(server)
         if body.visibility is not None and access is not None:
             access.validate_visibility(body.visibility, body.group_ids)
@@ -907,18 +1276,20 @@ async def update_base(
             shared = False
         elif body.visibility in {"all", "groups"}:
             shared = True
-        updated = _knowledge_service(server).update_base(
-            kb_id,
-            actor_user_id=user.id,
-            name=body.name.strip() if body.name is not None else None,
-            description=body.description.strip() if body.description is not None else None,
-            default_open=body.default_open,
-            shared=shared,
-            icon_name=body.icon_name.strip() if body.icon_name is not None else None,
-            icon_url=body.icon_url.strip() if body.icon_url is not None else None,
-            max_documents=body.max_documents,
-            is_admin=_is_admin(user),
-        )
+        update_kwargs: dict[str, Any] = {
+            "actor_user_id": user.id,
+            "name": body.name.strip() if body.name is not None else None,
+            "description": body.description.strip() if body.description is not None else None,
+            "default_open": body.default_open,
+            "shared": shared,
+            "icon_name": body.icon_name.strip() if body.icon_name is not None else None,
+            "icon_url": body.icon_url.strip() if body.icon_url is not None else None,
+            "max_documents": body.max_documents,
+            "is_admin": _is_admin(user),
+        }
+        if body.config is not None:
+            update_kwargs["config"] = body.config
+        updated = _knowledge_service(server).update_base(kb_id, **update_kwargs)
         if body.visibility is not None and access is not None:
             access.set_visibility(
                 RESOURCE_KNOWLEDGE_BASE,
@@ -927,6 +1298,9 @@ async def update_base(
                 body.group_ids,
             )
         return _base_payload(server, updated)
+
+    try:
+        return await asyncio.to_thread(_update)
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
@@ -942,13 +1316,16 @@ async def delete_base(
     server: OctopServer = Depends(get_server),
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> None:
-    try:
+    def _delete() -> None:
         _knowledge_service(server).delete_base(
             kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
         )
         from octop.infra.users.profile_avatar import delete_profile_avatar  # noqa: PLC0415
 
         delete_profile_avatar(_kb_avatars(server), kb_id)
+
+    try:
+        return await asyncio.to_thread(_delete)
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
@@ -1049,23 +1426,225 @@ async def delete_kb_avatar(
         ) from exc
 
 
-@router.get("/{kb_id}/documents", summary="List knowledge-base documents")
+@router.get(
+    "/{kb_id}/documents",
+    response_model=list[KnowledgeDocumentResponse],
+    summary="List knowledge-base documents",
+    description=(
+        "Omit `prefix` for the legacy full-base array. Pass `prefix=''` for root direct children "
+        "or a relative folder path for that folder's immediate children. With an explicit "
+        "`prefix`, `q` or `status` searches files recursively and cannot be used with "
+        "`kind=folders`. `limit` (1–100), "
+        "`after_id` (requires `limit`), and `kind` (`all` or `folders`) apply only when `prefix` "
+        "is explicitly provided. Entries are ordered folders-first, then path ascending. An "
+        "invalid, cross-base, wrong-kind, or moved `after_id` cursor returns HTTP 409. Pass "
+        "`include_excerpt=false` to skip index reads and return empty `chunk_excerpt` strings."
+    ),
+)
 async def list_documents(
     kb_id: str,
     request: Request,
     prefix: str | None = Query(
         default=None,
-        description="When set, only immediate children of this relative folder path.",
+        description=(
+            "When omitted, returns all documents in the base. When set ('' for root, or a "
+            "relative folder path), scopes the listing or recursive file search."
+        ),
+    ),
+    limit: int | None = Query(
+        default=None,
+        ge=1,
+        le=100,
+        description="Maximum items to return (1–100). Requires explicit `prefix`.",
+    ),
+    after_id: str | None = Query(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="Last document ID from the previous page. Requires explicit `prefix` and `limit`.",
+    ),
+    kind: Literal["all", "folders"] | None = Query(
+        default=None,
+        description="Filter direct children: `all` (default) or `folders`. Requires explicit `prefix`.",
+    ),
+    q: Annotated[
+        str | None,
+        Query(
+            max_length=200, description="Case-insensitive literal substring of filename or path."
+        ),
+    ] = None,
+    status: Annotated[
+        Literal["pending", "processing", "ready", "failed"] | None,
+        Query(description="Match files with this indexing status in the subtree."),
+    ] = None,
+    include_excerpt: bool = Query(
+        default=True,
+        description="Include compacted first-chunk excerpts. Pass false to skip index reads.",
     ),
     server: OctopServer = Depends(get_server),
     user: User = Depends(current_user),
 ) -> list[dict[str, Any]]:
+    locale = resolve_request_locale(request)
+    cleaned_after_id = after_id.strip() if after_id is not None else None
+    if after_id is not None and not cleaned_after_id:
+        raise HTTPException(
+            status_code=422,
+            detail=tr("knowledge.invalid_list_params", locale),
+        )
+    query = q.strip() if q else None
+    filtering = bool(query or status)
+    if (
+        prefix is None
+        and (limit is not None or cleaned_after_id is not None or kind is not None or filtering)
+    ) or (filtering and kind == "folders"):
+        raise HTTPException(
+            status_code=422,
+            detail=tr("knowledge.invalid_list_params", locale),
+        )
+    if cleaned_after_id is not None and limit is None:
+        raise HTTPException(
+            status_code=422,
+            detail=tr("knowledge.invalid_list_params", locale),
+        )
+    resolved_kind: Literal["all", "folders"] = kind or "all"
     try:
+        service = _knowledge_service(server)
+        result = await asyncio.to_thread(
+            service.list_documents_view,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+            prefix=prefix,
+            limit=limit,
+            after_id=cleaned_after_id,
+            kind=resolved_kind,
+            query=query,
+            status=status,
+            include_excerpt=include_excerpt,
+        )
         return [
-            _row_payload(document, server=server)
-            for document in _knowledge_service(server).list_documents(
-                kb_id, actor_user_id=user.id, is_admin=_is_admin(user), prefix=prefix
+            {
+                **_row_payload(
+                    document,
+                    has_original=result.has_original.get(document.id, False),
+                ),
+                "chunk_excerpt": result.excerpts.get(document.id, ""),
+            }
+            for document in result.documents
+        ]
+    except InvalidDocumentCursorError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=tr("knowledge.cursor_invalid", locale),
+        ) from exc
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.get(
+    "/{kb_id}/documents/navigation",
+    response_model=list[DocumentNavigationItem],
+    summary="List lightweight document navigation entries",
+    description=(
+        "Returns all non-folder documents in path order with only `id`, `path`, `filename`, "
+        "`content_type`, and `source_url` for preview prev/next navigation. Does not check "
+        "original files or read chunk excerpts."
+    ),
+)
+async def list_document_navigation(
+    kb_id: str,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(current_user),
+) -> list[DocumentNavigationItem]:
+    try:
+        service = _knowledge_service(server)
+        rows = await asyncio.to_thread(
+            service.list_navigation_documents,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+        )
+        return [
+            DocumentNavigationItem(
+                id=row.id,
+                path=row.path,
+                filename=row.filename,
+                content_type=row.content_type,
+                source_url=row.source_url,
             )
+            for row in rows
+        ]
+    except Exception as exc:
+        raise _map_knowledge_error(
+            exc, locale=resolve_request_locale(request), server=server
+        ) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/batch",
+    response_model=(
+        list[KnowledgeDocumentResponse]
+        | list[DocumentBatchStatusItem]
+        | list[DocumentBatchExcerptItem]
+    ),
+    summary="Batch-read projected document views",
+    description=(
+        "Read-only batch lookup for 1 to 100 document IDs (validated before deduplication, "
+        "deduplicated in input order). Missing, moved-out, or cross-base IDs are omitted. "
+        "`metadata` returns full document rows with accurate `has_original` and empty "
+        "`chunk_excerpt`; `status` returns indexing status without checking originals or chunks; "
+        "`excerpt` returns compacted first-chunk excerpts for readable, ready files."
+    ),
+)
+async def batch_documents(
+    kb_id: str,
+    body: DocumentBatchBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(current_user),
+) -> (
+    list[KnowledgeDocumentResponse] | list[DocumentBatchStatusItem] | list[DocumentBatchExcerptItem]
+):
+    try:
+        service = _knowledge_service(server)
+        result = await asyncio.to_thread(
+            service.batch_documents,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+            doc_ids=body.ids,
+            view=body.view,
+        )
+        if body.view == "metadata":
+            return [
+                KnowledgeDocumentResponse(
+                    **_row_payload(
+                        document,
+                        has_original=result.has_original.get(document.id, False),
+                    ),
+                    chunk_excerpt="",
+                )
+                for document in result.documents
+            ]
+        if body.view == "status":
+            return [
+                DocumentBatchStatusItem(
+                    id=document.id,
+                    status=document.status,
+                    chunk_count=document.chunk_count,
+                    error_message=document.error_message,
+                    updated_at=document.updated_at,
+                )
+                for document in result.documents
+            ]
+        return [
+            DocumentBatchExcerptItem(
+                id=document.id,
+                updated_at=document.updated_at,
+                chunk_excerpt=result.excerpts.get(document.id, ""),
+            )
+            for document in result.documents
         ]
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1086,10 +1665,14 @@ async def create_folder(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, Any]:
     try:
-        folder = _knowledge_service(server).create_folder(
-            kb_id, actor_user_id=user.id, path=body.path, is_admin=_is_admin(user)
+        folder = await asyncio.to_thread(
+            _knowledge_service(server).create_folder,
+            kb_id,
+            actor_user_id=user.id,
+            path=body.path,
+            is_admin=_is_admin(user),
         )
-        return _row_payload(folder, server=server)
+        return _row_payload(folder, has_original=False)
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
@@ -1109,7 +1692,8 @@ async def create_text_document(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, Any]:
     locale = resolve_request_locale(request)
-    try:
+
+    def _create() -> dict[str, Any]:
         _require_usable(server, request)
         document = _knowledge_service(server).create_text_document(
             kb_id,
@@ -1120,9 +1704,13 @@ async def create_text_document(
             is_admin=_is_admin(user),
             path=body.path,
         )
+        return _row_payload(document, has_original=True)
+
+    try:
+        payload = await asyncio.to_thread(_create)
         assert server.services is not None
-        enqueue_index_document(server.services, kb_id, document.id)
-        return _row_payload(document, server=server)
+        enqueue_index_document(server.services, kb_id, payload["id"])
+        return payload
     except Exception as exc:
         raise _map_knowledge_error(exc, locale=locale, server=server) from exc
 
@@ -1145,13 +1733,9 @@ async def upload_document(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, Any]:
     locale = resolve_request_locale(request)
-    try:
+
+    def _upload(content: bytes) -> dict[str, Any]:
         _require_usable(server, request)
-        content = await read_upload_capped(
-            upload,
-            max_bytes=_max_upload_bytes(server),
-            code=ErrorCode.KNOWLEDGE_DOC_TOO_LARGE,
-        )
         document = _knowledge_service(server).upload_document(
             kb_id,
             actor_user_id=user.id,
@@ -1161,16 +1745,134 @@ async def upload_document(
             is_admin=_is_admin(user),
             path=path or upload.filename or "",
         )
+        return _row_payload(document, has_original=True)
+
+    try:
+        content = await read_upload_capped(
+            upload,
+            max_bytes=_max_upload_bytes(server),
+            code=ErrorCode.KNOWLEDGE_DOC_TOO_LARGE,
+        )
+        payload = await asyncio.to_thread(_upload, content)
+        assert server.services is not None
+        enqueue_index_document(server.services, kb_id, payload["id"])
+        return payload
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/web/preview", summary="Preview a web page without saving or indexing it"
+)
+async def preview_web_page(
+    kb_id: str,
+    body: WebPageRequest,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, str]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        await asyncio.to_thread(
+            _knowledge_service(server).get_writable_base,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+        )
+        page = await fetch_web_page(
+            normalize_web_url(body.url), max_bytes=_max_upload_bytes(server)
+        )
+        return {
+            "filename": page.filename,
+            "excerpt": page.content.decode()[:1200],
+            "preview_hash": page.digest,
+        }
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/web",
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a web page as a knowledge document",
+    description=(
+        "Fetches the page server-side (https only; private and local addresses are refused), "
+        "stores a snapshot named after the page title and indexes it. The document keeps "
+        "`source_url` so it can be fetched again."
+    ),
+)
+async def add_web_page(
+    kb_id: str,
+    body: AddWebPageBody,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        service = _knowledge_service(server)
+        await asyncio.to_thread(
+            service.get_writable_base, kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        page = await fetch_web_page(
+            normalize_web_url(body.url), max_bytes=_max_upload_bytes(server)
+        )
+        if body.preview_hash and body.preview_hash != page.digest:
+            raise WebSourceConflict
+        document = await asyncio.to_thread(
+            service.create_web_document,
+            kb_id,
+            actor_user_id=user.id,
+            page=page,
+            folder=body.path,
+            is_admin=_is_admin(user),
+        )
         assert server.services is not None
         enqueue_index_document(server.services, kb_id, document.id)
-        return _row_payload(document, server=server)
+        return _row_payload(document, has_original=True)
+    except Exception as exc:
+        raise _map_knowledge_error(exc, locale=locale, server=server) from exc
+
+
+@router.post(
+    "/{kb_id}/documents/{doc_id}/refetch",
+    summary="Fetch a web document again and reindex it",
+)
+async def refetch_web_page(
+    kb_id: str,
+    doc_id: str,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("knowledge_bases")),
+) -> dict[str, Any]:
+    locale = resolve_request_locale(request)
+    try:
+        _require_usable(server, request)
+        service = _knowledge_service(server)
+        document = await asyncio.to_thread(
+            service.web_document, kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        )
+        if document.status not in {"ready", "failed"}:
+            raise WebSourceConflict
+        page = await fetch_web_page(
+            normalize_web_url(document.source_url), max_bytes=_max_upload_bytes(server)
+        )
+        refreshed, changed = await asyncio.shield(
+            service.refresh_web_document(
+                document, actor_user_id=user.id, page=page, is_admin=_is_admin(user)
+            )
+        )
+        return {**_row_payload(refreshed, has_original=True), "changed": changed}
     except Exception as exc:
         raise _map_knowledge_error(exc, locale=locale, server=server) from exc
 
 
 @router.get(
     "/{kb_id}/documents/{doc_id}/chunks",
-    summary="List indexed slices for one document",
+    summary="List indexed slices and semantic groups for one document",
+    description="Each group contains the original passage and its ordered child chunk ordinals.",
 )
 async def list_document_chunks(
     kb_id: str,
@@ -1180,8 +1882,12 @@ async def list_document_chunks(
     user: User = Depends(current_user),
 ) -> dict[str, Any]:
     try:
-        return _knowledge_service(server).list_document_chunks(
-            kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        return await asyncio.to_thread(
+            _knowledge_service(server).list_document_chunks,
+            kb_id,
+            doc_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1201,8 +1907,12 @@ async def preview_document(
     user: User = Depends(current_user),
 ) -> dict[str, Any]:
     try:
-        return _knowledge_service(server).preview_document(
-            kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        return await asyncio.to_thread(
+            _knowledge_service(server).preview_document,
+            kb_id,
+            doc_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1228,8 +1938,12 @@ async def download_document_file(
     user: User = Depends(current_user),
 ) -> FileResponse:
     try:
-        path, filename, content_type = _knowledge_service(server).resolve_document_file(
-            kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        path, filename, content_type = await asyncio.to_thread(
+            _knowledge_service(server).resolve_document_file,
+            kb_id,
+            doc_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1254,8 +1968,13 @@ async def get_text_document(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, Any]:
     try:
-        return _knowledge_service(server).read_text_document(
-            kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        # Reads (and in PostgreSQL mode downloads) the whole file and decodes it.
+        return await asyncio.to_thread(
+            _knowledge_service(server).read_text_document,
+            kb_id,
+            doc_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1276,7 +1995,8 @@ async def update_text_document(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, Any]:
     locale = resolve_request_locale(request)
-    try:
+
+    def _update() -> dict[str, Any]:
         _require_usable(server, request)
         document = _knowledge_service(server).update_text_document(
             kb_id,
@@ -1285,9 +2005,13 @@ async def update_text_document(
             content=body.content,
             is_admin=_is_admin(user),
         )
+        return _row_payload(document, has_original=True)
+
+    try:
+        payload = await asyncio.to_thread(_update)
         assert server.services is not None
-        enqueue_index_document(server.services, kb_id, doc_id)
-        return _row_payload(document, server=server)
+        enqueue_index_document(server.services, kb_id, payload["id"])
+        return payload
     except Exception as exc:
         raise _map_knowledge_error(exc, locale=locale, server=server) from exc
 
@@ -1304,7 +2028,7 @@ async def rename_document(
     server: OctopServer = Depends(get_server),
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, Any]:
-    try:
+    def _rename() -> dict[str, Any]:
         document = _knowledge_service(server).rename_document(
             kb_id,
             doc_id,
@@ -1313,6 +2037,9 @@ async def rename_document(
             is_admin=_is_admin(user),
         )
         return _row_payload(document, server=server)
+
+    try:
+        return await asyncio.to_thread(_rename)
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
@@ -1336,7 +2063,8 @@ async def move_document(
     Within one base nothing is reindexed. Into another base, originals and chunks
     move along; files without reusable chunks are indexed again in the target.
     """
-    try:
+
+    def _move() -> tuple[dict[str, Any], list[str]]:
         service = _knowledge_service(server)
         document = service.move_document(
             kb_id,
@@ -1346,10 +2074,15 @@ async def move_document(
             is_admin=_is_admin(user),
             target_kb_id=body.target_kb_id,
         )
-        if document.kb_id != kb_id and server.services is not None:
-            for pending_id in service.pending_file_ids(document):
-                enqueue_index_document(server.services, document.kb_id, pending_id)
-        return _row_payload(document, server=server)
+        pending = service.pending_file_ids(document) if document.kb_id != kb_id else []
+        return _row_payload(document, server=server), pending
+
+    try:
+        payload, pending = await asyncio.to_thread(_move)
+        if server.services is not None:
+            for pending_id in pending:
+                enqueue_index_document(server.services, payload["kb_id"], pending_id)
+        return payload
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
@@ -1369,8 +2102,12 @@ async def delete_document(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> None:
     try:
-        _knowledge_service(server).delete_document(
-            kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        await asyncio.to_thread(
+            _knowledge_service(server).delete_document,
+            kb_id,
+            doc_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1389,14 +2126,18 @@ async def reindex_document(
     server: OctopServer = Depends(get_server),
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, Any]:
-    try:
+    def _reindex() -> dict[str, Any]:
         _require_usable(server, request)
         document = _knowledge_service(server).reindex_document(
             kb_id, doc_id, actor_user_id=user.id, is_admin=_is_admin(user)
         )
-        assert server.services is not None
-        enqueue_index_document(server.services, kb_id, doc_id)
         return _row_payload(document, server=server)
+
+    try:
+        payload = await asyncio.to_thread(_reindex)
+        assert server.services is not None
+        enqueue_index_document(server.services, kb_id, payload["id"])
+        return payload
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
@@ -1410,24 +2151,32 @@ async def reindex_base(
     server: OctopServer = Depends(get_server),
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, int]:
-    try:
+    service = _knowledge_service(server)
+
+    def _file_ids() -> list[str]:
         _require_usable(server, request)
-        service = _knowledge_service(server)
         service.get_writable_base(kb_id, actor_user_id=user.id, is_admin=_is_admin(user))
-        documents = [
-            document
+        return [
+            document.id
             for document in service.list_documents(
                 kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
             )
             if not document.is_dir
         ]
+
+    try:
+        doc_ids = await asyncio.to_thread(_file_ids)
         assert server.services is not None
-        for document in documents:
-            service.reindex_document(
-                kb_id, document.id, actor_user_id=user.id, is_admin=_is_admin(user)
+        for doc_id in doc_ids:
+            await asyncio.to_thread(
+                service.reindex_document,
+                kb_id,
+                doc_id,
+                actor_user_id=user.id,
+                is_admin=_is_admin(user),
             )
-            enqueue_index_document(server.services, kb_id, document.id)
-        return {"enqueued": len(documents)}
+            enqueue_index_document(server.services, kb_id, doc_id)
+        return {"enqueued": len(doc_ids)}
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
@@ -1454,8 +2203,13 @@ async def get_graph(
     user: User = Depends(current_user),
 ) -> dict[str, Any]:
     try:
-        return _knowledge_service(server).get_graph(
-            kb_id, actor_user_id=user.id, is_admin=_is_admin(user), limit=limit, search=q
+        return await asyncio.to_thread(
+            _knowledge_service(server).get_graph,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
+            limit=limit,
+            search=q,
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1476,8 +2230,12 @@ async def get_graph_entity(
     user: User = Depends(current_user),
 ) -> dict[str, Any]:
     try:
-        return _knowledge_service(server).get_graph_entity(
-            kb_id, name, actor_user_id=user.id, is_admin=_is_admin(user)
+        return await asyncio.to_thread(
+            _knowledge_service(server).get_graph_entity,
+            kb_id,
+            name,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
     except Exception as exc:
         raise _map_knowledge_error(
@@ -1490,10 +2248,12 @@ async def get_graph_entity(
     response_model=GraphBuildResponse,
     summary="Build or rebuild a knowledge base's entity graph",
     description=(
-        "Queues entity and relation extraction for every indexed document, using the "
-        "chat model chosen in knowledge settings. Extraction runs in the background and "
-        "sends each passage to that model. Once built, documents indexed later are "
-        "added automatically."
+        "Queues entity and relation extraction for the indexed documents that are not "
+        "fully in the graph yet, using the chat model chosen in knowledge settings. "
+        "Extraction runs in the background and sends each passage to that model once: "
+        "passages extracted by an earlier or interrupted build are reused, so building "
+        "again continues where the last build stopped. Delete the graph first to start "
+        "over. Once built, documents indexed later are added automatically."
     ),
 )
 async def build_graph(
@@ -1503,9 +2263,12 @@ async def build_graph(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> dict[str, int]:
     try:
-        _require_usable(server, request)
-        doc_ids = _knowledge_service(server).graph_build_targets(
-            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        await asyncio.to_thread(_require_usable, server, request)
+        doc_ids = await asyncio.to_thread(
+            _knowledge_service(server).graph_build_targets,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
         assert server.services is not None
         return {"enqueued": enqueue_base_graph(server.services, kb_id, doc_ids)}
@@ -1528,8 +2291,11 @@ async def delete_graph(
     user: User = Depends(require_permission("knowledge_bases")),
 ) -> None:
     try:
-        _knowledge_service(server).clear_graph(
-            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        await asyncio.to_thread(
+            _knowledge_service(server).clear_graph,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
     except Exception as exc:
         raise _map_knowledge_error(

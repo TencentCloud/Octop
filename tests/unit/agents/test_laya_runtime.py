@@ -112,6 +112,7 @@ async def test_install_reports_ready_and_keeps_log(tmp_path: Path) -> None:
         runner=runner,
         health_check=lambda: started,
         port_busy=lambda: False,
+        free_bytes=lambda: 8 * 1024**3,
         starter=starter,
         health_timeout=1,
         poll_interval=0.01,
@@ -182,3 +183,27 @@ async def test_install_reports_disk_shortage_without_downloading(tmp_path: Path)
     events = await _events(runtime)
     assert events[-1]["success"] is False
     assert any("GB" in str(item.get("log", "")) for item in events)
+
+
+@pytest.mark.asyncio
+async def test_install_does_not_expose_unexpected_exception_details(tmp_path: Path) -> None:
+    async def broken_runner(
+        _argv: list[str],
+        _env: dict[str, str],
+        _emit: object,
+    ) -> int:
+        raise RuntimeError("internal-traceback-detail")
+
+    runtime = LayaRuntime(
+        tmp_path,
+        runner=broken_runner,
+        base_python=Path("python3.12"),
+        health_check=lambda: False,
+        port_busy=lambda: False,
+        free_bytes=lambda: 10 * 1024**3,
+    )
+    events = await _events(runtime)
+    assert events[-1]["success"] is False
+    logs = "\n".join(str(item.get("log", "")) for item in events)
+    assert "internal-traceback-detail" not in logs
+    assert "failed unexpectedly" in logs

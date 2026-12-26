@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+
+import pytest
+
 from octop.infra.history.trajectory.live import TrajectoryLiveBus
 
 
@@ -36,3 +40,16 @@ def test_slow_subscriber_keeps_only_latest_bounded_events() -> None:
         bus.publish("T1", {"seq": seq})
 
     assert [queue.get_nowait(), queue.get_nowait()] == [{"seq": 2}, {"seq": 3}]
+
+
+@pytest.mark.asyncio
+async def test_publish_from_worker_reaches_subscriber() -> None:
+    bus = TrajectoryLiveBus()
+    bus.bind_loop()
+    queue = bus.subscribe("T1")
+    message = {"event_id": "e1", "kind": "user"}
+
+    await asyncio.to_thread(bus.publish, "T1", message)
+    await asyncio.sleep(0)
+
+    assert queue.get_nowait() == message

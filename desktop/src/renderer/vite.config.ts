@@ -1,5 +1,6 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import svgr from "vite-plugin-svgr";
 import { defineConfig, type Plugin } from "vite";
@@ -34,7 +35,7 @@ function shellThemeBootPlugin(): Plugin {
  */
 export default defineConfig({
   root,
-  plugins: [react(), svgr(), shellThemeBootPlugin()],
+  plugins: [tailwindcss(), react(), svgr(), shellThemeBootPlugin()],
   build: {
     // electron-vite leaves the renderer unminified by default, which would ship
     // ~640 kB of React to paint two static pages.

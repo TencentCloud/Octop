@@ -599,19 +599,19 @@ prepare_console() {
         return
     fi
 
-    if [ ! -f "$repo_dir/dashboard/package.json" ]; then
+    if [ ! -f "$repo_dir/packages/dashboard/package.json" ]; then
         warn "Frontend source not found - the Web UI will be unavailable."
         return
     fi
 
-    if ! command -v npm &>/dev/null; then
-        warn "npm not found - skipping the frontend build."
-        warn "Install Node.js and re-run, or build manually: cd dashboard && npm ci && npm run build"
+    if ! command -v pnpm &>/dev/null; then
+        warn "pnpm not found - skipping the frontend build."
+        warn "Install pnpm and re-run, or build manually: pnpm install --frozen-lockfile && pnpm --filter octop-dashboard build"
         return
     fi
 
-    info "Building the frontend (npm ci && npm run build)..."
-    (cd "$repo_dir/dashboard" && npm ci && npm run build)
+    info "Building the frontend (pnpm install --frozen-lockfile && pnpm --filter octop-dashboard build)..."
+    (cd "$repo_dir" && pnpm install --frozen-lockfile && pnpm --filter octop-dashboard build)
     if [ -f "$console_dest/index.html" ]; then
         _CONSOLE_AVAILABLE=1
         info "Frontend build succeeded"

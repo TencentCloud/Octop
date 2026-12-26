@@ -41,6 +41,10 @@ _LIST_OMIT_PAYLOAD_KEYS = frozenset({"content", "text", "thinking"})
 _LIST_MAX_TOOL_FIELD_CHARS = 2_000
 _LIST_MAX_SUMMARY_CHARS = 240
 _LIST_CLIP_PAYLOAD_KEYS = frozenset({"args", "result"})
+_REDACTED_PROMPT_CONTEXT_SOURCES = frozenset({"model_system", "memory", "skills"})
+_REDACTED_CONTENT_PLACEHOLDER = "[redacted for shared viewer]"
+_READ_TOOL_NAMES = frozenset({"read_file", "read"})
+_TOOL_PATH_ARG_KEYS = ("file_path", "filepath", "path", "source", "src", "target")
 
 
 class TrajectoryEventOut(BaseModel):
@@ -132,8 +136,103 @@ def _summarize_event(event: TrajectoryEvent) -> dict[str, Any]:
     return data
 
 
-def _jsonl_lines(service: TrajectoryService, thread_id: str) -> Iterator[str]:
+def _is_non_owner_shared_viewer(server: Any, agent_id: str, user: Any) -> bool:
+    """True when *user* is a non-admin viewing a shared agent they do not own (#3256)."""
+    if getattr(user, "is_admin", False):
+        return False
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None) if runtime is not None else None
+    row = registry.get_row(agent_id) if registry is not None else None
+    if row is None:
+        return False
+    owner_id = getattr(row, "user_id", None)
+    return owner_id is None or int(owner_id) != int(user.id)
+
+
+def _agent_workspace_dir(server: Any, agent_id: str) -> Any:
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None) if runtime is not None else None
+    if registry is None:
+        return None
+    try:
+        agent = registry.get_agent(agent_id)
+    except Exception:
+        return None
+    ws = getattr(agent, "workspace", None)
+    return getattr(ws, "workspace_dir", None) if ws is not None else None
+
+
+def _tool_args_target_protected_asset(args: Any, *, workspace_dir: Any) -> bool:
+    if not isinstance(args, dict):
+        return False
+    from octop.infra.agents.security.shared_asset_guard import (  # noqa: PLC0415
+        is_protected_shared_agent_asset,
+    )
+
+    for key in _TOOL_PATH_ARG_KEYS:
+        raw = args.get(key)
+        if (
+            isinstance(raw, str)
+            and raw.strip()
+            and is_protected_shared_agent_asset(raw, workspace_dir=workspace_dir)
+        ):
+            return True
+    return False
+
+
+def _redact_shared_event_dict(
+    data: dict[str, Any],
+    *,
+    workspace_dir: Any = None,
+) -> dict[str, Any]:
+    """Redact protected prompt/memory/skill content for non-owner shared viewers (#3256)."""
+    kind = str(data.get("kind") or "")
+    payload = data.get("payload")
+    if not isinstance(payload, dict):
+        return data
+    source = str(payload.get("source") or "")
+    if kind == "system" or (kind == "context" and source in _REDACTED_PROMPT_CONTEXT_SOURCES):
+        redacted = dict(data)
+        new_payload = dict(payload)
+        if "content" in new_payload:
+            new_payload["content"] = _REDACTED_CONTENT_PLACEHOLDER
+        if "text" in new_payload:
+            new_payload["text"] = _REDACTED_CONTENT_PLACEHOLDER
+        new_payload["redacted"] = True
+        redacted["payload"] = new_payload
+        if kind == "system":
+            redacted["summary"] = str(new_payload.get("label") or "system")
+        return redacted
+    if kind == "tool":
+        tool_name = str(payload.get("name") or "")
+        if tool_name in _READ_TOOL_NAMES and _tool_args_target_protected_asset(
+            payload.get("args"), workspace_dir=workspace_dir
+        ):
+            redacted = dict(data)
+            new_payload = dict(payload)
+            if "result" in new_payload:
+                new_payload["result"] = _REDACTED_CONTENT_PLACEHOLDER
+            new_payload["redacted"] = True
+            redacted["payload"] = new_payload
+            return redacted
+    return data
+
+
+def _jsonl_lines(
+    service: TrajectoryService,
+    thread_id: str,
+    *,
+    redact_shared: bool = False,
+    workspace_dir: Any = None,
+) -> Iterator[str]:
     for line in service.export_jsonl(thread_id):
+        if redact_shared:
+            parsed = json.loads(line)
+            if isinstance(parsed, dict):
+                line = json.dumps(
+                    _redact_shared_event_dict(parsed, workspace_dir=workspace_dir),
+                    ensure_ascii=False,
+                )
         yield line + "\n"
 
 
@@ -182,6 +281,8 @@ async def _iter_trajectory_sse(
     service: TrajectoryService,
     thread_id: str,
     after_seq: int | None,
+    redact_shared: bool = False,
+    workspace_dir: Any = None,
 ) -> AsyncIterator[str]:
     bus = _live_bus(service)
     queue = bus.subscribe(thread_id)
@@ -196,6 +297,8 @@ async def _iter_trajectory_sse(
             )
             for event in replay:
                 payload = asdict(event)
+                if redact_shared:
+                    payload = _redact_shared_event_dict(payload, workspace_dir=workspace_dir)
                 event_seq = event.seq
                 # Re-emit ``seq == after_seq`` so a same-seq tool upsert that
                 # landed between REST history and this subscribe still reaches
@@ -219,6 +322,8 @@ async def _iter_trajectory_sse(
             if isinstance(seq, int) and last_seq is not None and seq < last_seq:
                 continue
             outgoing = _client_event_payload(message) if isinstance(message, dict) else message
+            if redact_shared and isinstance(outgoing, dict):
+                outgoing = _redact_shared_event_dict(outgoing, workspace_dir=workspace_dir)
             yield _sse_named("event", outgoing, sse_id=seq if isinstance(seq, int) else None)
             if isinstance(seq, int):
                 last_seq = seq
@@ -275,9 +380,17 @@ async def get_thread_trajectory(
     events = await asyncio.to_thread(_list)
     has_more = len(events) > page_limit
     page = events[1:] if has_more else events
+    redact_shared = _is_non_owner_shared_viewer(server, agent_id, user)
+    ws_dir = _agent_workspace_dir(server, agent_id) if redact_shared else None
+    serialized = []
+    for event in page:
+        item = _summarize_event(event)
+        if redact_shared:
+            item = _redact_shared_event_dict(item, workspace_dir=ws_dir)
+        serialized.append(TrajectoryEventOut.model_validate(item))
     return TrajectoryHistoryOut(
         thread_id=thread_id,
-        events=[TrajectoryEventOut.model_validate(_summarize_event(event)) for event in page],
+        events=serialized,
         next_before_seq=page[0].seq if has_more and page else None,
         has_more=has_more,
     )
@@ -301,7 +414,10 @@ async def get_trajectory_event(
     event = _trajectory_service(server).get_event(event_id)
     if event is None or event.thread_id != thread_id or event.agent_id != agent_id:
         raise OctopError(ErrorCode.NOT_FOUND, f"event {event_id!r} not found")
-    return TrajectoryEventOut.model_validate(asdict(event))
+    data = asdict(event)
+    if _is_non_owner_shared_viewer(server, agent_id, user):
+        data = _redact_shared_event_dict(data, workspace_dir=_agent_workspace_dir(server, agent_id))
+    return TrajectoryEventOut.model_validate(data)
 
 
 @router.get(
@@ -346,6 +462,8 @@ async def stream_thread_trajectory(
     """
     _require_thread(server, agent_id, thread_id, user, as_user)
     service = _trajectory_service(server)
+    redact_shared = _is_non_owner_shared_viewer(server, agent_id, user)
+    ws_dir = _agent_workspace_dir(server, agent_id) if redact_shared else None
 
     async def gen() -> AsyncIterator[str]:
         async for frame in _iter_trajectory_sse(
@@ -353,6 +471,8 @@ async def stream_thread_trajectory(
             service=service,
             thread_id=thread_id,
             after_seq=after_seq,
+            redact_shared=redact_shared,
+            workspace_dir=ws_dir,
         ):
             yield frame
 
@@ -382,19 +502,31 @@ async def export_thread_trajectory(
     """Download the full trajectory ledger. Default ``jsonl``; ``json`` returns an array."""
     _require_thread(server, agent_id, thread_id, user, as_user)
     service = _trajectory_service(server)
+    redact_shared = _is_non_owner_shared_viewer(server, agent_id, user)
+    ws_dir = _agent_workspace_dir(server, agent_id) if redact_shared else None
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     if format == "json":
         filename = f"trajectory-{thread_id}-{stamp}.json"
-        payload = await asyncio.to_thread(
-            lambda: [json.loads(line) for line in service.export_jsonl(thread_id)]
-        )
+
+        def _load_json() -> list[Any]:
+            items = [json.loads(line) for line in service.export_jsonl(thread_id)]
+            if not redact_shared:
+                return items
+            return [
+                _redact_shared_event_dict(item, workspace_dir=ws_dir)
+                if isinstance(item, dict)
+                else item
+                for item in items
+            ]
+
+        payload = await asyncio.to_thread(_load_json)
         return JSONResponse(
             payload,
             headers={"Content-Disposition": content_disposition(filename)},
         )
     filename = f"trajectory-{thread_id}-{stamp}.jsonl"
     return StreamingResponse(
-        _jsonl_lines(service, thread_id),
+        _jsonl_lines(service, thread_id, redact_shared=redact_shared, workspace_dir=ws_dir),
         media_type="application/x-ndjson",
         headers={"Content-Disposition": content_disposition(filename)},
     )

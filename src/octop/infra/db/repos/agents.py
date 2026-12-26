@@ -7,6 +7,7 @@ from datetime import datetime
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import UNSET, DbRow, bool_int, map_rows, now_ts, optional_updates
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT, group_visibility_sql
 
 
@@ -146,10 +147,28 @@ class AgentRepo:
         knowledge_base_ids: str | None = None,
         mcp_servers: str | None = None,
         kind: str = "expert",
+        max_agents: int | None = None,
     ) -> str:
+        """Insert an agent, atomically checking the expert count when a limit is supplied."""
         ts = now_ts()
         agent_kind = kind if kind in {"expert", "team", "managed"} else "expert"
         with self._db.transaction() as conn:
+            if max_agents is not None and user_id is not None and agent_kind != "team":
+                # Lock the owner, including when no agents exist yet. SQLite's
+                # BEGIN IMMEDIATE already serializes competing writers.
+                lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
+                conn.execute("SELECT id FROM users WHERE id = ?" + lock, (user_id,)).fetchone()
+                row = conn.execute(
+                    "SELECT COUNT(*) AS c FROM agents WHERE user_id = ? AND kind = 'expert'",
+                    (user_id,),
+                ).fetchone()
+                owned = int(row["c"])
+                if owned >= max_agents:
+                    raise OctopError(
+                        ErrorCode.AGENT_QUOTA_EXCEEDED,
+                        "agent quota exceeded",
+                        details={"used": owned, "quota": max_agents},
+                    )
             conn.execute(
                 "INSERT INTO agents(agent_id, user_id, name, description, "
                 "persona_mbti, default_model, system_prompt, enabled, config_json, icon, "
@@ -187,6 +206,20 @@ class AgentRepo:
         with self._db.connect() as conn:
             r = conn.execute("SELECT * FROM agents WHERE agent_id = ?", (agent_id,)).fetchone()
         return AgentRow.from_row(r) if r else None
+
+    def get_many(self, agent_ids: list[str]) -> dict[str, AgentRow]:
+        """Resolve a roster in batches below the SQLite bind-parameter limit."""
+        result: dict[str, AgentRow] = {}
+        for start in range(0, len(agent_ids), 500):
+            batch = agent_ids[start : start + 500]
+            placeholders = ", ".join("?" for _ in batch)
+            with self._db.connect() as conn:
+                rows = conn.execute(
+                    f"SELECT * FROM agents WHERE agent_id IN ({placeholders})", batch
+                ).fetchall()
+            for row in map_rows(rows, AgentRow):
+                result[row.agent_id] = row
+        return result
 
     def list_by_user(self, user_id: int, *, include_disabled: bool = True) -> list[AgentRow]:
         sql = "SELECT * FROM agents WHERE user_id = ?"

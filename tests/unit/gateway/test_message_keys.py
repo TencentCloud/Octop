@@ -5,6 +5,7 @@ from __future__ import annotations
 from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
 
 from octop.infra.gateway.process.message_keys import (
+    conversation_api_user_id,
     resolve_user_id_for_message,
     sanitize_im_metadata,
     session_key_from_message,
@@ -35,6 +36,13 @@ def test_user_id_from_numeric_mcp_subject() -> None:
 def test_resolve_user_id_uses_owner_for_numeric_external_subject() -> None:
     msg = _msg(subject_id="42", channel_type="dingtalk")
     assert resolve_user_id_for_message(msg, agent_owner_id=7) == 7
+
+
+def test_api_user_is_only_the_confirmed_channel_subject() -> None:
+    assert conversation_api_user_id(_msg(subject_id="42", channel_type="dashboard")) == 42
+    assert conversation_api_user_id(_msg(subject_id="42", channel_type="cli")) == 42
+    assert conversation_api_user_id(_msg(subject_id="42", channel_type="dingtalk")) is None
+    assert conversation_api_user_id(_msg(subject_id="group-openid", channel_type="feishu")) is None
 
 
 def test_resolve_user_id_falls_back_to_agent_owner_for_openid() -> None:

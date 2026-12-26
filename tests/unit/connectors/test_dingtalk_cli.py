@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from tests.support.fakes import fake_bin_path
 
 from octop.infra.connectors.builder import validate_create_credentials
+from octop.infra.connectors.gateway import agently_auth
 from octop.infra.connectors.gateway.adapters import dingtalk_cli
 from octop.infra.connectors.gateway.registry import get_gateway_adapter
 
@@ -20,9 +23,25 @@ def test_credentials_are_an_optional_pair_with_isolation_key() -> None:
 def test_env_uses_official_app_without_pair(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
     monkeypatch.setenv("DWS_CLIENT_ID", "host-wide")
-    env = dingtalk_cli.prepare_env({"cli_config_key": "inst2"})
+    monkeypatch.setenv("DWS_KEYCHAIN_DIR", str(tmp_path / "host-keychain"))
+    monkeypatch.setenv("DWS_KEYCHAIN_TEST_NAMESPACE", "shared")
+    monkeypatch.setenv("DWS_FUTURE_TOKEN", "leak")
+    creds = {"cli_config_key": "inst2"}
+    env = dingtalk_cli.prepare_env(creds)
+    other = dingtalk_cli.prepare_env({"cli_config_key": "inst3"})
     assert "DWS_CLIENT_ID" not in env and "DWS_CLIENT_SECRET" not in env
+    assert "DWS_KEYCHAIN_TEST_NAMESPACE" not in env
+    assert "DWS_FUTURE_TOKEN" not in env
+    assert env["DWS_DISABLE_KEYCHAIN"] == "1"
     assert env["DWS_CONFIG_DIR"].endswith("inst2")
+    # Login and a later command must keep resolving the same directory.
+    assert dingtalk_cli.prepare_env(creds)["DWS_KEYCHAIN_DIR"] == env["DWS_KEYCHAIN_DIR"]
+    keychain = env["DWS_KEYCHAIN_DIR"]
+    assert keychain != str(tmp_path / "host-keychain")
+    assert keychain != other["DWS_KEYCHAIN_DIR"]
+    keychain_path = Path(keychain)
+    assert keychain_path.is_absolute() and keychain_path.is_dir()
+    assert keychain_path == Path(env["DWS_CONFIG_DIR"]) / "keychain"
 
 
 def test_call_tool_passes_argv_and_isolated_env(monkeypatch, tmp_path) -> None:
@@ -39,10 +58,32 @@ def test_call_tool_passes_argv_and_isolated_env(monkeypatch, tmp_path) -> None:
     dingtalk_cli.call_tool(creds, "dws", {"args": ["contact", "user", "search"]})
     assert seen["argv"][1:] == ["contact", "user", "search"]
     assert seen["env"]["DWS_CLIENT_ID"] == "k"
+    assert seen["env"]["DWS_CLIENT_SECRET"] == "s"
+    assert seen["env"]["DWS_DISABLE_KEYCHAIN"] == "1"
+    assert Path(seen["env"]["DWS_KEYCHAIN_DIR"]) == Path(seen["env"]["DWS_CONFIG_DIR"]) / "keychain"
     assert seen["stdin_text"] == ""  # never inherit the server's stdin
     dingtalk_cli.call_tool(creds, "dws", {"args": "--help"})
     assert seen["argv"][1:] == ["--help"]
     assert "inst1" in seen["env"]["DWS_CONFIG_DIR"]
+
+
+def test_auth_login_uses_the_same_instance_keychain(monkeypatch, tmp_path) -> None:
+    # Device login, status, and logout all go through agently_auth._prepare.
+    # The lifecycle test replaces that helper, so it cannot see a dropped keychain.
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    monkeypatch.setenv("DWS_KEYCHAIN_DIR", str(tmp_path / "host-keychain"))
+    monkeypatch.setattr(agently_auth, "resolve_binary", lambda name: fake_bin_path(name))
+    binary, env = agently_auth._prepare(
+        agently_auth._SPECS["dingtalk-cli"], {"cli_config_key": "inst"}
+    )
+    _, again = agently_auth._prepare(
+        agently_auth._SPECS["dingtalk-cli"], {"cli_config_key": "inst"}
+    )
+    assert binary == fake_bin_path("dws")
+    assert again["DWS_KEYCHAIN_DIR"] == env["DWS_KEYCHAIN_DIR"]
+    assert env["DWS_KEYCHAIN_DIR"] != str(tmp_path / "host-keychain")
+    assert Path(env["DWS_KEYCHAIN_DIR"]) == Path(env["DWS_CONFIG_DIR"]) / "keychain"
+    assert env["DWS_DISABLE_KEYCHAIN"] == "1"
 
 
 def test_call_tool_rejects_interactive_and_bad_args() -> None:

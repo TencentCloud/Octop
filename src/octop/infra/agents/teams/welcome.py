@@ -12,6 +12,7 @@ from octop.infra.agents.experts.catalog import (
 )
 from octop.infra.agents.settings.profile import welcome_from_row
 from octop.infra.agents.teams.service import is_team_agent
+from octop.infra.agents.workspace.reads import run_workspace_read
 from octop.infra.db.repos.agents import AgentRow
 
 _TEAM_INTRO = {
@@ -21,7 +22,7 @@ _TEAM_INTRO = {
 
 
 async def _workspace_welcome(registry: Any, agent_id: str) -> dict[str, Any] | None:
-    workspace = registry.workspace_for_agent(agent_id)
+    workspace = await run_workspace_read(registry.workspace_for_agent, agent_id)
     if workspace is None:
         return None
     manifest = await read_workspace_manifest_data(workspace)
@@ -107,7 +108,11 @@ async def team_host_welcome_payload(
     prompts: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str, str, str]] = set()
     teams = getattr(registry, "teams", None)
-    member_ids = teams.visible_member_ids(row.agent_id) if teams is not None else []
+    member_ids = (
+        await run_workspace_read(teams.visible_member_ids, row.agent_id)
+        if teams is not None
+        else []
+    )
     for member_id in member_ids:
         if member_id == row.agent_id:
             continue

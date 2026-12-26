@@ -57,11 +57,14 @@ def test_credentials_and_workspace_isolation(
     monkeypatch.setenv("AGENTLY_ACCESS_TOKEN", "host-secret")
     monkeypatch.setenv("AGENTLY_WORKSPACE", "host-workspace")
     monkeypatch.setenv("AGENTLY_CLI_CONFIG_DIR", str(tmp_path / "host"))
+    monkeypatch.setenv("AGENTLY_FUTURE_TOKEN", "leak")
     env1, env2 = agently_cli.prepare_env(first), agently_cli.prepare_env(second)
     assert "AGENTLY_ACCESS_TOKEN" not in env1
+    assert "AGENTLY_FUTURE_TOKEN" not in env1
     assert env1.get("AGENTLY_WORKSPACE") != "host-workspace"
     assert "AGENTLY_CLI_CONFIG_DIR" not in env1
     assert env1["AGENTLY_WORKSPACE"] != env2["AGENTLY_WORKSPACE"]
+    assert agently_cli.prepare_env(first)["AGENTLY_WORKSPACE"] == env1["AGENTLY_WORKSPACE"]
 
 
 @pytest.mark.parametrize(

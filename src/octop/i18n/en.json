@@ -1,4 +1,87 @@
 {
+  "channel_cli": {
+    "invalid": "Invalid channel field {field}.",
+    "unknown": "Unknown channel kind {kind}. Run octop channel kinds.",
+    "keep": "(blank to keep)",
+    "raw": "Channel config (JSON)",
+    "bind_failed": "Could not bind {kind}. No changes saved.",
+    "timeout": "The {kind} scan timed out.",
+    "mismatch": "The selected channel is not of kind {kind}.",
+    "token": "Set OCTOP_ACCESS_TOKEN to read live channel status.",
+    "server": "Unable to read live channel status. Check the server URL and access token.",
+    "empty_patch": "Supply --name, --enabled/--disabled or --config.",
+    "failed": "Channel probe failed.",
+    "kind": "Channel kind",
+    "name": "Channel name",
+    "scan": "Scan to bind {kind}?",
+    "enable": "Enable channel?",
+    "probe": "Test the connection before saving?"
+  },
+  "cls_cli": {
+    "metadata": "Custom trace fields",
+    "no_test_span": "Langfuse did not produce a single test span. Check whether tracing is enabled.",
+    "test_span_rejected": "CLS rejected the test span.",
+    "trace_id": "Trace ID",
+    "test_trace_local": "Run send-test-trace locally without --server-url. It uses the saved database configuration.",
+    "invalid_metadata": "Expected a flat JSON object with simple field names (letters, digits, _, . or -) and strings up to 200 characters, numbers or booleans.",
+    "metadata_unbound": "Configure a database-backed CLS topic first or include --metadata when binding a topic.",
+    "metadata_unsupported": "This Octop server does not support CLS metadata. Update the server before saving.",
+    "environment_incomplete": "Check the region, Trace Topic ID, access type and Tencent Cloud credentials in the Octop server environment.",
+    "saved_incomplete": "Complete the saved CLS settings with octop cls config before testing.",
+    "token_required": "Set OCTOP_ACCESS_TOKEN to an Octop access token with observability permission.",
+    "token": "Octop access token",
+    "connection": "Could not reach the Octop server ({reason}).",
+    "invalid_response": "Expected a JSON object from the Octop server.",
+    "unchecked": "unverified",
+    "yes": "yes",
+    "no": "no",
+    "active_backend": "Active tracing backend",
+    "source": "CLS configuration source",
+    "enabled": "Enabled",
+    "auth_mode": "Authentication mode",
+    "region": "Region",
+    "topic_id": "Trace Topic ID",
+    "application_id": "Application ID",
+    "application_name": "Application name",
+    "access_type": "Access type",
+    "use_internal_endpoint": "Internal endpoint",
+    "mask_content": "Mask trace content",
+    "secret_id_masked": "SecretId (masked)",
+    "secret_id_set": "SecretId set",
+    "secret_key_set": "SecretKey set",
+    "api_key": "API Key",
+    "api_key_name": "API Key name",
+    "api_key_masked": "API Key (masked)",
+    "api_key_set": "API Key set",
+    "configured": "Configuration complete and enabled",
+    "endpoint": "Trace endpoint",
+    "ok": "Connection test passed",
+    "api_ok": "Management API accessible",
+    "otlp_ok": "Trace endpoint accepted probe",
+    "error": "Error",
+    "pair_required": "Set CLS_API_KEY, or both TENCENTCLOUD_SECRET_ID and TENCENTCLOUD_SECRET_KEY, or enter credentials interactively.",
+    "api_key_required": "Set CLS_API_KEY or enter the API Key interactively.",
+    "sts": "For STS credentials, configure the Octop server environment including TENCENTCLOUD_TOKEN. Saved CLS settings require a long-lived key pair or API Key.",
+    "replace_keys": "Replace the saved Tencent Cloud credentials ({masked})?",
+    "replace_api_key": "Replace the saved CLS API Key ({masked})?",
+    "auth_mode_prompt": "Authentication mode (api_key or aksk)",
+    "new_requires_aksk": "--new requires SecretId/SecretKey to provision an application; use --existing with --cls-topic-id for API Key mode.",
+    "api_key_mode_conflict": "--cls-api-key cannot be combined with --auth-mode aksk.",
+    "endpoint_region_conflict": "--cls-endpoint region conflicts with --region.",
+    "endpoint_internal_conflict": "--cls-endpoint network domain conflicts with --internal/--public.",
+    "no_apps": "No applications with a Trace Topic in this region. You can supply --topic-id directly.",
+    "select_app": "Choose an application number",
+    "mode_conflict": "Choose one of --new and --existing.",
+    "topic_conflict": "Use --existing with --topic-id.",
+    "mode": "Create an application (new) or bind a topic (existing)",
+    "binding": "Enter a Topic ID (topic) or select an application (list)",
+    "topic_required": "Supply --topic-id to bind an existing Trace Topic.",
+    "restart_required": "Restart Octop to apply the saved configuration.",
+    "switch_backend": "Saving this configuration switches the active tracing backend from Langfuse to CLS.",
+    "bound": "Bound Trace Topic {topic} in {region}.",
+    "created": "Created {name} in {region} with Trace Topic {topic}.",
+    "reused": "Reused {name} in {region} with Trace Topic {topic}."
+  },
   "slash": {
     "error": {
       "unknown_command": "Unknown command: /{name}. Type /help for available commands."
@@ -64,7 +147,7 @@
       "expired": "This approval request has expired. Send a new message to retry.",
       "approved_ack": "Approved. Continuing…",
       "approved_tool_ack": "Approved. This tool will not ask again in this chat.",
-      "approved_all_ack": "Approved. Later tool approvals in this chat will be allowed automatically. Questions still ask.",
+      "approved_all_ack": "Approved. Later tool approvals in this chat will be allowed automatically.",
       "reset_ack": "Approval is required again for every tool.",
       "reset_pending_ack": "Approval is required again for every tool. This one still needs approve or reject.",
       "rejected_ack": "Rejected. Continuing…",
@@ -73,7 +156,17 @@
       "pending_title": "Pending tool approvals",
       "pending_empty": "No pending tool approvals in this session.",
       "pending_line": "`{pending_id}` — {count} tool(s)",
-      "dashboard_hint": "Tool approval in chat uses the approval card in the dashboard, or `/approve` / `/reject` in IM channels."
+      "dashboard_hint": "Tool approval in chat uses the approval card in the dashboard, or `/approve` / `/reject` in IM channels.",
+      "native_title": "Confirm this action",
+      "native_approve": "Approve",
+      "native_allow_session": "Allow tool",
+      "native_allow_all": "Allow all",
+      "native_reject": "Reject",
+        "native_number_hint": "Reply with 1, 2, 3, or 4 directly.",
+      "native_settled_approve": "Approved",
+      "native_settled_allow_session": "This tool",
+      "native_settled_allow_all": "Allow all",
+      "native_settled_reject": "Rejected"
     },
     "ask": {
       "card_title": "❓ I need you to decide",
@@ -89,7 +182,12 @@
       "answer_ack": "Got it. Continuing…",
       "answer_recorded": "✅ Recorded. Here is the next question.",
       "not_owner": "Only the user who was asked can answer.",
-      "answered_prefix": "User answered: "
+      "answered_prefix": "User answered: ",
+      "native_title": "A few questions first",
+      "native_number_hint": "Reply with a number or your answer.",
+      "native_multi_hint": "Multi-select: reply with numbers (e.g. 1,3) or your answer.",
+      "native_submit": "Submit",
+      "native_settled": "Chose: {answer}"
     },
     "title": {
       "usage": "Usage: /title <text>",
@@ -343,6 +441,7 @@
     }
   },
   "connector": {
+    "probe_failed": "Connector probe failed. Check the server logs for details.",
     "oauth": {
       "callback_auth_failed": "Authorization failed: {error}",
       "callback_missing_params": "Missing authorization code or state.",
@@ -394,6 +493,7 @@
   },
   "errors": {
     "AUTH_FAILED": "Authentication failed.",
+    "INVALID_CREDENTIALS": "Incorrect username or password.",
     "MISSING_CREDENTIALS": "Sign-in is required.",
     "TOKEN_EXPIRED": "Session expired. Please sign in again.",
     "SETUP_REQUIRED": "Initial setup is required.",
@@ -426,6 +526,7 @@
     "THREAD_TURN_ACTIVE": "A reply is still in progress. Stop it, then delete this conversation.",
     "THREAD_CONTRIBUTE_REQUIRES_SHARE": "Only a shared expert can share a conversation with other users.",
     "AGENT_FAILED": "Agent failed to start.",
+    "WORKSPACE_BUSY": "Too many workspace reads. Please try again shortly.",
     "AGENT_BUSY": "Agent is busy.",
     "AGENT_NAME_TAKEN": "This name is already in use. Please choose another.",
     "AGENT_ID_INVALID": "Invalid custom id: use 3-64 letters/digits/underscores/hyphens, starting and ending with a letter or digit.",
@@ -435,6 +536,7 @@
     "PROVIDER_REFERENCED": "Provider is in use and cannot be removed.",
     "PROVIDER_LOCAL_PROTECTED": "Local runtime providers cannot be deleted.",
     "CODEX_OAUTH_START_FAILED": "Could not start ChatGPT sign-in. Check the server connection to auth.openai.com and try again.",
+    "MEMORY_SERVICE_CONFLICT": "Memory service conflict. Check the space binding or token state.",
     "STORAGE_BACKEND_NAME_TAKEN": "Storage backend name is already in use.",
     "RESOURCE_NOT_ALLOWED": "You do not have access to this resource.",
     "STORAGE_BACKEND_REFERENCED": "Storage backend is in use and cannot be removed.",
@@ -451,6 +553,11 @@
     "CONNECTOR_OAUTH_HTTPS_REQUIRED": "Octop is currently being accessed over public HTTP, but MCP OAuth callbacks require HTTPS. Use HTTPS, or access Octop locally through localhost or 127.0.0.1.",
     "CONNECTOR_MCP_URL_INVALID": "Invalid MCP server URL: {reason}",
     "CONNECTOR_MCP_HTTPS_REQUIRED": "\"{host}\" is treated as a public address and must use HTTPS. HTTP is only allowed for loopback, private IPs, and hostnames such as localhost, .local, .internal, or *.docker.internal.",
+    "CONNECTOR_MCP_MASKED_SECRET": "Server \"{server}\" field \"{field}\" looks like a masked placeholder. Provide the real value.",
+    "CONNECTOR_MCP_SECRET_REAUTH_REQUIRED": "Server \"{server}\" changed its transport, endpoint, or command; field \"{field}\" cannot reuse a masked secret. Provide the real value.",
+    "CONNECTOR_MCP_PATCH_TRANSPORT_MISMATCH": "Server \"{server}\": patching \"{field}\" is only supported for {transport} servers.",
+    "CONNECTOR_MCP_PATCH_KEY_EMPTY": "Server \"{server}\": \"{field}\" key cannot be empty.",
+    "CONNECTOR_MCP_PATCH_EMPTY": "Provide at least one field to update: enabled, default_open, shared, visibility, env, or headers.",
     "CONNECTOR_KIND_UNSUPPORTED": "Unsupported connector type.",
     "CONNECTOR_NOT_BOUND": "Connector is not bound to this agent.",
     "CONNECTOR_ALREADY_BOUND": "Connector is already bound.",
@@ -512,6 +619,13 @@
     "PLUGIN_INSTALL_FAILED": "Failed to download or install the plugin: {reason}",
     "PLUGIN_MARKET_FAILED": "Plugin market is temporarily unavailable. Please try again later.",
     "PLUGIN_ALREADY_EXISTS": "Plugin {id} is already installed.",
+    "TAILSCALE_UNSUPPORTED": "Tailscale is not supported on this platform (v1: Docker and Linux servers only).",
+    "TAILSCALE_DOWNLOAD_FAILED": "Failed to download Tailscale binaries.",
+    "TAILSCALE_NOT_INSTALLED": "Tailscale binaries are not installed yet.",
+    "TAILSCALE_DAEMON_FAILED": "Tailscale daemon failed.",
+    "TAILSCALE_AUTH_TIMEOUT": "Timed out waiting for Tailscale authentication.",
+    "TAILSCALE_PLUGIN_DISABLED": "Enable the Tailscale plugin before connecting.",
+    "TAILSCALE_NOT_OWNER": "Another Octop replica owns the Tailscale lease.",
     "KNOWLEDGE_FEATURE_DISABLED": "Knowledge bases are disabled by the administrator.",
     "KNOWLEDGE_PREREQUISITES_RESTART_REQUIRED": "The knowledge-base embedding components were installed but cannot be loaded by this process yet. Restart the server for them to take effect.",
     "KNOWLEDGE_PREREQUISITES_FAILED": "Knowledge-base embedding prerequisites are not ready.",
@@ -524,10 +638,14 @@
     "KNOWLEDGE_NAME_TAKEN": "You already have a knowledge base with this name.",
     "KNOWLEDGE_GRAPH_NOT_READY": "Choose an available chat model for the knowledge graph in knowledge-base settings first.",
     "KNOWLEDGE_NAME_INVALID": "Invalid name.",
+    "KNOWLEDGE_PATH_INVALID": "Invalid path.",
     "KNOWLEDGE_MOVE_INVALID": "A folder cannot be moved into itself or one of its subfolders.",
     "KNOWLEDGE_MOVE_NAME_TAKEN": "The target folder already has an item with this name.",
     "KNOWLEDGE_RERANK_NOT_READY": "The selected rerank model is not available. Choose an enabled provider that offers a rerank model.",
     "KNOWLEDGE_MOVE_BUSY": "Some of these documents are still being indexed. Move them to another knowledge base once indexing finishes.",
+    "KNOWLEDGE_WEB_CONFLICT": "The web page has changed or is being indexed. Refresh and try again.",
+    "KNOWLEDGE_WEB_URL_INVALID": "Enter a public https web address. Private network and local addresses cannot be fetched.",
+    "KNOWLEDGE_WEB_FETCH_FAILED": "The web page could not be fetched: {cause}",
     "AVATAR_INVALID": "Avatar must be a PNG, JPEG, WebP, or GIF image.",
     "AVATAR_TOO_LARGE": "Avatar exceeds the 5 MB size limit.",
     "INVITE_INVALID": "This invite code is invalid.",
@@ -548,6 +666,7 @@
     "TOKEN_QUOTA_EXCEEDED": "This account has reached its token quota. Please contact an administrator to raise the limit ({used}/{quota}).",
     "AGENT_QUOTA_EXCEEDED": "This account has reached its expert limit. Please contact an administrator to raise the limit ({used}/{quota}).",
     "BACKEND_TYPE_NOT_ALLOWED": "This account cannot use backend type {types}.",
+    "CRON_SCRIPT_BACKEND_UNSUPPORTED": "This expert's storage backend cannot run script scheduled tasks. Switch to a local shell or sandbox backend that supports command execution.",
     "CAPTCHA_REQUIRED": "This server requires a captcha token to sign in.",
     "CAPTCHA_FAILED": "Captcha verification failed. Try again.",
     "CONFIG_FILE_CORRUPT": "Cannot update {path}: the file is not valid JSON ({detail}). Fix the syntax and retry — no settings were changed.",
@@ -556,6 +675,7 @@
     "TEAM_MEMBERS_TOO_FEW": "A team needs at least two members.",
     "TEAM_MEMBER_INVALID": "Those experts cannot join a team on this instance. Peer experts, other teams, and deleted experts are not allowed.",
     "TEAM_MEMBER_BUSY": "This expert has an in-flight team job. Wait until it finishes.",
+    "TEAM_ROSTER_UNAVAILABLE": "The team roster could not be loaded. Refresh it before editing members.",
     "TEAM_NOT_SHAREABLE": "Teams cannot be shared in this version.",
     "LOCAL_DOWNLOAD_UNAVAILABLE": "Saving to the host Downloads folder is only available when Octop is opened on this computer.",
     "SKILL_PACKAGE_COPY_DENIED": "The creator of this skill package has disabled copying its skills.",
@@ -672,13 +792,27 @@
     "cronjob_delete": "Delete cron job",
     "cronjob_run_now": "Run cron job now",
     "search_knowledge": "Search knowledge base",
+    "octop_api": "Call Octop API",
     "agent_list": "List experts",
     "ask_agent": "Ask expert",
     "call_agent": "Call expert",
     "call_deferred_tool": "Call on demand",
+    "DeferExecuteTool": "Run tool",
     "acp_runner": "External agent collaboration",
     "external-agent": "Managed agent",
     "browser_use": "Use browser",
+    "computer_use_list_apps": "List apps",
+    "computer_use_get_app_state": "Look at app",
+    "computer_use_click": "Click",
+    "computer_use_perform_secondary_action": "Secondary action",
+    "computer_use_scroll": "Scroll",
+    "computer_use_drag": "Drag",
+    "computer_use_type_text": "Type text",
+    "computer_use_press_key": "Press key",
+    "computer_use_set_value": "Set value",
+    "computer_use_select_text": "Select text",
+    "computer_use_query": "Find UI elements",
+    "computer_use_list_windows": "List windows",
     "browser_control": "Browser control",
     "send_file_to_user": "Send file",
     "mobile_screenshot": "Mobile screenshot",
@@ -692,6 +826,7 @@
     "ask_user_question": "Ask the user",
     "generate_image": "Generate image",
     "generate_video": "Generate video",
+    "generate_3d": "Generate 3D model",
     "bilibili_search_anime": "Search Bilibili anime",
     "search_arxiv": "Search arXiv papers"
   },
@@ -726,6 +861,8 @@
   "channel": {
     "tool_hint_start": "🔧 Calling tool: {tool_name}",
     "tool_hint_end": "✅ {tool_name} done",
+    "delivery_unbound": "This channel is unbound, so the message cannot be delivered to this direct chat.",
+    "install_welcome_prompt": "Introduce yourself in a few sentences. Say what you can help with, and give a few example questions I can copy and ask you.",
     "runtime": {
       "disabled": "Channel disabled",
       "unregistered": "Not registered",
@@ -747,7 +884,10 @@
         "ak": "AK",
         "sk": "SK",
         "agent_id": "Agent ID",
-        "host": "Broker Host"
+        "host": "Broker Host",
+        "access_token": "Access Token",
+        "phone_number_id": "Phone Number ID",
+        "bridge_url": "Bridge URL"
       },
       "discord_invalid_token": "Discord rejected the Bot Token. Reset it on the Bot page and update the configuration.",
       "discord_intents_required": "Enable Message Content Intent on the Discord application Bot page.",
@@ -783,11 +923,18 @@
   },
   "cron": {
     "missing_target_session": "The conversation for this scheduled task is no longer available. Choose a delivery target in the task settings.",
+    "session": {
+      "busy": "This conversation is running a scheduled task. You can approve, answer, or stop it, but not send a new message yet.",
+      "cancelled": "The scheduled task in this conversation was stopped.",
+      "queue_timeout": "The conversation stayed busy, so this scheduled run was skipped.",
+      "approval_timeout": "Nobody answered in time, so this scheduled run was cancelled."
+    },
     "history": {
       "executed": "Task {cron_id}: {name} executed.",
       "script_done": "Script {name} finished with no output."
     },
     "script": {
+      "backend_unsupported": "This expert's backend cannot execute scripts, or its remote sandbox is not running.",
       "interpreter_missing": "No {runtime} interpreter is available, so the script did not run.",
       "timeout": "The script ran longer than {seconds} seconds.",
       "failed": "Script failed (exit {code}): {detail}",
@@ -825,13 +972,15 @@
     "context_length": "This conversation is too long for the model's context window. Start a new chat, or shorten the history and try again.",
     "recursion_limit": "The agent hit its max iteration / recursion limit before finishing. Open Configuration and raise Max Iterations, then try again.",
     "tool_call_repeat": "\"{tool}\" was called {count} times in a row with the same arguments and reached the limit of {limit}, so this turn stopped. Try a different approach, or open Configuration, raise Repeated calls in a row, and reload the expert.",
+    "tool_call_run_limit": "This turn exceeded its tool-call limit ({count}/{limit}). Open Configuration, raise Repeated calls in a row under Tool call limit (or turn the limit off), save, and reload the expert.",
     "timeout_network": "Connecting to the model timed out or the network failed. Check your network and retry. If you use a proxy or self-hosted endpoint, confirm it is reachable.",
     "provider_unavailable": "The model provider is temporarily unavailable. Retry later, or switch to another model.",
     "invalid_request": "The model rejected this request as invalid. Strict OpenAI-compatible endpoints (for example Huawei MindIE) often reject extra fields such as stream_options. Custom providers now omit streamed usage by default; if it still fails, check whether the model supports tool calling. The full error is in the server log.",
     "model_call_failed": "The model call failed after several retries. Wait a moment and retry. If it keeps failing, check the model settings or switch models.",
     "model_call_failed_detail": "The model call failed: {detail}",
     "model_retry_prompt": "The model API request failed. Do not pretend the task succeeded.\n\nWhat happened: {guidance}\n\nExplain this to the user in their language and suggest the next step. Do not retry the same failing request unchanged.\n\nTechnical detail: {detail}",
-    "path_outside_root": "The file path is outside this expert's storage root, so it cannot be read or written. Use a path under the storage root, or widen the storage root in expert settings (on Windows, set an explicit drive path such as D:/octop-data)."
+    "path_outside_root": "The file path is outside this expert's storage root, so it cannot be read or written. Use a path under the storage root, or widen the storage root in expert settings (on Windows, set an explicit drive path such as D:/octop-data).",
+    "database_corrupt": "A local SQLite database file appears corrupted (database disk image is malformed). This is not a model configuration issue. Stop Octop and run `octop doctor db` to locate the damaged file, then run `octop doctor db --fix` to repair it (see logs/octop.log for details)."
   },
   "attachment": {
     "header": "[Attachment] {filename}",
@@ -841,10 +990,14 @@
     "extracted_header": "[Attachment text: {filename}]",
     "empty_message": "[empty message]",
     "empty_image": "User sent an image.",
-    "image_unavailable": "[Attachment] Image could not be loaded for the model."
+    "media_unavailable": "[Attachment] Could not save the attachment to the agent workspace. Please send it again later.",
+    "image_unavailable": "[Attachment] Image could not be loaded for the model.",
+    "image_rejected": "[Image could not be processed and was omitted]"
   },
   "knowledge": {
+    "cursor_invalid": "This folder changed while loading more items. Refresh the folder and try again.",
     "invalid_advanced_settings": "Check the allowed ranges for chunking and retrieval settings. Chunk overlap must be smaller than chunk size.",
+    "invalid_list_params": "Pagination parameters require an explicit prefix, and after_id requires limit.",
     "retrieval": {
       "citation": "[Knowledge base: {name} | Source: {filename} | Chunk: {ordinal}]\n",
       "graph_preamble": "Relations between entities, extracted automatically from the same knowledge bases. Use them to connect the passages above; they are not sources to cite.",
@@ -922,7 +1075,8 @@
     "col_key": "Key",
     "row_total": "Total",
     "axis_tokens": "Tokens",
-    "filename_prefix": "token-usage"
+    "filename_prefix": "token-usage",
+    "truncated_notice": "Note: exported only the latest {exported} detail rows out of {total} matching rows."
   },
   "voice": {
     "probe": {
@@ -1030,6 +1184,8 @@
     "member_file_mounts": "These directories are read-only and stay on your own skill and subagent directories. Read them at these exact paths:\n{paths}"
   },
   "bridge": {
+    "inbound_display_name": "{name}'s Octop",
+    "inbound_default_notes": "Opened by the peer. You can only change the display name, icon, and description. Chat history stays on the expert’s side.",
     "local_directory_relative": "The local directory must be an absolute path on this Octop machine.",
     "local_directory_missing": "The local directory does not exist, or is not a folder.",
     "local_file_target": "Read and write files in the local directory the user selected: {directory}. That directory is on the Octop that started this chat, not in your private workspace. If an earlier instruction names a different working directory, use this one for this turn. ls, read_file, write_file, edit_file, glob, grep, delete, and send_file_to_user all apply there, and relative paths resolve from that directory. Your skills, memory, and connectors stay your own.",
@@ -1091,7 +1247,8 @@
     "error_health": "Laya did not become ready in time. Copy the log and send it to Octop.",
     "error_exited": "laya-serve exited before it was ready.",
     "error_not_installed": "Laya is not installed yet.",
-    "error_stalled": "The install produced no result for too long and was stopped."
+    "error_stalled": "The install produced no result for too long and was stopped.",
+    "error_failed": "The install failed unexpectedly. Check the server logs for details."
   },
   "text_assist": {
     "kinds": {
@@ -1216,7 +1373,23 @@
     "query_required": "A search query is required.",
     "datasets_required": "Choose dataset_ids from list_datasets or configure default dataset IDs before searching.",
     "invalid_id": "A valid {field} is required.",
-    "unknown_tool": "Unknown RAGFlow tool: {name}"
+    "unknown_tool": "Unknown RAGFlow tool: {name}",
+    "title_required": "A document title is required.",
+    "content_required": "Document text is required.",
+    "content_too_large": "Document text must be {max} characters or fewer.",
+    "dataset_required": "Pass dataset_id, or configure exactly one default dataset ID.",
+    "dataset_choice_required": "This connector has more than one default dataset ID. Pass dataset_id and choose one of them.",
+    "dataset_not_allowed": "dataset_id is outside the default dataset IDs configured on this connector."
+  },
+  "weknora": {
+    "title_required": "A document title is required.",
+    "content_required": "Document text is required.",
+    "content_too_large": "Document text must be {max} characters or fewer.",
+    "knowledge_base_required": "Pass knowledge_base_id, or configure exactly one default knowledge-base ID.",
+    "knowledge_base_choice_required": "This connector has more than one default knowledge-base ID. Pass knowledge_base_id and choose one of them.",
+    "knowledge_base_not_allowed": "knowledge_base_id is outside the default knowledge-base IDs configured on this connector.",
+    "invalid_id": "A valid {field} is required.",
+    "invalid_response": "WeKnora returned an invalid API response."
   },
   "gitea": {
     "invalid_base_url": "Gitea instance URL must not contain credentials, a query string, or a fragment.",
@@ -1227,9 +1400,72 @@
     "invalid_slug": "A valid {field} is required.",
     "invalid_index": "A valid issue number is required.",
     "invalid_path": "A valid repository file path is required.",
+    "invalid_ref": "A valid {field} ref or commit SHA is required.",
+    "invalid_number": "A valid integer is required for {field}.",
+    "invalid_boolean": "A valid boolean value is required for {field}.",
     "query_required": "A search query is required.",
     "body_required": "Comment text must not be empty.",
     "unknown_tool": "Unknown Gitea tool: {name}"
+  },
+  "caldav": {
+    "invalid_url": "CalDAV URL must not contain credentials, a query string, or a fragment.",
+    "username_required": "A CalDAV username is required.",
+    "password_required": "A CalDAV password is required.",
+    "http_error": "CalDAV request failed: HTTP {status}. {reason}",
+    "network_error": "Unable to reach the CalDAV server. Check the URL and network connection.",
+    "invalid_response": "The CalDAV server returned an invalid response.",
+    "auth_error": "CalDAV login failed. Check the username and password.",
+    "no_calendars": "No calendars were found for this account.",
+    "calendar_required": "calendar_url is required when the account has more than one calendar.",
+    "unknown_calendar": "calendar_url is not one of the calendars on this account.",
+    "unknown_event": "event_url is not inside a calendar on this account.",
+    "invalid_time": "A valid {field} time is required.",
+    "range_required": "start and end are required.",
+    "summary_required": "summary is required.",
+    "event_required": "event_url is required.",
+    "untrusted_url": "The CalDAV server points to {host}, which is not the configured server, so the password was not sent there. If you trust it, set it as the CalDAV URL.",
+    "unknown_tool": "Unknown CalDAV tool: {name}"
+  },
+  "cnb": {
+    "invalid_base_url": "CNB API URL must not contain credentials, a query string, or a fragment.",
+    "token_required": "A valid CNB Personal Access Token is required.",
+    "http_error": "CNB request failed: HTTP {status}. {reason}",
+    "network_error": "Unable to reach CNB. Check the API URL and network connection.",
+    "invalid_response": "CNB returned an invalid API response.",
+    "invalid_repo": "A valid CNB repository path (e.g. org/repo or org/group/repo) is required.",
+    "invalid_number": "A valid issue or pull request number is required.",
+    "invalid_path": "A valid repository file path is required.",
+    "body_required": "Comment text must not be empty.",
+    "unknown_tool": "Unknown CNB tool: {name}"
+  },
+  "wps_knowledgebase": {
+    "invalid_base_url": "WPS Knowledge Base URL must not contain credentials, a query string, or a fragment.",
+    "token_required": "A valid WPS Knowledge Base access token (X-Kwiki-Auth) is required.",
+    "invalid_kuids": "Knowledge base KUIDs must be a comma-separated string or list containing only letters, digits, underscores, and hyphens.",
+    "http_error": "WPS Knowledge Base request failed: HTTP {status}. {reason}",
+    "api_error": "WPS Knowledge Base request failed (code {code}): {reason}",
+    "network_error": "Unable to reach WPS Knowledge Base. Check the service URL and network connection.",
+    "invalid_response": "WPS Knowledge Base returned an invalid API response.",
+    "empty_ask_response": "WPS Knowledge Base returned an empty answer stream.",
+    "invalid_id": "A valid {field} is required.",
+    "field_required": "{field} is required.",
+    "kuid_or_name_required": "Provide at least one of kuid or name.",
+    "invalid_filename": "A valid file name without path separators is required.",
+    "upload_content_required": "Provide either content (UTF-8 text) or content_base64 (not both).",
+    "upload_too_large": "Uploaded file exceeds the 5 MiB size limit.",
+    "invalid_base64": "content_base64 is not valid base64 data.",
+    "unknown_tool": "Unknown WPS Knowledge Base tool: {name}"
+  },
+  "eastmoney_mxds": {
+    "api_key_required": "A valid Eastmoney Miaoxiang API Key (MX_APIKEY) is required.",
+    "auth_error": "Eastmoney Miaoxiang API Key is invalid or expired: {reason}",
+    "quota_exceeded": "Eastmoney Miaoxiang daily request quota exceeded: {reason}",
+    "http_error": "Eastmoney Miaoxiang request failed: HTTP {status}. {reason}",
+    "api_error": "Eastmoney Miaoxiang API error (code {code}): {reason}",
+    "network_error": "Unable to reach Eastmoney Miaoxiang service. Check your network connection.",
+    "invalid_response": "Eastmoney Miaoxiang returned an invalid API response.",
+    "field_required": "{field} is required.",
+    "unknown_tool": "Unknown Eastmoney Miaoxiang tool: {name}"
   },
   "migrate": {
     "not_found": "No {source} installation was found. Pass its directory with --from.",
@@ -1281,5 +1517,28 @@
     "summary_dry_run": "{migrated} to migrate, {skipped} skipped, {failed} failed.",
     "dry_run_hint": "Dry run: nothing was written. Run again without --dry-run to apply.",
     "restart_hint": "If `octop run` is running, restart it to load the migrated providers and channels."
+  },
+  "workspace_archive": {
+    "skipped_sqlite_shm": "Skipped {count} SQLite shared-memory file(s). SQLite rebuilds them from the database and WAL."
+  },
+  "providerReference": {
+    "agent_default_model": "Expert \"{name}\" uses it as the default model. Open that expert and choose another model or switch back to automatic.",
+    "agent_providers": "Expert \"{name}\" lists it as an available provider. Open that expert and remove it from the provider list.",
+    "active_model": "The global chat model uses it. Choose another provider in model settings first.",
+    "aux_model_global": "The global memory helper model uses it. Change it in memory settings, or switch back to follow the default.",
+    "aux_model_agent": "Expert \"{name}\" uses it as the memory helper model. Change that expert's memory settings, or switch back to follow the default.",
+    "thread_model": "Chat \"{name}\" remembers this model. Open that chat and choose another model.",
+    "care_model": "Expert \"{name}\" uses it as the proactive-care model ({model}). Open that expert's memory settings and choose another model, or switch back to follow the memory model.",
+    "knowledge_embedding": "The knowledge-base embedding model uses it ({model}). In knowledge-base settings, choose another provider or switch to local ONNX.",
+    "knowledge_ocr": "Knowledge-base OCR uses it ({model}). In knowledge-base settings, choose another provider or turn OCR off.",
+    "knowledge_rerank": "Knowledge-base reranking uses it ({model}). In knowledge-base settings, choose another provider or turn reranking off.",
+    "knowledge_graph": "The knowledge-graph extraction model uses it ({model}). In knowledge-base settings, choose another provider under Extraction model, or turn the knowledge graph off.",
+    "missing_embedding": "Provider {provider_id} no longer exists, so embedding model {model} cannot be used. Choose another provider in knowledge-base settings, or switch to local ONNX.",
+    "missing_ocr": "Provider {provider_id} no longer exists, so OCR model {model} cannot be used. Choose another provider in knowledge-base settings, or turn OCR off.",
+    "missing_rerank": "Provider {provider_id} no longer exists, so rerank model {model} cannot be used. Choose another provider in knowledge-base settings, or turn reranking off.",
+    "missing_graph": "Provider {provider_id} no longer exists, so extraction model {model} cannot be used. Choose another provider under Extraction model, or turn the knowledge graph off."
+  },
+  "computer_use": {
+    "activity": "{action}…"
   }
 }

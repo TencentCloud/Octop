@@ -32,6 +32,7 @@ class CronJob:
         model: str | None,
         task_type: str,
         mcp_servers: list[str] | None,
+        knowledge_base_ids: list[str] | None = None,
         user_id: int,
         allow_all: bool = False,
         script_lang: str | None = None,
@@ -50,6 +51,7 @@ class CronJob:
         self._model = model
         self._task_type = normalize_cron_task_type(task_type)
         self._mcp_servers = list(mcp_servers or [])
+        self._knowledge_base_ids = list(knowledge_base_ids or [])
         self._user_id = user_id
         self._allow_all = bool(allow_all)
         self._script_lang = script_lang
@@ -78,6 +80,7 @@ class CronJob:
             model=row.model,
             task_type=row.task_type,
             mcp_servers=list(row.mcp_servers),
+            knowledge_base_ids=list(row.knowledge_base_ids),
             user_id=row.user_id,
             allow_all=bool(row.allow_all),
             script_lang=row.script_lang,
@@ -114,6 +117,7 @@ class CronJob:
                     task_type=self._task_type,
                     model=self._model,
                     mcp_servers=tuple(self._mcp_servers),
+                    knowledge_base_ids=tuple(self._knowledge_base_ids),
                     allow_all=self._allow_all,
                     script_lang=self._script_lang,
                     script_source=self._script_source,
@@ -121,6 +125,26 @@ class CronJob:
                 )
             )
         except Exception as exc:
+            from octop.infra.gateway.session_execution import CronRunCancelled
+
+            if isinstance(exc, CronRunCancelled):
+                recorded = self._record(
+                    ts,
+                    "cancelled",
+                    str(exc) or "cancelled",
+                    lease_token=lease_token,
+                    disable_after=disable_after,
+                )
+                if not recorded:
+                    self._lost(raise_on_error=raise_on_error)
+                    return False
+                self._audit_repo.write(
+                    actor=ACTOR_SYSTEM,
+                    action="cron.run_cancelled",
+                    target=self._cron_id,
+                    payload=str(exc),
+                )
+                return True
             METRICS.inc("cron_errors_total")
             logger.exception("cron job %s failed", self._cron_id)
             err = str(exc)

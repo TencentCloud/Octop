@@ -60,7 +60,7 @@ async def test_list_remote_agents_rewrites_team_member_ids() -> None:
                     "name": "主持团队",
                     "kind": "team",
                     "member_ids": ["doctor", "nurse", "doctor"],
-                    "icon_url": "/experts/avatars/team-host.svg",
+                    "icon_url": "/experts/avatars/team-1.svg",
                 },
                 {
                     "agent_id": "doctor",

@@ -6,9 +6,10 @@ audience to members of those groups. Owners, creators, and admins are unchanged.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TypeVar
 
+from octop.infra.agents.providers.store import provider_display_name_from_row
 from octop.infra.errors import ErrorCode, OctopError
 
 RESOURCE_SKILL_PACKAGE = "skill_package"
@@ -179,12 +180,30 @@ class GroupAccess:
         ``shared is False`` is the existing private state of a knowledge base or
         connector. Other resources pass ``shared=None`` and are ``all`` or ``groups``.
         """
+        return self.visibility_many(resource_type, {resource_key: shared})[resource_key]
+
+    def visibility_many(
+        self, resource_type: str, items: Mapping[str, bool | None]
+    ) -> dict[str, dict[str, Any]]:
+        """Resolve catalog visibility with one grant lookup, skipping private resources."""
+        shared_keys = [key for key, shared in items.items() if shared is not False]
+        grants: dict[str, set[str]] = {}
+        if len(shared_keys) == 1:
+            key = shared_keys[0]
+            grants[key] = self._grants.group_ids(resource_type, key)
+        elif shared_keys:
+            grants = self._grants.group_ids_by_resource(resource_type)
+        return {
+            key: self._visibility(shared, grants.get(key, set())) for key, shared in items.items()
+        }
+
+    @staticmethod
+    def _visibility(shared: bool | None, group_ids: set[str]) -> dict[str, Any]:
         if shared is False:
             return {"visibility": VISIBILITY_OWNER, "group_ids": []}
-        group_ids = sorted(self._grants.group_ids(resource_type, resource_key))
         if not group_ids:
             return {"visibility": VISIBILITY_ALL, "group_ids": []}
-        return {"visibility": VISIBILITY_GROUPS, "group_ids": group_ids}
+        return {"visibility": VISIBILITY_GROUPS, "group_ids": sorted(group_ids)}
 
     def validate_visibility(
         self,
@@ -286,6 +305,7 @@ def _model_catalog(repos: Any) -> tuple[dict[str, str], set[str]]:
     usable: set[str] = set()
     for provider in repos.provider_repo.list_all():
         provider_on = bool(provider.enabled)
+        provider_label = provider_display_name_from_row(provider) or provider.name
         for model in provider.get_models():
             if not isinstance(model, dict):
                 continue
@@ -294,7 +314,7 @@ def _model_catalog(repos: Any) -> tuple[dict[str, str], set[str]]:
                 continue
             name = str(model.get("name") or model_id).strip() or model_id
             key = model_resource_key(provider.name, model_id)
-            labels[key] = f"{name} · {provider.name}"
+            labels[key] = f"{name} · {provider_label}"
             if provider_on and model.get("enabled") is not False:
                 usable.add(key)
     return labels, usable

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Literal
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, bool_int, map_rows, now_ts, partial_updates
@@ -11,13 +13,37 @@ from octop.infra.knowledge.relpath import (
     ancestor_dirs,
     normalize_kb_path,
     path_basename,
-    path_is_direct_child,
     path_parent,
 )
 from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, group_visibility_sql
 from octop.infra.utils.ulid import new_short_id, new_ulid
 
 _DIR_CONTENT_TYPE = "application/x-directory"
+_BATCH_QUERY_CHUNK_SIZE = 200
+
+
+class InvalidDocumentCursorError(ValueError):
+    """Raised when a pagination cursor no longer anchors the requested folder view."""
+
+
+@dataclass(frozen=True)
+class KnowledgeNavigationRow:
+    id: str
+    path: str
+    filename: str
+    content_type: str
+    source_url: str = ""
+
+    @classmethod
+    def from_row(cls, r: DbRow) -> KnowledgeNavigationRow:
+        path = str(r["path"])
+        return cls(
+            id=str(r["document_id"]),
+            path=path,
+            filename=str(r["filename"] or path_basename(path)),
+            content_type=str(r["content_type"]),
+            source_url=str(r["source_url"] or ""),
+        )
 
 
 @dataclass(frozen=True)
@@ -37,6 +63,7 @@ class KnowledgeBaseRow:
     max_documents: int
     created_at: int
     updated_at: int
+    config_json: str = "{}"
 
     @classmethod
     def from_row(cls, r: DbRow) -> KnowledgeBaseRow:
@@ -45,6 +72,7 @@ class KnowledgeBaseRow:
         keys = frozenset(r.keys()) if hasattr(r, "keys") else frozenset()
         max_doc = int(r["max_documents"]) if "max_documents" in keys else 100
         icon_url = str(r["icon_url"] or "") if "icon_url" in keys else ""
+        config_json = str(r["config_json"] or "{}") if "config_json" in keys else "{}"
         return cls(
             id=str(r["knowledge_base_id"]),
             pk=int(r["id"]),
@@ -61,6 +89,7 @@ class KnowledgeBaseRow:
             max_documents=max_doc,
             created_at=r["created_at"],
             updated_at=r["updated_at"],
+            config_json=config_json,
         )
 
 
@@ -80,6 +109,7 @@ class KnowledgeDocumentRow:
     chunk_count: int
     created_at: int
     updated_at: int
+    source_url: str = ""
 
     @classmethod
     def from_row(cls, r: DbRow) -> KnowledgeDocumentRow:
@@ -98,6 +128,7 @@ class KnowledgeDocumentRow:
             chunk_count=r["chunk_count"],
             created_at=r["created_at"],
             updated_at=r["updated_at"],
+            source_url=str(r["source_url"] or ""),
         )
 
 
@@ -125,6 +156,7 @@ class KnowledgeRepo:
         embedding_model: str = "",
         embedding_dim: int = 0,
         max_documents: int | None = None,
+        config_json: str = "{}",
     ) -> KnowledgeBaseRow:
         kb_id = self._allocate_base_id()
         ts = now_ts()
@@ -135,29 +167,7 @@ class KnowledgeRepo:
                     "INSERT INTO knowledge_bases("
                     "knowledge_base_id, owner_user_id, name, description, default_open, shared, "
                     "icon_name, icon_url, embedding_model, embedding_dim, doc_count, "
-                    "created_at, updated_at"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
-                    (
-                        kb_id,
-                        owner_user_id,
-                        name,
-                        description,
-                        bool_int(default_open),
-                        bool_int(shared),
-                        icon_name,
-                        icon_url,
-                        embedding_model,
-                        embedding_dim,
-                        ts,
-                        ts,
-                    ),
-                )
-            else:
-                conn.execute(
-                    "INSERT INTO knowledge_bases("
-                    "knowledge_base_id, owner_user_id, name, description, default_open, shared, "
-                    "icon_name, icon_url, embedding_model, embedding_dim, doc_count, max_documents, "
-                    "created_at, updated_at"
+                    "config_json, created_at, updated_at"
                     ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
                     (
                         kb_id,
@@ -170,7 +180,31 @@ class KnowledgeRepo:
                         icon_url,
                         embedding_model,
                         embedding_dim,
+                        config_json,
+                        ts,
+                        ts,
+                    ),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO knowledge_bases("
+                    "knowledge_base_id, owner_user_id, name, description, default_open, shared, "
+                    "icon_name, icon_url, embedding_model, embedding_dim, doc_count, max_documents, "
+                    "config_json, created_at, updated_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
+                    (
+                        kb_id,
+                        owner_user_id,
+                        name,
+                        description,
+                        bool_int(default_open),
+                        bool_int(shared),
+                        icon_name,
+                        icon_url,
+                        embedding_model,
+                        embedding_dim,
                         max_documents,
+                        config_json,
                         ts,
                         ts,
                     ),
@@ -227,6 +261,7 @@ class KnowledgeRepo:
         embedding_dim: int | None = None,
         doc_count: int | None = None,
         max_documents: int | None = None,
+        config_json: str | None = None,
     ) -> None:
         fields, params = partial_updates(
             [
@@ -240,6 +275,7 @@ class KnowledgeRepo:
                 ("embedding_dim", embedding_dim),
                 ("doc_count", doc_count),
                 ("max_documents", max_documents),
+                ("config_json", config_json),
             ]
         )
         if not fields:
@@ -301,6 +337,7 @@ class KnowledgeRepo:
         status: str = "pending",
         max_documents: int | None = None,
         path: str | None = None,
+        source_url: str = "",
     ) -> KnowledgeDocumentRow:
         rel = normalize_kb_path(path or filename)
         if not rel:
@@ -326,9 +363,22 @@ class KnowledgeRepo:
             conn.execute(
                 "INSERT INTO knowledge_documents("
                 "document_id, kb_id, path, filename, is_dir, content_type, byte_size, "
-                "content_hash, status, error_message, chunk_count, created_at, updated_at"
-                ") VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, '', 0, ?, ?)",
-                (doc_id, kb_id, rel, name, content_type, byte_size, content_hash, status, ts, ts),
+                "content_hash, status, error_message, chunk_count, created_at, updated_at, "
+                "source_url"
+                ") VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, '', 0, ?, ?, ?)",
+                (
+                    doc_id,
+                    kb_id,
+                    rel,
+                    name,
+                    content_type,
+                    byte_size,
+                    content_hash,
+                    status,
+                    ts,
+                    ts,
+                    source_url,
+                ),
             )
             if not enforce_limit:
                 conn.execute(
@@ -349,9 +399,104 @@ class KnowledgeRepo:
             ).fetchall()
         return map_rows(rows, KnowledgeDocumentRow)
 
-    def list_children(self, kb_id: str, prefix: str = "") -> list[KnowledgeDocumentRow]:
+    def list_children(
+        self,
+        kb_id: str,
+        prefix: str = "",
+        *,
+        limit: int | None = None,
+        after_id: str | None = None,
+        kind: Literal["all", "folders"] = "all",
+        query: str | None = None,
+        status: str | None = None,
+    ) -> list[KnowledgeDocumentRow]:
+        """List direct children, or matching files throughout the subtree when filtered."""
+        if kind not in ("all", "folders"):
+            raise ValueError(f"invalid knowledge document kind: {kind}")
+        if limit is not None and limit < 1:
+            raise ValueError("limit must be at least 1")
+        if after_id is not None and limit is None:
+            raise ValueError("after_id requires limit")
+
         parent = normalize_kb_path(prefix)
-        return [row for row in self.list_documents(kb_id) if path_is_direct_child(row.path, parent)]
+        branch = f"{parent}/" if parent else ""
+        sql = "SELECT * FROM knowledge_documents WHERE kb_id = ?"
+        params: list[object] = [kb_id]
+        if branch:
+            # Prefix matching is case-sensitive, even for folders containing LIKE wildcards.
+            sql += " AND substr(path, 1, ?) = ?"
+            params.extend([len(branch), branch])
+        if query or status:
+            sql += " AND is_dir = 0"
+            if query:
+                # psycopg requires every percent sign (including wildcards) in bind values.
+                escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                pattern = f"%{escaped}%"
+                sql += (
+                    " AND (lower(filename) LIKE lower(?) ESCAPE '\\'"
+                    " OR lower(path) LIKE lower(?) ESCAPE '\\')"
+                )
+                params.extend([pattern, pattern])
+            if status:
+                sql += " AND status = ?"
+                params.append(status)
+        else:
+            sql += " AND substr(path, ?) NOT LIKE ?"
+            params.extend([len(branch) + 1, "%/%"])
+        if kind == "folders":
+            sql += " AND is_dir = 1"
+
+        with self._db.connect() as conn:
+            if after_id is not None:
+                # Validate the cursor against exactly the same KB, subtree, kind and filters.
+                anchor_row = conn.execute(
+                    sql + " AND document_id = ?", [*params, after_id]
+                ).fetchone()
+                if anchor_row is None:
+                    raise InvalidDocumentCursorError("knowledge document cursor outside listing")
+                anchor = KnowledgeDocumentRow.from_row(anchor_row)
+                anchor_dir = bool_int(anchor.is_dir)
+                sql += " AND (is_dir < ? OR (is_dir = ? AND path > ?))"
+                params.extend([anchor_dir, anchor_dir, anchor.path])
+            sql += " ORDER BY is_dir DESC, path"
+            if limit is not None:
+                sql += " LIMIT ?"
+                params.append(limit)
+            rows = conn.execute(sql, params).fetchall()
+        return map_rows(rows, KnowledgeDocumentRow)
+
+    def get_documents_by_ids(
+        self, kb_id: str, doc_ids: Sequence[str]
+    ) -> list[KnowledgeDocumentRow]:
+        """Return matching rows in *kb_id*, deduplicated in the caller's input order."""
+        unique_ids = list(dict.fromkeys(doc_id for doc_id in doc_ids if doc_id))
+        if not unique_ids:
+            return []
+        by_id: dict[str, KnowledgeDocumentRow] = {}
+        with self._db.connect() as conn:
+            for offset in range(0, len(unique_ids), _BATCH_QUERY_CHUNK_SIZE):
+                batch = unique_ids[offset : offset + _BATCH_QUERY_CHUNK_SIZE]
+                placeholders = ", ".join("?" * len(batch))
+                rows = conn.execute(
+                    f"SELECT * FROM knowledge_documents "
+                    f"WHERE kb_id = ? AND document_id IN ({placeholders})",
+                    [kb_id, *batch],
+                ).fetchall()
+                for mapped in map_rows(rows, KnowledgeDocumentRow):
+                    by_id[mapped.id] = mapped
+        return [by_id[doc_id] for doc_id in unique_ids if doc_id in by_id]
+
+    def list_navigation_documents(self, kb_id: str) -> list[KnowledgeNavigationRow]:
+        """Lightweight projection of all non-folder documents, in path order."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT document_id, path, filename, content_type, source_url "
+                "FROM knowledge_documents "
+                "WHERE kb_id = ? AND is_dir = 0 "
+                "ORDER BY path",
+                (kb_id,),
+            ).fetchall()
+        return map_rows(rows, KnowledgeNavigationRow)
 
     def get_document(self, doc_id: str) -> KnowledgeDocumentRow | None:
         with self._db.connect() as conn:
@@ -405,6 +550,45 @@ class KnowledgeRepo:
                 f"UPDATE knowledge_documents SET {', '.join(fields)} WHERE document_id = ?",
                 params,
             )
+
+    @contextmanager
+    def publish_web_document(
+        self,
+        previous: KnowledgeDocumentRow,
+        *,
+        content_hash: str,
+        byte_size: int,
+        chunk_count: int,
+        embedding_dim: int,
+    ) -> Iterator[bool]:
+        """Claim the version we fetched and roll back metadata if publication fails."""
+        with self._db.transaction() as conn:
+            cursor = conn.execute(
+                "UPDATE knowledge_documents SET status = 'ready', error_message = '', "
+                "content_hash = ?, byte_size = ?, chunk_count = ?, updated_at = ? "
+                "WHERE document_id = ? AND kb_id = ? AND source_url = ? AND content_hash = ? "
+                "AND status = ? AND filename = ?",
+                (
+                    content_hash,
+                    byte_size,
+                    chunk_count,
+                    now_ts(),
+                    previous.id,
+                    previous.kb_id,
+                    previous.source_url,
+                    previous.content_hash,
+                    previous.status,
+                    previous.filename,
+                ),
+            )
+            if cursor.rowcount != 1:
+                yield False
+                return
+            conn.execute(
+                "UPDATE knowledge_bases SET embedding_dim = ? WHERE knowledge_base_id = ? AND embedding_dim <> ?",
+                (embedding_dim, previous.kb_id, embedding_dim),
+            )
+            yield True
 
     def delete_document(self, doc_id: str) -> list[KnowledgeDocumentRow]:
         """Delete a file or a folder (and its descendants). Return removed rows."""

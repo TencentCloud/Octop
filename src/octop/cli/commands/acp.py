@@ -33,6 +33,7 @@ async def _run_acp_server(*, agent_id: str | None, debug: bool) -> None:
         aid = rows[0].agent_id
 
     try:
+        await registry.ensure_expert_runtime(aid)
         harness = registry.get_agent(aid)
     except Exception as exc:
         raise click.ClickException(f"agent {aid!r} is not running: {exc}") from exc

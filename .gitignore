@@ -73,7 +73,7 @@ node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-dashboard/dist/
+packages/dashboard/dist/
 src/octop/dashboard/**
 src/octop/dashboard/assets/*
 !src/octop/dashboard/__init__.py

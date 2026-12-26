@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 
+import type { StartupBranding } from "../storage/branding";
 import { EARLY_IPC } from "../../shared/early-ipc";
 import { encodeShellError, SHELL_ERROR_PARAM, type ShellFailure } from "../../shared/shell-error";
 import {
@@ -17,12 +18,14 @@ import { DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE } from "./size";
  */
 
 export interface EarlyWindowOptions {
+  branding: StartupBranding;
   /** Splash page (``renderer/splash.html``). */
   splashFile: string;
   /** Failure Result page (``renderer/error.html``). */
   errorFile: string;
   /** Stamped onto the failure page so a report always names the running build. */
   version: string;
+  onRetry: () => void;
   /**
    * Device light/dark preference, already resolved. The splash cannot read the
    * Dashboard's localStorage (different origin), so the colour has to arrive
@@ -42,7 +45,7 @@ export interface EarlyWindow {
 }
 
 export function createEarlyWindow(options: EarlyWindowOptions): EarlyWindow {
-  registerRelaunchHandler();
+  registerRelaunchHandler(options.onRetry);
   const mode = options.theme.mode;
 
   const win = new BrowserWindow({
@@ -72,11 +75,11 @@ export function createEarlyWindow(options: EarlyWindowOptions): EarlyWindow {
     concealWindowsMenuBar(win);
     win.show();
   });
-  // The splash names the build it is starting; the failure page gets the same
-  // value in its payload so the two can never disagree. `theme` is the resolved
-  // mode — the page is static and does not track a later OS change.
+  const { branding } = options;
+  const version = branding.showVersion ? options.version : "";
+  const logo = branding[mode] ?? "";
   void win.loadFile(options.splashFile, {
-    query: { version: options.version, theme: mode },
+    query: { version, theme: mode, logo },
   });
 
   return {
@@ -86,12 +89,12 @@ export function createEarlyWindow(options: EarlyWindowOptions): EarlyWindow {
      * channel the shell and its own page share for structured data.
      */
     showError(failure: ShellFailure): void {
-      const payload = encodeShellError({ ...failure, version: options.version });
+      const payload = encodeShellError({ ...failure, version });
       // Dismissing the failure page ends the launch: on macOS the app would
       // otherwise idle in the Dock with no window and nothing left to show.
       win.once("closed", () => app.quit());
       void win.loadFile(options.errorFile, {
-        query: { [SHELL_ERROR_PARAM]: payload, theme: mode },
+        query: { [SHELL_ERROR_PARAM]: payload, theme: mode, logo: branding.mark ?? "" },
       });
     },
     browserWindow: win,
@@ -110,11 +113,8 @@ let relaunchHandlerRegistered = false;
  * queues a fresh process before this one exits, so the new instance starts from
  * a clean slate rather than re-entering a half-finished boot.
  */
-function registerRelaunchHandler(): void {
+function registerRelaunchHandler(onRetry: () => void): void {
   if (relaunchHandlerRegistered) return;
   relaunchHandlerRegistered = true;
-  ipcMain.on(EARLY_IPC.restart, () => {
-    app.relaunch();
-    app.exit(0);
-  });
+  ipcMain.on(EARLY_IPC.restart, onRetry);
 }

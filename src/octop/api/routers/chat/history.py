@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import contextlib
+import asyncio
 import logging
 from pathlib import Path
 from typing import Any
@@ -242,7 +242,7 @@ async def list_threads(
     bound = thread_registry.get_bound_thread_id(
         ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=effective_uid)
     )
-    workspace_dir = _agent_facing_workspace_dir(server, agent_id)
+    workspace_dir = await asyncio.to_thread(_agent_facing_workspace_dir, server, agent_id)
     hub = server.app_runtime.gateway.ws_hub
     hitl_store = server.app_runtime.gateway.processor.hitl_coordinator.store
     awaiting_ids = hitl_store.pending_thread_ids(agent_id=agent_id, user_id=effective_uid)
@@ -286,6 +286,7 @@ async def list_threads(
             "session_mode": _listed_session_mode(agent_config, r),
             "pending_plan_path": r.pending_plan_path,
             "hitl_policy": _hitl_policy_payload(r, default_yolo=default_yolo),
+            "last_turn": getattr(r, "last_turn", None),
             "turn_active": hub.is_turn_active(r.thread_id),
             "awaiting_user": r.thread_id
             in (shared_awaiting_ids if r.contributed else awaiting_ids),
@@ -328,6 +329,7 @@ async def start_history_migration(
     """Queue a bounded batch; the gateway decodes exactly one checkpoint at a time."""
     require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     # Fail before changing persisted states when this agent is not actually available.
+    await server.app_runtime.agent_registry.ensure_expert_runtime(agent_id)
     server.app_runtime.agent_registry.get_agent(agent_id)
     effective_uid = as_user if as_user is not None else user.id
     if _agent_is_busy(server, agent_id):
@@ -437,6 +439,7 @@ async def get_thread_context_usage(
         mcp_servers=_parse_csv_query(mcp_servers),
         skills=_parse_csv_query(skills),
         usage_repo=server.services.usage_repo,
+        message_repo=server.services.thread_message_repo,
     )
     return {
         "max_tokens": breakdown.max_tokens,
@@ -515,7 +518,7 @@ async def get_thread_history(
         agent_id=agent_id,
         user_id=None if row.contributed else effective_uid,
     )
-    workspace_dir = _agent_facing_workspace_dir(server, agent_id)
+    workspace_dir = await asyncio.to_thread(_agent_facing_workspace_dir, server, agent_id)
     return {
         "thread_id": thread_id,
         "messages": messages,
@@ -526,6 +529,7 @@ async def get_thread_history(
         "history_loading": history_loading,
         "history_status": projection_status,
         "history_retry_after_ms": 1500 if history_loading else 0,
+        "last_turn": getattr(row, "last_turn", None),
         "turn_active": server.app_runtime.gateway.ws_hub.is_turn_active(thread_id),
         "hitl_pending": hitl_pending,
         **thread_artifacts_payload(
@@ -540,6 +544,31 @@ async def get_thread_history(
             row, default_yolo=_managed_yolo_default(server, agent_id)
         ),
     }
+
+
+@router.get(
+    "/agents/{agent_id}/threads/{thread_id}/execution",
+    summary="Live conversation execution",
+)
+async def thread_execution(
+    agent_id: str,
+    thread_id: str,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return the conversation's live scheduled-run phase.
+
+    Idle means nothing occupies the conversation. Running and waiting for
+    approval are read from the in-process registry, which is the same state
+    the composer uses to block ordinary input.
+    """
+    _require_thread(server, agent_id, thread_id, user, as_user)
+    gateway = server.app_runtime.gateway
+    snapshot = getattr(getattr(gateway, "session_executions", None), "snapshot", None)
+    if not callable(snapshot):
+        return {"phase": "idle", "blocks_input": False, "partial_text": "", "action_requests": []}
+    return dict(snapshot(thread_id))
 
 
 @router.post(
@@ -580,15 +609,7 @@ async def cancel_thread_turn(
     """
     _require_thread(server, agent_id, thread_id, user, as_user)
     gateway = server.app_runtime.gateway
-    steer = getattr(gateway, "steer", None)
-    if steer is not None:
-        # Clearing the parked queue also drops a stale ``hitl_paused`` phase, so
-        # the next message starts a fresh turn instead of queueing forever.
-        with contextlib.suppress(Exception):
-            steer.mark_cancelling(thread_id)
-        with contextlib.suppress(Exception):
-            steer.discard(thread_id, reason="turn_cancelled")
-    server.app_runtime.agent_registry.cancel_stream(agent_id, thread_id)
+    gateway.cancel_thread_turn(agent_id, thread_id)
     return {"thread_id": thread_id, "cancelled": True}
 
 
@@ -618,6 +639,7 @@ async def fork_thread(
         )
     row = _require_thread(server, agent_id, thread_id, user, as_user, write=True)
     effective_uid = as_user if as_user is not None else user.id
+    await server.app_runtime.agent_registry.ensure_expert_runtime(agent_id)
     harness = server.app_runtime.agent_registry.get_agent(agent_id)
     return await fork_dashboard_thread(
         thread_registry=server.app_runtime.gateway.thread_registry,

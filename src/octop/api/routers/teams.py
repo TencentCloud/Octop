@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Depends
@@ -21,6 +22,7 @@ from octop.infra.agents.teams import (
     is_team_agent,
     team_icon_url,
 )
+from octop.infra.agents.workspace.reads import run_workspace_read
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import GroupAccess
 
@@ -116,7 +118,7 @@ async def list_teams(
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
     """Owned teams, plus teams other users have shared with the caller."""
-    return cast(list[dict[str, Any]], _teams(server).list_visible(user))
+    return cast(list[dict[str, Any]], await run_workspace_read(_teams(server).list_visible, user))
 
 
 @router.post("/teams", summary="Create an expert team")
@@ -129,9 +131,15 @@ async def create_team(
     _validate_team_audience(server, body)
     member_ids = teams.validate_member_ids(user, body.member_ids)
     assert server.app_runtime is not None
+    from octop.api.common.validators import assert_user_backend_root_dirs  # noqa: PLC0415
     from octop.infra.agents.workspace.dir import apply_explicit_workspace_dir  # noqa: PLC0415
 
     config = dict(body.config)
+    assert_user_backend_root_dirs(
+        user,
+        config.get("backend"),
+        policy_repo=server.services.repos.user_policy_repo,
+    )
     raw_workspace = config.pop("workspace_dir", None)
     apply_explicit_workspace_dir(
         config,
@@ -163,7 +171,9 @@ async def create_team(
             shared=body.is_shared,
         )
     saved = server.app_runtime.agent_registry.get_row(row.agent_id) or row
-    return cast(dict[str, Any], teams.team_payload(saved, viewer_user_id=user.id))
+    return cast(
+        dict[str, Any], await asyncio.to_thread(teams.team_payload, saved, viewer_user_id=user.id)
+    )
 
 
 @router.get("/teams/template", summary="Preview default team workspace files")
@@ -190,7 +200,10 @@ async def get_team(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     row = _require_visible_team(server, user, team_id)
-    return cast(dict[str, Any], _teams(server).team_payload(row, viewer_user_id=user.id))
+    return cast(
+        dict[str, Any],
+        await run_workspace_read(_teams(server).team_payload, row, viewer_user_id=user.id),
+    )
 
 
 @router.patch("/teams/{team_id}", summary="Update an expert team")
@@ -207,8 +220,7 @@ async def patch_team(
     roster_changed = False
     if body.member_ids is not None:
         next_ids = teams.validate_member_ids(user, body.member_ids)
-        teams.assert_roster_writable(team_id, next_ids)
-        teams.replace_members(team_id, next_ids)
+        await asyncio.to_thread(teams.replace_members, team_id, next_ids)
         roster_changed = True
     updates: dict[str, Any] = {}
     if body.name is not None:
@@ -240,7 +252,9 @@ async def patch_team(
     row = server.app_runtime.agent_registry.get_row(team_id)
     if row is None:
         raise OctopError(ErrorCode.TEAM_NOT_FOUND, f"team {team_id!r} not found")
-    return cast(dict[str, Any], teams.team_payload(row, viewer_user_id=user.id))
+    return cast(
+        dict[str, Any], await asyncio.to_thread(teams.team_payload, row, viewer_user_id=user.id)
+    )
 
 
 @router.delete("/teams/{team_id}", status_code=204, summary="Delete an expert team")

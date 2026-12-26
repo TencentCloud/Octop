@@ -33,6 +33,8 @@ def list_jobs(agent_id: str | None, as_user: str | None) -> None:
         rows = list_cron_offline(aid)
     except OctopError as exc:
         fail_octop(exc)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
     if json_output_enabled():
         click.echo(_json.dumps(rows, indent=2))
         return
@@ -108,6 +110,8 @@ def create_job(
         )
     except OctopError as exc:
         fail_octop(exc)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
     click.echo(_json.dumps(row, indent=2))
     click.echo("hint: restart `octop run` to load new cron jobs into the running server.")
 
@@ -126,6 +130,8 @@ def delete_job(agent_id: str | None, cron_id: str, as_user: str | None) -> None:
         delete_cron_offline(aid, cron_id)
     except OctopError as exc:
         fail_octop(exc)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
     click.echo("deleted")
 
 
@@ -144,6 +150,8 @@ def run_now(agent_id: str | None, cron_id: str, as_user: str | None) -> None:
         cron_run_now(aid, cron_id)
     except OctopError as exc:
         fail_octop(exc)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
     except Exception as exc:
         raise click.ClickException(str(exc) or type(exc).__name__) from exc
     click.echo("ok")

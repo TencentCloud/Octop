@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from typing import Any
 
 import pytest
 
-from tests.support.auth import create_user
+from octop.api.deps import sign_token
+from octop.infra.auth.tokens import PURPOSE_ACCESS
+from tests.support.auth import bearer, create_user
 
 posix_only = pytest.mark.skipif(
     os.name != "posix", reason="local_shell backend workspace file ops unsupported on Windows"
@@ -59,10 +62,13 @@ async def test_publish_list_install_and_unpublish_preserves_installed_fork(
         json={"name": "Peer installed expert", "description": "Peer copy"},
     )
     assert installed.status_code == 201, installed.text
-    assert installed.json()["state"] == "starting"
+    assert installed.json()["state"] == "running"
     assert installed.json()["bootstrap_pending"] is True
     installed_agent_id = installed.json()["agent_id"]
     assert installed.json()["user_id"] != expert["created_by"]
+    cold = await client.get(f"/api/agents/{installed_agent_id}", headers=peer_auth)
+    assert cold.status_code == 200, cold.text
+    assert cold.json()["loaded"] is False
 
     denied = await client.delete(f"/api/experts/published/{expert_id}", headers=peer_auth)
     assert denied.status_code == 403, denied.text
@@ -335,7 +341,7 @@ async def test_published_list_exposes_snapshot_avatar(
     icon_url = published.json().get("icon_url")
     assert isinstance(icon_url, str)
     assert icon_url.startswith(f"/api/experts/published/{expert_id}/avatar")
-    assert "v=" in icon_url
+    assert "?" not in icon_url
 
     listed = await client.get("/api/experts/published", headers=peer_auth)
     assert listed.status_code == 200, listed.text
@@ -346,13 +352,52 @@ async def test_published_list_exposes_snapshot_avatar(
     assert got.status_code == 200, got.text
     assert got.content == PNG
     assert got.headers["content-type"].startswith("image/png")
+    assert got.headers["cache-control"] == "private, no-cache"
+    etag = got.headers["etag"]
+    legacy_etag = f'"{hashlib.sha256(PNG).hexdigest()}"'
+    legacy_cached = await client.get(
+        icon_url,
+        headers={**peer_auth, "If-None-Match": legacy_etag},
+    )
+    assert legacy_cached.status_code == 200
+    assert legacy_cached.headers["etag"] != legacy_etag
+    cached = await client.get(icon_url, headers={**peer_auth, "If-None-Match": etag})
+    assert cached.status_code == 304
+    assert cached.headers["etag"] == etag
+
+    assert _server.user_manager is not None
+    assert _server.services is not None
+    peer = _server.user_manager.get("admin")
+    assert peer is not None
+    secret = _server.services.secret_repo.get("jwt")
+    assert secret is not None
+    near_expiry = sign_token(
+        secret,
+        sub=peer.id,
+        uname=peer.username,
+        role=peer.role,
+        purpose=PURPOSE_ACCESS,
+        ttl_seconds=60,
+    )
+    renewed_window = await client.get(icon_url, headers=bearer(near_expiry))
+    assert renewed_window.status_code == 200
+    assert "X-Octop-Access-Token" not in renewed_window.headers
+    renewed_window_cached = await client.get(
+        icon_url,
+        headers={
+            **bearer(near_expiry),
+            "If-None-Match": renewed_window.headers["etag"],
+        },
+    )
+    assert renewed_window_cached.status_code == 304
+    assert "X-Octop-Access-Token" not in renewed_window_cached.headers
 
 
 async def test_published_list_keeps_public_portrait_without_upload(
     env: tuple[Any, Any, dict[str, str]],
 ) -> None:
     client, server, owner_auth, peer_auth, source_agent_id = await _owner_and_peer(env)
-    portrait = "/experts/avatars/scene-healthcare.svg"
+    portrait = "/experts/avatars/cvm-ai-doctor.svg"
     server.services.agent_repo.update_config(source_agent_id, icon_url=portrait)
 
     published = await client.post(

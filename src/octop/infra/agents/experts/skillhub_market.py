@@ -211,6 +211,15 @@ def fetch_skillsets(query: str = "", *, scene: str = "") -> list[SkillHubSkillse
     return items
 
 
+def skillset_slugs() -> set[str]:
+    """Slugs listed by the skillset origin.
+
+    Uses the same short-lived cache as :func:`browse_skillsets`.
+    """
+    items, _scenes = browse_skillsets()
+    return {item.slug for item in items if item.slug}
+
+
 def list_skillset_scenes() -> list[str]:
     """Return distinct SkillHub scenes in product nav order."""
     _items, scenes = browse_skillsets()

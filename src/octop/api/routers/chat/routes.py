@@ -19,12 +19,14 @@ from octop.infra.agents.experts.catalog import (
     display_task_examples_for_agent,
     parse_task_examples,
     read_workspace_manifest_data,
+    welcome_payload_from_expert,
     welcome_payload_from_manifest_data,
     welcome_payload_has_content,
 )
 from octop.infra.agents.settings.profile import welcome_from_row
 from octop.infra.agents.teams import is_team_agent
 from octop.infra.agents.teams.welcome import team_host_welcome_payload
+from octop.infra.agents.workspace.reads import run_workspace_read
 from octop.infra.gateway.hitl.coordinator import (
     HitlChannelCoordinator,
     HitlStreamContext,
@@ -32,7 +34,11 @@ from octop.infra.gateway.hitl.coordinator import (
 )
 from octop.infra.gateway.hitl.format import normalize_hitl_request
 from octop.infra.gateway.hitl.store import HitlPendingRecord
-from octop.infra.text_assist import require_host_models, run_text_assist
+from octop.infra.text_assist import (
+    require_host_models,
+    resolve_assist_model_for_user,
+    run_text_assist,
+)
 from octop.infra.utils.locale import resolve_request_locale
 
 router = APIRouter()
@@ -50,7 +56,8 @@ async def get_chat_welcome(
     Resolution order:
     1. Agent row ``welcome_message`` (instance-owned; set at create/edit).
     2. Agent workspace ``.octop/manifest.json`` (seeded at create; quick cards + fallback copy).
-    3. Default quick cards (``general-assistant`` or a small built-in set).
+    3. Catalog template for this expert, when the workspace has no manifest yet.
+    4. Default quick cards (``general-assistant`` or a small built-in set).
 
     Team hosts keep the team intro and show members' own quick cards — the host
     is not turned into cards.
@@ -64,7 +71,7 @@ async def get_chat_welcome(
         team_payload = await team_host_welcome_payload(row, registry, catalog)
         return {**team_payload, "task_examples": None}
 
-    workspace = registry.workspace_for_agent(agent_id)
+    workspace = await run_workspace_read(registry.workspace_for_agent, agent_id)
     payload: dict[str, Any] | None = None
     parsed_examples = None
     if workspace is not None:
@@ -74,6 +81,14 @@ async def get_chat_welcome(
             if welcome_payload_has_content(welcome):
                 payload = welcome
             parsed_examples = parse_task_examples(manifest)
+
+    if payload is None and row is not None and catalog is not None:
+        template_name = str(getattr(row, "template_name", None) or "").strip()
+        expert = catalog.get(template_name) if template_name else None
+        if expert is not None:
+            candidate = welcome_payload_from_expert(expert)
+            if welcome_payload_has_content(candidate):
+                payload = candidate
 
     if payload is None:
         payload = default_welcome_payload(catalog)
@@ -109,6 +124,9 @@ async def iter_dashboard_hitl_resume_sse(
     Follow-up interrupts during resume must land in the pending store so history
     reload / refresh can reinject the approval card (same as the initial turn).
     """
+    if pending is not None and hitl_coordinator.try_handoff(pending.pending_id, decisions):
+        yield format_sse("chunk", {"type": "done", "cron_continuing": True})
+        return
     rejected = any(isinstance(d, dict) and d.get("type") == "reject" for d in decisions)
     if pending is not None and pending.resume_agent_id:
         from octop.i18n.domains.slash import tr as slash_tr  # noqa: PLC0415
@@ -162,6 +180,10 @@ async def iter_dashboard_hitl_resume_sse(
             if not disconnected:
                 disconnected = await is_disconnected()
             if isinstance(chunk, dict) and chunk.get("type") == "hitl_required":
+                if followup_pause:
+                    # LangGraph astream v2 emits the same interrupt on both
+                    # updates and values frames; register and forward once.
+                    continue
                 followup_pause = True
                 request_payload = chunk.get("request")
                 if isinstance(request_payload, dict):
@@ -307,11 +329,18 @@ async def polish_prompt(
 ) -> dict[str, str]:
     """Compat alias for ``POST /api/text/assist`` with ``kind=chat.prompt``."""
     assert_agent_access(server, agent_id, user)
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None)
+    default_model = resolve_assist_model_for_user(
+        registry,
+        user_id=user.id,
+        requested_model=body.default_model,
+    )
     polished = await run_text_assist(
         models=require_host_models(server),
         kind="chat.prompt",
         text=body.text,
         locale=resolve_request_locale(request),
-        default_model=body.default_model,
+        default_model=default_model,
     )
     return {"text": polished}

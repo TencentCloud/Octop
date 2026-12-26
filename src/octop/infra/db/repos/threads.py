@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import (
@@ -55,6 +56,15 @@ class ThreadRow:
     hitl_policy: str | None = None
     contributed: bool = False
 
+    last_turn_json: str | None = field(default=None, repr=False)
+
+    @property
+    def last_turn(self) -> dict[str, Any] | None:
+        if not self.last_turn_json:
+            return None
+        data: dict[str, Any] = json.loads(self.last_turn_json)
+        return {k: v for k, v in data.items() if not k.startswith("_")}
+
     @classmethod
     def from_row(cls, r: DbRow) -> ThreadRow:
         try:
@@ -77,6 +87,10 @@ class ThreadRow:
             contributed = bool(r["contributed"])
         except (KeyError, IndexError):
             contributed = False
+        try:
+            last_turn_json = r["last_turn_json"]
+        except (KeyError, IndexError):
+            last_turn_json = None
         return cls(
             id=r["id"],
             thread_id=r["thread_id"],
@@ -95,6 +109,7 @@ class ThreadRow:
             conversation_mode=str(conversation_mode) if conversation_mode else None,
             pending_plan_path=str(pending_plan_path) if pending_plan_path else None,
             hitl_policy=str(hitl_policy) if hitl_policy else None,
+            last_turn_json=last_turn_json,
             contributed=contributed,
         )
 
@@ -201,6 +216,22 @@ class ThreadRepo:
         with self._db.connect() as conn:
             r = conn.execute("SELECT * FROM threads WHERE thread_id = ?", (thread_id,)).fetchone()
         return ThreadRow.from_row(r) if r else None
+
+    def save_turn(self, thread_id: str, turn_id: str, data: str, expected: str | None) -> bool:
+        """Only the current owner may advance an existing turn or resume it."""
+        with self._db.transaction() as conn:
+            result = conn.execute(
+                "UPDATE threads SET last_turn_id=?, last_turn_json=? WHERE thread_id=?"
+                + (
+                    " AND last_turn_json=?"
+                    if expected is not None
+                    else " AND last_turn_json IS NULL"
+                ),
+                (turn_id, data, thread_id, expected)
+                if expected is not None
+                else (turn_id, data, thread_id),
+            )
+            return bool(result.rowcount)
 
     def list_ids_for_agent(self, agent_id: str) -> set[str]:
         """Every thread id stored for ``agent_id``, with no row cap."""
@@ -422,6 +453,87 @@ class ThreadRepo:
                 ),
             )
 
+    def list_persisted_model_refs(self) -> list[tuple[str, str | None, str]]:
+        """Return ``(thread_id, title, model_ref)`` for threads that pinned a model."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT thread_id, title, model_ref FROM threads "
+                "WHERE model_ref IS NOT NULL AND TRIM(model_ref) != ''"
+            ).fetchall()
+        found: list[tuple[str, str | None, str]] = []
+        for row in rows:
+            thread_id = str(row["thread_id"] or "")
+            model_ref = str(row["model_ref"] or "").strip()
+            if not thread_id or not model_ref:
+                continue
+            title = row["title"]
+            found.append((thread_id, title if isinstance(title, str) else None, model_ref))
+        return found
+
+    def clear_model_ref(self, thread_id: str) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE threads SET model_ref = NULL WHERE thread_id = ?",
+                (thread_id,),
+            )
+
+    def clear_stale_model_refs(
+        self,
+        *,
+        is_valid: Callable[[int, str], bool],
+        provider_name: str | None = None,
+        user_ids: Collection[int] | None = None,
+    ) -> int:
+        """Clear persisted ``threads.model_ref`` entries failing ``is_valid(user_id, ref)``."""
+        prefix = f"{provider_name}/" if provider_name else None
+        user_filter = {int(uid) for uid in user_ids} if user_ids is not None else None
+        stale_ids: list[str] = []
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT thread_id, user_id, model_ref FROM threads "
+                "WHERE model_ref IS NOT NULL AND TRIM(model_ref) != ''"
+            ).fetchall()
+        for row in rows:
+            tid = str(row["thread_id"] or "")
+            raw_ref = str(row["model_ref"] or "").strip()
+            uid = int(row["user_id"] or 0)
+            if not tid or not raw_ref:
+                continue
+            if user_filter is not None and uid not in user_filter:
+                continue
+            if prefix is not None and not raw_ref.lower().startswith(prefix.lower()):
+                continue
+            if not is_valid(uid, raw_ref):
+                stale_ids.append(tid)
+        if not stale_ids:
+            return 0
+        with self._db.transaction() as conn:
+            for offset in range(0, len(stale_ids), 400):
+                chunk = stale_ids[offset : offset + 400]
+                conn.execute(
+                    f"UPDATE threads SET model_ref = NULL WHERE thread_id IN ({sql_in_placeholders(len(chunk))})",
+                    list(chunk),
+                )
+        return len(stale_ids)
+
     def delete(self, thread_id: str) -> None:
         with self._db.transaction() as conn:
             conn.execute("DELETE FROM threads WHERE thread_id = ?", (thread_id,))
+
+    def list_by_thread_ids(self, thread_ids: Sequence[str]) -> dict[str, ThreadRow]:
+        """Batch-fetch thread metadata by public ``thread_id``."""
+        unique = [tid for tid in dict.fromkeys(thread_ids) if tid]
+        if not unique:
+            return {}
+        out: dict[str, ThreadRow] = {}
+        chunk_size = 400
+        with self._db.connect() as conn:
+            for offset in range(0, len(unique), chunk_size):
+                chunk = unique[offset : offset + chunk_size]
+                rows = conn.execute(
+                    f"SELECT * FROM threads WHERE thread_id IN ({sql_in_placeholders(len(chunk))})",
+                    list(chunk),
+                ).fetchall()
+                for item in map_rows(rows, ThreadRow):
+                    out[item.thread_id] = item
+        return out

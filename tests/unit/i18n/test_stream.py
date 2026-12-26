@@ -13,6 +13,7 @@ from octop.i18n.domains.stream import (
     PATH_OUTSIDE_ROOT,
     RECURSION_LIMIT,
     STREAM_STALL,
+    TOOL_CALL_RUN_LIMIT,
     classify_stream_error_message,
     exception_display_message,
     format_stream_error,
@@ -193,6 +194,18 @@ def test_format_tool_call_repeat_zh_names_the_tool() -> None:
     assert "[tool_call_repeat]" not in text
 
 
+def test_format_tool_call_run_limit_zh_guides_to_config() -> None:
+    msg = "Tool call limit reached: run limit exceeded (41/40 calls)."
+    assert classify_stream_error_message(msg) == TOOL_CALL_RUN_LIMIT
+    text = format_stream_error(msg, "zh")
+    assert "41/40" in text
+    assert "运行配置" in text
+    assert "工具调用上限" in text
+    assert "run limit exceeded" not in text
+    thread = "Tool call limit reached: thread limit exceeded (6/5 calls)."
+    assert "6/5" in format_stream_error(thread, "zh")
+
+
 def test_format_recursion_limit_zh_guides_to_config() -> None:
     msg = (
         "Recursion limit of 2 reached without hitting a stop condition. "
@@ -280,3 +293,24 @@ def test_format_stream_error_empty_exception_still_localized() -> None:
     assert text
     assert "模型调用失败" in text
     assert "TimeoutError" in text
+
+
+def test_classify_and_format_sqlite_corruption() -> None:
+    import sqlite3
+
+    from octop.i18n.domains.stream import DATABASE_CORRUPT
+
+    assert classify_stream_error_message("database disk image is malformed") == DATABASE_CORRUPT
+    assert classify_stream_error_message("file is not a database") == DATABASE_CORRUPT
+
+    zh = format_stream_error(sqlite3.DatabaseError("database disk image is malformed"), "zh")
+    assert "模型调用失败" not in zh
+    assert "SQLite" in zh
+    assert "octop doctor db --fix" in zh
+
+    wrapped = RuntimeError("stream failed")
+    wrapped.__cause__ = sqlite3.DatabaseError("database disk image is malformed")
+    en = format_stream_error(wrapped, "en")
+    assert "model call failed" not in en.lower()
+    assert "SQLite" in en
+    assert "octop doctor db --fix" in en

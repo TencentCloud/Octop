@@ -16,6 +16,7 @@ on first server start (or by `octop init` / `octop run`).
 │   └── jwt_secret           # 32-byte random; rotate with `octop admin rotate-jwt-secret`
 ├── agents/<agent_id>/       # per-agent workspace (LangGraph state, attachments, …)
 ├── plugins/                 # installed third-party plugins
+├── themes/<id>/             # custom frontends (theme.json + static entry); see docs/themes.md
 ├── ssl/                     # self-signed certs when `octop run --ssl` is used without --cert/--key
 ├── logs/                    # rotating log files (when `octop service start` writes a logfile)
 └── octop.log                # default foreground log path
@@ -61,6 +62,28 @@ serialize inference. Switching the model or `OCTOP_HOME`, or deleting the cached
 model, releases the resident session. Knowledge indexing processes one document
 at a time; large imports continue in the background.
 
+Knowledge search and graph extraction share one semantic plan per indexed
+document. The indexer respects sections, fenced code and natural paragraphs.
+It embeds distinct base chunks once per document per indexing run. The chunk
+size is an upper limit of up to 1,200 characters. Long blocks prefer line and
+sentence breaks. Forced splits use the configured overlap, scaled proportionally
+if the configured size exceeds 1,200 characters.
+
+Within a section, adjacent prose chunks start different groups when cosine
+similarity is below 0.55 for BGE-small-zh-v1.5 or 0.25 for other models.
+These cutoffs are heuristics. Groups are capped at 1,200 characters.
+SQLite and pgvector save membership and source positions with each chunk.
+Search ranks each group by its strongest member before the top-k cutoff.
+The reranker sees the grouped text. When space is tight the chat context
+prioritizes the matching chunks over neighboring text.
+
+The graph reads the saved groups directly. Building or retrying a graph
+makes no embedding requests. Entity and relation extraction still uses the
+configured language model and may incur charges. Indexing costs can change
+with the number and lengths of the new chunks, even without a graph.
+Existing documents keep their stored chunks until reindexed. Reindexing
+runs the embedding model again.
+
 On Linux, `octop service start` and `octop service restart` install/update
 `octop.service.d/15-resource-limits.conf` alongside the existing service unit.
 The main unit, custom `ExecStart`, service user, and other drop-ins are preserved.
@@ -103,7 +126,9 @@ on each start. Schema (`OctopConfig` in `octop/config.py`):
   "login_lockout_seconds": 900,
   "cors_origins": [],
   "default_timezone": "Asia/Shanghai",
+  "inject_current_time": true,
   "enable_dashboard": true,
+  "theme": "default",
   "enable_api_docs": false,
   "require_setup_password": true,
   "max_upload_mb": 100,
@@ -138,7 +163,9 @@ on each start. Schema (`OctopConfig` in `octop/config.py`):
     "include_skill_packages": true,
     "include_plugins": true,
     "include_knowledge": true,
-    "include_chats": false
+    "include_chats": false,
+    "remote_enabled": false,
+    "remote_backend_id": null
   }
 }
 ```
@@ -149,6 +176,11 @@ Notes:
   scheduling, and harness. Legacy `cron_timezone` in `config.json` and
   `OCTOP_CRON_TIMEZONE` are still accepted; the new key/env wins when both
   are set.
+- With a Harness version supporting `inject_current_time`, regular chat requests
+  include the turn start date, weekday, local time and UTC offset in the configured
+  timezone. The note stays out of chat history. Set `inject_current_time` to
+  `false` to disable the note while keeping the `current_time` tool available.
+  Older Harness versions (including 1.0.16) ignore this setting.
 - `database.password`: when the wizard configures PostgreSQL via discrete
   fields, this **may** be written into `config.json` (convenient for local
   first-run). In production, prefer using only `OCTOP_DATABASE_PASSWORD` or
@@ -167,6 +199,11 @@ Notes:
   impose their own body-size limit (for example nginx
   `client_max_body_size`). Agent workspace file upload, plugin ZIPs,
   and backup archives use separate limits and are not this setting.
+- `theme` selects the frontend served at `/` and by the desktop app.
+  `default` is the dashboard shipped with Octop. Custom themes live in
+  `~/.octop/themes/<id>/`. A missing or incompatible id is kept and `/`
+  returns an error page; it does not fall back to `default`. Dashboard
+  **Application Settings → Themes** is the admin UI. See [docs/themes.md](themes.md).
 - `backup` drives the automatic system backup feature. `schedule` uses the
   `cron:<expr>` form and `retention_count` must be ≥ 1; `include_chats`
   defaults to `false` because transcripts are both the largest and the most
@@ -184,7 +221,7 @@ Each variable, when set, takes precedence over the matching key in
 
 | Variable | Type | Default | Effect |
 |----------|------|---------|--------|
-| `OCTOP_HOME` | path | `~/.octop` | Install root (DB, secrets, workspaces, plugins) |
+| `OCTOP_HOME` | path | `~/.octop` | Install root (DB, secrets, workspaces, plugins, themes) |
 | `OCTOP_BIND_HOST` | string | `127.0.0.1` | Listen address (use `0.0.0.0` for LAN access) |
 | `OCTOP_PORT` | int | `8088` | Listen port (`0`–`65535`; `0` asks the OS for a free port) |
 | `OCTOP_LOG_LEVEL` | string | `info` | One of `debug` `info` `warning` `error` |
@@ -201,8 +238,10 @@ Each variable, when set, takes precedence over the matching key in
 | `OCTOP_CAPTCHA_CAM_SECRET_KEY` | string | empty | Tencent only: CAM API SecretKey; never logged; `GET /api/envs` redacts it |
 | `OCTOP_CAPTCHA_V3_MIN_SCORE` | float | `0.5` | Minimum `recaptcha-v3` score; admin UI is read-only |
 | `OCTOP_DEFAULT_TIMEZONE` | IANA tz | `Asia/Shanghai` | Default timezone for display, scheduling, and harness (`cron_timezone` / `OCTOP_CRON_TIMEZONE` still accepted) |
+| `OCTOP_INJECT_CURRENT_TIME` | bool | `true` | Include a local time reference in each chat turn on supported Harness versions |
 | `OCTOP_CORS_ORIGINS` | comma-sep list | empty | Permitted CORS origins for the dashboard / external callers |
 | `OCTOP_ENABLE_DASHBOARD` | bool | `true` | Serve the built React SPA at `/` |
+| `OCTOP_THEME` | string | unset | Override `config.json` `theme` for this process. Unset leaves the file value |
 | `OCTOP_ENABLE_API_DOCS` | bool | `false` | Expose Scalar API docs at `/api/docs` |
 | `OCTOP_REQUIRE_SETUP_PASSWORD` | bool | `true` | Require wizard password during initial setup |
 | `OCTOP_MAX_UPLOAD_MB` | int | `100` | Max upload size in MiB for chat attachments, IM inbound, and knowledge documents (1–1024) |
@@ -219,6 +258,8 @@ Each variable, when set, takes precedence over the matching key in
 | `OCTOP_BACKUP_INCLUDE_PLUGINS` | bool | `true` | Include installed plugins |
 | `OCTOP_BACKUP_INCLUDE_KNOWLEDGE` | bool | `true` | Include knowledge-base documents |
 | `OCTOP_BACKUP_INCLUDE_CHATS` | bool | `false` | Include chat transcripts |
+| `OCTOP_BACKUP_REMOTE_ENABLED` | bool | `false` | Enable remote backups. Requires a remote backend ID |
+| `OCTOP_BACKUP_REMOTE_BACKEND_ID` | int | unset | Storage backend ID for remote backups. Must be at least 1 when set |
 | `OCTOP_DATABASE_URL` | string | empty | Full DSN — overrides the `OCTOP_DATABASE_*` fields below |
 | `OCTOP_DATABASE_DRIVER` | `sqlite` \| `postgresql` | `sqlite` | Storage backend |
 | `OCTOP_DATABASE_SQLITE_PATH` | path | `octop.db` | SQLite file path (relative to `OCTOP_HOME` unless absolute) |

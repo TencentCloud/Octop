@@ -99,6 +99,12 @@ def probe_storage_backend(row: BackendRow) -> dict[str, Any]:
     if kind == "opensandbox":
         return _probe_opensandbox(row)
 
+    if kind == "cubesandbox":
+        return _probe_cubesandbox(row)
+
+    if kind == "e2b_compat":
+        return _probe_e2b_compat(row)
+
     if kind == "tos":
         spec = row_to_backend_spec(row)
         if spec is None:
@@ -259,6 +265,28 @@ def _probe_opensandbox(row: BackendRow) -> dict[str, Any]:
     result = probe_backend(spec)
     if result.get("ok"):
         result["message_key"] = "opensandbox_probe_ok"
+    return result
+
+
+def _probe_cubesandbox(row: BackendRow) -> dict[str, Any]:
+    """Check the command and file APIs in a disposable sandbox."""
+    spec = row_to_backend_spec(row)
+    if spec is None:
+        return {"ok": False, "message": "CubeSandbox template ID is required"}
+    result = probe_backend(spec)
+    if result.get("ok"):
+        result["message_key"] = "cubesandbox_probe_ok"
+    return result
+
+
+def _probe_e2b_compat(row: BackendRow) -> dict[str, Any]:
+    """Verify command and file APIs in a disposable E2B-compatible sandbox."""
+    spec = row_to_backend_spec(row)
+    if spec is None:
+        return {"ok": False, "message": "configuration incomplete"}
+    result = probe_backend(spec)
+    if result.get("ok"):
+        result["message_key"] = "e2b_compat_probe_ok"
     return result
 
 

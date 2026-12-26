@@ -582,10 +582,295 @@ class UserManager:
             payload=",".join(keys),
         )
 
+    def _assert_role_permission_sync_safe_rows(
+        self,
+        role_id: str,
+        new_permissions: builtins.list[str],
+        active_users: builtins.list[Any],
+    ) -> None:
+        if role_id == Role.ADMIN or "users" in new_permissions:
+            return
+        role_had_manager = any(
+            str(u.role) == role_id and "users" in (u.permissions or []) for u in active_users
+        )
+        if not role_had_manager:
+            return
+        remaining = [
+            u
+            for u in active_users
+            if str(u.role) != role_id
+            and (str(u.role) == Role.ADMIN or "users" in (u.permissions or []))
+        ]
+        if not remaining:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                "cannot remove last user management permission",
+            )
+
+    def assert_role_permission_sync_safe(
+        self,
+        role_id: str,
+        new_permissions: builtins.list[str],
+    ) -> None:
+        """Refuse stripping ``users`` from a role if no active user manager would remain."""
+        self._assert_role_permission_sync_safe_rows(
+            role_id,
+            new_permissions,
+            self.list_all(include_disabled=False),
+        )
+
+    def _normalize_policy_updates(
+        self,
+        *,
+        workspace_root_dir: Any = UNSET,
+        token_quota: Any = UNSET,
+        max_agents: Any = UNSET,
+        allowed_backend_types: Any = UNSET,
+        default_backend_type: Any = UNSET,
+    ) -> tuple[dict[str, str | None], builtins.list[tuple[str, str]]]:
+        from octop.infra.users.resource_policy import (
+            POLICY_ALLOWED_BACKEND_TYPES,
+            POLICY_DEFAULT_BACKEND_TYPE,
+            POLICY_MAX_AGENTS,
+            POLICY_TOKEN_QUOTA,
+            POLICY_WORKSPACE_ROOT_DIR,
+            normalize_allowed_backend_types,
+            normalize_default_backend_type,
+            normalize_max_agents,
+            normalize_token_quota,
+            normalize_workspace_root_dir,
+        )
+
+        updates: dict[str, str | None] = {}
+        audits: builtins.list[tuple[str, str]] = []
+        if workspace_root_dir is not UNSET:
+            root_arg = normalize_workspace_root_dir(workspace_root_dir)
+            updates[POLICY_WORKSPACE_ROOT_DIR] = root_arg
+            audits.append(("user.set_workspace_root_dir", root_arg or ""))
+        if token_quota is not UNSET:
+            quota_arg = normalize_token_quota(token_quota)
+            updates[POLICY_TOKEN_QUOTA] = None if quota_arg is None else str(quota_arg)
+            audits.append(("user.set_token_quota", str(quota_arg) if quota_arg is not None else ""))
+        if max_agents is not UNSET:
+            max_agents_arg = normalize_max_agents(max_agents)
+            updates[POLICY_MAX_AGENTS] = None if max_agents_arg is None else str(max_agents_arg)
+            audits.append(
+                (
+                    "user.set_max_agents",
+                    str(max_agents_arg) if max_agents_arg is not None else "",
+                )
+            )
+        if allowed_backend_types is not UNSET:
+            backend_types_arg = normalize_allowed_backend_types(allowed_backend_types)
+            updates[POLICY_ALLOWED_BACKEND_TYPES] = backend_types_arg
+            audits.append(("user.set_allowed_backend_types", backend_types_arg or ""))
+        if default_backend_type is not UNSET:
+            default_backend_arg = normalize_default_backend_type(default_backend_type)
+            updates[POLICY_DEFAULT_BACKEND_TYPE] = default_backend_arg
+            audits.append(("user.set_default_backend_type", default_backend_arg or ""))
+        return updates, audits
+
+    def _prepare_role_policy_updates(
+        self,
+        policies: builtins.list[tuple[str, str]] | None,
+    ) -> tuple[dict[str, str | None] | None, builtins.list[tuple[str, str]]]:
+        if policies is None:
+            return None, []
+        from octop.infra.users.resource_policy import (
+            POLICY_ALLOWED_BACKEND_TYPES,
+            POLICY_DEFAULT_BACKEND_TYPE,
+            assert_default_backend_allowed,
+            policy_kwargs_replace_from_pairs,
+        )
+
+        policy_kwargs = policy_kwargs_replace_from_pairs(policies)
+        updates, audits = self._normalize_policy_updates(**policy_kwargs)
+        default_val = updates.get(POLICY_DEFAULT_BACKEND_TYPE)
+        allowed_val = updates.get(POLICY_ALLOWED_BACKEND_TYPES)
+        assert_default_backend_allowed(
+            default_val if isinstance(default_val, str) else None,
+            allowed_val if isinstance(allowed_val, str) else None,
+        )
+        return updates, audits
+
+    async def update_role_template_and_sync(
+        self,
+        role_id: str,
+        *,
+        actor: str = ACTOR_ADMIN,
+        user_role_name: str | None = None,
+        description: str | None | object = ...,
+        permissions: builtins.list[str] | None = None,
+        policies: builtins.list[tuple[str, str]] | None = None,
+        avatar_icon: str | None | object = ...,
+    ) -> Any:
+        """Atomically update ``user_role`` and propagate changes to all users holding ``role_id``.
+
+        Holds ``self._lock`` across safety validation, DB writes (one single
+        transaction), and in-memory ``self._users`` refresh so concurrent user
+        edits cannot race and a mid-sync error rolls back the entire update (#3149).
+        """
+        from octop.infra.db.repos.user_roles import UserRoleRepo
+
+        is_admin_role = role_id == Role.ADMIN
+        keys: builtins.list[str] | None = None
+        if permissions is not None and not is_admin_role:
+            try:
+                keys = validate_permission_keys(permissions)
+            except ValueError as exc:
+                raise OctopError(ErrorCode.FORBIDDEN, str(exc), status=400) from exc
+
+        policy_updates: dict[str, str | None] | None = None
+        policy_audits: builtins.list[tuple[str, str]] = []
+        if policies is not None and not is_admin_role:
+            policy_updates, policy_audits = self._prepare_role_policy_updates(policies)
+
+        role_repo = UserRoleRepo(self._services.db)
+        async with self._lock:
+            affected: builtins.list[Any] = []
+            with self._services.db.transaction() as conn:
+                current = role_repo.get(role_id, conn=conn)
+                if current is None:
+                    raise OctopError(ErrorCode.NOT_FOUND, "role not found")
+
+                all_users = self._services.user_repo.list(include_disabled=True, conn=conn)
+                if keys is not None:
+                    self._assert_role_permission_sync_safe_rows(
+                        role_id,
+                        keys,
+                        [u for u in all_users if not u.disabled],
+                    )
+
+                updated = role_repo.update(
+                    role_id,
+                    user_role_name=user_role_name,
+                    description=description,
+                    permissions=None if is_admin_role else keys,
+                    policies=None if is_admin_role else policies,
+                    avatar_icon=avatar_icon,
+                    conn=conn,
+                )
+                assert updated is not None
+
+                should_sync = user_role_name is not None or (
+                    not is_admin_role and (keys is not None or policy_updates is not None)
+                )
+                if should_sync:
+                    affected = [row for row in all_users if str(row.role) == role_id]
+                    for row in affected:
+                        if user_role_name is not None:
+                            self._services.user_repo.set_role_name(
+                                row.id, user_role_name, conn=conn
+                            )
+                        if not is_admin_role and keys is not None:
+                            self._services.user_repo.set_permissions(row.id, keys, conn=conn)
+                        if not is_admin_role and policy_updates is not None:
+                            self._services.user_policy_repo.merge(row.id, policy_updates, conn=conn)
+
+            # Mutate in-memory cache ONLY after the DB transaction commits.
+            if not is_admin_role and keys is not None:
+                for row in affected:
+                    cached = self._users.get(row.username)
+                    if cached is not None:
+                        cached.permissions = list(keys)
+
+        if affected and policy_audits:
+            for row in affected:
+                for action, payload in policy_audits:
+                    self._services.audit_repo.write(
+                        actor=actor,
+                        action=action,
+                        target=row.username,
+                        payload=payload,
+                    )
+        if affected:
+            self._services.audit_repo.write(
+                actor=actor,
+                action="user_role.sync_users",
+                target=role_id,
+                payload=str(len(affected)),
+            )
+        return updated
+
+    async def sync_role_template_to_users(
+        self,
+        role_id: str,
+        *,
+        actor: str = ACTOR_ADMIN,
+        user_role_name: str | None = None,
+        permissions: builtins.list[str] | None = None,
+        policies: builtins.list[tuple[str, str]] | None = None,
+    ) -> int:
+        """Propagate updated role template fields to all existing users with ``users.role == role_id``.
+
+        Runs in a single DB transaction under ``self._lock`` and refreshes
+        ``self._users`` only after commit (#3149).
+        """
+        is_admin_role = role_id == Role.ADMIN
+        if is_admin_role and user_role_name is None:
+            return 0
+        if user_role_name is None and permissions is None and policies is None:
+            return 0
+        keys: builtins.list[str] | None = None
+        if permissions is not None and not is_admin_role:
+            try:
+                keys = validate_permission_keys(permissions)
+            except ValueError as exc:
+                raise OctopError(ErrorCode.FORBIDDEN, str(exc), status=400) from exc
+
+        policy_updates: dict[str, str | None] | None = None
+        policy_audits: builtins.list[tuple[str, str]] = []
+        if policies is not None and not is_admin_role:
+            policy_updates, policy_audits = self._prepare_role_policy_updates(policies)
+
+        async with self._lock:
+            with self._services.db.transaction() as conn:
+                all_users = self._services.user_repo.list(include_disabled=True, conn=conn)
+                if keys is not None:
+                    self._assert_role_permission_sync_safe_rows(
+                        role_id,
+                        keys,
+                        [u for u in all_users if not u.disabled],
+                    )
+                affected = [row for row in all_users if str(row.role) == role_id]
+                if not affected:
+                    return 0
+                for row in affected:
+                    if user_role_name is not None:
+                        self._services.user_repo.set_role_name(row.id, user_role_name, conn=conn)
+                    if not is_admin_role and keys is not None:
+                        self._services.user_repo.set_permissions(row.id, keys, conn=conn)
+                    if not is_admin_role and policy_updates is not None:
+                        self._services.user_policy_repo.merge(row.id, policy_updates, conn=conn)
+
+            if not is_admin_role and keys is not None:
+                for row in affected:
+                    cached = self._users.get(row.username)
+                    if cached is not None:
+                        cached.permissions = list(keys)
+
+        if policy_audits:
+            for row in affected:
+                for action, payload in policy_audits:
+                    self._services.audit_repo.write(
+                        actor=actor,
+                        action=action,
+                        target=row.username,
+                        payload=payload,
+                    )
+        self._services.audit_repo.write(
+            actor=actor,
+            action="user_role.sync_users",
+            target=role_id,
+            payload=str(len(affected)),
+        )
+        return len(affected)
+
     async def set_resource_policy(
         self,
         username: str,
         *,
+        actor: str = ACTOR_ADMIN,
         workspace_root_dir: Any = UNSET,
         token_quota: Any = UNSET,
         max_agents: Any = UNSET,
@@ -595,43 +880,21 @@ class UserManager:
         from octop.infra.users.resource_policy import (
             POLICY_ALLOWED_BACKEND_TYPES,
             POLICY_DEFAULT_BACKEND_TYPE,
-            POLICY_MAX_AGENTS,
-            POLICY_TOKEN_QUOTA,
-            POLICY_WORKSPACE_ROOT_DIR,
             allowed_backend_types_of,
             assert_default_backend_allowed,
             default_backend_type_of,
-            normalize_allowed_backend_types,
-            normalize_default_backend_type,
-            normalize_max_agents,
-            normalize_token_quota,
-            normalize_workspace_root_dir,
         )
 
         row = self._services.user_repo.get_by_username(username)
         if row is None:
             raise OctopError(ErrorCode.NOT_FOUND, "user not found")
-        updates: dict[str, str | None] = {}
-        root_arg: Any = UNSET
-        quota_arg: Any = UNSET
-        max_agents_arg: Any = UNSET
-        backend_types_arg: Any = UNSET
-        default_backend_arg: Any = UNSET
-        if workspace_root_dir is not UNSET:
-            root_arg = normalize_workspace_root_dir(workspace_root_dir)
-            updates[POLICY_WORKSPACE_ROOT_DIR] = root_arg
-        if token_quota is not UNSET:
-            quota_arg = normalize_token_quota(token_quota)
-            updates[POLICY_TOKEN_QUOTA] = None if quota_arg is None else str(quota_arg)
-        if max_agents is not UNSET:
-            max_agents_arg = normalize_max_agents(max_agents)
-            updates[POLICY_MAX_AGENTS] = None if max_agents_arg is None else str(max_agents_arg)
-        if allowed_backend_types is not UNSET:
-            backend_types_arg = normalize_allowed_backend_types(allowed_backend_types)
-            updates[POLICY_ALLOWED_BACKEND_TYPES] = backend_types_arg
-        if default_backend_type is not UNSET:
-            default_backend_arg = normalize_default_backend_type(default_backend_type)
-            updates[POLICY_DEFAULT_BACKEND_TYPE] = default_backend_arg
+        updates, audits = self._normalize_policy_updates(
+            workspace_root_dir=workspace_root_dir,
+            token_quota=token_quota,
+            max_agents=max_agents,
+            allowed_backend_types=allowed_backend_types,
+            default_backend_type=default_backend_type,
+        )
         if not updates:
             return
         if POLICY_DEFAULT_BACKEND_TYPE in updates or POLICY_ALLOWED_BACKEND_TYPES in updates:
@@ -653,40 +916,12 @@ class UserManager:
                 allowed_value if isinstance(allowed_value, str) else None,
             )
         self._services.user_policy_repo.merge(row.id, updates)
-        if workspace_root_dir is not UNSET:
+        for action, payload in audits:
             self._services.audit_repo.write(
-                actor=ACTOR_ADMIN,
-                action="user.set_workspace_root_dir",
+                actor=actor,
+                action=action,
                 target=username,
-                payload=root_arg or "",
-            )
-        if token_quota is not UNSET:
-            self._services.audit_repo.write(
-                actor=ACTOR_ADMIN,
-                action="user.set_token_quota",
-                target=username,
-                payload=str(quota_arg) if quota_arg is not None else "",
-            )
-        if max_agents is not UNSET:
-            self._services.audit_repo.write(
-                actor=ACTOR_ADMIN,
-                action="user.set_max_agents",
-                target=username,
-                payload=str(max_agents_arg) if max_agents_arg is not None else "",
-            )
-        if allowed_backend_types is not UNSET:
-            self._services.audit_repo.write(
-                actor=ACTOR_ADMIN,
-                action="user.set_allowed_backend_types",
-                target=username,
-                payload=backend_types_arg or "",
-            )
-        if default_backend_type is not UNSET:
-            self._services.audit_repo.write(
-                actor=ACTOR_ADMIN,
-                action="user.set_default_backend_type",
-                target=username,
-                payload=default_backend_arg or "",
+                payload=payload,
             )
 
     async def set_workspace_root_dir(self, username: str, workspace_root_dir: str | None) -> None:
