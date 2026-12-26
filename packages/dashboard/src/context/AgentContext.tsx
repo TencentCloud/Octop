@@ -45,7 +45,7 @@ function ScopedAgentProvider({
     // Never adopt the old unscoped selection left by a different account.
     const key = `octop:active-agent:${userId ?? "anonymous"}`;
     return createAgentStore({
-      fetchAgents: () => fetchAgents(includeBridge),
+      fetchAgents: (signal) => fetchAgents(includeBridge, signal),
       readSelection: () => localStorage.getItem(key),
       writeSelection: (id) => {
         if (id) localStorage.setItem(key, id);

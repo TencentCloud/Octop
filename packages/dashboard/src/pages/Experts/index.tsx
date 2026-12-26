@@ -151,7 +151,7 @@ export default function ExpertsPage() {
               item.agent_id === agentId ? { ...item, icon_url: iconUrl } : item,
             ),
           );
-          void refreshAgents({ silent: true });
+          void refreshAgents({ silent: true, force: true });
         }}
         onSaved={(saved: TeamRecord) => {
           setTeamDrawer(null);
@@ -171,6 +171,7 @@ export default function ExpertsPage() {
                       saved.welcome_message ?? item.welcome_message,
                     member_ids: saved.member_ids,
                     members: saved.members,
+                    roster_state: saved.roster_state,
                     is_shared: saved.is_shared,
                     visibility: saved.visibility,
                     group_ids: saved.group_ids,

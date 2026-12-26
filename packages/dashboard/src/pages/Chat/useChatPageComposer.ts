@@ -118,6 +118,7 @@ export function useChatPageComposer(outer: Record<string, any>) {
     routeAgentId: outer.routeAgentId,
     threadId: outer.threadId,
     resolvedAgentId: outer.resolvedAgentId,
+    agentsLoading: outer.agentsLoading,
     activeThreadId: outer.activeThreadId,
     sessions: outer.sessions,
     sessionsLoading: outer.sessionsLoading,
@@ -162,6 +163,7 @@ export function useChatPageComposer(outer: Record<string, any>) {
   ]);
   const teamExpertOptions = useMemo(() => {
     if (!outer.isTeamChat) return chatAgentOptionsPickable;
+    if (outer.activeAgent?.roster_state === "unknown") return [];
     const ids = new Set(outer.activeAgent?.member_ids ?? []);
     const listed = chatAgentOptions.filter((item: any) =>
       ids.has(item.agent_id),
@@ -175,6 +177,7 @@ export function useChatPageComposer(outer: Record<string, any>) {
     return [...listed, ...extras];
   }, [
     outer.isTeamChat,
+    outer.activeAgent?.roster_state,
     outer.activeAgent?.member_ids,
     outer.activeAgent?.members,
     chatAgentOptions,

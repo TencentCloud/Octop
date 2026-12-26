@@ -1,6 +1,19 @@
+import type { OctopAgent } from "../../stores/agentData";
 import { request, requestUpload } from "../request";
 
 export const octopAgentsApi = {
+  // List consumers do not need the workspace-backed onboarding marker.
+  list: (
+    scope: "mine" | "all" = "mine",
+    signal = AbortSignal.timeout(30_000),
+  ) =>
+    request<OctopAgent[]>(
+      scope === "all"
+        ? "/agents?scope=all&include_bootstrap=false"
+        : "/agents?include_bootstrap=false",
+      { signal },
+    ),
+
   markRead: (agentId: string) =>
     request<void>(`/agents/${encodeURIComponent(agentId)}/read`, {
       method: "POST",

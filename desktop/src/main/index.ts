@@ -1,4 +1,4 @@
-import { app, BrowserWindow, protocol, screen, shell, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, protocol, screen, shell, type WebContents } from "electron";
 import { join } from "node:path";
 
 import { IPC_CHANNELS } from "../shared/ipc-contract";
@@ -62,6 +62,7 @@ let appVersion = "";
 // request is admitted while Python shuts down.
 let apiAdmissionClosed = false;
 let quitting = false;
+let retrying = false;
 // Default matches ClientSettingsStore. Boot and the settings IPC keep it current.
 let closeBehavior: "quit" | "tray" = "tray";
 // Set once the Dashboard has opened, so a later Dock click can open it again.
@@ -119,10 +120,53 @@ function errorDetail(detail?: string): string | undefined {
   return text || undefined;
 }
 
+const REPLACEMENT_BLOCKED = "无法确认原后端进程已退出并释放端口，已取消重启。请检查日志。";
+
+/** app.relaunch queues a new process. Reap this launch first, even on the error page. */
+async function retryLaunch(): Promise<void> {
+  if (quitting || retrying || apiAdmissionClosed) return;
+  retrying = true;
+  try {
+    wsRelay?.closeConnections();
+    const sidecar = supervisor;
+    if (sidecar) {
+      await sidecar.stop();
+      if (!(await sidecar.canReplace())) {
+        dialog.showErrorBox("无法重试启动", REPLACEMENT_BLOCKED);
+        return;
+      }
+    }
+    if (quitting || apiAdmissionClosed || supervisor !== sidecar) return;
+    app.relaunch();
+    app.quit();
+  } finally {
+    retrying = false;
+  }
+}
+
+async function reportStall(sidecar: SidecarSupervisor): Promise<void> {
+  const { response } = await dialog.showMessageBox({
+    type: "warning",
+    message: "本地服务连续多次未响应，已请求线程诊断。",
+    detail: errorDetail("重试启动会中断正在运行的任务。"),
+    buttons: ["继续等待", "重试启动"],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  if (response === 1 && supervisor === sidecar) await retryLaunch();
+}
+
 /** Spawn the Python sidecar on a fresh loopback port and wait for health. */
 async function startBackend(): Promise<boolean> {
-  if (!backend) return false;
+  if (!backend || quitting || retrying) return false;
+  const previous = supervisor;
+  if (previous && !(await previous.canReplace())) {
+    desktopLog().error(REPLACEMENT_BLOCKED);
+    if (!quitting) dialog.showErrorBox("无法重启本地服务", REPLACEMENT_BLOCKED);
+    return false;
+  }
   const port = await reserveRandomPort();
+  if (quitting || retrying || previous !== supervisor) return false;
   const env = buildSidecarEnv(process.env, {
     octopHome: backend.octopHome,
     portableDir: backend.portableDir,
@@ -136,10 +180,18 @@ async function startBackend(): Promise<boolean> {
     env,
     cwd: backend.cwd,
     port,
-    onExit: ({ code, signal, output }) => {
+    onStall: process.platform === "win32"
+      ? (sample) => {
+          desktopLog().warn(`sidecar pid=${sidecar.pid} health stalled, stack sample requested ${sample}/3`);
+          if (sample === 3) {
+            void reportStall(sidecar).catch((err) => desktopLog().error(errorMessageOf(err)));
+          }
+        }
+      : undefined,
+    onExit: ({ code, signal, requested, output }) => {
       const summary = `sidecar exited code=${code ?? "null"} signal=${signal ?? "null"}`;
       // A clean exit, or a stop this shell already asked for, is not a crash.
-      if (quitting || (code === 0 && signal === null)) {
+      if (requested || quitting || (code === 0 && signal === null)) {
         desktopLog().info(summary);
         return;
       }
@@ -149,17 +201,12 @@ async function startBackend(): Promise<boolean> {
     },
   });
   supervisor = sidecar;
-  desktopLog().info(`starting sidecar on 127.0.0.1:${port}`);
   sidecar.start();
+  desktopLog().info(`starting sidecar pid=${sidecar.pid} on 127.0.0.1:${port}`);
   const ready = await sidecar.waitUntilReady();
-  if (!ready) {
+  if (!ready && !quitting && !retrying) {
     desktopLog().error(`sidecar was not ready on 127.0.0.1:${port}`);
-    // The exit handler already kept the tail when the process died. A timeout
-    // leaves it running, so that tail still has to be written from here.
-    if (sidecar.isRunning()) {
-      const tail = sidecar.outputTail().trim();
-      if (tail) desktopLog().error(tail);
-    }
+    if (sidecar.isRunning()) desktopLog().error(REPLACEMENT_BLOCKED);
   }
   return ready;
 }
@@ -310,6 +357,7 @@ async function boot(): Promise<void> {
   const branding = await loadStartupBranding(octopHome);
   const early = createEarlyWindow({
     branding,
+    onRetry: () => void retryLaunch().catch((err) => desktopLog().error(errorMessageOf(err))),
     splashFile: SPLASH_PATH,
     errorFile: ERROR_PATH,
     version: appVersion,
@@ -365,7 +413,7 @@ async function boot(): Promise<void> {
   }
   deviceSession = new DeviceSessionClient({
     store: credentialStore,
-    baseUrl: () => (apiAdmissionClosed || !backendPort ? null : `http://127.0.0.1:${backendPort}`),
+    baseUrl: () => (apiAdmissionClosed || retrying || !backendPort ? null : `http://127.0.0.1:${backendPort}`),
     label: `${process.platform}-${process.arch}`,
   });
 
@@ -375,7 +423,7 @@ async function boot(): Promise<void> {
     appVersion,
     resourcesRoot,
     getBackendPort: () => backendPort,
-    isApiAdmissionClosed: () => apiAdmissionClosed,
+    isApiAdmissionClosed: () => apiAdmissionClosed || retrying,
     onTrayIconChange: (icon) => trayManager.setCustomIcon(icon),
   });
   allowLocalStar = proto.allowLocalStar;
@@ -410,7 +458,7 @@ async function boot(): Promise<void> {
   const dashboardDev = app.isPackaged ? null : readDashboardDev(process.env);
   const windowOrigin = dashboardDev ? dashboardDevOrigin(dashboardDev.port) : WINDOW_ORIGIN;
   wsRelay = new WsRelay({
-    backendPort: () => (apiAdmissionClosed || !backendPort ? 0 : backendPort),
+    backendPort: () => (apiAdmissionClosed || retrying || !backendPort ? 0 : backendPort),
     allowedOrigin: windowOrigin,
   });
   try {
@@ -421,6 +469,7 @@ async function boot(): Promise<void> {
   }
 
   const ready = await startBackend();
+  if (quitting || retrying) return;
   if (!ready) {
     early.showError({
       message: "Python 后端未能就绪（健康检查超时或进程提前退出）。请查看日志后重试。",
@@ -473,30 +522,42 @@ app.on("activate", () => {
   revealAppWindow();
 });
 
+async function stopBackend(): Promise<void> {
+  try {
+    stopDashboardDevServer();
+    await wsRelay?.stop();
+  } finally {
+    await supervisor?.stop();
+    if (supervisor?.isRunning()) {
+      desktopLog().error(`sidecar pid=${supervisor.pid} still running after forced shutdown`);
+    }
+  }
+}
+
+let stopping = false;
 app.on("before-quit", (event) => {
+  if (stopping) event.preventDefault();
   if (quitting) return;
+  quitting = true;
   trayManager.destroy();
   stopComputerUseOverlay();
-  const sidecar = supervisor;
-  const relay = wsRelay;
-  if (!sidecar && !relay) return;
+  if (!supervisor && !wsRelay) return;
   // §3.4: the sidecar runs in its own process group, so quitting without
   // waiting would orphan Python. Give it the grace window, then really quit.
   event.preventDefault();
-  quitting = true;
+  stopping = true;
   // Close the relay first: nothing may attach to a sidecar that is shutting
   // down, and its listening socket would keep the process alive otherwise.
-  void (async () => {
-    stopDashboardDevServer();
-    await relay?.stop();
-    await sidecar?.stop();
-  })()
+  void stopBackend()
     .catch((err) =>
       desktopLog().error(
         `octop-desktop quit failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`,
       ),
     )
-    .finally(() => app.quit());
+    .finally(() => {
+      stopping = false;
+      app.quit();
+    });
 });
 
 app.on("window-all-closed", () => {
@@ -527,11 +588,10 @@ async function shutdownFromSignal(signal: NodeJS.Signals): Promise<void> {
   // Keep `before-quit` from preventDefault-ing into a second stop attempt; the
   // exit below is deliberate and must not be deferred again.
   quitting = true;
+  stopping = true;
   trayManager.destroy();
   try {
-    stopDashboardDevServer();
-    await wsRelay?.stop();
-    await supervisor?.stop();
+    await stopBackend();
   } catch (err) {
     desktopLog().error(
       `octop-desktop shutdown failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`,

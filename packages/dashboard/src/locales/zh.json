@@ -159,6 +159,7 @@
     "THREAD_TURN_ACTIVE": "回复进行中，请先停止再删除。",
     "THREAD_CONTRIBUTE_REQUIRES_SHARE": "只有共享专家上的会话可以共享给其他用户。",
     "AGENT_FAILED": "专家启动失败。",
+    "WORKSPACE_BUSY": "工作区读取繁忙，请稍后重试。",
     "AGENT_BUSY": "专家正忙。",
     "AGENT_NAME_TAKEN": "该名称已被使用，请换一个名称。",
     "AGENT_ID_INVALID": "自定义 ID 无效：需 3-64 位字母/数字/下划线/连字符，且以字母或数字开头结尾。",
@@ -307,6 +308,7 @@
     "TEAM_MEMBERS_TOO_FEW": "团队至少需要两名成员。",
     "TEAM_MEMBER_INVALID": "所选专家无法加入本机团队。对端专家、其他团队或已删除的专家不能作为成员。",
     "TEAM_MEMBER_BUSY": "该专家有进行中的团队任务，请等结束后再调整成员或删除。",
+    "TEAM_ROSTER_UNAVAILABLE": "暂时无法读取团队成员，请刷新后再编辑。",
     "TEAM_NOT_SHAREABLE": "当前版本不支持分享团队。",
     "LOCAL_DOWNLOAD_UNAVAILABLE": "仅在本机打开 Octop 时才能保存到系统「下载」文件夹。",
     "SKILL_PACKAGE_COPY_DENIED": "该技能包的创建者已禁止复制其中的技能。",
@@ -1258,6 +1260,7 @@
     "emptyGuideStepTemplateDetail": "也可从「专家市场」选模板创建，开箱即用。",
     "myTeams": "我的团队",
     "teams": {
+      "membersUnavailable": "成员列表暂不可用",
       "betaBadge": "Beta",
       "create": "创建团队",
       "createTitle": "创建专家团队",
