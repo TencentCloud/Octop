@@ -992,6 +992,7 @@
     "image_rejected": "[图片无法识别，已忽略]"
   },
   "knowledge": {
+    "invalid_embedding_response": "向量模型返回的 {field} 应为非空数值向量。",
     "cursor_invalid": "加载下一页时目录内容已变化，请刷新当前目录后重试。",
     "invalid_advanced_settings": "请检查分块与检索参数的取值范围。分块重叠必须小于分块大小。",
     "invalid_list_params": "分页参数仅在显式传入 prefix 时可用，且 after_id 必须配合 limit 使用。",

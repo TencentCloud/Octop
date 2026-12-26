@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -12,6 +11,7 @@ from typing import Any
 
 import httpx
 
+from octop.infra.agents.providers.embeddings import EmbeddingEndpoint, finite_embedding_values
 from octop.infra.agents.providers.onnx_service import embed_texts
 from octop.infra.agents.providers.opencode_session import ensure_opencode_session_header
 from octop.infra.agents.providers.probe import provider_headers
@@ -72,14 +72,16 @@ def _embed_remote_batched(
     if not texts:
         return []
 
+    endpoint = EmbeddingEndpoint(base, model)
+
     def request(batch: list[str]) -> list[list[float]]:
         for attempt in range(3):
             retry_after = ""
             try:
                 response = client.post(
-                    f"{base}/embeddings",
+                    endpoint.url,
                     headers=headers,
-                    json={"model": model, "input": batch},
+                    json=endpoint.body(batch),
                 )
                 response.raise_for_status()
                 break
@@ -93,8 +95,8 @@ def _embed_remote_batched(
             time.sleep(_retry_delay(retry_after, attempt))
 
         width: int | None = None
-        data = response.json().get("data")
-        if not isinstance(data, list):
+        data = endpoint.items(response.json())
+        if data is None:
             raise RuntimeError("knowledge embedding response has no data")
         ordered: list[list[float] | None] = [None] * len(batch)
         for item in data:
@@ -110,9 +112,7 @@ def _embed_remote_batched(
                 raise RuntimeError("knowledge embedding response has invalid embedding")
             if not embedding or (width is not None and len(embedding) != width):
                 raise RuntimeError("knowledge embedding response has inconsistent dimensions")
-            if not all(
-                isinstance(value, int | float) and math.isfinite(value) for value in embedding
-            ):
+            if not finite_embedding_values(embedding):
                 raise RuntimeError("knowledge embedding response has non-finite values")
             width = len(embedding)
             ordered[index] = list(embedding)
@@ -120,7 +120,7 @@ def _embed_remote_batched(
             raise RuntimeError("knowledge embedding response has missing index")
         return [embedding for embedding in ordered if embedding is not None]
 
-    limit = _KNOWLEDGE_EMBEDDING_BATCH_LIMIT
+    limit = 1 if endpoint.multimodal else _KNOWLEDGE_EMBEDDING_BATCH_LIMIT
     if len(texts) <= limit:
         return request(texts)
     batches = (texts[i : i + limit] for i in range(0, len(texts), limit))
