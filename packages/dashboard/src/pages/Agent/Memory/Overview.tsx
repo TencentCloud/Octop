@@ -1,10 +1,14 @@
 import SectionIcon from "./shared/SectionIcon";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { Button, Card, Popover, Skeleton, Tooltip, cn as cx } from "@octop/ui";
 import { Loader2, RefreshCw, Settings2, Workflow, Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
+import {
+  ManagedMemoryContext,
+  managedMemoryDescription,
+} from "./shared/managedMemory";
 import MigrateMemory from "./MigrateMemory";
 import LastExtractionStatus from "./LastExtractionStatus";
 import {
@@ -77,6 +81,7 @@ export default function Overview({
   onJudgment,
 }: Props) {
   const { t } = useTranslation();
+  const managed = useContext(ManagedMemoryContext);
   const [localExpanded, setLocalExpanded] = useState(false);
   const expanded = profileExpanded ?? localExpanded;
   const [profileRevision, setProfileRevision] = useState(0);
@@ -130,6 +135,14 @@ export default function Overview({
   // Older running API processes do not return this newly-added field.  Match
   // the backend default and only show the disabled state for an explicit false.
   const memoryEnabled = state.config?.memory_enabled !== false;
+
+  const statusLabel = managed
+    ? memoryEnabled
+      ? t("memory.managed.toolsOnly", "仅记忆工具")
+      : t("memory.managed.toolsOff", "记忆工具已关闭")
+    : memoryEnabled
+      ? t("memory.overview.memoryOn", "记忆运行中")
+      : t("memory.overview.memoryOff", "记忆已关闭");
 
   const loadAll = useCallback(async () => {
     const isCurrent = gate.begin();
@@ -221,7 +234,9 @@ export default function Overview({
               <SectionIcon icon={Workflow} />{" "}
               {t("memory.pipeline.title", "记忆处理进度")}
             </h2>
-            {Boolean(state.counts?.raw_events && state.counts.atoms) && (
+            {Boolean(
+              !managed && state.counts?.raw_events && state.counts.atoms,
+            ) && (
               <Popover
                 trigger="click"
                 placement="bottom"
@@ -250,9 +265,7 @@ export default function Overview({
                 }
               >
                 <i />
-                {memoryEnabled
-                  ? t("memory.overview.memoryOn", "记忆运行中")
-                  : t("memory.overview.memoryOff", "记忆已关闭")}
+                {statusLabel}
               </span>
             ) : null}
           </div>
@@ -356,6 +369,7 @@ function PipelineCard({
   onReviewCandidates?: () => void;
   t: TFunction;
 }) {
+  const managed = useContext(ManagedMemoryContext);
   if (loading && !counts) {
     return <Skeleton active paragraph={{ rows: 2 }} title={false} />;
   }
@@ -409,8 +423,10 @@ function PipelineCard({
           }
         />
       </div>
-      {(raw === 0 || atoms === 0) && (
-        <p className={styles.pipelineHint}>{hint}</p>
+      {(managed || raw === 0 || atoms === 0) && (
+        <p className={styles.pipelineHint}>
+          {managed ? managedMemoryDescription(t) : hint}
+        </p>
       )}
       {(counts.last_extract_run || counts.last_codex_review) && (
         <div className={styles.reminders}>
