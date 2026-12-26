@@ -705,12 +705,12 @@ class AgentManager:
         self._history_backfills: dict[str, asyncio.Event] = {}
         # Agents whose SQLite file should be rebuilt once they are idle.
         self._reclaim_pending: set[str] = set()
-        self._reclaim_holds: dict[str, asyncio.Event] = {}
+        self._maintenance_holds: dict[str, asyncio.Event] = {}
         self._reclaim_task: asyncio.Task[None] | None = None
         self._reclaim_sweep_task: asyncio.Task[None] | None = None
         self._reclaim_wake: asyncio.Event | None = None
-        self._reload_dirty: set[str] = set()
-        self._reload_worker_running: dict[str, bool] = {}
+        # Pending rebuilds, carrying the connector user for shared agents.
+        self._reload_dirty: dict[str, int | None] = {}
         self._bootstrap_graph_refresh_pending: set[str] = set()
         # Completion latch set by the bootstrap callback. Do not cache False:
         # the middleware can complete between dashboard polls.
@@ -903,6 +903,7 @@ class AgentManager:
                 )
 
     async def shutdown(self) -> None:
+        self._reload_dirty.clear()
         # The idle sweep reads the control-plane DB on a worker thread. Wait for
         # that read to finish before the caller closes the shared connection.
         sweep = self._reclaim_sweep_task
@@ -2372,11 +2373,11 @@ class AgentManager:
         """Rebuild the database now. False means it was deferred until idle."""
         deadline = time.monotonic() + wait_s
         while True:
-            if self._try_acquire_reclaim(agent_id):
+            if self._try_acquire_maintenance(agent_id):
                 try:
                     done = await asyncio.to_thread(self._compact_agent_database_sync, agent_id)
                 finally:
-                    self._release_reclaim(agent_id)
+                    self._release_maintenance(agent_id)
                 if done:
                     self._reclaim_pending.discard(agent_id)
                     return True
@@ -2387,24 +2388,26 @@ class AgentManager:
                 return False
             await asyncio.sleep(0.25)
 
-    def _try_acquire_reclaim(self, agent_id: str) -> bool:
-        if (
+    def _agent_busy(self, agent_id: str) -> bool:
+        return (
             self.is_agent_active(agent_id)
             or self._invocation_waiters.get(agent_id, 0) > 0
-            or agent_id in self._reclaim_holds
+            or agent_id in self._maintenance_holds
             or agent_id in self._history_backfills
-        ):
+        )
+
+    def _try_acquire_maintenance(self, agent_id: str) -> bool:
+        """Reserve an idle agent for compaction or reload before the first await."""
+        if self._agent_busy(agent_id):
             return False
-        self._reclaim_holds[agent_id] = asyncio.Event()
-        if self.is_agent_active(agent_id) or self._invocation_waiters.get(agent_id, 0) > 0:
-            self._release_reclaim(agent_id)
-            return False
+        self._maintenance_holds[agent_id] = asyncio.Event()
         return True
 
-    def _release_reclaim(self, agent_id: str) -> None:
-        event = self._reclaim_holds.pop(agent_id, None)
+    def _release_maintenance(self, agent_id: str) -> None:
+        event = self._maintenance_holds.pop(agent_id, None)
         if event is not None:
             event.set()
+            self._start_pending_reload(agent_id)
 
     def _ensure_reclaim_task(self) -> None:
         if self._reclaim_wake is None:
@@ -2461,7 +2464,7 @@ class AgentManager:
             while self._reclaim_pending:
                 finished_one = False
                 for agent_id in list(self._reclaim_pending):
-                    if not self._try_acquire_reclaim(agent_id):
+                    if not self._try_acquire_maintenance(agent_id):
                         continue
                     try:
                         done = await asyncio.to_thread(self._compact_agent_database_sync, agent_id)
@@ -2469,7 +2472,7 @@ class AgentManager:
                         logger.warning("idle compact failed agent=%s", agent_id, exc_info=True)
                         done = False
                     finally:
-                        self._release_reclaim(agent_id)
+                        self._release_maintenance(agent_id)
                     if done:
                         self._reclaim_pending.discard(agent_id)
                         finished_one = True
@@ -2527,11 +2530,7 @@ class AgentManager:
 
     def try_begin_history_backfill(self, agent_id: str) -> bool:
         """Reserve an idle agent for one history backfill without racing a new turn."""
-        if (
-            self.is_agent_active(agent_id)
-            or self._invocation_waiters.get(agent_id, 0) > 0
-            or agent_id in self._history_backfills
-        ):
+        if self._agent_busy(agent_id):
             return False
         self._history_backfills[agent_id] = asyncio.Event()
         return True
@@ -2541,22 +2540,28 @@ class AgentManager:
         event = self._history_backfills.pop(agent_id, None)
         if event is not None:
             event.set()
+            self._start_pending_reload(agent_id)
 
     async def _begin_invocation(self, agent_id: str) -> None:
         self._invocation_waiters[agent_id] = self._invocation_waiters.get(agent_id, 0) + 1
         try:
             while True:
-                event = self._history_backfills.get(agent_id) or self._reclaim_holds.get(agent_id)
+                event = self._history_backfills.get(agent_id) or self._maintenance_holds.get(
+                    agent_id
+                )
                 if event is None:
                     break
                 await event.wait()
+            self._active_invocations[agent_id] = self._active_invocations.get(agent_id, 0) + 1
         finally:
             waiting = self._invocation_waiters.get(agent_id, 1) - 1
             if waiting > 0:
                 self._invocation_waiters[agent_id] = waiting
             else:
                 self._invocation_waiters.pop(agent_id, None)
-        self._active_invocations[agent_id] = self._active_invocations.get(agent_id, 0) + 1
+                # Cancellation can leave no turn to deliver the next idle transition.
+                if not self.is_agent_active(agent_id):
+                    self._start_pending_reload(agent_id)
 
     def _end_invocation(self, agent_id: str) -> None:
         active = self._active_invocations.get(agent_id, 1) - 1
@@ -2564,6 +2569,7 @@ class AgentManager:
             self._active_invocations[agent_id] = active
         else:
             self._active_invocations.pop(agent_id, None)
+            self._start_pending_reload(agent_id)
             if agent_id in self._reclaim_pending:
                 self._ensure_reclaim_task()
             # A sandbox only keeps its workspace in the writable layer; mirror it
@@ -2900,7 +2906,7 @@ class AgentManager:
     # ------------------------------------------------------------------
 
     async def reload(self, agent_id: str) -> None:
-        """Rebuild harness runtime for one agent (e.g. after plugin install)."""
+        """Rebuild now if idle, otherwise queue one reload after the last turn."""
         await self._reload_agent(agent_id)
 
     async def reload_all(self) -> None:
@@ -3225,23 +3231,20 @@ class AgentManager:
         row = self.get_row(agent_id)
         if row is None or is_team_agent(row):
             return
-        uid = self._connector_uid_for(row, connector_user_id=connector_user_id)
+        # A concurrent rebuild may have an override for a different user.
+        uid = connector_user_id if connector_user_id is not None else row.user_id
         if uid is None:
             logger.warning(
                 "agent %s: skip connector reload — agent.user_id is NULL and no connector_user_id",
                 agent_id,
             )
             return
-        self._connector_user_override[agent_id] = uid
-        try:
-            svc = self._connector_svc
-            for inst in self._repos.connector_repo.list_visible(uid):
-                if inst.status != "active":
-                    continue
-                await svc.ensure_fresh_credentials(inst.instance_id, inst.kind)
-            await self._reload_agent(agent_id)
-        finally:
-            self._connector_user_override.pop(agent_id, None)
+        svc = self._connector_svc
+        for inst in self._repos.connector_repo.list_visible(uid):
+            if inst.status != "active":
+                continue
+            await svc.ensure_fresh_credentials(inst.instance_id, inst.kind)
+        await self._reload_agent(agent_id, connector_user_id=uid)
 
     async def reload_connectors_for_user(self, user_id: int) -> None:
         self.invalidate_mcp_tool_cache(user_id)
@@ -5519,7 +5522,24 @@ class AgentManager:
     # Internal — background reload worker
     # ------------------------------------------------------------------
 
-    async def _reload_agent(self, agent_id: str) -> None:
+    async def _reload_agent(self, agent_id: str, *, connector_user_id: int | None = None) -> None:
+        # A turn can save its own configuration. Waiting for it here would deadlock.
+        if connector_user_id is not None:
+            self._reload_dirty[agent_id] = connector_user_id
+        if not self._try_acquire_maintenance(agent_id):
+            self._reload_dirty.setdefault(agent_id, None)
+            return
+        uid = self._reload_dirty.pop(agent_id, None)
+        try:
+            if uid is not None:
+                self._connector_user_override[agent_id] = uid
+            await self._rebuild_idle_agent(agent_id)
+        finally:
+            if uid is not None:
+                self._connector_user_override.pop(agent_id, None)
+            self._release_maintenance(agent_id)
+
+    async def _rebuild_idle_agent(self, agent_id: str) -> None:
         assert self._harness_manager is not None
         async with self._lifecycle_lock_for(agent_id):
             self._bootstrap_graph_refresh_pending.discard(agent_id)
@@ -5569,27 +5589,23 @@ class AgentManager:
                 )
 
     def _schedule_reload(self, agent_id: str) -> None:
-        """Queue a background harness reload; coalesces rapid successive updates."""
-        self._reload_dirty.add(agent_id)
-        if self._reload_worker_running.get(agent_id):
-            return
-        self._reload_worker_running[agent_id] = True
-        asyncio.create_task(self._reload_worker(agent_id), name=f"reload-agent-{agent_id}")
+        """Queue one rebuild that reads the latest config when the agent is idle."""
+        if agent_id not in self._reload_dirty:
+            self._reload_dirty[agent_id] = None
+            self._start_pending_reload(agent_id)
+
+    def _start_pending_reload(self, agent_id: str) -> None:
+        if agent_id in self._reload_dirty and not self._agent_busy(agent_id):
+            asyncio.create_task(self._reload_worker(agent_id), name=f"reload-agent-{agent_id}")
 
     async def _reload_worker(self, agent_id: str) -> None:
-        try:
-            while agent_id in self._reload_dirty:
-                self._reload_dirty.discard(agent_id)
-                try:
-                    await self._reload_agent(agent_id)
-                except Exception:
-                    logger.exception("Background reload failed for agent %s", agent_id)
-                if agent_id not in self._reload_dirty:
-                    break
-        finally:
-            self._reload_worker_running[agent_id] = False
-            if agent_id in self._reload_dirty:
-                self._schedule_reload(agent_id)
+        # A direct reload may have consumed the request, or a new turn may
+        # have begun since scheduling. Recheck admission on the event loop.
+        if agent_id in self._reload_dirty:
+            try:
+                await self._reload_agent(agent_id)
+            except Exception:
+                logger.exception("Background reload failed for agent %s", agent_id)
 
     # ------------------------------------------------------------------
     # Internal — harness config assembly & stream request prep
