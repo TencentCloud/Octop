@@ -9,8 +9,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from octop_harness.teams.inbox import InboxMessage
+from octop_harness.teams.inbox import HarnessAgentInboxManager, InboxMessage
 from octop_harness.teams.processor import ReplyEvent
+from octop_harness.teams.util import derive_peer_thread_id
 
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
@@ -77,6 +78,66 @@ def processor_env(tmp_path: Path) -> dict[str, object]:
         gateway=gw,
     )
     return {"processor": processor, "gateway": gw, "parent_sk": parent_sk, "db": db}
+
+
+@pytest.mark.asyncio
+async def test_stop_room_cancels_active_and_queued_members_only(processor_env: dict) -> None:
+    processor = processor_env["processor"]
+    gateway = processor_env["gateway"]
+    gateway._processor = processor
+    processor._agent_repo.create(agent_id="host", user_id=1, name="Host", kind="team")
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+    calls = []
+
+    async def run_member(msg: InboxMessage) -> dict:
+        calls.append(msg.message)
+        if msg.message == "active":
+            started.set()
+            await stopped.wait()
+        return {}
+
+    def cancel(agent_id: str, thread_id: str) -> None:
+        if (agent_id, thread_id) == ("child", derive_peer_thread_id("room", "child")):
+            stopped.set()
+
+    gateway._agent_manager.cancel_stream.side_effect = cancel
+    processor.teams.stream_host_followup_to_room = AsyncMock(return_value={})
+    processor.teams._publish_room_text = AsyncMock()
+    inbox = HarnessAgentInboxManager(
+        call_agent=AsyncMock(return_value={}),
+        processor=processor,
+        invoke_target=run_member,
+        max_concurrency=1,
+    )
+    processor.teams.install_host_dispatch(SimpleNamespace(inbox=inbox))
+
+    def send(member: str, room: str, message: str) -> str:
+        return inbox.enqueue(
+            target_agent_id=member,
+            source_agent_id="host",
+            source_thread_id=room,
+            user_id=1,
+            message=message,
+        )
+
+    try:
+        active = send("child", "room", "active")
+        await asyncio.wait_for(started.wait(), timeout=5)
+        queued = send("second", "room", "queued")
+        send("second", "other", "other room")
+        gateway.cancel_thread_turn("host", "room")
+        gateway.cancel_thread_turn("host", "room")
+        assert stopped.is_set()
+        assert inbox.get(active).status == "cancelled"
+        assert inbox.get(queued).status == "cancelled"
+        send("child", "room", "next turn")
+    finally:
+        stopped.set()
+        await inbox.shutdown()
+    assert calls == ["active", "other room", "next turn"]
+    assert processor.teams.stream_host_followup_to_room.await_count == 2
+    assert processor.teams._publish_room_text.await_count == 2
 
 
 def test_compose_followup_uses_peer_display_name(processor_env: dict) -> None:

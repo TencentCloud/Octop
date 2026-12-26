@@ -763,6 +763,9 @@ class Gateway:
         if callable(mark):
             mark(thread_id)
         self._agent_manager.cancel_stream(agent_id, thread_id)
+        teams = getattr(self._processor, "teams", None)
+        if teams is not None:
+            teams.cancel_room(agent_id, thread_id)
         cancel_exec = getattr(self._session_executions, "cancel", None)
         if callable(cancel_exec):
             cancel_exec(thread_id)
