@@ -645,6 +645,7 @@ function MessageBubble({
                     <Markdown
                       content={textContent}
                       isStreaming={isStreaming}
+                      streamId={message.id}
                       onRunShellCommand={onRunShellCommand}
                       shellCommandDisabled={shellCommandDisabled}
                       shellCommandDisabledTitle={shellCommandDisabledTitle}
