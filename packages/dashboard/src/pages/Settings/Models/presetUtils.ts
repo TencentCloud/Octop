@@ -268,12 +268,46 @@ export function isOllamaProviderRow(provider: {
   return n === "ollama" || n === "ollama (local)";
 }
 
+const LOCAL_OLLAMA_HOSTS = new Set([
+  "localhost",
+  "127.0.0.1",
+  "::1",
+  "[::1]",
+  "0.0.0.0",
+  "ollama",
+]);
+
+function isLocalOllamaBaseUrl(baseUrl?: string | null): boolean {
+  const raw = (baseUrl ?? "").trim().toLowerCase();
+  if (!raw) return true;
+  try {
+    const href = raw.includes("://") ? raw : `http://${raw}`;
+    const parsed = new URL(href);
+    return LOCAL_OLLAMA_HOSTS.has(parsed.hostname);
+  } catch {
+    return raw === "ollama";
+  }
+}
+
 export function looksLikeOllamaProvider(provider: {
   name: string;
   base_url?: string | null;
   api_key?: string | null;
 }): boolean {
   return isOllamaProviderRow(provider) || isOllamaRuntimeUrl(provider.base_url);
+}
+
+/**
+ * True only when the provider targets the local/sidecar Ollama daemon managed
+ * by `/ollama-models`. Remote Ollama servers skip local download checks.
+ */
+export function isLocalOllamaProvider(provider: {
+  name: string;
+  base_url?: string | null;
+  api_key?: string | null;
+}): boolean {
+  if (!looksLikeOllamaProvider(provider)) return false;
+  return isLocalOllamaBaseUrl(provider.base_url);
 }
 
 export function isLocalProviderRow(provider: {

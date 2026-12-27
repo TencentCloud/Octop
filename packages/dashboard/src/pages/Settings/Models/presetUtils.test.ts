@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   groupPresets,
   isEmbeddingLaneProvider,
+  isLocalOllamaProvider,
   isLocalProviderRow,
   isOllamaProviderRow,
   isOllamaRuntimeUrl,
@@ -108,6 +109,78 @@ describe("looksLikeOllamaProvider", () => {
     ).toBe(true);
     expect(
       looksLikeOllamaProvider({
+        name: "my-local-llm",
+        api_key: "sk-local",
+        base_url: "http://127.0.0.1:8000/v1",
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("isLocalOllamaProvider", () => {
+  it("matches local and sidecar Ollama hosts only", () => {
+    expect(
+      isLocalOllamaProvider({
+        name: "Ollama (Local)",
+        api_key: "ollama",
+        base_url: "",
+      }),
+    ).toBe(true);
+    expect(
+      isLocalOllamaProvider({
+        name: "Ollama (Local)",
+        api_key: "ollama",
+        base_url: "http://127.0.0.1:11434/v1",
+      }),
+    ).toBe(true);
+    expect(
+      isLocalOllamaProvider({
+        name: "local-ollama",
+        base_url: "http://localhost:11434/v1",
+      }),
+    ).toBe(true);
+    expect(
+      isLocalOllamaProvider({
+        name: "ipv6-ollama",
+        base_url: "http://[::1]:11434/v1",
+      }),
+    ).toBe(true);
+    expect(
+      isLocalOllamaProvider({
+        name: "docker-ollama",
+        base_url: "http://ollama:11434/v1",
+      }),
+    ).toBe(true);
+    expect(
+      isLocalOllamaProvider({
+        name: "company-ollama",
+        api_key: "sk-x",
+        base_url: "http://192.168.1.10:11434/v1",
+      }),
+    ).toBe(false);
+    expect(
+      isLocalOllamaProvider({
+        name: "Ollama (Local)",
+        api_key: "ollama",
+        base_url: "http://192.168.1.10:11434/v1",
+      }),
+    ).toBe(false);
+    expect(
+      isLocalOllamaProvider({
+        name: "anything",
+        api_key: "ollama",
+        base_url: "https://ollama.example.com:11434/v1",
+      }),
+    ).toBe(false);
+    expect(
+      isLocalOllamaProvider({
+        name: "ONNX (Local)",
+        api_key: "onnx",
+        base_url: "",
+      }),
+    ).toBe(false);
+    expect(
+      isLocalOllamaProvider({
         name: "my-local-llm",
         api_key: "sk-local",
         base_url: "http://127.0.0.1:8000/v1",
