@@ -845,27 +845,38 @@ class ConnectorService:
         was revoked, and the server is marked so the dashboard prompts too.
         """
         wanted = set(server_names)
-        is_admin, member_groups = self._viewer_audience(user_id)
+
+        def _collect_candidates() -> list[tuple[str, int, str, dict[str, Any]]]:
+            is_admin, member_groups = self._viewer_audience(user_id)
+            own = self.get_custom_servers(user_id)
+            found: list[tuple[str, int, str, dict[str, Any]]] = [
+                (name, user_id, name, spec)
+                for name, spec in own.items()
+                if name in wanted and isinstance(spec, dict)
+            ]
+            for parent in self._repo.list_by_kind(CUSTOM_MCP_KIND):
+                if parent.user_id == user_id or not parent.has_credentials:
+                    continue
+                for name, spec in extract_servers(self.decrypt(parent.instance_id)).items():
+                    shown = shared_mcp_server_name(parent.instance_id, name)
+                    if (
+                        shown in wanted
+                        and isinstance(spec, dict)
+                        and shared_server_visible(
+                            spec, is_admin=is_admin, member_group_ids=member_groups
+                        )
+                    ):
+                        found.append((shown, parent.user_id, name, spec))
+            return found
+
+        def _mark_expired(owner_id: int, name: str) -> None:
+            servers = dict(self.get_custom_servers(owner_id))
+            if isinstance(servers.get(name), dict):
+                servers[name] = mark_oauth_reauth_required(dict(servers[name]))
+                self._save_custom_servers(owner_id, servers)
+
         blocked: list[dict[str, Any]] = []
-        own = self.get_custom_servers(user_id)
-        candidates: list[tuple[str, int, str, dict[str, Any]]] = [
-            (name, user_id, name, spec)
-            for name, spec in own.items()
-            if name in wanted and isinstance(spec, dict)
-        ]
-        for parent in self._repo.list_by_kind(CUSTOM_MCP_KIND):
-            if parent.user_id == user_id or not parent.has_credentials:
-                continue
-            for name, spec in extract_servers(self.decrypt(parent.instance_id)).items():
-                shown = shared_mcp_server_name(parent.instance_id, name)
-                if (
-                    shown in wanted
-                    and isinstance(spec, dict)
-                    and shared_server_visible(
-                        spec, is_admin=is_admin, member_group_ids=member_groups
-                    )
-                ):
-                    candidates.append((shown, parent.user_id, name, spec))
+        candidates = await asyncio.to_thread(_collect_candidates)
         for shown, owner_id, name, spec in candidates:
             status = custom_auth_status(spec)
             if (
@@ -879,10 +890,7 @@ class ConnectorService:
                     dict(harness.get("headers") or {}),
                     kind=CUSTOM_MCP_KIND,
                 ):
-                    servers = dict(self.get_custom_servers(owner_id))
-                    if isinstance(servers.get(name), dict):
-                        servers[name] = mark_oauth_reauth_required(dict(servers[name]))
-                        self._save_custom_servers(owner_id, servers)
+                    await asyncio.to_thread(_mark_expired, owner_id, name)
                     status = AUTH_EXPIRED
             if status in NEEDS_AUTH:
                 blocked.append(
@@ -1123,10 +1131,16 @@ class ConnectorService:
         return configs
 
     async def mcp_configs_for_user(self, user_id: int) -> dict[str, Any]:
-        if not self._repo.connector_feature_allows(user_id):
+        def _load_visible() -> list[Any] | None:
+            if not self._repo.connector_feature_allows(user_id):
+                return None
+            return list(self._repo.list_visible(user_id))
+
+        visible = await asyncio.to_thread(_load_visible)
+        if visible is None:
             return {}
         configs: dict[str, Any] = {}
-        for inst in self._repo.list_visible(user_id):
+        for inst in visible:
             if inst.status != "active":
                 continue
             if is_custom_mcp_kind(inst.kind):
@@ -1144,18 +1158,27 @@ class ConnectorService:
                 config=self._config,
             )
         await self.ensure_fresh_custom_servers(user_id)
-        is_admin, member_groups = self._viewer_audience(user_id)
-        for parent in self._repo.list_by_kind(CUSTOM_MCP_KIND):
-            if parent.user_id == user_id or not parent.has_credentials:
-                continue
-            servers = extract_servers(self.decrypt(parent.instance_id))
-            if any(
-                isinstance(spec, dict)
-                and shared_server_visible(spec, is_admin=is_admin, member_group_ids=member_groups)
-                for spec in servers.values()
-            ):
-                await self.ensure_fresh_custom_servers(parent.user_id)
-        configs.update(self.custom_harness_configs(user_id))
+
+        def _shared_custom_owners() -> list[int]:
+            is_admin, member_groups = self._viewer_audience(user_id)
+            owners: list[int] = []
+            for parent in self._repo.list_by_kind(CUSTOM_MCP_KIND):
+                if parent.user_id == user_id or not parent.has_credentials:
+                    continue
+                servers = extract_servers(self.decrypt(parent.instance_id))
+                if any(
+                    isinstance(spec, dict)
+                    and shared_server_visible(
+                        spec, is_admin=is_admin, member_group_ids=member_groups
+                    )
+                    for spec in servers.values()
+                ):
+                    owners.append(parent.user_id)
+            return owners
+
+        for owner_id in await asyncio.to_thread(_shared_custom_owners):
+            await self.ensure_fresh_custom_servers(owner_id)
+        configs.update(await asyncio.to_thread(self.custom_harness_configs, user_id))
         return configs
 
     def verify_internal_token(self, instance_id: str, token: str) -> dict[str, Any] | None:

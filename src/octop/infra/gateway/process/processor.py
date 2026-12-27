@@ -278,22 +278,6 @@ class _TrajectoryTurn:
         return _observe
 
 
-# Kinds that persist a trajectory row. Token and reasoning chunks only append
-# in-memory text; hopping to a thread for each one would delay the stream.
-_OFFLOOP_TRAJECTORY_TYPES = frozenset(
-    {
-        "tool_call_chunk",
-        "tool_result",
-        "user",
-        "context",
-        "system",
-        "turn",
-        "compacted",
-        "error",
-    }
-)
-
-
 class GlobalProcessor:
     """Routes InboundMessages by ``tenant_id`` to the correct HarnessAgent."""
 
@@ -487,18 +471,21 @@ class GlobalProcessor:
         chunk: dict[str, Any],
         enabled: bool | None = None,
     ) -> None:
+        if enabled is False:
+            return
         kind = chunk.get("type")
         # The first chunk of a turn may also persist the captured system prompt.
         pending_prompt = thread_id in getattr(self, "_pending_system_prompt", ())
-        offloop = pending_prompt or (isinstance(kind, str) and kind in _OFFLOOP_TRAJECTORY_TYPES)
-        if not offloop:
-            self._observe_trajectory(
-                agent_id=agent_id,
-                thread_id=thread_id,
-                chunk=chunk,
-                enabled=enabled,
-            )
-            return
+        if (
+            enabled is True
+            and not pending_prompt
+            and isinstance(kind, str)
+            and kind in ("token", "reasoning")
+        ):
+            service = self._trajectory_service
+            try_in_memory = getattr(service, "try_observe_in_memory", None)
+            if callable(try_in_memory) and try_in_memory(agent_id, thread_id, chunk):
+                return
         await self._offloop(
             self._observe_trajectory,
             agent_id=agent_id,
