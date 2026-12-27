@@ -621,3 +621,110 @@ octop_validate_optional_password_change 'GoodPass1' 'GoodPass2' && exit 13
 octop_validate_optional_password_change 'GoodPass1' 'GoodPass1' || exit 14
 """
     subprocess.check_call(["bash", "-c", script])
+
+
+@posix_only
+def test_octop_load_env_file_does_not_eval_shell_metacharacters(tmp_path: Path) -> None:
+    pwn1 = tmp_path / "pwn1"
+    pwn2 = tmp_path / "pwn2"
+    env_file = tmp_path / "test.env"
+    pw = f"Ab1$(touch {pwn1})"
+    display = f"`touch {pwn2}`"
+    email = "u${HOME}@x.co"
+    env_file.write_text(
+        f"# comment\n\nOCTOP_DEFAULT_PASSWORD={pw}\nOCTOP_ADMIN_DISPLAY_NAME={display}\n"
+        f"OCTOP_ADMIN_EMAIL={email}\nBAD-KEY=ignored\nQUOTED='hello'\n",
+        encoding="utf-8",
+    )
+    script = f"""
+set -euo pipefail
+source "{COMMON_SH}"
+octop_load_env_file "{env_file}"
+printf '%s\\n' "$OCTOP_DEFAULT_PASSWORD"
+printf '%s\\n' "$OCTOP_ADMIN_DISPLAY_NAME"
+printf '%s\\n' "$OCTOP_ADMIN_EMAIL"
+printf '%s\\n' "$QUOTED"
+"""
+    out = subprocess.check_output(["bash", "-c", script], text=True)
+    lines = out.splitlines()
+    assert lines == [pw, display, email, "hello"]
+    assert not pwn1.exists()
+    assert not pwn2.exists()
+
+
+@posix_only
+def test_fnos_boot_script_does_not_execute_shell_expansions_in_credentials(
+    tmp_path: Path,
+) -> None:
+    share = tmp_path / "share"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    capture = tmp_path / "argv.txt"
+    pwn1 = tmp_path / "pwn1"
+    pwn2 = tmp_path / "pwn2"
+    pw = f"Ab1$(touch {pwn1})"
+    display = f"`touch {pwn2}`"
+    email = "u${HOME}@x.co"
+
+    fake_octop = bin_dir / "octop"
+    fake_octop.write_text(
+        f"""#!/bin/bash
+set -euo pipefail
+printf '%s\\n' "$@" >> "{capture}"
+if [ "${{1:-}}" = "init" ]; then
+    mkdir -p "$OCTOP_HOME"
+    : > "$OCTOP_HOME/octop.db"
+fi
+exit 0
+""",
+        encoding="utf-8",
+    )
+    fake_octop.chmod(0o755)
+
+    subprocess.check_call(
+        [
+            "bash",
+            "-c",
+            f'set -euo pipefail; source "{COMMON_SH}"; '
+            'octop_write_fnos_bootstrap "$1" "$2" "$3" "$4" "$5"',
+            "--",
+            str(share),
+            "alice",
+            pw,
+            display,
+            email,
+        ]
+    )
+
+    boot_text = (share / "fnos-boot.sh").read_text(encoding="utf-8")
+    assert ". /data/fnos-admin.env" not in boot_text
+    assert "source /data/fnos-admin.env" not in boot_text
+    patched_boot = tmp_path / "fnos-boot-test.sh"
+    patched_boot.write_text(
+        boot_text.replace("/data/fnos-admin.env", str(share / "fnos-admin.env")),
+        encoding="utf-8",
+    )
+    patched_boot.chmod(0o755)
+
+    env = dict(os.environ)
+    env["HOME"] = str(share)
+    env["OCTOP_HOME"] = str(share / ".octop")
+    env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+    subprocess.check_call(["bash", str(patched_boot)], env=env)
+
+    assert not pwn1.exists()
+    assert not pwn2.exists()
+    argv = capture.read_text(encoding="utf-8").splitlines()
+    pw_idx = argv.index("--admin-password")
+    assert argv[pw_idx + 1] == pw
+    disp_idx = argv.index("--admin-display-name")
+    assert argv[disp_idx + 1] == display
+    email_idx = argv.index("set-email")
+    assert argv[email_idx + 2] == email
+
+
+def test_fnos_native_launcher_does_not_source_env_file() -> None:
+    text = (FNOS_NATIVE / "app" / "bin" / "octop").read_text(encoding="utf-8")
+    assert '. "$PKGVAR/.env"' not in text
+    assert 'source "$PKGVAR/.env"' not in text
+    assert "octop_load_env_file" in text

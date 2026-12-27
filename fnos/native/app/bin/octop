@@ -35,11 +35,45 @@ fi
 
 mkdir -p "$DATA_DIR" "$PKGVAR"
 
-# 加载向导配置（install_callback / config_callback 写入）
+# 加载向导配置（install_callback / config_callback 写入）；按字面 KEY=VALUE 解析，绝不 source。
 if [ -f "$PKGVAR/.env" ]; then
-    set -a
-    . "$PKGVAR/.env"
-    set +a
+    if type octop_load_env_file >/dev/null 2>&1; then
+        octop_load_env_file "$PKGVAR/.env"
+    else
+        while IFS= read -r _octop_line || [ -n "$_octop_line" ]; do
+            _octop_line="${_octop_line%$'\r'}"
+            case "$_octop_line" in
+                ''|'#'*) continue ;;
+                *=*) ;;
+                *) continue ;;
+            esac
+            _octop_key="${_octop_line%%=*}"
+            _octop_val="${_octop_line#*=}"
+            case "$_octop_key" in
+                [A-Za-z_]*) ;;
+                *) continue ;;
+            esac
+            case "$_octop_key" in
+                *[!A-Za-z0-9_]*) continue ;;
+            esac
+            if [ "${#_octop_val}" -ge 2 ]; then
+                case "$_octop_val" in
+                    \"*\")
+                        _octop_val="${_octop_val#\"}"
+                        _octop_val="${_octop_val%\"}"
+                        ;;
+                    \'*\')
+                        _octop_val="${_octop_val#\'}"
+                        _octop_val="${_octop_val%\'}"
+                        ;;
+                esac
+            fi
+            printf -v "$_octop_key" '%s' "$_octop_val"
+            # shellcheck disable=SC2163
+            export "$_octop_key"
+        done < "$PKGVAR/.env"
+        unset _octop_line _octop_key _octop_val
+    fi
 fi
 
 export HOME="$DATA_DIR"

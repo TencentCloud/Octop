@@ -409,6 +409,45 @@ octop_validate_optional_password_change() {
     octop_validate_password "$pass"
 }
 
+# 按字面 KEY=VALUE 读取 .env 文件并导出环境变量，绝不 source / eval。
+# 防止向导密码/用户名中的 $(...)、反引号或 ${...} 在启动时被当作 shell 执行。
+octop_load_env_file() {
+    local file="$1" line key val
+    [ -f "$file" ] || return 0
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        case "$line" in
+            ''|'#'*) continue ;;
+            *=*) ;;
+            *) continue ;;
+        esac
+        key="${line%%=*}"
+        val="${line#*=}"
+        case "$key" in
+            [A-Za-z_]*) ;;
+            *) continue ;;
+        esac
+        case "$key" in
+            *[!A-Za-z0-9_]*) continue ;;
+        esac
+        if [ "${#val}" -ge 2 ]; then
+            case "$val" in
+                \"*\")
+                    val="${val#\"}"
+                    val="${val%\"}"
+                    ;;
+                \'*\')
+                    val="${val#\'}"
+                    val="${val%\'}"
+                    ;;
+            esac
+        fi
+        printf -v "$key" '%s' "$val"
+        # shellcheck disable=SC2163
+        export "$key"
+    done < "$file"
+}
+
 # 从 .env 文件读取 KEY=VALUE 的值（容忍引号与行尾空白）。
 octop_env_get() {
     local file="$1" key="$2" line
@@ -641,10 +680,39 @@ PASSWORD="${OCTOP_DEFAULT_PASSWORD:-}"
 DISPLAY_NAME="${OCTOP_ADMIN_DISPLAY_NAME:-}"
 ADMIN_EMAIL="${OCTOP_ADMIN_EMAIL:-}"
 if [ -f /data/fnos-admin.env ]; then
-    set -a
-    # shellcheck disable=SC1091
-    . /data/fnos-admin.env
-    set +a
+    while IFS= read -r _octop_line || [ -n "$_octop_line" ]; do
+        _octop_line="${_octop_line%$'\r'}"
+        case "$_octop_line" in
+            ''|'#'*) continue ;;
+            *=*) ;;
+            *) continue ;;
+        esac
+        _octop_key="${_octop_line%%=*}"
+        _octop_val="${_octop_line#*=}"
+        case "$_octop_key" in
+            [A-Za-z_]*) ;;
+            *) continue ;;
+        esac
+        case "$_octop_key" in
+            *[!A-Za-z0-9_]*) continue ;;
+        esac
+        if [ "${#_octop_val}" -ge 2 ]; then
+            case "$_octop_val" in
+                \"*\")
+                    _octop_val="${_octop_val#\"}"
+                    _octop_val="${_octop_val%\"}"
+                    ;;
+                \'*\')
+                    _octop_val="${_octop_val#\'}"
+                    _octop_val="${_octop_val%\'}"
+                    ;;
+            esac
+        fi
+        printf -v "$_octop_key" '%s' "$_octop_val"
+        # shellcheck disable=SC2163
+        export "$_octop_key"
+    done < /data/fnos-admin.env
+    unset _octop_line _octop_key _octop_val
     USER_NAME="${OCTOP_ADMIN_USERNAME:-$USER_NAME}"
     PASSWORD="${OCTOP_DEFAULT_PASSWORD:-$PASSWORD}"
     DISPLAY_NAME="${OCTOP_ADMIN_DISPLAY_NAME:-$DISPLAY_NAME}"
