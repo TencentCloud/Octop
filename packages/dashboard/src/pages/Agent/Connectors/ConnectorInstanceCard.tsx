@@ -1,4 +1,4 @@
-import { App, Switch, Tooltip } from "@octop/ui";
+import { Switch, Tooltip, message, Modal } from "@octop/ui";
 import {
   SharedAvatarMark,
   SharedResourceBadge,
@@ -50,7 +50,6 @@ export function ConnectorInstanceCard({
   onChanged,
 }: ConnectorInstanceCardProps) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const user = useCurrentUser();
   const accent = catalogEntry ? connectorAccent(catalogEntry) : "#8c8c8c";
   const isOwner = user?.id === instance.owner_user_id;
@@ -62,7 +61,7 @@ export function ConnectorInstanceCard({
   const active = instance.status === "active";
 
   const handleDelete = () => {
-    modal.confirm({
+    Modal.confirm({
       title: t("connectors.deleteConfirm", { name: instance.display_name }),
       okText: t("common.delete"),
       okButtonProps: { danger: true },

@@ -4,7 +4,15 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App, Button, Checkbox, Input, Modal, Tooltip, cn } from "@octop/ui";
+import {
+  Button,
+  Checkbox,
+  Input,
+  Modal,
+  Tooltip,
+  cn,
+  message,
+} from "@octop/ui";
 import {
   CloudUpload,
   GitBranch,
@@ -44,7 +52,6 @@ export default function GitCommitDialog({
   onDone,
 }: GitCommitDialogProps) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const [text, setText] = useState("");
   const [includeUnstaged, setIncludeUnstaged] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -134,10 +141,10 @@ export default function GitCommitDialog({
       canCommit,
       generate,
       includeUnstaged,
-      message,
       onClose,
       onDone,
       t,
+      workspaceId,
       text,
     ],
   );
@@ -160,7 +167,7 @@ export default function GitCommitDialog({
     } finally {
       setBusy(null);
     }
-  }, [agentId, message, onClose, onDone, t]);
+  }, [agentId, onClose, onDone, t]);
 
   const actionDisabled = busy !== null || generating || streaming;
 

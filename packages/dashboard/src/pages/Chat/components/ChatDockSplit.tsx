@@ -3,6 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -11,6 +12,7 @@ import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
+  useCommittedRef,
   usePanelRef,
   cn,
 } from "@octop/ui";
@@ -70,19 +72,17 @@ export default function ChatDockSplit({
   const { t } = useTranslation();
   const dockPanelRef = usePanelRef();
   const groupElRef = useRef<HTMLDivElement | null>(null);
-  const dockSizeRef = useRef(dockSize);
-  dockSizeRef.current = dockSize;
-  const activeRef = useRef(active);
-  activeRef.current = active;
-  const orientationRef = useRef(orientation);
-  orientationRef.current = orientation;
-  const onCommitSizeRef = useRef(onCommitSize);
-  onCommitSizeRef.current = onCommitSize;
+  const dockSizeRef = useCommittedRef(dockSize);
+  const activeRef = useCommittedRef(active);
+  const orientationRef = useCommittedRef(orientation);
+  const onCommitSizeRef = useCommittedRef(onCommitSize);
   // Capture the initial size on first mount; changing defaultSize later would
   // re-register the panel.
-  const defaultDockSize = useRef<number | null>(null);
-  if (dockMounted && defaultDockSize.current == null) {
-    defaultDockSize.current = active ? dockSize : 0;
+  const [defaultDockSize, setDefaultDockSize] = useState<number | null>(() =>
+    dockMounted ? (active ? dockSize : 0) : null,
+  );
+  if (dockMounted && defaultDockSize === null) {
+    setDefaultDockSize(active ? dockSize : 0);
   }
 
   // Changing `active` or `orientation` updates panel constraints / separator
@@ -124,7 +124,7 @@ export default function ChatDockSplit({
       return;
     }
     pendingResizeRef.current = active ? dockSizeRef.current : 0;
-  }, [active, dockMounted, dockSize, orientation]);
+  }, [active, dockMounted, dockSize, dockSizeRef, orientation]);
 
   useEffect(() => {
     if (!dockMounted) return;
@@ -237,7 +237,7 @@ export default function ChatDockSplit({
         <ResizablePanel
           id="chat-dock"
           panelRef={dockPanelRef}
-          defaultSize={defaultDockSize.current ?? 0}
+          defaultSize={defaultDockSize ?? 0}
           minSize={active ? DOCK_MIN_PX : 0}
           maxSize={active ? (horizontal ? "70%" : "75%") : 0}
           groupResizeBehavior="preserve-pixel-size"

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCommittedRef } from "@octop/ui";
 import { Check, ChevronRight } from "lucide-react";
 
 const THUMB_SIZE = 40;
@@ -32,7 +33,6 @@ export default function SlideCaptcha({
   resetKey = 0,
 }: SlideCaptchaProps) {
   const trackRef = useRef<HTMLDivElement>(null);
-  const verifiedRef = useRef(false);
   const startXRef = useRef(0);
   const startOffsetRef = useRef(0);
   const dragCleanupRef = useRef<(() => void) | null>(null);
@@ -40,8 +40,7 @@ export default function SlideCaptcha({
   const [maxOffset, setMaxOffset] = useState(0);
   const [verified, setVerified] = useState(false);
   const [dragging, setDragging] = useState(false);
-
-  verifiedRef.current = verified;
+  const verifiedRef = useCommittedRef(verified);
 
   useEffect(() => {
     return () => {

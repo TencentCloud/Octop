@@ -1,32 +1,32 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   listAgentSubagents,
   type AgentSubagentSummary,
 } from "@/api/modules/subagents";
+import { useAppQueryClient } from "@/query/queryClient";
+import { queryKeys } from "@/query/queryKeys";
 
 const EMPTY_SUBAGENTS: AgentSubagentSummary[] = [];
 
 /** Installed workspace subagents for the running chat agent (empty if not ready). */
 export function useChatSubagents(
   agentId: string | null,
+  scopeKey?: string | null,
 ): AgentSubagentSummary[] {
-  const [subagents, setSubagents] = useState<AgentSubagentSummary[]>([]);
+  const qc = useAppQueryClient();
+  const query = useQuery(
+    {
+      queryKey: scopeKey
+        ? [...queryKeys.subagents.list(agentId), scopeKey]
+        : queryKeys.subagents.list(agentId),
+      enabled: Boolean(agentId),
+      staleTime: 0,
+      gcTime: 0,
+      queryFn: ({ signal }) =>
+        listAgentSubagents(agentId!, signal).catch(() => EMPTY_SUBAGENTS),
+    },
+    qc,
+  );
 
-  useEffect(() => {
-    if (!agentId) {
-      setSubagents([]);
-      return;
-    }
-    const controller = new AbortController();
-    void listAgentSubagents(agentId, controller.signal)
-      .then((rows) => {
-        if (!controller.signal.aborted) setSubagents(rows);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setSubagents([]);
-      });
-    return () => controller.abort();
-  }, [agentId]);
-
-  return agentId ? subagents : EMPTY_SUBAGENTS;
+  return agentId ? (query.data ?? EMPTY_SUBAGENTS) : EMPTY_SUBAGENTS;
 }

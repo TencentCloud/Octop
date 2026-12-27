@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
-  App as AntdApp,
   Badge,
   Button,
   Empty,
@@ -16,6 +15,7 @@ import {
   Spin,
   Switch,
   cn,
+  message,
 } from "@octop/ui";
 import {
   Check,
@@ -225,7 +225,6 @@ export function KnowledgeHitTestPanel({
   onInspectDocument?: (docId: string, filename: string) => void;
 }) {
   const { t } = useTranslation();
-  const { message } = AntdApp.useApp();
 
   const baseline = useMemo(() => initialHitTestQueryDraft(base), [base]);
   const [draft, setDraft] = useState<HitTestQueryDraft>(baseline);

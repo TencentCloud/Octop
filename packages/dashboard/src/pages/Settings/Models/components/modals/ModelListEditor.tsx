@@ -5,7 +5,16 @@
  * Connectivity tests still hit the live provider endpoint.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { App, Button, Form, Input, Switch, Tooltip, cn } from "@octop/ui";
+import {
+  Button,
+  Form,
+  Input,
+  Switch,
+  Tooltip,
+  cn,
+  message,
+  Modal,
+} from "@octop/ui";
 
 import { Check, Download, Pencil, Search, Trash2, X, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -74,7 +83,6 @@ export function ModelListEditor({
   onTestModel,
 }: ModelListEditorProps) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const downloadedSet = (() => {
     if (!localDownload) return null;
     const raw = localDownload.downloadedIds;
@@ -134,7 +142,7 @@ export function ModelListEditor({
   };
 
   const handleRemoveModel = (modelId: string, modelName: string) => {
-    modal.confirm({
+    Modal.confirm({
       title: t("models.removeModel"),
       content: t("models.removeModelConfirm", {
         name: modelName,

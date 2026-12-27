@@ -277,7 +277,7 @@ export default function ProjectWorkspaceLayout({
       }
       notifyWorkspacesChanged();
     },
-    [activeThreadId, navigate],
+    [activeThreadId, navigate, t],
   );
 
   const handleNavigate = useCallback(

@@ -1,13 +1,20 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
   type ReactNode,
   type SyntheticEvent,
 } from "react";
-import { Input, Spin, TreeSelect, type TreeSelectProps } from "@octop/ui";
+import {
+  Input,
+  Spin,
+  TreeSelect,
+  useCommittedRef,
+  type TreeSelectProps,
+} from "@octop/ui";
 import { ChevronDown, FolderPlus, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";
@@ -205,8 +212,7 @@ export default function RootDirSelect({
     },
     [markLoaded, t, withSanitizedTree],
   );
-  const loadDirChildrenRef = useRef(loadDirChildren);
-  loadDirChildrenRef.current = loadDirChildren;
+  const loadDirChildrenRef = useCommittedRef(loadDirChildren);
 
   // Prefetch ancestors shallow→deep from the API, then expand. Expanding before
   // parents exist makes antd loadData miss child merges; no synthetic path chain.
@@ -232,7 +238,7 @@ export default function RootDirSelect({
     return () => {
       cancelled = true;
     };
-  }, [value, normalizedRoots]);
+  }, [loadDirChildrenRef, value, normalizedRoots]);
 
   const loadData = useCallback<NonNullable<TreeSelectProps["loadData"]>>(
     async (node) => {
@@ -432,15 +438,16 @@ export default function RootDirSelect({
   );
 
   const chip = appearance === "chip";
-  const onDropdownOpenChangeRef = useRef(onDropdownOpenChange);
-  onDropdownOpenChangeRef.current = onDropdownOpenChange;
+  const notifyDropdownOpenChange = useEffectEvent((nextOpen: boolean) => {
+    onDropdownOpenChange?.(nextOpen);
+  });
 
   useEffect(() => {
-    onDropdownOpenChangeRef.current?.(open);
+    notifyDropdownOpenChange(open);
     return () => {
       // Selecting a directory unmounts this tree while it is still open.
       // Clear the flag or the parent popover ignores later outside clicks.
-      if (open) onDropdownOpenChangeRef.current?.(false);
+      if (open) notifyDropdownOpenChange(false);
     };
   }, [open]);
 

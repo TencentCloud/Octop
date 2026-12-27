@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { App } from "@octop/ui";
+import { message as antMessage, Modal, useCommittedRef } from "@octop/ui";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { isPwaDisplay, needsComposerVisualViewportFix } from "@/hooks/viewport";
 import { useKeepInVisualViewport } from "@/hooks/useKeepInVisualViewport";
@@ -210,8 +210,6 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
   ) {
     const { t, i18n } = useTranslation();
 
-    const { modal, message: antMessage } = App.useApp();
-
     const { commands: slashCommands, labelFor } = useSlashCommands("ui");
 
     const skillDisplayName = useSkillDisplayName();
@@ -263,11 +261,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       setText(value);
     }, []);
 
-    const textRef = useRef(text);
-
-    useEffect(() => {
-      textRef.current = text;
-    }, [text]);
+    const textRef = useCommittedRef(text);
 
     // Text that existed before the current voice session started; the session's
     // (possibly still refining) transcript is appended to it on every update.
@@ -470,7 +464,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           }, 50);
         };
         if (text.trim() || attachments.length > 0) {
-          modal.confirm({
+          Modal.confirm({
             title: t("chat.queue.reclaimOverwriteTitle"),
             content: t("chat.queue.reclaimOverwrite"),
             okText: t("common.confirm", "确认"),
@@ -481,7 +475,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         }
         apply();
       });
-    }, [threadId, text, attachments, t, antMessage, modal, restoreAttachments]);
+    }, [threadId, text, attachments, t, restoreAttachments]);
 
     // Persist draft while typing so leaving /chat and returning keeps content.
     useEffect(() => {
@@ -609,7 +603,6 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const submit = useChatInputSubmit({
       MIN_TEXTAREA_HEIGHT,
       agentId,
-      antMessage,
       attachments,
       availableAgents,
       clearAttachments,
@@ -622,7 +615,6 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       isStreaming,
       isTeam,
       matchSlashCommand,
-      modal,
       nativeDropActive,
       onComposerCleared,
       onConnectorsChange,
@@ -646,13 +638,16 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       setPolishing,
       setText,
       skillTokenRefs,
-      submitRef,
       t,
       text,
       textareaRef,
       threadId,
       userHasEditedRef,
     });
+
+    useEffect(() => {
+      submitRef.current = submit.submitMessage;
+    }, [submit.submitMessage]);
 
     return (
       <ChatInputBody

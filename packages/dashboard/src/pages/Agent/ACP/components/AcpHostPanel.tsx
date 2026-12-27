@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Segmented, Spin, Typography } from "@octop/ui";
+import {
+  Button,
+  Segmented,
+  Spin,
+  Typography,
+  useCommittedRef,
+} from "@octop/ui";
 import { message } from "@/utils/message";
 import {
   AlertCircle,
@@ -49,8 +55,7 @@ export function AcpHostPanel({
   const [platform, setPlatform] = useState("linux");
   const [installOpen, setInstallOpen] = useState(false);
   const connectedRef = useRef<boolean | null>(null);
-  const latest = useRef({ command, argsText, envText, runner });
-  latest.current = { command, argsText, envText, runner };
+  const latest = useCommittedRef({ command, argsText, envText, runner });
 
   const body = useCallback((): AcpHostRequest => {
     const current = latest.current;
@@ -60,7 +65,7 @@ export function AcpHostPanel({
       args: parseArgsText(current.argsText),
       env: parseEnvText(current.envText),
     };
-  }, []);
+  }, [latest]);
 
   const refresh = useCallback(async () => {
     if (!latest.current.runner && !latest.current.command.trim()) return;
@@ -88,7 +93,7 @@ export function AcpHostPanel({
     } finally {
       setLoading(false);
     }
-  }, [body]);
+  }, [body, latest]);
 
   useEffect(() => {
     if (!open) return;

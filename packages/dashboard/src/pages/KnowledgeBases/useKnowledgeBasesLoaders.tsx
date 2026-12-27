@@ -1,3 +1,4 @@
+import { message } from "@octop/ui";
 import { useCallback, useEffect, type SetStateAction } from "react";
 import {
   knowledgeBasesApi,
@@ -36,7 +37,6 @@ export function useKnowledgeBasesLoaders(
     folderPages,
     graphAvailable,
     inBase,
-    message,
     onnxDownloadTimer,
     onnxExpandedRef,
     queries,
@@ -75,23 +75,29 @@ export function useKnowledgeBasesLoaders(
 
   // Mutations either return the updated rows/settings or ask for a fresh list.
   // Fence off any older background read before writing the mutation result.
-  const setBases = (next: SetStateAction<KnowledgeBase[]>) => {
-    const queryKey = knowledgeQueryKeys.bases(userId);
-    void client.cancelQueries({ queryKey });
-    client.setQueryData<KnowledgeBase[]>(queryKey, (rows) =>
-      typeof next === "function" ? next(rows ?? []) : next,
-    );
-  };
-  const setCapability = (next: SetStateAction<KnowledgeCapability | null>) => {
-    const queryKey = knowledgeQueryKeys.capability(userId);
-    void client.cancelQueries({ queryKey });
-    client.setQueryData<KnowledgeCapability>(
-      queryKey,
-      (current) =>
-        (typeof next === "function" ? next(current ?? null) : next) ??
-        undefined,
-    );
-  };
+  const setBases = useCallback(
+    (next: SetStateAction<KnowledgeBase[]>) => {
+      const queryKey = knowledgeQueryKeys.bases(userId);
+      void client.cancelQueries({ queryKey });
+      client.setQueryData<KnowledgeBase[]>(queryKey, (rows) =>
+        typeof next === "function" ? next(rows ?? []) : next,
+      );
+    },
+    [client, userId],
+  );
+  const setCapability = useCallback(
+    (next: SetStateAction<KnowledgeCapability | null>) => {
+      const queryKey = knowledgeQueryKeys.capability(userId);
+      void client.cancelQueries({ queryKey });
+      client.setQueryData<KnowledgeCapability>(
+        queryKey,
+        (current) =>
+          (typeof next === "function" ? next(current ?? null) : next) ??
+          undefined,
+      );
+    },
+    [client, userId],
+  );
   const loadBases = useCallback(
     () =>
       client.invalidateQueries({ queryKey: knowledgeQueryKeys.bases(userId) }),
@@ -121,7 +127,7 @@ export function useKnowledgeBasesLoaders(
         apiErrorMessage(loadError, t("knowledgeBases.loadFailed"), t),
       );
     }
-  }, [loadError, message, t]);
+  }, [loadError, t]);
 
   const handleBaseForbidden = useCallback(() => {
     resetBrowserCaches();
@@ -131,12 +137,12 @@ export function useKnowledgeBasesLoaders(
     setBaseView("docs");
     void loadBases();
   }, [
-    resetBrowserCaches,
     loadBases,
-    setSelected,
+    resetBrowserCaches,
+    setBaseView,
     setDocuments,
     setInBase,
-    setBaseView,
+    setSelected,
   ]);
 
   const loadEmbeddingOptions = useCallback(
@@ -167,7 +173,15 @@ export function useKnowledgeBasesLoaders(
         setOnnxExpanding(false);
       }
     },
-    [t],
+    [
+      onnxExpandedRef,
+      setCatalog,
+      setFeatureOptionsLoading,
+      setOnnxExpanded,
+      setOnnxExpanding,
+      setRemoteProviders,
+      t,
+    ],
   );
 
   const loadOcrOptions = useCallback(async () => {
@@ -179,7 +193,7 @@ export function useKnowledgeBasesLoaders(
       message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
       return undefined;
     }
-  }, [t]);
+  }, [setOcrRemoteProviders, t]);
 
   const loadRerankOptions = useCallback(async () => {
     try {
@@ -188,7 +202,7 @@ export function useKnowledgeBasesLoaders(
     } catch (error) {
       message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
     }
-  }, [t]);
+  }, [setRerankProviders, t]);
 
   const loadGraphOptions = useCallback(async () => {
     try {
@@ -197,14 +211,14 @@ export function useKnowledgeBasesLoaders(
     } catch (error) {
       message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
     }
-  }, [message, t]);
+  }, [setGraphProviders, t]);
 
   const stopOnnxDownloadWatch = useCallback(() => {
     if (onnxDownloadTimer.current) {
       clearInterval(onnxDownloadTimer.current);
       onnxDownloadTimer.current = null;
     }
-  }, []);
+  }, [onnxDownloadTimer]);
 
   const applyOnnxDownloadProgress = useCallback(
     (modelId: string, status: string, progress: number) => {
@@ -222,7 +236,7 @@ export function useKnowledgeBasesLoaders(
         setDownloadProgressLabel(t("models.localDownloadPreparing"));
       }
     },
-    [t],
+    [setDownloadProgress, setDownloadProgressLabel, t],
   );
 
   const finishOnnxDownload = useCallback(
@@ -253,11 +267,10 @@ export function useKnowledgeBasesLoaders(
     [
       loadCapability,
       loadEmbeddingOptions,
-      stopOnnxDownloadWatch,
-      message,
       onnxExpandedRef,
       setDownloadProgressOpen,
       setOnnxDownloading,
+      stopOnnxDownloadWatch,
       t,
     ],
   );
@@ -303,7 +316,12 @@ export function useKnowledgeBasesLoaders(
       }, 500);
       void tick();
     },
-    [applyOnnxDownloadProgress, finishOnnxDownload, stopOnnxDownloadWatch],
+    [
+      applyOnnxDownloadProgress,
+      finishOnnxDownload,
+      onnxDownloadTimer,
+      stopOnnxDownloadWatch,
+    ],
   );
 
   useEffect(() => () => stopOnnxDownloadWatch(), [stopOnnxDownloadWatch]);
@@ -373,17 +391,27 @@ export function useKnowledgeBasesLoaders(
         }
       }
     },
-    [browsingMode, loadFolderPage, message, resetBrowserCaches, t],
+    [
+      browsingMode,
+      detailRequestGate,
+      loadFolderPage,
+      resetBrowserCaches,
+      setDetailLoading,
+      setDocuments,
+      setInBase,
+      setSelected,
+      t,
+    ],
   );
 
   useEffect(() => {
     setCurrentFolder("");
     setDocTreeExpanded([KNOWLEDGE_DOC_TREE_ROOT]);
-  }, [selected?.id]);
+  }, [selected?.id, setCurrentFolder, setDocTreeExpanded]);
 
   useEffect(() => {
     if (!graphAvailable && baseView === "graph") setBaseView("docs");
-  }, [baseView, graphAvailable]);
+  }, [baseView, graphAvailable, setBaseView]);
 
   useEffect(() => {
     setDocTreeExpanded((prev) => {
@@ -398,7 +426,7 @@ export function useKnowledgeBasesLoaders(
       if (next.every((key) => prev.includes(key))) return prev;
       return next;
     });
-  }, [currentFolder]);
+  }, [currentFolder, setDocTreeExpanded]);
 
   // Load folder page lazily when navigating to a folder in v2 mode.
   useEffect(() => {

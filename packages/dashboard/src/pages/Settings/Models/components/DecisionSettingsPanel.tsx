@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  App,
   Button,
   Checkbox,
   Collapse,
@@ -15,6 +14,7 @@ import {
   SheetHeader,
   SheetTitle,
   cn,
+  message,
 } from "@octop/ui";
 import { Activity } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -186,7 +186,6 @@ export function DecisionSettingsPanel({
   openRouterProviderId?: number;
 }) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);

@@ -1,3 +1,4 @@
+import { message, Modal } from "@octop/ui";
 import { useEffect } from "react";
 import type { MenuProps } from "@octop/ui";
 import { Lock, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
@@ -43,8 +44,6 @@ export function useKnowledgeBasesBaseActions(
     loadBases,
     loadCapability,
     loadDetail,
-    message,
-    modal,
     navigate,
     pendingAvatarFile,
     clearDocumentFilters,
@@ -259,7 +258,7 @@ export function useKnowledgeBasesBaseActions(
   };
 
   const confirmDeleteBase = (base: KnowledgeBase) => {
-    modal.confirm({
+    Modal.confirm({
       title: t("knowledgeBases.deleteConfirm"),
       okText: t("common.delete"),
       cancelText: t("common.cancel"),
@@ -360,7 +359,7 @@ export function useKnowledgeBasesBaseActions(
   // A probe describes one model; drop it as soon as the draft points elsewhere.
   useEffect(() => {
     setOnnxProbe(null);
-  }, [featureModel, featureBackend]);
+  }, [featureModel, featureBackend, setOnnxProbe]);
 
   const applyBaseConfig = async (
     baseId: string,

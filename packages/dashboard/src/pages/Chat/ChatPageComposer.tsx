@@ -4,8 +4,9 @@ import WorkspacePicker from "./components/WorkspacePicker";
 import WorkspaceEditorDialog from "@/layouts/ProjectWorkspaceLayout/WorkspaceEditorDialog";
 import { workspacesApi } from "@/api/modules/workspaces";
 import { notifyWorkspacesChanged } from "@/layouts/ProjectWorkspaceLayout/projectStore";
+import type { ChatPageViewProps } from "./ChatPageView";
 
-export function ChatPageComposer({ outer }: { outer: Record<string, any> }) {
+export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
   const showBridgeBar = Boolean(
     outer.activeAgent?.bridge && outer.resolvedAgentId,
   );
@@ -23,7 +24,7 @@ export function ChatPageComposer({ outer }: { outer: Record<string, any> }) {
             onAddWorkspace={() => outer.setWorkspaceEditorOpen(true)}
           />
         ) : null}
-        {showBridgeBar ? (
+        {showBridgeBar && outer.resolvedAgentId ? (
           <LocalExecutionBar
             agentId={outer.resolvedAgentId}
             threadId={outer.activeThreadId}

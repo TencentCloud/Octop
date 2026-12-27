@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  App,
   Button,
   Checkbox,
   Divider,
@@ -14,6 +13,8 @@ import {
   Table,
   Upload,
   type ColumnsType,
+  message,
+  Modal,
 } from "@octop/ui";
 
 import {
@@ -74,7 +75,6 @@ const PRESET_SCHEDULES = new Set([
 
 export default function BackupRestorePanel() {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const isMobile = useIsMobile();
   const serverTimezone = useServerTimezone();
   const { isRestarting } = useServiceRestartContext();
@@ -174,7 +174,7 @@ export default function BackupRestorePanel() {
     } finally {
       setLoading(false);
     }
-  }, [message, t]);
+  }, [t]);
 
   const refreshAuto = useCallback(async () => {
     setAutoLoading(true);
@@ -186,7 +186,7 @@ export default function BackupRestorePanel() {
     } finally {
       setAutoLoading(false);
     }
-  }, [applyAutoSettings, message, t]);
+  }, [applyAutoSettings, t]);
 
   useEffect(() => {
     void refresh();
@@ -287,7 +287,7 @@ export default function BackupRestorePanel() {
 
   const onDelete = (row: BackupFileItem) => {
     if (busy) return;
-    modal.confirm({
+    Modal.confirm({
       title: t("backup.deleteConfirmTitle"),
       content: t("backup.deleteConfirmBody", { name: row.name }),
       okText: t("common.delete"),

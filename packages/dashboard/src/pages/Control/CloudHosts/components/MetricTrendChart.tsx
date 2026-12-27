@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import {
@@ -191,28 +191,29 @@ export default function MetricTrendChart({
   const [hidden, setHidden] = useState<MetricKey[]>([]);
 
   const group = GROUPS.find((item) => item.key === groupKey) ?? GROUPS[0];
-  const dataRef = useRef(data);
-  dataRef.current = data;
 
   const maxIndex = Math.max(0, data.length - 1);
   const startIndex = Math.min(Math.max(zoom?.start ?? 0, 0), maxIndex);
   const endIndex = Math.min(Math.max(zoom?.end ?? maxIndex, 0), maxIndex);
   const isZoomed = startIndex > 0 || endIndex < maxIndex;
 
+  const zoomToFocus = useEffectEvent((ts: number) => {
+    if (!data.length) return;
+    let index = data.findIndex((row) => row.t >= ts);
+    if (index < 0) index = data.length - 1;
+    const half = 3;
+    setZoom({
+      start: Math.max(0, index - half),
+      end: Math.min(data.length - 1, index + half),
+    });
+  });
+
   useEffect(() => {
     if (focusTs == null) {
       setZoom(null);
       return;
     }
-    const rows = dataRef.current;
-    if (!rows.length) return;
-    let index = rows.findIndex((row) => row.t >= focusTs);
-    if (index < 0) index = rows.length - 1;
-    const half = 3;
-    setZoom({
-      start: Math.max(0, index - half),
-      end: Math.min(rows.length - 1, index + half),
-    });
+    zoomToFocus(focusTs);
   }, [focusTs]);
 
   useEffect(() => {

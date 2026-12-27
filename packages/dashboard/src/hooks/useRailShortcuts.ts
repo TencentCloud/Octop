@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import {
   isComposingKeyEvent,
@@ -16,28 +16,26 @@ export interface RailShortcutHandlers {
 /**
  * Wire ⇧⌘B / ⌘B to the two rails.
  *
- * Bound once on `window` (rails are shell-level, not per page) and kept in a
- * ref so a handler that closes over fresh state — the current route, whether
- * the rail is open — never needs the listener to be re-bound.
+ * Bound once on `window` (rails are shell-level, not per page) and read via
+ * `useEffectEvent` so a handler that closes over fresh state never needs the
+ * listener to be re-bound.
  */
 export function useRailShortcuts(handlers: RailShortcutHandlers): void {
-  const handlersRef = useRef(handlers);
-  handlersRef.current = handlers;
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.repeat) return;
+    if (isComposingKeyEvent(event)) return;
+    const action = matchRailShortcut(event);
+    if (!action) return;
+    const hasOpenDialog = Boolean(document.querySelector(DIALOG_SELECTOR));
+    if (shouldIgnoreRailShortcut(event.target, hasOpenDialog)) return;
+    event.preventDefault();
+    if (action === "toggle-nav") handlers.onToggleNav();
+    else handlers.onToggleHistory();
+  });
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat) return;
-      if (isComposingKeyEvent(event)) return;
-      const action = matchRailShortcut(event);
-      if (!action) return;
-      const hasOpenDialog = Boolean(document.querySelector(DIALOG_SELECTOR));
-      if (shouldIgnoreRailShortcut(event.target, hasOpenDialog)) return;
-      event.preventDefault();
-      if (action === "toggle-nav") handlersRef.current.onToggleNav();
-      else handlersRef.current.onToggleHistory();
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const listener = (event: KeyboardEvent) => onKeyDown(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
   }, []);
 }

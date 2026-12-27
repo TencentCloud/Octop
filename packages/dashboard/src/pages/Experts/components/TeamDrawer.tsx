@@ -36,7 +36,7 @@ import {
 } from "@/components/ResourceVisibilityFields";
 import type { OctopAgent } from "@/context/AgentContext";
 import { useAgentFormResources } from "@/hooks/useAgentFormResources";
-import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useCurrentUser, useCurrentUserStore } from "@/hooks/useCurrentUser";
 import { apiErrorMessage } from "@/utils/apiError";
 import {
   buildModelSelectOptions,
@@ -133,9 +133,8 @@ export default function TeamDrawer({
 }: TeamDrawerProps) {
   const { t } = useTranslation();
   const currentUser = useCurrentUser();
+  const currentUserStore = useCurrentUserStore();
   const allowedBackendTypes = currentUser?.allowed_backend_types;
-  const viewerIdRef = useRef(currentUser?.id);
-  viewerIdRef.current = currentUser?.id;
   const createBackendChoice = defaultCreateBackendChoice(
     allowedBackendTypes,
     currentUser?.default_backend_type,
@@ -261,10 +260,12 @@ export default function TeamDrawer({
                   : null,
               is_shared: member.is_shared,
               user_id: member.user_id,
-              is_owner:
-                member.user_id != null && viewerIdRef.current != null
-                  ? Number(member.user_id) === Number(viewerIdRef.current)
-                  : undefined,
+              is_owner: (() => {
+                const viewerId = currentUserStore.getState().user?.id;
+                return member.user_id != null && viewerId != null
+                  ? Number(member.user_id) === Number(viewerId)
+                  : undefined;
+              })(),
             })),
           );
           setRoster({ teamId: team.agent_id });
@@ -299,7 +300,7 @@ export default function TeamDrawer({
     setPathMappings([]);
     setIconUrl(TEAM_AVATAR_URL);
     setAvatarFile(null);
-  }, [createBackendChoice, form, mode, open, t, team]);
+  }, [createBackendChoice, currentUserStore, form, mode, open, t, team]);
 
   useEffect(() => {
     if (!open) return;

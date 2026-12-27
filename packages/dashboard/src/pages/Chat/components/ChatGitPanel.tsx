@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { App, Button, Empty, Spin, Tooltip } from "@octop/ui";
+import { Button, Empty, Spin, Tooltip, message } from "@octop/ui";
 import {
   ChevronDown,
   ChevronRight,
@@ -123,7 +123,6 @@ export default function ChatGitPanel({
   onOpenHistory,
 }: ChatGitPanelProps) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const timeZone = useServerTimezone();
   const git: UseWorkspaceGitResult = useWorkspaceGit(agentId, {
     enabled: true,
@@ -186,7 +185,7 @@ export default function ChatGitPanel({
       if (ok && okText) message.success(okText);
       if (!ok) message.error(t("git.opFailed", "Git 操作失败"));
     },
-    [git, message, t],
+    [git, t],
   );
 
   if (!isRepo) {

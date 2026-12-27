@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getWsUrl } from "../api/config";
 import { voiceApi, type ActiveVoice } from "../api/modules/voice";
@@ -296,7 +296,9 @@ export function useVoiceInput(options: VoiceInputOptions) {
   const pendingStopRef = useRef(false);
   // Keep the latest callbacks without rebuilding every capture closure.
   const optionsRef = useRef(options);
-  optionsRef.current = options;
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  });
   const { active } = useVoiceConfig();
   const notify = useCallback((level: "error" | "info", text: string) => {
     const { onNotice } = optionsRef.current;

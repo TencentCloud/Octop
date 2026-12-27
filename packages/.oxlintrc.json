@@ -1,7 +1,10 @@
 {
   "$schema": "../node_modules/oxlint/configuration_schema.json",
   "categories": {},
-  "jsPlugins": ["./dashboard/oxlint/canonical-classes.js"],
+  "jsPlugins": [
+    "./dashboard/oxlint/canonical-classes.js",
+    "./dashboard/oxlint/react-refs.js"
+  ],
   "rules": {
     "max-lines": ["error", { "max": 800, "skipBlankLines": true, "skipComments": true }],
     "tailwind/canonical-classes": "warn"
@@ -13,13 +16,15 @@
       "plugins": ["unicorn", "typescript", "oxc", "react"],
       "rules": {
         "react/rules-of-hooks": "error",
-        "react/exhaustive-deps": "warn"
+        "react/exhaustive-deps": "error",
+        "react-refs/no-render-write": "error"
       }
     },
     {
       "files": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"],
       "rules": {
-        "max-lines": "off"
+        "max-lines": "off",
+        "react-refs/no-render-write": "off"
       }
     }
   ],

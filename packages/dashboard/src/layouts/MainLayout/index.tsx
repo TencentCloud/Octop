@@ -106,9 +106,13 @@ export default function MainLayout() {
   );
   const [navResizing, setNavResizing] = useState(false);
   const navWidthRef = useRef(navWidth);
-  navWidthRef.current = navWidth;
+  useLayoutEffect(() => {
+    navWidthRef.current = navWidth;
+  });
   const collapsedRef = useRef(collapsed);
-  collapsedRef.current = collapsed;
+  useLayoutEffect(() => {
+    collapsedRef.current = collapsed;
+  });
   const navRailRef = useRef<HTMLDivElement>(null);
   const navResizeStartRef = useRef({ x: 0, width: 0 });
   const navPendingWidthRef = useRef<number | null>(null);

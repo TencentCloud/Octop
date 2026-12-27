@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { App, Form, type InputRef } from "@octop/ui";
+import { Form, useCommittedRef, type InputRef } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useKnowledgeCatalog } from "@/hooks/useKnowledgeCatalog";
@@ -52,7 +52,6 @@ import {
 export function useKnowledgeBasesState() {
   const [pageTab, setPageTab] = useState<"mine" | "memory">("mine");
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const deepLinkConsumedRef = useRef<string | null>(null);
@@ -78,8 +77,7 @@ export function useKnowledgeBasesState() {
   const capability = queries.capability.data ?? null;
   const loading = queries.bases.isPending || queries.capability.isPending;
   const [selected, setSelected] = useState<KnowledgeBase | null>(null);
-  const selectedIdRef = useRef<string | null>(null);
-  selectedIdRef.current = selected?.id ?? null;
+  const selectedIdRef = useCommittedRef<string | null>(selected?.id ?? null);
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
   const [currentFolder, setCurrentFolder] = useState("");
   const [docTreeExpanded, setDocTreeExpanded] = useState<string[]>([
@@ -236,7 +234,7 @@ export function useKnowledgeBasesState() {
     return source.filter(
       (document) => !document.is_dir && canPreviewKnowledgeDocument(document),
     );
-  }, [browsingMode, documents, navigationDocs]);
+  }, [browsingMode, documents, folderEntriesRef, navigationDocs]);
   const previewNavIndex = useMemo(
     () =>
       previewDocId
@@ -519,8 +517,6 @@ export function useKnowledgeBasesState() {
     pageTab,
     setPageTab,
     t,
-    modal,
-    message,
     navigate,
     searchParams,
     setSearchParams,

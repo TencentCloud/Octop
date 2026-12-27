@@ -380,6 +380,7 @@ export function useExpertsTabBodies({ kbPage }: { kbPage: ExpertsPageModel }) {
     pickableExperts,
     refreshButton,
     searchNeedle,
+    setTeamDrawer,
     t,
     teamAgents,
     toolbarSearch,

@@ -202,15 +202,16 @@ export default function AiPanel({
   });
   const modelBlocked = needsModel || isAgentModelConfigError(bootError);
 
+  const agentId = agent?.agent_id ?? null;
   useEffect(() => {
-    if (!agent && !workspaceId) {
+    if (!agentId && !workspaceId) {
       setTerminalCtx(null);
       return;
     }
     let cancelled = false;
     const req = workspaceId
       ? terminalAiApi.getWorkspaceContext(workspaceId)
-      : terminalAiApi.getContext(agent!.agent_id);
+      : terminalAiApi.getContext(agentId!);
     req
       .then((data) => {
         if (!cancelled) setTerminalCtx(data);
@@ -221,7 +222,7 @@ export default function AiPanel({
     return () => {
       cancelled = true;
     };
-  }, [agent?.agent_id, workspaceId]);
+  }, [agentId, workspaceId]);
 
   useEffect(() => {
     if (!agent) {

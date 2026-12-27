@@ -5,7 +5,13 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Dropdown, Tooltip, cn, type MenuProps } from "@octop/ui";
+import {
+  Dropdown,
+  Tooltip,
+  cn,
+  useCommittedRef,
+  type MenuProps,
+} from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -122,8 +128,7 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
   const { t } = useTranslation();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const prevModeRef = useRef<PanelMode>(mode);
-  const styleRef = useRef(style);
-  styleRef.current = style;
+  const styleRef = useCommittedRef(style);
   const [popupPos, setPopupPos] = useState<{ x: number; y: number } | null>(
     null,
   );
@@ -178,7 +183,7 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
     if (prev === "popup") {
       clearWhenLeavingPopup(panelRef.current, styleRef.current);
     }
-  }, [mode]);
+  }, [mode, styleRef]);
 
   // Esc exits fullscreen only (keeps popup open).
   useEffect(() => {

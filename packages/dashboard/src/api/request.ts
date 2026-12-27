@@ -9,6 +9,7 @@ import {
   registerDeviceSession,
   renewDesktopSession,
 } from "./desktopSession";
+import { queryClient } from "../query/queryClient";
 import i18n from "../i18n";
 import { markNavigatingAway } from "../utils/reloadOnStaleChunk";
 
@@ -108,6 +109,7 @@ export function clearAuthToken() {
   sessionStorage.removeItem(AUTH_REMEMBER_PREF_KEY);
   localStorage.removeItem("octop:active-agent");
   setActiveAgentId(null);
+  queryClient.clear();
 }
 
 /** Persist a sliding-renewed access token from an API response, if present. */

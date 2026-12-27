@@ -40,8 +40,22 @@ import HistoryMigrationBanner from "./components/HistoryMigrationBanner";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import { OPEN_PROJECT_SIDEBAR_EVENT } from "@/layouts/chatHistoryRail";
 import { ChatPageComposer } from "./ChatPageComposer";
+import type { ChatPageSession } from "./useChatPageSession";
+import type { ChatPageComposer as ChatPageComposerState } from "./useChatPageComposer";
+import type { ChatPageActions } from "./useChatPageActions";
 
-export function ChatPageView(outer: Record<string, any>) {
+export type ChatPageViewProps = ChatPageSession &
+  ChatPageComposerState &
+  ChatPageActions & {
+    DOCK_BAR_CLASS: string;
+    DOCK_BAR_INNER_CLASS: string;
+    FLOAT_BTN_BASE_CLASS: string;
+    FLOAT_WRAP_CLASS: string;
+    FLOAT_WRAP_NARROW_HIDE_CLASS: string;
+    MOBILE_MENU_BTN_CLASS: string;
+  };
+
+export function ChatPageView(outer: ChatPageViewProps) {
   const [findHost, setFindHost] = useState<HTMLDivElement | null>(null);
   const findSlot = (
     <div
@@ -164,12 +178,13 @@ export function ChatPageView(outer: Record<string, any>) {
                   {findSlot}
                   {outer.shareLinks &&
                   outer.activeSession &&
-                  outer.activeSession.owned !== false &&
+                  outer.activeSession?.owned !== false &&
                   outer.resolvedAgentId ? (
                     <button
                       type="button"
                       className={outer.MOBILE_MENU_BTN_CLASS}
                       onClick={() =>
+                        outer.activeSession &&
                         outer.openShare(
                           outer.activeSession.threadId,
                           outer.resolvedAgentId,
@@ -247,9 +262,12 @@ export function ChatPageView(outer: Record<string, any>) {
                     onFork={outer.handleForkSession}
                     onDelete={outer.handleDeleteSession}
                     onShare={
-                      !outer.shareLinks || outer.activeSession.owned === false
+                      !outer.shareLinks ||
+                      !outer.activeSession ||
+                      outer.activeSession.owned === false
                         ? undefined
                         : () =>
+                            outer.activeSession &&
                             outer.openShare(
                               outer.activeSession.threadId,
                               outer.resolvedAgentId,
@@ -257,9 +275,11 @@ export function ChatPageView(outer: Record<string, any>) {
                     }
                     onContribute={
                       outer.activeAgent?.is_shared &&
+                      outer.activeSession &&
                       outer.activeSession.owned !== false
                         ? (contributed) => {
-                            if (!outer.resolvedAgentId) return;
+                            if (!outer.resolvedAgentId || !outer.activeSession)
+                              return;
                             void saveSessionShared(
                               outer.resolvedAgentId,
                               outer.activeSession.id,
@@ -654,6 +674,7 @@ export function ChatPageView(outer: Record<string, any>) {
                       status="pending"
                       docked
                       onSubmit={(answer) =>
+                        outer.pendingAsk &&
                         outer.handleHitlDecision(
                           outer.pendingAsk.actions.map(() => ({
                             type: "respond",
@@ -664,6 +685,7 @@ export function ChatPageView(outer: Record<string, any>) {
                         )
                       }
                       onDismiss={() =>
+                        outer.pendingAsk &&
                         outer.handleAskDismiss(
                           outer.pendingAsk.actions,
                           outer.pendingAsk.pendingId,

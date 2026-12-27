@@ -1,13 +1,13 @@
 import type { CSSProperties } from "react";
 import {
   Alert,
-  App,
   Button,
   Input,
   Select,
   Switch,
   Typography,
   cn,
+  Modal,
 } from "@octop/ui";
 import {
   Activity,
@@ -111,7 +111,6 @@ export function CustomMcpServerCard({
   onRemoveAvatar,
 }: CustomMcpServerCardProps) {
   const { t } = useTranslation();
-  const { modal } = App.useApp();
   const isHttp = card.transport === "streamable_http";
   const label = friendlyServerLabel(card);
   const accent = accentForServerName(card.name.trim() || label);
@@ -128,7 +127,7 @@ export function CustomMcpServerCard({
         .join(" ") || "npx / uvx / python";
 
   const handleRemove = () => {
-    modal.confirm({
+    Modal.confirm({
       title: t("connectors.customMcp.deleteConfirm", {
         name: label,
         defaultValue: `确定删除 MCP 服务器「${label}」？`,

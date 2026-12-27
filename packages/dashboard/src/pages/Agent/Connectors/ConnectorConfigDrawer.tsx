@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import {
   Button,
   Form,
@@ -126,8 +132,9 @@ export function ConnectorConfigDrawer({
     expires_in?: number;
     oauth_client_id?: string;
   } | null>(null);
-  const existingDisplayNamesRef = useRef(existingDisplayNames);
-  existingDisplayNamesRef.current = existingDisplayNames;
+  const resolveInitialDisplayName = useEffectEvent((name: string) =>
+    nextAvailableDisplayName(name, existingDisplayNames),
+  );
 
   useEffect(() => {
     return () => {
@@ -191,7 +198,7 @@ export function ConnectorConfigDrawer({
     form.setFieldsValue({
       display_name: instance
         ? instance.display_name
-        : nextAvailableDisplayName(entry.name, existingDisplayNamesRef.current),
+        : resolveInitialDisplayName(entry.name),
       description: entry.description,
       default_open: false,
     });
@@ -315,7 +322,7 @@ export function ConnectorConfigDrawer({
             ),
           };
     const unique = (name: string) =>
-      nextAvailableDisplayName(name, existingDisplayNamesRef.current);
+      nextAvailableDisplayName(name, existingDisplayNames);
     const generated = CALDAV_PROVIDERS.map((item) => textFor(item.id));
     const next = textFor(id);
     const name = String(form.getFieldValue("display_name") ?? "");

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useEffect } from "react";
+import { StrictMode, useEffect } from "react";
 import { describe, expect, it } from "vitest";
 
 import { Form } from "./form";
@@ -42,6 +42,27 @@ describe("Form initialValues seeding", () => {
     });
     expect(formRef!.getFieldValue("name")).toBe("");
     expect(formRef!.getFieldValue("enabled")).toBe(true);
+  });
+
+  it("keeps the preferred DOM id without self-colliding under StrictMode", () => {
+    render(
+      <StrictMode>
+        <Form>
+          <Form.Item name="alpha" label="Alpha">
+            <Input />
+          </Form.Item>
+          <Form.Item name="alpha" label="Alpha duplicate">
+            <Input />
+          </Form.Item>
+        </Form>
+      </StrictMode>,
+    );
+
+    const inputs = screen.getAllByRole("textbox");
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0]).toHaveAttribute("id", "alpha");
+    expect(inputs[1].getAttribute("id")).not.toBe("alpha");
+    expect(inputs[1].getAttribute("id")).toBeTruthy();
   });
 });
 

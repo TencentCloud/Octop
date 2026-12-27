@@ -22,8 +22,57 @@ import {
 } from "@/context/AgentContext";
 import { isTeamAgent, teamMemberChatOption } from "@/utils/teamAgent";
 import { findPendingAsk, hasPendingHitl } from "./utils/pendingHitl";
+import type { ChatPageSession } from "./useChatPageSession";
 
-export function useChatPageComposer(outer: Record<string, any>) {
+export function useChatPageComposer(session: ChatPageSession) {
+  const {
+    activeAgent,
+    activeThreadId,
+    activeTurnId,
+    agents,
+    agentsLoading,
+    anchorLoading,
+    anchorWindowActive,
+    browserRecording,
+    browserRecordingId,
+    chatSkills,
+    clearMessages,
+    composerSession,
+    contextUsage,
+    createSession,
+    deleteSession,
+    effectiveWorkspaceId,
+    ensureThreadInList,
+    fetchSessions,
+    hasPendingHitlPause,
+    isMobile,
+    isStreaming,
+    isTeamChat,
+    liveSpeakers,
+    loadHistory,
+    messages,
+    pendingAsk,
+    prefillInputRef,
+    refreshAgents,
+    resolvedAgentId,
+    resumeHitl,
+    routeAgentId,
+    runUsage,
+    searchJumpHold,
+    sendMessage,
+    sessions,
+    sessionsLoading,
+    setActiveAgent,
+    setBrowserLastRecordingId,
+    setBrowserRecording,
+    setBrowserRecordingId,
+    setHasBrowserTool,
+    setSidebarOpen,
+    t,
+    threadId,
+    user,
+  } = session;
+
   const {
     selectedModel,
     setSelectedModel,
@@ -51,30 +100,30 @@ export function useChatPageComposer(outer: Record<string, any>) {
     handleConnectorsChange,
     handleKnowledgeBaseIdsChange,
   } = useChatComposerResources(
-    outer.resolvedAgentId,
-    outer.activeThreadId,
-    outer.composerSession?.modelRef,
-    outer.composerSession?.reasoningMode,
-    outer.composerSession?.reasoningEffort,
-    outer.composerSession?.conversationMode,
-    outer.composerSession?.hitlPolicy,
-    outer.composerSession?.sessionMode,
-    outer.composerSession?.owned !== false,
+    resolvedAgentId,
+    activeThreadId,
+    composerSession?.modelRef,
+    composerSession?.reasoningMode,
+    composerSession?.reasoningEffort,
+    composerSession?.conversationMode,
+    composerSession?.hitlPolicy,
+    composerSession?.sessionMode,
+    composerSession?.owned !== false,
   );
 
   const { contextMaxTokens, contextUsedTokens } = useChatContextWindow(
-    outer.messages,
-    outer.contextUsage,
+    messages,
+    contextUsage,
     selectedModel,
     availableModels,
-    outer.activeAgent?.default_model,
+    activeAgent?.default_model,
     preferredModel || activeModelRef,
-    outer.activeAgent,
+    activeAgent,
   );
 
   const sessionUsage = useMemo(() => {
     const acc: TokenUsage = {};
-    for (const msg of outer.messages) {
+    for (const msg of messages) {
       const u = msg.usage;
       if (!u) continue;
       if (typeof u.input_tokens === "number") {
@@ -103,40 +152,40 @@ export function useChatPageComposer(outer: Record<string, any>) {
       return null;
     }
     return acc;
-  }, [outer.messages]);
+  }, [messages]);
   const decisionSaved =
     (sessionUsage?.decision_saved ?? 0) +
-    (outer.isStreaming ? (outer.runUsage?.decision_saved ?? 0) : 0);
+    (isStreaming ? (runUsage?.decision_saved ?? 0) : 0);
   const sessionUsageLabel = formatRunUsage(sessionUsage, {
-    input: outer.t("chatUsage.input"),
-    output: outer.t("chatUsage.output"),
-    total: outer.t("chatUsage.total"),
-    cacheHit: outer.t("chatUsage.cacheHit"),
-    decisionSaved: outer.t("chatUsage.decisionSaved"),
+    input: t("chatUsage.input"),
+    output: t("chatUsage.output"),
+    total: t("chatUsage.total"),
+    cacheHit: t("chatUsage.cacheHit"),
+    decisionSaved: t("chatUsage.decisionSaved"),
   });
 
   const { resetNavForAgentSwitch, markInitialNavDone } = useChatNavigation({
-    routeAgentId: outer.routeAgentId,
-    threadId: outer.threadId,
-    resolvedAgentId: outer.resolvedAgentId,
-    agentsLoading: outer.agentsLoading,
-    activeThreadId: outer.activeThreadId,
-    sessions: outer.sessions,
-    sessionsLoading: outer.sessionsLoading,
-    prefillInputRef: outer.prefillInputRef,
-    loadHistory: outer.loadHistory,
+    routeAgentId: routeAgentId,
+    threadId: threadId,
+    resolvedAgentId: resolvedAgentId,
+    agentsLoading: agentsLoading,
+    activeThreadId: activeThreadId,
+    sessions: sessions,
+    sessionsLoading: sessionsLoading,
+    prefillInputRef: prefillInputRef,
+    loadHistory: loadHistory,
     skipHistoryLoad:
-      Boolean(outer.anchorWindowActive) ||
-      Boolean(outer.anchorLoading) ||
-      Boolean(outer.searchJumpHold) ||
+      Boolean(anchorWindowActive) ||
+      Boolean(anchorLoading) ||
+      Boolean(searchJumpHold) ||
       Boolean(
         peekPendingSearchJump()?.kind === "conversation" &&
         peekPendingSearchJump()?.anchorKey,
       ),
-    clearMessages: outer.clearMessages,
-    ensureThreadInList: outer.ensureThreadInList,
-    fetchSessions: outer.fetchSessions,
-    refreshAgents: outer.refreshAgents,
+    clearMessages: clearMessages,
+    ensureThreadInList: ensureThreadInList,
+    fetchSessions: fetchSessions,
+    refreshAgents: refreshAgents,
   });
 
   // Full projection — used by surfaces that render an *existing* agent chip
@@ -144,8 +193,8 @@ export function useChatPageComposer(outer: Record<string, any>) {
   // must still find an expert that was running when the user picked it but
   // has since been stopped, otherwise the chip silently vanishes.
   const chatAgentOptions = useMemo(
-    () => outer.agents.map(projectChatAgentOption),
-    [outer.agents],
+    () => agents.map(projectChatAgentOption),
+    [agents],
   );
   // Subset for the chat-side *pickers* (`@` button popover, `@` mention menu).
   // Only running experts — picking a stopped one would dispatch into an
@@ -153,11 +202,11 @@ export function useChatPageComposer(outer: Record<string, any>) {
   // Bridge sessions: only peers on the same connection (local ask_agent
   // cannot reach them; peer ask_agent cannot reach local experts).
   const chatAgentOptionsPickable = useMemo(() => {
-    let list = selectEnabledExperts(outer.agents, null, {
+    let list = selectEnabledExperts(agents, null, {
       pinActive: false,
     }).filter((item) => !isTeamAgent(item));
-    if (outer.activeAgent?.bridge && outer.activeAgent.bridge_connection_id) {
-      const cid = outer.activeAgent.bridge_connection_id;
+    if (activeAgent?.bridge && activeAgent.bridge_connection_id) {
+      const cid = activeAgent.bridge_connection_id;
       list = list.filter(
         (item) => item.bridge && item.bridge_connection_id === cid,
       );
@@ -165,44 +214,40 @@ export function useChatPageComposer(outer: Record<string, any>) {
       list = list.filter((item) => !item.bridge);
     }
     return list.map(projectChatAgentOption);
-  }, [
-    outer.agents,
-    outer.activeAgent?.bridge,
-    outer.activeAgent?.bridge_connection_id,
-  ]);
+  }, [agents, activeAgent?.bridge, activeAgent?.bridge_connection_id]);
   const teamExpertOptions = useMemo(() => {
-    if (!outer.isTeamChat) return chatAgentOptionsPickable;
-    if (outer.activeAgent?.roster_state === "unknown") return [];
-    const ids = new Set(outer.activeAgent?.member_ids ?? []);
+    if (!isTeamChat) return chatAgentOptionsPickable;
+    if (activeAgent?.roster_state === "unknown") return [];
+    const ids = new Set(activeAgent?.member_ids ?? []);
     const listed = chatAgentOptions.filter((item: any) =>
       ids.has(item.agent_id),
     );
     const seen = new Set(listed.map((item: any) => item.agent_id));
-    const extras = (outer.activeAgent?.members ?? [])
+    const extras = (activeAgent?.members ?? [])
       .filter(
         (member: any) => ids.has(member.agent_id) && !seen.has(member.agent_id),
       )
       .map(teamMemberChatOption);
     return [...listed, ...extras];
   }, [
-    outer.isTeamChat,
-    outer.activeAgent?.roster_state,
-    outer.activeAgent?.member_ids,
-    outer.activeAgent?.members,
+    isTeamChat,
+    activeAgent?.roster_state,
+    activeAgent?.member_ids,
+    activeAgent?.members,
     chatAgentOptions,
     chatAgentOptionsPickable,
   ]);
 
   const composerLookups = useMemo(
     () => ({
-      skills: outer.chatSkills,
+      skills: chatSkills,
       connectors: chatConnectors,
       knowledgeBases: chatKnowledgeBases,
       agents: chatAgentOptions,
       models: availableModels,
     }),
     [
-      outer.chatSkills,
+      chatSkills,
       chatConnectors,
       chatKnowledgeBases,
       chatAgentOptions,
@@ -211,8 +256,8 @@ export function useChatPageComposer(outer: Record<string, any>) {
   );
 
   const { handleSend } = useChatSend({
-    resolvedAgentId: outer.resolvedAgentId,
-    activeThreadId: outer.activeThreadId,
+    resolvedAgentId: resolvedAgentId,
+    activeThreadId: activeThreadId,
     selectedModel,
     selectedConnectors,
     connectorsReady,
@@ -222,60 +267,58 @@ export function useChatPageComposer(outer: Record<string, any>) {
     conversationMode,
     sessionMode,
     hitlPolicy,
-    defaultModel: outer.activeAgent?.default_model ?? null,
-    workspaceId: outer.effectiveWorkspaceId,
-    sendMessage: outer.sendMessage,
-    createSession: outer.createSession,
-    onAutoRecordingStarted: useCallback((recordingId: string) => {
-      outer.setBrowserRecording(true);
-      outer.setBrowserRecordingId(recordingId);
-      outer.setBrowserLastRecordingId(recordingId);
-    }, []),
-    t: outer.t,
+    defaultModel: activeAgent?.default_model ?? null,
+    workspaceId: effectiveWorkspaceId,
+    sendMessage: sendMessage,
+    createSession: createSession,
+    onAutoRecordingStarted: useCallback(
+      (recordingId: string) => {
+        setBrowserRecording(true);
+        setBrowserRecordingId(recordingId);
+        setBrowserLastRecordingId(recordingId);
+      },
+      [setBrowserLastRecordingId, setBrowserRecording, setBrowserRecordingId],
+    ),
+    t: t,
   });
 
   // --- Skill recording workflow ---
   const { interceptUserMessage } = useSkillRecordingWorkflow({
-    agentId: outer.resolvedAgentId,
-    threadId: outer.activeThreadId,
-    browserRecording: outer.browserRecording,
-    browserRecordingId: outer.browserRecordingId,
-    setBrowserRecording: outer.setBrowserRecording,
-    setBrowserRecordingId: outer.setBrowserRecordingId,
-    setBrowserLastRecordingId: outer.setBrowserLastRecordingId,
+    agentId: resolvedAgentId,
+    threadId: activeThreadId,
+    browserRecording: browserRecording,
+    browserRecordingId: browserRecordingId,
+    setBrowserRecording: setBrowserRecording,
+    setBrowserRecordingId: setBrowserRecordingId,
+    setBrowserLastRecordingId: setBrowserLastRecordingId,
   });
 
   const sharedTurnBusy = useCallback(
     (threadId?: string | null) => {
-      const id = threadId || outer.activeThreadId || "";
+      const id = threadId || activeThreadId || "";
       if (!id) return false;
       const session =
-        id === outer.activeThreadId
-          ? outer.composerSession
-          : outer.sessions.find((item: any) => item.id === id);
+        id === activeThreadId
+          ? composerSession
+          : sessions.find((item: any) => item.id === id);
       if (!session?.contributed) return false;
-      return chatStore.sharedTurnBlocksSender(id, outer.user?.id, true);
+      return chatStore.sharedTurnBlocksSender(id, user?.id, true);
     },
-    [
-      outer.activeThreadId,
-      outer.composerSession,
-      outer.sessions,
-      outer.user?.id,
-    ],
+    [activeThreadId, composerSession, sessions, user?.id],
   );
 
   useEffect(() => {
     return chatStore.onSharedTurnBusy((event) => {
       if (
         event.sessionId &&
-        outer.activeThreadId &&
-        event.sessionId !== outer.activeThreadId
+        activeThreadId &&
+        event.sessionId !== activeThreadId
       ) {
         return;
       }
-      antMessage.warning(outer.t("chat.sharedTurnBusy"));
+      antMessage.warning(t("chat.sharedTurnBusy"));
     });
-  }, [outer.activeThreadId, outer.t]);
+  }, [activeThreadId, t]);
 
   // Wrap handleSend: skill-recording keywords, then pending HITL routing.
   // An open ask pause must become respond-resume (not a new turn); any other
@@ -286,10 +329,9 @@ export function useChatPageComposer(outer: Record<string, any>) {
       attachments?: ChatAttachment[],
       overrides?: ChatSendOverrides,
     ) => {
-      const targetThreadId =
-        overrides?.threadId ?? outer.activeThreadId ?? undefined;
+      const targetThreadId = overrides?.threadId ?? activeThreadId ?? undefined;
       if (sharedTurnBusy(targetThreadId)) {
-        antMessage.warning(outer.t("chat.sharedTurnBusy"));
+        antMessage.warning(t("chat.sharedTurnBusy"));
         return;
       }
       if (interceptUserMessage(text)) {
@@ -297,32 +339,32 @@ export function useChatPageComposer(outer: Record<string, any>) {
         return;
       }
       const ask =
-        targetThreadId && targetThreadId === outer.activeThreadId
-          ? outer.pendingAsk
+        targetThreadId && targetThreadId === activeThreadId
+          ? pendingAsk
           : targetThreadId
             ? findPendingAsk(chatStore.getSnapshot(targetThreadId).messages)
-            : outer.pendingAsk;
+            : pendingAsk;
       if (ask) {
         const trimmed = text.trim();
         if (attachments && attachments.length > 0) {
-          antMessage.warning(outer.t("chat.ask.useCardForAttachments"));
+          antMessage.warning(t("chat.ask.useCardForAttachments"));
           return;
         }
         if (!trimmed) return;
-        outer.resumeHitl(
+        resumeHitl(
           ask.actions.map(() => ({ type: "respond", message: trimmed })),
           targetThreadId,
         );
         return;
       }
       const blocked =
-        targetThreadId && targetThreadId === outer.activeThreadId
-          ? outer.hasPendingHitlPause
+        targetThreadId && targetThreadId === activeThreadId
+          ? hasPendingHitlPause
           : targetThreadId
             ? hasPendingHitl(chatStore.getSnapshot(targetThreadId).messages)
-            : outer.hasPendingHitlPause;
+            : hasPendingHitlPause;
       if (blocked) {
-        antMessage.warning(outer.t("chat.hitl.finishPendingFirst"));
+        antMessage.warning(t("chat.hitl.finishPendingFirst"));
         return;
       }
       handleSend(text, attachments, overrides);
@@ -330,19 +372,19 @@ export function useChatPageComposer(outer: Record<string, any>) {
     [
       interceptUserMessage,
       handleSend,
-      outer.pendingAsk,
-      outer.hasPendingHitlPause,
-      outer.activeThreadId,
-      outer.resumeHitl,
+      pendingAsk,
+      hasPendingHitlPause,
+      activeThreadId,
+      resumeHitl,
       sharedTurnBusy,
-      outer.t,
+      t,
     ],
   );
 
   const flushQueuedItem = useCallback(
     (item: QueuedChatItem, ctx: ChatQueueFlushContext): boolean => {
       if (!ctx.threadId) {
-        antMessage.error(outer.t("chat.queue.flushFailed"));
+        antMessage.error(t("chat.queue.flushFailed"));
         return false;
       }
       // Bypass skill-recording intercept — queued text must not be swallowed
@@ -359,28 +401,28 @@ export function useChatPageComposer(outer: Record<string, any>) {
         agentId: ctx.agentId || undefined,
       });
       if (!ok) {
-        antMessage.error(outer.t("chat.queue.flushFailed"));
+        antMessage.error(t("chat.queue.flushFailed"));
       }
       return ok;
     },
-    [handleSend, outer.t],
+    [handleSend, t],
   );
 
   const membersStillTalking =
-    outer.isTeamChat &&
-    outer.liveSpeakers.some(
-      (id: any) => id.trim() && id !== (outer.activeAgent?.agent_id ?? ""),
+    isTeamChat &&
+    liveSpeakers.some(
+      (id: any) => id.trim() && id !== (activeAgent?.agent_id ?? ""),
     );
 
   const shouldDeferQueueFlush = useCallback(
     (threadId: string) => {
       const snap = chatStore.getSnapshot(threadId);
       if (hasPendingHitl(snap.messages)) return true;
-      if (!outer.isTeamChat) return false;
-      const hostId = outer.activeAgent?.agent_id ?? "";
+      if (!isTeamChat) return false;
+      const hostId = activeAgent?.agent_id ?? "";
       return snap.liveSpeakers.some((id) => id.trim() && id !== hostId);
     },
-    [outer.activeAgent?.agent_id, outer.isTeamChat],
+    [activeAgent?.agent_id, isTeamChat],
   );
 
   const {
@@ -390,9 +432,9 @@ export function useChatPageComposer(outer: Record<string, any>) {
     reclaim: reclaimQueued,
     clear: clearQueued,
   } = useChatMessageQueue({
-    agentId: outer.resolvedAgentId,
-    threadId: outer.activeThreadId,
-    isStreaming: outer.isStreaming || membersStillTalking,
+    agentId: resolvedAgentId,
+    threadId: activeThreadId,
+    isStreaming: isStreaming || membersStillTalking,
     onFlush: flushQueuedItem,
     shouldDeferFlush: shouldDeferQueueFlush,
   });
@@ -403,25 +445,25 @@ export function useChatPageComposer(outer: Record<string, any>) {
   // dead socket degrades to the normal send path — never a silent no-op.
   const enqueueUnlessSharedBusy = useCallback<typeof enqueueQueued>(
     (input) => {
-      if (sharedTurnBusy(outer.activeThreadId)) {
-        antMessage.warning(outer.t("chat.sharedTurnBusy"));
+      if (sharedTurnBusy(activeThreadId)) {
+        antMessage.warning(t("chat.sharedTurnBusy"));
         return "empty";
       }
       return enqueueQueued(input);
     },
-    [outer.activeThreadId, enqueueQueued, sharedTurnBusy, outer.t],
+    [activeThreadId, enqueueQueued, sharedTurnBusy, t],
   );
 
   const handleSteerQueued = useCallback(
     (id: string) => {
-      const key = outer.activeThreadId || "";
+      const key = activeThreadId || "";
       const item = queuedItems.find((q) => q.id === id);
       if (!item || !key) return;
       if (sharedTurnBusy(key)) {
-        antMessage.warning(outer.t("chat.sharedTurnBusy"));
+        antMessage.warning(t("chat.sharedTurnBusy"));
         return;
       }
-      const turnId = outer.activeTurnId || chatStore.getActiveTurnId(key) || "";
+      const turnId = activeTurnId || chatStore.getActiveTurnId(key) || "";
       const result = chatStore.sendSteerWhileBusy(key, item.text, {
         expectedTurnId: turnId || undefined,
         attachments: item.attachments,
@@ -433,26 +475,26 @@ export function useChatPageComposer(outer: Record<string, any>) {
       }
     },
     [
-      outer.activeThreadId,
-      outer.activeTurnId,
+      activeThreadId,
+      activeTurnId,
       queuedItems,
       removeQueued,
       sharedTurnBusy,
-      outer.t,
+      t,
       wrappedHandleSend,
     ],
   );
 
   const handleWithdrawSteer = useCallback(
     (messageId: string) => {
-      const key = outer.activeThreadId || "";
+      const key = activeThreadId || "";
       if (!key) return;
       const result = chatStore.withdrawCommittedSteer(key, messageId);
       if (result === "pending_ack") {
-        antMessage.info(outer.t("chat.steer.withdrawPending"));
+        antMessage.info(t("chat.steer.withdrawPending"));
       }
     },
-    [outer.activeThreadId, outer.t],
+    [activeThreadId, t],
   );
 
   // Committed steers live in the transcript (optimistic row settled by
@@ -467,16 +509,16 @@ export function useChatPageComposer(outer: Record<string, any>) {
     navigateToAgent,
     handleDeleteSession,
   } = useChatSessionActions({
-    resolvedAgentId: outer.resolvedAgentId,
-    activeThreadId: outer.activeThreadId,
-    sessions: outer.sessions,
-    isMobile: outer.isMobile,
-    setActiveAgent: outer.setActiveAgent,
-    setSidebarOpen: outer.setSidebarOpen,
+    resolvedAgentId: resolvedAgentId,
+    activeThreadId: activeThreadId,
+    sessions: sessions,
+    isMobile: isMobile,
+    setActiveAgent: setActiveAgent,
+    setSidebarOpen: setSidebarOpen,
     setSelectedModel,
-    setHasBrowserTool: outer.setHasBrowserTool,
-    deleteSession: outer.deleteSession,
-    clearMessages: outer.clearMessages,
+    setHasBrowserTool: setHasBrowserTool,
+    deleteSession: deleteSession,
+    clearMessages: clearMessages,
     resetNavForAgentSwitch,
     markInitialNavDone,
   });
@@ -529,3 +571,5 @@ export function useChatPageComposer(outer: Record<string, any>) {
     wrappedHandleSend,
   };
 }
+
+export type ChatPageComposer = ReturnType<typeof useChatPageComposer>;

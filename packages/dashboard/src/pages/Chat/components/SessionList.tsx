@@ -113,8 +113,8 @@ export default function SessionList({
   const searchQuery = "";
   const [showingHidden, setShowingHidden] = useState(false);
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
-  const editDrawerMounted = useRef(false);
-  if (editAgent) editDrawerMounted.current = true;
+  const [editDrawerMounted, setEditDrawerMounted] = useState(false);
+  if (editAgent && !editDrawerMounted) setEditDrawerMounted(true);
   const [navScope, setNavScope] = useState<ChatNavScope>(() =>
     initialChatNavScope(
       agents.find((agent) => agent.agent_id === activeAgentId),
@@ -163,14 +163,15 @@ export default function SessionList({
     onFetchAllSessions();
   }, [onFetchAllSessions, searching]);
   const catalog = useExpertSessionCatalog(sortedAgents, searching);
+  const reloadCatalog = catalog.reload;
   const refreshSessions = useCallback(async () => {
     setRefreshingSessions(true);
     try {
-      await Promise.all([onRefreshSessions?.(), catalog.reload()]);
+      await Promise.all([onRefreshSessions?.(), reloadCatalog()]);
     } finally {
       setRefreshingSessions(false);
     }
-  }, [catalog.reload, onRefreshSessions]);
+  }, [reloadCatalog, onRefreshSessions]);
   const sessionsFor = useCallback(
     (agentId: string): Session[] => {
       const catalogList = catalog.byAgent[agentId] ?? [];
@@ -356,7 +357,7 @@ export default function SessionList({
 
   return (
     <div className="box-border flex min-h-0 flex-1 flex-col gap-0 pt-3 pr-0 pb-2.5 pl-0 md:pt-0">
-      {editDrawerMounted.current ? (
+      {editDrawerMounted ? (
         <Suspense fallback={null}>
           <ChatEditExpertDrawer
             agent={editAgent}

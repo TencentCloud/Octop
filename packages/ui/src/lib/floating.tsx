@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -251,11 +252,9 @@ export function useFloatingPresence(open: boolean, exitMs = 100) {
   // Only attach `data-open` (enter keyframes) on a fresh mount from closed.
   const [animateEnter, setAnimateEnter] = useState(open);
   const openRef = useRef(open);
-  const mountedRef = useRef(mounted);
   const openedAtRef = useRef(open && canUseDOM ? performance.now() : 0);
-  mountedRef.current = mounted;
 
-  useEffect(() => {
+  const handlePresenceTransition = useEffectEvent(() => {
     const wasOpen = openRef.current;
     openRef.current = open;
 
@@ -263,13 +262,13 @@ export function useFloatingPresence(open: boolean, exitMs = 100) {
       if (!wasOpen) {
         openedAtRef.current = canUseDOM ? performance.now() : 0;
         // Fresh open from unmounted: play enter. Interrupted exit: keep visible.
-        setAnimateEnter(!mountedRef.current);
+        setAnimateEnter(!mounted);
         setMounted(true);
       }
       return;
     }
 
-    if (!mountedRef.current) return;
+    if (!mounted) return;
 
     setAnimateEnter(false);
 
@@ -293,7 +292,9 @@ export function useFloatingPresence(open: boolean, exitMs = 100) {
 
     const timer = window.setTimeout(() => setMounted(false), exitMs);
     return () => window.clearTimeout(timer);
-  }, [open, exitMs]);
+  });
+
+  useEffect(() => handlePresenceTransition(), [open, exitMs]);
 
   // Drop enter attrs after the keyframes finish so a later `data-side` flip
   // cannot restart the animation.
@@ -348,13 +349,12 @@ function bindEscape(id: symbol) {
  */
 export function useEscape(onEscape: () => void, active: boolean) {
   const idRef = useRef(Symbol("escape-layer"));
-  const latest = useRef(onEscape);
-  latest.current = onEscape;
+  const handleEscape = useEffectEvent(onEscape);
 
   useEffect(() => {
     if (!active || !canUseDOM) return;
     const id = idRef.current;
-    const pop = pushLayer(id, () => latest.current());
+    const pop = pushLayer(id, () => handleEscape());
     const unbind = bindEscape(id);
     return () => {
       unbind();
@@ -372,22 +372,21 @@ export function useDismiss(
   const layerRef = useRef(Symbol("dismiss-layer"));
   // Callers pass fresh closures every render; keep the listener stable and
   // read the latest values so the layer keeps its place in the stack.
-  const latest = useRef({ refs, onDismiss });
-  latest.current = { refs, onDismiss };
+  const handleDismiss = useEffectEvent(onDismiss);
+  const isInsideTarget = useEffectEvent((target: Node) =>
+    refs.some((ref) => ref.current?.contains(target)),
+  );
 
   useEffect(() => {
     if (!active || !canUseDOM) return;
     const layer = layerRef.current;
-    const pop = pushLayer(layer, () => latest.current.onDismiss());
+    const pop = pushLayer(layer, () => handleDismiss());
     const unbind = bindEscape(layer);
 
     const onPointerDown = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node | null;
       if (!target) return;
-      const inside = latest.current.refs.some((ref) =>
-        ref.current?.contains(target),
-      );
-      if (!inside) latest.current.onDismiss();
+      if (!isInsideTarget(target)) handleDismiss();
     };
     document.addEventListener("mousedown", onPointerDown, true);
     document.addEventListener("touchstart", onPointerDown, true);

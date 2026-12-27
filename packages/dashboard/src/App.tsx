@@ -5,7 +5,7 @@ import "./styles/layout.css";
 import "./styles/pages.css";
 
 import { QueryClientProvider } from "@tanstack/react-query";
-import { appQueryClient } from "./lib/queryClient";
+import { queryClient } from "./query/queryClient";
 import dayjs from "dayjs";
 import "dayjs/locale/zh-cn";
 import { useEffect } from "react";
@@ -105,15 +105,15 @@ function App() {
     // `useTransitions` off: with router transitions on, React keeps the old
     // page mounted while a lazy route chunk downloads and never renders the
     // Suspense fallback, so a nav click looks like it did nothing.
-    <BrowserRouter basename={routerBasename()} useTransitions={false}>
-      <GlobalErrorBoundary>
-        <QueryClientProvider client={appQueryClient}>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter basename={routerBasename()} useTransitions={false}>
+        <GlobalErrorBoundary>
           <ThemeProvider>
             <ThemedApp />
           </ThemeProvider>
-        </QueryClientProvider>
-      </GlobalErrorBoundary>
-    </BrowserRouter>
+        </GlobalErrorBoundary>
+      </BrowserRouter>
+    </QueryClientProvider>
   );
 }
 

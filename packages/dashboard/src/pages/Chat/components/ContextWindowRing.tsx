@@ -7,6 +7,7 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  useCommittedRef,
 } from "@octop/ui";
 import { Archive } from "lucide-react";
 import {
@@ -85,8 +86,7 @@ export default function ContextWindowRing({
     data: ContextUsageBreakdown;
   } | null>(null);
   // Stream hint — kept in a ref so prefetch does not re-fire on every token tick.
-  const hintUsedRef = useRef(usedTokens ?? 0);
-  hintUsedRef.current = usedTokens ?? 0;
+  const hintUsedRef = useCommittedRef(usedTokens ?? 0);
   // Remember the stream hint at the moment the last breakdown was fetched so a
   // post-/compact shrink_snapshot (which emits no stream usage chunk) can lower
   // the ring instead of being masked by the stale pre-compact hintUsed.
@@ -157,7 +157,7 @@ export default function ContextWindowRing({
         if (!opts?.silent) setLoading(false);
       }
     },
-    [agentId, threadId, max, selectedConnectors, cacheKey],
+    [agentId, threadId, max, selectedConnectors, cacheKey, hintUsedRef],
   );
 
   // Reset detail cache on thread/filter changes. The ring itself keeps growing

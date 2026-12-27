@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Button,
   Empty,
@@ -9,6 +9,7 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  useCommittedRef,
   cn,
 } from "@octop/ui";
 import { message } from "@/utils/message";
@@ -94,12 +95,11 @@ export function PluginMarketPanel() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [networkFailure, setNetworkFailure] = useState(false);
-  const itemsRef = useRef(items);
+  const itemsRef = useCommittedRef(items);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [detail, setDetail] = useState<MarketPlugin | null>(null);
   const [activeGroup, setActiveGroup] = useState<string>(GROUP_ALL);
   const [keyword, setKeyword] = useState("");
-  itemsRef.current = items;
 
   const fetchMarket = useCallback(
     async (force = false) => {
@@ -129,7 +129,7 @@ export function PluginMarketPanel() {
         setRefreshing(false);
       }
     },
-    [t],
+    [itemsRef, t],
   );
 
   useEffect(() => {

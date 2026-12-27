@@ -13,6 +13,7 @@ import {
   SheetHeader,
   SheetTitle,
   cn,
+  message,
 } from "@octop/ui";
 
 import {
@@ -66,7 +67,6 @@ export function RemoteBrowserView() {
     envStatus,
     embedded,
     isVisible,
-    antMessage,
     isMobile,
     uninstalling,
     envModalOpen,
@@ -378,17 +378,23 @@ export function RemoteBrowserView() {
       setNavUrl(target);
       streamNavigate(target);
     },
-    [streamNavigate],
+    [streamNavigate, setNavUrl],
   );
 
   const handleFullscreen = useLandscapeFullscreen(containerRef, {
     isMobile,
     onError: () =>
-      antMessage.error(t("remoteBrowser.fullscreenFailed", "无法进入全屏")),
+      message.error(t("remoteBrowser.fullscreenFailed", "无法进入全屏")),
   });
 
-  const openControlsDrawer = useCallback(() => setControlsOpen(true), []);
-  const closeControlsDrawer = useCallback(() => setControlsOpen(false), []);
+  const openControlsDrawer = useCallback(
+    () => setControlsOpen(true),
+    [setControlsOpen],
+  );
+  const closeControlsDrawer = useCallback(
+    () => setControlsOpen(false),
+    [setControlsOpen],
+  );
 
   const renderControlsDrawer = () => (
     <div className="flex flex-col gap-4">

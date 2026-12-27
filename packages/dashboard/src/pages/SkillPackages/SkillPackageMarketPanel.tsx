@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAppQueryClient } from "@/query/queryClient";
 import { Spin, Tooltip } from "@octop/ui";
 import { EmptyState } from "@/components/EmptyState";
 import { Download, RefreshCw } from "lucide-react";
@@ -38,60 +40,38 @@ interface SkillPackageMarketPanelProps {
   onCreated: (pkg: SkillPackageDetail) => void;
 }
 
+const EMPTY_ITEMS: MarketExpert[] = [];
+
 export function SkillPackageMarketPanel({
   onCreated,
 }: SkillPackageMarketPanelProps) {
   const { t, i18n } = useTranslation();
-  const [items, setItems] = useState<MarketExpert[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const qc = useAppQueryClient();
   const [importingSlug, setImportingSlug] = useState<string | null>(null);
-  const tRef = useRef(t);
-  tRef.current = t;
   const lang = i18n.language.startsWith("zh") ? "zh" : "en";
 
-  const load = useCallback(async (opts?: { silent?: boolean }) => {
-    const silent = Boolean(opts?.silent);
-    if (silent) setRefreshing(true);
-    else setLoading(true);
-    try {
-      const response = await expertMarketApi.list("", "", { skillset: true });
-      setItems(response.items);
-    } catch (error) {
-      showApiError(
-        error,
-        tRef.current("skillPackages.loadFailed"),
-        tRef.current,
-      );
-    } finally {
-      if (silent) setRefreshing(false);
-      else setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      setLoading(true);
-      try {
-        const response = await expertMarketApi.list("", "", { skillset: true });
-        if (active) setItems(response.items);
-      } catch (error) {
-        if (active) {
-          showApiError(
-            error,
-            tRef.current("skillPackages.loadFailed"),
-            tRef.current,
-          );
+  const query = useQuery(
+    {
+      queryKey: ["skillPackages", "market"],
+      queryFn: async () => {
+        try {
+          const response = await expertMarketApi.list("", "", {
+            skillset: true,
+          });
+          return response.items;
+        } catch (error) {
+          showApiError(error, t("skillPackages.loadFailed"), t);
+          throw error;
         }
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
+      },
+    },
+    qc,
+  );
+
+  const items = query.data ?? EMPTY_ITEMS;
+  const loading = query.isLoading;
+  const refreshing = query.isFetching && !query.isLoading;
+  const load = () => void query.refetch();
 
   const importSkillset = async (expert: MarketExpert) => {
     if (importingSlug) return;
@@ -126,7 +106,7 @@ export function SkillPackageMarketPanel({
               type="button"
               className={TOOLBAR_ICON_BTN_CLASS}
               disabled={refreshing}
-              onClick={() => void load({ silent: true })}
+              onClick={() => void load()}
             >
               <RefreshCw
                 size={14}

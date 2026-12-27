@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
+import { cn, useCommittedRef } from "@octop/ui";
 import { useIsMobile } from "../hooks/useIsMobile";
 import {
   MIN_ZOOM,
@@ -63,8 +63,7 @@ export function usePdfDocumentPreview({
     () => new Set<number>(),
   );
   const [currentPage, setCurrentPage] = useState(1);
-  const currentPageRef = useRef(1);
-  currentPageRef.current = currentPage;
+  const currentPageRef = useCommittedRef(currentPage);
   const [pageInput, setPageInput] = useState("1");
   const pageInputFocusedRef = useRef(false);
   /** Loaded PDF instance — kept for lazy bookmark destination resolution. */
@@ -162,7 +161,7 @@ export function usePdfDocumentPreview({
       io.observe(node);
     }
     return () => io.disconnect();
-  }, [numPages]);
+  }, [currentPageRef, numPages]);
 
   // When the reading page moves, drop far sticky mounts outside the keep band.
   useEffect(() => {
@@ -229,7 +228,7 @@ export function usePdfDocumentPreview({
       io.observe(node);
     }
     return () => io.disconnect();
-  }, [numPages]);
+  }, [currentPageRef, numPages]);
 
   useEffect(() => {
     if (pageInputFocusedRef.current) return;
@@ -394,7 +393,7 @@ export function usePdfDocumentPreview({
         Math.abs(prev - next) < 0.001 ? prev : Math.round(next * 100) / 100,
       );
     },
-    [pageWidth, pageRatios],
+    [currentPageRef, pageWidth, pageRatios],
   );
 
   useEffect(() => {
@@ -476,6 +475,8 @@ export function usePdfDocumentPreview({
 
   const activeOutline = useMemo(() => {
     if (!outline || outline.length === 0) return null;
+    // outlineDestVersion invalidates when outline destinations resolve into destPageCacheRef.
+    void outlineDestVersion;
     return activeOutlineItem(outline, currentPage, destPageCacheRef.current);
   }, [outline, currentPage, outlineDestVersion]);
 

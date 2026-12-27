@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { App, Collapse, Switch, cn } from "@octop/ui";
+import { Collapse, Switch, cn, Modal } from "@octop/ui";
 import {
   BookOpen,
   CheckCircle,
@@ -209,7 +209,6 @@ export default function UpdateConfig() {
 
 function ServerUpdateConfig() {
   const { t } = useTranslation();
-  const { modal } = App.useApp();
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [savingStableOnly, setSavingStableOnly] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -352,7 +351,7 @@ function ServerUpdateConfig() {
 
   const handleUpgrade = useCallback(() => {
     if (status?.latest_is_prerelease) {
-      modal.confirm({
+      Modal.confirm({
         title: t("advancedSettings.update.prereleaseConfirmTitle"),
         content: t("advancedSettings.update.prereleaseConfirmBody", {
           version: status.latest_version,
@@ -364,7 +363,7 @@ function ServerUpdateConfig() {
       return;
     }
     void runUpgrade();
-  }, [modal, runUpgrade, status, t]);
+  }, [runUpgrade, status, t]);
 
   const stageLabel = (stage: string | null) => {
     switch (stage) {

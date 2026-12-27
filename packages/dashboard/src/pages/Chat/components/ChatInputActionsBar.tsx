@@ -41,8 +41,9 @@ import ContextWindowRing from "./ContextWindowRing";
 import HitlPolicyPicker from "./HitlPolicyPicker";
 import ManagedApprovalPicker from "./ManagedApprovalPicker";
 import type { CompactPickerKey } from "./ChatInputActionsRow";
+import type { ChatInputActionsBarProps } from "./chatInputTypes";
 
-export function ChatInputActionsBar(outer: Record<string, any>) {
+export function ChatInputActionsBar(outer: ChatInputActionsBarProps) {
   const renderDesktopSubContent = (key: CompactPickerKey) => (
     <MenuSubContent
       className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(400px,calc(100vh-16px))] w-max min-w-0 max-w-[calc(100vw-48px)] flex-col overflow-hidden"
@@ -244,7 +245,7 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
             !outer.browserLastRecordingId
           }
           onClick={() => {
-            outer.onReplayBrowserRecording();
+            outer.onReplayBrowserRecording?.();
             outer.closePlusMenu();
           }}
         >
@@ -315,7 +316,7 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
     return (
       <>
         {outer.flattenOverflow &&
-          outer.overflowKeys.map((key: any) => (
+          outer.overflowKeys.map((key: CompactPickerKey) => (
             <Popover
               key={key}
               trigger="click"

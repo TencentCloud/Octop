@@ -1,6 +1,7 @@
 import React, {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -119,14 +120,20 @@ const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
 
   // Connect on mount and whenever the attached session or viewport mode
   // changes. The caller controls visibility by mounting/unmounting.
-  useEffect(() => {
+  const connectBrowserStream = useEffectEvent(() => {
     // Use empty string to "attach without navigating" — the backend's
     // BrowserStreamSession will pick whichever tab the agent has open.
     startStream(sessionId ?? "", "");
+  });
+  const disconnectBrowserStream = useEffectEvent(() => {
+    disconnect();
+  });
+
+  useEffect(() => {
+    connectBrowserStream();
     return () => {
-      disconnect();
+      disconnectBrowserStream();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, vpMode, bridgeConnectionId]);
 
   // Keep the URL bar in sync with the active tab — but never stomp while typing.

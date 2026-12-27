@@ -1,4 +1,11 @@
-import { useState, useCallback, useEffect, useRef, useMemo } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useMemo,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   useNavigate,
@@ -26,7 +33,7 @@ import {
   shouldJumpToChromeInstall,
   WORKBENCH_BROWSER_PATH,
 } from "./utils/chromeInstallGate";
-import { isFileToolName } from "./constants";
+import { isBrowserToolName, isFileToolName } from "./constants";
 import { browserApi } from "@/api/modules/browser";
 import { type ChatInputHandle } from "./components/ChatInput";
 import { useExpertChatWelcome } from "./hooks/useExpertQuickCards";
@@ -125,12 +132,13 @@ export function useChatPageSession() {
 
   // Clear the router state after consuming prefillInput so it doesn't persist
   // on subsequent visits or page refreshes.
-  useEffect(() => {
+  const clearPrefillRouteState = useEffectEvent(() => {
     if (prefillInputRef.current) {
       navigate(location.pathname, { replace: true, state: {} });
     }
-    // Only run once on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    clearPrefillRouteState();
   }, []);
 
   // When location.state arrives with a new prefillInput (component already mounted,
@@ -460,12 +468,9 @@ export function useChatPageSession() {
   const todoPlanLive =
     Boolean(todoPlan?.inLatestTurn) && (isStreaming || liveSpeakers.length > 0);
 
-  const refreshBrowserRef = useRef<() => void>(() => {});
-
   const { hasBrowserTool, setHasBrowserTool } = useBrowserToolDetection(
     activeThreadId,
     messages,
-    () => refreshBrowserRef.current(),
   );
 
   const {
@@ -480,7 +485,21 @@ export function useChatPageSession() {
     activeAgent?.bridge ? activeAgent.bridge_connection_id : null,
   );
 
-  refreshBrowserRef.current = refreshBrowserSession;
+  const onBrowserToolDone = useEffectEvent(() => {
+    void refreshBrowserSession();
+  });
+
+  useEffect(() => {
+    return chatStore.onToolEvent((event) => {
+      if (
+        event.kind === "toolDone" &&
+        event.sessionId === (activeThreadId ?? "") &&
+        isBrowserToolName(event.toolName)
+      ) {
+        onBrowserToolDone();
+      }
+    });
+  }, [activeThreadId]);
 
   const {
     dockOpen,
@@ -637,7 +656,13 @@ export function useChatPageSession() {
     window.addEventListener(WORKSPACE_OPEN_DOCK_EVENT, onOpenDock);
     return () =>
       window.removeEventListener(WORKSPACE_OPEN_DOCK_EVENT, onOpenDock);
-  }, [activeThreadId, openGitTab, openTerminalTab, openWorkspaceTab]);
+  }, [
+    activeThreadId,
+    openGitTab,
+    openTerminalTab,
+    openWorkspaceTab,
+    setDraftWorkspaceId,
+  ]);
 
   useEffect(() => {
     if (!queryDockParam) return;
@@ -905,3 +930,5 @@ export function useChatPageSession() {
     welcomeSuffix,
   };
 }
+
+export type ChatPageSession = ReturnType<typeof useChatPageSession>;

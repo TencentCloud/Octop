@@ -1,83 +1,202 @@
-import { useCallback, useEffect } from "react";
+import {
+  useCallback,
+  useEffect,
+  type Dispatch,
+  type MutableRefObject,
+  type RefObject,
+  type SetStateAction,
+} from "react";
+import { message, Modal } from "@octop/ui";
+import type { TFunction } from "i18next";
 import { textAssistApi } from "@/api/modules/textAssist";
+import type { UserPreferences } from "@/api/modules/preferences";
 import { stripThinkingTags } from "../utils/chatAttachments";
 import { ensureExpertMentions } from "../utils/expertMention";
-import { materializeSkillSlashes } from "../utils/skillSlash";
+import {
+  materializeSkillSlashes,
+  type SkillTokenRef,
+} from "../utils/skillSlash";
 import { writeInputDraft } from "../hooks/chatStore";
+import type { ChatAttachment } from "../hooks/useChat";
+import type {
+  EnqueueChatItemInput,
+  QueuedChatItem,
+} from "../hooks/useChatMessageQueue";
+import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import {
   buildComposerContext,
   resolveTurnModelRef,
 } from "../utils/chatMessages";
 
-export function useChatInputSubmit(outer: Record<string, any>) {
+export interface UseChatInputSubmitParams {
+  MIN_TEXTAREA_HEIGHT: number;
+  agentId?: string | null;
+  attachments: ChatAttachment[];
+  availableAgents: ChatAgentOption[];
+  clearAttachments: () => void;
+  defaultModel?: string | null;
+  disabled?: boolean;
+  dragOver: boolean;
+  holdSend?: boolean;
+  ignoreInitialTextRef: MutableRefObject<string | null>;
+  initialText?: string;
+  isStreaming: boolean;
+  isTeam?: boolean;
+  matchSlashCommand: (
+    text: string,
+  ) => { spec: { client_action: string } } | null | undefined;
+  nativeDropActive: boolean;
+  onComposerCleared?: () => void;
+  onConnectorsChange?: (names: string[]) => void;
+  onKnowledgeBaseIdsChange?: (ids: string[]) => void;
+  onModelChange?: (model: string | null) => void;
+  onQueue?: (item: EnqueueChatItemInput) => "ok" | "empty" | "full";
+  onReasoningChange?: (
+    mode: "auto" | "enabled" | "disabled",
+    effort: string | null,
+  ) => void;
+  onReclaimQueued?: (id: string) => QueuedChatItem | null;
+  onSend: (text: string, attachments?: ChatAttachment[]) => void;
+  onUserInput?: () => void;
+  polishing: boolean;
+  prevInitialTextRef: MutableRefObject<string | undefined>;
+  reasoningEffort: string | null;
+  reasoningMode: "auto" | "enabled" | "disabled";
+  restoreAttachments: (items: ChatAttachment[]) => void;
+  runSlashCommand: (item: { spec: { client_action: string } }) => void;
+  selectedConnectors: string[];
+  selectedKnowledgeBaseIds: string[];
+  selectedModel?: string | null;
+  selectedSkillSlugs: string[];
+  setPolishing: Dispatch<SetStateAction<boolean>>;
+  setText: Dispatch<SetStateAction<string>>;
+  skillTokenRefs: SkillTokenRef[];
+  t: TFunction;
+  text: string;
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
+  threadId?: string | null;
+  userHasEditedRef: MutableRefObject<boolean>;
+  modelReasoning?: UserPreferences["model_reasoning"];
+}
+
+export function useChatInputSubmit<
+  TSlashItem extends { spec: { client_action: string } },
+>({
+  MIN_TEXTAREA_HEIGHT,
+  agentId,
+  attachments,
+  availableAgents,
+  clearAttachments,
+  defaultModel,
+  disabled,
+  dragOver,
+  holdSend,
+  ignoreInitialTextRef,
+  initialText,
+  isStreaming,
+  isTeam,
+  matchSlashCommand,
+  nativeDropActive,
+  onComposerCleared,
+  onConnectorsChange,
+  onKnowledgeBaseIdsChange,
+  onModelChange,
+  onQueue,
+  onReasoningChange,
+  onReclaimQueued,
+  onSend,
+  onUserInput,
+  polishing,
+  prevInitialTextRef,
+  reasoningEffort,
+  reasoningMode,
+  restoreAttachments,
+  runSlashCommand,
+  selectedConnectors,
+  selectedKnowledgeBaseIds,
+  selectedModel,
+  selectedSkillSlugs,
+  setPolishing,
+  setText,
+  skillTokenRefs,
+  t,
+  text,
+  textareaRef,
+  threadId,
+  userHasEditedRef,
+}: Omit<UseChatInputSubmitParams, "matchSlashCommand" | "runSlashCommand"> & {
+  matchSlashCommand: (text: string) => TSlashItem | null | undefined;
+  runSlashCommand: (item: TSlashItem) => void;
+}) {
   const resetComposerAfterSubmit = useCallback(
     (prevHeight: number, submittedText: string) => {
-      outer.setText("");
-      writeInputDraft(outer.agentId, outer.threadId, "");
-      outer.clearAttachments();
-      outer.userHasEditedRef.current = false;
+      setText("");
+      writeInputDraft(agentId, threadId, "");
+      clearAttachments();
+      userHasEditedRef.current = false;
       // Parent may re-pass the same prefill as initialText on the next render
       // (skill-card / cron keep it in a ref). Ignore that exact value once.
-      outer.ignoreInitialTextRef.current = submittedText;
-      outer.prevInitialTextRef.current = outer.initialText;
-      outer.onComposerCleared?.();
+      ignoreInitialTextRef.current = submittedText;
+      prevInitialTextRef.current = initialText;
+      onComposerCleared?.();
       requestAnimationFrame(() => {
-        const ta = outer.textareaRef.current;
-        if (ta && prevHeight > outer.MIN_TEXTAREA_HEIGHT) {
+        const ta = textareaRef.current;
+        if (ta && prevHeight > MIN_TEXTAREA_HEIGHT) {
           ta.style.transition = "none";
           ta.style.height = `${prevHeight}px`;
           // eslint-disable-next-line @typescript-eslint/no-unused-expressions
           ta.offsetHeight;
           ta.style.transition = "";
-          ta.style.height = `${outer.MIN_TEXTAREA_HEIGHT}px`;
+          ta.style.height = `${MIN_TEXTAREA_HEIGHT}px`;
         }
       });
     },
     [
-      outer.agentId,
-      outer.threadId,
-      outer.clearAttachments,
-      outer.MIN_TEXTAREA_HEIGHT,
-      outer.initialText,
-      outer.onComposerCleared,
+      setText,
+      agentId,
+      threadId,
+      clearAttachments,
+      userHasEditedRef,
+      ignoreInitialTextRef,
+      prevInitialTextRef,
+      initialText,
+      onComposerCleared,
+      textareaRef,
+      MIN_TEXTAREA_HEIGHT,
     ],
   );
 
   const submitMessage = useCallback(() => {
-    const trimmed = outer.text.trim();
-    if ((!trimmed && outer.attachments.length === 0) || outer.disabled) return;
-    const wireText = materializeSkillSlashes(
-      trimmed,
-      outer.skillTokenRefs,
-    ).trim();
-    const slashItem = outer.matchSlashCommand(wireText);
+    const trimmed = text.trim();
+    if ((!trimmed && attachments.length === 0) || disabled) return;
+    const wireText = materializeSkillSlashes(trimmed, skillTokenRefs).trim();
+    const slashItem = matchSlashCommand(wireText);
     if (slashItem && slashItem.spec.client_action !== "none") {
       // Slash actions are never queued — run immediately or leave input alone.
-      if (outer.isStreaming || outer.holdSend) return;
-      outer.runSlashCommand(slashItem);
+      if (isStreaming || holdSend) return;
+      runSlashCommand(slashItem);
       return;
     }
-    const ta = outer.textareaRef.current;
+    const ta = textareaRef.current;
     const prevHeight = ta ? ta.getBoundingClientRect().height : 0;
 
-    if ((outer.isStreaming && !outer.isTeam) || outer.holdSend) {
-      if (!outer.onQueue) return;
-      const result = outer.onQueue({
+    if ((isStreaming && !isTeam) || holdSend) {
+      if (!onQueue) return;
+      const result = onQueue({
         text: wireText,
-        attachments:
-          outer.attachments.length > 0 ? outer.attachments : undefined,
+        attachments: attachments.length > 0 ? attachments : undefined,
         composerContext: buildComposerContext({
-          skills: outer.selectedSkillSlugs,
-          connectors: outer.selectedConnectors,
-          knowledgeBaseIds: outer.selectedKnowledgeBaseIds,
-          selectedModel: outer.selectedModel,
-          reasoningMode: outer.reasoningMode,
-          reasoningEffort: outer.reasoningEffort,
+          skills: selectedSkillSlugs,
+          connectors: selectedConnectors,
+          knowledgeBaseIds: selectedKnowledgeBaseIds,
+          selectedModel,
+          reasoningMode,
+          reasoningEffort,
         }),
-        modelRef: resolveTurnModelRef(outer.selectedModel, outer.defaultModel),
+        modelRef: resolveTurnModelRef(selectedModel, defaultModel),
       });
       if (result === "full") {
-        outer.antMessage.warning(outer.t("chat.queue.full"));
+        message.warning(t("chat.queue.full"));
         return;
       }
       if (result === "empty") return;
@@ -85,73 +204,62 @@ export function useChatInputSubmit(outer: Record<string, any>) {
       return;
     }
 
-    outer.onSend(
-      wireText,
-      outer.attachments.length > 0 ? outer.attachments : undefined,
-    );
+    onSend(wireText, attachments.length > 0 ? attachments : undefined);
     resetComposerAfterSubmit(prevHeight, trimmed);
   }, [
-    outer.text,
-    outer.attachments,
-    outer.onSend,
-    outer.onQueue,
-    outer.disabled,
-    outer.isStreaming,
-    outer.holdSend,
-    outer.isTeam,
-    outer.matchSlashCommand,
-    outer.runSlashCommand,
+    text,
+    attachments,
+    disabled,
+    skillTokenRefs,
+    matchSlashCommand,
+    isStreaming,
+    holdSend,
+    runSlashCommand,
+    textareaRef,
+    isTeam,
+    onQueue,
+    selectedSkillSlugs,
+    selectedConnectors,
+    selectedKnowledgeBaseIds,
+    selectedModel,
+    reasoningMode,
+    reasoningEffort,
+    defaultModel,
+    t,
     resetComposerAfterSubmit,
-    outer.selectedConnectors,
-    outer.selectedKnowledgeBaseIds,
-    outer.selectedSkillSlugs,
-    outer.skillTokenRefs,
-    outer.selectedModel,
-    outer.reasoningMode,
-    outer.reasoningEffort,
-    outer.defaultModel,
-    outer.t,
+    onSend,
   ]);
-
-  outer.submitRef.current = submitMessage;
 
   const handleReclaimQueued = useCallback(
     (id: string) => {
-      if (!outer.onReclaimQueued) return;
+      if (!onReclaimQueued) return;
       const apply = () => {
-        const item = outer.onReclaimQueued(id);
+        const item = onReclaimQueued(id);
         if (!item) return;
-        outer.userHasEditedRef.current = true;
+        userHasEditedRef.current = true;
         const ctx = item.composerContext;
         const restoredText =
           ctx?.targetAgents && ctx.targetAgents.length > 0
-            ? ensureExpertMentions(
-                item.text,
-                ctx.targetAgents,
-                outer.availableAgents,
-              )
+            ? ensureExpertMentions(item.text, ctx.targetAgents, availableAgents)
             : item.text;
-        outer.setText(restoredText);
-        outer.restoreAttachments(item.attachments ?? []);
+        setText(restoredText);
+        restoreAttachments(item.attachments ?? []);
         if (ctx) {
-          outer.onConnectorsChange?.(ctx.connectors ?? []);
-          outer.onKnowledgeBaseIdsChange?.(ctx.knowledgeBaseIds ?? []);
+          onConnectorsChange?.(ctx.connectors ?? []);
+          onKnowledgeBaseIdsChange?.(ctx.knowledgeBaseIds ?? []);
           if (ctx.model !== undefined) {
-            outer.onModelChange?.(ctx.model);
+            onModelChange?.(ctx.model);
           } else if (item.modelRef !== undefined) {
-            outer.onModelChange?.(item.modelRef);
+            onModelChange?.(item.modelRef);
           }
           if (ctx.reasoningMode !== undefined) {
-            outer.onReasoningChange?.(
-              ctx.reasoningMode,
-              ctx.reasoningEffort || null,
-            );
+            onReasoningChange?.(ctx.reasoningMode, ctx.reasoningEffort || null);
           }
         } else if (item.modelRef !== undefined) {
-          outer.onModelChange?.(item.modelRef);
+          onModelChange?.(item.modelRef);
         }
         setTimeout(() => {
-          const el = outer.textareaRef.current;
+          const el = textareaRef.current;
           if (el) {
             el.focus();
             el.setSelectionRange(el.value.length, el.value.length);
@@ -159,12 +267,12 @@ export function useChatInputSubmit(outer: Record<string, any>) {
         }, 50);
       };
 
-      if (outer.text.trim() || outer.attachments.length > 0) {
-        outer.modal.confirm({
-          title: outer.t("chat.queue.reclaimOverwriteTitle"),
-          content: outer.t("chat.queue.reclaimOverwrite"),
-          okText: outer.t("common.confirm", "确认"),
-          cancelText: outer.t("common.cancel", "取消"),
+      if (text.trim() || attachments.length > 0) {
+        Modal.confirm({
+          title: t("chat.queue.reclaimOverwriteTitle"),
+          content: t("chat.queue.reclaimOverwrite"),
+          okText: t("common.confirm", "确认"),
+          cancelText: t("common.cancel", "取消"),
           onOk: apply,
         });
         return;
@@ -172,28 +280,31 @@ export function useChatInputSubmit(outer: Record<string, any>) {
       apply();
     },
     [
-      outer.onReclaimQueued,
-      outer.restoreAttachments,
-      outer.text,
-      outer.attachments.length,
-      outer.t,
-      outer.onConnectorsChange,
-      outer.onKnowledgeBaseIdsChange,
-      outer.onModelChange,
-      outer.onReasoningChange,
-      outer.availableAgents,
+      onReclaimQueued,
+      userHasEditedRef,
+      availableAgents,
+      setText,
+      restoreAttachments,
+      onConnectorsChange,
+      onKnowledgeBaseIdsChange,
+      onModelChange,
+      onReasoningChange,
+      textareaRef,
+      text,
+      attachments.length,
+      t,
     ],
   );
 
   // Pixel Avatar: listen for user input.
   useEffect(() => {
-    if (outer.onUserInput && outer.text.length > 0) {
-      outer.onUserInput();
+    if (onUserInput && text.length > 0) {
+      onUserInput();
     }
-  }, [outer.text, outer.onUserInput]);
+  }, [text, onUserInput]);
 
   const adjustHeight = useCallback(() => {
-    const ta = outer.textareaRef.current;
+    const ta = textareaRef.current;
     if (!ta) return;
     // Measure the content height on a detached clone instead of collapsing
     // the live textarea to height:"auto". That transient shrink reflows the
@@ -220,7 +331,7 @@ export function useChatInputSubmit(outer: Record<string, any>) {
       document.body.appendChild(clone);
       const h = clone.scrollHeight;
       document.body.removeChild(clone);
-      return Math.max(Math.min(h, 160), outer.MIN_TEXTAREA_HEIGHT);
+      return Math.max(Math.min(h, 160), MIN_TEXTAREA_HEIGHT);
     })();
     const current = ta.getBoundingClientRect().height;
     if (Math.abs(target - current) < 0.5) return; // height unchanged
@@ -230,73 +341,65 @@ export function useChatInputSubmit(outer: Record<string, any>) {
     // eslint-disable-next-line @typescript-eslint/no-unused-expressions
     ta.offsetHeight; // force reflow
     ta.style.transition = "";
-  }, [outer.MIN_TEXTAREA_HEIGHT]);
+  }, [textareaRef, MIN_TEXTAREA_HEIGHT]);
 
   useEffect(() => {
     adjustHeight();
-  }, [outer.text, adjustHeight]);
+  }, [text, adjustHeight]);
 
   const handlePolish = useCallback(async () => {
-    const draft = outer.text.trim();
-    if (
-      !draft ||
-      !outer.agentId ||
-      outer.polishing ||
-      outer.isStreaming ||
-      outer.holdSend ||
-      outer.disabled
-    )
+    const draft = text.trim();
+    if (!draft || !agentId || polishing || isStreaming || holdSend || disabled)
       return;
-    outer.setPolishing(true);
+    setPolishing(true);
     try {
-      const modelOverride = resolveTurnModelRef(
-        outer.selectedModel,
-        outer.defaultModel,
-      );
+      const modelOverride = resolveTurnModelRef(selectedModel, defaultModel);
       const result = await textAssistApi.assist({
         kind: "chat.prompt",
         text: draft,
-        agent_id: outer.agentId,
+        agent_id: agentId,
         // Omit model for automatic routing; pass only an explicit picker choice.
         ...(modelOverride ? { default_model: modelOverride } : {}),
       });
       const polished = stripThinkingTags(result.text?.trim() ?? "");
       if (!polished) {
-        outer.antMessage.error(outer.t("chat.polish.emptyResult"));
+        message.error(t("chat.polish.emptyResult"));
         return;
       }
-      outer.userHasEditedRef.current = true;
-      outer.setText(polished);
+      userHasEditedRef.current = true;
+      setText(polished);
       setTimeout(() => {
-        const el = outer.textareaRef.current;
+        const el = textareaRef.current;
         if (el) {
           el.focus();
           el.setSelectionRange(el.value.length, el.value.length);
         }
       }, 50);
     } catch (err: unknown) {
-      outer.antMessage.error(
-        err instanceof Error ? err.message : outer.t("chat.polish.failed"),
+      message.error(
+        err instanceof Error ? err.message : t("chat.polish.failed"),
       );
     } finally {
-      outer.setPolishing(false);
+      setPolishing(false);
     }
   }, [
-    outer.text,
-    outer.agentId,
-    outer.polishing,
-    outer.isStreaming,
-    outer.holdSend,
-    outer.disabled,
-    outer.selectedModel,
-    outer.defaultModel,
-    outer.t,
+    text,
+    agentId,
+    polishing,
+    isStreaming,
+    holdSend,
+    disabled,
+    setPolishing,
+    selectedModel,
+    defaultModel,
+    t,
+    userHasEditedRef,
+    setText,
+    textareaRef,
   ]);
 
-  const canSend = Boolean(
-    (outer.text.trim() || outer.attachments.length > 0) && !outer.disabled,
-  );
-  const showDrop = outer.dragOver || outer.nativeDropActive;
+  const canSend = Boolean((text.trim() || attachments.length > 0) && !disabled);
+  const showDrop = dragOver || nativeDropActive;
   return {
     canSend,
     handlePolish,

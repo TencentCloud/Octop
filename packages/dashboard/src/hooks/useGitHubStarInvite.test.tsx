@@ -3,8 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { InviteRecord } from "../utils/githubStarInvite";
 import { useGitHubStarInvite } from "./useGitHubStarInvite";
 
-const notification = { open: vi.fn(), destroy: vi.fn() };
-const message = { success: vi.fn() };
+const { notification, message } = vi.hoisted(() => ({
+  notification: { open: vi.fn(), destroy: vi.fn() },
+  message: { success: vi.fn() },
+}));
 const check = vi.fn();
 const t = (s: string) => s;
 let complete: (session: string, user: number) => void;
@@ -13,7 +15,8 @@ let focused: string;
 let pendingApproval: boolean;
 
 vi.mock("@octop/ui", () => ({
-  App: { useApp: () => ({ notification, message }) },
+  notification,
+  message,
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t }) }));
 vi.mock("./useCurrentUser", () => ({ useCurrentUser: () => ({ id: 12 }) }));

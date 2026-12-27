@@ -43,8 +43,9 @@ import { SessionModeMenu, sessionModeIcon } from "./SessionModeMenu";
 import SlashCommandMenu from "./SlashCommandMenu";
 import { SHORTCUT_ICON_TONE_CLASS } from "../utils/slashShortcutStyles";
 import type { CompactPickerKey } from "./ChatInputActionsRow";
+import type { BuildChatInputMenusParams } from "./chatInputTypes";
 
-export function buildChatInputMenus(outer: Record<string, any>) {
+export function buildChatInputMenus(outer: BuildChatInputMenusParams) {
   const reasoningMenu = outer.reasoningModelCapability ? (
     <div className="max-h-70 w-full min-w-0 overflow-y-auto p-1 group-[]/flyout:max-h-none group-[]/flyout:overflow-auto">
       <div className="flex min-h-8.5 items-center gap-1 overflow-hidden px-2 py-1.5 text-sm font-semibold text-foreground [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap">
@@ -101,13 +102,13 @@ export function buildChatInputMenus(outer: Record<string, any>) {
               {outer.activeReasoningMode === mode && <Check size={16} />}
             </button>
           ))}
-          {outer.reasoningModelCapability.efforts.length > 0 && (
+          {(outer.reasoningModelCapability.efforts?.length ?? 0) > 0 && (
             <>
               <div className="mx-1 mt-1.25 mb-0 h-px bg-(--border)" />
               <div className={outer.REASONING_SECTION_LABEL_CLASS}>
                 {outer.t("chat.reasoningEffort", "思考强度")}
               </div>
-              {outer.reasoningModelCapability.efforts.map((effort: any) => (
+              {outer.reasoningModelCapability.efforts?.map((effort: string) => (
                 <button
                   key={effort}
                   type="button"
@@ -608,7 +609,7 @@ export function buildChatInputMenus(outer: Record<string, any>) {
             !outer.browserLastRecordingId
           }
           onClick={() => {
-            outer.onReplayBrowserRecording();
+            outer.onReplayBrowserRecording?.();
             outer.closePlusMenu();
           }}
         >

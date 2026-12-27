@@ -1,3 +1,4 @@
+import { message, Modal } from "@octop/ui";
 import {
   knowledgeBasesApi,
   type KnowledgeAdvancedSettings,
@@ -29,8 +30,6 @@ export function useKnowledgeFeatureActions(
     loadGraphOptions,
     loadOcrOptions,
     loadRerankOptions,
-    message,
-    modal,
     ocrBackend,
     ocrEnabledDraft,
     ocrModel,
@@ -136,7 +135,7 @@ export function useKnowledgeFeatureActions(
           (capability.ocr?.model !== ocrModel ||
             capability.ocr?.provider_id !== ocrProviderId)))
     ) {
-      modal.confirm({
+      Modal.confirm({
         title: t("knowledgeBases.rebuildConfirmTitle"),
         content: t("knowledgeBases.rebuildConfirmDescription"),
         okText: t("common.confirm"),
@@ -255,7 +254,7 @@ export function useKnowledgeFeatureActions(
   const startOnnxDownload = async (modelId: string) => {
     const selected = catalog.find((model) => model.id === modelId);
     const size = formatSizeGb(selected?.size_gb);
-    modal.confirm({
+    Modal.confirm({
       title: t("models.localDownloadConfirmTitle"),
       content: t("models.localDownloadConfirmOnnx", {
         name: modelId,
@@ -265,7 +264,7 @@ export function useKnowledgeFeatureActions(
       cancelText: t("common.cancel"),
       // Return void so antd closes this confirm immediately. An async onOk
       // stays open (OK button loading) until downloadOnnx settles, and
-      // modal.confirm is pinned at z-index 2000, above the progress dialog.
+      // Modal.confirm is pinned at z-index 2000, above the progress dialog.
       onOk: () => {
         setOnnxDownloading(true);
         setDownloadProgressModel(modelId);

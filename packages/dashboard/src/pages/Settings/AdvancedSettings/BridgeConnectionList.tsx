@@ -273,7 +273,7 @@ export function BridgeConnectionList({
     } finally {
       setRefreshing(false);
     }
-  }, [refreshing, reload]);
+  }, [refreshing, reload, setRefreshing]);
 
   const listToolbar = (
     <div className="flex flex-wrap items-center justify-between gap-3 p-0">

@@ -11,8 +11,9 @@ import ChatInputPreviewBar from "./ChatInputPreviewBar";
 import ChatInputActionsRow from "./ChatInputActionsRow";
 import ChatQueuedMessages from "./ChatQueuedMessages";
 import { isSlashCommandText } from "../utils/slashText";
+import type { ChatInputBodyProps } from "./chatInputTypes";
 
-export function ChatInputBody(outer: Record<string, any>) {
+export function ChatInputBody(outer: ChatInputBodyProps) {
   return (
     <div
       ref={outer.shellRef}
@@ -99,7 +100,7 @@ export function ChatInputBody(outer: Record<string, any>) {
                 : outer.t("chatWelcome.inputPlaceholder", "Message Octop...")
             }
             rows={1}
-            disabled={outer.disabled}
+            disabled={Boolean(outer.disabled)}
             enterKeyHint={outer.isMobile ? "enter" : undefined}
           />
           {/*
@@ -166,9 +167,9 @@ export function ChatInputBody(outer: Record<string, any>) {
 
         <ChatInputActionsRow
           isMobile={outer.isMobile}
-          isStreaming={outer.isStreaming || outer.holdSend}
+          isStreaming={Boolean(outer.isStreaming || outer.holdSend)}
           isTeam={outer.isTeam}
-          disabled={outer.disabled}
+          disabled={Boolean(outer.disabled)}
           canSend={outer.canSend}
           text={outer.text}
           polishing={outer.polishing}

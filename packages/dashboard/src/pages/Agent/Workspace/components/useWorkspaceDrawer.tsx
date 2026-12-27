@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App, type TreeDataNode, type TreeProps } from "@octop/ui";
+import { type TreeDataNode, type TreeProps, message } from "@octop/ui";
 import { Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request, requestBlob, requestUpload } from "@/api/request";
@@ -53,7 +53,6 @@ export function useWorkspaceDrawer({
   embedded = false,
 }: WorkspaceDrawerProps) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const isMobile = useIsMobile();
   const timeZone = useServerTimezone();
   const { agents } = useAgent((state) => ({ agents: state.agents }));
@@ -785,7 +784,6 @@ export function useWorkspaceDrawer({
     handleEdit,
     loadDirEntries,
     mobilePane,
-    modal,
     modelKind,
     navigateToDir,
     onDrop,

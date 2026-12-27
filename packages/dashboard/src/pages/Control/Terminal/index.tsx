@@ -134,10 +134,6 @@ const TerminalTab = memo(function TerminalTab({
   // termRef is set by TerminalView once xterm is initialised
   const termRef = useRef<TerminalViewHandle | null>(null);
 
-  // Keep a stable ref to the latest termRef so closures always see current value
-  const termRefStable = useRef(termRef);
-  termRefStable.current = termRef;
-
   // Track whether the WS has been connected already
   const connectedRef = useRef(false);
   const callbacksRef = useRef<TerminalCallbacks | null>(null);
@@ -165,12 +161,12 @@ const TerminalTab = memo(function TerminalTab({
     const cbs: TerminalCallbacks = {
       onOutput: (data) => {
         onOutputCapture?.(sessionId, data);
-        termRefStable.current.current?.write(data);
+        termRef.current?.write(data);
       },
       onHistory: (data) => {
         // Authoritative scrollback replay: reset then rewrite so a fresh xterm
         // (after refresh) and a reconnect (filling the drop gap) both converge.
-        const term = termRefStable.current.current;
+        const term = termRef.current;
         term?.reset();
         term?.write(data);
       },
@@ -178,7 +174,7 @@ const TerminalTab = memo(function TerminalTab({
         onConnStateChange(sessionId, state);
       },
       onExit: (code) => {
-        termRefStable.current.current?.write(
+        termRef.current?.write(
           `\r\n\x1b[90m[${t("terminal.processExited")} (${code})]\x1b[0m\r\n`,
         );
       },

@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
 import {
-  App,
   Button,
   Form,
   Input,
@@ -13,6 +12,8 @@ import {
   SheetHeader,
   SheetTitle,
   cn,
+  message,
+  Modal,
 } from "@octop/ui";
 
 import { Activity, Check, CheckCircle, Search, Trash2 } from "lucide-react";
@@ -212,7 +213,6 @@ function ConfigureDrawer({
   onSaved,
 }: ConfigureDrawerProps) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -341,7 +341,7 @@ function ConfigureDrawer({
   };
 
   const handleRevoke = () => {
-    modal.confirm({
+    Modal.confirm({
       title: t("setupWizard.search.revokeTitle", { name: provider.name }),
       content: t("setupWizard.search.revokeConfirm", { name: provider.name }),
       okText: t("setupWizard.search.revoke"),

@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { ChevronRight, FilePen, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { App, Button, Modal, Spin, cn } from "@octop/ui";
+import { Button, Modal, Spin, cn, message } from "@octop/ui";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useChatFilePreview } from "../ChatFilePreviewContext";
 import { isWriteToolName } from "../constants";
@@ -117,7 +117,6 @@ export default function TurnFileChangeCard({
   onOpenList?: () => void;
 }) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const filePreview = useChatFilePreview();
   const threadId = filePreview?.threadId ?? null;
   const [expanded, setExpanded] = useState(false);

@@ -98,7 +98,6 @@ export function WorkspaceDrawerBody({
     isProjectMode,
     loadDirEntries,
     mobilePane,
-    modal,
     modelKind,
     navigateToDir,
     onDrop,
@@ -177,7 +176,7 @@ export function WorkspaceDrawerBody({
                   label: t("common.delete"),
                   danger: true,
                   onClick: () => {
-                    modal.confirm({
+                    Modal.confirm({
                       title: target.is_dir
                         ? t("workspace.deleteDirConfirm")
                         : t("workspace.deleteConfirm"),

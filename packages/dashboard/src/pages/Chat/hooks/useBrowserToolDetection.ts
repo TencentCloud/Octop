@@ -6,7 +6,6 @@ import type { ChatMessage } from "./useChat";
 export function useBrowserToolDetection(
   activeThreadId: string | null,
   messages: ChatMessage[],
-  refreshBrowserSession: () => void,
 ) {
   const [hasBrowserTool, setHasBrowserTool] = useState(false);
 
@@ -22,12 +21,9 @@ export function useBrowserToolDetection(
         isBrowserToolName(event.toolName)
       ) {
         setHasBrowserTool(true);
-        if (event.kind === "toolDone") {
-          refreshBrowserSession();
-        }
       }
     });
-  }, [activeThreadId, refreshBrowserSession]);
+  }, [activeThreadId]);
 
   return { hasBrowserTool, setHasBrowserTool };
 }
