@@ -6,13 +6,14 @@ import html
 import io
 import json
 import os
-import re
 import shutil
 import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from packaging.version import InvalidVersion, Version
 
 from octop import __version__ as OCTOP_VERSION
 from octop.config import DEFAULT_THEME, normalize_theme_id
@@ -36,7 +37,6 @@ MAX_THEME_ZIP_BYTES = 100 * 1024 * 1024
 MAX_THEME_ZIP_ENTRIES = 5000
 MAX_THEME_UNCOMPRESSED_BYTES = 250 * 1024 * 1024
 
-_VERSION_PART_RE = re.compile(r"\d+")
 _PREVIEW_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"})
 _PREVIEW_MEDIA_TYPES = {
     ".png": "image/png",
@@ -95,29 +95,18 @@ class ActiveThemeResolution:
     manifest: ThemeManifest | None = None
 
 
-def _parse_version_tuple(version: str) -> tuple[int, ...] | None:
-    parts = _VERSION_PART_RE.findall(version.strip())
-    if not parts:
-        return None
-    return tuple(int(p) for p in parts[:4])
-
-
 def is_octop_version_compatible(
     min_octop_version: str,
     current_version: str = OCTOP_VERSION,
 ) -> bool:
-    """True when *current_version* satisfies *min_octop_version*."""
+    """True when *current_version* satisfies *min_octop_version* (PEP 440)."""
     req = min_octop_version.strip()
     if not req:
         return True
-    req_tuple = _parse_version_tuple(req)
-    cur_tuple = _parse_version_tuple(current_version)
-    if req_tuple is None or cur_tuple is None:
+    try:
+        return Version(current_version.strip()) >= Version(req)
+    except InvalidVersion:
         return False
-    max_len = max(len(req_tuple), len(cur_tuple))
-    req_padded = req_tuple + (0,) * (max_len - len(req_tuple))
-    cur_padded = cur_tuple + (0,) * (max_len - len(cur_tuple))
-    return cur_padded >= req_padded
 
 
 def _resolve_entry_dir(theme_dir: Path, entry: str) -> Path:

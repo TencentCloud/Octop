@@ -93,9 +93,54 @@ test("resolveActiveThemeRoot envTheme overrides config.json", () => {
   assert.deepEqual(res, { ok: true, themeId: "default", root: BUILTIN });
 });
 
-test("isOctopVersionCompatible and renderThemeErrorHtml", () => {
+test("isOctopVersionCompatible follows PEP 440 ordering", () => {
+  assert.equal(isOctopVersionCompatible("", "0.1.0"), true);
   assert.equal(isOctopVersionCompatible("0.1.0", "0.2.0"), true);
   assert.equal(isOctopVersionCompatible("2.0.0", "1.9.9"), false);
+  assert.equal(isOctopVersionCompatible("1.0.3b12", "1.0.3"), true);
+  assert.equal(isOctopVersionCompatible("1.0.3b12", "1.0.3rc1"), true);
+  assert.equal(isOctopVersionCompatible("1.0.3rc1", "1.0.3"), true);
+  assert.equal(isOctopVersionCompatible("1.0.3b12", "1.0.3b11"), false);
+  assert.equal(isOctopVersionCompatible("1.0.3b12", "1.0.3b12"), true);
+  assert.equal(isOctopVersionCompatible("1.0.3", "1.0.3.post1"), true);
+  assert.equal(isOctopVersionCompatible("1.0.3a1", "1.0.3.dev1"), false);
+  assert.equal(isOctopVersionCompatible("1.0.3", "1.0.3.dev1"), false);
+  assert.equal(isOctopVersionCompatible("1.0.3.post1", "1.0.3"), false);
+  assert.equal(isOctopVersionCompatible("1.0.3", "v1.0.3"), true);
+  assert.equal(isOctopVersionCompatible("not-a-version", "1.0.3"), false);
+  assert.equal(isOctopVersionCompatible("1.0.3", "not-a-version"), false);
+});
+
+test("resolveActiveThemeRoot loads beta-minimum theme on final release", () => {
+  const files = new Map<string, string>([
+    [resolve(HOME, "config.json"), JSON.stringify({ theme: "lite" })],
+    [
+      resolve(HOME, "themes", "lite", "theme.json"),
+      JSON.stringify({
+        id: "lite",
+        name: "Lite",
+        version: "1.2.0",
+        entry: "dist",
+        min_octop_version: "1.0.3b12",
+      }),
+    ],
+  ]);
+  const existing = new Set<string>([resolve(HOME, "themes", "lite", "dist", "index.html")]);
+  const res = resolveActiveThemeRoot({
+    octopHome: HOME,
+    builtinRoot: BUILTIN,
+    currentVersion: "1.0.3",
+    readText: (p) => files.get(p) ?? null,
+    exists: (p) => existing.has(p),
+  });
+  assert.deepEqual(res, {
+    ok: true,
+    themeId: "lite",
+    root: resolve(HOME, "themes", "lite", "dist"),
+  });
+});
+
+test("renderThemeErrorHtml escapes html", () => {
   const html = renderThemeErrorHtml("<bad>", "missing index.html", "/tmp/config.json");
   assert.equal(html.includes("<bad>"), false);
   assert.equal(html.includes("OCTOP_THEME=default"), true);

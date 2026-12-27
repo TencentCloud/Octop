@@ -139,11 +139,41 @@ def test_parse_theme_rejects_escape_entry(tmp_path: Path) -> None:
         parse_theme_dir(theme_dir, expected_id="evil")
 
 
-def test_version_compatibility() -> None:
-    assert is_octop_version_compatible("", "0.1.0") is True
-    assert is_octop_version_compatible("0.1.0", "0.1.0") is True
-    assert is_octop_version_compatible("0.1.0", "0.2.0") is True
-    assert is_octop_version_compatible("2.0.0", "1.9.9") is False
+@pytest.mark.parametrize(
+    ("min_version", "current_version", "expected"),
+    [
+        ("", "0.1.0", True),
+        ("0.1.0", "0.1.0", True),
+        ("0.1.0", "0.2.0", True),
+        ("2.0.0", "1.9.9", False),
+        ("1.0.3b12", "1.0.3", True),
+        ("1.0.3b12", "1.0.3rc1", True),
+        ("1.0.3rc1", "1.0.3", True),
+        ("1.0.3b12", "1.0.3b11", False),
+        ("1.0.3b12", "1.0.3b12", True),
+        ("1.0.3", "1.0.3.post1", True),
+        ("1.0.3a1", "1.0.3.dev1", False),
+        ("1.0.3", "1.0.3.dev1", False),
+        ("1.0.3.post1", "1.0.3", False),
+        ("1.0.3", "v1.0.3", True),
+        ("not-a-version", "1.0.3", False),
+        ("1.0.3", "not-a-version", False),
+    ],
+)
+def test_version_compatibility(min_version: str, current_version: str, expected: bool) -> None:
+    assert is_octop_version_compatible(min_version, current_version) is expected
+
+
+def test_final_release_loads_theme_requiring_beta(tmp_path: Path) -> None:
+    themes_dir = tmp_path / "themes"
+    builtin_dir = tmp_path / "builtin"
+    builtin_dir.mkdir()
+    (builtin_dir / "index.html").write_text("<h1>Default</h1>", encoding="utf-8")
+    _make_theme(themes_dir, "lite", min_octop_version="1.0.3b12")
+
+    resolved = resolve_active_theme("lite", themes_dir, builtin_dir, current_version="1.0.3")
+    assert resolved.valid is True
+    assert resolved.dashboard_dir == (themes_dir / "lite" / "dist").resolve()
 
 
 def test_install_zip_and_delete_theme(tmp_path: Path) -> None:
