@@ -21,6 +21,7 @@ import {
 import { MessageFileCard } from "@/pages/Chat/components/MessageFileCard";
 import { parseKnowledgeCitations } from "@/utils/parseKnowledgeCitations";
 import type { ToolRenderProps } from "../types";
+import { extractExecuteCommandSummary } from "./executeCommandSummary";
 
 const THINKING_DOT_CLASS =
   "size-1.25 rounded-full bg-primary opacity-60 animate-[chatThinkingPulse_1.4s_ease-in-out_infinite] [&:nth-child(2)]:[animation-delay:0.2s] [&:nth-child(3)]:[animation-delay:0.4s]";
@@ -146,6 +147,10 @@ export function DefaultToolRenderer({
         : t("common.pending", "Pending");
   const deferredLabel = resolveDeferredToolLabel(toolName, args, displayName);
   const deferredTarget = deferredCallTargetName(args);
+  const commandSummary = useMemo(
+    () => extractExecuteCommandSummary(toolName, args),
+    [toolName, args],
+  );
   const ToolIcon = builtinToolIcon(
     deferredLabel && deferredTarget ? deferredTarget : toolName,
   );
@@ -159,6 +164,7 @@ export function DefaultToolRenderer({
       <button
         type="button"
         data-slot="ai-tool-header"
+        title={commandSummary?.fullCommand}
         className={cn(
           "flex w-full cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-left text-inherit shadow-xs transition-[background,border-color] duration-150 ease-[ease] hover:border-[color-mix(in_srgb,var(--foreground)_18%,var(--border))] hover:bg-accent",
           running &&
@@ -177,10 +183,24 @@ export function DefaultToolRenderer({
         >
           <ToolIcon size={14} strokeWidth={2.2} aria-hidden />
         </span>
-        <code className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[12px] text-foreground">
+        <code
+          className={cn(
+            "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[12px] text-foreground",
+            commandSummary && "shrink-0",
+          )}
+        >
           {deferredLabel ??
             resolveToolLabel(toolName, displayNameProp, displayName)}
         </code>
+        {commandSummary ? (
+          <span
+            data-slot="ai-tool-command"
+            className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted-foreground"
+            title={commandSummary.fullCommand}
+          >
+            {commandSummary.summary}
+          </span>
+        ) : null}
         {running ? (
           <span
             data-slot="ai-tool-live-dots"

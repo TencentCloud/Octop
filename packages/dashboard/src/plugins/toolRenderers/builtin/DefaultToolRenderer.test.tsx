@@ -103,3 +103,101 @@ describe("DefaultToolRenderer streaming chrome", () => {
     ).toBeNull();
   });
 });
+
+describe("DefaultToolRenderer execute command summary", () => {
+  it("shows the first non-empty line of a multiline command and full command on hover", () => {
+    const command = "\n  python3   scripts/build.py --all\n  echo done";
+    render(
+      <DefaultToolRenderer
+        {...base}
+        toolName="execute"
+        displayName="执行指令"
+        status="done"
+        isStreaming={false}
+        args={{ command }}
+        output="ok"
+      />,
+    );
+
+    expect(screen.getByText("执行指令")).toBeInTheDocument();
+    const summaryEl = document.querySelector('[data-slot="ai-tool-command"]');
+    expect(summaryEl).toHaveTextContent("python3 scripts/build.py --all");
+    expect(summaryEl).toHaveAttribute("title", command.trim());
+    const header = document.querySelector('[data-slot="ai-tool-header"]');
+    expect(header).toHaveAttribute("title", command.trim());
+  });
+
+  it("extracts a command summary from partial streaming JSON args", () => {
+    render(
+      <DefaultToolRenderer
+        {...base}
+        toolName="execute"
+        displayName="执行指令"
+        args='{"command": "git status --short\n'
+      />,
+    );
+
+    const summaryEl = document.querySelector('[data-slot="ai-tool-command"]');
+    expect(summaryEl).toHaveTextContent("git status --short");
+  });
+
+  it("unwraps call_deferred_tool targeting execute", () => {
+    render(
+      <DefaultToolRenderer
+        {...base}
+        toolName="call_deferred_tool"
+        displayName="按需调用"
+        status="done"
+        isStreaming={false}
+        args={{
+          name: "mcp__shell__execute",
+          arguments: JSON.stringify({ cmd: "ls -la /tmp" }),
+        }}
+        output="ok"
+      />,
+    );
+
+    const summaryEl = document.querySelector('[data-slot="ai-tool-command"]');
+    expect(summaryEl).toHaveTextContent("ls -la /tmp");
+    expect(summaryEl).toHaveAttribute("title", "ls -la /tmp");
+  });
+
+  it("prefers description for the summary while retaining the full command in title", () => {
+    render(
+      <DefaultToolRenderer
+        {...base}
+        toolName="bash"
+        displayName="执行指令"
+        status="done"
+        isStreaming={false}
+        args={{
+          description: "Run unit tests",
+          command: "uv run pytest -q",
+        }}
+        output="ok"
+      />,
+    );
+
+    const summaryEl = document.querySelector('[data-slot="ai-tool-command"]');
+    expect(summaryEl).toHaveTextContent("Run unit tests");
+    expect(summaryEl).toHaveAttribute("title", "uv run pytest -q");
+  });
+
+  it("does not render command summary chrome for non-shell tools", () => {
+    render(
+      <DefaultToolRenderer
+        {...base}
+        toolName="read_file"
+        displayName="读取文件"
+        status="done"
+        isStreaming={false}
+        args={{ command: "should not appear" }}
+        output="ok"
+      />,
+    );
+
+    expect(
+      document.querySelector('[data-slot="ai-tool-command"]'),
+    ).not.toBeInTheDocument();
+  });
+});
