@@ -6,7 +6,7 @@ import json
 import logging
 from typing import Any
 
-from octop_harness.security.models import SecurityPolicy
+from octop_harness.security.models import DEFAULT_HITL_TOOLS, SecurityPolicy
 
 from octop.infra.db.repos.settings import SettingsRepo
 
@@ -50,7 +50,14 @@ class SecuritySettingsStore:
         return resolved
 
     def harness_policy(self) -> SecurityPolicy:
-        return self.load()
+        policy = self.load()
+        # write_env_file modifies workspace files and shell env: require approval whenever write_file does.
+        tools = (
+            list(DEFAULT_HITL_TOOLS) if policy.hitl.tools == "default" else list(policy.hitl.tools)
+        )
+        if "write_file" in tools and "write_env_file" not in tools:
+            policy.hitl.tools = [*tools, "write_env_file"]
+        return policy
 
 
 def tool_execution_may_pause(policy: SecurityPolicy) -> bool:

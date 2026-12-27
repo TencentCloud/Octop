@@ -127,3 +127,15 @@ async def test_settings_hitl_is_readable_by_regular_user(
         "tool_guard_require_approval": True,
         "show_approval_ui": True,
     }
+
+
+@pytest.mark.asyncio
+async def test_security_defaults_include_write_env_file(
+    env_admin_client: tuple[httpx.AsyncClient, dict[str, str]],
+) -> None:
+    client, auth = env_admin_client
+    resp = await client.get("/api/admin/security/defaults", headers=auth)
+    assert resp.status_code == 200, resp.text
+    hitl_tools = resp.json()["hitl_tools"]
+    assert "write_file" in hitl_tools
+    assert "write_env_file" in hitl_tools

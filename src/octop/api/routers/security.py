@@ -225,8 +225,11 @@ async def get_security_defaults(
 ) -> SecurityDefaultsResponse:
     store = _rules_store(server)
     raw = store.list_catalog()
+    hitl_tools = list(DEFAULT_HITL_TOOLS)
+    if "write_file" in hitl_tools and "write_env_file" not in hitl_tools:
+        hitl_tools.append("write_env_file")
     return SecurityDefaultsResponse(
-        hitl_tools=list(DEFAULT_HITL_TOOLS),
+        hitl_tools=hitl_tools,
         hitl_tool_catalog=[
             HitlToolCatalogItem(name=e.name, label_zh=e.label_zh, label_en=e.label_en)
             for e in hitl_tool_catalog()
