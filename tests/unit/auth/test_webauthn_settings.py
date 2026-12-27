@@ -9,6 +9,7 @@ import pytest
 from octop.infra.auth.mfa.service import MfaService
 from octop.infra.auth.mfa.settings import (
     SETTINGS_KEY,
+    assert_origin_allowed,
     load_view,
     passkey_block_reason,
     passwordless_login_enabled,
@@ -114,3 +115,39 @@ def test_different_origin_is_rejected() -> None:
         )
         == "origin"
     )
+
+
+def test_save_settings_normalizes_rp_id_and_origins() -> None:
+    store = _Memory()
+    saved = save_settings(
+        store,
+        {
+            "rp_id": "https://Octop.Example.com:8443/octop/app",
+            "origins": [
+                "https://Octop.Example.com/octop/app/",
+                "https://octop.example.com:443/login",
+                "https://octop.example.com:8443/octop/app",
+            ],
+        },
+    )
+    assert saved["rp_id"] == "octop.example.com"
+    assert saved["origins"] == [
+        "https://octop.example.com",
+        "https://octop.example.com:8443",
+    ]
+
+
+def test_legacy_subpath_origin_matches_browser_origin() -> None:
+    store = _configured("https://octop.example.com/octop/app")
+    assert passkey_block_reason(store, "https://octop.example.com") is None
+    assert assert_origin_allowed(store, "https://octop.example.com") == (
+        "octop.example.com",
+        ["https://octop.example.com"],
+    )
+
+
+def test_save_settings_rejects_ip_literal_wrapped_in_url() -> None:
+    store = _Memory()
+    with pytest.raises(OctopError) as exc_info:
+        save_settings(store, {"rp_id": "https://192.168.1.5/octop/app"})
+    assert exc_info.value.code is ErrorCode.WEBAUTHN_INVALID_DOMAIN
