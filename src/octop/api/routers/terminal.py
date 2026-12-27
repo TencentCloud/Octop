@@ -666,14 +666,15 @@ async def terminal_context(
     assert_agent_owner(row, user)
     # AI-facing path: persisted config value (e.g. ``/.octop/workspaces/<id>``).
     # PTY spawn still uses the host-mapped path via resolve_agent_workspace_dir.
-    if workspace_id:
+    ws_id = workspace_id.strip() if isinstance(workspace_id, str) else ""
+    if ws_id:
         from octop.api.common.project_workspace import (
             require_live_workspace_dir,
             validate_agent_for_workspace_dir,
         )
 
         _ws, live_dir = await asyncio.to_thread(
-            require_live_workspace_dir, workspace_id, user_id=user.id, server=server
+            require_live_workspace_dir, ws_id, user_id=user.id, server=server
         )
         validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
         workspace_dir = str(live_dir)
@@ -777,7 +778,8 @@ async def terminal_ws(
         await websocket.close(code=4003, reason="agent not owned by user")
         return
     scope_id = agent_id
-    if workspace_id:
+    ws_id = workspace_id.strip() if isinstance(workspace_id, str) else ""
+    if ws_id:
         from octop.api.common.project_workspace import (
             require_live_workspace_dir,
             validate_agent_for_workspace_dir,
@@ -785,14 +787,14 @@ async def terminal_ws(
 
         try:
             _ws, live_dir = await asyncio.to_thread(
-                require_live_workspace_dir, workspace_id, user_id=user.id, server=server
+                require_live_workspace_dir, ws_id, user_id=user.id, server=server
             )
             validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
         except OctopError as exc:
             await websocket.close(code=4003, reason=exc.code.value)
             return
         workspace_dir = str(live_dir)
-        scope_id = f"{agent_id}@{workspace_id}"
+        scope_id = f"{agent_id}@{ws_id}"
     else:
         workspace_dir = str(resolve_agent_workspace_dir(server, agent_id))
 

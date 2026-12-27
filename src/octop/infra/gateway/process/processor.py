@@ -2572,8 +2572,8 @@ class GlobalProcessor:
         if not ws_cwd:
             thread = self._thread_registry.get_thread(thread_id)
             if thread is not None:
-                ws_id = ws_id or thread.workspace_id
-                ws_cwd = thread.cwd
+                ws_id = ws_id or getattr(thread, "workspace_id", None)
+                ws_cwd = getattr(thread, "cwd", None)
         if not isinstance(ws_cwd, str) or not ws_cwd.strip():
             return
         configurable = request.get("configurable")

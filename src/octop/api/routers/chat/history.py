@@ -383,7 +383,7 @@ async def create_thread(
     agent_id: str,
     as_user: int | None = None,
     rebind: bool = True,
-    workspace_id: str | None = Query(default=None),
+    workspace_id: str | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
