@@ -142,6 +142,9 @@ export default function SecuritySettingsPage() {
         fs_paths: pathsToText(cfg.filesystem.rules),
         pii_enabled: cfg.pii.enabled,
         pii_strategy: cfg.pii.strategy,
+        ...(typeof cfg.pii.detect_personal_info === "boolean"
+          ? { pii_detect_personal: cfg.pii.detect_personal_info }
+          : {}),
         skill_scan_mode: cfg.skill_scan.mode,
         tool_guard_enabled: cfg.tool_guard?.enabled ?? true,
         tool_guard_mode: cfg.tool_guard?.mode ?? "warn",
@@ -170,6 +173,9 @@ export default function SecuritySettingsPage() {
     setLoading(false);
   }, [canPolicy, fetchPolicy]);
 
+  const supportsPersonalToggle =
+    typeof policy?.pii.detect_personal_info === "boolean";
+
   const handleSave = async () => {
     try {
       await form.validateFields();
@@ -197,6 +203,14 @@ export default function SecuritySettingsPage() {
           enabled: values.pii_enabled ?? policy?.pii.enabled ?? true,
           strategy: values.pii_strategy ?? policy?.pii.strategy ?? "mask",
           surfaces: policy?.pii.surfaces ?? ["input", "output", "tool_results"],
+          ...(supportsPersonalToggle
+            ? {
+                detect_personal_info:
+                  values.pii_detect_personal ??
+                  policy?.pii.detect_personal_info ??
+                  true,
+              }
+            : {}),
         };
       }
       if (userCan(user, SECURITY_TAB_PERMISSIONS.skill_scan)) {
@@ -324,6 +338,16 @@ export default function SecuritySettingsPage() {
                 >
                   <Switch />
                 </Form.Item>
+                {supportsPersonalToggle ? (
+                  <Form.Item
+                    name="pii_detect_personal"
+                    label={t("security.piiDetectPersonal")}
+                    extra={t("security.piiDetectPersonalHint")}
+                    valuePropName="checked"
+                  >
+                    <Switch />
+                  </Form.Item>
+                ) : null}
                 <Form.Item
                   name="pii_strategy"
                   label={t("security.piiStrategy")}
