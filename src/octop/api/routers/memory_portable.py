@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from octop.api.common.agent import require_agent_owner_row
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.common.content_disposition import content_disposition
-from octop.api.common.memory_client import memory_db_path_for_cfg, memory_namespace
+from octop.api.common.memory_client import memory_db_path_for_cfg
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.memory.backend import open_memory_kwargs
 from octop.infra.errors import ErrorCode, OctopError
@@ -45,18 +45,18 @@ def _agent_config_dict(server: Any, agent_id: str) -> dict[str, Any]:
 
 
 def _refuse_postgres_portable(server: Any, agent_id: str) -> None:
-    """Portable pack/adopt is a SQLite-file mechanism; PostgreSQL memory has a
-    different migration model.
+    """Portable adopt/doctor against a PostgreSQL-backed agent is not supported.
 
-    SQLite: one file per agent — pack/adopt moves that file's contents between
+    SQLite: one file per agent — adopt/doctor move that file's contents between
     hosts (Octop / OpenClaw / hermes).
 
     PostgreSQL: all agents share fixed tables in the ``octop_memory`` schema,
-    isolated by a ``namespace`` column. There is no per-agent file to pack, and
-    ``pg_dump`` of the schema must NOT be suggested as a substitute — it would
-    export every agent's memory, not just this one. The supported way to give
-    another host (e.g. OpenClaw) access is to point it at the same DSN and
-    namespace, where the memory is simply shared rather than migrated.
+    isolated by a ``namespace`` column. There is no per-agent file, and
+    ``pg_dump`` of the schema must NOT be used as a substitute — it would
+    export every agent's memory, not just this one. Packing a PostgreSQL agent
+    is supported through the backend-agnostic export path in
+    :mod:`octop.infra.agents.memory.portable`; importing such a package back
+    into a PostgreSQL namespace is not.
     """
     workspace = resolve_agent_workspace_dir(server, agent_id)
     _ns, backend, _cfg = open_memory_kwargs(
@@ -68,10 +68,11 @@ def _refuse_postgres_portable(server: Any, agent_id: str) -> None:
     if backend == "postgres":
         raise OctopError(
             ErrorCode.SLASH_BAD_ARGS,
-            "portable memory pack/adopt only supports sqlite memory backends; "
+            "portable memory adopt/doctor only supports sqlite memory backends; "
             "this agent's memory lives in shared PostgreSQL tables (isolated by "
-            "namespace), so there is no per-agent file to pack. To use this "
-            "agent's memory from another host (e.g. OpenClaw), point that host "
+            "namespace), so there is no per-agent file to adopt into or inspect. "
+            "Packing this agent's memory is supported via /memory/portable/pack; "
+            "to use the memory from another host (e.g. OpenClaw), point that host "
             "at the same PostgreSQL DSN and namespace instead of migrating.",
             status=501,
         )
@@ -129,36 +130,61 @@ async def pack_agent_memory(
 ) -> StreamingResponse:
     """Package the agent's memory into a .hmpkg file and serve it as a download attachment."""
     require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
-    _refuse_postgres_portable(server, agent_id)
 
     try:
-        from octop_memory.operations.migration.portable import pack
-        from octop_memory.operations.migration.portable.models import SourceInfo
-        from octop_memory.operations.migration.portable.sources import _probe_db
+        from octop.infra.agents.memory.portable import pack_postgres_memory
 
-        # Resolve the agent's db path and namespace
+        # Resolve the agent's backend and namespace
         workspace = resolve_agent_workspace_dir(server, agent_id)
-        db_path = memory_db_path_for_cfg(workspace, _agent_config_dict(server, agent_id))
-        ns = memory_namespace(agent_id)
-
-        # Build SourceInfo
-        sources = _probe_db(db_path, "agent")
-        src = next((s for s in sources if s.namespace == ns), None)
-        if src is None:
-            # If not found, build a minimal one
-            src = SourceInfo(
-                host_kind="agent",
-                db_path=str(db_path),
-                namespace=ns,
-                agent_name=agent_id,
-            )
+        ns, backend, backend_config = open_memory_kwargs(
+            agent_id=agent_id,
+            cfg=_agent_config_dict(server, agent_id),
+            octop_config=server.services.config,
+            workspace_dir=workspace,
+        )
 
         # Package into a temp file
         with tempfile.NamedTemporaryFile(suffix=".hmpkg", delete=False) as tmp:
             tmp.flush()
             tmp_path = Path(tmp.name)
 
-        summary = pack(src, out=tmp_path)
+        if backend == "postgres":
+            # Shared tables isolated by namespace; export only this agent's
+            # namespace so other agents' memory never lands in the package.
+            try:
+                summary = pack_postgres_memory(
+                    namespace=ns,
+                    backend_config=backend_config or {},
+                    agent_name=agent_id,
+                    out=tmp_path,
+                )
+            except BaseException:
+                tmp_path.unlink(missing_ok=True)
+                raise
+        else:
+            from octop_memory.operations.migration.portable import pack
+            from octop_memory.operations.migration.portable.models import SourceInfo
+            from octop_memory.operations.migration.portable.sources import _probe_db
+
+            db_path = memory_db_path_for_cfg(workspace, _agent_config_dict(server, agent_id))
+
+            # Build SourceInfo
+            sources = _probe_db(db_path, "agent")
+            src = next((s for s in sources if s.namespace == ns), None)
+            if src is None:
+                # If not found, build a minimal one
+                src = SourceInfo(
+                    host_kind="agent",
+                    db_path=str(db_path),
+                    namespace=ns,
+                    agent_name=agent_id,
+                )
+
+            try:
+                summary = pack(src, out=tmp_path)
+            except BaseException:
+                tmp_path.unlink(missing_ok=True)
+                raise
 
         # Read the file content and stream it back
         from datetime import UTC, datetime
