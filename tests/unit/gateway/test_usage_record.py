@@ -130,3 +130,80 @@ def test_manual_continuation_does_not_rebill_old_snapshot():
         {"type": "usage", "call_id": "new", "usage": {"input_tokens": 40, "output_tokens": 2}}
     )
     assert tracker.usage and tracker.usage["model_calls"] == 1
+
+
+def test_usage_tracker_deduplicates_cumulative_chunks_without_call_id() -> None:
+    from octop.infra.gateway.process.usage_record import UsageTracker
+
+    tracker = UsageTracker()
+    for out_tokens in range(1, 1401):
+        tracker.observe(
+            {
+                "type": "usage",
+                "model": "hy4-flash",
+                "usage": {"input_tokens": 155_184, "output_tokens": out_tokens},
+            }
+        )
+    assert tracker.usage is not None
+    assert tracker.usage["model_calls"] == 1
+    assert tracker.usage["input_tokens"] == 155_184
+    assert tracker.usage["output_tokens"] == 1400
+    assert tracker.usage["last_input_tokens"] == 155_184
+
+
+def test_usage_tracker_splits_anonymous_calls_across_tool_and_input_changes() -> None:
+    from octop.infra.gateway.process.usage_record import UsageTracker
+
+    tracker = UsageTracker()
+    for out_tokens in (100, 373):
+        tracker.observe(
+            {
+                "type": "usage",
+                "node": "agent",
+                "usage": {"input_tokens": 155_184, "output_tokens": out_tokens},
+            }
+        )
+    tracker.observe({"type": "tool_result", "name": "execute", "output": "ok"})
+    for out_tokens in (10, 979):
+        tracker.observe(
+            {
+                "type": "usage",
+                "node": "agent",
+                "usage": {"input_tokens": 155_732, "output_tokens": out_tokens},
+            }
+        )
+    # Third call back-to-back without tool boundary (changed non-zero input_tokens).
+    tracker.observe(
+        {
+            "type": "usage",
+            "node": "agent",
+            "usage": {"input_tokens": 160_000, "output_tokens": 50},
+        }
+    )
+    assert tracker.usage is not None
+    assert tracker.usage["model_calls"] == 3
+    assert tracker.usage["input_tokens"] == 155_184 + 155_732 + 160_000
+    assert tracker.usage["output_tokens"] == 373 + 979 + 50
+    assert tracker.usage["last_input_tokens"] == 160_000
+
+
+def test_usage_tracker_preserves_input_tokens_when_delta_chunk_omits_it() -> None:
+    from octop.infra.gateway.process.usage_record import UsageTracker
+
+    tracker = UsageTracker()
+    tracker.observe(
+        {
+            "type": "usage",
+            "usage": {"input_tokens": 155_184, "output_tokens": 10},
+        }
+    )
+    tracker.observe(
+        {
+            "type": "usage",
+            "usage": {"input_tokens": 0, "output_tokens": 50},
+        }
+    )
+    assert tracker.usage is not None
+    assert tracker.usage["model_calls"] == 1
+    assert tracker.usage["input_tokens"] == 155_184
+    assert tracker.usage["output_tokens"] == 50
