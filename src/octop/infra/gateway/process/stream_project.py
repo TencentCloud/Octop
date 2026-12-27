@@ -20,6 +20,10 @@ from octop.infra.gateway.media.tool_media import (
     select_turn_tool_results,
 )
 from octop.infra.gateway.process.agent_resolve import harness_workspace_for_agent
+from octop.infra.gateway.process.compaction_event import (
+    compacted_chunk_from_stream_chunk,
+    compaction_dedupe_key,
+)
 from octop.infra.gateway.process.usage_record import UsageTracker
 from octop.infra.history.projection import TurnHistoryTracker
 from octop.infra.utils.locale import DEFAULT_LOCALE, Locale, normalize_locale
@@ -104,6 +108,7 @@ async def _project_chunks(
     # the workspace is resolved on the first tool result rather than up front.
     harness_workspace: BackendWorkspace | None = None
     workspace_resolved = False
+    seen_compacted_keys: set[tuple[int, str]] = set()
 
     def _tool_label(raw: str) -> str:
         return tool_display_name(raw, loc)
@@ -129,9 +134,16 @@ async def _project_chunks(
             usage_tracker.observe(chunk)
         if history_tracker is not None:
             history_tracker.observe(chunk)
-        if chunk_observer is not None:
-            await chunk_observer(chunk)
         ctype: str = chunk.get("type", "")
+        skip_observer = False
+        if ctype == "compacted":
+            ckey = compaction_dedupe_key(chunk)
+            if ckey in seen_compacted_keys:
+                skip_observer = True
+            else:
+                seen_compacted_keys.add(ckey)
+        if chunk_observer is not None and not skip_observer:
+            await chunk_observer(chunk)
         node: str | None = chunk.get("node")
 
         if ctype == "token":
@@ -226,6 +238,13 @@ async def _project_chunks(
             if tool_state.current_node is not None and node != tool_state.current_node:
                 yield MessageEvent.flush()
             tool_state.current_node = node
+            derived = compacted_chunk_from_stream_chunk(chunk)
+            if derived is not None:
+                ckey = compaction_dedupe_key(derived)
+                if ckey not in seen_compacted_keys:
+                    seen_compacted_keys.add(ckey)
+                    if chunk_observer is not None:
+                        await chunk_observer(derived)
 
 
 def _with_session_auto_approve(

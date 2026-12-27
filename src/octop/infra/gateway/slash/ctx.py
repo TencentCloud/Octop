@@ -45,6 +45,7 @@ class SlashCtx:
     model_ref: str | None = None
     default_timezone: str = "Asia/Shanghai"
     ws_hub: WebSocketHub | None = None
+    trajectory_service: Any | None = None
 
 
 def lang_of(ctx: SlashCtx) -> Locale:
@@ -110,6 +111,7 @@ def build_slash_ctx(
     user_locale: str | None = None,
     channel_metadata: dict[str, object] | None = None,
     default_timezone: str | None = None,
+    trajectory_service: Any | None = None,
 ) -> SlashCtx:
     """Build SlashCtx for GlobalProcessor or other gateway entry points."""
     meta = getattr(gateway, "slash_meta", None) if gateway is not None else None
@@ -174,4 +176,5 @@ def build_slash_ctx(
         model_ref=model_ref,
         default_timezone=timezone,
         ws_hub=gateway.ws_hub if gateway is not None else None,
+        trajectory_service=trajectory_service,
     )

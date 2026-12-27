@@ -228,6 +228,30 @@ function MessageBubble({
     [textContent],
   );
 
+  if (message.role === "system" && message.type === "compacted") {
+    const count = message.compaction?.summarizedCount ?? 0;
+    const label =
+      count > 0
+        ? t("chat.contextCompacted", {
+            count,
+            defaultValue:
+              "Context compacted ({{count}} earlier messages summarized)",
+          })
+        : t("chat.contextCompactedGeneric", "Context compacted");
+    return (
+      <div
+        role="status"
+        className="my-2 flex items-center justify-center gap-2 px-4 text-xs text-muted-foreground"
+      >
+        <span className="h-px max-w-16 flex-1 bg-border" aria-hidden />
+        <span className="rounded-full border border-border bg-muted/60 px-2.5 py-0.5">
+          {label}
+        </span>
+        <span className="h-px max-w-16 flex-1 bg-border" aria-hidden />
+      </div>
+    );
+  }
+
   if (message.hitlData) {
     const actions = message.hitlData.action_requests ?? [];
     const hitlStatus = message.hitlData.status ?? "pending";

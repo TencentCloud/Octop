@@ -486,6 +486,43 @@ export function handleHarnessChunk(
       }
       break;
     }
+    case "compacted": {
+      const summarizedCount =
+        typeof chunk.summarized_count === "number" &&
+        Number.isFinite(chunk.summarized_count)
+          ? Math.max(0, Math.floor(chunk.summarized_count))
+          : 0;
+      const last = state.messages[state.messages.length - 1];
+      if (
+        last?.role === "system" &&
+        last.type === "compacted" &&
+        last.compaction?.summarizedCount === summarizedCount &&
+        (last.compaction?.filePath ?? "") === (chunk.file_path ?? "")
+      ) {
+        break;
+      }
+      state.messages = [
+        ...state.messages,
+        {
+          id: generateId(),
+          role: "system",
+          type: "compacted",
+          content: "",
+          compaction: {
+            summarizedCount,
+            ...(typeof chunk.preserved_count === "number"
+              ? { preservedCount: chunk.preserved_count }
+              : {}),
+            ...(chunk.file_path ? { filePath: chunk.file_path } : {}),
+            ...(chunk.summary ? { summary: chunk.summary } : {}),
+          },
+          status: "done",
+          timestamp: Date.now(),
+          speakerAgentId: speaker,
+        },
+      ];
+      break;
+    }
     case "state_update":
     case "state_snapshot":
       updateContextUsageFromChunk(state, chunk);

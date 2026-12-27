@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from pathlib import Path
@@ -154,6 +155,41 @@ async def cmd_compact(
 
     count = int(getattr(result, "summarized_count", 0) or 0)
     raw_path = getattr(result, "file_path", None) or ""
+    if ctx.trajectory_service is not None:
+        from octop.infra.agents.settings.profile import parse_config_json  # noqa: PLC0415
+        from octop.infra.history.trajectory.settings import (  # noqa: PLC0415
+            agent_trajectory_enabled,
+        )
+
+        agent_row = ctx.agent_repo.get(ctx.agent_id) if ctx.agent_repo is not None else None
+        traj_enabled = (
+            agent_trajectory_enabled(parse_config_json(getattr(agent_row, "config_json", None)))
+            if agent_row is not None
+            else True
+        )
+        if traj_enabled:
+            compacted_chunk: dict[str, Any] = {
+                "type": "compacted",
+                "summarized_count": count,
+                "preserved_count": int(getattr(result, "preserved_count", 0) or 0),
+                "removed_tokens": removed_tokens,
+                "summary": f"compacted {count} messages",
+            }
+            if raw_path:
+                compacted_chunk["file_path"] = raw_path
+            try:
+                await asyncio.to_thread(
+                    ctx.trajectory_service.observe_chunk,
+                    ctx.agent_id,
+                    tid,
+                    compacted_chunk,
+                )
+            except Exception:
+                logger.exception(
+                    "compact: failed to record trajectory event agent=%s thread=%s",
+                    ctx.agent_id,
+                    tid,
+                )
     path = (getattr(result, "display_path", None) or "").strip() or (
         display_offload_path(raw_path) if raw_path else ""
     )

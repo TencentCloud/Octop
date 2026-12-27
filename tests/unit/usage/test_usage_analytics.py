@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -196,4 +197,99 @@ def test_analytics_four_views_end_to_end(tmp_path: Path) -> None:
     assert live_ctx["compactions"] >= 1
     assert live_ctx["score"] >= 0
     assert len(ctx["sessions"]) >= 1
+    pool.close()
+
+
+def test_usage_context_marks_compaction_on_first_or_trailing_turn(tmp_path: Path) -> None:
+    pool = SqlitePool(tmp_path / "usage_first.db")
+    run_migrations(pool)
+    users = UserRepo(pool)
+    agents = AgentRepo(pool)
+    usage = UsageRepo(pool)
+    threads = ThreadRepo(pool)
+    traj = TrajectoryEventRepo(pool)
+
+    uid = users.create(username="bob", password_hash="hash", role="user")
+    agents.create(agent_id="a1", name="Agent 1", user_id=uid)
+    now = int(time.time())
+    t1 = now - 20
+    t2 = now - 10
+    threads.insert(
+        thread_id="thr-first",
+        agent_id="a1",
+        user_id=uid,
+        channel_type="web",
+        session_key="web:thr-first",
+        title="first turn compact",
+    )
+    usage.record(
+        agent_id="a1",
+        user_id=uid,
+        thread_id="thr-first",
+        model="openai/gpt-4o",
+        input_tokens=10_000,
+        output_tokens=200,
+        source="web",
+        ts=t1,
+    )
+    usage.record(
+        agent_id="a1",
+        user_id=uid,
+        thread_id="thr-first",
+        model="openai/gpt-4o",
+        input_tokens=12_000,
+        output_tokens=200,
+        source="web",
+        ts=t2,
+    )
+    # Compaction during turn 0 AND after the last turn.
+    traj.append(
+        TrajectoryEvent(
+            event_id="ev-c0",
+            agent_id="a1",
+            thread_id="thr-first",
+            seq=1,
+            ts=float(t1 - 1),
+            kind="compacted",
+            turn_id="turn-1",
+            request_seq=1,
+            is_error=False,
+            summary="compacted",
+            payload={"summary": "compacted"},
+        )
+    )
+    traj.append(
+        TrajectoryEvent(
+            event_id="ev-c-end",
+            agent_id="a1",
+            thread_id="thr-first",
+            seq=2,
+            ts=float(t2 + 5),
+            kind="compacted",
+            turn_id="turn-2",
+            request_seq=2,
+            is_error=False,
+            summary="compacted",
+            payload={"summary": "compacted"},
+        )
+    )
+    fake_server = SimpleNamespace(
+        services=SimpleNamespace(
+            usage_repo=usage,
+            agent_repo=agents,
+            user_repo=users,
+            thread_repo=threads,
+            trajectory_event_repo=traj,
+        )
+    )
+    ctx = build_usage_context(
+        fake_server,
+        user_id=uid,
+        agent_id=None,
+        window="all",
+        timezone="Asia/Shanghai",
+    )
+    session = next(s for s in ctx["sessions"] if s["thread_id"] == "thr-first")
+    assert session["compactions"] == 2
+    assert session["compaction_indices"] == [0, 1]
     pool.close()

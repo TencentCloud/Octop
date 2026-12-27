@@ -63,6 +63,10 @@ from octop.infra.gateway.process.agent_resolve import (
     harness_workspace_for_agent,
     media_backend_for_agent,
 )
+from octop.infra.gateway.process.compaction_event import (
+    compacted_chunk_from_stream_chunk,
+    compaction_dedupe_key,
+)
 from octop.infra.gateway.process.harness_request import (
     build_content_from_message,
     build_harness_request,
@@ -852,6 +856,7 @@ class GlobalProcessor:
             metadata=metadata,
             paths=self._agent_manager.paths,
             default_timezone=self._agent_manager.octop_config.default_timezone,
+            trajectory_service=self._trajectory_service,
         )
 
     async def _relay_im_approval(
@@ -2099,6 +2104,7 @@ class GlobalProcessor:
                 request=request,
                 meta=meta,
             ) as traj:
+                seen_compacted_keys: set[tuple[int, str]] = set()
                 async for chunk in iter_with_session_auto_approve(
                     self._agent_manager.stream(agent_id, request),
                     thread_id=thread_id,
@@ -2114,9 +2120,22 @@ class GlobalProcessor:
                     if chunk.get("type") == "turn.retrying":
                         turn.progress(chunk)
                         await self._turn_progress(turn)
+                    if chunk.get("type") == "compacted":
+                        ckey = compaction_dedupe_key(chunk)
+                        if ckey in seen_compacted_keys:
+                            continue
+                        seen_compacted_keys.add(ckey)
                     usage_tracker.observe(chunk)
                     history_tracker.observe(chunk)
                     await traj.observe(chunk)
+                    if chunk.get("type") == "state_update":
+                        derived = compacted_chunk_from_stream_chunk(chunk)
+                        if derived is not None:
+                            ckey = compaction_dedupe_key(derived)
+                            if ckey not in seen_compacted_keys:
+                                seen_compacted_keys.add(ckey)
+                                await traj.observe(derived)
+                                yield _maybe_stamp_team_host(derived, agent_id, team_host)
                     if chunk.get("type") == "hitl_required":
                         if saw_hitl_required:
                             # LangGraph astream v2 emits the same interrupt on
@@ -2253,6 +2272,7 @@ class GlobalProcessor:
         from octop.infra.agents.octop_api import octop_api_turn_scope  # noqa: PLC0415
 
         try:
+            seen_compacted_keys: set[tuple[int, str]] = set()
             with octop_api_turn_scope(user_id=user_id, agent_id=agent_id):
                 async for chunk in iter_with_session_auto_approve(
                     self._agent_manager.resume_hitl(
@@ -2268,6 +2288,11 @@ class GlobalProcessor:
                 ):
                     if chunk.get("type") == "hitl_required":
                         turn.paused = True
+                    if chunk.get("type") == "compacted":
+                        ckey = compaction_dedupe_key(chunk)
+                        if ckey in seen_compacted_keys:
+                            continue
+                        seen_compacted_keys.add(ckey)
                     usage_tracker.observe(chunk)
                     history_tracker.observe(chunk)
                     await self._aobserve_trajectory(
@@ -2276,6 +2301,19 @@ class GlobalProcessor:
                         chunk=chunk,
                         enabled=traj_on,
                     )
+                    if chunk.get("type") == "state_update":
+                        derived = compacted_chunk_from_stream_chunk(chunk)
+                        if derived is not None:
+                            ckey = compaction_dedupe_key(derived)
+                            if ckey not in seen_compacted_keys:
+                                seen_compacted_keys.add(ckey)
+                                await self._aobserve_trajectory(
+                                    agent_id=agent_id,
+                                    thread_id=thread_id,
+                                    chunk=derived,
+                                    enabled=traj_on,
+                                )
+                                yield _maybe_stamp_team_host(derived, agent_id, team_host)
                     if chunk.get("type") == "tool_call_chunk":
                         saw_tool_call = True
                     if chunk.get("type") == "tool_result":
