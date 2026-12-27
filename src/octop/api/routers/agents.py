@@ -573,7 +573,7 @@ async def patch_agent(
                     requested_backend, stored_backend
                 ):
                     raise OctopError(
-                        ErrorCode.FORBIDDEN,
+                        ErrorCode.BACKEND_TYPE_NOT_ALLOWED,
                         "clearing a restricted backend to local_shell is not allowed",
                     )
         assert_user_backend_root_dirs(
