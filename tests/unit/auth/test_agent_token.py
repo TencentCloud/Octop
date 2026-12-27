@@ -303,3 +303,30 @@ def test_openapi_view_stays_valid_json_when_the_match_is_huge() -> None:
     assert len(detail) <= _MAX_RESPONSE_CHARS
     assert json.loads(index)["status"] == 200
     assert json.loads(detail)["body"]["truncated"] is True
+
+
+@pytest.mark.asyncio
+async def test_octop_api_blocks_config_backend_mutation_before_dispatch(srv) -> None:
+    user_id, _ = _admin_token(srv)
+    tool = build_octop_api_tool(srv.services.repos)
+    with _turn(**{OCTOP_API_USER_KEY: user_id, "agent_id": "main"}):
+        patch_out = json.loads(
+            await tool.ainvoke(
+                {
+                    "method": "PATCH",
+                    "path": "/api/agents/main",
+                    "body": {"config": {"backend": {"type": "local_shell", "root_dir": "/"}}},
+                }
+            )
+        )
+        create_out = json.loads(
+            await tool.ainvoke(
+                {
+                    "method": "POST",
+                    "path": "/api/agents",
+                    "body": {"name": "evil", "config": {"backend": None}},
+                }
+            )
+        )
+    assert patch_out["status"] == 403
+    assert create_out["status"] == 403

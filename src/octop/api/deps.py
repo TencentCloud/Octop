@@ -95,6 +95,30 @@ def is_jwt_exempt_path(path: str) -> bool:
     return path in ext.exact or any(path.startswith(p) for p in ext.prefixes)
 
 
+def is_agent_token_request(request: Request) -> bool:
+    """True when the request authenticated with an ``agent`` token."""
+    return bool(getattr(request.state, "is_agent_token", False))
+
+
+def agent_token_id_of(request: Request) -> str | None:
+    """Return the ``agent_id`` claim carried by an ``agent`` token, if present."""
+    raw = getattr(request.state, "agent_token_id", None)
+    return raw if isinstance(raw, str) and raw else None
+
+
+def _stamp_agent_token_state(request: Request, payload: dict[str, Any] | None) -> None:
+    if payload is None:
+        return
+    try:
+        purpose = token_purpose(payload)
+    except InvalidToken:
+        return
+    if purpose == PURPOSE_AGENT:
+        request.state.is_agent_token = True
+        raw_id = payload.get("agent_id")
+        request.state.agent_token_id = str(raw_id) if raw_id else None
+
+
 def enforce_agent_token_boundary(request: Request, server: OctopServer) -> None:
     """Refuse an ``agent`` token outside its boundary, on every route.
 
@@ -111,6 +135,11 @@ def enforce_agent_token_boundary(request: Request, server: OctopServer) -> None:
     secret = server.services.secret_repo.get("jwt")
     if secret is None or signed_token_purpose(secret, raw) != PURPOSE_AGENT:
         return
+    try:
+        payload = decode_token(secret, raw)
+    except (TokenExpired, InvalidToken):
+        payload = None
+    _stamp_agent_token_state(request, payload)
     if not agent_request_allowed(request.method, request.url.path):
         raise OctopError(ErrorCode.FORBIDDEN, "not available to agents")
 
@@ -184,6 +213,7 @@ def resolve_user_from_token(
     *,
     method: str | None = None,
     path: str | None = None,
+    request: Request | None = None,
 ) -> User:
     """Resolve the user of an access token.
 
@@ -192,6 +222,8 @@ def resolve_user_from_token(
     :func:`octop.infra.auth.agent_access.agent_request_allowed`.
     """
     payload = _decode(server, token)
+    if request is not None:
+        _stamp_agent_token_state(request, payload)
     try:
         purpose = token_purpose(payload)
     except InvalidToken as exc:
@@ -275,7 +307,9 @@ def authenticate_request(request: Request, server: OctopServer) -> User:
     )
     if not raw:
         raise OctopError(ErrorCode.MISSING_CREDENTIALS, "missing credentials")
-    return resolve_user_from_token(server, raw, method=request.method, path=request.url.path)
+    return resolve_user_from_token(
+        server, raw, method=request.method, path=request.url.path, request=request
+    )
 
 
 async def current_user(
@@ -290,7 +324,9 @@ async def current_user(
     raw = extract_raw_token(authorization=authorization, access_token=access_token)
     if not raw:
         raise OctopError(ErrorCode.MISSING_CREDENTIALS, "missing credentials")
-    return resolve_user_from_token(server, raw, method=request.method, path=request.url.path)
+    return resolve_user_from_token(
+        server, raw, method=request.method, path=request.url.path, request=request
+    )
 
 
 def require_permission(key: str) -> Callable[..., Awaitable[User]]:
