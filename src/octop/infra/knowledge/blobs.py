@@ -92,11 +92,12 @@ class KnowledgeBlobs:
         """Return a local path whose bytes match the source of truth."""
         if self._database is None:
             return document_file_path(kb_id, doc_id, filename)
-        path = document_path(kb_id, doc_id, filename)
         payload = self._read_remote(kb_id, doc_id, filename)
         if payload is None:
-            path.unlink(missing_ok=True)
-            return path
+            # A remote miss can also be a failed download or a pre-PG original.
+            # Never serve stale bytes, but do not delete the only local copy on read.
+            raise FileNotFoundError("knowledge document original file not found")
+        path = document_path(kb_id, doc_id, filename)
         write_bytes_atomic(path, payload)
         return path
 
