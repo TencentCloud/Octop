@@ -19,30 +19,143 @@
 #
 set -euo pipefail
 
+_resolve_self() {
+    local p="$1" target dir
+    if command -v readlink >/dev/null 2>&1; then
+        target="$(readlink -f "$p" 2>/dev/null || true)"
+        if [ -n "$target" ]; then
+            printf '%s' "$target"
+            return 0
+        fi
+    fi
+    while [ -L "$p" ]; do
+        target="$(readlink "$p" 2>/dev/null || true)"
+        [ -n "$target" ] || break
+        case "$target" in
+            /*) p="$target" ;;
+            *)
+                dir="$(cd "$(dirname "$p")" && pwd)"
+                p="${dir}/${target}"
+                ;;
+        esac
+    done
+    dir="$(cd "$(dirname "$p")" && pwd)"
+    printf '%s/%s' "$dir" "$(basename "$p")"
+}
+
+_SELF="$(_resolve_self "$0")"
+_SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
+_PAYLOAD_DIR="$(cd "$_SCRIPT_DIR/.." && pwd)"
+
+if [ -n "${TRIM_APPDEST:-}" ] && [ -d "${TRIM_APPDEST}/site-packages" ]; then
+    APPDEST="$TRIM_APPDEST"
+elif [ -d "${_PAYLOAD_DIR}/site-packages" ]; then
+    APPDEST="$_PAYLOAD_DIR"
+elif [ -d "/var/apps/octop-native/target/site-packages" ]; then
+    APPDEST="/var/apps/octop-native/target"
+else
+    APPDEST="${TRIM_APPDEST:-$_PAYLOAD_DIR}"
+fi
+
 # 共享函数库（find_python312 / fix_ownership_and_perms / free_octop_ports）
 # 打包时由 scripts/build-fpk.sh 注入；仓库内运行无此文件时跳过（函数缺失时再报错）。
 # 注意：FPK 解包后 cmd/ 落在 /var/apps/octop-native/cmd（管理目录），而本文件位于
-# 负载目录 $TRIM_APPDEST/bin，`$0/../cmd` 指向载荷内不存在的位置，故需回退到
-# 外层 cmd 的实际落点。
-_OCTOP_COMMON="$(dirname "$0")/../cmd/common.sh"
-[ -f "$_OCTOP_COMMON" ] || _OCTOP_COMMON="/var/apps/octop-native/cmd/common.sh"
-[ -f "$_OCTOP_COMMON" ] && source "$_OCTOP_COMMON"
+# 负载目录 $TRIM_APPDEST/bin，故按载荷相对路径与标准管理目录依次探测。
+for _OCTOP_COMMON in \
+    "${APPDEST}/../cmd/common.sh" \
+    "${_SCRIPT_DIR}/../cmd/common.sh" \
+    "/var/apps/octop-native/cmd/common.sh"
+do
+    if [ -r "$_OCTOP_COMMON" ]; then
+        # shellcheck disable=SC1090
+        source "$_OCTOP_COMMON"
+        break
+    fi
+done
 
-APPDEST="${TRIM_APPDEST:-/var/apps/octop-native}"
 PKGVAR="${TRIM_PKGVAR:-/var/apps/octop-native/var}"
 
-# 数据目录：优先飞牛 data-share 共享目录，否则回退包内目录
+# 数据目录：优先飞牛 data-share 共享目录，其次探测标准 @appshare 路径
 if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
     DATA_DIR="${TRIM_DATA_SHARE_PATHS%%:*}"
+elif type octop_data_share_dir >/dev/null 2>&1; then
+    DATA_DIR="$(TRIM_APPNAME=octop-native TRIM_APPDEST="$APPDEST" octop_data_share_dir octop-native/data)"
 else
-    DATA_DIR="$APPDEST/shares/octop-native/data"
+    DATA_DIR=""
+    for _cand in \
+        "/var/apps/octop-native/shares/octop-native/data" \
+        /vol*/@appshare/octop-native/data
+    do
+        if [ -d "$_cand" ]; then
+            DATA_DIR="$_cand"
+            break
+        fi
+    done
+    [ -n "$DATA_DIR" ] || DATA_DIR="$APPDEST/shares/octop-native/data"
 fi
 
-mkdir -p "$DATA_DIR" "$PKGVAR"
+_ensure_dir_if_writable() {
+    local target="$1" parent
+    [ -d "$target" ] && return 0
+    if [ "$(id -u)" = "0" ]; then
+        mkdir -p "$target"
+        return 0
+    fi
+    parent="$target"
+    while [ ! -e "$parent" ] && [ "$parent" != "/" ]; do
+        parent="$(dirname "$parent")"
+    done
+    if [ -d "$parent" ] && [ -w "$parent" ]; then
+        mkdir -p "$target"
+    fi
+}
 
-# 加载安装向导写入的配置（OCTOP_PORT / 管理员账号 等）
-if [ -f "$PKGVAR/.env" ]; then
-    set -a; . "$PKGVAR/.env"; set +a
+_ensure_dir_if_writable "$DATA_DIR"
+_ensure_dir_if_writable "$PKGVAR"
+if [ ! -d "$DATA_DIR" ]; then
+    echo "[octop] 未找到可访问的数据目录：${DATA_DIR}。请先在飞牛应用中心启动一次 Octop，或使用 sudo 运行。" >&2
+    exit 1
+fi
+
+# 加载安装向导写入的配置（OCTOP_PORT / 管理员账号 等）；按字面 KEY=VALUE 解析，绝不 source。
+if [ -r "$PKGVAR/.env" ]; then
+    if type octop_load_env_file >/dev/null 2>&1; then
+        octop_load_env_file "$PKGVAR/.env"
+    else
+        while IFS= read -r _octop_line || [ -n "$_octop_line" ]; do
+            _octop_line="${_octop_line%$'\r'}"
+            case "$_octop_line" in
+                ''|'#'*) continue ;;
+                *=*) ;;
+                *) continue ;;
+            esac
+            _octop_key="${_octop_line%%=*}"
+            _octop_val="${_octop_line#*=}"
+            case "$_octop_key" in
+                [A-Za-z_]*) ;;
+                *) continue ;;
+            esac
+            case "$_octop_key" in
+                *[!A-Za-z0-9_]*) continue ;;
+            esac
+            if [ "${#_octop_val}" -ge 2 ]; then
+                case "$_octop_val" in
+                    \"*\")
+                        _octop_val="${_octop_val#\"}"
+                        _octop_val="${_octop_val%\"}"
+                        ;;
+                    \'*\')
+                        _octop_val="${_octop_val#\'}"
+                        _octop_val="${_octop_val%\'}"
+                        ;;
+                esac
+            fi
+            printf -v "$_octop_key" '%s' "$_octop_val"
+            # shellcheck disable=SC2163
+            export "$_octop_key"
+        done < "$PKGVAR/.env"
+        unset _octop_line _octop_key _octop_val
+    fi
 fi
 
 # 查找飞牛应用商店提供的 Python 3.12
@@ -85,13 +198,10 @@ fi
 export OCTOP_INSTALL_MODE="fpk-native"
 export OCTOP_FPK_SITE_PACKAGES="$SITE_PACKAGES"
 
-# 兜底：若包内 octop 未就绪，用内置核心 whl 离线安装（避免联网）
+# 不再在 CLI 侧回退 pip install（避免污染飞牛共享 Python 3.12 环境）。
 if ! "$PY" -c "import octop" >/dev/null 2>&1; then
-    echo "[octop] 未检测到已安装的 Octop，正在用内置核心 whl 离线安装 ..."
-    "$PY" -m pip install --no-cache --no-index --find-links "$SITE_PACKAGES" "$SITE_PACKAGES/octop.whl" >/dev/null 2>&1 || {
-        echo "[octop] 离线安装失败，请检查网络或手动执行：$PY -m pip install $SITE_PACKAGES/octop.whl" >&2
-        exit 1
-    }
+    echo "[octop] 未在应用目录（${SITE_PACKAGES}）中检测到已安装的 Octop，请前往飞牛应用中心检查或重新安装。" >&2
+    exit 1
 fi
 
 # 以 octop-native 身份运行，避免产生 root 所有的数据文件
