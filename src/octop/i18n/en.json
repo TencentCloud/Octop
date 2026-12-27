@@ -210,7 +210,9 @@
       "override": "Model override: {model}",
       "current": "Model: {model}",
       "current_default": "Model: {model} (agent default)",
-      "usage": "No model override. Usage: /model <provider:model>",
+      "usage": "No model override. Usage: /model <provider/model>",
+      "not_found": "Model not found or unavailable: {model}. Usage: /model <provider/model>",
+      "ambiguous": "Model {model} matches multiple providers ({candidates}). Specify /model <provider/model>.",
       "denied": "You do not have access to model {model}.",
       "cleared": "Model override cleared.",
       "set": "Model for this thread → {model}."

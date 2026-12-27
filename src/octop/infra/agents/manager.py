@@ -2841,9 +2841,18 @@ class AgentManager:
             self._harness_manager.cancel(agent_id, thread_id)
 
     def get_thread_model(self, agent_id: str, thread_id: str) -> str | None:
-        if self._harness_manager is None:
-            return None
-        model_ref = self._harness_manager.get_thread_model(agent_id, thread_id)
+        model_ref: Any = None
+        if self._harness_manager is not None:
+            model_ref = self._harness_manager.get_thread_model(agent_id, thread_id)
+        if not isinstance(model_ref, str) or not model_ref.strip():
+            repos = getattr(self, "_repos", None)
+            thread_repo = getattr(repos, "thread_repo", None) if repos is not None else None
+            get_thread = getattr(thread_repo, "get", None) if thread_repo is not None else None
+            if callable(get_thread):
+                row = get_thread(thread_id)
+                raw_db = getattr(row, "model_ref", None) if row is not None else None
+                if isinstance(raw_db, str) and raw_db.strip():
+                    model_ref = raw_db
         if not isinstance(model_ref, str) or not model_ref.strip():
             return None
         ref = model_ref.strip()
@@ -2857,6 +2866,13 @@ class AgentManager:
     def set_thread_model(self, agent_id: str, thread_id: str, model: str) -> None:
         if self._harness_manager is not None:
             self._harness_manager.set_thread_model(agent_id, thread_id, model)
+        repos = getattr(self, "_repos", None)
+        thread_repo = getattr(repos, "thread_repo", None) if repos is not None else None
+        update_composer = (
+            getattr(thread_repo, "update_composer", None) if thread_repo is not None else None
+        )
+        if callable(update_composer):
+            update_composer(thread_id, model_ref=model)
 
     def clear_thread_model(self, agent_id: str, thread_id: str) -> None:
         if self._harness_manager is not None:

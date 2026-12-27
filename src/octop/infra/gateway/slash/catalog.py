@@ -86,7 +86,7 @@ CATALOG: tuple[SlashCommandSpec, ...] = (
     SlashCommandSpec(
         name="model",
         aliases=("models",),
-        usage="/model [provider:model | reset]",
+        usage="/model [provider/model | reset]",
         icon="Cpu",
         tone="violet",
         category="core",

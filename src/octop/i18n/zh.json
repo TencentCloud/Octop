@@ -210,7 +210,9 @@
       "override": "模型覆盖：{model}",
       "current": "模型：{model}",
       "current_default": "模型：{model}（Agent 默认）",
-      "usage": "无模型覆盖。用法：/model <provider:model>",
+      "usage": "无模型覆盖。用法：/model <provider/model>",
+      "not_found": "未找到可用模型：{model}。用法：/model <provider/model>",
+      "ambiguous": "模型 {model} 匹配多个提供商（{candidates}），请使用 /model <provider/model> 指定。",
       "denied": "你没有使用模型 {model} 的权限。",
       "cleared": "已清除模型覆盖。",
       "set": "此话题模型 → {model}。"

@@ -328,6 +328,68 @@ async def cmd_status(d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink:
     await sink.text(markdown_kv_block(tr("status.title", lang), localized_rows(rows, lang)))
 
 
+def _resolve_model_arg(agent_manager: Any, raw: str) -> tuple[str | None, list[str]]:
+    """Resolve ``provider/model``, ``provider:model``, or a bare model ID.
+
+    Handles provider names containing spaces (e.g. ``My Provider:gpt-4o``) and
+    model IDs containing colons (e.g. ``ollama:qwen2.5:7b``). Returns
+    ``(canonical_ref, [])`` on a unique match, ``(None, candidates)`` when a
+    bare model ID matches multiple usable providers, or ``(None, [])`` when no
+    usable model matches.
+    """
+    providers = getattr(agent_manager, "providers", None)
+    is_usable = getattr(providers, "is_model_ref_usable", None)
+    if providers is None or not callable(is_usable):
+        return raw, []
+    if is_usable(raw) is True:
+        return raw, []
+    if ":" in raw:
+        for idx, ch in enumerate(raw):
+            if ch != ":":
+                continue
+            provider_part = raw[:idx].strip()
+            model_part = raw[idx + 1 :].strip()
+            if not provider_part or not model_part:
+                continue
+            candidate = f"{provider_part}/{model_part}"
+            if is_usable(candidate) is True:
+                return candidate, []
+    if "/" not in raw and ":" not in raw:
+        matches: list[str] = []
+        seen: set[str] = set()
+        provider_repo = getattr(providers, "_provider_repo", None)  # noqa: SLF001
+        list_all = getattr(provider_repo, "list_all", None) if provider_repo is not None else None
+        if callable(list_all):
+            for row in list_all():
+                if not getattr(row, "enabled", False):
+                    continue
+                if not getattr(row, "api_key", None) or not getattr(row, "base_url", None):
+                    continue
+                get_models = getattr(row, "get_models", None)
+                models = get_models() if callable(get_models) else []
+                for model in models:
+                    mid = str(model.get("id") or "").strip() if isinstance(model, dict) else ""
+                    if mid != raw:
+                        continue
+                    candidate = f"{row.name}/{mid}"
+                    if candidate not in seen and is_usable(candidate) is True:
+                        seen.add(candidate)
+                        matches.append(candidate)
+        else:
+            list_candidates = getattr(providers, "list_auto_route_candidates", None)
+            if callable(list_candidates):
+                for item in list_candidates(needs_multimodal=False):
+                    ref = str(getattr(item, "ref", "") or "")
+                    if ref.partition("/")[2] == raw and ref not in seen:
+                        seen.add(ref)
+                        matches.append(ref)
+        if len(matches) == 1:
+            return matches[0], []
+        if len(matches) > 1:
+            return None, matches
+    return None, []
+
+
 async def cmd_model(d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink: SlashSink) -> None:
     lang = lang_of(ctx)
     tid = await ensure_thread_id(ctx)
@@ -356,16 +418,37 @@ async def cmd_model(d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink: 
             await sink.action("clear_model")
         await sink.text(tr("model.cleared", lang))
         return
-    if ctx.agent_manager is not None and not ctx.agent_manager.model_ref_allowed_for_user(
-        ctx.user_id,
-        name,
-    ):
-        await sink.text(tr("model.denied", lang, model=name))
-        return
-    d.set_thread_model_override(ctx, tid, name)
+    target = name
+    if ctx.agent_manager is not None:
+        resolved, ambiguous = _resolve_model_arg(ctx.agent_manager, name)
+        if resolved is None:
+            if ambiguous:
+                allowed = [
+                    m
+                    for m in ambiguous
+                    if ctx.agent_manager.model_ref_allowed_for_user(ctx.user_id, m)
+                ]
+                if len(allowed) == 1:
+                    resolved = allowed[0]
+                elif len(allowed) > 1:
+                    await sink.text(
+                        tr("model.ambiguous", lang, model=name, candidates=", ".join(allowed))
+                    )
+                    return
+                else:
+                    await sink.text(tr("model.denied", lang, model=name))
+                    return
+            else:
+                await sink.text(tr("model.not_found", lang, model=name))
+                return
+        target = resolved
+        if not ctx.agent_manager.model_ref_allowed_for_user(ctx.user_id, target):
+            await sink.text(tr("model.denied", lang, model=target))
+            return
+    d.set_thread_model_override(ctx, tid, target)
     if hasattr(sink, "action"):
-        await sink.action("set_model", model=name)
-    await sink.text(tr("model.set", lang, model=name))
+        await sink.action("set_model", model=target)
+    await sink.text(tr("model.set", lang, model=target))
 
 
 async def cmd_mode(d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink: SlashSink) -> None:
