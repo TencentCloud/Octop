@@ -1111,3 +1111,26 @@ def test_enrich_history_tool_media_skips_plain_text_inference_for_non_delivery_t
     parsed_shot = json.loads(blocks[2]["output"])
     assert isinstance(parsed_shot, list)
     assert parsed_shot[1]["type"] == "image"
+
+
+def test_file_block_path_collapses_only_owning_scoped_virtual_workspace() -> None:
+    from octop.infra.gateway.media.tool_media import _file_block_path
+
+    assert (
+        _file_block_path({"path": "/.octop/workspaces/AG1/report.pdf"}, "", agent_id="AG1")
+        == "report.pdf"
+    )
+    assert (
+        _file_block_path(
+            {"path": "file:///.octop/workspaces/AG1/outbound/chart.png"}, "", agent_id="AG1"
+        )
+        == "outbound/chart.png"
+    )
+    assert (
+        _file_block_path({"path": "/.octop/workspaces/OTHER/secret.txt"}, "", agent_id="AG1")
+        == "/.octop/workspaces/OTHER/secret.txt"
+    )
+    assert (
+        _file_block_path({"path": "/home/alice/.octop/agents/AG1/report.pdf"}, "", agent_id="AG1")
+        == "/home/alice/.octop/agents/AG1/report.pdf"
+    )

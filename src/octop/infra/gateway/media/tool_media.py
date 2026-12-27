@@ -416,7 +416,7 @@ def enrich_media_block_preview(block: Any, *, agent_id: str) -> Any:
     btype = str(block.get("type") or "")
     if btype == "file":
         raw_url, mime, _ = _block_file_refs(block)
-        path = _file_block_path(block, raw_url)
+        path = _file_block_path(block, raw_url, agent_id=agent_id)
         if path:
             return _slim_file_block(block, rel=path, mime=mime)
         # Fall through to try deriving a path from file:// URL fields.
@@ -530,16 +530,46 @@ async def enrich_tool_result_with_backend(
     return out
 
 
-def _file_block_path(block: dict[str, Any], raw_url: str) -> str | None:
+_SCOPED_VIRTUAL_WS_RE = re.compile(r"^/\.octop/workspaces/([^/]+)/(.+)$", re.IGNORECASE)
+
+
+def _strip_scoped_virtual_workspace(path: str, *, agent_id: str | None = None) -> str | None:
+    """Collapse ``/.octop/workspaces/<id>/<rel>`` to ``<rel>`` for scoped backends.
+
+    When *agent_id* is provided, only collapse paths matching that agent so a
+    cross-agent path stays absolute and is denied by the workspace read guard.
+    """
+    raw = path.strip()
+    if raw.lower().startswith("file://"):
+        raw = file_url_to_abs_path(raw)
+    posix = raw.replace("\\", "/")
+    match = _SCOPED_VIRTUAL_WS_RE.match(posix)
+    if match is None:
+        return None
+    matched_id, rel = match.group(1), match.group(2).lstrip("/")
+    if not rel:
+        return None
+    if agent_id is not None and matched_id != agent_id:
+        return None
+    return rel
+
+
+def _file_block_path(
+    block: dict[str, Any], raw_url: str, *, agent_id: str | None = None
+) -> str | None:
     """Resolve the path to store on a slimmed file block.
 
-    Prefer an explicit absolute / ``file://`` path from the tool (BackendWorkspace
-    can read it directly). Fall back to inbound/outbound relatives. Never invent
-    a relative rewrite of a host-absolute path.
+    Scoped virtual paths (``/.octop/workspaces/<id>/...``) belonging to
+    *agent_id* collapse to workspace-relative keys so download/preview routes
+    do not resolve them against the host root. Other absolute / ``file://``
+    paths are preserved for ``BackendWorkspace`` direct reads.
     """
     raw_path = block.get("path")
     if isinstance(raw_path, str) and raw_path.strip():
         candidate = raw_path.strip()
+        scoped_rel = _strip_scoped_virtual_workspace(candidate, agent_id=agent_id)
+        if scoped_rel is not None:
+            return scoped_rel
         if candidate.startswith("file://"):
             return file_url_to_abs_path(candidate)
         # Leading '/' (and Windows drive) = host absolute under download default.
@@ -550,6 +580,9 @@ def _file_block_path(block: dict[str, Any], raw_url: str) -> str | None:
             return rel
         return candidate.lstrip("/") or None
 
+    scoped_url_rel = _strip_scoped_virtual_workspace(raw_url, agent_id=agent_id)
+    if scoped_url_rel is not None:
+        return scoped_url_rel
     if raw_url.startswith("file://"):
         return file_url_to_abs_path(raw_url)
     if raw_url.startswith("/") or (len(raw_url) >= 2 and raw_url[1] == ":"):
@@ -571,7 +604,7 @@ async def _enrich_block_with_backend(
     if btype == "file":
         # Keep the tool's absolute path as-is — BackendWorkspace reads it
         # directly. Do not copy into outbound/ or collapse to a relative path.
-        path = _file_block_path(block, raw_url)
+        path = _file_block_path(block, raw_url, agent_id=agent_id)
         if path:
             return _slim_file_block(block, rel=path, mime=mime)
         return enrich_media_block_preview(block, agent_id=agent_id)
@@ -808,7 +841,7 @@ async def attachment_frames_from_tool_result(
             # File cards: derive download URL from path (absolute or relative).
             if btype == "file" and (not isinstance(preview_url, str) or not preview_url):
                 raw_url, _, _ = _block_file_refs(block)
-                file_path = _file_block_path(block, raw_url)
+                file_path = _file_block_path(block, raw_url, agent_id=agent_id)
                 if file_path:
                     preview_url = workspace_download_url(agent_id, file_path)
 
@@ -829,7 +862,9 @@ async def attachment_frames_from_tool_result(
                 frame["filename"] = display_name_from_stored(fn.strip())
             if btype == "file":
                 raw_url, _, _ = _block_file_refs(block)
-                file_path = _file_block_path(block, raw_url) or _resolve_block_workspace_rel(
+                file_path = _file_block_path(
+                    block, raw_url, agent_id=agent_id
+                ) or _resolve_block_workspace_rel(
                     block, preview_url if isinstance(preview_url, str) else ""
                 )
                 if file_path:
