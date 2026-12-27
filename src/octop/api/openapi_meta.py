@@ -29,7 +29,7 @@ Access tokens use sliding renewal: when less than two-thirds of
 token in the `X-Octop-Access-Token` header. Clients should replace the stored
 token when present. Changing the password invalidates previously issued tokens.
 
-Public endpoints (no token): `/api/docs`, `/api/openapi.json`, `/api/health`,
+Public endpoints (no token): `/api/docs`, `/api/openapi.json`, `/api/health`, `/api/health/ready`,
 `/api/setup/*`, `/api/auth/login`, `/api/auth/captcha`, `/api/auth/oidc/status`, `/api/auth/oidc/start`,
 `/api/auth/oidc/callback`, `/api/auth/oidc/exchange`, `/api/auth/oauth/status`,
 `/api/auth/oauth/start`, `/api/auth/oauth/callback`, `/api/auth/oauth/exchange`,

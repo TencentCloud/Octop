@@ -119,6 +119,8 @@ spec:
                   key: workspace-backup
                   optional: true
             {{- end }}
+          # Keep startupProbe and livenessProbe on lightweight /api/health so
+          # slow initial migrations or brief DB blips do not restart pods.
           startupProbe:
             httpGet:
               path: /api/health
@@ -128,7 +130,7 @@ spec:
             timeoutSeconds: 5
           readinessProbe:
             httpGet:
-              path: /api/health
+              path: /api/health/ready
               port: http
             periodSeconds: 10
             timeoutSeconds: 5

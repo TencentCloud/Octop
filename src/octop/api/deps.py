@@ -60,6 +60,8 @@ _JWT_EXEMPT_PREFIXES = (
 _JWT_EXEMPT_EXACT = (
     "/api/health",
     "/api/health/",
+    "/api/health/ready",
+    "/api/health/ready/",
     "/api/memory-mcp/codex-review",  # Checks live Memory credential and per-token model grant.
     "/api/memory-mcp/codex-config",  # Authenticated through the live Memory space token.
     "/api/auth/login",

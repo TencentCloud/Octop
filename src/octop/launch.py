@@ -201,6 +201,7 @@ async def run_foreground(
     servers: list[Any] = []
 
     def _request_exit() -> None:
+        srv.begin_drain()
         for server in servers:
             server.should_exit = True
 

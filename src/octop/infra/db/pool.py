@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import sqlite3
@@ -91,6 +92,19 @@ class SqlitePool:
             except Exception:
                 conn.execute("ROLLBACK")
                 raise
+
+    def ping(self, timeout: float = 2.0) -> bool:
+        """Return True when the SQLite connection answers ``SELECT 1``."""
+        acquired = self._lock.acquire(timeout=max(0.1, min(timeout, 0.5)))
+        if not acquired:
+            return False
+        try:
+            self._live_connection().execute("SELECT 1")
+            return True
+        except sqlite3.Error:
+            return False
+        finally:
+            self._lock.release()
 
     def close(self) -> None:
         # Wait for an in-flight query. Closing the shared connection underneath
@@ -189,6 +203,8 @@ class PostgresPool:
     def __init__(self, conninfo: str, *, min_size: int = 1, max_size: int = 8) -> None:
         from psycopg_pool import ConnectionPool
 
+        self._conninfo = conninfo
+        self._ping_lock = threading.Lock()
         self._pool = ConnectionPool(
             conninfo=conninfo,
             min_size=min_size,
@@ -206,6 +222,56 @@ class PostgresPool:
     def transaction(self) -> Iterator[_PgConnectionProxy]:
         with self._pool.connection() as conn, conn.transaction():
             yield _PgConnectionProxy(conn)
+
+    def ping(self, timeout: float = 2.0) -> bool:
+        """Return True when PostgreSQL answers ``SELECT 1``.
+
+        Uses a short borrow from the main pool first; if the pool is full
+        (busy-but-healthy pod), falls back to a short-lived direct connection
+        so traffic saturation alone does not mark the pod unready. A
+        non-blocking guard prevents stalled probes from exhausting executor
+        threads while the database socket is blackholed.
+        """
+        if not self._ping_lock.acquire(blocking=False):
+            return False
+        try:
+            return self._ping_once(timeout)
+        finally:
+            self._ping_lock.release()
+
+    def _ping_once(self, timeout: float) -> bool:
+        import psycopg
+        from psycopg_pool import PoolTimeout
+
+        pool_timeout = max(0.1, min(timeout, 0.5))
+        timeout_ms = max(100, int(timeout * 1000))
+        try:
+            with (
+                self._pool.connection(timeout=pool_timeout) as conn,
+                conn.transaction(),
+            ):
+                conn.execute(f"SET LOCAL statement_timeout = {timeout_ms}")
+                conn.execute("SELECT 1")
+            return True
+        except PoolTimeout:
+            return self._ping_direct(timeout, timeout_ms)
+        except (psycopg.Error, OSError):
+            return False
+
+    def _ping_direct(self, timeout: float, timeout_ms: int) -> bool:
+        import psycopg
+
+        connect_timeout = max(1, math.ceil(timeout))
+        try:
+            with (
+                psycopg.connect(self._conninfo, connect_timeout=connect_timeout) as conn,
+                conn.transaction(),
+            ):
+                conn.execute(f"SET LOCAL statement_timeout = {timeout_ms}")
+                conn.execute("SELECT 1")
+            return True
+        except (psycopg.Error, OSError):
+            return False
 
     def close(self) -> None:
         self._pool.close()

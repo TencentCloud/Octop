@@ -365,6 +365,7 @@ class OctopServer:
         self.tailscale_manager: TailscaleManager | None = None
         self.wizard_tokens = WizardTokenStore(ttl_seconds=300)
         self._started = False
+        self._draining = False
         self._started_at: int | None = None
         self.instance_id = uuid.uuid4().hex
         self._serve_background = True
@@ -437,9 +438,18 @@ class OctopServer:
     def database_bound(self) -> bool:
         return self.services is not None and self.app_runtime is not None
 
+    @property
+    def draining(self) -> bool:
+        return self._draining
+
+    def begin_drain(self) -> None:
+        """Mark the server as draining so readiness stops accepting traffic."""
+        self._draining = True
+
     async def start(self, *, serve_background: bool = True) -> None:
         if self._started:
             return
+        self._draining = False
         self._serve_background = serve_background
         self.paths.ensure_root()
         # fnOS/容器内非 root 用户场景：把用户级 npm 全局 bin 目录（~/.npm-global）
@@ -920,6 +930,7 @@ class OctopServer:
             )
 
     async def stop(self) -> None:
+        self.begin_drain()
         if not self._started:
             return
         try:
