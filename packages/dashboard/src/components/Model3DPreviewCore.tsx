@@ -565,7 +565,10 @@ export default function Model3DPreviewCore({
               className="text-muted-foreground"
             />
             <p className={ERROR_TEXT_CLASS}>
-              {t("workspace.fileMaybeDeleted", "文件可能已被删除")}
+              {t(
+                "workspace.fileMaybeDeleted",
+                "未找到该文件（可能未生成或已被删除）",
+              )}
             </p>
           </div>
         </div>
