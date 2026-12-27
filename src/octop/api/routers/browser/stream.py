@@ -57,17 +57,30 @@ _FRAME_INTERVAL_S = 1 / 12
 _SESSION_INTERVAL_S = 1.0
 
 
-def _normalize_nav_url(raw: str) -> str:
-    """Prefix a host with ``https://`` unless it already has an http(s) scheme.
+_PASSTHROUGH_SCHEMES = (
+    "http://",
+    "https://",
+    "about:",
+    "chrome://",
+    "chrome-extension://",
+    "devtools://",
+    "edge://",
+    "view-source:",
+)
 
-    Matches :func:`octop.infra.utils.url.normalize_nav_url`, including the
-    case-insensitive scheme check: ``HTTPS://host`` must not become
-    ``https://HTTPS://host``.
+
+def _normalize_nav_url(raw: str) -> str:
+    """Prefix a host with ``https://`` unless it already has an allowed scheme.
+
+    Preserves ``http://``, ``https://`` (case-insensitively), and safe
+    browser-internal schemes such as ``about:blank`` and ``chrome://newtab``
+    so scheme-less hosts (including ``localhost:8080``) still gain ``https://``
+    while blank/internal URLs are not rewritten to ``https://about:blank``.
     """
     t = raw.strip()
     if not t:
         return ""
-    if t.lower().startswith(("http://", "https://")):
+    if t.lower().startswith(_PASSTHROUGH_SCHEMES):
         return t
     return f"https://{t}"
 
@@ -474,7 +487,11 @@ async def run_browser_stream_session(
             assert sess is not None  # create=True always returns or raises
 
             start_url = _normalize_nav_url(str(start_msg.get("url") or ""))
-            if start_url and start_url not in {"about:blank"}:
+            if start_url and start_url.lower() not in {
+                "about:blank",
+                "chrome://newtab",
+                "chrome://newtab/",
+            }:
                 try:
                     await sess.navigate(start_url)
                 except Exception as exc:
