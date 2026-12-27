@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { convertHistoryMessages } from "../hooks/useChat";
 import TodoProgressDock from "./TodoProgressDock";
@@ -153,5 +153,25 @@ describe("the task progress above the composer", () => {
       />,
     );
     expect(container.querySelectorAll("li")).toHaveLength(2);
+  });
+
+  it("stacks above the right-edge floating rail and toggles collapsed state", () => {
+    const messages = convertHistoryMessages([
+      first,
+      plan("step-1", "Draft reply", "in_progress"),
+    ]);
+    const { container, getByRole } = render(
+      <TodoProgressDock messages={messages} isStreaming />,
+    );
+    const wrapper = container.firstElementChild;
+    expect(wrapper?.className).toContain("relative");
+    expect(wrapper?.className).toContain("z-10");
+
+    const toggle = getByRole("button");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
   });
 });

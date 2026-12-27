@@ -25,7 +25,7 @@ export default function TodoProgressDock({
   }
 
   return (
-    <div className="box-border w-full shrink-0 px-(--chat-column-pad-x,32px) max-md:px-3">
+    <div className="relative z-10 box-border w-full shrink-0 px-(--chat-column-pad-x,32px) max-md:px-3">
       <div className="mx-auto max-w-(--chat-column-max,1000px) min-w-70 px-3">
         <TodoListView items={plan.items} isStreaming={isStreaming} />
       </div>
