@@ -9,8 +9,13 @@ Mounted routes:
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import tempfile
+import zipfile
+from contextlib import closing
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -67,12 +72,10 @@ def _refuse_postgres_portable(server: Any, agent_id: str) -> None:
     )
     if backend == "postgres":
         raise OctopError(
-            ErrorCode.SLASH_BAD_ARGS,
-            "portable memory pack/adopt only supports sqlite memory backends; "
+            ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+            "portable memory adopt/doctor only supports sqlite memory backends; "
             "this agent's memory lives in shared PostgreSQL tables (isolated by "
-            "namespace), so there is no per-agent file to pack. To use this "
-            "agent's memory from another host (e.g. OpenClaw), point that host "
-            "at the same PostgreSQL DSN and namespace instead of migrating.",
+            "namespace), so there is no per-agent file to adopt into or inspect.",
             status=501,
         )
 
@@ -120,6 +123,101 @@ async def list_portable_sources(
 # ---------------------------------------------------------------------------
 
 
+def _pack_postgres_memory(
+    *,
+    agent_id: str,
+    namespace: str,
+    backend_config: dict[str, Any] | None,
+    out_path: Path,
+) -> int:
+    """Export one PostgreSQL memory namespace into a portable v1 ``.hmpkg`` archive."""
+    from octop_memory.core import Memory
+    from octop_memory.operations.migration import EXPORT_VERSION
+    from octop_memory.operations.migration import portable as portable_mod
+    from octop_memory.operations.migration.export import export_namespace
+    from octop_memory.operations.migration.portable.models import PKG_VERSION
+
+    try:
+        from octop_memory._version import __version__ as hm_version
+    except ImportError:
+        hm_version = "unknown"
+
+    with closing(
+        Memory(namespace=namespace, backend="postgres", backend_config=backend_config)
+    ) as memory:
+        pack_memory = getattr(portable_mod, "pack_memory", None)
+        if callable(pack_memory):
+            summary = pack_memory(
+                memory,
+                out=out_path,
+                host_kind="agent",
+                agent_name=agent_id,
+                source_label="",
+            )
+            return int(summary.total_rows)
+
+        packed_at = datetime.now(UTC)
+        with tempfile.TemporaryDirectory(prefix="octop-pg-pack-") as tmp_dir:
+            tmp_jsonl_gz = Path(tmp_dir) / "data.jsonl.gz"
+            export_summary = export_namespace(memory, tmp_jsonl_gz, gzip_compress=True)
+            if export_summary.total_rows == 0:
+                raise ValueError(f"nothing to migrate: namespace {namespace!r} has no data.")
+            manifest: dict[str, Any] = {
+                "pkg_version": PKG_VERSION,
+                "export_version": EXPORT_VERSION,
+                "source_host_kind": "agent",
+                "source_namespace": namespace,
+                "source_db_path": "",
+                "agent_name": agent_id,
+                "packed_at": packed_at.isoformat(),
+                "tool_version": f"octop_memory.portable/{hm_version}",
+                "schema_version": 0,
+                "row_counts": export_summary.counts,
+                "total_rows": export_summary.total_rows,
+            }
+            with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
+                zf.write(tmp_jsonl_gz, "data.jsonl.gz")
+            return int(export_summary.total_rows)
+
+
+def _pack_agent_memory_file(
+    *,
+    agent_id: str,
+    namespace: str,
+    backend: str,
+    backend_config: dict[str, Any] | None,
+    workspace: Path,
+    cfg: dict[str, Any],
+    out_path: Path,
+) -> int:
+    if backend == "postgres":
+        return _pack_postgres_memory(
+            agent_id=agent_id,
+            namespace=namespace,
+            backend_config=backend_config,
+            out_path=out_path,
+        )
+
+    from octop_memory.operations.migration.portable import pack
+    from octop_memory.operations.migration.portable.models import SourceInfo
+    from octop_memory.operations.migration.portable.sources import _probe_db
+
+    db_path = memory_db_path_for_cfg(workspace, cfg)
+    ns = memory_namespace(agent_id)
+    sources = _probe_db(db_path, "agent")
+    src = next((s for s in sources if s.namespace == ns), None)
+    if src is None:
+        src = SourceInfo(
+            host_kind="agent",
+            db_path=str(db_path),
+            namespace=ns,
+            agent_name=agent_id,
+        )
+    summary = pack(src, out=out_path)
+    return int(summary.total_rows)
+
+
 @router.post("/agents/{agent_id}/memory/portable/pack")
 async def pack_agent_memory(
     agent_id: str,
@@ -129,63 +227,65 @@ async def pack_agent_memory(
 ) -> StreamingResponse:
     """Package the agent's memory into a .hmpkg file and serve it as a download attachment."""
     require_agent_owner_row(agent_id, user=user, as_user=as_user, server=server)
-    _refuse_postgres_portable(server, agent_id)
+    tmp_path: Path | None = None
 
     try:
-        from octop_memory.operations.migration.portable import pack
-        from octop_memory.operations.migration.portable.models import SourceInfo
-        from octop_memory.operations.migration.portable.sources import _probe_db
-
-        # Resolve the agent's db path and namespace
         workspace = resolve_agent_workspace_dir(server, agent_id)
-        db_path = memory_db_path_for_cfg(workspace, _agent_config_dict(server, agent_id))
-        ns = memory_namespace(agent_id)
+        cfg = _agent_config_dict(server, agent_id)
+        ns, backend, backend_cfg = open_memory_kwargs(
+            agent_id=agent_id,
+            cfg=cfg,
+            octop_config=server.services.config,
+            workspace_dir=workspace,
+        )
 
-        # Build SourceInfo
-        sources = _probe_db(db_path, "agent")
-        src = next((s for s in sources if s.namespace == ns), None)
-        if src is None:
-            # If not found, build a minimal one
-            src = SourceInfo(
-                host_kind="agent",
-                db_path=str(db_path),
-                namespace=ns,
-                agent_name=agent_id,
-            )
-
-        # Package into a temp file
         with tempfile.NamedTemporaryFile(suffix=".hmpkg", delete=False) as tmp:
             tmp.flush()
             tmp_path = Path(tmp.name)
 
-        summary = pack(src, out=tmp_path)
-
-        # Read the file content and stream it back
-        from datetime import UTC, datetime
+        total_rows = await asyncio.to_thread(
+            _pack_agent_memory_file,
+            agent_id=agent_id,
+            namespace=ns,
+            backend=backend,
+            backend_config=backend_cfg,
+            workspace=workspace,
+            cfg=cfg,
+            out_path=tmp_path,
+        )
 
         ts = datetime.now(UTC).strftime("%Y%m%d-%H%M")
         filename = f"{agent_id}-{ts}.hmpkg"
+        archive_path = tmp_path
 
         def _iter_file() -> Any:
-            with open(tmp_path, "rb") as f:
-                while chunk := f.read(65536):
-                    yield chunk
-            tmp_path.unlink(missing_ok=True)
+            try:
+                with open(archive_path, "rb") as f:
+                    while chunk := f.read(65536):
+                        yield chunk
+            finally:
+                archive_path.unlink(missing_ok=True)
 
         return StreamingResponse(
             _iter_file(),
             media_type="application/octet-stream",
             headers={
                 "Content-Disposition": content_disposition(filename),
-                "X-Pack-Summary": str(summary.total_rows),
+                "X-Pack-Summary": str(total_rows),
             },
         )
 
     except ImportError:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
         raise OctopError(ErrorCode.INTERNAL_ERROR, "octop-memory 未安装") from None
     except ValueError as exc:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
         raise OctopError(ErrorCode.INTERNAL_ERROR, str(exc), status=400) from exc
     except Exception as exc:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
         logger.exception("pack_agent_memory failed for agent_id=%s", agent_id)
         raise OctopError(ErrorCode.INTERNAL_ERROR, str(exc)) from exc
 

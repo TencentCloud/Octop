@@ -1136,7 +1136,7 @@
     "incompatible": "在线整理仅支持兼容的新版本 SQLite checkpointer，请更新并重启 Octop。",
     "interrupted": "整理被中断。",
     "error_detail": "整理失败：{detail}",
-    "agents": "可在线整理的智能体（已运行且使用兼容的 SQLite 记忆库）：",
+    "agents": "可在线整理的智能体（已运行且使用兼容的 SQLite 或 PostgreSQL 记忆库）：",
     "no_agents": "没有可在线整理的 SQLite 智能体。此命令目前仅支持已运行、已启用记忆且版本兼容的 SQLite 智能体；PostgreSQL 整理尚未接入，并不表示 PG 无需维护。本次未执行任何整理，聊天可继续。",
     "choose": "输入要整理的编号（Ctrl+C 退出）",
     "agent_required": "JSON 模式不会自动选择，请从列表复制 agent_id 并添加 --agent ID。",

@@ -1136,7 +1136,7 @@
     "incompatible": "Live maintenance requires a compatible SQLite checkpointer; upgrade and restart Octop.",
     "interrupted": "Maintenance interrupted.",
     "error_detail": "Maintenance failed: {detail}",
-    "agents": "Agents eligible for online maintenance (running, compatible SQLite memory):",
+    "agents": "Agents eligible for online maintenance (running, compatible SQLite or PostgreSQL memory):",
     "no_agents": "No eligible SQLite agents. This command currently supports running SQLite agents with memory enabled and compatible packages. PostgreSQL maintenance is not integrated yet; this does not mean PostgreSQL needs no maintenance. No maintenance was performed, and you can continue chatting.",
     "choose": "Choose the number to maintain (Ctrl+C to exit)",
     "agent_required": "JSON mode never selects automatically. Copy an agent_id from the list and add --agent ID.",
