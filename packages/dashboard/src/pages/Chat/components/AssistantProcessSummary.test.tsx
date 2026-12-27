@@ -378,4 +378,97 @@ describe("thinking display preference", () => {
       await screen.findByRole("switch", { name: "chat.collapseThinking" }),
     ).not.toBeChecked();
   });
+
+  it("auto-collapses once answer text starts streaming after tools finish", () => {
+    const doneTool: ChatMessage = {
+      id: "tool-done",
+      role: "assistant",
+      content: "",
+      status: "done",
+      timestamp: Date.now(),
+      toolData: { name: "read_file", arguments: "{}", output: "ok" },
+    };
+    const withoutAnswer: AssistantTurnSplit = {
+      tools: [doneTool],
+      thinkings: [],
+      processSteps: [{ kind: "tool", message: doneTool }],
+      answerMessage: null,
+    };
+    const withAnswer: AssistantTurnSplit = {
+      ...withoutAnswer,
+      answerMessage: {
+        id: "answer",
+        role: "assistant",
+        content: "Here is the summary.",
+        status: "streaming",
+        timestamp: Date.now(),
+      },
+    };
+    const { rerender } = render(
+      <AssistantProcessSummary split={withoutAnswer} isStreaming />,
+    );
+    expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+
+    rerender(<AssistantProcessSummary split={withAnswer} isStreaming />);
+    expect(screen.getByRole("button")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+
+    // User manually re-opens while more answer chunks stream in.
+    fireEvent.click(screen.getByRole("button"));
+    expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    rerender(
+      <AssistantProcessSummary
+        split={{
+          ...withAnswer,
+          answerMessage: {
+            ...withAnswer.answerMessage!,
+            content: "Here is the summary. More details follow.",
+          },
+        }}
+        isStreaming
+      />,
+    );
+    expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("stays expanded while a tool is still running even if answer text exists", () => {
+    const running = runningToolSplit();
+    const withRunningAndText: AssistantTurnSplit = {
+      ...running,
+      answerMessage: {
+        id: "answer",
+        role: "assistant",
+        content: "Partial text",
+        status: "streaming",
+        timestamp: Date.now(),
+      },
+    };
+    const { rerender } = render(
+      <AssistantProcessSummary split={withRunningAndText} isStreaming />,
+    );
+    expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+
+    const finishedTool: ChatMessage = {
+      ...running.tools[0]!,
+      status: "done",
+      toolData: { name: "read_file", arguments: "{}", output: "ok" },
+    };
+    rerender(
+      <AssistantProcessSummary
+        split={{
+          tools: [finishedTool],
+          thinkings: [],
+          processSteps: [{ kind: "tool", message: finishedTool }],
+          answerMessage: withRunningAndText.answerMessage,
+        }}
+        isStreaming
+      />,
+    );
+    expect(screen.getByRole("button")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
 });
