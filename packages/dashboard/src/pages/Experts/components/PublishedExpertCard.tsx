@@ -2,7 +2,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Modal, Tooltip, cn } from "@octop/ui";
 import { message } from "@/utils/message";
-import { Download, Trash2, Zap } from "lucide-react";
+import { CheckCircle, Download, Trash2, Zap } from "lucide-react";
 import { ExpertIcon } from "@/components/iconForName";
 import {
   publishedExpertsApi,
@@ -21,6 +21,7 @@ import {
   AGENT_CARD2_ICON_FILL_CLASS,
   AGENT_CARD2_NAME_CLASS,
   AGENT_CARD2_TITLE_BLOCK_CLASS,
+  EXPERT_INSTALLED_LABEL_CLASS,
   EXPERT_TEMPLATE_CARD_CLASS,
   MARKET_CREATE_BTN_CLASS,
   MARKET_META_CLASS,
@@ -28,12 +29,14 @@ import {
 
 interface PublishedExpertCardProps {
   expert: PublishedExpert;
+  installed?: boolean;
   onInstall: (expert: PublishedExpert) => void;
   onDeleted?: () => void;
 }
 
 export const PublishedExpertCard = memo(function PublishedExpertCard({
   expert,
+  installed = false,
   onInstall,
   onDeleted,
 }: PublishedExpertCardProps) {
@@ -94,6 +97,12 @@ export const PublishedExpertCard = memo(function PublishedExpertCard({
             <div className={cn(AGENT_CARD2_NAME_CLASS, "flex-initial")}>
               {expert.name}
             </div>
+            {installed ? (
+              <div className={cn(EXPERT_INSTALLED_LABEL_CLASS, "shrink-0")}>
+                <CheckCircle size={12} />
+                {t("experts.installedBadge")}
+              </div>
+            ) : null}
             {expert.creator_username ? (
               <span className={MARKET_META_CLASS}>
                 {t("experts.published.by", { name: expert.creator_username })}
@@ -135,7 +144,9 @@ export const PublishedExpertCard = memo(function PublishedExpertCard({
               onInstall(expert);
             }}
           >
-            {t("experts.createFromMarket")}
+            {installed
+              ? t("experts.createAgainFromMarket")
+              : t("experts.createFromMarket")}
           </Button>
         </div>
       </div>

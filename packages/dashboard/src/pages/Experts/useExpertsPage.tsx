@@ -86,6 +86,24 @@ export function installedExpertIdsFromAgents(
   return ids;
 }
 
+export function installedPublishedIdsFromAgents(
+  agents: Pick<OctopAgent, "published_expert_id" | "config">[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const agent of agents) {
+    const fromColumn = agent.published_expert_id?.trim();
+    if (fromColumn) {
+      ids.add(fromColumn);
+      continue;
+    }
+    const legacy = agent.config?.published_expert_id;
+    if (typeof legacy === "string" && legacy.trim()) {
+      ids.add(legacy.trim());
+    }
+  }
+  return ids;
+}
+
 export function useExpertsPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -396,6 +414,10 @@ export function useExpertsPage() {
     () => installedExpertIdsFromAgents(ownedAgents),
     [ownedAgents],
   );
+  const agentPublishedExpertIds = useMemo(
+    () => installedPublishedIdsFromAgents(ownedAgents),
+    [ownedAgents],
+  );
 
   const refreshButton = useMemo(
     () => (
@@ -495,6 +517,7 @@ export function useExpertsPage() {
     openDefaultCreate,
     openExpertMarket,
     agentExpertIds,
+    agentPublishedExpertIds,
     refreshButton,
     toolbarSearch,
   };

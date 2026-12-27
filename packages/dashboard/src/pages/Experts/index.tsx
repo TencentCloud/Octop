@@ -37,6 +37,7 @@ export default function ExpertsPage() {
   const {
     activeTab,
     agentExpertIds,
+    agentPublishedExpertIds,
     createSource,
     editAgent,
     handleCreated,
@@ -63,6 +64,7 @@ export default function ExpertsPage() {
       <ExpertMarketTab
         lang={lang}
         installedExpertIds={agentExpertIds}
+        installedPublishedIds={agentPublishedExpertIds}
         publishedExperts={publishedExperts}
         publishedLoading={publishedExpertLoading}
         onInstallPublished={(expert) =>
@@ -78,6 +80,7 @@ export default function ExpertsPage() {
     ),
     [
       agentExpertIds,
+      agentPublishedExpertIds,
       lang,
       publishedExpertLoading,
       publishedExperts,
