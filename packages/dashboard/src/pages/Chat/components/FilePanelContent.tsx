@@ -33,6 +33,7 @@ import {
   defaultPreviewMode,
 } from "../../Agent/Workspace/components/FilePreview";
 import {
+  agentIdFromWorkspacePath,
   canonicalizeDockFilePath,
   dockFileBasename,
   isHostAbsolutePath,
@@ -62,6 +63,10 @@ export default function FilePanelContent({
 }: FilePanelContentProps) {
   const { t } = useTranslation();
   const resolvedPath = normalizeDockFilePath(filePath);
+  const effectiveAgentId = useMemo(
+    () => agentIdFromWorkspacePath(resolvedPath) || agentId,
+    [resolvedPath, agentId],
+  );
   const [content, setContent] = useState<string>("");
   const [editMode, setEditMode] = useState(false);
   const [previewMode, setPreviewMode] = useState(true);
@@ -91,13 +96,13 @@ export default function FilePanelContent({
   // Writes must be workspace-relative. Agent-home and ``/workspace`` paths
   // collapse; a host path outside the workspace stays absolute and is not saved.
   const saveFilePath = useMemo(() => {
-    const canonical = canonicalizeDockFilePath(resolvedPath, agentId);
+    const canonical = canonicalizeDockFilePath(resolvedPath, effectiveAgentId);
     if (!canonical || isHostAbsolutePath(canonical)) return "";
     return canonical;
-  }, [resolvedPath, agentId]);
+  }, [resolvedPath, effectiveAgentId]);
 
   useEffect(() => {
-    if (!resolvedPath || !agentId) return;
+    if (!resolvedPath || !effectiveAgentId) return;
     setEditMode(false);
     setPreviewMode(defaultPreviewMode(resolvedPath));
     setContent("");
@@ -129,7 +134,7 @@ export default function FilePanelContent({
     // Media/doc: viewers fetch themselves and surface 404 locally.
     if (isText) {
       request<{ content: string }>(
-        `/agents/${agentId}/workspace/file?path=${encodeURIComponent(apiFilePath)}`,
+        `/agents/${effectiveAgentId}/workspace/file?path=${encodeURIComponent(apiFilePath)}`,
       )
         .then((r) => {
           if (!cancelled) {
@@ -142,7 +147,7 @@ export default function FilePanelContent({
       finishOk();
     } else {
       probeAuthResource(
-        `/agents/${agentId}/workspace/download?path=${encodeURIComponent(apiFilePath)}`,
+        `/agents/${effectiveAgentId}/workspace/download?path=${encodeURIComponent(apiFilePath)}`,
       )
         .then(() => finishOk())
         .catch(finishError);
@@ -155,7 +160,7 @@ export default function FilePanelContent({
   }, [
     resolvedPath,
     apiFilePath,
-    agentId,
+    effectiveAgentId,
     isText,
     mediaKind,
     docKind,
@@ -176,7 +181,7 @@ export default function FilePanelContent({
     setSaving(true);
     try {
       await request(
-        `/agents/${agentId}/workspace/file?path=${encodeURIComponent(
+        `/agents/${effectiveAgentId}/workspace/file?path=${encodeURIComponent(
           saveFilePath,
         )}&from_workspace=true`,
         {
@@ -194,13 +199,13 @@ export default function FilePanelContent({
     } finally {
       setSaving(false);
     }
-  }, [agentId, content, resolvedPath, saveFilePath, t]);
+  }, [effectiveAgentId, content, resolvedPath, saveFilePath, t]);
 
   const download = useCallback(async () => {
     if (!resolvedPath) return;
     try {
       const blob = await requestBlob(
-        `/agents/${agentId}/workspace/download?path=${encodeURIComponent(apiFilePath)}`,
+        `/agents/${effectiveAgentId}/workspace/download?path=${encodeURIComponent(apiFilePath)}`,
       );
       await saveBlobAsFile(blob, dockFileBasename(resolvedPath) || "download");
     } catch (err: unknown) {
@@ -219,7 +224,7 @@ export default function FilePanelContent({
           t("workspace.downloadFailed", "下载失败"),
       );
     }
-  }, [agentId, apiFilePath, resolvedPath, t]);
+  }, [effectiveAgentId, apiFilePath, resolvedPath, t]);
 
   const bodyFill =
     !fileMissing &&
@@ -359,8 +364,10 @@ export default function FilePanelContent({
   const viewerPath = useMemo(() => {
     const n = normalizeDockFilePath(resolvedPath);
     if (isHostAbsolutePath(n)) return n;
-    return canonicalizeDockFilePath(resolvedPath, agentId) || resolvedPath;
-  }, [resolvedPath, agentId]);
+    return (
+      canonicalizeDockFilePath(resolvedPath, effectiveAgentId) || resolvedPath
+    );
+  }, [resolvedPath, effectiveAgentId]);
 
   return (
     <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
@@ -391,7 +398,7 @@ export default function FilePanelContent({
         ) : (
           viewerPath && (
             <FileViewer
-              agentId={agentId}
+              agentId={effectiveAgentId}
               path={viewerPath}
               fromWorkspace={false}
               editMode={editMode}

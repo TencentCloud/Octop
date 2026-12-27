@@ -3,10 +3,13 @@
  */
 
 import {
+  agentIdFromWorkspacePath,
   isHostAbsolutePath,
   stripVirtualWorkspaceRoot,
   toWorkspaceApiPath,
 } from "./workspaceIoPath";
+
+export { agentIdFromWorkspacePath };
 
 export type ToolMediaItem = {
   url: string;
@@ -213,12 +216,6 @@ export function toWorkspaceRel(rawPath: string): string {
   return stripVirtualWorkspaceRoot(p).replace(/^\/+/, "");
 }
 
-/** Read agent id embedded in ``…/agents/{id}/…`` workspace paths. */
-export function agentIdFromWorkspacePath(path: string): string | null {
-  const match = path.match(/\/agents\/([A-Z0-9]+)\//i);
-  return match?.[1] ?? null;
-}
-
 /**
  * Build a workspace download URL.
  *
@@ -231,6 +228,7 @@ export function workspaceDownloadUrl(
   workspacePath: string,
 ): string {
   const raw = workspacePath.trim();
+  const targetAgent = agentIdFromWorkspacePath(raw) || agentId;
   let pathParam: string;
   if (raw.toLowerCase().startsWith("file://")) {
     pathParam = raw;
@@ -249,7 +247,7 @@ export function workspaceDownloadUrl(
     }
   }
   return `/api/agents/${encodeURIComponent(
-    agentId,
+    targetAgent,
   )}/workspace/download?path=${encodeURIComponent(pathParam)}`;
 }
 
@@ -320,13 +318,13 @@ export function canonicalizeMediaApiUrl(
 
     if (endpoint === "workspace/download") {
       const pathParam = parsed.searchParams.get("path") || "";
+      const mediaAgent = agentIdFromWorkspacePath(pathParam) || urlAgent;
       const rel = extractWorkspaceRel(pathParam);
       if (rel) {
-        const mediaAgent = agentIdFromWorkspacePath(pathParam) || urlAgent;
         return workspaceDownloadUrl(mediaAgent, rel);
       }
       // Rebuild so workspaceDownloadUrl can normalize other shapes.
-      return workspaceDownloadUrl(urlAgent, pathParam);
+      return workspaceDownloadUrl(mediaAgent, pathParam);
     }
 
     const source = parsed.searchParams.get("source") || "";
@@ -338,7 +336,7 @@ export function canonicalizeMediaApiUrl(
     if (rel) {
       return workspaceDownloadUrl(mediaAgent, rel);
     }
-    if (mediaAgent !== urlAgent && source.startsWith("file://")) {
+    if (mediaAgent !== urlAgent && isHostAbsolutePath(source)) {
       return agentMediaPreviewUrl(mediaAgent, source, mimeType);
     }
   } catch {

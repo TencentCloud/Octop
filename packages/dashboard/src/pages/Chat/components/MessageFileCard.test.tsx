@@ -1,7 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatFilePreviewProvider } from "../ChatFilePreviewContext";
 import { MessageFileCard } from "./MessageFileCard";
+
+const downloadAuthFileMock = vi.fn().mockResolvedValue(undefined);
+
+vi.mock("@/components/AuthFileDownloadLink", () => ({
+  downloadAuthFile: (...args: unknown[]) => downloadAuthFileMock(...args),
+}));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -55,5 +61,42 @@ describe("MessageFileCard 3D model preview", () => {
     expect(
       screen.getByRole("button", { name: "common.download" }),
     ).toBeTruthy();
+  });
+});
+
+describe("MessageFileCard embedded workspace agent routing", () => {
+  beforeEach(() => {
+    downloadAuthFileMock.mockClear();
+  });
+
+  it("routes preview and download using the agent id embedded in the file path", async () => {
+    const openFilePreview = vi.fn();
+    const abs = "file:///root/.octop/agents/MZD26W/generated/plan.md";
+    const speakerUrl = `/api/agents/5QRNT9/workspace/download?path=${encodeURIComponent(abs)}`;
+    const expectedUrl = `/api/agents/MZD26W/workspace/download?path=${encodeURIComponent(abs)}`;
+
+    render(
+      <ChatFilePreviewProvider
+        openFilePreview={openFilePreview}
+        openGitChange={vi.fn()}
+        openTurnDiff={vi.fn()}
+        openKnowledgeCitation={vi.fn()}
+      >
+        <MessageFileCard url={speakerUrl} filename="plan.md" agentId="5QRNT9" />
+      </ChatFilePreviewProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "common.preview" }));
+    expect(openFilePreview).toHaveBeenCalledWith(
+      "/root/.octop/agents/MZD26W/generated/plan.md",
+      "MZD26W",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "common.download" }));
+    await waitFor(() => {
+      expect(downloadAuthFileMock).toHaveBeenCalledWith(expectedUrl, {
+        filename: "plan.md",
+      });
+    });
   });
 });

@@ -4,11 +4,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import FilePanelContent from "./FilePanelContent";
 
 const requestMock = vi.fn();
+const requestBlobMock = vi.fn();
 
 vi.mock("@/api/request", () => ({
   request: (...args: unknown[]) => requestMock(...args),
-  requestBlob: vi.fn(),
+  requestBlob: (...args: unknown[]) => requestBlobMock(...args),
   probeAuthResource: vi.fn(),
+}));
+
+vi.mock("@/utils/saveBlobAsFile", () => ({
+  saveBlobAsFile: vi.fn().mockResolvedValue(undefined),
 }));
 
 const tMock = (key: string, fallback?: string) => fallback ?? key;
@@ -68,6 +73,7 @@ function Harness({ agentId, filePath }: { agentId: string; filePath: string }) {
 describe("FilePanelContent", () => {
   beforeEach(() => {
     requestMock.mockReset();
+    requestBlobMock.mockReset();
   });
 
   it("switches between edit and preview modes and saves host workspace paths as relative paths", async () => {
@@ -125,5 +131,30 @@ describe("FilePanelContent", () => {
     fireEvent.click(screen.getByRole("button", { name: "common.edit" }));
     expect(screen.getByRole("button", { name: "common.save" })).toBeDisabled();
     expect(requestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the embedded workspace agent id instead of speaker id for reads and downloads", async () => {
+    const abs =
+      "file:///root/.octop/agents/MZD26W/generated/rectify-plan-final.md";
+    requestMock.mockResolvedValueOnce({ content: "# Plan" });
+    requestBlobMock.mockResolvedValueOnce(new Blob(["# Plan"]));
+
+    render(<Harness agentId="5QRNT9" filePath={abs} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("# Plan")).toBeTruthy();
+    });
+
+    expect(requestMock).toHaveBeenCalledWith(
+      `/agents/MZD26W/workspace/file?path=${encodeURIComponent(abs)}`,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "common.download" }));
+
+    await waitFor(() => {
+      expect(requestBlobMock).toHaveBeenCalledWith(
+        `/agents/MZD26W/workspace/download?path=${encodeURIComponent(abs)}`,
+      );
+    });
   });
 });

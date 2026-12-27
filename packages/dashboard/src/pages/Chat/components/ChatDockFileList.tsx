@@ -8,6 +8,7 @@ import { isNotFoundApiError } from "@/utils/apiError";
 import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
 import { fileTreeIcon } from "@/utils/fileTreeIcon";
 import {
+  agentIdFromWorkspacePath,
   buildDockPathTree,
   collectDockFolderPaths,
   dockFileBasename,
@@ -255,7 +256,12 @@ export default function ChatDockFileList({
 
   const handleDownload = useCallback(
     async (path: string, fileAgentId?: string | null) => {
-      const owner = (fileAgentId || agentId || "").trim();
+      const owner = (
+        agentIdFromWorkspacePath(path) ||
+        fileAgentId ||
+        agentId ||
+        ""
+      ).trim();
       if (!owner || !path) return;
       const downloadKey = `${owner}\0${path}`;
       setDownloading(downloadKey);
