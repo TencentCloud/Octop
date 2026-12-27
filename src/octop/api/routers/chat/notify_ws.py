@@ -71,6 +71,11 @@ async def dashboard_notifications_ws(
         logger.exception("dashboard notifications ws error user=%s", user.id)
     finally:
         hub.unregister(connection_id)
+        logger.debug(
+            "dashboard notifications ws closed: user=%s conn=%s",
+            user.id,
+            connection_id,
+        )
         if websocket.application_state == WebSocketState.CONNECTED:
             with contextlib.suppress(Exception):
                 await websocket.close()
