@@ -223,6 +223,7 @@ export function useChatPageComposer(outer: Record<string, any>) {
     sessionMode,
     hitlPolicy,
     defaultModel: outer.activeAgent?.default_model ?? null,
+    workspaceId: outer.effectiveWorkspaceId,
     sendMessage: outer.sendMessage,
     createSession: outer.createSession,
     onAutoRecordingStarted: useCallback((recordingId: string) => {

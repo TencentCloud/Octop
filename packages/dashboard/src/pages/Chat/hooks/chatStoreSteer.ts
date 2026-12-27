@@ -626,12 +626,34 @@ export function sharedTurnBlocksSender(
   return Number(owner) !== Number(userId);
 }
 
+const sessionWorkspaceIds = new Map<string, string>();
+
+export function setSessionWorkspaceId(
+  key: string,
+  workspaceId: string | null | undefined,
+): void {
+  if (!key) return;
+  if (workspaceId && workspaceId.trim()) {
+    sessionWorkspaceIds.set(key, workspaceId.trim());
+  } else {
+    sessionWorkspaceIds.delete(key);
+  }
+}
+
+export function getSessionWorkspaceId(key: string): string | undefined {
+  return sessionWorkspaceIds.get(key);
+}
+
 function localDirectoryPayload(
   agentId: string,
   threadId: string,
-): { local_directory: string } | Record<string, never> {
+): { local_directory?: string; workspace_id?: string } {
   const directory = localDirectoryForTurn(agentId, threadId);
-  return directory ? { local_directory: directory } : {};
+  const wsId = sessionWorkspaceIds.get(threadId);
+  return {
+    ...(directory ? { local_directory: directory } : {}),
+    ...(wsId ? { workspace_id: wsId } : {}),
+  };
 }
 
 export function sendSteerWhileBusy(

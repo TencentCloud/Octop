@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { gitApi, type GitCommitEntry, type GitDiff } from "@/api/modules/git";
+import { workspacesApi } from "@/api/modules/workspaces";
 import { apiErrorMessage } from "@/utils/apiError";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
@@ -29,11 +30,17 @@ import GitDiffView from "../../Agent/Workspace/components/GitDiffView";
 
 interface GitDiffPaneProps {
   agentId: string;
+  workspaceId?: string | null;
   path: string;
   staged: boolean;
 }
 
-function GitDiffPane({ agentId, path, staged }: GitDiffPaneProps) {
+function GitDiffPane({
+  agentId,
+  workspaceId = null,
+  path,
+  staged,
+}: GitDiffPaneProps) {
   const { t } = useTranslation();
   const [data, setData] = useState<GitDiff | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,8 +51,10 @@ function GitDiffPane({ agentId, path, staged }: GitDiffPaneProps) {
     setLoading(true);
     setError(null);
     setData(null);
-    gitApi
-      .diff(agentId, path, staged)
+    (workspaceId
+      ? workspacesApi.gitDiff(workspaceId, path, staged)
+      : gitApi.diff(agentId, path, staged)
+    )
       .then((result) => {
         if (!cancelled) setData(result);
       })
@@ -60,7 +69,7 @@ function GitDiffPane({ agentId, path, staged }: GitDiffPaneProps) {
     return () => {
       cancelled = true;
     };
-  }, [agentId, path, staged, t]);
+  }, [agentId, path, staged, t, workspaceId]);
 
   return (
     <>
@@ -93,6 +102,7 @@ function GitDiffPane({ agentId, path, staged }: GitDiffPaneProps) {
 
 interface ChatGitPanelProps {
   agentId: string;
+  workspaceId?: string | null;
   streaming?: boolean;
   /** External focus request (e.g. message-stream Review): select this file. */
   focusPath?: string | null;
@@ -105,6 +115,7 @@ interface ChatGitPanelProps {
 
 export default function ChatGitPanel({
   agentId,
+  workspaceId = null,
   streaming = false,
   focusPath = null,
   focusSeq = 0,
@@ -117,6 +128,7 @@ export default function ChatGitPanel({
   const git: UseWorkspaceGitResult = useWorkspaceGit(agentId, {
     enabled: true,
     streaming,
+    workspaceId,
   });
   const [selected, setSelected] = useState<{
     path: string;
@@ -156,13 +168,17 @@ export default function ChatGitPanel({
   const loadLog = useCallback(async () => {
     setLogLoading(true);
     try {
-      setLog(await gitApi.log(agentId, 20));
+      setLog(
+        workspaceId
+          ? await workspacesApi.gitLog(workspaceId, 20)
+          : await gitApi.log(agentId, 20),
+      );
     } catch {
       setLog([]);
     } finally {
       setLogLoading(false);
     }
-  }, [agentId]);
+  }, [agentId, workspaceId]);
 
   const runAct = useCallback(
     async (op: (agentId: string) => Promise<unknown>, okText?: string) => {
@@ -284,13 +300,27 @@ export default function ChatGitPanel({
               onSelect={(path, staged) => setSelected({ path, staged })}
               onOpenFile={(path) => onOpenFile?.(path)}
               onStage={(path) =>
-                void runAct((id) => gitApi.stage(id, [path]), t("git.staged"))
+                void runAct(
+                  (id) =>
+                    workspaceId
+                      ? workspacesApi.gitStage(workspaceId, [path])
+                      : gitApi.stage(id, [path]),
+                  t("git.staged"),
+                )
               }
               onUnstage={(path) =>
-                void runAct((id) => gitApi.unstage(id, [path]))
+                void runAct((id) =>
+                  workspaceId
+                    ? workspacesApi.gitUnstage(workspaceId, [path])
+                    : gitApi.unstage(id, [path]),
+                )
               }
               onDiscard={(path) =>
-                void runAct((id) => gitApi.discard(id, [path]))
+                void runAct((id) =>
+                  workspaceId
+                    ? workspacesApi.gitDiscard(workspaceId, [path])
+                    : gitApi.discard(id, [path]),
+                )
               }
             />
           )}
@@ -349,6 +379,7 @@ export default function ChatGitPanel({
           {selected ? (
             <GitDiffPane
               agentId={agentId}
+              workspaceId={workspaceId}
               path={selected.path}
               staged={selected.staged}
             />
@@ -367,6 +398,7 @@ export default function ChatGitPanel({
         <GitCommitDialog
           open={commitOpen}
           agentId={agentId}
+          workspaceId={workspaceId}
           status={status}
           streaming={streaming}
           onClose={() => setCommitOpen(false)}

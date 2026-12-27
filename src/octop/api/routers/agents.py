@@ -270,6 +270,16 @@ def _row_dict(
     if include_bootstrap:
         payload["bootstrap_pending"] = _bootstrap_pending_for(server, row.agent_id)
     repos = getattr(getattr(server, "services", None), "repos", None)
+    from octop.infra.backend.workspace_capability import (  # noqa: PLC0415
+        classify_agent_workspace_capability,
+    )
+
+    storage_repo = getattr(repos, "storage_backend_repo", None) if repos is not None else None
+    payload["workspace_capability"] = classify_agent_workspace_capability(
+        row,
+        cfg,
+        storage_backend_repo=storage_repo,
+    )
     if repos is not None:
         payload["script_cron_supported"] = can_agent_run_cron_script(
             repos,

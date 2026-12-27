@@ -17,8 +17,14 @@ from octop_gateway.models import (
 )
 
 from octop.api.common.agent import require_agent_row
+from octop.api.common.project_workspace import (
+    normalize_and_validate_host_dir,
+    require_live_workspace_dir,
+    validate_agent_for_workspace_dir,
+)
 from octop.api.common.validators import validate_chat_mcp_servers, validate_chat_skills
 from octop.api.routers.chat.models import ChatTurnBody
+from octop.infra.agents.middleware.project_workspace import WORKSPACE_CWD_KEY, WORKSPACE_ID_KEY
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.attachment_hints import (
     inbound_attachments_from_parts,
@@ -56,6 +62,36 @@ class PreparedDashboardTurn:
     inbound_content: list[ContentPart]
     composer_context: dict[str, Any] | None
     inbound_attachments: list[dict[str, str]]
+    workspace_id: str | None = None
+    workspace_cwd: str | None = None
+
+
+async def _resolve_turn_workspace_binding(
+    server: Any,
+    *,
+    agent_id: str,
+    user: Any,
+    thread_registry: Any,
+    thread_id: str,
+    requested_workspace_id: str | None,
+) -> tuple[str | None, str | None]:
+    row = thread_registry.get_thread(thread_id)
+    if row is not None and row.cwd:
+        live_dir = normalize_and_validate_host_dir(row.cwd, user_id=user.id, server=server)
+        validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
+        return row.workspace_id, str(live_dir)
+
+    if requested_workspace_id:
+        ws, live_dir = require_live_workspace_dir(
+            requested_workspace_id, user_id=user.id, server=server
+        )
+        validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
+        pinned_cwd = str(live_dir)
+        thread_repo = getattr(getattr(server, "services", None), "thread_repo", None)
+        if thread_repo is not None:
+            thread_repo.set_workspace(thread_id, workspace_id=ws.workspace_id, cwd=pinned_cwd)
+        return ws.workspace_id, pinned_cwd
+    return None, None
 
 
 async def resolve_thread_id(
@@ -65,6 +101,7 @@ async def resolve_thread_id(
     thread_registry: Any,
     thread_id: str | None,
     session_key: str | None,
+    requested_workspace_id: str | None = None,
 ) -> tuple[str, str]:
     sk = session_key or ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=user_id)
     if thread_id:
@@ -82,6 +119,22 @@ async def resolve_thread_id(
         return thread_id, sk
     bound = thread_registry.get_bound_thread_id(sk)
     if bound:
+        bound_row = thread_registry.get_thread(bound)
+        if requested_workspace_id:
+            # Never hijack an existing non-empty thread or a thread bound to another workspace.
+            if (
+                bound_row is not None
+                and bound_row.last_active == 0
+                and bound_row.workspace_id in (None, requested_workspace_id)
+            ):
+                return bound, sk
+            tid = await thread_registry.reset(
+                agent_id=agent_id,
+                user_id=user_id,
+                channel_type=ThreadRegistry.CHANNEL_DASHBOARD,
+                channel_subject_id=str(user_id),
+            )
+            return tid, sk
         return bound, sk
     tid = await thread_registry.get_or_create_by_key(
         session_key=sk,
@@ -296,6 +349,12 @@ async def prepare_dashboard_turn(
                 servers=", ".join(failed),
             )
 
+    requested_ws_id = (turn.workspace_id or "").strip() or None
+    if requested_ws_id and not turn.thread_id:
+        # Validate workspace and compatibility before creating/rebinding any thread.
+        _ws, live_dir = require_live_workspace_dir(requested_ws_id, user_id=user.id, server=server)
+        validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
+
     thread_registry = server.app_runtime.gateway.thread_registry
     thread_id, session_key = await resolve_thread_id(
         agent_id=agent_id,
@@ -303,6 +362,15 @@ async def prepare_dashboard_turn(
         thread_registry=thread_registry,
         thread_id=turn.thread_id,
         session_key=turn.session_key,
+        requested_workspace_id=requested_ws_id,
+    )
+    bound_ws_id, bound_cwd = await _resolve_turn_workspace_binding(
+        server,
+        agent_id=agent_id,
+        user=user,
+        thread_registry=thread_registry,
+        thread_id=thread_id,
+        requested_workspace_id=requested_ws_id,
     )
     model_ref = (turn.default_model or "").strip() or None
     if (
@@ -349,6 +417,8 @@ async def prepare_dashboard_turn(
         inbound_content=inbound_content,
         composer_context=composer_ctx,
         inbound_attachments=inbound_attachments,
+        workspace_id=bound_ws_id,
+        workspace_cwd=bound_cwd,
     )
 
 
@@ -393,6 +463,10 @@ def build_dashboard_inbound(
         metadata[COMPOSER_CTX_KEY] = prepared.composer_context
     if prepared.inbound_attachments:
         metadata[INBOUND_ATTACHMENTS_KEY] = prepared.inbound_attachments
+    if prepared.workspace_id:
+        metadata[WORKSPACE_ID_KEY] = prepared.workspace_id
+    if prepared.workspace_cwd:
+        metadata[WORKSPACE_CWD_KEY] = prepared.workspace_cwd
     client_message_id = client_message_id_from_turn(turn)
     if client_message_id:
         metadata["client_message_id"] = client_message_id

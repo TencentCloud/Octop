@@ -1,6 +1,11 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams, useLocation } from "react-router-dom";
+import {
+  useNavigate,
+  useParams,
+  useLocation,
+  useSearchParams,
+} from "react-router-dom";
 import { GraduationCap, Users } from "lucide-react";
 import { message as antMessage } from "@/utils/message";
 import { showConfirmModal } from "@/utils/confirmModal";
@@ -28,6 +33,11 @@ import { useExpertChatWelcome } from "./hooks/useExpertQuickCards";
 import { useChatCatalogs } from "./hooks/useChatCatalogs";
 import { useAgent, selectEnabledExperts } from "@/context/AgentContext";
 import { useLayoutMode } from "@/context/LayoutModeContext";
+import { useProjectChatWorkspace } from "./hooks/useProjectChatWorkspace";
+import {
+  WORKSPACE_OPEN_DOCK_EVENT,
+  type OpenWorkspaceDockDetail,
+} from "@/layouts/ProjectWorkspaceLayout/types";
 import { useBrowserSessionState } from "@/hooks/useBrowserSessionState";
 import { prefetchVoiceConfig } from "@/hooks/useVoiceConfig";
 import {
@@ -58,6 +68,7 @@ export function useChatPageSession() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   prefetchVoiceConfig();
   const { agentId: routeAgentId, threadId } = useParams<{
     agentId?: string;
@@ -70,7 +81,9 @@ export function useChatPageSession() {
   const isMobile = useIsMobile();
   const user = useCurrentUser();
   const { layoutMode } = useLayoutMode();
-  const isMinimalLayout = layoutMode === "minimal";
+  const isProjectLayout = layoutMode === "project";
+  const queryWorkspaceParam = searchParams.get("workspace");
+  const queryDockParam = searchParams.get("dock");
   const canTerminal = userCan(user, "terminal");
   const canConfigureModels = navAllowed(user, "models");
   const chatHistoryRail = useChatHistoryRail();
@@ -245,6 +258,26 @@ export function useChatPageSession() {
     fetchAllSessions,
     ensureThreadInList,
   } = useSessions(resolvedAgentId ?? null);
+
+  const {
+    projectWorkspaces,
+    setDraftWorkspaceId,
+    workspaceEditorOpen,
+    setWorkspaceEditorOpen,
+    effectiveWorkspaceId,
+    handleSelectWorkspace,
+  } = useProjectChatWorkspace({
+    isProjectLayout,
+    queryWorkspaceParam,
+    activeAgent,
+    agents,
+    resolvedAgentId,
+    activeThreadId,
+    sessions,
+    setActiveAgent,
+    setSearchParams,
+    t,
+  });
 
   const handleLoadMoreSessions = useCallback(() => {
     void loadMoreSessions(activeThreadId ?? undefined);
@@ -590,13 +623,50 @@ export function useChatPageSession() {
     void ensureChromeThen(openBrowserTab);
   }, [ensureChromeThen, openBrowserTab]);
 
+  useEffect(() => {
+    const onOpenDock = (event: Event) => {
+      const detail = (event as CustomEvent<OpenWorkspaceDockDetail>).detail;
+      if (!detail) return;
+      if (detail.workspaceId && !activeThreadId) {
+        setDraftWorkspaceId(detail.workspaceId);
+      }
+      if (detail.tab === "files") openWorkspaceTab();
+      else if (detail.tab === "git") openGitTab();
+      else if (detail.tab === "terminal") openTerminalTab();
+    };
+    window.addEventListener(WORKSPACE_OPEN_DOCK_EVENT, onOpenDock);
+    return () =>
+      window.removeEventListener(WORKSPACE_OPEN_DOCK_EVENT, onOpenDock);
+  }, [activeThreadId, openGitTab, openTerminalTab, openWorkspaceTab]);
+
+  useEffect(() => {
+    if (!queryDockParam) return;
+    if (queryDockParam === "files") openWorkspaceTab();
+    else if (queryDockParam === "git") openGitTab();
+    else if (queryDockParam === "terminal") openTerminalTab();
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("dock");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [
+    openGitTab,
+    openTerminalTab,
+    openWorkspaceTab,
+    queryDockParam,
+    setSearchParams,
+  ]);
+
   const dockAddTab = useMemo((): ChatDockAddTabHandlers => {
     const handlers: ChatDockAddTabHandlers = {
       onOpenBrowser: handleOpenBrowserTab,
     };
     if (!sharedExpertViewer) {
       handlers.onOpenWorkspace = openWorkspaceTab;
-      handlers.workspaceDisabled = !agentChatReady;
+      handlers.workspaceDisabled = !agentChatReady && !effectiveWorkspaceId;
       handlers.workspaceDisabledHint = t("workspace.requiresRunning");
       handlers.onOpenFiles = openFileList;
     }
@@ -621,6 +691,7 @@ export function useChatPageSession() {
     activeThreadId,
     agentChatReady,
     canTerminal,
+    effectiveWorkspaceId,
     handleOpenBrowserTab,
     openFileList,
     openGitTab,
@@ -748,8 +819,13 @@ export function useChatPageSession() {
     searchJumpHold,
     targetAnchorKey,
     isManagedChat,
-    isMinimalLayout,
+    isProjectLayout,
     isMobile,
+    projectWorkspaces,
+    effectiveWorkspaceId,
+    handleSelectWorkspace,
+    workspaceEditorOpen,
+    setWorkspaceEditorOpen,
     isSidebarResizing,
     isStreaming,
     isTeamChat,

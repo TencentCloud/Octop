@@ -68,6 +68,7 @@ interface ChatDockPanelProps {
   /** When set, Chat dock browser talks to the peer harness via Bridge. */
   bridgeConnectionId?: string | null;
   threadId?: string | null;
+  projectWorkspaceId?: string | null;
   isStreamingTurn?: boolean;
   /**
    * False while the chat dock shell is closed but keep-alive mounted.
@@ -102,6 +103,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
   browserEnvironment = "desktop",
   bridgeConnectionId = null,
   threadId = null,
+  projectWorkspaceId = null,
   isStreamingTurn = false,
   surfaceVisible = true,
   addTab,
@@ -561,6 +563,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
           >
             <WorkspaceDrawer
               agentId={agentId}
+              projectWorkspaceId={projectWorkspaceId}
               open
               onClose={() => onCloseTab("workspace")}
               embedded
@@ -578,6 +581,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
           >
             <ChatGitPanel
               agentId={agentId}
+              workspaceId={projectWorkspaceId}
               streaming={!!isStreamingTurn}
               focusPath={
                 openTabs.find((t) => t.kind === "git")?.focusPath ?? null
@@ -597,7 +601,10 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
               display: activeTab?.kind === "gitHistory" ? "flex" : "none",
             }}
           >
-            <GitHistoryPanelContent agentId={agentId} />
+            <GitHistoryPanelContent
+              agentId={agentId}
+              workspaceId={projectWorkspaceId}
+            />
           </div>
         )}
 
@@ -633,7 +640,11 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
                 </div>
               }
             >
-              <TerminalPage embedded isVisible={terminalVisible} />
+              <TerminalPage
+                embedded
+                isVisible={terminalVisible}
+                workspaceId={projectWorkspaceId}
+              />
             </Suspense>
           </div>
         )}

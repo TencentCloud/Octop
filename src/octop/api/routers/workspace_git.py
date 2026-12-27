@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from octop.api.common.agent import require_agent_owner_row
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
+from octop.api.common.project_workspace import require_live_workspace_dir
 from octop.api.common.workspace import require_running_workspace
 from octop.api.deps import current_user, get_server
 from octop.infra.git import (
@@ -70,6 +71,62 @@ async def _git_target(
     ws_dir = resolve_agent_workspace_dir(server, agent_id)
     binary = await asyncio.to_thread(resolve_git_binary, _configured_git(server))
     return HostGitTarget(ws_dir, binary)
+
+
+async def _project_git_target(
+    workspace_id: str,
+    *,
+    user: Any,
+    server: Any,
+) -> HostGitTarget:
+    _ws, ws_dir = await asyncio.to_thread(
+        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
+    )
+    binary = await asyncio.to_thread(resolve_git_binary, _configured_git(server))
+    return HostGitTarget(ws_dir, binary)
+
+
+def _format_git_status(snapshot: Any) -> GitStatusModel:
+    return GitStatusModel(
+        is_repo=snapshot.is_repo,
+        git_available=snapshot.git_available,
+        branch=snapshot.branch,
+        upstream=snapshot.upstream,
+        ahead=snapshot.ahead,
+        behind=snapshot.behind,
+        head_short=snapshot.head_short,
+        files=[
+            GitFileChangeModel(
+                path=f.path,
+                status=f.status,
+                staged=f.staged,
+                added=f.added,
+                removed=f.removed,
+                orig_path=f.orig_path,
+            )
+            for f in snapshot.files
+        ],
+        added=snapshot.added,
+        removed=snapshot.removed,
+    )
+
+
+def _format_git_history(rows: list[dict[str, Any]]) -> list[GitHistoryRowModel]:
+    return [
+        GitHistoryRowModel(
+            graph=str(row["graph"]),
+            sha=row.get("sha"),
+            short=row.get("short"),
+            author=row.get("author"),
+            committer=row.get("committer"),
+            date=row.get("date"),
+            refs=row.get("refs"),
+            signature=row.get("signature"),
+            signer=row.get("signer"),
+            subject=row.get("subject"),
+        )
+        for row in rows
+    ]
 
 
 class GitFileChangeModel(BaseModel):
@@ -457,3 +514,200 @@ async def settings_git(
         source=binary.source if binary else None,
         min_required=".".join(str(part) for part in MIN_GIT_VERSION),
     )
+
+
+@router.get(
+    "/workspaces/{workspace_id}/git/status",
+    summary="Project workspace git status",
+    response_model=GitStatusModel,
+)
+async def project_workspace_git_status(
+    workspace_id: str,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Any:
+    target = await _project_git_target(workspace_id, user=user, server=server)
+    return _format_git_status(await get_status(target))
+
+
+@router.get(
+    "/workspaces/{workspace_id}/git/diff",
+    summary="Single-file project workspace diff",
+    response_model=GitDiffModel,
+)
+async def project_workspace_git_diff(
+    workspace_id: str,
+    path: str = Query(...),
+    staged: bool = Query(default=False),
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Any:
+    target = await _project_git_target(workspace_id, user=user, server=server)
+    result = await get_diff(target, path, staged=staged)
+    return GitDiffModel(
+        path=str(result["path"]),
+        diff=str(result["diff"]),
+        truncated=bool(result["truncated"]),
+    )
+
+
+@router.get(
+    "/workspaces/{workspace_id}/git/log",
+    summary="Recent project workspace commits",
+    response_model=list[GitCommitModel],
+)
+async def project_workspace_git_log(
+    workspace_id: str,
+    limit: int = Query(default=30, ge=1, le=200),
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Any:
+    target = await _project_git_target(workspace_id, user=user, server=server)
+    commits = await get_log(target, limit=limit)
+    return [
+        GitCommitModel(sha=c.sha, short=c.short, author=c.author, date=c.date, subject=c.subject)
+        for c in commits
+    ]
+
+
+@router.post("/workspaces/{workspace_id}/git/stage", summary="Stage project workspace files")
+async def project_workspace_git_stage(
+    workspace_id: str,
+    body: GitPathsBody,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, bool]:
+    target = await _project_git_target(workspace_id, user=user, server=server)
+    await stage_paths(target, body.paths)
+    return {"ok": True}
+
+
+@router.post("/workspaces/{workspace_id}/git/unstage", summary="Unstage project workspace files")
+async def project_workspace_git_unstage(
+    workspace_id: str,
+    body: GitPathsBody,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, bool]:
+    target = await _project_git_target(workspace_id, user=user, server=server)
+    await unstage_paths(target, body.paths)
+    return {"ok": True}
+
+
+@router.post("/workspaces/{workspace_id}/git/discard", summary="Discard project workspace changes")
+async def project_workspace_git_discard(
+    workspace_id: str,
+    body: GitPathsBody,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, bool]:
+    target = await _project_git_target(workspace_id, user=user, server=server)
+    await discard_paths(target, body.paths)
+    return {"ok": True}
+
+
+@router.post(
+    "/workspaces/{workspace_id}/git/commit",
+    summary="Commit project workspace changes",
+    response_model=GitCommitResultModel,
+)
+async def project_workspace_git_commit(
+    workspace_id: str,
+    body: GitCommitBody,
+    request: Request,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Any:
+    ws, ws_dir = await asyncio.to_thread(
+        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
+    )
+    binary = await asyncio.to_thread(resolve_git_binary, _configured_git(server))
+    target = HostGitTarget(ws_dir, binary)
+    message = body.message.strip()
+    if not message:
+        default_model = None
+        if ws.default_agent_id:
+            registry = getattr(getattr(server, "app_runtime", None), "agent_registry", None)
+            row = registry.get_row(ws.default_agent_id) if registry is not None else None
+            default_model = getattr(row, "default_model", None) if row is not None else None
+        message = await generate_commit_message(
+            models=require_host_models(server),
+            target=target,
+            include_unstaged=body.include_unstaged,
+            locale=resolve_request_locale(request),
+            default_model=default_model,
+        )
+    result = await commit_paths(target, message, include_unstaged=body.include_unstaged)
+    pushed = False
+    if body.push:
+        await push_branch(target)
+        pushed = True
+    return GitCommitResultModel(commit=result["commit"], message=message, pushed=pushed)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/git/message",
+    summary="Generate a commit message for a project workspace",
+    response_model=GitMessageResultModel,
+)
+async def project_workspace_git_message(
+    workspace_id: str,
+    body: GitMessageBody,
+    request: Request,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Any:
+    ws, ws_dir = await asyncio.to_thread(
+        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
+    )
+    binary = await asyncio.to_thread(resolve_git_binary, _configured_git(server))
+    target = HostGitTarget(ws_dir, binary)
+    default_model = None
+    if ws.default_agent_id:
+        registry = getattr(getattr(server, "app_runtime", None), "agent_registry", None)
+        row = registry.get_row(ws.default_agent_id) if registry is not None else None
+        default_model = getattr(row, "default_model", None) if row is not None else None
+    message = await generate_commit_message(
+        models=require_host_models(server),
+        target=target,
+        include_unstaged=body.include_unstaged,
+        locale=resolve_request_locale(request),
+        default_model=default_model,
+    )
+    return GitMessageResultModel(message=message)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/git/push",
+    summary="Push project workspace branch",
+    response_model=GitPushResultModel,
+)
+async def project_workspace_git_push(
+    workspace_id: str,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Any:
+    target = await _project_git_target(workspace_id, user=user, server=server)
+    result = await push_branch(target)
+    return GitPushResultModel(
+        branch=str(result["branch"]),
+        remote=str(result["remote"]),
+        upstream=str(result["upstream"]),
+        set_upstream=bool(result["set_upstream"]),
+        output=str(result["output"]),
+    )
+
+
+@router.get(
+    "/workspaces/{workspace_id}/git/history",
+    summary="Project workspace commit history",
+    response_model=list[GitHistoryRowModel],
+)
+async def project_workspace_git_history(
+    workspace_id: str,
+    limit: int = Query(default=50, ge=1, le=200),
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Any:
+    target = await _project_git_target(workspace_id, user=user, server=server)
+    return _format_git_history(await get_history(target, limit=limit))

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { gitApi, type GitStatus } from "@/api/modules/git";
+import { workspacesApi } from "@/api/modules/workspaces";
 import { apiErrorMessage } from "@/utils/apiError";
 
 const COMMIT_ACTION_CLASS =
@@ -25,6 +26,7 @@ const COMMIT_ACTION_ICON_CLASS =
 interface GitCommitDialogProps {
   open: boolean;
   agentId: string;
+  workspaceId?: string | null;
   status: GitStatus;
   streaming?: boolean;
   onClose: () => void;
@@ -35,6 +37,7 @@ interface GitCommitDialogProps {
 export default function GitCommitDialog({
   open,
   agentId,
+  workspaceId = null,
   status,
   streaming = false,
   onClose,
@@ -70,7 +73,9 @@ export default function GitCommitDialog({
     setGenerating(true);
     setError(null);
     try {
-      const result = await gitApi.generateMessage(agentId, includeUnstaged);
+      const result = workspaceId
+        ? await workspacesApi.gitGenerateMessage(workspaceId, includeUnstaged)
+        : await gitApi.generateMessage(agentId, includeUnstaged);
       setText(result.message);
       return result.message;
     } catch (err: unknown) {
@@ -79,7 +84,7 @@ export default function GitCommitDialog({
     } finally {
       setGenerating(false);
     }
-  }, [agentId, includeUnstaged, t]);
+  }, [agentId, includeUnstaged, t, workspaceId]);
 
   const submit = useCallback(
     async (push: boolean) => {
@@ -94,11 +99,17 @@ export default function GitCommitDialog({
           if (!generated) return;
           outgoing = generated;
         }
-        const result = await gitApi.commitAdvanced(agentId, {
-          message: outgoing,
-          include_unstaged: includeUnstaged,
-          push,
-        });
+        const result = workspaceId
+          ? await workspacesApi.gitCommitAdvanced(workspaceId, {
+              message: outgoing,
+              include_unstaged: includeUnstaged,
+              push,
+            })
+          : await gitApi.commitAdvanced(agentId, {
+              message: outgoing,
+              include_unstaged: includeUnstaged,
+              push,
+            });
         message.success(
           result.pushed
             ? t("git.commitDialog.committedAndPushed", {

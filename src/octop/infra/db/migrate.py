@@ -3261,6 +3261,46 @@ def _expand_page_tab_permissions(db: DatabasePool) -> None:
             )
 
 
+def _ensure_project_workspaces_schema(db: DatabasePool) -> None:
+    """Project workspaces table and thread workspace/cwd columns (v35). Idempotent."""
+    stamp = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    if not _table_exists(db, "workspaces"):
+        with db.transaction() as conn:
+            conn.execute(
+                f"""
+                CREATE TABLE IF NOT EXISTS workspaces (
+                  workspace_id     TEXT PRIMARY KEY,
+                  user_id          {stamp} NOT NULL,
+                  path             TEXT NOT NULL,
+                  title            TEXT NOT NULL,
+                  description      TEXT NOT NULL DEFAULT '',
+                  default_agent_id TEXT,
+                  pinned           INTEGER NOT NULL DEFAULT 0,
+                  position         INTEGER NOT NULL DEFAULT 0,
+                  deleted_at       {stamp},
+                  created_at       {stamp} NOT NULL,
+                  updated_at       {stamp} NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_workspaces_user_active_path "
+                "ON workspaces(user_id, path) WHERE deleted_at IS NULL"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_workspaces_user_order "
+                "ON workspaces(user_id, deleted_at, pinned DESC, position ASC, updated_at DESC)"
+            )
+    if _table_exists(db, "threads"):
+        _ensure_column(db, "threads", "workspace_id", "TEXT")
+        _ensure_column(db, "threads", "cwd", "TEXT")
+        with db.transaction() as conn:
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_threads_user_workspace "
+                "ON threads(user_id, workspace_id, last_active DESC)"
+            )
+
+
 def run_migrations(db: DatabasePool) -> None:
     if db.dialect == "sqlite":
         _repair_legacy_schema(db)
@@ -3317,6 +3357,11 @@ def run_migrations(db: DatabasePool) -> None:
             continue
         if version == 34:
             _ensure_knowledge_parent_path_schema(db, upgrade=True)
+            continue
+        if version == 35:
+            _ensure_project_workspaces_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
         if db.dialect == "postgresql":
             sql = path.read_text(encoding="utf-8")
@@ -3385,6 +3430,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_invite_expert_template_schema(db)
     _ensure_tailscale_runtime_schema(db)
     _ensure_usage_log_preserve_history_schema(db)
+    _ensure_project_workspaces_schema(db)
     _grant_default_nav_permissions(db)
     _grant_personalization_tab_permissions(db)
     _grant_bridge_permission(db)

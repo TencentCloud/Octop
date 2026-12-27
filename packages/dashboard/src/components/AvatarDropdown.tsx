@@ -99,12 +99,7 @@ export default function AvatarDropdown({
   const navigate = useNavigate();
   const role = useUserRole();
   const isMobile = useIsMobile();
-  const {
-    layoutMode,
-    setLayoutMode,
-    minimalNewUiPreview,
-    setMinimalNewUiPreview,
-  } = useLayoutMode();
+  const { layoutMode, setLayoutMode } = useLayoutMode();
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
@@ -495,8 +490,6 @@ export default function AvatarDropdown({
       handleSaveProfile={handleSaveProfile}
       layoutMode={layoutMode}
       setLayoutMode={setLayoutMode}
-      minimalNewUiPreview={minimalNewUiPreview}
-      setMinimalNewUiPreview={setMinimalNewUiPreview}
       currentLang={currentLang}
       handleLocaleChange={handleLocaleChange}
       settingsOpen={settingsOpen}

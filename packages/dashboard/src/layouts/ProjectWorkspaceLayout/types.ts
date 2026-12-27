@@ -1,16 +1,23 @@
-import type { OctopAgent } from "@/context/AgentContext";
-import type { OctopThread } from "@/api/modules/octopThreads";
+import type {
+  WorkspaceRecord,
+  WorkspaceThreadItem,
+  WorkspaceTreeItem,
+} from "../../api/modules/workspaces";
 
-export interface WorkspaceProject {
-  id: string;
-  kind: "custom" | "expert";
-  name: string;
-  description: string;
-  agentId: string;
-  agent: OctopAgent | null;
-  workspacePath: string;
-  pinned?: boolean;
-  running: boolean;
-  unreadCount: number;
-  threads: OctopThread[];
+export type { WorkspaceRecord, WorkspaceThreadItem, WorkspaceTreeItem };
+
+export interface ProjectUiPrefs {
+  expandedIds: string[];
+  ungroupedExpanded: boolean;
+  sidebarCollapsed: boolean;
+  activeWorkspaceId: string | null;
+  lastAgentByWorkspace: Record<string, string>;
+}
+
+export const WORKSPACE_CHANGED_EVENT = "octop:workspaces-changed";
+export const WORKSPACE_OPEN_DOCK_EVENT = "octop:workspace-open-dock";
+
+export interface OpenWorkspaceDockDetail {
+  tab: "files" | "git" | "terminal";
+  workspaceId: string;
 }

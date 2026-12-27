@@ -13,6 +13,7 @@ import {
 } from "./useSessions";
 import type { HitlSessionPolicy } from "@/utils/hitlSessionPolicy";
 import * as chatStore from "./chatStore";
+import { notifyWorkspacesChanged } from "../../../layouts/ProjectWorkspaceLayout/projectStore";
 import { EMPTY_CHAT_SESSION_KEY, PENDING_THREAD_ID } from "../constants";
 import { localDirectoryMissing, pinLocalExecution } from "../localExecution";
 import { message } from "@/utils/message";
@@ -39,12 +40,16 @@ interface UseChatSendParams {
   sessionMode?: string;
   hitlPolicy?: HitlSessionPolicy;
   defaultModel?: string | null;
+  workspaceId?: string | null;
   sendMessage: (
     text: string,
     agentId: string,
     options?: SendMessageOptions,
   ) => void;
-  createSession: () => { session: Session; resolvedId: Promise<string> };
+  createSession: (options?: { workspaceId?: string | null }) => {
+    session: Session;
+    resolvedId: Promise<string>;
+  };
   /** Called when auto-recording starts successfully from a pending message. */
   onAutoRecordingStarted?: (recordingId: string) => void;
   t: TFunction;
@@ -80,6 +85,7 @@ export function useChatSend({
   sessionMode,
   hitlPolicy,
   defaultModel,
+  workspaceId = null,
   sendMessage,
   createSession,
   onAutoRecordingStarted,
@@ -157,6 +163,7 @@ export function useChatSend({
           conversationMode: mode,
           hitlPolicy: policy,
           sessionMode,
+          workspaceId,
         });
       };
 
@@ -190,7 +197,9 @@ export function useChatSend({
         ...(policy ? { hitlPolicy: policy } : {}),
         ...(sessionMode ? { sessionMode } : {}),
       };
-      const { resolvedId } = createSession();
+      const { resolvedId } = workspaceId
+        ? createSession({ workspaceId })
+        : createSession();
       syncSessionComposerSettings(PENDING_THREAD_ID, initialComposerSettings);
       const snap = chatStore.getSnapshot(EMPTY_CHAT_SESSION_KEY);
       // Break any leftover ``__pending__`` → previous thr_* alias so this new
@@ -230,7 +239,10 @@ export function useChatSend({
           policy,
           userMsg.id,
           sessionMode,
+          undefined,
+          workspaceId,
         );
+        notifyWorkspacesChanged();
         navigate(`/chat/${agent}/${tid}`, { replace: true });
       });
       return true;
@@ -252,6 +264,7 @@ export function useChatSend({
       sessionMode,
       hitlPolicy,
       defaultModel,
+      workspaceId,
       t,
     ],
   );

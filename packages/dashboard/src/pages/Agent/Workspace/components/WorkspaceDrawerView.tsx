@@ -29,7 +29,9 @@ import { isImeComposing } from "@/utils/ime";
 import AgentNotReadyScreen from "@/components/AgentNotReadyScreen";
 import { fileTreeIcon } from "@/utils/fileTreeIcon";
 import { workspaceEntryPath } from "@/utils/workspacePath";
+import { workspacesApi } from "@/api/modules/workspaces";
 import FileViewer from "./FileViewer";
+import { getMediaKind } from "../utils/mediaKind";
 import { previewNeedsFillLayout } from "./FilePreview";
 import {
   buildBreadcrumbSegments,
@@ -93,6 +95,7 @@ export function WorkspaceDrawerBody({
     handleDelete,
     handleEdit,
     isMobile,
+    isProjectMode,
     loadDirEntries,
     mobilePane,
     modal,
@@ -107,6 +110,7 @@ export function WorkspaceDrawerBody({
     pendingArchive,
     previewKind,
     previewMode,
+    projectWorkspaceId,
     renameOpen,
     renameSaving,
     renameValue,
@@ -753,6 +757,20 @@ export function WorkspaceDrawerBody({
                     <FileViewer
                       agentId={agentId}
                       path={selected.path}
+                      fetchUrl={
+                        isProjectMode && projectWorkspaceId
+                          ? getMediaKind(selected.path)
+                            ? workspacesApi.mediaApiPath(
+                                projectWorkspaceId,
+                                selected.path,
+                              )
+                            : `/workspaces/${encodeURIComponent(
+                                projectWorkspaceId,
+                              )}/download?path=${encodeURIComponent(
+                                selected.path,
+                              )}`
+                          : undefined
+                      }
                       editMode={editMode}
                       value={content}
                       onChange={setContent}

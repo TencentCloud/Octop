@@ -64,6 +64,7 @@ export interface SendMessageOptions {
   hitlPolicy?: HitlSessionPolicy | null;
   sessionMode?: string | null;
   surface?: TurnSurface;
+  workspaceId?: string | null;
 }
 
 // ── The hook ──────────────────────────────────────────────────────────────
@@ -169,6 +170,7 @@ export function useChat(
         hitlPolicy,
         sessionMode,
         surface,
+        workspaceId,
       }: SendMessageOptions = {},
     ) => {
       const key = storeKey || stableSessionId;
@@ -218,6 +220,7 @@ export function useChat(
         userMsg.id,
         sessionMode,
         surface,
+        workspaceId,
       );
     },
     [currentUser, stableSessionId],

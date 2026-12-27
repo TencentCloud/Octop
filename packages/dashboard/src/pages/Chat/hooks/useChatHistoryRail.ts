@@ -3,9 +3,9 @@ import { useLocation } from "react-router-dom";
 import { CHAT_HISTORY_RAIL_ID } from "@/layouts/chatHistoryRail";
 import { useLayoutMode } from "@/context/LayoutModeContext";
 
-/** DOM mount for the session-history rail (classic sibling rail or minimal nav pane). */
+/** DOM mount for the session-history rail (classic sibling rail). */
 export function useChatHistoryRail(): HTMLElement | null {
-  const { layoutMode, minimalPane } = useLayoutMode();
+  const { layoutMode } = useLayoutMode();
   const { pathname } = useLocation();
   const [rail, setRail] = useState<HTMLElement | null>(() =>
     typeof document !== "undefined"
@@ -18,14 +18,14 @@ export function useChatHistoryRail(): HTMLElement | null {
       setRail(document.getElementById(CHAT_HISTORY_RAIL_ID));
     };
     sync();
-    // Layout mode / pane / route swaps remount or clear the rail after paint.
+    // Layout mode / route swaps remount or clear the rail after paint.
     const raf = window.requestAnimationFrame(sync);
     const t = window.setTimeout(sync, 0);
     return () => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(t);
     };
-  }, [layoutMode, minimalPane, pathname]);
+  }, [layoutMode, pathname]);
 
   return rail;
 }

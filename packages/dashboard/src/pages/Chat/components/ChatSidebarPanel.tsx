@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { Sheet, SheetClose, SheetContent, SheetTitle, cn } from "@octop/ui";
 import { X } from "lucide-react";
 import SessionList from "./SessionList";
-import MinimalAgentSessionNav from "./MinimalAgentSessionNav";
 import type { Session } from "../hooks/useSessions";
 import type { OctopAgent } from "@/context/AgentContext";
 import RailEdgeControl from "@/components/RailEdgeControl";
@@ -49,11 +48,6 @@ interface ChatSidebarPanelProps {
   onSidebarResizeStart: (e: React.PointerEvent) => void;
   /** Mounted in MainLayout left rail (between app nav and content). */
   layoutRail?: boolean;
-  /**
-   * Minimal layout: render SessionList only inside the nav "records" pane
-   * (no second rail chrome / mobile overlay).
-   */
-  navEmbedded?: boolean;
 }
 
 export default function ChatSidebarPanel({
@@ -85,7 +79,6 @@ export default function ChatSidebarPanel({
   onSidebarOpenChange,
   onSidebarResizeStart,
   layoutRail = false,
-  navEmbedded = false,
 }: ChatSidebarPanelProps) {
   const { t } = useTranslation();
 
@@ -105,25 +98,7 @@ export default function ChatSidebarPanel({
   );
   const historyHint = `${historyLabel} (${railShortcutLabel("toggle-history", isMacPlatform())})`;
 
-  const sessionList = navEmbedded ? (
-    <MinimalAgentSessionNav
-      agents={agents}
-      activeId={activeThreadId}
-      activeAgentId={resolvedAgentId ?? null}
-      activeSessions={sessions}
-      onSelect={onSelectSession}
-      onAgentSelect={onAgentSelect}
-      onNewChat={onNewChatWithAgent}
-      onDeleteActive={onDeleteSession}
-      onRenameActive={onRenameSession}
-      onPinActive={onPinSession}
-      onFork={onForkSession}
-      onShare={onShareSession}
-      onRefreshSessions={onRefreshSessions}
-      activeForkDisabled={forkDisabled}
-      activeForkDisabledHint={forkDisabledHint}
-    />
-  ) : (
+  const sessionList = (
     <SessionList
       agents={agents}
       unreadyExperts={unreadyExperts}
@@ -157,18 +132,6 @@ export default function ChatSidebarPanel({
       }
     />
   );
-
-  if (navEmbedded) {
-    return (
-      <div
-        className="group/sidebar-embedded flex h-full min-h-0 w-full flex-col overflow-hidden bg-transparent"
-        data-sidebar-embedded="true"
-        data-testid="chat-nav-records"
-      >
-        {sessionList}
-      </div>
-    );
-  }
 
   if (isMobile) {
     return (

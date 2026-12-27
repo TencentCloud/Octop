@@ -2552,7 +2552,37 @@ class GlobalProcessor:
             agent=agent,
             member_agent_id=agent_id,
         )
+        self._stamp_turn_project_workspace(request, thread_id=thread_id, meta=meta)
         return request
+
+    def _stamp_turn_project_workspace(
+        self,
+        request: dict[str, Any],
+        *,
+        thread_id: str,
+        meta: dict[str, Any] | None,
+    ) -> None:
+        from octop.infra.agents.middleware.project_workspace import (  # noqa: PLC0415
+            WORKSPACE_CWD_KEY,
+            WORKSPACE_ID_KEY,
+        )
+
+        ws_id = (meta or {}).get(WORKSPACE_ID_KEY) if isinstance(meta, dict) else None
+        ws_cwd = (meta or {}).get(WORKSPACE_CWD_KEY) if isinstance(meta, dict) else None
+        if not ws_cwd:
+            thread = self._thread_registry.get_thread(thread_id)
+            if thread is not None:
+                ws_id = ws_id or thread.workspace_id
+                ws_cwd = thread.cwd
+        if not isinstance(ws_cwd, str) or not ws_cwd.strip():
+            return
+        configurable = request.get("configurable")
+        if not isinstance(configurable, dict):
+            configurable = {}
+            request["configurable"] = configurable
+        configurable[WORKSPACE_CWD_KEY] = ws_cwd.strip()
+        if isinstance(ws_id, str) and ws_id.strip():
+            configurable[WORKSPACE_ID_KEY] = ws_id.strip()
 
     def _apply_turn_hitl_policy(self, thread_id: str, meta: dict[str, Any] | None) -> None:
         raw = (meta or {}).get("hitl_policy")

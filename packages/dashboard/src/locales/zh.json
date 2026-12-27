@@ -2752,6 +2752,7 @@
     "refreshHint": "只刷新根目录；子目录在展开时按需加载",
     "refreshFailed": "刷新失败",
     "uploaded": "已上传 {{name}}",
+    "uploadToCurrentDir": "上传到当前目录",
     "uploadFailed": "上传失败",
     "empty": "工作区为空",
     "pickAgent": "请先选择一个专家",
@@ -5766,14 +5767,9 @@
     "langZh": "中文",
     "langEn": "English",
     "layoutMode": "页面布局",
-    "layoutModeHint": "经典模式保留双栏；极简模式将导航与记录合并到左侧。",
+    "layoutModeHint": "经典模式保留双栏；项目模式按本地项目文件夹组织对话。",
     "layoutClassic": "经典模式",
-    "layoutMinimal": "极简模式",
-    "minimalNewUiPreview": "新版项目制 UI",
-    "minimalNewUiPreviewShort": "新 UI",
-    "minimalNewUiPreviewHint": "预览新版项目制工作区 UI",
-    "minimalNewUiPreviewOn": "开启预览",
-    "minimalNewUiPreviewOff": "退出预览",
+    "layoutProject": "项目模式",
     "ssoTitle": "单点登录",
     "ssoHint": "将多个登录方式绑定到当前账号，任意一种均可登录。",
     "ssoLinked": "已绑定（{{name}}）",
@@ -10040,5 +10036,78 @@
     "unlinkConfirm": "确定清除云凭证并解除腾讯云登录绑定吗？",
     "disconnectedSuccess": "已清除腾讯云凭证",
     "unlinkedSuccess": "已清除凭证并解除腾讯云登录绑定"
+  },
+  "project": {
+    "sidebar": {
+      "workspacesTitle": "项目工作区",
+      "addWorkspace": "添加工作区",
+      "addShort": "添加",
+      "emptyHint": "还没有绑定本地工作区，添加一个项目文件夹开始协作。",
+      "missingDir": "目录不存在",
+      "missingDirNewChatHint": "目录不存在，无法新建对话",
+      "missingDirFilesHint": "目录不存在，无法浏览文件",
+      "missingDirEmpty": "目录不存在，请重新绑定",
+      "newChat": "在此工作区新建对话",
+      "openFiles": "查看文件",
+      "defaultExpert": "默认专家",
+      "editWorkspace": "编辑工作区",
+      "pin": "置顶工作区",
+      "unpin": "取消置顶",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "remove": "移出列表（保留历史）",
+      "removeConfirm": "确认从列表移出“{{name}}”？本地磁盘文件夹与历史对话记录都会完整保留。",
+      "startFirstChat": "+ 发起该项目的首个对话",
+      "ungroupedTitle": "其他对话（未归属 / 沙箱）",
+      "newUngroupedChat": "新建未归属/沙箱对话",
+      "ungroupedEmpty": "暂无未归属或沙箱对话",
+      "ungroupedMore": "仅展示最近 50 条未归属对话",
+      "platformNav": "平台与设置"
+    },
+    "header": {
+      "ungroupedContext": "未绑定项目目录（默认 / 沙箱专家工作空间）",
+      "backToChat": "返回对话"
+    },
+    "composer": {
+      "selectExpert": "选择执行专家（可选）"
+    },
+    "editor": {
+      "createTitle": "添加本地项目工作区",
+      "editTitle": "编辑工作区",
+      "createDesc": "选择本机上的现有项目文件夹。所有对该工作区发起的新对话将直接在该目录执行。",
+      "editDesc": "调整工作区名称、描述及可选默认专家；移除或修改不会删除磁盘文件夹。",
+      "folderLabel": "项目目录路径",
+      "browsePlaceholder": "浏览并选择本机文件夹…",
+      "pathRequired": "请选择或输入本地项目文件夹路径。",
+      "titleLabel": "显示名称（可选）",
+      "titlePlaceholder": "默认使用文件夹名称",
+      "descriptionLabel": "备注（可选）",
+      "descriptionPlaceholder": "例如：核心后端 API 仓库",
+      "defaultExpertLabel": "默认专家（可选）",
+      "noDefaultExpert": "不指定默认专家（新建对话时动态选择）",
+      "sandboxDisabledTag": "（沙箱/远端，不支持宿主目录）",
+      "outsideRootDisabledTag": "（超出受限根目录）",
+      "sandboxNotice": "Docker / OpenSandbox / 远端存储或受限目录专家无法绑定不匹配的本地文件夹；它们将在对话时默认使用各自的沙箱目录。",
+      "pinWorkspace": "置顶此工作区",
+      "submitCreate": "添加工作区"
+    },
+    "picker": {
+      "sandboxIsolatedBadge": "沙箱独立目录（Docker/远端）",
+      "sandboxIsolatedHint": "该专家运行在独立沙箱或远端环境（{{kind}}），Phase 1 本地工作区选择对其不生效，对话将自动使用专家自身的沙箱目录。",
+      "switchedToSandboxNotice": "已切换到沙箱/远端专家，本次对话将使用其独立沙箱目录。",
+      "noWorkspaceBound": "未绑定项目工作区",
+      "defaultDir": "默认工作目录",
+      "searchPlaceholder": "筛选工作区…",
+      "noWorkspaceOption": "不使用项目工作区（默认目录）",
+      "outsideRootHint": "超出当前专家允许目录 ({{root}})",
+      "outsideRootShort": "超出目录范围",
+      "addWorkspace": "添加本地工作区…"
+    },
+    "errors": {
+      "dirMissing": "所选宿主目录不存在或无法访问，请检查路径。",
+      "backendIncompatible": "所选默认专家使用独立沙箱或远端环境，无法直接绑定本地项目目录。",
+      "outsideAgentRoot": "该目录超出所选专家允许访问的根目录范围。",
+      "forbidden": "当前账号权限不允许访问该宿主目录。"
+    }
   }
 }

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { request, requestBlob, requestUpload } from "@/api/request";
 import { withFromWorkspace } from "@/utils/fromWorkspace";
 import { workspaceApi } from "@/api/modules/workspace";
+import { workspacesApi } from "@/api/modules/workspaces";
 import { useAgent } from "@/context/AgentContext";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useHorizontalResize } from "@/hooks/useHorizontalResize";
@@ -46,6 +47,7 @@ import {
 
 export function useWorkspaceDrawer({
   agentId,
+  projectWorkspaceId = null,
   agent,
   open,
   embedded = false,
@@ -59,7 +61,9 @@ export function useWorkspaceDrawer({
     (agent && agent.agent_id === agentId ? agent : null) ??
     agents.find((a) => a.agent_id === agentId) ??
     null;
-  const workspaceReady = isAgentChatReady(activeAgent?.state);
+  const isProjectMode = Boolean(projectWorkspaceId);
+  const hasTarget = isProjectMode || Boolean(agentId);
+  const workspaceReady = isProjectMode || isAgentChatReady(activeAgent?.state);
 
   const [treeData, setTreeData] = useState<TreeDataNode[]>([]);
   const [treeLoading, setTreeLoading] = useState(false);
@@ -128,12 +132,17 @@ export function useWorkspaceDrawer({
 
   const refreshRoot = useCallback(
     async (opts?: { activateRoot?: boolean }) => {
-      if (!agentId || !workspaceReady) return;
+      if (!hasTarget || !workspaceReady) return;
       setTreeLoading(true);
       try {
-        const data = await request<FileInfo[]>(
-          withFromWorkspace(`/agents/${agentId}/workspace/tree?path=/`),
-        );
+        const data = projectWorkspaceId
+          ? ((await workspacesApi.listTree(
+              projectWorkspaceId,
+              "/",
+            )) as FileInfo[])
+          : await request<FileInfo[]>(
+              withFromWorkspace(`/agents/${agentId}/workspace/tree?path=/`),
+            );
         setTreeData([
           buildWorkspaceRootNode(toTreeNodes(data, WORKSPACE_ROOT_PATH)),
         ]);
@@ -156,7 +165,15 @@ export function useWorkspaceDrawer({
         setTreeLoading(false);
       }
     },
-    [agentId, workspaceReady, t, buildWorkspaceRootNode, isMobile],
+    [
+      agentId,
+      projectWorkspaceId,
+      hasTarget,
+      workspaceReady,
+      t,
+      buildWorkspaceRootNode,
+      isMobile,
+    ],
   );
 
   useEffect(() => {
@@ -167,27 +184,35 @@ export function useWorkspaceDrawer({
     setEditMode(false);
     setMobilePane("tree");
     setDirEntries([]);
-    if (agentId && workspaceReady) {
+    if (hasTarget && workspaceReady) {
       void refreshRoot({ activateRoot: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, agentId, workspaceReady]);
+  }, [open, agentId, projectWorkspaceId, workspaceReady]);
 
   // Git status powers the tree badges only; the full review surface lives
   // in the standalone Git dock panel.
-  const git = useWorkspaceGit(agentId, { enabled: open && workspaceReady });
+  const git = useWorkspaceGit(agentId, {
+    enabled: open && workspaceReady,
+    workspaceId: projectWorkspaceId,
+  });
   const gitBadges = useMemo(() => gitTreeBadges(git.status), [git.status]);
 
   const onLoadData = async (node: TreeDataNode): Promise<void> => {
-    if (!agentId || !workspaceReady) return;
+    if (!hasTarget || !workspaceReady) return;
     const { path, is_dir } = pathFromKey(String(node.key));
     if (!is_dir) return;
     try {
-      const data = await request<FileInfo[]>(
-        withFromWorkspace(
-          `/agents/${agentId}/workspace/tree?path=${encodeURIComponent(path)}`,
-        ),
-      );
+      const data = projectWorkspaceId
+        ? ((await workspacesApi.listTree(
+            projectWorkspaceId,
+            path,
+          )) as FileInfo[])
+        : await request<FileInfo[]>(
+            withFromWorkspace(
+              `/agents/${agentId}/workspace/tree?path=${encodeURIComponent(path)}`,
+            ),
+          );
       const children = toTreeNodes(data, path);
       const replace = (nodes: TreeDataNode[]): TreeDataNode[] =>
         nodes.map((n) =>
@@ -208,18 +233,23 @@ export function useWorkspaceDrawer({
 
   const reloadBranch = useCallback(
     async (dirPath: string) => {
-      if (!agentId || !workspaceReady) return;
+      if (!hasTarget || !workspaceReady) return;
       if (isWorkspaceRoot(dirPath)) {
         await refreshRoot();
         return;
       }
       const dirKey = nodeKey({ path: dirPath, is_dir: true });
       try {
-        const data = await request<FileInfo[]>(
-          withFromWorkspace(
-            `/agents/${agentId}/workspace/tree?path=${encodeURIComponent(dirPath)}`,
-          ),
-        );
+        const data = projectWorkspaceId
+          ? ((await workspacesApi.listTree(
+              projectWorkspaceId,
+              dirPath,
+            )) as FileInfo[])
+          : await request<FileInfo[]>(
+              withFromWorkspace(
+                `/agents/${agentId}/workspace/tree?path=${encodeURIComponent(dirPath)}`,
+              ),
+            );
         const children = toTreeNodes(data, dirPath);
         const replace = (nodes: TreeDataNode[]): TreeDataNode[] =>
           nodes.map((n) =>
@@ -237,19 +267,24 @@ export function useWorkspaceDrawer({
         );
       }
     },
-    [agentId, workspaceReady, t, refreshRoot],
+    [agentId, projectWorkspaceId, hasTarget, workspaceReady, t, refreshRoot],
   );
 
   const loadDirEntries = useCallback(
     async (dirPath: string) => {
-      if (!agentId || !workspaceReady) return;
+      if (!hasTarget || !workspaceReady) return;
       setDirLoading(true);
       try {
-        const data = await request<FileInfo[]>(
-          withFromWorkspace(
-            `/agents/${agentId}/workspace/tree?path=${encodeURIComponent(dirPath)}`,
-          ),
-        );
+        const data = projectWorkspaceId
+          ? ((await workspacesApi.listTree(
+              projectWorkspaceId,
+              dirPath,
+            )) as FileInfo[])
+          : await request<FileInfo[]>(
+              withFromWorkspace(
+                `/agents/${agentId}/workspace/tree?path=${encodeURIComponent(dirPath)}`,
+              ),
+            );
         setDirEntries(dedupeFileTreeInfos(data, dirPath));
       } catch (err: unknown) {
         message.error(
@@ -261,14 +296,18 @@ export function useWorkspaceDrawer({
         setDirLoading(false);
       }
     },
-    [agentId, workspaceReady, t],
+    [agentId, projectWorkspaceId, hasTarget, workspaceReady, t],
   );
 
   const handleDelete = async (target: TreeKey) => {
-    if (!agentId || !canDeletePath(target.path)) return;
+    if (!hasTarget || !canDeletePath(target.path)) return;
     setFileActionKey(nodeKey(target));
     try {
-      await workspaceApi.deleteWorkspaceFile(agentId, target.path);
+      if (projectWorkspaceId) {
+        await workspacesApi.deleteFile(projectWorkspaceId, target.path);
+      } else {
+        await workspaceApi.deleteWorkspaceFile(agentId, target.path);
+      }
       message.success(t("workspace.deleteSuccess"));
       if (selectedKey === nodeKey(target)) {
         setSelectedKey(null);
@@ -301,7 +340,7 @@ export function useWorkspaceDrawer({
   };
 
   const confirmCreate = async () => {
-    if (!agentId || !createName.trim()) return;
+    if (!hasTarget || !createName.trim()) return;
     const name = createName.trim();
     if (
       name.includes("/") ||
@@ -320,10 +359,18 @@ export function useWorkspaceDrawer({
     setCreateSaving(true);
     try {
       if (createKind === "folder") {
-        await workspaceApi.mkdirWorkspaceDir(agentId, dest);
+        if (projectWorkspaceId) {
+          await workspacesApi.mkdir(projectWorkspaceId, dest);
+        } else {
+          await workspaceApi.mkdirWorkspaceDir(agentId, dest);
+        }
         message.success(t("workspace.createFolderSuccess"));
       } else {
-        await workspaceApi.createWorkspaceFile(agentId, dest, "");
+        if (projectWorkspaceId) {
+          await workspacesApi.writeFile(projectWorkspaceId, dest, "");
+        } else {
+          await workspaceApi.createWorkspaceFile(agentId, dest, "");
+        }
         message.success(t("workspace.createFileSuccess"));
       }
       setCreateOpen(false);
@@ -341,11 +388,13 @@ export function useWorkspaceDrawer({
         if (!getMediaKind(dest) && isProbablyText(dest)) {
           setFileLoading(true);
           try {
-            const r = await request<{ content: string }>(
-              withFromWorkspace(
-                `/agents/${agentId}/workspace/file?path=${encodeURIComponent(dest)}`,
-              ),
-            );
+            const r = projectWorkspaceId
+              ? await workspacesApi.readFile(projectWorkspaceId, dest)
+              : await request<{ content: string }>(
+                  withFromWorkspace(
+                    `/agents/${agentId}/workspace/file?path=${encodeURIComponent(dest)}`,
+                  ),
+                );
             setContent(r.content);
           } finally {
             setFileLoading(false);
@@ -370,7 +419,7 @@ export function useWorkspaceDrawer({
   };
 
   const confirmRename = async () => {
-    if (!agentId || !renameTarget || !renameValue.trim()) return;
+    if (!hasTarget || !renameTarget || !renameValue.trim()) return;
     const parent = parentDir(renameTarget.path);
     const dest = joinPath(parent, renameValue.trim());
     if (dest === renameTarget.path) {
@@ -379,11 +428,13 @@ export function useWorkspaceDrawer({
     }
     setRenameSaving(true);
     try {
-      const result = await workspaceApi.moveWorkspaceFile(
-        agentId,
-        renameTarget.path,
-        dest,
-      );
+      const result = projectWorkspaceId
+        ? await workspacesApi.move(projectWorkspaceId, renameTarget.path, dest)
+        : await workspaceApi.moveWorkspaceFile(
+            agentId,
+            renameTarget.path,
+            dest,
+          );
       message.success(t("workspace.renameSuccess"));
       setRenameOpen(false);
       if (selectedKey === nodeKey(renameTarget)) {
@@ -404,7 +455,7 @@ export function useWorkspaceDrawer({
   };
 
   const onDrop: TreeProps["onDrop"] = async (info) => {
-    if (!agentId) return;
+    if (!hasTarget) return;
     const drag = pathFromKey(String(info.dragNode.key));
     const drop = pathFromKey(String(info.node.key));
     if (isProtectedPath(drag.path) || isProtectedPath(drop.path)) {
@@ -422,11 +473,9 @@ export function useWorkspaceDrawer({
       return;
     }
     try {
-      const result = await workspaceApi.moveWorkspaceFile(
-        agentId,
-        drag.path,
-        dest,
-      );
+      const result = projectWorkspaceId
+        ? await workspacesApi.move(projectWorkspaceId, drag.path, dest)
+        : await workspaceApi.moveWorkspaceFile(agentId, drag.path, dest);
       message.success(t("workspace.moveSuccess"));
       if (selectedKey === nodeKey(drag)) {
         setSelectedKey(nodeKey({ ...drag, path: result.path }));
@@ -460,7 +509,7 @@ export function useWorkspaceDrawer({
   };
 
   const activateSelection = async (key: string) => {
-    if (!agentId) return;
+    if (!hasTarget) return;
     const { path, is_dir } = pathFromKey(key);
     setSelectedKey(key);
     setEditMode(false);
@@ -478,11 +527,13 @@ export function useWorkspaceDrawer({
     if (!isProbablyText(path)) return;
     setFileLoading(true);
     try {
-      const r = await request<{ content: string }>(
-        withFromWorkspace(
-          `/agents/${agentId}/workspace/file?path=${encodeURIComponent(path)}`,
-        ),
-      );
+      const r = projectWorkspaceId
+        ? await workspacesApi.readFile(projectWorkspaceId, path)
+        : await request<{ content: string }>(
+            withFromWorkspace(
+              `/agents/${agentId}/workspace/file?path=${encodeURIComponent(path)}`,
+            ),
+          );
       setContent(r.content);
     } catch (err: unknown) {
       message.error(
@@ -510,7 +561,7 @@ export function useWorkspaceDrawer({
   };
 
   const handleEdit = async () => {
-    if (!agentId || !selectedKey) return;
+    if (!hasTarget || !selectedKey) return;
     const { path } = pathFromKey(selectedKey);
     if (!isEditableDoc(path)) {
       setEditMode(true);
@@ -518,11 +569,13 @@ export function useWorkspaceDrawer({
     }
     setFileLoading(true);
     try {
-      const r = await request<{ content: string }>(
-        withFromWorkspace(
-          `/agents/${agentId}/workspace/doc?path=${encodeURIComponent(path)}`,
-        ),
-      );
+      const r = projectWorkspaceId
+        ? await workspacesApi.readDoc(projectWorkspaceId, path)
+        : await request<{ content: string }>(
+            withFromWorkspace(
+              `/agents/${agentId}/workspace/doc?path=${encodeURIComponent(path)}`,
+            ),
+          );
       setContent(r.content);
       setEditMode(true);
     } catch (err: unknown) {
@@ -536,30 +589,38 @@ export function useWorkspaceDrawer({
   };
 
   const save = async () => {
-    if (!agentId || !selectedKey) return;
+    if (!hasTarget || !selectedKey) return;
     const { path } = pathFromKey(selectedKey);
     setSaving(true);
     try {
       if (isEditableDoc(path)) {
-        await request(
-          withFromWorkspace(
-            `/agents/${agentId}/workspace/doc?path=${encodeURIComponent(path)}`,
-          ),
-          {
-            method: "PUT",
-            body: JSON.stringify({ content }),
-          },
-        );
+        if (projectWorkspaceId) {
+          await workspacesApi.writeDoc(projectWorkspaceId, path, content);
+        } else {
+          await request(
+            withFromWorkspace(
+              `/agents/${agentId}/workspace/doc?path=${encodeURIComponent(path)}`,
+            ),
+            {
+              method: "PUT",
+              body: JSON.stringify({ content }),
+            },
+          );
+        }
       } else {
-        await request(
-          withFromWorkspace(
-            `/agents/${agentId}/workspace/file?path=${encodeURIComponent(path)}`,
-          ),
-          {
-            method: "PUT",
-            body: JSON.stringify({ content }),
-          },
-        );
+        if (projectWorkspaceId) {
+          await workspacesApi.writeFile(projectWorkspaceId, path, content);
+        } else {
+          await request(
+            withFromWorkspace(
+              `/agents/${agentId}/workspace/file?path=${encodeURIComponent(path)}`,
+            ),
+            {
+              method: "PUT",
+              body: JSON.stringify({ content }),
+            },
+          );
+        }
       }
       message.success(t("workspace.saved", "已保存"));
       setEditMode(false);
@@ -574,14 +635,16 @@ export function useWorkspaceDrawer({
   };
 
   const download = async () => {
-    if (!agentId || !selectedKey) return;
+    if (!hasTarget || !selectedKey) return;
     const { path } = pathFromKey(selectedKey);
     try {
-      const blob = await requestBlob(
-        withFromWorkspace(
-          `/agents/${agentId}/workspace/download?path=${encodeURIComponent(path)}`,
-        ),
-      );
+      const blob = projectWorkspaceId
+        ? await workspacesApi.downloadBlob(projectWorkspaceId, path)
+        : await requestBlob(
+            withFromWorkspace(
+              `/agents/${agentId}/workspace/download?path=${encodeURIComponent(path)}`,
+            ),
+          );
       await saveBlobAsFile(blob, path.split("/").pop() || "download");
     } catch (err: unknown) {
       message.error(
@@ -592,20 +655,26 @@ export function useWorkspaceDrawer({
   };
 
   const upload = async (file: File) => {
-    if (!agentId) return false;
-    const fd = new FormData();
-    fd.append("file", file);
+    if (!hasTarget) return false;
     const uploadDir = selected?.is_dir
       ? selected.path
       : selected && !selected.is_dir
         ? parentDir(selected.path)
         : WORKSPACE_ROOT_PATH;
-    const uploadPath = joinPath(uploadDir, file.name);
-    const url = withFromWorkspace(
-      `/agents/${agentId}/workspace/upload?path=${encodeURIComponent(uploadPath)}`,
-    );
     try {
-      await requestUpload(url, fd);
+      if (projectWorkspaceId) {
+        await workspacesApi.upload(projectWorkspaceId, file, {
+          dir: uploadDir,
+        });
+      } else {
+        const fd = new FormData();
+        fd.append("file", file);
+        const uploadPath = joinPath(uploadDir, file.name);
+        const url = withFromWorkspace(
+          `/agents/${agentId}/workspace/upload?path=${encodeURIComponent(uploadPath)}`,
+        );
+        await requestUpload(url, fd);
+      }
       message.success(
         t("workspace.uploaded", {
           name: file.name,
@@ -682,6 +751,8 @@ export function useWorkspaceDrawer({
   return {
     embedded,
     isMobile,
+    isProjectMode,
+    projectWorkspaceId,
     refreshRoot,
     archiveExporting,
     exportArchive,

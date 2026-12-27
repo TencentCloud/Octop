@@ -444,8 +444,7 @@ export function useChatPageActions(outer: Record<string, any>) {
       forkDisabledHint={sessionForkDisabledHint}
       onSidebarOpenChange={outer.setSidebarOpen}
       onSidebarResizeStart={outer.handleSidebarResizeStart}
-      layoutRail={!outer.isMinimalLayout}
-      navEmbedded={outer.isMinimalLayout}
+      layoutRail={!outer.isProjectLayout}
     />
   );
 
@@ -461,7 +460,7 @@ export function useChatPageActions(outer: Record<string, any>) {
   const sidePanelToggle = !outer.sharedExpertViewer ? (
     <ChatSidePanelToggle
       open={outer.dockOpen}
-      disabled={!outer.agentChatReady}
+      disabled={!outer.agentChatReady && !outer.effectiveWorkspaceId}
       disabledHint={outer.t("workspace.requiresRunning")}
       onToggle={outer.toggleSidePanel}
     />

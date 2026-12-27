@@ -38,7 +38,7 @@ import TurnOutcomeNotice, {
 import MemoryMaintenanceBanner from "./components/MemoryMaintenanceBanner";
 import HistoryMigrationBanner from "./components/HistoryMigrationBanner";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
-import { OPEN_NAV_RECORDS_EVENT } from "@/layouts/chatHistoryRail";
+import { OPEN_PROJECT_SIDEBAR_EVENT } from "@/layouts/chatHistoryRail";
 import { ChatPageComposer } from "./ChatPageComposer";
 
 export function ChatPageView(outer: Record<string, any>) {
@@ -103,6 +103,7 @@ export function ChatPageView(outer: Record<string, any>) {
                 dockOpen={outer.dockOpen}
                 dockMode={outer.dockMode}
                 agentId={outer.resolvedAgentId ?? ""}
+                projectWorkspaceId={outer.effectiveWorkspaceId ?? null}
                 filePaths={outer.sharedExpertViewer ? [] : outer.panelFilePaths}
                 agentNameById={outer.dockAgentNameById}
                 openTabs={outer.openTabs}
@@ -132,8 +133,10 @@ export function ChatPageView(outer: Record<string, any>) {
                   <button
                     className={outer.MOBILE_MENU_BTN_CLASS}
                     onClick={() => {
-                      if (outer.isMinimalLayout) {
-                        window.dispatchEvent(new Event(OPEN_NAV_RECORDS_EVENT));
+                      if (outer.isProjectLayout) {
+                        window.dispatchEvent(
+                          new Event(OPEN_PROJECT_SIDEBAR_EVENT),
+                        );
                         return;
                       }
                       outer.setSidebarOpen(!outer.sidebarOpen);

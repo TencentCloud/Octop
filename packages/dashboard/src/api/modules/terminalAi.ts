@@ -24,8 +24,17 @@ export interface CreatedOpsEngineer {
 }
 
 export const terminalAiApi = {
-  getContext: (agentId: string) =>
-    request<TerminalContext>(`/agents/${agentId}/terminal/context`),
+  getContext: (agentId: string, workspaceId?: string | null) =>
+    request<TerminalContext>(
+      `/agents/${encodeURIComponent(agentId)}/terminal/context${
+        workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : ""
+      }`,
+    ),
+
+  getWorkspaceContext: (workspaceId: string) =>
+    request<TerminalContext>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/terminal/context`,
+    ),
 
   createOpsEngineer: () =>
     request<CreatedOpsEngineer>(

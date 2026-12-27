@@ -8,6 +8,7 @@ interface ChatDockPanelsProps {
   dockOpen: boolean;
   dockMode: PanelMode;
   agentId: string;
+  projectWorkspaceId?: string | null;
   filePaths: Array<string | { path: string; agentId?: string }>;
   agentNameById?: Record<string, string>;
   openTabs: DockTab[];
@@ -40,6 +41,7 @@ export default function ChatDockPanels({
   dockOpen,
   dockMode,
   agentId,
+  projectWorkspaceId = null,
   filePaths,
   agentNameById,
   openTabs,
@@ -71,6 +73,7 @@ export default function ChatDockPanels({
       onModeChange={onModeChange}
       onClose={onClose}
       agentId={agentId}
+      projectWorkspaceId={projectWorkspaceId}
       filePaths={filePaths}
       agentNameById={agentNameById}
       openTabs={openTabs}

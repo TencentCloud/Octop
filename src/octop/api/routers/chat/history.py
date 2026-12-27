@@ -297,9 +297,11 @@ async def list_threads(
             "turn_active": hub.is_turn_active(r.thread_id),
             "awaiting_user": r.thread_id
             in (shared_awaiting_ids if r.contributed else awaiting_ids),
+            "workspace_id": r.workspace_id,
+            "cwd": r.cwd,
             **thread_artifacts_payload(
                 r.artifacts,
-                workspace_dir,
+                Path(r.cwd) if r.cwd else workspace_dir,
                 default_agent_id=agent_id,
             ),
         }
@@ -381,6 +383,7 @@ async def create_thread(
     agent_id: str,
     as_user: int | None = None,
     rebind: bool = True,
+    workspace_id: str | None = Query(default=None),
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
@@ -391,6 +394,23 @@ async def create_thread(
     """
     require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     effective_uid = as_user if as_user is not None else user.id
+    clean_ws_id: str | None = None
+    pinned_cwd: str | None = None
+    if workspace_id and workspace_id.strip():
+        from octop.api.common.project_workspace import (
+            require_live_workspace_dir,
+            validate_agent_for_workspace_dir,
+        )
+
+        ws, live_dir = require_live_workspace_dir(
+            workspace_id.strip(), user_id=effective_uid, server=server
+        )
+        validate_agent_for_workspace_dir(
+            agent_id, live_dir, user=user, server=server, as_user=as_user
+        )
+        clean_ws_id = ws.workspace_id
+        pinned_cwd = str(live_dir)
+
     sk = ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=effective_uid)
     registry = server.app_runtime.gateway.thread_registry
     if rebind:
@@ -407,7 +427,14 @@ async def create_thread(
             channel_type=ThreadRegistry.CHANNEL_DASHBOARD,
             session_key=sk,
         )
-    return {"thread_id": tid, "session_key": sk}
+    if clean_ws_id is not None:
+        server.services.thread_repo.set_workspace(tid, workspace_id=clean_ws_id, cwd=pinned_cwd)
+    return {
+        "thread_id": tid,
+        "session_key": sk,
+        "workspace_id": clean_ws_id,
+        "cwd": pinned_cwd,
+    }
 
 
 def _parse_csv_query(raw: str | None) -> list[str] | None:
@@ -657,9 +684,11 @@ async def get_thread_history(
         "last_turn": getattr(row, "last_turn", None),
         "turn_active": server.app_runtime.gateway.ws_hub.is_turn_active(thread_id),
         "hitl_pending": hitl_pending,
+        "workspace_id": row.workspace_id,
+        "cwd": row.cwd,
         **thread_artifacts_payload(
             row.artifacts,
-            workspace_dir,
+            Path(row.cwd) if row.cwd else workspace_dir,
             default_agent_id=agent_id,
         ),
         "conversation_mode": row.conversation_mode or "craft",

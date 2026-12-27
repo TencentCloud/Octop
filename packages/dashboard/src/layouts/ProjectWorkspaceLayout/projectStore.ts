@@ -1,157 +1,357 @@
-import { create } from "zustand";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  isAgentCompatibleWithWorkspace,
+  workspacesApi,
+  type WorkspaceCreateBody,
+  type WorkspacePatchBody,
+  type WorkspaceThreadItem,
+  type WorkspaceTreeItem,
+} from "../../api/modules/workspaces";
+import type { OctopAgent } from "../../context/AgentContext";
+import { onSessionEvent } from "../../pages/Chat/hooks/chatStore";
+import {
+  WORKSPACE_CHANGED_EVENT,
+  WORKSPACE_OPEN_DOCK_EVENT,
+  type OpenWorkspaceDockDetail,
+  type ProjectUiPrefs,
+} from "./types";
 
-export interface CustomProject {
-  id: string;
-  name: string;
-  description: string;
-  /** Linked Octop agent/expert id used when launching tasks in this project. */
-  agentId: string;
-  workspacePath: string;
-  pinned?: boolean;
-  createdAt: number;
-}
+const UI_PREFS_STORAGE_KEY = "octop:project-workspace-ui-v1";
 
-export type ProjectWorkspaceTab = "chat" | "overview" | "board";
+const DEFAULT_PREFS: ProjectUiPrefs = {
+  expandedIds: [],
+  ungroupedExpanded: false,
+  sidebarCollapsed: false,
+  activeWorkspaceId: null,
+  lastAgentByWorkspace: {},
+};
 
-const PROJECTS_STORAGE_KEY = "octop:project-workspace-custom-projects-v1";
-const ACTIVE_PROJECT_KEY = "octop:project-workspace-active-project-v1";
-
-function loadCustomProjects(): CustomProject[] {
+function loadUiPrefs(): ProjectUiPrefs {
   try {
-    const raw = localStorage.getItem(PROJECTS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is CustomProject =>
-        Boolean(item) &&
-        typeof item === "object" &&
-        typeof (item as CustomProject).id === "string" &&
-        typeof (item as CustomProject).name === "string" &&
-        typeof (item as CustomProject).agentId === "string",
-    );
+    const raw = localStorage.getItem(UI_PREFS_STORAGE_KEY);
+    if (!raw) return DEFAULT_PREFS;
+    const parsed = JSON.parse(raw) as Partial<ProjectUiPrefs>;
+    return {
+      expandedIds: Array.isArray(parsed.expandedIds)
+        ? parsed.expandedIds.filter((x): x is string => typeof x === "string")
+        : [],
+      ungroupedExpanded: Boolean(parsed.ungroupedExpanded),
+      sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
+      activeWorkspaceId:
+        typeof parsed.activeWorkspaceId === "string"
+          ? parsed.activeWorkspaceId
+          : null,
+      lastAgentByWorkspace:
+        parsed.lastAgentByWorkspace &&
+        typeof parsed.lastAgentByWorkspace === "object"
+          ? (parsed.lastAgentByWorkspace as Record<string, string>)
+          : {},
+    };
   } catch {
-    return [];
+    return DEFAULT_PREFS;
   }
 }
 
-function saveCustomProjects(projects: CustomProject[]) {
+function saveUiPrefs(prefs: ProjectUiPrefs): void {
   try {
-    localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
+    localStorage.setItem(UI_PREFS_STORAGE_KEY, JSON.stringify(prefs));
   } catch {
     /* ignore */
   }
 }
 
-function loadActiveProjectId(): string | null {
-  try {
-    return localStorage.getItem(ACTIVE_PROJECT_KEY) || null;
-  } catch {
-    return null;
+export function notifyWorkspacesChanged(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(WORKSPACE_CHANGED_EVENT));
+}
+
+export function dispatchOpenWorkspaceDock(
+  tab: OpenWorkspaceDockDetail["tab"],
+  workspaceId: string,
+): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent<OpenWorkspaceDockDetail>(WORKSPACE_OPEN_DOCK_EVENT, {
+      detail: { tab, workspaceId },
+    }),
+  );
+}
+
+export function pickExpertForWorkspace(
+  workspace: Pick<
+    WorkspaceTreeItem,
+    "workspace_id" | "path" | "default_agent_id"
+  > | null,
+  agents: OctopAgent[],
+  lastAgentByWorkspace: Record<string, string>,
+  fallbackAgentId?: string | null,
+): string | null {
+  const readyLocal = agents.filter((a) => {
+    if (a.state !== "running") return false;
+    return isAgentCompatibleWithWorkspace(a, workspace?.path ?? null)
+      .compatible;
+  });
+
+  if (workspace) {
+    const preferred = workspace.default_agent_id;
+    if (preferred && readyLocal.some((a) => a.agent_id === preferred)) {
+      return preferred;
+    }
+    const lastUsed = lastAgentByWorkspace[workspace.workspace_id];
+    if (lastUsed && readyLocal.some((a) => a.agent_id === lastUsed)) {
+      return lastUsed;
+    }
   }
-}
 
-function saveActiveProjectId(id: string | null) {
-  try {
-    if (id) localStorage.setItem(ACTIVE_PROJECT_KEY, id);
-    else localStorage.removeItem(ACTIVE_PROJECT_KEY);
-  } catch {
-    /* ignore */
+  if (
+    fallbackAgentId &&
+    readyLocal.some((a) => a.agent_id === fallbackAgentId)
+  ) {
+    return fallbackAgentId;
   }
+
+  const general = readyLocal.find(
+    (a) =>
+      a.agent_id === "general-assistant" ||
+      a.template_name === "general-assistant",
+  );
+  if (general) return general.agent_id;
+  if (readyLocal.length > 0) return readyLocal[0].agent_id;
+
+  // Last resort: any running expert if no local expert is running.
+  const anyRunning = agents.find((a) => a.state === "running");
+  return anyRunning?.agent_id ?? agents[0]?.agent_id ?? null;
 }
 
-interface ProjectWorkspaceStoreState {
-  customProjects: CustomProject[];
-  activeProjectId: string | null;
-  activeTab: ProjectWorkspaceTab;
-  expandedIds: string[];
-  searchQuery: string;
-  sidebarCollapsed: boolean;
-  setActiveProjectId: (id: string | null) => void;
-  setActiveTab: (tab: ProjectWorkspaceTab) => void;
-  toggleExpanded: (id: string) => void;
-  ensureExpanded: (id: string) => void;
-  setSearchQuery: (q: string) => void;
-  setSidebarCollapsed: (collapsed: boolean) => void;
-  addCustomProject: (
-    input: Omit<CustomProject, "id" | "createdAt">,
-  ) => CustomProject;
-  removeCustomProject: (id: string) => void;
-  togglePinCustomProject: (id: string) => void;
-}
+export function useProjectWorkspaceStore() {
+  const [workspaces, setWorkspaces] = useState<WorkspaceTreeItem[]>([]);
+  const [ungroupedThreads, setUngroupedThreads] = useState<
+    WorkspaceThreadItem[]
+  >([]);
+  const [ungroupedTotal, setUngroupedTotal] = useState(0);
+  const [hasMoreUngrouped, setHasMoreUngrouped] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [prefs, setPrefs] = useState<ProjectUiPrefs>(() => loadUiPrefs());
 
-export const useProjectWorkspaceStore = create<ProjectWorkspaceStoreState>(
-  (set) => ({
-    customProjects: loadCustomProjects(),
-    activeProjectId: loadActiveProjectId(),
-    activeTab: "overview",
-    expandedIds: [],
-    searchQuery: "",
-    sidebarCollapsed: false,
+  const requestSeqRef = useRef(0);
 
-    setActiveProjectId: (id) => {
-      saveActiveProjectId(id);
-      set({ activeProjectId: id });
+  const updatePrefs = useCallback(
+    (updater: (prev: ProjectUiPrefs) => ProjectUiPrefs) => {
+      setPrefs((prev) => {
+        const next = updater(prev);
+        saveUiPrefs(next);
+        return next;
+      });
     },
+    [],
+  );
 
-    setActiveTab: (tab) => set({ activeTab: tab }),
+  const refresh = useCallback(async (opts?: { silent?: boolean }) => {
+    const seq = ++requestSeqRef.current;
+    if (!opts?.silent) {
+      setLoading((prev) => prev);
+    }
+    try {
+      const res = await workspacesApi.getTree();
+      if (seq !== requestSeqRef.current) return;
+      setWorkspaces(res.workspaces);
+      setUngroupedThreads(res.ungrouped_threads);
+      setUngroupedTotal(res.ungrouped_total);
+      setHasMoreUngrouped(res.has_more_ungrouped);
+      setError(null);
+      setLoading(false);
 
-    toggleExpanded: (id) =>
-      set((state) => ({
-        expandedIds: state.expandedIds.includes(id)
-          ? state.expandedIds.filter((item) => item !== id)
-          : [...state.expandedIds, id],
-      })),
+      // Auto-expand the first workspace if the user has never expanded any yet.
+      setPrefs((prev) => {
+        if (prev.expandedIds.length > 0 || res.workspaces.length === 0) {
+          return prev;
+        }
+        const firstId = res.workspaces[0].workspace_id;
+        const next: ProjectUiPrefs = {
+          ...prev,
+          expandedIds: [firstId],
+          activeWorkspaceId: prev.activeWorkspaceId ?? firstId,
+        };
+        saveUiPrefs(next);
+        return next;
+      });
+    } catch (err) {
+      if (seq !== requestSeqRef.current) return;
+      setError(err instanceof Error ? err.message : String(err));
+      setLoading(false);
+    }
+  }, []);
 
-    ensureExpanded: (id) =>
-      set((state) =>
-        state.expandedIds.includes(id)
-          ? state
-          : { expandedIds: [...state.expandedIds, id] },
-      ),
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
-    setSearchQuery: (searchQuery) => set({ searchQuery }),
+  useEffect(() => {
+    const onChanged = () => {
+      void refresh({ silent: true });
+    };
+    window.addEventListener(WORKSPACE_CHANGED_EVENT, onChanged);
+    const unsubSession = onSessionEvent(() => {
+      void refresh({ silent: true });
+    });
+    return () => {
+      window.removeEventListener(WORKSPACE_CHANGED_EVENT, onChanged);
+      unsubSession();
+    };
+  }, [refresh]);
 
-    setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
-
-    addCustomProject: (input) => {
-      const created: CustomProject = {
-        ...input,
-        id: `proj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-        createdAt: Date.now(),
-      };
-      set((state) => {
-        const next = [created, ...state.customProjects];
-        saveCustomProjects(next);
-        saveActiveProjectId(created.id);
+  const toggleExpanded = useCallback(
+    (workspaceId: string) => {
+      updatePrefs((prev) => {
+        const exists = prev.expandedIds.includes(workspaceId);
         return {
-          customProjects: next,
-          activeProjectId: created.id,
-          expandedIds: state.expandedIds.includes(created.id)
-            ? state.expandedIds
-            : [...state.expandedIds, created.id],
+          ...prev,
+          expandedIds: exists
+            ? prev.expandedIds.filter((id) => id !== workspaceId)
+            : [...prev.expandedIds, workspaceId],
         };
       });
-      return created;
     },
+    [updatePrefs],
+  );
 
-    removeCustomProject: (id) =>
-      set((state) => {
-        const next = state.customProjects.filter((p) => p.id !== id);
-        saveCustomProjects(next);
-        const nextActive =
-          state.activeProjectId === id ? null : state.activeProjectId;
-        saveActiveProjectId(nextActive);
-        return { customProjects: next, activeProjectId: nextActive };
-      }),
+  const expandWorkspace = useCallback(
+    (workspaceId: string) => {
+      updatePrefs((prev) =>
+        prev.expandedIds.includes(workspaceId)
+          ? prev
+          : { ...prev, expandedIds: [...prev.expandedIds, workspaceId] },
+      );
+    },
+    [updatePrefs],
+  );
 
-    togglePinCustomProject: (id) =>
-      set((state) => {
-        const next = state.customProjects.map((p) =>
-          p.id === id ? { ...p, pinned: !p.pinned } : p,
-        );
-        saveCustomProjects(next);
-        return { customProjects: next };
-      }),
-  }),
-);
+  const toggleUngroupedExpanded = useCallback(() => {
+    updatePrefs((prev) => ({
+      ...prev,
+      ungroupedExpanded: !prev.ungroupedExpanded,
+    }));
+  }, [updatePrefs]);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    updatePrefs((prev) => ({
+      ...prev,
+      sidebarCollapsed: !prev.sidebarCollapsed,
+    }));
+  }, [updatePrefs]);
+
+  const setActiveWorkspaceId = useCallback(
+    (workspaceId: string | null) => {
+      updatePrefs((prev) =>
+        prev.activeWorkspaceId === workspaceId
+          ? prev
+          : { ...prev, activeWorkspaceId: workspaceId },
+      );
+    },
+    [updatePrefs],
+  );
+
+  const recordLastAgent = useCallback(
+    (workspaceId: string, agentId: string) => {
+      updatePrefs((prev) => {
+        if (prev.lastAgentByWorkspace[workspaceId] === agentId) return prev;
+        return {
+          ...prev,
+          lastAgentByWorkspace: {
+            ...prev.lastAgentByWorkspace,
+            [workspaceId]: agentId,
+          },
+        };
+      });
+    },
+    [updatePrefs],
+  );
+
+  const createWorkspace = useCallback(
+    async (body: WorkspaceCreateBody) => {
+      const res = await workspacesApi.create(body);
+      expandWorkspace(res.workspace.workspace_id);
+      setActiveWorkspaceId(res.workspace.workspace_id);
+      await refresh({ silent: true });
+      notifyWorkspacesChanged();
+      return res;
+    },
+    [expandWorkspace, refresh, setActiveWorkspaceId],
+  );
+
+  const updateWorkspace = useCallback(
+    async (workspaceId: string, body: WorkspacePatchBody) => {
+      const res = await workspacesApi.patch(workspaceId, body);
+      await refresh({ silent: true });
+      notifyWorkspacesChanged();
+      return res.workspace;
+    },
+    [refresh],
+  );
+
+  const removeWorkspace = useCallback(
+    async (workspaceId: string) => {
+      await workspacesApi.remove(workspaceId);
+      updatePrefs((prev) => ({
+        ...prev,
+        expandedIds: prev.expandedIds.filter((id) => id !== workspaceId),
+        activeWorkspaceId:
+          prev.activeWorkspaceId === workspaceId
+            ? null
+            : prev.activeWorkspaceId,
+      }));
+      await refresh({ silent: true });
+      notifyWorkspacesChanged();
+    },
+    [refresh, updatePrefs],
+  );
+
+  const togglePinWorkspace = useCallback(
+    async (workspace: WorkspaceTreeItem) => {
+      await updateWorkspace(workspace.workspace_id, {
+        pinned: !workspace.pinned,
+      });
+    },
+    [updateWorkspace],
+  );
+
+  const moveWorkspaceOrder = useCallback(
+    async (workspaceId: string, direction: "up" | "down") => {
+      const idx = workspaces.findIndex((w) => w.workspace_id === workspaceId);
+      if (idx < 0) return;
+      const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= workspaces.length) return;
+      // Only reorder within same pinned bucket so server ordering remains intuitive.
+      if (workspaces[idx].pinned !== workspaces[targetIdx].pinned) return;
+      const ids = workspaces.map((w) => w.workspace_id);
+      const [moved] = ids.splice(idx, 1);
+      ids.splice(targetIdx, 0, moved);
+      await workspacesApi.reorder(ids);
+      await refresh({ silent: true });
+    },
+    [refresh, workspaces],
+  );
+
+  return {
+    workspaces,
+    ungroupedThreads,
+    ungroupedTotal,
+    hasMoreUngrouped,
+    loading,
+    error,
+    prefs,
+    refresh,
+    toggleExpanded,
+    expandWorkspace,
+    toggleUngroupedExpanded,
+    toggleSidebarCollapsed,
+    setActiveWorkspaceId,
+    recordLastAgent,
+    createWorkspace,
+    updateWorkspace,
+    removeWorkspace,
+    togglePinWorkspace,
+    moveWorkspaceOrder,
+  };
+}

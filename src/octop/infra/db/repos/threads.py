@@ -56,6 +56,8 @@ class ThreadRow:
     pending_plan_path: str | None = None
     hitl_policy: str | None = None
     contributed: bool = False
+    workspace_id: str | None = None
+    cwd: str | None = None
 
     last_turn_json: str | None = field(default=None, repr=False)
 
@@ -92,6 +94,14 @@ class ThreadRow:
             last_turn_json = r["last_turn_json"]
         except (KeyError, IndexError):
             last_turn_json = None
+        try:
+            raw_workspace_id = r["workspace_id"]
+        except (KeyError, IndexError):
+            raw_workspace_id = None
+        try:
+            raw_cwd = r["cwd"]
+        except (KeyError, IndexError):
+            raw_cwd = None
         return cls(
             id=r["id"],
             thread_id=r["thread_id"],
@@ -112,6 +122,10 @@ class ThreadRow:
             hitl_policy=str(hitl_policy) if hitl_policy else None,
             last_turn_json=last_turn_json,
             contributed=contributed,
+            workspace_id=str(raw_workspace_id).strip()
+            if isinstance(raw_workspace_id, str) and raw_workspace_id.strip()
+            else None,
+            cwd=str(raw_cwd).strip() if isinstance(raw_cwd, str) and raw_cwd.strip() else None,
         )
 
 
@@ -285,6 +299,47 @@ class ThreadRepo:
                 (user_id,),
             ).fetchall()
         return [(str(row["agent_id"]), str(row["thread_id"])) for row in rows]
+
+    def list_threads_for_user(
+        self,
+        user_id: int,
+        *,
+        limit: int = 500,
+    ) -> list[ThreadRow]:
+        """Return all threads owned by ``user_id`` ordered by pin and recent activity."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM threads WHERE user_id = ? "
+                "ORDER BY pinned DESC, "
+                "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
+                "thread_id DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
+        return map_rows(rows, ThreadRow)
+
+    def set_workspace(
+        self,
+        thread_id: str,
+        *,
+        workspace_id: str | None,
+        cwd: str | None | object = ...,
+    ) -> None:
+        """Bind or update a thread's workspace ownership (optionally pinning ``cwd``)."""
+        clean_ws = (
+            workspace_id.strip() if isinstance(workspace_id, str) and workspace_id.strip() else None
+        )
+        with self._db.transaction() as conn:
+            if cwd is ...:
+                conn.execute(
+                    "UPDATE threads SET workspace_id = ? WHERE thread_id = ?",
+                    (clean_ws, thread_id),
+                )
+            else:
+                clean_cwd = cwd.strip() if isinstance(cwd, str) and cwd.strip() else None
+                conn.execute(
+                    "UPDATE threads SET workspace_id = ?, cwd = ? WHERE thread_id = ?",
+                    (clean_ws, clean_cwd, thread_id),
+                )
 
     def latest_user_activity(self, agent_id: str) -> int | None:
         """Latest thread touch for ``agent_id``, ignoring empty threads.

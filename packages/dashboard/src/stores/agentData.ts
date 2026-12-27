@@ -2,6 +2,14 @@ import { octopAgentsApi } from "../api/modules/octopAgents";
 import type { AgentRuntimeApiFields } from "../utils/agentRuntimeConfig";
 import { toBridgeShadowAgentId } from "../utils/remoteExpert";
 
+export interface WorkspaceCapability {
+  mode: "host_local" | "scoped_local" | "sandbox_isolated";
+  supports_host_workspace: boolean;
+  backend_kind: string;
+  allowed_root_dir: string | null;
+  reason_code: string | null;
+}
+
 export interface OctopAgent extends AgentRuntimeApiFields {
   /** Surrogate integer primary key from the database. */
   id: number;
@@ -18,6 +26,8 @@ export interface OctopAgent extends AgentRuntimeApiFields {
   group_ids?: string[];
   /** Whether the current user owns this expert. */
   is_owner?: boolean;
+  /** Backend host-workspace compatibility metadata. */
+  workspace_capability?: WorkspaceCapability | null;
   /** Whether this expert's backend and the viewer's policy allow script cron jobs. */
   script_cron_supported?: boolean;
   name: string;
@@ -118,8 +128,7 @@ export interface EnabledExpertsOptions {
  * Pure helper: narrow ``agents`` down to those that are "enabled" for the
  * chat surface (running experts). The same predicate is reused by:
  *   • the chat page left sidebar (``Chat/index.tsx``)
- *   • the minimal-layout records pane (``MinimalRecordsHost`` — non-/chat
- *     routes like ``/experts`` show expert folders here)
+ *   • the project-mode workspace pickers (``WorkspaceEditorDialog`` / ``WorkspacePicker``)
  *   • the chat composer's ``@``-mention picker + slash menu
  *
  * Keep this helper in sync with ``isAgentChatReady`` so disabled experts

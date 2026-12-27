@@ -2752,6 +2752,7 @@
     "refreshHint": "Refreshes root only; subfolders load on expand",
     "refreshFailed": "Refresh failed",
     "uploaded": "Uploaded {{name}}",
+    "uploadToCurrentDir": "Upload to current folder",
     "uploadFailed": "Upload failed",
     "empty": "Workspace is empty",
     "pickAgent": "Select an Agent first",
@@ -5766,14 +5767,9 @@
     "langZh": "中文",
     "langEn": "English",
     "layoutMode": "Layout",
-    "layoutModeHint": "Classic keeps two rails; Minimal merges navigation and records into the left sidebar.",
+    "layoutModeHint": "Classic keeps two rails; Project groups your chats by local project workspace folders.",
     "layoutClassic": "Classic",
-    "layoutMinimal": "Minimal",
-    "minimalNewUiPreview": "Project Workspace UI",
-    "minimalNewUiPreviewShort": "New UI",
-    "minimalNewUiPreviewHint": "Preview the project-based workspace UI",
-    "minimalNewUiPreviewOn": "Preview",
-    "minimalNewUiPreviewOff": "Exit",
+    "layoutProject": "Project",
     "ssoTitle": "Single sign-on",
     "ssoHint": "Link providers to this account so you can sign in with any of them.",
     "ssoLinked": "Linked ({{name}})",
@@ -10040,5 +10036,78 @@
     "unlinkConfirm": "Disconnect cloud credentials and unlink Tencent Cloud sign-in?",
     "disconnectedSuccess": "Tencent Cloud credentials cleared",
     "unlinkedSuccess": "Cloud credentials cleared and sign-in unlinked"
+  },
+  "project": {
+    "sidebar": {
+      "workspacesTitle": "Workspaces",
+      "addWorkspace": "Add workspace",
+      "addShort": "Add",
+      "emptyHint": "No local workspaces yet. Add a project folder to organize your chats.",
+      "missingDir": "Missing folder",
+      "missingDirNewChatHint": "Folder missing — cannot start a new chat",
+      "missingDirFilesHint": "Folder missing — cannot browse files",
+      "missingDirEmpty": "Folder missing; re-bind or remove it",
+      "newChat": "New chat in workspace",
+      "openFiles": "View files",
+      "defaultExpert": "Default expert",
+      "editWorkspace": "Edit workspace",
+      "pin": "Pin workspace",
+      "unpin": "Unpin workspace",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "remove": "Remove from list (keep history)",
+      "removeConfirm": "Remove “{{name}}” from the workspace list? Folders on disk and chat history remain untouched.",
+      "startFirstChat": "+ Start first chat here",
+      "ungroupedTitle": "Other Chats (Ungrouped / Sandbox)",
+      "newUngroupedChat": "New ungrouped / sandbox chat",
+      "ungroupedEmpty": "No ungrouped or sandbox chats",
+      "ungroupedMore": "Showing latest 50 ungrouped chats",
+      "platformNav": "Platform & Settings"
+    },
+    "header": {
+      "ungroupedContext": "No project workspace (default / sandbox environment)",
+      "backToChat": "Back to chat"
+    },
+    "composer": {
+      "selectExpert": "Select expert (optional)"
+    },
+    "editor": {
+      "createTitle": "Add local project workspace",
+      "editTitle": "Edit workspace",
+      "createDesc": "Pick an existing folder on this host. New chats in this workspace run directly in that directory.",
+      "editDesc": "Update display name, notes, or optional default expert without touching files on disk.",
+      "folderLabel": "Project folder path",
+      "browsePlaceholder": "Browse host folders…",
+      "pathRequired": "Choose or enter a local host folder path.",
+      "titleLabel": "Display name (optional)",
+      "titlePlaceholder": "Defaults to folder name",
+      "descriptionLabel": "Description (optional)",
+      "descriptionPlaceholder": "e.g. Core backend API repository",
+      "defaultExpertLabel": "Default expert (optional)",
+      "noDefaultExpert": "Unset (choose dynamically on new chat)",
+      "sandboxDisabledTag": "(Sandbox / remote — incompatible)",
+      "outsideRootDisabledTag": "(Outside allowed root)",
+      "sandboxNotice": "Docker, OpenSandbox, remote storage, or root-restricted experts cannot bind incompatible host folders and continue using their own sandbox directories.",
+      "pinWorkspace": "Pin workspace",
+      "submitCreate": "Add workspace"
+    },
+    "picker": {
+      "sandboxIsolatedBadge": "Sandbox dir (Docker / remote)",
+      "sandboxIsolatedHint": "This expert runs in an isolated sandbox or remote backend ({{kind}}). Phase 1 local folders do not apply; chats use its sandbox directory.",
+      "switchedToSandboxNotice": "Switched to a sandbox/remote expert. This conversation will use its sandbox directory.",
+      "noWorkspaceBound": "No workspace bound",
+      "defaultDir": "Default workspace",
+      "searchPlaceholder": "Filter workspaces…",
+      "noWorkspaceOption": "No project workspace (default dir)",
+      "outsideRootHint": "Outside allowed root ({{root}})",
+      "outsideRootShort": "Outside root",
+      "addWorkspace": "Add local workspace…"
+    },
+    "errors": {
+      "dirMissing": "Selected host folder does not exist or is inaccessible.",
+      "backendIncompatible": "Selected default expert uses an isolated sandbox or remote storage.",
+      "outsideAgentRoot": "Folder lies outside the selected expert's allowed root.",
+      "forbidden": "Permission denied for that host directory."
+    }
   }
 }

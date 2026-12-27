@@ -91,6 +91,10 @@ class ChatTurnBody(BaseModel):
         default=None,
         description="Active turn_id from turn.started / turn.resumed (required while busy).",
     )
+    workspace_id: str | None = Field(
+        default=None,
+        description="Optional project workspace id for new threads in project mode.",
+    )
 
     @classmethod
     def from_ws_payload(cls, payload: dict[str, Any]) -> ChatTurnBody:
@@ -150,6 +154,9 @@ class ChatTurnBody(BaseModel):
             if isinstance(payload.get("expected_turn_id"), str)
             and str(payload["expected_turn_id"]).strip()
             else None,
+            workspace_id=str(payload["workspace_id"]).strip()
+            if isinstance(payload.get("workspace_id"), str) and str(payload["workspace_id"]).strip()
+            else None,
         )
 
 
@@ -176,6 +183,7 @@ class UserTurnWsFrame(BaseModel):
     delivery: Literal["auto", "steer", "follow_up"] | None = None
     client_pending_id: str | None = None
     expected_turn_id: str | None = None
+    workspace_id: str | None = None
 
     def to_turn_body(self) -> ChatTurnBody:
         return ChatTurnBody.from_ws_payload(self.model_dump(exclude_none=True))

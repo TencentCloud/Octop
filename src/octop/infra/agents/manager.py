@@ -2840,12 +2840,34 @@ class AgentManager:
         ):
             await self.ensure_expert_runtime(agent_id)
             self._apply_pending_bootstrap_graph_refresh(agent_id)
+            from octop.infra.agents.middleware.project_workspace import (  # noqa: PLC0415
+                WORKSPACE_CWD_KEY,
+                WORKSPACE_ID_KEY,
+            )
+
+            repos = getattr(self, "_repos", None)
+            thread_row = (
+                repos.thread_repo.get(thread_id)
+                if repos is not None and getattr(repos, "thread_repo", None) is not None
+                else None
+            )
+            resume_configurable: dict[str, Any] = {}
+            if thread_row is not None:
+                if isinstance(thread_row.cwd, str) and thread_row.cwd.strip():
+                    resume_configurable[WORKSPACE_CWD_KEY] = thread_row.cwd.strip()
+                if isinstance(thread_row.workspace_id, str) and thread_row.workspace_id.strip():
+                    resume_configurable[WORKSPACE_ID_KEY] = thread_row.workspace_id.strip()
             with (
                 hitl_thread_scope(thread_id),
                 turn_model_scope(self._stream_model_label(agent_id, {}, thread_id)),
                 self._turn_model_access_for_thread(thread_id),
             ):
-                chunk_stream = self._harness_manager.resume_hitl(agent_id, thread_id, decisions)
+                if resume_configurable:
+                    chunk_stream = self._harness_manager.resume_hitl(
+                        agent_id, thread_id, decisions, configurable=resume_configurable
+                    )
+                else:
+                    chunk_stream = self._harness_manager.resume_hitl(agent_id, thread_id, decisions)
                 try:
                     async for chunk in chunk_stream:
                         yield chunk
@@ -6133,6 +6155,7 @@ class AgentManager:
             harness_handles_mcp_tool_errors,
         )
         from octop.infra.agents.middleware.octop_ui_offload import OctopUiOffloadMiddleware
+        from octop.infra.agents.middleware.project_workspace import ProjectWorkspaceMiddleware
         from octop.infra.agents.middleware.reasoning import ReasoningRequestMiddleware
         from octop.infra.agents.middleware.shared_asset_guard import (
             SharedAgentAssetGuardMiddleware,
@@ -6167,6 +6190,7 @@ class AgentManager:
                 timezone=self._config.default_timezone,
             ),
             ReasoningRequestMiddleware(),
+            ProjectWorkspaceMiddleware(workspace=ws),
             TeamDispatchBriefingMiddleware(),
             LiveControlMiddleware(),
             TeamFileTargetMiddleware(agent_id=row.agent_id, lookup=self.get_agent),

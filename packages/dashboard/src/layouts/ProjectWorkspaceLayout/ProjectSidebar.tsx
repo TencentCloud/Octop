@@ -1,550 +1,790 @@
-import {
-  Bot,
-  CalendarClock,
-  ChevronDown,
-  ChevronRight,
-  Folder,
-  FolderGit2,
-  FolderOpen,
-  FolderPlus,
-  Layers,
-  MessageSquare,
-  Moon,
-  MoreHorizontal,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Pin,
-  Plus,
-  Search,
-  Settings,
-  Sparkles,
-  Sun,
-  Terminal,
-  Trash2,
-  Undo2,
-} from "lucide-react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Badge,
   Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Menu,
   MenuContent,
   MenuItem,
   MenuSeparator,
   MenuTrigger,
-  Separator,
-  SidebarInput,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
   cn,
 } from "@octop/ui";
-import AvatarDropdown from "@/components/AvatarDropdown";
-import type { OctopUser } from "@/api/modules/auth";
-import type { WorkspaceProject } from "./types";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  GitBranch,
+  Inbox,
+  MessageSquare,
+  MoreHorizontal,
+  PanelLeftClose,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+import type {
+  WorkspaceThreadItem,
+  WorkspaceTreeItem,
+} from "../../api/modules/workspaces";
+import type { OctopUser } from "../../api/modules/auth";
+import type { OctopAgent } from "../../context/AgentContext";
+import AvatarDropdown from "../../components/AvatarDropdown";
+import CurrentVersionBadge from "../../components/CurrentVersionBadge";
+import { useTheme } from "../../context/ThemeContext";
+import { formatThreadTitle } from "../../pages/Chat/utils/threadTitle";
+import { publicUrl } from "../../utils/publicUrl";
+import {
+  buildNavSections,
+  navSectionLabel,
+  type NavSection,
+} from "../sidebarNav";
+import { computeDistinguishingSuffixes } from "./pathSuffix";
+import { ProjectSidebarCollapsed } from "./ProjectSidebarCollapsed";
 
-interface ProjectSidebarProps {
-  projects: WorkspaceProject[];
-  activeProjectId: string | null;
-  activeThreadId: string | null;
-  currentPath: string;
+export interface ProjectSidebarProps {
+  workspaces: WorkspaceTreeItem[];
+  ungroupedThreads: WorkspaceThreadItem[];
+  ungroupedTotal: number;
+  hasMoreUngrouped?: boolean;
+  loading?: boolean;
   expandedIds: string[];
-  searchQuery: string;
-  collapsed: boolean;
-  isDark: boolean;
+  ungroupedExpanded: boolean;
+  collapsed?: boolean;
+  isMobile?: boolean;
+  reserveTrafficLightBand?: boolean;
+  activeWorkspaceId: string | null;
+  activeThreadId: string | null;
+  selectedNavKey?: string;
+  agents: OctopAgent[];
   user: OctopUser | null;
-  onUserChange: (u: OctopUser) => void;
-  onSearchChange: (q: string) => void;
-  onToggleCollapse: () => void;
-  onSelectProject: (project: WorkspaceProject) => void;
-  onToggleProjectExpand: (projectId: string) => void;
-  onNewTask: (project: WorkspaceProject) => void;
-  onSelectThread: (project: WorkspaceProject, threadId: string) => void;
-  onOpenCreateProject: () => void;
-  onDeleteCustomProject: (projectId: string) => void;
-  onTogglePinCustomProject: (projectId: string) => void;
-  onNavigate: (path: string) => void;
-  onToggleTheme: () => void;
-  onExitPreview: () => void;
+  onUserChange?: (user: OctopUser) => void;
+  mobileEnabled?: boolean;
+  onToggleExpand: (workspaceId: string) => void;
+  onToggleUngroupedExpand: () => void;
+  onToggleCollapse?: () => void;
+  onRefresh?: () => void;
+  onAddWorkspace: () => void;
+  onEditWorkspace: (workspace: WorkspaceTreeItem) => void;
+  onRemoveWorkspace: (workspace: WorkspaceTreeItem) => void;
+  onTogglePinWorkspace: (workspace: WorkspaceTreeItem) => void;
+  onMoveWorkspaceOrder?: (
+    workspaceId: string,
+    direction: "up" | "down",
+  ) => void;
+  onNewChatInWorkspace: (workspace: WorkspaceTreeItem) => void;
+  onOpenWorkspaceFiles: (workspace: WorkspaceTreeItem) => void;
+  onSelectThread: (thread: WorkspaceThreadItem) => void;
+  onRenameThread?: (thread: WorkspaceThreadItem, title: string) => void;
+  onPinThread?: (thread: WorkspaceThreadItem, pinned: boolean) => void;
+  onDeleteThread?: (thread: WorkspaceThreadItem) => void;
+  onNavigate?: (path: string) => void;
+  onNewUngroupedChat?: () => void;
 }
 
-const WORKSPACE_LINKS = [
-  {
-    path: "/experts",
-    labelKey: "nav.experts",
-    fallback: "专家广场",
-    icon: Bot,
-  },
-  {
-    path: "/personalization/skills",
-    labelKey: "nav.personalization",
-    fallback: "技能与能力",
-    icon: Sparkles,
-  },
-  {
-    path: "/tasks",
-    labelKey: "nav.tasks",
-    fallback: "定时任务",
-    icon: CalendarClock,
-  },
-  {
-    path: "/workbench",
-    labelKey: "nav.workbench",
-    fallback: "工作台",
-    icon: Terminal,
-  },
-  {
-    path: "/admin/models",
-    labelKey: "nav.models",
-    fallback: "模型设置",
-    icon: Settings,
-  },
-] as const;
-
 export default function ProjectSidebar({
-  projects,
-  activeProjectId,
-  activeThreadId,
-  currentPath,
+  workspaces,
+  ungroupedThreads,
+  ungroupedTotal,
+  hasMoreUngrouped = false,
+  loading = false,
   expandedIds,
-  searchQuery,
-  collapsed,
-  isDark,
+  ungroupedExpanded,
+  collapsed = false,
+  isMobile = false,
+  reserveTrafficLightBand = false,
+  activeWorkspaceId,
+  activeThreadId,
+  selectedNavKey,
+  agents,
   user,
   onUserChange,
-  onSearchChange,
+  mobileEnabled = false,
+  onToggleExpand,
+  onToggleUngroupedExpand,
   onToggleCollapse,
-  onSelectProject,
-  onToggleProjectExpand,
-  onNewTask,
+  onRefresh,
+  onAddWorkspace,
+  onEditWorkspace,
+  onRemoveWorkspace,
+  onTogglePinWorkspace,
+  onMoveWorkspaceOrder,
+  onNewChatInWorkspace,
+  onOpenWorkspaceFiles,
   onSelectThread,
-  onOpenCreateProject,
-  onDeleteCustomProject,
-  onTogglePinCustomProject,
+  onRenameThread,
+  onPinThread,
+  onDeleteThread,
   onNavigate,
-  onToggleTheme,
-  onExitPreview,
+  onNewUngroupedChat,
 }: ProjectSidebarProps) {
   const { t } = useTranslation();
-  const query = searchQuery.trim().toLowerCase();
+  const { isDark } = useTheme();
+  const [navMenuOpen, setNavMenuOpen] = useState(false);
 
-  const filteredProjects = query
-    ? projects.filter(
-        (p) =>
-          p.name.toLowerCase().includes(query) ||
-          p.description.toLowerCase().includes(query) ||
-          p.threads.some((th) =>
-            (th.title || "").toLowerCase().includes(query),
-          ),
-      )
-    : projects;
+  const suffixes = useMemo(
+    () => computeDistinguishingSuffixes(workspaces.map((w) => w.path)),
+    [workspaces],
+  );
 
-  if (collapsed) {
+  const agentNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of agents) map.set(a.agent_id, a.name);
+    return map;
+  }, [agents]);
+
+  const navSections = useMemo<NavSection[]>(
+    () => buildNavSections(user, { mobileEnabled }),
+    [user, mobileEnabled],
+  );
+
+  const wordmarkSrc = isDark
+    ? publicUrl("logo_horizontal_white.png")
+    : publicUrl("logo_horizontal_dark.png");
+
+  if (collapsed && !isMobile) {
     return (
-      <aside className="flex h-full w-14 shrink-0 flex-col items-center border-r border-sidebar-border bg-sidebar py-3 select-none">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onToggleCollapse}
-          aria-label={t("layout.expandNav", "展开导航栏")}
-          title={t("layout.expandNav", "展开导航栏")}
-          className="mb-2 size-8 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-        >
-          <PanelLeftOpen className="size-4" />
-        </Button>
-
-        <Button
-          variant="default"
-          size="icon"
-          onClick={onOpenCreateProject}
-          aria-label={t("projectWorkspace.newProject", "新建项目")}
-          title={t("projectWorkspace.newProject", "新建项目")}
-          className="mb-3 size-8 rounded-lg"
-        >
-          <Plus className="size-4" />
-        </Button>
-
-        <div className="flex flex-1 flex-col items-center gap-1 overflow-y-auto px-1">
-          {projects.slice(0, 8).map((project) => {
-            const active = project.id === activeProjectId;
-            return (
-              <button
-                key={project.id}
-                type="button"
-                onClick={() => onSelectProject(project)}
-                title={project.name}
-                className={cn(
-                  "relative flex size-9 items-center justify-center rounded-lg transition-colors cursor-pointer",
-                  active
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                    : "text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
-                )}
-              >
-                {project.kind === "custom" ? (
-                  <FolderGit2 className="size-4" />
-                ) : (
-                  <Folder className="size-4" />
-                )}
-                <span
-                  className={cn(
-                    "absolute bottom-1.5 right-1.5 size-1.5 rounded-full",
-                    project.running
-                      ? "bg-emerald-500"
-                      : "bg-muted-foreground/40",
-                  )}
-                />
-              </button>
-            );
-          })}
-        </div>
-
-        <Separator className="my-2 w-8" />
-
-        <div className="flex flex-col items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onToggleTheme}
-            title={isDark ? t("theme.light", "浅色") : t("theme.dark", "深色")}
-            className="size-8 text-sidebar-foreground hover:bg-sidebar-accent"
-          >
-            {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onExitPreview}
-            title={t("projectWorkspace.exitPreview", "退出新 UI 预览")}
-            className="size-8 text-sidebar-foreground hover:bg-sidebar-accent"
-          >
-            <Undo2 className="size-4" />
-          </Button>
-          <AvatarDropdown
-            user={user}
-            onUserChange={onUserChange}
-            placement="sidebar"
-            compact
-          />
-        </div>
-      </aside>
+      <ProjectSidebarCollapsed
+        workspaces={workspaces}
+        activeWorkspaceId={activeWorkspaceId}
+        reserveTrafficLightBand={reserveTrafficLightBand}
+        user={user}
+        onUserChange={onUserChange}
+        onToggleCollapse={onToggleCollapse}
+        onAddWorkspace={onAddWorkspace}
+        onNewChatInWorkspace={onNewChatInWorkspace}
+      />
     );
   }
 
-  return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground select-none">
-      {/* Brand + Preview Badge */}
-      <div className="flex h-12 shrink-0 items-center justify-between px-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Layers className="size-3.5" />
-          </div>
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-sm font-semibold tracking-tight text-foreground">
-              Octop
-            </span>
-            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-              {t("projectWorkspace.previewBadge", "项目制")}
+  const renderThreadRow = (thread: WorkspaceThreadItem) => {
+    const active = activeThreadId === thread.thread_id;
+    const title =
+      formatThreadTitle(thread.title) || t("chat.newChat", "新对话");
+    const expertName = agentNameById.get(thread.agent_id) || thread.agent_id;
+    const unread = thread.unread_count ?? 0;
+
+    return (
+      <div
+        key={thread.thread_id}
+        className={cn(
+          "group/thread relative flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors",
+          active
+            ? "bg-sidebar-accent font-medium text-foreground"
+            : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => onSelectThread(thread)}
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-inherit"
+        >
+          {thread.turn_active ? (
+            <span
+              className="size-1.5 shrink-0 animate-pulse rounded-full bg-primary"
+              aria-hidden
+            />
+          ) : thread.awaiting_user ? (
+            <span
+              className="size-1.5 shrink-0 rounded-full bg-amber-500"
+              aria-hidden
+            />
+          ) : (
+            <MessageSquare className="size-3 shrink-0 opacity-70" aria-hidden />
+          )}
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          {thread.pinned && (
+            <Pin
+              className="size-2.5 shrink-0 text-muted-foreground/80"
+              aria-hidden
+            />
+          )}
+          {unread > 0 && (
+            <Badge variant="secondary" className="h-4 px-1 text-[10px]">
+              {unread}
             </Badge>
-          </div>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onToggleCollapse}
-          aria-label={t("layout.collapseNav", "收起导航栏")}
-          className="size-7 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-        >
-          <PanelLeftClose className="size-4" />
-        </Button>
-      </div>
+          )}
+        </button>
 
-      {/* Primary Action + Search */}
-      <div className="flex shrink-0 flex-col gap-2 px-3 pb-2.5">
-        <Button
-          variant="default"
-          size="sm"
-          onClick={onOpenCreateProject}
-          className="h-8 w-full justify-center gap-1.5 rounded-lg text-xs font-medium shadow-none"
-        >
-          <FolderPlus className="size-3.5" />
-          {t("projectWorkspace.newProject", "新建项目")}
-        </Button>
-
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <SidebarInput
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={t(
-              "projectWorkspace.searchPlaceholder",
-              "搜索项目或任务...",
-            )}
-            className="h-8 rounded-md bg-background pl-8 text-xs shadow-none"
-          />
-        </div>
-      </div>
-
-      {/* Projects Tree */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
-        <div className="flex items-center justify-between px-2 py-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            {t("projectWorkspace.projectsSection", "项目空间")} (
-            {filteredProjects.length})
-          </span>
-        </div>
-
-        {filteredProjects.length === 0 ? (
-          <div className="px-2 py-6 text-center text-xs text-muted-foreground">
-            {query
-              ? t(
-                  "projectWorkspace.noMatchingProjects",
-                  "未找到匹配的项目或任务",
-                )
-              : t(
-                  "projectWorkspace.noProjects",
-                  "暂无可用项目，点击上方新建项目",
-                )}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-0.5">
-            {filteredProjects.map((project) => {
-              const isSelected = project.id === activeProjectId;
-              const isExpanded =
-                expandedIds.includes(project.id) || Boolean(query);
-              const matchingThreads = query
-                ? project.threads.filter((th) =>
-                    (th.title || "").toLowerCase().includes(query),
-                  )
-                : project.threads.slice(0, 8);
-
-              return (
-                <div key={project.id} className="flex flex-col">
-                  <div
-                    className={cn(
-                      "group flex h-8 items-center gap-1 rounded-md px-1.5 text-[13px] transition-colors",
-                      isSelected
-                        ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                        : "text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
-                    )}
+        {(onRenameThread || onPinThread || onDeleteThread) && (
+          <Menu>
+            <MenuTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={t("common.more", "更多")}
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground opacity-0 transition-opacity hover:bg-sidebar-accent hover:text-foreground group-hover/thread:opacity-100 focus-visible:opacity-100"
+                >
+                  <MoreHorizontal className="size-3.5" />
+                </button>
+              }
+            />
+            <MenuContent align="end" className="w-40">
+              <div className="px-2 py-1 text-[10px] text-muted-foreground">
+                {expertName}
+              </div>
+              <MenuSeparator />
+              {onRenameThread && (
+                <MenuItem
+                  onClick={() => {
+                    const next = window.prompt(
+                      t("chat.renameSession", "重命名对话"),
+                      title,
+                    );
+                    if (next && next.trim()) {
+                      onRenameThread(thread, next.trim());
+                    }
+                  }}
+                >
+                  <Pencil className="mr-2 size-3.5" />
+                  {t("common.rename", "重命名")}
+                </MenuItem>
+              )}
+              {onPinThread && (
+                <MenuItem onClick={() => onPinThread(thread, !thread.pinned)}>
+                  {thread.pinned ? (
+                    <>
+                      <PinOff className="mr-2 size-3.5" />
+                      {t("chat.unpinSession", "取消置顶")}
+                    </>
+                  ) : (
+                    <>
+                      <Pin className="mr-2 size-3.5" />
+                      {t("chat.pinSession", "置顶对话")}
+                    </>
+                  )}
+                </MenuItem>
+              )}
+              {onDeleteThread && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem
+                    className="text-destructive focus:text-destructive"
+                    onClick={() => onDeleteThread(thread)}
                   >
-                    <button
-                      type="button"
-                      onClick={() => onToggleProjectExpand(project.id)}
-                      aria-label={isExpanded ? "Collapse" : "Expand"}
-                      className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground cursor-pointer"
-                    >
-                      {isExpanded ? (
-                        <ChevronDown className="size-3.5" />
-                      ) : (
-                        <ChevronRight className="size-3.5" />
+                    <Trash2 className="mr-2 size-3.5" />
+                    {t("common.delete", "删除")}
+                  </MenuItem>
+                </>
+              )}
+            </MenuContent>
+          </Menu>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <TooltipProvider delay={200}>
+      <aside
+        data-testid="project-sidebar"
+        className="flex h-full min-h-0 w-full flex-col bg-sidebar text-sidebar-foreground"
+      >
+        {reserveTrafficLightBand && !isMobile && (
+          <div className="h-9 shrink-0" aria-hidden />
+        )}
+
+        {/* Brand + Collapse Header */}
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-sidebar-border/70 px-3">
+          <img
+            src={wordmarkSrc}
+            alt="Octop"
+            className="h-6 w-auto max-w-[116px] shrink-0 object-contain"
+          />
+          <CurrentVersionBadge isMobile={isMobile} />
+          <div className="ml-auto flex items-center gap-1">
+            {onRefresh && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={onRefresh}
+                aria-label={t("common.refresh", "刷新")}
+                className="size-7 text-muted-foreground"
+              >
+                <RefreshCw className="size-3.5" />
+              </Button>
+            )}
+            {onToggleCollapse && !isMobile && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={onToggleCollapse}
+                aria-label={t("layout.collapseNav", "收起侧栏")}
+                className="size-7 text-muted-foreground"
+              >
+                <PanelLeftClose className="size-4" />
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Workspace Section Header — strictly folder-grouped (no expert-group switcher) */}
+        <div className="flex shrink-0 items-center justify-between px-3 pt-3 pb-1.5">
+          <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            {t("project.sidebar.workspacesTitle", "项目工作区")}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onAddWorkspace}
+            className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <FolderPlus className="size-3.5" />
+            <span>{t("project.sidebar.addShort", "添加")}</span>
+          </Button>
+        </div>
+
+        {/* Folder-Grouped Workspaces & Threads */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          {loading && workspaces.length === 0 ? (
+            <div className="px-2 py-4 text-xs text-muted-foreground">
+              {t("common.loading", "加载中…")}
+            </div>
+          ) : workspaces.length === 0 ? (
+            <div className="mx-1 my-2 rounded-lg border border-dashed border-border/80 bg-background/40 p-3 text-center">
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  "project.sidebar.emptyHint",
+                  "还没有绑定本地工作区，添加一个项目文件夹开始协作。",
+                )}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onAddWorkspace}
+                className="mt-2 h-7 gap-1 text-xs"
+              >
+                <FolderPlus className="size-3.5" />
+                {t("project.sidebar.addWorkspace", "添加工作区")}
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {workspaces.map((ws, index) => {
+                const isExpanded = expandedIds.includes(ws.workspace_id);
+                const missing = ws.path_status === "missing_dir";
+                const active = ws.workspace_id === activeWorkspaceId;
+                const suffix = suffixes.get(ws.path) ?? "";
+                const prevSamePin =
+                  index > 0 && workspaces[index - 1].pinned === ws.pinned;
+                const nextSamePin =
+                  index < workspaces.length - 1 &&
+                  workspaces[index + 1].pinned === ws.pinned;
+                const defaultExpert = ws.default_agent_id
+                  ? (agentNameById.get(ws.default_agent_id) ??
+                    ws.default_agent_id)
+                  : null;
+
+                return (
+                  <div
+                    key={ws.workspace_id}
+                    data-testid={`workspace-group-${ws.workspace_id}`}
+                    className="rounded-md"
+                  >
+                    <div
+                      className={cn(
+                        "group/ws flex items-center gap-1 rounded-md px-1.5 py-1 text-sm transition-colors",
+                        active
+                          ? "bg-sidebar-accent/70 text-foreground"
+                          : "hover:bg-sidebar-accent/50",
+                        missing && "opacity-70",
                       )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onSelectProject(project)}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
                     >
-                      <span className="relative flex shrink-0 items-center justify-center">
-                        {isExpanded ? (
-                          <FolderOpen className="size-3.5 text-foreground/80" />
-                        ) : project.kind === "custom" ? (
-                          <FolderGit2 className="size-3.5 text-foreground/80" />
-                        ) : (
-                          <Folder className="size-3.5 text-foreground/70" />
-                        )}
-                        <span
-                          className={cn(
-                            "absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full ring-1 ring-sidebar",
-                            project.running
-                              ? "bg-emerald-500"
-                              : "bg-muted-foreground/40",
-                          )}
-                        />
-                      </span>
-                      <span className="truncate">{project.name}</span>
-                      {project.pinned ? (
-                        <Pin className="size-2.5 shrink-0 text-muted-foreground" />
-                      ) : null}
-                    </button>
-
-                    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onNewTask(project);
-                        }}
-                        title={t("projectWorkspace.newTask", "新建任务")}
-                        className="flex size-5 items-center justify-center rounded hover:bg-background/80 text-muted-foreground hover:text-foreground cursor-pointer"
+                        onClick={() => onToggleExpand(ws.workspace_id)}
+                        aria-expanded={isExpanded}
+                        aria-label={t(
+                          isExpanded ? "common.collapse" : "common.expand",
+                          isExpanded ? "收起" : "展开",
+                        )}
+                        className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
                       >
-                        <Plus className="size-3.5" />
+                        {isExpanded ? (
+                          <ChevronDown className="size-3.5" />
+                        ) : (
+                          <ChevronRight className="size-3.5" />
+                        )}
                       </button>
 
-                      {project.kind === "custom" ? (
+                      <button
+                        type="button"
+                        onClick={() => onToggleExpand(ws.workspace_id)}
+                        title={
+                          missing
+                            ? `${ws.path} (${t(
+                                "project.sidebar.missingDir",
+                                "目录不存在",
+                              )})`
+                            : ws.path
+                        }
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left"
+                      >
+                        {missing ? (
+                          <AlertTriangle
+                            className="size-3.5 shrink-0 text-amber-500"
+                            aria-hidden
+                          />
+                        ) : isExpanded ? (
+                          <FolderOpen
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                            aria-hidden
+                          />
+                        ) : (
+                          <Folder
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                            aria-hidden
+                          />
+                        )}
+                        <span className="truncate font-medium text-[13px]">
+                          {ws.title}
+                        </span>
+                        {suffix && (
+                          <span className="shrink-0 truncate text-[11px] text-muted-foreground">
+                            {suffix}
+                          </span>
+                        )}
+                        {ws.is_git_repo && !missing && (
+                          <GitBranch
+                            className="size-3 shrink-0 text-muted-foreground/70"
+                            aria-label="Git"
+                          />
+                        )}
+                        {ws.pinned && (
+                          <Pin
+                            className="size-3 shrink-0 text-muted-foreground/70"
+                            aria-hidden
+                          />
+                        )}
+                      </button>
+
+                      {missing && (
+                        <Badge
+                          variant="outline"
+                          className="h-4 shrink-0 border-amber-500/40 px-1 text-[10px] text-amber-600 dark:text-amber-400"
+                        >
+                          {t("project.sidebar.missingDir", "目录不存在")}
+                        </Badge>
+                      )}
+
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/ws:opacity-100 focus-within:opacity-100">
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <button
+                                type="button"
+                                disabled={missing}
+                                onClick={() => onNewChatInWorkspace(ws)}
+                                aria-label={`${t(
+                                  "project.sidebar.newChat",
+                                  "新建对话",
+                                )} - ${ws.title}`}
+                                className="inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                <Plus className="size-3.5" />
+                              </button>
+                            }
+                          />
+                          <TooltipContent side="top">
+                            {missing
+                              ? t(
+                                  "project.sidebar.missingDirNewChatHint",
+                                  "目录不存在，无法新建对话",
+                                )
+                              : t(
+                                  "project.sidebar.newChat",
+                                  "在此工作区新建对话",
+                                )}
+                          </TooltipContent>
+                        </Tooltip>
+
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <button
+                                type="button"
+                                disabled={missing}
+                                onClick={() => onOpenWorkspaceFiles(ws)}
+                                aria-label={`${t(
+                                  "project.sidebar.openFiles",
+                                  "查看文件",
+                                )} - ${ws.title}`}
+                                className="inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                <FolderOpen className="size-3.5" />
+                              </button>
+                            }
+                          />
+                          <TooltipContent side="top">
+                            {missing
+                              ? t(
+                                  "project.sidebar.missingDirFilesHint",
+                                  "目录不存在，无法浏览文件",
+                                )
+                              : t("project.sidebar.openFiles", "查看文件")}
+                          </TooltipContent>
+                        </Tooltip>
+
                         <Menu>
                           <MenuTrigger
                             render={
                               <button
                                 type="button"
-                                onClick={(e) => e.stopPropagation()}
-                                className="flex size-5 items-center justify-center rounded hover:bg-background/80 text-muted-foreground hover:text-foreground cursor-pointer"
+                                aria-label={`${t("common.more", "更多")} - ${
+                                  ws.title
+                                }`}
+                                className="inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                               >
                                 <MoreHorizontal className="size-3.5" />
                               </button>
                             }
                           />
-                          <MenuContent align="end">
-                            <MenuItem
-                              onClick={() =>
-                                onTogglePinCustomProject(project.id)
-                              }
-                            >
-                              <Pin className="size-3.5" />
-                              {project.pinned
-                                ? t("chat.unpin", "取消置顶")
-                                : t("chat.pin", "置顶项目")}
+                          <MenuContent align="end" className="w-48">
+                            {defaultExpert && (
+                              <>
+                                <div className="truncate px-2 py-1 text-[11px] text-muted-foreground">
+                                  {t(
+                                    "project.sidebar.defaultExpert",
+                                    "默认专家",
+                                  )}
+                                  : {defaultExpert}
+                                </div>
+                                <MenuSeparator />
+                              </>
+                            )}
+                            <MenuItem onClick={() => onEditWorkspace(ws)}>
+                              <Pencil className="mr-2 size-3.5" />
+                              {t("project.sidebar.editWorkspace", "编辑工作区")}
                             </MenuItem>
+                            <MenuItem onClick={() => onTogglePinWorkspace(ws)}>
+                              {ws.pinned ? (
+                                <>
+                                  <PinOff className="mr-2 size-3.5" />
+                                  {t("project.sidebar.unpin", "取消置顶")}
+                                </>
+                              ) : (
+                                <>
+                                  <Pin className="mr-2 size-3.5" />
+                                  {t("project.sidebar.pin", "置顶工作区")}
+                                </>
+                              )}
+                            </MenuItem>
+                            {onMoveWorkspaceOrder && prevSamePin && (
+                              <MenuItem
+                                onClick={() =>
+                                  onMoveWorkspaceOrder(ws.workspace_id, "up")
+                                }
+                              >
+                                <ArrowUp className="mr-2 size-3.5" />
+                                {t("project.sidebar.moveUp", "上移")}
+                              </MenuItem>
+                            )}
+                            {onMoveWorkspaceOrder && nextSamePin && (
+                              <MenuItem
+                                onClick={() =>
+                                  onMoveWorkspaceOrder(ws.workspace_id, "down")
+                                }
+                              >
+                                <ArrowDown className="mr-2 size-3.5" />
+                                {t("project.sidebar.moveDown", "下移")}
+                              </MenuItem>
+                            )}
                             <MenuSeparator />
                             <MenuItem
-                              className="text-destructive"
-                              onClick={() => onDeleteCustomProject(project.id)}
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => onRemoveWorkspace(ws)}
                             >
-                              <Trash2 className="size-3.5" />
-                              {t("common.delete", "删除项目")}
+                              <Trash2 className="mr-2 size-3.5" />
+                              {t(
+                                "project.sidebar.remove",
+                                "移出列表（保留历史）",
+                              )}
                             </MenuItem>
                           </MenuContent>
                         </Menu>
-                      ) : null}
+                      </div>
                     </div>
 
-                    {project.unreadCount > 0 ? (
-                      <span className="ml-0.5 rounded-full bg-primary px-1.5 text-[10px] font-medium text-primary-foreground group-hover:hidden">
-                        {project.unreadCount}
-                      </span>
-                    ) : null}
+                    {isExpanded && (
+                      <div className="mt-0.5 ml-3 border-l border-sidebar-border/80 pl-2">
+                        {ws.threads.length === 0 ? (
+                          <button
+                            type="button"
+                            disabled={missing}
+                            onClick={() => onNewChatInWorkspace(ws)}
+                            className="w-full cursor-pointer rounded px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-sidebar-accent/40 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {missing
+                              ? t(
+                                  "project.sidebar.missingDirEmpty",
+                                  "目录不存在，请重新绑定",
+                                )
+                              : t(
+                                  "project.sidebar.startFirstChat",
+                                  "+ 发起该项目的首个对话",
+                                )}
+                          </button>
+                        ) : (
+                          ws.threads.map(renderThreadRow)
+                        )}
+                      </div>
+                    )}
                   </div>
+                );
+              })}
+            </div>
+          )}
 
-                  {/* Nested Tasks / Threads */}
-                  {isExpanded ? (
-                    <div className="ml-4 mt-0.5 flex flex-col gap-0.5 border-l border-sidebar-border pl-2">
-                      {matchingThreads.length === 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => onNewTask(project)}
-                          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground cursor-pointer"
-                        >
-                          <Plus className="size-3" />
-                          {t(
-                            "projectWorkspace.startFirstTask",
-                            "开始第一个任务",
-                          )}
-                        </button>
-                      ) : (
-                        matchingThreads.map((thread) => {
-                          const isThreadActive =
-                            thread.thread_id === activeThreadId &&
-                            currentPath.startsWith("/chat");
-                          return (
-                            <button
-                              key={thread.thread_id}
-                              type="button"
-                              onClick={() =>
-                                onSelectThread(project, thread.thread_id)
-                              }
-                              className={cn(
-                                "flex items-center gap-2 rounded-md px-2 py-1 text-left text-xs transition-colors cursor-pointer",
-                                isThreadActive
-                                  ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                                  : "text-sidebar-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground",
-                              )}
-                            >
-                              <span className="relative flex shrink-0 items-center">
-                                <MessageSquare className="size-3 text-muted-foreground" />
-                                {thread.turn_active ? (
-                                  <span className="absolute -right-0.5 -top-0.5 size-1.5 animate-pulse rounded-full bg-emerald-500" />
-                                ) : thread.awaiting_user ? (
-                                  <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-amber-500" />
-                                ) : null}
-                              </span>
-                              <span className="truncate">
-                                {thread.title?.trim() ||
-                                  t("chat.untitled", "未命名任务")}
-                              </span>
-                            </button>
-                          );
-                        })
+          {/* Collapsible Ungrouped / Legacy / Sandbox Bucket */}
+          <Collapsible
+            open={ungroupedExpanded}
+            onOpenChange={onToggleUngroupedExpand}
+            className="mt-3 border-t border-sidebar-border/70 pt-2"
+            data-testid="project-ungrouped-bucket"
+          >
+            <div className="flex items-center justify-between px-1">
+              <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded border-0 bg-transparent px-1 py-1 text-left text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground">
+                {ungroupedExpanded ? (
+                  <ChevronDown className="size-3.5 shrink-0" />
+                ) : (
+                  <ChevronRight className="size-3.5 shrink-0" />
+                )}
+                <Inbox className="size-3.5 shrink-0" />
+                <span className="truncate">
+                  {t(
+                    "project.sidebar.ungroupedTitle",
+                    "其他对话（未归属 / 沙箱）",
+                  )}
+                </span>
+                {ungroupedTotal > 0 && (
+                  <Badge
+                    variant="secondary"
+                    className="ml-auto h-4 px-1 text-[10px]"
+                  >
+                    {ungroupedTotal}
+                  </Badge>
+                )}
+              </CollapsibleTrigger>
+              {onNewUngroupedChat && (
+                <button
+                  type="button"
+                  onClick={onNewUngroupedChat}
+                  aria-label={t(
+                    "project.sidebar.newUngroupedChat",
+                    "新建未归属/沙箱对话",
+                  )}
+                  className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              )}
+            </div>
+            <CollapsibleContent className="mt-1 space-y-0.5 pl-3">
+              {ungroupedThreads.length === 0 ? (
+                <div className="px-2 py-1 text-[11px] text-muted-foreground">
+                  {t("project.sidebar.ungroupedEmpty", "暂无未归属或沙箱对话")}
+                </div>
+              ) : (
+                <>
+                  {ungroupedThreads.map(renderThreadRow)}
+                  {hasMoreUngrouped && (
+                    <div className="px-2 py-1 text-[11px] text-muted-foreground">
+                      {t(
+                        "project.sidebar.ungroupedMore",
+                        "仅展示最近 50 条未归属对话",
                       )}
                     </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Quick Workspace Links */}
-      <Separator />
-      <div className="flex shrink-0 flex-col gap-0.5 px-2 py-2">
-        {WORKSPACE_LINKS.map((item) => {
-          const Icon = item.icon;
-          const active =
-            currentPath === item.path ||
-            currentPath.startsWith(item.path + "/");
-          return (
-            <button
-              key={item.path}
-              type="button"
-              onClick={() => onNavigate(item.path)}
-              className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] transition-colors cursor-pointer",
-                active
-                  ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                  : "text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
+                  )}
+                </>
               )}
-            >
-              <Icon className="size-3.5 shrink-0" />
-              <span className="truncate">
-                {t(item.labelKey, item.fallback)}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+            </CollapsibleContent>
+          </Collapsible>
+        </div>
 
-      {/* Footer Controls */}
-      <Separator />
-      <div className="flex shrink-0 items-center justify-between gap-1 px-2.5 py-2">
-        <div className="min-w-0 flex-1">
-          <AvatarDropdown
-            user={user}
-            onUserChange={onUserChange}
-            placement="sidebar"
-          />
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onToggleTheme}
-            title={isDark ? t("theme.light", "浅色") : t("theme.dark", "深色")}
-            className="size-7 text-sidebar-foreground hover:bg-sidebar-accent"
+        {/* Platform Navigation Drawer + Account Footer */}
+        <div className="shrink-0 border-t border-sidebar-border/80 bg-sidebar/80">
+          {navSections.length > 0 && (
+            <Collapsible open={navMenuOpen} onOpenChange={setNavMenuOpen}>
+              <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between border-0 bg-transparent px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/40 hover:text-foreground">
+                <span>{t("project.sidebar.platformNav", "平台与设置")}</span>
+                <ChevronDown
+                  className={cn(
+                    "size-3.5 transition-transform",
+                    navMenuOpen && "rotate-180",
+                  )}
+                />
+              </CollapsibleTrigger>
+              <CollapsibleContent className="max-h-56 overflow-y-auto border-t border-sidebar-border/60 px-2 py-1.5">
+                {navSections.map((section) => (
+                  <div
+                    key={section.id ?? "primary"}
+                    className="mb-1.5 last:mb-0"
+                  >
+                    {(section.groupKey || section.title) && (
+                      <div className="px-2 py-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground/80 uppercase">
+                        {navSectionLabel(section, t)}
+                      </div>
+                    )}
+                    <div className="space-y-0.5">
+                      {section.items.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => onNavigate?.(item.path)}
+                          className={cn(
+                            "flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs transition-colors",
+                            selectedNavKey === item.key
+                              ? "bg-sidebar-accent font-medium text-foreground"
+                              : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground",
+                          )}
+                        >
+                          <span className="shrink-0 opacity-80">
+                            {item.icon}
+                          </span>
+                          <span className="truncate">{t(item.labelKey)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </CollapsibleContent>
+            </Collapsible>
+          )}
+
+          <div
+            className="border-t border-sidebar-border/60 p-2"
+            style={{
+              paddingBottom: "calc(8px + env(safe-area-inset-bottom, 0px))",
+            }}
           >
-            {isDark ? (
-              <Sun className="size-3.5" />
-            ) : (
-              <Moon className="size-3.5" />
-            )}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onExitPreview}
-            title={t("projectWorkspace.exitPreview", "退出新 UI 预览")}
-            className="size-7 text-sidebar-foreground hover:bg-sidebar-accent"
-          >
-            <Undo2 className="size-3.5" />
-          </Button>
+            <AvatarDropdown
+              user={user}
+              onUserChange={onUserChange}
+              placement="sidebar"
+            />
+          </div>
         </div>
-      </div>
-    </aside>
+      </aside>
+    </TooltipProvider>
   );
 }
