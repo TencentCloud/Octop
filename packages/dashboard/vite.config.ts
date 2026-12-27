@@ -147,7 +147,13 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       monacoSameOrigin(__dirname),
       suppressViteDisconnectReload(),
-      react(),
+      react({
+        // Set DASHBOARD_REACT_COMPILER=0 to build without the compiler (bisecting).
+        babel:
+          process.env.DASHBOARD_REACT_COMPILER === "0"
+            ? undefined
+            : { plugins: [["babel-plugin-react-compiler", { target: "19" }]] },
+      }),
       svgr(),
       VitePWA({
         // fast 模式不生成 Service Worker，省掉 workbox 扫描与打包。

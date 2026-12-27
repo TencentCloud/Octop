@@ -77,6 +77,9 @@ jobs:
       - name: Test
         run: pnpm run test
 
+      - name: React Compiler bailout ratchet
+        run: pnpm --filter octop-dashboard run check:react-compiler
+
       - name: Build dashboard
         run: NODE_ENV=production NODE_OPTIONS="--max-old-space-size=4096" pnpm --filter octop-dashboard build
 
