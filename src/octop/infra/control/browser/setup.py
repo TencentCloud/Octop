@@ -299,7 +299,15 @@ async def prepare_harness_profile_for_launch(
     data_dir = await asyncio.to_thread(_profile_data_dir, profile_name)
     data_dir = await asyncio.to_thread(ensure_profile_writable, data_dir)
 
-    port = await asyncio.to_thread(_profile_port, profile_name)
+    try:
+        port = await asyncio.to_thread(_profile_port, profile_name)
+    except Exception:  # noqa: BLE001
+        logger.warning(
+            "Failed to read CDP port for profile %r; skipping Chrome teardown to avoid killing a live browser",
+            profile_name,
+            exc_info=True,
+        )
+        return data_dir
     if port is not None and await _cdp_port_listening(port):
         return data_dir
 
@@ -437,12 +445,11 @@ async def _cdp_port_listening(port: int) -> bool:
 def _profile_port(profile_name: str) -> int | None:
     try:
         from octop_browser.profile import ProfileManager  # noqa: PLC0415
-
-        pm = ProfileManager()
-        profile = pm.get_or_create(profile_name)
-        return int(profile.cdp_port)
-    except Exception:  # noqa: BLE001
+    except ImportError:
         return None
+    pm = ProfileManager()
+    profile = pm.get_or_create(profile_name)
+    return int(profile.cdp_port)
 
 
 def _profile_data_dir(profile_name: str) -> Path:
