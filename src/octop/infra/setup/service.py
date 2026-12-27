@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+from xml.sax.saxutils import escape
 
 from octop.config import load_config
 from octop.infra.errors import corrupt_config_error
@@ -441,12 +442,17 @@ def render_systemd_unit(runtime: ServiceRuntime, *, user_unit: bool | None = Non
     )
 
 
+_LAUNCHD_USER_PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+
+
 def render_launchd_plist(runtime: ServiceRuntime) -> str:
     """Render the launchd plist for ``runtime``.
 
     ``UserName`` is only valid for system-domain (``/Library/LaunchDaemons``)
     plists; launchd rejects it for user-domain agents and the agent runs as
-    the logged-in user automatically.
+    the logged-in user automatically. User-domain LaunchAgents also receive a
+    predictable ``PATH`` (system dirs plus Homebrew prefixes) and any configured
+    Android SDK env vars so tools such as ``adb`` remain discoverable.
     """
     log_path = runtime.home / "logs" / "octop.log"
     account_home = _account_home(runtime.run_as_user)
@@ -455,6 +461,25 @@ def render_launchd_plist(runtime: ServiceRuntime) -> str:
         if runtime.scope == "system"
         else ""
     )
+    extra_env_lines: list[str] = []
+    if runtime.scope == "user":
+        extra_env_lines.extend(
+            [
+                "    <key>PATH</key>\n",
+                f"    <string>{_LAUNCHD_USER_PATH}</string>\n",
+            ]
+        )
+        environ = getattr(os, "environ", None) or {}
+        for env_key in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+            val = (environ.get(env_key) or "").strip()
+            if val:
+                extra_env_lines.extend(
+                    [
+                        f"    <key>{env_key}</key>\n",
+                        f"    <string>{escape(val)}</string>\n",
+                    ]
+                )
+    extra_env_block = "".join(extra_env_lines)
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
@@ -477,6 +502,7 @@ def render_launchd_plist(runtime: ServiceRuntime) -> str:
         f"    <string>{runtime.home}</string>\n"
         "    <key>OCTOP_SERVICE_MODE</key>\n"
         "    <string>launchd</string>\n"
+        f"{extra_env_block}"
         "  </dict>\n"
         f"  <key>WorkingDirectory</key>\n"
         f"  <string>{runtime.home}</string>\n"

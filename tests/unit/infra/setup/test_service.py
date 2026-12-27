@@ -1148,3 +1148,50 @@ def test_persist_bind_options_refuses_corrupt_config(tmp_path: Path) -> None:
         service_mod.persist_bind_options(home, host="127.0.0.1", port=443)
     assert excinfo.value.code is ErrorCode.CONFIG_FILE_CORRUPT
     assert (home / "config.json").read_text(encoding="utf-8") == corrupt
+
+
+def test_render_launchd_plist_user_scope_sets_path_and_omits_unset_android_env(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import plistlib
+
+    monkeypatch.delenv("ANDROID_HOME", raising=False)
+    monkeypatch.delenv("ANDROID_SDK_ROOT", raising=False)
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+    parsed = plistlib.loads(render_launchd_plist(runtime).encode("utf-8"))
+    env = parsed["EnvironmentVariables"]
+    assert env["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+    assert "ANDROID_HOME" not in env
+    assert "ANDROID_SDK_ROOT" not in env
+
+
+def test_render_launchd_plist_user_scope_forwards_and_escapes_android_env(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import plistlib
+
+    monkeypatch.setenv("ANDROID_HOME", "/Users/a&b/Library/Android/sdk")
+    monkeypatch.setenv("ANDROID_SDK_ROOT", "/opt/android<sdk>")
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="user")
+    parsed = plistlib.loads(render_launchd_plist(runtime).encode("utf-8"))
+    env = parsed["EnvironmentVariables"]
+    assert env["ANDROID_HOME"] == "/Users/a&b/Library/Android/sdk"
+    assert env["ANDROID_SDK_ROOT"] == "/opt/android<sdk>"
+
+
+def test_render_launchd_plist_system_scope_omits_path_and_android_env(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import plistlib
+
+    monkeypatch.setenv("ANDROID_HOME", "/Users/test/Library/Android/sdk")
+    monkeypatch.setenv("ANDROID_SDK_ROOT", "/opt/android/sdk")
+    runtime = replace(_runtime(tmp_path), mode="launchd", scope="system")
+    parsed = plistlib.loads(render_launchd_plist(runtime).encode("utf-8"))
+    env = parsed["EnvironmentVariables"]
+    assert "PATH" not in env
+    assert "ANDROID_HOME" not in env
+    assert "ANDROID_SDK_ROOT" not in env
