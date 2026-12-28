@@ -82,6 +82,7 @@ async def _admit_peer_steer(
     if gateway is None:
         return False
     from octop.api.routers.chat.ws import (  # noqa: PLC0415
+        _has_pending_hitl,
         _maybe_admit_steer,
         _plain_text_from_turn,
         _steer_blocks_from_turn,
@@ -96,7 +97,6 @@ async def _admit_peer_steer(
         delivery != "steer"
         and not hub.is_turn_active(thread_id)
         and not _thread_hitl_paused(gateway, thread_id, agent_id)
-        and not gateway.steer.is_live_control_active(thread_id)
     ):
         return False
 
@@ -112,6 +112,8 @@ async def _admit_peer_steer(
         steer=gateway.steer,
         hub=hub,
         send_frame=send_via_hub,
-        hitl_paused=_thread_hitl_paused(gateway, thread_id, agent_id),
+        # A running resume is not a pause: Live Control unparks it to accept
+        # corrections, so let the coordinator check the turn itself.
+        hitl_paused=_has_pending_hitl(gateway, thread_id, agent_id),
         content_blocks=_steer_blocks_from_turn(turn),
     )

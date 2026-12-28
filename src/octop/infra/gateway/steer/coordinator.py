@@ -703,15 +703,6 @@ class SteerCoordinator:
     def _is_live_control(state: TurnSteerState) -> bool:
         return state.continuation_meta.get("surface") == "live_control"
 
-    def is_live_control_active(self, thread_id: str) -> bool:
-        """An unfinished Live Control turn, also while its answer is running on.
-
-        That run is a resume, not a hub turn, so ``ws_hub`` reports it as idle.
-        """
-        with self._lock:
-            state = self._by_thread.get(thread_id.strip())
-            return state is not None and self._is_live_control(state) and self.is_active(thread_id)
-
     def unpark_live_control(self, thread_id: str) -> bool:
         """Accept steers again while an answered Live Control turn runs on.
 

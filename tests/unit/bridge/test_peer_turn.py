@@ -159,7 +159,11 @@ async def test_live_control_resume_takes_what_the_user_says_next() -> None:
     steer.set_phase("thr-1", "hitl_paused")
     assert steer.unpark_live_control("thr-1")
     hub = SimpleNamespace(is_turn_active=lambda _tid: False, push_to_thread=AsyncMock())
-    gateway = SimpleNamespace(steer=steer, ws_hub=hub, processor=None)
+    store = SimpleNamespace(resolve_pending_for_thread=lambda *_a, **_k: None)
+    hitl = SimpleNamespace(store=store, dashboard_resume_active=lambda _tid: True)
+    gateway = SimpleNamespace(
+        steer=steer, ws_hub=hub, processor=SimpleNamespace(hitl_coordinator=hitl)
+    )
     admitted = await _admit_peer_steer(
         SimpleNamespace(app_runtime=SimpleNamespace(gateway=gateway)),
         agent_id="a1",
