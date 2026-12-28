@@ -24,6 +24,7 @@ from octop_harness.teams.inbox import InboxMessage
 from octop_harness.teams.processor import ReplyEvent
 from octop_harness.teams.util import PeerCall, PeerSession
 
+from octop.i18n.domains.attachment import attachment_media_unavailable
 from octop.i18n.domains.stream import format_stream_error
 from octop.infra.agents.providers.reasoning import reasoning_request_parameters
 from octop.infra.agents.settings.profile import parse_config_json
@@ -35,6 +36,7 @@ from octop.infra.agents.teams.team_manager import (
     stamp_team_host_chunk as _maybe_stamp_team_host,
 )
 from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_turn_mcp
+from octop.infra.control.computer_use import ACTIVITY
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli.events import message_event_to_cli_chunks
 from octop.infra.gateway.hitl.coordinator import (
@@ -51,6 +53,7 @@ from octop.infra.gateway.media.attachment_hints import (
     content_blocks_need_vision,
     inbound_attachments_from_parts,
 )
+from octop.infra.gateway.media.staging import ChannelMedia
 from octop.infra.gateway.media.tool_media import (
     enrich_tool_result_for_dashboard,
     enrich_tool_result_with_backend,
@@ -312,6 +315,7 @@ class GlobalProcessor:
         thread_message_repo: Any | None = None,
         care_push_repo: Any | None = None,
         gateway: Any | None = None,
+        resolve_channel_media: Callable[[InboundMessage], ChannelMedia | None] | None = None,
         hitl: HitlChannelCoordinator | None = None,
         trajectory_service: Any | None = None,
     ) -> None:
@@ -335,6 +339,7 @@ class GlobalProcessor:
         self._thread_message_repo = thread_message_repo
         self._care_push_repo = care_push_repo
         self._gateway = gateway
+        self._resolve_channel_media = resolve_channel_media
         self._hitl = hitl or HitlChannelCoordinator()
         self._trajectory_service = trajectory_service
         self._chat_turns: dict[str, ChatTurn] = {}
@@ -1228,6 +1233,15 @@ class GlobalProcessor:
             yield MessageEvent.completed()
             return
 
+        channel_media = None
+        resolve = self._resolve_channel_media
+        if resolve is not None and not ThreadRegistry.is_virtual_channel(msg.channel_type):
+            channel_media = resolve(msg)
+            if channel_media is None:
+                logger.warning("Dropped IM message outside the current channel lease")
+                yield MessageEvent.completed()
+                return
+
         agent_row = self._agent_repo.get(agent_id)
         user_id = resolve_user_id_for_message(
             msg,
@@ -1439,6 +1453,26 @@ class GlobalProcessor:
 
         await self._agent_manager.ensure_expert_runtime(agent_id)
         media_backend = media_backend_for_agent(self._agent_manager, agent_id)
+        if channel_media is not None and resolve is not None:
+            if resolve(msg) is not channel_media:
+                yield MessageEvent.completed()
+                return
+
+            def current() -> bool:
+                return (
+                    resolve(msg) is channel_media
+                    and media_backend is not None
+                    and harness_workspace_for_agent(self._agent_manager, agent_id)
+                    is media_backend._workspace
+                )
+
+            try:
+                await channel_media.promote(msg, media_backend, current=current)
+            except Exception:
+                logger.warning("IM attachment transfer failed", exc_info=True)
+                yield MessageEvent.error_event(attachment_media_unavailable(locale))
+                yield MessageEvent.completed()
+                return
         content = await build_content_from_message(
             msg,
             media_backend=media_backend,
@@ -1801,6 +1835,9 @@ class GlobalProcessor:
                         user_id=turn.user_id,
                         usage=turn.usage.usage,
                     )
+        # A stopped, failed or paused turn never reaches the middleware's
+        # after_agent, which would leave the desktop takeover banner up.
+        await asyncio.to_thread(ACTIVITY.finish, thread_id)
         return dict(turn.event()["result"])
 
     async def iter_turn_chunks(self, msg: InboundMessage) -> AsyncIterator[dict[str, Any]]:
@@ -2083,6 +2120,7 @@ class GlobalProcessor:
                     "knowledge_base_ids",
                     "conversation_mode",
                     "session_mode",
+                    "surface",
                 )
                 if k in meta
             }
@@ -2474,6 +2512,11 @@ class GlobalProcessor:
             mcp_servers=mcp_servers,
             locale=locale,
         )
+        surface = meta.get("surface")
+        if surface:
+            from octop.infra.agents.middleware.live_control import CONFIG_KEY  # noqa: PLC0415
+
+            request["configurable"] = {**(request.get("configurable") or {}), CONFIG_KEY: surface}
         from octop.infra.bridge.local_workspace import stamp_bridge_file_target
 
         agent = None

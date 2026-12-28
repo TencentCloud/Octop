@@ -15,6 +15,15 @@ export interface ClientSettings {
   themeBackground: "system" | "light" | "dark";
   /** Whether the shell update check should follow the stable channel only. */
   stableOnly: boolean;
+  /** System-wide shortcut for the Live Control capsule; empty turns it off. */
+  liveControlShortcut: string;
+}
+
+export interface LiveControlShortcut {
+  /** Electron accelerator; empty when the shortcut is turned off. */
+  accelerator: string;
+  /** False when another app already owns the combination. */
+  registered: boolean;
 }
 
 export interface PlatformInfo {
@@ -97,4 +106,15 @@ export const IPC_CHANNELS = {
   sessionRegister: "octop:session:register",
   sessionRenew: "octop:session:renew",
   sessionRevoke: "octop:session:revoke",
+  liveControlToggle: "octop:live-control:toggle",
+  liveControlHide: "octop:live-control:hide",
+  /** Page height in CSS pixels. The first one also shows the window. */
+  liveControlResize: "octop:live-control:resize",
+  liveControlReleaseFocus: "octop:live-control:release-focus",
+  /** Capsule asks for a Dashboard path; the shell forwards it to the main window. */
+  liveControlOpenInApp: "octop:live-control:open-in-app",
+  liveControlShown: "octop:live-control:shown",
+  liveControlHidden: "octop:live-control:hidden",
+  liveControlShortcutGet: "octop:live-control:shortcut-get",
+  liveControlShortcutSet: "octop:live-control:shortcut-set",
 } as const;
