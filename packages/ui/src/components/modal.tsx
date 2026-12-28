@@ -259,9 +259,6 @@ function closeEntry(id: string) {
   publish();
   setTimeout(() => {
     entries = entries.filter((item) => item.id !== id);
-    if (typeof window === "undefined" || typeof document === "undefined") {
-      return;
-    }
     publish();
     target?.afterClose?.();
   }, 220);

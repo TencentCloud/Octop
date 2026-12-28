@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import dataclasses
 import importlib
@@ -473,6 +474,10 @@ _OPENAI_COMPAT_NON_MEDIA_TOKENS = (
     "gpt-3",
     "gpt-4",
     "gpt-5",
+    "chatgpt-",
+    "babbage",
+    "davinci",
+    "codex",
     "claude",
     "deepseek",
     "llama",
@@ -487,6 +492,7 @@ _OPENAI_COMPAT_NON_MEDIA_TOKENS = (
     "realtime",
     "transcribe",
 )
+_OPENAI_COMPAT_NON_MEDIA_REASONING_RE = re.compile(r"(?:^|[/:_-])o[134](?:$|[-_.])")
 
 
 def _classify_remote_models(
@@ -553,7 +559,9 @@ def _classify_remote_models(
                 image_found.append(model_id)
             elif is_explicit_video:
                 video_found.append(model_id)
-            elif not any(tok in lower for tok in _OPENAI_COMPAT_NON_MEDIA_TOKENS):
+            elif not any(tok in lower for tok in _OPENAI_COMPAT_NON_MEDIA_TOKENS) and (
+                _OPENAI_COMPAT_NON_MEDIA_REASONING_RE.search(lower) is None
+            ):
                 # Keep custom self-hosted model IDs selectable in both lanes.
                 image_found.append(model_id)
                 video_found.append(model_id)
@@ -609,37 +617,36 @@ async def _fetch_openrouter_media_models(
     base_url: str,
 ) -> dict[str, object]:
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-    image_models: list[str] = []
-    video_models: list[str] = []
-    errors: list[str] = []
-    succeeded = 0
 
-    for subpath, bucket in (("/images/models", "image"), ("/videos/models", "video")):
+    async def _fetch_one(subpath: str) -> tuple[list[str] | None, str | None, bool]:
         url = _openai_compat_subpath_url(base_url, subpath)
         try:
             response = await http.get(url, headers=headers)
         except httpx.HTTPError as exc:
-            errors.append(str(exc))
-            continue
+            return None, str(exc), False
         if response.status_code in {401, 403}:
-            return {"ok": False, "error": "Media provider authentication failed"}
+            return None, "Media provider authentication failed", True
         if response.is_error:
-            errors.append(f"Model list endpoint returned HTTP {response.status_code}")
-            continue
+            return None, f"Model list endpoint returned HTTP {response.status_code}", False
         try:
             payload = response.json()
         except ValueError:
-            errors.append("Model list endpoint returned invalid JSON")
-            continue
-        ids = _extract_online_model_ids(_extract_model_items(payload))
-        if bucket == "image":
-            image_models = ids
-        else:
-            video_models = ids
-        succeeded += 1
+            return None, "Model list endpoint returned invalid JSON", False
+        return _extract_online_model_ids(_extract_model_items(payload)), None, False
 
-    if succeeded == 0:
-        return {"ok": False, "error": errors[0] if errors else "Failed to fetch models"}
+    (
+        (image_ids, image_err, image_auth_err),
+        (video_ids, video_err, video_auth_err),
+    ) = await asyncio.gather(
+        _fetch_one("/images/models"),
+        _fetch_one("/videos/models"),
+    )
+    if image_auth_err or video_auth_err:
+        return {"ok": False, "error": "Media provider authentication failed"}
+    if image_ids is None and video_ids is None:
+        return {"ok": False, "error": image_err or video_err or "Failed to fetch models"}
+    image_models = image_ids or []
+    video_models = video_ids or []
     return {
         "ok": True,
         "image_models": image_models,
@@ -1012,7 +1019,7 @@ class MediaGenerationSettingsStore:
         old_credentials = self._credentials()
         credentials: dict[str, str] = {}
         for item in normalized:
-            if item.clear_api_key:
+            if item.clear_api_key and not item.api_key:
                 continue
             api_key = item.api_key or old_credentials.get(item.id)
             if api_key:

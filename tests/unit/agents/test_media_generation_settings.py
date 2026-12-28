@@ -502,10 +502,10 @@ async def test_openai_compatible_openrouter_fetches_dedicated_media_model_endpoi
             client=client,
         )
 
-    assert seen_urls == [
+    assert set(seen_urls) == {
         "https://openrouter.ai/api/v1/images/models",
         "https://openrouter.ai/api/v1/videos/models",
-    ]
+    }
     assert models == {
         "ok": True,
         "image_models": [
@@ -679,3 +679,132 @@ async def test_fetch_models_and_probe_allow_empty_model_ids(
     assert mock_verify.await_count == 1
     assert mock_fetch.await_count == 1
     assert mock_test_model.await_count == 1
+
+
+def test_save_prefers_new_api_key_over_clear_api_key(
+    store: tuple[MediaGenerationSettingsStore, SettingsRepo, SecretRepo],
+) -> None:
+    media, _, _ = store
+    media.save(
+        enabled=True,
+        providers=[
+            _provider(
+                "compat-keyed",
+                "openai-compatible",
+                api_key="old-secret-key",
+                image_enabled=True,
+                video_enabled=False,
+            )
+        ],
+        default_image_provider="compat-keyed",
+        default_video_provider=None,
+    )
+
+    view = media.save(
+        enabled=True,
+        providers=[
+            MediaProviderUpdate(
+                id="compat-keyed",
+                provider="openai-compatible",
+                display_name="compat-keyed",
+                enabled=True,
+                base_url="http://127.0.0.1:8000/v1",
+                image_enabled=True,
+                video_enabled=False,
+                image_model="gpt-image-1",
+                video_model="",
+                api_key="new-secret-key",
+                clear_api_key=True,
+            )
+        ],
+        default_image_provider="compat-keyed",
+        default_video_provider=None,
+    )
+
+    assert view.providers[0].api_key_set is True
+    assert media.api_key("compat-keyed") == "new-secret-key"
+
+    cleared = media.save(
+        enabled=True,
+        providers=[
+            MediaProviderUpdate(
+                id="compat-keyed",
+                provider="openai-compatible",
+                display_name="compat-keyed",
+                enabled=True,
+                base_url="http://127.0.0.1:8000/v1",
+                image_enabled=True,
+                video_enabled=False,
+                image_model="gpt-image-1",
+                video_model="",
+                api_key=None,
+                clear_api_key=True,
+            )
+        ],
+        default_image_provider="compat-keyed",
+        default_video_provider=None,
+    )
+    assert cleared.providers[0].api_key_set is False
+    assert media.api_key("compat-keyed") is None
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_filters_reasoning_and_legacy_text_models_without_overblocking() -> (
+    None
+):
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": "o1"},
+                    {"id": "o1-mini"},
+                    {"id": "o1-preview"},
+                    {"id": "o3"},
+                    {"id": "o3-mini-2025-01-31"},
+                    {"id": "o4-mini"},
+                    {"id": "openai/o3-pro"},
+                    {"id": "chatgpt-4o-latest"},
+                    {"id": "babbage-002"},
+                    {"id": "davinci-002"},
+                    {"id": "codex-mini-latest"},
+                    {"id": "kling-image-o1"},
+                    {"id": "kling-video-o1"},
+                    {"id": "studio3-custom"},
+                    {"id": "photo1-custom"},
+                ]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        models = await fetch_media_provider_models(
+            "openai-compatible",
+            "",
+            base_url="https://api.openai.com/v1",
+            client=client,
+        )
+
+    assert models["ok"] is True
+    image_models = models["image_models"]
+    video_models = models["video_models"]
+    assert isinstance(image_models, list)
+    assert isinstance(video_models, list)
+    for text_only in (
+        "o1",
+        "o1-mini",
+        "o1-preview",
+        "o3",
+        "o3-mini-2025-01-31",
+        "o4-mini",
+        "openai/o3-pro",
+        "chatgpt-4o-latest",
+        "babbage-002",
+        "davinci-002",
+        "codex-mini-latest",
+    ):
+        assert text_only not in image_models
+        assert text_only not in video_models
+    assert "kling-image-o1" in image_models
+    assert "kling-video-o1" in video_models
+    assert "studio3-custom" in image_models and "studio3-custom" in video_models
+    assert "photo1-custom" in image_models and "photo1-custom" in video_models
