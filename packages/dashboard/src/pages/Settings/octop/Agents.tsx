@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request } from "@/api/request";
+import { octopAgentsApi } from "@/api/modules/octopAgents";
 import { useCardTableView } from "@/hooks/useCardTableView";
 import { formatAgentError } from "@/utils/agentError";
 import type { OctopAgent } from "@/context/AgentContext";
@@ -77,7 +78,7 @@ export default function OctopAgentsPage() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await request<OctopAgent[]>("/agents?scope=all");
+      const data = await octopAgentsApi.list("all");
       setAgents(data);
     } catch (err: unknown) {
       message.error(

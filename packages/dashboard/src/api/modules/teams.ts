@@ -25,6 +25,7 @@ export interface TeamRecord {
   welcome_message?: string | null;
   state?: string;
   kind: "team";
+  roster_state?: "ready" | "unknown";
   member_ids: string[];
   members: TeamMemberSummary[];
   is_shared?: boolean;
@@ -58,7 +59,10 @@ export interface TeamTemplateFile {
 export const teamsApi = {
   list: () => request<TeamRecord[]>("/teams"),
   templateFiles: () => request<TeamTemplateFile[]>("/teams/template"),
-  get: (teamId: string) => request<TeamRecord>(`/teams/${teamId}`),
+  get: (teamId: string) =>
+    request<TeamRecord>(`/teams/${teamId}`, {
+      signal: AbortSignal.timeout(30_000),
+    }),
   create: (body: TeamWriteBody & { name: string; member_ids: string[] }) =>
     request<TeamRecord>("/teams", {
       method: "POST",
