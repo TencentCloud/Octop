@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Search, X } from "lucide-react";
+import { FileSearch, FileText, MessageCircle, Search, X } from "lucide-react";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { formatRelativeTime } from "../../utils/searchTime";
 import { isImeComposing } from "../../utils/ime";
@@ -221,12 +221,11 @@ export default function GlobalSearchModal({
   const showTitleOnlyHint =
     search.scope === "conversations" &&
     (search.singleCharTitleOnly || isNonCjkSingleCharQuery(search.query));
-  const showEmpty =
-    !search.loading &&
-    !scanning &&
-    search.submittedQuery.trim() &&
-    flatItems.length === 0 &&
-    !search.error;
+  const noItems =
+    !search.loading && !scanning && flatItems.length === 0 && !search.error;
+  const showEmpty = noItems && search.submittedQuery.trim();
+  const showFileHint =
+    noItems && search.scope === "files" && !search.query.trim() && !showEmpty;
 
   return (
     <div
@@ -245,7 +244,7 @@ export default function GlobalSearchModal({
       >
         <div className={styles.header}>
           <div className={styles.inputWrap}>
-            <Search size={16} aria-hidden />
+            <Search size={20} strokeWidth={1.8} aria-hidden />
             <input
               ref={inputRef}
               className={styles.searchInput}
@@ -271,7 +270,7 @@ export default function GlobalSearchModal({
                   inputRef.current?.focus();
                 }}
               >
-                <X size={14} aria-hidden />
+                {t("chat.globalSearch.clearLabel", "清空")}
               </button>
             ) : null}
           </div>
@@ -281,7 +280,7 @@ export default function GlobalSearchModal({
             onClick={onClose}
             aria-label={t("chat.globalSearch.close", "关闭搜索")}
           >
-            <X size={16} aria-hidden />
+            <X size={18} aria-hidden />
           </button>
         </div>
         <div className={styles.tabs} role="tablist">
@@ -408,6 +407,11 @@ export default function GlobalSearchModal({
                       {...rowProps}
                     >
                       <div className={styles.itemHeader}>
+                        <FileText
+                          className={styles.itemIcon}
+                          size={17}
+                          aria-hidden
+                        />
                         <div className={styles.itemTitle}>
                           <HighlightedText
                             text={item.filename}
@@ -419,9 +423,11 @@ export default function GlobalSearchModal({
                       <div className={styles.itemMeta}>
                         {producer} · {item.title || untitled}
                       </div>
-                      <div className={styles.filePath}>
-                        {item.relative_path}
-                      </div>
+                      {item.relative_path !== item.filename && (
+                        <div className={styles.filePath}>
+                          {item.relative_path}
+                        </div>
+                      )}
                       <div className={styles.itemActions}>
                         <button
                           type="button"
@@ -457,23 +463,28 @@ export default function GlobalSearchModal({
                     onClick={() => onOpenConversation(item)}
                   >
                     <div className={styles.itemHeader}>
-                      <span className={styles.agentName}>{name}</span>
+                      <MessageCircle
+                        className={styles.itemIcon}
+                        size={16}
+                        aria-hidden
+                      />
+                      <span className={styles.itemTitle}>
+                        {!showRecent && role === "title" ? (
+                          <HighlightedText
+                            text={item.snippet || item.title || untitled}
+                            highlights={item.highlights}
+                          />
+                        ) : (
+                          item.title || untitled
+                        )}
+                      </span>
                       {!showRecent && (
                         <span className={styles.roleBadge}>
                           {roleLabels[role]}
                         </span>
                       )}
+                      <span className={styles.agentName}>{name}</span>
                       {time}
-                    </div>
-                    <div className={styles.itemTitle}>
-                      {!showRecent && role === "title" ? (
-                        <HighlightedText
-                          text={item.snippet || item.title || untitled}
-                          highlights={item.highlights}
-                        />
-                      ) : (
-                        item.title || untitled
-                      )}
                     </div>
                     {!showRecent && role !== "title" ? (
                       <div className={styles.itemMeta}>
@@ -487,6 +498,15 @@ export default function GlobalSearchModal({
                 );
               })}
             </section>
+          ) : null}
+          {showFileHint ? (
+            <div className={styles.empty}>
+              <FileSearch size={24} strokeWidth={1.5} aria-hidden />
+              {t(
+                "chat.globalSearch.fileHint",
+                "输入文件名或扩展名，查找会话中的文件",
+              )}
+            </div>
           ) : null}
           {showEmpty ? (
             <div className={styles.empty}>
@@ -519,7 +539,19 @@ export default function GlobalSearchModal({
           <div ref={sentinelRef} style={{ height: 1 }} />
         </div>
         <div className={styles.footer}>
-          {t("chat.globalSearch.shortcutHint", "↑↓ 选择 · ↵ 打开 · Esc 关闭")}
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd>
+            {t("chat.globalSearch.shortcuts.navigate", "选择")}
+          </span>
+          <span>
+            <kbd>↵</kbd>
+            {t("chat.globalSearch.shortcuts.open", "打开")}
+          </span>
+          <span>
+            <kbd>Esc</kbd>
+            {t("chat.globalSearch.shortcuts.close", "关闭")}
+          </span>
         </div>
       </div>
     </div>

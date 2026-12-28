@@ -172,6 +172,20 @@ describe("GlobalSearchModal", () => {
     expect(search.setQuery).not.toHaveBeenCalled();
   });
 
+  it("explains file search before typing without showing a no-results message", () => {
+    const search = searchStub({
+      scope: "files",
+      query: "",
+      submittedQuery: "",
+    });
+    search.files.items = [];
+    renderModal(search);
+    expect(
+      screen.getByText("输入文件名或扩展名，查找会话中的文件"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("没有找到匹配结果")).not.toBeInTheDocument();
+  });
+
   it("shows scanning instead of shortcuts or load more while filling files", () => {
     const search = searchStub({ scope: "files" });
     search.files = {
@@ -227,7 +241,9 @@ describe("GlobalSearchModal", () => {
     );
     expect(screen.queryByText("可以搜索")).not.toBeInTheDocument();
     expect(screen.getAllByText("会话")).toHaveLength(1);
-    expect(screen.getByText("↑↓ 选择 · ↵ 打开 · Esc 关闭")).toBeInTheDocument();
+    expect(screen.getByText("选择")).toHaveTextContent("↑↓选择");
+    expect(screen.getByText("打开")).toHaveTextContent("↵打开");
+    expect(screen.getByText("关闭")).toHaveTextContent("Esc关闭");
   });
 
   it("shows the file source, path and time and opens the selected file on Enter", async () => {

@@ -1997,8 +1997,14 @@
       "trigger": "Search conversations or files",
       "placeholder": "Search conversations or file names",
       "clear": "Clear search",
+      "clearLabel": "Clear",
+      "fileHint": "Enter a file name or extension to find files from conversations.",
       "recent": "Recent conversations",
-      "shortcutHint": "↑↓ Navigate · ↵ Open · Esc Close",
+      "shortcuts": {
+        "navigate": "Navigate",
+        "open": "Open",
+        "close": "Close"
+      },
       "role": {
         "title": "Title",
         "user": "Me",

@@ -1997,8 +1997,14 @@
       "trigger": "搜索会话或文件",
       "placeholder": "搜索会话或文件名",
       "clear": "清空搜索",
+      "clearLabel": "清空",
+      "fileHint": "输入文件名或扩展名，查找会话中的文件",
       "recent": "最近会话",
-      "shortcutHint": "↑↓ 选择 · ↵ 打开 · Esc 关闭",
+      "shortcuts": {
+        "navigate": "选择",
+        "open": "打开",
+        "close": "关闭"
+      },
       "role": {
         "title": "标题",
         "user": "我",
