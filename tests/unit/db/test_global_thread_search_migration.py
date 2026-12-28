@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.agents import AgentRepo
@@ -51,7 +53,8 @@ def test_fresh_init_creates_search_schema(tmp_path: Path) -> None:
     db.close()
 
 
-def test_upgrade_from_v32_and_repeated_migrate(tmp_path: Path) -> None:
+@pytest.mark.parametrize("version", [32, 33])
+def test_search_schema_upgrade_and_repair(tmp_path: Path, version: int) -> None:
     db = SqlitePool(tmp_path / "octop.db")
     run_migrations(db)
     with db.connect() as conn:
@@ -62,7 +65,7 @@ def test_upgrade_from_v32_and_repeated_migrate(tmp_path: Path) -> None:
         conn.execute("DROP TABLE IF EXISTS search_index_meta")
         conn.execute("ALTER TABLE thread_history_projection DROP COLUMN generation")
         conn.execute("ALTER TABLE thread_history_projection DROP COLUMN write_version")
-        conn.execute("UPDATE _schema_version SET version = 32")
+        conn.execute("UPDATE _schema_version SET version = ?", (version,))
     run_migrations(db)
     run_migrations(db)
     names = _tables(db)

@@ -249,7 +249,7 @@ async def list_threads(
     bound = thread_registry.get_bound_thread_id(
         ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=effective_uid)
     )
-    workspace_dir = _agent_facing_workspace_dir(server, agent_id)
+    workspace_dir = await asyncio.to_thread(_agent_facing_workspace_dir, server, agent_id)
     hub = server.app_runtime.gateway.ws_hub
     hitl_store = server.app_runtime.gateway.processor.hitl_coordinator.store
     awaiting_ids = hitl_store.pending_thread_ids(agent_id=agent_id, user_id=effective_uid)
@@ -643,7 +643,7 @@ async def get_thread_history(
         agent_id=agent_id,
         user_id=None if row.contributed else effective_uid,
     )
-    workspace_dir = _agent_facing_workspace_dir(server, agent_id)
+    workspace_dir = await asyncio.to_thread(_agent_facing_workspace_dir, server, agent_id)
     return {
         "thread_id": thread_id,
         "messages": messages,

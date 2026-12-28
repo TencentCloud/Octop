@@ -21,7 +21,10 @@ dependencies = [
     "apscheduler>=3.10,<4",
     "argon2-cffi>=23.1",
     "pyjwt>=2.8",
-    "octop-harness[all,cubesandbox-native,e2b-compat,remote-backends]>=1.0.17",
+    # Explicit extras instead of ``all``: Octop has no Bedrock provider, and
+    # omitting ``bedrock`` avoids installing ``langchain-aws`` (which deepagents
+    # 0.7.35 eagerly imports in ``create_deep_agent()``, pulling in numpy).
+    "octop-harness[acp,cubesandbox-native,desktop,docker,e2b-compat,object-storage,observability,remote-backends,web-search-all]>=1.0.17",
     "octop-memory>=1.0.9",
     "lark-oapi>=1.7.3",
     "octop-gateway>=1.0.8",

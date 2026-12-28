@@ -135,6 +135,7 @@ function Alert({
   const resolvedType = type ?? "info";
   const hasIcon = Boolean(showIcon || icon);
   const hasDescription = Boolean(description);
+  const hasBody = Boolean(description || children);
 
   return (
     <div
@@ -144,7 +145,8 @@ function Alert({
         alertVariants({
           variant: variant ?? alertVariantMap[resolvedType] ?? "default",
         }),
-        "flex w-full items-start gap-2.5 rounded-[10px] px-3.5 py-2.5 text-[13px]",
+        "flex w-full gap-2.5 rounded-[10px] px-3.5 py-2.5 text-[13px]",
+        hasBody ? "items-start" : "items-center",
         banner && "rounded-none border-x-0",
         className,
       )}

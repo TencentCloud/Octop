@@ -9,15 +9,25 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterator, Sequence
+from contextlib import contextmanager
+from threading import Lock
 from typing import Any
+from weakref import WeakValueDictionary
 
 from octop.config import DatabaseConfig
-from octop.infra.db.file_store import KNOWLEDGE_CHUNKS, adopt_legacy_content_tables
+from octop.infra.db.file_store import (
+    KNOWLEDGE_CHUNKS,
+    _adopt_legacy_content_tables,
+    _pg_raw_connection,
+)
 from octop.infra.knowledge.index import Hit, keyword_patterns, keyword_terms, rank_index_rows
 from octop.infra.knowledge.segments import GraphPassages, graph_counts, graph_passages
 
 _TABLE = f"public.{KNOWLEDGE_CHUNKS}"
+_schema_lock = Lock()
+# Share setup across KBs without retaining credentials after the config is gone.
+_schema_ready: WeakValueDictionary[str, DatabaseConfig] = WeakValueDictionary()
 
 
 def _vector_literal(values: Sequence[float]) -> str:
@@ -27,16 +37,32 @@ def _vector_literal(values: Sequence[float]) -> str:
 class PgVectorKnowledgeIndex:
     """Cosine and native text search over one knowledge base."""
 
-    def __init__(self, kb_id: str, database: DatabaseConfig) -> None:
+    def __init__(self, kb_id: str, database: DatabaseConfig, *, pool: Any = None) -> None:
         self._kb_id = kb_id
         self._database = database
-        self._conninfo = database.postgresql_conninfo()
-        self._ensure_schema()
+        self._pool = pool
+        conninfo = database.postgresql_conninfo()
+        with _schema_lock:
+            if conninfo not in _schema_ready:
+                self._ensure_schema()
+                _schema_ready[conninfo] = database
 
-    def _connect(self) -> Any:
-        import psycopg
+    @contextmanager
+    def _connect(self) -> Iterator[Any]:
+        from psycopg.rows import tuple_row
 
-        return psycopg.connect(self._conninfo)
+        with _pg_raw_connection(self._database, self._pool) as conn:
+            # PostgresPool's mapping rows iterate over names, while this
+            # index unpacks tuples. Restore the factory before check-in.
+            factory = getattr(conn, "row_factory", tuple_row)
+            if factory is tuple_row:
+                yield conn
+                return
+            conn.row_factory = tuple_row
+            try:
+                yield conn
+            finally:
+                conn.row_factory = factory
 
     def _ensure_schema(self) -> None:
         with self._connect() as conn:
@@ -47,7 +73,7 @@ class PgVectorKnowledgeIndex:
                     "Run CREATE EXTENSION vector (deploy/docker/postgres/init-vector.sql) "
                     "before using knowledge search with database.driver=postgresql."
                 )
-            adopt_legacy_content_tables(self._database)
+            _adopt_legacy_content_tables(conn)
             conn.execute(
                 f"""
                 CREATE TABLE IF NOT EXISTS {_TABLE} (

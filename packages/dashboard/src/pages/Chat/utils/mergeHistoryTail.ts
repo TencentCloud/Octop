@@ -97,6 +97,7 @@ export function restoreUnpersistedTurn(
   folded: ChatMessage[],
   cached: ChatMessage[] | null | undefined,
   turnActive: boolean,
+  activeTurnId?: string,
 ): ChatMessage[] {
   if (!turnActive || !cached || cached.length === 0) return folded;
   const tail = inFlightTail(cached);
@@ -105,12 +106,14 @@ export function restoreUnpersistedTurn(
   const user = tail[userIdx];
   if (folded.some((message) => message.id === user.id)) return folded;
   const reply = tail.slice(userIdx + 1);
-  // A finished tail whose user row is not on this page is an older turn.
-  // Only the turn still streaming (or a question with no reply yet) belongs
-  // on the latest page.
-  const stillRunning =
-    reply.length === 0 ||
-    reply.some((message) => message.status === "streaming");
+  // Tool calls seal the preceding text. Between the result and the next
+  // token every row can be done, even though the server is still working.
+  // Never infer that from an old answer or an untagged tool result.
+  const last = reply.at(-1);
+  const stillRunning = last?.toolData
+    ? activeTurnId && last.turnId === activeTurnId
+    : reply.length === 0 ||
+      reply.some((message) => message.status === "streaming");
   if (!stillRunning) return folded;
   const pending = tail.slice(userIdx).map((message) => {
     const row =

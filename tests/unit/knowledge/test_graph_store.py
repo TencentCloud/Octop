@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing, nullcontext
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
+from octop.config import DatabaseConfig
+from octop.infra.knowledge.graph import open_knowledge_graph
 from octop.infra.knowledge.graph_store import (
     STATUS_FAILED,
     STATUS_PENDING,
@@ -13,6 +19,7 @@ from octop.infra.knowledge.graph_store import (
     ChunkEntity,
     ChunkGraph,
     ChunkRelation,
+    PgKnowledgeGraphStore,
     SqliteKnowledgeGraphStore,
     entity_key,
 )
@@ -49,6 +56,66 @@ def test_reads_on_a_knowledge_base_without_a_graph_create_nothing(
     store.delete_document("doc-1")
     store.clear()
     assert not store.path.exists()
+
+
+def test_sqlite_writes_prepare_once_and_readers_work_during_wal_writes(
+    store: SqliteKnowledgeGraphStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store.path.parent.mkdir(parents=True)
+    store.path.touch()
+    prepare = Mock(wraps=store._prepare)
+    monkeypatch.setattr(SqliteKnowledgeGraphStore, "_prepare", prepare)
+    assert store.document_states() == {}
+    assert store.path.stat().st_size == 0
+    prepare.assert_not_called()
+    store.mark_document("a", STATUS_READY)
+    SqliteKnowledgeGraphStore("kb-1").mark_document("b", STATUS_READY)
+    prepare.assert_called_once()
+
+    with closing(sqlite3.connect(store.path)) as writer:
+        assert writer.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+        writer.execute("DELETE FROM knowledge_graph_documents")
+        with store.read_session() as outer, store.read_session() as inner:
+            assert outer is inner
+            assert set(store.document_states()) == {"a", "b"}
+        writer.commit()
+    assert store.document_states() == {}
+    store.path.unlink()
+    store.mark_document("new", STATUS_READY)
+    assert prepare.call_count == 2
+    assert set(store.document_states()) == {"new"}
+
+
+def test_pg_graph_borrows_one_connection_per_read_and_prepares_only_on_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(PgKnowledgeGraphStore, "_prepared", set())
+    database = DatabaseConfig(driver="postgresql", database="graph-test")
+    conn = Mock()
+    conn.execute.return_value.fetchall.return_value = []
+    conn.execute.return_value.fetchone.return_value = (
+        "entities",
+        "relations",
+        "documents",
+        "chunks",
+    )
+    pool = SimpleNamespace(
+        dialect="postgresql", connect=Mock(return_value=nullcontext(SimpleNamespace(_conn=conn)))
+    )
+    services = SimpleNamespace(config=SimpleNamespace(database=database), db=pool)
+    store = open_knowledge_graph(services, "kb-1")
+    other = open_knowledge_graph(services, "kb-2")
+    pool.connect.assert_not_called()
+    with store.read_session():
+        assert store.document_states() == {}
+        assert store.counts() == (0, 0)
+    pool.connect.assert_called_once()
+    conn.commit.assert_not_called()
+    assert all(call.args[0].startswith("SELECT") for call in conn.execute.call_args_list)
+    store.mark_document("a", STATUS_READY)
+    other.mark_document("b", STATUS_PENDING)
+    assert pool.connect.call_count == 3
+    assert sum("CREATE " in call.args[0] for call in conn.execute.call_args_list) == 8
 
 
 def test_entities_are_merged_by_name_across_chunks_and_documents(

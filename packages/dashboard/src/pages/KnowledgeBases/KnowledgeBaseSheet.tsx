@@ -45,6 +45,7 @@ export function KnowledgeBaseSheet({
     baseForm,
     baseGroupIds,
     baseVisibility,
+    privateOnly,
     capability,
     defaultOpenChecked,
     editingBaseId,
@@ -247,24 +248,30 @@ export function KnowledgeBaseSheet({
                   onChange={setDefaultOpenChecked}
                 />
               </div>
-              <ResourceVisibilityGate allowOwner visibility={baseVisibility}>
-                <div className="flex flex-col items-stretch gap-2.5 border-t border-border bg-background px-3.5 py-3">
-                  <div className="flex min-w-0 flex-none flex-col gap-1">
-                    <span className={SWITCH_LABEL_CLASS}>
-                      {t("resourceVisibility.label")}
-                    </span>
+              {privateOnly ? (
+                <p className="px-3.5 py-3 text-sm text-muted-foreground">
+                  {t("knowledgeBases.privateOnly")}
+                </p>
+              ) : (
+                <ResourceVisibilityGate allowOwner visibility={baseVisibility}>
+                  <div className="flex flex-col items-stretch gap-2.5 border-t border-border bg-background px-3.5 py-3">
+                    <div className="flex min-w-0 flex-none flex-col gap-1">
+                      <span className={SWITCH_LABEL_CLASS}>
+                        {t("resourceVisibility.label")}
+                      </span>
+                    </div>
+                    <ResourceVisibilityFields
+                      allowOwner
+                      visibility={baseVisibility}
+                      groupIds={baseGroupIds}
+                      onChange={(next) => {
+                        setBaseVisibility(next.visibility);
+                        setBaseGroupIds(next.groupIds);
+                      }}
+                    />
                   </div>
-                  <ResourceVisibilityFields
-                    allowOwner
-                    visibility={baseVisibility}
-                    groupIds={baseGroupIds}
-                    onChange={(next) => {
-                      setBaseVisibility(next.visibility);
-                      setBaseGroupIds(next.groupIds);
-                    }}
-                  />
-                </div>
-              </ResourceVisibilityGate>
+                </ResourceVisibilityGate>
+              )}
             </div>
             <KnowledgeBaseConfigFields
               key={`${editingBaseId ?? "create"}-${baseDrawerOpen ? "open" : "closed"}`}

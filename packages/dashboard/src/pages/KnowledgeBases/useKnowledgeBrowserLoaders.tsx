@@ -33,6 +33,9 @@ export function useKnowledgeBrowserLoaders(
     browsingGenRef,
     browsingMode,
     currentFolder,
+    currentPageKey,
+    documentSearch,
+    inBase,
     excerptCacheRef,
     excerptInflightRef,
     excerptSyncTick,
@@ -64,24 +67,26 @@ export function useKnowledgeBrowserLoaders(
       options?: {
         afterId?: string | null;
         silent?: boolean;
+        search?: KnowledgeBasesDerived["documentSearch"];
         retryOnCursorInvalid?: boolean;
       },
     ) => {
+      const key = options?.search?.key ?? folder;
       const afterId = options?.afterId ?? null;
       const isLoadMore = Boolean(afterId);
-      const gen = (folderGenRef.current.get(folder) ?? 0) + 1;
-      folderGenRef.current.set(folder, gen);
-      folderAbortRef.current.get(folder)?.abort();
+      const gen = (folderGenRef.current.get(key) ?? 0) + 1;
+      folderGenRef.current.set(key, gen);
+      folderAbortRef.current.get(key)?.abort();
       const ctrl = new AbortController();
-      folderAbortRef.current.set(folder, ctrl);
+      folderAbortRef.current.set(key, ctrl);
       const scopeGen = browsingGenRef.current;
 
       if (!options?.silent) {
         setFolderPages((prev) => {
-          const existing = prev[folder] ?? createEmptyFolderPageState();
+          const existing = prev[key] ?? createEmptyFolderPageState();
           return {
             ...prev,
-            [folder]: {
+            [key]: {
               ...existing,
               loading: isLoadMore ? existing.loading : true,
               loadingMore: isLoadMore ? true : existing.loadingMore,
@@ -96,12 +101,15 @@ export function useKnowledgeBrowserLoaders(
           limit: KB_PAGE_SIZE,
           afterId: afterId || undefined,
           kind: "all",
+          q: options?.search?.q,
+          status: options?.search?.status,
           includeExcerpt: false,
           signal: ctrl.signal,
         });
         if (
+          ctrl.signal.aborted ||
           browsingGenRef.current !== scopeGen ||
-          folderGenRef.current.get(folder) !== gen ||
+          folderGenRef.current.get(key) !== gen ||
           selectedIdRef.current !== baseId
         ) {
           return;
@@ -111,10 +119,10 @@ export function useKnowledgeBrowserLoaders(
           ? (rows[rows.length - 1]?.id ?? null)
           : null;
         setFolderPages((prev) => {
-          const existing = prev[folder] ?? createEmptyFolderPageState();
+          const existing = prev[key] ?? createEmptyFolderPageState();
           return {
             ...prev,
-            [folder]: {
+            [key]: {
               ...existing,
               items: isLoadMore ? mergePageItems(existing.items, rows) : rows,
               hasMore,
@@ -131,8 +139,9 @@ export function useKnowledgeBrowserLoaders(
       } catch (error) {
         if (isAbortError(error)) return;
         if (
+          ctrl.signal.aborted ||
           browsingGenRef.current !== scopeGen ||
-          folderGenRef.current.get(folder) !== gen ||
+          folderGenRef.current.get(key) !== gen ||
           selectedIdRef.current !== baseId
         ) {
           return;
@@ -150,6 +159,7 @@ export function useKnowledgeBrowserLoaders(
           options?.retryOnCursorInvalid !== false
         ) {
           await loadFolderPage(baseId, folder, {
+            search: options?.search,
             silent: options?.silent,
             retryOnCursorInvalid: false,
           });
@@ -161,10 +171,10 @@ export function useKnowledgeBrowserLoaders(
           t,
         );
         setFolderPages((prev) => {
-          const existing = prev[folder] ?? createEmptyFolderPageState();
+          const existing = prev[key] ?? createEmptyFolderPageState();
           return {
             ...prev,
-            [folder]: {
+            [key]: {
               ...existing,
               loading: false,
               loadingMore: false,
@@ -174,13 +184,60 @@ export function useKnowledgeBrowserLoaders(
         });
         if (!options?.silent) message.error(errorText);
       } finally {
-        if (folderAbortRef.current.get(folder) === ctrl) {
-          folderAbortRef.current.delete(folder);
+        if (folderAbortRef.current.get(key) === ctrl) {
+          folderAbortRef.current.delete(key);
         }
       }
     },
-    [handleBaseForbidden, message, t],
+    [
+      browsingGenRef,
+      folderAbortRef,
+      folderGenRef,
+      handleBaseForbidden,
+      message,
+      selectedIdRef,
+      setFolderPages,
+      t,
+    ],
   );
+
+  // Only retain the active search. Refetch after a detail refresh (e.g. a mutation).
+  useEffect(() => {
+    if (
+      !inBase ||
+      !selected ||
+      browsingMode !== "v2" ||
+      baseView !== "docs" ||
+      !documentSearch
+    )
+      return;
+    const { key } = documentSearch;
+    const controllers = folderAbortRef.current;
+    const generations = folderGenRef.current;
+    void loadFolderPage(selected.id, currentFolder, { search: documentSearch });
+    return () => {
+      controllers.get(key)?.abort();
+      controllers.delete(key);
+      generations.delete(key);
+      setFolderPages((prev) => {
+        if (!prev[key]) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    };
+  }, [
+    baseView,
+    browsingMode,
+    currentFolder,
+    documentSearch,
+    folderAbortRef,
+    folderGenRef,
+    inBase,
+    loadFolderPage,
+    selected,
+    setFolderPages,
+  ]);
 
   const loadTreeFolderPage = useCallback(
     async (
@@ -404,10 +461,21 @@ export function useKnowledgeBrowserLoaders(
   const handleLoadMoreCurrentFolder = useCallback(() => {
     const baseId = selectedIdRef.current;
     if (!baseId || browsingMode !== "v2") return;
-    const page = folderPages[currentFolder];
+    const page = folderPages[currentPageKey];
     if (!page || !page.hasMore || !page.nextAfterId || page.loadingMore) return;
-    void loadFolderPage(baseId, currentFolder, { afterId: page.nextAfterId });
-  }, [browsingMode, currentFolder, folderPages, loadFolderPage]);
+    void loadFolderPage(baseId, currentFolder, {
+      afterId: page.nextAfterId,
+      search: documentSearch,
+    });
+  }, [
+    browsingMode,
+    currentFolder,
+    currentPageKey,
+    documentSearch,
+    folderPages,
+    loadFolderPage,
+    selectedIdRef,
+  ]);
 
   const handleVisibleRangeChange = useCallback(
     (range: { startIndex: number; endIndex: number }) => {

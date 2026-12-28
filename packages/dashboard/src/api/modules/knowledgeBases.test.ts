@@ -132,6 +132,23 @@ describe("knowledgeBasesApi", () => {
     );
   });
 
+  it("encodes subtree filters alongside the cursor and omits empty filters", () => {
+    knowledgeBasesApi.listDocuments("kb", "a/b", {
+      q: " %_ & ",
+      status: "failed",
+      limit: 40,
+      afterId: "x/y",
+      includeExcerpt: false,
+    });
+    knowledgeBasesApi.listDocuments("kb", "", { q: "  " });
+    expect(request.mock.calls).toEqual([
+      [
+        "/knowledge-bases/kb/documents?prefix=a%2Fb&limit=40&after_id=x%2Fy&q=%25_%20%26&status=failed&include_excerpt=false",
+      ],
+      ["/knowledge-bases/kb/documents?prefix="],
+    ]);
+  });
+
   it("lists the base root when the folder path is empty", () => {
     knowledgeBasesApi.listDocuments("kb-1");
     knowledgeBasesApi.listDocuments("kb-1", "");
@@ -287,5 +304,25 @@ describe("knowledgeBasesApi", () => {
       { target_folder: "archive" },
       { target_folder: "售后", target_kb_id: "kb-2" },
     ]);
+  });
+
+  it("posts diagnostic hit-test queries with optional overrides and AbortSignal", () => {
+    const controller = new AbortController();
+    const payload = {
+      query: "ERR-9527 timeout",
+      include_filtered: true,
+      config_override: {
+        retrieval_mode: "hybrid" as const,
+        score_threshold: 0.25,
+      },
+    };
+
+    knowledgeBasesApi.hitTest("kb-1", payload, controller.signal);
+
+    expect(request).toHaveBeenCalledWith("/knowledge-bases/kb-1/hit-test", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
   });
 });

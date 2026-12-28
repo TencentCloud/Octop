@@ -8,6 +8,21 @@ export type DashboardPushEvent = {
   agent_name?: string;
 };
 
+export function parseImThreadChangedFrame(raw: unknown) {
+  if (raw === null || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.type !== "im.thread_changed") return null;
+  const agentId = typeof obj.agent_id === "string" ? obj.agent_id.trim() : "";
+  const threadId =
+    typeof obj.thread_id === "string" ? obj.thread_id.trim() : "";
+  if (!agentId || !threadId) return null;
+  return {
+    type: "im.thread_changed" as const,
+    agent_id: agentId,
+    thread_id: threadId,
+  };
+}
+
 export type TurnEndedNotifyEvent = {
   type: "turn.ended";
   thread_id: string;

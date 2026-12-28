@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -299,6 +300,63 @@ def test_cross_base_rank_fusion_only_for_different_modes(tmp_path, monkeypatch, 
         assert "exact ERR-9527" in context and "weak vector" not in context
     else:
         assert "weak vector" in context and "exact ERR-9527" not in context
+
+
+def test_parallel_bases_merge_in_selection_order_and_reuse_graph_index(
+    tmp_path, monkeypatch
+) -> None:
+    services, owner, first = _graph_services(tmp_path, monkeypatch)
+    repo = services.knowledge_repo
+    doc = repo.list_documents(first.id)[0]
+    second = repo.create_base(
+        owner_user_id=owner,
+        name="Other",
+        config_json=dump_kb_config({"query": {"retrieval_mode": "keyword"}}),
+    )
+    other = repo.create_document(
+        kb_id=second.id,
+        filename="other.md",
+        content_type="text/markdown",
+        byte_size=1,
+        status="ready",
+    )
+    KnowledgeIndex(second.id).replace_doc_chunks(other.id, ["Apollo keyword"], [[0, 1]])
+    list_documents = repo.list_documents
+    barrier = threading.Barrier(2, timeout=5)
+    second_expanded = threading.Event()
+
+    def list_concurrently(kb_id):
+        barrier.wait()
+        return list_documents(kb_id)
+
+    def expand(_services, kb_id, _query):
+        if kb_id == first.id:
+            assert second_expanded.wait(5)
+            return retrieve_module.GraphExpansion(facts=("first",), chunks=((doc.id, 4),))
+        second_expanded.set()
+        return retrieve_module.GraphExpansion(facts=("second",))
+
+    opened = Mock(wraps=retrieve_module.open_knowledge_index)
+    monkeypatch.setattr(repo, "list_documents", list_concurrently)
+    monkeypatch.setattr(retrieve_module, "graph_enabled", lambda _: True)
+    monkeypatch.setattr(retrieve_module, "_expand", expand)
+    monkeypatch.setattr(retrieve_module, "open_knowledge_index", opened)
+    diag = retrieve_module.retrieve_diagnostics_sync(
+        services,
+        user_id=owner,
+        is_admin=False,
+        query="Apollo",
+        knowledge_base_ids=[first.id, second.id, first.id],
+        k=4,
+    )
+    assert [h.text for h in diag.hits if h.status == "kept"] == [
+        "Apollo overview",
+        "Apollo keyword",
+        "Apollo timeline",
+        "Budget rules",
+    ]
+    assert diag.facts == ["first", "second"]
+    assert opened.call_count == 2
 
 
 def test_rrf_fuses_groups_once_per_arm_and_keeps_bases_distinct() -> None:

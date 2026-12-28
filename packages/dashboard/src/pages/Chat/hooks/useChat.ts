@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import type { HitlSessionPolicy } from "@/api/types/hitl";
 import * as chatStore from "./chatStore";
+import type { TurnSurface } from "./chatStoreSend";
 import { EMPTY_SNAPSHOT, chatSnapshotsStore } from "./chatStoreState";
 import { shouldBlockHistoryRefresh } from "./wsResumeGate";
 import { generateId } from "@/utils/messageParser";
@@ -46,6 +47,24 @@ export type {
 export type { ContentBlockItem } from "@/utils/messageParser";
 
 export { extractContentBlocks, extractText } from "@/utils/messageParser";
+
+/** What a turn carries besides its text. Omitted fields use the defaults. */
+export interface SendMessageOptions {
+  attachments?: ChatAttachment[];
+  /** Thread to send to when it is not the one the hook is bound to. */
+  threadId?: string;
+  modelRef?: string | null;
+  mcpServers?: string[] | null;
+  knowledgeBaseIds?: string[] | null;
+  targetAgentIds?: string[] | null;
+  composerContext?: UserComposerContext;
+  reasoningMode?: "auto" | "enabled" | "disabled";
+  reasoningEffort?: string | null;
+  conversationMode?: "ask" | "plan" | "craft" | null;
+  hitlPolicy?: HitlSessionPolicy | null;
+  sessionMode?: string | null;
+  surface?: TurnSurface;
+}
 
 // ── The hook ──────────────────────────────────────────────────────────────
 
@@ -135,20 +154,22 @@ export function useChat(
   const sendMessage = useCallback(
     (
       text: string,
-      _sessionKey: string,
       agentId: string,
-      attachments?: ChatAttachment[],
-      storeKey?: string,
-      modelRef?: string | null,
-      mcpServers?: string[] | null,
-      knowledgeBaseIds?: string[] | null,
-      targetAgentIds?: string[] | null,
-      composerContext?: UserComposerContext,
-      reasoningMode?: "auto" | "enabled" | "disabled",
-      reasoningEffort?: string | null,
-      conversationMode?: "ask" | "plan" | "craft" | null,
-      hitlPolicy?: HitlSessionPolicy | null,
-      sessionMode?: string | null,
+      {
+        attachments,
+        threadId: storeKey,
+        modelRef,
+        mcpServers,
+        knowledgeBaseIds,
+        targetAgentIds,
+        composerContext,
+        reasoningMode,
+        reasoningEffort,
+        conversationMode,
+        hitlPolicy,
+        sessionMode,
+        surface,
+      }: SendMessageOptions = {},
     ) => {
       const key = storeKey || stableSessionId;
       if (key === stableSessionId) resetAnchorWindowRef.current();
@@ -196,6 +217,7 @@ export function useChat(
         hitlPolicy,
         userMsg.id,
         sessionMode,
+        surface,
       );
     },
     [currentUser, stableSessionId],
@@ -291,6 +313,7 @@ export function useChat(
           current.messages,
           loaded.messages,
           loaded.turnActive,
+          loaded.lastTurn,
         );
         const keptOlder =
           retainedHistoryPrefix(loaded.messages, current.messages).length > 0;
@@ -472,6 +495,7 @@ export function useChat(
           current.messages,
           latest,
           turnActive,
+          lastTurn,
         );
         const keptOlder =
           retainedHistoryPrefix(latest, current.messages).length > 0;

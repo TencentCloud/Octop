@@ -24,6 +24,7 @@ import { type ZipImportSummary } from "../Agent/Skills/components/SkillImportMod
 import type { ParsedZipSkill } from "../Agent/Skills/components/parseSkillZip";
 import { showConfirmModal } from "@/utils/confirmModal";
 import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
+import { userCan } from "@/utils/permissions";
 import { createDetailRequestGate } from "@/utils/detailRequestGate";
 import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 
@@ -58,6 +59,7 @@ export function canMutatePackage(
   item: Pick<SkillPackage, "created_by" | "can_write">,
   user: OctopUser | null,
 ): boolean {
+  if (!userCan(user, "skill_packages")) return false;
   if (typeof item.can_write === "boolean") {
     return item.can_write;
   }
@@ -578,6 +580,7 @@ export function useSkillPackagesPage() {
     toggleListPanel,
     loadPackages,
     loadDetail,
+    canManagePackages: userCan(user, "skill_packages"),
     canMutate,
     exportPackage,
     selectPackage,

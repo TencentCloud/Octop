@@ -7,6 +7,7 @@ import type {
   KnowledgeBaseIndexConfig,
   KnowledgeBaseQueryConfig,
   KnowledgePdfParseMode,
+  KnowledgeRetrievalMode,
 } from "@/api/modules/knowledgeBases";
 
 export const KB_PRESET_CONFIGS: Record<
@@ -197,6 +198,8 @@ export function KnowledgeBaseConfigFields({
   const defaultChunkOverlap = globalDefaults?.chunk_overlap ?? 120;
   const defaultRetrievalK = globalDefaults?.retrieval_k ?? 8;
   const defaultBudget = globalDefaults?.context_char_budget ?? 6000;
+  const retrievalMode: KnowledgeRetrievalMode =
+    value.query?.retrieval_mode ?? "vector";
 
   return (
     <div className="mt-4 flex flex-col gap-2.5 border-t border-border pt-3.5">
@@ -329,6 +332,37 @@ export function KnowledgeBaseConfigFields({
                   <span className="text-xs leading-normal text-muted-foreground">
                     {t("knowledgeBases.configQueryHint")}
                   </span>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[13px] font-medium text-foreground">
+                      {t("knowledgeBases.retrievalMode")}
+                    </label>
+                    <Select
+                      value={retrievalMode}
+                      onChange={(mode) =>
+                        updateQuery({
+                          retrieval_mode: mode as KnowledgeRetrievalMode,
+                        })
+                      }
+                      options={[
+                        {
+                          value: "vector",
+                          label: t("knowledgeBases.retrievalModeVector"),
+                        },
+                        {
+                          value: "hybrid",
+                          label: t("knowledgeBases.retrievalModeHybrid"),
+                        },
+                        {
+                          value: "keyword",
+                          label: t("knowledgeBases.retrievalModeKeyword"),
+                        },
+                      ]}
+                      style={{ width: "100%" }}
+                    />
+                    <span className="text-xs leading-normal text-muted-foreground">
+                      {t(`knowledgeBases.retrievalModeHint_${retrievalMode}`)}
+                    </span>
+                  </div>
                   <div className="grid grid-cols-2 gap-2.5 max-[480px]:grid-cols-[minmax(0,1fr)]">
                     <div className="flex flex-col gap-1">
                       <label className="text-[13px] font-medium text-foreground">

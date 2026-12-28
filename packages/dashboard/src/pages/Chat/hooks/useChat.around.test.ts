@@ -95,7 +95,7 @@ describe("useChat around window", () => {
     expect(result.current.anchorHighlightQuery).toBe("body");
     vi.spyOn(chatStore, "sendTurn").mockResolvedValue(undefined);
     act(() => {
-      result.current.sendMessage("new question", thread, "agent");
+      result.current.sendMessage("new question", "agent");
     });
     expect(result.current.targetAnchorKey).toBeNull();
     expect(result.current.anchorHighlightQuery).toBeNull();

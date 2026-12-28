@@ -24,6 +24,7 @@ from octop_harness.teams.inbox import InboxMessage
 from octop_harness.teams.processor import ReplyEvent
 from octop_harness.teams.util import PeerCall, PeerSession
 
+from octop.i18n.domains.attachment import attachment_media_unavailable
 from octop.i18n.domains.stream import format_stream_error
 from octop.infra.agents.providers.reasoning import reasoning_request_parameters
 from octop.infra.agents.settings.profile import parse_config_json
@@ -35,6 +36,7 @@ from octop.infra.agents.teams.team_manager import (
     stamp_team_host_chunk as _maybe_stamp_team_host,
 )
 from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_turn_mcp
+from octop.infra.control.computer_use import ACTIVITY
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli.events import message_event_to_cli_chunks
 from octop.infra.gateway.hitl.coordinator import (
@@ -51,6 +53,7 @@ from octop.infra.gateway.media.attachment_hints import (
     content_blocks_need_vision,
     inbound_attachments_from_parts,
 )
+from octop.infra.gateway.media.staging import ChannelMedia
 from octop.infra.gateway.media.tool_media import (
     enrich_tool_result_for_dashboard,
     enrich_tool_result_with_backend,
@@ -85,6 +88,7 @@ from octop.infra.gateway.slash.catalog import HITL_APPROVAL_COMMANDS, spec_for
 from octop.infra.gateway.slash.ctx import SlashCtx, build_slash_ctx
 from octop.infra.gateway.slash.parser import parse_slash
 from octop.infra.gateway.slash.runner import try_handle_slash
+from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.history.projection import (
     TurnHistoryTracker,
     message_inputs,
@@ -106,7 +110,6 @@ if TYPE_CHECKING:
     from octop.infra.db.repos.connectors import ConnectorRepo
     from octop.infra.db.repos.users import UserRepo
     from octop.infra.gateway.slash.dispatcher import SlashDispatcher
-    from octop.infra.gateway.threads import ThreadRegistry
 
 logger = logging.getLogger(__name__)
 install_harness_hitl_compat()
@@ -312,6 +315,7 @@ class GlobalProcessor:
         thread_message_repo: Any | None = None,
         care_push_repo: Any | None = None,
         gateway: Any | None = None,
+        resolve_channel_media: Callable[[InboundMessage], ChannelMedia | None] | None = None,
         hitl: HitlChannelCoordinator | None = None,
         trajectory_service: Any | None = None,
     ) -> None:
@@ -335,6 +339,7 @@ class GlobalProcessor:
         self._thread_message_repo = thread_message_repo
         self._care_push_repo = care_push_repo
         self._gateway = gateway
+        self._resolve_channel_media = resolve_channel_media
         self._hitl = hitl or HitlChannelCoordinator()
         self._trajectory_service = trajectory_service
         self._chat_turns: dict[str, ChatTurn] = {}
@@ -1228,6 +1233,15 @@ class GlobalProcessor:
             yield MessageEvent.completed()
             return
 
+        channel_media = None
+        resolve = self._resolve_channel_media
+        if resolve is not None and not ThreadRegistry.is_virtual_channel(msg.channel_type):
+            channel_media = resolve(msg)
+            if channel_media is None:
+                logger.warning("Dropped IM message outside the current channel lease")
+                yield MessageEvent.completed()
+                return
+
         agent_row = self._agent_repo.get(agent_id)
         user_id = resolve_user_id_for_message(
             msg,
@@ -1406,11 +1420,10 @@ class GlobalProcessor:
             from octop.infra.gateway.install_welcome import (  # noqa: PLC0415
                 welcome_reply_for_inbound,
             )
-            from octop.infra.gateway.threads import ThreadRegistry as _Threads  # noqa: PLC0415
 
             if (
-                not _Threads.is_virtual_channel(channel_type)
-                and chat_type_from_message(msg) != _Threads.CHAT_TYPE_GROUP
+                not ThreadRegistry.is_virtual_channel(channel_type)
+                and chat_type_from_message(msg) != ThreadRegistry.CHAT_TYPE_GROUP
             ):
                 welcome_text = await welcome_reply_for_inbound(self._gateway, msg)
                 if welcome_text:
@@ -1440,6 +1453,26 @@ class GlobalProcessor:
 
         await self._agent_manager.ensure_expert_runtime(agent_id)
         media_backend = media_backend_for_agent(self._agent_manager, agent_id)
+        if channel_media is not None and resolve is not None:
+            if resolve(msg) is not channel_media:
+                yield MessageEvent.completed()
+                return
+
+            def current() -> bool:
+                return (
+                    resolve(msg) is channel_media
+                    and media_backend is not None
+                    and harness_workspace_for_agent(self._agent_manager, agent_id)
+                    is media_backend._workspace
+                )
+
+            try:
+                await channel_media.promote(msg, media_backend, current=current)
+            except Exception:
+                logger.warning("IM attachment transfer failed", exc_info=True)
+                yield MessageEvent.error_event(attachment_media_unavailable(locale))
+                yield MessageEvent.completed()
+                return
         content = await build_content_from_message(
             msg,
             media_backend=media_backend,
@@ -1451,6 +1484,7 @@ class GlobalProcessor:
         hitl_paused = False
         failure_saved = False
         turn = await self._begin_chat(agent_id, thread_id, user_id)
+        im_turn = bool(msg.channel_type) and not ThreadRegistry.is_virtual_channel(channel_type)
         usage_tracker = turn.usage
         history_tracker = TurnHistoryTracker.from_request({})
         projection_state = StreamProjectionState()
@@ -1505,6 +1539,7 @@ class GlobalProcessor:
                 agent_id=agent_id,
                 session_key=session_key,
                 source=f"{msg.channel_type}/{msg.channel_id}",
+                message_id=f"im:{turn.id}" if im_turn else None,
                 allowed_tools=getattr(msg, "allowed_tools", None),
                 content=content,
                 model=model_ref,
@@ -1538,6 +1573,17 @@ class GlobalProcessor:
             )
             turn.bind(request)
             history_tracker = TurnHistoryTracker.from_request(request)
+            if im_turn:
+                # The final projection carries this same user message ID and
+                # append_if_ready skips it, even when the reply is interrupted.
+                await self._append_history(thread_id, history_tracker)
+                # Surface untitled threads and move old conversations into the
+                # first page before clients refetch their thread lists.
+                try:
+                    await self._offloop(self._thread_registry.touch_last_active, thread_id)
+                except Exception:
+                    logger.warning("Failed to touch IM thread %s", thread_id, exc_info=True)
+                await self._notify_im_thread(turn, active=True)
             self._mark_care_replied(
                 agent_id=agent_id,
                 thread_id=thread_id,
@@ -1622,15 +1668,41 @@ class GlobalProcessor:
                         content=[TextContent(text=hint)],
                     )
         finally:
-            if not failure_saved and (not stream_ok and not hitl_paused):
-                if not turn.finished:
-                    turn.stopped = True
-                    await self.finish_chat(thread_id, turn.id)
-                discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
-                await self._persist_incomplete_turn(
-                    thread_id, history_tracker, title_source=msg.text
-                )
+            try:
+                if not failure_saved and (not stream_ok and not hitl_paused):
+                    if not turn.finished:
+                        turn.stopped = True
+                        await self.finish_chat(thread_id, turn.id)
+                    discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
+                    await self._persist_incomplete_turn(
+                        thread_id, history_tracker, title_source=msg.text
+                    )
+            finally:
+                if im_turn:
+                    await self._notify_im_thread(turn, active=False)
         yield MessageEvent.completed()
+
+    async def _notify_im_thread(self, turn: ChatTurn, *, active: bool) -> None:
+        """Invalidate the owner's dashboard without forwarding private IM content."""
+        hub = getattr(self._gateway, "ws_hub", None)
+        if hub is None:
+            return
+        try:
+            if active:
+                hub.mark_im_turn_active(turn.thread_id, turn.id)
+            else:
+                hub.mark_im_turn_idle(turn.thread_id, turn.id)
+            async with asyncio.timeout(1):
+                await hub.push_to_user(
+                    turn.user_id,
+                    {
+                        "type": "im.thread_changed",
+                        "thread_id": turn.thread_id,
+                        "agent_id": turn.agent_id,
+                    },
+                )
+        except Exception:
+            logger.debug("IM dashboard refresh failed thread=%s", turn.thread_id, exc_info=True)
 
     def _session_executions(self) -> Any:
         from octop.infra.gateway.session_execution import SessionExecutionRegistry  # noqa: PLC0415
@@ -1763,6 +1835,9 @@ class GlobalProcessor:
                         user_id=turn.user_id,
                         usage=turn.usage.usage,
                     )
+        # A stopped, failed or paused turn never reaches the middleware's
+        # after_agent, which would leave the desktop takeover banner up.
+        await asyncio.to_thread(ACTIVITY.finish, thread_id)
         return dict(turn.event()["result"])
 
     async def iter_turn_chunks(self, msg: InboundMessage) -> AsyncIterator[dict[str, Any]]:
@@ -2045,6 +2120,7 @@ class GlobalProcessor:
                     "knowledge_base_ids",
                     "conversation_mode",
                     "session_mode",
+                    "surface",
                 )
                 if k in meta
             }
@@ -2436,6 +2512,11 @@ class GlobalProcessor:
             mcp_servers=mcp_servers,
             locale=locale,
         )
+        surface = meta.get("surface")
+        if surface:
+            from octop.infra.agents.middleware.live_control import CONFIG_KEY  # noqa: PLC0415
+
+            request["configurable"] = {**(request.get("configurable") or {}), CONFIG_KEY: surface}
         from octop.infra.bridge.local_workspace import stamp_bridge_file_target
 
         agent = None
@@ -2903,6 +2984,9 @@ class GlobalProcessor:
             agent_id = getattr(row, "agent_id", None)
         if agent_id:
             await self._record_file_checkpoints(agent_id, thread_id, tracker)
+        await self._append_history(thread_id, tracker)
+
+    async def _append_history(self, thread_id: str, tracker: TurnHistoryTracker) -> None:
         if self._thread_message_repo is None:
             return
         try:

@@ -39,6 +39,7 @@ export interface ReasoningChunk {
 
 export interface ToolCallChunk {
   type: "tool_call_chunk";
+  turn_id?: string;
   /** Stable tool-call id from the harness stream (preferred correlation key). */
   id?: string;
   /** Tool name; absent on continuation chunks for the same call. */
@@ -98,6 +99,7 @@ export interface DoneChunk {
   /** Member approval was accepted; the answer continues on the room socket. */
   team_member_continuing?: boolean;
   cron_continuing?: boolean;
+  steer_continuing?: boolean;
   /** Resume stopped on another approval. Do not flush the local queue. */
   hitl_paused?: boolean;
   conversation_mode?: "ask" | "plan" | "craft";
@@ -227,6 +229,7 @@ export function parseHarnessChunk(line: string): HarnessChunk | null {
     case "tool_call_chunk":
       return {
         type: "tool_call_chunk",
+        turn_id: optionalTurnId(obj),
         id:
           typeof obj.id === "string" && obj.id.trim()
             ? obj.id.trim()
@@ -262,6 +265,9 @@ export function parseHarnessChunk(line: string): HarnessChunk | null {
         team_wrapup: obj.team_wrapup === true,
         ...(obj.team_member_continuing === true
           ? { team_member_continuing: true as const }
+          : {}),
+        ...(obj.steer_continuing === true
+          ? { steer_continuing: true as const }
           : {}),
         ...(obj.cron_continuing === true
           ? { cron_continuing: true as const }

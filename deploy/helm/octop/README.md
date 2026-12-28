@@ -38,6 +38,7 @@ helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
 |---------|----------|------|
 | Secret `octop-admin` keys `username`, `password` | Yes | Console login. Used only when the admin user is first created |
 | Secret `octop-pg` keys `user`, `password`, `database` | Yes | PostgreSQL database name, user, and password. Not the console password |
+| `secrets.cloud` | For Tencent Cloud logins | Name of an existing Secret containing `cloud.key`. Empty by default |
 | `ingress.host` | Yes when Ingress is enabled | Public hostname. An empty `config.corsOrigins` becomes `https://<ingress.host>` |
 | Secret `octop-tls` | Yes when `ingress.tls.enabled` is true | TLS certificate for that hostname. Default name `octop-tls` |
 | `image.tag` | Set this | Empty uses the chart `appVersion`. Use a tag that exists in the registry |
@@ -49,6 +50,22 @@ helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
 The admin password must be at least 8 characters, contain both letters and digits, and must not be a common password. Otherwise no admin is created and each Pod starts the setup wizard on its own. After the first boot, changing `octop-admin` does not change the console password already stored. Changing `octop-pg` does not change the database role already stored in the volume. Change that role with `ALTER USER`, then update the Secret. Change the console password after you sign in.
 
 While editing the source, the same defaults are `helm show values deploy/helm/octop`.
+
+### Tencent Cloud logins
+
+For Workbench logins to survive Pod changes, set `secrets.cloud` to the name of a
+Secret in the release namespace. Store a single Fernet key under `cloud.key`.
+Octop mounts it read-only and receives its path via `OCTOP_CLOUD_KEY_FILE`.
+For example, create the Secret from a protected key file and add
+`--set secrets.cloud=octop-cloud` to the install or upgrade command.
+
+```bash
+kubectl -n octop create secret generic octop-cloud --from-file=cloud.key=/secure/cloud.key
+```
+
+Use a chart and image that include this option. See the [configuration guide](../../../docs/configuration.md#tencent-cloud-logins) for key generation and upgrades.
+An empty setting leaves the key on each Pod's ephemeral volume. Rows encrypted
+with a lost or different key require reauthorization.
 
 ## Publishing the chart
 
@@ -127,10 +144,12 @@ kubectl -n octop exec octop-pgvector-0 -- \
   sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dx"'
 
 kubectl -n octop port-forward svc/octop 8088:8088
-curl -fsS http://127.0.0.1:8088/api/health
+curl -fsS http://127.0.0.1:8088/api/health/ready
 ```
 
-`\dx` lists `vector`. `/api/health` returns JSON with `ok` and `db` both true.
+`\dx` lists `vector`. `/api/health/ready` returns `{"status":"ready"}` when the application pool can query the database. Use an image that includes this endpoint. An older image returning 404 will stay out of service.
+
+Readiness runs every five seconds. A failed probe marks the Pod unready. The endpoint returns 503 during shutdown, when the database is unbound, or when the pool cannot serve the check within its time budget. Startup and liveness keep using `/api/health` so a database outage alone does not restart the Pod.
 
 Sign in through the Ingress host with the `octop-admin` username and password. The replica that claimed a lease runs that channel or cron job. The others log a skip.
 

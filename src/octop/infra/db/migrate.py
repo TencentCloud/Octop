@@ -2450,6 +2450,14 @@ def _ensure_turn_result_schema(db: DatabasePool) -> None:
             )
 
 
+def _ensure_knowledge_document_order_index(db: DatabasePool) -> None:
+    with db.connect() as conn:
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_knowledge_documents_kb_dir_path "
+            "ON knowledge_documents(kb_id, is_dir DESC, path)"
+        )
+
+
 def _ensure_global_thread_search_schema(db: DatabasePool) -> None:
     """Projection generation, search activation/lease/outbox tables (v33). Idempotent."""
     if _table_exists(db, "thread_history_projection"):
@@ -3038,11 +3046,6 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
-    if version == 33:
-        _ensure_global_thread_search_schema(db)
-        with db.connect() as conn:
-            conn.execute("UPDATE _schema_version SET version = ?", (version,))
-        return
     sql = path.read_text(encoding="utf-8")
     with db.connect() as conn:
         conn.executescript(sql)
@@ -3280,6 +3283,9 @@ def run_migrations(db: DatabasePool) -> None:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
         if version == 33:
+            # Restored databases can have a recent watermark but pre-folder tables.
+            _rebuild_knowledge_identity_schema(db)
+            _ensure_knowledge_document_order_index(db)
             _ensure_global_thread_search_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
@@ -3305,6 +3311,8 @@ def run_migrations(db: DatabasePool) -> None:
             _apply_sqlite_migration(db, version, path)
     _reconcile_pre_squash_schema_version(db)
     _ensure_knowledge_bases_schema(db)
+    # Also repair databases which skipped v33 or rebuilt the document table.
+    _ensure_knowledge_document_order_index(db)
     _ensure_skill_packages_schema(db)
     _ensure_published_experts_schema(db)
     _ensure_usage_cache_schema(db)

@@ -228,14 +228,17 @@ describe("useChatNavigation proactive session events", () => {
   function renderWithMocks(
     loadHistory: ReturnType<typeof vi.fn>,
     fetchSessions: ReturnType<typeof vi.fn>,
+    refreshAgents = vi.fn().mockResolvedValue(undefined),
+    initiallyLoading = false,
   ) {
     const prefillInputRef = { current: "" };
     return renderHook(
-      () =>
+      ({ agentsLoading }) =>
         useChatNavigation({
           routeAgentId: "agent-a",
           threadId: "thr_open",
           resolvedAgentId: "agent-a",
+          agentsLoading,
           activeThreadId: "thr_open",
           sessions: [session("thr_open")],
           sessionsLoading: false,
@@ -244,11 +247,23 @@ describe("useChatNavigation proactive session events", () => {
           clearMessages: vi.fn(),
           ensureThreadInList: vi.fn().mockResolvedValue("found"),
           fetchSessions,
-          refreshAgents: vi.fn().mockResolvedValue(undefined),
+          refreshAgents,
         }),
-      { wrapper },
+      { wrapper, initialProps: { agentsLoading: initiallyLoading } },
     );
   }
+
+  it("keeps the initial list and refreshes once after marking a deep link read", async () => {
+    const refreshAgents = vi.fn().mockResolvedValue(undefined);
+    const view = renderWithMocks(vi.fn(), vi.fn(), refreshAgents, true);
+    expect(markReadMock).not.toHaveBeenCalled();
+    expect(refreshAgents).not.toHaveBeenCalled();
+
+    view.rerender({ agentsLoading: false });
+    await waitFor(() => expect(refreshAgents).toHaveBeenCalledTimes(1));
+    expect(markReadMock).toHaveBeenCalledWith("agent-a");
+    expect(refreshAgents).toHaveBeenCalledWith({ silent: true, force: true });
+  });
 
   it("reloads history when the open thread changed server-side", async () => {
     const loadHistory = vi.fn().mockResolvedValue(undefined);

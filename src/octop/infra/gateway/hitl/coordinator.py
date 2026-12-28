@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -292,6 +293,39 @@ class HitlChannelCoordinator:
         self.session_policies = session_policies or HitlSessionPolicyStore()
         self._resume_handoff: Callable[[str, list[dict[str, Any]]], bool] | None = None
         self._native_approval_sender: Callable[[HitlPendingRecord], Awaitable[bool]] | None = None
+
+        self._dashboard_resumes: dict[str, asyncio.Task[None]] = {}
+        self._dashboard_resumes_closed = False
+
+    def dashboard_resume_active(self, thread_id: str) -> bool:
+        task = self._dashboard_resumes.get(thread_id)
+        return task is not None and not task.done()
+
+    def start_dashboard_resume(
+        self, thread_id: str, run: Callable[[], Coroutine[Any, Any, None]]
+    ) -> asyncio.Task[None] | None:
+        """Own the processor task independently of the submitting HTTP request."""
+        if self._dashboard_resumes_closed or self.dashboard_resume_active(thread_id):
+            return None
+        task = asyncio.create_task(run(), name=f"dashboard-hitl-resume:{thread_id}")
+        self._dashboard_resumes[thread_id] = task
+
+        def finished(done: asyncio.Task[None]) -> None:
+            if self._dashboard_resumes.get(thread_id) is done:
+                self._dashboard_resumes.pop(thread_id)
+            if not done.cancelled() and (error := done.exception()) is not None:
+                _log.error("Dashboard HITL resume failed thread=%s", thread_id, exc_info=error)
+
+        task.add_done_callback(finished)
+        return task
+
+    async def stop_dashboard_resumes(self) -> None:
+        self._dashboard_resumes_closed = True
+        tasks = list(self._dashboard_resumes.values())
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     def set_resume_handoff(
         self,

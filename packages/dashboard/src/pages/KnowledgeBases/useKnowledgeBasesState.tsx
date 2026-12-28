@@ -59,6 +59,9 @@ export function useKnowledgeBasesState() {
   const isMobile = useIsMobile();
   const timeZone = useServerTimezone();
   const user = useCurrentUser();
+  const privateOnly =
+    userCan(user, "knowledge_bases_private") &&
+    !userCan(user, "knowledge_bases");
   const canConfigureKb = userCan(user, "knowledge_settings");
   const {
     viewMode: catalogView,
@@ -334,32 +337,6 @@ export function useKnowledgeBasesState() {
     target?.el.scrollIntoView({ behavior: "auto", block: "start" });
   }, []);
 
-  // Markdown outline scroll-spy: highlight the last heading above the fold.
-  useEffect(() => {
-    if (!previewAsMarkdown || mdOutlineItems.length === 0) {
-      setMdActiveOutlineIndex(0);
-      return;
-    }
-    const host = mdBodyRef.current;
-    if (!host) return;
-    const update = () => {
-      const headings = Array.from(
-        host.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6"),
-      );
-      if (headings.length === 0) return;
-      const top = host.scrollTop + 12;
-      let active = 0;
-      for (let i = 0; i < headings.length; i += 1) {
-        if (headings[i].offsetTop <= top) active = i;
-        else break;
-      }
-      setMdActiveOutlineIndex(Math.min(active, mdOutlineItems.length - 1));
-    };
-    update();
-    host.addEventListener("scroll", update, { passive: true });
-    return () => host.removeEventListener("scroll", update);
-  }, [previewAsMarkdown, previewText, mdOutlineItems.length]);
-
   const jumpMdFind = useCallback(
     (direction: 1 | -1) => {
       const host = mdBodyRef.current;
@@ -550,6 +527,8 @@ export function useKnowledgeBasesState() {
     timeZone,
     user,
     canConfigureKb,
+    privateOnly,
+    canViewMemory: userCan(user, "memory"),
     catalogView,
     setCatalogView,
     showCatalogCards,

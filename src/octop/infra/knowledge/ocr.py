@@ -38,6 +38,8 @@ _LOCAL_PACKAGES = (
 )
 _LOCAL_SPEC = PackageInstallSpec(packages=_LOCAL_PACKAGES)
 _PDF_SPEC = PackageInstallSpec(packages=("pymupdf>=1.24",))
+_deps_lock = threading.Lock()
+_ocr_deps: dict[bool, bool] = {}
 _OCR_PROMPT = (
     "Transcribe all visible text in this image exactly. Preserve reading order, headings, "
     "lists, and table rows. Return only the transcription, without commentary."
@@ -107,44 +109,54 @@ def load_ocr_config(settings_get: Any) -> OcrConfig:
     )
 
 
-def local_ocr_deps_available() -> bool:
+def _probe_ocr_deps(*, local: bool) -> bool:
     try:
         import pymupdf  # noqa: F401
-        import rapidocr  # noqa: F401
+
+        if local:
+            import rapidocr  # noqa: F401
     except ImportError:
         return False
     return True
+
+
+def _ocr_deps_available(*, local: bool) -> bool:
+    with _deps_lock:
+        if local not in _ocr_deps:
+            _ocr_deps[local] = _probe_ocr_deps(local=local)
+        return _ocr_deps[local]
+
+
+def _reset_ocr_deps_cache() -> None:
+    with _deps_lock:
+        _ocr_deps.clear()
+
+
+def local_ocr_deps_available() -> bool:
+    return _ocr_deps_available(local=True)
 
 
 def pdf_ocr_deps_available() -> bool:
-    try:
-        import pymupdf  # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return _ocr_deps_available(local=False)
 
 
 def ensure_ocr_deps(*, backend: str) -> str:
-    if backend == "onnx":
-        if local_ocr_deps_available():
-            return "ready"
-        outcome = install_packages(
-            _LOCAL_SPEC,
-            is_satisfied=local_ocr_deps_available,
-            import_modules=("rapidocr", "onnxruntime", "pymupdf"),
-        )
-        if not local_ocr_deps_available():
-            raise RuntimeError("Local OCR components were installed but could not be loaded")
-        return outcome
-    if pdf_ocr_deps_available():
+    local = backend == "onnx"
+    available = local_ocr_deps_available if local else pdf_ocr_deps_available
+    if available():
         return "ready"
-    outcome = install_packages(
-        _PDF_SPEC,
-        is_satisfied=pdf_ocr_deps_available,
-        import_modules=("pymupdf",),
-    )
-    if not pdf_ocr_deps_available():
-        raise RuntimeError("PDF OCR components were installed but could not be loaded")
+    try:
+        outcome = install_packages(
+            _LOCAL_SPEC if local else _PDF_SPEC,
+            is_satisfied=lambda: _probe_ocr_deps(local=local),
+            import_modules=("rapidocr", "onnxruntime", "pymupdf") if local else ("pymupdf",),
+        )
+    finally:
+        # Both probes depend on pymupdf, even when installing only the PDF extra.
+        _reset_ocr_deps_cache()
+    if not available():
+        label = "Local" if local else "PDF"
+        raise RuntimeError(f"{label} OCR components were installed but could not be loaded")
     return outcome
 
 
@@ -177,11 +189,10 @@ def _remote_ready(provider: Any | None, model_id: str) -> bool:
 def get_ocr_capability(settings_get: Any, provider_repo: Any = None) -> dict[str, Any]:
     config = load_ocr_config(settings_get)
     provider = _provider_for_config(provider_repo, config)
-    prerequisites_ok = (
-        local_ocr_deps_available()
-        if config.backend == "onnx"
-        else _remote_ready(provider, config.model)
-    )
+    local = config.backend == "onnx"
+    deps_available = local_ocr_deps_available() if local else pdf_ocr_deps_available()
+    provider_ready = _remote_ready(provider, config.model)
+    prerequisites_ok = deps_available if local else provider_ready
     payload = {
         "enabled": config.enabled,
         "backend": config.backend,
@@ -190,10 +201,8 @@ def get_ocr_capability(settings_get: Any, provider_repo: Any = None) -> dict[str
         "prerequisites_ok": prerequisites_ok,
         "usable": config.enabled and prerequisites_ok,
         "checks": {
-            "deps_available": (
-                local_ocr_deps_available() if config.backend == "onnx" else pdf_ocr_deps_available()
-            ),
-            "provider_ready": _remote_ready(provider, config.model),
+            "deps_available": deps_available,
+            "provider_ready": provider_ready,
         },
     }
     if config.backend == "remote":

@@ -37,6 +37,28 @@ describe("KnowledgeBaseConfigFields helpers", () => {
     });
   });
 
+  it("preserves hybrid and keyword retrieval modes when normalizing config", () => {
+    expect(
+      normalizeKnowledgeBaseConfig({
+        preset: "custom",
+        query: { retrieval_mode: "hybrid", score_threshold: 0.2 },
+      }),
+    ).toEqual({
+      preset: "custom",
+      query: { retrieval_mode: "hybrid", score_threshold: 0.2 },
+    });
+
+    expect(
+      normalizeKnowledgeBaseConfig({
+        preset: "custom",
+        query: { retrieval_mode: "keyword" },
+      }),
+    ).toEqual({
+      preset: "custom",
+      query: { retrieval_mode: "keyword" },
+    });
+  });
+
   it("validates chunk_overlap against effective chunk_size and rerank_candidate_k against retrieval_k", () => {
     expect(
       validateKnowledgeBaseConfigClient(

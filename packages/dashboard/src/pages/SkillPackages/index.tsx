@@ -41,6 +41,7 @@ export default function SkillPackagesPage() {
   const kbPage = useSkillPackagesPage();
   const {
     avatarBusy,
+    canManagePackages,
     canMutate,
     confirmImport,
     confirmImportZip,
@@ -82,14 +83,22 @@ export default function SkillPackagesPage() {
   return (
     <PageShell.FillTabs
       title={t("skillPackages.title")}
-      subtitle={isMobile ? undefined : t("skillPackages.subtitle")}
+      subtitle={
+        isMobile
+          ? undefined
+          : t(
+              canManagePackages
+                ? "skillPackages.subtitle"
+                : "skillPackages.useSubtitle",
+            )
+      }
     >
       <Tabs
         className={cn(
           pageTab === "my" &&
             "md:**:data-[slot=tabs-content]:flex md:**:data-[slot=tabs-content]:flex-col md:**:data-[slot=tabs-content]:overflow-hidden md:**:data-[slot=tabs-content]:pr-0! md:[&_[data-slot=tabs-panel]:not([hidden])]:flex md:[&_[data-slot=tabs-panel]:not([hidden])]:h-full md:[&_[data-slot=tabs-panel]:not([hidden])]:min-h-0 md:[&_[data-slot=tabs-panel]:not([hidden])]:flex-1 md:[&_[data-slot=tabs-panel]:not([hidden])]:flex-col md:[&_[data-slot=tabs-panel]:not([hidden])]:overflow-hidden",
         )}
-        activeKey={pageTab}
+        activeKey={canManagePackages ? pageTab : "my"}
         onChange={(key) => setPageTab(key as "my" | "market")}
         items={[
           {
@@ -121,11 +130,11 @@ export default function SkillPackagesPage() {
               />
             ),
           },
-        ]}
+        ].filter((tab) => canManagePackages || tab.key === "my")}
       />
 
       <Sheet
-        open={packageDrawerOpen}
+        open={canManagePackages && packageDrawerOpen}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) setPackageDrawerOpen(false);
         }}
@@ -370,7 +379,7 @@ export default function SkillPackagesPage() {
       </Sheet>
 
       <SkillImportModal
-        open={importModalOpen}
+        open={canManagePackages && importModalOpen}
         importing={importing}
         onClose={() => setImportModalOpen(false)}
         onImportUrl={confirmImport}
@@ -402,7 +411,7 @@ export default function SkillPackagesPage() {
       />
 
       <Sheet
-        open={hubOpen}
+        open={canManagePackages && hubOpen}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) setHubOpen(false);
         }}

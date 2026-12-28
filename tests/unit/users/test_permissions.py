@@ -138,3 +138,14 @@ def test_connector_tab_satisfies_legacy_route_key() -> None:
     user = _FakeUser(is_admin=False, permissions=["connector_custom"])
     assert user_has_permission(user, "connectors") is True
     assert user_has_permission(user, "connector_enabled") is False
+
+
+def test_private_management_and_use_only_grants_are_opt_in() -> None:
+    assert {"knowledge_bases", "skill_packages"} <= BASELINE_PERMISSIONS
+    optional = ["skill_packages_use", "knowledge_bases_private"]
+    assert BASELINE_PERMISSIONS.isdisjoint(optional)
+    assert validate_permission_keys(optional) == optional
+    user = _FakeUser(is_admin=False, permissions=optional)
+    assert not user_has_permission(user, "knowledge_bases")
+    assert not user_has_permission(user, "skill_packages")
+    assert not user_has_permission(user, "knowledge_settings")

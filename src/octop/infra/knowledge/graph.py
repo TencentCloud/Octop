@@ -32,8 +32,7 @@ from octop.infra.knowledge.graph_store import (
     entity_key,
     passage_digest,
 )
-from octop.infra.knowledge.plane import open_knowledge_index, postgres_database
-from octop.infra.knowledge.segments import GraphPassages
+from octop.infra.knowledge.plane import open_knowledge_index, postgres_database, read_graph_passages
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +85,9 @@ def open_knowledge_graph(services: Any, kb_id: str) -> KnowledgeGraphStore:
     database = postgres_database(services)
     if database is None:
         return SqliteKnowledgeGraphStore(kb_id)
-    return PgKnowledgeGraphStore(kb_id, database)
+    db = getattr(services, "db", None)
+    pool = db if getattr(db, "dialect", None) == "postgresql" else None
+    return PgKnowledgeGraphStore(kb_id, database, pool=pool)
 
 
 def graph_enabled(services: Any) -> bool:
@@ -338,14 +339,15 @@ def graph_stats(store: KnowledgeGraphStore, documents: Mapping[str, int]) -> dic
 
     *documents* maps each indexed document to its number of passages.
     """
-    states = store.document_states()
-    cached = store.cached_counts()
-    entities, relations = store.counts()
+    with store.read_session():
+        states = store.document_states()
+        cached = store.cached_counts() if states else {}
+        entities, relations = store.counts() if states else (0, 0)
     tally = {STATUS_PENDING: 0, STATUS_PROCESSING: 0, STATUS_READY: 0, STATUS_FAILED: 0}
     partial = 0
     extracted = 0
     failed = 0
-    for doc_id, passages in documents.items():
+    for doc_id, passages in documents.items() if states else ():
         state = states.get(doc_id)
         stored = passages
         if needs_extraction(state):
@@ -377,10 +379,12 @@ def graph_stats(store: KnowledgeGraphStore, documents: Mapping[str, int]) -> dic
 
 def graph_view(store: KnowledgeGraphStore, *, limit: int, search: str = "") -> dict[str, Any]:
     """The most-mentioned entities and the relations between them."""
-    keys = store.top_entity_keys(limit, search=search)
-    entities = store.entities(keys)
+    with store.read_session():
+        keys = store.top_entity_keys(limit, search=search)
+        entities = store.entities(keys)
+        relations = store.relations_among(keys)
     edges: dict[tuple[str, str], dict[str, Any]] = {}
-    for relation in store.relations_among(keys):
+    for relation in relations:
         # One drawn edge per pair, whichever way the relations point.
         pair = (relation.source, relation.target)
         edge = edges.get(pair) or edges.get((pair[1], pair[0]))
@@ -419,11 +423,13 @@ def entity_view(services: Any, kb_id: str, name: str) -> dict[str, Any]:
     """One entity with its relations and the passages that mention it."""
     store = open_knowledge_graph(services, kb_id)
     key = entity_key(name)
-    entity = store.entities([key]).get(key)
-    if entity is None:
-        raise LookupError("knowledge graph entity not found")
-    relations = store.relations_of([key])[:_MAX_ENTITY_RELATIONS]
-    others = store.entities([end for item in relations for end in (item.source, item.target)])
+    with store.read_session():
+        entity = store.entities([key]).get(key)
+        if entity is None:
+            raise LookupError("knowledge graph entity not found")
+        relations = store.relations_of([key])[:_MAX_ENTITY_RELATIONS]
+        others = store.entities([end for item in relations for end in (item.source, item.target)])
+        refs = store.entity_chunks(key, limit=_MAX_ENTITY_PASSAGES)
 
     def end(other: str) -> dict[str, str]:
         found = others.get(other)
@@ -431,18 +437,17 @@ def entity_view(services: Any, kb_id: str, name: str) -> dict[str, Any]:
 
     documents = {
         document.id: document
-        for document in services.knowledge_repo.list_documents(kb_id)
+        for document in services.knowledge_repo.get_documents_by_ids(
+            kb_id, [doc for doc, _ in refs]
+        )
         if document.status == "ready" and not document.is_dir
     }
-    index = open_knowledge_index(services, kb_id)
-    texts: dict[str, GraphPassages] = {}
+    texts = read_graph_passages(services, kb_id, [ref for ref in refs if ref[0] in documents])
     passages: list[dict[str, Any]] = []
-    for doc_id, ordinal in store.entity_chunks(key, limit=_MAX_ENTITY_PASSAGES):
+    for doc_id, ordinal in refs:
         document = documents.get(doc_id)
-        if document is None:
+        if document is None or doc_id not in texts:
             continue
-        if doc_id not in texts:
-            texts[doc_id] = index.graph_passages(doc_id)
         text = texts[doc_id].excerpt(ordinal, entity.name, _MAX_PASSAGE_CHARS)
         if text is None:
             continue
