@@ -36,7 +36,8 @@ def make_manager(tmp_path):
     registry._invocation_waiters = {}
     registry._history_backfills = {}
     registry._reclaim_pending = set()
-    registry._reclaim_holds = {}
+    registry._maintenance_holds = {}
+    registry._reload_dirty = {}
     registry._reclaim_task = None
     registry._reclaim_sweep_task = None
     registry._reclaim_wake = None
