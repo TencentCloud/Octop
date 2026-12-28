@@ -227,8 +227,11 @@ async def patch_team(
         updates["name"] = body.name.strip()
     if body.description is not None:
         updates["description"] = body.description
-    if body.default_model is not None:
-        updates["default_model"] = body.default_model
+    if "default_model" in body.model_fields_set:
+        raw_model = body.default_model
+        updates["default_model"] = (
+            raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else None
+        )
     if body.color is not None:
         updates["color"] = body.color
     if body.icon_name is not None:
