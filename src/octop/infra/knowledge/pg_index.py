@@ -21,7 +21,7 @@ from octop.infra.db.file_store import (
     _adopt_legacy_content_tables,
     _pg_raw_connection,
 )
-from octop.infra.knowledge.index import Hit, keyword_patterns, keyword_terms, rank_index_rows
+from octop.infra.knowledge.index import Hit, keyword_terms, rank_index_rows
 from octop.infra.knowledge.segments import GraphPassages, graph_counts, graph_passages
 
 _TABLE = f"public.{KNOWLEDGE_CHUNKS}"
@@ -115,8 +115,9 @@ class PgVectorKnowledgeIndex:
             vector = [float(value) for value in embedding]
             if not vector:
                 raise ValueError("embedding cannot be empty")
-            if not all(math.isfinite(value) for value in vector):
-                raise ValueError("embedding values must be finite")
+            norm_squared = sum(value * value for value in vector)
+            if not math.isfinite(norm_squared) or norm_squared == 0:
+                raise ValueError("embedding norm must be finite and non-zero")
             meta = metadata[ordinal] if metadata is not None else {}
             rows.append(
                 (
@@ -232,14 +233,23 @@ class PgVectorKnowledgeIndex:
     def search_keyword(
         self, query: str, k: int, *, doc_ids: Collection[str] | None = None
     ) -> list[Hit]:
-        """Use native simple text search, then ILIKE for unsegmented text."""
+        """Combine an OR query for words with literal CJK and identifier matches."""
         if k <= 0 or (doc_ids is not None and not doc_ids):
             return []
         terms = keyword_terms(query)
         if not terms:
             return []
+        # Only alphanumeric words enter the tsquery grammar. Keep punctuation
+        # in identifiers literal and count CJK terms even when English matches.
+        words = []
+        literals = []
+        for term in terms:
+            if term.isascii() and term.isalnum():
+                words.append(term)
+            else:
+                literals.append(term.lower())
         doc_filter = "" if doc_ids is None else "AND c.doc_id = ANY(%s)"
-        params: list[object] = [self._kb_id]
+        params: list[object] = [literals, " | ".join(words) or None, self._kb_id]
         if doc_ids is not None:
             params.append(list(doc_ids))
         params.extend([k, self._kb_id])
@@ -247,9 +257,18 @@ class PgVectorKnowledgeIndex:
         group = "COALESCE(c.meta_json->>'semantic_group', c.ordinal::text)"
         sql = f"""
             WITH matches AS (
-                SELECT c.chunk_id, c.doc_id, c.ordinal, {group} AS grp, {{score}} AS score
-                FROM {_TABLE} c {{source}}
-                WHERE c.kb_id = %s {doc_filter} {{group_by}}
+                SELECT c.chunk_id, c.doc_id, c.ordinal, {group} AS grp,
+                       literal.hits + CASE WHEN q.words IS NULL THEN 0
+                           ELSE ts_rank_cd(to_tsvector('simple', c.text), q.words) END AS score
+                FROM {_TABLE} c
+                CROSS JOIN LATERAL (
+                    SELECT COUNT(*) AS hits FROM unnest(%s::text[]) AS t(term)
+                    WHERE strpos(lower(c.text), t.term) > 0
+                ) literal
+                CROSS JOIN to_tsquery('simple', %s) AS q(words)
+                WHERE c.kb_id = %s {doc_filter}
+                  AND (literal.hits > 0 OR
+                       (q.words IS NOT NULL AND to_tsvector('simple', c.text) @@ q.words))
             ), winners AS (
                 SELECT doc_id, grp FROM matches
                 GROUP BY doc_id, grp ORDER BY MAX(score) DESC, doc_id, MIN(ordinal) LIMIT %s
@@ -260,25 +279,7 @@ class PgVectorKnowledgeIndex:
             WHERE c.kb_id = %s
         """
         with self._connect() as conn:
-            rows = conn.execute(
-                sql.format(
-                    score="ts_rank_cd(to_tsvector('simple', c.text), q.query)",
-                    source="JOIN plainto_tsquery('simple', %s) AS q(query) "
-                    "ON to_tsvector('simple', c.text) @@ q.query",
-                    group_by="",
-                ),
-                [query.replace("\x00", " "), *params],
-            ).fetchall()
-            if not rows:
-                rows = conn.execute(
-                    sql.format(
-                        score="COUNT(*)::float / GREATEST(1, length(c.text))",
-                        source="JOIN unnest(%s::text[]) AS t(pattern) "
-                        "ON c.text ILIKE t.pattern ESCAPE '\\'",
-                        group_by="GROUP BY c.kb_id, c.chunk_id",
-                    ),
-                    [keyword_patterns(terms), *params],
-                ).fetchall()
+            rows = conn.execute(sql, params).fetchall()
         return rank_index_rows(rows, k)
 
     def search(
@@ -287,37 +288,38 @@ class PgVectorKnowledgeIndex:
         if k <= 0 or (doc_ids is not None and not doc_ids):
             return []
         query = [float(value) for value in query_vec]
-        if not query:
-            raise ValueError("query vector cannot be empty")
-        if all(value == 0 for value in query):
-            raise ValueError("query vector cannot be zero")
+        norm_squared = sum(value * value for value in query)
+        if not math.isfinite(norm_squared) or norm_squared == 0:
+            return []
         literal = _vector_literal(query)
         doc_filter = "" if doc_ids is None else "AND doc_id = ANY(%s)"
-        params: list[object] = [literal, self._kb_id]
+        params: list[object] = [self._kb_id, len(query)]
         if doc_ids is not None:
             params.append(list(doc_ids))
-        params.extend([k, literal, self._kb_id])
+        params.extend([literal, k, literal])
         # Apply LIMIT to groups, not individual chunks. Read all winning members
         # in one snapshot and never transfer vectors to the application.
         with self._connect() as conn:
             rows = conn.execute(
                 f"""
-                WITH nearest AS (
+                WITH eligible AS NOT MATERIALIZED (
+                    SELECT * FROM {_TABLE}
+                    WHERE kb_id = %s AND vector_dims(embedding) = %s
+                      AND vector_norm(embedding) > 0 {doc_filter}
+                ), nearest AS (
                     SELECT doc_id, COALESCE(meta_json->>'semantic_group', ordinal::text) AS grp,
                            MIN(embedding <=> %s::vector) AS distance
-                    FROM {_TABLE}
-                    WHERE kb_id = %s {doc_filter}
+                    FROM eligible
                     GROUP BY doc_id, grp
                     ORDER BY distance, doc_id, MIN(ordinal)
                     LIMIT %s
                 )
                 SELECT c.chunk_id, c.doc_id, c.ordinal, c.text, c.meta_json,
                        1 - (c.embedding <=> %s::vector) AS score
-                FROM {_TABLE} c JOIN nearest n
+                FROM eligible c JOIN nearest n
                   ON c.doc_id = n.doc_id
                  AND COALESCE(c.meta_json->>'semantic_group', c.ordinal::text) = n.grp
-                WHERE c.kb_id = %s
                 """,
                 params,
             ).fetchall()
-        return rank_index_rows(rows, k)
+        return rank_index_rows((row for row in rows if math.isfinite(row[-1])), k)

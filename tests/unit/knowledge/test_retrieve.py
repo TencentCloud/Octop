@@ -191,6 +191,22 @@ def test_keyword_retrieval_skips_embedding_and_cosine_threshold(
     assert "plan.md" in context and "irrelevant" not in context
 
 
+def test_hybrid_recovers_unspaced_chinese_below_vector_threshold(tmp_path, monkeypatch) -> None:
+    services, owner, base = _graph_services(tmp_path, monkeypatch)
+    doc = services.knowledge_repo.list_documents(base.id)[0]
+    KnowledgeIndex(base.id).replace_doc_chunks(doc.id, ["配置知识库分块大小"], [[0, 1]])
+    diag = retrieve_module.retrieve_diagnostics_sync(
+        services,
+        user_id=owner,
+        is_admin=False,
+        query="怎么配置知识库的分块大小",
+        knowledge_base_ids=[base.id],
+        config_override={"retrieval_mode": "hybrid", "score_threshold": 0.9},
+        include_filtered=False,
+    )
+    assert [(hit.source, hit.text) for hit in diag.hits] == [("keyword", "配置知识库分块大小")]
+
+
 def test_hybrid_retrieval_thresholds_vectors_before_fusion_and_reranking(
     tmp_path, monkeypatch
 ) -> None:
@@ -219,6 +235,65 @@ def test_hybrid_retrieval_thresholds_vectors_before_fusion_and_reranking(
     )
     assert context.index("keyword only ERR-9527") < context.index("vector only")
     assert "weak vector" not in context
+
+
+@pytest.mark.parametrize("rerank_private", [False, True])
+def test_multi_base_rerank_applies_candidate_limit_only_to_enabled_hits(
+    tmp_path, monkeypatch, rerank_private
+) -> None:
+    services, owner, private = _graph_services(tmp_path, monkeypatch)
+    repo = services.knowledge_repo
+    query_config = {"rerank_candidate_k": 3, "retrieval_k": 3, "rerank_score_threshold": 0.5}
+    repo.update_base(
+        private.id,
+        config_json=dump_kb_config({"query": {**query_config, "rerank_enabled": rerank_private}}),
+    )
+    private_doc = repo.list_documents(private.id)[0]
+    KnowledgeIndex(private.id).replace_doc_chunks(private_doc.id, ["private"], [[0.9, 0.1]])
+    other = repo.create_base(
+        owner_user_id=owner,
+        name="Other",
+        config_json=dump_kb_config({"query": {**query_config, "rerank_enabled": True}}),
+    )
+    doc = repo.create_document(
+        kb_id=other.id,
+        filename="other.md",
+        content_type="text/markdown",
+        byte_size=1,
+        status="ready",
+    )
+    KnowledgeIndex(other.id).replace_doc_chunks(
+        doc.id, ["first", "second", "third"], [[1, 0], [0.8, 0.2], [0.7, 0.3]]
+    )
+    monkeypatch.setattr(retrieve_module, "get_rerank_capability", lambda *_: {"usable": True})
+    rerank = Mock(return_value=[0.6, 0.1, 0.9])
+    monkeypatch.setattr(retrieve_module, "rerank_scores", rerank)
+
+    diag = retrieve_module.retrieve_diagnostics_sync(
+        services,
+        user_id=owner,
+        is_admin=False,
+        query="query",
+        knowledge_base_ids=[private.id, other.id],
+        k=3,
+    )
+
+    outcomes = [(hit.text, hit.rerank_score, hit.status) for hit in diag.hits]
+    if rerank_private:
+        rerank.assert_called_once_with(services, "query", ["first", "private", "second"])
+        assert outcomes == [
+            ("second", 0.9, "kept"),
+            ("first", 0.6, "kept"),
+            ("private", 0.1, "filtered_rerank"),
+        ]
+        return
+    rerank.assert_called_once_with(services, "query", ["first", "second", "third"])
+    assert outcomes == [
+        ("third", 0.9, "kept"),
+        ("private", None, "kept"),
+        ("first", 0.6, "kept"),
+        ("second", 0.1, "filtered_rerank"),
+    ]
 
 
 def test_mixed_retrieval_modes_share_one_query_embedding(tmp_path, monkeypatch) -> None:

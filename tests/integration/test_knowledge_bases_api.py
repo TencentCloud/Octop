@@ -135,7 +135,9 @@ async def test_move_document_into_another_knowledge_base(
 
     assert moved.status_code == 200, moved.text
     assert (moved.json()["kb_id"], moved.json()["path"]) == (target["id"], "售后/退款流程.md")
-    assert moved.json()["status"] == "ready"
+    # A new target has no known embedding dimension, so the move queues indexing.
+    assert moved.json()["status"] == "pending"
+    await _wait_for_status(client, admin_auth, target["id"], doc_id, "ready")
     left = await client.get(f"/api/knowledge-bases/{source['id']}/documents", headers=admin_auth)
     assert left.json() == []
     chunks = await client.get(

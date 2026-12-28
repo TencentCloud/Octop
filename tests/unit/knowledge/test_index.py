@@ -7,14 +7,15 @@ import sqlite3
 import struct
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from octop.infra.knowledge import index as index_module
-from octop.infra.knowledge.index import Hit, KnowledgeIndex, rank_groups
+from octop.infra.knowledge.index import Hit, KnowledgeIndex, keyword_terms, rank_groups
+from octop.infra.knowledge.pg_index import PgVectorKnowledgeIndex
 
 
 def test_index_replaces_document_chunks_and_returns_cosine_top_k(tmp_path, monkeypatch) -> None:
@@ -176,6 +177,57 @@ def test_index_concurrent_first_open_and_write(tmp_path, monkeypatch) -> None:
     assert [h.doc_id for h in index.search_keyword("shared", 3)] == ["a", "b", "c"]
 
 
+def test_index_closes_every_read_connection(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    index = KnowledgeIndex("kb")
+    index.replace_doc_chunks("doc", ["知识库"], [[1]])
+    closed = Mock()
+
+    class Connection(sqlite3.Connection):
+        def close(self):
+            closed()
+            super().close()
+
+    connect = Mock(side_effect=lambda: Connection(index.path))
+    monkeypatch.setattr(index, "_connect", connect)
+    index.list_doc_chunks("doc")
+    index.graph_passages("doc")
+    index.graph_passage_counts()
+    index.first_chunk_texts()
+    index.read_doc_chunks("doc")
+    index.search_keyword("知识库", 1)
+    index.search([1], 1)
+    assert closed.call_count == connect.call_count == 7
+
+
+def test_keyword_terms_split_mixed_runs_deduplicate_and_bound_work() -> None:
+    assert keyword_terms("AI知识库，ai 知识 ERR-9527") == [
+        "AI",
+        "知识",
+        "识库",
+        "知识库",
+        "ERR-9527",
+    ]
+    assert len(keyword_terms(" ".join(f"word{i}" for i in range(100)))) == 24
+
+
+@pytest.mark.parametrize("fts", [True, False])
+def test_keyword_search_scores_cjk_alongside_english_without_infix_noise(
+    tmp_path, monkeypatch, fts
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    index = KnowledgeIndex("kb")
+    texts = ["大小", "配置知识库分块大小", "pgvector guide", "email storage", "AI assistant"]
+    index.replace_doc_chunks("doc", texts, [[1]] * len(texts))
+    if not fts:
+        monkeypatch.setattr(index, "_fts_enabled", False)
+    hits = index.search_keyword("怎么配置知识库的分块大小", 5)
+    assert [hit.text for hit in hits] == [texts[1], texts[0]]
+    assert hits[0].score > hits[1].score
+    assert {hit.ordinal for hit in index.search_keyword("pgvector 知识", 5)} == {1, 2}
+    assert [hit.ordinal for hit in index.search_keyword("AI", 5)] == [4]
+
+
 def test_keyword_search_ranks_terms_codes_and_cjk_substrings(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
     index = KnowledgeIndex("kb")
@@ -219,7 +271,9 @@ def test_keyword_search_keeps_short_terms_alongside_long_matches(tmp_path, monke
     )
 
 
-def test_keyword_search_quotes_fts_operators_and_escapes_like(tmp_path, monkeypatch) -> None:
+def test_keyword_search_quotes_fts_operators_and_matches_literal_symbols(
+    tmp_path, monkeypatch
+) -> None:
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
     index = KnowledgeIndex("kb")
     texts = ['foo:bar baz qux test a"b', "AND OR NOT NEAR", "x% y_ z\\", "xy yz za"]
@@ -233,7 +287,7 @@ def test_keyword_search_quotes_fts_operators_and_escapes_like(tmp_path, monkeypa
         assert index.search_keyword(query, 1)[0].text == texts[1]
     for query in ("x%", "y_", "z\\"):
         assert [h.text for h in index.search_keyword(query, 3)] == [texts[2]]
-    # One overlong escaped pattern must not break other terms in the LIKE fallback.
+    # An overlong literal must not break the other terms in the fallback.
     assert index.search_keyword("a" + "%" * 50_000 + " x%", 1)[0].text == texts[2]
 
 
@@ -290,7 +344,7 @@ def test_legacy_backfill_is_async_and_partial_fts_never_hides_hits(tmp_path, mon
         with sqlite3.connect(index.path) as conn:
             assert conn.execute("SELECT COUNT(*) FROM chunks_fts").fetchone() == (0,)
             assert index._backfill_batch(conn, 1)
-        # Reopening during a partially committed backfill still uses LIKE.
+        # Reopening during a partially committed backfill still uses literal matches.
         index = KnowledgeIndex("large")
         assert {h.doc_id for h in index.search_keyword("needle", 5)} == {"early", "late"}
         index.replace_doc_chunks("early", ["needle updated"], [[1]])
@@ -446,6 +500,60 @@ def test_read_first_chunk_texts_sqlite_handles_corrupt_index_gracefully(
     (kb_dir / "index.sqlite").write_bytes(b"not a sqlite database")
 
     assert plane.read_first_chunk_texts(None, "kb-corrupt", ["d1"]) == {}
+
+
+@pytest.fixture
+def pg_index_connection(monkeypatch):
+    index = PgVectorKnowledgeIndex.__new__(PgVectorKnowledgeIndex)
+    index._kb_id = "kb"
+    conn = Mock()
+    monkeypatch.setattr(index, "_connect", lambda: nullcontext(conn))
+    return index, conn
+
+
+def test_pg_keyword_search_combines_or_query_with_distinct_literal_hits(
+    pg_index_connection,
+) -> None:
+    index, conn = pg_index_connection
+    conn.execute.return_value.fetchall.return_value = [("c", "doc", 0, "配置知识库分块大小", {}, 7)]
+    hits = index.search_keyword(
+        "how to configure AI 怎么配置知识库的分块大小 知识", 3, doc_ids={"doc"}
+    )
+
+    assert [hit.text for hit in hits] == ["配置知识库分块大小"]
+    conn.execute.assert_called_once()
+    sql, params = conn.execute.call_args.args
+    assert "to_tsquery('simple'," in sql and "plainto_tsquery" not in sql
+    assert "strpos(" in sql and "COUNT(*)" in sql and "ILIKE" not in sql
+    literals, words, *filters = params
+    assert words == "how | to | configure | AI"
+    assert {"配置", "知识", "识库", "分块", "块大", "大小"} <= set(literals)
+    assert len(literals) == len(set(literals)) and "ai" not in literals
+    assert filters == ["kb", ["doc"], 3, "kb"]
+
+
+def test_pg_search_filters_both_vector_scans_and_discards_nonfinite_scores(
+    pg_index_connection,
+) -> None:
+    index, conn = pg_index_connection
+    conn.execute.return_value.fetchall.return_value = [
+        (f"doc:{i}", "doc", i, "text", {}, score)
+        for i, score in enumerate([math.nan, 0.8, math.inf, -math.inf])
+    ]
+    assert [h.score for h in index.search([1, 0], 3, doc_ids={"doc"})] == [0.8]
+    sql, params = conn.execute.call_args.args
+    assert "vector_dims(embedding) = %s" in sql and "vector_norm(embedding) > 0" in sql
+    assert sql.count("FROM eligible") == 2
+    assert params == ["kb", 2, ["doc"], "[1,0]", 3, "[1,0]"]
+
+
+@pytest.mark.parametrize("vector", [[0, 0], [math.nan], [math.inf], [1e200]])
+def test_pg_rejects_invalid_norms_before_search_or_replacement(pg_index_connection, vector) -> None:
+    index, conn = pg_index_connection
+    assert index.search(vector, 1) == []
+    with pytest.raises(ValueError, match="finite"):
+        index.replace_doc_chunks("doc", ["bad"], [vector])
+    conn.execute.assert_not_called()
 
 
 @pytest.mark.parametrize("pooled", [True, False])
