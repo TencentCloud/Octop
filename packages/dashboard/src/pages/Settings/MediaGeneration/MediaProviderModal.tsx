@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Form,
   Input,
   Modal,
@@ -20,6 +21,7 @@ import type {
   MediaProviderPreset,
 } from "@/api/modules/mediaGeneration";
 import {
+  validateMediaBaseUrl,
   type MediaProviderDraft,
   type ProviderModalMode,
 } from "./mediaProviderDraft";
@@ -98,6 +100,7 @@ function ModelSelector({
 export function MediaProviderModal({
   form,
   presets,
+  presetDisplayName,
   providerModalOpen,
   setProviderModalOpen,
   providerModalMode,
@@ -106,6 +109,8 @@ export function MediaProviderModal({
   testing,
   fetchingModels,
   modalHasKey,
+  modalRequiresApiKey,
+  modalAllowHttp,
   modalSupportsThreeD,
   modalImageEnabled,
   modalVideoEnabled,
@@ -120,6 +125,7 @@ export function MediaProviderModal({
 }: {
   form: FormInstance;
   presets: MediaProviderPreset[];
+  presetDisplayName: (preset: MediaProviderPreset) => string;
   providerModalOpen: boolean;
   setProviderModalOpen: Dispatch<SetStateAction<boolean>>;
   providerModalMode: ProviderModalMode;
@@ -128,6 +134,8 @@ export function MediaProviderModal({
   testing: string | null;
   fetchingModels: boolean;
   modalHasKey: boolean;
+  modalRequiresApiKey: boolean;
+  modalAllowHttp: boolean;
   modalSupportsThreeD: boolean;
   modalImageEnabled: boolean;
   modalVideoEnabled: boolean;
@@ -143,6 +151,7 @@ export function MediaProviderModal({
   ) => void | Promise<void>;
 }) {
   const { t } = useTranslation();
+  const watchedClearApiKey = Boolean(Form.useWatch("clear_api_key", form));
   return (
     <Modal
       title={t(
@@ -173,12 +182,17 @@ export function MediaProviderModal({
           <Form.Item
             name="provider"
             label={t("mediaGeneration.providerType")}
-            rules={[{ required: true }]}
+            rules={[
+              {
+                required: true,
+                message: t("mediaGeneration.providerTypeRequired"),
+              },
+            ]}
           >
             <Select
               options={presets.map((preset) => ({
                 value: preset.provider,
-                label: preset.display_name,
+                label: presetDisplayName(preset),
               }))}
               onChange={handleProviderTypeChange}
             />
@@ -198,7 +212,13 @@ export function MediaProviderModal({
           <Form.Item
             name="display_name"
             label={t("mediaGeneration.displayName")}
-            rules={[{ required: true, whitespace: true }]}
+            rules={[
+              {
+                required: true,
+                whitespace: true,
+                message: t("mediaGeneration.displayNameRequired"),
+              },
+            ]}
           >
             <Input />
           </Form.Item>
@@ -207,7 +227,26 @@ export function MediaProviderModal({
         <Form.Item
           name="base_url"
           label={t("mediaGeneration.baseUrl")}
-          rules={[{ required: true, type: "url" }]}
+          extra={
+            modalAllowHttp ? t("mediaGeneration.baseUrlSelfHostedHint") : null
+          }
+          rules={[
+            {
+              required: true,
+              validator: async (_, value: string) => {
+                if (validateMediaBaseUrl(value ?? "", modalAllowHttp)) {
+                  return;
+                }
+                throw new Error(
+                  t(
+                    modalAllowHttp
+                      ? "mediaGeneration.baseUrlInvalidHttp"
+                      : "mediaGeneration.baseUrlInvalidHttps",
+                  ),
+                );
+              },
+            },
+          ]}
         >
           <Input />
         </Form.Item>
@@ -216,16 +255,35 @@ export function MediaProviderModal({
           label={t("mediaGeneration.apiKey")}
           extra={
             editingProvider?.api_key_set ? (
-              <Text type="secondary">
-                <CheckCircle2 size={12} style={{ marginRight: 4 }} />
-                {t("mediaGeneration.apiKeySet")}
-              </Text>
+              <Space direction="vertical" size={4}>
+                <Text type="secondary">
+                  <CheckCircle2 size={12} style={{ marginRight: 4 }} />
+                  {t("mediaGeneration.apiKeySet")}
+                </Text>
+                {!modalRequiresApiKey && (
+                  <Form.Item
+                    name="clear_api_key"
+                    valuePropName="checked"
+                    noStyle
+                  >
+                    <Checkbox>
+                      {t("mediaGeneration.clearStoredApiKey")}
+                    </Checkbox>
+                  </Form.Item>
+                )}
+              </Space>
             ) : null
           }
           rules={[
             {
               validator: async (_, value: string) => {
-                if (editingProvider?.api_key_set || value?.trim()) return;
+                if (
+                  !modalRequiresApiKey ||
+                  editingProvider?.api_key_set ||
+                  value?.trim()
+                ) {
+                  return;
+                }
                 throw new Error(t("mediaGeneration.apiKeyRequired"));
               },
             },
@@ -234,9 +292,11 @@ export function MediaProviderModal({
           <Input.Password
             autoComplete="new-password"
             placeholder={
-              editingProvider?.api_key_set
+              editingProvider?.api_key_set && !watchedClearApiKey
                 ? t("mediaGeneration.apiKeyKeepPlaceholder")
-                : t("mediaGeneration.apiKeyPlaceholder")
+                : modalRequiresApiKey
+                  ? t("mediaGeneration.apiKeyPlaceholder")
+                  : t("mediaGeneration.apiKeyOptionalPlaceholder")
             }
           />
         </Form.Item>
@@ -267,7 +327,13 @@ export function MediaProviderModal({
                   </span>
                 }
                 style={{ marginTop: 12, marginBottom: 0 }}
-                rules={[{ required: true, whitespace: true }]}
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: t("mediaGeneration.imageModelRequired"),
+                  },
+                ]}
               >
                 <ModelSelector
                   models={modalImageModels}
@@ -299,7 +365,13 @@ export function MediaProviderModal({
                   </span>
                 }
                 style={{ marginTop: 12, marginBottom: 0 }}
-                rules={[{ required: true, whitespace: true }]}
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: t("mediaGeneration.videoModelRequired"),
+                  },
+                ]}
               >
                 <ModelSelector
                   models={modalVideoModels}
@@ -336,7 +408,13 @@ export function MediaProviderModal({
                     </span>
                   }
                   style={{ marginTop: 12, marginBottom: 0 }}
-                  rules={[{ required: true, whitespace: true }]}
+                  rules={[
+                    {
+                      required: true,
+                      whitespace: true,
+                      message: t("mediaGeneration.threeDModelRequired"),
+                    },
+                  ]}
                 >
                   <ModelSelector
                     models={modalThreeDModels}

@@ -25,15 +25,13 @@ import { isFileToolName } from "./constants";
 import { browserApi } from "@/api/modules/browser";
 import { type ChatInputHandle } from "./components/ChatInput";
 import { useExpertChatWelcome } from "./hooks/useExpertQuickCards";
-import { useSkills } from "../Agent/Skills/useSkills";
-import { useChatSubagents } from "./hooks/useChatSubagents";
+import { useChatCatalogs } from "./hooks/useChatCatalogs";
 import { useAgent, selectEnabledExperts } from "@/context/AgentContext";
 import { useLayoutMode } from "@/context/LayoutModeContext";
 import { useBrowserSessionState } from "@/hooks/useBrowserSessionState";
 import { prefetchVoiceConfig } from "@/hooks/useVoiceConfig";
 import {
   canReadAgentRuntimeStatus,
-  chatSkillCatalogAgentId,
   isSharedExpertViewer,
 } from "@/utils/sharedExpert";
 import { isRemoteShadowAgent } from "@/utils/remoteExpert";
@@ -220,17 +218,12 @@ export function useChatPageSession() {
     agentChatReady && !noAgents && !sharedExpertViewer,
   );
 
-  useEffect(() => {
-    void refreshAgents({ silent: true });
-  }, [refreshAgents]);
-
   const { quickCards: expertQuickCards, welcomeSuffix } =
     useExpertChatWelcome(activeAgent);
-  const { skills: chatSkills } = useSkills(
-    chatSkillCatalogAgentId(resolvedAgentId, agentChatReady, agentsLoading),
-  );
-  const chatSubagents = useChatSubagents(
-    chatSkillCatalogAgentId(resolvedAgentId, agentChatReady, agentsLoading),
+  const { chatSkills, chatSubagents } = useChatCatalogs(
+    activeAgent,
+    user,
+    agentsLoading,
   );
   const [turnRailVisible, setTurnRailVisible] = useState(false);
   const {

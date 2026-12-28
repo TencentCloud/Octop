@@ -1,7 +1,11 @@
 import { useCallback, useEffect } from "react";
 import type { TFunction } from "i18next";
 import { useNavigate } from "react-router-dom";
-import type { ChatAttachment, UserComposerContext } from "./useChat";
+import type {
+  ChatAttachment,
+  SendMessageOptions,
+  UserComposerContext,
+} from "./useChat";
 import {
   isPendingThread,
   syncSessionComposerSettings,
@@ -37,20 +41,8 @@ interface UseChatSendParams {
   defaultModel?: string | null;
   sendMessage: (
     text: string,
-    sessionKey: string,
     agentId: string,
-    attachments?: ChatAttachment[],
-    storeKey?: string,
-    modelRef?: string | null,
-    mcpServers?: string[] | null,
-    knowledgeBaseIds?: string[] | null,
-    targetAgentIds?: string[] | null,
-    composerContext?: UserComposerContext,
-    reasoningMode?: "auto" | "enabled" | "disabled",
-    reasoningEffort?: string | null,
-    conversationMode?: "ask" | "plan" | "craft" | null,
-    hitlPolicy?: HitlSessionPolicy | null,
-    sessionMode?: string | null,
+    options?: SendMessageOptions,
   ) => void;
   createSession: () => { session: Session; resolvedId: Promise<string> };
   /** Called when auto-recording starts successfully from a pending message. */
@@ -152,23 +144,20 @@ export function useChatSend({
           : resolveTurnModelRef(modelSelection, defaultModel);
 
       const runSend = (tid: string) => {
-        sendMessage(
-          trimmed,
-          "",
-          agent,
+        sendMessage(trimmed, agent, {
           attachments,
-          tid,
-          modelOverride,
-          mcpServersForTurn,
+          threadId: tid,
+          modelRef: modelOverride,
+          mcpServers: mcpServersForTurn,
           knowledgeBaseIds,
-          targetAgents,
+          targetAgentIds: targetAgents,
           composerContext,
-          composerContext?.reasoningMode ?? reasoningMode,
-          composerContext?.reasoningEffort ?? reasoningEffort,
-          mode,
-          policy,
+          reasoningMode: composerContext?.reasoningMode ?? reasoningMode,
+          reasoningEffort: composerContext?.reasoningEffort ?? reasoningEffort,
+          conversationMode: mode,
+          hitlPolicy: policy,
           sessionMode,
-        );
+        });
       };
 
       const targetThreadId =

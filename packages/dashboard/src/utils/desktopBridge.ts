@@ -9,6 +9,8 @@ export interface DesktopClientSettings {
   closeBehavior: "quit" | "tray";
   themeBackground: "system" | "light" | "dark";
   stableOnly: boolean;
+  /** Absent on a shell from before Live Control. */
+  liveControlShortcut?: string;
 }
 
 export type DesktopUpdatePhase =
@@ -88,7 +90,34 @@ export type StarProbe =
   | { kind: "can_star"; login: string; ticket: string }
   | { kind: "web" };
 
+export interface LiveControlShortcut {
+  /** Electron accelerator; empty when the shortcut is turned off. */
+  accelerator: string;
+  /** False when another app already owns the combination. */
+  registered: boolean;
+}
+
+/** The Live Control capsule: a small window floating above every app. */
+export interface DesktopLiveControlBridge {
+  /** Show the capsule, or hide it when it is on screen. */
+  toggle(): void;
+  hide(): void;
+  /** Fit the window to the page. The first call also reveals it. */
+  resize(height: number): void;
+  /** Give keyboard focus back to the app being operated. */
+  releaseFocus(): void;
+  /** Open a Dashboard path in the main window. */
+  openInApp(path: string): void;
+  onShown(callback: () => void): () => void;
+  onHidden(callback: () => void): () => void;
+  onOpenInApp(callback: (path: string) => void): () => void;
+  shortcut(): Promise<LiveControlShortcut>;
+  setShortcut(accelerator: string): Promise<LiveControlShortcut>;
+}
+
 export interface OctopDesktopBridge {
+  /** Absent on a shell from before Live Control. */
+  liveControl?: DesktopLiveControlBridge;
   githubStar?: {
     check(): Promise<StarProbe>;
     star(ticket: string): Promise<"starred" | "account_changed" | "unknown">;
