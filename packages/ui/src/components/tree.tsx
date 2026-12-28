@@ -43,6 +43,7 @@ export type TreeProps = {
   titleRender?: (node: any) => ReactNode;
   fieldNames?: Record<string, string>;
   checkStrictly?: boolean;
+  height?: number | string;
   className?: string;
   style?: CSSProperties;
   [key: string]: any;
@@ -105,6 +106,7 @@ export function Tree({
   onDoubleClick,
   onRightClick,
   switcherIcon,
+  height,
   className,
   style,
   ...rest
@@ -163,6 +165,7 @@ export function Tree({
     node: TreeDataNode;
   }) => void;
   switcherIcon?: ReactNode;
+  height?: number | string;
   className?: string;
   style?: CSSProperties;
   [key: string]: any;
@@ -336,7 +339,11 @@ export function Tree({
       role="tree"
       aria-multiselectable={multiple || undefined}
       className={cn("w-full text-sm", className)}
-      style={style}
+      style={
+        height === undefined
+          ? style
+          : { ...style, maxHeight: height, overflowY: "auto" }
+      }
       {...rest}
     >
       {renderNodes(treeData)}
