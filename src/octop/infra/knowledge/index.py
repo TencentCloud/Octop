@@ -78,20 +78,30 @@ def rank_groups(hits: list[Hit], k: int) -> list[Hit]:
 
 
 def _keyword_tokens(query: str) -> Iterator[str]:
-    """Keep identifiers like ERR-9527 intact and split unspaced Chinese into overlapping terms."""
+    """Reserve space for words and identifiers before expanding Chinese runs."""
+    cjk_runs: list[str] = []
     for match in _KEYWORD_RUN.finditer(query):
         if run := match["cjk"]:
-            for width in (2, 3):
-                for start in range(len(run) - width + 1):
-                    yield run[start : start + width]
+            cjk_runs.append(run)
         else:
             word = match[0].strip("""'"()[]{}*+-^.“”""")
             if len(word) >= 2 and any(ch.isalnum() for ch in word):
                 yield word
 
+    # Interleave bigrams and FTS trigrams. For long runs, sample across the
+    # sentence before filling gaps so the opening words don't take every slot.
+    for run in cjk_runs:
+        ends = range(2, len(run) + 1)
+        stride = max(1, math.ceil(2 * len(ends) / _MAX_KEYWORD_TERMS))
+        for offset in range(stride):
+            for end in ends[offset::stride]:
+                yield run[end - 2 : end]
+                if end >= 3:
+                    yield run[end - 3 : end]
+
 
 def keyword_terms(query: str) -> list[str]:
-    """Bound query work and count each distinct term once, preserving input order."""
+    """Bound query work and count each distinct term once in priority order."""
     terms: dict[str, str] = {}
     for token in _keyword_tokens(query or ""):
         terms.setdefault(token.lower(), token)

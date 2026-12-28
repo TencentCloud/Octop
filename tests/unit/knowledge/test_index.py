@@ -203,12 +203,23 @@ def test_index_closes_every_read_connection(tmp_path, monkeypatch) -> None:
 def test_keyword_terms_split_mixed_runs_deduplicate_and_bound_work() -> None:
     assert keyword_terms("AI知识库，ai 知识 ERR-9527") == [
         "AI",
+        "ERR-9527",
         "知识",
         "识库",
         "知识库",
-        "ERR-9527",
     ]
     assert len(keyword_terms(" ".join(f"word{i}" for i in range(100)))) == 24
+
+
+@pytest.mark.parametrize("suffix", ["", " ERR-9527"])
+def test_long_cjk_query_keeps_trigrams_bigrams_and_trailing_identifiers(suffix) -> None:
+    query = "请帮我查一下去年第四季度华东大区销售业绩报告里的核心结论"
+    terms = keyword_terms(query + suffix)
+    assert len(terms) == len(set(terms)) == 24
+    if suffix:
+        assert terms[0] == "ERR-9527"
+    assert {len(term) for term in terms if not term.isascii()} == {2, 3}
+    assert any(term in "核心结论" for term in terms)
 
 
 @pytest.mark.parametrize("fts", [True, False])
@@ -542,9 +553,10 @@ def test_pg_search_filters_both_vector_scans_and_discards_nonfinite_scores(
     ]
     assert [h.score for h in index.search([1, 0], 3, doc_ids={"doc"})] == [0.8]
     sql, params = conn.execute.call_args.args
-    assert "vector_dims(embedding) = %s" in sql and "vector_norm(embedding) > 0" in sql
+    assert "vector_dims(embedding) = %s" in sql and "vector_norm" not in sql
+    assert "HAVING MIN(distance) <= 2.0" in sql
     assert sql.count("FROM eligible") == 2
-    assert params == ["kb", 2, ["doc"], "[1,0]", 3, "[1,0]"]
+    assert params == ["[1,0]", "kb", 2, ["doc"], 3]
 
 
 @pytest.mark.parametrize("vector", [[0, 0], [math.nan], [math.inf], [1e200]])

@@ -231,10 +231,12 @@ def test_pgvector_search_mixed_dimensions_and_multilingual_keywords(
     with psycopg.connect(database.postgresql_conninfo()) as conn:
         conn.execute(
             "INSERT INTO public.knowledge_chunks (kb_id, chunk_id, doc_id, ordinal, text, embedding) "
-            "VALUES ('kb', 'doc:5', 'doc', 5, '大小', '[0,0]'::vector)"
+            "VALUES ('kb', 'doc:5', 'doc', 5, '大小', '[0,0]'::vector), "
+            "('kb', 'doc:6', 'doc', 6, 'opposite', '[-1,0]'::vector)"
         )
     hits = index.search([1, 0], 10, doc_ids={"doc"})
-    assert [hit.ordinal for hit in hits] == [0, 2, 3, 4]
+    assert [hit.ordinal for hit in hits] == [0, 2, 3, 4, 6]
+    assert hits[-1].score == -1.0
     assert hits[0].text == "配置知识库分块大小"
     matches = index.search_keyword("怎么配置知识库的分块大小", 2)
     assert [hit.ordinal for hit in matches] == [0, 5]

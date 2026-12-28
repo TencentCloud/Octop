@@ -293,29 +293,30 @@ class PgVectorKnowledgeIndex:
             return []
         literal = _vector_literal(query)
         doc_filter = "" if doc_ids is None else "AND doc_id = ANY(%s)"
-        params: list[object] = [self._kb_id, len(query)]
+        params: list[object] = [literal, self._kb_id, len(query)]
         if doc_ids is not None:
             params.append(list(doc_ids))
-        params.extend([literal, k, literal])
+        params.append(k)
         # Apply LIMIT to groups, not individual chunks. Read all winning members
         # in one snapshot and never transfer vectors to the application.
+        # Zero vectors yield NaN, which sorts above every valid cosine distance.
         with self._connect() as conn:
             rows = conn.execute(
                 f"""
                 WITH eligible AS NOT MATERIALIZED (
-                    SELECT * FROM {_TABLE}
-                    WHERE kb_id = %s AND vector_dims(embedding) = %s
-                      AND vector_norm(embedding) > 0 {doc_filter}
+                    SELECT *, embedding <=> %s::vector AS distance FROM {_TABLE}
+                    WHERE kb_id = %s AND vector_dims(embedding) = %s {doc_filter}
                 ), nearest AS (
                     SELECT doc_id, COALESCE(meta_json->>'semantic_group', ordinal::text) AS grp,
-                           MIN(embedding <=> %s::vector) AS distance
+                           MIN(distance) AS best_distance
                     FROM eligible
                     GROUP BY doc_id, grp
-                    ORDER BY distance, doc_id, MIN(ordinal)
+                    HAVING MIN(distance) <= 2.0
+                    ORDER BY best_distance, doc_id, MIN(ordinal)
                     LIMIT %s
                 )
                 SELECT c.chunk_id, c.doc_id, c.ordinal, c.text, c.meta_json,
-                       1 - (c.embedding <=> %s::vector) AS score
+                       1 - c.distance AS score
                 FROM eligible c JOIN nearest n
                   ON c.doc_id = n.doc_id
                  AND COALESCE(c.meta_json->>'semantic_group', c.ordinal::text) = n.grp
