@@ -373,7 +373,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
     // through `onError`, so the connect rejection needs no extra handling.
     void client.connect().catch(() => undefined);
     setRecording(true);
-  }, [finishRealtime, language, t]);
+  }, [finishRealtime, language, notify, t]);
 
   const stopRealtime = useCallback(() => {
     const capture = captureRef.current;
@@ -438,7 +438,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
     } finally {
       setTranscribing(false);
     }
-  }, [t, language, stopRealtime]);
+  }, [t, language, notify, stopRealtime]);
 
   const startRecording = useCallback(async () => {
     // Read cached config synchronously to stay in the user-gesture stack.
@@ -503,7 +503,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
     } catch {
       notify("error", t("voice.micDenied"));
     }
-  }, [t, language, startRealtime, stopRealtime]);
+  }, [t, language, notify, startRealtime, stopRealtime]);
 
   const toggle = useCallback(() => {
     if (transcribing) return;
