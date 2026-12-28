@@ -1,12 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { Form, useCommittedRef, type InputRef } from "@octop/ui";
+import { useMemo, useRef, useState } from "react";
+import { Form, useCommittedRef } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useKnowledgeCatalog } from "@/hooks/useKnowledgeCatalog";
@@ -15,11 +8,7 @@ import { userCan } from "@/utils/permissions";
 import {
   knowledgeBasesApi,
   type KnowledgeBase,
-  type KnowledgeRerankOptions,
   type KnowledgeDocument,
-  type KnowledgeDocumentChunks,
-  type KnowledgeGraphOptions,
-  type KnowledgeOnnxModel,
 } from "@/api/modules/knowledgeBases";
 import { useKnowledgeBrowserState } from "./useKnowledgeBrowserState";
 import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
@@ -29,15 +18,8 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { useListPanelCollapsed } from "@/hooks/useListPanelCollapsed";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { createDetailRequestGate } from "@/utils/detailRequestGate";
-import { type DocKind } from "@/utils/docKind";
-import { stripFrontmatter } from "@/utils/markdown";
-import {
-  extractMarkdownOutline,
-  stripMdInlineMarks,
-  type MdOutlineItem,
-} from "./mdOutline";
-import { KNOWLEDGE_DOC_TREE_ROOT } from "./knowledgeFolder";
 import { canPreviewKnowledgeDocument } from "@/utils/knowledgeDocPreview";
+import { KNOWLEDGE_DOC_TREE_ROOT } from "./knowledgeFolder";
 import { type TextDocumentFormat } from "./TextDocumentEditorModal";
 import { defaultKnowledgeBaseConfig } from "./KnowledgeBaseConfigFields";
 import {
@@ -45,9 +27,10 @@ import {
   type BaseView,
   CATALOG_VIEW_STORAGE_KEY,
   DOCS_VIEW_STORAGE_KEY,
-  MD_FIND_FLASH_CLASSES,
   loadStoredView,
 } from "./knowledgeBasesShared";
+import { useKnowledgeFeatureDraftState } from "./useKnowledgeFeatureDraftState";
+import { useKnowledgePreviewState } from "./useKnowledgePreviewState";
 
 export function useKnowledgeBasesState() {
   const [pageTab, setPageTab] = useState<"mine" | "memory">("mine");
@@ -102,7 +85,6 @@ export function useKnowledgeBasesState() {
     kbId: string;
     path: string;
   } | null>(null);
-  /** Documents of the other writable bases, loaded when the move dialog opens. */
   const [moveDocsByBase, setMoveDocsByBase] = useState<
     Record<string, KnowledgeDocument[]>
   >({});
@@ -113,21 +95,7 @@ export function useKnowledgeBasesState() {
     capability ? "ready" : queries.capability.isError ? "error" : "loading",
   );
   const { browsingMode, folderEntriesRef, navigationDocs } = browserState;
-  const [catalog, setCatalog] = useState<KnowledgeOnnxModel[]>([]);
-  const [onnxDownloading, setOnnxDownloading] = useState(false);
-  const [downloadProgressOpen, setDownloadProgressOpen] = useState(false);
-  const [downloadProgress, setDownloadProgress] = useState(0);
-  const [downloadProgressLabel, setDownloadProgressLabel] = useState("");
-  const [downloadProgressModel, setDownloadProgressModel] = useState("");
-  const onnxDownloadTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [remoteProviders, setRemoteProviders] = useState<
-    {
-      provider_id: string;
-      provider_name: string;
-      provider_display_name?: string | null;
-      models: { id: string; name: string }[];
-    }[]
-  >([]);
+  const featureDraft = useKnowledgeFeatureDraftState();
   const [detailLoading, setDetailLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [inBase, setInBase] = useState(false);
@@ -137,93 +105,9 @@ export function useKnowledgeBasesState() {
   const [baseQuery, setBaseQuery] = useState("");
   const [baseDrawerOpen, setBaseDrawerOpen] = useState(false);
   const [editingBaseId, setEditingBaseId] = useState<string | null>(null);
-  const [featureModalOpen, setFeatureModalOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState("general");
-  const [advancedSettingsSaving, setAdvancedSettingsSaving] = useState(false);
-  const advancedSettingsFormId = useId();
-  const [onnxProbe, setOnnxProbe] = useState<{
-    ok: boolean;
-    latency_ms?: number | null;
-    dim?: number | null;
-    error?: string | null;
-  } | null>(null);
-  const [onnxProbing, setOnnxProbing] = useState(false);
-  const [featureEnabledDraft, setFeatureEnabledDraft] = useState(false);
-  const [featureSaving, setFeatureSaving] = useState(false);
-  const [featureModel, setFeatureModel] = useState<string>();
-  const [featureBackend, setFeatureBackend] = useState<"onnx" | "remote">(
-    "onnx",
-  );
-  const [featureProviderId, setFeatureProviderId] = useState<string>();
-  const [featureOptionsLoading, setFeatureOptionsLoading] = useState(false);
-  const [ocrEnabledDraft, setOcrEnabledDraft] = useState(false);
-  const [ocrBackend, setOcrBackend] = useState<"onnx" | "remote">("onnx");
-  const [ocrModel, setOcrModel] = useState<string>();
-  const [ocrProviderId, setOcrProviderId] = useState<string>();
-  const [graphEnabledDraft, setGraphEnabledDraft] = useState(false);
-  const [graphProviderId, setGraphProviderId] = useState<string>();
-  const [graphModel, setGraphModel] = useState<string>();
-  const [graphProviders, setGraphProviders] = useState<
-    KnowledgeGraphOptions["remote"]
-  >([]);
-  const [ocrRemoteProviders, setOcrRemoteProviders] = useState<
-    {
-      provider_id: string;
-      provider_name: string;
-      provider_display_name?: string | null;
-      models: { id: string; name: string }[];
-    }[]
-  >([]);
-  const [rerankEnabledDraft, setRerankEnabledDraft] = useState(false);
-  const [rerankProviderId, setRerankProviderId] = useState<string>();
-  const [rerankModel, setRerankModel] = useState<string>();
-  const [rerankProviders, setRerankProviders] = useState<
-    KnowledgeRerankOptions["providers"]
-  >([]);
-  const [onnxExpanded, setOnnxExpanded] = useState(false);
-  const [onnxExpanding, setOnnxExpanding] = useState(false);
-  const onnxExpandedRef = useRef(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewFilename, setPreviewFilename] = useState("");
-  const [previewText, setPreviewText] = useState("");
-  const [previewKind, setPreviewKind] = useState<DocKind | null>(null);
-  const [previewDocId, setPreviewDocId] = useState<string | null>(null);
-  const [previewHasOriginal, setPreviewHasOriginal] = useState(false);
-  const [previewAsMarkdown, setPreviewAsMarkdown] = useState(false);
-  const [previewMode, setPreviewMode] = useState<"file" | "chunks">("file");
-  const [previewFileAvailable, setPreviewFileAvailable] = useState(true);
-  const [chunkData, setChunkData] = useState<KnowledgeDocumentChunks | null>(
-    null,
-  );
-  const [chunkLoading, setChunkLoading] = useState(false);
-  const [chunkError, setChunkError] = useState<string | null>(null);
-  const [previewMaximized, setPreviewMaximized] = useState(false);
-  const [mdOutlineOpen, setMdOutlineOpen] = useState(true);
-  const [mdActiveOutlineIndex, setMdActiveOutlineIndex] = useState(0);
-  const [mdFindOpen, setMdFindOpen] = useState(false);
-  const [mdFindQuery, setMdFindQuery] = useState("");
-  const [mdFindIndex, setMdFindIndex] = useState(0);
-  const [mdFindHitCount, setMdFindHitCount] = useState(0);
-  const mdBodyRef = useRef<HTMLDivElement | null>(null);
-  const mdFindInputRef = useRef<InputRef | null>(null);
-  const mdFindHitsRef = useRef<{ node: Text; start: number }[]>([]);
-  const previewTextAbortRef = useRef<AbortController | null>(null);
-  const chunkRequestRef = useRef(0);
-  const isRichPreview = Boolean(previewKind || previewAsMarkdown);
 
-  const [textEditorOpen, setTextEditorOpen] = useState(false);
-  const [textEditorMode, setTextEditorMode] = useState<"create" | "edit">(
-    "create",
-  );
-  const [textEditorLoading, setTextEditorLoading] = useState(false);
-  const [textEditorSaving, setTextEditorSaving] = useState(false);
-  const [textEditorDocId, setTextEditorDocId] = useState<string | null>(null);
-  const [textEditorName, setTextEditorName] = useState("");
-  const [textEditorFormat, setTextEditorFormat] =
-    useState<TextDocumentFormat>("md");
-  const [textEditorContent, setTextEditorContent] = useState("");
-
+  const previewState = useKnowledgePreviewState();
+  const { previewDocId } = previewState;
   const previewableDocs = useMemo(() => {
     if (browsingMode === "v2" && navigationDocs) {
       return navigationDocs.filter((document) =>
@@ -243,242 +127,18 @@ export function useKnowledgeBasesState() {
     [previewDocId, previewableDocs],
   );
 
-  const mdOutlineItems = useMemo(
-    () =>
-      previewAsMarkdown && previewText.trim()
-        ? extractMarkdownOutline(stripFrontmatter(previewText))
-        : [],
-    [previewAsMarkdown, previewText],
+  const [textEditorOpen, setTextEditorOpen] = useState(false);
+  const [textEditorMode, setTextEditorMode] = useState<"create" | "edit">(
+    "create",
   );
+  const [textEditorLoading, setTextEditorLoading] = useState(false);
+  const [textEditorSaving, setTextEditorSaving] = useState(false);
+  const [textEditorDocId, setTextEditorDocId] = useState<string | null>(null);
+  const [textEditorName, setTextEditorName] = useState("");
+  const [textEditorFormat, setTextEditorFormat] =
+    useState<TextDocumentFormat>("md");
+  const [textEditorContent, setTextEditorContent] = useState("");
 
-  type MdFindHit = { node: Text; start: number };
-
-  const collectMdFindHits = useCallback((host: HTMLElement, q: string) => {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return [] as MdFindHit[];
-    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
-    const hits: MdFindHit[] = [];
-    let node = walker.nextNode();
-    while (node) {
-      const text = node.textContent ?? "";
-      const lower = text.toLowerCase();
-      let from = 0;
-      while (from < lower.length) {
-        const at = lower.indexOf(needle, from);
-        if (at < 0) break;
-        hits.push({ node: node as Text, start: at });
-        from = at + Math.max(1, needle.length);
-      }
-      node = walker.nextNode();
-    }
-    return hits;
-  }, []);
-
-  // Count + jump both use the rendered DOM so the counter stays honest.
-  useEffect(() => {
-    if (!mdFindOpen || !previewAsMarkdown || previewLoading) {
-      mdFindHitsRef.current = [];
-      setMdFindHitCount(0);
-      return;
-    }
-    const q = mdFindQuery.trim();
-    if (!q) {
-      mdFindHitsRef.current = [];
-      setMdFindHitCount(0);
-      setMdFindIndex(0);
-      return;
-    }
-    let cancelled = false;
-    const sync = () => {
-      if (cancelled) return;
-      const host = mdBodyRef.current;
-      if (!host) {
-        mdFindHitsRef.current = [];
-        setMdFindHitCount(0);
-        return;
-      }
-      const hits = collectMdFindHits(host, q);
-      mdFindHitsRef.current = hits;
-      setMdFindHitCount(hits.length);
-      setMdFindIndex((prev) =>
-        hits.length === 0 ? 0 : Math.min(prev, hits.length - 1),
-      );
-    };
-    const raf = window.requestAnimationFrame(sync);
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(raf);
-    };
-  }, [
-    mdFindOpen,
-    mdFindQuery,
-    previewAsMarkdown,
-    previewText,
-    previewLoading,
-    collectMdFindHits,
-  ]);
-
-  const scrollToMdHeading = useCallback((item: MdOutlineItem) => {
-    const host = mdBodyRef.current;
-    if (!host) return;
-    const headings = Array.from(host.querySelectorAll("h1,h2,h3,h4,h5,h6")).map(
-      (heading) => ({
-        el: heading,
-        text: stripMdInlineMarks(heading.textContent ?? ""),
-      }),
-    );
-    const byOccurrence = headings.filter((h) => h.text === item.title);
-    const target =
-      byOccurrence[item.occurrence] ??
-      byOccurrence[0] ??
-      // Titles containing escaped code spans can differ from the rendered
-      // heading text — fall back to a prefix match.
-      headings.find((h) => h.text.startsWith(item.title.slice(0, 8)));
-    target?.el.scrollIntoView({ behavior: "auto", block: "start" });
-  }, []);
-
-  const jumpMdFind = useCallback(
-    (direction: 1 | -1) => {
-      const host = mdBodyRef.current;
-      const q = mdFindQuery.trim();
-      if (!host || !q) return;
-      const hits = collectMdFindHits(host, q);
-      mdFindHitsRef.current = hits;
-      setMdFindHitCount(hits.length);
-      if (hits.length === 0) {
-        setMdFindIndex(0);
-        return;
-      }
-      const next =
-        (((mdFindIndex + direction) % hits.length) + hits.length) % hits.length;
-      setMdFindIndex(next);
-      const hit = hits[next];
-      const el = hit.node.parentElement;
-      if (!el) return;
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      try {
-        const range = document.createRange();
-        const end = Math.min(
-          hit.start + q.length,
-          hit.node.textContent?.length ?? hit.start,
-        );
-        range.setStart(hit.node, hit.start);
-        range.setEnd(hit.node, end);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-      } catch {
-        /* ignore selection failures in odd text nodes */
-      }
-      el.classList.add(...MD_FIND_FLASH_CLASSES);
-      window.setTimeout(
-        () => el.classList.remove(...MD_FIND_FLASH_CLASSES),
-        900,
-      );
-    },
-    [mdFindIndex, mdFindQuery, collectMdFindHits],
-  );
-
-  const closePreview = useCallback(() => {
-    previewTextAbortRef.current?.abort();
-    previewTextAbortRef.current = null;
-    setPreviewOpen(false);
-    setPreviewKind(null);
-    setPreviewDocId(null);
-    setPreviewHasOriginal(false);
-    setPreviewAsMarkdown(false);
-    setPreviewMode("file");
-    setPreviewFileAvailable(true);
-    chunkRequestRef.current += 1;
-    setChunkData(null);
-    setChunkLoading(false);
-    setChunkError(null);
-    setPreviewMaximized(false);
-    setMdOutlineOpen(true);
-    setMdFindOpen(false);
-    setMdFindQuery("");
-    setMdFindIndex(0);
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {});
-    }
-  }, []);
-
-  const requestClosePreview = useCallback(() => {
-    // Esc / mask: exit CSS maximized first, then close (native FS Esc is
-    // handled by the browser before the dialog sees it).
-    if (previewMaximized && !document.fullscreenElement) {
-      setPreviewMaximized(false);
-      return;
-    }
-    closePreview();
-  }, [closePreview, previewMaximized]);
-
-  /**
-   * Native fullscreen on the document content area (viewer toolbar + PDF /
-   * bookmarks) — no dialog chrome around it; the browser's own "press Esc to
-   * exit" hint covers leaving. Falls back to the CSS maximized dialog when
-   * the Fullscreen API is unavailable or rejected (e.g. embedded contexts).
-   */
-  const togglePreviewFullscreen = useCallback(() => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {});
-      return;
-    }
-    if (previewMaximized) {
-      // CSS-fallback maximized — restore the regular dialog.
-      setPreviewMaximized(false);
-      return;
-    }
-    const fsEl = (document.querySelector<HTMLElement>(
-      "[data-preview-fullscreen-root]",
-    ) ?? document.querySelector<HTMLElement>(".octop-modal-content")) as
-      | (HTMLElement & {
-          webkitRequestFullscreen?: () => Promise<void> | void;
-        })
-      | null;
-    const request =
-      fsEl?.requestFullscreen?.bind(fsEl) ?? fsEl?.webkitRequestFullscreen;
-    if (!fsEl || !request) {
-      setPreviewMaximized(true);
-      return;
-    }
-    void Promise.resolve(request.call(fsEl)).then(
-      () => {
-        // fullscreenchange flips previewMaximized on success.
-      },
-      () => setPreviewMaximized(true),
-    );
-  }, [previewMaximized]);
-
-  // Keep the button state in sync when the browser exits fullscreen (Esc).
-  useEffect(() => {
-    if (!previewOpen) return;
-    const sync = () => setPreviewMaximized(Boolean(document.fullscreenElement));
-    document.addEventListener("fullscreenchange", sync);
-    document.addEventListener("webkitfullscreenchange", sync);
-    return () => {
-      document.removeEventListener("fullscreenchange", sync);
-      document.removeEventListener("webkitfullscreenchange", sync);
-    };
-  }, [previewOpen]);
-
-  // Cmd/Ctrl+F opens the markdown find bar while the preview is open.
-  useEffect(() => {
-    if (!previewOpen || !previewAsMarkdown) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (
-        !(event.metaKey || event.ctrlKey) ||
-        event.key.toLowerCase() !== "f"
-      ) {
-        return;
-      }
-      event.preventDefault();
-      setMdFindOpen(true);
-      window.setTimeout(() => mdFindInputRef.current?.focus(), 0);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [previewOpen, previewAsMarkdown]);
   const [baseForm] = Form.useForm<BaseFormValues>();
   const iconName = Form.useWatch("icon_name", baseForm);
   const iconUrl = Form.useWatch("icon_url", baseForm);
@@ -576,21 +236,7 @@ export function useKnowledgeBasesState() {
     setMoving,
     capability,
     ...browserState,
-    catalog,
-    setCatalog,
-    onnxDownloading,
-    setOnnxDownloading,
-    downloadProgressOpen,
-    setDownloadProgressOpen,
-    downloadProgress,
-    setDownloadProgress,
-    downloadProgressLabel,
-    setDownloadProgressLabel,
-    downloadProgressModel,
-    setDownloadProgressModel,
-    onnxDownloadTimer,
-    remoteProviders,
-    setRemoteProviders,
+    ...featureDraft,
     loading,
     detailLoading,
     setDetailLoading,
@@ -608,106 +254,9 @@ export function useKnowledgeBasesState() {
     setBaseDrawerOpen,
     editingBaseId,
     setEditingBaseId,
-    featureModalOpen,
-    setFeatureModalOpen,
-    settingsTab,
-    setSettingsTab,
-    advancedSettingsSaving,
-    setAdvancedSettingsSaving,
-    advancedSettingsFormId,
-    onnxProbe,
-    setOnnxProbe,
-    onnxProbing,
-    setOnnxProbing,
-    featureEnabledDraft,
-    setFeatureEnabledDraft,
-    featureSaving,
-    setFeatureSaving,
-    featureModel,
-    setFeatureModel,
-    featureBackend,
-    setFeatureBackend,
-    featureProviderId,
-    setFeatureProviderId,
-    featureOptionsLoading,
-    setFeatureOptionsLoading,
-    ocrEnabledDraft,
-    setOcrEnabledDraft,
-    ocrBackend,
-    setOcrBackend,
-    ocrModel,
-    setOcrModel,
-    ocrProviderId,
-    setOcrProviderId,
-    graphEnabledDraft,
-    setGraphEnabledDraft,
-    graphProviderId,
-    setGraphProviderId,
-    graphModel,
-    setGraphModel,
-    graphProviders,
-    setGraphProviders,
-    ocrRemoteProviders,
-    setOcrRemoteProviders,
-    rerankEnabledDraft,
-    setRerankEnabledDraft,
-    rerankProviderId,
-    setRerankProviderId,
-    rerankModel,
-    setRerankModel,
-    rerankProviders,
-    setRerankProviders,
-    onnxExpanded,
-    setOnnxExpanded,
-    onnxExpanding,
-    setOnnxExpanding,
-    onnxExpandedRef,
-    previewOpen,
-    setPreviewOpen,
-    previewLoading,
-    setPreviewLoading,
-    previewFilename,
-    setPreviewFilename,
-    previewText,
-    setPreviewText,
-    previewKind,
-    setPreviewKind,
-    previewDocId,
-    setPreviewDocId,
-    previewHasOriginal,
-    setPreviewHasOriginal,
-    previewAsMarkdown,
-    setPreviewAsMarkdown,
-    previewMode,
-    setPreviewMode,
-    previewFileAvailable,
-    setPreviewFileAvailable,
-    chunkData,
-    setChunkData,
-    chunkLoading,
-    setChunkLoading,
-    chunkError,
-    setChunkError,
-    previewMaximized,
-    setPreviewMaximized,
-    mdOutlineOpen,
-    setMdOutlineOpen,
-    mdActiveOutlineIndex,
-    setMdActiveOutlineIndex,
-    mdFindOpen,
-    setMdFindOpen,
-    mdFindQuery,
-    setMdFindQuery,
-    mdFindIndex,
-    setMdFindIndex,
-    mdFindHitCount,
-    setMdFindHitCount,
-    mdBodyRef,
-    mdFindInputRef,
-    mdFindHitsRef,
-    previewTextAbortRef,
-    chunkRequestRef,
-    isRichPreview,
+    ...previewState,
+    previewableDocs,
+    previewNavIndex,
     textEditorOpen,
     setTextEditorOpen,
     textEditorMode,
@@ -724,15 +273,6 @@ export function useKnowledgeBasesState() {
     setTextEditorFormat,
     textEditorContent,
     setTextEditorContent,
-    previewableDocs,
-    previewNavIndex,
-    mdOutlineItems,
-    collectMdFindHits,
-    scrollToMdHeading,
-    jumpMdFind,
-    closePreview,
-    requestClosePreview,
-    togglePreviewFullscreen,
     baseForm,
     iconName,
     iconUrl,
