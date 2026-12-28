@@ -16,6 +16,7 @@ interface UseChatNavigationParams {
   routeAgentId: string | undefined;
   threadId: string | undefined;
   resolvedAgentId: string | null | undefined;
+  agentsLoading?: boolean;
   activeThreadId: string | null;
   sessions: Session[];
   sessionsLoading: boolean;
@@ -24,13 +25,17 @@ interface UseChatNavigationParams {
   clearMessages: () => void;
   ensureThreadInList: (threadId: string) => Promise<ThreadProbeResult>;
   fetchSessions: (activeId?: string) => Promise<Session[]>;
-  refreshAgents: (opts?: { silent?: boolean }) => Promise<void>;
+  refreshAgents: (opts?: {
+    silent?: boolean;
+    force?: boolean;
+  }) => Promise<void>;
 }
 
 export function useChatNavigation({
   routeAgentId,
   threadId,
   resolvedAgentId,
+  agentsLoading,
   activeThreadId,
   sessions,
   sessionsLoading,
@@ -70,20 +75,21 @@ export function useChatNavigation({
     if (!resolvedAgentId) return;
     void octopAgentsApi
       .markRead(resolvedAgentId)
-      .then(() => refreshAgents({ silent: true }))
+      .then(() => refreshAgents({ silent: true, force: true }))
       .catch(() => {});
   }, [resolvedAgentId, refreshAgents]);
 
   useEffect(() => {
-    if (!resolvedAgentId) return;
+    // A deep link can supply an id before AgentProvider finishes loading.
+    // Don't invalidate that first snapshot for an unread badge update.
+    if (!resolvedAgentId || agentsLoading) return;
     if (markedAgentReadRef.current === resolvedAgentId) return;
     markedAgentReadRef.current = resolvedAgentId;
     markAgentRead();
-  }, [resolvedAgentId, markAgentRead]);
+  }, [resolvedAgentId, agentsLoading, markAgentRead]);
 
   useEffect(() => {
     const refreshBadges = () => void refreshAgents({ silent: true });
-    refreshBadges();
     const intervalId = window.setInterval(refreshBadges, 10_000);
     const onVisibility = () => {
       if (document.visibilityState === "visible") refreshBadges();

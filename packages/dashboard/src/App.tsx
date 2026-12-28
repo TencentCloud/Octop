@@ -12,7 +12,7 @@ import {
   useDesktopChrome,
 } from "./hooks/useDesktopChrome";
 import { useNativeWindowChrome } from "./hooks/useNativeWindowChrome";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { routerBasename } from "./utils/publicUrl";
 import { useTranslation } from "react-i18next";
 import MainLayout from "./layouts/MainLayout";
@@ -22,6 +22,7 @@ import SetupPage from "./pages/Setup";
 import InvitePage from "./pages/Invite";
 import SharePage from "./pages/Share";
 import AuthGuard from "./components/AuthGuard";
+import LiveControlPage from "./components/LiveControl/LiveControlPage";
 import PwaUpdatePrompt from "./components/PwaUpdatePrompt";
 import DesktopWindowDragBand from "./components/DesktopWindowDragBand";
 import WindowsAppMenu from "./components/WindowsAppMenu";
@@ -32,6 +33,7 @@ import { useBranding } from "./context/branding";
 import { AgentProvider } from "./context/AgentContext";
 import { LayoutModeProvider } from "./context/LayoutModeContext";
 import { VoiceOutputProvider } from "./context/VoiceOutputContext";
+import { LIVE_CONTROL_PATH } from "./utils/liveControl";
 import { useUnauthorizedRedirect } from "./hooks/useUnauthorizedRedirect";
 
 function ThemedApp() {
@@ -44,6 +46,8 @@ function ThemedApp() {
   dayjs.locale(isZh ? "zh-cn" : "en");
 
   useUnauthorizedRedirect();
+  // The floating capsule is a bare window: no title bar, no update prompt.
+  const bare = useLocation().pathname === LIVE_CONTROL_PATH;
 
   const pageTitle = useBranding().page_title || t("app.pageTitle");
   useEffect(() => {
@@ -53,17 +57,27 @@ function ThemedApp() {
   return (
     <UiAppProvider>
       <DesktopChromeProvider value={desktopChrome}>
-        <PwaUpdatePrompt />
+        {bare ? null : <PwaUpdatePrompt />}
         {/* Login, setup and invite sit outside MainLayout, so the drag
               strip has to live above the router, not only inside the shell. */}
-        <DesktopWindowDragBand />
-        <WindowsAppMenu />
+        {bare ? null : <DesktopWindowDragBand />}
+        {bare ? null : <WindowsAppMenu />}
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/login/oidc/complete" element={<OidcComplete />} />
           <Route path="/setup" element={<SetupPage />} />
           <Route path="/invite" element={<InvitePage />} />
           <Route path="/share/:shareId" element={<SharePage />} />
+          <Route
+            path={LIVE_CONTROL_PATH}
+            element={
+              <AuthGuard>
+                <AgentProvider>
+                  <LiveControlPage />
+                </AgentProvider>
+              </AuthGuard>
+            }
+          />
           <Route
             path="/*"
             element={

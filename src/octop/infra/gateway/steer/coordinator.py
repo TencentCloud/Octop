@@ -54,6 +54,7 @@ _CONTINUATION_META_KEYS = frozenset(
         "reasoning_effort",
         "conversation_mode",
         "hitl_policy",
+        "surface",
         "target_agent_ids",
         COMPOSER_CTX_KEY,
     }
@@ -627,7 +628,12 @@ class SteerCoordinator:
             state = self._by_thread.get(thread_id.strip())
             if state is None or not state.queue:
                 return None
-            if state.continuation_count >= STEER_CONTINUATION_CAP:
+            # Live Control interrupts per sentence, so one long task can pass the
+            # cap; each continuation there is something the user just said.
+            if (
+                not self._is_live_control(state)
+                and state.continuation_count >= STEER_CONTINUATION_CAP
+            ):
                 return self._discard_locked(state, reason="continuation_exhausted")
             items = list(state.queue)
             state.queue.clear()
@@ -692,6 +698,47 @@ class SteerCoordinator:
             self._remember_ended_turn(tid, state.turn_id, state.user_id)
             self._by_thread.pop(tid, None)
             return bundle
+
+    @staticmethod
+    def _is_live_control(state: TurnSteerState) -> bool:
+        return state.continuation_meta.get("surface") == "live_control"
+
+    def unpark_live_control(self, thread_id: str) -> bool:
+        """Accept steers again while an answered Live Control turn runs on.
+
+        Returns whether the caller has to :meth:`repark` when that run ends.
+        """
+        with self._lock:
+            state = self._by_thread.get(thread_id.strip())
+            if (
+                state is None
+                or state.phase != "hitl_paused"
+                or self._park_expired(state)
+                or not self._is_live_control(state)
+            ):
+                return False
+            state.phase = "between_model_steps"
+            state.parked_at = None
+            return True
+
+    def live_control_continues(self, thread_id: str) -> bool:
+        """Whether a Live Control resume ends in a turn for what was said meanwhile."""
+        with self._lock:
+            state = self._by_thread.get(thread_id.strip())
+            return (
+                state is not None
+                and state.phase == "hitl_paused"
+                and bool(state.queue)
+                and self._is_live_control(state)
+            )
+
+    def repark(self, thread_id: str) -> None:
+        """Leave the queue for the resume boundary, unless the user stopped the turn."""
+        with self._lock:
+            state = self._by_thread.get(thread_id.strip())
+            if state is not None and state.phase in STEERABLE_PHASES:
+                state.phase = "hitl_paused"
+                state.parked_at = time.time()
 
     def stage_hitl_pending(self, thread_id: str) -> tuple[DrainBundle, int] | None:
         """Describe parked steers without removing them.
