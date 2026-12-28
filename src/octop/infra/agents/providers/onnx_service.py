@@ -28,6 +28,10 @@ from octop.infra.agents.providers.onnx_catalog import (
     list_onnx_catalog_models,
 )
 from octop.infra.agents.providers.onnx_download import download_model_raced
+from octop.infra.agents.providers.onnx_windows import (
+    clear_windows_embedding_probe,
+    windows_embedding_probe,
+)
 from octop.infra.utils.paths import PathLayout
 from octop.infra.utils.runtime_packages import (
     PackageInstallSpec,
@@ -71,6 +75,9 @@ def local_embedding_deps_available() -> bool:
 
 
 def _probe_embedding_deps() -> bool:
+    probe = windows_embedding_probe()
+    if probe is not None:
+        return probe.models is not None
     try:
         import fastembed  # noqa: F401
     except ImportError:
@@ -82,6 +89,7 @@ def _reset_embedding_cache() -> None:
     global _embedding_deps_available
     with _deps_lock:
         _embedding_deps_available = None
+        clear_windows_embedding_probe()
         _model_weight_dirs.cache_clear()
         _model_weight_paths.cache_clear()
 
@@ -91,10 +99,23 @@ def _purge_failed_imports() -> None:
     _reset_embedding_cache()
 
 
+def _check_windows_runtime(*, refresh: bool = False) -> None:
+    probe = windows_embedding_probe(refresh=refresh)
+    if probe is not None and probe.error:
+        raise RuntimeError(probe.error)
+
+
+def _check_install() -> bool:
+    # The installer checks both before and after updating site-packages.
+    _check_windows_runtime(refresh=True)
+    return _probe_embedding_deps()
+
+
 def require_local_embedding_deps() -> None:
     """Raise RuntimeError when optional local-embedding extras are missing."""
     if local_embedding_deps_available():
         return
+    _check_windows_runtime()
     raise RuntimeError(
         "Local embedding components are not installed. "
         "Enable the ONNX service to install them automatically."
@@ -109,6 +130,7 @@ def ensure_local_embedding_deps(*, allow_install: bool | None = None) -> str:
     """
     if local_embedding_deps_available():
         return "ready"
+    _check_windows_runtime()
     if allow_install is None:
         allow_install = runtime_pip_allowed()
     if not allow_install:
@@ -117,7 +139,7 @@ def ensure_local_embedding_deps(*, allow_install: bool | None = None) -> str:
         # The installer probes again after purging failed imports.
         outcome = install_packages(
             _LOCAL_EMBEDDING_SPEC,
-            is_satisfied=_probe_embedding_deps,
+            is_satisfied=_check_install,
             import_modules=("fastembed", "huggingface_hub"),
         )
     finally:
