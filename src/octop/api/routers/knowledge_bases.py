@@ -28,6 +28,7 @@ from octop.api.common.upload_limit import read_upload_capped
 from octop.api.deps import current_user, get_server, require_any_permission, require_permission
 from octop.config import DEFAULT_MAX_UPLOAD_MB, MAX_MAX_UPLOAD_MB, upload_mb_to_bytes
 from octop.i18n import tr
+from octop.infra.agents.experts.avatar import MAX_AVATAR_BYTES
 from octop.infra.agents.providers.model_flags import (
     is_chat_eligible_model,
     is_vision_model,
@@ -1178,37 +1179,23 @@ async def create_base(
     def _create() -> dict[str, Any]:
         _check_visibility_grant(user, body)
         _require_usable(server, request)
-        access = _group_access(server)
-        if body.visibility is not None and access is not None:
-            access.validate_visibility(body.visibility, body.group_ids)
         create_kwargs: dict[str, Any] = {
             "owner_user_id": user.id,
             "name": body.name.strip(),
             "description": body.description.strip(),
             "default_open": body.default_open,
-            "shared": (
-                False
-                if body.visibility == "owner"
-                else True
-                if body.visibility in {"all", "groups"}
-                else body.shared
-            ),
+            "shared": body.shared,
             "icon_name": body.icon_name.strip(),
             "icon_url": body.icon_url.strip(),
             "max_documents": (
                 body.max_documents if body.max_documents is not None else MAX_DOCS_PER_KB
             ),
         }
+        if body.visibility is not None:
+            create_kwargs.update(visibility=body.visibility, group_ids=body.group_ids)
         if body.config is not None:
             create_kwargs["config"] = body.config
         base = _knowledge_service(server).create_base(**create_kwargs)
-        if body.visibility is not None and access is not None:
-            access.set_visibility(
-                RESOURCE_KNOWLEDGE_BASE,
-                base.id,
-                body.visibility,
-                body.group_ids,
-            )
         return _base_payload(server, base)
 
     try:
@@ -1313,20 +1300,14 @@ async def update_base(
         ) and body.model_fields_set <= {"shared", "visibility", "group_ids"}
         if not unshare_only:
             _check_private_write(server, user, kb_id)
-        access = _group_access(server)
-        if body.visibility is not None and access is not None:
-            access.validate_visibility(body.visibility, body.group_ids)
-        shared = body.shared
-        if body.visibility == "owner":
-            shared = False
-        elif body.visibility in {"all", "groups"}:
-            shared = True
         update_kwargs: dict[str, Any] = {
             "actor_user_id": user.id,
             "name": body.name.strip() if body.name is not None else None,
             "description": body.description.strip() if body.description is not None else None,
             "default_open": body.default_open,
-            "shared": shared,
+            "shared": body.shared,
+            "visibility": body.visibility,
+            "group_ids": body.group_ids,
             "icon_name": body.icon_name.strip() if body.icon_name is not None else None,
             "icon_url": body.icon_url.strip() if body.icon_url is not None else None,
             "max_documents": body.max_documents,
@@ -1335,19 +1316,6 @@ async def update_base(
         if body.config is not None:
             update_kwargs["config"] = body.config
         updated = _knowledge_service(server).update_base(kb_id, **update_kwargs)
-        if body.visibility is not None and access is not None:
-            access.set_visibility(
-                RESOURCE_KNOWLEDGE_BASE,
-                kb_id,
-                body.visibility,
-                body.group_ids,
-            )
-        elif (
-            shared is False
-            and access is not None
-            and not user_has_permission(user, "knowledge_bases")
-        ):
-            access.clear(RESOURCE_KNOWLEDGE_BASE, kb_id)
         return _base_payload(server, updated)
 
     try:
@@ -1396,31 +1364,27 @@ async def upload_kb_avatar(
         write_profile_avatar,
     )
 
-    try:
-        _knowledge_service(server).require_owner(
-            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
-        )
-        write_profile_avatar(
-            _kb_avatars(server),
-            kb_id,
-            await file.read(),
-        )
+    def _upload(service: KnowledgeService, content: bytes) -> dict[str, str]:
+        avatars = _kb_avatars(server)
+        write_profile_avatar(avatars, kb_id, content)
         icon_url = _kb_avatar_api_path(kb_id)
-        updated = _knowledge_service(server).update_base(
+        service.update_base(
             kb_id,
             actor_user_id=user.id,
             icon_url=icon_url,
             is_admin=_is_admin(user),
         )
-        display = (
-            profile_avatar_url(
-                _kb_avatars(server),
-                kb_id,
-                icon_url,
-            )
-            or icon_url
+        return {"icon_url": profile_avatar_url(avatars, kb_id, icon_url) or icon_url}
+
+    try:
+        service = _knowledge_service(server)
+        await asyncio.to_thread(
+            service.require_owner, kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
         )
-        return {"icon_url": display or updated.icon_url}
+        content = await read_upload_capped(
+            file, max_bytes=MAX_AVATAR_BYTES, code=ErrorCode.AVATAR_TOO_LARGE
+        )
+        return await asyncio.to_thread(_upload, service, content)
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
@@ -2003,7 +1967,11 @@ async def download_document_file(
     return FileResponse(
         path=path,
         media_type=content_type or "application/octet-stream",
-        headers={"Content-Disposition": content_disposition(filename, disposition=disposition)},
+        headers={
+            "Content-Disposition": content_disposition(filename, disposition=disposition),
+            "Content-Security-Policy": "sandbox",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 
