@@ -1484,6 +1484,7 @@ class GlobalProcessor:
         hitl_paused = False
         failure_saved = False
         turn = await self._begin_chat(agent_id, thread_id, user_id)
+        im_turn = bool(msg.channel_type) and not ThreadRegistry.is_virtual_channel(channel_type)
         usage_tracker = turn.usage
         history_tracker = TurnHistoryTracker.from_request({})
         projection_state = StreamProjectionState()
@@ -1538,6 +1539,7 @@ class GlobalProcessor:
                 agent_id=agent_id,
                 session_key=session_key,
                 source=f"{msg.channel_type}/{msg.channel_id}",
+                message_id=f"im:{turn.id}" if im_turn else None,
                 allowed_tools=getattr(msg, "allowed_tools", None),
                 content=content,
                 model=model_ref,
@@ -1571,6 +1573,17 @@ class GlobalProcessor:
             )
             turn.bind(request)
             history_tracker = TurnHistoryTracker.from_request(request)
+            if im_turn:
+                # The final projection carries this same user message ID and
+                # append_if_ready skips it, even when the reply is interrupted.
+                await self._append_history(thread_id, history_tracker)
+                # Surface untitled threads and move old conversations into the
+                # first page before clients refetch their thread lists.
+                try:
+                    await self._offloop(self._thread_registry.touch_last_active, thread_id)
+                except Exception:
+                    logger.warning("Failed to touch IM thread %s", thread_id, exc_info=True)
+                await self._notify_im_thread(turn, active=True)
             self._mark_care_replied(
                 agent_id=agent_id,
                 thread_id=thread_id,
@@ -1655,15 +1668,41 @@ class GlobalProcessor:
                         content=[TextContent(text=hint)],
                     )
         finally:
-            if not failure_saved and (not stream_ok and not hitl_paused):
-                if not turn.finished:
-                    turn.stopped = True
-                    await self.finish_chat(thread_id, turn.id)
-                discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
-                await self._persist_incomplete_turn(
-                    thread_id, history_tracker, title_source=msg.text
-                )
+            try:
+                if not failure_saved and (not stream_ok and not hitl_paused):
+                    if not turn.finished:
+                        turn.stopped = True
+                        await self.finish_chat(thread_id, turn.id)
+                    discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
+                    await self._persist_incomplete_turn(
+                        thread_id, history_tracker, title_source=msg.text
+                    )
+            finally:
+                if im_turn:
+                    await self._notify_im_thread(turn, active=False)
         yield MessageEvent.completed()
+
+    async def _notify_im_thread(self, turn: ChatTurn, *, active: bool) -> None:
+        """Invalidate the owner's dashboard without forwarding private IM content."""
+        hub = getattr(self._gateway, "ws_hub", None)
+        if hub is None:
+            return
+        try:
+            if active:
+                hub.mark_im_turn_active(turn.thread_id, turn.id)
+            else:
+                hub.mark_im_turn_idle(turn.thread_id, turn.id)
+            async with asyncio.timeout(1):
+                await hub.push_to_user(
+                    turn.user_id,
+                    {
+                        "type": "im.thread_changed",
+                        "thread_id": turn.thread_id,
+                        "agent_id": turn.agent_id,
+                    },
+                )
+        except Exception:
+            logger.debug("IM dashboard refresh failed thread=%s", turn.thread_id, exc_info=True)
 
     def _session_executions(self) -> Any:
         from octop.infra.gateway.session_execution import SessionExecutionRegistry  # noqa: PLC0415
@@ -2945,6 +2984,9 @@ class GlobalProcessor:
             agent_id = getattr(row, "agent_id", None)
         if agent_id:
             await self._record_file_checkpoints(agent_id, thread_id, tracker)
+        await self._append_history(thread_id, tracker)
+
+    async def _append_history(self, thread_id: str, tracker: TurnHistoryTracker) -> None:
         if self._thread_message_repo is None:
             return
         try:

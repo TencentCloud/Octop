@@ -4,6 +4,7 @@ import {
   claimSystemPush,
   markPushHandled,
   parseDashboardPushFrame,
+  parseImThreadChangedFrame,
   parseTurnEndedFrame,
   PUSH_HANDLED_TTL_MS,
   readSystemNotifyPermission,
@@ -12,6 +13,21 @@ import {
   truncatePushText,
   wasPushHandled,
 } from "./dashboardPushToast";
+
+describe("parseImThreadChangedFrame", () => {
+  it("accepts only a scoped IM refresh and never forwards text as a toast", () => {
+    const frame = { type: "im.thread_changed", agent_id: "a", thread_id: "t" };
+    expect(parseImThreadChangedFrame({ ...frame, text: "private" })).toEqual(
+      frame,
+    );
+    expect(parseDashboardPushFrame({ ...frame, text: "private" })).toBeNull();
+    expect(parseImThreadChangedFrame({ ...frame, agent_id: " " })).toBeNull();
+    expect(parseImThreadChangedFrame({ ...frame, thread_id: null })).toBeNull();
+    expect(
+      parseImThreadChangedFrame({ ...frame, type: "dashboard_push" }),
+    ).toBeNull();
+  });
+});
 
 describe("parseDashboardPushFrame", () => {
   it("accepts a dashboard_push frame", () => {
