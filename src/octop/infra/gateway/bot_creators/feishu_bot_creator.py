@@ -60,6 +60,37 @@ STATE_DIR = tempfile.gettempdir()
 MIN_LARK_OAPI = (1, 5, 5)
 _SAFE_SCOPE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
+# Incremental scopes requested on top of Feishu's default IM bot template (preset=True)
+# so auto-enabled Feishu CLI tools (calendar / docs / bitable) work out of the box.
+DEFAULT_TOOL_ADDONS: dict[str, Any] = {
+    "preset": True,
+    "scopes": {
+        "tenant": [
+            "calendar:calendar:readonly",
+            "calendar:calendar.event:read",
+            "calendar:calendar.event:create",
+            "calendar:calendar.event:update",
+            "docx:document:readonly",
+            "docx:document:create",
+            "drive:drive:readonly",
+            "bitable:app:readonly",
+            "bitable:app",
+        ],
+        "user": [
+            "calendar:calendar:readonly",
+            "calendar:calendar.event:read",
+            "calendar:calendar.event:create",
+            "calendar:calendar.event:update",
+            "search:docs:read",
+            "docx:document:readonly",
+            "docx:document:create",
+            "drive:drive:readonly",
+            "bitable:app:readonly",
+            "bitable:app",
+        ],
+    },
+}
+
 
 def _pcfg(key: str) -> Any:
     return _PLATFORM_CONFIGS[PLATFORM][key]
@@ -190,6 +221,7 @@ def register_feishu_app(*, avatar_url: str = "", greeting: str = "") -> dict[str
         domain=str(_pcfg("accounts_domain")),
         lark_domain=str(_pcfg("lark_domain")),
         app_preset=app_preset,
+        addons=DEFAULT_TOOL_ADDONS,
         create_only=True,
     )
     if not isinstance(result, dict):

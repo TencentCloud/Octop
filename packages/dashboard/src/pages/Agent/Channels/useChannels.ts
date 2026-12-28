@@ -8,7 +8,7 @@
  * (a list of ``ChannelRow`` per agent, keyed by id, instead of a
  * ``ChannelKind → SingleChannelConfig`` map).
  */
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { request } from "@/api/request";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
@@ -16,12 +16,31 @@ import { showApiError } from "@/utils/showApiToast";
 
 import { message } from "@/utils/message";
 
+export interface ChannelManagedConnector {
+  instance_id: string;
+  kind: string;
+  mcp_server_name: string;
+  display_name: string;
+  status:
+    | "ready"
+    | "installing_cli"
+    | "awaiting_auth"
+    | "cli_missing"
+    | "failed";
+  auto_attached: boolean;
+  cli_installed: boolean;
+  cli_installing: boolean;
+  install_command: string;
+  error?: string | null;
+}
+
 export interface ChannelRow {
   id: string;
   agent_id: string;
   kind: string;
   name: string;
   enabled: boolean;
+  managed_connector?: ChannelManagedConnector | null;
   runtime?: {
     connected: boolean;
     error?: string | null;
@@ -215,6 +234,18 @@ export function useChannels(agentId: string | null) {
     },
     [agentId],
   );
+
+  const hasInstallingCli = channels.some(
+    (c) => c.managed_connector?.status === "installing_cli",
+  );
+
+  useEffect(() => {
+    if (!agentId || !hasInstallingCli) return;
+    const timer = window.setInterval(() => {
+      void fetchChannels();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [agentId, hasInstallingCli, fetchChannels]);
 
   return {
     channels,

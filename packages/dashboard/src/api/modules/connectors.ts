@@ -73,6 +73,8 @@ export interface ConnectorInstance {
   can_manage: boolean;
   /** Custom MCP servers using OAuth: whether the user has to authorize (again). */
   auth_status?: ConnectorAuthStatus;
+  source_channel_id?: string | null;
+  source_channel_name?: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -208,6 +210,8 @@ export interface ConnectorCliInstallResult {
   installed: boolean;
   binary_path?: string | null;
   version?: string | null;
+  min_version?: string | null;
+  outdated?: boolean;
   error?: string;
 }
 
@@ -399,13 +403,15 @@ export const connectorsApi = {
       `/connectors/${encodeURIComponent(kind)}/cli-status`,
     ),
 
-  installCli: (kind: string) =>
-    request<ConnectorCliInstallResult>(
-      `/connectors/${encodeURIComponent(kind)}/install-cli`,
+  installCli: (kind: string, options?: { upgrade?: boolean }) => {
+    const query = options?.upgrade ? "?upgrade=true" : "";
+    return request<ConnectorCliInstallResult>(
+      `/connectors/${encodeURIComponent(kind)}/install-cli${query}`,
       {
         method: "POST",
       },
-    ),
+    );
+  },
 
   agentlyAuth: (
     instanceId: string,

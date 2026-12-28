@@ -863,6 +863,12 @@
     "tool_hint_end": "✅ {tool_name} 已完成",
     "delivery_unbound": "该通道已解绑，无法向这个私聊投递。",
     "install_welcome_prompt": "介绍一下你自己。用几句话说明你能帮我做什么，并给出几个我可以直接复制去问你的例子。",
+    "platform": {
+      "wecom": "企业微信",
+      "feishu": "飞书",
+      "dingtalk": "钉钉"
+    },
+    "managed_connector_name": "{agent_name} · {platform}",
     "runtime": {
       "disabled": "频道已停用",
       "unregistered": "未注册",

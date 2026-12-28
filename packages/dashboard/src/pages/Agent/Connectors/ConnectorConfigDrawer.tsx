@@ -369,26 +369,27 @@ export function ConnectorConfigDrawer({
 
   const handleInstallCli = async () => {
     if (!entry || !isHostCliConnector(entry.kind) || installingCli) return;
-    if (cliInfo?.installed) {
+    const canUpgradeNpm = Boolean(cliInfo?.installed && cliInfo.npm_package);
+    if (cliInfo?.installed && !canUpgradeNpm) {
       await handleRefreshCliStatus();
       return;
     }
     setInstallingCli(true);
     try {
-      const result = await connectorsApi.installCli(entry.kind);
+      const result = await connectorsApi.installCli(
+        entry.kind,
+        canUpgradeNpm ? { upgrade: true } : undefined,
+      );
       setCliInfo(result);
       setCliRefreshTick((tick) => tick + 1);
       if (result.ok) {
+        const key = canUpgradeNpm
+          ? "connectors.cliUpgradeSuccess"
+          : result.already_installed
+            ? "connectors.cliAlreadyInstalled"
+            : "connectors.cliInstallSuccess";
         message.success(
-          result.already_installed
-            ? t("connectors.cliAlreadyInstalled", {
-                binary: result.binary,
-                defaultValue: `${result.binary} 已安装`,
-              })
-            : t("connectors.cliInstallSuccess", {
-                binary: result.binary,
-                defaultValue: `${result.binary} 安装成功`,
-              }),
+          t(key, { binary: result.binary, version: result.version ?? "" }),
         );
       } else {
         message.error(

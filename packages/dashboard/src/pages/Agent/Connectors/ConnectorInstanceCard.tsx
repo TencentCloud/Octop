@@ -181,11 +181,19 @@ export function ConnectorInstanceCard({
       <OctopCardFooter>
         <OctopCardFooterStart>
           <OctopCardHint>
-            {!instance.has_credentials
-              ? t("connectors.noCredentials", "缺少凭证")
-              : editable
-                ? t("connectors.clickToManage", "点击管理此连接")
-                : t("connectors.sharedReadonly", "共享连接器，仅所有者可管理")}
+            {instance.source_channel_name
+              ? t("connectors.fromChannel", {
+                  name: instance.source_channel_name,
+                  defaultValue: `来自通道：${instance.source_channel_name}`,
+                })
+              : !instance.has_credentials
+                ? t("connectors.noCredentials", "缺少凭证")
+                : editable
+                  ? t("connectors.clickToManage", "点击管理此连接")
+                  : t(
+                      "connectors.sharedReadonly",
+                      "共享连接器，仅所有者可管理",
+                    )}
           </OctopCardHint>
         </OctopCardFooterStart>
         {instance.can_manage ? (

@@ -1,6 +1,12 @@
 import type { ComponentType } from "react";
 import { Button } from "@octop/ui";
-import { CheckCircle2, Copy, Download, ExternalLink } from "lucide-react";
+import {
+  CheckCircle2,
+  Copy,
+  Download,
+  ExternalLink,
+  RefreshCw,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -85,6 +91,8 @@ export function HostCliActions({
   if (!config) return null;
 
   const installed = cliInfo?.installed === true;
+  const outdated = cliInfo?.outdated === true;
+  const canUpgradeNpm = Boolean(installed && cliInfo?.npm_package);
   const installCommand =
     cliInfo?.install_command || config.fallbackInstallCommand;
   const docsUrl =
@@ -94,14 +102,24 @@ export function HostCliActions({
     <>
       {canInstallCli && (
         <Button
-          type={installed ? "default" : "primary"}
-          icon={installed ? <CheckCircle2 size={14} /> : <Download size={14} />}
+          type={!installed || outdated ? "primary" : "default"}
+          icon={
+            canUpgradeNpm ? (
+              <RefreshCw size={14} />
+            ) : installed ? (
+              <CheckCircle2 size={14} />
+            ) : (
+              <Download size={14} />
+            )
+          }
           loading={installingCli}
           onClick={onInstall}
         >
-          {installed
-            ? t("connectors.cliReady", "CLI 已就绪")
-            : t("connectors.installCli", "安装 CLI")}
+          {canUpgradeNpm
+            ? t("connectors.upgradeCli", "升级 CLI")
+            : installed
+              ? t("connectors.cliReady", "CLI 已就绪")
+              : t("connectors.installCli", "安装 CLI")}
         </Button>
       )}
       {!canInstallCli && installed && (
@@ -153,7 +171,9 @@ export function HostCliStatusPanel({
   if (!config) return null;
 
   const ExtraPanel = config.ExtraPanel;
-  const needsInstall = cliInfo && (!cliInfo.installed || cliInfo.ok === false);
+  const needsInstall =
+    cliInfo &&
+    (!cliInfo.installed || cliInfo.outdated === true || cliInfo.ok === false);
 
   return (
     <>
@@ -165,7 +185,16 @@ export function HostCliStatusPanel({
               : "mb-4 flex flex-col gap-2 rounded-md border border-border bg-muted px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground"
           }
         >
-          {cliInfo.installed ? (
+          {cliInfo.installed && cliInfo.outdated ? (
+            <div>
+              {t("connectors.cliOutdatedHint", {
+                binary: cliInfo.binary,
+                version: cliInfo.version ?? "",
+                minVersion: cliInfo.min_version ?? "",
+                defaultValue: `主机上的 ${cliInfo.binary}（${cliInfo.version ?? "旧版"}）版本过旧，需升级至 ≥ ${cliInfo.min_version} 才能使用完整工具。请点击「升级 CLI」。`,
+              })}
+            </div>
+          ) : cliInfo.installed ? (
             <div>
               {t("connectors.cliInstalledHint", {
                 binary: cliInfo.binary,

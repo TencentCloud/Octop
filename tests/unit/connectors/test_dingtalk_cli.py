@@ -132,3 +132,25 @@ def test_large_output_is_truncated_with_a_hint(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(dingtalk_cli, "run_cli", lambda argv, **_: "x" * 40_000)
     out = dingtalk_cli.call_tool({"cli_config_key": "i"}, "dws", {"args": "chat +chat-messages"})
     assert out.startswith("x" * 32_000) and "truncated 8000 chars" in out
+
+
+def test_humanize_auth_and_scope_errors(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    monkeypatch.setattr(dingtalk_cli, "resolve_binary", lambda _n: fake_bin_path("dws"))
+
+    def _raise_auth(*_a, **_k):
+        raise ValueError("Error: not logged in, run `dws auth login` first")
+
+    monkeypatch.setattr(dingtalk_cli, "run_cli", _raise_auth)
+    with pytest.raises(ValueError, match="登录授权") as ei:
+        dingtalk_cli.call_tool({"cli_config_key": "i"}, "dws", {"args": "calendar list"})
+    assert "dws auth login" not in str(ei.value)
+    assert "禁止" in str(ei.value)
+
+    def _raise_perm(*_a, **_k):
+        raise ValueError("access denied: missing scope calendar.read")
+
+    monkeypatch.setattr(dingtalk_cli, "run_cli", _raise_perm)
+    with pytest.raises(ValueError, match="钉钉开放平台") as ei2:
+        dingtalk_cli.call_tool({"cli_config_key": "i"}, "dws", {"args": "calendar list"})
+    assert "禁止" in str(ei2.value)

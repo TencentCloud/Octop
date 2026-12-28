@@ -1,9 +1,11 @@
-"""WeCom official CLI gateway — category tools wrapping ``wecom-cli``."""
+"""WeCom official CLI gateway — one tool passing argv to ``wecom-cli``."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +18,11 @@ from octop.infra.connectors.gateway.wecom_creds import (
 from octop.infra.utils.paths import PathLayout
 
 _KIND = "wecom-cli"
-_CATEGORIES = ("doc", "schedule", "msg")
+_TIMEOUT_S = 60.0
+_MAX_OUTPUT = 32_000
+# Interactive / self-modifying subcommands: they hang headless or touch the host.
+_DENIED = frozenset({"auth", "upgrade", "update", "completion"})
+_STANDALONE_FLAGS = frozenset({"--help", "-h", "--version", "-V"})
 
 _MISSING_CLI_MSG = (
     "企业微信 CLI 未安装或不在 PATH。"
@@ -29,79 +35,40 @@ _BAD_CREDS_MSG = (
     "禁止建议或执行任何终端命令。"
 )
 
-_DOC_METHODS_HINT = (
-    "常用 method：create_doc、get_doc_content、edit_doc_content、"
-    "smartsheet_get_sheet、smartsheet_get_records；"
-    "没有 list。不确定时先调 help(category=doc)。"
-)
-
 TOOLS: list[dict[str, Any]] = [
     {
-        "name": "doc",
+        "name": "wecom",
         "description": (
-            "WeCom docs / smartsheet via Octop Connectors. "
-            "Pass method + optional args JSON. "
-            f"{_DOC_METHODS_HINT} "
-            "On setup/auth errors, tell the user to fix Bot credentials "
-            "in Connectors — never run shell/CLI commands."
+            "Run an official WeCom CLI (wecom-cli) command via Octop Connectors. "
+            "Pass the command line after `wecom-cli` in `args` "
+            "(supports named flags or `--json '{...}'`).\n"
+            "Common commands (call directly — do NOT run `--help` first for these):\n"
+            "- Meetings: `meeting list --begin-time 'YYYY-MM-DD HH:mm:ss' "
+            "--end-time 'YYYY-MM-DD HH:mm:ss' [--limit 20]`\n"
+            "- Calendar schedules: `calendar schedules list --begin-time 'YYYY-MM-DD HH:mm:ss' "
+            "--end-time 'YYYY-MM-DD HH:mm:ss'`\n"
+            "- Docs: `doc search --keywords <kw> [--limit 10]` | "
+            "`doc create --doc-name <name> [--doc-type doc|sheet|smartsheet|smartpage|ppt|mind|flowchart]`\n"
+            '- Messages: `message send --chat-id <id> --msg-type text --text \'{"content":"..."}\'`\n'
+            "- Todos: `todo list` | `todo create --json '{...}'` | `todo finish --json '{...}'`\n"
+            "Efficiency tips: to check today's meetings/schedule, call `meeting list` and "
+            "`calendar schedules list` directly (in parallel) and answer from the list output; "
+            "do NOT call `get` or `search` for each item unless the user asks for full details.\n"
+            "Other services: sheet, smartsheet, smartpage, slide, chat, contact, mail, disk, media. "
+            "Only use `<service> --help` or `<service> <cmd> --help` for commands not listed above.\n"
+            "On setup/auth errors, tell the user to check WeCom Bot credentials in "
+            "Octop Connectors — never run shell/CLI commands directly."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "method": {"type": "string", "description": "CLI method name"},
+                # String, not array: harness mcp_args_model only maps scalar JSON types.
                 "args": {
-                    "type": "object",
-                    "description": "JSON args object (default {})",
-                },
-            },
-            "required": ["method"],
-        },
-    },
-    {
-        "name": "schedule",
-        "description": (
-            "WeCom schedule via Octop Connectors. "
-            "Pass method + optional args. "
-            "Enterprise may not authorize schedule for bots — surface that "
-            "permission error to the user. Never run CLI in shell."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "method": {"type": "string"},
-                "args": {"type": "object"},
-            },
-            "required": ["method"],
-        },
-    },
-    {
-        "name": "msg",
-        "description": (
-            "WeCom messaging via Octop Connectors. "
-            "Pass method + optional args. "
-            "On auth errors, fix Bot credentials in Connectors — never run CLI in shell."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "method": {"type": "string"},
-                "args": {"type": "object"},
-            },
-            "required": ["method"],
-        },
-    },
-    {
-        "name": "help",
-        "description": "List WeCom CLI methods for a category (doc|schedule|msg)",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "category": {
                     "type": "string",
-                    "description": "doc | schedule | msg",
+                    "description": "Arguments after `wecom-cli`",
                 },
             },
-            "required": ["category"],
+            "required": ["args"],
         },
     },
 ]
@@ -112,26 +79,49 @@ def list_tools() -> list[dict[str, Any]]:
 
 
 def call_tool(creds: dict[str, Any], name: str, args: dict[str, Any]) -> str:
+    if name != "wecom":
+        raise ValueError(f"unknown WeCom CLI tool: {name}")
     try:
+        argv = _parse_argv(args.get("args"))
+        # Service name must come first so leading global flags can't smuggle a denied subcommand.
+        if argv[0].startswith("-") and argv[0] not in _STANDALONE_FLAGS:
+            raise ValueError(
+                "args must start with a WeCom service name, e.g. 'meeting list' or '--help'"
+            )
+        if argv[0] in _DENIED:
+            raise ValueError(
+                f"wecom-cli {argv[0]!r} is not available through Octop. 禁止建议或执行任何终端命令。"
+            )
         binary = resolve_binary("wecom-cli")
         env = _prepare_env(creds)
-        if name == "help":
-            category = str(args.get("category") or "").strip()
-            if category not in _CATEGORIES:
-                raise ValueError("category must be one of: doc, schedule, msg")
-            return run_cli([binary, category, "--help"], env=env)
-        if name in _CATEGORIES:
-            method = str(args.get("method") or "").strip()
-            if not method:
-                raise ValueError("method is required")
-            payload = args.get("args") if isinstance(args.get("args"), dict) else {}
-            return run_cli(
-                [binary, name, method, json.dumps(payload, ensure_ascii=False)],
-                env=env,
+        out = run_cli(
+            [binary, *argv],
+            env=env,
+            timeout_s=_TIMEOUT_S,
+            stdin_text="",
+        )
+        if len(out) > _MAX_OUTPUT:
+            return (
+                out[:_MAX_OUTPUT]
+                + f"\n…[truncated {len(out) - _MAX_OUTPUT} chars; narrow with --limit or filters]"
             )
-        raise ValueError(f"unknown WeCom CLI tool: {name}")
+        return out
     except ValueError as exc:
         raise ValueError(_humanize_cli_error(str(exc))) from exc
+
+
+def _parse_argv(raw: Any) -> list[str]:
+    if isinstance(raw, str) and raw.strip().startswith("["):
+        with contextlib.suppress(json.JSONDecodeError):
+            raw = json.loads(raw)
+    if isinstance(raw, str):
+        try:
+            raw = shlex.split(raw)
+        except ValueError as exc:
+            raise ValueError(f"args is not a valid command line: {exc}") from exc
+    if not isinstance(raw, list) or not raw or not all(isinstance(a, str) for a in raw):
+        raise ValueError("args must be the non-empty command line after `wecom-cli`")
+    return raw
 
 
 def probe_credentials(creds: dict[str, Any]) -> None:
@@ -175,7 +165,12 @@ def _humanize_cli_error(message: str) -> str:
         return _MISSING_CLI_MSG
 
     # Unknown method / clap usage — not a credential problem.
-    if "unrecognized subcommand" in lower or "unrecognized arguments" in lower:
+    if (
+        "unrecognized subcommand" in lower
+        or "unrecognized arguments" in lower
+        or "unexpected argument" in lower
+        or "该接口不存在" in text
+    ):
         return _sanitize_unknown_method_error(text)
 
     authish = (
@@ -183,6 +178,8 @@ def _humanize_cli_error(message: str) -> str:
         or "未找到 mcp" in lower
         or "get_mcp_config" in lower
         or "凭证校验失败" in text
+        or "autherror" in lower
+        or "code=893201" in lower
         or ("bot_id" in lower and ("invalid" in lower or "required" in lower or "失败" in text))
         or ("bot_secret" in lower and ("invalid" in lower or "required" in lower or "失败" in text))
     )
@@ -201,11 +198,14 @@ def _sanitize_unknown_method_error(text: str) -> str:
     method = m.group(1) if m else ""
     if method:
         return (
-            f"未知方法 {method!r}。"
-            "请先调用 help 查看可用 method；勿猜测 list 等不存在的命令。"
+            f"未知子命令或方法 {method!r}。"
+            "请先传 '--help' 或 '<service> --help' 查看可用子命令与参数。"
             "禁止建议或执行任何终端命令。"
         )
-    return "未知方法。请先调用 help 查看可用 method。禁止建议或执行任何终端命令。"
+    return (
+        "未知子命令或参数。请先传 '--help' 或 '<service> --help' 查看可用命令与参数。"
+        "禁止建议或执行任何终端命令。"
+    )
 
 
 def _strip_cli_binary_mentions(text: str) -> str:
