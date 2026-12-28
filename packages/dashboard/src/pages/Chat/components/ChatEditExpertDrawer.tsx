@@ -30,7 +30,7 @@ export default function ChatEditExpertDrawer({
   );
   const finish = () => {
     onClose();
-    void refresh({ silent: true });
+    void refresh({ silent: true, force: true });
   };
   return (
     <>
@@ -48,7 +48,7 @@ export default function ChatEditExpertDrawer({
         onClose={onClose}
         onSaved={finish}
         onIconUrlChange={() => {
-          void refresh({ silent: true });
+          void refresh({ silent: true, force: true });
         }}
       />
     </>

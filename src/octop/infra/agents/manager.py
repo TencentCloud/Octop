@@ -129,6 +129,7 @@ from octop.infra.connectors.builder import (
 )
 from octop.infra.connectors.service import ConnectorService
 from octop.infra.db.repos.audit import ACTOR_SYSTEM
+from octop.infra.desktop import desktop_shell_enabled
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.skills.presentation import apply_skill_presentation, localize_skill_summary
 from octop.infra.skills.skill_package_store import SkillPackageStore
@@ -157,6 +158,17 @@ _BUILTIN_MCP_FAILURE_COOLDOWN_S = 60.0
 install_acp_permission_queue()
 install_acp_tool_titles()
 install_acp_file_edits()
+
+
+def _log_desktop_start_stage(started: float, stage: str) -> None:
+    if sys.platform == "win32" and desktop_shell_enabled():
+        logger.info(
+            "Desktop agent startup pid=%d start=%.6f stage=%s monotonic=%.6f",
+            os.getpid(),
+            started,
+            stage,
+            time.monotonic(),
+        )
 
 
 def _model_retry_on_failure(
@@ -4937,7 +4949,10 @@ class AgentManager:
             try:
                 from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
 
+                started = time.monotonic()
+                _log_desktop_start_stage(started, "config_begin")
                 cfg, metadata, tags, user_display = self._agent_runtime_bundle(row)
+                _log_desktop_start_stage(started, "config_ready")
                 # Team hosts already have AGENTS/SOUL/MEMORY from seed_team_template.
                 # Managed agents only keep AGENTS.md; the ACP runner owns skills
                 # and subagents under its own project directory.
@@ -4946,6 +4961,7 @@ class AgentManager:
                     and not is_team_agent(row)
                     and getattr(row, "kind", None) != "managed"
                 )
+                _log_desktop_start_stage(started, "harness_create_begin")
                 entry = await self._harness_manager.acreate_agent(
                     cfg,
                     agent_id=row.agent_id,
@@ -4953,7 +4969,9 @@ class AgentManager:
                     tags=tags,
                     init_workspace=seed_workspace,
                 )
+                _log_desktop_start_stage(started, "harness_create_resumed")
                 await self._post_start_agent(row, entry.agent, cfg, user_display=user_display)
+                _log_desktop_start_stage(started, "post_start_done")
                 self._repos.agent_repo.set_state(row.agent_id, "running", error=None)
                 logger.info("Agent %s (%s) started", row.agent_id, row.name)
                 return entry.agent
@@ -6092,6 +6110,7 @@ class AgentManager:
             ComputerUseActivityMiddleware,
         )
         from octop.infra.agents.middleware.host_dispatch_guard import HostDispatchGuardMiddleware
+        from octop.infra.agents.middleware.live_control import LiveControlMiddleware
         from octop.infra.agents.middleware.mcp_output_schema import (
             McpOutputSchemaMiddleware,
             harness_handles_mcp_tool_errors,
@@ -6131,6 +6150,7 @@ class AgentManager:
             ),
             ReasoningRequestMiddleware(),
             TeamDispatchBriefingMiddleware(),
+            LiveControlMiddleware(),
             TeamFileTargetMiddleware(agent_id=row.agent_id, lookup=self.get_agent),
             KnowledgeSearchHintMiddleware(),
             BrowserProfileMiddleware(workspace_dir=workspace_dir),

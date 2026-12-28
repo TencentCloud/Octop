@@ -69,7 +69,7 @@ describe("useChatSend — omit mcp_servers before connectors finish loading (#32
     });
 
     expect(sendMessage).toHaveBeenCalledTimes(1);
-    expect(sendMessage.mock.calls[0]?.[6]).toBeUndefined();
+    expect(sendMessage.mock.calls[0]?.[2]?.mcpServers).toBeUndefined();
   });
 
   it("omits mcpServers when connectorsReady is false on a brand-new thread", async () => {
@@ -127,7 +127,7 @@ describe("useChatSend — omit mcp_servers before connectors finish loading (#32
     });
 
     expect(sendMessage).toHaveBeenCalledTimes(1);
-    expect(sendMessage.mock.calls[0]?.[6]).toEqual([]);
+    expect(sendMessage.mock.calls[0]?.[2]?.mcpServers).toEqual([]);
   });
 
   it("sends explicit empty mcpServers in ask/plan mode even while connectors are loading", () => {
@@ -154,7 +154,7 @@ describe("useChatSend — omit mcp_servers before connectors finish loading (#32
     });
 
     expect(sendMessage).toHaveBeenCalledTimes(1);
-    expect(sendMessage.mock.calls[0]?.[6]).toEqual([]);
+    expect(sendMessage.mock.calls[0]?.[2]?.mcpServers).toEqual([]);
   });
 
   it("syncs composer settings onto __pending__ and the created thread on first send", async () => {
