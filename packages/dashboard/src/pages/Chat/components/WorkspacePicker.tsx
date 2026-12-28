@@ -87,7 +87,7 @@ export default function WorkspacePicker({
   if (isSandboxIsolated) {
     const hint = t(
       "project.picker.sandboxIsolatedHint",
-      "该专家运行在独立沙箱或远端环境（{{kind}}），Phase 1 本地工作区选择对其不生效，对话将自动使用专家自身的沙箱目录。",
+      "该专家运行在独立环境（{{kind}}），将自动使用其自身工作目录。",
       { kind: capability?.backend_kind ?? "" },
     );
     return (
@@ -101,10 +101,7 @@ export default function WorkspacePicker({
               >
                 <Lock className="size-3 shrink-0" aria-hidden />
                 <span>
-                  {t(
-                    "project.picker.sandboxIsolatedBadge",
-                    "沙箱独立目录（Docker/远端）",
-                  )}
+                  {t("project.picker.sandboxIsolatedBadge", "独立环境目录")}
                 </span>
               </span>
             }
@@ -128,7 +125,7 @@ export default function WorkspacePicker({
         <span className="truncate">
           {selectedWorkspace
             ? selectedWorkspace.title
-            : t("project.picker.noWorkspaceBound", "未绑定项目工作区")}
+            : t("project.picker.noWorkspaceBound", "未关联项目")}
         </span>
       </span>
     );
@@ -172,7 +169,7 @@ export default function WorkspacePicker({
               <span className="truncate">
                 {selectedWorkspace
                   ? selectedWorkspace.title
-                  : t("project.picker.defaultDir", "默认工作目录")}
+                  : t("project.picker.defaultDir", "选择项目")}
               </span>
               {selectedWorkspace?.is_git_repo && (
                 <GitBranch
@@ -196,7 +193,7 @@ export default function WorkspacePicker({
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("project.picker.searchPlaceholder", "筛选工作区…")}
+              placeholder={t("project.picker.searchPlaceholder", "搜索项目…")}
               className="h-6 border-0 bg-transparent p-0 text-xs shadow-none focus-visible:ring-0"
             />
             {query && (
@@ -224,10 +221,7 @@ export default function WorkspacePicker({
             >
               <Folder className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">
-                {t(
-                  "project.picker.noWorkspaceOption",
-                  "不使用项目工作区（默认目录）",
-                )}
+                {t("project.picker.noWorkspaceOption", "不关联项目")}
               </span>
               {selectedWorkspaceId === null && (
                 <Check className="size-3.5 shrink-0 text-primary" />
@@ -320,9 +314,7 @@ export default function WorkspacePicker({
                 className="flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs text-primary hover:bg-accent"
               >
                 <FolderPlus className="size-3.5 shrink-0" />
-                <span>
-                  {t("project.picker.addWorkspace", "添加本地工作区…")}
-                </span>
+                <span>{t("project.picker.addWorkspace", "添加项目…")}</span>
               </button>
             </div>
           )}

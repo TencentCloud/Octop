@@ -26,6 +26,7 @@ import {
 import { parseSkillSlugsInText } from "../utils/skillSlash";
 
 interface UseChatSendParams {
+  chatBasePath?: string;
   resolvedAgentId: string | null | undefined;
   activeThreadId: string | null;
   selectedModel: string | null;
@@ -72,6 +73,7 @@ export type ChatSendOverrides = {
 };
 
 export function useChatSend({
+  chatBasePath = "/chat",
   resolvedAgentId,
   activeThreadId,
   selectedModel,
@@ -207,12 +209,12 @@ export function useChatSend({
       chatStore.detachSessionKey(PENDING_THREAD_ID);
       chatStore.setMessages(PENDING_THREAD_ID, snap.messages);
       chatStore.clearMessages(EMPTY_CHAT_SESSION_KEY);
-      navigate(`/chat/${agent}/${PENDING_THREAD_ID}`);
+      navigate(`${chatBasePath}/${agent}/${PENDING_THREAD_ID}`);
 
       void resolvedId.then((tid) => {
         if (!tid) {
           chatStore.clearMessages(PENDING_THREAD_ID);
-          navigate(`/chat/${agent}`, { replace: true });
+          navigate(`${chatBasePath}/${agent}`, { replace: true });
           message.error(t("chat.createSessionFailed", "创建会话失败，请重试"));
           return;
         }
@@ -243,11 +245,12 @@ export function useChatSend({
           workspaceId,
         );
         notifyWorkspacesChanged();
-        navigate(`/chat/${agent}/${tid}`, { replace: true });
+        navigate(`${chatBasePath}/${agent}/${tid}`, { replace: true });
       });
       return true;
     },
     [
+      chatBasePath,
       activeThreadId,
       sendMessage,
       createSession,

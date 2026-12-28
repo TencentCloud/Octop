@@ -26,7 +26,6 @@ import {
   Plus,
   PlusCircle,
   RefreshCw,
-  Search,
   SlidersHorizontal,
 } from "lucide-react";
 import type {
@@ -42,7 +41,7 @@ import {
 } from "../../utils/desktopChrome";
 import { isMacPlatform } from "../../utils/railShortcuts";
 import { formatThreadTitle } from "../../pages/Chat/utils/threadTitle";
-import { buildNavSections, navItemLabel, type NavSection } from "../sidebarNav";
+import { buildNavSections, type NavSection } from "../sidebarNav";
 import { computeDistinguishingSuffixes } from "./pathSuffix";
 import { ProjectSidebarFooter } from "./ProjectSidebarFooter";
 import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
@@ -100,13 +99,6 @@ export interface ProjectSidebarProps {
   onNewUngroupedChat?: () => void;
 }
 
-const PRIMARY_SHORTCUT_KEYS = [
-  "experts",
-  "tasks",
-  "skill-packages",
-  "personalization",
-] as const;
-
 function sortAndFilterThreads(
   threads: WorkspaceThreadItem[],
   sort: ProjectThreadSort,
@@ -159,7 +151,6 @@ export default function ProjectSidebar({
   onToggleCollapse,
   onGoBack,
   onGoForward,
-  onOpenSearch,
   onNewPrimaryChat,
   onRefresh,
   onAddWorkspace,
@@ -191,23 +182,17 @@ export default function ProjectSidebar({
   }, [agents]);
 
   const navSections = useMemo<NavSection[]>(
-    () => buildNavSections(user, { mobileEnabled }),
+    () =>
+      buildNavSections(user, { mobileEnabled }).map((section) => ({
+        ...section,
+        items: section.items.map((item) =>
+          item.key === "chat"
+            ? { ...item, key: "projects", path: "/projects" }
+            : item,
+        ),
+      })),
     [user, mobileEnabled],
   );
-
-  const quickNavItems = useMemo(() => {
-    const byKey = new Map(
-      navSections.flatMap((s) => s.items.map((item) => [item.key, item])),
-    );
-    const chosen: Array<(typeof navSections)[number]["items"][number]> = [];
-    for (const key of PRIMARY_SHORTCUT_KEYS) {
-      if (key === "personalization" && byKey.has("skill-packages")) continue;
-      const found = byKey.get(key);
-      if (found) chosen.push(found);
-      if (chosen.length >= 3) break;
-    }
-    return chosen;
-  }, [navSections]);
 
   const filteredUngrouped = useMemo(
     () => sortAndFilterThreads(ungroupedThreads, threadSort, onlyActiveThreads),
@@ -219,7 +204,6 @@ export default function ProjectSidebar({
     workspaces.every((ws) => expandedIds.includes(ws.workspace_id));
 
   const newChatShortcut = isMac ? "⌘ N" : "Alt N";
-  const searchShortcut = isMac ? "⌘ K" : "Ctrl K";
 
   return (
     <TooltipProvider delay={200}>
@@ -332,51 +316,12 @@ export default function ProjectSidebar({
               </span>
             )}
           </button>
-
-          {onOpenSearch && (
-            <button
-              type="button"
-              onClick={onOpenSearch}
-              className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 text-left text-[13px] text-sidebar-foreground/90 transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
-            >
-              <Search className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">
-                {t("project.sidebar.search", "搜索")}
-              </span>
-              {!isMobile && (
-                <span className="shrink-0 text-[11px] text-muted-foreground/70">
-                  {searchShortcut}
-                </span>
-              )}
-            </button>
-          )}
-
-          {quickNavItems.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => onNavigate?.(item.path)}
-              className={cn(
-                "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 text-left text-[13px] transition-colors",
-                selectedNavKey === item.key
-                  ? "bg-sidebar-accent font-medium text-foreground"
-                  : "text-sidebar-foreground/90 hover:bg-sidebar-accent/70 hover:text-foreground",
-              )}
-            >
-              <span className="shrink-0 text-muted-foreground">
-                {item.icon}
-              </span>
-              <span className="min-w-0 flex-1 truncate">
-                {navItemLabel(item, t)}
-              </span>
-            </button>
-          ))}
         </div>
 
         {/* Folder Tree Control Bar (strictly folder-grouped) */}
         <div className="mx-2 flex h-8 shrink-0 items-center justify-between border-t border-sidebar-border/60 pt-1">
           <span className="px-1 text-[11px] font-medium text-muted-foreground">
-            {t("project.sidebar.workspacesTitle", "项目工作区")}
+            {t("project.sidebar.workspacesTitle", "工作区")}
           </span>
           <div className="flex items-center gap-0.5">
             {(onExpandAll || onCollapseAll) && workspaces.length > 0 && (
@@ -524,10 +469,7 @@ export default function ProjectSidebar({
                     <button
                       type="button"
                       onClick={onAddWorkspace}
-                      aria-label={t(
-                        "project.sidebar.addWorkspace",
-                        "添加工作区",
-                      )}
+                      aria-label={t("project.sidebar.addWorkspace", "添加项目")}
                       className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                     >
                       <FolderPlus className="size-3.5" />
@@ -535,7 +477,7 @@ export default function ProjectSidebar({
                   }
                 />
                 <TooltipContent side="top">
-                  {t("project.sidebar.addWorkspace", "添加工作区")}
+                  {t("project.sidebar.addWorkspace", "添加项目")}
                 </TooltipContent>
               </Tooltip>
             </div>
@@ -550,7 +492,7 @@ export default function ProjectSidebar({
                   <p className="text-xs text-muted-foreground">
                     {t(
                       "project.sidebar.emptyHint",
-                      "还没有绑定本地工作区，添加一个项目文件夹开始协作。",
+                      "暂无项目，添加一个文件夹开始。",
                     )}
                   </p>
                   <Button
@@ -561,7 +503,7 @@ export default function ProjectSidebar({
                     className="mt-2 h-7 gap-1 text-xs"
                   >
                     <FolderPlus className="size-3.5" />
-                    {t("project.sidebar.addWorkspace", "添加工作区")}
+                    {t("project.sidebar.addWorkspace", "添加项目")}
                   </Button>
                 </div>
               ) : (
@@ -624,10 +566,7 @@ export default function ProjectSidebar({
             <div className="flex items-center justify-between px-1.5 py-1">
               <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground">
                 <span className="truncate">
-                  {t(
-                    "project.sidebar.ungroupedTitle",
-                    "其他对话（未归属 / 沙箱）",
-                  )}
+                  {t("project.sidebar.ungroupedTitle", "其他对话")}
                 </span>
                 {ungroupedTotal > 0 && (
                   <Badge
@@ -642,10 +581,7 @@ export default function ProjectSidebar({
                 <button
                   type="button"
                   onClick={onNewUngroupedChat}
-                  aria-label={t(
-                    "project.sidebar.newUngroupedChat",
-                    "新建未归属/沙箱对话",
-                  )}
+                  aria-label={t("project.sidebar.newUngroupedChat", "新建对话")}
                   className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                 >
                   <Plus className="size-3.5" />
@@ -655,7 +591,7 @@ export default function ProjectSidebar({
             <CollapsibleContent className="mt-0.5 space-y-0.5">
               {filteredUngrouped.length === 0 ? (
                 <div className="px-2 py-1 text-xs text-muted-foreground/80">
-                  {t("project.sidebar.ungroupedEmpty", "暂无未归属或沙箱对话")}
+                  {t("project.sidebar.ungroupedEmpty", "暂无对话")}
                 </div>
               ) : (
                 <>
@@ -677,7 +613,7 @@ export default function ProjectSidebar({
                     <div className="px-2 py-1 text-[11px] text-muted-foreground">
                       {t(
                         "project.sidebar.ungroupedMore",
-                        "仅展示最近 50 条未归属对话",
+                        "仅显示最近 50 条对话",
                       )}
                     </div>
                   )}

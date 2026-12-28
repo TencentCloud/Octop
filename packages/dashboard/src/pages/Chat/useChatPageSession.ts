@@ -25,6 +25,10 @@ import { useExpertChatWelcome } from "./hooks/useExpertQuickCards";
 import { useChatCatalogs } from "./hooks/useChatCatalogs";
 import { useAgent, selectEnabledExperts } from "@/context/AgentContext";
 import { useLayoutMode } from "@/context/LayoutModeContext";
+import {
+  chatBasePathForLayout,
+  resolveProjectLayoutMode,
+} from "@/layouts/chatHistoryRail";
 import { isProjectRuntimeId, workspacesApi } from "@/api/modules/workspaces";
 import { notifyWorkspacesChanged } from "@/layouts/ProjectWorkspaceLayout/projectStore";
 import { useProjectChatWorkspace } from "./hooks/useProjectChatWorkspace";
@@ -51,8 +55,7 @@ import { revalidateSearchFileJump } from "./utils/searchFileJump";
 export function useChatPageSession() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // Keep location subscription aligned with prior behavior on route changes.
-  useLocation();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   prefetchVoiceConfig();
   const { agentId: routeAgentId, threadId } = useParams<{
@@ -66,7 +69,14 @@ export function useChatPageSession() {
   const isMobile = useIsMobile();
   const user = useCurrentUser();
   const { layoutMode } = useLayoutMode();
-  const isProjectLayout = layoutMode === "project";
+  const isProjectLayout = resolveProjectLayoutMode(
+    location.pathname,
+    layoutMode,
+  );
+  const chatBasePath = chatBasePathForLayout(isProjectLayout);
+  const routeWorkspaceId = isProjectRuntimeId(routeAgentId)
+    ? (routeAgentId ?? null)
+    : null;
   const queryWorkspaceParam = searchParams.get("workspace");
   const queryDockParam = searchParams.get("dock");
   const canTerminal = userCan(user, "terminal");
@@ -215,13 +225,15 @@ export function useChatPageSession() {
     handleSelectWorkspace,
   } = useProjectChatWorkspace({
     isProjectLayout,
-    queryWorkspaceParam,
+    chatBasePath,
+    queryWorkspaceParam: queryWorkspaceParam || routeWorkspaceId,
     activeAgent,
     agents,
     resolvedAgentId,
     activeThreadId,
     sessions,
     setActiveAgent,
+    navigate,
     setSearchParams,
     t,
   });
@@ -273,8 +285,8 @@ export function useChatPageSession() {
         notifyWorkspacesChanged();
         antMessage.success(
           nextExpertId
-            ? t("project.expertPicker.switched", "已切换对话关联专家")
-            : t("project.expertPicker.detached", "已解除专家关联"),
+            ? t("project.expertPicker.switched", "已切换专家")
+            : t("project.expertPicker.detached", "已取消专家"),
         );
       } catch (err) {
         antMessage.error(
@@ -541,6 +553,7 @@ export function useChatPageSession() {
     canConfigureModels,
     canTerminal,
     cancelStream,
+    chatBasePath,
     chatHistoryRail,
     chatInputRef,
     chatSkills,

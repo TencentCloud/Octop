@@ -97,7 +97,8 @@ export function ChatInputBody(outer: ChatInputBodyProps) {
                     "chat.steer.placeholder",
                     "Keep typing to queue a mid-turn steer…",
                   )
-                : outer.t("chatWelcome.inputPlaceholder", "Message Octop...")
+                : (outer.placeholder ??
+                  outer.t("chatWelcome.inputPlaceholder", "Message Octop..."))
             }
             rows={1}
             disabled={Boolean(outer.disabled)}

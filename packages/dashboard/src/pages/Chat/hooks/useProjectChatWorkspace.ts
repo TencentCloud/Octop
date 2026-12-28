@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TFunction } from "i18next";
-import type { SetURLSearchParams } from "react-router-dom";
+import type { NavigateFunction, SetURLSearchParams } from "react-router-dom";
 import { message as antMessage } from "@/utils/message";
 import type { OctopAgent } from "@/context/AgentContext";
 import {
@@ -16,6 +16,7 @@ import type { Session } from "./sessionModel";
 
 interface UseProjectChatWorkspaceOptions {
   isProjectLayout: boolean;
+  chatBasePath?: string;
   queryWorkspaceParam: string | null;
   activeAgent: OctopAgent | null;
   agents: OctopAgent[];
@@ -23,12 +24,14 @@ interface UseProjectChatWorkspaceOptions {
   activeThreadId: string | null;
   sessions: Session[];
   setActiveAgent: (agentId: string) => void;
+  navigate?: NavigateFunction;
   setSearchParams: SetURLSearchParams;
   t: TFunction;
 }
 
 export function useProjectChatWorkspace({
   isProjectLayout,
+  chatBasePath = "/chat",
   queryWorkspaceParam,
   activeAgent,
   agents,
@@ -36,6 +39,7 @@ export function useProjectChatWorkspace({
   activeThreadId,
   sessions,
   setActiveAgent,
+  navigate,
   setSearchParams,
   t,
 }: UseProjectChatWorkspaceOptions) {
@@ -48,10 +52,12 @@ export function useProjectChatWorkspace({
   const [workspaceEditorOpen, setWorkspaceEditorOpen] = useState(false);
 
   useEffect(() => {
-    if (queryWorkspaceParam) {
+    if (!activeThreadId) {
+      setDraftWorkspaceId(queryWorkspaceParam || null);
+    } else if (queryWorkspaceParam) {
       setDraftWorkspaceId(queryWorkspaceParam);
     }
-  }, [queryWorkspaceParam]);
+  }, [activeThreadId, queryWorkspaceParam]);
 
   useEffect(() => {
     if (!isProjectLayout && !queryWorkspaceParam) return;
@@ -102,7 +108,7 @@ export function useProjectChatWorkspace({
       antMessage.info(
         t(
           "project.picker.switchedToSandboxNotice",
-          "已切换到沙箱/远端专家，本次对话将使用其独立沙箱目录。",
+          "已切换至独立环境专家，对话将使用其自身工作目录。",
         ),
       );
     }
@@ -156,6 +162,13 @@ export function useProjectChatWorkspace({
             if (picked) setActiveAgent(picked);
           }
         }
+        if (isProjectLayout && !activeThreadId && navigate) {
+          navigate(`${chatBasePath}/${encodeURIComponent(nextWorkspaceId)}`, {
+            replace: true,
+            state: { newChat: true },
+          });
+          return;
+        }
         setSearchParams(
           (prev) => {
             const next = new URLSearchParams(prev);
@@ -165,6 +178,13 @@ export function useProjectChatWorkspace({
           { replace: true },
         );
       } else {
+        if (isProjectLayout && !activeThreadId && navigate) {
+          navigate(chatBasePath, {
+            replace: true,
+            state: { newChat: true },
+          });
+          return;
+        }
         setSearchParams(
           (prev) => {
             const next = new URLSearchParams(prev);
@@ -177,7 +197,11 @@ export function useProjectChatWorkspace({
     },
     [
       activeAgent,
+      activeThreadId,
       agents,
+      chatBasePath,
+      isProjectLayout,
+      navigate,
       projectWorkspaces,
       resolvedAgentId,
       setActiveAgent,

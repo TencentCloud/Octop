@@ -92,6 +92,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       taskDock = null,
       decisionSaved = 0,
       managed = false,
+      placeholder,
     },
     ref,
   ) {
@@ -412,6 +413,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         onStartBrowserRecording={onStartBrowserRecording}
         onSteerQueued={onSteerQueued}
         onStopBrowserRecording={onStopBrowserRecording}
+        placeholder={placeholder}
         polishing={polishing}
         queuedItems={queuedItems}
         realtimeVoice={realtimeVoice}

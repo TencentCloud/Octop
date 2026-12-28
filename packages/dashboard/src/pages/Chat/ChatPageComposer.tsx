@@ -49,6 +49,11 @@ export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
       <ChatInput
         ref={outer.chatInputRef}
         leading={leading}
+        placeholder={
+          outer.isProjectLayout
+            ? outer.t("project.composer.placeholder", "输入问题或指令…")
+            : undefined
+        }
         onSend={outer.wrappedHandleSend}
         onQueue={outer.enqueueUnlessSharedBusy}
         queuedItems={outer.displayQueuedItems}

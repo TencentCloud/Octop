@@ -158,22 +158,22 @@ export default function WorkspaceEditorDialog({
       case "WORKSPACE_DIR_MISSING":
         return t(
           "project.errors.dirMissing",
-          "所选宿主目录不存在或无法访问，请检查路径。",
+          "所选目录不存在或无法访问，请检查路径。",
         );
       case "WORKSPACE_BACKEND_INCOMPATIBLE":
         return t(
           "project.errors.backendIncompatible",
-          "所选默认专家使用独立沙箱或远端环境，无法直接绑定本地项目目录。",
+          "所选专家不支持设为项目默认专家，请换选其他专家或留空。",
         );
       case "WORKSPACE_OUTSIDE_AGENT_ROOT":
         return t(
           "project.errors.outsideAgentRoot",
-          "该目录超出所选专家允许访问的根目录范围。",
+          "该目录超出所选专家的访问范围。",
         );
       case "FORBIDDEN":
         return (
           parsed.message ||
-          t("project.errors.forbidden", "当前账号权限不允许访问该宿主目录。")
+          t("project.errors.forbidden", "当前账号无权访问该目录。")
         );
       default:
         return (
@@ -205,7 +205,7 @@ export default function WorkspaceEditorDialog({
     const cleanPath = path.trim();
     if (!isEdit && storageKind === "host_dir" && !cleanPath) {
       setErrorMsg(
-        t("project.editor.pathRequired", "请选择或输入本地项目文件夹路径。"),
+        t("project.editor.pathRequired", "请选择或输入项目目录路径。"),
       );
       return;
     }
@@ -223,7 +223,7 @@ export default function WorkspaceEditorDialog({
       setErrorMsg(
         t(
           "project.errors.backendIncompatible",
-          "所选默认专家无法直接叠加到项目对话，请改选普通专家或保持不指定。",
+          "所选专家不支持设为项目默认专家，请换选其他专家或留空。",
         ),
       );
       return;
@@ -267,18 +267,18 @@ export default function WorkspaceEditorDialog({
         <DialogHeader>
           <DialogTitle>
             {isEdit
-              ? t("project.editor.editTitle", "编辑工作区")
-              : t("project.editor.createTitle", "添加本地项目工作区")}
+              ? t("project.editor.editTitle", "编辑项目")
+              : t("project.editor.createTitle", "添加项目")}
           </DialogTitle>
           <DialogDescription>
             {isEdit
               ? t(
                   "project.editor.editDesc",
-                  "调整工作区名称、描述及可选默认专家；移除或修改不会删除磁盘文件夹。",
+                  "修改项目名称、备注或默认专家，不会影响本地文件。",
                 )
               : t(
                   "project.editor.createDesc",
-                  "选择本机上的现有项目文件夹。所有对该工作区发起的新对话将直接在该目录执行。",
+                  "选择项目目录，新建对话将在此目录下进行。",
                 )}
           </DialogDescription>
         </DialogHeader>
@@ -289,7 +289,7 @@ export default function WorkspaceEditorDialog({
               <AlertDescription className="text-xs">
                 {t(
                   "project.editor.clusterHint",
-                  "集群模式：项目文件与聊天附件保存在共享沙箱或远程存储中，跨节点持久化。",
+                  "当前环境将把项目文件保存在共享存储或沙箱中。",
                 )}
               </AlertDescription>
             </Alert>
@@ -297,7 +297,7 @@ export default function WorkspaceEditorDialog({
           {!isEdit && allowedKinds.length > 1 && (
             <div className="space-y-1.5">
               <Label htmlFor="workspace-storage-kind">
-                {t("project.editor.storageKindLabel", "工作区存放方式")}
+                {t("project.editor.storageKindLabel", "存储方式")}
               </Label>
               <select
                 id="workspace-storage-kind"
@@ -325,7 +325,7 @@ export default function WorkspaceEditorDialog({
             (storageKind === "sandbox" || storageKind === "remote_storage") && (
               <div className="space-y-1.5">
                 <Label htmlFor="workspace-backend-name">
-                  {t("project.editor.backendLabel", "存储 / 沙箱后端")}
+                  {t("project.editor.backendLabel", "存储后端")}
                 </Label>
                 <select
                   id="workspace-backend-name"
@@ -348,7 +348,7 @@ export default function WorkspaceEditorDialog({
           {(isEdit || storageKind === "host_dir") && (
             <div className="space-y-2">
               <Label htmlFor="workspace-path-input">
-                {t("project.editor.folderLabel", "项目目录路径")}
+                {t("project.editor.folderLabel", "项目目录")}
               </Label>
               {!isEdit && (
                 <RootDirSelect
@@ -363,7 +363,7 @@ export default function WorkspaceEditorDialog({
                   manage
                   placeholder={t(
                     "project.editor.browsePlaceholder",
-                    "浏览并选择本机文件夹…",
+                    "选择文件夹…",
                   )}
                 />
               )}
@@ -386,7 +386,7 @@ export default function WorkspaceEditorDialog({
 
           <div className="space-y-1.5">
             <Label htmlFor="workspace-title-input">
-              {t("project.editor.titleLabel", "显示名称（可选）")}
+              {t("project.editor.titleLabel", "名称（可选）")}
             </Label>
             <Input
               id="workspace-title-input"
@@ -410,7 +410,7 @@ export default function WorkspaceEditorDialog({
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t(
                 "project.editor.descriptionPlaceholder",
-                "例如：核心后端 API 仓库",
+                "简短备注",
               )}
             />
           </div>
@@ -426,19 +426,11 @@ export default function WorkspaceEditorDialog({
               className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <option value="">
-                {t(
-                  "project.editor.noDefaultExpert",
-                  "不指定默认专家（新建对话时动态选择）",
-                )}
+                {t("project.editor.noDefaultExpert", "不指定")}
               </option>
-              {agentOptions.map(({ agent, compatible, reason }) => {
+              {agentOptions.map(({ agent, compatible }) => {
                 const suffix = !compatible
-                  ? t(
-                      "project.editor.overlayDisabledTag",
-                      reason === "env_bound"
-                        ? "（专属环境，仅支持 @ 提及）"
-                        : "（外部运行时，仅支持 @ 提及）",
-                    )
+                  ? t("project.editor.overlayDisabledTag", "（仅支持 @ 提及）")
                   : agent.state !== "running"
                     ? `（${t("experts.stopped", "未运行")}）`
                     : "";
@@ -462,20 +454,20 @@ export default function WorkspaceEditorDialog({
                   <p>
                     {t(
                       "project.editor.overlayNotice",
-                      "普通专家（含 Docker/COS/S3/bwrap 配置）均可作为项目对话的可选叠加专家；仅外部运行时或专属环境专家只能通过 @ 提及调用。",
+                      "以下专家仅支持在对话中通过 @ 提及调用：",
                     )}
                   </p>
                   <div className="flex flex-wrap gap-1">
                     {agentOptions
                       .filter((o) => !o.compatible)
                       .slice(0, 6)
-                      .map(({ agent, portability }) => (
+                      .map(({ agent }) => (
                         <Badge
                           key={agent.agent_id}
                           variant="secondary"
                           className="h-4 px-1.5 text-[10px] font-normal"
                         >
-                          {agent.name} · {portability.portability}
+                          {agent.name}
                         </Badge>
                       ))}
                   </div>
@@ -489,7 +481,7 @@ export default function WorkspaceEditorDialog({
               checked={pinned}
               onCheckedChange={(checked) => setPinned(Boolean(checked))}
             />
-            <span>{t("project.editor.pinWorkspace", "置顶此工作区")}</span>
+            <span>{t("project.editor.pinWorkspace", "置顶此项目")}</span>
           </label>
 
           {errorMsg && (
@@ -513,7 +505,7 @@ export default function WorkspaceEditorDialog({
                 ? t("common.saving", "保存中…")
                 : isEdit
                   ? t("common.save", "保存")
-                  : t("project.editor.submitCreate", "添加工作区")}
+                  : t("project.editor.submitCreate", "添加")}
             </Button>
           </DialogFooter>
         </form>

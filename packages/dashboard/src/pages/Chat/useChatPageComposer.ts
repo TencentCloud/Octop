@@ -35,6 +35,7 @@ export function useChatPageComposer(session: ChatPageSession) {
     anchorWindowActive,
     browserRecording,
     browserRecordingId,
+    chatBasePath,
     chatSkills,
     clearMessages,
     composerSession,
@@ -165,6 +166,7 @@ export function useChatPageComposer(session: ChatPageSession) {
   });
 
   const { resetNavForAgentSwitch, markInitialNavDone } = useChatNavigation({
+    chatBasePath,
     routeAgentId: routeAgentId,
     threadId: threadId,
     resolvedAgentId: resolvedAgentId,
@@ -256,6 +258,7 @@ export function useChatPageComposer(session: ChatPageSession) {
   );
 
   const { handleSend } = useChatSend({
+    chatBasePath,
     resolvedAgentId: resolvedAgentId,
     activeThreadId: activeThreadId,
     selectedModel,
@@ -509,6 +512,7 @@ export function useChatPageComposer(session: ChatPageSession) {
     navigateToAgent,
     handleDeleteSession,
   } = useChatSessionActions({
+    chatBasePath,
     resolvedAgentId: resolvedAgentId,
     activeThreadId: activeThreadId,
     sessions: sessions,

@@ -22,15 +22,17 @@ import { isComposingKeyEvent, isMacPlatform } from "../../utils/railShortcuts";
 import { octopThreadsApi } from "../../api/modules/octopThreads";
 import { deleteConversation } from "../../pages/Chat/utils/deleteConversation";
 import {
-  isChatPath,
+  isProjectPath,
   OPEN_PROJECT_SIDEBAR_EVENT,
+  PROJECT_BASE_PATH,
   TOGGLE_PROJECT_SIDEBAR_EVENT,
 } from "../chatHistoryRail";
 import { buildNavSections } from "../sidebarNav";
 import { resolveSelectedKey } from "../../routes";
-import type {
-  WorkspaceThreadItem,
-  WorkspaceTreeItem,
+import {
+  isProjectRuntimeId,
+  type WorkspaceThreadItem,
+  type WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import ProjectSidebar from "./ProjectSidebar";
 import { ProjectQuickSearchDialog } from "./ProjectQuickSearchDialog";
@@ -86,29 +88,50 @@ export default function ProjectWorkspaceLayout({
   const sidebarWrapRef = useRef<HTMLDivElement | null>(null);
   const lastSidebarWidthRef = useRef(store.prefs.sidebarWidth);
 
-  const onChatRoute = isChatPath(location.pathname);
+  const onChatRoute = isProjectPath(location.pathname);
   const selectedNavKey = resolveSelectedKey(location.pathname);
 
   const navSections = useMemo(
-    () => buildNavSections(user, { mobileEnabled }),
+    () =>
+      buildNavSections(user, { mobileEnabled }).map((section) => ({
+        ...section,
+        items: section.items.map((item) =>
+          item.key === "chat"
+            ? { ...item, key: "projects", path: PROJECT_BASE_PATH }
+            : item,
+        ),
+      })),
     [user, mobileEnabled],
   );
 
-  // Extract `/chat/:agentId/:threadId` if present in pathname.
+  // Extract `/projects/:scopeId` and `/projects/:scopeId/:threadId` (or legacy `/chat/...`).
+  const routeScopeId = useMemo(() => {
+    const match = /^\/projects\/([^/?#]+)/.exec(location.pathname);
+    return match ? decodeURIComponent(match[1]) : null;
+  }, [location.pathname]);
+
   const activeThreadId = useMemo(() => {
-    const match = /^\/chat\/[^/]+\/([^/?#]+)/.exec(location.pathname);
+    const match = /^\/(?:projects|chat)\/[^/]+\/([^/?#]+)/.exec(
+      location.pathname,
+    );
     return match ? decodeURIComponent(match[1]) : null;
   }, [location.pathname]);
 
   const queryWorkspaceId = searchParams.get("workspace");
 
-  // Sync activeWorkspace cleanly from URL query or opened thread.
+  // Sync activeWorkspace cleanly from URL query, route scope, or opened thread.
   const activeWorkspace = useMemo(() => {
     if (queryWorkspaceId) {
       const byQuery = store.workspaces.find(
         (w) => w.workspace_id === queryWorkspaceId,
       );
       if (byQuery) return byQuery;
+    }
+    if (routeScopeId) {
+      const byRoute = store.workspaces.find(
+        (w) => w.workspace_id === routeScopeId,
+      );
+      if (byRoute) return byRoute;
     }
     if (activeThreadId) {
       const ownerWs = store.workspaces.find((w) =>
@@ -132,6 +155,7 @@ export default function ProjectWorkspaceLayout({
   }, [
     activeThreadId,
     queryWorkspaceId,
+    routeScopeId,
     store.prefs.activeWorkspaceId,
     store.ungroupedThreads,
     store.workspaces,
@@ -192,7 +216,7 @@ export default function ProjectWorkspaceLayout({
       const ok = window.confirm(
         t(
           "project.sidebar.removeConfirm",
-          "确认从列表移出“{{name}}”？本地磁盘文件夹与历史对话记录都会完整保留。",
+          "确定移出“{{name}}”？本地文件夹和对话记录不会被删除。",
           { name: ws.title },
         ),
       );
@@ -207,11 +231,9 @@ export default function ProjectWorkspaceLayout({
       if (ws.path_status === "missing_dir") return;
       store.setActiveWorkspaceId(ws.workspace_id);
       store.expandWorkspace(ws.workspace_id);
-      navigate(
-        `/chat/${encodeURIComponent(ws.workspace_id)}?workspace=${encodeURIComponent(
-          ws.workspace_id,
-        )}`,
-      );
+      navigate(`${PROJECT_BASE_PATH}/${encodeURIComponent(ws.workspace_id)}`, {
+        state: { newChat: true },
+      });
       if (isMobile) setMobileSheetOpen(false);
     },
     [isMobile, navigate, store],
@@ -225,9 +247,11 @@ export default function ProjectWorkspaceLayout({
       agents[0]?.agent_id;
     if (targetAgent) {
       setActiveAgent(targetAgent);
-      navigate(`/chat/${encodeURIComponent(targetAgent)}`);
+      navigate(`${PROJECT_BASE_PATH}/${encodeURIComponent(targetAgent)}`, {
+        state: { newChat: true },
+      });
     } else {
-      navigate("/chat");
+      navigate(PROJECT_BASE_PATH, { state: { newChat: true } });
     }
     if (isMobile) setMobileSheetOpen(false);
   }, [activeAgentId, agents, isMobile, navigate, setActiveAgent, store]);
@@ -249,7 +273,7 @@ export default function ProjectWorkspaceLayout({
         dispatchOpenWorkspaceDock(tab, workspaceId);
       } else {
         navigate(
-          `/chat?workspace=${encodeURIComponent(workspaceId)}&dock=${tab}`,
+          `${PROJECT_BASE_PATH}/${encodeURIComponent(workspaceId)}?dock=${tab}`,
         );
       }
       if (isMobile) setMobileSheetOpen(false);
@@ -272,7 +296,7 @@ export default function ProjectWorkspaceLayout({
         store.recordLastAgent(thread.workspace_id, thread.agent_id);
       }
       navigate(
-        `/chat/${encodeURIComponent(thread.agent_id)}/${encodeURIComponent(
+        `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.agent_id)}/${encodeURIComponent(
           thread.thread_id,
         )}`,
       );
@@ -313,13 +337,14 @@ export default function ProjectWorkspaceLayout({
       );
       if (deleted === null) return;
       if (activeThreadId === thread.thread_id) {
-        navigate(
-          thread.workspace_id
-            ? `/chat/${encodeURIComponent(
-                thread.agent_id,
-              )}?workspace=${encodeURIComponent(thread.workspace_id)}`
-            : `/chat/${encodeURIComponent(thread.agent_id)}`,
-        );
+        const nextScope = thread.workspace_id
+          ? isProjectRuntimeId(thread.agent_id)
+            ? thread.agent_id
+            : thread.workspace_id
+          : thread.agent_id;
+        navigate(`${PROJECT_BASE_PATH}/${encodeURIComponent(nextScope)}`, {
+          state: { newChat: true },
+        });
       }
       notifyWorkspacesChanged();
     },
@@ -538,7 +563,7 @@ export default function ProjectWorkspaceLayout({
               className="w-[min(300px,calc(100vw-32px))] gap-0 bg-sidebar p-0"
             >
               <SheetTitle className="sr-only">
-                {t("project.sidebar.workspacesTitle", "项目工作区")}
+                {t("project.sidebar.workspacesTitle", "工作区")}
               </SheetTitle>
               <ProjectSidebar {...sidebarProps} />
             </SheetContent>
@@ -580,7 +605,7 @@ export default function ProjectWorkspaceLayout({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => navigate("/chat")}
+                    onClick={() => navigate(PROJECT_BASE_PATH)}
                     className="h-7 gap-1.5 px-2 text-xs"
                   >
                     <ArrowLeft className="size-3.5" />

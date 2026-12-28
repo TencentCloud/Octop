@@ -43,8 +43,8 @@ export function ProjectDockLauncher({
   if (addTab?.onOpenWorkspace) {
     items.push({
       key: "workspace",
-      label: t("project.dock.files", "工作区文件"),
-      description: t("project.dock.filesDesc", "浏览与编辑项目文件"),
+      label: t("project.dock.files", "文件"),
+      description: t("project.dock.filesDesc", "浏览和编辑项目文件"),
       icon: <FolderOpen className="size-4" />,
       disabled: addTab.workspaceDisabled,
       hint: addTab.workspaceDisabledHint,
@@ -54,8 +54,8 @@ export function ProjectDockLauncher({
   if (addTab?.onOpenGit) {
     items.push({
       key: "git",
-      label: t("project.dock.git", "Git 变更审查"),
-      description: t("project.dock.gitDesc", "查看工作区 diff 与提交历史"),
+      label: t("project.dock.git", "Git"),
+      description: t("project.dock.gitDesc", "查看变更与提交记录"),
       icon: <GitBranch className="size-4" />,
       onClick: addTab.onOpenGit,
     });
@@ -64,7 +64,7 @@ export function ProjectDockLauncher({
     items.push({
       key: "terminal",
       label: t("project.dock.terminal", "终端"),
-      description: t("project.dock.terminalDesc", "在当前目录打开 Shell 会话"),
+      description: t("project.dock.terminalDesc", "在项目目录中打开终端"),
       icon: <Terminal className="size-4" />,
       onClick: addTab.onOpenTerminal,
     });
@@ -73,7 +73,7 @@ export function ProjectDockLauncher({
     items.push({
       key: "browser",
       label: t("project.dock.browser", "浏览器"),
-      description: t("project.dock.browserDesc", "查看并接管远程浏览器画面"),
+      description: t("project.dock.browserDesc", "查看并操作浏览器"),
       icon: <Globe className="size-4" />,
       onClick: addTab.onOpenBrowser,
     });
@@ -82,7 +82,7 @@ export function ProjectDockLauncher({
     items.push({
       key: "trajectory",
       label: t("project.dock.trajectory", "运行轨迹"),
-      description: t("project.dock.trajectoryDesc", "检视当前对话的执行链路"),
+      description: t("project.dock.trajectoryDesc", "查看本次对话的执行过程"),
       icon: <Activity className="size-4" />,
       disabled: addTab.trajectoryDisabled,
       hint: addTab.trajectoryDisabledHint,
@@ -120,13 +120,10 @@ export function ProjectDockLauncher({
       <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 pb-10">
         <div className="w-full max-w-75">
           <h2 className="m-0 text-center text-base font-semibold text-foreground">
-            {t("project.dock.openTabTitle", "打开标签页")}
+            {t("project.dock.openTabTitle", "工具面板")}
           </h2>
           <p className="mt-1.5 mb-5 text-center text-xs text-muted-foreground">
-            {t(
-              "project.dock.openTabSubtitle",
-              "选择要在侧边面板中打开的工具。",
-            )}
+            {t("project.dock.openTabSubtitle", "选择要打开的面板")}
           </p>
 
           <div className="flex flex-col gap-2">

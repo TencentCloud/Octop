@@ -43,7 +43,7 @@ export default function ProjectExpertPicker({
         <button
           type="button"
           onClick={() => onSelectExpert(null)}
-          aria-label={t("project.expertPicker.clear", "解除关联专家")}
+          aria-label={t("project.expertPicker.clear", "取消选择专家")}
           className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted-foreground hover:bg-background hover:text-foreground"
         >
           <X className="size-3" />
@@ -90,13 +90,10 @@ export default function ProjectExpertPicker({
             <UserX className="size-3.5 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">
               <div className="truncate">
-                {t("project.expertPicker.noneOption", "无专家（纯净项目对话）")}
+                {t("project.expertPicker.noneOption", "不指定专家")}
               </div>
               <div className="truncate text-[10px] text-muted-foreground">
-                {t(
-                  "project.expertPicker.noneDesc",
-                  "直接以项目工作区与 AGENTS.md 运行",
-                )}
+                {t("project.expertPicker.noneDesc", "直接基于当前项目目录对话")}
               </div>
             </div>
             {selectedExpertId === null && (
@@ -136,7 +133,7 @@ export default function ProjectExpertPicker({
                       <div className="truncate text-[10px] text-muted-foreground">
                         {t(
                           "project.expertPicker.mentionOnly",
-                          "外部/专属环境专家，仅支持 @ 提及",
+                          "仅支持在消息中 @ 提及",
                         )}
                       </div>
                     )}

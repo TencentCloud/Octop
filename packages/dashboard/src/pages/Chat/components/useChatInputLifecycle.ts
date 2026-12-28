@@ -107,6 +107,7 @@ export interface ChatInputProps {
   contextMaxTokens?: number;
   decisionSaved?: number;
   managed?: boolean;
+  placeholder?: string;
   leading?: ReactNode;
   taskDock?: ReactNode;
 }

@@ -59,10 +59,7 @@ export function ProjectSidebarFooter({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label={t(
-                        "project.sidebar.platformNav",
-                        "平台与设置",
-                      )}
+                      aria-label={t("project.sidebar.platformNav", "更多页面")}
                       className="size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                     >
                       <LayoutGrid className="size-4" aria-hidden />
@@ -72,7 +69,7 @@ export function ProjectSidebarFooter({
               }
             />
             <TooltipContent side="top">
-              {t("project.sidebar.platformNav", "平台与设置")}
+              {t("project.sidebar.platformNav", "更多页面")}
             </TooltipContent>
           </Tooltip>
 

@@ -254,6 +254,7 @@ export function ChatPageView(outer: ChatPageViewProps) {
         <ModelConfigEmpty canConfigure={outer.canConfigureModels} />
       ) : useCenteredWelcome ? (
         <ProjectWelcomeStage
+          workspaceTitle={activeWs?.title ?? null}
           agentName={outer.activeAgent?.name ?? null}
           welcomeSuffix={outer.welcomeSuffix}
           isTeam={outer.isTeamChat}

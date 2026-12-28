@@ -31,12 +31,12 @@ describe("ProjectDockLauncher", () => {
     );
 
     expect(screen.getByTestId("project-dock-launcher")).toBeInTheDocument();
-    expect(screen.getByText("打开标签页")).toBeInTheDocument();
+    expect(screen.getByText("工具面板")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /工作区文件/ }));
+    await user.click(screen.getByRole("button", { name: /文件/ }));
     expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole("button", { name: /Git 变更审查/ }));
+    await user.click(screen.getByRole("button", { name: /Git/ }));
     expect(onOpenGit).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: /终端/ }));

@@ -37,7 +37,7 @@ import {
   SlidersHorizontal,
   Compass,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { authApi } from "../api/modules/auth";
 import {
@@ -60,6 +60,8 @@ import ThemeSwitcher from "./ThemeSwitcher";
 
 import type { OctopUser } from "../api/modules/auth";
 import { useLayoutMode } from "../context/LayoutModeContext";
+import type { LayoutMode } from "../layouts/layoutModeStorage";
+import { isClassicChatPath, isProjectPath } from "../layouts/chatHistoryRail";
 import { userCan } from "../utils/permissions";
 import { ProfileAvatar } from "../pages/Admin/Users/ProfileAvatar";
 import { GITHUB_URL } from "../utils/projectUrl";
@@ -97,9 +99,21 @@ export default function AvatarDropdown({
 }: AvatarDropdownProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const role = useUserRole();
   const isMobile = useIsMobile();
   const { layoutMode, setLayoutMode } = useLayoutMode();
+  const handleLayoutModeChange = useCallback(
+    (nextMode: LayoutMode) => {
+      setLayoutMode(nextMode);
+      if (nextMode === "project" && isClassicChatPath(location.pathname)) {
+        navigate("/projects");
+      } else if (nextMode === "classic" && isProjectPath(location.pathname)) {
+        navigate("/chat");
+      }
+    },
+    [location.pathname, navigate, setLayoutMode],
+  );
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
@@ -185,7 +199,10 @@ export default function AvatarDropdown({
     const popup = openSsoPopup();
     setSsoBindingKind(kind);
     try {
-      const { authorization_url } = await authApi.startOauthBind(kind, "/chat");
+      const { authorization_url } = await authApi.startOauthBind(
+        kind,
+        isProjectPath(location.pathname) ? "/projects" : "/chat",
+      );
       if (popup && !popup.closed) {
         popup.location.href = authorization_url;
         const timer = window.setInterval(() => {
@@ -489,7 +506,7 @@ export default function AvatarDropdown({
       profileForm={profileForm}
       handleSaveProfile={handleSaveProfile}
       layoutMode={layoutMode}
-      setLayoutMode={setLayoutMode}
+      setLayoutMode={handleLayoutModeChange}
       currentLang={currentLang}
       handleLocaleChange={handleLocaleChange}
       settingsOpen={settingsOpen}

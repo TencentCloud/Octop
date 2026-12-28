@@ -85,7 +85,7 @@ describe("WorkspacePicker", () => {
     );
 
     expect(screen.getByTestId("workspace-picker-sandbox")).toHaveTextContent(
-      "沙箱独立目录（Docker/远端）",
+      "独立环境目录",
     );
     expect(
       screen.queryByTestId("workspace-picker-trigger"),

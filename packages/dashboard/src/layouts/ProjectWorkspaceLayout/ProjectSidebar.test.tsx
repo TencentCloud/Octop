@@ -159,12 +159,13 @@ describe("ProjectSidebar", () => {
     expect(screen.getByText("3天")).toBeInTheDocument();
     expect(screen.getByText("刚刚")).toBeInTheDocument();
 
-    // Quick actions & collapse-all toolbar work
+    // Quick actions keep only "新建对话" (no search or module shortcut buttons)
     await user.click(screen.getByText("新建对话"));
     expect(onNewPrimaryChat).toHaveBeenCalledTimes(1);
-
-    await user.click(screen.getByText("搜索"));
-    expect(onOpenSearch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("搜索")).not.toBeInTheDocument();
+    expect(screen.queryByText("专家")).not.toBeInTheDocument();
+    expect(screen.queryByText("定时任务")).not.toBeInTheDocument();
+    expect(screen.queryByText("技能包")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "收起全部" }));
     expect(onCollapseAll).toHaveBeenCalledTimes(1);

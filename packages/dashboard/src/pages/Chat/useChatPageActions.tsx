@@ -30,6 +30,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
     activeThreadId,
     agentChatReady,
     availableModels,
+    chatBasePath,
     chatInputRef,
     clearQueued,
     dockMode,
@@ -323,14 +324,14 @@ export function useChatPageActions(params: ChatPageActionsParams) {
       created: { thread_id: string; copied_messages: number },
     ) => {
       await ensureThreadInList(created.thread_id);
-      navigate(`/chat/${agent}/${created.thread_id}`);
+      navigate(`${chatBasePath}/${agent}/${created.thread_id}`);
       antMessage.success(
         created.copied_messages > 0
           ? t("chat.forkSuccess")
           : t("chat.forkSuccessEmpty"),
       );
     },
-    [ensureThreadInList, navigate, t],
+    [chatBasePath, ensureThreadInList, navigate, t],
   );
 
   const handleForkAssistantMessage = useCallback(
@@ -467,7 +468,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
         setActiveAgent(agentId);
         if (agentId && agentId !== resolvedAgentId) {
           void octopThreadsApi.rebind(agentId, sessionId).catch(() => {});
-          navigate(`/chat/${agentId}/${sessionId}`);
+          navigate(`${chatBasePath}/${agentId}/${sessionId}`);
           if (isMobile) setSidebarOpen(false);
           return;
         }

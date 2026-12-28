@@ -168,7 +168,7 @@ export function ProjectSidebarWorkspaceGroup({
                     "project.sidebar.missingDirNewChatHint",
                     "目录不存在，无法新建对话",
                   )
-                : t("project.sidebar.newChat", "在此工作区新建对话")}
+                : t("project.sidebar.newChat", "新建对话")}
             </TooltipContent>
           </Tooltip>
 
@@ -220,7 +220,7 @@ export function ProjectSidebarWorkspaceGroup({
               )}
               <MenuItem onClick={() => onEditWorkspace(ws)}>
                 <Pencil className="mr-2 size-3.5" />
-                {t("project.sidebar.editWorkspace", "编辑工作区")}
+                {t("project.sidebar.editWorkspace", "编辑项目")}
               </MenuItem>
               <MenuItem onClick={() => onTogglePinWorkspace(ws)}>
                 {ws.pinned ? (
@@ -231,7 +231,7 @@ export function ProjectSidebarWorkspaceGroup({
                 ) : (
                   <>
                     <Pin className="mr-2 size-3.5" />
-                    {t("project.sidebar.pin", "置顶工作区")}
+                    {t("project.sidebar.pin", "置顶")}
                   </>
                 )}
               </MenuItem>
@@ -257,7 +257,7 @@ export function ProjectSidebarWorkspaceGroup({
                 onClick={() => onRemoveWorkspace(ws)}
               >
                 <Trash2 className="mr-2 size-3.5" />
-                {t("project.sidebar.remove", "移出列表（保留历史）")}
+                {t("project.sidebar.remove", "移出列表")}
               </MenuItem>
             </MenuContent>
           </Menu>
@@ -275,7 +275,7 @@ export function ProjectSidebarWorkspaceGroup({
             >
               {missing
                 ? t("project.sidebar.missingDirEmpty", "目录不存在，请重新绑定")
-                : t("project.sidebar.startFirstChat", "+ 发起该项目的首个对话")}
+                : t("project.sidebar.startFirstChat", "+ 新建对话")}
             </button>
           ) : (
             threads.map((thread) => (

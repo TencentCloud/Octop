@@ -148,10 +148,10 @@ export function ProjectQuickSearchDialog({
     }> = [
       {
         key: "workspaces",
-        title: t("project.search.workspaces", "项目工作区"),
+        title: t("project.search.workspaces", "项目"),
       },
       { key: "threads", title: t("project.search.threads", "对话") },
-      { key: "pages", title: t("project.search.pages", "页面与功能") },
+      { key: "pages", title: t("project.search.pages", "页面") },
     ];
     for (const g of order) {
       const items: Array<{ entry: SearchResultEntry; flatIndex: number }> = [];
@@ -211,7 +211,7 @@ export function ProjectQuickSearchDialog({
             onKeyDown={handleKeyDown}
             placeholder={t(
               "project.search.placeholder",
-              "搜索项目、对话或功能页面…",
+              "搜索项目、对话或页面…",
             )}
             className="h-8 border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
           />
@@ -223,7 +223,7 @@ export function ProjectQuickSearchDialog({
         <div className="max-h-[min(60vh,380px)] overflow-y-auto p-2">
           {grouped.length === 0 ? (
             <div className="py-10 text-center text-xs text-muted-foreground">
-              {t("project.search.empty", "没有找到匹配的项目、对话或页面")}
+              {t("project.search.empty", "无匹配结果")}
             </div>
           ) : (
             grouped.map((group) => (

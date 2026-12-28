@@ -114,6 +114,7 @@ export interface ChatInputBodyProps {
   onStartBrowserRecording?: () => void;
   onSteerQueued?: (id: string) => void;
   onStopBrowserRecording?: () => void;
+  placeholder?: string;
   polishing: boolean;
   queuedItems: QueuedChatItem[];
   realtimeVoice: boolean;
