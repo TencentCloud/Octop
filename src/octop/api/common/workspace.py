@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 from octop_harness.backends.workspace import BackendWorkspace
 
 from octop.api.common.agent import require_agent_owner_row, require_agent_row
+from octop.infra.agents.workspace.reads import run_workspace_read
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.read_content import coerce_read_content
 
@@ -66,7 +67,7 @@ async def require_running_workspace(
             # Host stand-in is not the live sandbox. Load first, then read.
             await registry.ensure_expert_runtime(agent_id)
             return require_running_agent(server, agent_id).workspace
-        fallback = registry.workspace_for_agent(agent_id)
+        fallback = await run_workspace_read(registry.workspace_for_agent, agent_id)
         if fallback is None:
             raise
         return cast("BackendWorkspace", fallback)
@@ -89,7 +90,9 @@ async def require_agent_workspace(
     checker = require_agent_owner_row if owner_only else require_agent_row
     checker(agent_id, user=user, as_user=as_user, server=server)
     assert server.app_runtime is not None
-    workspace = server.app_runtime.agent_registry.workspace_for_agent(agent_id)
+    workspace = await run_workspace_read(
+        server.app_runtime.agent_registry.workspace_for_agent, agent_id
+    )
     if workspace is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
     return cast("BackendWorkspace", workspace)

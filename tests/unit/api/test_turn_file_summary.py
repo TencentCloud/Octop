@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock, call
 
 import pytest
 
@@ -23,10 +23,14 @@ async def test_turn_summary_workspace_alias_and_diff(
         {"path": "notes.md", "before": None, "after": "note\n"},
     ]
     save_checkpoints(workspace, "thread", "reply", changes)
-    monkeypatch.setattr(api, "require_agent_workspace", AsyncMock())
+    owner, backend = Mock(), AsyncMock()
+    monkeypatch.setattr(api, "require_agent_owner_row", owner)
+    monkeypatch.setattr(api, "require_agent_workspace", backend)
     monkeypatch.setattr(api, "_places", lambda *_: (workspace, None))
     server = SimpleNamespace()
-    summary = await api.turn_file_summary("main", "thread", "reply", server=server, user=None)
+    summary = await api.turn_file_summary(
+        "main", "thread", "reply", server=server, user=None, as_user=23
+    )
     files = {item.path: item for item in summary.files}
     assert files[str(inside)].workspace_path == "output/report.md"
     assert files[str(outside)].workspace_path is None
@@ -40,3 +44,9 @@ async def test_turn_summary_workspace_alias_and_diff(
         "main", "thread", "reply", path="/notes.md", server=server, user=None
     )
     assert "+note" in old.diff
+    assert owner.call_args_list == [
+        call("main", user=None, server=server, as_user=23),
+        call("main", user=None, server=server, as_user=None),
+        call("main", user=None, server=server, as_user=None),
+    ]
+    backend.assert_not_called()
