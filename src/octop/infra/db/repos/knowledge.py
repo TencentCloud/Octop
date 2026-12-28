@@ -407,8 +407,10 @@ class KnowledgeRepo:
         limit: int | None = None,
         after_id: str | None = None,
         kind: Literal["all", "folders"] = "all",
+        query: str | None = None,
+        status: str | None = None,
     ) -> list[KnowledgeDocumentRow]:
-        """Immediate children of *prefix* ("" = root), pushed down to SQL."""
+        """List direct children, or matching files throughout the subtree when filtered."""
         if kind not in ("all", "folders"):
             raise ValueError(f"invalid knowledge document kind: {kind}")
         if limit is not None and limit < 1:
@@ -417,45 +419,42 @@ class KnowledgeRepo:
             raise ValueError("after_id requires limit")
 
         parent = normalize_kb_path(prefix)
+        branch = f"{parent}/" if parent else ""
+        sql = "SELECT * FROM knowledge_documents WHERE kb_id = ?"
+        params: list[object] = [kb_id]
+        if branch:
+            # Prefix matching is case-sensitive, even for folders containing LIKE wildcards.
+            sql += " AND substr(path, 1, ?) = ?"
+            params.extend([len(branch), branch])
+        if query or status:
+            sql += " AND is_dir = 0"
+            if query:
+                # psycopg requires every percent sign (including wildcards) in bind values.
+                escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                pattern = f"%{escaped}%"
+                sql += (
+                    " AND (lower(filename) LIKE lower(?) ESCAPE '\\'"
+                    " OR lower(path) LIKE lower(?) ESCAPE '\\')"
+                )
+                params.extend([pattern, pattern])
+            if status:
+                sql += " AND status = ?"
+                params.append(status)
+        else:
+            sql += " AND substr(path, ?) NOT LIKE ?"
+            params.extend([len(branch) + 1, "%/%"])
+        if kind == "folders":
+            sql += " AND is_dir = 1"
+
         with self._db.connect() as conn:
-            anchor: KnowledgeDocumentRow | None = None
             if after_id is not None:
+                # Validate the cursor against exactly the same KB, subtree, kind and filters.
                 anchor_row = conn.execute(
-                    "SELECT * FROM knowledge_documents WHERE document_id = ?",
-                    (after_id,),
+                    sql + " AND document_id = ?", [*params, after_id]
                 ).fetchone()
                 if anchor_row is None:
-                    raise InvalidDocumentCursorError("knowledge document cursor not found")
+                    raise InvalidDocumentCursorError("knowledge document cursor outside listing")
                 anchor = KnowledgeDocumentRow.from_row(anchor_row)
-                if anchor.kb_id != kb_id:
-                    raise InvalidDocumentCursorError(
-                        "knowledge document cursor belongs to another base"
-                    )
-                if path_parent(anchor.path) != parent:
-                    raise InvalidDocumentCursorError(
-                        "knowledge document cursor is outside the requested folder"
-                    )
-                if kind == "folders" and not anchor.is_dir:
-                    raise InvalidDocumentCursorError("knowledge document cursor is not a folder")
-
-            # Bind ``%/%`` as a parameter so ``qmark_to_pyformat`` never leaves
-            # a raw ``%`` in psycopg SQL. ``substr`` keeps ``%``, ``_``, Unicode,
-            # and letter case literal on both SQLite and PostgreSQL.
-            if parent:
-                branch = f"{parent}/"
-                sql = (
-                    "SELECT * FROM knowledge_documents "
-                    "WHERE kb_id = ? "
-                    "AND substr(path, 1, ?) = ? "
-                    "AND substr(path, ?) NOT LIKE ?"
-                )
-                params: list[object] = [kb_id, len(branch), branch, len(branch) + 1, "%/%"]
-            else:
-                sql = "SELECT * FROM knowledge_documents WHERE kb_id = ? AND path NOT LIKE ?"
-                params = [kb_id, "%/%"]
-            if kind == "folders":
-                sql += " AND is_dir = 1"
-            if anchor is not None:
                 anchor_dir = bool_int(anchor.is_dir)
                 sql += " AND (is_dir < ? OR (is_dir = ? AND path > ?))"
                 params.extend([anchor_dir, anchor_dir, anchor.path])

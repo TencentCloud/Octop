@@ -40,6 +40,8 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
     browsingMode,
     capability,
     currentFolder,
+    debouncedQuery,
+    documentStatus,
     documents,
     folderEntriesRef,
     folderPages,
@@ -75,10 +77,24 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
     fileCount,
     documentCap,
   );
-  const currentFolderPage = folderPages[currentFolder];
+  // A NUL cannot occur in a real path. Never let search pages seed the folder tree.
+  const documentSearch = useMemo(() => {
+    if (!debouncedQuery && !documentStatus) return undefined;
+    return {
+      key:
+        "\0" + JSON.stringify([currentFolder, debouncedQuery, documentStatus]),
+      q: debouncedQuery || undefined,
+      status: documentStatus,
+    };
+  }, [currentFolder, debouncedQuery, documentStatus]);
+  const currentPageKey = documentSearch?.key ?? currentFolder;
+  const currentFolderPage = folderPages[currentPageKey];
   const currentFolderLoading =
     browsingMode === "v2"
-      ? Boolean(currentFolderPage?.loading && !currentFolderPage.loaded)
+      ? Boolean(
+          (documentSearch && !currentFolderPage) ||
+          (currentFolderPage?.loading && !currentFolderPage.loaded),
+        )
       : false;
   const currentFolderLoadingMore =
     browsingMode === "v2" ? Boolean(currentFolderPage?.loadingMore) : false;
@@ -87,6 +103,20 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
   const folderEntries = useMemo(() => {
     if (browsingMode === "v2") {
       return currentFolderPage?.items ?? [];
+    }
+    if (documentSearch) {
+      const prefix = currentFolder ? currentFolder + "/" : "";
+      const needle = documentSearch.q?.toLowerCase() ?? "";
+      return documents.filter((doc) => {
+        const path = doc.path || doc.filename;
+        return (
+          !doc.is_dir &&
+          path.startsWith(prefix) &&
+          (!documentSearch.status || doc.status === documentSearch.status) &&
+          (path.toLowerCase().includes(needle) ||
+            doc.filename.toLowerCase().includes(needle))
+        );
+      });
     }
     return documents
       .filter((document) =>
@@ -102,7 +132,13 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
           knowledgeBasename(b.path || b.filename),
         );
       });
-  }, [browsingMode, currentFolder, currentFolderPage?.items, documents]);
+  }, [
+    browsingMode,
+    currentFolder,
+    currentFolderPage?.items,
+    documentSearch,
+    documents,
+  ]);
   folderEntriesRef.current = folderEntries;
   const currentBaseCachedFolders = useMemo(() => {
     const map: Record<
@@ -114,6 +150,7 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
       }
     > = {};
     for (const [folder, page] of Object.entries(folderPages)) {
+      if (folder.startsWith("\0")) continue;
       const extracted = extractTreeFoldersFromAllPage(page);
       if (extracted) map[folder] = extracted;
     }
@@ -257,6 +294,8 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
     fileCount,
     documentCap,
     isAtDocumentLimit,
+    documentSearch,
+    currentPageKey,
     currentFolderPage,
     currentFolderLoading,
     currentFolderLoadingMore,

@@ -160,7 +160,19 @@ const virtuosoGridComponents: GridComponents<CardGridContext> = {
   Footer: VirtuosoGridFooter,
 };
 
+function DocumentPath({ path }: { path?: string }) {
+  return path?.includes("/") ? (
+    <span
+      className="block truncate text-xs leading-4 text-muted-foreground"
+      title={path}
+    >
+      {path}
+    </span>
+  ) : null;
+}
+
 export interface KnowledgeDocumentsViewProps {
+  showPath?: boolean;
   entries: KnowledgeDocument[];
   /** Full KB document list when connected to a legacy (non-v2) server. */
   legacyDocuments?: KnowledgeDocument[];
@@ -192,6 +204,7 @@ export interface KnowledgeDocumentsViewProps {
 }
 
 export function KnowledgeDocumentsView({
+  showPath,
   entries,
   legacyDocuments,
   viewMode,
@@ -545,6 +558,7 @@ export function KnowledgeDocumentsView({
                   </OctopCardState>
                 </Tooltip>
               </OctopCardNameRow>
+              {showPath && <DocumentPath path={document.path} />}
             </OctopCardTitleBlock>
             <OctopCardHeaderActions>
               {renderDocumentMenu(document)}
@@ -607,6 +621,7 @@ export function KnowledgeDocumentsView({
       renderDocumentMenu,
       renderDocumentQuickActions,
       renderEntryName,
+      showPath,
       t,
       timeZone,
     ],
@@ -629,7 +644,16 @@ export function KnowledgeDocumentsView({
                 className={DOC_TABLE_ICON_CLASS}
                 isDir={document.is_dir}
               />
-              {renderEntryName(document)}
+              {showPath ? (
+                <span className="flex min-w-0 flex-col">
+                  <span className="flex min-w-0 items-center gap-2">
+                    {renderEntryName(document)}
+                  </span>
+                  <DocumentPath path={document.path} />
+                </span>
+              ) : (
+                renderEntryName(document)
+              )}
             </span>
           );
         },
@@ -712,6 +736,7 @@ export function KnowledgeDocumentsView({
       renderDocumentMenu,
       renderDocumentQuickActions,
       renderEntryName,
+      showPath,
       t,
       timeZone,
     ],

@@ -50,11 +50,47 @@ def test_knowledge_tables_migrated(db: SqlitePool) -> None:
         "knowledge_bases",
         "knowledge_documents",
     }.issubset(names)
-    assert v == 32
+    assert v == 33
     assert "knowledge_base_members" not in names
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
     assert "knowledge_base_id" in cols
     assert "max_documents" in cols
+
+
+@pytest.mark.parametrize("version", [32, 33])
+def test_document_order_index_upgrade_and_repair(db: SqlitePool, version: int) -> None:
+    with db.connect() as conn:
+        conn.execute("DROP INDEX idx_knowledge_documents_kb_dir_path")
+        conn.execute("UPDATE _schema_version SET version = ?", (version,))
+    run_migrations(db)
+    run_migrations(db)
+    with db.connect() as conn:
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 33
+        keys = conn.execute("PRAGMA index_xinfo(idx_knowledge_documents_kb_dir_path)").fetchall()
+    assert [(row["name"], row["desc"]) for row in keys if row["key"]] == [
+        ("kb_id", 0),
+        ("is_dir", 1),
+        ("path", 0),
+    ]
+
+
+@pytest.mark.parametrize("prefix", ["", "notes"])
+def test_list_children_uses_ordered_index(
+    db: SqlitePool, repo: KnowledgeRepo, owner_id: int, prefix: str
+) -> None:
+    kb = repo.create_base(owner_user_id=owner_id, name="Docs")
+    repo.ensure_folder(kb.id, "notes/law")
+    statements: list[str] = []
+    with db.connect() as conn:
+        conn.set_trace_callback(statements.append)
+        try:
+            assert repo.list_children(kb.id, prefix, limit=40)
+        finally:
+            conn.set_trace_callback(None)
+        query = next(sql for sql in statements if "FROM knowledge_documents" in sql)
+        plan = [row["detail"] for row in conn.execute("EXPLAIN QUERY PLAN " + query)]
+    assert any("idx_knowledge_documents_kb_dir_path" in step for step in plan)
+    assert not any("TEMP B-TREE" in step for step in plan)
 
 
 def test_path_layout_knowledge_dir(tmp_path: Path) -> None:
@@ -450,6 +486,40 @@ def test_list_children_ignores_like_wildcards_and_case(repo: KnowledgeRepo, owne
     assert repo.list_children(kb.id, "不存在") == []
 
 
+def test_list_children_filters_files_recursively_and_validates_cursor(
+    repo: KnowledgeRepo, owner_id: int
+) -> None:
+    from octop.infra.db.repos.knowledge import InvalidDocumentCursorError
+
+    kb = repo.create_base(owner_user_id=owner_id, name="Search")
+    other = repo.create_base(owner_user_id=owner_id, name="Other")
+    folder, first = _folder_with_doc(repo, kb.id, "Docs", "Docs/A%_1.md")
+    _, second = _folder_with_doc(repo, kb.id, "Docs/Sub", "Docs/Sub/B%_2.md")
+    _, wildcard = _folder_with_doc(repo, kb.id, "Docs", "Docs/A%x1.md")
+    _, sibling = _folder_with_doc(repo, kb.id, "Docs2", "Docs2/C%_3.md")
+    _, foreign = _folder_with_doc(repo, other.id, "Docs", "Docs/D%_4.md")
+    repo.update_document(wildcard, status="failed")
+
+    assert [d.id for d in repo.list_children(kb.id, query="%_")] == [first, second, sibling]
+    assert [d.id for d in repo.list_children(kb.id, query="docs/SUB")] == [second]
+    assert [d.id for d in repo.list_children(kb.id, "Docs", status="failed")] == [wildcard]
+    assert repo.list_children(kb.id, "docs", query=".md") == []
+    page = repo.list_children(kb.id, "Docs", query=".MD", status="pending", limit=1)
+    assert [d.id for d in page] == [first]
+    next_page = repo.list_children(
+        kb.id, "Docs", query=".MD", status="pending", limit=1, after_id=first
+    )
+    assert [d.id for d in next_page] == [second]
+    assert repo.list_children(kb.id, "Docs", query=".MD", limit=1, after_id=second) == []
+    for invalid in (folder, wildcard, sibling, foreign):
+        with pytest.raises(InvalidDocumentCursorError):
+            repo.list_children(
+                kb.id, "Docs", query="%_", status="pending", limit=1, after_id=invalid
+            )
+    with pytest.raises(InvalidDocumentCursorError):
+        repo.list_children(kb.id, "Docs", query="Sub", limit=1, after_id=first)
+
+
 def test_list_children_folders_kind_and_pagination_boundaries(
     repo: KnowledgeRepo, owner_id: int
 ) -> None:
@@ -621,6 +691,7 @@ def test_list_children_sql_binds_like_pattern_without_raw_percent(
 
     traced = KnowledgeRepo(_TracingPool())  # type: ignore[arg-type]
     traced.list_children(kb.id, "", limit=40)
+    traced.list_children(kb.id, "", query="dir_%", status="pending", limit=40)
     traced.list_children(kb.id, "", limit=40, after_id=folder.id, kind="folders")
     traced.list_children(kb.id, "dir_1", limit=40)
     traced.list_children(kb.id, "dir_1", limit=40, after_id=doc.id)

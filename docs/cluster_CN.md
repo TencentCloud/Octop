@@ -67,7 +67,9 @@ PostgreSQL 在这里仍然只有一台。数据库停了，所有 Octop 都不�
 
 ### 3.2 已有的 SQLite
 
-已经在用的 SQLite 数据不会自动迁过来。现在没有这个迁移工具。多台部署从一个新的 PostgreSQL 开始。
+已有实例可以用 [`octop migrate sqlite-to-postgres`](cli.md#sqlite-to-postgresql) 离线迁移控制面。请先备份、升级到当前版本并停止所有写入。通过环境变量 `OCTOP_MIGRATE_DATABASE_URL` 指定全新的 PostgreSQL 库，先运行 `octop migrate sqlite-to-postgres --from ~/.octop/octop.db --dry-run`。试跑也会向目标库发送包括凭据在内的全部数据，校验后回滚。核对目标后去掉 `--dry-run` 再执行，成功后手动切换服务的数据库配置。
+
+已有知识库或全局技能包的实例请继续使用 SQLite。迁移命令会拒绝这类实例，以免遗漏本地文件和索引。工作区、记忆和检查点文件仍需保留在原主机。未显式选择记忆后端的已有专家会继续使用 SQLite，部署多台之前请先规划这些本地数据的访问方式。
 
 ## 4. 一次请求会到哪一台
 
@@ -201,14 +203,14 @@ backend octop
 
 ### 5.4 检查两台是否共用一个库
 
-用下面两条命令看两台是不是连着同一个库：
+先检查两台能否通过各自的应用连接池查询数据库。
 
 ```bash
-curl -fsS http://127.0.0.1:8088/api/health
-curl -fsS http://127.0.0.1:8089/api/health
+curl -fsS http://127.0.0.1:8088/api/health/ready
+curl -fsS http://127.0.0.1:8089/api/health/ready
 ```
 
-两边返回里的 `ok` 和 `db` 都是 true。在一台创建一个用户或模型，另一台刷新后能看到。日志里，拿到租约的那台会执行通道和定时任务，其他台会记下自己跳过了。
+两边都应返回 `{"status":"ready"}`。要确认共用同一个库，在一台创建一个用户或模型，另一台刷新后应该能看到。日志里，拿到租约的那台会执行通道和定时任务，其他台会记下自己跳过了。
 
 增加第三台时，使用同一组数据库变量和新的数据目录，再把这台加到代理的后端列表里。
 
@@ -296,10 +298,12 @@ kubectl -n octop exec octop-pgvector-0 -- \
   sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dx"'
 
 kubectl -n octop port-forward svc/octop 8088:8088
-curl -fsS http://127.0.0.1:8088/api/health
+curl -fsS http://127.0.0.1:8088/api/health/ready
 ```
 
-`\dx` 的结果里应有 `vector`。健康接口里的 `ok` 和 `db` 为 true。然后用浏览器打开 Ingress 的域名，使用 `octop-admin` 里的用户名和密码登录。
+`\dx` 的结果里应有 `vector`。就绪接口应返回 `{"status":"ready"}`。然后用浏览器打开 Ingress 的域名，使用 `octop-admin` 里的用户名和密码登录。
+
+启动和存活探针仍访问 `/api/health`，其中 `db` 表示已绑定数据库。就绪探针每 5 秒访问 `/api/health/ready`，一次失败即标记 Pod 未就绪。进程收到停机信号、未绑定数据库、连接池繁忙超过 1 秒或查询失败时，就绪接口返回 503。单次请求最多等待 2 秒。数据库恢复后探针成功即可恢复接流，存活探针不会因数据库故障触发重启。升级时请使用支持就绪接口的镜像，旧镜像会返回 404。
 
 ### 6.5 托管数据库
 

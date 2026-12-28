@@ -82,12 +82,71 @@ export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
 }
 
 export type KnowledgePdfParseMode = "auto_per_page" | "text_only" | "force_ocr";
-export type KnowledgeRetrievalMode = "vector";
+export type KnowledgeRetrievalMode = "vector" | "keyword" | "hybrid";
 export type KnowledgeBaseConfigPreset =
   | "general"
   | "strict_qa"
   | "scanned_docs"
   | "custom";
+
+export type KnowledgeHitSource = "vector" | "keyword" | "hybrid" | "graph";
+export type KnowledgeHitStatus =
+  | "kept"
+  | "filtered_score"
+  | "filtered_rerank"
+  | "over_budget"
+  | "deduplicated";
+
+export interface KnowledgeDiagnosticHit {
+  kb_id: string;
+  kb_name: string;
+  doc_id: string;
+  filename: string;
+  chunk_id: string;
+  ordinal: number;
+  text: string;
+  source: KnowledgeHitSource;
+  vector_score: number | null;
+  keyword_score: number | null;
+  rerank_score: number | null;
+  status: KnowledgeHitStatus;
+}
+
+export interface KnowledgeHitTestTimings {
+  embed_ms: number;
+  search_ms: number;
+  graph_ms: number;
+  rerank_ms: number;
+  total_ms: number;
+}
+
+export interface KnowledgeHitTestRequest {
+  query: string;
+  include_filtered?: boolean;
+  config_override?: KnowledgeBaseQueryConfig | null;
+}
+
+export interface KnowledgeHitTestEffectiveConfig {
+  retrieval_mode: KnowledgeRetrievalMode;
+  retrieval_k: number;
+  context_char_budget: number;
+  score_threshold: number;
+  rerank_enabled: boolean;
+  rerank_score_threshold: number;
+  rerank_candidate_k: number | null;
+  graph_enabled: boolean;
+  graph_max_facts: number;
+}
+
+export interface KnowledgeHitTestResponse {
+  kb_id: string;
+  query: string;
+  effective_config: KnowledgeHitTestEffectiveConfig;
+  timings_ms: KnowledgeHitTestTimings;
+  hits: KnowledgeDiagnosticHit[];
+  facts: string[];
+  formatted_context_chars: number;
+}
 
 export interface KnowledgeBaseIndexConfig {
   pdf_parse_mode?: KnowledgePdfParseMode;
@@ -186,6 +245,8 @@ export interface ListKnowledgeDocumentsOptions {
   limit?: number;
   afterId?: string;
   kind?: KnowledgeDocumentsKind;
+  q?: string;
+  status?: KnowledgeDocument["status"];
   includeExcerpt?: boolean;
   signal?: AbortSignal;
   agentId?: string | null;
@@ -554,6 +615,12 @@ export const knowledgeBasesApi = {
       if (options?.kind !== undefined) {
         queryParts.push(`kind=${encodeURIComponent(options.kind)}`);
       }
+      if (options?.q?.trim()) {
+        queryParts.push(`q=${encodeURIComponent(options.q.trim())}`);
+      }
+      if (options?.status) {
+        queryParts.push(`status=${options.status}`);
+      }
     }
     if (options?.includeExcerpt !== undefined) {
       queryParts.push(
@@ -710,6 +777,13 @@ export const knowledgeBasesApi = {
   reindex: (id: string) =>
     request<{ enqueued: number }>(`/knowledge-bases/${id}/reindex`, {
       method: "POST",
+    }),
+
+  hitTest: (id: string, body: KnowledgeHitTestRequest, signal?: AbortSignal) =>
+    request<KnowledgeHitTestResponse>(`/knowledge-bases/${id}/hit-test`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      signal,
     }),
 
   renameDocument: (id: string, documentId: string, newName: string) =>

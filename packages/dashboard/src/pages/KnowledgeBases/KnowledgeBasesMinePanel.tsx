@@ -12,6 +12,7 @@ export function KnowledgeBasesMinePanel({
   const {
     atBaseLimit,
     canConfigureKb,
+    privateOnly,
     emptyLayoutClassName,
     inBase,
     openCreate,
@@ -75,7 +76,11 @@ export function KnowledgeBasesMinePanel({
         plain
         icon={setupMascot}
         title={t("knowledgeBases.emptyGuideTitle")}
-        description={t("knowledgeBases.emptyGuideDesc")}
+        description={t(
+          privateOnly
+            ? "knowledgeBases.privateSubtitle"
+            : "knowledgeBases.emptyGuideDesc",
+        )}
         steps={[
           {
             label: t("knowledgeBases.emptyGuideStepWhat"),
@@ -85,10 +90,14 @@ export function KnowledgeBasesMinePanel({
             label: t("knowledgeBases.emptyGuideStepHow"),
             detail: t("knowledgeBases.emptyGuideStepHowDetail"),
           },
-          {
-            label: t("knowledgeBases.emptyGuideStepShare"),
-            detail: t("knowledgeBases.emptyGuideStepShareDetail"),
-          },
+          ...(privateOnly
+            ? []
+            : [
+                {
+                  label: t("knowledgeBases.emptyGuideStepShare"),
+                  detail: t("knowledgeBases.emptyGuideStepShareDetail"),
+                },
+              ]),
         ]}
         primaryAction={{
           label: t("knowledgeBases.create"),

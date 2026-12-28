@@ -1,11 +1,13 @@
+import { lazy, Suspense } from "react";
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
-import { Button, Input, Modal, Typography } from "@octop/ui";
+import { Button, Input, Modal, Spin, Typography } from "@octop/ui";
 import { Eye } from "lucide-react";
 import { isImeComposing } from "@/utils/ime";
 import { knowledgeFileNameParts } from "./knowledgeFolder";
 import { KnowledgeMoveModal } from "./KnowledgeMoveModal";
-import TextDocumentEditorModal from "./TextDocumentEditorModal";
 import { SETTINGS_HINT_CLASS } from "./knowledgeBasesShared";
+
+const TextDocumentEditorModal = lazy(() => import("./TextDocumentEditorModal"));
 
 export function KnowledgeDocumentDialogs({
   kbPage,
@@ -177,17 +179,21 @@ export function KnowledgeDocumentDialogs({
         onForbidden={handleBaseForbidden}
       />
 
-      <TextDocumentEditorModal
-        open={textEditorOpen}
-        mode={textEditorMode}
-        loading={textEditorLoading}
-        saving={textEditorSaving}
-        initialName={textEditorName}
-        initialFormat={textEditorFormat}
-        initialContent={textEditorContent}
-        onCancel={() => setTextEditorOpen(false)}
-        onSubmit={saveTextDocument}
-      />
+      {textEditorOpen && (
+        <Suspense fallback={<Spin />}>
+          <TextDocumentEditorModal
+            open
+            mode={textEditorMode}
+            loading={textEditorLoading}
+            saving={textEditorSaving}
+            initialName={textEditorName}
+            initialFormat={textEditorFormat}
+            initialContent={textEditorContent}
+            onCancel={() => setTextEditorOpen(false)}
+            onSubmit={saveTextDocument}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

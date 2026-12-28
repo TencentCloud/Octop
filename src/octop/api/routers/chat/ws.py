@@ -22,6 +22,7 @@ from octop.api.routers.chat.turn import (
     prepare_dashboard_turn,
     turn_has_content,
 )
+from octop.infra.agents.middleware.live_control import MODEL_CALLS
 from octop.infra.agents.teams.team_manager import subscribe_with_member_catchup
 from octop.infra.bridge.ids import parse_bridge_agent_id
 from octop.infra.errors import ErrorCode, OctopError
@@ -145,7 +146,7 @@ async def dashboard_chat_ws(
                     {
                         "type": "turn_status",
                         "thread_id": thread_id,
-                        "active": hub.is_turn_active(thread_id),
+                        "active": hub.is_streaming_turn(thread_id),
                     },
                 )
                 expired = gateway.steer.sweep_expired(thread_id)
@@ -259,21 +260,13 @@ async def dashboard_chat_ws(
             if gateway.steer.blocks_other_sender(prepared_early.thread_id, user.id) and bool(
                 getattr(thread_row, "contributed", False)
             ):
-                active = gateway.steer.get_state(prepared_early.thread_id)
-                await send_frame(
-                    {
-                        "type": "turn.busy",
-                        "thread_id": prepared_early.thread_id,
-                        "reason": "shared_turn_busy",
-                        "message_id": _ws_client_message_id(frame),
-                        "client_pending_id": frame.client_pending_id,
-                        "active_turn_id": active.turn_id if active is not None else None,
-                    }
-                )
+                await send_frame(_busy_frame(gateway, prepared_early.thread_id, frame))
                 continue
 
-            hitl_paused = _thread_hitl_paused(gateway, prepared_early.thread_id, agent_id)
-            if not hitl_paused:
+            # A running resume owns its park, but Live Control can unpark to
+            # accept corrections. Let steer.admit check the current turn phase.
+            hitl_paused = _has_pending_hitl(gateway, prepared_early.thread_id, agent_id)
+            if not hitl_paused and not _dashboard_resume_active(gateway, prepared_early.thread_id):
                 # A turn parked at an HITL interrupt leaves ``phase='hitl_paused'``
                 # behind so follow-ups queue behind the approval. If the approval
                 # was resolved elsewhere (another tab / reload) or never reached
@@ -295,6 +288,11 @@ async def dashboard_chat_ws(
                 content_blocks=_steer_blocks_from_turn(turn),
             )
             if steered:
+                continue
+            # A restored card may have no in-memory park, or the sweep above
+            # may have removed it. Do not enqueue over a running resume.
+            if _dashboard_resume_active(gateway, prepared_early.thread_id):
+                await send_frame(_busy_frame(gateway, prepared_early.thread_id, frame))
                 continue
 
             if not resume_of and not turn_has_content(turn):
@@ -676,7 +674,34 @@ def _ws_client_message_id(frame: UserTurnWsFrame) -> str | None:
     return None
 
 
+def _busy_frame(gateway: Any, thread_id: str, frame: UserTurnWsFrame) -> dict[str, Any]:
+    active = gateway.steer.get_state(thread_id)
+    return {
+        "type": "turn.busy",
+        "thread_id": thread_id,
+        "reason": "shared_turn_busy",
+        "message_id": _ws_client_message_id(frame),
+        "client_pending_id": frame.client_pending_id,
+        "active_turn_id": active.turn_id if active is not None else None,
+    }
+
+
+def _dashboard_resume_active(gateway: Any, thread_id: str) -> bool:
+    processor = getattr(gateway, "processor", None)
+    hitl = getattr(processor, "hitl_coordinator", None) if processor is not None else None
+    # The card is resolved before the graph resumes. Preserve its steer park
+    # until the processor has finished or registered a follow-up approval.
+    active = getattr(hitl, "dashboard_resume_active", None)
+    return callable(active) and active(thread_id) is True
+
+
 def _thread_hitl_paused(gateway: Any, thread_id: str, agent_id: str) -> bool:
+    return _dashboard_resume_active(gateway, thread_id) or _has_pending_hitl(
+        gateway, thread_id, agent_id
+    )
+
+
+def _has_pending_hitl(gateway: Any, thread_id: str, agent_id: str) -> bool:
     processor = getattr(gateway, "processor", None)
     hitl = getattr(processor, "hitl_coordinator", None) if processor is not None else None
     store = getattr(hitl, "store", None) if hitl is not None else None
@@ -781,6 +806,7 @@ async def _maybe_admit_steer(
         }
     )
     if result.emit_queued and result.seq is not None:
+        MODEL_CALLS.poke(thread_id)
         await hub.push_to_thread(
             thread_id,
             {

@@ -1,5 +1,6 @@
-import { useMemo, useState, type CSSProperties } from "react";
-import { Alert, Empty, Typography, type TreeDataNode } from "@octop/ui";
+import { userCan } from "@/utils/permissions";
+import { lazy, Suspense, useMemo, useState, type CSSProperties } from "react";
+import { Alert, Empty, Spin, Typography, type TreeDataNode } from "@octop/ui";
 import { Check, Folder, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { OctopUser } from "@/api/modules/auth";
@@ -11,8 +12,6 @@ import AgentSelector from "@/components/AgentSelector";
 import { useAgent } from "@/context/AgentContext";
 import { ownedExperts } from "@/utils/sharedExpert";
 import type { AtomItem } from "@/api/modules/memoryDashboard";
-import MemoryAtlas from "../Agent/Memory/MemoryAtlas";
-import { AtomDetailDrawer } from "../Agent/Memory/MemoryTree";
 import { fileTreeIconSpec } from "@/utils/fileTreeIcon";
 
 export const MD_FIND_FLASH_CLASSES = [
@@ -83,7 +82,7 @@ export type BaseFormValues = {
 };
 
 export type DocsViewMode = "card" | "table";
-export type BaseView = "docs" | "graph";
+export type BaseView = "docs" | "hit-test" | "graph";
 export const DOCS_VIEW_STORAGE_KEY = "octop:knowledge-bases-docs-view";
 export const CATALOG_VIEW_STORAGE_KEY = "octop:knowledge-bases-view";
 
@@ -135,11 +134,15 @@ export function fileMatchesAccept(file: File, acceptCsv: string): boolean {
 }
 
 export function canManageKnowledgeBase(
-  base: Pick<KnowledgeBase, "owner_user_id">,
+  base: Pick<KnowledgeBase, "owner_user_id" | "shared">,
   user: OctopUser | null,
 ): boolean {
   return Boolean(
-    user && (user.role === "admin" || base.owner_user_id === user.id),
+    user &&
+    (user.role === "admin" ||
+      (base.owner_user_id === user.id &&
+        (userCan(user, "knowledge_bases") ||
+          (userCan(user, "knowledge_bases_private") && !base.shared)))),
   );
 }
 
@@ -273,6 +276,13 @@ export function withMissingProviderOption(
   return [{ value: storedId, label: missingLabel }, ...options];
 }
 
+const MemoryAtlas = lazy(() => import("../Agent/Memory/MemoryAtlas"));
+const AtomDetailDrawer = lazy(() =>
+  import("../Agent/Memory/MemoryTree").then(({ AtomDetailDrawer }) => ({
+    default: AtomDetailDrawer,
+  })),
+);
+
 export function KnowledgeMemoryTab() {
   const { t } = useTranslation();
   const { activeAgentId, agents } = useAgent((state) => ({
@@ -318,13 +328,15 @@ export function KnowledgeMemoryTab() {
         )}
       </div>
       {agentId && selectedAtom && (
-        <AtomDetailDrawer
-          open
-          atom={selectedAtom}
-          agentId={agentId}
-          onClose={() => setSelectedAtom(null)}
-          readOnly
-        />
+        <Suspense fallback={<Spin />}>
+          <AtomDetailDrawer
+            open
+            atom={selectedAtom}
+            agentId={agentId}
+            onClose={() => setSelectedAtom(null)}
+            readOnly
+          />
+        </Suspense>
       )}
     </div>
   );

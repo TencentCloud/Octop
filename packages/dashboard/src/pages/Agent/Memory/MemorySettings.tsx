@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button, Skeleton } from "@octop/ui";
 import { message } from "@/utils/message";
 
@@ -15,6 +21,7 @@ import {
   type ModelPickerOption,
 } from "@/utils/modelOptions";
 import { memorySettingsStyles as styles } from "./memorySettingsStyles";
+import { ManagedMemoryContext } from "./shared/managedMemory";
 import { MemorySettingsAdvanced } from "./MemorySettingsAdvanced";
 import { MemorySettingsCards } from "./MemorySettingsCards";
 import {
@@ -41,6 +48,7 @@ export default function MemorySettings({
   children,
 }: Props) {
   const { t } = useTranslation();
+  const managed = useContext(ManagedMemoryContext);
   const loadFailedMessage = t("memory.settings.loadFailed", "记忆设置加载失败");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -88,6 +96,7 @@ export default function MemorySettings({
   >();
 
   useEffect(() => {
+    if (managed) return;
     let cancelled = false;
     setModelsLoading(true);
     providerApi
@@ -104,7 +113,7 @@ export default function MemorySettings({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [managed]);
 
   const applyConfig = useCallback(
     (cfg: ExtractConfig, submitted?: SettingsDraft) => {
@@ -146,7 +155,22 @@ export default function MemorySettings({
     };
   }, [agentId, applyConfig, loadFailedMessage]);
 
-  const handleSave = async () => {
+  const save = async (body: Partial<ExtractConfig>) => {
+    setSaving(true);
+    try {
+      const cfg = await memoryDashboardApi.putExtractConfig(agentId, body);
+      applyConfig(cfg, draft);
+      onSaved?.();
+      message.success(t("memory.settings.saved", "已保存，agent 将自动重载"));
+    } catch {
+      message.error(t("memory.settings.saveFailed", "保存失败"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSave = () => {
+    if (managed) return save({ memory_enabled: memoryEnabled });
     let parsedExtraBody: Record<string, unknown>;
     try {
       const parsed: unknown = extraBody.trim() ? JSON.parse(extraBody) : {};
@@ -168,41 +192,31 @@ export default function MemorySettings({
       );
       return;
     }
-    setSaving(true);
-    try {
-      const cfg = await memoryDashboardApi.putExtractConfig(agentId, {
-        memory_enabled: memoryEnabled,
-        extract_on_session_end: true,
-        extract_trigger_mode: mode,
-        extract_idle_seconds: Math.round(
-          Math.max(MIN_IDLE_MINUTES, idleMinutes) * 60,
-        ),
-        extract_interval_seconds: Math.round(intervalHours * 3600),
-        aux_model_mode: auxModelMode,
-        aux_model:
-          auxModelMode === "custom" ? defaultModelFromForm(auxModel) : null,
-        extract_rules_mode: rulesMode,
-        extract_keep_rules: rulesMode === "custom" ? keepRules.trim() : "",
-        extract_skip_rules: rulesMode === "custom" ? skipRules.trim() : "",
-        extract_max_tokens:
-          extractMaxTokens > 0 ? extractMaxTokens : AUTO_SENTINEL,
-        extract_light_timeout_s:
-          lightTimeoutS > 0 ? lightTimeoutS : AUTO_SENTINEL,
-        extract_heavy_timeout_s:
-          heavyTimeoutS > 0 ? heavyTimeoutS : AUTO_SENTINEL,
-        extract_thinking: thinking,
-        extract_max_retries: maxRetries,
-        extract_retry_backoff_s: retryBackoffS,
-        extract_extra_body: parsedExtraBody,
-      });
-      applyConfig(cfg, draft);
-      onSaved?.();
-      message.success(t("memory.settings.saved", "已保存，agent 将自动重载"));
-    } catch {
-      message.error(t("memory.settings.saveFailed", "保存失败"));
-    } finally {
-      setSaving(false);
-    }
+    return save({
+      memory_enabled: memoryEnabled,
+      extract_on_session_end: true,
+      extract_trigger_mode: mode,
+      extract_idle_seconds: Math.round(
+        Math.max(MIN_IDLE_MINUTES, idleMinutes) * 60,
+      ),
+      extract_interval_seconds: Math.round(intervalHours * 3600),
+      aux_model_mode: auxModelMode,
+      aux_model:
+        auxModelMode === "custom" ? defaultModelFromForm(auxModel) : null,
+      extract_rules_mode: rulesMode,
+      extract_keep_rules: rulesMode === "custom" ? keepRules.trim() : "",
+      extract_skip_rules: rulesMode === "custom" ? skipRules.trim() : "",
+      extract_max_tokens:
+        extractMaxTokens > 0 ? extractMaxTokens : AUTO_SENTINEL,
+      extract_light_timeout_s:
+        lightTimeoutS > 0 ? lightTimeoutS : AUTO_SENTINEL,
+      extract_heavy_timeout_s:
+        heavyTimeoutS > 0 ? heavyTimeoutS : AUTO_SENTINEL,
+      extract_thinking: thinking,
+      extract_max_retries: maxRetries,
+      extract_retry_backoff_s: retryBackoffS,
+      extract_extra_body: parsedExtraBody,
+    });
   };
 
   const fields = loading ? (
@@ -244,10 +258,15 @@ export default function MemorySettings({
                 {t("memory.settings.unsavedChanges", "有未保存的更改")}
               </strong>
             )}
-            {t(
-              "memory.settings.reloadHint",
-              "保存当前专家的记忆开关和提炼配置。保存后专家会自动重载，当前对话会保留。",
-            )}
+            {managed
+              ? t(
+                  "memory.managed.reloadHint",
+                  "保存后专家会自动重载，当前对话会保留。",
+                )
+              : t(
+                  "memory.settings.reloadHint",
+                  "保存当前专家的记忆开关和提炼配置。保存后专家会自动重载，当前对话会保留。",
+                )}
           </span>
           <Button
             type={dirty ? "primary" : "default"}

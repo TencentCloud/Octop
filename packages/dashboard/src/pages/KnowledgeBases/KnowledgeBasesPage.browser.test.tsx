@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { App as AntdApp } from "@octop/ui";
 import { MemoryRouter } from "react-router-dom";
@@ -42,6 +43,7 @@ const mocks = vi.hoisted(() => ({
     uploadDocument: vi.fn(),
     moveDocument: vi.fn(),
     reindex: vi.fn(),
+    hitTest: vi.fn(),
     reindexDocument: vi.fn(),
     refetchWebPage: vi.fn(),
     updateTextDocument: vi.fn(),
@@ -102,7 +104,12 @@ vi.mock("../../hooks/useServerTimezone", () => ({
   useServerTimezone: () => "UTC",
 }));
 
-const stableAgentContext = { activeAgentId: null, agents: [] };
+const stableAgentContext = {
+  activeAgentId: "a1",
+  agents: [{ agent_id: "a1" }],
+};
+
+vi.mock("../../components/AgentSelector", () => ({ default: () => null }));
 
 vi.mock("../../context/AgentContext", () => ({
   useAgent: () => stableAgentContext,
@@ -125,11 +132,16 @@ vi.mock("./KnowledgeGraphModal", () => ({
 }));
 
 vi.mock("../Agent/Memory/MemoryAtlas", () => ({
-  default: () => <div data-testid="mock-memory-atlas" />,
+  default: ({ onOpen }: { onOpen: (atom: { id: string }) => void }) => (
+    <button
+      data-testid="mock-memory-atlas"
+      onClick={() => onOpen({ id: "atom1" })}
+    />
+  ),
 }));
 
 vi.mock("../Agent/Memory/MemoryTree", () => ({
-  AtomDetailDrawer: () => null,
+  AtomDetailDrawer: () => <div data-testid="mock-atom-drawer" />,
 }));
 
 vi.mock("../../components/DocumentPreviewCore", () => ({
@@ -296,6 +308,309 @@ afterEach(() => {
 });
 
 describe("KnowledgeBasesPage v2 browser regressions", () => {
+  it("keeps the private-only create form free of sharing and settings controls", async () => {
+    mocks.currentUser = {
+      ...mocks.currentUser!,
+      role: "user",
+      permissions: ["knowledge_bases_private"],
+    };
+    renderPage();
+    await screen.findByText("Engineering Docs");
+    expect(
+      screen.queryByText("knowledgeBases.settingsTitle"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("knowledgeBases.myMemory"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "knowledgeBases.create" }),
+    );
+    await screen.findByText("knowledgeBases.privateOnly");
+    expect(
+      screen.queryByText("resourceVisibility.label"),
+    ).not.toBeInTheDocument();
+    mocks.api.create.mockResolvedValue(
+      makeBase({ id: "new", name: "Personal" }),
+    );
+    const drawer = within(screen.getByRole("dialog"));
+    fireEvent.change(drawer.getByLabelText("knowledgeBases.name"), {
+      target: { value: "Personal" },
+    });
+    fireEvent.click(drawer.getByRole("button", { name: "common.create" }));
+    await waitFor(() =>
+      expect(mocks.api.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          visibility: "owner",
+          shared: false,
+          group_ids: [],
+        }),
+      ),
+    );
+  });
+
+  it("allows private writes and revoking own shares without editing shared bases", async () => {
+    mocks.currentUser = {
+      ...mocks.currentUser!,
+      role: "user",
+      permissions: ["knowledge_bases_private"],
+    };
+    const shared = makeBase({
+      id: "shared",
+      name: "Shared",
+      shared: true,
+      visibility: "groups",
+    });
+    mocks.api.list.mockResolvedValue([
+      makeBase({ id: "mine", name: "Mine" }),
+      shared,
+      makeBase({ id: "other", name: "Other", owner_user_id: 2, shared: true }),
+    ]);
+    mocks.api.update.mockResolvedValue({
+      ...shared,
+      shared: false,
+      visibility: "owner",
+    });
+    renderPage();
+    fireEvent.click(await screen.findByText("knowledgeBases.viewTable"));
+    expect(
+      await screen.findAllByRole("button", { name: "common.edit" }),
+    ).toHaveLength(1);
+    expect(
+      screen.getAllByRole("button", { name: "common.delete" }),
+    ).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "knowledgeBases.makePrivate" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByText("knowledgeBases.makePrivate"));
+    await waitFor(() =>
+      expect(mocks.api.update).toHaveBeenCalledWith("shared", {
+        visibility: "owner",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("button", { name: "common.edit" }),
+      ).toHaveLength(2),
+    );
+  });
+
+  it("retains shared-base management for users with both grants", async () => {
+    mocks.currentUser = {
+      ...mocks.currentUser!,
+      role: "user",
+      permissions: ["knowledge_bases_private", "knowledge_bases"],
+    };
+    mocks.api.list.mockResolvedValue([
+      makeBase({ id: "shared", name: "Shared", shared: true }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByText("knowledgeBases.viewTable"));
+    await screen.findByRole("button", { name: "common.edit" });
+    expect(
+      screen.queryByText("knowledgeBases.makePrivate"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("loads memory and atom detail only on demand", async () => {
+    renderPage();
+    await screen.findByText("Engineering Docs");
+    expect(screen.queryByTestId("mock-memory-atlas")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("knowledgeBases.myMemory"));
+    const atlas = await screen.findByTestId("mock-memory-atlas");
+    expect(screen.queryByTestId("mock-atom-drawer")).not.toBeInTheDocument();
+    fireEvent.click(atlas);
+    await screen.findByTestId("mock-atom-drawer");
+    fireEvent.click(screen.getByText("knowledgeBases.myBases"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("mock-memory-atlas")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("debounces subtree search, pages with both filters and restores the original folder", async () => {
+    const root = makeDoc({ id: "root" });
+    const matches = Array.from({ length: 40 }, (_, i) =>
+      makeDoc({
+        id: `match-${i}`,
+        path: `notes/match-${i}.md`,
+        status: "failed",
+      }),
+    );
+    mocks.api.listDocuments.mockImplementation((_kb, _prefix, options) =>
+      Promise.resolve(
+        options.q || options.status ? (options.afterId ? [] : matches) : [root],
+      ),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByText("Engineering Docs"));
+    await screen.findByText("root.md");
+    const query = screen.getByLabelText("knowledgeBases.searchDocuments");
+    fireEvent.change(query, { target: { value: "n" } });
+    fireEvent.change(query, { target: { value: "notes" } });
+    expect(mocks.api.listDocuments).toHaveBeenCalledTimes(1);
+    await screen.findByText("notes/match-0.md");
+    expect(mocks.api.listDocuments).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("root.md")).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("combobox", { name: "knowledgeBases.status" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("option", {
+        name: "knowledgeBases.statuses.failed",
+      }),
+    );
+    await screen.findByText("notes/match-0.md");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "knowledgeBases.loadMore" }),
+    );
+    await waitFor(() =>
+      expect(mocks.api.listDocuments).toHaveBeenLastCalledWith(
+        "kb-1",
+        "",
+        expect.objectContaining({
+          q: "notes",
+          status: "failed",
+          afterId: "match-39",
+          limit: 40,
+          includeExcerpt: false,
+        }),
+      ),
+    );
+    fireEvent.change(query, { target: { value: "" } });
+    await waitFor(() =>
+      expect(mocks.api.listDocuments).toHaveBeenLastCalledWith(
+        "kb-1",
+        "",
+        expect.objectContaining({
+          q: undefined,
+          status: "failed",
+          afterId: undefined,
+        }),
+      ),
+    );
+    fireEvent.click(
+      screen.getByRole("combobox", { name: "knowledgeBases.status" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("option", { name: "knowledgeBases.allStatuses" }),
+    );
+    await screen.findByText("root.md");
+    expect(mocks.api.listDocuments).toHaveBeenCalledTimes(5);
+  });
+
+  it("discards a late filtered page after clearing the query", async () => {
+    let resolve!: (docs: KnowledgeDocument[]) => void;
+    const pending = new Promise<KnowledgeDocument[]>((done) => {
+      resolve = done;
+    });
+    mocks.api.listDocuments
+      .mockResolvedValueOnce([makeDoc({ id: "root" })])
+      .mockReturnValueOnce(pending);
+    renderPage();
+    fireEvent.click(await screen.findByText("Engineering Docs"));
+    await screen.findByText("root.md");
+    const input = screen.getByLabelText("knowledgeBases.searchDocuments");
+    fireEvent.change(input, { target: { value: "late" } });
+    await waitFor(() =>
+      expect(mocks.api.listDocuments).toHaveBeenCalledTimes(2),
+    );
+    const signal = mocks.api.listDocuments.mock.calls[1][2].signal;
+    fireEvent.change(input, { target: { value: "" } });
+    await screen.findByText("root.md");
+    expect(signal.aborted).toBe(true);
+    await act(async () => resolve([makeDoc({ id: "late" })]));
+    expect(screen.queryByText("late.md")).not.toBeInTheDocument();
+    expect(mocks.api.listDocuments).toHaveBeenCalledTimes(2);
+  });
+
+  it("recalibrates a status filter and cached directory when a file finishes indexing", async () => {
+    const indexing = makeDoc({ id: "processing", status: "processing" });
+    mocks.api.listDocuments
+      .mockResolvedValueOnce([indexing])
+      .mockResolvedValueOnce([indexing])
+      .mockResolvedValue([]);
+    mocks.api.batchDocuments.mockImplementation((_, body) =>
+      Promise.resolve(
+        body.view === "status"
+          ? [{ ...indexing, status: "ready", updated_at: 1001 }]
+          : [],
+      ),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByText("Engineering Docs"));
+    await screen.findByText("processing.md");
+    fireEvent.click(
+      screen.getByRole("combobox", { name: "knowledgeBases.status" }),
+    );
+    const option = await screen.findByRole("option", {
+      name: "knowledgeBases.statuses.processing",
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await act(async () => {
+      fireEvent.click(option);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2600);
+    });
+    expect(
+      screen.getByText("knowledgeBases.noMatchingDocuments"),
+    ).toBeInTheDocument();
+    expect(mocks.api.listDocuments).toHaveBeenLastCalledWith(
+      "kb-1",
+      "",
+      expect.objectContaining({ status: "processing", afterId: undefined }),
+    );
+    vi.useRealTimers();
+    fireEvent.click(
+      screen.getByRole("combobox", { name: "knowledgeBases.status" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("option", { name: "knowledgeBases.allStatuses" }),
+    );
+    await screen.findByText("knowledgeBases.statusesShort.ready");
+    expect(mocks.api.listDocuments).toHaveBeenCalledTimes(3);
+  });
+
+  it("filters legacy documents in the selected subtree and resets both filters on leaving", async () => {
+    mocks.isMobile = true;
+    mocks.api.getCapability.mockResolvedValue(
+      makeCapability({ document_browsing_v2: false }),
+    );
+    mocks.api.listDocuments.mockResolvedValue([
+      makeDoc({ id: "dir", filename: "notes", is_dir: true }),
+      makeDoc({ id: "ready", path: "notes/sub/ready.md" }),
+      makeDoc({ id: "failed", path: "notes/sub/failed.md", status: "failed" }),
+      makeDoc({ id: "other", path: "notes2/sub/other.md", status: "failed" }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByText("Engineering Docs"));
+    fireEvent.click(await screen.findByRole("button", { name: "notes" }));
+    fireEvent.change(screen.getByLabelText("knowledgeBases.searchDocuments"), {
+      target: { value: "SUB/" },
+    });
+    await screen.findByText("notes/sub/ready.md");
+    fireEvent.click(
+      screen.getByRole("combobox", { name: "knowledgeBases.status" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("option", {
+        name: "knowledgeBases.statuses.failed",
+      }),
+    );
+    await screen.findByText("notes/sub/failed.md");
+    expect(screen.queryByText("notes/sub/ready.md")).not.toBeInTheDocument();
+    expect(screen.queryByText("notes2/sub/other.md")).not.toBeInTheDocument();
+    expect(mocks.api.listDocuments).toHaveBeenCalledTimes(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "knowledgeBases.backToList" }),
+    );
+    fireEvent.click(await screen.findByText("Engineering Docs"));
+    expect(screen.getByLabelText("knowledgeBases.searchDocuments")).toHaveValue(
+      "",
+    );
+    expect(screen.getByText("knowledgeBases.allStatuses")).toBeInTheDocument();
+  });
+
   it("opens detail and root page 1 in parallel, renders before get() finishes, uses doc_count, and skips list on graph view", async () => {
     let resolveDetail!: (base: KnowledgeBase) => void;
     mocks.api.get.mockImplementation(
@@ -965,5 +1280,69 @@ describe("KnowledgeBasesPage v2 browser regressions", () => {
     );
     expect(mocks.api.batchDocuments).not.toHaveBeenCalled();
     expect(mocks.api.listDocumentNavigation).not.toHaveBeenCalled();
+  });
+
+  it("switches into the Hit test view and runs diagnostic queries", async () => {
+    mocks.api.listDocuments.mockResolvedValue([]);
+    mocks.api.hitTest.mockResolvedValue({
+      kb_id: "kb-1",
+      query: "ERR-42",
+      effective_config: {
+        retrieval_mode: "hybrid",
+        retrieval_k: 8,
+        context_char_budget: 6000,
+        score_threshold: 0,
+        rerank_enabled: false,
+        rerank_score_threshold: 0,
+        rerank_candidate_k: null,
+        graph_enabled: false,
+        graph_max_facts: 8,
+      },
+      timings_ms: {
+        embed_ms: 4,
+        search_ms: 3,
+        graph_ms: 0,
+        rerank_ms: 0,
+        total_ms: 7,
+      },
+      hits: [
+        {
+          kb_id: "kb-1",
+          kb_name: "Engineering Docs",
+          doc_id: "doc-9",
+          filename: "guide.md",
+          chunk_id: "c-9",
+          ordinal: 0,
+          text: "ERR-42 recovery guide",
+          source: "keyword",
+          vector_score: null,
+          keyword_score: 0.95,
+          rerank_score: null,
+          status: "kept",
+        },
+      ],
+      facts: [],
+      formatted_context_chars: 21,
+    });
+
+    renderPage();
+    await screen.findByText("Engineering Docs");
+    fireEvent.click(screen.getByText("Engineering Docs"));
+
+    const hitTestTab = await screen.findByRole("radio", {
+      name: "knowledgeBases.hitTestView",
+    });
+    fireEvent.click(hitTestTab);
+
+    const queryBox = await screen.findByLabelText(
+      "knowledgeBases.hitTestQueryLabel",
+    );
+    fireEvent.change(queryBox, { target: { value: "ERR-42" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "knowledgeBases.hitTestRun" }),
+    );
+
+    expect(await screen.findByText("guide.md")).toBeInTheDocument();
+    expect(screen.getByText("ERR-42 recovery guide")).toBeInTheDocument();
   });
 });

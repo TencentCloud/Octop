@@ -59,6 +59,7 @@ export function KnowledgePreviewModal({
     jumpMdFind,
     loadDocumentChunks,
     mdActiveOutlineIndex,
+    setMdActiveOutlineIndex,
     mdBodyRef,
     mdFindHitCount,
     mdFindIndex,
@@ -92,6 +93,20 @@ export function KnowledgePreviewModal({
     t,
     togglePreviewFullscreen,
   } = kbPage;
+
+  // Bind on the scrolling element itself. The lazy modal portal may mount after the text arrives.
+  const updateOutline = (host: HTMLDivElement) => {
+    if (!mdOutlineItems.length) return;
+    const top = host.getBoundingClientRect().top + 12;
+    let active = 0;
+    const headings = host.querySelectorAll("h1,h2,h3,h4,h5,h6");
+    for (let i = 0; i < headings.length; i += 1) {
+      if (headings[i].getBoundingClientRect().top > top) break;
+      active = i;
+    }
+    setMdActiveOutlineIndex(Math.min(active, mdOutlineItems.length - 1));
+  };
+
   const openNavItem = async (
     item: KnowledgeDocument | KnowledgeDocumentNavigationItem,
   ) => {
@@ -473,6 +488,7 @@ export function KnowledgePreviewModal({
             <div
               className="relative h-full min-h-0 flex-1 overflow-auto overscroll-contain rounded-md border border-border bg-background px-5 pt-4 pb-6"
               ref={mdBodyRef}
+              onScroll={(event) => updateOutline(event.currentTarget)}
             >
               {previewLoading ? (
                 <DocumentPreviewLoading phase="file" />

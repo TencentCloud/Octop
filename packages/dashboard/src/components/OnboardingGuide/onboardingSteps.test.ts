@@ -54,6 +54,19 @@ describe("buildOnboardingSteps", () => {
     });
   });
 
+  it("describes private creation and package mounting to limited users", () => {
+    const steps = buildOnboardingSteps({
+      role: "user",
+      permissions: ["skill_packages_use", "knowledge_bases_private"],
+    });
+    expect(steps.find((s) => s.key === "skillPackages")?.variant).toBe(
+      "member",
+    );
+    expect(steps.find((s) => s.key === "knowledgeBases")?.variant).toBe(
+      "member",
+    );
+  });
+
   it("drops steps for pages the user cannot open", () => {
     const steps = buildOnboardingSteps({
       role: "user",

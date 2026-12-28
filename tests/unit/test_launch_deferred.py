@@ -63,6 +63,7 @@ async def test_run_foreground_passes_graceful_shutdown_timeout(
             self.config = OctopConfig()
             self.paths = types.SimpleNamespace(root=tmp_path)
             self.stopped = False
+            self.draining = False
 
         async def start(self) -> None:
             return None
@@ -89,7 +90,17 @@ async def test_run_foreground_passes_graceful_shutdown_timeout(
             self.config = config
 
         async def serve(self) -> None:
-            return None
+            assert not fake_srv.draining
+            request_exit()
+            assert fake_srv.draining
+            assert not fake_srv.stopped
+
+    def watch(_loop, on_eof):
+        nonlocal request_exit
+        request_exit = on_eof
+
+    request_exit = None
+    monkeypatch.setattr(launch_mod, "_start_stdin_shutdown_watcher", watch)
 
     fake_srv = _FakeServer()
     monkeypatch.setattr(launch_mod, "OctopServer", lambda: fake_srv)

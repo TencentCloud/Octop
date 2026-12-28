@@ -284,24 +284,26 @@ export function ChatPageView(outer: Record<string, any>) {
                 )}
 
               {outer.historyError && (
-                <Alert
-                  type="error"
-                  showIcon
-                  message={outer.t("chat.historyLoadFailed")}
-                  action={
-                    <Button
-                      size="small"
-                      loading={
-                        outer.historyLoading ||
-                        outer.historyRefreshing ||
-                        outer.historyLoadingMore
-                      }
-                      onClick={() => void outer.retryHistory()}
-                    >
-                      {outer.t("chat.historyRetry")}
-                    </Button>
-                  }
-                />
+                <div className="shrink-0 px-(--chat-column-pad-x,24px) pt-2 max-md:px-(--chat-column-pad-x-narrow,12px)">
+                  <Alert
+                    type="error"
+                    showIcon
+                    message={outer.t("chat.historyLoadFailed")}
+                    action={
+                      <Button
+                        size="small"
+                        loading={
+                          outer.historyLoading ||
+                          outer.historyRefreshing ||
+                          outer.historyLoadingMore
+                        }
+                        onClick={() => void outer.retryHistory()}
+                      >
+                        {outer.t("chat.historyRetry")}
+                      </Button>
+                    }
+                  />
+                </div>
               )}
               <div className="chat-content relative z-1 flex min-h-0 flex-1 flex-col bg-background">
                 {!outer.agentChatReady || outer.noAgents ? (

@@ -1,6 +1,6 @@
+import { lazy, Suspense } from "react";
 import { useKnowledgeBasesPage } from "./useKnowledgeBasesPage";
 import { KnowledgeBasesMinePanel } from "./KnowledgeBasesMinePanel";
-import { KnowledgePreviewModal } from "./KnowledgePreviewModal";
 import { KnowledgeDocumentDialogs } from "./KnowledgeDocumentDialogs";
 import { KnowledgeBaseSheet } from "./KnowledgeBaseSheet";
 import { KnowledgeFeatureSettings } from "./KnowledgeFeatureSettings";
@@ -10,11 +10,19 @@ import TabLabel from "@/components/TabLabel";
 import PageShell from "@/layouts/PageShell";
 import { CENTERED_CLASS, KnowledgeMemoryTab } from "./knowledgeBasesShared";
 
+const KnowledgePreviewModal = lazy(() =>
+  import("./KnowledgePreviewModal").then(({ KnowledgePreviewModal }) => ({
+    default: KnowledgePreviewModal,
+  })),
+);
+
 export default function KnowledgeBasesPage() {
   const kbPage = useKnowledgeBasesPage();
   const {
     baseView,
     canConfigureKb,
+    canViewMemory,
+    privateOnly,
     emptyLayoutClassName,
     inBase,
     loading,
@@ -26,7 +34,11 @@ export default function KnowledgeBasesPage() {
   return (
     <PageShell.FillTabs
       title={t("knowledgeBases.title")}
-      subtitle={t("knowledgeBases.subtitle")}
+      subtitle={t(
+        privateOnly
+          ? "knowledgeBases.privateSubtitle"
+          : "knowledgeBases.subtitle",
+      )}
       actions={
         canConfigureKb ? (
           <Button icon={<Settings size={15} />} onClick={openSettings}>
@@ -49,7 +61,7 @@ export default function KnowledgeBasesPage() {
               baseView === "graph" &&
               "**:data-[slot=tabs-content]:overflow-visible! [&_[data-slot=tabs-panel]:not([hidden])]:overflow-visible!",
           )}
-          activeKey={pageTab}
+          activeKey={canViewMemory ? pageTab : "mine"}
           onChange={(key) => setPageTab(key as "mine" | "memory")}
           items={[
             {
@@ -60,12 +72,26 @@ export default function KnowledgeBasesPage() {
             {
               key: "memory",
               label: <TabLabel>{t("knowledgeBases.myMemory")}</TabLabel>,
-              children: <KnowledgeMemoryTab />,
+              children: pageTab === "memory" && (
+                <Suspense
+                  fallback={
+                    <div className={CENTERED_CLASS}>
+                      <Spin />
+                    </div>
+                  }
+                >
+                  <KnowledgeMemoryTab />
+                </Suspense>
+              ),
             },
-          ]}
+          ].filter((tab) => canViewMemory || tab.key === "mine")}
         />
       )}
-      <KnowledgePreviewModal kbPage={kbPage} />
+      {kbPage.previewOpen && (
+        <Suspense fallback={<Spin />}>
+          <KnowledgePreviewModal kbPage={kbPage} />
+        </Suspense>
+      )}
       <KnowledgeDocumentDialogs kbPage={kbPage} />
       <KnowledgeBaseSheet kbPage={kbPage} />
       <KnowledgeFeatureSettings kbPage={kbPage} />

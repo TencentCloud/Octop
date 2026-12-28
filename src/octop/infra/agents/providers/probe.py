@@ -13,7 +13,9 @@ from typing import Any
 
 import httpx
 
+from octop.i18n import tr
 from octop.infra.agents.providers import KIND_TO_PROTOCOL
+from octop.infra.agents.providers.embeddings import EmbeddingEndpoint
 from octop.infra.agents.providers.headers import assemble_provider_headers
 from octop.infra.agents.providers.model_discovery import (
     ModelDiscoveryContext,
@@ -196,7 +198,7 @@ def _should_probe_embedding(row: Any, *, model_id: str, embedding: bool | None) 
     from octop.infra.agents.providers.model_flags import is_embedding_model
 
     return is_embedding_model(
-        _probe_model_entry(row, model_id),
+        _probe_model_entry(row, model_id) or {"id": model_id},
         provider_name=getattr(row, "name", None),
         provider_api_key=getattr(row, "api_key", None),
     )
@@ -208,13 +210,6 @@ def _friendly_probe_error(exc: BaseException | str, *, locale: str) -> str:
 
     raw = exception_display_message(exc)
     return stream_error_message(raw, locale) or raw
-
-
-def _has_embedding(payload: Any) -> bool:
-    data = payload.get("data") if isinstance(payload, dict) else None
-    first = data[0] if isinstance(data, list) and data else None
-    vector = first.get("embedding") if isinstance(first, dict) else None
-    return isinstance(vector, list) and bool(vector)
 
 
 def _has_rerank_score(payload: Any) -> bool:
@@ -243,15 +238,13 @@ def _has_rerank_score(payload: Any) -> bool:
 async def _probe_http_endpoint(
     row: Any,
     *,
-    endpoint: str,
+    url: str,
     body: dict[str, Any],
     validates: Callable[[Any], bool],
     expected: str,
     locale: str,
 ) -> dict[str, Any]:
     started = time.perf_counter()
-    base_url = (getattr(row, "base_url", None) or "").strip().rstrip("/")
-    url = f"{base_url or _DEFAULT_OPENAI_BASE_URL}/{endpoint}"
     headers: dict[str, str] = {"Authorization": f"Bearer {getattr(row, 'api_key', None) or ''}"}
     extra = assemble_provider_headers(
         getattr(row, "name", None),
@@ -291,7 +284,7 @@ async def _probe_http_endpoint(
     except Exception:
         return {
             "ok": False,
-            "error": f"response is not valid JSON (expected /{endpoint})",
+            "error": f"response is not valid JSON (expected /{url.rsplit('/', 1)[-1]})",
         }
 
     if not validates(payload):
@@ -328,25 +321,31 @@ async def probe_provider_row(
         return result
 
     mid = _probe_model_id(row, model_id)
+    base = (getattr(row, "base_url", None) or "").strip().rstrip("/") or _DEFAULT_OPENAI_BASE_URL
     entry = _probe_model_entry(row, mid)
     # Respect saved task metadata, but also recognize conventional model IDs
     # when testing a draft or a model not yet in the provider catalog.
     if rerank is True or is_rerank_model(entry or {"id": mid}):
         return await _probe_http_endpoint(
             row,
-            endpoint="rerank",
+            url=f"{base}/rerank",
             body={"model": mid, "query": _PROBE_TEXT, "documents": [_PROBE_TEXT], "top_n": 1},
             validates=_has_rerank_score,
             expected="response has no valid /rerank relevance score for the probe document",
             locale=locale,
         )
     if _should_probe_embedding(row, model_id=mid, embedding=embedding):
+        endpoint = EmbeddingEndpoint(base, mid)
         return await _probe_http_endpoint(
             row,
-            endpoint="embeddings",
-            body={"model": mid, "input": [_PROBE_TEXT]},
-            validates=_has_embedding,
-            expected="response is not OpenAI-compatible (expected {data: [{embedding, …}]})",
+            url=endpoint.url,
+            body=endpoint.body([_PROBE_TEXT]),
+            validates=endpoint.has_embedding,
+            expected=tr(
+                "knowledge.invalid_embedding_response",
+                locale,
+                field="data.embedding" if endpoint.multimodal else "data[0].embedding",
+            ),
             locale=locale,
         )
     started = time.perf_counter()

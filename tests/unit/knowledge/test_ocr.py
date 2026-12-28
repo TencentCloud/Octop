@@ -14,6 +14,40 @@ from octop.infra.knowledge import ocr
 from octop.infra.knowledge.parse import parse_document
 
 
+@pytest.mark.parametrize("backend", ["onnx", "remote"])
+def test_ocr_install_refreshes_both_dependency_probes(
+    monkeypatch: pytest.MonkeyPatch, backend: str
+) -> None:
+    probes = []
+    installed = False
+
+    def probe(*, local):
+        probes.append(local)
+        return installed and (not local or backend == "onnx")
+
+    def install(_spec, *, is_satisfied, import_modules):
+        nonlocal installed
+        assert not is_satisfied()
+        installed = True
+        assert is_satisfied()
+        return "installed"
+
+    monkeypatch.setattr(ocr, "_probe_ocr_deps", probe)
+    monkeypatch.setattr(ocr, "install_packages", install)
+    ocr._reset_ocr_deps_cache()
+    try:
+        for _ in range(2):
+            assert not ocr.local_ocr_deps_available()
+            assert not ocr.pdf_ocr_deps_available()
+        assert probes == [True, False]
+        assert ocr.ensure_ocr_deps(backend=backend) == "installed"
+        assert ocr.local_ocr_deps_available() is (backend == "onnx")
+        assert ocr.pdf_ocr_deps_available()
+        assert len(probes) == 6
+    finally:
+        ocr._reset_ocr_deps_cache()
+
+
 @pytest.mark.parametrize("in_container", [True, False])
 def test_warns_when_enabled_local_ocr_deps_are_missing(
     monkeypatch: pytest.MonkeyPatch,

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from octop_gateway.channel import ChannelCredentialsError
 from octop_gateway.channels import ChannelKind
 from octop_gateway.manager import ChannelManager
-from octop_gateway.models import ChannelSubject, ContentPart
+from octop_gateway.models import ChannelSubject, ContentPart, InboundMessage
 
 from octop.i18n import channel_probe_incomplete, channel_runtime_reason, tr
 from octop.infra.db.lease import LEASE_SECONDS, RECONCILE_SECONDS
@@ -25,7 +25,7 @@ from octop.infra.db.repos.sessions import SessionRow
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli import CLI_CHANNEL_ID, CliChannel, CliHub
 from octop.infra.gateway.history_backfill import HistoryBackfillQueue
-from octop.infra.gateway.process import media_backend_for_agent
+from octop.infra.gateway.media.staging import ChannelMedia, MediaStaging, StagingChannelManager
 from octop.infra.gateway.process.processor import GlobalProcessor
 from octop.infra.gateway.process.response_mode import (
     ChannelResponseMode,
@@ -103,6 +103,7 @@ async def _probe_processor(_msg: Any) -> Any:
 class _ChannelLease:
     token: str
     generation: int
+    media: ChannelMedia
 
 
 class Gateway:
@@ -143,6 +144,7 @@ class Gateway:
         self._cli_channel: CliChannel | None = None
         self._runtime_status: dict[str, ChannelRuntimeStatus] = {}
         self._held_channels: dict[str, _ChannelLease] = {}
+        self._media_staging = MediaStaging()
         self._claim_channels = True
         self._reconcile_task: asyncio.Task[None] | None = None
         self._welcome_tasks: set[asyncio.Task[None]] = set()
@@ -313,6 +315,7 @@ class Gateway:
             thread_message_repo=self._repos.thread_message_repo,
             care_push_repo=self._repos.care_push_repo,
             gateway=self,
+            resolve_channel_media=self._media_for_inbound,
             hitl=HitlChannelCoordinator(store=HitlPendingStore(repo=self._repos.hitl_pending_repo)),
             trajectory_service=self._trajectory_service,
         )
@@ -321,8 +324,10 @@ class Gateway:
 
         from octop.infra.gateway.channels.telegram_bridge import is_telegram_button_reply
 
-        self._channel_manager = ChannelManager(
-            channels={}, control_message_predicate=is_telegram_button_reply
+        self._channel_manager = StagingChannelManager(
+            channels={},
+            control_message_predicate=is_telegram_button_reply,
+            media_backend=self._media_staging,
         )
         self._channel_manager.set_pre_lock_handler(self._preempt_cancel_on_stop)
         await self._channel_manager.start()
@@ -353,22 +358,32 @@ class Gateway:
         skip = "" if register_im_channels else " (IM channels skipped)"
         logger.info("Gateway booted; instance %s%s", self._instance_id, skip)
 
-    async def refresh_media_backends(self) -> None:
-        """Re-set media backends on all registered channels.
+    def _media_for_inbound(self, msg: InboundMessage) -> ChannelMedia | None:
+        """Validate the SDK route against the current lease before waking an agent."""
+        held = self._held_channels.get(msg.channel_id)
+        if held is None or self._media_staging.starting.get(held.media) is not held.media:
+            return None
+        row = self._repos.channel_repo.get(msg.channel_id)
+        if (
+            row is None
+            or not row.enabled
+            or row.kind != msg.channel_type
+            or row.agent_id != msg.tenant_id
+            or row.runtime_lease_owner != self._instance_id
+            or row.runtime_lease_token != held.token
+            or row.runtime_generation != held.generation
+            or (row.runtime_lease_until or 0) <= time.time()
+        ):
+            return None
+        return held.media
 
-        Called after agents finish booting (gateway boots before agents) to
-        resolve the startup ordering gap.
-        """
-        if not self._channel_manager:
-            return
-        rows = self._repos.channel_repo.list_all(include_disabled=False)
-        for row in rows:
-            channel = self._channel_manager.get_channel(row.channel_id)
-            if channel is None:
-                continue
-            backend = media_backend_for_agent(self._agent_manager, row.agent_id)
-            if backend is not None:
-                channel.set_media_backend(backend)
+    async def refresh_media_backends(self) -> None:
+        """Keep the lease binding across agent startup and workspace replacement."""
+        if self._channel_manager:
+            for channel_id, held in self._held_channels.items():
+                channel = self._channel_manager.get_channel(channel_id)
+                if channel is not None:
+                    channel.set_media_backend(held.media)
 
     async def reload_plugin_channels(self, apply: Callable[[], None], *, kinds: set[str]) -> None:
         """Stop plugin channels before replacing factories; preserve DB rows."""
@@ -411,6 +426,8 @@ class Gateway:
         logger.info("Gateway channels reloaded from DB (%d enabled)", len(enabled))
 
     async def shutdown(self) -> None:
+        if self._processor is not None:
+            await self._processor.hitl_coordinator.stop_dashboard_resumes()
         welcome_tasks = list(self._welcome_tasks)
         for welcome in welcome_tasks:
             welcome.cancel()
@@ -429,6 +446,7 @@ class Gateway:
         if self._channel_manager:
             await self._channel_manager.stop()
         for channel_id, lease in held:
+            lease.media.close()
             self._repos.channel_repo.release_runtime_lease(channel_id, token=lease.token)
         self._held_channels.clear()
         self._channel_manager = None
@@ -1045,9 +1063,19 @@ class Gateway:
         self._held_channels[row.channel_id] = _ChannelLease(
             token=str(claimed.runtime_lease_token or ""),
             generation=claimed.runtime_generation,
+            media=ChannelMedia(
+                self._media_staging,
+                claimed.kind,
+                claimed.channel_id,
+                max_bytes=self._agent_manager.octop_config.max_upload_bytes,
+            ),
         )
         try:
-            await self._register_channel(claimed)
+            with self._media_staging.during_start(self._held_channels[row.channel_id].media):
+                await self._register_channel(claimed)
+        except asyncio.CancelledError:
+            await self._unregister(row.channel_id)
+            raise
         except Exception as exc:
             logger.exception("Failed to register channel %s (%s)", row.channel_id, row.kind)
             await self._unregister(row.channel_id)
@@ -1100,10 +1128,9 @@ class Gateway:
             processor=processor,
         )
         registered = manager.get_channel(row.channel_id)
-        if registered is not None:
-            backend = media_backend_for_agent(self._agent_manager, row.agent_id)
-            if backend is not None:
-                registered.set_media_backend(backend)
+        held = self._held_channels.get(row.channel_id)
+        if registered is not None and held is not None:
+            registered.set_media_backend(held.media)
         self._set_runtime_status(row.channel_id, connected=True)
         if row.kind == "weixin" and registered is not None:
             self._listen_for_weixin_context_token(registered, row)
@@ -1111,12 +1138,18 @@ class Gateway:
     def _schedule_install_welcome(self, row: ChannelRow) -> None:
         """Ask the expert to introduce itself once this channel is actually up.
 
-        Restart and config edits do not pass through here. A channel that is
-        already enabled stays quiet.
+        A restart may re-register a channel or retry a delayed runtime.
+        Only schedule a welcome if no push has been attempted.
         """
-        from octop.infra.gateway.install_welcome import run_install_welcome, welcome_setting_key
+        from octop.infra.gateway.install_welcome import (
+            run_install_welcome,
+            should_schedule_welcome,
+            welcome_setting_key,
+        )
 
-        if self._repos.settings_repo.get(welcome_setting_key(row.channel_id)) == "sent":
+        if not should_schedule_welcome(
+            self._repos.settings_repo.get(welcome_setting_key(row.channel_id))
+        ):
             return
 
         async def _welcome() -> None:
@@ -1201,12 +1234,14 @@ class Gateway:
 
     async def _unregister(self, channel_id: str) -> None:
         """Disconnect locally, then release only the lease this process holds."""
+        held = self._held_channels.pop(channel_id, None)
+        if held is not None:
+            held.media.close()
         if self._channel_manager is not None:
             try:
                 await self._channel_manager.remove_channel(channel_id)
             except Exception:
                 logger.exception("Failed to unregister channel %s", channel_id)
-        held = self._held_channels.pop(channel_id, None)
         if held is not None and held.token:
             self._repos.channel_repo.release_runtime_lease(channel_id, token=held.token)
         self._set_runtime_status(channel_id, connected=False, reason="unregistered")

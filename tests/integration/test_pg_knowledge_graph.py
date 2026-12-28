@@ -14,6 +14,8 @@ from types import SimpleNamespace
 import pytest
 
 from octop.config import DatabaseConfig
+from octop.infra.db.pool import PostgresPool
+from octop.infra.knowledge import plane
 from octop.infra.knowledge.graph import expand_query, graph_view, open_knowledge_graph
 from octop.infra.knowledge.graph_store import (
     STATUS_PENDING,
@@ -140,3 +142,48 @@ def test_stored_passages_outlive_a_reset_and_go_with_their_document(
     assert store.cached_counts() == {"doc-1": 2}
     store.delete_document("doc-1")
     assert store.cached_chunks(["d1", "d2"]) == {}
+
+
+def test_pooled_reads_decode_rows_and_recover_after_schema_reset(
+    database: DatabaseConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pool = PostgresPool(database.postgresql_conninfo(), max_size=1)
+    services = SimpleNamespace(config=SimpleNamespace(database=database), db=pool)
+    try:
+        store = open_knowledge_graph(services, "kb")
+        assert store.document_states() == {}
+        with pool.connect() as conn:
+            row = conn.execute("SELECT to_regclass('public.knowledge_graph_documents')").fetchone()
+            assert row[0] is None
+            conn.execute(
+                "CREATE TEMP TABLE chunks (kb_id TEXT, chunk_id TEXT, doc_id TEXT, ordinal INT, "
+                "text TEXT, meta_json JSONB, PRIMARY KEY (kb_id, chunk_id))"
+            )
+            conn.execute(
+                """
+                INSERT INTO chunks VALUES
+                    ('other', 'a:0', 'a', 0, 'hidden', '{"group_count":99}'),
+                    ('kb', 'a:0', 'a', 0, 'Intro', '{"group_count":2}'),
+                    ('kb', 'legacy', 'b', 0, 'Bob', '{"group_count":1}'),
+                    ('kb', 'a:1', 'a', 1, 'Alice', '{}')
+                """
+            )
+        monkeypatch.setattr(plane, "_PG_CHUNKS_TABLE", "pg_temp.chunks")
+        assert plane.read_graph_passage_counts(services, "kb", ["a", "b"]) == {"a": 2, "b": 1}
+        units = plane.read_graph_passages(services, "kb", [("a", 1), ("b", 0)])
+        assert units["a"].units == {1: "Alice"}
+        assert units["b"].units == {0: "Bob"}
+        store.replace_document("a", [_chunk(1, [("Alice", "Bob", "knows", "", 5)])])
+        with store.read_session():
+            assert store.document_states()["a"].status == STATUS_READY
+            assert store.counts() == (2, 1)
+            assert graph_view(store, limit=10)["edges"] == [
+                {"source": "alice", "target": "bob", "labels": ["knows"], "weight": 5}
+            ]
+        _drop_tables(database)
+        reopened = open_knowledge_graph(services, "kb")
+        assert reopened.document_states() == {}
+        reopened.mark_document("b", STATUS_PENDING)
+        assert reopened.document_states()["b"].status == STATUS_PENDING
+    finally:
+        pool.close()

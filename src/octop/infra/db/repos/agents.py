@@ -207,6 +207,20 @@ class AgentRepo:
             r = conn.execute("SELECT * FROM agents WHERE agent_id = ?", (agent_id,)).fetchone()
         return AgentRow.from_row(r) if r else None
 
+    def get_many(self, agent_ids: list[str]) -> dict[str, AgentRow]:
+        """Resolve a roster in batches below the SQLite bind-parameter limit."""
+        result: dict[str, AgentRow] = {}
+        for start in range(0, len(agent_ids), 500):
+            batch = agent_ids[start : start + 500]
+            placeholders = ", ".join("?" for _ in batch)
+            with self._db.connect() as conn:
+                rows = conn.execute(
+                    f"SELECT * FROM agents WHERE agent_id IN ({placeholders})", batch
+                ).fetchall()
+            for row in map_rows(rows, AgentRow):
+                result[row.agent_id] = row
+        return result
+
     def list_by_user(self, user_id: int, *, include_disabled: bool = True) -> list[AgentRow]:
         sql = "SELECT * FROM agents WHERE user_id = ?"
         if not include_disabled:
@@ -270,7 +284,7 @@ class AgentRepo:
             sql += " AND a.user_id != ?"
             params.append(exclude_user_id)
         if viewer_user_id is not None:
-            sql += f" AND {group_visibility_sql(RESOURCE_EXPERT, 'a.agent_id')}"
+            sql += f" AND ({group_visibility_sql(RESOURCE_EXPERT, 'a.agent_id')})"
             params.append(viewer_user_id)
         sql += " ORDER BY a.created_at ASC, a.id ASC"
         with self._db.connect() as conn:

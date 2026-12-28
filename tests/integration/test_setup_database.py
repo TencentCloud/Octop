@@ -104,6 +104,9 @@ async def test_deferred_verify_password_then_bind(tmp_octop_home: Path) -> None:
         health = await client.get("/api/health")
         assert health.status_code == 200
         assert health.json()["db"] is False
+        readiness = await client.get("/api/health/ready")
+        assert readiness.status_code == 503
+        assert readiness.json() == {"status": "unready"}
 
         pw = read_password(tmp_octop_home)
         assert pw is not None
@@ -128,6 +131,9 @@ async def test_deferred_verify_password_then_bind(tmp_octop_home: Path) -> None:
         assert applied.status_code == 200, applied.text
         assert srv.database_bound is True
         assert (tmp_octop_home / "octop.db").is_file()
+        readiness = await client.get("/api/health/ready")
+        assert readiness.status_code == 200
+        assert readiness.json() == {"status": "ready"}
 
         status2 = await client.get("/api/setup/status")
         assert status2.json()["database_bound"] is True

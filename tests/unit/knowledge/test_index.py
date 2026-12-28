@@ -5,10 +5,16 @@ from __future__ import annotations
 import math
 import sqlite3
 import struct
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
-from octop.infra.knowledge.index import KnowledgeIndex
+from octop.infra.knowledge import index as index_module
+from octop.infra.knowledge.index import Hit, KnowledgeIndex, rank_groups
 
 
 def test_index_replaces_document_chunks_and_returns_cosine_top_k(tmp_path, monkeypatch) -> None:
@@ -90,6 +96,84 @@ def test_index_search_skips_stored_non_finite_rows(tmp_path, monkeypatch) -> Non
         )
 
     assert [hit.text for hit in index.search([1.0, 0.0], k=5)] == ["healthy"]
+
+
+def test_vector_scan_hydrates_only_winning_groups(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    monkeypatch.setattr(index_module, "_SEARCH_BATCH", 3)
+    index = KnowledgeIndex("kb")
+    index.replace_doc_chunks("excluded", ["excluded"], [[1, 0]])
+    index.replace_doc_chunks("z", ["tied"], [[3, 4]])
+    index.replace_doc_chunks("b", ["loser"], [[0, 1]])
+    # The prefix loses the first cut. Its group wins later, including a
+    # score tie between two siblings, one wrong dimension and one legacy NaN.
+    index.replace_doc_chunks(
+        "a",
+        ["noise", "prefix", "noise", "answer", "er!", "wrong width", "bad", "tie"],
+        [[0, 0], [-1, 0], [0, 1], [3, 4], [3, 4], [1], [1, 0], [3, 4]],
+        metadata=[
+            {},
+            {"semantic_group": 1},
+            {},
+            {"semantic_group": 1, "gap": "\n"},
+            {"semantic_group": 1, "overlap": 2},
+            {"semantic_group": 1},
+            {"semantic_group": 1},
+            {"semantic_group": True},
+        ],
+    )
+    with sqlite3.connect(index.path) as conn:
+        conn.execute(
+            "UPDATE chunks SET embedding=? WHERE chunk_id='a:6'", (struct.pack("<2f", math.nan, 0),)
+        )
+
+    # Reference implementation, including its float32 storage precision.
+    expected = []
+    for doc in ("z", "b", "a"):
+        for i, (text, vector, meta) in enumerate(index.read_doc_chunks(doc)):
+            if len(vector) != 2 or not all(map(math.isfinite, vector)):
+                continue
+            norm = math.sqrt(sum(x * x for x in vector))
+            score = vector[0] / norm if norm else 0.0
+            expected.append(Hit(f"{doc}:{i}", doc, i, text, score, meta))
+
+    fetched = []
+    connect = index._connect
+
+    def observe(cursor, row):
+        if "text" in {column[0] for column in cursor.description}:
+            fetched.append(row[0])
+        return row
+
+    def observed_connection():
+        conn = connect()
+        conn.row_factory = observe
+        return conn
+
+    monkeypatch.setattr(index, "_connect", observed_connection)
+    loads = Mock(wraps=index_module.json.loads)
+    monkeypatch.setattr(index_module.json, "loads", loads)
+    hits = index.search([1, 0], 2, doc_ids={"a", "b", "z"})
+    assert hits == rank_groups(expected, 2)
+    assert [h.chunk_id for h in hits] == ["a:3", "a:7"]
+    assert hits[0].text == "prefix\nanswer!" and hits[0].matched_text == "answer"
+    assert set(fetched) == {"a:1", "a:3", "a:4", "a:5", "a:6", "a:7"}
+    assert loads.call_count == 4
+
+
+def test_index_concurrent_first_open_and_write(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    start = threading.Barrier(3, timeout=5)
+
+    def write(doc):
+        start.wait()
+        KnowledgeIndex("same").replace_doc_chunks(doc, ["shared"], [[1]])
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        list(executor.map(write, ["a", "b", "c"]))
+    index = KnowledgeIndex("same")
+    assert [h.doc_id for h in index.search([1], 3)] == ["a", "b", "c"]
+    assert [h.doc_id for h in index.search_keyword("shared", 3)] == ["a", "b", "c"]
 
 
 def test_keyword_search_ranks_terms_codes_and_cjk_substrings(tmp_path, monkeypatch) -> None:
@@ -174,6 +258,66 @@ def test_keyword_search_backfills_once_and_tracks_replace_delete(tmp_path, monke
     assert index.search_keyword("replacement", 1) == []
     with sqlite3.connect(index.path) as conn:
         assert conn.execute("SELECT text FROM chunks_fts").fetchall() == [("retained",)]
+
+
+def test_legacy_backfill_is_async_and_partial_fts_never_hides_hits(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    index = KnowledgeIndex("large")
+    n = index_module._FTS_BATCH + 1
+    index.replace_doc_chunks("early", ["needle early"], [[1]])
+    index.replace_doc_chunks("bulk", ["padding"] * n, [[1]] * n)
+    index.replace_doc_chunks("late", ["needle late"], [[1]])
+    with sqlite3.connect(index.path) as conn:
+        conn.execute("DROP TABLE chunks_fts")
+
+    started = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    backfill = KnowledgeIndex.backfill_fts
+
+    def delayed(self):
+        started.set()
+        try:
+            assert release.wait(10)
+            backfill(self, batch_size=17)
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(KnowledgeIndex, "backfill_fts", delayed)
+    try:
+        index = KnowledgeIndex("large")
+        assert started.wait(5)
+        with sqlite3.connect(index.path) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM chunks_fts").fetchone() == (0,)
+            assert index._backfill_batch(conn, 1)
+        # Reopening during a partially committed backfill still uses LIKE.
+        index = KnowledgeIndex("large")
+        assert {h.doc_id for h in index.search_keyword("needle", 5)} == {"early", "late"}
+        index.replace_doc_chunks("early", ["needle updated"], [[1]])
+        index.replace_doc_chunks("new", ["needle new"], [[1]])
+        index.delete_doc("late")
+        assert {h.doc_id for h in index.search_keyword("needle", 5)} == {"early", "new"}
+        # An announced writer has priority even before it gets the SQLite lock.
+        paused = threading.Event()
+        wait = index_module._backfill_gate.wait
+
+        def observe_wait(timeout=None):
+            paused.set()
+            return wait(timeout)
+
+        monkeypatch.setattr(index_module._backfill_gate, "wait", observe_wait)
+        with index._write():
+            release.set()
+            assert paused.wait(5)
+    finally:
+        release.set()
+    assert finished.wait(5)
+    assert {h.text for h in index.search_keyword("needle", 5)} == {"needle updated", "needle new"}
+    with sqlite3.connect(index.path) as conn:
+        assert conn.execute(
+            "SELECT COUNT(*), COUNT(DISTINCT chunk_id) FROM chunks_fts"
+        ).fetchone() == (n + 2, n + 2)
+        assert not conn.execute("SELECT 1 FROM chunks_fts_backfill").fetchone()
 
 
 def test_keyword_search_filters_before_limiting_complete_groups(tmp_path, monkeypatch) -> None:
@@ -304,12 +448,56 @@ def test_read_first_chunk_texts_sqlite_handles_corrupt_index_gracefully(
     assert plane.read_first_chunk_texts(None, "kb-corrupt", ["d1"]) == {}
 
 
+@pytest.mark.parametrize("pooled", [True, False])
+def test_pg_index_reuses_connection_source_and_initializes_schema_once(monkeypatch, pooled) -> None:
+    import psycopg
+    from psycopg.rows import tuple_row
+
+    from octop.config import DatabaseConfig
+    from octop.infra.knowledge import pg_index, plane
+
+    database = DatabaseConfig(driver="postgresql", database=f"test_index_{pooled}")
+    factory = object() if pooled else tuple_row
+    conn = Mock(row_factory=factory)
+    statements = []
+
+    def execute(sql, params=None):
+        assert conn.row_factory is tuple_row
+        statements.append(sql)
+        return SimpleNamespace(fetchone=lambda: (1,), fetchall=lambda: [(0, params[0])])
+
+    conn.execute.side_effect = execute
+
+    @contextmanager
+    def connect(*args):
+        yield SimpleNamespace(_conn=conn) if pooled else conn
+        assert conn.row_factory is factory
+
+    pool = SimpleNamespace(dialect="postgresql", connect=Mock(side_effect=connect))
+    direct = Mock(side_effect=connect)
+    monkeypatch.setattr(psycopg, "connect", direct)
+    adopt = Mock()
+    monkeypatch.setattr(pg_index, "_adopt_legacy_content_tables", adopt)
+    services = SimpleNamespace(config=SimpleNamespace(database=database), db=pool)
+
+    def open_index(kb):
+        return plane.open_knowledge_index(services if pooled else database, kb)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        a, b = executor.map(open_index, ["a", "b"])
+    assert a.list_doc_chunks("doc") == [(0, "a")]
+    assert b.list_doc_chunks("doc") == [(0, "b")]
+    assert sum("FROM pg_type" in sql for sql in statements) == 1
+    assert sum("CREATE TABLE" in sql for sql in statements) == 1
+    assert sum("CREATE INDEX" in sql for sql in statements) == 1
+    adopt.assert_called_once_with(conn)
+    assert pool.connect.call_count == (3 if pooled else 0)
+    assert direct.call_count == (0 if pooled else 3)
+
+
 def test_read_first_chunk_texts_postgres_scopes_kb_and_falls_back_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from contextlib import contextmanager
-    from types import SimpleNamespace
-
     from octop.config import DatabaseConfig
     from octop.infra.knowledge import pg_index, plane
 

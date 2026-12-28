@@ -1858,21 +1858,6 @@ wheels = [
 ]
 
 [[package]]
-name = "langchain-aws"
-version = "1.1.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "boto3" },
-    { name = "langchain-core" },
-    { name = "numpy" },
-    { name = "pydantic" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/52/1d/bb306951b1c394b7a27effb8eb6c9ee65dd77fcc4be7c20f76e3299a9e1e/langchain_aws-1.1.0.tar.gz", hash = "sha256:1e2f8570328eae4907c3cf7e900dc68d8034ddc865d9dc96823c9f9d8cccb901", size = 393899, upload-time = "2025-11-24T14:35:24.216Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/26/33/91b8d2a7570657b371382b45054142c54165a51706990a5c1b4cc40c0e9a/langchain_aws-1.1.0-py3-none-any.whl", hash = "sha256:8ec074615b42839e035354063717374c32c63f5028ef5221ba073fd5f3ef5e37", size = 152432, upload-time = "2025-11-24T14:35:23.004Z" },
-]
-
-[[package]]
 name = "langchain-classic"
 version = "1.0.8"
 source = { registry = "https://pypi.org/simple" }
@@ -2708,7 +2693,7 @@ dependencies = [
     { name = "mcp" },
     { name = "octop-browser" },
     { name = "octop-gateway" },
-    { name = "octop-harness", extra = ["all", "cubesandbox-native", "e2b-compat", "remote-backends"] },
+    { name = "octop-harness", extra = ["acp", "cubesandbox-native", "desktop", "docker", "e2b-compat", "object-storage", "observability", "remote-backends", "web-search-all"] },
     { name = "octop-memory" },
     { name = "openpyxl" },
     { name = "packaging" },
@@ -2811,7 +2796,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "octop-browser", specifier = ">=1.0.1" },
     { name = "octop-gateway", specifier = ">=1.0.8" },
-    { name = "octop-harness", extras = ["all", "cubesandbox-native", "e2b-compat", "remote-backends"], specifier = ">=1.0.17" },
+    { name = "octop-harness", extras = ["acp", "cubesandbox-native", "desktop", "docker", "e2b-compat", "object-storage", "observability", "remote-backends", "web-search-all"], specifier = ">=1.0.17" },
     { name = "octop-memory", specifier = ">=1.0.9" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
     { name = "openpyxl", specifier = ">=3.1" },
@@ -2933,33 +2918,40 @@ wheels = [
 ]
 
 [package.optional-dependencies]
-all = [
+acp = [
     { name = "agent-client-protocol" },
-    { name = "cos-python-sdk-v5" },
-    { name = "deepagents-backends" },
-    { name = "docker" },
-    { name = "esdk-obs-python" },
-    { name = "google-api-python-client" },
-    { name = "langchain-aws" },
-    { name = "langchain-community" },
-    { name = "langchain-tavily" },
-    { name = "langfuse" },
-    { name = "mss" },
-    { name = "oss2" },
-    { name = "pillow" },
     { name = "psutil" },
-    { name = "psycopg", extra = ["binary"] },
-    { name = "pynput" },
 ]
 cubesandbox-native = [
     { name = "cubesandbox" },
 ]
+desktop = [
+    { name = "mss" },
+    { name = "pillow" },
+    { name = "pynput" },
+]
+docker = [
+    { name = "docker" },
+]
 e2b-compat = [
     { name = "e2b" },
+]
+object-storage = [
+    { name = "cos-python-sdk-v5" },
+    { name = "esdk-obs-python" },
+    { name = "oss2" },
+]
+observability = [
+    { name = "langfuse" },
 ]
 remote-backends = [
     { name = "deepagents-backends" },
     { name = "psycopg", extra = ["binary"] },
+]
+web-search-all = [
+    { name = "google-api-python-client" },
+    { name = "langchain-community" },
+    { name = "langchain-tavily" },
 ]
 
 [[package]]

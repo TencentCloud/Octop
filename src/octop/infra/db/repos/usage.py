@@ -631,6 +631,38 @@ class UsageRepo:
             ).fetchall()
         return [UsageRow.from_row(r) for r in rows]
 
+    def has_agent_usage(self, *, user_id: int, agent_id: str) -> bool:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM usage_log WHERE user_id = ? AND agent_id = ? LIMIT 1",
+                (user_id, agent_id),
+            ).fetchone()
+        return row is not None
+
+    def agent_snapshots(
+        self, *, user_id: int | None, start: int, end: int, model: str | None
+    ) -> dict[str, str]:
+        """One label per expert for the overview, independent of the selected expert."""
+        where_sql, params, _, _ = self._scope_filter(
+            user_id=user_id,
+            agent_id=None,
+            window="all",
+            timezone="UTC",
+            model=model,
+            range_override=(start, end),
+        )
+        with self._db.connect() as conn:
+            # Use the same snapshot fallback as the by_agent summary.
+            label = (
+                "MAX(NULLIF(agent_name, ''))" if self._supports_snapshot_columns(conn) else "NULL"
+            )
+            rows = conn.execute(
+                f"SELECT agent_id, {label} AS label FROM usage_log "
+                f"WHERE {where_sql} GROUP BY agent_id",
+                params,
+            ).fetchall()
+        return {str(r["agent_id"]): str(r["label"] or "") for r in rows}
+
     def list_rows_in_range(
         self,
         *,

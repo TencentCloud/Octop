@@ -6,6 +6,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -20,12 +21,13 @@ from octop.infra.knowledge.graph import (
     graph_enabled,
     open_knowledge_graph,
 )
-from octop.infra.knowledge.index import Hit
+from octop.infra.knowledge.index import Hit, KnowledgeIndex
 from octop.infra.knowledge.params import (
     ResolvedKnowledgeConfig,
     get_advanced_settings,
     resolve_kb_config,
 )
+from octop.infra.knowledge.pg_index import PgVectorKnowledgeIndex
 from octop.infra.knowledge.plane import open_knowledge_index
 from octop.infra.knowledge.rerank import candidate_count, get_rerank_capability, rerank_scores
 from octop.infra.knowledge.segments import GraphPassages, group_start
@@ -79,7 +81,7 @@ class DiagnosticHit:
 
 @dataclass(frozen=True)
 class RetrievalTimings:
-    """Wall-clock milliseconds for each stage of one retrieval."""
+    """Search and graph times sum per-base work. Total measures wall-clock time."""
 
     embed_ms: int
     search_ms: int
@@ -122,6 +124,17 @@ class _BaseSearchResult:
     sources: dict[_HitKey, HitSource]
     vector_scores: dict[_HitKey, float]
     keyword_scores: dict[_HitKey, float]
+
+
+@dataclass(frozen=True)
+class _BaseRetrieval:
+    index: KnowledgeIndex | PgVectorKnowledgeIndex | None
+    search: _BaseSearchResult | None
+    rerank_k: int | None
+    expansion: GraphExpansion | None
+    related: list[tuple[Any, Any, int]]
+    search_ms: int
+    graph_ms: int
 
 
 def _elapsed_ms(start: float) -> int:
@@ -219,7 +232,7 @@ def _fuse_rrf(
 
 
 def _search_base(
-    services: Any,
+    index: KnowledgeIndex | PgVectorKnowledgeIndex,
     base: Any,
     config: ResolvedKnowledgeConfig,
     ready_documents: dict[str, Any],
@@ -228,7 +241,6 @@ def _search_base(
     k: int,
 ) -> _BaseSearchResult:
     """Filter before top-k and apply the cosine threshold only to vector hits."""
-    index = open_knowledge_index(services, base.id)
     doc_ids = ready_documents.keys()
     vector_hits: list[_Ranked] = []
     filtered_score: list[DiagnosticHit] = []
@@ -468,9 +480,6 @@ def retrieve_diagnostics_sync(
     effective_config = dict(kb_configs[anchor_id].to_dict()["query"])
     effective_config["retrieval_k"] = effective_k
     effective_config["context_char_budget"] = effective_budget
-    anchor_rerank = False
-    anchor_candidate_k: int | None = None
-    anchor_graph = False
 
     global_rerank = get_rerank_capability(
         services.settings_repo.get, getattr(services, "provider_repo", None)
@@ -488,38 +497,71 @@ def retrieve_diagnostics_sync(
     max_rerank_fetch = effective_k
     max_facts_limit = 0
 
-    for base in selected_bases:
+    def retrieve_base(base: Any) -> _BaseRetrieval:
         kb_id = base.id
         kb_cfg = kb_configs[kb_id]
-        kb_rerank = (
-            global_rerank
-            if kb_cfg.rerank_enabled is None
-            else (kb_cfg.rerank_enabled and global_rerank)
-        )
-        kb_fetch_k = effective_k
-        if kb_rerank:
-            any_rerank = True
-            kb_fetch_k = (
+        rerank_k = None
+        if global_rerank and kb_cfg.rerank_enabled is not False:
+            rerank_k = (
                 max(kb_cfg.rerank_candidate_k, effective_k)
                 if kb_cfg.rerank_candidate_k is not None
                 else candidate_count(effective_k)
             )
-            max_rerank_fetch = max(max_rerank_fetch, kb_fetch_k)
-        if kb_id == anchor_id:
-            anchor_rerank = bool(kb_rerank)
-            anchor_candidate_k = kb_fetch_k if kb_rerank else None
 
         ready_documents = {
             document.id: document
             for document in services.knowledge_repo.list_documents(kb_id)
             if document.status == "ready" and not document.is_dir
         }
+        index = None
+        search = None
+        search_time = graph_time = 0
         if ready_documents:
             search_started = time.perf_counter()
-            base_result = _search_base(
-                services, base, kb_cfg, ready_documents, query_text, query_vector, kb_fetch_k
+            index = open_knowledge_index(services, kb_id)
+            search = _search_base(
+                index,
+                base,
+                kb_cfg,
+                ready_documents,
+                query_text,
+                query_vector,
+                rerank_k or effective_k,
             )
-            search_ms += _elapsed_ms(search_started)
+            search_time = _elapsed_ms(search_started)
+
+        expansion = None
+        links = []
+        if global_graph and kb_cfg.graph_enabled is not False:
+            graph_started = time.perf_counter()
+            expansion = _expand(services, kb_id, query or "")
+            graph_time = _elapsed_ms(graph_started)
+            links = [
+                (base, ready_documents[doc_id], ordinal)
+                for doc_id, ordinal in expansion.chunks
+                if doc_id in ready_documents
+            ]
+        return _BaseRetrieval(index, search, rerank_k, expansion, links, search_time, graph_time)
+
+    if len(selected_bases) == 1:
+        results = [retrieve_base(selected_bases[0])]
+    else:
+        # map yields in selection order, independent of which KB finished first.
+        with ThreadPoolExecutor(max_workers=min(4, len(selected_bases))) as executor:
+            results = list(executor.map(retrieve_base, selected_bases))
+
+    indexes = {}
+    for base, result in zip(selected_bases, results, strict=True):
+        kb_cfg = kb_configs[base.id]
+        search_ms += result.search_ms
+        graph_ms += result.graph_ms
+        if result.rerank_k is not None:
+            any_rerank = True
+            max_rerank_fetch = max(max_rerank_fetch, result.rerank_k)
+        if result.index is not None:
+            indexes[base.id] = result.index
+        base_result = result.search
+        if base_result is not None:
             filtered_score.extend(base_result.filtered_score)
             hit_sources.update(base_result.sources)
             vector_scores_by_key.update(base_result.vector_scores)
@@ -534,29 +576,15 @@ def retrieve_diagnostics_sync(
                 ]
             ranked.extend(base_hits)
 
-        kb_use_graph = (
-            global_graph
-            if kb_cfg.graph_enabled is None
-            else (kb_cfg.graph_enabled and global_graph)
-        )
-        if kb_id == anchor_id:
-            anchor_graph = bool(kb_use_graph)
-        if kb_use_graph:
+        if result.expansion is not None:
             max_facts_limit = max(max_facts_limit, kb_cfg.graph_max_facts)
-            graph_started = time.perf_counter()
-            expansion = _expand(services, kb_id, query or "")
-            graph_ms += _elapsed_ms(graph_started)
             if kb_cfg.graph_max_facts > 0:
-                facts.extend(expansion.facts[: kb_cfg.graph_max_facts])
-            related.extend(
-                (base, ready_documents[doc_id], ordinal)
-                for doc_id, ordinal in expansion.chunks
-                if doc_id in ready_documents
-            )
+                facts.extend(result.expansion.facts[: kb_cfg.graph_max_facts])
+            related.extend(result.related)
 
-    effective_config["rerank_enabled"] = anchor_rerank
-    effective_config["rerank_candidate_k"] = anchor_candidate_k
-    effective_config["graph_enabled"] = anchor_graph
+    effective_config["rerank_enabled"] = results[0].rerank_k is not None
+    effective_config["rerank_candidate_k"] = results[0].rerank_k
+    effective_config["graph_enabled"] = results[0].expansion is not None
 
     ranked.sort(key=lambda item: item[1].score, reverse=True)
     filtered_rerank: list[DiagnosticHit] = []
@@ -590,7 +618,7 @@ def retrieve_diagnostics_sync(
     search_slice = ranked[:effective_k]
     duplicates: list[tuple[Any, Any, int, str]] = []
     top = _with_graph_passages(
-        services, search_slice, related, k=effective_k, duplicates=duplicates
+        services, search_slice, related, k=effective_k, duplicates=duplicates, indexes=indexes
     )
     search_keys = {_hit_key(base, hit) for base, hit, _document in search_slice}
     fact_cap = max_facts_limit if max_facts_limit > 0 else MAX_FACTS
@@ -687,6 +715,7 @@ def _with_graph_passages(
     *,
     k: int,
     duplicates: list[tuple[Any, Any, int, str]] | None = None,
+    indexes: dict[str, KnowledgeIndex | PgVectorKnowledgeIndex] | None = None,
 ) -> list[_Ranked]:
     """Give the last few slots to graph-linked passages the search missed.
 
@@ -701,11 +730,15 @@ def _with_graph_passages(
         (base.id, hit.doc_id, group_start(hit.ordinal, hit.metadata)) for base, hit, _ in top
     }
     texts: dict[tuple[str, str], GraphPassages] = {}
+    if indexes is None:
+        indexes = {}
     extra: list[_Ranked] = []
     for base, document, ordinal in related:
         key = (base.id, document.id)
         if key not in texts:
-            texts[key] = open_knowledge_index(services, base.id).graph_passages(document.id)
+            if base.id not in indexes:
+                indexes[base.id] = open_knowledge_index(services, base.id)
+            texts[key] = indexes[base.id].graph_passages(document.id)
         passages = texts[key]
         first = passages.starts.get(ordinal)
         if first is None or (*key, first) in present:

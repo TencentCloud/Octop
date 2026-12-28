@@ -23,6 +23,8 @@ vi.mock("@/api/modules/memoryDashboard", () => ({
 import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import MemoryPipelineEmpty from "./MemoryPipelineEmpty";
 
+import { ManagedMemoryContext } from "./managedMemory";
+
 const api = vi.mocked(memoryDashboardApi, true);
 
 beforeEach(() => {
@@ -30,6 +32,16 @@ beforeEach(() => {
 });
 
 describe("<MemoryPipelineEmpty />", () => {
+  it("explains managed memory instead of promising automatic extraction", () => {
+    render(
+      <ManagedMemoryContext.Provider value>
+        <MemoryPipelineEmpty agentId="managed" />
+      </ManagedMemoryContext.Provider>,
+    );
+    expect(screen.getByText(/支持 MCP 的运行器/)).toBeVisible();
+    expect(api.statsCounts).not.toHaveBeenCalled();
+  });
+
   it("explains distillation when raw material exists but atoms don't", async () => {
     api.statsCounts.mockResolvedValue(
       statsCountsFixture({ raw_events: 42, atoms: 0, candidates_pending: 0 }),

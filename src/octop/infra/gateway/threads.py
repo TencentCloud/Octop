@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from octop.infra.db.repos.sessions import SessionRepo, SessionRow
+from octop.infra.db.repos.sessions import SessionRepo, SessionRow, virtual_dm_channel
 from octop.infra.db.repos.threads import ThreadRepo, ThreadRow
 from octop.infra.utils.ulid import new_ulid
 
@@ -287,6 +287,19 @@ class ThreadRegistry:
             raise ValueError(msg)
         async with self._lock:
             session = self._sessions.get(session_key)
+            session_user_id = acting_user_id if acting_user_id is not None else row.user_id
+            local = virtual_dm_channel(session_key, agent_id=agent_id, user_id=session_user_id)
+            if session is None and local:
+                # Bind the chosen history without inheriting its transport or recipient.
+                self._sessions.upsert(
+                    session_key=session_key,
+                    agent_id=agent_id,
+                    user_id=session_user_id,
+                    channel_type=local,
+                    chat_type=self.CHAT_TYPE_DM,
+                    thread_id=thread_id,
+                )
+                return
             ref = self._sessions.get(row.session_key)
             if ref is not None:
                 channel_type = ref.channel_type
@@ -303,7 +316,6 @@ class ThreadRegistry:
                 metadata = {"channel_type": row.channel_type, "user_id": row.user_id}
                 channel_id = None
             if session is None:
-                session_user_id = acting_user_id if acting_user_id is not None else row.user_id
                 if acting_user_id is not None:
                     subject_id = str(acting_user_id)
                     metadata = {"channel_type": channel_type, "user_id": acting_user_id}
