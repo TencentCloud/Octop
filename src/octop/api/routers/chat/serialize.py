@@ -18,6 +18,7 @@ from langchain_core.runnables import RunnableConfig
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.i18n.domains.attachment import attachment_empty_image
 from octop.infra.agents.threads.context_breakdown import usage_dict_from_message
+from octop.infra.agents.workspace.reads import run_workspace_read
 from octop.infra.gateway.media.tool_media import (
     OUTBOUND_ATTACHMENTS_KEY,
     history_attachments_from_message,
@@ -847,7 +848,7 @@ def _collect_jsonl_from_workspace_backend(workspace: Any) -> list[tuple[str, str
     return sources
 
 
-async def _iter_session_jsonl_sources(
+def _iter_session_jsonl_sources(
     server: Any,
     agent_id: str,
     *,
@@ -858,7 +859,7 @@ async def _iter_session_jsonl_sources(
     workspace = registry.workspace_for_agent(agent_id)
     if workspace is not None:
         try:
-            from_ws = await asyncio.to_thread(_collect_jsonl_from_workspace_backend, workspace)
+            from_ws = _collect_jsonl_from_workspace_backend(workspace)
             if from_ws:
                 return from_ws
         except Exception:
@@ -897,7 +898,8 @@ async def _load_thread_messages_from_sessions(
     needed = offset + limit + 1
 
     collected: list[dict[str, Any]] = []
-    for _label, text in await _iter_session_jsonl_sources(server, agent_id, user=user):
+    sources = await run_workspace_read(_iter_session_jsonl_sources, server, agent_id, user=user)
+    for _label, text in sources:
         for line in text.splitlines():
             line = line.strip()
             if not line:
