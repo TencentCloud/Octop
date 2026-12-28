@@ -7,15 +7,26 @@ import type { OctopAgent } from "../stores/agentData";
 
 const mocks = vi.hoisted(() => ({
   userId: 1,
+  bridge: false,
+  connections: vi.fn(),
   list: vi.fn(),
   actions: vi.fn(),
   selection: vi.fn(),
   records: vi.fn(),
 }));
 vi.mock("../hooks/useCurrentUser", () => ({
-  useCurrentUser: () => ({ id: mocks.userId, role: "user", permissions: [] }),
+  useCurrentUser: () => ({
+    id: mocks.userId,
+    role: "user",
+    permissions: mocks.bridge ? ["bridge"] : [],
+  }),
 }));
-vi.mock("../api/modules/agent", () => ({ agentApi: { list: mocks.list } }));
+vi.mock("../api/modules/bridge", () => ({
+  bridgeApi: { list: mocks.connections },
+}));
+vi.mock("../api/modules/octopAgents", () => ({
+  octopAgentsApi: { list: mocks.list },
+}));
 
 function agent(id: string, unread_count = 0) {
   return {
@@ -64,6 +75,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   mocks.userId = 1;
+  mocks.bridge = false;
   mocks.list.mockResolvedValue([agent("a"), agent("b")]);
 });
 afterEach(cleanup);
@@ -109,6 +121,29 @@ describe("AgentProvider Zustand integration", () => {
     expect(localStorage.getItem("octop:active-agent:2")).toBe("new-account");
     view.unmount();
     expect(getActiveAgentId()).toBeNull();
+  });
+
+  it("shares a slow bridge read but cancels it when bridge access changes", async () => {
+    mocks.bridge = true;
+    let finish!: (connections: []) => void;
+    mocks.connections.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const view = render(<App />);
+    await waitFor(() => expect(mocks.connections).toHaveBeenCalledTimes(1));
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(mocks.list).toHaveBeenCalledTimes(1);
+    const signal = mocks.connections.mock.calls[0][0] as AbortSignal;
+    expect(signal.aborted).toBe(false);
+    mocks.bridge = false;
+    mocks.list.mockResolvedValueOnce([agent("local")]);
+    view.rerender(<App />);
+    await screen.findByText("selected:local");
+    expect(signal.aborted).toBe(true);
+    await act(async () => finish([]));
+    expect(getActiveAgentId()).toBe("local");
   });
 
   it("survives StrictMode cleanup and refreshes on focus", async () => {
