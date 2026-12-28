@@ -1,11 +1,9 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Button,
   Form,
   Input,
-  Modal,
-  Space,
   Spin,
   cn,
   Sheet,
@@ -13,23 +11,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@octop/ui";
-import { Fingerprint, KeyRound, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/message";
 import { showConfirmModal } from "@/utils/confirmModal";
-import {
-  authApi,
-  type MfaPasskeyInfo,
-  type MfaStatus,
-  type OctopUser,
-} from "../api/modules/auth";
+import { authApi, type MfaStatus, type OctopUser } from "../api/modules/auth";
 import { apiErrorMessage, isNotFoundApiError } from "../utils/apiError";
-import {
-  formatServerDateTime,
-  formatServerIsoDateTime,
-} from "../utils/formatMessageTime";
 import { useServerTimezone } from "../hooks/useServerTimezone";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { userCan } from "../utils/permissions";
@@ -53,57 +41,13 @@ import {
   STATUS_PILL_ON_CLASS,
 } from "./accountSecurityStyles";
 import { ChangePasswordCard } from "./ChangePasswordCard";
-
-/** Official Microsoft Authenticator page, with iPhone and Android downloads. */
-const AUTHENTICATOR_APP_URL =
-  "https://www.microsoft.com/security/mobile-authenticator-app";
-
-function AuthenticatorDownload({ label }: { label: string }) {
-  return (
-    <p className="mt-1.5 mb-0 text-xs leading-[1.45] break-all text-foreground/80">
-      {label}
-      <a
-        href={AUTHENTICATOR_APP_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-0.5 block text-primary underline underline-offset-2"
-      >
-        {AUTHENTICATOR_APP_URL}
-      </a>
-    </p>
-  );
-}
-
-function UsageTips({
-  label,
-  items,
-  extra,
-}: {
-  label: string;
-  items: string[];
-  extra?: ReactNode;
-}) {
-  return (
-    <div className="rounded-lg bg-muted/60 px-2.5 py-2">
-      <p className="mt-0 mb-1 text-xs leading-[1.4] font-semibold text-foreground">
-        {label}
-      </p>
-      <ul className="m-0 flex flex-col gap-0.5 pl-[1.15em] [&_li]:text-xs [&_li]:leading-[1.45] [&_li]:text-pretty [&_li]:text-foreground/80">
-        {items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-      {extra}
-    </div>
-  );
-}
-
-type ReauthAction =
-  | { kind: "totp_begin" }
-  | { kind: "totp_disable" }
-  | { kind: "passkey_add"; name: string }
-  | { kind: "passkey_remove"; credentialId: string }
-  | { kind: "recovery_regen" };
+import {
+  AccountSecurityModals,
+  AuthenticatorDownload,
+  UsageTips,
+  type ReauthAction,
+} from "./AccountSecurityModals";
+import { AccountSecurityPasskeyAndRecovery } from "./AccountSecurityPasskeyCard";
 
 interface AccountSecurityDrawerProps {
   open: boolean;
@@ -277,26 +221,6 @@ export default function AccountSecurityDrawer({
     }
   };
 
-  const formatPasskeyTime = (raw: MfaPasskeyInfo["last_used_at"]) => {
-    if (raw == null || raw === "") {
-      return t("account.securityPasskeyNeverUsed");
-    }
-    let formatted = "";
-    if (typeof raw === "string" && Number.isNaN(Number(raw))) {
-      formatted = formatServerIsoDateTime(raw, timeZone);
-    } else {
-      const n = typeof raw === "number" ? raw : Number(raw);
-      if (Number.isFinite(n) && n > 0) {
-        const epochSec = n > 1e12 ? Math.floor(n / 1000) : n;
-        formatted = formatServerDateTime(epochSec, timeZone);
-      }
-    }
-    if (!formatted || formatted === "—") {
-      return t("account.securityPasskeyNeverUsed");
-    }
-    return t("account.securityPasskeyLastUsed", { time: formatted });
-  };
-
   const hasPassword = profile?.has_password !== false;
   const ssoLinked = Boolean(
     profile?.sso_linked || (profile?.sso_identities?.length ?? 0) > 0,
@@ -305,7 +229,6 @@ export default function AccountSecurityDrawer({
   const canEnroll = !unavailable && !ssoOnly;
   const hasFactor =
     Boolean(status?.totp_verified) || (status?.passkeys.length ?? 0) > 0;
-  const passkeyCount = status?.passkeys?.length ?? 0;
 
   const body = (
     <div className="flex flex-col gap-3.5">
@@ -459,196 +382,19 @@ export default function AccountSecurityDrawer({
                   ) : null}
                 </section>
 
-                <section className={CARD_CLASS}>
-                  <div className="flex flex-col gap-3">
-                    <div className={CARD_LEAD_CLASS}>
-                      <span
-                        className={cn(
-                          ICON_WRAP_CLASS,
-                          passkeyCount > 0 && ICON_WRAP_ON_CLASS,
-                        )}
-                        aria-hidden
-                      >
-                        <Fingerprint size={18} strokeWidth={1.75} />
-                      </span>
-                      <div className={CARD_IDENTITY_CLASS}>
-                        <h3 className={CARD_TITLE_CLASS}>
-                          {t("account.securityPasskeys")}
-                        </h3>
-                        {passkeyCount > 0 ? (
-                          <span
-                            className={cn(
-                              STATUS_PILL_CLASS,
-                              STATUS_PILL_ON_CLASS,
-                            )}
-                          >
-                            {t("account.securityPasskeyCount", {
-                              count: passkeyCount,
-                            })}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="flex min-w-0 flex-col items-stretch gap-3">
-                      <p className={CARD_DESC_CLASS}>
-                        {t("account.securityPasskeyDesc")}
-                      </p>
-                      {passkeyReady ? (
-                        <UsageTips
-                          label={t("account.securityHowTo")}
-                          items={[
-                            t("account.securityPasskeyTip1"),
-                            t("account.securityPasskeyTip2"),
-                          ]}
-                        />
-                      ) : null}
-                      {canEnroll && passkeyReady ? (
-                        <div className={CARD_ACTIONS_CLASS}>
-                          <Button
-                            type="primary"
-                            disabled={busy}
-                            onClick={() =>
-                              requestReauth({ kind: "passkey_add", name: "" })
-                            }
-                          >
-                            {t("account.securityPasskeyAdd")}
-                          </Button>
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                  {!passkeyReady || passkeyCount > 0 ? (
-                    <div className="flex min-w-0 flex-col gap-2.5 border-t border-border/60 pt-3">
-                      {!passkeyReady ? (
-                        <Alert
-                          type="info"
-                          showIcon
-                          message={
-                            passkeyIpHost || passkeyBlock === "ip" ? (
-                              t("account.securityPasskeyIpHost", {
-                                host: window.location.hostname,
-                                port: window.location.port || "80",
-                              })
-                            ) : !isWebAuthnAvailable() ? (
-                              t("account.securityPasskeyHttps")
-                            ) : (
-                              <>
-                                {t(
-                                  passkeyBlock === "origin"
-                                    ? "account.securityPasskeyOrigin"
-                                    : canConfigurePasskeys
-                                      ? "account.securityPasskeyUnconfiguredAdmin"
-                                      : "account.securityPasskeyUnconfigured",
-                                )}
-                                {canConfigurePasskeys ? (
-                                  <>
-                                    {" "}
-                                    <Link
-                                      className="whitespace-nowrap text-primary"
-                                      to="/admin/advanced?tab=webauthn"
-                                    >
-                                      {t("account.securityPasskeyOpenSettings")}
-                                    </Link>
-                                  </>
-                                ) : null}
-                              </>
-                            )
-                          }
-                        />
-                      ) : null}
-                      {passkeyCount > 0 ? (
-                        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                          {(status?.passkeys ?? []).map((item) => (
-                            <li
-                              key={item.credential_id}
-                              className="flex items-center gap-2 rounded-[10px] bg-muted/60 py-2 pr-2 pl-3"
-                            >
-                              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                <span className="truncate text-[13px] leading-[1.35] font-semibold text-foreground">
-                                  {item.name.trim() ||
-                                    t("account.securityPasskeyDefaultName")}
-                                </span>
-                                <span className="text-xs leading-[1.4] text-muted-foreground">
-                                  {formatPasskeyTime(item.last_used_at)}
-                                </span>
-                              </div>
-                              {canEnroll ? (
-                                <Button
-                                  type="text"
-                                  danger
-                                  size="small"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    requestRemoveFactor({
-                                      kind: "passkey_remove",
-                                      credentialId: item.credential_id,
-                                    })
-                                  }
-                                >
-                                  {t("account.securityPasskeyRemove")}
-                                </Button>
-                              ) : null}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </section>
-
-                <section className={CARD_CLASS}>
-                  <div className="flex flex-col gap-3">
-                    <div className={CARD_LEAD_CLASS}>
-                      <span
-                        className={cn(
-                          ICON_WRAP_CLASS,
-                          hasFactor && ICON_WRAP_ON_CLASS,
-                        )}
-                        aria-hidden
-                      >
-                        <KeyRound size={18} strokeWidth={1.75} />
-                      </span>
-                      <div className={CARD_IDENTITY_CLASS}>
-                        <h3 className={CARD_TITLE_CLASS}>
-                          {t("account.securityRecovery")}
-                        </h3>
-                        {hasFactor ? (
-                          <span className={STATUS_PILL_CLASS}>
-                            {t("account.securityRecoveryCount", {
-                              count: status?.recovery_remaining ?? 0,
-                            })}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="flex min-w-0 flex-col items-stretch gap-3">
-                      <p className={CARD_DESC_CLASS}>
-                        {hasFactor
-                          ? t("account.securityRecoveryDesc")
-                          : t("account.securityRecoveryNeedFactor")}
-                      </p>
-                      <UsageTips
-                        label={t("account.securityHowTo")}
-                        items={[
-                          t("account.securityRecoveryTip1"),
-                          t("account.securityRecoveryTip2"),
-                        ]}
-                      />
-                      {canEnroll && hasFactor ? (
-                        <div className={CARD_ACTIONS_CLASS}>
-                          <Button
-                            disabled={busy}
-                            onClick={() =>
-                              requestReauth({ kind: "recovery_regen" })
-                            }
-                          >
-                            {t("account.securityRecoveryRegenerate")}
-                          </Button>
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                </section>
+                <AccountSecurityPasskeyAndRecovery
+                  status={status}
+                  timeZone={timeZone}
+                  busy={busy}
+                  canEnroll={canEnroll}
+                  hasFactor={hasFactor}
+                  passkeyIpHost={passkeyIpHost}
+                  passkeyBlock={passkeyBlock}
+                  passkeyReady={passkeyReady}
+                  canConfigurePasskeys={canConfigurePasskeys}
+                  onRequestReauth={requestReauth}
+                  onRequestRemoveFactor={requestRemoveFactor}
+                />
               </div>
             </>
           )}
@@ -681,106 +427,18 @@ export default function AccountSecurityDrawer({
         </SheetContent>
       </Sheet>
 
-      <Modal
-        title={t("account.securityReauthTitle")}
-        open={reauthOpen}
-        onCancel={() => setReauthOpen(false)}
-        confirmLoading={busy}
-        okText={t("account.securityReauthSubmit")}
-        onOk={() => reauthForm.submit()}
-        destroyOnHidden
-      >
-        <p className="mt-0 mb-3.5 text-[13px] leading-[1.55] text-foreground/80">
-          {t("account.securityReauthHint")}
-        </p>
-        <Form
-          form={reauthForm}
-          layout="vertical"
-          onFinish={(values) => {
-            if (!reauthAction) return;
-            const action =
-              reauthAction.kind === "passkey_add"
-                ? {
-                    ...reauthAction,
-                    name: (values.passkeyName ?? "").trim(),
-                  }
-                : reauthAction;
-            void runWithReauth(values.password, action);
-          }}
-        >
-          {reauthAction?.kind === "passkey_add" ? (
-            <Form.Item
-              name="passkeyName"
-              label={t("account.securityPasskeyName")}
-              extra={t("account.securityPasskeyNameHint")}
-            >
-              <Input
-                placeholder={t("account.securityPasskeyNamePlaceholder")}
-                maxLength={64}
-                autoFocus
-              />
-            </Form.Item>
-          ) : null}
-          <Form.Item
-            name="password"
-            label={t("account.currentPassword")}
-            rules={[
-              {
-                required: true,
-                message: t("account.currentPasswordRequired"),
-              },
-            ]}
-          >
-            <Input.Password
-              autoComplete="current-password"
-              autoFocus={reauthAction?.kind !== "passkey_add"}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        title={t("account.securityRecovery")}
-        open={recoveryCodes != null}
-        closable={false}
-        maskClosable={false}
-        footer={
-          <Space>
-            <Button
-              onClick={() => {
-                const codes = recoveryCodes ?? [];
-                if (codes.length === 0) return;
-                const blob = new Blob([codes.join("\n") + "\n"], {
-                  type: "text/plain;charset=utf-8",
-                });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = "octop-recovery-codes.txt";
-                a.click();
-                URL.revokeObjectURL(url);
-              }}
-            >
-              {t("account.securityRecoveryDownload")}
-            </Button>
-            <Button type="primary" onClick={() => setRecoveryCodes(null)}>
-              {t("account.securityRecoverySaved")}
-            </Button>
-          </Space>
+      <AccountSecurityModals
+        reauthOpen={reauthOpen}
+        setReauthOpen={setReauthOpen}
+        busy={busy}
+        reauthForm={reauthForm}
+        reauthAction={reauthAction}
+        onRunWithReauth={(password, action) =>
+          void runWithReauth(password, action)
         }
-      >
-        <Alert
-          className="mb-3"
-          type="warning"
-          showIcon
-          message={t("account.securityRecoveryShowOnce")}
-        />
-        <ul className="m-0 grid list-none grid-cols-2 gap-1.5 rounded-xl bg-muted p-1.5 max-sm:grid-cols-1 [&_li]:m-0 [&_li]:rounded-lg [&_li]:bg-card [&_li]:px-2.5 [&_li]:py-2 [&_li]:text-center [&_li]:font-mono [&_li]:text-[13px] [&_li]:leading-[1.4] [&_li]:tracking-[0.01em] [&_li]:break-all [&_li]:text-foreground">
-          {(recoveryCodes ?? []).map((code, index) => (
-            <li key={`${index}-${code}`}>{code}</li>
-          ))}
-        </ul>
-      </Modal>
+        recoveryCodes={recoveryCodes}
+        setRecoveryCodes={setRecoveryCodes}
+      />
     </>
   );
 }
