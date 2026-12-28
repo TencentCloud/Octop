@@ -126,7 +126,7 @@ describe("useGlobalThreadSearch review regressions", () => {
   it("clears the pending first page when the query is erased", async () => {
     search.mockImplementationOnce(() => new Promise(() => {}));
     const { result } = hook();
-    act(() => {
+    await act(async () => {
       result.current.setQuery("星图");
       result.current.submitNow();
     });
@@ -135,6 +135,37 @@ describe("useGlobalThreadSearch review regressions", () => {
     expect(search.mock.calls[0][0].signal?.aborted).toBe(true);
     expect(result.current.loading).toBe(false);
     expect(result.current.loadingMore).toBe(false);
+  });
+
+  it("submits immediately without repeating the pending debounce", async () => {
+    vi.useFakeTimers();
+    search.mockResolvedValue(page([hit("now")]));
+    const { result } = hook();
+    await act(async () => {
+      result.current.setQuery("星图");
+      result.current.submitNow();
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(search).toHaveBeenCalledOnce();
+    expect(result.current.conversations.items).toEqual([hit("now")]);
+  });
+
+  it("stops after one stale-page restart and allows a manual retry", async () => {
+    const stale = { ...page([]), cursor_stale: true };
+    search
+      .mockResolvedValueOnce(stale)
+      .mockResolvedValueOnce(stale)
+      .mockResolvedValue(page([hit("ok")]));
+    const { result } = hook();
+    await act(async () => {
+      result.current.setQuery("星图");
+      result.current.submitNow();
+    });
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.error).toBeTruthy();
+    await act(async () => result.current.retry());
+    expect(result.current.conversations.items).toEqual([hit("ok")]);
   });
 
   it("keeps normal search available when recent conversations fail", async () => {
@@ -382,6 +413,29 @@ describe("useGlobalThreadSearch review regressions", () => {
     },
   );
 
+  it("keeps both complete pages when the current tab is reselected during the third request", async () => {
+    search
+      .mockResolvedValueOnce(page(hits(20), "c20"))
+      .mockResolvedValueOnce(page(hits(20, 20), "c40"))
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValue(page(hits(20), "c20"));
+    const { result } = hook();
+    await act(async () => {
+      result.current.setQuery("星图");
+      result.current.submitNow();
+    });
+    await act(async () => result.current.loadMoreConversations());
+    await act(async () => {
+      void result.current.loadMoreConversations();
+      result.current.setScope("conversations");
+    });
+    expect(search.mock.calls[2][0].signal?.aborted).toBe(true);
+    expect(search).toHaveBeenCalledTimes(3);
+    expect(result.current.conversations.items).toHaveLength(40);
+    expect(result.current.conversations.nextCursor).toBe("c40");
+    expect(result.current.loadingMore).toBe(false);
+  });
+
   it("aborts file pagination when returning to a cached tab and keeps the last complete cursor", async () => {
     let finish: ((response: SearchResponse) => void) | undefined;
     search
@@ -499,6 +553,24 @@ describe("useGlobalThreadSearch review regressions", () => {
       q: "restored",
       scope: "files",
     });
+  });
+
+  it("does not reuse a tab cleared in the same event by restoring the same keyword", async () => {
+    search
+      .mockResolvedValueOnce(page(fileHits(1)))
+      .mockResolvedValueOnce(page([]))
+      .mockResolvedValueOnce(page(fileHits(2)));
+    const { result } = hook();
+    await act(async () => {
+      result.current.setQuery("星图");
+      result.current.setScope("files");
+    });
+    const snapshot = result.current.takeSnapshot();
+    await act(async () => {
+      result.current.restoreSnapshot({ ...snapshot, scope: "conversations" });
+      result.current.setScope("files");
+    });
+    expect(result.current.files.items).toEqual(fileHits(2));
   });
 
   it.each(["experts", "all", "obsolete"])(

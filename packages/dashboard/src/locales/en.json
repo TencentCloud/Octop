@@ -2037,6 +2037,7 @@
       "partialFailed": "Some conversations failed to index",
       "degraded": "Message search is unavailable; titles and file names still work",
       "retryIndex": "Retry failed items",
+      "resultsChanged": "Search results have changed. Please try again.",
       "retry": "Retry",
       "searching": "Searching…",
       "scanning": "Still looking",

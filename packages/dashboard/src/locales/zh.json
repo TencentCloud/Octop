@@ -2037,6 +2037,7 @@
       "partialFailed": "部分会话索引失败",
       "degraded": "正文索引不可用，仍可搜索会话标题和文件名",
       "retryIndex": "重试失败项",
+      "resultsChanged": "搜索结果已更新，请重试",
       "retry": "重试",
       "searching": "正在搜索…",
       "scanning": "正在继续查找",

@@ -1,7 +1,10 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadSearchApi } from "../api/modules/threadSearch";
-import { useGlobalThreadSearch } from "./useGlobalThreadSearch";
+import {
+  SEARCH_STATUS_POLL_MS,
+  useGlobalThreadSearch,
+} from "./useGlobalThreadSearch";
 
 vi.mock("../api/modules/threadSearch", async (importOriginal) => {
   const actual =
@@ -63,6 +66,7 @@ describe("useGlobalThreadSearch", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   it("opens on conversations and warms up without searching an empty keyword", async () => {
@@ -79,6 +83,47 @@ describe("useGlobalThreadSearch", () => {
     expect(recent).toHaveBeenCalledTimes(1);
     expect(result.current.scope).toBe("conversations");
     expect(search).not.toHaveBeenCalled();
+  });
+
+  it("waits a full interval after slow status requests and discards polls on switch or close", async () => {
+    vi.useFakeTimers();
+    const interval = SEARCH_STATUS_POLL_MS;
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    warmup.mockResolvedValue(snapshot({ running: true, ready_threads: 0 }));
+    status.mockImplementation(async () => {
+      // The transport may still resolve after cancellation.
+      await new Promise((resolve) => setTimeout(resolve, interval + 100));
+      return snapshot({ running: true, ready_threads: 1 });
+    });
+    const { result, rerender } = renderHook(
+      ({ open, userId }) =>
+        useGlobalThreadSearch({ open, identity: { userId } }),
+      { initialProps: { open: true, userId: 1 } },
+    );
+    await advance(0);
+    await advance(interval * 2);
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(status.mock.calls[0][0]?.signal?.aborted).toBe(false);
+    await advance(100);
+    expect(result.current.progress).toBe(50);
+    await advance(interval - 1);
+    expect(status).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(status).toHaveBeenCalledTimes(2);
+
+    rerender({ open: true, userId: 2 });
+    expect(status.mock.calls[1][0]?.signal?.aborted).toBe(true);
+    await advance(0);
+    await advance(interval + 100);
+    expect(result.current.progress).toBe(0);
+    expect(status).toHaveBeenCalledTimes(3);
+    rerender({ open: false, userId: 2 });
+    expect(status.mock.calls[2][0]?.signal?.aborted).toBe(true);
+    await advance(interval * 3);
+    expect(status).toHaveBeenCalledTimes(3);
   });
 
   it("loads recent conversations only while open and aborts on close or identity change", async () => {
