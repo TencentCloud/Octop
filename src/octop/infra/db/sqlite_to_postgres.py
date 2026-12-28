@@ -46,6 +46,7 @@ class _MigrationPool:
             if self.conn.info.transaction_status == TransactionStatus.INERROR:
                 savepoint.force_rollback = True
 
+    read_connect = connect
     transaction = connect
 
     def close(self) -> None:

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 SQLITE_BUSY_TIMEOUT_MS = 30_000
+_SQLITE_MAX_READERS = 4
 
 
 def qmark_to_pyformat(sql: str) -> str:
@@ -27,6 +28,9 @@ class DatabasePool(Protocol):
     def connect(self) -> Iterator[Any]: ...
 
     @contextmanager
+    def read_connect(self) -> Iterator[Any]: ...
+
+    @contextmanager
     def transaction(self) -> Iterator[Any]: ...
 
     def close(self) -> None: ...
@@ -40,14 +44,15 @@ class ReadinessProbe(Protocol):
 
 
 class SqlitePool:
-    """Single shared SQLite connection guarded by an RLock."""
+    """One serialized writer and a bounded set of independent WAL readers."""
 
     dialect: str = "sqlite"
 
     def __init__(self, path: Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        first_create = not self.path.exists()
+        file_backed = str(self.path) != ":memory:"
+        first_create = file_backed and not self.path.exists()
         conn = sqlite3.connect(
             str(self.path),
             check_same_thread=False,
@@ -57,17 +62,20 @@ class SqlitePool:
         conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA journal_mode = WAL")
-        # WAL + FULL fsyncs every autocommit statement. On Windows that is
-        # FlushFileBuffers and dominates pytest (and the app), so only Windows
-        # drops to NORMAL (SQLite's recommended WAL setting): an OS crash can
-        # drop the last transaction, an application crash cannot corrupt the
-        # file. Other platforms keep the default FULL.
-        if os.name == "nt":
-            conn.execute("PRAGMA synchronous = NORMAL")
+        # WAL + NORMAL avoids a sync per commit. An OS crash can lose recent commits.
+        conn.execute("PRAGMA synchronous = NORMAL")
         self._conn: sqlite3.Connection | None = conn
         self._lock = threading.RLock()
         if first_create and os.name == "posix":
             os.chmod(self.path, 0o600)
+        self._read_uri = (
+            f"{self.path.resolve().as_uri()}?mode=ro"
+            if file_backed and self.path.exists()
+            else None
+        )
+        self._read_condition = threading.Condition()
+        self._readers: list[sqlite3.Connection] = []
+        self._idle_readers: list[sqlite3.Connection] = []
 
     def _live_connection(self) -> sqlite3.Connection:
         conn = self._conn
@@ -79,6 +87,44 @@ class SqlitePool:
     def connect(self) -> Iterator[sqlite3.Connection]:
         with self._lock:
             yield self._live_connection()
+
+    @contextmanager
+    def read_connect(self) -> Iterator[sqlite3.Connection]:
+        """Lease a read-only connection, sharing the writer for in-memory databases."""
+        if self._read_uri is None:
+            with self.connect() as conn:
+                yield conn
+            return
+
+        with self._read_condition:
+            self._read_condition.wait_for(
+                lambda: (
+                    self._conn is None
+                    or bool(self._idle_readers)
+                    or len(self._readers) < _SQLITE_MAX_READERS
+                )
+            )
+            self._live_connection()
+            if self._idle_readers:
+                conn = self._idle_readers.pop()
+            else:
+                conn = sqlite3.connect(
+                    self._read_uri, uri=True, check_same_thread=False, isolation_level=None
+                )
+                try:
+                    conn.row_factory = sqlite3.Row
+                    conn.execute("PRAGMA query_only = ON")
+                    conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+                except sqlite3.Error:
+                    conn.close()
+                    raise
+                self._readers.append(conn)
+        try:
+            yield conn
+        finally:
+            with self._read_condition:
+                self._idle_readers.append(conn)
+                self._read_condition.notify_all()
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
@@ -110,14 +156,23 @@ class SqlitePool:
     def close(self) -> None:
         # Wait for an in-flight query. Closing the shared connection underneath
         # another thread is an access violation on Windows.
-        with self._lock:
+        with self._lock, self._read_condition:
             conn = self._conn
             self._conn = None
-            if conn is not None:
-                if not conn.in_transaction:
-                    with suppress(sqlite3.Error):
-                        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                conn.close()
+            self._read_condition.notify_all()
+        if conn is None:
+            return
+        # Drain readers without holding the writer lock, then checkpoint the WAL.
+        with self._read_condition:
+            self._read_condition.wait_for(lambda: len(self._idle_readers) == len(self._readers))
+            for reader in self._readers:
+                reader.close()
+            self._idle_readers.clear()
+            self._readers.clear()
+        if not conn.in_transaction:
+            with suppress(sqlite3.Error):
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        conn.close()
 
 
 class _CompatRow(Mapping[str, Any]):
@@ -216,6 +271,11 @@ class PostgresPool:
     def connect(self) -> Iterator[_PgConnectionProxy]:
         with self._pool.connection() as conn:
             yield _PgConnectionProxy(conn)
+
+    @contextmanager
+    def read_connect(self) -> Iterator[_PgConnectionProxy]:
+        with self.connect() as conn:
+            yield conn
 
     @contextmanager
     def transaction(self) -> Iterator[_PgConnectionProxy]:

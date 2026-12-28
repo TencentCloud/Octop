@@ -10,6 +10,7 @@ from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.knowledge import KnowledgeRepo
 from octop.infra.db.repos.users import UserRepo
+from octop.infra.knowledge.relpath import path_parent
 from octop.infra.utils.paths import PathLayout
 
 
@@ -50,7 +51,7 @@ def test_knowledge_tables_migrated(db: SqlitePool) -> None:
         "knowledge_bases",
         "knowledge_documents",
     }.issubset(names)
-    assert v == 33
+    assert v == 34
     assert "knowledge_base_members" not in names
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
     assert "knowledge_base_id" in cols
@@ -65,13 +66,55 @@ def test_document_order_index_upgrade_and_repair(db: SqlitePool, version: int) -
     run_migrations(db)
     run_migrations(db)
     with db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 33
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 34
         keys = conn.execute("PRAGMA index_xinfo(idx_knowledge_documents_kb_dir_path)").fetchall()
     assert [(row["name"], row["desc"]) for row in keys if row["key"]] == [
         ("kb_id", 0),
         ("is_dir", 1),
         ("path", 0),
     ]
+
+
+@pytest.mark.parametrize("version", [33, 34])
+def test_parent_path_upgrade_and_repair(
+    db: SqlitePool, repo: KnowledgeRepo, owner_id: int, version: int
+) -> None:
+    kb = repo.create_base(owner_user_id=owner_id, name="Upgrade")
+    expected = {
+        "": "",
+        "root.pdf": "",
+        "a/b": "a",
+        "a/b/c.pdf": "a/b",
+        "a/a/a": "a/a",
+        "中文/子目录/测试.pdf": "中文/子目录",
+        "folder with spaces/sub.dir/file.v2.txt": "folder with spaces/sub.dir",
+        "📂/a%b_1/📂": "📂/a%b_1",
+    }
+    with db.transaction() as conn:
+        conn.execute("DROP INDEX idx_knowledge_documents_kb_parent_order")
+        conn.execute("ALTER TABLE knowledge_documents DROP COLUMN parent_path")
+        conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        conn.executemany(
+            "INSERT INTO knowledge_documents(document_id, kb_id, path, filename, is_dir, "
+            "content_type, byte_size, created_at, updated_at) VALUES (?, ?, ?, ?, 0, '', 1, 1, 1)",
+            [(str(i), kb.id, path, path.split("/")[-1]) for i, path in enumerate(expected)],
+        )
+    # Pre-v34 rows can still be mapped before the physical column is added.
+    assert {doc.path: doc.parent_path for doc in repo.list_documents(kb.id)} == expected
+    run_migrations(db)
+    with db.connect() as conn:
+        assert dict(conn.execute("SELECT path, parent_path FROM knowledge_documents")) == expected
+        conn.execute("DROP INDEX idx_knowledge_documents_kb_parent_order")
+    run_migrations(db)
+    with db.connect() as conn:
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 34
+        keys = conn.execute("PRAGMA index_xinfo(idx_knowledge_documents_kb_parent_order)")
+        assert [(row["name"], row["desc"]) for row in keys if row["key"]] == [
+            ("kb_id", 0),
+            ("parent_path", 0),
+            ("is_dir", 1),
+            ("path", 0),
+        ]
 
 
 @pytest.mark.parametrize("prefix", ["", "notes"])
@@ -81,16 +124,23 @@ def test_list_children_uses_ordered_index(
     kb = repo.create_base(owner_user_id=owner_id, name="Docs")
     repo.ensure_folder(kb.id, "notes/law")
     statements: list[str] = []
-    with db.connect() as conn:
+    with db.read_connect() as conn:
         conn.set_trace_callback(statements.append)
-        try:
-            assert repo.list_children(kb.id, prefix, limit=40)
-        finally:
+    try:
+        assert repo.list_children(kb.id, prefix, limit=40)
+    finally:
+        with db.read_connect() as conn:
             conn.set_trace_callback(None)
+    with db.read_connect() as conn:
         query = next(sql for sql in statements if "FROM knowledge_documents" in sql)
         plan = [row["detail"] for row in conn.execute("EXPLAIN QUERY PLAN " + query)]
-    assert any("idx_knowledge_documents_kb_dir_path" in step for step in plan)
-    assert not any("TEMP B-TREE" in step for step in plan)
+    assert any(
+        "SEARCH" in step
+        and "idx_knowledge_documents_kb_parent_order" in step
+        and "kb_id=? AND parent_path=?" in step
+        for step in plan
+    ), plan
+    assert not any("SCAN" in step or "TEMP B-TREE" in step for step in plan)
 
 
 def test_path_layout_knowledge_dir(tmp_path: Path) -> None:
@@ -307,6 +357,50 @@ def test_rename_root_folder(repo: KnowledgeRepo, owner_id: int) -> None:
     assert renamed is not None
     assert renamed.path == "chapters"
     assert renamed.filename == "chapters"
+
+
+def test_parent_path_tracks_folder_and_document_writes(
+    db: SqlitePool, repo: KnowledgeRepo, owner_id: int
+) -> None:
+    def check_paths() -> None:
+        with db.read_connect() as conn:
+            rows = conn.execute("SELECT path, parent_path FROM knowledge_documents").fetchall()
+        assert rows
+        for row in rows:
+            assert row["parent_path"] == path_parent(row["path"]), row["path"]
+
+    source = repo.create_base(owner_user_id=owner_id, name="Source")
+    target = repo.create_base(owner_user_id=owner_id, name="Target")
+    folder = repo.ensure_folder(source.id, "docs/资料")
+    check_paths()
+    doc = repo.create_document(
+        kb_id=source.id,
+        path="docs/资料/sub dir/readme.md",
+        filename="readme.md",
+        content_type="text/markdown",
+        byte_size=1,
+    )
+    check_paths()
+    assert repo.rename_document(source.id, folder.id, "项目📁")
+    check_paths()
+    moved = repo.move_document(source.id, folder.id, "")
+    assert moved is not None and moved.path == "项目📁"
+    check_paths()
+    repo.ensure_folder(target.id, "archive")
+    assert repo.move_to_base(
+        moved, target_kb_id=target.id, target_folder="archive", max_documents=0
+    )
+    check_paths()
+    assert [r.id for r in repo.list_children(target.id, "archive/项目📁/sub dir")] == [doc.id]
+    repo.update_document(doc.id, path="/archive//readme.md")
+    check_paths()
+    moved_file = repo.move_document(target.id, doc.id, "")
+    assert moved_file is not None and moved_file.path == "readme.md"
+    check_paths()
+    assert repo.move_to_base(
+        moved_file, target_kb_id=source.id, target_folder="docs", max_documents=0
+    )
+    check_paths()
 
 
 def test_rename_file_updates_path_and_filename(repo: KnowledgeRepo, owner_id: int) -> None:
@@ -673,12 +767,12 @@ def test_list_children_sql_binds_like_pattern_without_raw_percent(
     class _TracingPool:
         dialect = "sqlite"
 
-        def connect(self):
+        def read_connect(self):
             from contextlib import contextmanager
 
             @contextmanager
             def _ctx():
-                with db.connect() as conn:
+                with db.read_connect() as conn:
 
                     class _Proxy:
                         def execute(self, sql: str, params=()):

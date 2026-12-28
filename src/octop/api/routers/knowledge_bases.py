@@ -857,7 +857,7 @@ async def embedding_options(
 ) -> dict[str, Any]:
     assert server.services is not None
     remote = []
-    for provider in server.services.provider_repo.list_all():
+    for provider in await asyncio.to_thread(server.services.provider_repo.list_all):
         models = remote_models(provider, "embedding")
         if models:
             remote.append(
@@ -869,7 +869,7 @@ async def embedding_options(
                 }
             )
     return {
-        "onnx": _onnx_options_for_knowledge(include_all=all_onnx is True),
+        "onnx": await asyncio.to_thread(_onnx_options_for_knowledge, include_all=all_onnx is True),
         "remote": remote,
     }
 
@@ -881,7 +881,7 @@ async def ocr_options(
 ) -> dict[str, Any]:
     assert server.services is not None
     remote = []
-    for provider in server.services.provider_repo.list_all():
+    for provider in await asyncio.to_thread(server.services.provider_repo.list_all):
         if not provider.enabled or not provider.api_key or not provider.base_url:
             continue
         models = [
@@ -918,7 +918,7 @@ async def rerank_options(
     """Enabled providers with at least one rerank model, for the knowledge settings."""
     assert server.services is not None
     providers = []
-    for provider in server.services.provider_repo.list_all():
+    for provider in await asyncio.to_thread(server.services.provider_repo.list_all):
         models = remote_models(provider, "rerank")
         if models:
             providers.append(
@@ -939,7 +939,7 @@ async def graph_options(
 ) -> dict[str, Any]:
     assert server.services is not None
     remote = []
-    for provider in server.services.provider_repo.list_all():
+    for provider in await asyncio.to_thread(server.services.provider_repo.list_all):
         models = graph_models(provider)
         if models:
             remote.append(
@@ -1268,8 +1268,11 @@ async def hit_test(
     user: User = Depends(_knowledge_editor),
 ) -> dict[str, Any]:
     try:
-        base = _knowledge_service(server).get_readable_base(
-            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
+        base = await asyncio.to_thread(
+            _knowledge_service(server).get_readable_base,
+            kb_id,
+            actor_user_id=user.id,
+            is_admin=_is_admin(user),
         )
         diag = await retrieve_diagnostics(
             server.services,
@@ -1436,11 +1439,14 @@ async def get_kb_avatar(
 ) -> Any:
     from octop.infra.users.profile_avatar import avatar_response  # noqa: PLC0415
 
-    try:
+    def _get() -> Any:
         _knowledge_service(server).get_readable_base(
             kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
         )
         return avatar_response(_kb_avatars(server), kb_id)
+
+    try:
+        return await asyncio.to_thread(_get)
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
@@ -1460,17 +1466,19 @@ async def delete_kb_avatar(
 ) -> None:
     from octop.infra.users.profile_avatar import delete_profile_avatar  # noqa: PLC0415
 
-    try:
-        _knowledge_service(server).require_owner(
-            kb_id, actor_user_id=user.id, is_admin=_is_admin(user)
-        )
+    def _delete() -> None:
+        service = _knowledge_service(server)
+        service.require_owner(kb_id, actor_user_id=user.id, is_admin=_is_admin(user))
         delete_profile_avatar(_kb_avatars(server), kb_id)
-        _knowledge_service(server).update_base(
+        service.update_base(
             kb_id,
             actor_user_id=user.id,
             icon_url="",
             is_admin=_is_admin(user),
         )
+
+    try:
+        await asyncio.to_thread(_delete)
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server
