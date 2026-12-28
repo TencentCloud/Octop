@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from copy import deepcopy
 from typing import Any
 
 from octop_gateway.media import MediaBackend
@@ -28,6 +29,8 @@ from octop.infra.utils.anydoc_convert import (
     truncate_for_chat,
 )
 from octop.infra.utils.locale import Locale, normalize_locale
+
+_EXTENSIONS_NOT_PROVIDED = object()
 
 
 def _image_part_signature(part: ImageContent) -> str:
@@ -428,6 +431,7 @@ def build_harness_request(
     images: Sequence[ImageContent | dict[str, Any]] | None = None,
     content: str | list[dict[str, Any]] | None = None,
     messages: list[Any] | None = None,
+    extensions: Any = _EXTENSIONS_NOT_PROVIDED,
     model: str | None = None,
     auto_route: bool = False,
     message_kwargs: dict[str, Any] | None = None,
@@ -450,6 +454,7 @@ def build_harness_request(
             session_key=session_key,
             reasoning_overrides=reasoning_overrides,
             api_user_id=api_user_id,
+            extensions=extensions,
         )
         if configurable:
             req["configurable"] = configurable
@@ -492,6 +497,7 @@ def build_harness_request(
         session_key=session_key,
         reasoning_overrides=reasoning_overrides,
         api_user_id=api_user_id,
+        extensions=extensions,
     )
     if configurable:
         req["configurable"] = configurable
@@ -508,6 +514,7 @@ def _turn_configurable(
     session_key: str | None,
     reasoning_overrides: dict[str, Any] | None,
     api_user_id: int | None,
+    extensions: Any,
 ) -> dict[str, Any]:
     """Runtime config Octop sets. The model cannot supply ``octop_api_user``."""
     from octop.infra.auth.agent_access import OCTOP_API_USER_KEY  # noqa: PLC0415
@@ -521,6 +528,8 @@ def _turn_configurable(
         configurable["octop_reasoning_overrides"] = reasoning_overrides
     if api_user_id is not None and api_user_id > 0:
         configurable[OCTOP_API_USER_KEY] = int(api_user_id)
+    if extensions is not _EXTENSIONS_NOT_PROVIDED:
+        configurable["octop_extensions"] = deepcopy(extensions)
     return configurable
 
 

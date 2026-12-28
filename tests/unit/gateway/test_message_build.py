@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 from pathlib import Path
 
 import pytest
@@ -97,6 +98,55 @@ def test_build_harness_request_with_messages_override():
     )
     assert req["messages"] == [{"role": "user", "content": "ping"}]
     assert req["thread_id"] == "t1"
+
+
+@pytest.mark.parametrize(
+    "messages",
+    [None, [{"role": "user", "content": "hello"}]],
+    ids=["content-branch", "messages-branch"],
+)
+def test_build_harness_request_snapshots_extensions_in_both_paths(
+    messages: list[dict[str, object]] | None,
+) -> None:
+    extensions = {"context": {"values": ["读数", 1, True, None]}}
+    req = build_harness_request(
+        thread_id="t1",
+        user_id=1,
+        source="dashboard/ws",
+        text="hello",
+        messages=messages,
+        extensions=extensions,
+    )
+
+    snapshot = req["configurable"]["octop_extensions"]
+    assert snapshot == extensions
+    assert snapshot is not extensions
+    assert snapshot["context"] is not extensions["context"]
+    assert snapshot["context"]["values"] is not extensions["context"]["values"]
+    extensions["context"]["values"].append("changed")
+    assert snapshot == {"context": {"values": ["读数", 1, True, None]}}
+
+
+def test_build_harness_request_distinguishes_missing_and_null_extensions() -> None:
+    missing = build_harness_request(
+        thread_id="t1",
+        user_id=1,
+        source="dashboard/ws",
+        text="hello",
+    )
+    explicit = build_harness_request(
+        thread_id="t1",
+        user_id=1,
+        source="dashboard/ws",
+        text="hello",
+        extensions=None,
+    )
+
+    assert "octop_extensions" not in missing.get("configurable", {})
+    assert "octop_extensions" in explicit["configurable"]
+    assert explicit["configurable"]["octop_extensions"] is None
+    serialized = json.dumps(explicit["configurable"], allow_nan=False)
+    assert json.loads(serialized)["octop_extensions"] is None
 
 
 def test_build_harness_request_stores_dashboard_message_id() -> None:
