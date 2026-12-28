@@ -2447,6 +2447,7 @@
   "liveControl": {
     "title": "Live Control",
     "loadError": "Could not load. Try again.",
+    "noPermission": "You do not have permission to use Live Control. Ask an administrator for Remote Desktop access.",
     "phase": {
       "loading": "Getting ready",
       "setup": "Setup needed",

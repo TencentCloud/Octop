@@ -384,8 +384,9 @@ async def test_live_control_steer_interrupts_the_run_after_an_answer(surface: st
                 expected_turn_id=None,
             )
             admitted.append(isinstance(result, SteerAdmitOk))
+            yield {"type": "token", "content": "before"}
             MODEL_CALLS.poke("thr")
-        yield {"type": "token", "content": "ok"}
+        yield {"type": "token", "content": "after"}
 
     queued: list[Any] = []
     hub = SimpleNamespace(push_to_thread=AsyncMock())
@@ -415,7 +416,12 @@ async def test_live_control_steer_interrupts_the_run_after_an_answer(surface: st
     ):
         frames.append(frame)
 
-    done = _parse_sse_chunks("".join(frames))[-1]
+    chunks = _parse_sse_chunks("".join(frames))
+    # What the stopped model call still sends is not in the checkpoint.
+    assert [c["content"] for c in chunks if c["type"] == "token"] == (
+        ["before"] if live else ["before", "after"]
+    )
+    done = chunks[-1]
     assert done == ({"type": "done", "steer_continuing": True} if live else {"type": "done"})
     assert admitted == [live]
     assert cancelled == (["thr"] if live else [])

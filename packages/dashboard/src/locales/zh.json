@@ -2447,6 +2447,7 @@
   "liveControl": {
     "title": "实时操控",
     "loadError": "加载失败，请重试",
+    "noPermission": "你没有使用实时操控的权限，请联系管理员开通「远程桌面」。",
     "phase": {
       "loading": "准备中",
       "setup": "需要设置",

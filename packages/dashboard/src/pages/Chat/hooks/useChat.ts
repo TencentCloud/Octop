@@ -44,6 +44,24 @@ export type { ContentBlockItem } from "@/utils/messageParser";
 
 export { extractContentBlocks, extractText } from "@/utils/messageParser";
 
+/** What a turn carries besides its text. Omitted fields use the defaults. */
+export interface SendMessageOptions {
+  attachments?: ChatAttachment[];
+  /** Thread to send to when it is not the one the hook is bound to. */
+  threadId?: string;
+  modelRef?: string | null;
+  mcpServers?: string[] | null;
+  knowledgeBaseIds?: string[] | null;
+  targetAgentIds?: string[] | null;
+  composerContext?: UserComposerContext;
+  reasoningMode?: "auto" | "enabled" | "disabled";
+  reasoningEffort?: string | null;
+  conversationMode?: "ask" | "plan" | "craft" | null;
+  hitlPolicy?: HitlSessionPolicy | null;
+  sessionMode?: string | null;
+  surface?: TurnSurface;
+}
+
 // ── The hook ──────────────────────────────────────────────────────────────
 
 /**
@@ -132,21 +150,22 @@ export function useChat(
   const sendMessage = useCallback(
     (
       text: string,
-      _sessionKey: string,
       agentId: string,
-      attachments?: ChatAttachment[],
-      storeKey?: string,
-      modelRef?: string | null,
-      mcpServers?: string[] | null,
-      knowledgeBaseIds?: string[] | null,
-      targetAgentIds?: string[] | null,
-      composerContext?: UserComposerContext,
-      reasoningMode?: "auto" | "enabled" | "disabled",
-      reasoningEffort?: string | null,
-      conversationMode?: "ask" | "plan" | "craft" | null,
-      hitlPolicy?: HitlSessionPolicy | null,
-      sessionMode?: string | null,
-      surface?: TurnSurface,
+      {
+        attachments,
+        threadId: storeKey,
+        modelRef,
+        mcpServers,
+        knowledgeBaseIds,
+        targetAgentIds,
+        composerContext,
+        reasoningMode,
+        reasoningEffort,
+        conversationMode,
+        hitlPolicy,
+        sessionMode,
+        surface,
+      }: SendMessageOptions = {},
     ) => {
       const key = storeKey || stableSessionId;
 

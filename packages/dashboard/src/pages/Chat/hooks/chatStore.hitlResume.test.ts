@@ -301,6 +301,8 @@ describe("resumeHitl", () => {
 
   it("keeps streaming when what the user said meanwhile goes on as a turn", async () => {
     const sent: string[] = [];
+    let socket: { onmessage: ((e: { data: string }) => void) | null } | null =
+      null;
     class FakeSocket {
       static readonly CONNECTING = 0;
       static readonly OPEN = 1;
@@ -312,6 +314,7 @@ describe("resumeHitl", () => {
       onerror: (() => void) | null = null;
       onclose: (() => void) | null = null;
       constructor(_url: string) {
+        socket = this;
         queueMicrotask(() => {
           this.readyState = FakeSocket.OPEN;
           this.onopen?.();
@@ -347,7 +350,8 @@ describe("resumeHitl", () => {
       "fetch",
       vi.fn().mockResolvedValue(
         new Response(
-          'event: chunk\ndata: {"type":"done","steer_continuing":true}\n\n',
+          'event: chunk\ndata: {"type":"tool_call_chunk","id":"half","name":"click","args":"{"}\n\n' +
+            'event: chunk\ndata: {"type":"done","steer_continuing":true}\n\n',
           {
             status: 200,
             headers: { "Content-Type": "text/event-stream" },
@@ -373,6 +377,21 @@ describe("resumeHitl", () => {
     expect(resumeEnd).not.toHaveBeenCalled();
     expect(getSnapshot(SESSION).messages[0]?.hitlData?.status).toBe("approved");
     expect(getSnapshot(SESSION).isStreaming).toBe(true);
+    const calls = () =>
+      getSnapshot(SESSION).messages.filter((message) => message.toolData);
+    expect(calls()).toHaveLength(1);
+
+    // The model was stopped while writing that call, so it never ran.
+    socket!.onmessage?.({
+      data: JSON.stringify({
+        type: "user",
+        content: "not there",
+        message_id: "m1",
+        thread_id: "thr-one",
+        meta: { steer: true },
+      }),
+    });
+    expect(calls()).toHaveLength(0);
   });
 
   it("keeps the approved member responding and leaves the other card pending", async () => {

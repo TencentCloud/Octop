@@ -23,7 +23,6 @@ from octop.infra.agents.experts.catalog import (
     welcome_payload_from_manifest_data,
     welcome_payload_has_content,
 )
-from octop.infra.agents.middleware.live_control import MODEL_CALLS
 from octop.infra.agents.settings.profile import welcome_from_row
 from octop.infra.agents.teams import is_team_agent
 from octop.infra.agents.teams.welcome import team_host_welcome_payload
@@ -35,6 +34,7 @@ from octop.infra.gateway.hitl.coordinator import (
 )
 from octop.infra.gateway.hitl.format import normalize_hitl_request
 from octop.infra.gateway.hitl.store import HitlPendingRecord
+from octop.infra.gateway.steer.live_resume import iter_interruptible_resume
 from octop.infra.text_assist import (
     require_host_models,
     resolve_assist_model_for_user,
@@ -110,33 +110,6 @@ def _steer_coordinator(server: Any) -> Any:
     return getattr(getattr(runtime, "gateway", None), "steer", None)
 
 
-async def _interruptible_resume(
-    steer: Any, processor: Any, *, agent_id: str, thread_id: str, **kwargs: Any
-) -> AsyncIterator[dict[str, Any]]:
-    """Resume chunks. Live Control can still correct the expert after an answer.
-
-    What the user says stops the model call; the caller then drains the queue
-    into a normal turn, as it does for steers parked across the pause.
-    """
-    chunks = processor.iter_hitl_resume_chunks(agent_id=agent_id, thread_id=thread_id, **kwargs)
-    if steer is None or not steer.unpark_live_control(thread_id):
-        async for chunk in chunks:
-            yield chunk
-        return
-
-    def interrupt() -> None:
-        if steer.has_pending(thread_id):
-            processor.cancel_agent_stream(agent_id, thread_id)
-
-    MODEL_CALLS.watch(thread_id, interrupt)
-    try:
-        async for chunk in chunks:
-            yield chunk
-    finally:
-        MODEL_CALLS.unwatch(thread_id)
-        steer.repark(thread_id)
-
-
 async def iter_dashboard_hitl_resume_sse(
     *,
     server: Any,
@@ -204,7 +177,7 @@ async def iter_dashboard_hitl_resume_sse(
             "rejected" if rejected else "approved",
         )
     try:
-        async for chunk in _interruptible_resume(
+        async for chunk in iter_interruptible_resume(
             _steer_coordinator(server),
             processor,
             agent_id=agent_id,

@@ -233,24 +233,7 @@ export function useAgentThreadChat(
       if (!agentId || !tid) return;
       const trimmed = text.trim();
       if (!trimmed) return;
-      sendMessage(
-        trimmed,
-        "",
-        agentId,
-        undefined,
-        tid,
-        undefined,
-        turn?.mcpServers,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        turn?.surface,
-      );
+      sendMessage(trimmed, agentId, { ...turn, threadId: tid });
     },
     [agentId, pinIdentity, sendMessage],
   );

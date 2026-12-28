@@ -4,8 +4,10 @@ import { useAgent } from "@/context/AgentContext";
 import { useAgentThreadChat } from "@/hooks/useAgentThreadChat";
 import { isSttAvailable, useVoiceInput } from "@/hooks/useVoiceInput";
 import { useVoiceConfig } from "@/hooks/useVoiceConfig";
+import { getSnapshot } from "@/pages/Chat/hooks/chatStoreSession";
 import {
   getActiveTurnId,
+  onSteerRestore,
   sendSteerWhileBusy,
 } from "@/pages/Chat/hooks/chatStoreSteer";
 import {
@@ -70,11 +72,15 @@ export function useLiveControl(active: boolean) {
   const deliver = useCallback(
     (text: string): boolean => {
       if (!threadId) return false;
-      if (ask?.pendingId) {
-        resolveHitl([{ type: "respond", message: text }], ask.pendingId);
+      // Read the store, not the last render: the sentence before this one may
+      // have just answered the question or started the turn.
+      const live = getSnapshot(threadId);
+      const pending = findPendingAsk(live.messages);
+      if (pending?.pendingId) {
+        resolveHitl([{ type: "respond", message: text }], pending.pendingId);
         return true;
       }
-      if (isStreaming) {
+      if (live.isStreaming) {
         return (
           sendSteerWhileBusy(threadId, text, {
             expectedTurnId: getActiveTurnId(threadId) ?? undefined,
@@ -85,7 +91,7 @@ export function useLiveControl(active: boolean) {
       send(text, { mcpServers: connectors, surface: "live_control" });
       return true;
     },
-    [ask, connectors, isStreaming, resolveHitl, send, threadId],
+    [connectors, resolveHitl, send, threadId],
   );
 
   const submit = useCallback(
@@ -111,6 +117,22 @@ export function useLiveControl(active: boolean) {
       window.clearInterval(retry);
     };
   }, [queue, canSend, deliver]);
+
+  // A sentence right behind an answer can reach the server before the answer
+  // does, and is turned down as "still waiting". Send it again.
+  useEffect(
+    () =>
+      onSteerRestore((event) => {
+        if (
+          event.sessionId === threadId &&
+          event.reason === "hitl_paused" &&
+          event.text &&
+          getSnapshot(threadId).isStreaming
+        )
+          setQueue((current) => [...current, event.text]);
+      }),
+    [threadId],
+  );
 
   const { active: voiceConfig } = useVoiceConfig();
   const [notice, setNotice] = useState("");
@@ -166,9 +188,11 @@ export function useLiveControl(active: boolean) {
   let phase: LivePhase = "idle";
   if (agentsLoading || (agentId && (setup.loading || chat.booting)))
     phase = "loading";
-  else if (!agentId || setup.need || setup.error) phase = "setup";
+  else if (!agentId || setup.need) phase = "setup";
   else if (ask || approval) phase = "waiting";
   else if (isStreaming || queue.length) phase = "working";
+  // A failed check must not hide a task that is running.
+  else if (setup.error) phase = "setup";
   else if (recording) phase = "listening";
   else if (turn.error || chat.bootError) phase = "error";
   else if (turn.answered) phase = "done";

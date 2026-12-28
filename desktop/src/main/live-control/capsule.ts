@@ -67,8 +67,8 @@ export function createLiveControl(options: LiveControlOptions): LiveControl {
     options.openApp();
   }
 
-  function workArea() {
-    return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  function cursorDisplay() {
+    return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   }
 
   function reveal(target: BrowserWindow): void {
@@ -79,7 +79,7 @@ export function createLiveControl(options: LiveControlOptions): LiveControl {
 
   function open(origin: string): void {
     const created = new BrowserWindow({
-      ...initialBounds(workArea()),
+      ...initialBounds(cursorDisplay().workArea),
       show: false,
       title: "Octop",
       frame: false,
@@ -138,10 +138,10 @@ export function createLiveControl(options: LiveControlOptions): LiveControl {
       hide(current);
       return;
     }
-    const area = workArea();
+    const display = cursorDisplay();
     const bounds = current.getBounds();
-    if (screen.getDisplayMatching(bounds).workArea.x !== area.x) {
-      current.setBounds(initialBounds(area, bounds.height));
+    if (screen.getDisplayMatching(bounds).id !== display.id) {
+      current.setBounds(initialBounds(display.workArea, bounds.height));
     }
     reveal(current);
   }

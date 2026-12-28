@@ -40,11 +40,16 @@ export function useLiveControlSetup(agentId: string | null, active: boolean) {
   useEffect(() => {
     if (!active) return;
     void refresh();
-    // Permissions are granted in another app: look again when the user is back.
+  }, [active, refresh]);
+
+  // Permissions are granted in another app: look again when the user is back.
+  const blocked = need !== null || Boolean(error);
+  useEffect(() => {
+    if (!active || !blocked) return;
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [active, refresh]);
+  }, [active, blocked, refresh]);
 
   const fix = useCallback(async () => {
     setBusy(true);

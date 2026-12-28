@@ -25,18 +25,15 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { Button, cn } from "@octop/ui";
+import { cn } from "@octop/ui";
 import AskQuestionCard from "@/components/hitl/AskQuestionCard";
 import HitlApprovalCard from "@/components/hitl/HitlApprovalCard";
 import { ExpertIcon } from "@/components/iconForName";
 import LazyMarkdown from "@/components/Markdown/LazyMarkdown";
-import {
-  resolveDeferredToolLabel,
-  resolveToolLabel,
-  useToolDisplayNames,
-} from "@/hooks/useToolDisplayNames";
 import { DESKTOP_DRAG_REGION_CLASS } from "@/utils/desktopChrome";
-import type { LivePhase, LiveStep } from "./liveControlModel";
+import LiveControlSetupCard from "./LiveControlSetupCard";
+import LiveControlSteps from "./LiveControlSteps";
+import type { LivePhase } from "./liveControlModel";
 import type { LiveControlState } from "./useLiveControl";
 
 const ICON_BUTTON_CLASS =
@@ -91,7 +88,6 @@ export default function LiveControlPanel({
   const { phase, turn, expert, ask, approval, setup, voice, running } = state;
   const [draft, setDraft] = useState("");
   const [section, setSection] = useState<"experts" | "shortcut" | null>(null);
-  const [showSteps, setShowSteps] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -122,7 +118,6 @@ export default function LiveControlPanel({
   const toggleSection = (next: "experts" | "shortcut") =>
     setSection((current) => (current === next ? null : next));
 
-  const step = turn.steps.at(-1);
   const showTurn = !setup.need && Boolean(turn.instruction);
 
   return (
@@ -248,7 +243,9 @@ export default function LiveControlPanel({
         <div className="px-4 pt-2">{shortcut}</div>
       ) : null}
 
-      {phase === "setup" ? <SetupCard state={state} onOpen={onOpen} /> : null}
+      {phase === "setup" ? (
+        <LiveControlSetupCard state={state} onOpen={onOpen} />
+      ) : null}
 
       {showTurn ? (
         <div className="flex flex-col gap-1.5 px-4 pt-2">
@@ -258,38 +255,7 @@ export default function LiveControlPanel({
           >
             {turn.instruction}
           </p>
-          {step ? (
-            <button
-              type="button"
-              aria-expanded={showSteps}
-              className="flex w-full min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-[13px] text-foreground"
-              onClick={() => setShowSteps((value) => !value)}
-            >
-              <StepRow step={step} />
-              <span className="ml-auto flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground tabular-nums">
-                {t("liveControl.steps", { count: turn.steps.length })}
-                <ChevronDown
-                  size={13}
-                  className={cn(
-                    "transition-transform",
-                    showSteps && "rotate-180",
-                  )}
-                />
-              </span>
-            </button>
-          ) : null}
-          {showSteps && turn.steps.length > 1 ? (
-            <ol className="m-0 flex max-h-32 list-none flex-col gap-1 overflow-y-auto p-0 text-xs text-muted-foreground">
-              {turn.steps
-                .slice(0, -1)
-                .reverse()
-                .map((item) => (
-                  <li key={item.id} className="flex min-w-0 items-center gap-2">
-                    <StepRow step={item} />
-                  </li>
-                ))}
-            </ol>
-          ) : null}
+          <LiveControlSteps steps={turn.steps} />
           {turn.reply && !ask ? (
             <div className="max-h-40 overflow-y-auto text-[13px] leading-relaxed [&_p]:my-0">
               <LazyMarkdown
@@ -464,29 +430,6 @@ function IconButton({
   );
 }
 
-function StepRow({ step }: { step: LiveStep }) {
-  const toolName = useToolDisplayNames();
-  const label =
-    resolveDeferredToolLabel(step.tool.name, step.tool.arguments, toolName) ??
-    resolveToolLabel(step.tool.name, step.tool.displayName, toolName);
-  return (
-    <>
-      <span className="inline-flex size-3.5 shrink-0 items-center justify-center">
-        {step.running ? (
-          <Loader2 size={13} className="animate-spin text-(--focus-accent)" />
-        ) : step.failed ? (
-          <CircleAlert size={13} className="text-destructive" />
-        ) : (
-          <Check size={13} className="text-(--success)" />
-        )}
-      </span>
-      <span className="min-w-0 truncate">
-        {step.app ? `${label} · ${step.app}` : label}
-      </span>
-    </>
-  );
-}
-
 function Waveform() {
   return (
     <span aria-hidden className="flex h-4 items-center gap-0.5">
@@ -498,84 +441,5 @@ function Waveform() {
         />
       ))}
     </span>
-  );
-}
-
-function SetupCard({
-  state: { expert, setup },
-  onOpen,
-}: {
-  state: LiveControlState;
-  onOpen: (path: string) => void;
-}) {
-  const { t } = useTranslation();
-  const { need, busy, error, fix, refresh } = setup;
-  if (!expert) {
-    return (
-      <Setup text={t("liveControl.setup.expert")}>
-        <Button size="small" type="primary" onClick={() => onOpen("/experts")}>
-          {t("liveControl.setup.expertAction")}
-        </Button>
-      </Setup>
-    );
-  }
-  if (!need) {
-    return error ? (
-      <Setup text={error}>
-        <Button size="small" onClick={() => void refresh()}>
-          {t("liveControl.setup.recheck")}
-        </Button>
-      </Setup>
-    ) : null;
-  }
-  const oneClick =
-    need === "runtime" || need === "macPermissions" || need === "connector";
-  return (
-    <Setup text={t(`liveControl.setup.${need}`)} error={error}>
-      {oneClick ? (
-        <Button
-          size="small"
-          type="primary"
-          loading={busy}
-          onClick={() => void fix()}
-        >
-          {t(`liveControl.setup.${need}Action`)}
-        </Button>
-      ) : null}
-      {need === "desktop" ? (
-        <Button
-          size="small"
-          type="primary"
-          onClick={() => onOpen("/remote-desktop/desktop")}
-        >
-          {t("computerUse.openRemoteDesktop")}
-        </Button>
-      ) : null}
-      {need !== "connector" ? (
-        <Button size="small" type="text" onClick={() => void refresh()}>
-          {t("liveControl.setup.recheck")}
-        </Button>
-      ) : null}
-    </Setup>
-  );
-}
-
-function Setup({
-  text,
-  error,
-  children,
-}: {
-  text: string;
-  error?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="mx-2.5 mt-2 flex flex-col gap-2 rounded-xl bg-muted px-3 py-2.5">
-      <p className="m-0 text-[13px] leading-normal">{text}</p>
-      {error ? (
-        <p className="m-0 text-xs wrap-break-word text-destructive">{error}</p>
-      ) : null}
-      <div className="flex items-center gap-1.5">{children}</div>
-    </div>
   );
 }

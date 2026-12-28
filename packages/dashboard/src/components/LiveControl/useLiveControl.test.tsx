@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     resolveHitl: vi.fn(),
   },
   steer: vi.fn(),
+  restore: null as null | ((event: Record<string, unknown>) => void),
   setup: {
     loading: false,
     need: null as string | null,
@@ -67,6 +68,15 @@ vi.mock("@/hooks/useVoiceInput", () => ({
 vi.mock("@/pages/Chat/hooks/chatStoreSteer", () => ({
   getActiveTurnId: () => "turn-1",
   sendSteerWhileBusy: mocks.steer,
+  onSteerRestore: (listener: typeof mocks.restore) => {
+    mocks.restore = listener;
+    return () => {
+      mocks.restore = null;
+    };
+  },
+}));
+vi.mock("@/pages/Chat/hooks/chatStoreSession", () => ({
+  getSnapshot: () => mocks.chat,
 }));
 vi.mock("./useLiveControlSetup", () => ({
   useLiveControlSetup: () => mocks.setup,
@@ -96,6 +106,7 @@ beforeEach(() => {
   mocks.chat.isStreaming = false;
   mocks.voice.recording = false;
   mocks.setup.need = null;
+  mocks.setup.error = "";
 });
 
 describe("useLiveControl", () => {
@@ -147,6 +158,61 @@ describe("useLiveControl", () => {
       ),
     );
     expect(mocks.chat.send).not.toHaveBeenCalled();
+  });
+
+  it("steers with the sentence that follows an answer", async () => {
+    mocks.chat.messages = [
+      pendingCard("ask_user_question", {
+        questions: [{ question: "Send it?", options: [{ label: "Yes" }] }],
+      }),
+    ];
+    // The store moves on at once; the component has not rendered it yet.
+    mocks.chat.resolveHitl.mockImplementation(() => {
+      mocks.chat.messages = [];
+      mocks.chat.isStreaming = true;
+    });
+    mocks.steer.mockReturnValue("ok");
+    const { result } = renderHook(() => useLiveControl(true));
+    act(() => {
+      result.current.submit("yes");
+      result.current.submit("but change the title");
+    });
+    await waitFor(() => expect(mocks.steer).toHaveBeenCalledTimes(1));
+    expect(mocks.steer.mock.calls[0]?.[1]).toBe("but change the title");
+    expect(mocks.chat.resolveHitl).toHaveBeenCalledTimes(1);
+    expect(mocks.chat.send).not.toHaveBeenCalled();
+
+    // It reached the server before the answer did.
+    act(() =>
+      mocks.restore?.({
+        sessionId: "t1",
+        text: "but change the title",
+        reason: "hitl_paused",
+      }),
+    );
+    await waitFor(() => expect(mocks.steer).toHaveBeenCalledTimes(2));
+  });
+
+  it("does not bring a sentence back after the task was stopped", () => {
+    const { result } = renderHook(() => useLiveControl(true));
+    act(() =>
+      mocks.restore?.({
+        sessionId: "t1",
+        text: "too late",
+        reason: "hitl_paused",
+      }),
+    );
+    expect(result.current.running).toBe(false);
+  });
+
+  it("keeps showing a running task when a setup check fails", () => {
+    mocks.setup.error = "offline";
+    mocks.chat.isStreaming = true;
+    const { result, rerender } = renderHook(() => useLiveControl(true));
+    expect(result.current.phase).toBe("working");
+    mocks.chat.isStreaming = false;
+    rerender();
+    expect(result.current.phase).toBe("setup");
   });
 
   it("does not take speech as an answer to a tool approval", () => {
