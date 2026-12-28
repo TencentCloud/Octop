@@ -77,6 +77,7 @@ from octop.infra.gateway.process.message_keys import (
     session_key_from_message,
     session_metadata_from_message,
 )
+from octop.infra.gateway.process.pii_stream_compat import install_harness_pii_stream_compat
 from octop.infra.gateway.process.stream_project import (
     StreamProjectionState,
     enrich_tool_stream_chunk,
@@ -114,6 +115,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 install_harness_hitl_compat()
+install_harness_pii_stream_compat()
 
 
 def _elapsed_ms(started: float) -> int:

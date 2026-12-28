@@ -20,6 +20,7 @@ from octop.infra.gateway.media.tool_media import (
     select_turn_tool_results,
 )
 from octop.infra.gateway.process.agent_resolve import harness_workspace_for_agent
+from octop.infra.gateway.process.pii_stream_compat import install_harness_pii_stream_compat
 from octop.infra.gateway.process.usage_record import UsageTracker
 from octop.infra.history.projection import TurnHistoryTracker
 from octop.infra.utils.locale import DEFAULT_LOCALE, Locale, normalize_locale
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
     from octop.infra.gateway.hitl.coordinator import HitlChannelCoordinator, HitlStreamContext
 
 install_harness_hitl_compat()
+install_harness_pii_stream_compat()
 
 logger = logging.getLogger(__name__)
 
