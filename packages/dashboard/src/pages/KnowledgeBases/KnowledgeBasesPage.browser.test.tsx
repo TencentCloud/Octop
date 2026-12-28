@@ -6,6 +6,8 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { knowledgeQueryKeys } from "@/lib/queryClient";
 import { App as AntdApp } from "@octop/ui";
 import { MemoryRouter } from "react-router-dom";
 import { VirtuosoGridMockContext } from "react-virtuoso";
@@ -248,7 +250,7 @@ function makeDoc(
   };
 }
 
-function renderPage(initialEntry = "/knowledge-bases") {
+function renderPage(initialEntry = "/knowledge-bases", client?: QueryClient) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <AntdApp>
@@ -260,7 +262,13 @@ function renderPage(initialEntry = "/knowledge-bases") {
             itemWidth: 360,
           }}
         >
-          <KnowledgeBasesPage />
+          {client ? (
+            <QueryClientProvider client={client}>
+              <KnowledgeBasesPage />
+            </QueryClientProvider>
+          ) : (
+            <KnowledgeBasesPage />
+          )}
         </VirtuosoGridMockContext.Provider>
       </AntdApp>
     </MemoryRouter>,
@@ -308,6 +316,27 @@ afterEach(() => {
 });
 
 describe("KnowledgeBasesPage v2 browser regressions", () => {
+  it("renders a cached catalog immediately and only revalidates stale queries on return", async () => {
+    const client = new QueryClient();
+    const first = renderPage(undefined, client);
+    await screen.findByText("Engineering Docs");
+    first.unmount();
+    const second = renderPage(undefined, client);
+    expect(screen.getByText("Engineering Docs")).toBeInTheDocument();
+    expect(mocks.api.list).toHaveBeenCalledTimes(1);
+    expect(mocks.api.getCapability).toHaveBeenCalledTimes(1);
+    second.unmount();
+    await client.invalidateQueries({ queryKey: knowledgeQueryKeys.bases(1) });
+    mocks.api.list.mockResolvedValue([
+      makeBase({ id: "kb-1", name: "Updated" }),
+    ]);
+    renderPage(undefined, client);
+    expect(screen.getByText("Engineering Docs")).toBeInTheDocument();
+    await screen.findByText("Updated");
+    expect(mocks.api.list).toHaveBeenCalledTimes(2);
+    expect(mocks.api.getCapability).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the private-only create form free of sharing and settings controls", async () => {
     mocks.currentUser = {
       ...mocks.currentUser!,
@@ -370,7 +399,8 @@ describe("KnowledgeBasesPage v2 browser regressions", () => {
       shared: false,
       visibility: "owner",
     });
-    renderPage();
+    const client = new QueryClient();
+    renderPage(undefined, client);
     fireEvent.click(await screen.findByText("knowledgeBases.viewTable"));
     expect(
       await screen.findAllByRole("button", { name: "common.edit" }),
@@ -392,6 +422,13 @@ describe("KnowledgeBasesPage v2 browser regressions", () => {
       expect(
         screen.getAllByRole("button", { name: "common.edit" }),
       ).toHaveLength(2),
+    );
+    expect(client.getQueryData(knowledgeQueryKeys.bases(1))).toContainEqual(
+      expect.objectContaining({
+        id: "shared",
+        shared: false,
+        visibility: "owner",
+      }),
     );
   });
 

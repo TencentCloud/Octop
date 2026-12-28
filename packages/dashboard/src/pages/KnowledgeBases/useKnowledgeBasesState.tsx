@@ -9,12 +9,12 @@ import {
 import { App, Form, type InputRef } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useKnowledgeCatalog } from "@/hooks/useKnowledgeCatalog";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { userCan } from "@/utils/permissions";
 import {
   knowledgeBasesApi,
   type KnowledgeBase,
-  type KnowledgeCapability,
   type KnowledgeRerankOptions,
   type KnowledgeDocument,
   type KnowledgeDocumentChunks,
@@ -73,7 +73,10 @@ export function useKnowledgeBasesState() {
     setViewMode: setDocsView,
     showCardView: showDocsCards,
   } = useCardTableView(loadStoredView(DOCS_VIEW_STORAGE_KEY));
-  const [bases, setBases] = useState<KnowledgeBase[]>([]);
+  const queries = useKnowledgeCatalog(user?.id ?? null);
+  const bases = queries.bases.data ?? [];
+  const capability = queries.capability.data ?? null;
+  const loading = queries.bases.isPending || queries.capability.isPending;
   const [selected, setSelected] = useState<KnowledgeBase | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selected?.id ?? null;
@@ -107,10 +110,10 @@ export function useKnowledgeBasesState() {
   >({});
   const [moveLoading, setMoveLoading] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [capability, setCapability] = useState<KnowledgeCapability | null>(
-    null,
+  const browserState = useKnowledgeBrowserState(
+    capability,
+    capability ? "ready" : queries.capability.isError ? "error" : "loading",
   );
-  const browserState = useKnowledgeBrowserState(capability);
   const { browsingMode, folderEntriesRef, navigationDocs } = browserState;
   const [catalog, setCatalog] = useState<KnowledgeOnnxModel[]>([]);
   const [onnxDownloading, setOnnxDownloading] = useState(false);
@@ -127,7 +130,6 @@ export function useKnowledgeBasesState() {
       models: { id: string; name: string }[];
     }[]
   >([]);
-  const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [inBase, setInBase] = useState(false);
@@ -536,7 +538,7 @@ export function useKnowledgeBasesState() {
     setDocsView,
     showDocsCards,
     bases,
-    setBases,
+    queries,
     selected,
     setSelected,
     selectedIdRef,
@@ -577,7 +579,6 @@ export function useKnowledgeBasesState() {
     moving,
     setMoving,
     capability,
-    setCapability,
     ...browserState,
     catalog,
     setCatalog,
@@ -595,7 +596,6 @@ export function useKnowledgeBasesState() {
     remoteProviders,
     setRemoteProviders,
     loading,
-    setLoading,
     detailLoading,
     setDetailLoading,
     refreshing,
