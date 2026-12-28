@@ -64,16 +64,27 @@ export function spawnSidecar(launch: SidecarLaunch): ChildProcess {
 
 /** Send SIGTERM to the whole process group (POSIX) or taskkill /T /F on SIGKILL (Windows). */
 export function signalTree(child: ChildProcess, signal: "SIGTERM" | "SIGKILL"): void {
+  if (child.pid === undefined || !isRunning(child)) return;
   if (process.platform === "win32") {
     // Graceful shutdown on Windows uses stdin EOF; taskkill without /F cannot
     // signal a consoleless Python process.
-    if (signal !== "SIGKILL" || child.pid === undefined) return;
-    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+    if (signal !== "SIGKILL") return;
+    const killer = spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
       stdio: "ignore",
+      windowsHide: true,
+      timeout: 1_500,
+    });
+    // If taskkill is unavailable, at least terminate the child we still own.
+    // Replacement additionally requires the listener to have been released.
+    const fallback = (): void => {
+      if (isRunning(child)) child.kill("SIGKILL");
+    };
+    killer.once("error", fallback);
+    killer.once("exit", (code) => {
+      if (code !== 0) fallback();
     });
     return;
   }
-  if (child.pid === undefined) return;
   try {
     process.kill(-child.pid, signal);
   } catch {

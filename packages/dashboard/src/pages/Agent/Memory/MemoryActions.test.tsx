@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Modal, type ModalFuncProps } from "@octop/ui";
+import { Modal, type ModalFuncProps, ModalProvider } from "@octop/ui";
 import { makeAtom, makeEntity } from "@/test/memoryFixtures";
 
 const mocks = vi.hoisted(() => ({
@@ -253,10 +253,14 @@ describe.each([false, true])("conversation deletion (mobile: %s)", (mobile) => {
   async function openDelete() {
     mocks.mobile = mobile;
     window.innerWidth = mobile ? 390 : 1200;
+    // Keep the real host alive when the list unmounts, then let RTL cleanup
+    // unsubscribe it before any delayed modal close fires after teardown.
+    render(<ModalProvider>{null}</ModalProvider>);
     const view = render(<ConversationRecords agentId="A" />);
     await screen.findByText("visible conversation");
     fireEvent.click(screen.getByRole("button", { name: "common.delete" }));
     await screen.findByRole("dialog");
+    expect(document.querySelector("[data-octop-confirm-host]")).toBeNull();
     return view;
   }
 
