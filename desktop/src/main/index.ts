@@ -11,6 +11,7 @@ import {
 } from "./dev/dashboard-dev-server";
 import { createGitHubStar } from "./github-star";
 import { registerIpcHandlers } from "./ipc/register-ipc";
+import { createLiveControl } from "./live-control/capsule";
 import { desktopLog, installDesktopLog } from "./log/desktop-log";
 import { registerProtocol } from "./protocol/register-protocol";
 import { isExternalLink } from "./protocol/static-handler";
@@ -91,6 +92,20 @@ function resourcesRoot(): string {
 const trayManager = createTrayManager({
   resourcesRoot,
   onReveal: () => revealAppWindow(),
+  onLiveControl: () => liveControl.toggle(),
+});
+
+let dashboardWindow: BrowserWindow | null = null;
+
+const liveControl = createLiveControl({
+  preload: PRELOAD_PATH,
+  appOrigin: () => dashboardOrigin,
+  settings: () => settingsStore,
+  onNavigate: openExternal,
+  openApp: (path) => {
+    revealAppWindow();
+    if (path) dashboardWindow?.webContents.send(IPC_CHANNELS.liveControlOpenInApp, path);
+  },
 });
 
 // A custom scheme used as the renderer origin must be declared privileged
@@ -217,6 +232,12 @@ function openExternal(url: string): void {
 
 /** Close-to-tray and the "backend ready" signal. Shared by the first window and a later one. */
 function watchDashboardLifetime(win: BrowserWindow): void {
+  dashboardWindow = win;
+  win.on("closed", () => {
+    if (dashboardWindow === win) dashboardWindow = null;
+    // Left alone, the hidden capsule would keep `window-all-closed` from firing.
+    liveControl.close();
+  });
   win.webContents.on("did-start-navigation", (details) => {
     if (details.isMainFrame && !details.isSameDocument) starDocuments.delete(win.webContents);
   });
@@ -306,7 +327,8 @@ function raiseHiddenWindows(windows: readonly BrowserWindow[]): void {
 /** Dock click, tray click, and a second launch. Show what is already open, or open it. */
 function revealAppWindow(): void {
   if (quitting) return;
-  const windows = BrowserWindow.getAllWindows();
+  const capsule = liveControl.window();
+  const windows = BrowserWindow.getAllWindows().filter((win) => win !== capsule);
   if (presentWindows(windows) > 0) {
     // The click is the user asking for this app. Steal so a hidden window
     // comes forward even when another app was active.
@@ -447,6 +469,7 @@ async function boot(): Promise<void> {
     updater,
     starDocuments,
     allowLocalStar,
+    isLiveControl: (sender) => liveControl.owns(sender),
     onCloseBehaviorChange: (behavior) => {
       closeBehavior = behavior;
     },
@@ -503,6 +526,7 @@ async function boot(): Promise<void> {
   // flash the user sees when "正在准备本地服务" finishes.
   const appOrigin = dashboardDev ? windowOrigin : PACKAGED_APP_ORIGIN;
   continueInEarlyWindow(early, appOrigin);
+  liveControl.registerShortcut();
 }
 
 app.whenReady().then(boot).catch((err) => {
@@ -540,6 +564,7 @@ app.on("before-quit", (event) => {
   if (quitting) return;
   quitting = true;
   trayManager.destroy();
+  liveControl.dispose();
   stopComputerUseOverlay();
   if (!supervisor && !wsRelay) return;
   // §3.4: the sidecar runs in its own process group, so quitting without

@@ -14,6 +14,9 @@ import ForbiddenPage from "@/components/ForbiddenPage";
 import StreamConnectingIndicator from "@/components/StreamConnectingIndicator";
 import StreamEdgeControls from "@/components/StreamEdgeControls/StreamEdgeControls";
 import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
+import LiveControlDock, {
+  useLiveControlConnect,
+} from "@/components/LiveControl/LiveControlDock";
 import PageShell from "@/layouts/PageShell";
 import { useDesktopPanelContext } from "./desktopPanelContext";
 import { useDesktopPanelChrome } from "./useDesktopPanelChrome";
@@ -49,7 +52,9 @@ export function DesktopPanelBody() {
     closeControlsDrawer,
     user,
     canDesktop,
+    handleConnect,
   } = useDesktopPanelContext();
+  useLiveControlConnect(envReady && !showStream, handleConnect);
 
   const {
     envModalFooter,
@@ -344,6 +349,7 @@ export function DesktopPanelBody() {
                 onKeyUp={interaction.onKeyUp}
                 {...interaction.canvasProps}
               />
+              <LiveControlDock />
             </div>
           )}
         </div>

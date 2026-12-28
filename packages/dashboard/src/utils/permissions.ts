@@ -319,7 +319,7 @@ export function pathPermissionKeys(pathname: string): PermissionKeys | null {
   if (pathname === "/bridge" || pathname.startsWith("/bridge/")) {
     return PERM.bridge;
   }
-  if (pathname === "/remote-desktop/desktop") {
+  if (pathname === "/remote-desktop/desktop" || pathname === "/live-control") {
     return PERM.desktop;
   }
   if (

@@ -6094,6 +6094,7 @@ class AgentManager:
             ComputerUseActivityMiddleware,
         )
         from octop.infra.agents.middleware.host_dispatch_guard import HostDispatchGuardMiddleware
+        from octop.infra.agents.middleware.live_control import LiveControlMiddleware
         from octop.infra.agents.middleware.mcp_output_schema import (
             McpOutputSchemaMiddleware,
             harness_handles_mcp_tool_errors,
@@ -6133,6 +6134,7 @@ class AgentManager:
             ),
             ReasoningRequestMiddleware(),
             TeamDispatchBriefingMiddleware(),
+            LiveControlMiddleware(),
             TeamFileTargetMiddleware(agent_id=row.agent_id, lookup=self.get_agent),
             KnowledgeSearchHintMiddleware(),
             BrowserProfileMiddleware(workspace_dir=workspace_dir),

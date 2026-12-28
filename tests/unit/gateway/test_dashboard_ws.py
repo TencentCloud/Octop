@@ -1086,6 +1086,66 @@ async def test_ws_channel_preempts_at_tool_boundary_when_steer_pending() -> None
 
 
 @pytest.mark.asyncio
+async def test_ws_channel_live_control_steer_interrupts_the_model_call() -> None:
+    """While the model is thinking, a steer stops it without waiting for a chunk."""
+    from octop.infra.agents.middleware.live_control import MODEL_CALLS
+    from octop.infra.gateway.steer import STEER_CONTINUATION_CAP, SteerCoordinator
+
+    hub = WebSocketHub()
+    frames: list[dict[str, Any]] = []
+
+    async def capture(frame: dict[str, Any]) -> None:
+        frames.append(frame)
+
+    steer = SteerCoordinator()
+    # One correction per model call, more than a chat turn may carry.
+    corrections = STEER_CONTINUATION_CAP + 2
+
+    class _FakeProcessor:
+        def __init__(self) -> None:
+            self.turn_texts: list[str] = []
+            self.cancelled = 0
+
+        def cancel_agent_stream(self, agent_id: str, thread_id: str) -> None:
+            self.cancelled += 1
+
+        async def iter_turn_chunks(self, msg: InboundMessage) -> AsyncIterator[dict[str, Any]]:
+            index = len(self.turn_texts)
+            self.turn_texts.append(msg.text)
+            with MODEL_CALLS.running("thread-1"):
+                assert self.cancelled == index
+                if index < corrections:
+                    steer.admit(
+                        "thread-1",
+                        text=f"fix {index}",
+                        client_pending_id=f"cp{index}",
+                        expected_turn_id=None,
+                        delivery="auto",
+                    )
+                    MODEL_CALLS.poke("thread-1")
+                    assert self.cancelled == index + 1
+                    # Left over from before the interrupt: must not be shown.
+                    yield {"type": "tool_call_chunk", "name": "click"}
+                    return
+            yield {"type": "done"}
+
+    processor = _FakeProcessor()
+    channel = WebSocketChannel(processor, hub=hub, steer=steer)  # type: ignore[arg-type]
+    hub.register("conn-1", capture)
+    message = _steer_inbound("write the notes")
+    message.metadata["surface"] = "live_control"
+    await channel.handle_inbound(message)
+
+    assert processor.turn_texts == ["write the notes"] + [f"fix {i}" for i in range(corrections)]
+    types = [frame["type"] for frame in frames]
+    assert "tool_call_chunk" not in types
+    assert "steer.discarded" not in types
+    # The turn is over, so nothing is left to interrupt.
+    with MODEL_CALLS.running("thread-1"):
+        assert processor.cancelled == corrections
+
+
+@pytest.mark.asyncio
 async def test_ws_channel_hitl_pause_parks_steers_for_post_resume_drain() -> None:
     """hitl_required parks the queue; it drains only after the SSE resume."""
     from octop.infra.gateway.steer import SteerCoordinator

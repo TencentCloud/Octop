@@ -34,6 +34,7 @@ from octop.infra.gateway.hitl.coordinator import (
 )
 from octop.infra.gateway.hitl.format import normalize_hitl_request
 from octop.infra.gateway.hitl.store import HitlPendingRecord
+from octop.infra.gateway.steer.live_resume import iter_interruptible_resume
 from octop.infra.text_assist import (
     require_host_models,
     resolve_assist_model_for_user,
@@ -104,6 +105,11 @@ async def get_chat_welcome(
     return {**payload, "task_examples": task_examples}
 
 
+def _steer_coordinator(server: Any) -> Any:
+    runtime = getattr(server, "app_runtime", None)
+    return getattr(getattr(runtime, "gateway", None), "steer", None)
+
+
 async def iter_dashboard_hitl_resume_sse(
     *,
     server: Any,
@@ -171,7 +177,9 @@ async def iter_dashboard_hitl_resume_sse(
             "rejected" if rejected else "approved",
         )
     try:
-        async for chunk in processor.iter_hitl_resume_chunks(
+        async for chunk in iter_interruptible_resume(
+            _steer_coordinator(server),
+            processor,
             agent_id=agent_id,
             thread_id=thread_id,
             user_id=user_id,
@@ -202,7 +210,13 @@ async def iter_dashboard_hitl_resume_sse(
                 yield format_sse("chunk", {"type": "done", "hitl_paused": True})
             return
         if not disconnected:
-            yield format_sse("chunk", {"type": "done"})
+            steer = _steer_coordinator(server)
+            continues = steer is not None and steer.live_control_continues(thread_id)
+            # The drained turn streams on the open socket, so the page must not
+            # show this one as finished.
+            yield format_sse(
+                "chunk", {"type": "done", **({"steer_continuing": True} if continues else {})}
+            )
         # Steers parked across the HITL pause drain at this
         # boundary and continue through a normal WS turn — also when the SSE
         # client disconnected, because the resume itself completed here.
