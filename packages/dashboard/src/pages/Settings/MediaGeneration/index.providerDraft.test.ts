@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildProviderDraft,
+  providerRequiresApiKey,
   trimmedFormString,
+  validateMediaBaseUrl,
   type MediaProviderDraft,
 } from "./index";
 
@@ -154,5 +156,82 @@ describe("buildProviderDraft", () => {
     expect(draft.id).toBe("openai-default");
     expect(draft.provider).toBe("openai");
     expect(draft.enabled).toBe(false);
+  });
+
+  it("allows openai-compatible providers to omit an API key while cloud providers require one", () => {
+    expect(providerRequiresApiKey("openai-compatible")).toBe(false);
+    expect(providerRequiresApiKey("volcengine")).toBe(true);
+    expect(
+      providerRequiresApiKey("openai-compatible", {
+        provider: "openai-compatible",
+        display_name: "OpenAI Compatible",
+        base_url: "https://api.openai.com/v1",
+        image_models: ["gpt-image-1"],
+        video_models: [],
+        three_d_models: [],
+        requires_api_key: false,
+        allow_http: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("validates base URLs according to allowHttp while allowing single-label hosts", () => {
+    expect(validateMediaBaseUrl("http://vllm-omni:8000/v1", true)).toBe(true);
+    expect(validateMediaBaseUrl("http://localhost:8000/v1", true)).toBe(true);
+    expect(validateMediaBaseUrl("http://127.0.0.1:8000/v1", true)).toBe(true);
+    expect(validateMediaBaseUrl("https://api.openai.com/v1", false)).toBe(true);
+    expect(validateMediaBaseUrl("http://127.0.0.1:8000/v1", false)).toBe(false);
+    expect(validateMediaBaseUrl("ftp://example.com/v1", true)).toBe(false);
+    expect(validateMediaBaseUrl("not a url", true)).toBe(false);
+  });
+
+  it("preserves clear_api_key when api_key is blank and ignores it when a new key is entered", () => {
+    const base = provider({
+      id: "compat-default",
+      provider: "openai-compatible",
+      api_key_set: true,
+    });
+    const cleared = buildProviderDraft(
+      base,
+      {
+        display_name: "Compat",
+        base_url: "http://127.0.0.1:8000/v1",
+        api_key: "",
+      },
+      { clear_api_key: true },
+    );
+    expect(cleared.clear_api_key).toBe(true);
+
+    const replaced = buildProviderDraft(
+      base,
+      {
+        display_name: "Compat",
+        base_url: "https://api.openai.com/v1",
+        api_key: "sk-new-key",
+      },
+      { clear_api_key: true },
+    );
+    expect(replaced.clear_api_key).toBe(false);
+    expect(replaced.api_key).toBe("sk-new-key");
+  });
+
+  it("reads enabled flags from stored values when validating a subset of fields", () => {
+    const draft = buildProviderDraft(
+      provider({ image_enabled: true, video_enabled: true }),
+      {
+        display_name: "Compat",
+        base_url: "http://127.0.0.1:8000/v1",
+        api_key: "",
+      },
+      {
+        image_enabled: false,
+        video_enabled: true,
+        video_model: "wan2.2-t2v",
+      },
+    );
+
+    expect(draft.image_enabled).toBe(false);
+    expect(draft.video_enabled).toBe(true);
+    expect(draft.video_model).toBe("wan2.2-t2v");
   });
 });
