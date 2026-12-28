@@ -49,6 +49,24 @@ def _negotiate_initialize_result(body: dict[str, Any], resp: dict[str, Any]) -> 
     return resp
 
 
+def _load_and_verify_connector(
+    server: Any,
+    kind: str,
+    instance_id: str,
+    token: str,
+    *,
+    require_active: bool,
+) -> dict[str, Any]:
+    inst = server.services.repos.connector_repo.get(instance_id)
+    if inst is None or inst.kind != kind or (require_active and inst.status != "active"):
+        raise OctopError(ErrorCode.CONNECTOR_NOT_FOUND, "instance not found")
+    svc = _service(server)
+    creds = svc.verify_internal_token(instance_id, token)
+    if creds is None:
+        raise OctopError(ErrorCode.AUTH_FAILED, "invalid internal token")
+    return creds
+
+
 @router.post("/internal/mcp/{kind}/{instance_id}")
 async def internal_mcp_post(
     kind: str,
@@ -57,14 +75,15 @@ async def internal_mcp_post(
     token: str = Query(...),
     server: Any = Depends(get_server),
 ) -> Response:
-    inst = server.services.repos.connector_repo.get(instance_id)
-    if inst is None or inst.kind != kind or inst.status != "active":
-        raise OctopError(ErrorCode.CONNECTOR_NOT_FOUND, "instance not found")
-
+    creds = await asyncio.to_thread(
+        _load_and_verify_connector,
+        server,
+        kind,
+        instance_id,
+        token,
+        require_active=True,
+    )
     svc = _service(server)
-    creds = svc.verify_internal_token(instance_id, token)
-    if creds is None:
-        raise OctopError(ErrorCode.AUTH_FAILED, "invalid internal token")
 
     try:
         body = await request.json()
@@ -110,14 +129,14 @@ async def internal_mcp_get(
     server: Any = Depends(get_server),
 ) -> Response:
     """Streamable HTTP clients open a long-lived GET SSE channel after initialize."""
-    inst = server.services.repos.connector_repo.get(instance_id)
-    if inst is None or inst.kind != kind:
-        raise OctopError(ErrorCode.CONNECTOR_NOT_FOUND, "instance not found")
-
-    svc = _service(server)
-    creds = svc.verify_internal_token(instance_id, token)
-    if creds is None:
-        raise OctopError(ErrorCode.AUTH_FAILED, "invalid internal token")
+    await asyncio.to_thread(
+        _load_and_verify_connector,
+        server,
+        kind,
+        instance_id,
+        token,
+        require_active=False,
+    )
 
     if not request.headers.get(MCP_SESSION_HEADER):
         return JSONResponse(
@@ -146,12 +165,14 @@ async def internal_mcp_delete(
     server: Any = Depends(get_server),
 ) -> Response:
     """Streamable HTTP clients may DELETE to end a session."""
-    inst = server.services.repos.connector_repo.get(instance_id)
-    if inst is None or inst.kind != kind:
-        raise OctopError(ErrorCode.CONNECTOR_NOT_FOUND, "instance not found")
-    svc = _service(server)
-    if svc.verify_internal_token(instance_id, token) is None:
-        raise OctopError(ErrorCode.AUTH_FAILED, "invalid internal token")
+    await asyncio.to_thread(
+        _load_and_verify_connector,
+        server,
+        kind,
+        instance_id,
+        token,
+        require_active=False,
+    )
     return Response(status_code=204)
 
 

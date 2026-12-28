@@ -3247,7 +3247,8 @@ class AgentManager:
         self._connector_user_override[agent_id] = uid
         try:
             svc = self._connector_svc
-            for inst in self._repos.connector_repo.list_visible(uid):
+            visible = await asyncio.to_thread(self._repos.connector_repo.list_visible, uid)
+            for inst in visible:
                 if inst.status != "active":
                     continue
                 await svc.ensure_fresh_credentials(inst.instance_id, inst.kind)
@@ -3258,11 +3259,15 @@ class AgentManager:
     async def reload_connectors_for_user(self, user_id: int) -> None:
         self.invalidate_mcp_tool_cache(user_id)
         reloaded: set[str] = set()
-        for row in self._repos.agent_repo.list_by_user(user_id, include_disabled=False):
+        user_rows = await asyncio.to_thread(
+            self._repos.agent_repo.list_by_user, user_id, include_disabled=False
+        )
+        for row in user_rows:
             await self.reload_connectors(row.agent_id, connector_user_id=user_id)
             reloaded.add(row.agent_id)
         # Shared agents (user_id IS NULL) still need this user's connector MCP configs.
-        for row in self._repos.agent_repo.list_all(include_disabled=False):
+        all_rows = await asyncio.to_thread(self._repos.agent_repo.list_all, include_disabled=False)
+        for row in all_rows:
             if row.user_id is not None or row.agent_id in reloaded:
                 continue
             await self.reload_connectors(row.agent_id, connector_user_id=user_id)

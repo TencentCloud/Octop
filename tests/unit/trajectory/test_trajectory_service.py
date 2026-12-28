@@ -421,3 +421,92 @@ def test_record_model_system_prompt_stores_full_text_once_per_turn(tmp_path: Pat
     listed = service.list_events("T1", before_seq=None, limit=20, kinds=["context"])
     prompts = [event for event in listed if event.payload.get("source") == "model_system"]
     assert [event.payload["content"] for event in prompts] == [prompt, "second turn prompt"]
+
+
+def test_try_observe_in_memory_fast_path_and_fallbacks(tmp_path: Path) -> None:
+    service, _bus = _service(tmp_path)
+    append = MagicMock(side_effect=service._store.append)  # noqa: SLF001
+    upsert = MagicMock(side_effect=service._store.upsert)  # noqa: SLF001
+    service._store.append = append  # type: ignore[method-assign]  # noqa: SLF001
+    service._store.upsert = upsert  # type: ignore[method-assign]  # noqa: SLF001
+
+    first_token = {"type": "token", "node": "agent", "content": "Hel", "request_seq": 1}
+    # First token has no open assistant row yet — must fall back to offloop DB insert.
+    assert service.try_observe_in_memory("A1", "T1", first_token) is False
+    service.observe_chunk("A1", "T1", first_token)
+    assert append.call_count == 1
+
+    # Subsequent token merges strictly in memory with zero DB calls.
+    next_token = {"type": "token", "node": "agent", "content": "lo", "request_seq": 1}
+    assert service.try_observe_in_memory("A1", "T1", next_token) is True
+    assert append.call_count == 1
+    assert upsert.call_count == 0
+
+    # Contended thread lock falls back without blocking.
+    lock = service._lock_for("T1")  # noqa: SLF001
+    entered = MagicMock()
+    import threading
+
+    held = threading.Event()
+    release = threading.Event()
+
+    def _hold() -> None:
+        with lock:
+            held.set()
+            entered()
+            release.wait(timeout=2.0)
+
+    worker = threading.Thread(target=_hold)
+    worker.start()
+    try:
+        assert held.wait(timeout=1.0)
+        assert service.try_observe_in_memory("A1", "T1", next_token) is False
+    finally:
+        release.set()
+        worker.join(timeout=2.0)
+
+    # Tool call closes the assistant row — following token must fall back.
+    service.observe_chunk(
+        "A1",
+        "T1",
+        {"type": "tool_call_chunk", "id": "c1", "name": "read", "args": "{}"},
+    )
+    assert service.try_observe_in_memory("A1", "T1", next_token) is False
+
+
+def test_per_thread_locks_allow_concurrent_store_writes(tmp_path: Path) -> None:
+    import threading
+
+    db = SqlitePool(tmp_path / "concurrent.db")
+    run_migrations(db)
+    _seed_threads(db, "T1", "T2")
+    bus = TrajectoryLiveBus()
+    store = TrajectoryStore(TrajectoryEventRepo(db))
+    barrier = threading.Barrier(2, timeout=2.0)
+    real_append = store.append
+
+    def _slow_append(event: Any) -> bool:
+        barrier.wait()
+        return real_append(event)
+
+    store.append = _slow_append  # type: ignore[method-assign]
+    service = TrajectoryService(store, bus)
+
+    errors: list[BaseException] = []
+
+    def _run(tid: str) -> None:
+        try:
+            service.observe_chunk("A1", tid, {"type": "user", "content": f"hi {tid}"})
+        except BaseException as exc:  # pragma: no cover - asserted empty
+            errors.append(exc)
+
+    t1 = threading.Thread(target=_run, args=("T1",))
+    t2 = threading.Thread(target=_run, args=("T2",))
+    t1.start()
+    t2.start()
+    t1.join(timeout=3.0)
+    t2.join(timeout=3.0)
+
+    assert not errors
+    assert len(service.list_events("T1", before_seq=None, limit=10, kinds=None)) == 1
+    assert len(service.list_events("T2", before_seq=None, limit=10, kinds=None)) == 1

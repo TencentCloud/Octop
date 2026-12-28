@@ -760,27 +760,31 @@ async def list_instances(
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
     """List the current user's connected accounts (custom MCP expanded per server)."""
-    access = GroupAccess(server.services.repos)
-    rows = _connector_service(server).list_instances_for_api(user.id)
-    for item in rows:
-        owner_id = int(item.get("owner_user_id") or user.id)
-        owner = server.services.user_repo.get(owner_id)
-        item["owner_username"] = owner.username if owner is not None else None
-        item["owner_display_name"] = (
-            owner.display_name or owner.username if owner is not None else None
-        )
-        item["can_manage"] = owner_id == user.id
-        instance_id = str(item.get("instance_id") or "")
-        if instance_id and not instance_id.startswith("custom:"):
-            item.update(
-                access.visibility(
-                    RESOURCE_CONNECTOR,
-                    instance_id,
-                    shared=bool(item.get("shared")),
-                )
+
+    def _load() -> list[dict[str, Any]]:
+        access = GroupAccess(server.services.repos)
+        rows = _connector_service(server).list_instances_for_api(user.id)
+        for item in rows:
+            owner_id = int(item.get("owner_user_id") or user.id)
+            owner = server.services.user_repo.get(owner_id)
+            item["owner_username"] = owner.username if owner is not None else None
+            item["owner_display_name"] = (
+                owner.display_name or owner.username if owner is not None else None
             )
-    _attach_custom_avatars(server, rows)
-    return rows
+            item["can_manage"] = owner_id == user.id
+            instance_id = str(item.get("instance_id") or "")
+            if instance_id and not instance_id.startswith("custom:"):
+                item.update(
+                    access.visibility(
+                        RESOURCE_CONNECTOR,
+                        instance_id,
+                        shared=bool(item.get("shared")),
+                    )
+                )
+        _attach_custom_avatars(server, rows)
+        return rows
+
+    return await asyncio.to_thread(_load)
 
 
 @router.get("/connectors/custom-mcp", summary="Get custom MCP servers")
@@ -789,7 +793,9 @@ async def get_custom_mcp(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Return the user's custom MCP server map (langchain-mcp-adapters shape)."""
-    servers = _connector_service(server).get_custom_servers_for_api(user.id)
+    servers = await asyncio.to_thread(
+        _connector_service(server).get_custom_servers_for_api, user.id
+    )
     return {"servers": servers}
 
 
@@ -1028,31 +1034,38 @@ async def get_instance(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Return one connector instance with config and a redacted credentials preview."""
-    repo = server.services.repos.connector_repo
-    inst = repo.get(instance_id)
-    if inst is None:
-        raise OctopError(ErrorCode.CONNECTOR_NOT_FOUND, f"instance {instance_id!r} not found")
-    _assert_can_manage_connector(inst, user)
 
-    data = _instance_to_dict(inst, access=GroupAccess(server.services.repos))
-    config: dict[str, Any] = {}
-    if inst.config_json:
-        try:
-            parsed = json.loads(inst.config_json)
-            if isinstance(parsed, dict):
-                config = parsed
-        except json.JSONDecodeError:
-            config = {}
-    data["config"] = config
-    if inst.has_credentials:
-        svc = _connector_service(server)
-        creds = svc.decrypt(instance_id)
-        data["credentials_preview"] = _credentials_preview(inst.kind, creds)
-        if inst.kind == "feishu-cli" and data["credentials_preview"].get("user_auth_configured"):
-            live = await asyncio.to_thread(live_user_auth_preview, creds)
-            data["credentials_preview"].update(live)
-    else:
+    def _load() -> tuple[dict[str, Any], str, dict[str, Any] | None]:
+        repo = server.services.repos.connector_repo
+        inst = repo.get(instance_id)
+        if inst is None:
+            raise OctopError(ErrorCode.CONNECTOR_NOT_FOUND, f"instance {instance_id!r} not found")
+        _assert_can_manage_connector(inst, user)
+        data = _instance_to_dict(inst, access=GroupAccess(server.services.repos))
+        config: dict[str, Any] = {}
+        if inst.config_json:
+            try:
+                parsed = json.loads(inst.config_json)
+                if isinstance(parsed, dict):
+                    config = parsed
+            except json.JSONDecodeError:
+                config = {}
+        data["config"] = config
+        if inst.has_credentials:
+            creds = _connector_service(server).decrypt(instance_id)
+            data["credentials_preview"] = _credentials_preview(inst.kind, creds)
+            return data, inst.kind, creds
         data["credentials_preview"] = {}
+        return data, inst.kind, None
+
+    data, kind, creds = await asyncio.to_thread(_load)
+    if (
+        creds is not None
+        and kind == "feishu-cli"
+        and data["credentials_preview"].get("user_auth_configured")
+    ):
+        live = await asyncio.to_thread(live_user_auth_preview, creds)
+        data["credentials_preview"].update(live)
     return data
 
 

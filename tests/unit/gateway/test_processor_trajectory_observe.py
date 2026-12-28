@@ -426,3 +426,51 @@ async def test_im_ask_awaiting_more_does_not_finish_trajectory_early() -> None:
     assert any(ev.type.value == "message" for ev in events)
     assert service.calls == []
     assert service.finished == []
+
+
+@pytest.mark.asyncio
+async def test_aobserve_trajectory_offloads_first_token_then_uses_in_memory_fast_path() -> None:
+    class _FastPathService:
+        def __init__(self) -> None:
+            self.assistant_open = False
+            self.fast_calls = 0
+            self.observe_calls = 0
+
+        def try_observe_in_memory(
+            self, _agent_id: str, _thread_id: str, chunk: dict[str, Any]
+        ) -> bool:
+            self.fast_calls += 1
+            return self.assistant_open and chunk.get("type") in ("token", "reasoning")
+
+        def observe_chunk(self, _agent_id: str, _thread_id: str, chunk: dict[str, Any]) -> None:
+            self.observe_calls += 1
+            if chunk.get("type") == "token":
+                self.assistant_open = True
+
+    service = _FastPathService()
+    processor = _processor(trajectory_service=service)
+    offloop_calls: list[dict[str, Any]] = []
+    real_offloop = processor._offloop  # noqa: SLF001
+
+    async def _tracking_offloop(fn: Any, /, *args: Any, **kwargs: Any) -> Any:
+        offloop_calls.append(dict(kwargs))
+        return await real_offloop(fn, *args, **kwargs)
+
+    processor._offloop = _tracking_offloop  # type: ignore[method-assign]  # noqa: SLF001
+
+    await processor._aobserve_trajectory(  # noqa: SLF001
+        agent_id="agent-1",
+        thread_id="thread-1",
+        chunk={"type": "token", "content": "first"},
+        enabled=True,
+    )
+    await processor._aobserve_trajectory(  # noqa: SLF001
+        agent_id="agent-1",
+        thread_id="thread-1",
+        chunk={"type": "token", "content": "second"},
+        enabled=True,
+    )
+
+    assert len(offloop_calls) == 1
+    assert service.observe_calls == 1
+    assert service.fast_calls == 2

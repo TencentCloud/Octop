@@ -55,12 +55,60 @@ class TrajectoryService:
         self._inflight: dict[str, _ThreadInFlight] = {}
         self._metrics_cache: dict[str, _CachedMetrics] = {}
         # Turns run concurrently and their writes are off the event loop.
-        # Re-entrant: a user chunk finishes the open turn from inside observe.
-        self._write_lock = threading.RLock()
+        # Per-thread re-entrant locks prevent unrelated threads from waiting on
+        # each other's DB I/O while keeping user-turn finish re-entrant.
+        self._locks_guard = threading.Lock()
+        self._thread_locks: dict[str, threading.RLock] = {}
+
+    def _lock_for(self, thread_id: str) -> threading.RLock:
+        with self._locks_guard:
+            lock = self._thread_locks.get(thread_id)
+            if lock is None:
+                lock = threading.RLock()
+                self._thread_locks[thread_id] = lock
+            return lock
 
     def observe_chunk(self, agent_id: str, thread_id: str, chunk: dict[str, Any]) -> None:
-        with self._write_lock:
+        with self._lock_for(thread_id):
             self._observe_chunk(agent_id, thread_id, chunk)
+
+    def try_observe_in_memory(self, agent_id: str, thread_id: str, chunk: dict[str, Any]) -> bool:
+        """Merge token/reasoning deltas without thread hops or DB I/O when safe.
+
+        Returns ``False`` when the caller should fall back to ``_offloop``
+        (no open assistant row yet, lock contention, or non-assistant event).
+        """
+        if chunk.get("type") not in ("token", "reasoning"):
+            return False
+        lock = self._lock_for(thread_id)
+        if not lock.acquire(blocking=False):
+            return False
+        try:
+            state = self._inflight.get(thread_id)
+            if state is None or state.assistant is None:
+                return False
+            events = project_harness_chunk(chunk, agent_id=agent_id, thread_id=thread_id, seq=0)
+            if not events:
+                return False
+            current = state.assistant
+            merged_events: list[TrajectoryEvent] = []
+            for event in events:
+                if event.kind != "assistant":
+                    return False
+                event = self._with_thread_defaults(event)
+                if not _same_assistant_request(current, event):
+                    return False
+                current = _merge_assistant(current, event)
+                merged_events.append(current)
+            state.assistant = current
+            state.usage_target = current
+            for merged in merged_events:
+                self._publish_partial(merged)
+            return True
+        except Exception:
+            return False
+        finally:
+            lock.release()
 
     def _observe_chunk(self, agent_id: str, thread_id: str, chunk: dict[str, Any]) -> None:
         try:
@@ -90,10 +138,11 @@ class TrajectoryService:
 
     def replace_store(self, store: TrajectoryStore) -> None:
         """Point append/list at a rebound control-plane pool."""
-        with self._write_lock:
+        with self._locks_guard:
             self._store = store
             self._inflight.clear()
             self._metrics_cache.clear()
+            self._thread_locks.clear()
 
     def list_events(
         self,
@@ -126,7 +175,7 @@ class TrajectoryService:
 
         if not isinstance(text, str) or not text.strip():
             return False
-        with self._write_lock:
+        with self._lock_for(thread_id):
             return self._record_model_system_prompt(agent_id, thread_id, text)
 
     def _record_model_system_prompt(self, agent_id: str, thread_id: str, text: str) -> bool:
@@ -167,7 +216,7 @@ class TrajectoryService:
         return value
 
     def has_kind(self, thread_id: str, kind: str) -> bool:
-        with self._write_lock:
+        with self._lock_for(thread_id):
             return self._has_kind(thread_id, kind)
 
     def _has_kind(self, thread_id: str, kind: str) -> bool:
@@ -184,14 +233,14 @@ class TrajectoryService:
             yield json.dumps(asdict(event), ensure_ascii=False)
 
     def delete_for_thread(self, thread_id: str) -> int:
-        with self._write_lock:
+        with self._lock_for(thread_id):
             self._inflight.pop(thread_id, None)
             self._metrics_cache.pop(thread_id, None)
             return self._store.delete_for_thread(thread_id)
 
     def finish_turn(self, thread_id: str, usage: dict[str, Any] | None = None) -> None:
         """Persist final in-flight snapshots and release per-turn aggregation state."""
-        with self._write_lock:
+        with self._lock_for(thread_id):
             self._finish_turn(thread_id, usage)
 
     def _finish_turn(self, thread_id: str, usage: dict[str, Any] | None = None) -> None:
