@@ -37,6 +37,7 @@ interface ChannelCardProps {
   testLoading?: boolean;
   testResult?: { ok: boolean; error?: string } | null;
   runtime?: ChannelRow["runtime"];
+  managedConnector?: ChannelRow["managed_connector"];
   onClick: () => void;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
@@ -51,6 +52,7 @@ export function ChannelCard({
   testLoading,
   testResult,
   runtime,
+  managedConnector,
   onClick,
   onMouseEnter,
   onMouseLeave,
@@ -127,6 +129,24 @@ export function ChannelCard({
       })}`
     : null;
 
+  const connectorHint = managedConnector
+    ? managedConnector.status === "installing_cli"
+      ? t("channels.managedToolsInstalling")
+      : managedConnector.status === "ready"
+        ? t("channels.managedToolsReady")
+        : managedConnector.status === "awaiting_auth"
+          ? t("channels.managedToolsAwaitingAuth")
+          : managedConnector.status === "failed"
+            ? t("channels.managedToolsFailed")
+            : t("channels.managedToolsCliMissing")
+    : null;
+
+  const isAttentionStatus =
+    managedConnector != null && managedConnector.status !== "ready";
+  const footerHint = isAttentionStatus
+    ? connectorHint
+    : healthHint || connectorHint || t("channels.clickToEdit");
+
   return (
     <OctopCard
       className="min-h-35 rounded-[12px] dark:border-white/8"
@@ -182,8 +202,15 @@ export function ChannelCard({
 
       <OctopCardFooter className="h-auto min-h-11 bg-transparent px-4 py-2 max-md:min-h-11 max-md:px-3.5">
         <OctopCardFooterStart>
-          <OctopCardHint title={healthHint ?? undefined}>
-            {healthHint || t("channels.clickToEdit")}
+          <OctopCardHint
+            title={
+              managedConnector?.error ??
+              connectorHint ??
+              healthHint ??
+              undefined
+            }
+          >
+            {footerHint}
           </OctopCardHint>
         </OctopCardFooterStart>
       </OctopCardFooter>

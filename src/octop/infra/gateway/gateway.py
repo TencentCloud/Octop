@@ -486,6 +486,7 @@ class Gateway:
                 self._schedule_install_welcome(row)
         else:
             self._set_runtime_status(row.channel_id, connected=False, reason="disabled")
+        self._sync_managed_connector(row)
         return row
 
     async def update_channel(
@@ -537,6 +538,8 @@ class Gateway:
                 self._schedule_install_welcome(row)
         elif row is not None:
             self._set_runtime_status(channel_id, connected=False, reason="disabled")
+        if row is not None and (config_json is not None or name is not None):
+            self._sync_managed_connector(row)
         return row
 
     async def delete_channel(self, channel_id: str) -> None:
@@ -548,8 +551,80 @@ class Gateway:
                 channel_type=row.kind,
                 channel_id=row.channel_id,
             )
+            self._cleanup_managed_connector(row)
         await self._unregister(channel_id)
         self._runtime_status.pop(channel_id, None)
+
+    def _can_user_install_cli(self, user_id: int) -> bool:
+        from octop.infra.users.identity import User
+        from octop.infra.users.permissions import user_has_permission
+
+        row = self._repos.user_repo.get(user_id)
+        if row is None:
+            return False
+        user = User(
+            id=row.id,
+            username=row.username,
+            role=row.role,
+            display_name=row.display_name,
+            permissions=list(row.permissions),
+        )
+        return user_has_permission(user, "connectors")
+
+    def _invalidate_user_mcp_cache(self, user_id: int) -> None:
+        invalidator = getattr(self._agent_manager, "invalidate_mcp_tool_cache", None)
+        if callable(invalidator):
+            invalidator(user_id)
+
+    def _sync_managed_connector(self, row: ChannelRow) -> None:
+        from octop.infra.connectors.channel_sync import sync_channel_connector
+
+        try:
+            sync_channel_connector(
+                repos=self._repos,
+                channel_row=row,
+                can_install_cli=self._can_user_install_cli(row.user_id),
+                on_changed=lambda: self._invalidate_user_mcp_cache(row.user_id),
+            )
+        except Exception:
+            logger.warning(
+                "gateway: managed connector sync failed for channel=%s",
+                row.channel_id,
+                exc_info=True,
+            )
+
+    def _cleanup_managed_connector(self, row: ChannelRow) -> None:
+        from octop.infra.connectors.channel_sync import cleanup_channel_connector
+
+        try:
+            cleanup_channel_connector(
+                repos=self._repos,
+                channel_row=row,
+                on_changed=lambda: self._invalidate_user_mcp_cache(row.user_id),
+            )
+        except Exception:
+            logger.warning(
+                "gateway: managed connector cleanup failed for channel=%s",
+                row.channel_id,
+                exc_info=True,
+            )
+
+    def managed_connector_summary(self, row: ChannelRow) -> dict[str, Any] | None:
+        from octop.infra.connectors.channel_sync import get_managed_connector_summary
+
+        try:
+            return get_managed_connector_summary(
+                connector_repo=self._repos.connector_repo,
+                user_id=row.user_id,
+                channel_id=row.channel_id,
+            )
+        except Exception:
+            logger.warning(
+                "gateway: managed connector summary failed for channel=%s",
+                row.channel_id,
+                exc_info=True,
+            )
+            return None
 
     def _sync_dm_channel_binding(
         self, row: ChannelRow, *, previous_kind: str | None = None

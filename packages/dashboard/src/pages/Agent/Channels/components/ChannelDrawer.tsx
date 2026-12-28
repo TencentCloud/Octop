@@ -18,6 +18,7 @@ import {
 import { Activity } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ManagedConnectorAlert } from "./ManagedConnectorAlert";
 import {
   isPluginChannelKind,
   CHANNEL_FIELDS,
@@ -641,6 +642,14 @@ export function ChannelDrawer({
                     <Form.Item label="Channel ID">
                       <Input value={editing.id} readOnly />
                     </Form.Item>
+                  )}
+
+                  {isEdit && editing?.managed_connector && (
+                    <ManagedConnectorAlert
+                      managedConnector={editing.managed_connector}
+                      onRefresh={onProvisioned}
+                      onCloseDrawer={onClose}
+                    />
                   )}
 
                   {selectedKind === "discord" && (

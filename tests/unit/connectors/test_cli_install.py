@@ -419,3 +419,65 @@ def test_cli_install_status_discovers_binary_in_npm_prefix(
     assert status["installed"] is True
     assert status["binary_path"] == binary
     assert status["version"] == "1.3.0"
+
+
+def test_wecom_cli_outdated_detection_and_upgrade(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    prefix = tmp_path / "npm-prefix"
+    prefix_bin = cli_install._prefix_bin_dir(str(prefix))
+    os.makedirs(prefix_bin, exist_ok=True)
+    binary = os.path.join(prefix_bin, "wecom-cli")
+    with open(binary, "w", encoding="utf-8") as fh:
+        fh.write("#!/bin/sh\n")
+
+    current_version = {"val": "0.1.9"}
+    installed_pkgs: list[str] = []
+
+    monkeypatch.setattr(cli_install, "ensure_cli_path", lambda: None)
+    monkeypatch.setattr(cli_install, "_locate_binary", lambda _spec: binary)
+    monkeypatch.setattr(cli_install, "_read_version", lambda _path: current_version["val"])
+    monkeypatch.setattr(cli_install, "_npm_prefix_info", lambda _npm: (str(prefix), prefix_bin))
+    monkeypatch.setattr(cli_install, "_prefix_writable", lambda _p: True)
+    monkeypatch.setattr(
+        cli_install.shutil,
+        "which",
+        lambda name: str(tmp_path / "npm") if name == "npm" else None,
+    )
+
+    def _run(argv: list[str], **_kwargs: Any) -> Any:
+        installed_pkgs.append(argv[-1])
+        current_version["val"] = "1.3.4"
+
+        class _Ok:
+            returncode = 0
+            stdout = "changed 1 package"
+            stderr = ""
+
+        return _Ok()
+
+    monkeypatch.setattr(cli_install.subprocess, "run", _run)
+
+    before = cli_install.cli_install_status("wecom-cli")
+    assert before["installed"] is True
+    assert before["min_version"] == "1.0.0"
+    assert before["outdated"] is True
+
+    # Outdated version triggers automatic upgrade without needing upgrade=True.
+    res = cli_install.install_connector_cli("wecom-cli")
+    assert res["ok"] is True
+    assert res["already_installed"] is False
+    assert res["outdated"] is False
+    assert res["version"] == "1.3.4"
+    assert installed_pkgs == ["@wecom/cli@latest"]
+
+    # Already >= min_version short-circuits when upgrade=False.
+    noop = cli_install.install_connector_cli("wecom-cli")
+    assert noop["already_installed"] is True
+    assert len(installed_pkgs) == 1
+
+    # Explicit upgrade=True still runs npm install -g @wecom/cli@latest.
+    forced = cli_install.install_connector_cli("wecom-cli", upgrade=True)
+    assert forced["ok"] is True
+    assert forced["already_installed"] is False
+    assert len(installed_pkgs) == 2

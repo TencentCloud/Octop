@@ -531,6 +531,7 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
                   testLoading={testState.loadingKey === key}
                   testResult={testState.results[key] ?? null}
                   runtime={row?.runtime}
+                  managedConnector={row?.managed_connector}
                   onClick={() => handleCardClick(key)}
                   onMouseEnter={() => setHoverId(key)}
                   onMouseLeave={() => setHoverId(null)}

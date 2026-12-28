@@ -863,6 +863,12 @@
     "tool_hint_end": "✅ {tool_name} done",
     "delivery_unbound": "This channel is unbound, so the message cannot be delivered to this direct chat.",
     "install_welcome_prompt": "Introduce yourself in a few sentences. Say what you can help with, and give a few example questions I can copy and ask you.",
+    "platform": {
+      "wecom": "WeCom",
+      "feishu": "Feishu",
+      "dingtalk": "DingTalk"
+    },
+    "managed_connector_name": "{agent_name} · {platform}",
     "runtime": {
       "disabled": "Channel disabled",
       "unregistered": "Not registered",
