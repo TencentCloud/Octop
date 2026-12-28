@@ -6,10 +6,26 @@ import type {
 
 export type { WorkspaceRecord, WorkspaceThreadItem, WorkspaceTreeItem };
 
+export type ProjectThreadSort = "recent" | "title";
+
+export const PROJECT_SIDEBAR_DEFAULT_WIDTH = 268;
+export const PROJECT_SIDEBAR_MIN_WIDTH = 220;
+export const PROJECT_SIDEBAR_MAX_WIDTH = 380;
+
+export const PROJECT_BOTTOM_TERMINAL_DEFAULT_HEIGHT = 240;
+export const PROJECT_BOTTOM_TERMINAL_MIN_HEIGHT = 140;
+export const PROJECT_BOTTOM_TERMINAL_MAX_HEIGHT = 560;
+
 export interface ProjectUiPrefs {
   expandedIds: string[];
   ungroupedExpanded: boolean;
+  projectsSectionExpanded: boolean;
   sidebarCollapsed: boolean;
+  sidebarWidth: number;
+  bottomTerminalOpen: boolean;
+  bottomTerminalHeight: number;
+  threadSort: ProjectThreadSort;
+  onlyActiveThreads: boolean;
   activeWorkspaceId: string | null;
   lastAgentByWorkspace: Record<string, string>;
 }
@@ -18,6 +34,6 @@ export const WORKSPACE_CHANGED_EVENT = "octop:workspaces-changed";
 export const WORKSPACE_OPEN_DOCK_EVENT = "octop:workspace-open-dock";
 
 export interface OpenWorkspaceDockDetail {
-  tab: "files" | "git" | "terminal";
+  tab: "files" | "git" | "terminal" | "browser";
   workspaceId: string;
 }

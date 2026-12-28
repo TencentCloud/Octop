@@ -26,7 +26,11 @@ import {
   SELF_HEADER_PATHS,
   isWorkbenchPath,
 } from "@/routes";
-import { CHAT_HISTORY_RAIL_ID, isChatPath } from "../chatHistoryRail";
+import {
+  CHAT_HISTORY_RAIL_ID,
+  TOGGLE_PROJECT_SIDEBAR_EVENT,
+  isChatPath,
+} from "../chatHistoryRail";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useKeyboardOffset } from "@/hooks/useKeyboardOffset";
 import { useChatSidebarOpen } from "@/pages/Chat/hooks/useChatSidebarState";
@@ -232,9 +236,13 @@ export default function MainLayout() {
    * history rail is closed opens both; collapsing the nav leaves history alone.
    */
   const handleNavRailToggle = useCallback(() => {
+    if (isProjectLayout) {
+      window.dispatchEvent(new Event(TOGGLE_PROJECT_SIDEBAR_EVENT));
+      return;
+    }
     if (collapsed) {
       persistNavCollapsed(false);
-      if (!isProjectLayout && isChatPath(currentPath) && !chatSidebarOpen) {
+      if (isChatPath(currentPath) && !chatSidebarOpen) {
         setChatSidebarOpen(true);
       }
       return;
@@ -448,7 +456,7 @@ export default function MainLayout() {
                 paddingRight: "env(safe-area-inset-right, 0px)",
                 display: "flex",
                 flexDirection: "column",
-                background: "var(--background)",
+                background: "var(--sidebar)",
                 overflow: "hidden",
                 position: "relative",
                 "--octop-shell-top-band": `${shellTopBand}px`,

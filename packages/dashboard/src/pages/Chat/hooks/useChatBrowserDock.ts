@@ -35,6 +35,7 @@ interface UseChatBrowserDockParams {
   sharedExpertViewer: boolean;
   canTerminal: boolean;
   isMobile: boolean;
+  isProjectLayout?: boolean;
   effectiveWorkspaceId: string | null;
   queryDockParam: string | null;
   messages: ChatMessage[];
@@ -56,6 +57,7 @@ export function useChatBrowserDock({
   sharedExpertViewer,
   canTerminal,
   isMobile,
+  isProjectLayout = false,
   effectiveWorkspaceId,
   queryDockParam,
   messages,
@@ -126,7 +128,9 @@ export function useChatBrowserDock({
     focusToolUiTab,
     closeTab: closeDockTab,
     setActiveTab: setDockActiveTab,
-  } = useChatDockPanel(isMobile, resolvedAgentId);
+  } = useChatDockPanel(isMobile, resolvedAgentId, {
+    allowEmptyOpen: isProjectLayout,
+  });
 
   const chromeCheckInFlightRef = useRef(false);
   const bridgeConnectionId =
@@ -206,12 +210,14 @@ export function useChatBrowserDock({
       if (detail.tab === "files") openWorkspaceTab();
       else if (detail.tab === "git") openGitTab();
       else if (detail.tab === "terminal") openTerminalTab();
+      else if (detail.tab === "browser") handleOpenBrowserTab();
     };
     window.addEventListener(WORKSPACE_OPEN_DOCK_EVENT, onOpenDock);
     return () =>
       window.removeEventListener(WORKSPACE_OPEN_DOCK_EVENT, onOpenDock);
   }, [
     activeThreadId,
+    handleOpenBrowserTab,
     openGitTab,
     openTerminalTab,
     openWorkspaceTab,

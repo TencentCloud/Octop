@@ -10066,7 +10066,20 @@
       "newUngroupedChat": "新建未归属/沙箱对话",
       "ungroupedEmpty": "暂无未归属或沙箱对话",
       "ungroupedMore": "仅展示最近 50 条未归属对话",
-      "platformNav": "平台与设置"
+      "platformNav": "平台与设置",
+      "newTask": "新建对话",
+      "search": "搜索",
+      "projectsSection": "项目",
+      "expandAll": "展开全部",
+      "collapseAll": "收起全部",
+      "filterAndSort": "筛选和排序",
+      "sortRecent": "按最近活跃",
+      "sortTitle": "按标题",
+      "onlyActive": "仅显示活跃/置顶",
+      "resizeSidebar": "调整侧边栏宽度",
+      "back": "后退",
+      "forward": "前进",
+      "moreModules": "更多功能"
     },
     "header": {
       "ungroupedContext": "未绑定项目目录（默认 / 沙箱专家工作空间）",
@@ -10105,13 +10118,46 @@
       "noWorkspaceOption": "不使用项目工作区（默认目录）",
       "outsideRootHint": "超出当前专家允许目录 ({{root}})",
       "outsideRootShort": "超出目录范围",
-      "addWorkspace": "添加本地工作区…"
+      "addWorkspace": "添加本地工作区…",
+      "clearSelection": "取消选择项目"
     },
     "errors": {
       "dirMissing": "所选宿主目录不存在或无法访问，请检查路径。",
       "backendIncompatible": "所选默认专家使用独立沙箱或远端环境，无法直接绑定本地项目目录。",
       "outsideAgentRoot": "该目录超出所选专家允许访问的根目录范围。",
       "forbidden": "当前账号权限不允许访问该宿主目录。"
+    },
+    "search": {
+      "title": "快速搜索",
+      "placeholder": "搜索项目、对话或功能页面…",
+      "empty": "没有找到匹配的项目、对话或页面",
+      "workspaces": "项目工作区",
+      "threads": "对话",
+      "pages": "页面与功能"
+    },
+    "dock": {
+      "openTabTitle": "打开标签页",
+      "openTabSubtitle": "选择要在侧边面板中打开的工具。",
+      "files": "工作区文件",
+      "filesDesc": "浏览与编辑项目文件",
+      "git": "Git 变更审查",
+      "gitDesc": "查看工作区 diff 与提交历史",
+      "terminal": "终端",
+      "terminalDesc": "在当前目录打开 Shell 会话",
+      "browser": "浏览器",
+      "browserDesc": "查看并接管远程浏览器画面",
+      "trajectory": "运行轨迹",
+      "trajectoryDesc": "检视当前对话的执行链路"
+    },
+    "terminal": {
+      "resizeHeight": "调整终端高度",
+      "toggle": "切换终端"
+    },
+    "time": {
+      "justNow": "刚刚",
+      "minutesAgo": "{{count}}分钟",
+      "hoursAgo": "{{count}}小时",
+      "daysAgo": "{{count}}天"
     }
   }
 }

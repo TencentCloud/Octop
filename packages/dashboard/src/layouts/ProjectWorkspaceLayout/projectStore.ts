@@ -10,18 +10,41 @@ import {
 import type { OctopAgent } from "../../context/AgentContext";
 import { onSessionEvent } from "../../pages/Chat/hooks/chatStore";
 import {
+  PROJECT_BOTTOM_TERMINAL_DEFAULT_HEIGHT,
+  PROJECT_BOTTOM_TERMINAL_MAX_HEIGHT,
+  PROJECT_BOTTOM_TERMINAL_MIN_HEIGHT,
+  PROJECT_SIDEBAR_DEFAULT_WIDTH,
+  PROJECT_SIDEBAR_MAX_WIDTH,
+  PROJECT_SIDEBAR_MIN_WIDTH,
   WORKSPACE_CHANGED_EVENT,
   WORKSPACE_OPEN_DOCK_EVENT,
   type OpenWorkspaceDockDetail,
+  type ProjectThreadSort,
   type ProjectUiPrefs,
 } from "./types";
 
 const UI_PREFS_STORAGE_KEY = "octop:project-workspace-ui-v1";
 
+function clampNumber(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
 const DEFAULT_PREFS: ProjectUiPrefs = {
   expandedIds: [],
   ungroupedExpanded: false,
+  projectsSectionExpanded: true,
   sidebarCollapsed: false,
+  sidebarWidth: PROJECT_SIDEBAR_DEFAULT_WIDTH,
+  bottomTerminalOpen: false,
+  bottomTerminalHeight: PROJECT_BOTTOM_TERMINAL_DEFAULT_HEIGHT,
+  threadSort: "recent",
+  onlyActiveThreads: false,
   activeWorkspaceId: null,
   lastAgentByWorkspace: {},
 };
@@ -31,12 +54,33 @@ function loadUiPrefs(): ProjectUiPrefs {
     const raw = localStorage.getItem(UI_PREFS_STORAGE_KEY);
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw) as Partial<ProjectUiPrefs>;
+    const threadSort: ProjectThreadSort =
+      parsed.threadSort === "title" ? "title" : "recent";
     return {
       expandedIds: Array.isArray(parsed.expandedIds)
         ? parsed.expandedIds.filter((x): x is string => typeof x === "string")
         : [],
       ungroupedExpanded: Boolean(parsed.ungroupedExpanded),
+      projectsSectionExpanded:
+        typeof parsed.projectsSectionExpanded === "boolean"
+          ? parsed.projectsSectionExpanded
+          : true,
       sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
+      sidebarWidth: clampNumber(
+        parsed.sidebarWidth,
+        PROJECT_SIDEBAR_MIN_WIDTH,
+        PROJECT_SIDEBAR_MAX_WIDTH,
+        PROJECT_SIDEBAR_DEFAULT_WIDTH,
+      ),
+      bottomTerminalOpen: Boolean(parsed.bottomTerminalOpen),
+      bottomTerminalHeight: clampNumber(
+        parsed.bottomTerminalHeight,
+        PROJECT_BOTTOM_TERMINAL_MIN_HEIGHT,
+        PROJECT_BOTTOM_TERMINAL_MAX_HEIGHT,
+        PROJECT_BOTTOM_TERMINAL_DEFAULT_HEIGHT,
+      ),
+      threadSort,
+      onlyActiveThreads: Boolean(parsed.onlyActiveThreads),
       activeWorkspaceId:
         typeof parsed.activeWorkspaceId === "string"
           ? parsed.activeWorkspaceId
@@ -241,6 +285,97 @@ export function useProjectWorkspaceStore() {
     }));
   }, [updatePrefs]);
 
+  const setSidebarWidth = useCallback(
+    (width: number) => {
+      const clamped = clampNumber(
+        width,
+        PROJECT_SIDEBAR_MIN_WIDTH,
+        PROJECT_SIDEBAR_MAX_WIDTH,
+        PROJECT_SIDEBAR_DEFAULT_WIDTH,
+      );
+      updatePrefs((prev) =>
+        prev.sidebarWidth === clamped
+          ? prev
+          : { ...prev, sidebarWidth: clamped },
+      );
+    },
+    [updatePrefs],
+  );
+
+  const toggleProjectsSectionExpanded = useCallback(() => {
+    updatePrefs((prev) => ({
+      ...prev,
+      projectsSectionExpanded: !prev.projectsSectionExpanded,
+    }));
+  }, [updatePrefs]);
+
+  const expandAllWorkspaces = useCallback(() => {
+    const allIds = workspaces.map((w) => w.workspace_id);
+    updatePrefs((prev) => ({
+      ...prev,
+      projectsSectionExpanded: true,
+      expandedIds: allIds,
+    }));
+  }, [updatePrefs, workspaces]);
+
+  const collapseAllWorkspaces = useCallback(() => {
+    updatePrefs((prev) => ({
+      ...prev,
+      expandedIds: [],
+    }));
+  }, [updatePrefs]);
+
+  const setBottomTerminalOpen = useCallback(
+    (open: boolean) => {
+      updatePrefs((prev) =>
+        prev.bottomTerminalOpen === open
+          ? prev
+          : { ...prev, bottomTerminalOpen: open },
+      );
+    },
+    [updatePrefs],
+  );
+
+  const toggleBottomTerminal = useCallback(() => {
+    updatePrefs((prev) => ({
+      ...prev,
+      bottomTerminalOpen: !prev.bottomTerminalOpen,
+    }));
+  }, [updatePrefs]);
+
+  const setBottomTerminalHeight = useCallback(
+    (height: number) => {
+      const clamped = clampNumber(
+        height,
+        PROJECT_BOTTOM_TERMINAL_MIN_HEIGHT,
+        PROJECT_BOTTOM_TERMINAL_MAX_HEIGHT,
+        PROJECT_BOTTOM_TERMINAL_DEFAULT_HEIGHT,
+      );
+      updatePrefs((prev) =>
+        prev.bottomTerminalHeight === clamped
+          ? prev
+          : { ...prev, bottomTerminalHeight: clamped },
+      );
+    },
+    [updatePrefs],
+  );
+
+  const setThreadSort = useCallback(
+    (sort: ProjectThreadSort) => {
+      updatePrefs((prev) =>
+        prev.threadSort === sort ? prev : { ...prev, threadSort: sort },
+      );
+    },
+    [updatePrefs],
+  );
+
+  const toggleOnlyActiveThreads = useCallback(() => {
+    updatePrefs((prev) => ({
+      ...prev,
+      onlyActiveThreads: !prev.onlyActiveThreads,
+    }));
+  }, [updatePrefs]);
+
   const setActiveWorkspaceId = useCallback(
     (workspaceId: string | null) => {
       updatePrefs((prev) =>
@@ -345,7 +480,16 @@ export function useProjectWorkspaceStore() {
     toggleExpanded,
     expandWorkspace,
     toggleUngroupedExpanded,
+    toggleProjectsSectionExpanded,
+    expandAllWorkspaces,
+    collapseAllWorkspaces,
     toggleSidebarCollapsed,
+    setSidebarWidth,
+    setBottomTerminalOpen,
+    toggleBottomTerminal,
+    setBottomTerminalHeight,
+    setThreadSort,
+    toggleOnlyActiveThreads,
     setActiveWorkspaceId,
     recordLastAgent,
     createWorkspace,

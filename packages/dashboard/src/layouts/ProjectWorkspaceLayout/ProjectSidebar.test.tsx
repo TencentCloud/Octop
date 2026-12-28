@@ -7,20 +7,22 @@ import ProjectSidebar from "./ProjectSidebar";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (_key: string, fallback?: string) => fallback ?? _key,
+    t: (key: string, fallback?: string, opts?: Record<string, unknown>) => {
+      const tpl = fallback ?? key;
+      if (!opts) return tpl;
+      return tpl.replace(/\{\{(\w+)\}\}/g, (_m, k: string) =>
+        String(opts[k] ?? ""),
+      );
+    },
   }),
 }));
 
-vi.mock("../../context/ThemeContext", () => ({
-  useTheme: () => ({ isDark: false }),
+vi.mock("../../hooks/useServerTimezone", () => ({
+  useServerTimezone: () => "UTC",
 }));
 
 vi.mock("../../components/AvatarDropdown", () => ({
   default: () => <div data-testid="avatar-dropdown" />,
-}));
-
-vi.mock("../../components/CurrentVersionBadge", () => ({
-  default: () => null,
 }));
 
 function makeWorkspace(
@@ -66,6 +68,9 @@ describe("ProjectSidebar", () => {
     const user = userEvent.setup();
     const onSelectThread = vi.fn();
     const onNewChatInWorkspace = vi.fn();
+    const onOpenSearch = vi.fn();
+    const onCollapseAll = vi.fn();
+    const onNewPrimaryChat = vi.fn();
 
     const workspaces: WorkspaceTreeItem[] = [
       makeWorkspace({
@@ -79,7 +84,7 @@ describe("ProjectSidebar", () => {
             title: "Refactor auth",
             channel_type: "dashboard",
             session_key: "sk1",
-            last_active: 100,
+            last_active: Math.floor(Date.now() / 1000) - 300,
             created_at: 100,
             workspace_id: "ws-work",
           },
@@ -97,7 +102,7 @@ describe("ProjectSidebar", () => {
             title: "Legacy chat in missing dir",
             channel_type: "dashboard",
             session_key: "sk2",
-            last_active: 90,
+            last_active: Math.floor(Date.now() / 1000) - 86_400 * 3,
             created_at: 90,
             workspace_id: "ws-personal",
           },
@@ -115,7 +120,7 @@ describe("ProjectSidebar", () => {
             title: "Sandbox scratch",
             channel_type: "dashboard",
             session_key: "sk3",
-            last_active: 80,
+            last_active: Math.floor(Date.now() / 1000) - 10,
             created_at: 80,
             workspace_id: null,
           },
@@ -129,6 +134,9 @@ describe("ProjectSidebar", () => {
         user={null}
         onToggleExpand={vi.fn()}
         onToggleUngroupedExpand={vi.fn()}
+        onCollapseAll={onCollapseAll}
+        onOpenSearch={onOpenSearch}
+        onNewPrimaryChat={onNewPrimaryChat}
         onAddWorkspace={vi.fn()}
         onEditWorkspace={vi.fn()}
         onRemoveWorkspace={vi.fn()}
@@ -145,6 +153,21 @@ describe("ProjectSidebar", () => {
     // Shortest distinguishing suffixes rendered for duplicate folder names
     expect(screen.getByText("work")).toBeInTheDocument();
     expect(screen.getByText("personal")).toBeInTheDocument();
+
+    // Compact relative age rendered on thread rows
+    expect(screen.getByText("5分钟")).toBeInTheDocument();
+    expect(screen.getByText("3天")).toBeInTheDocument();
+    expect(screen.getByText("刚刚")).toBeInTheDocument();
+
+    // Quick actions & collapse-all toolbar work
+    await user.click(screen.getByText("新建对话"));
+    expect(onNewPrimaryChat).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByText("搜索"));
+    expect(onOpenSearch).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "收起全部" }));
+    expect(onCollapseAll).toHaveBeenCalledTimes(1);
 
     // Missing dir badge + disabled new chat / files buttons, while history stays clickable
     expect(screen.getByText("目录不存在")).toBeInTheDocument();

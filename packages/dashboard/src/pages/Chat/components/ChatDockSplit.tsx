@@ -32,6 +32,8 @@ interface ChatDockSplitProps {
   dockMounted: boolean;
   /** Let card shadows and the floating popup paint outside the track. */
   overflowVisible: boolean;
+  /** Render a transparent gutter handle between framed rounded panes (Project Mode). */
+  projectFramed?: boolean;
   isMobile: boolean;
   onCommitSize: (axis: SplitAxis, size: number) => void;
   dock: ReactNode;
@@ -64,6 +66,7 @@ export default function ChatDockSplit({
   dockSize,
   dockMounted,
   overflowVisible,
+  projectFramed = false,
   isMobile,
   onCommitSize,
   dock,
@@ -215,10 +218,17 @@ export default function ChatDockSplit({
               : t("chat.resizeDockHeight", "调整底部面板高度")
           }
           className={cn(
-            "group/resizer z-10 bg-border",
-            horizontal
-              ? "w-px after:w-2"
-              : "h-px w-full after:inset-x-0 after:inset-y-auto after:top-1/2 after:left-0 after:h-2 after:w-full after:translate-x-0 after:-translate-y-1/2",
+            "group/resizer z-10",
+            projectFramed && horizontal
+              ? "w-2 bg-transparent after:hidden"
+              : "bg-border",
+            !projectFramed &&
+              (horizontal
+                ? "w-px after:w-2"
+                : "h-px w-full after:inset-x-0 after:inset-y-auto after:top-1/2 after:left-0 after:h-2 after:w-full after:translate-x-0 after:-translate-y-1/2"),
+            projectFramed &&
+              !horizontal &&
+              "h-2 w-full bg-transparent after:hidden",
           )}
           onPointerDown={onHandlePointerDown}
         >
@@ -226,9 +236,13 @@ export default function ChatDockSplit({
             aria-hidden
             className={cn(
               "octop-resize-bar pointer-events-none absolute opacity-0 transition-opacity duration-150 group-hover/resizer:opacity-100 group-data-[separator=active]/resizer:opacity-100",
-              horizontal
-                ? "inset-y-0 left-1/2 w-0.5 -translate-x-1/2"
-                : "inset-x-0 top-1/2 h-0.5 -translate-y-1/2",
+              projectFramed
+                ? horizontal
+                  ? "top-1/2 left-1/2 h-10 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border"
+                  : "top-1/2 left-1/2 h-0.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border"
+                : horizontal
+                  ? "inset-y-0 left-1/2 w-0.5 -translate-x-1/2"
+                  : "inset-x-0 top-1/2 h-0.5 -translate-y-1/2",
             )}
           />
         </ResizableHandle>

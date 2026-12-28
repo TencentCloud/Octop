@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PanelMode } from "@/components/BrowserWorkspace";
 import type { DisplayEnvironment } from "@/api/types/browser";
 import type { DockTab, DockTabId } from "../hooks/useChatDockPanel";
@@ -24,6 +25,9 @@ interface ChatDockPanelsProps {
   onModeChange: (mode: PanelMode) => void;
   onClose: () => void;
   addTab?: ChatDockAddTabHandlers;
+  allowEmptyOpen?: boolean;
+  emptyContent?: ReactNode;
+  projectFramed?: boolean;
 }
 
 /**
@@ -57,14 +61,34 @@ export default function ChatDockPanels({
   onModeChange,
   onClose,
   addTab,
+  allowEmptyOpen = false,
+  emptyContent = null,
+  projectFramed = false,
 }: ChatDockPanelsProps) {
-  const keepAlive = openTabs.length > 0;
+  const hasTabs = openTabs.length > 0;
+  const showEmpty =
+    !hasTabs && allowEmptyOpen && dockOpen && Boolean(emptyContent);
+  const keepAlive = hasTabs || showEmpty;
   const visible = dockOpen && keepAlive;
   const effectiveMode: PanelMode =
     dockMode === "right" && isMobile ? "popup" : dockMode;
 
   if (!keepAlive) {
     return null;
+  }
+
+  if (showEmpty) {
+    return (
+      <div
+        className={
+          projectFramed && effectiveMode === "right"
+            ? "flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border/70 bg-background"
+            : "flex h-full min-h-0 w-full flex-col overflow-hidden bg-background"
+        }
+      >
+        {emptyContent}
+      </div>
+    );
   }
 
   const panel = (
@@ -90,6 +114,18 @@ export default function ChatDockPanels({
       addTab={addTab}
     />
   );
+
+  if (projectFramed && effectiveMode === "right") {
+    return (
+      <div
+        style={{ display: visible ? "flex" : "none" }}
+        aria-hidden={!visible}
+        className="h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border/70 bg-background"
+      >
+        {panel}
+      </div>
+    );
+  }
 
   return (
     <div

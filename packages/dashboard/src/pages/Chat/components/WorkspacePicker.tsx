@@ -136,174 +136,196 @@ export default function WorkspacePicker({
     ? (suffixes.get(selectedWorkspace.path) ?? "")
     : "";
 
+  const showClear = Boolean(selectedWorkspace);
+
   return (
-    <Popover
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (!nextOpen) setQuery("");
-      }}
-    >
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="workspace-picker-trigger"
-            className="h-7 max-w-[280px] gap-1.5 rounded-md border border-border/60 bg-background/80 px-2.5 text-xs font-normal text-foreground hover:bg-accent"
-          >
-            <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate">
-              {selectedWorkspace
-                ? selectedWorkspace.title
-                : t("project.picker.defaultDir", "默认工作目录")}
-            </span>
-            {triggerSuffix && (
-              <span className="hidden truncate text-[11px] text-muted-foreground sm:inline">
-                {triggerSuffix}
-              </span>
-            )}
-            <ChevronDown className="ml-0.5 size-3 shrink-0 opacity-60" />
-          </Button>
-        }
-      />
-
-      <PopoverContent align="start" side="top" className="w-80 p-2">
-        <div className="mb-2 flex items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1">
-          <Search className="size-3.5 shrink-0 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("project.picker.searchPlaceholder", "筛选工作区…")}
-            className="h-6 border-0 bg-transparent p-0 text-xs shadow-none focus-visible:ring-0"
-          />
-          {query && (
-            <button
+    <div className="inline-flex max-w-[320px] items-center gap-0.5 rounded-full border border-border/60 bg-muted/50 px-1 py-0.5">
+      {showClear && (
+        <button
+          type="button"
+          onClick={() => onSelectWorkspace(null)}
+          aria-label={t("project.picker.clearSelection", "取消选择项目")}
+          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted-foreground hover:bg-background hover:text-foreground"
+        >
+          <X className="size-3" />
+        </button>
+      )}
+      <Popover
+        open={open}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (!nextOpen) setQuery("");
+        }}
+      >
+        <PopoverTrigger
+          render={
+            <Button
               type="button"
-              onClick={() => setQuery("")}
-              className="cursor-pointer border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
+              variant="ghost"
+              size="sm"
+              data-testid="workspace-picker-trigger"
+              className="h-6 max-w-65 gap-1.5 rounded-full border-0 bg-transparent px-2 text-xs font-normal text-foreground hover:bg-background/70"
             >
-              <X className="size-3" />
-            </button>
-          )}
-        </div>
-
-        <div className="max-h-60 space-y-0.5 overflow-y-auto">
-          <button
-            type="button"
-            onClick={() => {
-              onSelectWorkspace(null);
-              setOpen(false);
-            }}
-            className={cn(
-              "flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs hover:bg-accent",
-              selectedWorkspaceId === null && "bg-accent/70 font-medium",
-            )}
-          >
-            <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate">
-              {t(
-                "project.picker.noWorkspaceOption",
-                "不使用项目工作区（默认目录）",
+              <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="truncate">
+                {selectedWorkspace
+                  ? selectedWorkspace.title
+                  : t("project.picker.defaultDir", "默认工作目录")}
+              </span>
+              {selectedWorkspace?.is_git_repo && (
+                <GitBranch
+                  className="size-3 shrink-0 text-muted-foreground/80"
+                  aria-hidden
+                />
               )}
-            </span>
-            {selectedWorkspaceId === null && (
-              <Check className="size-3.5 shrink-0 text-primary" />
-            )}
-          </button>
+              {triggerSuffix && (
+                <span className="hidden truncate text-[11px] text-muted-foreground sm:inline">
+                  {triggerSuffix}
+                </span>
+              )}
+              <ChevronDown className="ml-0.5 size-3 shrink-0 opacity-60" />
+            </Button>
+          }
+        />
 
-          {filteredWorkspaces.map((ws) => {
-            const missing = ws.path_status === "missing_dir";
-            const compat = activeAgent
-              ? isAgentCompatibleWithWorkspace(activeAgent, ws.path)
-              : { compatible: true, reason: null };
-            const outsideRoot =
-              !compat.compatible && compat.reason === "outside_root";
-            const disabled = missing || outsideRoot;
-            const suffix = suffixes.get(ws.path) ?? "";
-            const isSelected = selectedWorkspaceId === ws.workspace_id;
-
-            return (
+        <PopoverContent align="start" side="top" className="w-80 p-2">
+          <div className="mb-2 flex items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1">
+            <Search className="size-3.5 shrink-0 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("project.picker.searchPlaceholder", "筛选工作区…")}
+              className="h-6 border-0 bg-transparent p-0 text-xs shadow-none focus-visible:ring-0"
+            />
+            {query && (
               <button
-                key={ws.workspace_id}
                 type="button"
-                disabled={disabled}
-                title={
-                  missing
-                    ? t("project.sidebar.missingDir", "目录不存在")
-                    : outsideRoot
-                      ? t(
-                          "project.picker.outsideRootHint",
-                          "超出当前专家允许目录 ({{root}})",
-                          { root: capability.allowed_root_dir ?? "" },
-                        )
-                      : ws.path
-                }
-                onClick={() => {
-                  onSelectWorkspace(ws.workspace_id);
-                  setOpen(false);
-                }}
-                className={cn(
-                  "flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs hover:enabled:bg-accent disabled:cursor-not-allowed disabled:opacity-50",
-                  isSelected && "bg-accent/70 font-medium",
-                )}
+                onClick={() => setQuery("")}
+                className="cursor-pointer border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
               >
-                {missing ? (
-                  <AlertTriangle className="size-3.5 shrink-0 text-amber-500" />
-                ) : (
-                  <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate">{ws.title}</span>
-                    {suffix && (
-                      <span className="shrink-0 text-[11px] text-muted-foreground">
-                        {suffix}
-                      </span>
-                    )}
-                    {ws.is_git_repo && !missing && (
-                      <GitBranch className="size-3 shrink-0 text-muted-foreground" />
-                    )}
-                  </div>
-                  <div className="truncate font-mono text-[10px] text-muted-foreground">
-                    {ws.path}
-                  </div>
-                </div>
-                {outsideRoot && (
-                  <Badge variant="outline" className="h-4 px-1 text-[10px]">
-                    {t("project.picker.outsideRootShort", "超出目录范围")}
-                  </Badge>
-                )}
-                {missing && (
-                  <Badge variant="outline" className="h-4 px-1 text-[10px]">
-                    {t("project.sidebar.missingDir", "目录不存在")}
-                  </Badge>
-                )}
-                {isSelected && !disabled && (
-                  <Check className="size-3.5 shrink-0 text-primary" />
-                )}
+                <X className="size-3" />
               </button>
-            );
-          })}
-        </div>
+            )}
+          </div>
 
-        {onAddWorkspace && (
-          <div className="mt-2 border-t border-border/70 pt-1.5">
+          <div className="max-h-60 space-y-0.5 overflow-y-auto">
             <button
               type="button"
               onClick={() => {
+                onSelectWorkspace(null);
                 setOpen(false);
-                onAddWorkspace();
               }}
-              className="flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs text-primary hover:bg-accent"
+              className={cn(
+                "flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs hover:bg-accent",
+                selectedWorkspaceId === null && "bg-accent/70 font-medium",
+              )}
             >
-              <FolderPlus className="size-3.5 shrink-0" />
-              <span>{t("project.picker.addWorkspace", "添加本地工作区…")}</span>
+              <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">
+                {t(
+                  "project.picker.noWorkspaceOption",
+                  "不使用项目工作区（默认目录）",
+                )}
+              </span>
+              {selectedWorkspaceId === null && (
+                <Check className="size-3.5 shrink-0 text-primary" />
+              )}
             </button>
+
+            {filteredWorkspaces.map((ws) => {
+              const missing = ws.path_status === "missing_dir";
+              const compat = activeAgent
+                ? isAgentCompatibleWithWorkspace(activeAgent, ws.path)
+                : { compatible: true, reason: null };
+              const outsideRoot =
+                !compat.compatible && compat.reason === "outside_root";
+              const disabled = missing || outsideRoot;
+              const suffix = suffixes.get(ws.path) ?? "";
+              const isSelected = selectedWorkspaceId === ws.workspace_id;
+
+              return (
+                <button
+                  key={ws.workspace_id}
+                  type="button"
+                  disabled={disabled}
+                  title={
+                    missing
+                      ? t("project.sidebar.missingDir", "目录不存在")
+                      : outsideRoot
+                        ? t(
+                            "project.picker.outsideRootHint",
+                            "超出当前专家允许目录 ({{root}})",
+                            { root: capability.allowed_root_dir ?? "" },
+                          )
+                        : ws.path
+                  }
+                  onClick={() => {
+                    onSelectWorkspace(ws.workspace_id);
+                    setOpen(false);
+                  }}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs hover:enabled:bg-accent disabled:cursor-not-allowed disabled:opacity-50",
+                    isSelected && "bg-accent/70 font-medium",
+                  )}
+                >
+                  {missing ? (
+                    <AlertTriangle className="size-3.5 shrink-0 text-amber-500" />
+                  ) : (
+                    <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate">{ws.title}</span>
+                      {suffix && (
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {suffix}
+                        </span>
+                      )}
+                      {ws.is_git_repo && !missing && (
+                        <GitBranch className="size-3 shrink-0 text-muted-foreground" />
+                      )}
+                    </div>
+                    <div className="truncate font-mono text-[10px] text-muted-foreground">
+                      {ws.path}
+                    </div>
+                  </div>
+                  {outsideRoot && (
+                    <Badge variant="outline" className="h-4 px-1 text-[10px]">
+                      {t("project.picker.outsideRootShort", "超出目录范围")}
+                    </Badge>
+                  )}
+                  {missing && (
+                    <Badge variant="outline" className="h-4 px-1 text-[10px]">
+                      {t("project.sidebar.missingDir", "目录不存在")}
+                    </Badge>
+                  )}
+                  {isSelected && !disabled && (
+                    <Check className="size-3.5 shrink-0 text-primary" />
+                  )}
+                </button>
+              );
+            })}
           </div>
-        )}
-      </PopoverContent>
-    </Popover>
+
+          {onAddWorkspace && (
+            <div className="mt-2 border-t border-border/70 pt-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onAddWorkspace();
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs text-primary hover:bg-accent"
+              >
+                <FolderPlus className="size-3.5 shrink-0" />
+                <span>
+                  {t("project.picker.addWorkspace", "添加本地工作区…")}
+                </span>
+              </button>
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }

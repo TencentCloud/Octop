@@ -14,11 +14,8 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
-  ChevronDown,
-  ChevronRight,
   Folder,
   FolderOpen,
-  GitBranch,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -35,6 +32,7 @@ import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
 
 interface ProjectSidebarWorkspaceGroupProps {
   workspace: WorkspaceTreeItem;
+  threads: WorkspaceThreadItem[];
   isExpanded: boolean;
   active: boolean;
   suffix: string;
@@ -61,6 +59,7 @@ interface ProjectSidebarWorkspaceGroupProps {
 
 export function ProjectSidebarWorkspaceGroup({
   workspace: ws,
+  threads,
   isExpanded,
   active,
   suffix,
@@ -87,14 +86,14 @@ export function ProjectSidebarWorkspaceGroup({
   return (
     <div
       data-testid={`workspace-group-${ws.workspace_id}`}
-      className="rounded-md"
+      className="rounded-lg"
     >
       <div
         className={cn(
-          "group/ws flex items-center gap-1 rounded-md px-1.5 py-1 text-sm transition-colors",
+          "group/ws flex items-center gap-1 rounded-lg px-1.5 py-1.5 text-[13px] transition-colors",
           active
-            ? "bg-sidebar-accent/70 text-foreground"
-            : "hover:bg-sidebar-accent/50",
+            ? "bg-sidebar-accent/55 text-foreground"
+            : "text-sidebar-foreground/90 hover:bg-sidebar-accent/45 hover:text-foreground",
           missing && "opacity-70",
         )}
       >
@@ -102,56 +101,34 @@ export function ProjectSidebarWorkspaceGroup({
           type="button"
           onClick={() => onToggleExpand(ws.workspace_id)}
           aria-expanded={isExpanded}
-          aria-label={t(
-            isExpanded ? "common.collapse" : "common.expand",
-            isExpanded ? "收起" : "展开",
-          )}
-          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
-        >
-          {isExpanded ? (
-            <ChevronDown className="size-3.5" />
-          ) : (
-            <ChevronRight className="size-3.5" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onToggleExpand(ws.workspace_id)}
           title={
             missing
               ? `${ws.path} (${t("project.sidebar.missingDir", "目录不存在")})`
               : ws.path
           }
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
         >
           {missing ? (
             <AlertTriangle
-              className="size-3.5 shrink-0 text-amber-500"
+              className="size-4 shrink-0 text-amber-500"
               aria-hidden
             />
           ) : isExpanded ? (
             <FolderOpen
-              className="size-3.5 shrink-0 text-muted-foreground"
+              className="size-4 shrink-0 text-muted-foreground"
               aria-hidden
             />
           ) : (
             <Folder
-              className="size-3.5 shrink-0 text-muted-foreground"
+              className="size-4 shrink-0 text-muted-foreground"
               aria-hidden
             />
           )}
-          <span className="truncate text-[13px] font-medium">{ws.title}</span>
+          <span className="truncate font-medium">{ws.title}</span>
           {suffix && (
             <span className="shrink-0 truncate text-[11px] text-muted-foreground">
               {suffix}
             </span>
-          )}
-          {ws.is_git_repo && !missing && (
-            <GitBranch
-              className="size-3 shrink-0 text-muted-foreground/70"
-              aria-label="Git"
-            />
           )}
           {ws.pinned && (
             <Pin
@@ -179,7 +156,7 @@ export function ProjectSidebarWorkspaceGroup({
                   disabled={missing}
                   onClick={() => onNewChatInWorkspace(ws)}
                   aria-label={`${t("project.sidebar.newChat", "新建对话")} - ${ws.title}`}
-                  className="inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Plus className="size-3.5" />
                 </button>
@@ -203,7 +180,7 @@ export function ProjectSidebarWorkspaceGroup({
                   disabled={missing}
                   onClick={() => onOpenWorkspaceFiles(ws)}
                   aria-label={`${t("project.sidebar.openFiles", "查看文件")} - ${ws.title}`}
-                  className="inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <FolderOpen className="size-3.5" />
                 </button>
@@ -225,7 +202,7 @@ export function ProjectSidebarWorkspaceGroup({
                 <button
                   type="button"
                   aria-label={`${t("common.more", "更多")} - ${ws.title}`}
-                  className="inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                  className="inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                 >
                   <MoreHorizontal className="size-3.5" />
                 </button>
@@ -288,20 +265,20 @@ export function ProjectSidebarWorkspaceGroup({
       </div>
 
       {isExpanded && (
-        <div className="mt-0.5 ml-3 border-l border-sidebar-border/80 pl-2">
-          {ws.threads.length === 0 ? (
+        <div className="mt-0.5 space-y-0.5 pl-4">
+          {threads.length === 0 ? (
             <button
               type="button"
               disabled={missing}
               onClick={() => onNewChatInWorkspace(ws)}
-              className="w-full cursor-pointer rounded px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-sidebar-accent/40 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="w-full cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-left text-xs text-muted-foreground hover:bg-sidebar-accent/40 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
               {missing
                 ? t("project.sidebar.missingDirEmpty", "目录不存在，请重新绑定")
                 : t("project.sidebar.startFirstChat", "+ 发起该项目的首个对话")}
             </button>
           ) : (
-            ws.threads.map((thread) => (
+            threads.map((thread) => (
               <ProjectSidebarThreadRow
                 key={thread.thread_id}
                 thread={thread}

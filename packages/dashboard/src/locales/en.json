@@ -10066,7 +10066,20 @@
       "newUngroupedChat": "New ungrouped / sandbox chat",
       "ungroupedEmpty": "No ungrouped or sandbox chats",
       "ungroupedMore": "Showing latest 50 ungrouped chats",
-      "platformNav": "Platform & Settings"
+      "platformNav": "Platform & Settings",
+      "newTask": "New chat",
+      "search": "Search",
+      "projectsSection": "Projects",
+      "expandAll": "Expand all",
+      "collapseAll": "Collapse all",
+      "filterAndSort": "Filter and sort",
+      "sortRecent": "Most recent",
+      "sortTitle": "Title",
+      "onlyActive": "Active or pinned only",
+      "resizeSidebar": "Resize sidebar",
+      "back": "Back",
+      "forward": "Forward",
+      "moreModules": "More modules"
     },
     "header": {
       "ungroupedContext": "No project workspace (default / sandbox environment)",
@@ -10105,13 +10118,46 @@
       "noWorkspaceOption": "No project workspace (default dir)",
       "outsideRootHint": "Outside allowed root ({{root}})",
       "outsideRootShort": "Outside root",
-      "addWorkspace": "Add local workspace…"
+      "addWorkspace": "Add local workspace…",
+      "clearSelection": "Clear workspace"
     },
     "errors": {
       "dirMissing": "Selected host folder does not exist or is inaccessible.",
       "backendIncompatible": "Selected default expert uses an isolated sandbox or remote storage.",
       "outsideAgentRoot": "Folder lies outside the selected expert's allowed root.",
       "forbidden": "Permission denied for that host directory."
+    },
+    "search": {
+      "title": "Quick search",
+      "placeholder": "Search workspaces, chats, or pages…",
+      "empty": "No matching workspaces, chats, or pages",
+      "workspaces": "Workspaces",
+      "threads": "Chats",
+      "pages": "Pages & Modules"
+    },
+    "dock": {
+      "openTabTitle": "Open a tab",
+      "openTabSubtitle": "Choose a tool to open in the side panel.",
+      "files": "Workspace files",
+      "filesDesc": "Browse and edit project files",
+      "git": "Git review",
+      "gitDesc": "Inspect workspace diffs and history",
+      "terminal": "Terminal",
+      "terminalDesc": "Open a shell session in this folder",
+      "browser": "Browser",
+      "browserDesc": "View and control the remote browser",
+      "trajectory": "Trajectory",
+      "trajectoryDesc": "Inspect the execution trace"
+    },
+    "terminal": {
+      "resizeHeight": "Resize terminal height",
+      "toggle": "Toggle terminal"
+    },
+    "time": {
+      "justNow": "now",
+      "minutesAgo": "{{count}}m",
+      "hoursAgo": "{{count}}h",
+      "daysAgo": "{{count}}d"
     }
   }
 }

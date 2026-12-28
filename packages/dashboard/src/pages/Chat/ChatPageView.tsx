@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { Alert, Button, cn } from "@octop/ui";
+import { Alert, Badge, Button, cn } from "@octop/ui";
+import {
+  AlertTriangle,
+  FolderOpen,
+  GitBranch,
+  PanelRightClose,
+  PanelRightOpen,
+  SquareTerminal,
+} from "lucide-react";
 import * as chatStore from "./hooks/chatStore";
 import MessageList from "./components/MessageList";
 import WelcomeScreen from "./components/WelcomeScreen";
@@ -25,6 +33,11 @@ import { ChatMobileHeader } from "./components/ChatMobileHeader";
 import { ChatFloatingRail } from "./components/ChatFloatingRail";
 import { ChatComposerDocks } from "./components/ChatComposerDocks";
 import { ChatPageComposer } from "./ChatPageComposer";
+import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
+import { ProjectStageHeader } from "@/layouts/ProjectWorkspaceLayout/ProjectStageHeader";
+import { ProjectBottomTerminal } from "@/layouts/ProjectWorkspaceLayout/ProjectBottomTerminal";
+import { ProjectDockLauncher } from "@/layouts/ProjectWorkspaceLayout/ProjectDockLauncher";
+import { ProjectWelcomeStage } from "@/layouts/ProjectWorkspaceLayout/ProjectWelcomeStage";
 import type { ChatPageSession } from "./useChatPageSession";
 import type { ChatPageComposer as ChatPageComposerState } from "./useChatPageComposer";
 import type { ChatPageActions } from "./useChatPageActions";
@@ -55,6 +68,423 @@ export function ChatPageView(outer: ChatPageViewProps) {
       {outer.sidePanelToggle}
     </>
   );
+  const projectShell = useProjectShell();
+  const isFramedProject = Boolean(outer.isProjectLayout && projectShell);
+  const projectFramedDesktop = isFramedProject && !outer.isMobile;
+  const useCenteredWelcome =
+    isFramedProject &&
+    outer.showWelcome &&
+    outer.agentChatReady &&
+    !outer.noAgents &&
+    !(outer.modelsReady && outer.availableModels.length === 0);
+
+  const hasActiveThreadHeader = Boolean(
+    outer.activeSession && outer.activeSessionTitle,
+  );
+  const activeWs = projectShell?.activeWorkspace ?? null;
+  const activeWsMissing = activeWs?.path_status === "missing_dir";
+  const terminalWorkspaceId =
+    outer.effectiveWorkspaceId ?? activeWs?.workspace_id ?? null;
+
+  const projectHeaderLeft =
+    hasActiveThreadHeader && outer.activeSession && outer.activeSessionTitle ? (
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {activeWs && (
+          <span
+            title={activeWs.path}
+            className="hidden max-w-45 shrink-0 items-center gap-1 rounded-md bg-muted/70 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex"
+          >
+            {activeWsMissing ? (
+              <AlertTriangle className="size-3 shrink-0 text-amber-500" />
+            ) : null}
+            <span className="truncate">{activeWs.title}</span>
+            {activeWs.is_git_repo && !activeWsMissing && (
+              <GitBranch className="size-3 shrink-0 opacity-70" />
+            )}
+          </span>
+        )}
+        <ChatTitleBar
+          inline
+          session={outer.activeSession}
+          title={outer.activeSessionTitle}
+          onRename={outer.renameSession}
+          onPin={outer.pinSession}
+          onFork={outer.handleForkSession}
+          onDelete={outer.handleDeleteSession}
+          onShare={
+            !outer.shareLinks ||
+            !outer.activeSession ||
+            outer.activeSession.owned === false
+              ? undefined
+              : () =>
+                  outer.activeSession &&
+                  outer.openShare(
+                    outer.activeSession.threadId,
+                    outer.resolvedAgentId,
+                  )
+          }
+          onContribute={
+            outer.activeAgent?.is_shared &&
+            outer.activeSession &&
+            outer.activeSession.owned !== false
+              ? (contributed) => {
+                  if (!outer.resolvedAgentId || !outer.activeSession) return;
+                  void saveSessionShared(
+                    outer.resolvedAgentId,
+                    outer.activeSession.id,
+                    contributed,
+                    () => undefined,
+                    outer.t("chat.shareFailed"),
+                  );
+                }
+              : undefined
+          }
+          forkDisabled={outer.sessionForkDisabled}
+          forkDisabledHint={outer.sessionForkDisabledHint}
+          isTeam={outer.isTeamChat}
+          agent={outer.activeAgent}
+        />
+      </div>
+    ) : activeWsMissing && activeWs ? (
+      <Badge
+        variant="outline"
+        className="h-5 gap-1 border-amber-500/40 px-1.5 text-[11px] text-amber-600 dark:text-amber-400"
+      >
+        <AlertTriangle className="size-3" />
+        {outer.t("project.sidebar.missingDir", "目录不存在")}
+      </Badge>
+    ) : null;
+
+  const projectHeaderRight =
+    isFramedProject && projectShell ? (
+      <div className="flex items-center gap-0.5">
+        {findSlot}
+        {!outer.sharedExpertViewer && activeWs && !activeWsMissing && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() =>
+              projectShell.onOpenWorkspaceFiles(activeWs.workspace_id)
+            }
+            aria-label={outer.t("chat.dock.files", "文件")}
+            title={outer.t("chat.dock.files", "文件")}
+            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+          >
+            <FolderOpen className="size-4" />
+          </Button>
+        )}
+        {!outer.sharedExpertViewer &&
+          activeWs &&
+          !activeWsMissing &&
+          activeWs.is_git_repo && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() =>
+                projectShell.onOpenWorkspaceGit(activeWs.workspace_id)
+              }
+              aria-label="Git"
+              title="Git"
+              className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+            >
+              <GitBranch className="size-4" />
+            </Button>
+          )}
+        {outer.canTerminal && !outer.isMobile && (
+          <Button
+            type="button"
+            variant={projectShell.bottomTerminalOpen ? "secondary" : "ghost"}
+            size="icon"
+            onClick={projectShell.onToggleBottomTerminal}
+            aria-label={outer.t("project.terminal.toggle", "切换终端")}
+            title={outer.t("project.terminal.toggle", "切换终端")}
+            aria-pressed={projectShell.bottomTerminalOpen}
+            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+          >
+            <SquareTerminal className="size-4" />
+          </Button>
+        )}
+        {!outer.sharedExpertViewer && (
+          <Button
+            type="button"
+            variant={outer.dockOpen ? "secondary" : "ghost"}
+            size="icon"
+            disabled={!outer.agentChatReady && !outer.effectiveWorkspaceId}
+            onClick={outer.toggleSidePanel}
+            aria-label={
+              outer.dockOpen
+                ? outer.t("chat.closeSidePanel", "收起侧栏")
+                : outer.t("chat.openSidePanel", "展开侧栏")
+            }
+            title={
+              outer.dockOpen
+                ? outer.t("chat.closeSidePanel", "收起侧栏")
+                : outer.t("chat.openSidePanel", "展开侧栏")
+            }
+            aria-expanded={outer.dockOpen}
+            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+          >
+            {outer.dockOpen ? (
+              <PanelRightClose className="size-4" />
+            ) : (
+              <PanelRightOpen className="size-4" />
+            )}
+          </Button>
+        )}
+      </div>
+    ) : null;
+
+  const messageOrStateBody = (
+    <>
+      {!outer.agentChatReady || outer.noAgents ? (
+        <AgentNotReadyScreen
+          agent={outer.activeAgent}
+          noAgents={outer.noAgents}
+          loading={outer.agentsLoading}
+          canConfigureModels={outer.canConfigureModels}
+        />
+      ) : outer.showWelcome &&
+        outer.modelsReady &&
+        outer.availableModels.length === 0 ? (
+        <ModelConfigEmpty canConfigure={outer.canConfigureModels} />
+      ) : useCenteredWelcome ? (
+        <ProjectWelcomeStage
+          agentName={outer.activeAgent?.name ?? null}
+          welcomeSuffix={outer.welcomeSuffix}
+          isTeam={outer.isTeamChat}
+          quickCards={outer.expertQuickCards}
+          onPromptClick={outer.handlePromptClick}
+          composer={<ChatPageComposer outer={outer} />}
+        />
+      ) : outer.showWelcome ? (
+        <WelcomeScreen
+          agentName={outer.activeAgent?.name ?? null}
+          welcomeSuffix={outer.welcomeSuffix}
+          quickCards={outer.expertQuickCards}
+          onPromptClick={outer.handlePromptClick}
+          hideMascot={outer.isStreaming || outer.liveSpeakers.length > 0}
+          isTeam={outer.isTeamChat}
+        />
+      ) : (
+        <ChatAgentProfileProvider
+          canOpen={Boolean(outer.resolvedAgentId) && !outer.sharedExpertViewer}
+          onOpen={(agentId) => {
+            outer.setProfileAgentId(
+              agentId && agentId !== outer.resolvedAgentId ? agentId : null,
+            );
+            outer.setAgentProfileOpen(true);
+          }}
+          isTeam={outer.isTeamChat}
+        >
+          <MessageList
+            messages={outer.messages}
+            agentId={outer.resolvedAgentId}
+            composerLookups={outer.composerLookups}
+            loading={outer.awaitingThreadHistory}
+            historyHasMore={outer.historyHasMore}
+            historyLoadingMore={outer.historyLoadingMore}
+            historyRefreshing={outer.historyRefreshing}
+            onLoadMoreHistory={outer.loadMoreHistory}
+            onLoadNewerHistory={outer.loadNewerHistory}
+            historyHasNewer={outer.historyHasNewer}
+            onRefreshHistory={outer.refreshHistory}
+            pauseAutoScroll={outer.anchorWindowActive}
+            targetAnchorKey={outer.targetAnchorKey}
+            findHost={findHost}
+            historyError={outer.historyError}
+            anchorStale={outer.anchorStale}
+            anchorNotice={outer.anchorNotice}
+            onBackToLatest={
+              outer.anchorWindowActive
+                ? () => void outer.exitAnchorWindow()
+                : undefined
+            }
+            isStreaming={outer.anchorWindowActive ? false : outer.isStreaming}
+            liveSpeakers={outer.anchorWindowActive ? [] : outer.liveSpeakers}
+            thinkingStartedAt={outer.thinkingStartedAt}
+            sessionKey={outer.activeThreadId ?? undefined}
+            {...outer.messageActions}
+            onTurnRailVisibilityChange={outer.setTurnRailVisible}
+            onOpenBrowser={
+              outer.hasBrowserTool ? outer.openBrowserTab : undefined
+            }
+            onEditFile={
+              outer.sharedExpertViewer ? undefined : outer.openFileList
+            }
+            turnStatusNotice={
+              !outer.anchorWindowActive &&
+              !outer.isTeamChat &&
+              outer.lastTurn &&
+              shouldShowTurnOutcome(outer.lastTurn) ? (
+                <TurnOutcomeNotice
+                  lastTurn={outer.lastTurn}
+                  canResume={Boolean(
+                    outer.composerSession?.owned !== false &&
+                    outer.activeThreadId &&
+                    outer.resolvedAgentId &&
+                    !outer.hasPendingHitlPause,
+                  )}
+                  isStreaming={outer.isStreaming}
+                  onResume={(resumeTurnId) => {
+                    if (!outer.activeThreadId || !outer.resolvedAgentId) {
+                      return;
+                    }
+                    outer.resetAnchorWindow?.();
+                    void chatStore.sendTurn(
+                      outer.activeThreadId,
+                      { resumeTurnId },
+                      outer.resolvedAgentId,
+                      "",
+                      undefined,
+                      () => void outer.refreshHistory(),
+                      null,
+                      outer.activeThreadId,
+                    );
+                  }}
+                />
+              ) : undefined
+            }
+          />
+        </ChatAgentProfileProvider>
+      )}
+    </>
+  );
+
+  const mainCardBody = (
+    <div
+      className={cn(
+        "chat-main relative z-1 flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden bg-background p-0 max-md:p-0",
+        projectFramedDesktop && "rounded-xl border border-border/70",
+      )}
+      data-turn-rail={outer.turnRailVisible ? "true" : undefined}
+    >
+      {outer.isMobile && <ChatMobileHeader outer={outer} findSlot={findSlot} />}
+
+      {!outer.isMobile &&
+        (isFramedProject && projectShell ? (
+          <ProjectStageHeader
+            sidebarCollapsed={projectShell.sidebarCollapsed}
+            isMobile={outer.isMobile}
+            reserveTrafficLightBand={projectShell.reserveTrafficLightBand}
+            rightEdgeTouchesWindow={!outer.rightDockSplit}
+            showDivider={hasActiveThreadHeader}
+            onExpandSidebar={projectShell.onExpandSidebar}
+            onOpenMobileSidebar={projectShell.onOpenMobileSidebar}
+            onGoBack={projectShell.onGoBack}
+            onGoForward={projectShell.onGoForward}
+            onNewChat={projectShell.onNewChat}
+            leftContent={projectHeaderLeft}
+            rightContent={projectHeaderRight}
+          />
+        ) : outer.activeSession && outer.activeSessionTitle ? (
+          <ChatTitleBar
+            session={outer.activeSession}
+            title={outer.activeSessionTitle}
+            onRename={outer.renameSession}
+            onPin={outer.pinSession}
+            onFork={outer.handleForkSession}
+            onDelete={outer.handleDeleteSession}
+            onShare={
+              !outer.shareLinks ||
+              !outer.activeSession ||
+              outer.activeSession.owned === false
+                ? undefined
+                : () =>
+                    outer.activeSession &&
+                    outer.openShare(
+                      outer.activeSession.threadId,
+                      outer.resolvedAgentId,
+                    )
+            }
+            onContribute={
+              outer.activeAgent?.is_shared &&
+              outer.activeSession &&
+              outer.activeSession.owned !== false
+                ? (contributed) => {
+                    if (!outer.resolvedAgentId || !outer.activeSession) return;
+                    void saveSessionShared(
+                      outer.resolvedAgentId,
+                      outer.activeSession.id,
+                      contributed,
+                      () => undefined,
+                      outer.t("chat.shareFailed"),
+                    );
+                  }
+                : undefined
+            }
+            forkDisabled={outer.sessionForkDisabled}
+            forkDisabledHint={outer.sessionForkDisabledHint}
+            isTeam={outer.isTeamChat}
+            agent={outer.activeAgent}
+            sideSlot={titleActions}
+          />
+        ) : (
+          <div className="box-border flex h-13 w-full shrink-0 items-center py-0 ps-(--chat-column-pad-x,24px) pe-3">
+            {titleActions}
+          </div>
+        ))}
+
+      {outer.memoryMaintVisible && outer.memoryMaint && (
+        <MemoryMaintenanceBanner
+          status={outer.memoryMaint}
+          blocking={outer.memoryMaintBlocking}
+          connectionLost={outer.memoryMaintConnectionLost}
+        />
+      )}
+
+      {outer.historyMigration.visible && outer.historyMigration.status && (
+        <HistoryMigrationBanner
+          status={outer.historyMigration.status}
+          starting={outer.historyMigration.starting}
+          startFailed={outer.historyMigration.startFailed}
+          onStart={() => void outer.historyMigration.start()}
+        />
+      )}
+
+      {outer.historyError && (
+        <div className="shrink-0 px-(--chat-column-pad-x,24px) pt-2 max-md:px-(--chat-column-pad-x-narrow,12px)">
+          <Alert
+            type="error"
+            showIcon
+            message={outer.t("chat.historyLoadFailed")}
+            action={
+              <Button
+                size="small"
+                loading={
+                  outer.historyLoading ||
+                  outer.historyRefreshing ||
+                  outer.historyLoadingMore
+                }
+                onClick={() => void outer.retryHistory()}
+              >
+                {outer.t("chat.historyRetry")}
+              </Button>
+            }
+          />
+        </div>
+      )}
+
+      <div className="chat-content relative z-1 flex min-h-0 flex-1 flex-col bg-background">
+        {messageOrStateBody}
+      </div>
+
+      {!isFramedProject &&
+        !outer.isMobile &&
+        !outer.dockOpen &&
+        !outer.agentProfileOpen && <ChatFloatingRail outer={outer} />}
+
+      {!useCenteredWelcome && (
+        <>
+          <ChatComposerDocks outer={outer} />
+          <ChatComposerChrome sessionUsageLabel={outer.sessionUsageLabel} />
+          <ChatPageComposer outer={outer} />
+        </>
+      )}
+    </div>
+  );
+
   return (
     <ChatFilePreviewProvider
       openFilePreview={outer.openFileAt}
@@ -92,8 +522,13 @@ export function ChatPageView(outer: ChatPageViewProps) {
                 ? outer.dockPanelSizes.bottomHeight
                 : outer.dockPanelSizes.rightWidth
             }
-            dockMounted={outer.openTabs.length > 0}
-            overflowVisible={outer.rightDockSplit || outer.dockPopup}
+            dockMounted={
+              outer.openTabs.length > 0 || (isFramedProject && outer.dockOpen)
+            }
+            overflowVisible={
+              outer.rightDockSplit || outer.dockPopup || projectFramedDesktop
+            }
+            projectFramed={projectFramedDesktop}
             isMobile={outer.isMobile}
             onCommitSize={outer.commitPanelSize}
             dock={
@@ -118,234 +553,39 @@ export function ChatPageView(outer: ChatPageViewProps) {
                 onModeChange={outer.handleDockModeChange}
                 onClose={outer.handleDockClose}
                 addTab={outer.dockAddTab}
+                allowEmptyOpen={isFramedProject}
+                projectFramed={projectFramedDesktop}
+                emptyContent={
+                  isFramedProject ? (
+                    <ProjectDockLauncher
+                      addTab={outer.dockAddTab}
+                      isMobile={outer.isMobile}
+                      onClose={outer.handleDockClose}
+                    />
+                  ) : null
+                }
               />
             }
           >
-            <div
-              className="chat-main relative z-1 flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden bg-background p-0 max-md:p-0"
-              data-turn-rail={outer.turnRailVisible ? "true" : undefined}
-            >
-              {outer.isMobile && <ChatMobileHeader outer={outer} findSlot={findSlot} />}
-
-              {!outer.isMobile &&
-                (outer.activeSession && outer.activeSessionTitle ? (
-                  <ChatTitleBar
-                    session={outer.activeSession}
-                    title={outer.activeSessionTitle}
-                    onRename={outer.renameSession}
-                    onPin={outer.pinSession}
-                    onFork={outer.handleForkSession}
-                    onDelete={outer.handleDeleteSession}
-                    onShare={
-                      !outer.shareLinks ||
-                      !outer.activeSession ||
-                      outer.activeSession.owned === false
-                        ? undefined
-                        : () =>
-                            outer.activeSession &&
-                            outer.openShare(
-                              outer.activeSession.threadId,
-                              outer.resolvedAgentId,
-                            )
-                    }
-                    onContribute={
-                      outer.activeAgent?.is_shared &&
-                      outer.activeSession &&
-                      outer.activeSession.owned !== false
-                        ? (contributed) => {
-                            if (!outer.resolvedAgentId || !outer.activeSession)
-                              return;
-                            void saveSessionShared(
-                              outer.resolvedAgentId,
-                              outer.activeSession.id,
-                              contributed,
-                              () => undefined,
-                              outer.t("chat.shareFailed"),
-                            );
-                          }
-                        : undefined
-                    }
-                    forkDisabled={outer.sessionForkDisabled}
-                    forkDisabledHint={outer.sessionForkDisabledHint}
-                    isTeam={outer.isTeamChat}
-                    agent={outer.activeAgent}
-                    sideSlot={titleActions}
-                  />
-                ) : (
-                  <div className="box-border flex h-13 w-full shrink-0 items-center py-0 ps-(--chat-column-pad-x,24px) pe-3">
-                    {titleActions}
-                  </div>
-                ))}
-
-              {outer.memoryMaintVisible && outer.memoryMaint && (
-                <MemoryMaintenanceBanner
-                  status={outer.memoryMaint}
-                  blocking={outer.memoryMaintBlocking}
-                  connectionLost={outer.memoryMaintConnectionLost}
-                />
-              )}
-
-              {outer.historyMigration.visible &&
-                outer.historyMigration.status && (
-                  <HistoryMigrationBanner
-                    status={outer.historyMigration.status}
-                    starting={outer.historyMigration.starting}
-                    startFailed={outer.historyMigration.startFailed}
-                    onStart={() => void outer.historyMigration.start()}
-                  />
-                )}
-
-              {outer.historyError && (
-                <div className="shrink-0 px-(--chat-column-pad-x,24px) pt-2 max-md:px-(--chat-column-pad-x-narrow,12px)">
-                  <Alert
-                    type="error"
-                    showIcon
-                    message={outer.t("chat.historyLoadFailed")}
-                    action={
-                      <Button
-                        size="small"
-                        loading={
-                          outer.historyLoading ||
-                          outer.historyRefreshing ||
-                          outer.historyLoadingMore
-                        }
-                        onClick={() => void outer.retryHistory()}
-                      >
-                        {outer.t("chat.historyRetry")}
-                      </Button>
-                    }
-                  />
+            {isFramedProject && projectShell ? (
+              <div className="flex h-full min-h-0 w-full flex-col">
+                <div className="flex min-h-0 flex-1 flex-col">
+                  {mainCardBody}
                 </div>
-              )}
-              <div className="chat-content relative z-1 flex min-h-0 flex-1 flex-col bg-background">
-                {!outer.agentChatReady || outer.noAgents ? (
-                  <AgentNotReadyScreen
-                    agent={outer.activeAgent}
-                    noAgents={outer.noAgents}
-                    loading={outer.agentsLoading}
-                    canConfigureModels={outer.canConfigureModels}
+                {outer.canTerminal && !outer.isMobile && (
+                  <ProjectBottomTerminal
+                    open={projectShell.bottomTerminalOpen}
+                    height={projectShell.bottomTerminalHeight}
+                    workspaceId={terminalWorkspaceId}
+                    workspaceTitle={activeWs?.title ?? null}
+                    onHeightChange={projectShell.onBottomTerminalHeightChange}
+                    onClose={projectShell.onCloseBottomTerminal}
                   />
-                ) : outer.showWelcome &&
-                  outer.modelsReady &&
-                  outer.availableModels.length === 0 ? (
-                  <ModelConfigEmpty canConfigure={outer.canConfigureModels} />
-                ) : outer.showWelcome ? (
-                  <WelcomeScreen
-                    agentName={outer.activeAgent?.name ?? null}
-                    welcomeSuffix={outer.welcomeSuffix}
-                    quickCards={outer.expertQuickCards}
-                    onPromptClick={outer.handlePromptClick}
-                    hideMascot={
-                      outer.isStreaming || outer.liveSpeakers.length > 0
-                    }
-                    isTeam={outer.isTeamChat}
-                  />
-                ) : (
-                  <ChatAgentProfileProvider
-                    canOpen={
-                      Boolean(outer.resolvedAgentId) &&
-                      !outer.sharedExpertViewer
-                    }
-                    onOpen={(agentId) => {
-                      outer.setProfileAgentId(
-                        agentId && agentId !== outer.resolvedAgentId
-                          ? agentId
-                          : null,
-                      );
-                      outer.setAgentProfileOpen(true);
-                    }}
-                    isTeam={outer.isTeamChat}
-                  >
-                    <MessageList
-                      messages={outer.messages}
-                      agentId={outer.resolvedAgentId}
-                      composerLookups={outer.composerLookups}
-                      loading={outer.awaitingThreadHistory}
-                      historyHasMore={outer.historyHasMore}
-                      historyLoadingMore={outer.historyLoadingMore}
-                      historyRefreshing={outer.historyRefreshing}
-                      onLoadMoreHistory={outer.loadMoreHistory}
-                      onLoadNewerHistory={outer.loadNewerHistory}
-                      historyHasNewer={outer.historyHasNewer}
-                      onRefreshHistory={outer.refreshHistory}
-                      pauseAutoScroll={outer.anchorWindowActive}
-                      targetAnchorKey={outer.targetAnchorKey}
-                      findHost={findHost}
-                      historyError={outer.historyError}
-                      anchorStale={outer.anchorStale}
-                      anchorNotice={outer.anchorNotice}
-                      onBackToLatest={
-                        outer.anchorWindowActive
-                          ? () => void outer.exitAnchorWindow()
-                          : undefined
-                      }
-                      isStreaming={
-                        outer.anchorWindowActive ? false : outer.isStreaming
-                      }
-                      liveSpeakers={
-                        outer.anchorWindowActive ? [] : outer.liveSpeakers
-                      }
-                      thinkingStartedAt={outer.thinkingStartedAt}
-                      sessionKey={outer.activeThreadId ?? undefined}
-                      {...outer.messageActions}
-                      onTurnRailVisibilityChange={outer.setTurnRailVisible}
-                      onOpenBrowser={
-                        outer.hasBrowserTool ? outer.openBrowserTab : undefined
-                      }
-                      onEditFile={
-                        outer.sharedExpertViewer
-                          ? undefined
-                          : outer.openFileList
-                      }
-                      turnStatusNotice={
-                        !outer.anchorWindowActive &&
-                        !outer.isTeamChat &&
-                        outer.lastTurn &&
-                        shouldShowTurnOutcome(outer.lastTurn) ? (
-                          <TurnOutcomeNotice
-                            lastTurn={outer.lastTurn}
-                            canResume={Boolean(
-                              outer.composerSession?.owned !== false &&
-                              outer.activeThreadId &&
-                              outer.resolvedAgentId &&
-                              !outer.hasPendingHitlPause,
-                            )}
-                            isStreaming={outer.isStreaming}
-                            onResume={(resumeTurnId) => {
-                              if (
-                                !outer.activeThreadId ||
-                                !outer.resolvedAgentId
-                              ) {
-                                return;
-                              }
-                              outer.resetAnchorWindow?.();
-                              void chatStore.sendTurn(
-                                outer.activeThreadId,
-                                { resumeTurnId },
-                                outer.resolvedAgentId,
-                                "",
-                                undefined,
-                                () => void outer.refreshHistory(),
-                                null,
-                                outer.activeThreadId,
-                              );
-                            }}
-                          />
-                        ) : undefined
-                      }
-                    />
-                  </ChatAgentProfileProvider>
                 )}
               </div>
-
-              {!outer.isMobile &&
-                !outer.dockOpen &&
-                !outer.agentProfileOpen && <ChatFloatingRail outer={outer} />}
-
-              <ChatComposerDocks outer={outer} />
-              <ChatComposerChrome sessionUsageLabel={outer.sessionUsageLabel} />
-              <ChatPageComposer outer={outer} />
-            </div>
+            ) : (
+              mainCardBody
+            )}
           </ChatDockSplit>
 
           {!outer.sharedExpertViewer && (

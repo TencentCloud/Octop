@@ -1,46 +1,63 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
+  useRef,
   useState,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Badge, Button, Sheet, SheetContent, SheetTitle, cn } from "@octop/ui";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  FolderOpen,
-  GitBranch,
-  PanelLeftOpen,
-  Plus,
-  Terminal,
-} from "lucide-react";
+import { Button, Sheet, SheetContent, SheetTitle, cn } from "@octop/ui";
+import { ArrowLeft } from "lucide-react";
 import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser, useSetCurrentUser } from "../../hooks/useCurrentUser";
 import { useDesktopChromeStyle } from "../../hooks/useDesktopChrome";
 import { useIsMobile } from "../../hooks/useIsMobile";
+import { beginPointerDragSession } from "../../hooks/usePointerDragSession";
 import { useServerCapabilities } from "../../hooks/useServerCapabilities";
+import { isComposingKeyEvent, isMacPlatform } from "../../utils/railShortcuts";
 import { octopThreadsApi } from "../../api/modules/octopThreads";
 import { deleteConversation } from "../../pages/Chat/utils/deleteConversation";
-import { isChatPath, OPEN_PROJECT_SIDEBAR_EVENT } from "../chatHistoryRail";
+import {
+  isChatPath,
+  OPEN_PROJECT_SIDEBAR_EVENT,
+  TOGGLE_PROJECT_SIDEBAR_EVENT,
+} from "../chatHistoryRail";
+import { buildNavSections } from "../sidebarNav";
 import { resolveSelectedKey } from "../../routes";
 import type {
   WorkspaceThreadItem,
   WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import ProjectSidebar from "./ProjectSidebar";
+import { ProjectQuickSearchDialog } from "./ProjectQuickSearchDialog";
+import { ProjectStageHeader } from "./ProjectStageHeader";
 import WorkspaceEditorDialog from "./WorkspaceEditorDialog";
 import { computeDistinguishingSuffixes } from "./pathSuffix";
+import { ProjectShellProvider } from "./projectShellContext";
 import {
   dispatchOpenWorkspaceDock,
   notifyWorkspacesChanged,
   pickExpertForWorkspace,
   useProjectWorkspaceStore,
 } from "./projectStore";
+import {
+  PROJECT_SIDEBAR_DEFAULT_WIDTH,
+  PROJECT_SIDEBAR_MAX_WIDTH,
+  PROJECT_SIDEBAR_MIN_WIDTH,
+} from "./types";
 
-const SIDEBAR_WIDTH_PX = 276;
+const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  return target.isContentEditable;
+}
 
 export default function ProjectWorkspaceLayout({
   children,
@@ -62,12 +79,21 @@ export default function ProjectWorkspaceLayout({
   const store = useProjectWorkspaceStore();
 
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingWorkspace, setEditingWorkspace] =
     useState<WorkspaceTreeItem | null>(null);
 
+  const sidebarWrapRef = useRef<HTMLDivElement | null>(null);
+  const lastSidebarWidthRef = useRef(store.prefs.sidebarWidth);
+
   const onChatRoute = isChatPath(location.pathname);
   const selectedNavKey = resolveSelectedKey(location.pathname);
+
+  const navSections = useMemo(
+    () => buildNavSections(user, { mobileEnabled }),
+    [user, mobileEnabled],
+  );
 
   // Extract `/chat/:agentId/:threadId` if present in pathname.
   const activeThreadId = useMemo(() => {
@@ -77,7 +103,7 @@ export default function ProjectWorkspaceLayout({
 
   const queryWorkspaceId = searchParams.get("workspace");
 
-  // Sync activeWorkspaceId cleanly from URL query or opened thread.
+  // Sync activeWorkspace cleanly from URL query or opened thread.
   const activeWorkspace = useMemo(() => {
     if (queryWorkspaceId) {
       const byQuery = store.workspaces.find(
@@ -129,11 +155,27 @@ export default function ProjectWorkspaceLayout({
     }
   }, [activeThreadId, store]);
 
+  const onOpenSidebarEvent = useEffectEvent(() => {
+    setMobileSheetOpen(true);
+  });
+  const onToggleSidebarEvent = useEffectEvent(() => {
+    if (isMobile) setMobileSheetOpen((v) => !v);
+    else store.toggleSidebarCollapsed();
+  });
+
   useEffect(() => {
-    const handler = () => setMobileSheetOpen(true);
-    window.addEventListener(OPEN_PROJECT_SIDEBAR_EVENT, handler);
-    return () =>
-      window.removeEventListener(OPEN_PROJECT_SIDEBAR_EVENT, handler);
+    window.addEventListener(OPEN_PROJECT_SIDEBAR_EVENT, onOpenSidebarEvent);
+    window.addEventListener(TOGGLE_PROJECT_SIDEBAR_EVENT, onToggleSidebarEvent);
+    return () => {
+      window.removeEventListener(
+        OPEN_PROJECT_SIDEBAR_EVENT,
+        onOpenSidebarEvent,
+      );
+      window.removeEventListener(
+        TOGGLE_PROJECT_SIDEBAR_EVENT,
+        onToggleSidebarEvent,
+      );
+    };
   }, []);
 
   const handleOpenAdd = useCallback(() => {
@@ -202,20 +244,36 @@ export default function ProjectWorkspaceLayout({
     if (isMobile) setMobileSheetOpen(false);
   }, [activeAgentId, agents, isMobile, navigate, setActiveAgent, store]);
 
-  const handleOpenFiles = useCallback(
-    (ws: WorkspaceTreeItem) => {
-      if (ws.path_status === "missing_dir") return;
-      store.setActiveWorkspaceId(ws.workspace_id);
+  const handleNewPrimaryChat = useCallback(() => {
+    if (activeWorkspace && activeWorkspace.path_status !== "missing_dir") {
+      handleNewChatInWorkspace(activeWorkspace);
+      return;
+    }
+    handleNewUngroupedChat();
+  }, [activeWorkspace, handleNewChatInWorkspace, handleNewUngroupedChat]);
+
+  const handleOpenWorkspaceDock = useCallback(
+    (tab: "files" | "git", workspaceId: string) => {
+      const ws = store.workspaces.find((w) => w.workspace_id === workspaceId);
+      if (ws?.path_status === "missing_dir") return;
+      store.setActiveWorkspaceId(workspaceId);
       if (onChatRoute) {
-        dispatchOpenWorkspaceDock("files", ws.workspace_id);
+        dispatchOpenWorkspaceDock(tab, workspaceId);
       } else {
         navigate(
-          `/chat?workspace=${encodeURIComponent(ws.workspace_id)}&dock=files`,
+          `/chat?workspace=${encodeURIComponent(workspaceId)}&dock=${tab}`,
         );
       }
       if (isMobile) setMobileSheetOpen(false);
     },
     [isMobile, navigate, onChatRoute, store],
+  );
+
+  const handleOpenFiles = useCallback(
+    (ws: WorkspaceTreeItem) => {
+      handleOpenWorkspaceDock("files", ws.workspace_id);
+    },
+    [handleOpenWorkspaceDock],
   );
 
   const handleSelectThread = useCallback(
@@ -288,6 +346,71 @@ export default function ProjectWorkspaceLayout({
     [isMobile, navigate],
   );
 
+  const handleGoBack = useCallback(() => navigate(-1), [navigate]);
+  const handleGoForward = useCallback(() => navigate(1), [navigate]);
+
+  const onGlobalKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || isComposingKeyEvent(e)) return;
+    const isMac = isMacPlatform();
+    const key = e.key.toLowerCase();
+
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && key === "k") {
+      e.preventDefault();
+      setSearchOpen((prev) => !prev);
+      return;
+    }
+
+    const triggerNew = isMac
+      ? e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && key === "n"
+      : e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && key === "n";
+    if (triggerNew) {
+      if (document.querySelector(DIALOG_SELECTOR)) return;
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+      handleNewPrimaryChat();
+    }
+  });
+
+  useEffect(() => {
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
+
+  const handleSidebarResizeStart = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.clientX;
+      const startWidth =
+        sidebarWrapRef.current?.offsetWidth ?? store.prefs.sidebarWidth;
+      lastSidebarWidthRef.current = startWidth;
+
+      beginPointerDragSession({
+        pointerId: e.pointerId,
+        target: e.currentTarget,
+        cursor: "col-resize",
+        onMove: (clientX) => {
+          const next = Math.min(
+            PROJECT_SIDEBAR_MAX_WIDTH,
+            Math.max(
+              PROJECT_SIDEBAR_MIN_WIDTH,
+              startWidth + (clientX - startX),
+            ),
+          );
+          lastSidebarWidthRef.current = next;
+          if (sidebarWrapRef.current) {
+            sidebarWrapRef.current.style.width = `${next}px`;
+          }
+        },
+        onEnd: () => {
+          store.setSidebarWidth(lastSidebarWidthRef.current);
+        },
+      });
+    },
+    [store],
+  );
+
   const sidebarProps = {
     workspaces: store.workspaces,
     ungroupedThreads: store.ungroupedThreads,
@@ -296,7 +419,9 @@ export default function ProjectWorkspaceLayout({
     loading: store.loading,
     expandedIds: store.prefs.expandedIds,
     ungroupedExpanded: store.prefs.ungroupedExpanded,
-    collapsed: store.prefs.sidebarCollapsed,
+    projectsSectionExpanded: store.prefs.projectsSectionExpanded,
+    threadSort: store.prefs.threadSort,
+    onlyActiveThreads: store.prefs.onlyActiveThreads,
     isMobile,
     reserveTrafficLightBand,
     activeWorkspaceId: activeWorkspace?.workspace_id ?? null,
@@ -308,7 +433,16 @@ export default function ProjectWorkspaceLayout({
     mobileEnabled,
     onToggleExpand: store.toggleExpanded,
     onToggleUngroupedExpand: store.toggleUngroupedExpanded,
+    onToggleProjectsSectionExpand: store.toggleProjectsSectionExpanded,
+    onExpandAll: store.expandAllWorkspaces,
+    onCollapseAll: store.collapseAllWorkspaces,
+    onThreadSortChange: store.setThreadSort,
+    onToggleOnlyActive: store.toggleOnlyActiveThreads,
     onToggleCollapse: store.toggleSidebarCollapsed,
+    onGoBack: handleGoBack,
+    onGoForward: handleGoForward,
+    onOpenSearch: () => setSearchOpen(true),
+    onNewPrimaryChat: handleNewPrimaryChat,
     onRefresh: () => void store.refresh(),
     onAddWorkspace: handleOpenAdd,
     onEditWorkspace: handleOpenEdit,
@@ -330,207 +464,172 @@ export default function ProjectWorkspaceLayout({
     onNewUngroupedChat: handleNewUngroupedChat,
   };
 
-  const activeMissing = activeWorkspace?.path_status === "missing_dir";
   const activeSuffix = activeWorkspace
     ? (suffixes.get(activeWorkspace.path) ?? "")
     : "";
-  const headerTopPad =
-    !isMobile && reserveTrafficLightBand && store.prefs.sidebarCollapsed
-      ? "pl-[76px]"
-      : "px-3";
+
+  const shellContextValue = useMemo(
+    () => ({
+      sidebarCollapsed: store.prefs.sidebarCollapsed,
+      isMobile,
+      reserveTrafficLightBand,
+      activeWorkspace,
+      activeWorkspaceSuffix: activeSuffix,
+      bottomTerminalOpen: store.prefs.bottomTerminalOpen,
+      bottomTerminalHeight: store.prefs.bottomTerminalHeight,
+      onExpandSidebar: () => {
+        if (store.prefs.sidebarCollapsed) store.toggleSidebarCollapsed();
+      },
+      onOpenMobileSidebar: () => setMobileSheetOpen(true),
+      onGoBack: handleGoBack,
+      onGoForward: handleGoForward,
+      onNewChat: handleNewPrimaryChat,
+      onOpenSearch: () => setSearchOpen(true),
+      onToggleBottomTerminal: store.toggleBottomTerminal,
+      onCloseBottomTerminal: () => store.setBottomTerminalOpen(false),
+      onBottomTerminalHeightChange: store.setBottomTerminalHeight,
+      onOpenWorkspaceFiles: (workspaceId: string) =>
+        handleOpenWorkspaceDock("files", workspaceId),
+      onOpenWorkspaceGit: (workspaceId: string) =>
+        handleOpenWorkspaceDock("git", workspaceId),
+    }),
+    [
+      activeSuffix,
+      activeWorkspace,
+      handleGoBack,
+      handleGoForward,
+      handleNewPrimaryChat,
+      handleOpenWorkspaceDock,
+      isMobile,
+      reserveTrafficLightBand,
+      store,
+    ],
+  );
+
+  const stagePadding = isMobile
+    ? "p-0"
+    : store.prefs.sidebarCollapsed
+      ? "p-2"
+      : "py-2 pr-2 pl-0";
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-background">
-      {!isMobile && (
-        <div
-          className="h-full shrink-0 border-r border-sidebar-border bg-sidebar transition-[width] duration-200"
-          style={{
-            width: store.prefs.sidebarCollapsed ? 56 : SIDEBAR_WIDTH_PX,
-          }}
-        >
-          <ProjectSidebar {...sidebarProps} />
-        </div>
-      )}
-
-      {isMobile && (
-        <Sheet open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
-          <SheetContent
-            side="left"
-            showClose={false}
-            className="w-[min(300px,calc(100vw-32px))] gap-0 bg-sidebar p-0"
-          >
-            <SheetTitle className="sr-only">
-              {t("project.sidebar.workspacesTitle", "项目工作区")}
-            </SheetTitle>
-            <ProjectSidebar {...sidebarProps} />
-          </SheetContent>
-        </Sheet>
-      )}
-
-      <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden">
-        {/* Compact Project Stage Header */}
-        <header
-          className={cn(
-            "flex h-11 shrink-0 items-center gap-2 border-b border-border/70 bg-background/95 pr-3",
-            headerTopPad,
-          )}
-        >
-          {(isMobile || store.prefs.sidebarCollapsed) && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() =>
-                isMobile
-                  ? setMobileSheetOpen(true)
-                  : store.toggleSidebarCollapsed()
-              }
-              aria-label={t("layout.expandNav", "展开侧栏")}
-              className="size-7 text-muted-foreground"
+    <ProjectShellProvider value={shellContextValue}>
+      <div className="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-sidebar">
+        {!isMobile && !store.prefs.sidebarCollapsed && (
+          <>
+            <div
+              ref={sidebarWrapRef}
+              className="h-full shrink-0 bg-sidebar"
+              style={{ width: store.prefs.sidebarWidth }}
             >
-              <PanelLeftOpen className="size-4" />
-            </Button>
-          )}
+              <ProjectSidebar {...sidebarProps} />
+            </div>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("project.sidebar.resizeSidebar", "调整侧边栏宽度")}
+              onPointerDown={handleSidebarResizeStart}
+              onDoubleClick={() =>
+                store.setSidebarWidth(PROJECT_SIDEBAR_DEFAULT_WIDTH)
+              }
+              className="group/sidebar-resize flex h-full w-2 shrink-0 cursor-col-resize items-center justify-center bg-transparent"
+            >
+              <span
+                aria-hidden
+                className="h-10 w-0.5 rounded-full bg-border opacity-0 transition-opacity group-hover/sidebar-resize:opacity-100"
+              />
+            </div>
+          </>
+        )}
 
+        {isMobile && (
+          <Sheet open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
+            <SheetContent
+              side="left"
+              showClose={false}
+              className="w-[min(300px,calc(100vw-32px))] gap-0 bg-sidebar p-0"
+            >
+              <SheetTitle className="sr-only">
+                {t("project.sidebar.workspacesTitle", "项目工作区")}
+              </SheetTitle>
+              <ProjectSidebar {...sidebarProps} />
+            </SheetContent>
+          </Sheet>
+        )}
+
+        <div
+          className={cn(
+            "flex min-w-0 min-h-0 flex-1 overflow-hidden",
+            stagePadding,
+          )}
+        >
           {onChatRoute ? (
-            activeWorkspace ? (
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="truncate text-sm font-semibold text-foreground">
-                  {activeWorkspace.title}
-                </span>
-                {activeSuffix && (
-                  <span className="hidden truncate text-xs text-muted-foreground sm:inline">
-                    {activeSuffix}
-                  </span>
-                )}
-                {activeMissing ? (
-                  <Badge
-                    variant="outline"
-                    className="h-5 gap-1 border-amber-500/40 px-1.5 text-[11px] text-amber-600 dark:text-amber-400"
-                  >
-                    <AlertTriangle className="size-3" />
-                    {t("project.sidebar.missingDir", "目录不存在")}
-                  </Badge>
-                ) : (
-                  <span
-                    className="hidden truncate font-mono text-[11px] text-muted-foreground md:inline"
-                    title={activeWorkspace.path}
-                  >
-                    {activeWorkspace.path}
-                  </span>
-                )}
-                <div className="ml-auto flex shrink-0 items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={activeMissing}
-                    onClick={() => handleNewChatInWorkspace(activeWorkspace)}
-                    className="h-7 gap-1 px-2 text-xs"
-                  >
-                    <Plus className="size-3.5" />
-                    <span className="hidden sm:inline">
-                      {t("project.sidebar.newChat", "新对话")}
-                    </span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={activeMissing}
-                    onClick={() =>
-                      dispatchOpenWorkspaceDock(
-                        "files",
-                        activeWorkspace.workspace_id,
-                      )
-                    }
-                    className="h-7 gap-1 px-2 text-xs"
-                  >
-                    <FolderOpen className="size-3.5" />
-                    <span className="hidden sm:inline">
-                      {t("chat.dock.files", "文件")}
-                    </span>
-                  </Button>
-                  {activeWorkspace.is_git_repo && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={activeMissing}
-                      onClick={() =>
-                        dispatchOpenWorkspaceDock(
-                          "git",
-                          activeWorkspace.workspace_id,
-                        )
-                      }
-                      className="h-7 gap-1 px-2 text-xs"
-                    >
-                      <GitBranch className="size-3.5" />
-                      <span className="hidden sm:inline">Git</span>
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={activeMissing}
-                    onClick={() =>
-                      dispatchOpenWorkspaceDock(
-                        "terminal",
-                        activeWorkspace.workspace_id,
-                      )
-                    }
-                    className="h-7 gap-1 px-2 text-xs"
-                  >
-                    <Terminal className="size-3.5" />
-                    <span className="hidden sm:inline">
-                      {t("chat.dock.terminal", "终端")}
-                    </span>
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground">
-                <span>
-                  {t(
-                    "project.header.ungroupedContext",
-                    "未绑定项目目录（默认 / 沙箱专家工作空间）",
-                  )}
-                </span>
-              </div>
-            )
+            children
           ) : (
-            <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate("/chat")}
-                className="h-7 gap-1.5 px-2 text-xs"
-              >
-                <ArrowLeft className="size-3.5" />
-                {t("project.header.backToChat", "返回对话")}
-              </Button>
+            <div
+              className={cn(
+                "flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden bg-background",
+                !isMobile && "rounded-xl border border-border/70",
+              )}
+            >
+              <ProjectStageHeader
+                sidebarCollapsed={store.prefs.sidebarCollapsed}
+                isMobile={isMobile}
+                reserveTrafficLightBand={reserveTrafficLightBand}
+                rightEdgeTouchesWindow
+                showDivider
+                onExpandSidebar={() => {
+                  if (store.prefs.sidebarCollapsed) {
+                    store.toggleSidebarCollapsed();
+                  }
+                }}
+                onOpenMobileSidebar={() => setMobileSheetOpen(true)}
+                onGoBack={handleGoBack}
+                onGoForward={handleGoForward}
+                onNewChat={handleNewPrimaryChat}
+                leftContent={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate("/chat")}
+                    className="h-7 gap-1.5 px-2 text-xs"
+                  >
+                    <ArrowLeft className="size-3.5" />
+                    {t("project.header.backToChat", "返回对话")}
+                  </Button>
+                }
+              />
+              <main className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden">
+                {children}
+              </main>
             </div>
           )}
-        </header>
+        </div>
 
-        <main className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden">
-          {children}
-        </main>
+        <ProjectQuickSearchDialog
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
+          workspaces={store.workspaces}
+          ungroupedThreads={store.ungroupedThreads}
+          navSections={navSections}
+          onSelectWorkspace={handleNewChatInWorkspace}
+          onSelectThread={handleSelectThread}
+          onNavigate={handleNavigate}
+        />
+
+        <WorkspaceEditorDialog
+          open={editorOpen}
+          onOpenChange={setEditorOpen}
+          editingWorkspace={editingWorkspace}
+          agents={agents}
+          onCreate={async (body) => {
+            const res = await store.createWorkspace(body);
+            return res.workspace;
+          }}
+          onUpdate={(id, body) => store.updateWorkspace(id, body)}
+        />
       </div>
-
-      <WorkspaceEditorDialog
-        open={editorOpen}
-        onOpenChange={setEditorOpen}
-        editingWorkspace={editingWorkspace}
-        agents={agents}
-        onCreate={async (body) => {
-          const res = await store.createWorkspace(body);
-          return res.workspace;
-        }}
-        onUpdate={(id, body) => store.updateWorkspace(id, body)}
-      />
-    </div>
+    </ProjectShellProvider>
   );
 }
