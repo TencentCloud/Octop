@@ -178,7 +178,12 @@ async def _stream_local_http(
         finally:
             await leave()
 
-    start = await messages.get()
+    try:
+        start = await messages.get()
+    except asyncio.CancelledError:
+        # The link went down before the route answered.
+        left.set()
+        raise
     if start is None:
         await task
         raise RuntimeError("local app sent no response")

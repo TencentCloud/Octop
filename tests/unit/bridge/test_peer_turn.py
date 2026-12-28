@@ -164,20 +164,24 @@ async def test_live_control_resume_takes_what_the_user_says_next() -> None:
     gateway = SimpleNamespace(
         steer=steer, ws_hub=hub, processor=SimpleNamespace(hitl_coordinator=hitl)
     )
-    admitted = await _admit_peer_steer(
-        SimpleNamespace(app_runtime=SimpleNamespace(gateway=gateway)),
-        agent_id="a1",
-        thread_id="thr-1",
-        turn=SimpleNamespace(
-            text="and add the date",
-            messages=None,
-            delivery="auto",
-            client_pending_id="cp1",
-            expected_turn_id=turn_id,
-        ),
+    server = SimpleNamespace(app_runtime=SimpleNamespace(gateway=gateway))
+    turn = SimpleNamespace(
+        text="and add the date",
+        messages=None,
+        delivery="auto",
+        client_pending_id="cp1",
+        expected_turn_id=turn_id,
     )
-    assert admitted
+    assert await _admit_peer_steer(server, agent_id="a1", thread_id="thr-1", turn=turn)
     assert steer.has_pending("thr-1")
+
+    # Nothing to steer, for example a park that expired: the resume still runs,
+    # so the sentence must not start a second turn over it.
+    gateway.steer = SteerCoordinator()
+    hub.push_to_thread.reset_mock()
+    assert await _admit_peer_steer(server, agent_id="a1", thread_id="thr-1", turn=turn)
+    _thread, frame = hub.push_to_thread.await_args.args
+    assert (frame["type"], frame["client_pending_id"]) == ("turn.busy", "cp1")
 
 
 @pytest.mark.asyncio

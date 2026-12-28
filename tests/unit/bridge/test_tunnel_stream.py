@@ -116,3 +116,21 @@ async def test_other_responses_and_older_peers_answer_whole() -> None:
     assert "chunks" not in result
     assert base64.b64decode(result["body_b64"]) == b"data: one\n\ndata: two\n\n"
     await asyncio.gather(hub.close(), served.close())
+
+
+@pytest.mark.asyncio
+async def test_lost_link_before_the_response_disconnects_the_peer_route() -> None:
+    entered, disconnected = asyncio.Event(), asyncio.Event()
+
+    async def app(_scope: Any, receive: Any, _send: Any) -> None:
+        await receive()
+        entered.set()
+        assert (await receive())["type"] == "http.disconnect"
+        disconnected.set()
+
+    call = asyncio.create_task(
+        execute_local_http(app=app, method="POST", path=PATH, access_token="t", stream=True)
+    )
+    await asyncio.wait_for(entered.wait(), 5)
+    call.cancel()
+    await asyncio.wait_for(disconnected.wait(), 5)
