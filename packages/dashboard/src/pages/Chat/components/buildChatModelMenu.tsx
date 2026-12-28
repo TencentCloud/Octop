@@ -166,7 +166,7 @@ export function buildChatModelMenu(outer: BuildChatInputMenusParams) {
                 role="group"
                 aria-label={group.providerLabel}
               >
-                <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                <div className="sticky top-0 z-10 flex items-center gap-1.5 bg-popover px-2 py-1 text-[11px] font-medium text-muted-foreground">
                   <img
                     src={outer.resolveModelLogo(group)}
                     alt=""
