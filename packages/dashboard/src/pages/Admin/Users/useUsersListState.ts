@@ -5,6 +5,7 @@ import { showConfirmModal } from "@/utils/confirmModal";
 
 import { useTranslation } from "react-i18next";
 import { request } from "@/api/request";
+import { octopAgentsApi } from "@/api/modules/octopAgents";
 import { authApi } from "@/api/modules/auth";
 import { userRolesApi, type UserRole } from "@/api/modules/userRoles";
 import { useCardTableView } from "@/hooks/useCardTableView";
@@ -352,7 +353,7 @@ export function useUsersListState() {
   const refreshAgents = useCallback(async () => {
     setAgentsLoading(true);
     try {
-      const data = await request<OctopAgent[]>("/agents?scope=all");
+      const data = await octopAgentsApi.list("all");
       setAgents(data);
     } catch (err) {
       message.error(apiErrorMessage(err, t("adminUsers.loadFailed"), t));

@@ -3,7 +3,7 @@ import { retainDisconnectedBridgeAgents } from "../utils/remoteExpert";
 import type { AgentState, FetchAgentsResult } from "./agentData";
 
 interface AgentStoreDependencies {
-  fetchAgents: () => Promise<FetchAgentsResult>;
+  fetchAgents: (signal: AbortSignal) => Promise<FetchAgentsResult>;
   readSelection: () => string | null;
   writeSelection: (id: string | null) => void;
   applySelection: (id: string | null) => void;
@@ -12,7 +12,35 @@ interface AgentStoreDependencies {
 /** One store per authenticated provider, not a module-global user-data cache. */
 export function createAgentStore(deps: AgentStoreDependencies) {
   let generation = 0;
+  let inFlight: Promise<void> | null = null;
+  let queued: Promise<void> | null = null;
+  let controller: AbortController | null = null;
   let active = true;
+  function shareRefresh(load: AgentState["refresh"]): AgentState["refresh"] {
+    const refresh: AgentState["refresh"] = (options) => {
+      if (!active) return Promise.resolve();
+      if (queued) return queued;
+      if (inFlight) {
+        // Polls share even a slow initial load. A mutation needs one fresh
+        // snapshot after the current read, never its pre-write response.
+        if (!options?.force) return inFlight;
+        const next = ++generation;
+        queued = inFlight.then(() => {
+          if (!active || generation !== next) return;
+          queued = null;
+          return refresh(options);
+        });
+        return queued;
+      }
+      const task = load(options).finally(() => {
+        if (inFlight === task) inFlight = null;
+      });
+      inFlight = task;
+      return task;
+    };
+    return refresh;
+  }
+
   const store = createStore<AgentState>()((set, get) => ({
     agents: [],
     activeAgentId: null,
@@ -29,13 +57,18 @@ export function createAgentStore(deps: AgentStoreDependencies) {
         activeAgent: get().agents.find((a) => a.agent_id === id) ?? null,
       });
     },
-    refresh: async (options) => {
-      if (!active) return;
+    refresh: shareRefresh(async (options) => {
       const request = ++generation;
-      set({ loading: !options?.silent || get().loading, error: null });
+      const abort = new AbortController();
+      controller = abort;
+      const timer = setTimeout(() => abort.abort(), 30_000);
+      set({
+        loading: !options?.silent || get().loading,
+        error: null,
+      });
       try {
-        const result = await deps.fetchAgents();
-        // Logout/account changes and newer refreshes invalidate pending results.
+        const result = await deps.fetchAgents(abort.signal);
+        // Disposal and forced refreshes invalidate the pre-write snapshot.
         if (!active || request !== generation) return;
         const prev = get().agents;
         const merged = retainDisconnectedBridgeAgents(
@@ -84,9 +117,11 @@ export function createAgentStore(deps: AgentStoreDependencies) {
           });
         }
       } finally {
+        clearTimeout(timer);
+        if (controller === abort) controller = null;
         if (active && request === generation) set({ loading: false });
       }
-    },
+    }),
   }));
 
   return Object.assign(store, {
@@ -97,6 +132,8 @@ export function createAgentStore(deps: AgentStoreDependencies) {
     dispose: () => {
       active = false;
       ++generation;
+      controller?.abort();
+      inFlight = queued = null;
       deps.applySelection(null);
     },
   });

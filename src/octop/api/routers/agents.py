@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import time
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
@@ -38,6 +40,7 @@ from octop.infra.agents.settings.runtime_limits import (
     AGENT_RUNTIME_CONFIG_KEYS,
     agent_runtime_values,
 )
+from octop.infra.agents.workspace.reads import run_workspace_read
 from octop.infra.cron.script_policy import can_agent_run_cron_script
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess
@@ -200,7 +203,8 @@ def _row_dict(
     viewer_user_id: int | None = None,
     viewer_is_admin: bool = False,
     owner_username: str | None = None,
-    bootstrap_pending: bool | None = None,
+    include_bootstrap: bool = False,
+    roster_deadline: float | None = None,
     server: Any | None = None,
 ) -> dict[str, Any]:
     cfg = parse_config_json(row.config_json)
@@ -259,13 +263,12 @@ def _row_dict(
         registry = getattr(getattr(server, "app_runtime", None), "agent_registry", None)
         teams = getattr(registry, "teams", None)
         if teams is not None:
-            payload["member_ids"] = teams.visible_member_ids(row.agent_id)
-            payload["members"] = teams.member_summaries(row.agent_id)
+            payload.update(teams.roster_payload(row, display_deadline=roster_deadline))
         else:
             payload["member_ids"] = []
             payload["members"] = []
-    if bootstrap_pending is not None:
-        payload["bootstrap_pending"] = bootstrap_pending
+    if include_bootstrap:
+        payload["bootstrap_pending"] = _bootstrap_pending_for(server, row.agent_id)
     repos = getattr(getattr(server, "services", None), "repos", None)
     if repos is not None:
         payload["script_cron_supported"] = can_agent_run_cron_script(
@@ -285,6 +288,9 @@ def _row_dict(
 
 @router.get("", summary="List agents")
 async def list_agents(
+    include_bootstrap: bool = Query(
+        True, description="Include bootstrap_pending. Disable to skip workspace marker reads."
+    ),
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
     scope: Literal["mine", "all"] = Query(
@@ -297,6 +303,9 @@ async def list_agents(
     Default ``scope=mine`` returns agents owned by the authenticated user plus
     agents other users have explicitly shared.
     Holders of the ``users`` permission (and admins) may pass ``scope=all``.
+    With ``include_bootstrap=false``, team rosters are display snapshots. A
+    ``roster_state`` of ``unknown`` means the roster was unavailable or still
+    loading. Fetch team details before editing members.
 
     Each row includes ``unread_count`` and ``last_active`` for the caller.
     ``last_active`` is the newest ``threads.last_active`` on that user's own
@@ -310,8 +319,15 @@ async def list_agents(
             details={"permission": "users"},
         )
 
+    return await run_workspace_read(_list_agents, server, user, scope, include_bootstrap)
+
+
+def _list_agents(
+    server: Any, user: Any, scope: Literal["mine", "all"], include_bootstrap: bool
+) -> list[dict[str, Any]]:
     assert server.app_runtime is not None
     registry = server.app_runtime.agent_registry
+    roster_deadline = None if include_bootstrap else time.monotonic() + 0.1
     if scope == "all":
         rows = registry.list_rows()
         user_ids = {r.user_id for r in rows if r.user_id is not None}
@@ -326,7 +342,8 @@ async def list_agents(
                 viewer_user_id=user.id,
                 viewer_is_admin=bool(getattr(user, "is_admin", False)),
                 owner_username=username_by_id.get(r.user_id) if r.user_id is not None else None,
-                bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
+                include_bootstrap=include_bootstrap,
+                roster_deadline=roster_deadline,
                 server=server,
             )
             for r in rows
@@ -357,7 +374,8 @@ async def list_agents(
                 owner_username=(
                     shared_owner_username_by_id.get(r.user_id) if r.user_id is not None else None
                 ),
-                bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
+                include_bootstrap=include_bootstrap,
+                roster_deadline=roster_deadline,
                 server=server,
             )
             for r in rows
@@ -424,12 +442,13 @@ async def create_agent(
             group_ids=body.group_ids,
             shared=body.is_shared,
         )
-    return _row_dict(
+    return await asyncio.to_thread(
+        _row_dict,
         row,
         viewer_user_id=user.id,
         viewer_is_admin=bool(getattr(user, "is_admin", False)),
         owner_username=user.username,
-        bootstrap_pending=_bootstrap_pending_for(server, row.agent_id),
+        include_bootstrap=True,
         server=server,
     )
 
@@ -464,12 +483,13 @@ async def get_agent(
     if row is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
     assert_agent_access_row(row, user, repos=server.services.repos)
-    return _row_dict(
+    return await run_workspace_read(
+        _row_dict,
         row,
         viewer_user_id=user.id,
         viewer_is_admin=bool(getattr(user, "is_admin", False)),
         owner_username=_owner_username(server, row),
-        bootstrap_pending=_bootstrap_pending_for(server, agent_id),
+        include_bootstrap=True,
         server=server,
     )
 
@@ -544,12 +564,13 @@ async def patch_agent(
             group_ids=body.group_ids,
             shared=body.is_shared,
         )
-    return _row_dict(
+    return await asyncio.to_thread(
+        _row_dict,
         row,
         viewer_user_id=user.id,
         viewer_is_admin=bool(getattr(user, "is_admin", False)),
         owner_username=user.username,
-        bootstrap_pending=_bootstrap_pending_for(server, agent_id),
+        include_bootstrap=True,
         server=server,
     )
 

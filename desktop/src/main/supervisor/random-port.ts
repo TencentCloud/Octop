@@ -1,4 +1,5 @@
 import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 
 /**
  * Reserve a free loopback port from the OS, then release it for the child.
@@ -9,10 +10,30 @@ import { createServer } from "node:net";
  * failed bind as a hard error and reports it rather than silently re-picking.
  */
 export function reserveRandomPort(host = "127.0.0.1"): Promise<number> {
+  return bindAndRelease(0, host);
+}
+
+/** The leader may exit just before its descendants release their sockets. */
+export async function waitForPortRelease(port: number): Promise<boolean> {
+  const deadline = performance.now() + 1_000;
+  for (;;) {
+    try {
+      await bindAndRelease(port, "127.0.0.1");
+      return true;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EADDRINUSE" || performance.now() >= deadline) {
+        return false;
+      }
+      await delay(50);
+    }
+  }
+}
+
+function bindAndRelease(requestedPort: number, host: string): Promise<number> {
   return new Promise((resolvePromise, reject) => {
     const server = createServer();
     server.once("error", reject);
-    server.listen(0, host, () => {
+    server.listen(requestedPort, host, () => {
       const address = server.address();
       if (address === null || typeof address === "string") {
         server.close();

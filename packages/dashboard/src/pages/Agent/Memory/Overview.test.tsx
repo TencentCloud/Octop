@@ -76,7 +76,7 @@ describe("<Overview />", () => {
     );
 
     await screen.findByText("记忆概览");
-    expect(screen.getByText("记忆运行中")).toBeInTheDocument();
+    expect(await screen.findByText("记忆运行中")).toBeInTheDocument();
     expect(await screen.findByText("评审先看真实账号。")).toBeVisible();
     expect(api.listAtoms).toHaveBeenCalledWith("ZYWZTD", {
       limit: 6,
@@ -143,7 +143,7 @@ describe("<Overview />", () => {
     );
 
     await screen.findByText("记忆处理进度");
-    fireEvent.click(screen.getByRole("button", { name: /对话记忆/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /对话记忆/ }));
     fireEvent.click(screen.getByRole("button", { name: /待处理/ }));
     fireEvent.click(screen.getByRole("button", { name: "设置" }));
     expect(onViewConversations).toHaveBeenCalledOnce();
