@@ -35,6 +35,7 @@ import {
 } from "../skillStyles";
 
 interface InstalledSkillsTabProps {
+  canManagePackages: boolean;
   kind: "custom" | "builtin";
   agentId: string;
   skills: SkillSpec[];
@@ -68,6 +69,7 @@ interface InstalledSkillsTabProps {
 }
 
 export default function InstalledSkillsTab({
+  canManagePackages,
   kind,
   agentId,
   skills,
@@ -84,6 +86,7 @@ export default function InstalledSkillsTab({
   exportSkills,
 }: InstalledSkillsTabProps) {
   const { t } = useTranslation();
+  const canPushToPackage = kind === "custom" && canManagePackages;
   const { agents } = useAgent((state) => ({ agents: state.agents }));
   const workspaceReady = useMemo(
     () =>
@@ -411,10 +414,10 @@ export default function InstalledSkillsTab({
         onClose={handleDrawerClose}
         onSubmit={handleSubmit}
         onPushToPackage={
-          kind === "custom" ? (skill) => setPushSkill(skill) : undefined
+          canPushToPackage ? (skill) => setPushSkill(skill) : undefined
         }
       />
-      {kind === "custom" ? (
+      {canPushToPackage ? (
         <PushSkillToPackageModal
           open={pushSkill != null}
           agentId={agentId}

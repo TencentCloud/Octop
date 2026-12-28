@@ -1,3 +1,4 @@
+import { userCan } from "@/utils/permissions";
 import { lazy, Suspense, useMemo, useState, type CSSProperties } from "react";
 import { Alert, Empty, Spin, Typography, type TreeDataNode } from "@octop/ui";
 import { Check, Folder, X } from "lucide-react";
@@ -133,11 +134,15 @@ export function fileMatchesAccept(file: File, acceptCsv: string): boolean {
 }
 
 export function canManageKnowledgeBase(
-  base: Pick<KnowledgeBase, "owner_user_id">,
+  base: Pick<KnowledgeBase, "owner_user_id" | "shared">,
   user: OctopUser | null,
 ): boolean {
   return Boolean(
-    user && (user.role === "admin" || base.owner_user_id === user.id),
+    user &&
+    (user.role === "admin" ||
+      (base.owner_user_id === user.id &&
+        (userCan(user, "knowledge_bases") ||
+          (userCan(user, "knowledge_bases_private") && !base.shared)))),
   );
 }
 

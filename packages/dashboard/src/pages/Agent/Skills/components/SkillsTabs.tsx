@@ -39,8 +39,8 @@ interface SkillsTabsProps {
 export default function SkillsTabs({ agentId }: SkillsTabsProps) {
   const { t } = useTranslation();
   const currentUser = useCurrentUser();
-  // Hide the skill-packages tab for users without the `skill_packages` permission.
   const canSkillPackages = userCanAny(currentUser, PERM.skillPackages);
+  const canManagePackages = userCan(currentUser, "skill_packages");
   const canCustom = userCan(currentUser, "skills");
   const canBuiltin = userCan(currentUser, "skill_builtin");
   const canMarket = userCan(currentUser, "skill_market");
@@ -79,6 +79,7 @@ export default function SkillsTabs({ agentId }: SkillsTabsProps) {
           key={agentId}
           agentId={agentId}
           kind={tab === "builtin" ? "builtin" : "custom"}
+          canManagePackages={canManagePackages}
           {...installedSkills}
         />
       ) : (
@@ -96,6 +97,8 @@ export default function SkillsTabs({ agentId }: SkillsTabsProps) {
       <SkillPackagesTab
         key={agentId}
         agentId={agentId}
+        canManagePackages={canManagePackages}
+        canManageSkills={canCustom}
         skills={installedSkills.skills}
         fetchSkills={installedSkills.fetchSkills}
         toggleEnabled={installedSkills.toggleEnabled}
