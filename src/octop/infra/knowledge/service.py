@@ -26,9 +26,10 @@ from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import (
     entity_view,
-    graph_stats,
     graph_view,
+    needs_extraction,
     open_knowledge_graph,
+    summarize_graph,
 )
 from octop.infra.knowledge.graph_extract import get_graph_capability
 from octop.infra.knowledge.ocr import (
@@ -1001,14 +1002,31 @@ class KnowledgeService:
         search: str = "",
     ) -> dict[str, Any]:
         """Return graph statistics plus the most-mentioned entities and their relations."""
-        self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        base = self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         store = open_knowledge_graph(self._services, kb_id)
-        documents = self._graph_documents(kb_id)
         with store.read_session():
-            stats = graph_stats(store, documents)
-            if not stats["built"]:
-                return {"stats": stats, "nodes": [], "edges": []}
-            return {"stats": stats, **graph_view(store, limit=limit, search=search)}
+            states = store.document_states()
+            cached = store.cached_counts() if states else {}
+            counts = store.counts() if states else (0, 0)
+            view = (
+                graph_view(store, limit=limit, search=search)
+                if states
+                else {"nodes": [], "edges": []}
+            )
+
+        # Release the graph connection before borrowing the control-plane/index pool.
+        if not states:
+            stats = summarize_graph({}, states, cached, counts)
+            if base.doc_count:
+                stats["documents_total"], stats["passages_total"] = self._unbuilt_graph_totals(
+                    kb_id
+                )
+            return {"stats": stats, **view}
+
+        # A completed extraction caches exactly one row per semantic passage.
+        complete = {doc: n for doc, n in cached.items() if not needs_extraction(states.get(doc))}
+        documents = self._graph_documents(kb_id, complete)
+        return {"stats": summarize_graph(documents, states, cached, counts), **view}
 
     def get_graph_entity(
         self, kb_id: str, name: str, *, actor_user_id: int, is_admin: bool = False
@@ -1038,15 +1056,61 @@ class KnowledgeService:
         self.get_writable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         open_knowledge_graph(self._services, kb_id).clear()
 
-    def _graph_documents(self, kb_id: str) -> dict[str, int]:
-        """Indexed documents and their graph passage counts, including legacy indexes."""
-        documents = {
-            document.id: document.chunk_count
-            for document in self._repo.list_documents(kb_id)
-            if document.status == "ready" and not document.is_dir
-        }
-        if documents:
-            documents.update(read_graph_passage_counts(self._services, kb_id, list(documents)))
+    def _unbuilt_graph_totals(self, kb_id: str) -> tuple[int, int]:
+        """Count indexed files only. base.doc_count also includes drafts and failures."""
+        db = getattr(self._services, "db", None)
+        if db is None:
+            documents = self._graph_documents(kb_id, {})
+            return len(documents), sum(documents.values())
+
+        ready = "FROM knowledge_documents WHERE kb_id = ? AND is_dir = 0 AND status = 'ready'"
+        with db.connect() as conn:
+            row = conn.execute(
+                f"SELECT COUNT(*), COALESCE(SUM(chunk_count), 0), MAX(chunk_count) {ready}",
+                (kb_id,),
+            ).fetchone()
+            total, windows = int(row[0]), int(row[1])
+            if not row[2] or row[2] == 1:
+                return total, windows
+            multi = {
+                doc[0]: doc[1]
+                for doc in conn.execute(
+                    f"SELECT document_id, chunk_count {ready} AND chunk_count > 1", (kb_id,)
+                )
+            }
+        # Only ordinal zero of multi-window files can change the raw total.
+        grouped = read_graph_passage_counts(self._services, kb_id, list(multi))
+        return total, windows + sum(count - multi[doc] for doc, count in grouped.items())
+
+    def _graph_documents(self, kb_id: str, complete: Mapping[str, int]) -> dict[str, int]:
+        """Project just indexed document ids and window counts, without loading file metadata."""
+        db = getattr(self._services, "db", None)
+        if db is None:
+            documents = {
+                doc.id: doc.chunk_count
+                for doc in self._repo.list_documents(kb_id)
+                if doc.status == "ready" and not doc.is_dir
+            }
+        else:
+            with db.connect() as conn:
+                rows = conn.execute(
+                    "SELECT document_id, chunk_count FROM knowledge_documents "
+                    "WHERE kb_id = ? AND is_dir = 0 AND status = 'ready'",
+                    (kb_id,),
+                ).fetchall()
+            documents = {row[0]: row[1] for row in rows}
+
+        # Multi-window documents can contain fewer semantic groups. Only their
+        # ordinal-zero metadata can tell us the exact total before extraction or
+        # for legacy graphs with no cached passages.
+        unresolved = []
+        for doc, windows in documents.items():
+            if doc in complete:
+                documents[doc] = complete[doc]
+            elif windows > 1:
+                unresolved.append(doc)
+        if unresolved:
+            documents.update(read_graph_passage_counts(self._services, kb_id, unresolved))
         return documents
 
     def delete_base(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:

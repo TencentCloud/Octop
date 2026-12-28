@@ -2325,7 +2325,7 @@ async def build_graph(
             is_admin=_is_admin(user),
         )
         assert server.services is not None
-        return {"enqueued": enqueue_base_graph(server.services, kb_id, doc_ids)}
+        return {"enqueued": await enqueue_base_graph(server.services, kb_id, doc_ids)}
     except Exception as exc:
         raise _map_knowledge_error(
             exc, locale=resolve_request_locale(request), server=server

@@ -1644,7 +1644,7 @@ async def test_build_graph_enqueues_indexed_documents(monkeypatch: pytest.Monkey
     )
     monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", check_usable)
 
-    def enqueue(services: object, kb_id: str, doc_ids: list[str]) -> int:
+    async def enqueue(services: object, kb_id: str, doc_ids: list[str]) -> int:
         assert asyncio.get_running_loop() is loop
         calls.append((services, kb_id, doc_ids))
         return len(doc_ids)
@@ -2380,3 +2380,64 @@ async def test_read_endpoints_do_not_swallow_metadata_or_auth_errors(
             user=user,
         )
     assert nav_err.value.code == ErrorCode.INTERNAL_ERROR
+
+
+@pytest.mark.asyncio
+async def test_graph_build_post_batches_writes_off_the_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    from octop.api.routers import knowledge_bases
+    from octop.infra.knowledge import graph
+    from octop.infra.knowledge.graph_store import (
+        STATUS_PENDING,
+        STATUS_READY,
+        SqliteKnowledgeGraphStore,
+    )
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    server = SimpleNamespace(services=_services())
+    store = SqliteKnowledgeGraphStore("kb")
+    store.mark_document("done", STATUS_READY)
+    store.mark_document("stale", STATUS_READY)
+    loop = asyncio.get_running_loop()
+    main = threading.get_ident()
+    scheduled = []
+    writes = []
+    connect = SqliteKnowledgeGraphStore._connect
+
+    def writer(self: SqliteKnowledgeGraphStore) -> object:
+        writes.append(threading.get_ident())
+        return connect(self)
+
+    def schedule(_services: object, kb: str, doc: str) -> None:
+        assert asyncio.get_running_loop() is loop
+        scheduled.append((kb, doc))
+
+    monkeypatch.setattr(SqliteKnowledgeGraphStore, "_connect", writer)
+    monkeypatch.setattr(graph, "enqueue_document_graph", schedule)
+    monkeypatch.setattr(knowledge_bases, "assert_knowledge_usable", lambda *_: None)
+    monkeypatch.setattr(
+        knowledge_bases,
+        "_knowledge_service",
+        lambda _: SimpleNamespace(graph_build_targets=lambda *_a, **_kw: ["done", "new1", "new2"]),
+    )
+    app = FastAPI()
+    app.include_router(knowledge_bases.router, prefix="/api")
+    app.dependency_overrides[knowledge_bases.get_server] = lambda: server
+    app.dependency_overrides[knowledge_bases._knowledge_writer] = lambda: SimpleNamespace(
+        id=1, is_admin=False
+    )
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/knowledge-bases/kb/graph/build")
+    assert response.status_code == 200
+    assert response.json() == {"enqueued": 2}
+    assert len(writes) == 1 and main not in writes
+    assert scheduled == [("kb", "new1"), ("kb", "new2")]
+    assert {doc: state.status for doc, state in store.document_states().items()} == {
+        "done": STATUS_READY,
+        "new1": STATUS_PENDING,
+        "new2": STATUS_PENDING,
+    }
