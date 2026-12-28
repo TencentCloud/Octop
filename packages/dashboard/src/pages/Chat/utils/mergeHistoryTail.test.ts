@@ -428,6 +428,23 @@ describe("restoreUnpersistedTurn", () => {
     expect(restoreUnpersistedTurn(loaded, cached, true)).toEqual(loaded);
   });
 
+  it("does not treat a completed answer following a tool as tool progress", () => {
+    const cached = [
+      msg("u", "user", "Check this", 1),
+      {
+        ...msg("t", "assistant", "", 2),
+        turnId: "turn-a",
+        toolData: { name: "task", callId: "tool" },
+      },
+      {
+        ...msg("a", "assistant", "Final answer", 3),
+        turnId: "turn-a",
+        status: "done" as const,
+      },
+    ];
+    expect(restoreUnpersistedTurn([], cached, true, "turn-a")).toEqual([]);
+  });
+
   it("seals a restored reply that has no turn id so a later turn cannot continue it", () => {
     const restored = restoreUnpersistedTurn(
       [msg("old", "assistant", "之前的回复", 1_000)],

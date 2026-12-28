@@ -348,6 +348,8 @@ disabled. `prompt` must be non-empty and ≤ 2000 characters. `name` is
 an optional display label; when omitted, the server derives one from
 `prompt`. `session_key` omitted or `latest` uses the owner's Dashboard
 channel and, on each run, that channel's most recent conversation.
+A Dashboard or CLI direct-message key keeps its local delivery channel
+even when the selected conversation originated on an IM channel.
 `thread:{thread_id}` pins the job to that conversation. `fresh_thread`
 starts a new conversation on the channel and ignores the history pin.
 

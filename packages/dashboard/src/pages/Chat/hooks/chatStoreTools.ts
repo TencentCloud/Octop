@@ -99,6 +99,7 @@ export function upsertToolCall(
       speaker,
       hostId: sessionHostAgentId(state, sessionId),
       teamRoom: state.isTeamRoom,
+      turnId: chunk.turn_id || state.activeTurnId || undefined,
       messageId: resolveToolMessageId(state, chunk, speaker),
     },
   );

@@ -308,6 +308,7 @@ export function useChat(
           current.messages,
           loaded.messages,
           loaded.turnActive,
+          loaded.lastTurn,
         );
         const keptOlder =
           retainedHistoryPrefix(loaded.messages, current.messages).length > 0;
@@ -489,6 +490,7 @@ export function useChat(
           current.messages,
           latest,
           turnActive,
+          lastTurn,
         );
         const keptOlder =
           retainedHistoryPrefix(latest, current.messages).length > 0;
