@@ -731,7 +731,8 @@ class OctopServer:
         registry.set_proactive_scheduler(proactive_scheduler)
 
         await registry.boot(agent_ids=self._boot_agent_ids)
-        registry.schedule_idle_reclaim_sweep()
+        if not lean:
+            registry.schedule_idle_reclaim_sweep()
         if not lean:
             await gateway.refresh_media_backends()
 
@@ -825,8 +826,8 @@ class OctopServer:
 
         with suppress(Exception):
             seed_examples_once(self)
-        self._start_theme_sync_loop()
         if not lean:
+            self._start_theme_sync_loop()
             await self._resume_tailscale()
 
     def _start_theme_sync_loop(self) -> None:

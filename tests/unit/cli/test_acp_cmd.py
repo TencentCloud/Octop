@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -40,6 +42,7 @@ def test_resolve_default_agent_id_uses_explicit() -> None:
 
 def test_resolve_default_agent_id_falls_back_to_first_row(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     monkeypatch.setattr(
         "octop.cli.support.state.load",
@@ -47,7 +50,7 @@ def test_resolve_default_agent_id_falls_back_to_first_row(
     )
     monkeypatch.setattr(
         "octop.cli.support.state.default_state_path",
-        lambda: "/tmp/cli_state.json",
+        lambda: tmp_path / "cli_state.json",
     )
     rows = [SimpleNamespace(agent_id="a1"), SimpleNamespace(agent_id="a2")]
     reg = _Registry(rows, {"a1", "a2"})
@@ -56,6 +59,7 @@ def test_resolve_default_agent_id_falls_back_to_first_row(
 
 def test_resolve_default_agent_id_errors_when_empty(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     monkeypatch.setattr(
         "octop.cli.support.state.load",
@@ -63,7 +67,7 @@ def test_resolve_default_agent_id_errors_when_empty(
     )
     monkeypatch.setattr(
         "octop.cli.support.state.default_state_path",
-        lambda: "/tmp/cli_state.json",
+        lambda: tmp_path / "cli_state.json",
     )
     with pytest.raises(click.ClickException, match="no agent found"):
         _resolve_default_agent_id(_Registry([], set()), None)
@@ -91,6 +95,7 @@ def test_resolve_agent_ref_ambiguous_name_errors() -> None:
 
 def test_resolve_default_agent_id_resolves_name(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     monkeypatch.setattr(
         "octop.cli.support.state.load",
@@ -98,7 +103,7 @@ def test_resolve_default_agent_id_resolves_name(
     )
     monkeypatch.setattr(
         "octop.cli.support.state.default_state_path",
-        lambda: "/tmp/cli_state.json",
+        lambda: tmp_path / "cli_state.json",
     )
     rows = [SimpleNamespace(agent_id="Y92KN8", name="dev", description="")]
     reg = _Registry(rows, {"Y92KN8"})
@@ -107,6 +112,7 @@ def test_resolve_default_agent_id_resolves_name(
 
 def test_load_acp_experts_lists_all_and_puts_default_first(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     rows = [
         SimpleNamespace(agent_id="a1", name="Alpha", description="one"),
@@ -134,7 +140,7 @@ def test_load_acp_experts_lists_all_and_puts_default_first(
     )
     monkeypatch.setattr(
         "octop.cli.support.state.default_state_path",
-        lambda: "/tmp/cli_state.json",
+        lambda: tmp_path / "cli_state.json",
     )
 
     default_id, experts = _load_acp_experts(None)
@@ -149,6 +155,7 @@ def test_load_acp_experts_lists_all_and_puts_default_first(
 
 def test_load_acp_experts_only_lists_the_acting_users_agents(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     rows = [
         SimpleNamespace(agent_id="a1", name="Alpha", description="", user_id=1),
@@ -174,7 +181,10 @@ def test_load_acp_experts_only_lists_the_acting_users_agents(
             return None
 
     monkeypatch.setattr("octop.cli.support.db.open_cli_services", lambda: _CM())
-    monkeypatch.setattr("octop.cli.support.state.default_state_path", lambda: "cli_state.json")
+    monkeypatch.setattr(
+        "octop.cli.support.state.default_state_path",
+        lambda: tmp_path / "cli_state.json",
+    )
     monkeypatch.setattr(
         "octop.cli.support.state.load",
         lambda _path: SimpleNamespace(default_agent=None, default_user="bob"),
@@ -237,6 +247,35 @@ async def test_ensure_running_harness_does_not_restart_live_agent() -> None:
     harness = await _ensure_running_harness(reg, "ops")
     assert harness is not None
     assert started == []
+
+
+@pytest.mark.asyncio
+async def test_ensure_running_harness_starts_once_when_called_together() -> None:
+    rows = [SimpleNamespace(agent_id="ops", name="Ops", description="")]
+    reg = _Registry(rows, set())
+    started: list[str] = []
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def _start(agent_id: str) -> None:
+        started.append(agent_id)
+        entered.set()
+        await release.wait()
+        reg._running.add(agent_id)
+
+    reg.start = _start  # type: ignore[method-assign]
+    first = asyncio.create_task(_ensure_running_harness(reg, "ops"))
+    second = asyncio.create_task(_ensure_running_harness(reg, "ops"))
+    await entered.wait()
+    for _ in range(50):
+        if len(started) > 1:
+            break
+        await asyncio.sleep(0.01)
+    assert started == ["ops"]
+    release.set()
+    harnesses = await asyncio.gather(first, second)
+    assert harnesses[0] is not None and harnesses[1] is not None
+    assert started == ["ops"]
 
 
 def test_require_multi_expert_acp_rejects_legacy_harness() -> None:

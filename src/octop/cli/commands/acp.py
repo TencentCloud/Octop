@@ -115,8 +115,19 @@ def _load_acp_experts(agent_id: str | None) -> tuple[str, list[_ExpertInfo]]:
     return default_id, [_expert_from_row(row) for row in ordered]
 
 
-async def _ensure_running_harness(registry: Any, expert_id: str) -> Any:
-    """Return a live harness for ``expert_id``, starting the agent if needed."""
+_expert_start_locks: dict[str, asyncio.Lock] = {}
+
+
+def _expert_start_lock(expert_id: str) -> asyncio.Lock:
+    lock = _expert_start_locks.get(expert_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _expert_start_locks[expert_id] = lock
+    return lock
+
+
+def _live_harness(registry: Any, expert_id: str) -> Any | None:
+    """Return the running harness, or ``None`` when the expert still needs a start."""
     from octop.infra.errors import ErrorCode, OctopError
 
     try:
@@ -124,14 +135,31 @@ async def _ensure_running_harness(registry: Any, expert_id: str) -> Any:
     except OctopError as exc:
         if exc.code not in {ErrorCode.AGENT_NOT_RUNNING, ErrorCode.AGENT_FAILED}:
             raise RuntimeError(f"agent {expert_id!r} is not available: {exc}") from exc
-    try:
-        await registry.start(expert_id)
-    except Exception as exc:
-        raise RuntimeError(f"agent {expert_id!r} failed to start: {exc}") from exc
-    try:
-        return registry.get_agent(expert_id)
-    except Exception as exc:
-        raise RuntimeError(f"agent {expert_id!r} is not running: {exc}") from exc
+        return None
+
+
+async def _ensure_running_harness(registry: Any, expert_id: str) -> Any:
+    """Return a live harness for ``expert_id``, starting the agent if needed.
+
+    Concurrent first uses of the same expert share one start. The waiter
+    rechecks after the lock and reuses a harness the first caller already
+    started.
+    """
+    harness = _live_harness(registry, expert_id)
+    if harness is not None:
+        return harness
+    async with _expert_start_lock(expert_id):
+        harness = _live_harness(registry, expert_id)
+        if harness is not None:
+            return harness
+        try:
+            await registry.start(expert_id)
+        except Exception as exc:
+            raise RuntimeError(f"agent {expert_id!r} failed to start: {exc}") from exc
+        try:
+            return registry.get_agent(expert_id)
+        except Exception as exc:
+            raise RuntimeError(f"agent {expert_id!r} is not running: {exc}") from exc
 
 
 def _experts_as_mapping(experts: list[_ExpertInfo]) -> dict[str, dict[str, str]]:
