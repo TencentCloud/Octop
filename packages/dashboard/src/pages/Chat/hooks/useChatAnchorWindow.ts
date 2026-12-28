@@ -54,19 +54,6 @@ export function useChatAnchorWindow({
   const aroundGenRef = useRef(0);
   const aroundPageInFlightRef = useRef(false);
 
-  useEffect(() => {
-    const aroundGeneration = aroundGenRef;
-    ++aroundGeneration.current;
-    aroundPageInFlightRef.current = false;
-    setAnchorWindow(null);
-    setAnchorNotice(null);
-    setAnchorLoading(false);
-    return () => {
-      ++aroundGeneration.current;
-      aroundPageInFlightRef.current = false;
-    };
-  }, [stableSessionId, agentId]);
-
   const resetAnchorWindow = useCallback(() => {
     ++aroundGenRef.current;
     aroundPageInFlightRef.current = false;
@@ -75,11 +62,29 @@ export function useChatAnchorWindow({
     setAnchorLoading(false);
   }, []);
 
+  useEffect(() => {
+    resetAnchorWindow();
+    const generation = aroundGenRef;
+    return () => {
+      ++generation.current;
+    };
+  }, [stableSessionId, agentId, resetAnchorWindow]);
+
+  const loadLatest = useCallback(
+    (threadId: string, notice?: "empty" | "generation") => {
+      resetAnchorWindow();
+      if (notice) setAnchorNotice(notice);
+      chatStore.invalidateHistory(threadId);
+      return loadHistory(threadId);
+    },
+    [loadHistory, resetAnchorWindow],
+  );
+
   const openAnchorWindow = useCallback(
     async (targetThreadId: string, anchor: string) => {
       if (!agentId || !targetThreadId || !anchor) return;
       const gen = ++aroundGenRef.current;
-      aroundPageInFlightRef.current = false;
+      aroundPageInFlightRef.current = true;
       setAnchorLoading(true);
       try {
         const around = await threadSearchApi.historyAround(
@@ -90,12 +95,7 @@ export function useChatAnchorWindow({
         if (aroundGenRef.current !== gen) return;
         const converted = convertAroundMessages(around.messages, agentId);
         if (converted.length === 0) {
-          setAnchorWindow(null);
-          setAnchorNotice("empty");
-          setAnchorLoading(false);
-          chatStore.invalidateHistory(targetThreadId);
-          await loadHistory(targetThreadId);
-          return;
+          return loadLatest(targetThreadId, "empty");
         }
         setAnchorWindow({
           messages: converted,
@@ -107,184 +107,107 @@ export function useChatAnchorWindow({
           newerCursor: around.newer_cursor,
           generation: around.generation,
         });
-        setAnchorNotice(
-          around.anchor_stale && converted.length > 0 ? "stale" : null,
-        );
+        setAnchorNotice(around.anchor_stale ? "stale" : null);
         setHistoryError(false);
       } catch {
         if (aroundGenRef.current === gen) {
-          setAnchorWindow(null);
           failedHistoryOperation.current = "initial";
           setHistoryError(true);
-          setAnchorNotice("empty");
-          setAnchorLoading(false);
-          chatStore.invalidateHistory(targetThreadId);
-          await loadHistory(targetThreadId);
+          return loadLatest(targetThreadId, "empty");
         }
       } finally {
-        if (aroundGenRef.current === gen) setAnchorLoading(false);
+        if (aroundGenRef.current === gen) {
+          aroundPageInFlightRef.current = false;
+          setAnchorLoading(false);
+        }
       }
     },
-    [agentId, failedHistoryOperation, loadHistory, setHistoryError],
+    [agentId, failedHistoryOperation, loadLatest, setHistoryError],
   );
 
-  const loadOlderAround = useCallback(async (): Promise<boolean> => {
-    if (!agentId || !anchorWindow?.hasOlder || !anchorWindow.olderCursor) {
-      return false;
-    }
-    if (aroundPageInFlightRef.current) return false;
-    const gen = aroundGenRef.current;
-    aroundPageInFlightRef.current = true;
-    setAnchorLoading(true);
-    try {
-      const around = await threadSearchApi.historyAround(
-        agentId,
-        stableSessionId,
-        {
-          direction: "older",
-          cursor: anchorWindow.olderCursor,
-        },
-      );
-      if (aroundGenRef.current !== gen) return false;
-      if (around.generation !== anchorWindow.generation) {
-        setAnchorWindow(null);
-        setAnchorNotice("generation");
-        setAnchorLoading(false);
-        chatStore.invalidateHistory(stableSessionId);
-        await loadHistory(stableSessionId);
+  const loadAroundPage = useCallback(
+    async (direction: "older" | "newer", limit?: number): Promise<boolean> => {
+      if (!agentId || !anchorWindow || aroundPageInFlightRef.current)
         return false;
-      }
-      const incoming = convertAroundMessages(around.messages, agentId);
-      if (around.anchor_stale) {
-        setAnchorNotice(
-          incoming.length > 0 || anchorWindow.messages.length > 0
-            ? "stale"
-            : "empty",
+      const older = direction === "older";
+      const cursor = older
+        ? anchorWindow.hasOlder && anchorWindow.olderCursor
+        : anchorWindow.hasNewer && anchorWindow.newerCursor;
+      if (!cursor) return false;
+      const gen = aroundGenRef.current;
+      aroundPageInFlightRef.current = true;
+      setAnchorLoading(true);
+      try {
+        const page = await threadSearchApi.historyAround(
+          agentId,
+          stableSessionId,
+          {
+            direction,
+            cursor,
+            ...(limit !== undefined && { [older ? "before" : "after"]: limit }),
+          },
         );
-      }
-      if (incoming.length === 0 && anchorWindow.messages.length === 0) {
-        setAnchorWindow(null);
-        setAnchorNotice("empty");
-        chatStore.invalidateHistory(stableSessionId);
-        await loadHistory(stableSessionId);
+        if (aroundGenRef.current !== gen) return false;
+        if (page.generation !== anchorWindow.generation) {
+          await loadLatest(stableSessionId, "generation");
+          return false;
+        }
+        const incoming = convertAroundMessages(page.messages, agentId);
+        if (page.anchor_stale) setAnchorNotice("stale");
+        // A window is opened only with nonempty messages. An empty page may
+        // exhaust one cursor, but must not replace the other side or the target.
+        setAnchorWindow((current) => {
+          if (!current || current.generation !== page.generation)
+            return current;
+          return {
+            ...current,
+            messages: mergeAroundPages(current.messages, incoming, direction),
+            anchorStale: current.anchorStale || page.anchor_stale,
+            ...(older
+              ? { hasOlder: page.has_older, olderCursor: page.older_cursor }
+              : { hasNewer: page.has_newer, newerCursor: page.newer_cursor }),
+          };
+        });
+        setHistoryError(false);
+        return true;
+      } catch {
+        if (aroundGenRef.current === gen) {
+          failedHistoryOperation.current = older
+            ? "around_older"
+            : "around_newer";
+          setHistoryError(true);
+        }
         return false;
+      } finally {
+        if (aroundGenRef.current === gen) {
+          aroundPageInFlightRef.current = false;
+          setAnchorLoading(false);
+        }
       }
-      setAnchorWindow((current) => {
-        if (!current) return current;
-        if (current.generation !== around.generation) return current;
-        return {
-          ...current,
-          messages: mergeAroundPages(current.messages, incoming, "older"),
-          hasOlder: around.has_older,
-          olderCursor: around.older_cursor,
-          anchorStale: current.anchorStale || around.anchor_stale,
-          generation: current.generation,
-        };
-      });
-      setHistoryError(false);
-      return true;
-    } catch {
-      if (aroundGenRef.current === gen) {
-        failedHistoryOperation.current = "around_older";
-        setHistoryError(true);
-      }
-      return false;
-    } finally {
-      if (aroundGenRef.current === gen) {
-        aroundPageInFlightRef.current = false;
-        setAnchorLoading(false);
-      }
-    }
-  }, [
-    agentId,
-    anchorWindow,
-    failedHistoryOperation,
-    loadHistory,
-    setHistoryError,
-    stableSessionId,
-  ]);
+    },
+    [
+      agentId,
+      anchorWindow,
+      failedHistoryOperation,
+      loadLatest,
+      setHistoryError,
+      stableSessionId,
+    ],
+  );
 
-  const loadNewerAround = useCallback(async (): Promise<boolean> => {
-    if (!agentId || !anchorWindow?.hasNewer || !anchorWindow.newerCursor) {
-      return false;
-    }
-    if (aroundPageInFlightRef.current) return false;
-    const gen = aroundGenRef.current;
-    aroundPageInFlightRef.current = true;
-    setAnchorLoading(true);
-    try {
-      const around = await threadSearchApi.historyAround(
-        agentId,
-        stableSessionId,
-        {
-          direction: "newer",
-          cursor: anchorWindow.newerCursor,
-        },
-      );
-      if (aroundGenRef.current !== gen) return false;
-      if (around.generation !== anchorWindow.generation) {
-        setAnchorWindow(null);
-        setAnchorNotice("generation");
-        setAnchorLoading(false);
-        chatStore.invalidateHistory(stableSessionId);
-        await loadHistory(stableSessionId);
-        return false;
-      }
-      const incoming = convertAroundMessages(around.messages, agentId);
-      if (around.anchor_stale) {
-        setAnchorNotice(
-          incoming.length > 0 || anchorWindow.messages.length > 0
-            ? "stale"
-            : "empty",
-        );
-      }
-      if (incoming.length === 0 && anchorWindow.messages.length === 0) {
-        setAnchorWindow(null);
-        setAnchorNotice("empty");
-        chatStore.invalidateHistory(stableSessionId);
-        await loadHistory(stableSessionId);
-        return false;
-      }
-      setAnchorWindow((current) => {
-        if (!current) return current;
-        if (current.generation !== around.generation) return current;
-        return {
-          ...current,
-          messages: mergeAroundPages(current.messages, incoming, "newer"),
-          hasNewer: around.has_newer,
-          newerCursor: around.newer_cursor,
-          anchorStale: current.anchorStale || around.anchor_stale,
-          generation: current.generation,
-        };
-      });
-      setHistoryError(false);
-      return true;
-    } catch {
-      if (aroundGenRef.current === gen) {
-        failedHistoryOperation.current = "around_newer";
-        setHistoryError(true);
-      }
-      return false;
-    } finally {
-      if (aroundGenRef.current === gen) {
-        aroundPageInFlightRef.current = false;
-        setAnchorLoading(false);
-      }
-    }
-  }, [
-    agentId,
-    anchorWindow,
-    failedHistoryOperation,
-    loadHistory,
-    setHistoryError,
-    stableSessionId,
-  ]);
+  const loadOlderAround = useCallback(
+    (limit?: number) => loadAroundPage("older", limit),
+    [loadAroundPage],
+  );
+  const loadNewerAround = useCallback(
+    (limit?: number) => loadAroundPage("newer", limit),
+    [loadAroundPage],
+  );
 
-  const exitAnchorWindow = useCallback(async () => {
-    resetAnchorWindow();
-    chatStore.invalidateHistory(stableSessionId);
-    await loadHistory(stableSessionId);
-  }, [loadHistory, resetAnchorWindow, stableSessionId]);
+  const exitAnchorWindow = useCallback(
+    () => loadLatest(stableSessionId),
+    [loadLatest, stableSessionId],
+  );
 
   return {
     anchorWindow,

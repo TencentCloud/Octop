@@ -108,6 +108,7 @@ export default function MessageList(props: MessageListProps) {
   const prevInitialLoadingRef = useRef(false);
   const scrollHeightBeforePrependRef = useRef<number | null>(null);
   const loadMoreRequestedRef = useRef(false);
+  const findPagingRef = useRef(false);
   const canLoadOlderRef = useRef(false);
   /** Virtuoso reports at-top separately — scrollTop is not near 0 with firstItemIndex. */
   const atTopRef = useRef(false);
@@ -220,9 +221,11 @@ export default function MessageList(props: MessageListProps) {
     useVirtual,
   };
 
-  const requestOlderMessages = useCallback(() => {
+  const requestOlderMessages = useCallback((limit?: number) => {
     const g = loadOlderGateRef.current;
     if (
+      // Mounting Virtuoso after a find page can also trigger a near-top load.
+      (findPagingRef.current && limit === undefined) ||
       !canLoadOlderRef.current ||
       !g.historyHasMore ||
       g.historyLoadingMore ||
@@ -239,7 +242,7 @@ export default function MessageList(props: MessageListProps) {
     const anchorGroup = messageGroupsRef.current[0];
     prependAnchorIdRef.current = anchorGroup?.messages[0]?.id ?? null;
     loadMoreRequestedRef.current = true;
-    void Promise.resolve(g.onLoadMoreHistory()).then(
+    void Promise.resolve(g.onLoadMoreHistory(limit)).then(
       (started) => {
         // Early-return in loadMoreHistory leaves historyLoadingMore false, so the
         // effect below never clears this latch — release it explicitly.
@@ -444,7 +447,7 @@ export default function MessageList(props: MessageListProps) {
                 variant="link"
                 size="sm"
                 className="h-auto px-1 py-0 text-[12px]"
-                onClick={requestOlderMessages}
+                onClick={() => requestOlderMessages()}
               >
                 {t("chat.loadEarlierMessages")}
               </Button>
@@ -455,16 +458,16 @@ export default function MessageList(props: MessageListProps) {
     );
   }, [historyHasMore, historyLoadingMore, requestOlderMessages, t]);
 
-  // Global search opens a history window once. Paging must not pull the
-  // reader back to the anchor, and only in-conversation find paints text.
-  const lastAnchor = useRef<string | null>(null);
+  // Prepending preserves the message object. Reopening even the same hit
+  // creates a new one, so only an explicit jump repositions the reader.
+  const anchorMessage = messageGroups[targetGroupIndex]?.messages.find(
+    (msg) => msg.anchorKey === targetAnchorKey,
+  );
+  const lastAnchor = useRef<typeof anchorMessage>(undefined);
   useEffect(() => {
-    if (!targetAnchorKey || targetGroupIndex < 0) {
-      lastAnchor.current = null;
-      return;
-    }
-    const key = JSON.stringify([stableSessionKey, targetAnchorKey]);
-    if (lastAnchor.current === key) return;
+    if (lastAnchor.current === anchorMessage) return;
+    lastAnchor.current = anchorMessage;
+    if (!anchorMessage) return;
     if (useVirtual) {
       virtuosoRef.current?.scrollToIndex({
         index: targetGroupIndex,
@@ -475,8 +478,7 @@ export default function MessageList(props: MessageListProps) {
         ?.querySelector('[data-search-anchor="true"]')
         ?.scrollIntoView?.({ block: "center" });
     }
-    lastAnchor.current = key;
-  }, [stableSessionKey, targetAnchorKey, targetGroupIndex, useVirtual]);
+  }, [anchorMessage, targetGroupIndex, useVirtual]);
 
   const refreshFooter = useMemo(() => {
     if (!historyRefreshing) return null;
@@ -791,6 +793,8 @@ export default function MessageList(props: MessageListProps) {
             stopFollowing={stopFollowing}
             loading={!!(loading || historyLoadingMore)}
             historyError={historyError}
+            pageSize={pauseAutoScroll ? 100 : 200}
+            paging={findPagingRef}
             loadPage={
               historyHasMore
                 ? requestOlderMessages
@@ -842,7 +846,7 @@ export default function MessageList(props: MessageListProps) {
           atBottomStateChange={handleAtBottomChange}
           atTopStateChange={handleAtTopStateChange}
           atTopThreshold={200}
-          startReached={requestOlderMessages}
+          startReached={() => requestOlderMessages()}
           scrollerRef={bindVirtualScroller}
           components={virtuosoComponents}
           itemContent={(index, group) =>

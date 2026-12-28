@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from typing import Any
+from itertools import batched
+from typing import Any, NamedTuple
 
 from octop.infra.db.repos.thread_messages import ThreadMessageRow
 from octop.infra.db.repos.threads import ThreadRow
@@ -106,73 +107,28 @@ def projections_from_snapshot(conn: Any, thread_ids: Sequence[str]) -> dict[str,
     return out
 
 
-def messages_from_snapshot(
-    conn: Any,
-    thread_id: str,
-    seqs: Sequence[int],
-    *,
-    expected_generation: int,
-) -> list[ThreadMessageRow] | None:
-    status, generation = projection_from_snapshot(conn, thread_id)
-    if status != "ready" or generation != expected_generation:
-        return None
-    wanted = [int(seq) for seq in seqs]
-    if not wanted:
-        return []
-    placeholders = ",".join("?" for _ in wanted)
-    rows = conn.execute(
-        "SELECT seq, message_id, role, message_json, created_at FROM thread_messages "
-        f"WHERE thread_id = ? AND seq IN ({placeholders}) ORDER BY seq",
-        (thread_id, *wanted),
-    ).fetchall()
-    return [ThreadMessageRow.from_row(row) for row in rows]
-
-
 def message_map_from_snapshot(
     conn: Any,
     wanted: Sequence[tuple[str, int, int]],
+    projections: Mapping[str, tuple[str, int]],
 ) -> dict[tuple[str, int], ThreadMessageRow]:
-    """Load ready messages for ``(thread_id, seq, generation)`` triples."""
-    by_thread: dict[str, list[tuple[int, int]]] = {}
-    for thread_id, seq, generation in wanted:
-        by_thread.setdefault(thread_id, []).append((int(seq), int(generation)))
-    projections = projections_from_snapshot(conn, list(by_thread))
-    allowed: dict[str, set[int]] = {}
-    for thread_id, items in by_thread.items():
-        status, generation = projections.get(thread_id, ("pending", 1))
-        if status != "ready":
-            continue
-        seqs = {seq for seq, expected in items if expected == generation}
-        if seqs:
-            allowed[thread_id] = seqs
-    if not allowed:
-        return {}
-    thread_ids = list(allowed)
-    seq_values = sorted({seq for values in allowed.values() for seq in values})
-    thread_ph = ",".join("?" for _ in thread_ids)
-    seq_ph = ",".join("?" for _ in seq_values)
-    rows = conn.execute(
-        "SELECT thread_id, seq, message_id, role, message_json, created_at FROM thread_messages "
-        f"WHERE thread_id IN ({thread_ph}) AND seq IN ({seq_ph}) ORDER BY thread_id, seq",
-        (*thread_ids, *seq_values),
-    ).fetchall()
+    """Fetch only the exact candidate pairs in this snapshot's ready generations."""
+    pairs = dict.fromkeys(
+        (tid, seq) for tid, seq, gen in wanted if projections.get(tid) == ("ready", gen)
+    )
     out: dict[tuple[str, int], ThreadMessageRow] = {}
-    for row in rows:
-        thread_id = str(row["thread_id"])
-        seq = int(row["seq"])
-        if seq not in allowed.get(thread_id, ()):
-            continue
-        out[(thread_id, seq)] = ThreadMessageRow.from_row(row)
+    # Two binds per pair. Stay below the 999-parameter SQLite limit.
+    for chunk in batched(pairs, 400):
+        values = ",".join("(?, ?)" for _ in chunk)
+        rows = conn.execute(
+            f"WITH wanted(tid, n) AS (VALUES {values}) "
+            "SELECT m.thread_id, m.seq, m.message_id, m.role, m.message_json, m.created_at "
+            "FROM wanted JOIN thread_messages m ON m.thread_id = wanted.tid AND m.seq = wanted.n",
+            tuple(value for pair in chunk for value in pair),
+        ).fetchall()
+        for row in rows:
+            out[(str(row["thread_id"]), int(row["seq"]))] = ThreadMessageRow.from_row(row)
     return out
-
-
-def thread_messages_from_snapshot(conn: Any, thread_id: str) -> list[ThreadMessageRow]:
-    rows = conn.execute(
-        "SELECT seq, message_id, role, message_json, created_at FROM thread_messages "
-        "WHERE thread_id = ? ORDER BY seq",
-        (thread_id,),
-    ).fetchall()
-    return [ThreadMessageRow.from_row(row) for row in rows]
 
 
 def decode_message_json(raw: str) -> dict[str, Any] | None:
@@ -241,6 +197,16 @@ def list_visible_threads_for_titles(
     return [ThreadRow.from_row(row) for row in rows]
 
 
+class ArtifactThread(NamedTuple):
+    thread_id: str
+    agent_id: str
+    last_active: int
+    artifacts: str
+    user_id: int
+    contributed: bool
+    title: str | None
+
+
 def list_artifact_thread_batch(
     conn: Any,
     *,
@@ -249,8 +215,10 @@ def list_artifact_thread_batch(
     thread_id: str | None,
     after: tuple[int, str] | None,
     limit: int,
-) -> list[tuple[str, str, int, str | None, int, bool, str | None]]:
-    is_pg = _is_pg_conn(conn)
+    inclusive: bool = False,
+    before: tuple[int, str] | None = None,
+) -> list[ArtifactThread]:
+    id_expr = 'thread_id COLLATE "C"' if _is_pg_conn(conn) else "thread_id"
     sql = [
         "SELECT thread_id, agent_id, last_active, artifacts, user_id, contributed, title "
         "FROM threads WHERE artifacts IS NOT NULL AND artifacts != '[]' "
@@ -267,32 +235,24 @@ def list_artifact_thread_batch(
         sql.append(f"AND agent_id IN ({placeholders})")
         params.extend(agent_ids)
     if after is not None:
-        if is_pg:
-            sql.append(
-                'AND (last_active < ? OR (last_active = ? AND thread_id COLLATE "C" < ? COLLATE "C"))'
-            )
-        else:
-            sql.append("AND (last_active < ? OR (last_active = ? AND thread_id < ?))")
-        params.extend([after[0], after[0], after[1]])
-    if is_pg:
-        sql.append('ORDER BY last_active DESC, thread_id COLLATE "C" DESC LIMIT ?')
-    else:
-        sql.append("ORDER BY last_active DESC, thread_id DESC LIMIT ?")
+        op = "<=" if inclusive else "<"
+        sql.append(f"AND (last_active, {id_expr}) {op} (?, ?)")
+        params.extend(after)
+    if before is not None:
+        sql.append(f"AND (last_active, {id_expr}) > (?, ?)")
+        params.extend(before)
+    sql.append(f"ORDER BY last_active DESC, {id_expr} DESC LIMIT ?")
     params.append(limit)
     rows = conn.execute(" ".join(sql), params).fetchall()
-    out: list[tuple[str, str, int, str | None, int, bool, str | None]] = []
-    for row in rows:
-        artifacts = row["artifacts"]
-        title = row["title"]
-        out.append(
-            (
-                str(row["thread_id"]),
-                str(row["agent_id"]),
-                int(row["last_active"]),
-                str(artifacts) if artifacts is not None else None,
-                int(row["user_id"]),
-                bool(row["contributed"]),
-                str(title) if title is not None else None,
-            )
+    return [
+        ArtifactThread(
+            str(row["thread_id"]),
+            str(row["agent_id"]),
+            int(row["last_active"]),
+            str(row["artifacts"]),
+            int(row["user_id"]),
+            bool(row["contributed"]),
+            row["title"],
         )
-    return out
+        for row in rows
+    ]

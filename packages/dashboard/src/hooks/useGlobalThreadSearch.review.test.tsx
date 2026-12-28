@@ -123,6 +123,20 @@ describe("useGlobalThreadSearch review regressions", () => {
     vi.useRealTimers();
   });
 
+  it("clears the pending first page when the query is erased", async () => {
+    search.mockImplementationOnce(() => new Promise(() => {}));
+    const { result } = hook();
+    act(() => {
+      result.current.setQuery("星图");
+      result.current.submitNow();
+    });
+    expect(result.current.loading).toBe(true);
+    act(() => result.current.setQuery(""));
+    expect(search.mock.calls[0][0].signal?.aborted).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.loadingMore).toBe(false);
+  });
+
   it("keeps normal search available when recent conversations fail", async () => {
     vi.mocked(threadSearchApi.recent).mockRejectedValueOnce(
       new Error("unavailable"),

@@ -83,34 +83,23 @@ class ThreadMessageRepo:
         *,
         expected_generation: int | None = None,
     ) -> list[ThreadMessageRow] | None:
-        wanted = [int(seq) for seq in seqs]
+        """Return None for stale projections, or the matching rows in sequence order."""
+        if isinstance(seqs, range) and seqs.step == 1 and seqs:
+            predicate = "tm.seq BETWEEN ? AND ?"
+            params = [seqs[0], seqs[-1]]
+        else:
+            params = [int(seq) for seq in seqs]
+            predicate = f"tm.seq IN ({','.join('?' for _ in params)})" if params else "1=0"
         with self._db.connect() as conn:
-            if not wanted:
-                state = conn.execute(
-                    "SELECT status, generation FROM thread_history_projection WHERE thread_id = ?",
-                    (thread_id,),
-                ).fetchone()
-                if state is None or str(state["status"]) != "ready":
-                    return None
-                generation = int(state["generation"])
-                if expected_generation is not None and generation != expected_generation:
-                    return None
-                return []
-            placeholders = ",".join("?" for _ in wanted)
             rows = conn.execute(
-                "SELECT p.status, p.generation, tm.seq, tm.message_id, tm.role, "
-                "tm.message_json, tm.created_at FROM thread_history_projection p "
+                "SELECT tm.seq, tm.message_id, tm.role, tm.message_json, tm.created_at "
+                "FROM thread_history_projection p "
                 "LEFT JOIN thread_messages tm ON tm.thread_id = p.thread_id "
-                f"AND tm.seq IN ({placeholders}) WHERE p.thread_id = ? ORDER BY tm.seq",
-                (*wanted, thread_id),
+                f"AND {predicate} WHERE p.thread_id = ? AND p.status = 'ready' "
+                "AND p.generation = COALESCE(?, p.generation) ORDER BY tm.seq",
+                (*params, thread_id, expected_generation),
             ).fetchall()
         if not rows:
-            return None
-        first = rows[0]
-        if str(first["status"]) != "ready":
-            return None
-        generation = int(first["generation"])
-        if expected_generation is not None and generation != expected_generation:
             return None
         return [ThreadMessageRow.from_row(row) for row in rows if row["seq"] is not None]
 

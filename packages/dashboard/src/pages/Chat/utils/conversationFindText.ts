@@ -1,22 +1,36 @@
+import type { Nodes } from "mdast";
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
+import { countFindMatches } from "@/utils/domSearchHighlight";
 import { layoutAssistantTurnHitl } from "./layoutAssistantTurnHitl";
 import { splitAssistantTurn } from "./messageContent";
 import type { MessageGroup } from "./messageGrouping";
 
-// Approximate unmounted Markdown. Mounted rows use the actual rendered text.
+// Match the renderer's Markdown grammar without mounting offscreen messages.
+const parser = unified().use(remarkParse).use(remarkGfm);
+
+function visibleText(node: Nodes): string {
+  if ("value" in node) return node.value;
+  if (node.type === "break") return "\n";
+  if (!("children" in node)) return "";
+  // Match findTextRanges: join inline spans, separate blocks and table cells.
+  const block = [
+    "root",
+    "blockquote",
+    "list",
+    "listItem",
+    "table",
+    "tableRow",
+    "footnoteDefinition",
+  ].includes(node.type);
+  return node.children.map(visibleText).join(block ? "\n" : "");
+}
+
 function answerText(markdown: string): string {
-  return markdown
-    .split(/^ {0,3}(?:`{3,}|~{3,})[^\n]*\n?/gm)
-    .map((part, i) =>
-      i % 2
-        ? part
-        : part
-            .replace(/^ {0,3}(?:#{1,6}|>|[-*+]|\d+\.)[ \t]+/gm, "")
-            .replace(/!?\[([^\][\n]*)\]\([^\n)]*\)/g, (link, label) =>
-              link.startsWith("!") ? "" : label,
-            )
-            .replace(/(`|\*{1,3}|__|~~)([^`*~\n]+?)\1/g, "$2"),
-    )
-    .join("");
+  // Plain one-line replies need no parsing.
+  if (!/[\\\r\n`*_~[&<>]|^(?:[#>+-]|\d+[.)])/.test(markdown)) return markdown;
+  return visibleText(parser.parse(markdown));
 }
 
 export function conversationFindText({ messages }: MessageGroup): string {
@@ -33,4 +47,45 @@ export function conversationFindText({ messages }: MessageGroup): string {
     })
     .filter(Boolean)
     .join("\n");
+}
+
+// Pagination and streaming rebuild group wrappers. Cache the visible text
+// across queries, invalidating it if any message in the group changes.
+export function createConversationCounter() {
+  type Messages = MessageGroup["messages"];
+  const cache = new WeakMap<
+    Messages[number],
+    {
+      messages: Messages;
+      text?: string;
+      query?: string;
+      count: number;
+    }
+  >();
+  return (
+    group: MessageGroup,
+    query: string,
+    rendered?: number,
+    shouldYield?: () => boolean,
+  ) => {
+    const { messages } = group;
+    let entry = cache.get(messages[0]);
+    const previous = entry?.messages;
+    if (
+      !entry ||
+      previous?.length !== messages.length ||
+      messages.some((message, i) => previous[i] !== message)
+    ) {
+      entry = { messages, count: 0 };
+      cache.set(messages[0], entry);
+    }
+    if (rendered !== undefined) entry.count = rendered;
+    else if (entry.query !== query) {
+      if (entry.text === undefined && shouldYield?.()) return undefined;
+      entry.text ??= conversationFindText(group);
+      entry.count = countFindMatches(entry.text, query);
+    }
+    entry.query = query;
+    return entry.count;
+  };
 }

@@ -52,6 +52,7 @@ vi.mock("react-virtuoso", () => ({
       itemContent,
       context,
       scrollerRef,
+      startReached,
       initialTopMostItemIndex,
     }: {
       data: Array<{ messages: ChatMessage[] }>;
@@ -61,6 +62,7 @@ vi.mock("react-virtuoso", () => ({
       ) => unknown;
       context?: { footer?: unknown };
       scrollerRef: (node: HTMLDivElement | null) => void;
+      startReached: (index: number) => void;
       initialTopMostItemIndex?: number;
     },
     _ref,
@@ -69,6 +71,7 @@ vi.mock("react-virtuoso", () => ({
       <div
         data-testid="virtuoso"
         data-start={initialTopMostItemIndex}
+        onScroll={() => startReached(0)}
         ref={scrollerRef}
       >
         {data.map((group, index) => (
@@ -172,6 +175,11 @@ describe("MessageList global search anchors", () => {
       />,
     );
     expect(scrollIntoView).toHaveBeenCalledOnce();
+    // Reopening the same result replaces the window, unlike an older page.
+    rerender(
+      <MessageList messages={first.map((m) => ({ ...m }))} {...props} />,
+    );
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the return-to-latest action and reports stale results", () => {
@@ -312,8 +320,8 @@ describe("MessageList conversation find", () => {
     );
     expect(highlights.get("octop-search-hit")?.size).toBe(2);
     const position = () => screen.getByRole("status").textContent;
+    await waitFor(() => expect(position()).toMatch(/^[1-3] \/ 3$/));
     const start = position();
-    expect(start).toMatch(/^[1-3] \/ 3$/);
     fireEvent.keyDown(window, { key: "g", metaKey: true });
     await waitFor(() => expect(position()).not.toBe(start));
     const next = position();
@@ -354,17 +362,18 @@ describe("MessageList conversation find", () => {
     );
     expect(older).not.toHaveBeenCalled();
     find("needle");
-    await waitFor(() => expect(older).toHaveBeenCalled());
+    await waitFor(() => expect(older).toHaveBeenCalledWith(200));
     const messages = [message("old needle", "user", "msg:old"), hit];
     rerender(
       <MessageList
         {...props}
         messages={messages}
+        pauseAutoScroll
         historyHasNewer
         onLoadNewerHistory={newer}
       />,
     );
-    await waitFor(() => expect(newer).toHaveBeenCalled());
+    await waitFor(() => expect(newer).toHaveBeenCalledWith(100));
     rerender(
       <MessageList
         {...props}
@@ -374,6 +383,54 @@ describe("MessageList conversation find", () => {
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(/\/ 3$/),
     );
+  });
+
+  it("keeps find page sizes when Virtuoso mounts and restores normal scrolling on Escape", async () => {
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(2000);
+    const older = vi.fn(async () => true);
+    const history = {
+      ...props,
+      historyHasMore: true,
+      onLoadMoreHistory: older,
+    };
+    const { rerender } = render(<MessageList {...history} />);
+    const box = find("needle");
+    await waitFor(() => expect(older).toHaveBeenCalledWith(200));
+    rerender(<MessageList {...history} historyLoadingMore />);
+    const messages = Array.from({ length: 44 }, (_, i) =>
+      message(String(i), i % 2 ? "assistant" : "user", `msg:${i}`),
+    );
+    rerender(<MessageList {...history} messages={messages} />);
+    fireEvent.scroll(screen.getByTestId("virtuoso"));
+    await waitFor(() => expect(older).toHaveBeenCalledTimes(2));
+    expect(older).toHaveBeenLastCalledWith(200);
+    rerender(
+      <MessageList {...history} messages={messages} historyLoadingMore />,
+    );
+    fireEvent.keyDown(box, { key: "Escape" });
+    rerender(<MessageList {...history} messages={messages} />);
+    fireEvent.scroll(screen.getByTestId("virtuoso"));
+    expect(older).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("stops paging on Escape while an earlier request finishes", async () => {
+    const load = vi.fn(async () => true);
+    const pending = {
+      ...props,
+      historyHasNewer: true,
+      onLoadNewerHistory: load,
+    };
+    const { rerender } = render(<MessageList {...pending} />);
+    const box = find("needle");
+    await waitFor(() => expect(load).toHaveBeenCalledOnce());
+    rerender(<MessageList {...pending} historyLoadingMore />);
+    fireEvent.keyDown(box, { key: "Escape" });
+    rerender(<MessageList {...pending} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(load).toHaveBeenCalledOnce();
+    expect(highlights.size).toBe(0);
   });
 
   it("reports partial results when loading history fails", async () => {

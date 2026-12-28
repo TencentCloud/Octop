@@ -26,7 +26,7 @@ from octop.infra.search.contracts import (
     SearchStatusSnapshot,
 )
 from octop.infra.search.cursors import cursor_matches, decode_cursor, encode_cursor
-from octop.infra.search.files import file_tier, page_visible_files, parse_file_after
+from octop.infra.search.files import page_visible_files, parse_file_after
 from octop.infra.search.query_plan import (
     QueryPlan,
     is_contiguous_phrase,
@@ -43,12 +43,12 @@ from octop.infra.search.snapshot import (
     searchable_message_payload,
     threads_from_snapshot,
 )
+from octop.infra.search.text import mapped_span
 from octop.infra.search.text_api import SearchTextApi, load_search_text_api
 
 _DEFAULT_TIME_BUDGET_S = 0.75
 _TIERS = ("title", "phrase", "multi")
 _SNIPPET_RADIUS = 40
-_FILE_TIER_RANK = {"filename": 0, "extension": 1, "filename_substr": 2, "path_substr": 3}
 
 
 class _CursorInvalid(Exception):
@@ -271,27 +271,16 @@ class GlobalSearchService:
         cursor: str | None,
         limit: int,
     ) -> FilesPage:
-        stale = False
+        bind = _cursor_bind(scope, plan, snapshot, kind="files")
         after = None
         if cursor:
             payload = decode_cursor(cursor)
-            expected = _cursor_bind(scope, plan, snapshot, kind="files")
-            if payload is None or not cursor_matches(payload, expected):
-                stale = True
-            else:
-                raw_pos = payload.get("pos")
-                if raw_pos is None:
-                    after = None
-                elif isinstance(raw_pos, dict):
-                    if parse_file_after(raw_pos) is None:
-                        stale = True
-                    else:
-                        after = raw_pos
-                else:
-                    stale = True
-        if stale:
-            return FilesPage(items=(), next_cursor=None, cursor_stale=True)
-        page, nxt, more = page_visible_files(
+            if payload is None or not cursor_matches(payload, bind):
+                return FilesPage(items=(), next_cursor=None, cursor_stale=True)
+            pos = payload.get("pos")
+            if not isinstance(pos, dict) or (after := parse_file_after(pos)) is None:
+                return FilesPage(items=(), next_cursor=None, cursor_stale=True)
+        page, nxt = page_visible_files(
             self._services,
             scope=scope,
             plan=plan,
@@ -299,22 +288,7 @@ class GlobalSearchService:
             after=after,
             text_api=self._text(),
         )
-        next_cursor = None
-        if more and nxt is not None:
-            tier = file_tier(nxt.relative_path, plan) or "path_substr"
-            rank = _FILE_TIER_RANK[tier]
-            next_cursor = encode_cursor(
-                {
-                    **_cursor_bind(scope, plan, snapshot, kind="files"),
-                    "pos": {
-                        "tier": rank,
-                        "last_active": nxt.last_active,
-                        "thread_id": nxt.thread_id,
-                        "producer": nxt.producer_agent_id,
-                        "path": nxt.relative_path,
-                    },
-                }
-            )
+        next_cursor = encode_cursor({**bind, "pos": nxt._asdict()}) if nxt else None
         return FilesPage(items=tuple(page), next_cursor=next_cursor)
 
     def _ensure_worker_store(self, snapshot: SearchStatusSnapshot) -> Any:
@@ -539,7 +513,7 @@ class GlobalSearchService:
         plan: QueryPlan,
         tier: str,
     ) -> Iterator[ConversationHitItem | None]:
-        thread_ids = [str(cand.get("thread_id") or "") for cand in batch]
+        thread_ids = list(dict.fromkeys(str(cand.get("thread_id") or "") for cand in batch))
         wanted_msgs: list[tuple[str, int, int]] = []
         for cand in batch:
             kind = str(cand.get("kind") or "")
@@ -555,7 +529,7 @@ class GlobalSearchService:
             threads = threads_from_snapshot(conn, thread_ids)
             agent_names = agent_names_from_snapshot(conn, [t.agent_id for t in threads.values()])
             projections = projections_from_snapshot(conn, thread_ids)
-            messages = message_map_from_snapshot(conn, wanted_msgs)
+            messages = message_map_from_snapshot(conn, wanted_msgs, projections)
         for cand in batch:
             yield self._recheck_loaded(
                 cand,
@@ -587,10 +561,10 @@ class GlobalSearchService:
         kind = str(cand.get("kind") or "")
         if kind == "title" or tier == "title":
             title = thread.title or ""
-            norm, _ = self._text().normalize_with_map(title)
+            norm, mapping = self._text().normalize_with_map(title)
             if not verify_segments(norm, plan, title_only=True):
                 return None
-            snippet, highlights = _snippet_and_highlights(title, plan, self._text())
+            snippet, highlights = _snippet_and_highlights(title, plan, norm, mapping)
             _, generation = projections.get(thread_id, ("pending", 1))
             return ConversationHitItem(
                 thread_id=thread.thread_id,
@@ -620,12 +594,12 @@ class GlobalSearchService:
         if decoded is None:
             return None
         display = self._text().extract_searchable_message_text(decoded)
-        norm, _mapping = self._text().normalize_with_map(display)
+        norm, mapping = self._text().normalize_with_map(display)
         if not verify_segments(norm, plan):
             return None
         if is_contiguous_phrase(norm, plan) != (tier == "phrase"):
             return None
-        snippet, highlights = _snippet_and_highlights(display, plan, self._text())
+        snippet, highlights = _snippet_and_highlights(display, plan, norm, mapping)
         message_id = row.message_id
         anchor = f"msg:{message_id}" if message_id else f"seq:{generation}:{int(seq)}"
         role: ConversationHitRole = (
@@ -686,34 +660,16 @@ def _cursor_bind(
 
 
 def _snippet_and_highlights(
-    display: str, plan: QueryPlan, text_api: SearchTextApi
+    display: str, plan: QueryPlan, norm: str, mapping: Sequence[int]
 ) -> tuple[str, tuple[SearchHighlightSpan, ...]]:
-    if not display:
-        return "", ()
-    norm, mapping = text_api.normalize_with_map(display)
+    terms = (plan.normalized,) if plan.normalized in norm else plan.segments
     spans: list[SearchHighlightSpan] = []
-    first_start = 0
-    found = False
-    for seg in plan.segments:
-        idx = norm.find(seg)
-        if idx < 0:
-            continue
-        start = _map_index(mapping, idx, len(display))
-        end = _map_end(mapping, idx + len(seg), len(display))
-        if end < start:
-            end = start
-        spans.append(SearchHighlightSpan(start=start, end=end))
-        if not found:
-            first_start = start
-            found = True
-    if plan.normalized and plan.normalized in norm:
-        idx = norm.find(plan.normalized)
-        start = _map_index(mapping, idx, len(display))
-        end = _map_end(mapping, idx + len(plan.normalized), len(display))
-        spans = [SearchHighlightSpan(start=start, end=end)]
-        first_start = start
-        found = True
-    snippet_start = max(0, first_start - _SNIPPET_RADIUS) if found else 0
+    for term in terms:
+        idx = norm.find(term)
+        if idx >= 0:
+            start, end = mapped_span(mapping, idx, idx + len(term), len(display))
+            spans.append(SearchHighlightSpan(start=start, end=end))
+    snippet_start = max(0, spans[0].start - _SNIPPET_RADIUS) if spans else 0
     snippet_end = min(len(display), snippet_start + 80)
     snippet = display[snippet_start:snippet_end]
     shifted = tuple(
@@ -725,23 +681,3 @@ def _snippet_and_highlights(
         if span.end > snippet_start and span.start < snippet_end
     )
     return snippet, shifted
-
-
-def _map_index(mapping: Sequence[int], norm_index: int, display_len: int) -> int:
-    if not mapping:
-        return min(max(norm_index, 0), display_len)
-    if norm_index <= 0:
-        return mapping[0]
-    if norm_index >= len(mapping):
-        return display_len
-    return mapping[norm_index]
-
-
-def _map_end(mapping: Sequence[int], norm_end: int, display_len: int) -> int:
-    if not mapping:
-        return min(max(norm_end, 0), display_len)
-    if norm_end <= 0:
-        return 0
-    if norm_end >= len(mapping):
-        return display_len
-    return mapping[norm_end]

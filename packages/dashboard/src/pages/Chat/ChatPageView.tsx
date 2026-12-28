@@ -392,17 +392,7 @@ export function ChatPageView(outer: Record<string, any>) {
                         }
                         thinkingStartedAt={outer.thinkingStartedAt}
                         sessionKey={outer.activeThreadId ?? undefined}
-                        onRegenerate={outer.handleRegenerate}
-                        onDisableStreamUsage={outer.handleDisableStreamUsage}
-                        onEditUserMessage={outer.handleEditUserMessage}
-                        onWithdrawSteer={outer.handleWithdrawSteer}
-                        onForkAssistantMessage={
-                          outer.handleForkAssistantMessage
-                        }
-                        forkDisabled={outer.forkDisabled}
-                        forkDisabledHint={outer.forkDisabledHint}
-                        onAcpPermissionSelect={outer.handleAcpPermissionSelect}
-                        onHitlDecision={outer.handleHitlDecision}
+                        {...outer.messageActions}
                         onTurnRailVisibilityChange={outer.setTurnRailVisible}
                         onOpenBrowser={
                           outer.hasBrowserTool

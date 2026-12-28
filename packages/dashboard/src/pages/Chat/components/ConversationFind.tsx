@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -16,12 +22,15 @@ import ConversationFindBar from "./ConversationFindBar";
 interface Props extends FindViewport {
   loading: boolean;
   historyError?: boolean;
-  loadPage?: () => unknown;
+  pageSize: number;
+  paging: RefObject<boolean>;
+  loadPage?: (limit: number) => unknown;
 }
 
 export default function ConversationFind(props: Props) {
   const { t } = useTranslation();
-  const { wrapperRef, loading, historyError, loadPage } = props;
+  const { wrapperRef, loading, historyError, loadPage, pageSize, paging } =
+    props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -31,15 +40,35 @@ export default function ConversationFind(props: Props) {
   const fetchingHistory = Boolean(
     phrase && !historyError && (loading || loadPage),
   );
-  const matches = useConversationMatches(phrase, props, fetchingHistory);
+  const matches = useConversationMatches(phrase, props, fetchingHistory, open);
 
-  // Use the chat's normal pagers, including their scroll preservation and
-  // history permissions. Stop requesting pages on close or a failed read.
+  // Only debounce the first request. Continue serially through the same
+  // history with larger pages until the query clears or a read fails.
+  useLayoutEffect(() => {
+    if (!fetchingHistory) return;
+    return () => {
+      paging.current = false;
+    };
+  }, [fetchingHistory, paging]);
   useEffect(() => {
-    if (!phrase || loading || historyError || !loadPage) return;
-    const timer = window.setTimeout(() => void loadPage(), 120);
+    if (!fetchingHistory || loading || !loadPage) return;
+    const timer = window.setTimeout(
+      () => {
+        paging.current = true;
+        void loadPage(pageSize);
+      },
+      paging.current ? 0 : 120,
+    );
     return () => window.clearTimeout(timer);
-  }, [phrase, loading, historyError, loadPage, props.groups.length]);
+  }, [
+    phrase,
+    fetchingHistory,
+    loading,
+    loadPage,
+    pageSize,
+    paging,
+    props.groups.length,
+  ]);
 
   function focus() {
     inputRef.current?.focus({ preventScroll: true });
@@ -155,8 +184,8 @@ export default function ConversationFind(props: Props) {
       query={query}
       onQueryChange={setQuery}
       onClose={close}
-      loading={fetchingHistory}
-      incomplete={!!historyError}
+      loading={fetchingHistory || matches.loadingText}
+      incomplete={!!historyError || matches.textError}
     />
   );
 }

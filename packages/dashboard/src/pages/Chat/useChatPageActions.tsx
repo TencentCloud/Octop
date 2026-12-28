@@ -466,6 +466,21 @@ export function useChatPageActions(outer: Record<string, any>) {
       onToggle={outer.toggleSidePanel}
     />
   ) : null;
+  // Search windows contain anchor IDs and may omit the latest turns. Neither
+  // editing by store ID nor forking by distance from the end is safe here.
+  const messageActions = outer.anchorWindowActive
+    ? {}
+    : {
+        onRegenerate: handleRegenerate,
+        onDisableStreamUsage: handleDisableStreamUsage,
+        onEditUserMessage: handleEditUserMessage,
+        onWithdrawSteer: outer.handleWithdrawSteer,
+        onForkAssistantMessage: handleForkAssistantMessage,
+        forkDisabled,
+        forkDisabledHint,
+        onAcpPermissionSelect: handleAcpPermissionSelect,
+        onHitlDecision: handleHitlDecision,
+      };
   return {
     activeSession,
     activeSessionTitle,
@@ -474,19 +489,13 @@ export function useChatPageActions(outer: Record<string, any>) {
     chatSidebarPanel,
     dockPopup,
     dockSplitActive,
-    forkDisabled,
-    forkDisabledHint,
-    handleAcpPermissionSelect,
+    messageActions,
     handleAskDismiss,
     handleComposerHitlPolicyChange,
-    handleDisableStreamUsage,
-    handleEditUserMessage,
-    handleForkAssistantMessage,
     handleForkSession,
     handleHitlDecision,
     handleNewChat,
     handlePromptClick,
-    handleRegenerate,
     rightDockSplit,
     sessionForkDisabled,
     sessionForkDisabledHint,

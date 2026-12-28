@@ -8,6 +8,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -17,6 +18,7 @@ from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.thread_messages import ThreadMessageInput
 from octop.infra.db.services import build_shared_services
 from octop.infra.search.contracts import SearchScopeFilter, sidecar_db_path
+from octop.infra.search.service import GlobalSearchService
 from octop.infra.search.worker import LegacyHistoryError, SearchIndexWorker, project_legacy_thread
 from octop.infra.utils.paths import PathLayout
 
@@ -89,6 +91,54 @@ def test_status_seed_retry_are_per_effective_user(tmp_path: Path) -> None:
     db.close()
 
 
+def test_first_message_before_backfill_preserves_existing_title(tmp_path: Path) -> None:
+    db, services, uid, *_ = _bundle(tmp_path)
+    _insert(services, "thr", uid)
+    worker = SearchIndexWorker(services)
+    search = GlobalSearchService(services=services, worker=worker)
+    search.warmup(actor_user_id=uid)
+    assert worker._hold_lease()
+    services.thread_message_repo.append_if_ready("thr", [_msg("first")])
+    worker._consume_outbox()
+    assert search.search(actor_user_id=uid, query="Title").items
+    store = worker.store
+    assert store is not None
+    with patch.object(store, "upsert_title", wraps=store.upsert_title) as write_title:
+        assert worker._backfill_ready_batch()
+        write_title.assert_called_once()
+    assert search.status(actor_user_id=uid).state == "complete"
+    assert search.search(actor_user_id=uid, query="Title").items
+    assert search.search(actor_user_id=uid, query="first").items
+    worker.close_store()
+    db.close()
+
+
+def test_reactivation_after_last_viewer_deleted_refreshes_contributed_thread(
+    tmp_path: Path,
+) -> None:
+    db, services, owner, viewer, *_ = _bundle(tmp_path)
+    _insert(services, "thr", owner)
+    services.thread_repo.set_contributed("thr", True)
+    worker = SearchIndexWorker(services)
+    search = GlobalSearchService(services=services, worker=worker)
+    search.warmup(actor_user_id=viewer)
+    assert worker._hold_lease()
+    assert worker._backfill_ready_batch()
+    services.user_repo.delete(viewer)
+    queued = services.search_outbox_repo.fetch_outbox_batch()
+    services.thread_repo.update_title("thr", "renamed")
+    services.thread_message_repo.append_if_ready("thr", [_msg("newbody")])
+    assert services.search_outbox_repo.fetch_outbox_batch() == queued
+    search.warmup(actor_user_id=owner)
+    worker._consume_outbox()
+    worker._backfill_ready_batch()
+    assert search.status(actor_user_id=owner).state == "complete"
+    assert search.search(actor_user_id=owner, query="renamed").items
+    assert search.search(actor_user_id=owner, query="newbody").items
+    worker.close_store()
+    db.close()
+
+
 def test_contributed_revoke_leaves_other_user_scope(tmp_path: Path) -> None:
     db, services, uid, other, _admin, _paths = _bundle(tmp_path)
     _insert(services, "shared_thread", other)
@@ -112,10 +162,17 @@ def test_ready_status_requires_ready_projection_and_generation(tmp_path: Path) -
     worker._hold_lease()
     worker._backfill_ready_batch()
     assert worker.status(scope=_scope(uid)).ready_threads == 1
+    # A previous build could persist a complete body with no title checkpoint.
+    services.search_outbox_repo.upsert_thread_state(
+        "thr", indexed_generation=1, indexed_max_seq=1, status="ready", title_synced_at=0
+    )
+    assert worker.status(scope=_scope(uid)).pending_ready_threads == 1
+    assert worker._backfill_ready_batch()
     services.thread_message_repo.mark_projection("thr", "pending")
     snap = worker.status(scope=_scope(uid))
     assert snap.ready_threads == 0
     assert snap.pending_legacy_threads == 1
+    assert [row["thread_id"] for row in worker._legacy_page(snap.build_epoch)] == ["thr"]
     worker.close_store()
     db.close()
 
@@ -170,8 +227,14 @@ def test_legacy_scan_reaches_idle_thread_after_busy_page(tmp_path: Path) -> None
     )
     worker.warmup(scope=_scope(uid))
     worker._hold_lease()
-    for _ in range(3):
-        asyncio.run(worker._backfill_legacy_one())
+    store = worker.store
+    assert store is not None
+    with patch.object(store, "rebuild_thread", wraps=store.rebuild_thread) as rebuild:
+        for _ in range(3):
+            asyncio.run(worker._backfill_legacy_one())
+        worker._backfill_ready_batch()
+        worker._consume_outbox()
+        rebuild.assert_called_once()
     assert seen == ["later"]
     worker.close_store()
     db.close()

@@ -23,6 +23,17 @@ function sourceOffsets(text: string) {
   return offsets;
 }
 
+// Full-width punctuation changes under NFKC but keeps its UTF-16 offsets.
+// Equal total lengths alone are insufficient: ﬀ and e + ◌́ can cancel out.
+function needsMapping(text: string, folded: string) {
+  if (text === folded) return false;
+  if (text.length !== folded.length) return true;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== folded[i] && normalize(text[i]) !== folded[i]) return true;
+  }
+  return false;
+}
+
 // Literal matches only: a multi-word query is one phrase. The same matcher
 // counts unmounted messages without creating DOM nodes for their contents.
 export function countFindMatches(
@@ -33,17 +44,21 @@ export function countFindMatches(
   const phrase = normalize(query).trim();
   if (!phrase) return 0;
   const normalized = normalize(text);
-  const needsOffsets =
-    normalized.length !== text.length || text.normalize("NFKC") !== text;
-  let offsets;
+  const first = normalized.indexOf(phrase);
+  if (first < 0) return 0;
+  // A single occurrence cannot overlap another within a ligature.
+  if (!onMatch && normalized.indexOf(phrase, first + phrase.length) < 0)
+    return 1;
+  const offsets = needsMapping(text, normalized)
+    ? sourceOffsets(text)
+    : undefined;
   let previousEnd = 0;
   let count = 0;
   for (
-    let i = normalized.indexOf(phrase);
+    let i = first;
     i >= 0;
     i = normalized.indexOf(phrase, i + phrase.length)
   ) {
-    if (needsOffsets) offsets ??= sourceOffsets(text);
     const start = offsets?.[i]?.start ?? i;
     const end = offsets?.[i + phrase.length - 1]?.end ?? i + phrase.length;
     if (start < previousEnd) continue;

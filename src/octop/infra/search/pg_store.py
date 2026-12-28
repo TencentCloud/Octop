@@ -2,23 +2,22 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos.thread_messages import ThreadMessageRepo
 from octop.infra.db.repos.threads import ThreadRepo
 from octop.infra.search.contracts import SEARCH_CANDIDATE_BATCH_SIZE
+from octop.infra.search.indexing import SearchIndexWriter
 from octop.infra.search.sqlite_store import (
     EMPTY_SCOPE_SQL,
-    MESSAGE_INDEX_BATCH,
     decode_candidate_cursor,
     encode_candidate_cursor,
     sort_candidate_rows,
 )
 from octop.infra.search.text import (
-    extract_searchable_message_text,
     stream_token_shards,
     validate_encoded_tokens,
 )
@@ -26,13 +25,7 @@ from octop.infra.search.text import (
 _STATEMENT_TIMEOUT = "2000ms"
 
 
-def _source_key(message_id: str | None, generation: int, seq: int) -> str:
-    if message_id:
-        return f"msg:{message_id}"
-    return f"seq:{generation}:{seq}"
-
-
-class PostgresSearchStore:
+class PostgresSearchStore(SearchIndexWriter):
     """Primary-DB inverted index using array_to_tsvector + GIN."""
 
     def __init__(
@@ -43,8 +36,7 @@ class PostgresSearchStore:
         message_repo: ThreadMessageRepo,
     ) -> None:
         self._db = db
-        self._threads = thread_repo
-        self._messages = message_repo
+        super().__init__(thread_repo, message_repo)
         self.fts_mode = "gin"
 
     def close(self) -> None:
@@ -96,139 +88,8 @@ class PostgresSearchStore:
                 ),
             )
 
-    def upsert_title(
-        self,
-        *,
-        thread_id: str,
-        agent_id: str,
-        user_id: int,
-        title: str,
-        last_active: int,
-        contributed: bool,
-        generation: int,
-    ) -> None:
-        with self._db.transaction() as conn:
-            self._insert_document(
-                conn,
-                thread_id=thread_id,
-                agent_id=agent_id,
-                user_id=user_id,
-                contributed=contributed,
-                kind="title",
-                source_key="title",
-                msg_seq=None,
-                generation=generation,
-                last_active=last_active,
-                text=title,
-            )
-
-    def _index_message_rows(self, thread_id: str, generation: int, rows: Sequence[Any]) -> None:
-        thread = self._threads.get(thread_id)
-        if thread is None:
-            return
-        with self._db.transaction() as conn:
-            for row in rows:
-                try:
-                    wire = json.loads(row.message_json)
-                except json.JSONDecodeError:
-                    continue
-                if not isinstance(wire, dict):
-                    continue
-                text = extract_searchable_message_text(wire)
-                self._insert_document(
-                    conn,
-                    thread_id=thread_id,
-                    agent_id=thread.agent_id,
-                    user_id=thread.user_id,
-                    contributed=thread.contributed,
-                    kind="message",
-                    source_key=_source_key(row.message_id, generation, row.seq),
-                    msg_seq=row.seq,
-                    generation=generation,
-                    last_active=thread.last_active,
-                    text=text,
-                )
-
-    def upsert_messages(
-        self,
-        *,
-        thread_id: str,
-        generation: int,
-        seq_start: int,
-        seq_end: int,
-        should_continue: Any | None = None,
-    ) -> int:
-        status, current_gen, _wv = self._messages.get_projection_state(thread_id)
-        if status != "ready" or current_gen != generation:
-            return 0
-        indexed_max = 0
-        start = max(1, int(seq_start))
-        end = int(seq_end)
-        while start <= end:
-            if should_continue is not None and not should_continue():
-                return indexed_max
-            status, current_gen, _wv = self._messages.get_projection_state(thread_id)
-            if status != "ready" or current_gen != generation:
-                return indexed_max
-            batch_end = min(end, start + MESSAGE_INDEX_BATCH - 1)
-            seqs = list(range(start, batch_end + 1))
-            rows = self._messages.read_rows_if_ready(
-                thread_id, seqs, expected_generation=generation
-            )
-            if rows:
-                self._index_message_rows(thread_id, generation, rows)
-                indexed_max = max(indexed_max, max(int(row.seq) for row in rows))
-            start = batch_end + 1
-        return indexed_max
-
-    def rebuild_thread(
-        self, *, thread_id: str, generation: int, should_continue: Any | None = None
-    ) -> int:
-        status, current_gen, _wv = self._messages.get_projection_state(thread_id)
-        if current_gen != generation:
-            return 0
-        thread = self._threads.get(thread_id)
-        if thread is None:
-            self.delete_thread(thread_id)
-            return 0
-        with self._db.transaction() as conn:
-            conn.execute("DELETE FROM thread_search_docs WHERE thread_id = ?", (thread_id,))
-        if thread.title:
-            self.upsert_title(
-                thread_id=thread_id,
-                agent_id=thread.agent_id,
-                user_id=thread.user_id,
-                title=thread.title,
-                last_active=thread.last_active,
-                contributed=thread.contributed,
-                generation=generation,
-            )
-        if status != "ready":
-            return 0
-        indexed_max = 0
-        cursor = 0
-        while True:
-            if should_continue is not None and not should_continue():
-                return indexed_max
-            status, current_gen, _wv = self._messages.get_projection_state(thread_id)
-            if status != "ready" or current_gen != generation:
-                return indexed_max
-            rows = self._messages.range_rows(thread_id, cursor, cursor + MESSAGE_INDEX_BATCH)
-            if not rows:
-                break
-            ready_rows = self._messages.read_rows_if_ready(
-                thread_id,
-                [row.seq for row in rows],
-                expected_generation=generation,
-            )
-            if not ready_rows:
-                return indexed_max
-            self._index_message_rows(thread_id, generation, ready_rows)
-            indexed_max = max(indexed_max, max(int(row.seq) for row in ready_rows))
-            cursor = int(rows[-1].seq)
-            if len(rows) < MESSAGE_INDEX_BATCH:
-                break
-        return indexed_max
+    def _write_transaction(self) -> AbstractContextManager[Any]:
+        return self._db.transaction()
 
     def sync_thread_meta(self, *, thread_id: str) -> None:
         thread = self._threads.get(thread_id)

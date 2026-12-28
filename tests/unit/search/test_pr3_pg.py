@@ -189,6 +189,23 @@ def test_pg_and_sqlite_flat_pages_and_recent_match(pg_env: dict, tmp_path: Path)
     ]
 
 
+def test_pg_file_paging_returns_to_newer_threads_in_the_next_tier(pg_env: dict) -> None:
+    repos = pg_env["repos"]
+    for tid, path in (("a", "log"), ("aa", "recent.log")):
+        insert_thread(
+            repos, thread_id=tid, agent_id="agt", user_id=pg_env["owner"], title=tid, last_active=2
+        )
+        set_artifacts(repos.thread_repo, tid, [path])
+    search = pg_env["search"].search
+    args = {"actor_user_id": pg_env["owner"], "query": "log", "scope": "files", "limit": 1}
+    first = search(**args)
+    assert [hit.filename for hit in first.items] == ["log"]
+    assert first.next_cursor
+    last = search(**args, cursor=first.next_cursor)
+    assert [hit.filename for hit in last.items] == ["recent.log"]
+    assert last.next_cursor is None
+
+
 def test_pg_repeatable_read_snapshot(pg_env: dict) -> None:
     repos = pg_env["repos"]
     insert_thread(

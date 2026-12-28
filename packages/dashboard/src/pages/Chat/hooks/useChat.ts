@@ -371,64 +371,72 @@ export function useChat(
     [agentId, attachAfterHistory, isTeamRoom],
   );
 
-  const loadMoreHistory = useCallback(async (): Promise<boolean> => {
-    const key = stableSessionId;
-    const snap = chatStore.getSnapshot(key);
-    if (
-      loadMoreInFlightRef.current !== null ||
-      snap.historyLoadingMore ||
-      !snap.historyHasMore ||
-      !agentId ||
-      stableSessionId === "__empty__"
-    ) {
-      return false;
-    }
-
-    chatStore.setHistoryLoadingMore(key, true);
-    const offset = snap.historyNextOffset;
-    const gen = loadGenRef.current;
-    const epoch = chatStore.beginHistoryRead(key);
-    const load = new HistoryLoad("older", stableSessionId, offset);
-    loadMoreInFlightRef.current = gen;
-
-    try {
-      const {
-        messages: older,
-        hasMore,
-        nextOffset,
-        nextCursor,
-      } = await loadThreadHistory(agentId, load, snap.historyNextCursor);
+  const loadMoreHistory = useCallback(
+    async (limit?: number) => {
+      const key = stableSessionId;
+      const snap = chatStore.getSnapshot(key);
       if (
-        loadGenRef.current !== gen ||
-        !chatStore.isHistoryReadCurrent(key, epoch)
-      )
-        return false;
-      load.stage = "apply";
-      chatStore.prependHistoryMessages(key, older, {
-        hasMore,
-        nextOffset,
-        nextCursor,
-      });
-      if (loadGenRef.current === gen) setHistoryError(false);
-      return true;
-    } catch (err) {
-      if (
-        loadGenRef.current === gen &&
-        chatStore.isHistoryReadCurrent(key, epoch)
+        loadMoreInFlightRef.current !== null ||
+        snap.historyLoadingMore ||
+        !snap.historyHasMore ||
+        !agentId ||
+        stableSessionId === "__empty__"
       ) {
-        failedHistoryOperation.current = "older";
-        setHistoryError(true);
-        load.warn(err);
+        return false;
       }
-      return false;
-    } finally {
-      if (loadMoreInFlightRef.current === gen) {
-        loadMoreInFlightRef.current = null;
-        if (chatStore.isHistoryReadCurrent(key, epoch))
-          chatStore.setHistoryLoadingMore(key, false);
+
+      chatStore.setHistoryLoadingMore(key, true);
+      const offset = snap.historyNextOffset;
+      const gen = loadGenRef.current;
+      const epoch = chatStore.beginHistoryRead(key);
+      const load = new HistoryLoad("older", stableSessionId, offset);
+      loadMoreInFlightRef.current = gen;
+
+      try {
+        const {
+          messages: older,
+          hasMore,
+          nextOffset,
+          nextCursor,
+        } = await loadThreadHistory(
+          agentId,
+          load,
+          snap.historyNextCursor,
+          limit,
+        );
+        if (
+          loadGenRef.current !== gen ||
+          !chatStore.isHistoryReadCurrent(key, epoch)
+        )
+          return false;
+        load.stage = "apply";
+        chatStore.prependHistoryMessages(key, older, {
+          hasMore,
+          nextOffset,
+          nextCursor,
+        });
+        if (loadGenRef.current === gen) setHistoryError(false);
+        return true;
+      } catch (err) {
+        if (
+          loadGenRef.current === gen &&
+          chatStore.isHistoryReadCurrent(key, epoch)
+        ) {
+          failedHistoryOperation.current = "older";
+          setHistoryError(true);
+          load.warn(err);
+        }
+        return false;
+      } finally {
+        if (loadMoreInFlightRef.current === gen) {
+          loadMoreInFlightRef.current = null;
+          if (chatStore.isHistoryReadCurrent(key, epoch))
+            chatStore.setHistoryLoadingMore(key, false);
+        }
       }
-    }
-  }, [agentId, stableSessionId]);
+    },
+    [agentId, stableSessionId],
+  );
 
   /**
    * Force-reload the latest history page from the API.

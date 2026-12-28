@@ -72,8 +72,12 @@ export interface MessageListProps {
   historyLoadingMore?: boolean;
   historyRefreshing?: boolean;
   /** Return false when the load did not start (caller must release any latch). */
-  onLoadMoreHistory?: () => boolean | void | Promise<boolean | void>;
-  onLoadNewerHistory?: () => boolean | void | Promise<boolean | void>;
+  onLoadMoreHistory?: (
+    limit?: number,
+  ) => boolean | void | Promise<boolean | void>;
+  onLoadNewerHistory?: (
+    limit?: number,
+  ) => boolean | void | Promise<boolean | void>;
   historyHasNewer?: boolean;
   onRefreshHistory?: () => void;
   pauseAutoScroll?: boolean;

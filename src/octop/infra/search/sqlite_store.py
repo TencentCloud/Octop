@@ -8,7 +8,7 @@ import os
 import sqlite3
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -22,14 +22,13 @@ from octop.infra.search.contracts import (
     SEARCH_TOKENIZER_VERSION,
     sidecar_db_path,
 )
+from octop.infra.search.indexing import SearchIndexWriter
 from octop.infra.search.text import (
-    extract_searchable_message_text,
     stream_token_shards,
     validate_encoded_tokens,
 )
 
 SIDECAR_SCHEMA_VERSION = "1"
-MESSAGE_INDEX_BATCH = 200
 EMPTY_SCOPE_SQL = " AND 1=0"
 
 
@@ -308,12 +307,6 @@ def ensure_sqlite_sidecar(
     return path, rebuilt
 
 
-def _source_key(message_id: str | None, generation: int, seq: int) -> str:
-    if message_id:
-        return f"msg:{message_id}"
-    return f"seq:{generation}:{seq}"
-
-
 def _row_mapping(row: sqlite3.Row, *, cursor: str) -> dict[str, Any]:
     msg_seq = row["msg_seq"]
     return {
@@ -333,7 +326,7 @@ def _row_mapping(row: sqlite3.Row, *, cursor: str) -> dict[str, Any]:
     }
 
 
-class SqliteSearchStore:
+class SqliteSearchStore(SearchIndexWriter):
     """Derived FTS5 index stored beside the primary SQLite file."""
 
     def __init__(
@@ -348,8 +341,7 @@ class SqliteSearchStore:
     ) -> None:
         self._primary = primary
         self._search = search_repo
-        self._threads = thread_repo
-        self._messages = message_repo
+        super().__init__(thread_repo, message_repo)
         self.path = sidecar_db_path(primary.path)
         self.fts_mode = fts_mode or "disabled"
         self._allow_rebuild = allow_rebuild
@@ -517,203 +509,40 @@ class SqliteSearchStore:
                     (doc_id, " ".join(tokens)),
                 )
 
-    def upsert_title(
-        self,
-        *,
-        thread_id: str,
-        agent_id: str,
-        user_id: int,
-        title: str,
-        last_active: int,
-        contributed: bool,
-        generation: int,
-    ) -> None:
+    @contextlib.contextmanager
+    def _write_transaction(self) -> Iterator[sqlite3.Connection]:
         with self._write_lock:
             conn = self._write_conn()
             conn.execute("BEGIN IMMEDIATE")
             try:
-                self._insert_document(
-                    conn,
-                    thread_id=thread_id,
-                    agent_id=agent_id,
-                    user_id=user_id,
-                    contributed=contributed,
-                    kind="title",
-                    source_key="title",
-                    msg_seq=None,
-                    generation=generation,
-                    last_active=last_active,
-                    text=title,
-                )
+                yield conn
                 conn.execute("COMMIT")
             except Exception:
                 conn.execute("ROLLBACK")
                 raise
             _chmod_sidecar(self.path)
-
-    def _index_message_rows(
-        self,
-        thread_id: str,
-        generation: int,
-        rows: Sequence[Any],
-    ) -> None:
-        thread = self._threads.get(thread_id)
-        if thread is None:
-            return
-        with self._write_lock:
-            conn = self._write_conn()
-            conn.execute("BEGIN IMMEDIATE")
-            try:
-                for row in rows:
-                    try:
-                        wire = json.loads(row.message_json)
-                    except json.JSONDecodeError:
-                        continue
-                    if not isinstance(wire, dict):
-                        continue
-                    text = extract_searchable_message_text(wire)
-                    self._insert_document(
-                        conn,
-                        thread_id=thread_id,
-                        agent_id=thread.agent_id,
-                        user_id=thread.user_id,
-                        contributed=thread.contributed,
-                        kind="message",
-                        source_key=_source_key(row.message_id, generation, row.seq),
-                        msg_seq=row.seq,
-                        generation=generation,
-                        last_active=thread.last_active,
-                        text=text,
-                    )
-                conn.execute("COMMIT")
-            except Exception:
-                conn.execute("ROLLBACK")
-                raise
-            _chmod_sidecar(self.path)
-
-    def upsert_messages(
-        self,
-        *,
-        thread_id: str,
-        generation: int,
-        seq_start: int,
-        seq_end: int,
-        should_continue: Any | None = None,
-    ) -> int:
-        status, current_gen, _wv = self._messages.get_projection_state(thread_id)
-        if status != "ready" or current_gen != generation:
-            return 0
-        indexed_max = 0
-        start = max(1, int(seq_start))
-        end = int(seq_end)
-        while start <= end:
-            if should_continue is not None and not should_continue():
-                return indexed_max
-            status, current_gen, _wv = self._messages.get_projection_state(thread_id)
-            if status != "ready" or current_gen != generation:
-                return indexed_max
-            batch_end = min(end, start + MESSAGE_INDEX_BATCH - 1)
-            seqs = list(range(start, batch_end + 1))
-            rows = self._messages.read_rows_if_ready(
-                thread_id, seqs, expected_generation=generation
-            )
-            if rows:
-                self._index_message_rows(thread_id, generation, rows)
-                indexed_max = max(indexed_max, max(int(row.seq) for row in rows))
-            start = batch_end + 1
-        return indexed_max
-
-    def rebuild_thread(
-        self, *, thread_id: str, generation: int, should_continue: Any | None = None
-    ) -> int:
-        status, current_gen, _wv = self._messages.get_projection_state(thread_id)
-        if current_gen != generation:
-            return 0
-        thread = self._threads.get(thread_id)
-        if thread is None:
-            self.delete_thread(thread_id)
-            return 0
-        with self._write_lock:
-            conn = self._write_conn()
-            conn.execute("BEGIN IMMEDIATE")
-            try:
-                self._delete_thread_docs(conn, thread_id)
-                conn.execute("COMMIT")
-            except Exception:
-                conn.execute("ROLLBACK")
-                raise
-        if thread.title:
-            self.upsert_title(
-                thread_id=thread_id,
-                agent_id=thread.agent_id,
-                user_id=thread.user_id,
-                title=thread.title,
-                last_active=thread.last_active,
-                contributed=thread.contributed,
-                generation=generation,
-            )
-        if status != "ready":
-            return 0
-        indexed_max = 0
-        cursor = 0
-        while True:
-            status, current_gen, _wv = self._messages.get_projection_state(thread_id)
-            if status != "ready" or current_gen != generation:
-                return indexed_max
-            if should_continue is not None and not should_continue():
-                return indexed_max
-            rows = self._messages.range_rows(thread_id, cursor, cursor + MESSAGE_INDEX_BATCH)
-            if not rows:
-                break
-            ready_rows = self._messages.read_rows_if_ready(
-                thread_id,
-                [row.seq for row in rows],
-                expected_generation=generation,
-            )
-            if not ready_rows:
-                return indexed_max
-            self._index_message_rows(thread_id, generation, ready_rows)
-            indexed_max = max(indexed_max, max(int(row.seq) for row in ready_rows))
-            cursor = int(rows[-1].seq)
-            if len(rows) < MESSAGE_INDEX_BATCH:
-                break
-        return indexed_max
 
     def sync_thread_meta(self, *, thread_id: str) -> None:
         thread = self._threads.get(thread_id)
         if thread is None:
             self.delete_thread(thread_id)
             return
-        with self._write_lock:
-            conn = self._write_conn()
-            conn.execute("BEGIN IMMEDIATE")
-            try:
-                conn.execute(
-                    "UPDATE search_doc_meta SET agent_id = ?, user_id = ?, contributed = ?, "
-                    "last_active = ? WHERE thread_id = ?",
-                    (
-                        thread.agent_id,
-                        thread.user_id,
-                        1 if thread.contributed else 0,
-                        thread.last_active,
-                        thread_id,
-                    ),
-                )
-                conn.execute("COMMIT")
-            except Exception:
-                conn.execute("ROLLBACK")
-                raise
+        with self._write_transaction() as conn:
+            conn.execute(
+                "UPDATE search_doc_meta SET agent_id = ?, user_id = ?, contributed = ?, "
+                "last_active = ? WHERE thread_id = ?",
+                (
+                    thread.agent_id,
+                    thread.user_id,
+                    1 if thread.contributed else 0,
+                    thread.last_active,
+                    thread_id,
+                ),
+            )
 
     def delete_thread(self, thread_id: str) -> None:
-        with self._write_lock:
-            conn = self._write_conn()
-            conn.execute("BEGIN IMMEDIATE")
-            try:
-                self._delete_thread_docs(conn, thread_id)
-                conn.execute("COMMIT")
-            except Exception:
-                conn.execute("ROLLBACK")
-                raise
+        with self._write_transaction() as conn:
+            self._delete_thread_docs(conn, thread_id)
 
     def delete_agent(self, agent_id: str) -> None:
         with self._write_lock:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -227,6 +228,44 @@ def test_single_char_title_only_is_conversation_specific(
     body = response.json()
     assert [item[field] for item in body["items"]] == [expected]
     assert body["single_char_title_only"] is title_only
+
+
+@pytest.fixture
+def fetched_rows(env: dict, monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    """Count actual rows returned by SQLite, before Python filters any out."""
+    fetched: list[dict] = []
+
+    def record(cursor, values):
+        row = sqlite3.Row(cursor, values)
+        fetched.append(dict(row))
+        return row
+
+    with env["pool"].connect() as conn:
+        monkeypatch.setattr(conn, "row_factory", record)
+    return fetched
+
+
+def test_recheck_reads_exact_message_pairs(env: dict, fetched_rows: list[dict]) -> None:
+    for i in range(3):
+        thread = {"thread_id": str(i), "agent_id": "agt", "user_id": env["owner"], "last_active": i}
+        insert_thread(env["repos"], **thread, title="other")
+        for j in range(3):
+            add_message(
+                env["repos"],
+                env["store"],
+                **thread,
+                message_id=f"{i}:{j}",
+                seq_text="match" if i == j else "unrelated",
+            )
+    _activate(env)
+    fetched_rows.clear()
+    page = env["search"].search(actor_user_id=env["owner"], query="match")
+    assert len(page.items) == 3
+    assert sorted(row["message_id"] for row in fetched_rows if "message_json" in row) == [
+        "0:0",
+        "1:1",
+        "2:2",
+    ]
 
 
 def test_scattered_grams_501st_hit_and_empty_batches(env: dict) -> None:
@@ -1274,6 +1313,61 @@ def test_cross_tier_pagination(env: dict) -> None:
         actor_user_id=env["owner"], query="cross-tier token", cursor=resumed.next_cursor
     )
     assert not end.items and not end.scan_pending and end.next_cursor is None
+
+
+@pytest.mark.parametrize("limit", [1, 3])
+def test_file_cursor_scans_each_thread_at_most_once_per_page(
+    env: dict, fetched_rows: list[dict], monkeypatch: pytest.MonkeyPatch, limit: int
+) -> None:
+    monkeypatch.setattr("octop.infra.search.files._ARTIFACT_BATCH", 1)
+    for tid, paths in {
+        "b": ["log/recent.txt", "recent.log", "last-log.md"],
+        "aa": ["z/log", "a/log", "m/log", "m/./log", "report.log"],
+        "a": ["f/log", "log/old.txt", "old-log.md"],
+    }.items():
+        insert_thread(
+            env["repos"],
+            thread_id=tid,
+            agent_id="agt",
+            user_id=env["owner"],
+            title=tid,
+            last_active=2 if tid == "b" else 1,
+        )
+        set_artifacts(env["repos"].thread_repo, tid, paths)
+    search = env["search"].search
+    fetched_rows.clear()
+    assert not search(actor_user_id=env["owner"], scope="files", query="absent").items
+    assert [row["thread_id"] for row in fetched_rows if "artifacts" in row] == [
+        "b",
+        "aa",
+        "a",
+    ]
+
+    expected = [
+        "a/log",
+        "m/log",
+        "z/log",
+        "f/log",
+        "recent.log",
+        "report.log",
+        "last-log.md",
+        "old-log.md",
+        "log/recent.txt",
+        "log/old.txt",
+    ]
+    cursor = None
+    for start in range(0, len(expected), limit):
+        fetched_rows.clear()
+        page = search(
+            actor_user_id=env["owner"], scope="files", query="log", limit=limit, cursor=cursor
+        )
+        assert [hit.relative_path for hit in page.items] == expected[start : start + limit]
+        seen = [row["thread_id"] for row in fetched_rows if "artifacts" in row]
+        assert len(seen) == len(set(seen))
+        if start == 1:
+            assert seen == ["aa"]  # Resume inside the same thread without reading newer ones.
+        cursor = page.next_cursor
+    assert cursor is None
 
 
 def test_file_order_prefix_ids_and_thread_recheck(env: dict) -> None:

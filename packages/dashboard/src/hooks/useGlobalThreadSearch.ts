@@ -234,6 +234,9 @@ export function useGlobalThreadSearch(options: {
   const invalidateRequests = useCallback(() => {
     requestGen.current += 1;
     abortInFlight();
+    // Cancelled requests no longer own their finally block.
+    setLoading(false);
+    setLoadingMore(false);
     lastMoreKindRef.current = null;
   }, [abortInFlight]);
 
@@ -550,8 +553,6 @@ export function useGlobalThreadSearch(options: {
       setQueryState(value);
       if (value.trim() !== submittedRef.current) {
         invalidateRequests();
-        setLoading(false);
-        setLoadingMore(false);
         submittedRef.current = "";
         setSubmittedQuery("");
         clearResults();
@@ -570,8 +571,6 @@ export function useGlobalThreadSearch(options: {
       cancelDebounce();
       invalidateRequests();
       setError(null);
-      setLoading(false);
-      setLoadingMore(false);
       setScopeState(next);
       scopeRef.current = next;
       setScrollTop(0);
@@ -584,7 +583,7 @@ export function useGlobalThreadSearch(options: {
         void runSearch(activeQuery, next);
       }
     },
-    [cancelDebounce, invalidateRequests, runSearch],
+    [cancelDebounce, invalidateRequests, runSearch, setScrollTop],
   );
 
   const restoreSnapshot = useCallback(

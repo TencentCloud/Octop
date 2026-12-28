@@ -1,18 +1,13 @@
 import {
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type RefObject,
 } from "react";
 import type { VirtuosoHandle } from "react-virtuoso";
-import {
-  countFindMatches,
-  findTextRanges,
-  paintFindMatches,
-} from "@/utils/domSearchHighlight";
-import { conversationFindText } from "../utils/conversationFindText";
+import { findTextRanges, paintFindMatches } from "@/utils/domSearchHighlight";
+import type { createConversationCounter } from "../utils/conversationFindText";
 import type { MessageGroup } from "../utils/messageGrouping";
 
 export interface FindViewport {
@@ -30,39 +25,37 @@ interface Selection {
   pending: boolean;
 }
 
-// A new page or a streaming update rebuilds the group wrappers. Remember
-// measured counts until the query or one of the group's messages changes.
-function createCounter(query: string) {
-  const counts = new WeakMap<
-    MessageGroup["messages"][number],
-    { group: MessageGroup; count: number }
-  >();
-  return (group: MessageGroup, rendered?: number) => {
-    const first = group.messages[0];
-    const cached = counts.get(first);
-    if (
-      rendered === undefined &&
-      cached &&
-      group.messages.length === cached.group.messages.length &&
-      group.messages.every((m, i) => cached.group.messages[i] === m)
-    )
-      return cached.count;
-    const count =
-      rendered ?? countFindMatches(conversationFindText(group), query);
-    counts.set(first, { group, count });
-    return count;
-  };
-}
+const emptyPosition = { current: 0, total: 0, missingText: false };
 
 export function useConversationMatches(
   query: string,
   { groups, wrapperRef, virtuosoRef, stopFollowing }: FindViewport,
   fetchingHistory: boolean,
+  open: boolean,
 ) {
-  const [position, setPosition] = useState({ current: 0, total: 0 });
+  const [position, setPosition] = useState(emptyPosition);
   const selected = useRef<Selection | null>(null);
   const step = useRef<(direction: 1 | 0 | -1) => void>(() => {});
-  const countGroup = useMemo(() => createCounter(query), [query]);
+  // Preload the same parser as the Markdown renderer only when find opens.
+  const [countGroup, setCountGroup] = useState<ReturnType<
+    typeof createConversationCounter
+  > | null>();
+  useEffect(() => {
+    if (!open && countGroup === null) setCountGroup(undefined);
+    if (!open || countGroup !== undefined) return;
+    let active = true;
+    void import("../utils/conversationFindText").then(
+      ({ createConversationCounter }) => {
+        if (active) setCountGroup(() => createConversationCounter());
+      },
+      () => {
+        if (active) setCountGroup(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [open, countGroup]);
 
   // A short conversation can switch to Virtuoso while we page back. Reveal
   // the same occurrence once its final prepend has settled, never on scroll.
@@ -81,11 +74,18 @@ export function useConversationMatches(
     const wrapper = wrapperRef.current;
     if (!query || !wrapper) {
       selected.current = null;
-      setPosition((prev) => (prev.total ? { current: 0, total: 0 } : prev));
+      setPosition(emptyPosition);
       return;
     }
     let clear: (() => void) | undefined;
     let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
+    };
     const update = (direction?: number) => {
       const scroller =
         wrapper.querySelector<HTMLElement>(".messageList") ?? wrapper;
@@ -96,6 +96,14 @@ export function useConversationMatches(
       )) {
         mounted.set(row.dataset.messageId!, row);
       }
+      // Bound cold Markdown parsing per frame, even on a large history page.
+      let deadline = 0;
+      const shouldYield = () => {
+        const now = performance.now();
+        deadline ||= now + 8;
+        return now >= deadline;
+      };
+      let missingText = false;
       let total = 0,
         current = -1,
         nearest = Infinity,
@@ -111,7 +119,10 @@ export function useConversationMatches(
               row.querySelectorAll<HTMLElement>("[data-find-content]"),
             ).flatMap((el) => findTextRanges(el, query))
           : undefined;
-        const count = countGroup(group, hits?.length);
+        const measured =
+          countGroup?.(group, query, hits?.length, shouldYield) ?? hits?.length;
+        if (measured === undefined) missingText = true;
+        const count = measured ?? 0;
         const start = total;
         total += count;
         if (
@@ -138,6 +149,7 @@ export function useConversationMatches(
         return { id, index, start, count, hits };
       });
 
+      if (missingText && countGroup) schedule();
       const fresh = current < 0;
       if (fresh) current = visible;
       if (total) current = (current + (direction ?? 0) + total) % total;
@@ -150,9 +162,11 @@ export function useConversationMatches(
       clear = paintFindMatches(ranges, match);
       const number = target ? current + 1 : 0;
       setPosition((prev) =>
-        prev.current === number && prev.total === total
+        prev.current === number &&
+        prev.total === total &&
+        prev.missingText === missingText
           ? prev
-          : { current: number, total },
+          : { current: number, total, missingText },
       );
       if (!target) {
         selected.current = null;
@@ -181,13 +195,7 @@ export function useConversationMatches(
 
     step.current = update;
     update();
-    const observer = new MutationObserver(() => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        update();
-      });
-    });
+    const observer = new MutationObserver(schedule);
     observer.observe(wrapper, {
       childList: true,
       subtree: true,
@@ -202,7 +210,10 @@ export function useConversationMatches(
     };
   }, [query, groups, wrapperRef, virtuosoRef, stopFollowing, countGroup]);
   return {
-    ...position,
+    current: position.current,
+    total: position.total,
+    loadingText: position.missingText && countGroup !== null,
+    textError: position.missingText && countGroup === null,
     onStep: (direction: 1 | -1) => step.current(direction),
   };
 }

@@ -44,6 +44,20 @@ _EXPERT_VISIBILITY_SQL = (
     ")"
 )
 
+# Share the visibility rule between enqueue (bound agent id) and worker
+# backfill (correlated thread). Only the SQL expressions below are interpolated.
+_ACTIVATED_VIEWER = (
+    "EXISTS (SELECT 1 FROM search_user_activation a "
+    "JOIN users u ON u.id = a.user_id "
+    "JOIN agents ag ON ag.agent_id = {agent} "
+    "WHERE u.role = 'admin' OR ag.user_id = a.user_id "
+    "OR (ag.is_shared = 1 AND (" + _EXPERT_VISIBILITY_SQL + ")))"
+)
+ELIGIBLE_SEARCH_THREAD_SQL = (
+    " AND (t.user_id IN (SELECT user_id FROM search_user_activation)"
+    " OR (t.contributed = 1 AND " + _ACTIVATED_VIEWER.format(agent="t.agent_id") + "))"
+)
+
 
 @dataclass(frozen=True)
 class OutboxEventRow:
@@ -173,16 +187,22 @@ class SearchOutboxRepo:
 
     def activate_user(self, user_id: int) -> bool:
         with self._db.transaction() as conn:
-            existing = conn.execute(
-                "SELECT 1 FROM search_user_activation WHERE user_id = ?",
-                (user_id,),
-            ).fetchone()
-            if existing is not None:
-                return False
-            conn.execute(
-                "INSERT INTO search_user_activation(user_id, activated_at) VALUES (?, ?)",
+            # If the last viewer was deleted, writes while nobody was active
+            # skipped the outbox. Invalidate surviving shared thread checkpoints
+            # once, without queueing updates throughout the inactive period.
+            if not self._any_activated_in_tx(conn):
+                conn.execute(
+                    "UPDATE search_thread_state SET status = 'pending', indexed_generation = 0, "
+                    "indexed_max_seq = 0, title_synced_at = 0, updated_at = ? WHERE status != 'failed'",
+                    (now_ts(),),
+                )
+            inserted = conn.execute(
+                "INSERT INTO search_user_activation(user_id, activated_at) VALUES (?, ?) "
+                "ON CONFLICT(user_id) DO NOTHING",
                 (user_id, now_ts()),
             )
+            if not inserted.rowcount:
+                return False
             version = self._activation_version_in_tx(conn) + 1
             self._meta_set(conn, _META_ACTIVATION_VERSION, str(version))
             return True
@@ -190,6 +210,13 @@ class SearchOutboxRepo:
     def is_any_user_activated(self) -> bool:
         with self._db.connect() as conn:
             return self._any_activated_in_tx(conn)
+
+    def is_user_activated(self, user_id: int) -> bool:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM search_user_activation WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        return row is not None
 
     def list_activated_user_ids(self) -> set[int]:
         with self._db.connect() as conn:
@@ -239,7 +266,8 @@ class SearchOutboxRepo:
             if activated is not None:
                 return True
         if resolved_contributed and resolved_agent:
-            return self._activated_user_can_access_agent_in_tx(conn, resolved_agent)
+            sql = "SELECT 1 WHERE " + _ACTIVATED_VIEWER.format(agent="?")
+            return conn.execute(sql, (resolved_agent,)).fetchone() is not None
         return False
 
     def enqueue_in_tx(
@@ -503,17 +531,4 @@ class SearchOutboxRepo:
 
     def _any_activated_in_tx(self, conn: Any) -> bool:
         row = conn.execute("SELECT 1 FROM search_user_activation LIMIT 1").fetchone()
-        return row is not None
-
-    def _activated_user_can_access_agent_in_tx(self, conn: Any, agent_id: str) -> bool:
-        row = conn.execute(
-            "SELECT 1 FROM search_user_activation a "
-            "JOIN users u ON u.id = a.user_id "
-            "JOIN agents ag ON ag.agent_id = ? "
-            "WHERE u.role = 'admin' "
-            "OR ag.user_id = a.user_id "
-            "OR (ag.is_shared = 1 AND (" + _EXPERT_VISIBILITY_SQL + ")) "
-            "LIMIT 1",
-            (agent_id,),
-        ).fetchone()
         return row is not None

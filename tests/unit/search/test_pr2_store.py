@@ -203,6 +203,53 @@ def test_sqlite_index_search_hidden_text_and_symbols(tmp_path: Path) -> None:
         db.close()
 
 
+def test_rebuild_reads_each_batch_once_and_stops_at_generation_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("octop.infra.search.indexing.MESSAGE_INDEX_BATCH", 2)
+    db, repos, user_id = _sqlite_bundle(tmp_path)
+    _seed_thread(repos, user_id)
+    messages = repos.thread_message_repo
+    rows = [ThreadMessageInput(str(i), "human", '{"content":"one"}', i) for i in range(3)]
+    messages.append_if_ready("thr", rows)
+    _, generation, _ = messages.get_projection_state("thr")
+    statements: list[str] = []
+    with closing(db), closing(_open_sqlite_store(db, repos)) as store:
+        with db.connect() as conn:
+            conn.set_trace_callback(statements.append)
+            try:
+                assert store.rebuild_thread(thread_id="thr", generation=generation) == 3
+            finally:
+                conn.set_trace_callback(None)
+        assert sum("message_json" in sql for sql in statements) == 2
+
+        batch = 0
+
+        def replace_before_second_batch() -> bool:
+            nonlocal batch
+            batch += 1
+            if batch == 2:
+                messages.replace_all("thr", rows)
+            return True
+
+        assert (
+            store.rebuild_thread(
+                thread_id="thr", generation=generation, should_continue=replace_before_second_batch
+            )
+            == 2
+        )
+        assert (
+            store.upsert_messages(
+                thread_id="thr",
+                generation=generation + 1,
+                seq_start=1,
+                seq_end=3,
+                should_continue=lambda: False,
+            )
+            == 0
+        )
+
+
 def test_sqlite_rebuild_clears_old_shards(tmp_path: Path) -> None:
     db, repos, user_id = _sqlite_bundle(tmp_path)
     _seed_thread(repos, user_id, title="overflow")

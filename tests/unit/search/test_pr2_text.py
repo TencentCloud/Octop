@@ -11,6 +11,7 @@ from octop.infra.search.text import (
     encode_search_token,
     extract_searchable_message_text,
     is_cjk_char,
+    mapped_span,
     normalize_text,
     normalize_with_map,
     prepare_query_tokens,
@@ -56,6 +57,30 @@ def test_normalize_with_map_fullwidth_and_ligature() -> None:
     folded, mapping = normalize_with_map("ﬁ")
     assert folded == "fi"
     assert mapping == [0, 0]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected", "match", "original"),
+    [
+        ("ｶﾞｲﾄﾞ", "ガイド", "ガ", "ｶﾞ"),
+        ("ｶﾞﬁ", "ガfi", "ガ", "ｶﾞ"),
+        ("한글", "한글", "한", "한"),
+        ("Cafe\u0301!", "café!", "é", "e\u0301"),
+        ("e\u0334\u0301!", "é\u0334!", "é", "e\u0334\u0301"),
+        ("oﬃce", "office", "ff", "ﬃ"),
+        ("Straße", "strasse", "ss", "ß"),
+        ("  A\t \nＢ  ", "a b", " ", "\t \n"),
+    ],
+)
+def test_index_recheck_and_display_span_agree(
+    source: str, expected: str, match: str, original: str
+) -> None:
+    normalized, mapping = normalize_with_map(source)
+    assert normalized == normalize_text(source) == expected
+    assert build_search_tokens(source) == build_search_tokens(expected)
+    offset = normalized.index(match)
+    start, end = mapped_span(mapping, offset, offset + len(match), len(source))
+    assert source[start:end] == original
 
 
 def test_encode_matches_spec_hex() -> None:

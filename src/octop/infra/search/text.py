@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from bisect import bisect_right
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
@@ -97,63 +98,79 @@ def normalize_text(text: str) -> str:
     return " ".join(folded.split())
 
 
+def _nfkc_origins(text: str, normalized: str) -> Iterator[int]:
+    """Align source and NFKC by their common compatibility decomposition.
+
+    Counting decomposed code points handles both contractions (Hangul jamo,
+    half-width voiced kana) and expansions (ligatures) in a single pass.
+    """
+    # Ordinary punctuation width changes also preserve all source positions.
+    if text == normalized or (
+        len(text) == len(normalized)
+        and all(
+            a == b or unicodedata.normalize("NFKC", a) == b
+            for a, b in zip(text, normalized, strict=True)
+        )
+    ):
+        yield from range(len(text))
+        return
+    source = (i for i, ch in enumerate(text) for _ in unicodedata.normalize("NFKD", ch))
+    for ch in normalized:
+        yield next(source)
+        for _ in unicodedata.normalize("NFKD", ch)[1:]:
+            next(source)
+
+
 def normalize_with_map(text: str) -> tuple[str, list[int]]:
-    """Return NFKC+casefold+collapsed text and normalized→display index map."""
+    """Apply the same whole-string NFKC as indexing and track source offsets."""
     text = _clean_surrogates(text)
-    nfkc_chars: list[str] = []
-    nfkc_map: list[int] = []
-    index = 0
-    length = len(text)
-    while index < length:
-        end = index + 1
-        while end < length and unicodedata.combining(text[end]):
-            end += 1
-        cluster = unicodedata.normalize("NFKC", text[index:end])
-        for char in cluster:
-            nfkc_chars.append(char)
-            nfkc_map.append(index)
-        index = end
-
-    folded_chars: list[str] = []
-    folded_map: list[int] = []
-    for char, origin in zip(nfkc_chars, nfkc_map, strict=True):
-        for piece in char.casefold():
-            folded_chars.append(piece)
-            folded_map.append(origin)
-
-    out_chars: list[str] = []
-    out_map: list[int] = []
-    pending_space_origin: int | None = None
-    started = False
-    for char, origin in zip(folded_chars, folded_map, strict=True):
-        if char.isspace():
-            if started and pending_space_origin is None:
-                pending_space_origin = origin
+    normalized = unicodedata.normalize("NFKC", text)
+    pieces: list[str] = []
+    offsets: list[int] = []
+    for ch, origin in zip(normalized, _nfkc_origins(text, normalized), strict=True):
+        if ch.isspace():
+            if pieces and pieces[-1] != " ":
+                pieces.append(" ")
+                offsets.append(origin)
             continue
-        if pending_space_origin is not None:
-            out_chars.append(" ")
-            out_map.append(pending_space_origin)
-            pending_space_origin = None
-        started = True
-        out_chars.append(char)
-        out_map.append(origin)
-    return "".join(out_chars), out_map
+        # Canonical ordering can move a mark within the source cluster.
+        if offsets and unicodedata.combining(ch):
+            origin = offsets[-1]
+        folded = ch.casefold()
+        pieces.append(folded)
+        for _ in folded:
+            offsets.append(origin)
+    if pieces and pieces[-1] == " ":
+        pieces.pop()
+        offsets.pop()
+    return "".join(pieces), offsets
 
 
-def _is_combining(ch: str) -> bool:
-    return unicodedata.combining(ch) != 0
+def mapped_span(mapping: Sequence[int], start: int, end: int, display_len: int) -> tuple[int, int]:
+    """Map a normalized half-open match back to the original display string."""
+    start = max(0, start)
+    end = max(start, end)
+    if not mapping:
+        return min(start, display_len), min(end, display_len)
+    first = mapping[start] if start < len(mapping) else display_len
+    if start == end:
+        return first, first
+    # Skip the rest of an expanded character or cluster, e.g. the i of ﬁ.
+    if end < len(mapping) and mapping[end] == mapping[end - 1]:
+        end = bisect_right(mapping, mapping[end], lo=end)
+    return first, mapping[end] if end < len(mapping) else display_len
 
 
 def _window_end(text: str, start: int, window_chars: int) -> int:
     end = min(len(text), start + window_chars)
-    while end < len(text) and _is_combining(text[end]):
+    while end < len(text) and unicodedata.combining(text[end]):
         end += 1
     return end
 
 
 def _next_window_start(text: str, end: int) -> int:
     start = max(0, end - 1)
-    while start > 0 and _is_combining(text[start]):
+    while start > 0 and unicodedata.combining(text[start]):
         start -= 1
     return start
 
@@ -189,12 +206,8 @@ def raw_tokens_from_normalized(norm: str) -> list[str]:
     for segment in norm.split(" "):
         if len(segment) < 2:
             continue
-        local: set[str] = set()
         for offset in range(len(segment) - 1):
-            gram = segment[offset : offset + 2]
-            if gram not in local:
-                local.add(gram)
-                add(gram)
+            add(segment[offset : offset + 2])
     return out
 
 
@@ -212,14 +225,6 @@ def stream_raw_tokens(text: str, window_chars: int = SEARCH_STREAM_WINDOW_CHARS)
 
 def build_search_tokens(text: str) -> list[str]:
     return [encode_search_token(tok) for tok in stream_raw_tokens(text)]
-
-
-def _shard_bytes(tokens: Sequence[str]) -> int:
-    return sum(len(tok) for tok in tokens)
-
-
-def _fits_shard(tokens: Sequence[str], max_tokens: int, max_bytes: int) -> bool:
-    return len(tokens) <= max_tokens and _shard_bytes(tokens) <= max_bytes
 
 
 def _pack_tokens(tokens: Sequence[str], max_tokens: int, max_bytes: int) -> list[list[str]]:
@@ -246,28 +251,14 @@ def stream_token_shards(
     max_bytes_per_shard: int = SEARCH_SHARD_MAX_BYTES,
 ) -> list[list[str]]:
     encoded = build_search_tokens(text)
-    if _fits_shard(encoded, max_tokens_per_shard, max_bytes_per_shard):
+    if len(encoded) <= max_tokens_per_shard and sum(map(len, encoded)) <= max_bytes_per_shard:
         return [encoded]
 
     norm = normalize_text(text)
     shards: list[list[str]] = []
-    region_chars = max(window_chars, 1)
-    pos = 0
-    while pos < len(norm):
-        end = _window_end(norm, pos, region_chars)
-        region_tokens = [
-            encode_search_token(tok) for tok in raw_tokens_from_normalized(norm[pos:end])
-        ]
-        if _fits_shard(region_tokens, max_tokens_per_shard, max_bytes_per_shard):
-            shards.append(region_tokens)
-        else:
-            shards.extend(_pack_tokens(region_tokens, max_tokens_per_shard, max_bytes_per_shard))
-        if end >= len(norm):
-            break
-        nxt = _next_window_start(norm, end)
-        if nxt <= pos:
-            nxt = pos + 1
-        pos = nxt
+    for region in iter_windows(norm, max(window_chars, 1)):
+        region_tokens = [encode_search_token(tok) for tok in raw_tokens_from_normalized(region)]
+        shards.extend(_pack_tokens(region_tokens, max_tokens_per_shard, max_bytes_per_shard))
     return shards or [[]]
 
 
@@ -287,12 +278,7 @@ def prepare_query_tokens(query: str) -> list[str]:
     if len(norm) > SEARCH_MAX_QUERY_CHARS:
         raise QueryRejected(f"normalized query length {len(norm)} exceeds {SEARCH_MAX_QUERY_CHARS}")
     tokens = [encode_search_token(tok) for tok in raw_tokens_from_normalized(norm)]
-    if len(tokens) > SEARCH_MAX_QUERY_TOKENS:
-        raise QueryRejected(f"unique query tokens {len(tokens)} exceeds {SEARCH_MAX_QUERY_TOKENS}")
-    for tok in tokens:
-        if not ENCODED_TOKEN_RE.fullmatch(tok):
-            raise QueryRejected(f"encoded token failed validation: {tok!r}")
-    return tokens
+    return validate_encoded_tokens(tokens)
 
 
 def validate_encoded_tokens(tokens: Sequence[str]) -> list[str]:

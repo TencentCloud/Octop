@@ -1,11 +1,42 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
-import { threadSearchApi } from "../../../api/modules/threadSearch";
+import {
+  threadSearchApi,
+  type HistoryAroundResponse,
+} from "../../../api/modules/threadSearch";
 import * as chatStore from "./chatStore";
 import { useChat } from "./useChat";
 
 const thread = "around-window-thread";
+
+function page(
+  seq: number,
+  content: string,
+  overrides: Partial<HistoryAroundResponse> = {},
+): HistoryAroundResponse {
+  const anchor = overrides.target_anchor_key ?? `msg:m${seq}`;
+  return {
+    messages: [
+      {
+        anchor_key: anchor,
+        seq,
+        message_id: anchor.startsWith("msg:") ? anchor.slice(4) : null,
+        role: "user",
+        message: { role: "user", content },
+        created_at: seq,
+      },
+    ],
+    target_anchor_key: anchor,
+    anchor_stale: false,
+    has_older: true,
+    has_newer: true,
+    older_cursor: "old",
+    newer_cursor: "new",
+    generation: 2,
+    ...overrides,
+  };
+}
 
 class SettledSocket {
   readyState = 0;
@@ -41,7 +72,7 @@ afterEach(async () => {
   await flushChatUpdates();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  chatStore.removeSession(thread);
+  act(() => chatStore.removeSession(thread));
 });
 
 describe("useChat around window", () => {
@@ -63,25 +94,9 @@ describe("useChat around window", () => {
       ],
       { hasMore: false, nextOffset: 0, nextCursor: null },
     );
-    vi.spyOn(threadSearchApi, "historyAround").mockResolvedValue({
-      messages: [
-        {
-          anchor_key: "seq:2:8",
-          seq: 8,
-          message_id: null,
-          role: "user",
-          message: { role: "user", content: "anchor body" },
-          created_at: 3,
-        },
-      ],
-      target_anchor_key: "seq:2:8",
-      anchor_stale: false,
-      has_older: true,
-      has_newer: true,
-      older_cursor: "old",
-      newer_cursor: "new",
-      generation: 2,
-    });
+    vi.spyOn(threadSearchApi, "historyAround").mockResolvedValue(
+      page(8, "anchor body", { target_anchor_key: "seq:2:8" }),
+    );
     const { result } = renderHook(() => useChat(thread, "agent"));
     await act(async () => {
       await result.current.openAnchorWindow(thread, "seq:2:8");
@@ -92,140 +107,123 @@ describe("useChat around window", () => {
       "anchor body",
     ]);
     expect(result.current.messages[0].id).toBe("seq:2:8");
-    vi.spyOn(chatStore, "sendTurn").mockResolvedValue(undefined);
+    const send = vi.spyOn(chatStore, "sendTurn").mockResolvedValue(undefined);
     act(() => {
       result.current.sendMessage("new question", "agent");
     });
     expect(result.current.targetAnchorKey).toBeNull();
+    expect(send).toHaveBeenCalledOnce();
   });
 
-  it("preserves the target and stale state when paging in both directions", async () => {
-    const history = vi.spyOn(octopThreadsApi, "history");
-    const page = {
-      messages: [
-        {
-          anchor_key: "msg:8",
-          seq: 8,
-          message_id: null,
-          role: "user",
-          message: { role: "user", content: "nearby" },
-          created_at: 3,
-        },
-      ],
-      target_anchor_key: "msg:8",
-      anchor_stale: true,
-      has_older: true,
-      has_newer: true,
-      older_cursor: "old",
-      newer_cursor: "new",
-      generation: 2,
-    };
-    const around = vi
-      .spyOn(threadSearchApi, "historyAround")
-      .mockResolvedValue(page);
-    const { result } = renderHook(() => useChat(thread, "agent"));
-    await act(async () => {
-      await result.current.openAnchorWindow(thread, "msg:8");
-    });
-    expect(result.current).toMatchObject({
-      targetAnchorKey: "msg:8",
-      anchorWindowActive: true,
-      anchorStale: true,
-      historyHasMore: true,
-      historyHasNewer: true,
-    });
-    expect(around).toHaveBeenCalledOnce();
-    expect(history).not.toHaveBeenCalled();
-    await act(async () => {
-      await result.current.loadMoreHistory();
-    });
-    await act(async () => {
-      await result.current.loadNewerHistory();
-    });
-    expect(around.mock.calls.slice(1).map((call) => call[2])).toEqual([
-      { direction: "older", cursor: "old" },
-      { direction: "newer", cursor: "new" },
-    ]);
-    expect(result.current.targetAnchorKey).toBe("msg:8");
-    expect(result.current.anchorStale).toBe(true);
-    expect(result.current.anchorWindowActive).toBe(true);
-    expect(history).not.toHaveBeenCalled();
-  });
+  it.each([undefined, 100])(
+    "preserves both cursors and the anchor while paging with limit %s",
+    async (limit) => {
+      const history = vi.spyOn(octopThreadsApi, "history");
+      const around = vi
+        .spyOn(threadSearchApi, "historyAround")
+        .mockResolvedValueOnce(
+          page(8, "nearby", { target_anchor_key: "msg:8", anchor_stale: true }),
+        )
+        .mockResolvedValueOnce(
+          page(7, "earlier", {
+            has_older: false,
+            older_cursor: null,
+            newer_cursor: "unused",
+          }),
+        )
+        .mockResolvedValueOnce(
+          page(9, "later", {
+            has_newer: false,
+            newer_cursor: null,
+            older_cursor: "unused",
+          }),
+        );
+      const { result } = renderHook(() => useChat(thread, "agent"));
+      await act(async () => {
+        await result.current.openAnchorWindow(thread, "msg:8");
+      });
+      expect(result.current).toMatchObject({
+        targetAnchorKey: "msg:8",
+        anchorWindowActive: true,
+        anchorStale: true,
+        historyHasMore: true,
+        historyHasNewer: true,
+      });
+      expect(around).toHaveBeenCalledOnce();
+      expect(history).not.toHaveBeenCalled();
+      await act(async () => {
+        await result.current.loadMoreHistory(limit);
+      });
+      await act(async () => {
+        await result.current.loadNewerHistory(limit);
+      });
+      expect(around.mock.calls.slice(1).map((call) => call[2])).toStrictEqual([
+        { direction: "older", cursor: "old", ...(limit && { before: limit }) },
+        { direction: "newer", cursor: "new", ...(limit && { after: limit }) },
+      ]);
+      expect(result.current.messages.map((m) => m.content)).toEqual([
+        "earlier",
+        "nearby",
+        "later",
+      ]);
+      expect(result.current.historyHasMore).toBe(false);
+      expect(result.current.historyHasNewer).toBe(false);
+      expect(result.current.targetAnchorKey).toBe("msg:8");
+      expect(result.current.anchorStale).toBe(true);
+      expect(result.current.anchorWindowActive).toBe(true);
+      expect(history).not.toHaveBeenCalled();
+    },
+  );
 
-  it("falls back to latest history when the around window is empty", async () => {
-    vi.spyOn(threadSearchApi, "historyAround").mockResolvedValue({
-      messages: [],
-      target_anchor_key: null,
-      anchor_stale: true,
-      has_older: false,
-      has_newer: false,
-      older_cursor: null,
-      newer_cursor: null,
-      generation: 2,
-    });
-    vi.spyOn(octopThreadsApi, "history").mockResolvedValue({
-      thread_id: thread,
-      messages: [{ role: "user", content: "latest", id: "latest" }],
-      has_more: false,
-    });
-    const { result } = renderHook(() => useChat(thread, "agent"));
-    await act(async () => {
-      await result.current.openAnchorWindow(thread, "seq:missing");
-    });
-    await waitFor(() => {
-      expect(result.current.messages.map((message) => message.content)).toEqual(
-        ["latest"],
-      );
-    });
-    await flushChatUpdates();
-    expect(result.current.anchorWindowActive).toBe(false);
-    expect(result.current.anchorNotice).toBe("empty");
-    expect(result.current.messages.map((message) => message.content)).toEqual([
-      "latest",
-    ]);
-    expect(result.current.historyLoadingMore).toBe(false);
-  });
-
-  it("does not splice older pages from a different generation", async () => {
-    vi.spyOn(threadSearchApi, "historyAround")
-      .mockResolvedValueOnce({
-        messages: [
-          {
-            anchor_key: "seq:2:8",
-            seq: 8,
-            message_id: null,
-            role: "user",
-            message: { role: "user", content: "anchor body" },
-            created_at: 3,
-          },
-        ],
-        target_anchor_key: "seq:2:8",
-        anchor_stale: false,
-        has_older: true,
-        has_newer: false,
-        older_cursor: "old",
-        newer_cursor: null,
-        generation: 2,
-      })
-      .mockResolvedValueOnce({
-        messages: [
-          {
-            anchor_key: "seq:9:1",
-            seq: 1,
-            message_id: null,
-            role: "assistant",
-            message: { role: "assistant", content: "other generation" },
-            created_at: 1,
-          },
-        ],
-        target_anchor_key: "seq:9:1",
-        anchor_stale: false,
+  it.each([true, false])(
+    "falls back to latest history on an empty window (stale=%s)",
+    async (stale) => {
+      vi.spyOn(threadSearchApi, "historyAround").mockResolvedValue({
+        messages: [],
+        target_anchor_key: null,
+        anchor_stale: stale,
         has_older: false,
         has_newer: false,
         older_cursor: null,
         newer_cursor: null,
-        generation: 9,
+        generation: 2,
       });
+      vi.spyOn(octopThreadsApi, "history").mockResolvedValue({
+        thread_id: thread,
+        messages: [{ role: "user", content: "latest", id: "latest" }],
+        has_more: false,
+      });
+      const { result } = renderHook(() => useChat(thread, "agent"));
+      await act(async () => {
+        await result.current.openAnchorWindow(thread, "seq:missing");
+      });
+      await waitFor(() => {
+        expect(
+          result.current.messages.map((message) => message.content),
+        ).toEqual(["latest"]);
+      });
+      await flushChatUpdates();
+      expect(result.current.anchorWindowActive).toBe(false);
+      expect(result.current.anchorNotice).toBe("empty");
+      expect(result.current.anchorStale).toBe(false);
+      expect(result.current.messages.map((message) => message.content)).toEqual(
+        ["latest"],
+      );
+      expect(result.current.historyLoadingMore).toBe(false);
+    },
+  );
+
+  it("does not splice older pages from a different generation", async () => {
+    vi.spyOn(threadSearchApi, "historyAround")
+      .mockResolvedValueOnce(
+        page(8, "anchor body", { target_anchor_key: "seq:2:8" }),
+      )
+      .mockResolvedValueOnce(
+        page(1, "other generation", {
+          target_anchor_key: "seq:9:1",
+          generation: 9,
+        }),
+      );
     vi.spyOn(octopThreadsApi, "history").mockResolvedValue({
       thread_id: thread,
       messages: [{ role: "assistant", content: "fresh tail", id: "tail" }],
@@ -263,25 +261,9 @@ describe("useChat around window", () => {
           resolveHistory = resolve;
         }),
     );
-    vi.spyOn(threadSearchApi, "historyAround").mockResolvedValue({
-      messages: [
-        {
-          anchor_key: "msg:m42",
-          seq: 42,
-          message_id: null,
-          role: "user",
-          message: { role: "user", content: "anchor m42" },
-          created_at: 3,
-        },
-      ],
-      target_anchor_key: "msg:m42",
-      anchor_stale: false,
-      has_older: true,
-      has_newer: true,
-      older_cursor: "old",
-      newer_cursor: "new",
-      generation: 2,
-    });
+    vi.spyOn(threadSearchApi, "historyAround").mockResolvedValue(
+      page(42, "anchor m42"),
+    );
     const { result } = renderHook(() => useChat(thread, "agent"));
     let historyLoad!: Promise<void>;
     await act(async () => {
@@ -311,23 +293,7 @@ describe("useChat around window", () => {
   });
 
   it("drops a late around response after the session changes", async () => {
-    let resolveAround!: (value: {
-      messages: Array<{
-        anchor_key: string;
-        seq: number;
-        message_id: null;
-        role: string;
-        message: { role: string; content: string };
-        created_at: number;
-      }>;
-      target_anchor_key: string;
-      anchor_stale: boolean;
-      has_older: boolean;
-      has_newer: boolean;
-      older_cursor: string;
-      newer_cursor: string;
-      generation: number;
-    }) => void;
+    let resolveAround!: (value: HistoryAroundResponse) => void;
     vi.spyOn(threadSearchApi, "historyAround").mockImplementation(
       () =>
         new Promise((resolve) => {
@@ -344,25 +310,7 @@ describe("useChat around window", () => {
     });
     rerender({ sessionId: "other-history-thread" });
     await act(async () => {
-      resolveAround({
-        messages: [
-          {
-            anchor_key: "msg:m42",
-            seq: 42,
-            message_id: null,
-            role: "user",
-            message: { role: "user", content: "stale around" },
-            created_at: 3,
-          },
-        ],
-        target_anchor_key: "msg:m42",
-        anchor_stale: false,
-        has_older: false,
-        has_newer: false,
-        older_cursor: "old",
-        newer_cursor: "new",
-        generation: 2,
-      });
+      resolveAround(page(42, "stale around"));
       await pending;
     });
     expect(result.current.anchorWindowActive).toBe(false);
@@ -372,37 +320,10 @@ describe("useChat around window", () => {
     chatStore.removeSession("other-history-thread");
   });
 
-  it("does not start a second older page while the first is in flight", async () => {
-    let resolveOlder!: (value: {
-      messages: [];
-      target_anchor_key: null;
-      anchor_stale: boolean;
-      has_older: boolean;
-      has_newer: boolean;
-      older_cursor: null;
-      newer_cursor: null;
-      generation: number;
-    }) => void;
+  it("serializes both paging directions and retains the target on an empty page", async () => {
+    let resolveOlder!: (value: HistoryAroundResponse) => void;
     vi.spyOn(threadSearchApi, "historyAround")
-      .mockResolvedValueOnce({
-        messages: [
-          {
-            anchor_key: "msg:m42",
-            seq: 42,
-            message_id: null,
-            role: "user",
-            message: { role: "user", content: "anchor m42" },
-            created_at: 3,
-          },
-        ],
-        target_anchor_key: "msg:m42",
-        anchor_stale: false,
-        has_older: true,
-        has_newer: false,
-        older_cursor: "old",
-        newer_cursor: null,
-        generation: 2,
-      })
+      .mockResolvedValueOnce(page(42, "anchor m42"))
       .mockImplementationOnce(
         () =>
           new Promise((resolve) => {
@@ -419,6 +340,7 @@ describe("useChat around window", () => {
     });
     await act(async () => {
       await result.current.loadMoreHistory();
+      await result.current.loadNewerHistory();
     });
     expect(threadSearchApi.historyAround).toHaveBeenCalledTimes(2);
     await act(async () => {
@@ -434,102 +356,42 @@ describe("useChat around window", () => {
       });
       await first;
     });
+    expect(result.current.messages[0].id).toBe("msg:m42");
+    expect(result.current.historyHasMore).toBe(false);
+    expect(result.current.historyHasNewer).toBe(true);
   });
 
-  it("treats same-generation stale empty pages as empty, not nearby", async () => {
-    vi.spyOn(threadSearchApi, "historyAround").mockResolvedValue({
-      messages: [],
-      target_anchor_key: null,
-      anchor_stale: true,
-      has_older: false,
-      has_newer: false,
-      older_cursor: null,
-      newer_cursor: null,
-      generation: 2,
-    });
-    vi.spyOn(octopThreadsApi, "history").mockResolvedValue({
-      thread_id: thread,
-      messages: [{ role: "user", content: "latest", id: "latest" }],
-      has_more: false,
-    });
-    const { result } = renderHook(() => useChat(thread, "agent"));
-    await act(async () => {
-      await result.current.openAnchorWindow(thread, "msg:missing");
-    });
-    await waitFor(() => {
-      expect(result.current.messages.map((message) => message.content)).toEqual(
-        ["latest"],
-      );
-    });
-    await flushChatUpdates();
-    expect(result.current.anchorWindowActive).toBe(false);
-    expect(result.current.anchorNotice).toBe("empty");
-    expect(result.current.anchorStale).toBe(false);
-  });
-
-  it("retries failed around older/newer loads and clears historyError on recovery", async () => {
-    const aroundSpy = vi
-      .spyOn(threadSearchApi, "historyAround")
-      .mockResolvedValueOnce({
-        messages: [
-          {
-            anchor_key: "msg:m10",
-            seq: 10,
-            message_id: "m10",
-            role: "user",
-            message: { role: "user", content: "mid", id: "m10" },
-            created_at: 10,
-          },
-        ],
-        target_anchor_key: "msg:m10",
-        anchor_stale: false,
-        has_older: true,
-        has_newer: true,
-        older_cursor: "old-cur",
-        newer_cursor: "new-cur",
-        generation: 2,
-      })
-      .mockRejectedValueOnce(new Error("network"))
-      .mockResolvedValueOnce({
-        messages: [
-          {
-            anchor_key: "msg:m9",
-            seq: 9,
-            message_id: "m9",
-            role: "user",
-            message: { role: "user", content: "older", id: "m9" },
-            created_at: 9,
-          },
-        ],
-        target_anchor_key: null,
-        anchor_stale: false,
-        has_older: false,
-        has_newer: true,
-        older_cursor: null,
-        newer_cursor: "new-cur",
-        generation: 2,
+  it.each(["older", "newer"] as const)(
+    "retries the failed %s page and clears historyError",
+    async (direction) => {
+      const older = direction === "older";
+      const aroundSpy = vi
+        .spyOn(threadSearchApi, "historyAround")
+        .mockResolvedValueOnce(page(10, "mid"))
+        .mockRejectedValueOnce(new Error("network"))
+        .mockResolvedValueOnce(
+          page(older ? 9 : 11, direction, { target_anchor_key: null }),
+        );
+      const { result } = renderHook(() => useChat(thread, "agent"));
+      await act(async () => {
+        await result.current.openAnchorWindow(thread, "msg:m10");
       });
-
-    const { result } = renderHook(() => useChat(thread, "agent"));
-    await act(async () => {
-      await result.current.openAnchorWindow(thread, "msg:m10");
-    });
-    await act(async () => {
-      await result.current.loadMoreHistory();
-    });
-    expect(result.current.historyError).toBe(true);
-
-    await act(async () => {
-      await result.current.retryHistory();
-    });
-    expect(aroundSpy).toHaveBeenLastCalledWith("agent", thread, {
-      direction: "older",
-      cursor: "old-cur",
-    });
-    expect(result.current.historyError).toBe(false);
-    expect(result.current.messages.map((m) => m.content)).toEqual([
-      "older",
-      "mid",
-    ]);
-  });
+      await act(async () => {
+        if (older) await result.current.loadMoreHistory();
+        else await result.current.loadNewerHistory();
+      });
+      expect(result.current.historyError).toBe(true);
+      await act(async () => {
+        await result.current.retryHistory();
+      });
+      expect(aroundSpy).toHaveBeenLastCalledWith("agent", thread, {
+        direction,
+        cursor: older ? "old" : "new",
+      });
+      expect(result.current.historyError).toBe(false);
+      expect(result.current.messages.map((m) => m.content)).toEqual(
+        older ? ["older", "mid"] : ["mid", "newer"],
+      );
+    },
+  );
 });

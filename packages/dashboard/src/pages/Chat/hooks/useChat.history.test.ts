@@ -97,29 +97,37 @@ describe("history failures", () => {
     expect(chatStore.getSnapshot(thread).messages[0].content).toBe("task done");
   });
 
-  it("passes the pinned cursor when loading older messages", async () => {
-    chatStore.setHistoryPage(
-      thread,
-      [{ id: "new", role: "user", content: "new", timestamp: 1 }],
-      {
-        hasMore: true,
-        nextOffset: 25,
-        nextCursor: "pinned-boundary",
-      },
-    );
-    const history = vi
-      .spyOn(octopThreadsApi, "history")
-      .mockResolvedValue({ thread_id: thread, messages: [], has_more: false });
-    const { result } = renderHook(() => useChat(thread, "agent"));
-    await act(async () => {
-      await result.current.loadMoreHistory();
-    });
-    expect(history).toHaveBeenCalledWith(
-      "agent",
-      thread,
-      expect.objectContaining({ cursor: "pinned-boundary" }),
-    );
-  });
+  it.each([undefined, 200])(
+    "keeps the pinned cursor when paging by %s",
+    async (pageSize) => {
+      chatStore.setHistoryPage(
+        thread,
+        [{ id: "new", role: "user", content: "new", timestamp: 1 }],
+        {
+          hasMore: true,
+          nextOffset: 25,
+          nextCursor: "pinned-boundary",
+        },
+      );
+      const history = vi.spyOn(octopThreadsApi, "history").mockResolvedValue({
+        thread_id: thread,
+        messages: [],
+        has_more: false,
+      });
+      const { result } = renderHook(() => useChat(thread, "agent"));
+      await act(async () => {
+        await result.current.loadMoreHistory(pageSize);
+      });
+      expect(history).toHaveBeenCalledWith(
+        "agent",
+        thread,
+        expect.objectContaining({
+          cursor: "pinned-boundary",
+          limit: pageSize ?? 25,
+        }),
+      );
+    },
+  );
   it("retries the failed older page with the same cursor", async () => {
     chatStore.setHistoryPage(
       thread,

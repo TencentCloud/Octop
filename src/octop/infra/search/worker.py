@@ -9,6 +9,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from typing import Any
 from octop.infra.db.lease import LEASE_SECONDS, RENEW_SECONDS, unix_now_sql
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos._base import now_ts, sql_in_placeholders
+from octop.infra.db.repos.search_outbox import ELIGIBLE_SEARCH_THREAD_SQL, OutboxEventRow
 from octop.infra.db.services import SharedServices
 from octop.infra.search.contracts import (
     SearchIndexState,
@@ -44,18 +46,6 @@ _EVENT_BACKOFF_BASE = 0.4
 _EVENT_BACKOFF_CAP = 8.0
 _MAX_EVENT_FAILURES = 5
 _HISTORY_MAX_DEFER_TICKS = 3
-_EXPERT_VISIBILITY_SQL = (
-    "NOT EXISTS ("
-    " SELECT 1 FROM resource_group_grant g"
-    " WHERE g.resource_type = 'expert' AND g.resource_key = ag.agent_id"
-    ") OR EXISTS ("
-    " SELECT 1 FROM resource_group_grant g"
-    " JOIN user_group_member m ON m.user_group_id = g.user_group_id"
-    " JOIN user_group ug ON ug.user_group_id = g.user_group_id AND ug.enabled = 1"
-    " WHERE g.resource_type = 'expert' AND g.resource_key = ag.agent_id"
-    " AND m.user_id = a.user_id"
-    ")"
-)
 
 IsAgentActive = Callable[[str], bool]
 HistoryJobs = Callable[[], int]
@@ -400,34 +390,9 @@ class SearchIndexWorker:
         return self.status(scope=scope)
 
     def status(self, *, scope: SearchScopeFilter) -> SearchStatusSnapshot:
-        activated = (
-            scope.effective_user_id in self._services.search_outbox_repo.list_activated_user_ids()
-        )
-        epoch = self._services.search_outbox_repo.get_build_epoch()
-        counts = self._scope_counts(scope, epoch)
-        store = self._store
-        degraded = self._degraded or (
-            isinstance(store, SqliteSearchStore) and store.fts_mode == "disabled"
-        )
-        pending = bool(counts["pending_ready"] or counts["pending_legacy"] or counts["indexing"])
-        state: SearchIndexState
-        if degraded:
-            state = "degraded"
-        elif not activated:
-            state = "idle"
-        elif counts["failed"]:
-            state = "partial_failed"
-        elif pending:
-            state = "backfilling"
-        elif counts["total"] == 0 or counts["ready"] >= counts["total"]:
-            state = "complete" if activated else "idle"
-        else:
-            state = "backfilling"
-            pending = True
-        poll = bool(activated and not degraded and pending)
-        if poll and self._legacy_stalled and not counts["pending_ready"] and not counts["indexing"]:
-            poll = False
-        if not activated:
+        repo = self._services.search_outbox_repo
+        epoch = repo.get_build_epoch()
+        if not repo.is_user_activated(scope.effective_user_id):
             return SearchStatusSnapshot(
                 activated=False,
                 state="idle",
@@ -439,6 +404,24 @@ class SearchIndexWorker:
                 failed_threads=0,
                 running=False,
             )
+        counts = self._scope_counts(scope, epoch)
+        store = self._store
+        degraded = self._degraded or (
+            isinstance(store, SqliteSearchStore) and store.fts_mode == "disabled"
+        )
+        pending = bool(counts["pending_ready"] or counts["pending_legacy"] or counts["indexing"])
+        state: SearchIndexState
+        if degraded:
+            state = "degraded"
+        elif counts["failed"]:
+            state = "partial_failed"
+        elif pending:
+            state = "backfilling"
+        else:
+            state = "complete"
+        poll = not degraded and pending
+        if poll and self._legacy_stalled and not counts["pending_ready"] and not counts["indexing"]:
+            poll = False
         return SearchStatusSnapshot(
             activated=True,
             state=state,
@@ -450,32 +433,6 @@ class SearchIndexWorker:
             failed_threads=counts["failed"],
             running=poll,
         )
-
-    def _activated_access_sql(self, agent_expr: str = "t.agent_id") -> str:
-        return (
-            "EXISTS ("
-            " SELECT 1 FROM search_user_activation a"
-            " JOIN users u ON u.id = a.user_id"
-            " JOIN agents ag ON ag.agent_id = " + agent_expr + " "
-            " WHERE u.role = 'admin'"
-            " OR ag.user_id = a.user_id"
-            " OR (ag.is_shared = 1 AND (" + _EXPERT_VISIBILITY_SQL + "))"
-            ")"
-        )
-
-    def _eligible_sql(self) -> tuple[str, list[Any]]:
-        activated = sorted(self._services.search_outbox_repo.list_activated_user_ids())
-        if not activated:
-            return EMPTY_SCOPE_SQL, []
-        placeholders = sql_in_placeholders(len(activated))
-        sql = (
-            " AND (t.user_id IN ("
-            + placeholders
-            + ") OR (t.contributed = 1 AND "
-            + self._activated_access_sql()
-            + "))"
-        )
-        return sql, list(activated)
 
     def _visible_sql(self, scope: SearchScopeFilter) -> tuple[str, list[Any]]:
         clauses = ["(t.user_id = ? OR t.contributed = 1)"]
@@ -496,58 +453,28 @@ class SearchIndexWorker:
 
     def _scope_counts(self, scope: SearchScopeFilter, epoch: int) -> dict[str, int]:
         extra, params = self._visible_sql(scope)
+        # Return at most four rows per poll, even for large histories.
         sql = (
-            "SELECT t.thread_id, COALESCE(p.status, 'pending') AS projection_status, "
-            "COALESCE(p.generation, 1) AS projection_generation, "
-            "s.status AS index_status, s.build_epoch AS index_epoch, "
-            "s.indexed_generation AS indexed_generation "
+            "SELECT CASE "
+            "WHEN s.status = 'failed' THEN 'failed' "
+            "WHEN p.status = 'ready' AND s.status = 'ready' AND s.title_synced_at > 0 "
+            "AND s.indexed_generation = p.generation THEN 'ready' "
+            "WHEN p.status = 'ready' THEN 'pending_ready' "
+            "ELSE 'pending_legacy' END AS bucket, COUNT(*) AS n, "
+            "SUM(CASE WHEN s.status = 'indexing' THEN 1 ELSE 0 END) AS indexing "
             "FROM threads t "
             "LEFT JOIN thread_history_projection p ON p.thread_id = t.thread_id "
-            "LEFT JOIN search_thread_state s ON s.thread_id = t.thread_id "
-            "WHERE 1=1" + extra
+            "LEFT JOIN search_thread_state s ON s.thread_id = t.thread_id AND s.build_epoch = ? "
+            "WHERE 1=1" + extra + " GROUP BY 1"
         )
-        total = ready = pending_ready = pending_legacy = failed = indexing = 0
         with self._services.db.connect() as conn:
-            rows = conn.execute(sql, params).fetchall()
+            rows = conn.execute(sql, [epoch, *params]).fetchall()
+        counts: Counter[str] = Counter()
         for row in rows:
-            total += 1
-            index_status = (
-                str(row["index_status"]) if row["index_status"] is not None else "pending"
-            )
-            index_epoch = int(row["index_epoch"]) if row["index_epoch"] is not None else 0
-            indexed_generation = (
-                int(row["indexed_generation"]) if row["indexed_generation"] is not None else 0
-            )
-            projection = str(row["projection_status"])
-            projection_generation = int(row["projection_generation"])
-            generation_ok = indexed_generation == projection_generation
-            if index_status == "failed" and index_epoch == epoch:
-                failed += 1
-            elif (
-                index_status == "ready"
-                and index_epoch == epoch
-                and projection == "ready"
-                and generation_ok
-            ):
-                ready += 1
-            elif index_status == "indexing":
-                indexing += 1
-                if projection == "ready":
-                    pending_ready += 1
-                else:
-                    pending_legacy += 1
-            elif projection == "ready":
-                pending_ready += 1
-            else:
-                pending_legacy += 1
-        return {
-            "total": total,
-            "ready": ready,
-            "pending_ready": pending_ready,
-            "pending_legacy": pending_legacy,
-            "failed": failed,
-            "indexing": indexing,
-        }
+            counts[row["bucket"]] = int(row["n"])
+            counts["total"] += int(row["n"])
+            counts["indexing"] += int(row["indexing"])
+        return counts
 
     def _seed_scope_threads(self, scope: SearchScopeFilter) -> None:
         extra, params = self._visible_sql(scope)
@@ -732,7 +659,7 @@ class SearchIndexWorker:
             self._services.search_outbox_repo.ack_outbox_ids(acked)
         return progressed
 
-    def _note_event_failure(self, event: Any) -> int:
+    def _note_event_failure(self, event: OutboxEventRow) -> int:
         count = self._event_failures.get(event.id, 0) + 1
         self._event_failures[event.id] = count
         delay = min(_EVENT_BACKOFF_CAP, _EVENT_BACKOFF_BASE * (2 ** (count - 1)))
@@ -749,86 +676,10 @@ class SearchIndexWorker:
         with self._services.db.transaction() as conn:
             conn.execute("DELETE FROM search_thread_state WHERE thread_id = ?", (thread_id,))
 
-    def _apply_event(self, store: SqliteSearchStore | PostgresSearchStore, event: Any) -> None:
+    def _apply_event(
+        self, store: SqliteSearchStore | PostgresSearchStore, event: OutboxEventRow
+    ) -> None:
         op = event.op
-        thread_ops = {
-            "upsert_title",
-            "upsert_msg_range",
-            "rebuild_thread",
-            "sync_thread_meta",
-            "delete_thread",
-        }
-        if op in thread_ops and event.thread_id and not self._thread_exists(event.thread_id):
-            self._forget_thread(store, event.thread_id)
-            return
-        if op == "upsert_title":
-            if not event.thread_id:
-                return
-            thread = self._services.thread_repo.get(event.thread_id)
-            if thread is None:
-                self._forget_thread(store, event.thread_id)
-                return
-            _status, generation, _wv = self._services.thread_message_repo.get_projection_state(
-                event.thread_id
-            )
-            store.upsert_title(
-                thread_id=thread.thread_id,
-                agent_id=thread.agent_id,
-                user_id=thread.user_id,
-                title=thread.title or "",
-                last_active=thread.last_active,
-                contributed=thread.contributed,
-                generation=generation,
-            )
-            self._mark_title_synced(thread.thread_id, generation)
-            return
-        if op == "upsert_msg_range":
-            if not event.thread_id:
-                return
-            status, generation, _wv = self._services.thread_message_repo.get_projection_state(
-                event.thread_id
-            )
-            if event.generation and event.generation != generation:
-                return
-            if status != "ready":
-                self._keep_pending(event.thread_id, generation)
-                return
-            indexed_max = store.upsert_messages(
-                thread_id=event.thread_id,
-                generation=generation,
-                seq_start=event.seq_start,
-                seq_end=event.seq_end,
-                should_continue=self._lease_alive,
-            )
-            self._require_lease()
-            self._advance_after_range(
-                event.thread_id, generation, int(event.seq_start), int(indexed_max)
-            )
-            return
-        if op == "rebuild_thread":
-            if not event.thread_id:
-                return
-            _status, generation, _wv = self._services.thread_message_repo.get_projection_state(
-                event.thread_id
-            )
-            if event.generation and event.generation != generation:
-                return
-            indexed_max = store.rebuild_thread(
-                thread_id=event.thread_id,
-                generation=generation,
-                should_continue=self._lease_alive,
-            )
-            self._require_lease()
-            self._advance_after_rebuild(event.thread_id, generation, int(indexed_max))
-            return
-        if op == "sync_thread_meta":
-            if event.thread_id:
-                store.sync_thread_meta(thread_id=event.thread_id)
-            return
-        if op == "delete_thread":
-            if event.thread_id:
-                self._forget_thread(store, event.thread_id)
-            return
         if op == "delete_agent":
             if event.agent_id:
                 store.delete_agent(event.agent_id)
@@ -838,13 +689,47 @@ class SearchIndexWorker:
                 store.delete_user(event.user_id)
             return
 
-    def _same_progress(self, thread_id: str, generation: int) -> tuple[int, int, str]:
-        repo = self._services.search_outbox_repo
-        epoch = repo.get_build_epoch()
-        state = repo.get_thread_state(thread_id)
-        if state is None or state.build_epoch != epoch or state.indexed_generation != generation:
-            return epoch, 0, "pending"
-        return epoch, int(state.indexed_max_seq), str(state.status)
+        thread_id = event.thread_id
+        if not thread_id:
+            return
+        thread = self._services.thread_repo.get(thread_id)
+        if op == "delete_thread" or thread is None:
+            self._forget_thread(store, thread_id)
+            return
+        if op == "sync_thread_meta":
+            store.sync_thread_meta(thread_id=thread_id)
+            return
+
+        status, generation, _ = self._services.thread_message_repo.get_projection_state(thread_id)
+        if event.generation and event.generation != generation:
+            return
+        if op == "upsert_title":
+            store.upsert_title(
+                thread_id=thread.thread_id,
+                agent_id=thread.agent_id,
+                user_id=thread.user_id,
+                title=thread.title or "",
+                last_active=thread.last_active,
+                contributed=thread.contributed,
+                generation=generation,
+            )
+            self._record_progress(thread.thread_id, generation, title_synced=True)
+        elif op == "upsert_msg_range":
+            if status != "ready":
+                self._record_progress(thread_id, generation)
+                return
+            indexed_max = store.upsert_messages(
+                thread_id=thread_id,
+                generation=generation,
+                seq_start=event.seq_start,
+                seq_end=event.seq_end,
+                should_continue=self._lease_alive,
+            )
+            self._record_progress(
+                thread_id, generation, seq_start=event.seq_start, indexed_max=indexed_max
+            )
+        elif op == "rebuild_thread":
+            self._rebuild_thread(store, thread_id, generation)
 
     def _contiguous_seq(self, thread_id: str) -> int | None:
         with self._services.db.connect() as conn:
@@ -862,104 +747,58 @@ class SearchIndexWorker:
             return None
         return max_seq
 
-    def _write_progress(
+    def _record_progress(
         self,
         thread_id: str,
-        *,
         generation: int,
-        indexed_max_seq: int,
-        status: str,
+        *,
         title_synced: bool = False,
+        seq_start: int = 0,
+        indexed_max: int = 0,
     ) -> None:
+        """Only publish a contiguous message prefix and title from the same build."""
+        self._require_lease()
         if not self._thread_exists(thread_id):
             return
+        status, current_gen, _ = self._services.thread_message_repo.get_projection_state(thread_id)
+        if current_gen != generation:
+            return
         repo = self._services.search_outbox_repo
+        epoch = repo.get_build_epoch()
         state = repo.get_thread_state(thread_id)
+        previous = title_at = 0
+        if state and state.build_epoch == epoch and state.indexed_generation == generation:
+            previous = state.indexed_max_seq
+            title_at = state.title_synced_at
+        if title_synced:
+            title_at = now_ts()
+
+        # A range can arrive before initial backfill. Seeing the first message
+        # alone does not mean we have indexed the pre-existing title.
+        head = (
+            self._contiguous_seq(thread_id)
+            if status == "ready" and seq_start <= previous + 1
+            else None
+        )
+        if head is not None:
+            previous = min(head, max(previous, indexed_max))
         repo.upsert_thread_state(
             thread_id,
+            build_epoch=epoch,
             indexed_generation=generation,
-            indexed_max_seq=indexed_max_seq,
-            title_synced_at=now_ts()
-            if title_synced
-            else (state.title_synced_at if state is not None else 0),
-            status=status,
+            indexed_max_seq=previous,
+            title_synced_at=title_at,
+            status="ready" if title_at and previous == head else "pending",
         )
 
-    def _keep_pending(self, thread_id: str, generation: int) -> None:
-        _epoch, prev, _status = self._same_progress(thread_id, generation)
-        self._write_progress(
-            thread_id, generation=generation, indexed_max_seq=prev, status="pending"
-        )
-
-    def _mark_title_synced(self, thread_id: str, generation: int) -> None:
-        self._require_lease()
-        status, current_gen, _wv = self._services.thread_message_repo.get_projection_state(
-            thread_id
-        )
-        _epoch, prev, prev_status = self._same_progress(thread_id, generation)
-        contig = self._contiguous_seq(thread_id)
-        ready = (
-            status == "ready"
-            and current_gen == generation
-            and contig is not None
-            and prev >= contig
-            and prev_status == "ready"
-        )
-        self._write_progress(
-            thread_id,
-            generation=generation,
-            indexed_max_seq=prev,
-            status="ready" if ready else "pending",
-            title_synced=True,
-        )
-
-    def _advance_after_range(
-        self, thread_id: str, generation: int, seq_start: int, indexed_max: int
+    def _rebuild_thread(
+        self, store: SqliteSearchStore | PostgresSearchStore, thread_id: str, generation: int
     ) -> None:
-        status, current_gen, _wv = self._services.thread_message_repo.get_projection_state(
-            thread_id
+        self._services.search_outbox_repo.upsert_thread_state(thread_id, status="indexing")
+        indexed_max = store.rebuild_thread(
+            thread_id=thread_id, generation=generation, should_continue=self._lease_alive
         )
-        _epoch, prev, _prev_status = self._same_progress(thread_id, generation)
-        if status != "ready" or current_gen != generation:
-            self._keep_pending(thread_id, generation)
-            return
-        if seq_start > prev + 1:
-            self._keep_pending(thread_id, generation)
-            return
-        new_seq = prev
-        if indexed_max >= seq_start:
-            new_seq = max(prev, indexed_max)
-        contig = self._contiguous_seq(thread_id)
-        ready = contig is not None and new_seq >= contig
-        self._write_progress(
-            thread_id,
-            generation=generation,
-            indexed_max_seq=new_seq if contig is not None else prev,
-            status="ready" if ready else "pending",
-        )
-
-    def _advance_after_rebuild(self, thread_id: str, generation: int, indexed_max: int) -> None:
-        status, current_gen, _wv = self._services.thread_message_repo.get_projection_state(
-            thread_id
-        )
-        if status != "ready" or current_gen != generation:
-            self._keep_pending(thread_id, generation)
-            return
-        contig = self._contiguous_seq(thread_id)
-        if contig is None:
-            self._keep_pending(thread_id, generation)
-            return
-        ready = indexed_max >= contig
-        self._write_progress(
-            thread_id,
-            generation=generation,
-            indexed_max_seq=contig if ready else min(indexed_max, contig),
-            status="ready" if ready else "pending",
-            title_synced=True,
-        )
-
-    def _eligible_backfill_sql(self) -> tuple[str, list[Any]]:
-        return self._eligible_sql()
+        self._record_progress(thread_id, generation, title_synced=True, indexed_max=indexed_max)
 
     def _backfill_ready_batch(self) -> bool:
         self._begin_write()
@@ -974,22 +813,23 @@ class SearchIndexWorker:
         if store is None:
             return False
         epoch = self._services.search_outbox_repo.get_build_epoch()
-        extra, params = self._eligible_backfill_sql()
         sql = (
-            "SELECT t.thread_id, t.agent_id, t.user_id, t.title, t.last_active, t.contributed, "
-            "COALESCE(p.generation, 1) AS generation, COALESCE(p.status, 'pending') AS projection "
+            "SELECT t.thread_id, p.generation "
             "FROM threads t "
-            "LEFT JOIN thread_history_projection p ON p.thread_id = t.thread_id "
+            "JOIN thread_history_projection p ON p.thread_id = t.thread_id "
             "LEFT JOIN search_thread_state s ON s.thread_id = t.thread_id "
-            "WHERE COALESCE(p.status, 'pending') = 'ready' "
+            "WHERE p.status = 'ready' "
             "AND (s.thread_id IS NULL OR s.build_epoch != ? "
             "OR (s.status != 'failed' AND (s.status != 'ready' "
-            "OR s.indexed_generation != COALESCE(p.generation, 1))))"
-            + extra
+            "OR s.indexed_generation != p.generation OR s.title_synced_at = 0))) "
+            # A published legacy projection already has a durable rebuild job.
+            "AND NOT EXISTS (SELECT 1 FROM search_index_outbox o WHERE o.thread_id = t.thread_id "
+            "AND o.op = 'rebuild_thread' AND o.generation = p.generation)"
+            + ELIGIBLE_SEARCH_THREAD_SQL
             + " ORDER BY t.last_active DESC, t.thread_id DESC LIMIT ?"
         )
         with self._services.db.connect() as conn:
-            rows = conn.execute(sql, [epoch, *params, BACKFILL_BATCH_SIZE]).fetchall()
+            rows = conn.execute(sql, [epoch, BACKFILL_BATCH_SIZE]).fetchall()
         if not rows:
             return False
         for row in rows:
@@ -1000,26 +840,7 @@ class SearchIndexWorker:
                 self._forget_thread(store, thread_id)
                 continue
             try:
-                self._services.search_outbox_repo.upsert_thread_state(
-                    thread_id, build_epoch=epoch, status="indexing"
-                )
-                title = str(row["title"]) if row["title"] is not None else ""
-                store.upsert_title(
-                    thread_id=thread_id,
-                    agent_id=str(row["agent_id"]),
-                    user_id=int(row["user_id"]),
-                    title=title,
-                    last_active=int(row["last_active"]),
-                    contributed=bool(row["contributed"]),
-                    generation=generation,
-                )
-                indexed_max = store.rebuild_thread(
-                    thread_id=thread_id,
-                    generation=generation,
-                    should_continue=self._lease_alive,
-                )
-                self._require_lease()
-                self._advance_after_rebuild(thread_id, generation, int(indexed_max))
+                self._rebuild_thread(store, thread_id, generation)
             except LeaseLostError:
                 raise
             except Exception as exc:
@@ -1039,16 +860,16 @@ class SearchIndexWorker:
         finally:
             self._legacy_idle.set()
 
-    def _legacy_page(self, epoch: int, extra: str, params: list[Any]) -> list[Any]:
+    def _legacy_page(self, epoch: int) -> list[Any]:
         sql = (
             "SELECT t.thread_id, t.agent_id, t.last_active FROM threads t "
             "LEFT JOIN thread_history_projection p ON p.thread_id = t.thread_id "
             "LEFT JOIN search_thread_state s ON s.thread_id = t.thread_id "
             "WHERE COALESCE(p.status, 'pending') NOT IN ('ready', 'queued', 'running') "
-            "AND (s.thread_id IS NULL OR s.status NOT IN ('ready', 'failed') OR s.build_epoch != ?)"
-            + extra
+            "AND (s.thread_id IS NULL OR s.status != 'failed' OR s.build_epoch != ?)"
+            + ELIGIBLE_SEARCH_THREAD_SQL
         )
-        query_params: list[Any] = [epoch, *params]
+        query_params: list[Any] = [epoch]
         cursor = self._legacy_scan_after
         if cursor is not None:
             sql += " AND (t.last_active < ? OR (t.last_active = ? AND t.thread_id < ?))"
@@ -1060,13 +881,12 @@ class SearchIndexWorker:
 
     async def _backfill_legacy_one_locked(self) -> None:
         epoch = self._services.search_outbox_repo.get_build_epoch()
-        extra, params = self._eligible_backfill_sql()
-        rows = self._legacy_page(epoch, extra, params)
+        rows = self._legacy_page(epoch)
         wrapped = False
         if not rows and self._legacy_scan_after is not None:
             self._legacy_scan_after = None
             wrapped = True
-            rows = self._legacy_page(epoch, extra, params)
+            rows = self._legacy_page(epoch)
         if not rows:
             self._legacy_stalled = True
             return
@@ -1113,22 +933,12 @@ class SearchIndexWorker:
                 or not self._lease_alive()
             ):
                 return
-            store = self._store
-            if store is None:
-                return
-            status, generation, _wv = self._services.thread_message_repo.get_projection_state(
-                thread_id
-            )
-            if status != "ready":
+            if self._services.thread_message_repo.projection_status(thread_id) != "ready":
                 self._legacy_retry_at[thread_id] = time.monotonic() + _EVENT_BACKOFF_BASE
                 continue
-            indexed_max = await _await_write_thread(
-                self._rebuild_legacy_thread, store, thread_id, generation, bind_id, db
-            )
-            if self._lease_alive() and bind_id == self._bind_id and self._services.db is db:
-                self._advance_after_rebuild(thread_id, generation, int(indexed_max))
-                self._legacy_retry_at.pop(thread_id, None)
-                progressed = True
+            # Publishing the projection enqueues its rebuild in the same transaction.
+            self._legacy_retry_at.pop(thread_id, None)
+            progressed = True
             break
         self._legacy_scan_after = (int(last_row["last_active"]), str(last_row["thread_id"]))
         if len(rows) < _LEGACY_SCAN_LIMIT:
@@ -1137,41 +947,6 @@ class SearchIndexWorker:
             self._legacy_stalled = False
         elif wrapped or self._legacy_scan_after is None:
             self._legacy_stalled = True
-
-    def _rebuild_legacy_thread(
-        self,
-        store: SqliteSearchStore | PostgresSearchStore,
-        thread_id: str,
-        generation: int,
-        bind_id: int,
-        db: Any,
-    ) -> int:
-        self._begin_write()
-        try:
-            return self._rebuild_legacy_thread_locked(store, thread_id, generation, bind_id, db)
-        finally:
-            self._end_write()
-
-    def _rebuild_legacy_thread_locked(
-        self,
-        store: SqliteSearchStore | PostgresSearchStore,
-        thread_id: str,
-        generation: int,
-        bind_id: int,
-        db: Any,
-    ) -> int:
-        with self._io_lock:
-            if bind_id != self._bind_id or self._services.db is not db or self._store is not store:
-                return 0
-            if not self._lease_alive():
-                raise LeaseLostError("lost search worker lease during legacy rebuild")
-            return int(
-                store.rebuild_thread(
-                    thread_id=thread_id,
-                    generation=generation,
-                    should_continue=self._lease_alive,
-                )
-            )
 
 
 def _harness_can_read_history(harness: Any) -> bool:

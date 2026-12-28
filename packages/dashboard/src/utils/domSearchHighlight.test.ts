@@ -43,6 +43,17 @@ describe("in-conversation text ranges", () => {
     expect(findTextRanges(root, "[x]")[0].toString()).toBe("[x]");
     expect(findTextRanges(root, " ")).toHaveLength(0);
   });
+  it("retains original offsets when expansion and contraction cancel out", () => {
+    const root = document.createElement("div");
+    root.textContent = "ﬀxe\u0301，Ｆ";
+    expect(countFindMatches(root.textContent, "f")).toBe(2);
+    expect(findTextRanges(root, "f").map((r) => r.toString())).toEqual([
+      "ﬀ",
+      "Ｆ",
+    ]);
+    expect(findTextRanges(root, "x")[0].startOffset).toBe(1);
+    expect(countFindMatches("搜索，结果，搜索", "搜索")).toBe(2);
+  });
   it("keeps the active range distinct and never clears newer highlights", () => {
     const root = document.createElement("div");
     root.textContent = "one ONE";
