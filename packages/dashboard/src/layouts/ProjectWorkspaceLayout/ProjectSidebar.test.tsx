@@ -70,6 +70,7 @@ describe("ProjectSidebar", () => {
     const onNewChatInWorkspace = vi.fn();
     const onOpenSearch = vi.fn();
     const onCollapseAll = vi.fn();
+    const onExpandAll = vi.fn();
     const onNewPrimaryChat = vi.fn();
 
     const workspaces: WorkspaceTreeItem[] = [
@@ -108,6 +109,24 @@ describe("ProjectSidebar", () => {
           },
         ],
       }),
+      makeWorkspace({
+        workspace_id: "ws-collapsed",
+        path: "/Users/ada/docs",
+        title: "docs",
+        threads: [
+          {
+            thread_id: "thr-running",
+            agent_id: "coder",
+            title: "Running in background",
+            channel_type: "dashboard",
+            session_key: "sk4",
+            last_active: Math.floor(Date.now() / 1000) - 30,
+            created_at: 70,
+            workspace_id: "ws-collapsed",
+            turn_active: true,
+          },
+        ],
+      }),
     ];
 
     render(
@@ -135,6 +154,7 @@ describe("ProjectSidebar", () => {
         onToggleExpand={vi.fn()}
         onToggleUngroupedExpand={vi.fn()}
         onCollapseAll={onCollapseAll}
+        onExpandAll={onExpandAll}
         onOpenSearch={onOpenSearch}
         onNewPrimaryChat={onNewPrimaryChat}
         onAddWorkspace={vi.fn()}
@@ -159,7 +179,8 @@ describe("ProjectSidebar", () => {
     expect(screen.getByText("3天")).toBeInTheDocument();
     expect(screen.getByText("刚刚")).toBeInTheDocument();
 
-    // Quick actions keep only "新建对话" (no search or module shortcut buttons)
+    // Quick actions keep only "新建对话" as a text row; search lives in the
+    // window chrome as an icon button (⌘K), like Antigravity / WorkBuddy.
     await user.click(screen.getByText("新建对话"));
     expect(onNewPrimaryChat).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("搜索")).not.toBeInTheDocument();
@@ -167,8 +188,16 @@ describe("ProjectSidebar", () => {
     expect(screen.queryByText("定时任务")).not.toBeInTheDocument();
     expect(screen.queryByText("技能包")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "收起全部" }));
-    expect(onCollapseAll).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "搜索" }));
+    expect(onOpenSearch).toHaveBeenCalledTimes(1);
+
+    // A collapsed folder still surfaces a running thread instead of hiding it
+    expect(screen.queryByText("Running in background")).not.toBeInTheDocument();
+    expect(screen.getByTitle("1 个对话运行中")).toBeInTheDocument();
+
+    // Not every folder is expanded, so the header offers "展开全部"
+    await user.click(screen.getByRole("button", { name: "展开全部" }));
+    expect(onExpandAll).toHaveBeenCalledTimes(1);
 
     // Missing dir badge + disabled new chat / files buttons, while history stays clickable
     expect(screen.getByText("目录不存在")).toBeInTheDocument();

@@ -10078,7 +10078,11 @@
       "resizeSidebar": "Resize sidebar",
       "back": "Back",
       "forward": "Forward",
-      "moreModules": "More modules"
+      "moreModules": "More modules",
+      "refreshList": "Refresh list",
+      "addFolder": "Open a project folder",
+      "runningCount": "{{count}} running",
+      "awaitingCount": "{{count}} awaiting your input"
     },
     "header": {
       "ungroupedContext": "No project",
@@ -10183,7 +10187,14 @@
       "daysAgo": "{{count}}d"
     },
     "welcome": {
-      "heading": "What are we working on?"
+      "heading": "What are we working on?",
+      "greeting": "{{name}}, what's next?",
+      "projectHeading": "What should we do in {{project}}?"
+    },
+    "thread": {
+      "statusRunning": "Running",
+      "statusAwaiting": "Waiting for you",
+      "statusIdle": "Idle"
     }
   }
 }

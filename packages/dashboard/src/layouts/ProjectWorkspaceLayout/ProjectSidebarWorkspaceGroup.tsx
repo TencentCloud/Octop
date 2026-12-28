@@ -16,6 +16,7 @@ import {
   ArrowUp,
   Folder,
   FolderOpen,
+  Loader2,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -82,6 +83,37 @@ export function ProjectSidebarWorkspaceGroup({
 }: ProjectSidebarWorkspaceGroupProps) {
   const { t } = useTranslation();
   const missing = ws.path_status === "missing_dir";
+  const runningCount = ws.threads.filter((th) => th.turn_active).length;
+  const awaitingCount = ws.threads.filter(
+    (th) => !th.turn_active && th.awaiting_user,
+  ).length;
+  // Collapsed folders still surface live activity (WorkBuddy / DSH style),
+  // so a running task is never hidden behind a closed group.
+  const collapsedIndicator = isExpanded ? null : runningCount > 0 ? (
+    <span
+      className="inline-flex items-center gap-1 text-[11px] text-primary tabular-nums"
+      title={t("project.sidebar.runningCount", "{{count}} 个对话运行中", {
+        count: runningCount,
+      })}
+    >
+      <Loader2 className="size-3 animate-spin" aria-hidden />
+      {runningCount > 1 ? runningCount : null}
+    </span>
+  ) : awaitingCount > 0 ? (
+    <span
+      className="inline-flex items-center gap-1 text-[11px] text-amber-600 tabular-nums dark:text-amber-400"
+      title={t("project.sidebar.awaitingCount", "{{count}} 个对话等待确认", {
+        count: awaitingCount,
+      })}
+    >
+      <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
+      {awaitingCount}
+    </span>
+  ) : ws.threads.length > 0 ? (
+    <span className="text-[11px] text-muted-foreground/60 tabular-nums">
+      {ws.threads.length}
+    </span>
+  ) : null;
 
   return (
     <div
@@ -147,7 +179,13 @@ export function ProjectSidebarWorkspaceGroup({
           </Badge>
         )}
 
-        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/ws:opacity-100 focus-within:opacity-100">
+        {collapsedIndicator && (
+          <span className="flex shrink-0 items-center pr-1 group-hover/ws:hidden group-has-focus-visible/ws:hidden group-has-data-popup-open/ws:hidden">
+            {collapsedIndicator}
+          </span>
+        )}
+
+        <div className="hidden shrink-0 items-center gap-0.5 group-hover/ws:flex group-has-focus-visible/ws:flex group-has-data-popup-open/ws:flex">
           <Tooltip>
             <TooltipTrigger
               render={
@@ -283,6 +321,7 @@ export function ProjectSidebarWorkspaceGroup({
                 key={thread.thread_id}
                 thread={thread}
                 active={activeThreadId === thread.thread_id}
+                locationLabel={thread.cwd || ws.path}
                 expertName={
                   agentNameById.get(thread.agent_id) || thread.agent_id
                 }

@@ -88,19 +88,31 @@ export function ChatPageView(outer: ChatPageViewProps) {
 
   const projectHeaderLeft =
     hasActiveThreadHeader && outer.activeSession && outer.activeSessionTitle ? (
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
         {activeWs && (
-          <span
-            title={activeWs.path}
-            className="hidden max-w-45 shrink-0 items-center gap-1 rounded-md bg-muted/70 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex"
-          >
-            {activeWsMissing ? (
-              <AlertTriangle className="size-3 shrink-0 text-amber-500" />
-            ) : null}
-            <span className="truncate">{activeWs.title}</span>
-            {activeWs.is_git_repo && !activeWsMissing && (
-              <GitBranch className="size-3 shrink-0 opacity-70" />
-            )}
+          // Breadcrumb「项目 / 对话」(Antigravity style); the project crumb
+          // opens the file dock so the folder is one click away.
+          <span className="hidden min-w-0 shrink-0 items-center gap-1 sm:inline-flex">
+            <button
+              type="button"
+              title={activeWs.path}
+              disabled={activeWsMissing || !projectShell}
+              onClick={() =>
+                projectShell?.onOpenWorkspaceFiles(activeWs.workspace_id)
+              }
+              className="inline-flex max-w-45 cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1 py-0.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-default disabled:hover:bg-transparent"
+            >
+              {activeWsMissing ? (
+                <AlertTriangle className="size-3 shrink-0 text-amber-500" />
+              ) : null}
+              <span className="truncate">{activeWs.title}</span>
+              {activeWs.is_git_repo && !activeWsMissing && (
+                <GitBranch className="size-3 shrink-0 opacity-70" />
+              )}
+            </button>
+            <span aria-hidden className="text-[13px] text-muted-foreground/50">
+              /
+            </span>
           </span>
         )}
         <ChatTitleBar
@@ -255,6 +267,14 @@ export function ChatPageView(outer: ChatPageViewProps) {
       ) : useCenteredWelcome ? (
         <ProjectWelcomeStage
           workspaceTitle={activeWs?.title ?? null}
+          workspacePath={activeWs?.path ?? null}
+          workspaceIsGit={Boolean(activeWs?.is_git_repo)}
+          workspaceMissing={activeWsMissing}
+          onOpenWorkspaceFiles={
+            activeWs && projectShell
+              ? () => projectShell.onOpenWorkspaceFiles(activeWs.workspace_id)
+              : undefined
+          }
           agentName={outer.activeAgent?.name ?? null}
           welcomeSuffix={outer.welcomeSuffix}
           isTeam={outer.isTeamChat}

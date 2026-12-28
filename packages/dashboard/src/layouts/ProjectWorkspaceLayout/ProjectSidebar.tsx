@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Badge,
   Button,
   Collapsible,
   CollapsibleContent,
@@ -19,6 +18,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
   FolderPlus,
@@ -26,6 +26,7 @@ import {
   Plus,
   PlusCircle,
   RefreshCw,
+  Search,
   SlidersHorizontal,
 } from "lucide-react";
 import type {
@@ -151,6 +152,7 @@ export default function ProjectSidebar({
   onToggleCollapse,
   onGoBack,
   onGoForward,
+  onOpenSearch,
   onNewPrimaryChat,
   onRefresh,
   onAddWorkspace,
@@ -204,6 +206,9 @@ export default function ProjectSidebar({
     workspaces.every((ws) => expandedIds.includes(ws.workspace_id));
 
   const newChatShortcut = isMac ? "⌘ N" : "Alt N";
+  const searchShortcut = isMac ? "⌘ K" : "Ctrl K";
+  const iconBtnClass =
+    "inline-flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground";
 
   return (
     <TooltipProvider delay={200}>
@@ -297,6 +302,34 @@ export default function ProjectSidebar({
               </TooltipContent>
             </Tooltip>
           )}
+
+          {onOpenSearch && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={onOpenSearch}
+                    aria-label={t("project.sidebar.search", "搜索")}
+                    className={cn(
+                      "size-7 rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                      DESKTOP_NO_DRAG_CLASS,
+                    )}
+                  >
+                    <Search className="size-3.5" />
+                  </Button>
+                }
+              />
+              <TooltipContent side="bottom">
+                {t("project.sidebar.search", "搜索")}
+                {!isMobile && (
+                  <span className="ml-1.5 opacity-60">{searchShortcut}</span>
+                )}
+              </TooltipContent>
+            </Tooltip>
+          )}
         </div>
 
         {/* Primary Quick Actions */}
@@ -318,168 +351,177 @@ export default function ProjectSidebar({
           </button>
         </div>
 
-        {/* Folder Tree Control Bar (strictly folder-grouped) */}
-        <div className="mx-2 flex h-8 shrink-0 items-center justify-between border-t border-sidebar-border/60 pt-1">
-          <span className="px-1 text-[11px] font-medium text-muted-foreground">
-            {t("project.sidebar.workspacesTitle", "工作区")}
-          </span>
-          <div className="flex items-center gap-0.5">
-            {(onExpandAll || onCollapseAll) && workspaces.length > 0 && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <button
-                      type="button"
-                      onClick={() =>
-                        allExpanded ? onCollapseAll?.() : onExpandAll?.()
-                      }
-                      aria-label={
-                        allExpanded
-                          ? t("project.sidebar.collapseAll", "收起全部")
-                          : t("project.sidebar.expandAll", "展开全部")
-                      }
-                      className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-                    >
-                      {allExpanded ? (
-                        <ChevronsDownUp className="size-3.5" />
-                      ) : (
-                        <ChevronsUpDown className="size-3.5" />
-                      )}
-                    </button>
-                  }
-                />
-                <TooltipContent side="top">
-                  {allExpanded
-                    ? t("project.sidebar.collapseAll", "收起全部")
-                    : t("project.sidebar.expandAll", "展开全部")}
-                </TooltipContent>
-              </Tooltip>
-            )}
-
-            {(onThreadSortChange || onToggleOnlyActive) && (
-              <Popover>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <PopoverTrigger
-                        render={
-                          <button
-                            type="button"
-                            aria-label={t(
-                              "project.sidebar.filterAndSort",
-                              "筛选和排序",
-                            )}
-                            className={cn(
-                              "inline-flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                              (onlyActiveThreads || threadSort !== "recent") &&
-                                "text-foreground",
-                            )}
-                          >
-                            <SlidersHorizontal className="size-3.5" />
-                          </button>
-                        }
-                      />
-                    }
-                  />
-                  <TooltipContent side="top">
-                    {t("project.sidebar.filterAndSort", "筛选和排序")}
-                  </TooltipContent>
-                </Tooltip>
-                <PopoverContent align="end" side="bottom" className="w-44 p-1">
-                  {onThreadSortChange && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => onThreadSortChange("recent")}
-                        className="flex w-full cursor-pointer items-center justify-between rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent"
-                      >
-                        <span>
-                          {t("project.sidebar.sortRecent", "按最近活跃")}
-                        </span>
-                        {threadSort === "recent" && (
-                          <Check className="size-3.5 text-primary" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onThreadSortChange("title")}
-                        className="flex w-full cursor-pointer items-center justify-between rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent"
-                      >
-                        <span>{t("project.sidebar.sortTitle", "按标题")}</span>
-                        {threadSort === "title" && (
-                          <Check className="size-3.5 text-primary" />
-                        )}
-                      </button>
-                    </>
-                  )}
-                  {onToggleOnlyActive && (
-                    <button
-                      type="button"
-                      onClick={onToggleOnlyActive}
-                      className="mt-0.5 flex w-full cursor-pointer items-center justify-between rounded-md border-0 border-t border-border/60 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent"
-                    >
-                      <span>
-                        {t("project.sidebar.onlyActive", "仅显示活跃/置顶")}
-                      </span>
-                      {onlyActiveThreads && (
-                        <Check className="size-3.5 text-primary" />
-                      )}
-                    </button>
-                  )}
-                </PopoverContent>
-              </Popover>
-            )}
-
-            {onRefresh && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <button
-                      type="button"
-                      onClick={onRefresh}
-                      aria-label={t("common.refresh", "刷新")}
-                      className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-                    >
-                      <RefreshCw className="size-3.5" />
-                    </button>
-                  }
-                />
-                <TooltipContent side="top">
-                  {t("common.refresh", "刷新")}
-                </TooltipContent>
-              </Tooltip>
-            )}
-          </div>
-        </div>
-
         {/* Scrollable Folder-Grouped Tree */}
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          {/* Projects Section */}
+          {/* Projects Section — one header carrying all list actions
+              (Antigravity「Projects」/ DSH「工作区」/ WorkBuddy「分组」). */}
           <Collapsible
             open={projectsSectionExpanded}
             onOpenChange={() => onToggleProjectsSectionExpand?.()}
           >
-            <div className="flex items-center justify-between px-1.5 pt-2 pb-1">
+            <div className="group/section sticky top-0 z-1 flex h-8 items-center justify-between bg-sidebar px-1.5">
               <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground">
                 <span>{t("project.sidebar.projectsSection", "项目")}</span>
-              </CollapsibleTrigger>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <button
-                      type="button"
-                      onClick={onAddWorkspace}
-                      aria-label={t("project.sidebar.addWorkspace", "添加项目")}
-                      className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-                    >
-                      <FolderPlus className="size-3.5" />
-                    </button>
-                  }
+                {workspaces.length > 0 && (
+                  <span className="text-muted-foreground/60 tabular-nums">
+                    {workspaces.length}
+                  </span>
+                )}
+                <ChevronRight
+                  aria-hidden
+                  className={cn(
+                    "size-3 opacity-0 transition-[opacity,transform] group-hover/section:opacity-100",
+                    projectsSectionExpanded && "rotate-90",
+                  )}
                 />
-                <TooltipContent side="top">
-                  {t("project.sidebar.addWorkspace", "添加项目")}
-                </TooltipContent>
-              </Tooltip>
+              </CollapsibleTrigger>
+              <div className="flex items-center gap-0.5">
+                {(onExpandAll || onCollapseAll) && workspaces.length > 0 && (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <button
+                          type="button"
+                          onClick={() =>
+                            allExpanded ? onCollapseAll?.() : onExpandAll?.()
+                          }
+                          aria-label={
+                            allExpanded
+                              ? t("project.sidebar.collapseAll", "收起全部")
+                              : t("project.sidebar.expandAll", "展开全部")
+                          }
+                          className={iconBtnClass}
+                        >
+                          {allExpanded ? (
+                            <ChevronsDownUp className="size-3.5" />
+                          ) : (
+                            <ChevronsUpDown className="size-3.5" />
+                          )}
+                        </button>
+                      }
+                    />
+                    <TooltipContent side="top">
+                      {allExpanded
+                        ? t("project.sidebar.collapseAll", "收起全部")
+                        : t("project.sidebar.expandAll", "展开全部")}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+
+                {(onThreadSortChange || onToggleOnlyActive || onRefresh) && (
+                  <Popover>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <PopoverTrigger
+                            render={
+                              <button
+                                type="button"
+                                aria-label={t(
+                                  "project.sidebar.filterAndSort",
+                                  "筛选和排序",
+                                )}
+                                className={cn(
+                                  iconBtnClass,
+                                  (onlyActiveThreads ||
+                                    threadSort !== "recent") &&
+                                    "text-foreground",
+                                )}
+                              >
+                                <SlidersHorizontal className="size-3.5" />
+                              </button>
+                            }
+                          />
+                        }
+                      />
+                      <TooltipContent side="top">
+                        {t("project.sidebar.filterAndSort", "筛选和排序")}
+                      </TooltipContent>
+                    </Tooltip>
+                    <PopoverContent
+                      align="end"
+                      side="bottom"
+                      className="w-44 p-1"
+                    >
+                      {onThreadSortChange && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onThreadSortChange("recent")}
+                            className="flex w-full cursor-pointer items-center justify-between rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent"
+                          >
+                            <span>
+                              {t("project.sidebar.sortRecent", "按最近活跃")}
+                            </span>
+                            {threadSort === "recent" && (
+                              <Check className="size-3.5 text-primary" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onThreadSortChange("title")}
+                            className="flex w-full cursor-pointer items-center justify-between rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent"
+                          >
+                            <span>
+                              {t("project.sidebar.sortTitle", "按标题")}
+                            </span>
+                            {threadSort === "title" && (
+                              <Check className="size-3.5 text-primary" />
+                            )}
+                          </button>
+                        </>
+                      )}
+                      {onToggleOnlyActive && (
+                        <button
+                          type="button"
+                          onClick={onToggleOnlyActive}
+                          className="mt-0.5 flex w-full cursor-pointer items-center justify-between rounded-md border-0 border-t border-border/60 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent"
+                        >
+                          <span>
+                            {t("project.sidebar.onlyActive", "仅显示活跃/置顶")}
+                          </span>
+                          {onlyActiveThreads && (
+                            <Check className="size-3.5 text-primary" />
+                          )}
+                        </button>
+                      )}
+                      {onRefresh && (
+                        <button
+                          type="button"
+                          onClick={onRefresh}
+                          className="mt-0.5 flex w-full cursor-pointer items-center gap-2 rounded-md border-0 border-t border-border/60 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent"
+                        >
+                          <RefreshCw className="size-3.5 text-muted-foreground" />
+                          <span>
+                            {t("project.sidebar.refreshList", "刷新列表")}
+                          </span>
+                        </button>
+                      )}
+                    </PopoverContent>
+                  </Popover>
+                )}
+
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        onClick={onAddWorkspace}
+                        aria-label={t(
+                          "project.sidebar.addWorkspace",
+                          "添加项目",
+                        )}
+                        className={iconBtnClass}
+                      >
+                        <FolderPlus className="size-3.5" />
+                      </button>
+                    }
+                  />
+                  <TooltipContent side="top">
+                    {t("project.sidebar.addWorkspace", "添加项目")}
+                  </TooltipContent>
+                </Tooltip>
+              </div>
             </div>
 
             <CollapsibleContent>
@@ -488,24 +530,24 @@ export default function ProjectSidebar({
                   {t("common.loading", "加载中…")}
                 </div>
               ) : workspaces.length === 0 ? (
-                <div className="mx-1 my-1 rounded-xl border border-dashed border-border/70 bg-background/30 p-3 text-center">
-                  <p className="text-xs text-muted-foreground">
-                    {t(
-                      "project.sidebar.emptyHint",
-                      "暂无项目，添加一个文件夹开始。",
-                    )}
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={onAddWorkspace}
-                    className="mt-2 h-7 gap-1 text-xs"
-                  >
-                    <FolderPlus className="size-3.5" />
-                    {t("project.sidebar.addWorkspace", "添加项目")}
-                  </Button>
-                </div>
+                <button
+                  type="button"
+                  onClick={onAddWorkspace}
+                  className="group/empty flex w-full cursor-pointer items-start gap-2.5 rounded-lg border border-dashed border-border/70 bg-transparent px-2.5 py-2 text-left transition-colors hover:border-border hover:bg-sidebar-accent/50"
+                >
+                  <FolderPlus className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover/empty:text-foreground" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] text-sidebar-foreground/90 group-hover/empty:text-foreground">
+                      {t("project.sidebar.addFolder", "打开项目文件夹")}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-4 text-muted-foreground">
+                      {t(
+                        "project.sidebar.emptyHint",
+                        "暂无项目，添加一个文件夹开始。",
+                      )}
+                    </span>
+                  </span>
+                </button>
               ) : (
                 <div className="space-y-0.5">
                   {workspaces.map((ws, index) => {
@@ -560,22 +602,26 @@ export default function ProjectSidebar({
           <Collapsible
             open={ungroupedExpanded}
             onOpenChange={onToggleUngroupedExpand}
-            className="mt-3"
+            className="mt-2"
             data-testid="project-ungrouped-bucket"
           >
-            <div className="flex items-center justify-between px-1.5 py-1">
-              <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground">
+            <div className="group/section flex h-8 items-center justify-between px-1.5">
+              <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground">
                 <span className="truncate">
                   {t("project.sidebar.ungroupedTitle", "其他对话")}
                 </span>
                 {ungroupedTotal > 0 && (
-                  <Badge
-                    variant="secondary"
-                    className="h-4 shrink-0 px-1 text-[10px]"
-                  >
+                  <span className="shrink-0 text-muted-foreground/60 tabular-nums">
                     {ungroupedTotal}
-                  </Badge>
+                  </span>
                 )}
+                <ChevronRight
+                  aria-hidden
+                  className={cn(
+                    "size-3 shrink-0 opacity-0 transition-[opacity,transform] group-hover/section:opacity-100",
+                    ungroupedExpanded && "rotate-90",
+                  )}
+                />
               </CollapsibleTrigger>
               {onNewUngroupedChat && (
                 <button

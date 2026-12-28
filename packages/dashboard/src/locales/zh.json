@@ -10078,7 +10078,11 @@
       "resizeSidebar": "调整侧边栏宽度",
       "back": "后退",
       "forward": "前进",
-      "moreModules": "更多功能"
+      "moreModules": "更多功能",
+      "refreshList": "刷新列表",
+      "addFolder": "打开项目文件夹",
+      "runningCount": "{{count}} 个对话运行中",
+      "awaitingCount": "{{count}} 个对话等待确认"
     },
     "header": {
       "ungroupedContext": "未关联项目",
@@ -10183,7 +10187,14 @@
       "daysAgo": "{{count}}天"
     },
     "welcome": {
-      "heading": "有什么需要处理？"
+      "heading": "有什么需要处理？",
+      "greeting": "{{name}}，接下来做什么？",
+      "projectHeading": "在 {{project}} 中做点什么？"
+    },
+    "thread": {
+      "statusRunning": "运行中",
+      "statusAwaiting": "等待你确认",
+      "statusIdle": "空闲"
     }
   }
 }
