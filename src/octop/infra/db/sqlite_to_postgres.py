@@ -60,8 +60,7 @@ def _check_source(source: sqlite3.Connection) -> None:
         (_max_discovered_version("sqlite"),)
     ]:
         raise MigrationError("schema")
-    # These rows refer to separate local files. PG reads can replace those files
-    # with the (empty) remote mirror, so never import just their catalog entries.
+    # These rows refer to separate local files and indexes. Never import just their catalog.
     if (
         source.execute("SELECT 1 FROM knowledge_bases LIMIT 1").fetchone()
         or source.execute("SELECT 1 FROM skill_packages LIMIT 1").fetchone()
@@ -178,7 +177,11 @@ def _transfer(source: sqlite3.Connection, conn: psycopg.Connection[Any]) -> dict
         row[0]
         for row in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     }
-    if target_tables - tables != {"thread_search_docs"} or tables - target_tables:
+    # PostgreSQL keeps search docs and v35 knowledge bytes in PG-only tables.
+    if (
+        target_tables - tables != {"thread_search_docs", "knowledge_blobs"}
+        or tables - target_tables
+    ):
         raise MigrationError("schema")
     version = conn.execute("SELECT version FROM _schema_version").fetchone()
     if not version or version[0] != _max_discovered_version("sqlite"):

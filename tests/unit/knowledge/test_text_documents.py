@@ -15,7 +15,6 @@ from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.knowledge import KnowledgeRepo
 from octop.infra.db.repos.users import UserRepo
-from octop.infra.knowledge.files import document_path, documents_dir
 from octop.infra.knowledge.service import KnowledgeService
 from octop.infra.utils.paths import PathLayout
 
@@ -61,7 +60,7 @@ def test_create_and_update_text_document(
     assert created.filename == "notes.md"
     assert created.content_type == "text/markdown"
     assert created.status == "pending"
-    path = document_path(base.id, created.id, created.filename)
+    path = PathLayout.from_env().knowledge_dir / created.blob_key
     assert path.read_text(encoding="utf-8") == "# Hello\n"
 
     updated = svc.update_text_document(
@@ -121,7 +120,7 @@ def test_failed_text_document_save_keeps_original(
     created = svc.create_text_document(
         base.id, actor_user_id=services.owner_id, name="notes", format="md", content="原始内容"
     )
-    path = document_path(base.id, created.id, created.filename)
+    path = PathLayout.from_env().knowledge_dir / created.blob_key
     original = path.read_bytes()
 
     with monkeypatch.context() as patch:
@@ -140,7 +139,7 @@ def test_failed_text_document_save_keeps_original(
             )
 
     assert path.read_bytes() == original
-    assert list(documents_dir(base.id).iterdir()) == [path]
+    assert list(path.parent.iterdir()) == [path]
     row = services.knowledge_repo.get_document(created.id)
     assert row.byte_size == len(original)
     assert [doc.id for doc in services.knowledge_repo.list_documents(base.id)] == [created.id]
@@ -159,14 +158,14 @@ def test_text_document_save_preserves_file_mode(
     created = svc.create_text_document(
         base.id, actor_user_id=services.owner_id, name="notes", format="md", content="old"
     )
-    path = document_path(base.id, created.id, created.filename)
+    path = PathLayout.from_env().knowledge_dir / created.blob_key
     path.chmod(0o640)
 
     svc.update_text_document(base.id, created.id, actor_user_id=services.owner_id, content="new")
 
     assert path.read_text(encoding="utf-8") == "new"
     assert stat.S_IMODE(path.stat().st_mode) == 0o640
-    assert list(documents_dir(base.id).iterdir()) == [path]
+    assert list(path.parent.iterdir()) == [path]
 
 
 def test_read_text_document_decodes_gb18030_and_utf8_bom(
@@ -207,7 +206,7 @@ def test_read_text_document_decodes_gb18030_and_utf8_bom(
         svc.read_text_document(base.id, bad.id, actor_user_id=services.owner_id)
 
     svc.update_text_document(base.id, gbk.id, actor_user_id=services.owner_id, content=text)
-    path = document_path(base.id, gbk.id, gbk.filename)
+    path = PathLayout.from_env().knowledge_dir / gbk.blob_key
     assert path.read_bytes() == text.encode("utf-8")
 
 
