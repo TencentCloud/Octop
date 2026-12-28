@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
+import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from octop.infra.db.pool import DatabasePool
+from octop.infra.db.pool import DatabasePool, is_fast_sqlite_enabled
 from octop.infra.utils.ulid import new_ulid
 
 _MIGRATIONS_DIR = Path(__file__).parent / "migrations"
@@ -3098,7 +3101,87 @@ def _expand_page_tab_permissions(db: DatabasePool) -> None:
             )
 
 
+class _MemorySqlitePool:
+    """Minimal DatabasePool wrapper over an in-memory SQLite connection."""
+
+    dialect: str = "sqlite"
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        yield self._conn
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        self._conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield self._conn
+            self._conn.execute("COMMIT")
+        except Exception:
+            self._conn.execute("ROLLBACK")
+            raise
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+_SQLITE_TEMPLATE_LOCK = threading.Lock()
+_SQLITE_TEMPLATE_CONN: sqlite3.Connection | None = None
+
+
+def reset_sqlite_migration_template() -> None:
+    """Close and discard the cached in-memory migrated SQLite template."""
+    global _SQLITE_TEMPLATE_CONN
+    with _SQLITE_TEMPLATE_LOCK:
+        conn = _SQLITE_TEMPLATE_CONN
+        _SQLITE_TEMPLATE_CONN = None
+        if conn is not None:
+            conn.close()
+
+
+def _get_or_build_sqlite_template_locked() -> sqlite3.Connection:
+    global _SQLITE_TEMPLATE_CONN
+    if _SQLITE_TEMPLATE_CONN is None:
+        conn = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        try:
+            _run_migrations_uncached(_MemorySqlitePool(conn))
+        except Exception:
+            conn.close()
+            raise
+        _SQLITE_TEMPLATE_CONN = conn
+    return _SQLITE_TEMPLATE_CONN
+
+
+def _try_restore_sqlite_template(db: DatabasePool) -> bool:
+    if db.dialect != "sqlite" or not is_fast_sqlite_enabled():
+        return False
+    with db.connect() as conn:
+        if not isinstance(conn, sqlite3.Connection) or conn.in_transaction:
+            return False
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").fetchone():
+            return False
+    with _SQLITE_TEMPLATE_LOCK:
+        tmpl = _get_or_build_sqlite_template_locked()
+        with db.connect() as conn:
+            if not isinstance(conn, sqlite3.Connection) or conn.in_transaction:
+                return False
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").fetchone():
+                return False
+            tmpl.backup(conn)
+    return True
+
+
 def run_migrations(db: DatabasePool) -> None:
+    if _try_restore_sqlite_template(db):
+        return
+    _run_migrations_uncached(db)
+
+
+def _run_migrations_uncached(db: DatabasePool) -> None:
     if db.dialect == "sqlite":
         _repair_legacy_schema(db)
     for version, path in _discover(db.dialect):

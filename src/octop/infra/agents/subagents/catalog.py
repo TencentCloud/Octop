@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
@@ -157,6 +158,24 @@ def _merge_divisions(per_locale: dict[Locale, dict[str, DivisionMeta]]) -> dict[
     return merged
 
 
+@dataclass(frozen=True)
+class _CatalogSnapshot:
+    divisions: dict[str, DivisionMeta]
+    subagents: dict[str, SubagentDefinition]
+    divisions_by_locale: dict[Locale, dict[str, DivisionMeta]]
+
+
+_BUNDLED_PACKAGE_ROOT: Path = Path(__file__).parent.resolve()
+_BUNDLED_CACHE_LOCK = threading.Lock()
+_BUNDLED_CACHE: dict[Path, _CatalogSnapshot] = {}
+
+
+def clear_bundled_catalog_cache() -> None:
+    """Drop the process-level cache for the bundled subagent library."""
+    with _BUNDLED_CACHE_LOCK:
+        _BUNDLED_CACHE.clear()
+
+
 class SubagentCatalog:
     """Loads bundled subagent definitions from a directory tree."""
 
@@ -174,6 +193,11 @@ class SubagentCatalog:
     def refresh(self) -> None:
         """Re-scan the library directory; quietly skip malformed entries.
 
+        The read-only bundled library shipped inside the package is cached at
+        process scope so repeated server boots (and tests) do not re-read and
+        re-parse hundreds of markdown files. Custom package roots always scan
+        disk on every ``refresh()`` call.
+
         Reads ``library/<locale>/divisions.json`` for every locale that has
         one, then merges the per-locale subagent definitions by slug. The
         authoritative entry is the one from the default locale (or the
@@ -182,6 +206,33 @@ class SubagentCatalog:
         :attr:`SubagentDefinition.contents` and exposed via
         ``name_for``/``description_for``/``content_for``.
         """
+        resolved_root = self._root.resolve()
+        if resolved_root != _BUNDLED_PACKAGE_ROOT:
+            self._refresh_from_disk()
+            return
+
+        with _BUNDLED_CACHE_LOCK:
+            cached = _BUNDLED_CACHE.get(resolved_root)
+        if cached is not None:
+            self._divisions = dict(cached.divisions)
+            self._subagents = dict(cached.subagents)
+            self._divisions_by_locale = {
+                loc: dict(divs) for loc, divs in cached.divisions_by_locale.items()
+            }
+            return
+
+        self._refresh_from_disk()
+        snapshot = _CatalogSnapshot(
+            divisions=dict(self._divisions),
+            subagents=dict(self._subagents),
+            divisions_by_locale={
+                loc: dict(divs) for loc, divs in self._divisions_by_locale.items()
+            },
+        )
+        with _BUNDLED_CACHE_LOCK:
+            _BUNDLED_CACHE[resolved_root] = snapshot
+
+    def _refresh_from_disk(self) -> None:
         self._divisions = {}
         self._subagents = {}
         self._divisions_by_locale = {}

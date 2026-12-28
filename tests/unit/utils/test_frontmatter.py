@@ -63,3 +63,20 @@ def test_no_frontmatter_returns_the_whole_text() -> None:
     assert meta == {}
     assert body == text
     assert not is_agent_file(text)
+
+
+def test_yaml_loader_prefers_csafeloader() -> None:
+    import yaml
+
+    from octop.infra.utils.frontmatter import _YAML_LOADER
+
+    expected = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    assert _YAML_LOADER is expected
+
+
+def test_malformed_or_non_dict_frontmatter_falls_back_to_whole_text() -> None:
+    malformed = "---\nname: [unclosed\n---\nbody"
+    assert parse_frontmatter(malformed) == ({}, malformed)
+
+    non_dict = "---\n- one\n- two\n---\nbody"
+    assert parse_frontmatter(non_dict) == ({}, non_dict)

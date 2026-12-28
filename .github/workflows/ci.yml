@@ -1,33 +1,171 @@
 name: CI
 
-# Pull requests only. GitHub runs PR checks on the merge result, so a push
-# build on main would re-test content that the release / feature PR already
-# proved green.
+# Pull requests (excluding drafts and post-release sync PRs), nightly schedule,
+# and manual dispatch. GitHub Branch Protection should require only `CI passed`.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    # Nightly full cross-platform run at 19:00 UTC (03:00 UTC+8).
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+    inputs:
+      full_windows:
+        description: "Run the full sharded Windows backend suite"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  quality:
-    name: "Backend checks (Ubuntu)"
-    runs-on: ubuntu-latest
-    # Post-release main → develop sync PRs carry main's already-tested tree and
-    # are auto-merged by the bot before checks finish. See sync-main-to-develop.
-    if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.12"]
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Skip Draft PRs (re-triggered on ready_for_review) and post-release
+    # main → develop sync PRs whose tree main already tested.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && !startsWith(github.head_ref, 'chore/sync-develop-after-'))
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      windows_full: ${{ steps.filter.outputs.windows_full }}
+      dashboard: ${{ steps.filter.outputs.dashboard }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+      helm: ${{ steps.filter.outputs.helm }}
+      command_install: ${{ steps.filter.outputs.command_install }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+
+      - name: Classify changed files
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          INPUT_FULL_WINDOWS: ${{ github.event.inputs.full_windows }}
+        run: |
+          set -euo pipefail
+
+          backend=false
+          windows_full=false
+          dashboard=false
+          desktop=false
+          helm=false
+          command_install=false
+
+          all_true() {
+            backend=true
+            dashboard=true
+            desktop=true
+            helm=true
+            command_install=true
+          }
+
+          if [[ "$EVENT_NAME" == "schedule" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            all_true
+            if [[ "$EVENT_NAME" == "workflow_dispatch" && "$INPUT_FULL_WINDOWS" == "false" ]]; then
+              windows_full=false
+            else
+              windows_full=true
+            fi
+          else
+            diff_files=""
+            if diff_files="$(git diff --name-only HEAD^1 HEAD 2>/dev/null)" && [[ -n "$diff_files" ]]; then
+              :
+            elif git fetch --no-tags origin "$BASE_REF" 2>/dev/null \
+              && diff_files="$(git diff --name-only "origin/${BASE_REF}...HEAD" 2>/dev/null)" \
+              && [[ -n "$diff_files" ]]; then
+              :
+            else
+              echo "Diff unavailable or empty — failing open with all checks enabled."
+              all_true
+              diff_files=""
+            fi
+
+            if [[ -n "$diff_files" ]]; then
+              echo "Changed files:"
+              echo "$diff_files"
+              while IFS= read -r path; do
+                [[ -z "$path" ]] && continue
+                # CI workflow changes exercise every domain.
+                if [[ "$path" == ".github/workflows/ci.yml" ]]; then
+                  all_true
+                  continue
+                fi
+                # Docs-only and editor metadata skip heavy builds/tests.
+                # Root-level *.md only; nested *.md falls through to its owning area.
+                if [[ "$path" != */* && "$path" == *.md ]]; then
+                  continue
+                fi
+                if [[ "$path" == .github/*.md && "$path" != .github/*/*.md ]]; then
+                  continue
+                fi
+                case "$path" in
+                  docs/*|deploy/README*.md|LICENSE|.gitignore|.gitattributes|.editorconfig|\
+                  .cursor/*|.vscode/*|.impeccable/*|\
+                  .github/ISSUE_TEMPLATE/*|.github/PULL_REQUEST_TEMPLATE*|.github/CODEOWNERS)
+                    continue
+                    ;;
+                  packages/*|package.json|pnpm-workspace.yaml|pnpm-lock.yaml|.npmrc)
+                    dashboard=true
+                    ;;
+                  desktop/*)
+                    desktop=true
+                    ;;
+                  deploy/helm/*)
+                    helm=true
+                    ;;
+                  pyproject.toml|uv.lock|src/octop/cli/*|src/octop/launch.py|src/octop/__init__.py)
+                    backend=true
+                    command_install=true
+                    ;;
+                  src/*|tests/*|Makefile|conftest.py|.test_durations|\
+                  deploy/docker/*|fnos/*|examples/*|plugins/*|scripts/*|\
+                  .dockerignore|.env.example|*)
+                    backend=true
+                    ;;
+                esac
+              done <<< "$diff_files"
+            fi
+
+            # Full sharded Windows suite runs on release PRs targeting main.
+            if [[ "$backend" == "true" && "$BASE_REF" == "main" ]]; then
+              windows_full=true
+            fi
+          fi
+
+          {
+            echo "backend=$backend"
+            echo "windows_full=$windows_full"
+            echo "dashboard=$dashboard"
+            echo "desktop=$desktop"
+            echo "helm=$helm"
+            echo "command_install=$command_install"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  backend-lint:
+    name: Backend lint & typecheck
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.12"
 
       - name: Install dependencies
         run: make install
@@ -38,13 +176,153 @@ jobs:
       - name: Type check
         run: make typecheck
 
-      - name: Test
-        run: make test PYTEST_JOBS=logical
+  backend-ubuntu:
+    name: "Backend tests (Ubuntu ${{ matrix.shard }}/4)"
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: make install
+
+      - name: Test (shard ${{ matrix.shard }}/4)
+        run: >-
+          make test PYTEST_JOBS=logical
+          PYTEST_ARGS="--splits 4 --group ${{ matrix.shard }} --splitting-algorithm least_duration --durations=30"
+
+  backend-windows:
+    name: Backend tests (Windows PR)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.windows_full != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Exclude workspace and temp dirs from Windows Defender
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $paths = @(
+            "${{ github.workspace }}",
+            $env:RUNNER_TEMP,
+            $env:TEMP,
+            (Join-Path $env:LOCALAPPDATA "uv"),
+            (Join-Path $env:USERPROFILE ".cache")
+          ) | Where-Object { $_ }
+          foreach ($p in $paths) {
+            try {
+              Add-MpPreference -ExclusionPath $p -ErrorAction Stop
+              Write-Host "Added Defender exclusion: $p"
+            } catch {
+              Write-Warning "Could not add Defender exclusion for ${p}: $($_.Exception.Message)"
+            }
+          }
+          try {
+            Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
+            Write-Host "Disabled Defender realtime monitoring"
+          } catch {
+            Write-Warning "Could not disable Defender realtime monitoring: $($_.Exception.Message)"
+          }
+
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: make install
+
+      - name: Test (platform-sensitive suite)
+        run: make test-windows-pr PYTEST_JOBS=logical PYTEST_ARGS="--durations=30"
+
+      # PYTHONUTF8 is read only at interpreter startup. cp1252 (this runner)
+      # can decode UTF-8 bytes without raising, so the job runs the encoding
+      # regressions with UTF-8 mode off; those tests assert the characters.
+      - name: Legacy default encoding
+        env:
+          PYTHONUTF8: "0"
+        run: uv run pytest -q --tb=short tests/unit/infra/setup/test_self_update_encoding.py tests/unit/db/test_migration_sql_encoding.py
+
+  backend-windows-full:
+    name: "Backend tests (Windows full ${{ matrix.shard }}/4)"
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.windows_full == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Exclude workspace and temp dirs from Windows Defender
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $paths = @(
+            "${{ github.workspace }}",
+            $env:RUNNER_TEMP,
+            $env:TEMP,
+            (Join-Path $env:LOCALAPPDATA "uv"),
+            (Join-Path $env:USERPROFILE ".cache")
+          ) | Where-Object { $_ }
+          foreach ($p in $paths) {
+            try {
+              Add-MpPreference -ExclusionPath $p -ErrorAction Stop
+              Write-Host "Added Defender exclusion: $p"
+            } catch {
+              Write-Warning "Could not add Defender exclusion for ${p}: $($_.Exception.Message)"
+            }
+          }
+          try {
+            Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
+            Write-Host "Disabled Defender realtime monitoring"
+          } catch {
+            Write-Warning "Could not disable Defender realtime monitoring: $($_.Exception.Message)"
+          }
+
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: make install
+
+      - name: Test (shard ${{ matrix.shard }}/4)
+        run: >-
+          make test PYTEST_JOBS=logical
+          PYTEST_ARGS="--splits 4 --group ${{ matrix.shard }} --splitting-algorithm least_duration --durations=30"
+
+      # PYTHONUTF8 is read only at interpreter startup. cp1252 (this runner)
+      # can decode UTF-8 bytes without raising, so the job runs the encoding
+      # regressions with UTF-8 mode off; those tests assert the characters.
+      - name: Legacy default encoding
+        if: matrix.shard == 1
+        env:
+          PYTHONUTF8: "0"
+        run: uv run pytest -q --tb=short tests/unit/infra/setup/test_self_update_encoding.py tests/unit/db/test_migration_sql_encoding.py
 
   dashboard:
-    name: Frontend checks
-    runs-on: ubuntu-latest
-    if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
+    name: Dashboard checks
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -77,11 +355,26 @@ jobs:
       - name: Test
         run: pnpm run test
 
+      # `build:docker` runs `vite build` directly, avoiding a second `tsc -b`.
       - name: Build dashboard
-        run: NODE_ENV=production NODE_OPTIONS="--max-old-space-size=4096" pnpm --filter octop-dashboard build
+        run: NODE_ENV=production NODE_OPTIONS="--max-old-space-size=4096" pnpm --filter octop-dashboard build:docker
 
-      # Electron shell is a separate lockfile and stays on Node 24, matching
-      # octop-desktop.yml. pnpm 12 is already installed above.
+  desktop:
+    name: Desktop shell checks
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.15.0
+          run_install: false
+
+      # Electron shell has a separate lockfile and stays on Node 24, matching
+      # octop-desktop.yml.
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
@@ -96,6 +389,10 @@ jobs:
         working-directory: desktop/src
         run: pnpm run typecheck
 
+      - name: Build desktop shell
+        working-directory: desktop/src
+        run: pnpm run build
+
       - name: Test desktop shell
         working-directory: desktop/src
         run: pnpm run test
@@ -105,18 +402,47 @@ jobs:
   # environment. Build the wheel, install it with pip, and verify the
   # published console command from an empty environment.
   command-install:
-    name: Command install (${{ matrix.platform }})
+    name: "Command install (${{ matrix.platform }})"
+    needs: changes
+    if: needs.changes.outputs.command_install == 'true'
     runs-on: ${{ matrix.os }}
-    if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             platform: Ubuntu
           - os: windows-latest
             platform: Windows
     steps:
+      - name: Exclude workspace and temp dirs from Windows Defender
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $paths = @(
+            "${{ github.workspace }}",
+            $env:RUNNER_TEMP,
+            $env:TEMP,
+            (Join-Path $env:LOCALAPPDATA "uv"),
+            (Join-Path $env:USERPROFILE ".cache")
+          ) | Where-Object { $_ }
+          foreach ($p in $paths) {
+            try {
+              Add-MpPreference -ExclusionPath $p -ErrorAction Stop
+              Write-Host "Added Defender exclusion: $p"
+            } catch {
+              Write-Warning "Could not add Defender exclusion for ${p}: $($_.Exception.Message)"
+            }
+          }
+          try {
+            Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
+            Write-Host "Disabled Defender realtime monitoring"
+          } catch {
+            Write-Warning "Could not disable Defender realtime monitoring: $($_.Exception.Message)"
+          }
+
       - uses: actions/checkout@v7
 
       - uses: astral-sh/setup-uv@v7
@@ -163,8 +489,10 @@ jobs:
 
   helm:
     name: Helm chart
-    runs-on: ubuntu-latest
-    if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
+    needs: changes
+    if: needs.changes.outputs.helm == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -188,45 +516,16 @@ jobs:
             exit 1
           fi
 
-  test-windows:
-    name: Backend checks (Windows)
-    runs-on: windows-latest
-    if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: make install
-
-      - name: Lint
-        run: make lint
-
-      - name: Type check
-        run: make typecheck
-
-      - name: Test
-        run: make test PYTEST_JOBS=logical
-
-      # PYTHONUTF8 is read only at interpreter startup. cp1252 (this runner)
-      # can decode UTF-8 bytes without raising, so the job runs the encoding
-      # regressions with UTF-8 mode off; those tests assert the characters.
-      - name: Legacy default encoding
-        env:
-          PYTHONUTF8: "0"
-        run: uv run pytest -q --tb=short tests/unit/infra/setup/test_self_update_encoding.py tests/unit/db/test_migration_sql_encoding.py
-
   live-tests:
     name: "Live tests (real credentials)"
-    runs-on: ubuntu-latest
+    needs: changes
     # Only the main repo may access secrets; fork PRs get none and must skip.
     if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !startsWith(github.head_ref, 'chore/sync-develop-after-')
+      needs.changes.outputs.backend == 'true' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -282,3 +581,50 @@ jobs:
           FEISHU_APP_ID: ${{ secrets.LIVE_FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.LIVE_FEISHU_APP_SECRET }}
         run: make test-live
+
+  # Single required check for GitHub Branch Protection.
+  ci-passed:
+    name: CI passed
+    needs:
+      - changes
+      - backend-lint
+      - backend-ubuntu
+      - backend-windows
+      - backend-windows-full
+      - dashboard
+      - desktop
+      - command-install
+      - helm
+      - live-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: >-
+      always() &&
+      (github.event_name != 'pull_request' ||
+       (!github.event.pull_request.draft && !startsWith(github.head_ref, 'chore/sync-develop-after-')))
+    steps:
+      - name: Verify required job results
+        shell: bash
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, sys
+
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          failed = []
+          for name, info in sorted(needs.items()):
+              result = info.get("result", "")
+              print(f"{name}: {result}")
+              if name == "changes":
+                  if result != "success":
+                      failed.append(f"{name}={result}")
+              elif result not in ("success", "skipped"):
+                  failed.append(f"{name}={result}")
+
+          if failed:
+              print("CI failed jobs:", ", ".join(failed), file=sys.stderr)
+              sys.exit(1)
+          print("All required jobs passed or were cleanly skipped.")
+          PY

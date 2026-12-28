@@ -46,6 +46,20 @@ _OUTER_GIT_ENV = (
 def pytest_configure(config: pytest.Config) -> None:
     for name in _OUTER_GIT_ENV:
         os.environ.pop(name, None)
+    os.environ.setdefault("OCTOP_TEST_FAST_SQLITE", "1")
+
+
+_REAL_SQLITE_MODULES = frozenset(
+    {
+        "tests/unit/db/test_db_pool.py",
+        "tests/unit/db/test_sqlite_doctor.py",
+    },
+)
+_REAL_PASSWORD_HASHER_MODULES = frozenset(
+    {
+        "tests/unit/test_password.py",
+    },
+)
 
 
 # Modules whose tests boot OctopServer, real harness, browser tooling, or bwrap.
@@ -87,6 +101,43 @@ def repo_root() -> Path:
 # teardown, so any test that boots OctopServer without going through
 # ``octop_client`` would hang the suite. Scheduler unit tests opt out.
 _PROACTIVE_SCHEDULER_TESTS = "tests/unit/proactive/test_scheduler.py"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _fast_password_hasher() -> Iterator[None]:
+    """Use minimum-cost Argon2id params across tests to avoid worker contention."""
+    from argon2 import PasswordHasher
+
+    from octop.infra.users import password as password_mod
+
+    orig = password_mod._HASHER
+    password_mod._HASHER = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+    try:
+        yield
+    finally:
+        password_mod._HASHER = orig
+
+
+@pytest.fixture(autouse=True)
+def _disable_remote_market(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep expert/plugin bootstrap off the public market during tests."""
+    monkeypatch.setenv("OCTOP_PORTAL_ORIGIN", "")
+
+
+@pytest.fixture(autouse=True)
+def _restore_real_test_primitives(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _module_path(request.node.nodeid)
+    if module in _REAL_SQLITE_MODULES:
+        monkeypatch.setenv("OCTOP_TEST_FAST_SQLITE", "0")
+    if module in _REAL_PASSWORD_HASHER_MODULES:
+        from argon2 import PasswordHasher
+
+        from octop.infra.users import password as password_mod
+
+        monkeypatch.setattr(password_mod, "_HASHER", PasswordHasher())
 
 
 @pytest.fixture(autouse=True)

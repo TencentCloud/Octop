@@ -30,6 +30,57 @@ PYTHON := $(if $(UV),uv run python,python3)
 PIP  := $(if $(UV),uv pip,python3 -m pip)
 # Parallel workers for make test / make test-fast (override: make test PYTEST_JOBS=4)
 PYTEST_JOBS ?= auto
+# Extra pytest flags (e.g. PYTEST_ARGS="--splits 4 --group 1 --durations=30")
+PYTEST_ARGS ?=
+
+# Platform-sensitive unit tests + core integration smoke suite for Windows PR CI.
+WINDOWS_PR_TESTS := \
+	tests/unit/db \
+	tests/unit/backup \
+	tests/unit/cli \
+	tests/unit/desktop \
+	tests/unit/control \
+	tests/unit/setup \
+	tests/unit/tailscale \
+	tests/unit/browser \
+	tests/unit/git \
+	tests/unit/infra \
+	tests/unit/utils \
+	tests/unit/backend \
+	tests/unit/api/test_terminal_platform.py \
+	tests/unit/api/test_terminal_sessions.py \
+	tests/unit/api/test_workspace_io_path.py \
+	tests/unit/gateway/test_attachment_path_resolution.py \
+	tests/unit/skills/test_skill_md_bom.py \
+	tests/unit/skills/test_workspace_catalog.py \
+	tests/unit/test_cli_main.py \
+	tests/unit/test_cli_state.py \
+	tests/unit/test_dashboard_module_case.py \
+	tests/unit/test_desktop_shell.py \
+	tests/unit/test_desktop_stall_diagnostics.py \
+	tests/unit/test_env_file.py \
+	tests/unit/test_green_launch.py \
+	tests/unit/test_green_open_computer_use.py \
+	tests/unit/test_host_download_allow.py \
+	tests/unit/test_host_paths.py \
+	tests/unit/test_launch_deferred.py \
+	tests/unit/test_paths.py \
+	tests/unit/test_subprocess_safe.py \
+	tests/unit/test_vendor_wheels_argv.py \
+	tests/unit/test_wizard_password.py \
+	tests/unit/test_workspace_download.py \
+	tests/integration/test_server_lifecycle.py \
+	tests/integration/test_setup_wizard.py \
+	tests/integration/test_setup_bootstrap.py \
+	tests/integration/test_setup_database.py \
+	tests/integration/test_auth_flow.py \
+	tests/integration/test_agents_api.py \
+	tests/integration/test_e2e_golden_path.py \
+	tests/integration/test_filesystem_api.py \
+	tests/integration/test_workspace_api.py \
+	tests/integration/test_git_api.py \
+	tests/integration/test_terminal_ws.py \
+	tests/integration/test_upload_api.py
 
 # ─── Help ────────────────────────────────────────────────────────────────────
 
@@ -65,6 +116,7 @@ help:
 	@echo "  format           Ruff auto-fix + format (src, tests)"
 	@echo "  typecheck        mypy --strict src/octop"
 	@echo "  test             pytest -m \"not live\""
+	@echo "  test-windows-pr  pytest platform-sensitive suite + core integration smoke"
 	@echo "  test-live        pytest -m live"
 	@echo ""
 	@echo "Quality targets (frontend):"
@@ -224,7 +276,12 @@ typecheck:
 .PHONY: test
 test:
 	@echo "[test] pytest (not live, -n $(PYTEST_JOBS))..."
-	$(RUN) pytest -n $(PYTEST_JOBS) -m "not live"
+	$(RUN) pytest -n $(PYTEST_JOBS) -m "not live" $(PYTEST_ARGS)
+
+.PHONY: test-windows-pr
+test-windows-pr:
+	@echo "[test-windows-pr] pytest platform-sensitive suite (-n $(PYTEST_JOBS))..."
+	$(RUN) pytest -n $(PYTEST_JOBS) -m "not live" $(PYTEST_ARGS) $(WINDOWS_PR_TESTS)
 
 .PHONY: test-fast
 test-fast:
