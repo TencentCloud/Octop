@@ -4,8 +4,9 @@ Uses the same browser OAuth flow as ``tccli`` (the one the Cluster Doctor
 expert relies on) so operators never paste long-term AK/SK pairs. SQLite
 keeps the login in encrypted files under ``~/.octop/secrets/cloud/``.
 PostgreSQL stores it in the shared ``secrets`` table so any instance can
-serve the user, and imports those files once on first use. Tokens refresh
-automatically while the refresh token is still valid.
+serve the user, and imports those files once on first use. Replicas need
+the same external key via OCTOP_CLOUD_KEY_FILE. Tokens refresh automatically
+while the refresh token is still valid.
 """
 
 from __future__ import annotations
@@ -21,13 +22,14 @@ import urllib.error
 import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlencode
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 from tencentcloud.common.credential import Credential
 from tencentcloud.common.exception.tencent_cloud_sdk_exception import TencentCloudSDKException
 from tencentcloud.common.profile.client_profile import ClientProfile
@@ -36,6 +38,8 @@ from tencentcloud.cvm.v20170312 import cvm_client
 from tencentcloud.cvm.v20170312 import models as cvm_models
 from tencentcloud.monitor.v20180724 import models as monitor_models
 from tencentcloud.monitor.v20180724 import monitor_client
+
+from octop.infra.errors import ErrorCode, OctopError
 
 logger = logging.getLogger(__name__)
 
@@ -291,6 +295,25 @@ def _user_id_from_blob(path: Path) -> int | None:
     return int(raw)
 
 
+def _shared_cloud_key() -> Fernet | None:
+    """A configured key is read-only and must never fall back to a pod-local key."""
+    location = os.environ.get("OCTOP_CLOUD_KEY_FILE")
+    if location is None:
+        return None
+    path = Path(location)
+    try:
+        if not path.is_absolute() or not path.is_file():
+            raise ValueError
+        return Fernet(path.read_bytes().strip())
+    except (OSError, ValueError):
+        raise OctopError.localized(
+            ErrorCode.APP_CONFIG_INVALID,
+            detail="OCTOP_CLOUD_KEY_FILE",
+            details={"detail": "OCTOP_CLOUD_KEY_FILE"},
+            status=503,
+        ) from None
+
+
 class CloudCredentialStore:
     """Per-user Tencent Cloud login for the Workbench.
 
@@ -302,13 +325,16 @@ class CloudCredentialStore:
         self._dir = root / "secrets" / "cloud"
         self._key_path = root / "secrets" / "cloud.key"
         self._secrets = secrets
+        self._shared_key = _shared_cloud_key() if secrets is not None else None
 
     @property
     def shared(self) -> bool:
         return self._secrets is not None
 
-    def _fernet(self) -> Fernet:
-        if not self._key_path.exists():
+    def _fernet(self, *, create: bool = False) -> Fernet:
+        if self._shared_key is not None:
+            return self._shared_key
+        if create and not self._key_path.exists():
             _write_private(self._key_path, Fernet.generate_key())
         return Fernet(self._key_path.read_bytes().strip())
 
@@ -335,8 +361,7 @@ class CloudCredentialStore:
             self._secrets.put(_cred_key(user_id), self._seal(credential))
             self._path(user_id).unlink(missing_ok=True)
             return
-        path = self._path(user_id)
-        _write_private(path, self._fernet().encrypt(json.dumps(credential.to_dict()).encode()))
+        _write_private(self._path(user_id), self._seal(credential))
 
     def clear(self, user_id: int) -> bool:
         removed = False
@@ -413,8 +438,13 @@ class CloudCredentialStore:
                 continue
             if secrets_repo.put_if_absent(_cred_key(user_id), self._seal(credential)):
                 imported += 1
-            if secrets_repo.get(_cred_key(user_id)) is not None:
-                path.unlink(missing_ok=True)
+            elif self._load_shared(user_id) is None:
+                # Keep a recoverable ciphertext out of the import glob. Otherwise
+                # a later logout on a different pod could revive the stale login.
+                with suppress(FileNotFoundError):
+                    path.rename(path.with_suffix(f".enc.{uuid.uuid4().hex}.bak"))
+                continue
+            path.unlink(missing_ok=True)
         if imported:
             logger.info(
                 "imported %d Tencent Cloud login(s) into the control-plane database",
@@ -432,22 +462,23 @@ class CloudCredentialStore:
         return self._credential_from_stored(raw)
 
     def _seal(self, credential: CloudCredential) -> bytes:
-        return self._fernet().encrypt(_dump_credential(credential))
+        return self._fernet(create=True).encrypt(_dump_credential(credential))
 
     def _credential_from_stored(self, raw: bytes) -> CloudCredential | None:
         """Read a sealed blob, or a legacy plaintext JSON row."""
-        try:
-            text = self._fernet().decrypt(raw).decode()
-        except Exception:  # noqa: BLE001 - fall through to pre-seal rows
+        if not raw.lstrip().startswith(b"{"):
             try:
-                text = raw.decode()
-            except UnicodeDecodeError:
+                raw = self._fernet().decrypt(raw)
+            except (InvalidToken, OSError, ValueError):
+                logger.warning(
+                    "Cannot decrypt Tencent Cloud login. Check OCTOP_CLOUD_KEY_FILE "
+                    "and ensure all replicas use the same key."
+                )
                 return None
         try:
-            payload = json.loads(text)
-        except json.JSONDecodeError:
+            return self._credential_or_none(json.loads(raw))
+        except (TypeError, ValueError):
             return None
-        return self._credential_or_none(payload)
 
     @staticmethod
     def _credential_or_none(raw: Any) -> CloudCredential | None:
