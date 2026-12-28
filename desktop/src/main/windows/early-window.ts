@@ -25,6 +25,7 @@ export interface EarlyWindowOptions {
   errorFile: string;
   /** Stamped onto the failure page so a report always names the running build. */
   version: string;
+  onRetry: () => void;
   /**
    * Device light/dark preference, already resolved. The splash cannot read the
    * Dashboard's localStorage (different origin), so the colour has to arrive
@@ -44,7 +45,7 @@ export interface EarlyWindow {
 }
 
 export function createEarlyWindow(options: EarlyWindowOptions): EarlyWindow {
-  registerRelaunchHandler();
+  registerRelaunchHandler(options.onRetry);
   const mode = options.theme.mode;
 
   const win = new BrowserWindow({
@@ -112,11 +113,8 @@ let relaunchHandlerRegistered = false;
  * queues a fresh process before this one exits, so the new instance starts from
  * a clean slate rather than re-entering a half-finished boot.
  */
-function registerRelaunchHandler(): void {
+function registerRelaunchHandler(onRetry: () => void): void {
   if (relaunchHandlerRegistered) return;
   relaunchHandlerRegistered = true;
-  ipcMain.on(EARLY_IPC.restart, () => {
-    app.relaunch();
-    app.exit(0);
-  });
+  ipcMain.on(EARLY_IPC.restart, onRetry);
 }

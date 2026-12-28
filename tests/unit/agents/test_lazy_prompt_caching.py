@@ -19,13 +19,19 @@ from octop.infra.agents.middleware.lazy_prompt_caching import install_lazy_promp
 
 @pytest.fixture(autouse=True)
 def _restore_prompt_caching_factories():
-    orig_bedrock = prompt_caching._create_bedrock_prompt_caching_middleware
-    orig_fireworks = prompt_caching._create_fireworks_prompt_caching_middleware
+    saved_bedrock = prompt_caching._create_bedrock_prompt_caching_middleware
+    saved_fireworks = prompt_caching._create_fireworks_prompt_caching_middleware
+    prompt_caching._create_bedrock_prompt_caching_middleware = getattr(
+        saved_bedrock, "_octop_original", saved_bedrock
+    )
+    prompt_caching._create_fireworks_prompt_caching_middleware = getattr(
+        saved_fireworks, "_octop_original", saved_fireworks
+    )
     try:
         yield
     finally:
-        prompt_caching._create_bedrock_prompt_caching_middleware = orig_bedrock
-        prompt_caching._create_fireworks_prompt_caching_middleware = orig_fireworks
+        prompt_caching._create_bedrock_prompt_caching_middleware = saved_bedrock
+        prompt_caching._create_fireworks_prompt_caching_middleware = saved_fireworks
 
 
 def test_install_lazy_prompt_caching_is_idempotent():

@@ -26,6 +26,8 @@ class MediaProviderPresetResponse(BaseModel):
     image_models: list[str]
     video_models: list[str]
     three_d_models: list[str] = Field(default_factory=list)
+    requires_api_key: bool = True
+    allow_http: bool = False
 
 
 class MediaProviderResponse(BaseModel):
@@ -155,6 +157,8 @@ async def list_media_provider_presets(
             image_models=list(item.image_models),
             video_models=list(item.video_models),
             three_d_models=list(item.three_d_models),
+            requires_api_key=item.requires_api_key,
+            allow_http=item.allow_http,
         )
         for item in MEDIA_PROVIDER_PRESETS.values()
     ]

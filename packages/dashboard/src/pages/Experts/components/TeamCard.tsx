@@ -175,8 +175,11 @@ export const TeamCard = memo(function TeamCard({
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const members = useMemo(
-    () => resolveMembers(agent.member_ids, experts, agent.members, user?.id),
-    [agent.member_ids, agent.members, experts, user?.id],
+    () =>
+      agent.roster_state === "unknown"
+        ? []
+        : resolveMembers(agent.member_ids, experts, agent.members, user?.id),
+    [agent.roster_state, agent.member_ids, agent.members, experts, user?.id],
   );
   const visibleMembers = members.slice(0, MAX_VISIBLE_MEMBERS);
   const hiddenCount = Math.max(0, members.length - visibleMembers.length);
@@ -433,7 +436,11 @@ export const TeamCard = memo(function TeamCard({
 
         <div className="mx-4 mt-1 mb-4 flex flex-wrap items-center gap-1.5">
           <span className="shrink-0 text-xs text-muted-foreground">
-            {t("experts.teams.memberAvatars")}
+            {t(
+              agent.roster_state === "unknown"
+                ? "experts.teams.membersUnavailable"
+                : "experts.teams.memberAvatars",
+            )}
           </span>
           {visibleMembers.map((member) => (
             <Tooltip key={member.id} title={member.name}>

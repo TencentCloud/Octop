@@ -296,6 +296,9 @@ async def _rehydrate_runtime_after_restore(server: Any) -> None:
         return
     registry = getattr(runtime, "agent_registry", None)
     if registry is not None:
+        teams = getattr(registry, "teams", None)
+        if teams is not None:
+            teams.clear_display_rosters()
         try:
             await registry.on_provider_changed()
         except Exception:
