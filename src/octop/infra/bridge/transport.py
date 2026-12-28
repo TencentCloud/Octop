@@ -8,8 +8,8 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Coroutine
-from contextlib import suppress
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from contextlib import aclosing, suppress
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -29,9 +29,12 @@ BRIDGE_TUNNEL_MAX_BODY_BYTES = 8 * 1024 * 1024
 FEATURE_BODY_CHUNKS = "body_chunks"
 # Mid-turn cancel / steer_remove on the peer (hub fails fast if the peer is older).
 FEATURE_TURN_CONTROL = "turn_control"
+# The peer relays an SSE response as it is produced instead of when it ends.
+FEATURE_TUNNEL_STREAM = "tunnel_stream"
 ADVERTISED_BRIDGE_FEATURES = [
     FEATURE_BODY_CHUNKS,
     FEATURE_TURN_CONTROL,
+    FEATURE_TUNNEL_STREAM,
 ]
 # Each chunk stays well under the default WebSocket frame cap after base64.
 BODY_CHUNK_RAW_BYTES = 256 * 1024
@@ -110,6 +113,9 @@ class BridgeSession:
         self._close_transport = close_transport
         self.peer_features = set(peer_features or ())
         self._pending: dict[str, asyncio.Future[dict[str, Any]]] = {}
+        # Streamed responses: chunks we wait for, and the ones we are serving.
+        self._stream_waiters: dict[str, asyncio.Queue[dict[str, Any]]] = {}
+        self._streams_served: dict[str, asyncio.Task[None]] = {}
         self._body_parts: dict[str, dict[str, Any]] = {}
         self._closed = asyncio.Event()
         self._lock = asyncio.Lock()
@@ -243,6 +249,25 @@ class BridgeSession:
                 name=f"bridge-tunnel-{req_id or 'unknown'}",
             )
             return
+        if msg_type == "tunnel.stream":
+            req_id = str(payload.get("id") or "")
+            fut = self._pending.pop(req_id, None)
+            if fut is None or fut.done():
+                await self.send_json({"type": "tunnel.cancel", "id": req_id})
+                return
+            self._stream_waiters[req_id] = asyncio.Queue()
+            fut.set_result(payload)
+            return
+        if msg_type in {"tunnel.chunk", "tunnel.end"}:
+            waiter = self._stream_waiters.get(str(payload.get("id") or ""))
+            if waiter is not None:
+                waiter.put_nowait(payload)
+            return
+        if msg_type == "tunnel.cancel":
+            served = self._streams_served.get(str(payload.get("id") or ""))
+            if served is not None:
+                served.cancel()
+            return
         if msg_type in {"tunnel.response", "tunnel.error"}:
             complete = payload if msg_type == "tunnel.error" else self._ingest_body_frame(payload)
             if complete is None:
@@ -299,6 +324,10 @@ class BridgeSession:
         assert self._on_tunnel_request is not None
         try:
             result = await self._on_tunnel_request(payload)
+            chunks = result.pop("chunks", None)
+            if chunks is not None:
+                await self._serve_stream(req_id, result, chunks)
+                return
             if self.closed:
                 return
             body = _frame_body(result)
@@ -338,6 +367,54 @@ class BridgeSession:
                     }
                 )
 
+    async def _serve_stream(
+        self, req_id: str, head: dict[str, Any], chunks: AsyncIterator[bytes]
+    ) -> None:
+        """Relay a response body piece by piece until it ends or the caller leaves."""
+        task = asyncio.current_task()
+        assert task is not None
+        self._streams_served[req_id] = task
+        error = ""
+        try:
+            async with aclosing(chunks) as body:  # type: ignore[type-var]
+                await self.send_json({**head, "type": "tunnel.stream", "id": req_id})
+                async for piece in body:
+                    await self.send_json(
+                        {
+                            "type": "tunnel.chunk",
+                            "id": req_id,
+                            "body_b64": base64.b64encode(piece).decode("ascii"),
+                        }
+                    )
+        except Exception as exc:
+            logger.warning("bridge tunnel stream failed id=%s: %s", req_id, exc)
+            error = str(exc)[:500] or type(exc).__name__
+        finally:
+            self._streams_served.pop(req_id, None)
+        if not self.closed:
+            await self.send_json({"type": "tunnel.end", "id": req_id, "error": error})
+
+    async def _read_stream(self, req_id: str) -> AsyncIterator[bytes]:
+        ended = False
+        try:
+            while True:
+                item = await self.next_queue_item(self._stream_waiters[req_id], timeout=None)
+                if item.get("type") == "tunnel.end":
+                    ended = True
+                    if item.get("error"):
+                        raise ConnectionError(str(item["error"]))
+                    return
+                yield _frame_body(item)
+        finally:
+            self._stream_waiters.pop(req_id, None)
+            if not ended and not self.closed:
+                # The caller left (page closed, task stopped). Spawned because
+                # this generator may be closing inside a cancelled task.
+                self._spawn(
+                    self.send_json({"type": "tunnel.cancel", "id": req_id}),
+                    name=f"bridge-tunnel-cancel-{req_id}",
+                )
+
     def expect_workspace_result(self, req_id: str) -> asyncio.Future[dict[str, Any]]:
         fut: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         self._workspace_waiters[req_id] = fut
@@ -355,7 +432,7 @@ class BridgeSession:
         self,
         queue: asyncio.Queue[dict[str, Any]],
         *,
-        timeout: float,
+        timeout: float | None,
     ) -> dict[str, Any]:
         """Wait for a multiplexed frame, aborting immediately if the WS dies."""
         if self.closed:
@@ -463,7 +540,11 @@ class BridgeSession:
         headers: dict[str, str] | None = None,
         body: bytes | None = None,
         timeout: float = 120.0,
+        stream: bool = False,
     ) -> dict[str, Any]:
+        """One request on the peer. With ``stream``, a peer that can relay an SSE
+        response returns early with its body under ``chunks`` (an async iterator).
+        """
         if self.closed:
             raise ConnectionError("bridge session closed")
         req_id = uuid.uuid4().hex
@@ -478,10 +559,18 @@ class BridgeSession:
                     "path": path,
                     "query": query or "",
                     "headers": headers or {},
+                    **(
+                        {"stream": True}
+                        if stream and FEATURE_TUNNEL_STREAM in self.peer_features
+                        else {}
+                    ),
                 },
                 body=body,
             )
-            return await asyncio.wait_for(fut, timeout=timeout)
+            result = await asyncio.wait_for(fut, timeout=timeout)
+            if result.get("type") == "tunnel.stream":
+                result["chunks"] = self._read_stream(req_id)
+            return result
         except TimeoutError as exc:
             self._pending.pop(req_id, None)
             if self.is_stale() or self.idle_seconds() >= HEARTBEAT_TIMEOUT_SEC:

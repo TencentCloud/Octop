@@ -145,6 +145,38 @@ async def test_prepare_peer_turn_admits_steer_when_busy(monkeypatch: pytest.Monk
 
 
 @pytest.mark.asyncio
+async def test_live_control_resume_takes_what_the_user_says_next() -> None:
+    """Answering a question runs as a resume: the hub is idle, the turn is not."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from octop.api.bridge_peer import _admit_peer_steer
+    from octop.infra.gateway.steer import SteerCoordinator
+
+    steer = SteerCoordinator()
+    turn_id, _seq, _dropped = steer.begin_turn("thr-1")
+    steer.remember_context("thr-1", {"surface": "live_control"})
+    steer.set_phase("thr-1", "hitl_paused")
+    assert steer.unpark_live_control("thr-1")
+    hub = SimpleNamespace(is_turn_active=lambda _tid: False, push_to_thread=AsyncMock())
+    gateway = SimpleNamespace(steer=steer, ws_hub=hub, processor=None)
+    admitted = await _admit_peer_steer(
+        SimpleNamespace(app_runtime=SimpleNamespace(gateway=gateway)),
+        agent_id="a1",
+        thread_id="thr-1",
+        turn=SimpleNamespace(
+            text="and add the date",
+            messages=None,
+            delivery="auto",
+            client_pending_id="cp1",
+            expected_turn_id=turn_id,
+        ),
+    )
+    assert admitted
+    assert steer.has_pending("thr-1")
+
+
+@pytest.mark.asyncio
 async def test_prepare_peer_turn_enqueues_when_hub_turn_is_idle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -253,7 +285,7 @@ async def test_execute_peer_turn_skips_enqueue_when_steered() -> None:
     )
     runtime.gateway.channel_manager.enqueue.assert_not_called()
     runtime.gateway.ws_hub.subscribe.assert_not_called()
-    assert sent == [{"type": "turn.end", "request_id": "r1"}]
+    assert sent == [{"type": "turn.end", "request_id": "r1", "steered": True}]
 
 
 @pytest.mark.asyncio

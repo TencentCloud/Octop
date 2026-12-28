@@ -163,16 +163,20 @@ describe("experts", () => {
   const agent = (id: string, row: Partial<OctopAgent> = {}) =>
     ({ agent_id: id, is_owner: true, ...row }) as OctopAgent;
 
-  it("leaves out experts that cannot operate this computer", () => {
-    const list = liveControlExperts([
+  it("leaves out experts that cannot operate the desktop on show", () => {
+    const agents = [
       agent("solo"),
       agent("team", { kind: "team" }),
       agent("cli", { kind: "managed" }),
       agent("remote", { bridge: true }),
-    ]);
+    ];
+    const list = liveControlExperts(agents, false);
     expect(list.map((item) => item.agent_id)).toEqual(["solo"]);
     expect(pickExpert(list, "team", null)).toBe("solo");
     expect(pickExpert([], "team")).toBeNull();
+    expect(
+      liveControlExperts(agents, true).map((item) => item.agent_id),
+    ).toEqual(["solo", "remote"]);
   });
 });
 

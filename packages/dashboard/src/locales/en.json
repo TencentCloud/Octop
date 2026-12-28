@@ -2495,7 +2495,18 @@
       "atspi": "The system package at-spi2-core is missing, so the expert cannot read app windows. Install it on the server, then restart the remote desktop.",
       "connector": "The expert will be able to see and operate apps on this computer. It asks before it sends, deletes or pays for anything.",
       "connectorAction": "Turn on computer use",
-      "recheck": "Check again"
+      "recheck": "Check again",
+      "cloudOffline": "{{name}} is not connected, so the expert cannot reach that desktop. Continue once the connection is back, or choose another expert.",
+      "cloudOfflineAction": "View connection",
+      "cloudOfflineReconnect": "Reconnect",
+      "cloud": {
+        "runtime": "The computer use runtime is not installed on {{name}}. Open Live Control in the Octop over there and follow the steps.",
+        "macPermissions": "Octop on {{name}} needs Accessibility and Screen Recording. Allow them in System Settings on that computer.",
+        "desktop": "{{name}} has no desktop to operate. Install and start Remote Desktop in the Octop over there.",
+        "atspi": "The system package at-spi2-core is missing on {{name}}, so the expert cannot read app windows. Install it on that server, then restart the remote desktop.",
+        "connector": "Computer use is off on {{name}}. Open Live Control in the Octop over there and turn it on.",
+        "outdated": "Octop on {{name}} is an older version. Upgrade it to operate its desktop from here."
+      }
     },
     "shortcut": {
       "title": "Shortcut",
@@ -2505,6 +2516,14 @@
       "off": "Not set",
       "turnOff": "Turn off",
       "taken": "Another app already uses this shortcut. Choose a different one."
+    },
+    "cloud": {
+      "offline": "Offline",
+      "fallbackName": "The cloud",
+      "screen": "Desktop on {{name}}",
+      "screenFailed": "The picture from {{name}} is not available right now",
+      "showScreen": "Show the picture",
+      "hideScreen": "Hide the picture"
     }
   },
   "computerUse": {

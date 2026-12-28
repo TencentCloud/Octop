@@ -17,6 +17,7 @@ import {
   Check,
   ChevronDown,
   CircleAlert,
+  Cloud,
   Keyboard,
   Loader2,
   MessageSquare,
@@ -30,7 +31,9 @@ import AskQuestionCard from "@/components/hitl/AskQuestionCard";
 import HitlApprovalCard from "@/components/hitl/HitlApprovalCard";
 import { ExpertIcon } from "@/components/iconForName";
 import LazyMarkdown from "@/components/Markdown/LazyMarkdown";
+import type { OctopAgent } from "@/context/AgentContext";
 import { DESKTOP_DRAG_REGION_CLASS } from "@/utils/desktopChrome";
+import LiveControlScreen from "./LiveControlScreen";
 import LiveControlSetupCard from "./LiveControlSetupCard";
 import LiveControlSteps from "./LiveControlSteps";
 import type { LivePhase } from "./liveControlModel";
@@ -72,6 +75,8 @@ interface LiveControlPanelProps {
   onSent?: () => void;
   /** Shortcut editor; only the desktop app has one. */
   shortcut?: ReactNode;
+  /** False while the host hides the capsule. */
+  shown?: boolean;
   /** Bumped by the host when the capsule is shown, to put the cursor back. */
   focusKey?: number;
 }
@@ -82,6 +87,7 @@ export default function LiveControlPanel({
   onOpen,
   onSent,
   shortcut,
+  shown = true,
   focusKey = 0,
 }: LiveControlPanelProps) {
   const { t } = useTranslation();
@@ -141,7 +147,7 @@ export default function LiveControlPanel({
           className="flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-1.5 text-[13px] font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-(--focus-accent)"
           aria-expanded={section === "experts"}
           onClick={() => toggleSection("experts")}
-          disabled={!expert}
+          disabled={state.experts.length === 0}
         >
           {expert ? (
             <span className="inline-flex size-4.5 shrink-0 items-center justify-center overflow-hidden rounded-full [&_img]:block">
@@ -155,7 +161,7 @@ export default function LiveControlPanel({
           <span className="truncate">
             {expert?.name ?? t("liveControl.title")}
           </span>
-          {expert ? (
+          {state.experts.length > 0 ? (
             <ChevronDown
               size={13}
               className={cn(
@@ -218,7 +224,7 @@ export default function LiveControlPanel({
               <button
                 type="button"
                 aria-current={item === expert}
-                disabled={running}
+                disabled={running || Boolean(item.bridge_disconnected)}
                 className="flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-1.5 py-1.5 text-left text-[13px] text-foreground hover:enabled:bg-muted disabled:cursor-default disabled:opacity-50"
                 onClick={() => {
                   state.selectExpert(item.agent_id);
@@ -232,7 +238,9 @@ export default function LiveControlPanel({
                     size={item.icon_url ? 18 : 14}
                   />
                 </span>
-                <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                <span className="min-w-0 truncate">{item.name}</span>
+                {item.bridge ? <CloudName expert={item} /> : null}
+                <span className="flex-1" />
                 {item === expert ? <Check size={14} /> : null}
               </button>
             </li>
@@ -245,6 +253,16 @@ export default function LiveControlPanel({
 
       {phase === "setup" ? (
         <LiveControlSetupCard state={state} onOpen={onOpen} />
+      ) : null}
+
+      {expert?.bridge && !setup.loading && phase !== "setup" ? (
+        <LiveControlScreen
+          key={expert.agent_id}
+          agentId={expert.agent_id}
+          cloudName={expert.bridge_connection_name ?? ""}
+          active={shown}
+          busy={running}
+        />
       ) : null}
 
       {showTurn ? (
@@ -391,6 +409,21 @@ export default function LiveControlPanel({
         )}
       </div>
     </section>
+  );
+}
+
+/** Which cloud the expert lives on, so it is not taken for a local one. */
+function CloudName({ expert }: { expert: OctopAgent }) {
+  const { t } = useTranslation();
+  return (
+    <span className="inline-flex min-w-0 shrink-1 items-center gap-1 text-xs text-muted-foreground">
+      <Cloud size={12} className="shrink-0" aria-hidden />
+      <span className="truncate">
+        {expert.bridge_disconnected
+          ? t("liveControl.cloud.offline")
+          : expert.bridge_connection_name}
+      </span>
+    </span>
   );
 }
 

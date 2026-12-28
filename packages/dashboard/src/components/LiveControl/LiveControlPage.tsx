@@ -61,7 +61,7 @@ function Capsule({ onClose }: { onClose: () => void }) {
   const shell = getDesktopBridge()?.liveControl;
   const [shown, setShown] = useState(true);
   const [focusKey, setFocusKey] = useState(0);
-  const state = useLiveControl(shown);
+  const state = useLiveControl(shown, true);
 
   useEffect(
     () =>
@@ -77,6 +77,7 @@ function Capsule({ onClose }: { onClose: () => void }) {
   return (
     <LiveControlPanel
       state={state}
+      shown={shown}
       focusKey={focusKey}
       onClose={onClose}
       onOpen={(path) => {
