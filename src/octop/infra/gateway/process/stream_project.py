@@ -15,6 +15,7 @@ from octop.i18n import channel_tool_hint_end, channel_tool_hint_start, tool_disp
 from octop.infra.gateway.hitl.format import normalize_hitl_request
 from octop.infra.gateway.hitl.stream_compat import install_harness_hitl_compat
 from octop.infra.gateway.media.tool_media import (
+    is_media_push_tool,
     media_events_from_tool_result,
     note_live_tool_call,
     select_turn_tool_results,
@@ -198,6 +199,30 @@ async def _project_chunks(
                     tool_state.live_tool_call_ids,
                     tool_state.emitted_media_ids,
                 )
+                # Some native model streams emit only a completed delivery
+                # result, without any tool_call_chunk. The top-level tool name
+                # distinguishes it from history replay; accept one fresh
+                # ToolMessage by its own id while retaining replay dedup.
+                result_messages = chunk.get("messages")
+                if (
+                    chunk_for_media is None
+                    and not tool_state.saw_tool_call
+                    and is_media_push_tool(chunk.get("name"))
+                    and isinstance(result_messages, list)
+                    and len(result_messages) == 1
+                ):
+                    only_message = result_messages[0]
+                    only_id = (
+                        only_message.get("tool_call_id")
+                        if isinstance(only_message, dict)
+                        else getattr(only_message, "tool_call_id", None)
+                    )
+                    if isinstance(only_id, str) and only_id.strip():
+                        chunk_for_media = select_turn_tool_results(
+                            chunk,
+                            {only_id.strip()},
+                            tool_state.emitted_media_ids,
+                        )
                 if chunk_for_media is not None:
                     async for media_event in media_events_from_tool_result(
                         chunk_for_media,
