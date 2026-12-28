@@ -513,6 +513,7 @@ def _row_payload(
     server: OctopServer | None = None,
 ) -> dict[str, Any]:
     payload = asdict(row)
+    payload.pop("blob_key", None)
     payload["document_id"] = row.id
     if has_original is None:
         if getattr(row, "is_dir", False):

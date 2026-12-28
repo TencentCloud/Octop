@@ -1,6 +1,6 @@
 """Skill-package files and knowledge vectors on a live PostgreSQL.
 
-Uses ``OCTOP_TEST_DATABASE_URL``. Drops only ``public.knowledge_files``,
+Uses ``OCTOP_TEST_DATABASE_URL``. Drops only ``public.knowledge_files``, ``public.knowledge_blobs``,
 ``public.knowledge_chunks``, and ``public.skill_package_files`` (plus the
 legacy content schemas). Does not reset the rest of ``public``.
 """
@@ -44,6 +44,7 @@ def _reset_content_schemas(database: DatabaseConfig) -> None:
 
     with psycopg.connect(database.postgresql_conninfo()) as conn:
         conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        conn.execute("DROP TABLE IF EXISTS public.knowledge_blobs")
         conn.execute("DROP TABLE IF EXISTS public.knowledge_chunks")
         conn.execute("DROP TABLE IF EXISTS public.knowledge_files")
         conn.execute("DROP TABLE IF EXISTS public.skill_package_files")
@@ -56,6 +57,13 @@ def _reset_content_schemas(database: DatabaseConfig) -> None:
 def database() -> DatabaseConfig:
     config = _database()
     _reset_content_schemas(config)
+    from octop.infra.db.pool import PostgresPool
+
+    pool = PostgresPool(config.postgresql_conninfo())
+    try:
+        run_migrations(pool)
+    finally:
+        pool.close()
     yield config
     _reset_content_schemas(config)
 
@@ -224,7 +232,7 @@ def test_knowledge_bytes_and_pgvector_search(
     blobs.write("kb1", "doc1", "notes.md", b"# Honey\n")
     reloaded = KnowledgeBlobs(database)
     assert reloaded.read_bytes("kb1", "doc1", "notes.md") == b"# Honey\n"
-    local = tmp_path / "knowledge" / "kb1" / "docs" / "doc1.md"
+    local = tmp_path / "knowledge" / "kb1" / "blobs" / "doc1"
     local.unlink()
     restored = reloaded.ensure_local("kb1", "doc1", "notes.md")
     assert restored.read_bytes() == b"# Honey\n"
@@ -279,8 +287,8 @@ def test_postgres_batch_has_original_excerpts_and_download_counts(
 
     import psycopg
 
+    from octop.infra.db import file_store
     from octop.infra.db.pool import PostgresPool
-    from octop.infra.knowledge import blobs as blobs_module
     from octop.infra.knowledge import plane as plane_module
 
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
@@ -319,14 +327,16 @@ def test_postgres_batch_has_original_excerpts_and_download_counts(
             "dir-1": False,
         }
 
-        # 2. Real Harness writes (mixed-case suffix) -> batch path-only check (1 borrow/page, 0 downloads).
+        # 2. New BYTEA writes (mixed-case suffix) -> batch path-only check (1 borrow/page, 0 downloads).
         writer = KnowledgeBlobs(database)
         writer.write("kb-pg", "doc-upper", "REPORT.PDF", b"%PDF-upper")
         writer.write("kb-pg", "doc-lower", "notes.md", b"# Lower")
 
+        doc_upper.blob_key = "kb-pg/blobs/doc-upper"
+        doc_lower.blob_key = "kb-pg/blobs/doc-lower"
         reader = KnowledgeBlobs(database, pool=counting_pool)  # type: ignore[arg-type]
         monkeypatch.setattr(
-            blobs_module,
+            file_store,
             "open_postgres_files",
             lambda *_a, **_k: (_ for _ in ()).throw(
                 AssertionError("batch exists_many must not initialize PostgresBackend")
@@ -353,7 +363,9 @@ def test_postgres_batch_has_original_excerpts_and_download_counts(
         downloader = KnowledgeBlobs(database)
         assert downloader.read_bytes("kb-pg", "doc-upper", "REPORT.PDF") == b"%PDF-upper"
 
-        # 3. Unmigrated legacy octop_knowledge.files table is adopted instead of reporting missing.
+        # 3. Read through an unmigrated legacy table, without adopting on the request path.
+        doc_upper.blob_key = ""
+        (tmp_path / "knowledge" / "kb-pg" / "blobs" / "doc-upper").unlink()
         with psycopg.connect(database.postgresql_conninfo()) as conn:
             conn.execute("DROP TABLE IF EXISTS public.knowledge_files")
             conn.execute("CREATE SCHEMA octop_knowledge")

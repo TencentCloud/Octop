@@ -62,6 +62,7 @@ class _Document:
     status: str = "pending"
     error_message: str = ""
     chunk_count: int = 0
+    blob_key: str = ""
     created_at: int = 1
     updated_at: int = 1
 
@@ -2257,9 +2258,15 @@ def test_blobs_exists_many_local_does_not_mkdir_and_normalizes_suffix(
     assert got == {"d1": False, "f1": False}
     assert not (tmp_path / "knowledge" / "kb-fresh").exists()
 
-    # Writing uppercase suffix stores lowercase extension and is detected by exists_many.
+    # New originals have no suffix. Old uploads still normalize the suffix.
+    missing_doc.blob_key = "kb-fresh/blobs/d1"
     blobs.write("kb-fresh", "d1", "REPORT.PDF", b"%PDF")
     assert blobs.exists_many([missing_doc, folder]) == {"d1": True, "f1": False}
+    old = _Document(id="old", kb_id="kb-fresh", filename="REPORT.PDF")
+    legacy = tmp_path / "knowledge" / "kb-fresh" / "docs" / "old.pdf"
+    legacy.parent.mkdir()
+    legacy.write_bytes(b"%PDF")
+    assert blobs.exists_many([old, missing_doc]) == {"old": True, "d1": True}
 
 
 def test_blobs_exists_many_postgres_batches_path_only_handles_missing_legacy_and_errors(
@@ -2272,7 +2279,7 @@ def test_blobs_exists_many_postgres_batches_path_only_handles_missing_legacy_and
     from octop.infra.knowledge import blobs as blobs_module
 
     monkeypatch.setattr(
-        blobs_module,
+        file_store,
         "open_postgres_files",
         lambda *_a, **_k: (_ for _ in ()).throw(
             AssertionError("PostgresBackend must not be initialized during batch has_original")
@@ -2339,7 +2346,7 @@ def test_blobs_exists_many_postgres_batches_path_only_handles_missing_legacy_and
     missing_blobs = blobs_module.KnowledgeBlobs(db_cfg, pool=_MissingTablePool())  # type: ignore[arg-type]
     assert missing_blobs.exists_many(docs) == {"d1": False, "d2": False, "f1": False}
 
-    # 3. Missing table (42P01) WITH legacy octop_knowledge.files -> adopts and finds file!
+    # 3. Missing table (42P01) WITH legacy octop_knowledge.files -> read through without DDL.
     adopted_called = False
 
     def _fake_adopt(_conn: object) -> None:
@@ -2357,7 +2364,7 @@ def test_blobs_exists_many_postgres_batches_path_only_handles_missing_legacy_and
                 def execute(self, sql: str, params=None):
                     if "to_regclass" in sql:
                         return SimpleNamespace(fetchone=lambda: ("octop_knowledge.files",))
-                    if not adopted_called:
+                    if "public.knowledge_files" in sql:
                         err = RuntimeError("relation public.knowledge_files does not exist")
                         err.sqlstate = "42P01"  # type: ignore[attr-defined]
                         raise err
@@ -2373,7 +2380,7 @@ def test_blobs_exists_many_postgres_batches_path_only_handles_missing_legacy_and
 
     legacy_blobs = blobs_module.KnowledgeBlobs(db_cfg, pool=_LegacyPool())  # type: ignore[arg-type]
     assert legacy_blobs.exists_many(docs) == {"d1": True, "d2": False, "f1": False}
-    assert adopted_called is True
+    assert adopted_called is False
 
     # 4. Real connection/operational error must propagate, never mark originals missing.
     class _BrokenPool:

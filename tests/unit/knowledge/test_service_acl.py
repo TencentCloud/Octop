@@ -4,16 +4,21 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
+from octop.config import DatabaseConfig
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.knowledge import KnowledgeRepo
 from octop.infra.db.repos.settings import SettingsRepo
 from octop.infra.db.repos.users import UserRepo
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.knowledge import jobs
 from octop.infra.knowledge import service as service_module
+from octop.infra.knowledge.blobs import KnowledgeBlobs
+from octop.infra.knowledge.files import write_document
 from octop.infra.knowledge.index import KnowledgeIndex
 from octop.infra.knowledge.service import MAX_DOCS_PER_KB, KnowledgeService
 from octop.infra.utils.paths import PathLayout
@@ -113,6 +118,132 @@ def test_shared_reader_can_preview_document_text(service: KnowledgeService) -> N
     assert "Body text." in preview["text"]
 
 
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize(
+    "name,new_name", [("notes.md", "notes.txt"), ("README", "README.v2"), ("notes.md", "notes")]
+)
+def test_suffix_change_preserves_original_preview_reindex_and_delete(
+    service: KnowledgeService,
+    monkeypatch: pytest.MonkeyPatch,
+    legacy: bool,
+    name: str,
+    new_name: str,
+) -> None:
+    services = service._services
+    owner = services.user_repo.create(username="owner", password_hash="h", role="user")
+    kb = service.create_base(owner_user_id=owner, name="Docs")
+    if legacy:
+        doc = services.knowledge_repo.create_document(
+            kb_id=kb.id, filename=name, byte_size=5, content_type="text/plain", blob_key=""
+        )
+        path = write_document(kb.id, doc.id, name, b"hello")
+    else:
+        doc = service.upload_document(
+            kb.id, actor_user_id=owner, filename=name, content_type="text/plain", content=b"hello"
+        )
+        assert doc.blob_key == f"{kb.id}/blobs/{doc.id}"
+        path = services.paths.knowledge_dir / doc.blob_key
+    renamed = service.rename_document(kb.id, doc.id, actor_user_id=owner, new_name=new_name)
+    assert renamed.blob_key == path.relative_to(services.paths.knowledge_dir).as_posix()
+    assert service.documents_have_original([renamed]) == {doc.id: True}
+    assert service.resolve_document_file(kb.id, doc.id, actor_user_id=owner) == (
+        path,
+        new_name,
+        doc.content_type,
+    )
+    assert service.read_text_document(kb.id, doc.id, actor_user_id=owner)["text"] == "hello"
+    assert service.preview_document(kb.id, doc.id, actor_user_id=owner) == {
+        "id": doc.id,
+        "filename": new_name,
+        "text": "hello",
+    }
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_: None)
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", lambda *_: [[1.0]])
+    service.reindex_document(kb.id, doc.id, actor_user_id=owner)
+    jobs.process_document(services, kb.id, doc.id)
+    assert KnowledgeIndex(kb.id).list_doc_chunks(doc.id) == [(0, "hello")]
+    service.delete_document(kb.id, doc.id, actor_user_id=owner)
+    assert not path.exists()
+    assert service._blobs().read_parsed_text(kb.id, doc.id) is None
+
+
+def test_preview_ocr_cached_before_and_after_indexing(
+    service: KnowledgeService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    services = service._services
+    owner = services.user_repo.create(username="owner", password_hash="h", role="user")
+    kb = service.create_base(owner_user_id=owner, name="Docs")
+    services.settings_repo.set("knowledge_ocr_enabled", "true")
+    doc = service.upload_document(
+        kb.id, actor_user_id=owner, filename="scan.png", content_type="image/png", content=b"img"
+    )
+    service.rename_document(kb.id, doc.id, actor_user_id=owner, new_name="no-extension")
+
+    def ocr(path: Path) -> str:
+        assert path.suffix == ".png" and path.read_bytes() == b"img"
+        return "发票" * 100_001
+
+    monkeypatch.setattr(service_module, "optional_ocr_extractor", lambda _: ocr)
+    preview = service.preview_document(kb.id, doc.id, actor_user_id=owner)
+    assert preview["text"] == "发票" * 100_000
+    assert service._blobs().read_parsed_text(kb.id, doc.id) == "发票" * 100_001
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("cache hit must not fetch, parse or initialize OCR")
+
+    monkeypatch.setattr(service_module, "parse_document", unexpected)
+    monkeypatch.setattr(service_module, "optional_ocr_extractor", unexpected)
+    with monkeypatch.context() as patch:
+        patch.setattr(KnowledgeBlobs, "ensure_local", unexpected)
+        assert service.preview_document(kb.id, doc.id, actor_user_id=owner) == preview
+
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_: None)
+    monkeypatch.setattr(jobs, "optional_ocr_extractor", lambda _: lambda _path: "fresh OCR")
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", lambda *_: [[1.0]])
+    jobs.process_document(services, kb.id, doc.id)
+    assert service.preview_document(kb.id, doc.id, actor_user_id=owner)["text"] == "fresh OCR"
+
+
+def test_edit_invalidates_cache_and_cache_write_failure_is_nonfatal(
+    service: KnowledgeService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner, kb_id = _base_with_tree(service)
+    services = service._services
+    doc = services.knowledge_repo.get_document_by_path(kb_id, "notes/readme.md")
+    assert service.preview_document(kb_id, doc.id, actor_user_id=owner)["text"] == "x"
+    service.update_text_document(kb_id, doc.id, actor_user_id=owner, content="y")
+    assert service._blobs().read_parsed_text(kb_id, doc.id) is None
+
+    def fail(*_args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(KnowledgeBlobs, "write_parsed_text", fail)
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_: None)
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", lambda *_: [[1.0]])
+    jobs.process_document(services, kb_id, doc.id)
+    assert services.knowledge_repo.get_document(doc.id).status == "ready"
+    assert service.preview_document(kb_id, doc.id, actor_user_id=owner)["text"] == "y"
+
+
+def test_slow_preview_cannot_repopulate_cache_after_edit(
+    service: KnowledgeService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner, kb_id = _base_with_tree(service)
+    doc = service._services.knowledge_repo.get_document_by_path(kb_id, "notes/readme.md")
+    parse = service_module.parse_document
+
+    def slow_parse(path: Path, **kwargs) -> str:
+        result = parse(path, **kwargs)
+        service.update_text_document(kb_id, doc.id, actor_user_id=owner, content="y")
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service_module, "parse_document", slow_parse)
+        assert service.preview_document(kb_id, doc.id, actor_user_id=owner)["text"] == "x"
+    assert service._blobs().read_parsed_text(kb_id, doc.id) is None
+    assert service.preview_document(kb_id, doc.id, actor_user_id=owner)["text"] == "y"
+
+
 def test_create_base_enforces_owner_limit(service: KnowledgeService) -> None:
     from octop.infra.knowledge.service import MAX_BASES_PER_OWNER
 
@@ -139,6 +270,30 @@ def test_upload_enforces_document_byte_limit(service: KnowledgeService) -> None:
             content_type="text/markdown",
             content=b"x" * 1025,
         )
+
+
+def test_pg_upload_failure_removes_row_and_never_publishes_local_file(
+    service: KnowledgeService,
+) -> None:
+    services = service._services
+    owner = services.user_repo.create(username="owner", password_hash="h", role="user")
+    kb = service.create_base(owner_user_id=owner, name="Docs")
+    services.config = SimpleNamespace(database=DatabaseConfig(driver="postgresql"))
+    services.db = MagicMock(dialect="postgresql")
+    services.db.connect.return_value.__enter__.return_value._conn.execute.side_effect = OSError(
+        "write failed"
+    )
+    with pytest.raises(OSError, match="write failed"):
+        service.upload_document(
+            kb.id,
+            actor_user_id=owner,
+            filename="x.md",
+            content_type="text/markdown",
+            content=b"new",
+        )
+    assert services.knowledge_repo.list_documents(kb.id) == []
+    assert services.knowledge_repo.get_base(kb.id).doc_count == 0
+    assert not any(path.is_file() for path in services.paths.knowledge_dir.rglob("*"))
 
 
 def test_delete_document_works_when_feature_disabled(service: KnowledgeService) -> None:
@@ -457,12 +612,16 @@ def test_move_file_to_another_base_takes_its_original_and_chunks(
     owner, kb_id, target_id = _two_bases(service)
     repo = service._services.knowledge_repo
     doc = repo.get_document_by_path(kb_id, "notes/readme.md")
+    service._blobs().write_parsed_text(kb_id, doc.id, "old preview")
 
     moved = service.move_document(
         kb_id, doc.id, actor_user_id=owner, target_folder="inbox", target_kb_id=target_id
     )
 
     assert (moved.id, moved.kb_id, moved.path) == (doc.id, target_id, "inbox/readme.md")
+    assert moved.blob_key == f"{target_id}/blobs/{doc.id}"
+    assert service._blobs().read_parsed_text(kb_id, doc.id) is None
+    assert service._blobs().read_parsed_text(target_id, doc.id) is None
     assert (moved.status, moved.chunk_count) == ("ready", 1)
     assert repo.get_document_by_path(kb_id, "notes/readme.md") is None
     assert (repo.get_base(kb_id).doc_count, repo.get_base(target_id).doc_count) == (1, 1)
@@ -474,6 +633,36 @@ def test_move_file_to_another_base_takes_its_original_and_chunks(
         ("text of notes/readme.md", [1.0, 0.0], {})
     ]
     assert KnowledgeIndex(kb_id).list_doc_chunks(doc.id) == []
+
+
+def test_failed_move_preserves_legacy_original_and_preview(
+    service: KnowledgeService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner, source, dest = _two_bases(service)
+    repo = service._services.knowledge_repo
+    doc = repo.create_document(
+        kb_id=source, filename="old.md", content_type="text/markdown", byte_size=3, blob_key=""
+    )
+    path = write_document(source, doc.id, doc.filename, b"old")
+    service.rename_document(source, doc.id, actor_user_id=owner, new_name="renamed.txt")
+    service.preview_document(source, doc.id, actor_user_id=owner)
+    with monkeypatch.context() as patch:
+        patch.setattr(repo, "move_to_base", lambda *a, **kw: None)
+        with pytest.raises(LookupError):
+            service.move_document(
+                source, doc.id, actor_user_id=owner, target_folder="", target_kb_id=dest
+            )
+    assert path.read_bytes() == b"old"
+    assert service._blobs().read_parsed_text(source, doc.id) == "old"
+    assert not service._blobs().exists(dest, doc.id, "renamed.txt")
+
+    moved = service.move_document(
+        source, doc.id, actor_user_id=owner, target_folder="", target_kb_id=dest
+    )
+    assert moved.blob_key == f"{dest}/blobs/{doc.id}"
+    assert not path.exists()
+    assert service._blobs().read_parsed_text(source, doc.id) is None
+    assert service.preview_document(dest, doc.id, actor_user_id=owner)["text"] == "old"
 
 
 def test_move_folder_to_another_base_takes_its_subtree(service: KnowledgeService) -> None:
@@ -494,6 +683,7 @@ def test_move_folder_to_another_base_takes_its_subtree(service: KnowledgeService
         "notes/readme.md",
     ]
     act = repo.get_document_by_path(target_id, "notes/law/act.md")
+    assert act.blob_key == f"{target_id}/blobs/{act.id}"
     assert KnowledgeIndex(target_id).list_doc_chunks(act.id) == [(0, "text of notes/law/act.md")]
     assert (repo.get_base(kb_id).doc_count, repo.get_base(target_id).doc_count) == (0, 2)
 

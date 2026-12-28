@@ -60,8 +60,7 @@ def _check_source(source: sqlite3.Connection) -> None:
         (_max_discovered_version("sqlite"),)
     ]:
         raise MigrationError("schema")
-    # These rows refer to separate local files. PG reads can replace those files
-    # with the (empty) remote mirror, so never import just their catalog entries.
+    # These rows refer to separate local files and indexes. Never import just their catalog.
     if (
         source.execute("SELECT 1 FROM knowledge_bases LIMIT 1").fetchone()
         or source.execute("SELECT 1 FROM skill_packages LIMIT 1").fetchone()
@@ -170,7 +169,13 @@ def _transfer(source: sqlite3.Connection, conn: psycopg.Connection[Any]) -> dict
         for row in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     }
     version = conn.execute("SELECT version FROM _schema_version").fetchone()
-    if tables != target_tables or not version or version[0] != _max_discovered_version("sqlite"):
+    # v35 stores knowledge bytes on disk in SQLite and in a PostgreSQL-only table.
+    if (
+        target_tables - tables != {"knowledge_blobs"}
+        or tables - target_tables
+        or not version
+        or version[0] != _max_discovered_version("sqlite")
+    ):
         raise MigrationError("schema")
     order: TopologicalSorter[str] = TopologicalSorter()
     for table in sorted(tables - {"_schema_version"}):

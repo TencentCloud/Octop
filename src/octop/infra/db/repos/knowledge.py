@@ -111,6 +111,7 @@ class KnowledgeDocumentRow:
     updated_at: int
     source_url: str = ""
     parent_path: str = ""
+    blob_key: str = ""
 
     @classmethod
     def from_row(cls, r: DbRow) -> KnowledgeDocumentRow:
@@ -119,12 +120,17 @@ class KnowledgeDocumentRow:
             parent = str(r["parent_path"])
         except (IndexError, KeyError):  # Pre-v34 sqlite3.Row or PostgreSQL mapping.
             parent = path_parent(path)
+        try:
+            blob_key = str(r["blob_key"])
+        except (IndexError, KeyError):  # Pre-v35 originals are addressed by filename suffix.
+            blob_key = ""
         return cls(
             id=str(r["document_id"]),
             pk=int(r["id"]),
             kb_id=r["kb_id"],
             path=path,
             parent_path=parent,
+            blob_key=blob_key,
             filename=str(r["filename"] or path_basename(path)),
             is_dir=bool(int(r["is_dir"])),
             content_type=r["content_type"],
@@ -354,6 +360,7 @@ class KnowledgeRepo:
         max_documents: int | None = None,
         path: str | None = None,
         source_url: str = "",
+        blob_key: str | None = None,
     ) -> KnowledgeDocumentRow:
         rel = normalize_kb_path(path or filename)
         if not rel:
@@ -380,8 +387,8 @@ class KnowledgeRepo:
                 "INSERT INTO knowledge_documents("
                 "document_id, kb_id, path, parent_path, filename, is_dir, content_type, byte_size, "
                 "content_hash, status, error_message, chunk_count, created_at, updated_at, "
-                "source_url"
-                ") VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, '', 0, ?, ?, ?)",
+                "source_url, blob_key"
+                ") VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, '', 0, ?, ?, ?, ?)",
                 (
                     doc_id,
                     kb_id,
@@ -395,6 +402,7 @@ class KnowledgeRepo:
                     ts,
                     ts,
                     source_url,
+                    f"{kb_id}/blobs/{doc_id}" if blob_key is None else blob_key,
                 ),
             )
             if not enforce_limit:
@@ -540,6 +548,7 @@ class KnowledgeRepo:
         content_type: str | None = None,
         byte_size: int | None = None,
         content_hash: str | None = None,
+        blob_key: str | None = None,
         status: str | None = None,
         error_message: str | None = None,
         chunk_count: int | None = None,
@@ -554,6 +563,7 @@ class KnowledgeRepo:
                 ("content_type", content_type),
                 ("byte_size", byte_size),
                 ("content_hash", content_hash),
+                ("blob_key", blob_key),
                 ("status", status),
                 ("error_message", error_message),
                 ("chunk_count", chunk_count),
@@ -584,7 +594,7 @@ class KnowledgeRepo:
         with self._db.transaction() as conn:
             cursor = conn.execute(
                 "UPDATE knowledge_documents SET status = 'ready', error_message = '', "
-                "content_hash = ?, byte_size = ?, chunk_count = ?, updated_at = ? "
+                "content_hash = ?, byte_size = ?, chunk_count = ?, updated_at = ?, blob_key = ? "
                 "WHERE document_id = ? AND kb_id = ? AND source_url = ? AND content_hash = ? "
                 "AND status = ? AND filename = ?",
                 (
@@ -592,6 +602,7 @@ class KnowledgeRepo:
                     byte_size,
                     chunk_count,
                     now_ts(),
+                    f"{previous.kb_id}/blobs/{previous.id}",
                     previous.id,
                     previous.kb_id,
                     previous.source_url,
@@ -680,14 +691,16 @@ class KnowledgeRepo:
         return map_rows(rows, KnowledgeDocumentRow)
 
     def rename_document(
-        self, kb_id: str, doc_id: str, new_name: str
+        self, kb_id: str, doc_id: str, new_name: str, *, blob_key: str | None = None
     ) -> KnowledgeDocumentRow | None:
         """Rename a document (file or folder), rewriting descendant paths for folders."""
         document = self.get_document(doc_id)
         if document is None or document.kb_id != kb_id:
             return None
         parent = path_parent(document.path)
-        return self._relocate_document(document, normalize_kb_path(f"{parent}/{new_name}"))
+        return self._relocate_document(
+            document, normalize_kb_path(f"{parent}/{new_name}"), blob_key=blob_key
+        )
 
     def move_document(
         self, kb_id: str, doc_id: str, target_folder: str
@@ -764,12 +777,14 @@ class KnowledgeRepo:
                 conn.execute(
                     "UPDATE knowledge_documents SET "
                     "kb_id = ?, path = ? || substr(path, ?), "
+                    "blob_key = CASE WHEN is_dir = 0 THEN ? || '/blobs/' || document_id ELSE '' END, "
                     "parent_path = ? || substr(parent_path, ?), updated_at = ? "
                     "WHERE kb_id = ? AND substr(path, 1, ?) = ?",
                     (
                         target_kb_id,
                         new_path,
                         len(prefix),
+                        target_kb_id,
                         new_path,
                         len(prefix),
                         ts,
@@ -780,7 +795,7 @@ class KnowledgeRepo:
                 )
             conn.execute(
                 "UPDATE knowledge_documents SET "
-                "kb_id = ?, filename = ?, path = ?, parent_path = ?, updated_at = ? "
+                "kb_id = ?, filename = ?, path = ?, parent_path = ?, updated_at = ?, blob_key = ? "
                 "WHERE document_id = ?",
                 (
                     target_kb_id,
@@ -788,6 +803,7 @@ class KnowledgeRepo:
                     new_path,
                     path_parent(new_path),
                     ts,
+                    "" if document.is_dir else f"{target_kb_id}/blobs/{document.id}",
                     document.id,
                 ),
             )
@@ -801,7 +817,7 @@ class KnowledgeRepo:
         return self.get_document(document.id)
 
     def _relocate_document(
-        self, document: KnowledgeDocumentRow, new_path: str
+        self, document: KnowledgeDocumentRow, new_path: str, *, blob_key: str | None = None
     ) -> KnowledgeDocumentRow | None:
         """Give a document a new path, carrying a folder's descendants along."""
         ts = now_ts()
@@ -827,9 +843,16 @@ class KnowledgeRepo:
                 )
             conn.execute(
                 "UPDATE knowledge_documents SET "
-                "filename = ?, path = ?, parent_path = ?, updated_at = ? "
+                "filename = ?, path = ?, parent_path = ?, updated_at = ?, blob_key = COALESCE(?, blob_key) "
                 "WHERE document_id = ?",
-                (path_basename(new_path), new_path, path_parent(new_path), ts, document.id),
+                (
+                    path_basename(new_path),
+                    new_path,
+                    path_parent(new_path),
+                    ts,
+                    blob_key,
+                    document.id,
+                ),
             )
         return self.get_document(document.id)
 

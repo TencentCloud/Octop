@@ -9,13 +9,13 @@ import logging
 from collections.abc import Callable
 from contextlib import ExitStack
 from contextvars import copy_context
-from pathlib import Path
 from typing import Any, NamedTuple
 from weakref import WeakValueDictionary
 
 from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.chunk import units
 from octop.infra.knowledge.embed import embed_knowledge_texts
+from octop.infra.knowledge.files import parser_path, parser_suffix
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import enqueue_document_graph, mark_document_reindexed
 from octop.infra.knowledge.ocr import OCR_IMAGE_SUFFIXES, load_ocr_config, optional_ocr_extractor
@@ -60,7 +60,7 @@ def _remote_indexing(services: Any, kb_id: str, doc_id: str) -> bool:
     document = repo.get_document(doc_id)
     if document is None:
         return False
-    suffix = Path(document.filename).suffix.lower()
+    suffix = parser_suffix(document.filename, getattr(document, "content_type", ""))
     if suffix == ".pdf":
         base = repo.get_base(kb_id)
         return (
@@ -129,12 +129,16 @@ def process_document(services: Any, kb_id: str, doc_id: str) -> None:
     try:
         kb_config = getattr(base, "config_json", None)
         resolved = resolve_kb_config(services.settings_repo.get, kb_config)
-        path = KnowledgeBlobs.from_services(services).ensure_local(kb_id, doc_id, document.filename)
-        text = parse_document(
-            path,
-            ocr=optional_ocr_extractor(services),
-            pdf_parse_mode=resolved.pdf_parse_mode,
-        )
+        blobs = KnowledgeBlobs.from_services(services)
+        path = blobs.ensure_local(kb_id, doc_id, document.filename, blob_key=document.blob_key)
+        before = path.stat()
+        with parser_path(path, document.filename, document.content_type) as source:
+            text = parse_document(
+                source,
+                ocr=optional_ocr_extractor(services),
+                pdf_parse_mode=resolved.pdf_parse_mode,
+            )
+        blobs.cache_parsed_text(kb_id, doc_id, text, path, before)
         fingerprint = web_index_hash(services, text, kb_config) if document.source_url else None
         chunks, embeddings, metadata = PreparedIndex.from_text(services, text, kb_config)
         open_knowledge_index(services, kb_id).replace_doc_chunks(

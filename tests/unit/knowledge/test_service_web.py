@@ -84,6 +84,11 @@ async def test_refresh_publishes_to_same_document_and_rejects_stale_fetch(
     assert changed and current.id == previous.id and current.status == "ready"
     assert current.content_hash != previous.content_hash
     assert current.byte_size == len(fresh.content)
+    assert service._blobs().read_parsed_text(kb_id, doc.id) is None
+    assert (
+        service.preview_document(kb_id, doc.id, actor_user_id=owner)["text"]
+        == fresh.content.decode()
+    )
     assert graphs == [doc.id]
     with pytest.raises(WebSourceConflict):
         await service.refresh_web_document(previous, actor_user_id=owner, page=_page("stale"))
