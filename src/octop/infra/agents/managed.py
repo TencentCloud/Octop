@@ -66,11 +66,6 @@ def require_managed_fields(config: dict[str, Any]) -> None:
         )
 
 
-def managed_default_workspace(agent_id: str) -> str:
-    """``{home}/{agent_id}`` on the machine that runs Octop."""
-    return str(Path.home() / agent_id.strip())
-
-
 # Project directory each ACP agent already uses. Skills are ``{root}/skills``,
 # subagents are ``{root}/agents`` — the same layout Octop uses under ``.octop``.
 _RUNNER_PROJECT_ROOTS: dict[str, str] = {

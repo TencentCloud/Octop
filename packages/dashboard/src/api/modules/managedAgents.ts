@@ -21,13 +21,6 @@ export interface ManagedTemplate {
   home: string;
 }
 
-/** `{home}/{agentId}` using the separator already present in `home`. */
-export function managedWorkspaceDir(home: string, agentId: string): string {
-  const base = home.replace(/[\\/]+$/, "");
-  const sep = base.includes("\\") ? "\\" : "/";
-  return `${base}${sep}${agentId}`;
-}
-
 export interface ManagedAgentCreate {
   name: string;
   runner: string;

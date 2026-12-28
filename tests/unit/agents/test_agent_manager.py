@@ -4090,3 +4090,64 @@ def test_prepare_stream_request_observability_skips_db_when_supplied(
     assert derived["metadata"]["expert_name"] == "bot"
     assert row_calls["count"] == 1
     assert user_calls["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_managed_system_agent_uses_authorized_default_workspace(
+    manager: AgentManager, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.agents.manager import AgentCreateSpec
+    from octop.infra.agents.workspace.dir import is_authorized_workspace_root
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setattr(manager, "_start_agent", AsyncMock(return_value=None))
+
+    row = await manager.create(
+        AgentCreateSpec(
+            name="managed",
+            agent_id="MANAGED1",
+            kind="managed",
+            config={"managed_runner": "opencode"},
+        )
+    )
+    cfg = manager.get_config(row.agent_id)
+    workspace = manager.resolve_workspace_dir(row.agent_id)
+    assert workspace == manager.paths.agent_workspace(row.agent_id).resolve()
+    assert is_authorized_workspace_root(workspace, cfg, paths=manager.paths, agent_id=row.agent_id)
+    assert workspace.is_dir()
+    assert not (home / row.agent_id).exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("custom", [False, True])
+async def test_managed_scoped_workspace_respects_policy(
+    manager: AgentManager, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, custom: bool
+) -> None:
+    from octop.infra.agents.manager import AgentCreateSpec
+    from octop.infra.agents.workspace.dir import is_authorized_workspace_root
+    from octop.infra.users.resource_policy import POLICY_WORKSPACE_ROOT_DIR
+
+    jail = tmp_path / "jail"
+    jail.mkdir()
+    user_id = manager._repos.user_repo.create(username="owner", password_hash="x", role="user")
+    manager._repos.user_policy_repo.set(user_id, POLICY_WORKSPACE_ROOT_DIR, str(jail))
+    monkeypatch.setattr(manager, "_start_agent", AsyncMock(return_value=None))
+    config = {"managed_runner": "opencode"}
+    if custom:
+        config["workspace_dir"] = str(jail / "project")
+    row = await manager.create(
+        AgentCreateSpec(
+            name="managed", agent_id="MANAGED1", kind="managed", user_id=user_id, config=config
+        )
+    )
+    cfg = manager.get_config(row.agent_id)
+    workspace = manager.resolve_workspace_dir(row.agent_id)
+    expected = jail / ("project" if custom else ".octop/workspaces/MANAGED1")
+    assert workspace == expected.resolve()
+    assert is_authorized_workspace_root(
+        workspace, cfg, paths=manager.paths, agent_id=row.agent_id, allowed_root=str(jail)
+    )
+    assert workspace.is_dir()

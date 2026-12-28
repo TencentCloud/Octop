@@ -1120,18 +1120,12 @@ class AgentManager:
             if kind == "managed":
                 from octop.infra.agents.managed import (  # noqa: PLC0415
                     apply_managed_backend,
-                    managed_default_workspace,
                     pin_managed_runtime,
                     require_managed_fields,
                 )
 
                 apply_managed_backend(config)
                 pin_managed_runtime(config)
-                raw_workspace = config.get("workspace_dir")
-                if spec.user_id is None and (
-                    not isinstance(raw_workspace, str) or not raw_workspace.strip()
-                ):
-                    config["workspace_dir"] = managed_default_workspace(agent_id)
                 runner_raw = config.get("managed_runner")
                 if not isinstance(runner_raw, str) or not runner_raw.strip():
                     require_managed_fields(config)
