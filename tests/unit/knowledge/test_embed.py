@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 import threading
 from types import SimpleNamespace
@@ -283,6 +284,7 @@ class _VectorClient:
         ([[], []], "inconsistent dimensions"),
         ([[1.0, 0.0], []], "inconsistent dimensions"),
         ([[1.0, math.nan]], "non-finite values"),
+        ([[True]], "non-finite values"),
         ([[1.0, 0.0], [math.inf, 0.0]], "non-finite values"),
         ([[1.0, 0.0]] * 20 + [[-math.inf, 0.0]], "non-finite values"),
     ],
@@ -296,3 +298,51 @@ def test_remote_embedding_rejects_malformed_vectors(
         embed._embed_remote_batched(
             _VectorClient(vectors), "https://example.test/v1", {}, "embed-1", texts
         )
+
+
+@pytest.mark.parametrize(
+    ("base", "model"),
+    [
+        ("https://ark.cn-beijing.volces.com/api/v3/", "doubao-embedding-vision-251215"),
+        ("https://example.test/v3/embeddings/multimodal/", "ep-example"),
+    ],
+)
+def test_ark_embeds_one_text_per_request_and_preserves_order(base, model) -> None:
+    texts = [f"chunk-{n}" for n in range(21)]
+    last = threading.Event()
+
+    def respond(request):
+        assert request.url.path.endswith("/v3/embeddings/multimodal")
+        body = json.loads(request.content)
+        assert body["model"] == model
+        (item,) = body["input"]
+        assert item["type"] == "text"
+        index = texts.index(item["text"])
+        if index == 0:
+            assert last.wait(timeout=5)
+        elif index == 1:
+            last.set()
+        return httpx.Response(200, json={"data": {"embedding": [float(index)]}})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        vectors = embed._embed_remote_batched(client, base, {}, model, texts)
+    assert vectors == [[float(i)] for i in range(len(texts))]
+
+
+@pytest.mark.parametrize(
+    ("base", "model"),
+    [
+        ("https://ark.cn-beijing.volces.com/api/v3", "doubao-embedding-large"),
+        ("https://ark.cn-beijing.volces.com/api/coding/v3", "doubao-embedding-vision"),
+        ("https://example.test/v1", "doubao-embedding-vision-251215"),
+    ],
+)
+def test_openai_compatible_doubao_models_retain_text_batching(base, model) -> None:
+    def respond(request):
+        assert str(request.url) == f"{base}/embeddings"
+        assert json.loads(request.content) == {"model": model, "input": ["a", "b"]}
+        data = [{"index": 0, "embedding": [1]}, {"index": 1, "embedding": [2]}]
+        return httpx.Response(200, json={"data": data})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        assert embed._embed_remote_batched(client, base, {}, model, ["a", "b"]) == [[1], [2]]

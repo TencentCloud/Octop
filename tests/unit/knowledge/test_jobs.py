@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from octop.infra.db.migrate import run_migrations
@@ -520,3 +521,61 @@ def test_index_search_and_preview_share_parents_without_embedding_them(
         {"ordinal": 2, "text": "2. 完成。", "members": [2], "reason": "item", "section": None},
     ]
     assert calls == [["1. 打开通道。", "添加定时任务。", "2. 完成。"]]
+
+
+def test_ark_embedding_indexes_and_retrieves_text(tmp_path: Path, monkeypatch) -> None:
+    from octop.infra.knowledge.retrieve import retrieve_diagnostics_sync
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    repo = KnowledgeRepo(pool)
+    owner = UserRepo(pool).create(username="owner", password_hash="h", role="user")
+    model = "doubao-embedding-vision-251215"
+    base = "https://ark.cn-beijing.volces.com/api/v3"
+    provider = SimpleNamespace(
+        enabled=True,
+        name="ark",
+        base_url=base,
+        api_key="secret",
+        extra_json='{"headers": {"X-Custom": "1"}}',
+        get_models=lambda: [{"id": model}],
+    )
+    services = SimpleNamespace(
+        knowledge_repo=repo,
+        provider_repo={7: provider},
+        settings_repo={
+            "knowledge_bases_enabled": "true",
+            "knowledge_embedding_backend": "remote",
+            "knowledge_embedding_provider_id": "7",
+            "knowledge_embedding_model": model,
+        },
+    )
+    kb = repo.create_base(owner_user_id=owner, name="Docs", embedding_model=model)
+    body = "1. apple\n2. orange"
+    doc = repo.create_document(
+        kb_id=kb.id, filename="fruit.md", content_type="text/markdown", byte_size=len(body)
+    )
+    write_document(kb.id, doc.id, doc.filename, body.encode())
+
+    def post(self, url, *, headers, json):
+        assert url == f"{base}/embeddings/multimodal"
+        assert headers["Authorization"] == "Bearer secret"
+        assert headers["X-Custom"] == "1"
+        (item,) = json["input"]
+        vector = [1.0, 0.0] if "apple" in item["text"] else [0.0, 1.0]
+        return httpx.Response(
+            200, json={"data": {"embedding": vector}}, request=httpx.Request("POST", url)
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", post)
+    jobs.process_document(services, kb.id, doc.id)
+    result = retrieve_diagnostics_sync(
+        services,
+        user_id=owner,
+        is_admin=False,
+        query="citrus",
+        knowledge_base_ids=[kb.id],
+        k=1,
+    )
+    assert result.hits[0].text == "2. orange"
