@@ -1,3 +1,4 @@
+import { currentUserStore } from "@/stores/currentUserStore";
 import type { ChatMessage } from "../hooks/sseHelpers";
 import { inFlightTail } from "./mergeHistoryTail";
 
@@ -10,7 +11,10 @@ const writeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const latestByThread = new Map<string, ChatMessage[]>();
 
 function storageKey(threadId: string): string {
-  return `${STORAGE_PREFIX}${threadId}`;
+  // Bind queued writes to the account that scheduled them, even when the
+  // tab switches accounts before the timer fires.
+  const account = currentUserStore.getState().user?.id ?? "anonymous";
+  return `${STORAGE_PREFIX}${account}:${threadId}`;
 }
 
 function clipText(value: string | undefined): string {
@@ -169,8 +173,7 @@ function encodeTail(messages: ChatMessage[]): string | null | undefined {
   return undefined;
 }
 
-function writeNow(threadId: string, messages: ChatMessage[]): boolean {
-  const key = storageKey(threadId);
+function writeNow(key: string, messages: ChatMessage[]): boolean {
   try {
     const raw = encodeTail(messages);
     if (raw === undefined) return false;
@@ -189,11 +192,12 @@ function writeNow(threadId: string, messages: ChatMessage[]): boolean {
 /** Read the in-flight turn cached for this thread, if any. */
 export function readInflightTail(threadId: string): ChatMessage[] | null {
   if (!threadId || threadId.startsWith("__")) return null;
-  const queued = latestByThread.get(threadId);
+  const key = storageKey(threadId);
+  const queued = latestByThread.get(key);
   // Cache provenance is separate from a send created in the running store.
   if (queued) return inFlightTail(queued).map(slimMessage);
   try {
-    const raw = sessionStorage.getItem(storageKey(threadId));
+    const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     return parseTail(raw);
   } catch {
@@ -210,17 +214,29 @@ export function scheduleInflightTail(
   messages: ChatMessage[],
 ): void {
   if (!threadId || threadId.startsWith("__")) return;
-  latestByThread.set(threadId, messages);
-  if (writeTimers.has(threadId)) return;
+  const key = storageKey(threadId);
+  latestByThread.set(key, messages);
+  if (writeTimers.has(key)) return;
   writeTimers.set(
-    threadId,
+    key,
     setTimeout(() => {
-      writeTimers.delete(threadId);
-      const tail = latestByThread.get(threadId);
-      latestByThread.delete(threadId);
-      if (tail) writeNow(threadId, tail);
+      writeTimers.delete(key);
+      const tail = latestByThread.get(key);
+      latestByThread.delete(key);
+      if (tail) writeNow(key, tail);
     }, WRITE_DELAY_MS),
   );
+}
+
+function takePending(key: string): ChatMessage[] | undefined {
+  const pending = writeTimers.get(key);
+  if (pending !== undefined) {
+    clearTimeout(pending);
+    writeTimers.delete(key);
+  }
+  const latest = latestByThread.get(key);
+  latestByThread.delete(key);
+  return latest;
 }
 
 /** Write immediately (stream end, or tests). */
@@ -229,24 +245,16 @@ export function flushInflightTail(
   messages: ChatMessage[],
 ): void {
   if (!threadId || threadId.startsWith("__")) return;
-  const pending = writeTimers.get(threadId);
-  if (pending !== undefined) {
-    clearTimeout(pending);
-    writeTimers.delete(threadId);
-  }
-  latestByThread.delete(threadId);
-  writeNow(threadId, messages);
+  const key = storageKey(threadId);
+  takePending(key);
+  writeNow(key, messages);
 }
 
 export function clearInflightTail(threadId: string): void {
-  const pending = writeTimers.get(threadId);
-  if (pending !== undefined) {
-    clearTimeout(pending);
-    writeTimers.delete(threadId);
-  }
-  latestByThread.delete(threadId);
+  const key = storageKey(threadId);
+  takePending(key);
   try {
-    sessionStorage.removeItem(storageKey(threadId));
+    sessionStorage.removeItem(key);
   } catch {
     // ignore
   }
@@ -254,28 +262,24 @@ export function clearInflightTail(threadId: string): void {
 
 export function moveInflightTail(fromId: string, toId: string): void {
   if (!fromId || !toId || fromId === toId) return;
-  const pending = writeTimers.get(fromId);
-  if (pending !== undefined) {
-    clearTimeout(pending);
-    writeTimers.delete(fromId);
-  }
-  const latest = latestByThread.get(fromId);
-  latestByThread.delete(fromId);
+  const fromKey = storageKey(fromId);
+  const toKey = storageKey(toId);
+  const latest = takePending(fromKey);
   if (latest && !toId.startsWith("__")) {
-    if (!writeNow(toId, latest)) return;
+    if (!writeNow(toKey, latest)) return;
     try {
-      sessionStorage.removeItem(storageKey(fromId));
+      sessionStorage.removeItem(fromKey);
     } catch {
       // ignore
     }
     return;
   }
   try {
-    const raw = sessionStorage.getItem(storageKey(fromId));
+    const raw = sessionStorage.getItem(fromKey);
     if (raw && !toId.startsWith("__")) {
-      sessionStorage.setItem(storageKey(toId), raw);
+      sessionStorage.setItem(toKey, raw);
     }
-    sessionStorage.removeItem(storageKey(fromId));
+    sessionStorage.removeItem(fromKey);
   } catch {
     // ignore
   }
