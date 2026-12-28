@@ -177,7 +177,8 @@ export function ChatPageView(outer: ChatPageViewProps) {
         {!outer.sharedExpertViewer &&
           activeWs &&
           !activeWsMissing &&
-          activeWs.is_git_repo && (
+          activeWs.is_git_repo &&
+          activeWs.capabilities?.can_git !== false && (
             <Button
               type="button"
               variant="ghost"
@@ -192,20 +193,22 @@ export function ChatPageView(outer: ChatPageViewProps) {
               <GitBranch className="size-4" />
             </Button>
           )}
-        {outer.canTerminal && !outer.isMobile && (
-          <Button
-            type="button"
-            variant={projectShell.bottomTerminalOpen ? "secondary" : "ghost"}
-            size="icon"
-            onClick={projectShell.onToggleBottomTerminal}
-            aria-label={outer.t("project.terminal.toggle", "切换终端")}
-            title={outer.t("project.terminal.toggle", "切换终端")}
-            aria-pressed={projectShell.bottomTerminalOpen}
-            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
-          >
-            <SquareTerminal className="size-4" />
-          </Button>
-        )}
+        {outer.canTerminal &&
+          !outer.isMobile &&
+          (!activeWs || activeWs.capabilities?.can_terminal !== false) && (
+            <Button
+              type="button"
+              variant={projectShell.bottomTerminalOpen ? "secondary" : "ghost"}
+              size="icon"
+              onClick={projectShell.onToggleBottomTerminal}
+              aria-label={outer.t("project.terminal.toggle", "切换终端")}
+              title={outer.t("project.terminal.toggle", "切换终端")}
+              aria-pressed={projectShell.bottomTerminalOpen}
+              className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+            >
+              <SquareTerminal className="size-4" />
+            </Button>
+          )}
         {!outer.sharedExpertViewer && (
           <Button
             type="button"
@@ -572,16 +575,19 @@ export function ChatPageView(outer: ChatPageViewProps) {
                 <div className="flex min-h-0 flex-1 flex-col">
                   {mainCardBody}
                 </div>
-                {outer.canTerminal && !outer.isMobile && (
-                  <ProjectBottomTerminal
-                    open={projectShell.bottomTerminalOpen}
-                    height={projectShell.bottomTerminalHeight}
-                    workspaceId={terminalWorkspaceId}
-                    workspaceTitle={activeWs?.title ?? null}
-                    onHeightChange={projectShell.onBottomTerminalHeightChange}
-                    onClose={projectShell.onCloseBottomTerminal}
-                  />
-                )}
+                {outer.canTerminal &&
+                  !outer.isMobile &&
+                  (!activeWs ||
+                    activeWs.capabilities?.can_terminal !== false) && (
+                    <ProjectBottomTerminal
+                      open={projectShell.bottomTerminalOpen}
+                      height={projectShell.bottomTerminalHeight}
+                      workspaceId={terminalWorkspaceId}
+                      workspaceTitle={activeWs?.title ?? null}
+                      onHeightChange={projectShell.onBottomTerminalHeightChange}
+                      onClose={projectShell.onCloseBottomTerminal}
+                    />
+                  )}
               </div>
             ) : (
               mainCardBody

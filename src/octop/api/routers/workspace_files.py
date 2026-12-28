@@ -16,10 +16,11 @@ from pydantic import BaseModel
 
 from octop.api.common.content_disposition import content_disposition
 from octop.api.common.project_workspace import (
-    require_live_workspace_dir,
+    resolve_user_project_workspace,
     user_workspace_root_policy,
 )
 from octop.api.common.upload_limit import read_upload_capped
+from octop.api.common.workspace import file_info_to_dict, reanchor_entry_path
 from octop.api.deps import current_user, get_server
 from octop.config import DEFAULT_MAX_UPLOAD_MB, upload_mb_to_bytes
 from octop.infra.errors import ErrorCode, OctopError
@@ -185,6 +186,21 @@ def _ensure_editable_doc(path: str) -> DocConverter:
     return converter
 
 
+def _backend_rel(raw: str) -> str:
+    rel = _clean_rel(raw)
+    return rel if rel else "."
+
+
+async def _resolve_ws_target(workspace_id: str, *, user_id: int, server: Any) -> Any:
+    return await asyncio.to_thread(
+        resolve_user_project_workspace,
+        workspace_id,
+        user_id=user_id,
+        server=server,
+        instantiate_backend=True,
+    )
+
+
 @router.get("/{workspace_id}/tree", summary="List one directory level in a project workspace")
 async def list_project_tree(
     workspace_id: str,
@@ -192,10 +208,21 @@ async def list_project_tree(
     user: User = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
-    _ws, ws_root = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
-    )
-    return await asyncio.to_thread(_list_dir_sync, ws_root, path, user_id=user.id, server=server)
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
+    if resolved.local_dir is not None:
+        return await asyncio.to_thread(
+            _list_dir_sync, resolved.local_dir, path, user_id=user.id, server=server
+        )
+    rel = _backend_rel(path)
+    entries = await resolved.workspace.als(rel)
+    out: list[dict[str, Any]] = []
+    for info in entries[:_MAX_TREE_ENTRIES]:
+        d = file_info_to_dict(info)
+        raw_path = str(d.get("path") or "")
+        anchored = reanchor_entry_path(raw_path, parent=rel)
+        d["path"] = f"/{anchored.lstrip('/')}" if anchored else "/"
+        out.append(d)
+    return out
 
 
 @router.get("/{workspace_id}/file", summary="Read a UTF-8 text file from a project workspace")
@@ -205,22 +232,36 @@ async def read_project_file(
     user: User = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    _ws, ws_root = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
-    )
-    target, api_path = _resolve_existing_or_new_path(ws_root, path, user_id=user.id, server=server)
-    if not target.is_file():
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
+    if resolved.local_dir is not None:
+        target, api_path = _resolve_existing_or_new_path(
+            resolved.local_dir, path, user_id=user.id, server=server
+        )
+        if not target.is_file():
+            raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}")
+
+        def _read() -> tuple[str, bool]:
+            size = target.stat().st_size
+            truncated = size > _MAX_TEXT_READ_BYTES
+            with target.open("rb") as f:
+                raw = f.read(_MAX_TEXT_READ_BYTES)
+            return raw.decode("utf-8", errors="replace"), truncated
+
+        content, truncated = await asyncio.to_thread(_read)
+        return {"path": api_path, "content": content, "truncated": truncated}
+
+    rel = _clean_rel(path)
+    if not rel:
+        raise OctopError(ErrorCode.FORBIDDEN, "cannot read workspace root")
+    data = await resolved.workspace.adownload_bytes(rel)
+    if data is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}")
-
-    def _read() -> tuple[str, bool]:
-        size = target.stat().st_size
-        truncated = size > _MAX_TEXT_READ_BYTES
-        with target.open("rb") as f:
-            raw = f.read(_MAX_TEXT_READ_BYTES)
-        return raw.decode("utf-8", errors="replace"), truncated
-
-    content, truncated = await asyncio.to_thread(_read)
-    return {"path": api_path, "content": content, "truncated": truncated}
+    truncated = len(data) > _MAX_TEXT_READ_BYTES
+    return {
+        "path": f"/{rel}",
+        "content": data[:_MAX_TEXT_READ_BYTES].decode("utf-8", errors="replace"),
+        "truncated": truncated,
+    }
 
 
 @router.put("/{workspace_id}/file", summary="Write a UTF-8 text file in a project workspace")
@@ -231,21 +272,29 @@ async def write_project_file(
     user: User = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    _ws, ws_root = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
-    )
-    target, api_path = _resolve_existing_or_new_path(ws_root, path, user_id=user.id, server=server)
-    if target.is_dir():
-        raise OctopError(ErrorCode.WORKSPACE_OP_UNSUPPORTED, f"{path!r} is a directory")
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
+    if resolved.local_dir is not None:
+        target, api_path = _resolve_existing_or_new_path(
+            resolved.local_dir, path, user_id=user.id, server=server
+        )
+        if target.is_dir():
+            raise OctopError(ErrorCode.WORKSPACE_OP_UNSUPPORTED, f"{path!r} is a directory")
 
-    def _write() -> int:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        data = body.content.encode("utf-8")
-        target.write_bytes(data)
-        return len(data)
+        def _write() -> int:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            data = body.content.encode("utf-8")
+            target.write_bytes(data)
+            return len(data)
 
-    size = await asyncio.to_thread(_write)
-    return {"path": api_path, "size": size}
+        size = await asyncio.to_thread(_write)
+        return {"path": api_path, "size": size}
+
+    rel = _clean_rel(path)
+    if not rel:
+        raise OctopError(ErrorCode.FORBIDDEN, "cannot modify workspace root")
+    raw = body.content.encode("utf-8")
+    await resolved.workspace.awrite_text(rel, body.content, force=True)
+    return {"path": f"/{rel}", "size": len(raw)}
 
 
 @router.post("/{workspace_id}/mkdir", summary="Create a directory in a project workspace")
@@ -255,14 +304,22 @@ async def mkdir_project_dir(
     user: User = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    _ws, ws_root = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
-    )
-    target, api_path = _resolve_existing_or_new_path(ws_root, path, user_id=user.id, server=server)
-    if target.is_file():
-        raise OctopError(ErrorCode.WORKSPACE_OP_UNSUPPORTED, f"{path!r} is a file")
-    await asyncio.to_thread(target.mkdir, parents=True, exist_ok=True)
-    return {"path": api_path, "is_dir": True}
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
+    if resolved.local_dir is not None:
+        target, api_path = _resolve_existing_or_new_path(
+            resolved.local_dir, path, user_id=user.id, server=server
+        )
+        if target.is_file():
+            raise OctopError(ErrorCode.WORKSPACE_OP_UNSUPPORTED, f"{path!r} is a file")
+        await asyncio.to_thread(target.mkdir, parents=True, exist_ok=True)
+        return {"path": api_path, "is_dir": True}
+
+    rel = _clean_rel(path)
+    if not rel:
+        raise OctopError(ErrorCode.FORBIDDEN, "cannot modify workspace root")
+    # Most object stores / BackendWorkspace adapters materialize directories on write.
+    await resolved.workspace.awrite_text(f"{rel}/.gitkeep", "", force=True)
+    return {"path": f"/{rel}", "is_dir": True}
 
 
 @router.post(
@@ -275,9 +332,13 @@ async def move_project_entry(
     user: User = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    _ws, ws_root = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
-    )
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
+    if resolved.local_dir is None:
+        raise OctopError(
+            ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+            "move/rename is not supported for this workspace storage backend",
+        )
+    ws_root = resolved.local_dir
     src, _ = _resolve_existing_or_new_path(ws_root, path, user_id=user.id, server=server)
     if not src.exists() and not os.path.lexists(src):
         raise OctopError(ErrorCode.NOT_FOUND, f"{path!r} not found")
@@ -302,9 +363,13 @@ async def delete_project_entry(
     user: User = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    _ws, ws_root = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
-    )
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
+    if resolved.local_dir is None:
+        raise OctopError(
+            ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+            "delete is not supported for this workspace storage backend",
+        )
+    ws_root = resolved.local_dir
     target, api_path = _resolve_existing_or_new_path(ws_root, path, user_id=user.id, server=server)
     if not target.exists() and not os.path.lexists(target):
         raise OctopError(ErrorCode.NOT_FOUND, f"{path!r} not found")
@@ -339,9 +404,7 @@ async def upload_project_file(
     Unlike chat attachment uploads (which land in Agent Home ``inbound/``),
     this endpoint writes directly into the project folder requested by the user.
     """
-    _ws, ws_root = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
-    )
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
     max_bytes = (
         int(server.services.config.max_upload_bytes)
         if getattr(server, "services", None) is not None
@@ -351,6 +414,17 @@ async def upload_project_file(
     data = await read_upload_capped(file, max_bytes=max_bytes or fallback)
     filename = _sanitize_upload_filename(file.filename)
 
+    if resolved.local_dir is None:
+        base_rel = _clean_rel(path) if (path is not None and path.strip()) else ""
+        if base_rel:
+            target_rel = base_rel
+        else:
+            dir_rel = _clean_rel(dir or "/")
+            target_rel = f"{dir_rel}/{filename}" if dir_rel else filename
+        await resolved.workspace.aupload_bytes(target_rel, data)
+        return {"path": f"/{target_rel}", "size": len(data), "filename": Path(target_rel).name}
+
+    ws_root = resolved.local_dir
     if path is not None and path.strip():
         target, api_path = _resolve_existing_or_new_path(
             ws_root, path, user_id=user.id, server=server
@@ -387,10 +461,22 @@ async def download_project_file(
     user: User = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> StreamingResponse:
-    _ws, ws_root = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
+    if resolved.local_dir is None:
+        rel = _clean_rel(path)
+        if not rel:
+            raise OctopError(ErrorCode.FORBIDDEN, "cannot download workspace root")
+        data = await resolved.workspace.adownload_bytes(rel)
+        if data is None:
+            raise OctopError(ErrorCode.NOT_FOUND, f"cannot download {path!r}")
+        return StreamingResponse(
+            iter([data]),
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": content_disposition(Path(rel).name)},
+        )
+    target, _ = _resolve_existing_or_new_path(
+        resolved.local_dir, path, user_id=user.id, server=server
     )
-    target, _ = _resolve_existing_or_new_path(ws_root, path, user_id=user.id, server=server)
     if not target.is_file():
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot download {path!r}")
     data = await asyncio.to_thread(target.read_bytes)
@@ -408,10 +494,32 @@ async def preview_project_media(
     user: User = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> StreamingResponse:
-    _ws, ws_root = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
+    if resolved.local_dir is None:
+        rel = _clean_rel(path)
+        if not rel:
+            raise OctopError(ErrorCode.FORBIDDEN, "cannot preview workspace root")
+        data = await resolved.workspace.adownload_bytes(rel)
+        if data is None:
+            raise OctopError(ErrorCode.NOT_FOUND, f"cannot preview {path!r}")
+        ext = Path(rel).suffix.lower()
+        mime = (
+            INBOUND_EXTENSION_MEDIA_TYPES.get(ext)
+            or mimetypes.guess_type(rel)[0]
+            or "application/octet-stream"
+        )
+        return StreamingResponse(
+            iter([data]),
+            media_type=mime,
+            headers={
+                "Content-Disposition": "inline",
+                "Content-Security-Policy": "sandbox",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+    target, _ = _resolve_existing_or_new_path(
+        resolved.local_dir, path, user_id=user.id, server=server
     )
-    target, _ = _resolve_existing_or_new_path(ws_root, path, user_id=user.id, server=server)
     if not target.is_file():
         raise OctopError(ErrorCode.NOT_FOUND, f"cannot preview {path!r}")
     ext = target.suffix.lower()
@@ -440,13 +548,20 @@ async def read_project_doc(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     converter = _ensure_editable_doc(path)
-    _ws, ws_root = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
-    )
-    target, api_path = _resolve_existing_or_new_path(ws_root, path, user_id=user.id, server=server)
-    if not target.is_file():
-        raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}")
-    blob = await asyncio.to_thread(target.read_bytes)
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
+    if resolved.local_dir is None:
+        rel = _clean_rel(path)
+        blob = await resolved.workspace.adownload_bytes(rel)
+        if blob is None:
+            raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}")
+        api_path = f"/{rel}"
+    else:
+        target, api_path = _resolve_existing_or_new_path(
+            resolved.local_dir, path, user_id=user.id, server=server
+        )
+        if not target.is_file():
+            raise OctopError(ErrorCode.NOT_FOUND, f"cannot read {path!r}")
+        blob = await asyncio.to_thread(target.read_bytes)
     try:
         content = converter.to_markdown(blob)
     except Exception as exc:
@@ -463,18 +578,22 @@ async def write_project_doc(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     converter = _ensure_editable_doc(path)
-    _ws, ws_root = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
-    )
-    target, api_path = _resolve_existing_or_new_path(ws_root, path, user_id=user.id, server=server)
-    if target.is_dir():
-        raise OctopError(ErrorCode.WORKSPACE_OP_UNSUPPORTED, f"{path!r} is a directory")
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
     try:
         data = converter.from_markdown(body.content)
     except Exception as exc:
         raise OctopError(
             ErrorCode.SLASH_BAD_ARGS, f"cannot build document for {path!r}: {exc}"
         ) from exc
+    if resolved.local_dir is None:
+        rel = _clean_rel(path)
+        await resolved.workspace.aupload_bytes(rel, data)
+        return {"path": f"/{rel}", "size": len(data)}
+    target, api_path = _resolve_existing_or_new_path(
+        resolved.local_dir, path, user_id=user.id, server=server
+    )
+    if target.is_dir():
+        raise OctopError(ErrorCode.WORKSPACE_OP_UNSUPPORTED, f"{path!r} is a directory")
 
     def _write() -> None:
         target.parent.mkdir(parents=True, exist_ok=True)

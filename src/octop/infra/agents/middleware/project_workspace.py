@@ -14,6 +14,28 @@ from octop.infra.gateway.media.inbound_store import agent_facing_workspace_path
 
 WORKSPACE_CWD_KEY = "workspace_cwd"
 WORKSPACE_ID_KEY = "workspace_id"
+_MAX_PROJECT_DOC_BYTES = 16 * 1024
+_PROJECT_INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md")
+
+
+def _read_project_instructions(cwd: str) -> tuple[str, str] | None:
+    """Read the first non-empty project instruction file (AGENTS.md / CLAUDE.md) up to 16 KiB."""
+    root = Path(cwd)
+    if not root.is_dir():
+        return None
+    for filename in _PROJECT_INSTRUCTION_FILES:
+        candidate = root / filename
+        try:
+            if not candidate.is_file():
+                continue
+            with candidate.open("rb") as fh:
+                raw = fh.read(_MAX_PROJECT_DOC_BYTES)
+            text = raw.decode("utf-8", errors="replace").strip()
+            if text:
+                return filename, text
+        except OSError:
+            continue
+    return None
 
 
 def _turn_workspace_from_config() -> tuple[str | None, str | None]:
@@ -43,11 +65,16 @@ def _is_sandbox_backend(workspace: Any) -> bool:
 class ProjectWorkspaceMiddleware(AgentMiddleware[Any, Any]):
     """Inject a dynamic turn note when the conversation runs inside a host project directory."""
 
-    def __init__(self, *, workspace: Any = None) -> None:
+    def __init__(self, *, workspace: Any = None, inbound_dir: str | None = None) -> None:
         super().__init__()
         self._workspace = workspace
+        self._inbound_dir = (
+            inbound_dir.strip() if isinstance(inbound_dir, str) and inbound_dir.strip() else None
+        )
 
     def _inbound_hint_root(self) -> str | None:
+        if self._inbound_dir:
+            return self._inbound_dir
         if self._workspace is None:
             return None
         try:
@@ -68,9 +95,14 @@ class ProjectWorkspaceMiddleware(AgentMiddleware[Any, Any]):
             "All relative filesystem paths (`ls`, `read_file`, `write_file`, `edit_file`, `glob`, `grep`) and shell `execute` commands default to this project directory.",
         ]
         if inbound_root:
+            storage_label = "Project Attachment Store" if self._inbound_dir else "Agent Home"
             lines.append(
-                f"Chat attachments uploaded by the user are stored in Agent Home (`{inbound_root}`), not inside the project repository; read attachments by their full absolute path unless the user asks to copy them into the project."
+                f"Chat attachments uploaded by the user are stored in {storage_label} (`{inbound_root}`), not inside the project repository; read attachments by their full absolute path unless the user asks to copy them into the project."
             )
+        instructions = _read_project_instructions(cwd)
+        if instructions is not None:
+            filename, text = instructions
+            lines.append(f"\n### Project Instructions (`{filename}`)\n{text}")
         note = "\n".join(lines)
         blocks: list[Any] = (
             list(request.system_message.content_blocks) if request.system_message else []

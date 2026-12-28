@@ -25,6 +25,8 @@ import { useExpertChatWelcome } from "./hooks/useExpertQuickCards";
 import { useChatCatalogs } from "./hooks/useChatCatalogs";
 import { useAgent, selectEnabledExperts } from "@/context/AgentContext";
 import { useLayoutMode } from "@/context/LayoutModeContext";
+import { isProjectRuntimeId, workspacesApi } from "@/api/modules/workspaces";
+import { notifyWorkspacesChanged } from "@/layouts/ProjectWorkspaceLayout/projectStore";
 import { useProjectChatWorkspace } from "./hooks/useProjectChatWorkspace";
 import { prefetchVoiceConfig } from "@/hooks/useVoiceConfig";
 import {
@@ -110,15 +112,23 @@ export function useChatPageSession() {
     loading: state.loading,
   }));
   const resolvedAgentId = routeAgentId || activeAgentId;
+  const isProjectRuntime = isProjectRuntimeId(resolvedAgentId);
   const hitlEnabled = useHitlEnabled(resolvedAgentId);
   const activeAgent = useMemo(
-    () => agents.find((a) => a.agent_id === resolvedAgentId) ?? null,
-    [agents, resolvedAgentId],
+    () =>
+      isProjectRuntime
+        ? null
+        : (agents.find((a) => a.agent_id === resolvedAgentId) ?? null),
+    [agents, isProjectRuntime, resolvedAgentId],
   );
   // Cloud/bridge shadows already live elsewhere — no local public share URL.
   const shareLinks =
-    publicShareAvailable() && !isRemoteShadowAgent(activeAgent ?? {});
-  const agentChatReady = isAgentChatReady(activeAgent?.state, activeAgent);
+    publicShareAvailable() &&
+    !isProjectRuntime &&
+    !isRemoteShadowAgent(activeAgent ?? {});
+  const agentChatReady = isProjectRuntime
+    ? true
+    : isAgentChatReady(activeAgent?.state, activeAgent);
   const trajectoryEnabled =
     activeAgent !== null && activeAgent.config?.enable_trajectory !== false;
   const sharedExpertViewer = isSharedExpertViewer(activeAgent ?? {}, user);
@@ -146,7 +156,9 @@ export function useChatPageSession() {
     ? t("chat.agentProfile.openTeam")
     : t("chat.agentProfile.open");
   const ProfileIcon = isTeamChat ? Users : GraduationCap;
-  const noAgents = !agentsLoading && agents.length === 0;
+  const noAgents = isProjectRuntime
+    ? false
+    : !agentsLoading && agents.length === 0;
 
   const sidebarAgents = useMemo(
     () => selectEnabledExperts(agents, resolvedAgentId, { pinActive: false }),
@@ -226,8 +238,61 @@ export function useChatPageSession() {
     return fetchSessions(activeThreadId ?? undefined);
   }, [fetchSessions, activeThreadId]);
 
+  const [draftExpertId, setDraftExpertId] = useState<string | null>(null);
+  const activeSessionExpertId = useMemo(() => {
+    if (!activeThreadId) return null;
+    return sessions.find((s) => s.id === activeThreadId)?.expertId ?? null;
+  }, [activeThreadId, sessions]);
+  const activeProjectExpertId = isProjectRuntime
+    ? activeThreadId
+      ? activeSessionExpertId
+      : draftExpertId
+    : null;
   useEffect(() => {
-    if (routeAgentId && routeAgentId !== activeAgentId) {
+    if (!isProjectRuntime || !resolvedAgentId) return;
+    const key = activeThreadId || resolvedAgentId;
+    chatStore.setSessionExpertId(key, activeProjectExpertId);
+  }, [
+    activeProjectExpertId,
+    activeThreadId,
+    isProjectRuntime,
+    resolvedAgentId,
+  ]);
+  const handleSelectProjectExpert = useCallback(
+    async (nextExpertId: string | null) => {
+      if (!isProjectRuntime || !resolvedAgentId) return;
+      if (!activeThreadId) {
+        setDraftExpertId(nextExpertId);
+        chatStore.setSessionExpertId(resolvedAgentId, nextExpertId);
+        return;
+      }
+      try {
+        await workspacesApi.setThreadExpert(activeThreadId, nextExpertId);
+        chatStore.setSessionExpertId(activeThreadId, nextExpertId);
+        await fetchSessions(activeThreadId);
+        notifyWorkspacesChanged();
+        antMessage.success(
+          nextExpertId
+            ? t("project.expertPicker.switched", "已切换对话关联专家")
+            : t("project.expertPicker.detached", "已解除专家关联"),
+        );
+      } catch (err) {
+        antMessage.error(
+          err instanceof Error
+            ? err.message
+            : t("project.expertPicker.switchFailed", "切换专家失败"),
+        );
+      }
+    },
+    [activeThreadId, fetchSessions, isProjectRuntime, resolvedAgentId, t],
+  );
+
+  useEffect(() => {
+    if (
+      routeAgentId &&
+      !isProjectRuntimeId(routeAgentId) &&
+      routeAgentId !== activeAgentId
+    ) {
       setActiveAgent(routeAgentId);
     }
   }, [routeAgentId, activeAgentId, setActiveAgent]);
@@ -523,6 +588,9 @@ export function useChatPageSession() {
     isSidebarResizing,
     isStreaming,
     isTeamChat,
+    activeProjectExpertId,
+    handleSelectProjectExpert,
+    isProjectRuntime,
     liveSpeakers,
     loadHistory,
     loadMoreHistory,

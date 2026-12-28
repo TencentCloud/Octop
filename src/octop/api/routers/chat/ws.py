@@ -53,6 +53,16 @@ def _prepare_error_frame(exc: OctopError) -> dict[str, Any]:
     return frame
 
 
+@router.websocket("/workspaces/{workspace_id}/chat/ws")
+async def workspace_chat_ws(
+    websocket: WebSocket,
+    workspace_id: str,
+    token: str | None = Query(default=None),
+) -> None:
+    """Bidirectional decoupled project chat WebSocket (optional expert overlay)."""
+    await dashboard_chat_ws(websocket, agent_id=workspace_id, token=token)
+
+
 @router.websocket("/agents/{agent_id}/chat/ws")
 async def dashboard_chat_ws(
     websocket: WebSocket,
@@ -85,7 +95,14 @@ async def dashboard_chat_ws(
         return
 
     try:
-        assert_agent_access(server, agent_id, user)
+        from octop.api.common.project_workspace import require_user_workspace  # noqa: PLC0415
+        from octop.infra.agents.project_runtime import is_project_runtime_id  # noqa: PLC0415
+
+        ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
+        if is_project_runtime_id(agent_id, ws_repo):
+            require_user_workspace(agent_id, user_id=user.id, server=server)
+        else:
+            assert_agent_access(server, agent_id, user)
     except OctopError as exc:
         from octop.infra.errors import ErrorCode  # noqa: PLC0415
 

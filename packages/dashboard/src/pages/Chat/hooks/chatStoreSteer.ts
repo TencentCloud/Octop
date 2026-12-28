@@ -27,11 +27,13 @@ export type {
 } from "./chatStoreSteerState";
 export {
   getActiveTurnId,
+  getSessionExpertId,
   getSessionWorkspaceId,
   hitlKeepsSocket,
   onSharedTurnBusy,
   onSteerRestore,
   parkLiveSocketForHitl,
+  setSessionExpertId,
   setSessionWorkspaceId,
   sharedTurnBlocksSender,
 } from "./chatStoreSteerState";

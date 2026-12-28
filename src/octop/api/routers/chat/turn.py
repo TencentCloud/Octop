@@ -21,10 +21,13 @@ from octop.api.common.project_workspace import (
     normalize_and_validate_host_dir,
     require_live_workspace_dir,
     validate_agent_for_workspace_dir,
+    validate_expert_for_project_overlay,
 )
 from octop.api.common.validators import validate_chat_mcp_servers, validate_chat_skills
 from octop.api.routers.chat.models import ChatTurnBody
+from octop.infra.agents.middleware.expert_overlay import EXPERT_ID_KEY
 from octop.infra.agents.middleware.project_workspace import WORKSPACE_CWD_KEY, WORKSPACE_ID_KEY
+from octop.infra.agents.project_runtime import is_project_runtime_id
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.attachment_hints import (
     inbound_attachments_from_parts,
@@ -64,6 +67,21 @@ class PreparedDashboardTurn:
     inbound_attachments: list[dict[str, str]]
     workspace_id: str | None = None
     workspace_cwd: str | None = None
+    expert_id: str | None = None
+
+
+def _workspace_snapshot_json(
+    path: str,
+    *,
+    storage_kind: str = "host_dir",
+    storage_backend_name: str | None = None,
+) -> str:
+    import json  # noqa: PLC0415
+
+    payload: dict[str, Any] = {"storage_kind": storage_kind, "path": path}
+    if storage_backend_name:
+        payload["storage_backend_name"] = storage_backend_name
+    return json.dumps(payload, ensure_ascii=False)
 
 
 async def _resolve_turn_workspace_binding(
@@ -74,22 +92,66 @@ async def _resolve_turn_workspace_binding(
     thread_registry: Any,
     thread_id: str,
     requested_workspace_id: str | None,
+    is_project_rt: bool = False,
+    expert_id: str | None = None,
 ) -> tuple[str | None, str | None]:
     row = thread_registry.get_thread(thread_id)
     if row is not None and row.cwd:
+        if is_project_rt and row.workspace_id:
+            ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
+            ws_row = (
+                ws_repo.get_for_user(row.workspace_id, user.id) if ws_repo is not None else None
+            )
+            kind = (getattr(ws_row, "storage_kind", None) or "host_dir").strip().lower()
+            if kind in {"sandbox", "remote_storage"}:
+                if expert_id is not None and expert_id != row.expert_id:
+                    thread_repo = getattr(getattr(server, "services", None), "thread_repo", None)
+                    if thread_repo is not None:
+                        thread_repo.set_expert(thread_id, expert_id)
+                return row.workspace_id, row.cwd
         live_dir = normalize_and_validate_host_dir(row.cwd, user_id=user.id, server=server)
-        validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
+        if not is_project_rt:
+            validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
+        if is_project_rt and expert_id is not None and expert_id != row.expert_id:
+            thread_repo = getattr(getattr(server, "services", None), "thread_repo", None)
+            if thread_repo is not None:
+                thread_repo.set_expert(thread_id, expert_id)
         return row.workspace_id, str(live_dir)
 
-    if requested_workspace_id:
-        ws, live_dir = require_live_workspace_dir(
-            requested_workspace_id, user_id=user.id, server=server
-        )
-        validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
-        pinned_cwd = str(live_dir)
+    target_ws_id = requested_workspace_id or (agent_id if is_project_rt else None)
+    if target_ws_id:
+        if is_project_rt:
+            from octop.api.common.project_workspace import resolve_user_project_workspace
+
+            resolved = resolve_user_project_workspace(
+                target_ws_id, user_id=user.id, server=server, instantiate_backend=False
+            )
+            ws = resolved.row
+            pinned_cwd = (
+                str(resolved.local_dir)
+                if resolved.local_dir is not None
+                else (ws.location or ws.path)
+            )
+            snapshot = _workspace_snapshot_json(
+                pinned_cwd,
+                storage_kind=ws.storage_kind or "host_dir",
+                storage_backend_name=ws.storage_backend_name,
+            )
+        else:
+            ws, live_dir = require_live_workspace_dir(target_ws_id, user_id=user.id, server=server)
+            validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
+            pinned_cwd = str(live_dir)
+            snapshot = _workspace_snapshot_json(pinned_cwd)
         thread_repo = getattr(getattr(server, "services", None), "thread_repo", None)
         if thread_repo is not None:
-            thread_repo.set_workspace(thread_id, workspace_id=ws.workspace_id, cwd=pinned_cwd)
+            kwargs: dict[str, Any] = {
+                "workspace_id": ws.workspace_id,
+                "cwd": pinned_cwd,
+                "workspace_snapshot_json": snapshot,
+            }
+            if expert_id is not None:
+                kwargs["expert_id"] = expert_id
+            thread_repo.set_workspace(thread_id, **kwargs)
         return ws.workspace_id, pinned_cwd
     return None, None
 
@@ -312,19 +374,40 @@ async def prepare_dashboard_turn(
     turn: ChatTurnBody,
 ) -> PreparedDashboardTurn:
     """Validate MCP/skills, resolve thread, return data for gateway enqueue."""
-    row = require_agent_row(agent_id, user=user, as_user=None, server=server)
-    default_model = (row.default_model or "").strip() or None
+    ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
+    is_project_rt = is_project_runtime_id(agent_id, ws_repo)
+    row = None
+    default_model: str | None = None
+    requested_expert_id = (turn.expert_id or "").strip() or None
+    if is_project_rt:
+        from octop.api.common.project_workspace import resolve_user_project_workspace
+
+        resolve_user_project_workspace(
+            agent_id, user_id=user.id, server=server, instantiate_backend=False
+        )
+        if requested_expert_id:
+            exp_row, _ = validate_expert_for_project_overlay(
+                requested_expert_id, user=user, server=server
+            )
+            default_model = (getattr(exp_row, "default_model", None) or "").strip() or None
+    else:
+        row = require_agent_row(agent_id, user=user, as_user=None, server=server)
+        default_model = (row.default_model or "").strip() or None
 
     mcp_servers = await validate_chat_mcp_servers(server, user_id=user.id, names=turn.mcp_servers)
-    skills = await validate_chat_skills(
-        server,
-        agent_id=agent_id,
-        user=user,
-        names=turn.skills,
+    skills = (
+        await validate_chat_skills(
+            server,
+            agent_id=agent_id,
+            user=user,
+            names=turn.skills,
+        )
+        if not is_project_rt
+        else (list(turn.skills) if turn.skills is not None else None)
     )
     from octop.infra.agents.managed import is_managed_agent  # noqa: PLC0415
 
-    if mcp_servers and not is_managed_agent(row):
+    if mcp_servers and (is_project_rt or not is_managed_agent(row)):
         failed = await server.app_runtime.agent_registry.prepare_chat_mcp(
             agent_id,
             mcp_servers,
@@ -349,8 +432,8 @@ async def prepare_dashboard_turn(
                 servers=", ".join(failed),
             )
 
-    requested_ws_id = (turn.workspace_id or "").strip() or None
-    if requested_ws_id and not turn.thread_id:
+    requested_ws_id = (turn.workspace_id or "").strip() or (agent_id if is_project_rt else None)
+    if requested_ws_id and not turn.thread_id and not is_project_rt:
         # Validate workspace and compatibility before creating/rebinding any thread.
         _ws, live_dir = require_live_workspace_dir(requested_ws_id, user_id=user.id, server=server)
         validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
@@ -362,7 +445,7 @@ async def prepare_dashboard_turn(
         thread_registry=thread_registry,
         thread_id=turn.thread_id,
         session_key=turn.session_key,
-        requested_workspace_id=requested_ws_id,
+        requested_workspace_id=requested_ws_id if not is_project_rt else None,
     )
     bound_ws_id, bound_cwd = await _resolve_turn_workspace_binding(
         server,
@@ -371,7 +454,13 @@ async def prepare_dashboard_turn(
         thread_registry=thread_registry,
         thread_id=thread_id,
         requested_workspace_id=requested_ws_id,
+        is_project_rt=is_project_rt,
+        expert_id=requested_expert_id if is_project_rt else None,
     )
+    effective_expert_id = requested_expert_id
+    if is_project_rt and not effective_expert_id:
+        t_row = thread_registry.get_thread(thread_id)
+        effective_expert_id = getattr(t_row, "expert_id", None) if t_row is not None else None
     model_ref = (turn.default_model or "").strip() or None
     if (
         model_ref is not None
@@ -419,6 +508,7 @@ async def prepare_dashboard_turn(
         inbound_attachments=inbound_attachments,
         workspace_id=bound_ws_id,
         workspace_cwd=bound_cwd,
+        expert_id=effective_expert_id if is_project_rt else None,
     )
 
 
@@ -467,6 +557,8 @@ def build_dashboard_inbound(
         metadata[WORKSPACE_ID_KEY] = prepared.workspace_id
     if prepared.workspace_cwd:
         metadata[WORKSPACE_CWD_KEY] = prepared.workspace_cwd
+    if prepared.expert_id:
+        metadata[EXPERT_ID_KEY] = prepared.expert_id
     client_message_id = client_message_id_from_turn(turn)
     if client_message_id:
         metadata["client_message_id"] = client_message_id

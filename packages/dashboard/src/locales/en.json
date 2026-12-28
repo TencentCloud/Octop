@@ -10106,7 +10106,30 @@
       "outsideRootDisabledTag": "(Outside allowed root)",
       "sandboxNotice": "Docker, OpenSandbox, remote storage, or root-restricted experts cannot bind incompatible host folders and continue using their own sandbox directories.",
       "pinWorkspace": "Pin workspace",
-      "submitCreate": "Add workspace"
+      "submitCreate": "Add workspace",
+      "overlayDisabledTag": " (external/env-bound, @mention only)",
+      "overlayNotice": "Standard experts (including Docker/COS/S3/bwrap) can overlay any project conversation; only external runtime or env-bound experts are @mention-only.",
+      "storageKindLabel": "Storage mode",
+      "storageKinds": {
+        "host_dir": "Existing host folder",
+        "managed_local": "Managed directory (isolated)",
+        "sandbox": "Sandbox workspace",
+        "remote_storage": "Remote object storage / DB"
+      },
+      "backendLabel": "Storage / sandbox backend",
+      "selectBackend": "Select a backend…",
+      "backendRequired": "Please select a storage or sandbox backend.",
+      "clusterHint": "Cluster mode: project files and chat attachments are stored in shared sandboxes or remote storage across replicas."
+    },
+    "expertPicker": {
+      "none": "No expert",
+      "noneOption": "No expert (neutral project chat)",
+      "noneDesc": "Run directly with project workspace & AGENTS.md",
+      "clear": "Detach expert",
+      "mentionOnly": "External / env-bound expert, @mention only",
+      "switched": "Switched thread expert",
+      "detached": "Detached expert from thread",
+      "switchFailed": "Failed to switch expert"
     },
     "picker": {
       "sandboxIsolatedBadge": "Sandbox dir (Docker / remote)",

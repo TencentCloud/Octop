@@ -10,6 +10,7 @@ import pytest
 from octop.infra.backend.workspace_capability import (
     assert_agent_compatible_with_host_dir,
     classify_agent_workspace_capability,
+    classify_expert_portability,
 )
 from octop.infra.errors import ErrorCode, OctopError
 
@@ -79,3 +80,38 @@ def test_bridge_agent_is_sandbox_isolated() -> None:
     assert cap["mode"] == "sandbox_isolated"
     assert cap["backend_kind"] == "bridge"
     assert cap["reason_code"] == "remote_bridge"
+
+
+@pytest.mark.parametrize(
+    "backend_type",
+    ["local_shell", "filesystem", "docker", "cos", "s3", "postgres", "bwrap"],
+)
+def test_normal_experts_are_portable_regardless_of_backend(backend_type: str) -> None:
+    row = SimpleNamespace(kind="expert", bridge=False)
+    info = classify_expert_portability(row, {"backend": {"type": backend_type}})
+    assert info == {
+        "portability": "portable",
+        "supports_project_overlay": True,
+        "reason_code": None,
+    }
+
+
+def test_non_portable_expert_classifications() -> None:
+    env_bound = classify_expert_portability(
+        SimpleNamespace(kind="expert", bridge=False),
+        {"portability": "env_bound"},
+    )
+    assert env_bound["portability"] == "env_bound"
+    assert env_bound["supports_project_overlay"] is False
+
+    managed = classify_expert_portability(SimpleNamespace(kind="managed", bridge=False), {})
+    assert managed["portability"] == "external_runtime"
+    assert managed["supports_project_overlay"] is False
+
+    bridge = classify_expert_portability(SimpleNamespace(kind="expert", bridge=True), {})
+    assert bridge["portability"] == "external_runtime"
+    assert bridge["supports_project_overlay"] is False
+
+    team = classify_expert_portability(SimpleNamespace(kind="team", bridge=False), {})
+    assert team["portability"] == "external_runtime"
+    assert team["supports_project_overlay"] is False

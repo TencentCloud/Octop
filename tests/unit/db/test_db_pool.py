@@ -921,3 +921,59 @@ def test_transaction_completes_while_a_competing_writer_waits(
         keys = {row["k"] for row in conn.execute("SELECT k FROM scratch").fetchall()}
     assert keys == {"competitor", "ours"}
     competitor.close()
+
+
+def test_v34_drops_agent_fk_for_decoupled_project_threads(db: SqlitePool) -> None:
+    """After v34 migrations, threads/sessions accept ws_* project runtime IDs without agents FK."""
+    from octop.infra.db.migrate import _ensure_project_workspaces_schema
+
+    run_migrations(db)
+    # Re-running the idempotent helper must succeed cleanly.
+    _ensure_project_workspaces_schema(db)
+
+    with db.connect() as conn:
+        threads_fks = [
+            row["table"] for row in conn.execute("PRAGMA foreign_key_list(threads)").fetchall()
+        ]
+        sessions_fks = [
+            row["table"] for row in conn.execute("PRAGMA foreign_key_list(sessions)").fetchall()
+        ]
+        thread_cols = {r["name"] for r in conn.execute("PRAGMA table_info(threads)").fetchall()}
+    assert "agents" not in threads_fks
+    assert "agents" not in sessions_fks
+    assert {"workspace_id", "cwd", "expert_id", "workspace_snapshot_json"}.issubset(thread_cols)
+
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO users(username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
+            ("proj_u", "h", "admin", 1),
+        )
+        uid = int(conn.execute("SELECT id FROM users WHERE username = 'proj_u'").fetchone()["id"])
+        conn.execute(
+            "INSERT INTO threads(thread_id, agent_id, user_id, channel_type, session_key, "
+            "last_active, created_at, workspace_id, expert_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "thr_ws_1",
+                "ws_test123",
+                uid,
+                "dashboard",
+                "ws_test123:dashboard:1:dm",
+                0,
+                1,
+                "ws_test123",
+                None,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO sessions(session_key, agent_id, user_id, channel_type, thread_id, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            ("ws_test123:dashboard:1:dm", "ws_test123", uid, "dashboard", "thr_ws_1", 1),
+        )
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT agent_id, workspace_id, expert_id FROM threads WHERE thread_id='thr_ws_1'"
+        ).fetchone()
+    assert row["agent_id"] == "ws_test123"
+    assert row["workspace_id"] == "ws_test123"
+    assert row["expert_id"] is None

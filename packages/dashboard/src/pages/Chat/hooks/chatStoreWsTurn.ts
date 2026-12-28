@@ -35,6 +35,7 @@ import {
 import {
   applyRemoteUserFrame,
   applySteerProtocolFrame,
+  getSessionExpertId,
   getSessionWorkspaceId,
   hitlKeepsSocket,
   parkLiveSocketForHitl,
@@ -176,6 +177,11 @@ export async function sendTurnWebSocket(
         getSessionWorkspaceId(sessionId);
       if (effectiveWorkspaceId) {
         payload.workspace_id = effectiveWorkspaceId;
+      }
+      const effectiveExpertId =
+        getSessionExpertId(resolvedThreadId) || getSessionExpertId(sessionId);
+      if (effectiveExpertId && agentId.startsWith("ws_")) {
+        payload.expert_id = effectiveExpertId;
       }
       if (hitlPolicy) payload.hitl_policy = hitlPolicy;
       if (surface) payload.surface = surface;

@@ -10106,7 +10106,30 @@
       "outsideRootDisabledTag": "（超出受限根目录）",
       "sandboxNotice": "Docker / OpenSandbox / 远端存储或受限目录专家无法绑定不匹配的本地文件夹；它们将在对话时默认使用各自的沙箱目录。",
       "pinWorkspace": "置顶此工作区",
-      "submitCreate": "添加工作区"
+      "submitCreate": "添加工作区",
+      "overlayDisabledTag": "（外部运行时/专属环境，仅支持 @ 提及）",
+      "overlayNotice": "普通专家（含 Docker/COS/S3/bwrap 配置）均可作为项目对话的可选叠加专家；仅外部运行时或专属环境专家只能通过 @ 提及调用。",
+      "storageKindLabel": "工作区存放方式",
+      "storageKinds": {
+        "host_dir": "本地已有文件夹",
+        "managed_local": "平台托管目录（隔离）",
+        "sandbox": "沙箱工作区",
+        "remote_storage": "远程对象存储 / 数据库"
+      },
+      "backendLabel": "存储 / 沙箱后端",
+      "selectBackend": "请选择后端…",
+      "backendRequired": "请选择对应的存储或沙箱后端。",
+      "clusterHint": "集群模式：项目文件与聊天附件保存在共享沙箱或远程存储中，跨节点持久化。"
+    },
+    "expertPicker": {
+      "none": "无专家",
+      "noneOption": "无专家（纯净项目对话）",
+      "noneDesc": "直接以项目工作区与 AGENTS.md 运行",
+      "clear": "解除关联专家",
+      "mentionOnly": "外部/专属环境专家，仅支持 @ 提及",
+      "switched": "已切换对话关联专家",
+      "detached": "已解除专家关联",
+      "switchFailed": "切换专家失败"
     },
     "picker": {
       "sandboxIsolatedBadge": "沙箱独立目录（Docker/远端）",

@@ -11,9 +11,13 @@ from pydantic import BaseModel, Field
 
 from octop.api.common.agent import require_agent_owner_row
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
-from octop.api.common.project_workspace import require_live_workspace_dir
+from octop.api.common.project_workspace import (
+    require_live_workspace_dir,
+    resolve_user_project_workspace,
+)
 from octop.api.common.workspace import require_running_workspace
 from octop.api.deps import current_user, get_server
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.git import (
     MIN_GIT_VERSION,
     HostGitTarget,
@@ -78,12 +82,29 @@ async def _project_git_target(
     *,
     user: Any,
     server: Any,
-) -> HostGitTarget:
-    _ws, ws_dir = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
+) -> HostGitTarget | SandboxGitTarget:
+    resolved = await asyncio.to_thread(
+        resolve_user_project_workspace,
+        workspace_id,
+        user_id=user.id,
+        server=server,
+        instantiate_backend=True,
     )
+    if not resolved.capabilities.can_git:
+        raise OctopError(
+            ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+            "Git is not supported for this workspace storage backend",
+            details={"storage_kind": resolved.capabilities.storage_kind},
+        )
+    if resolved.capabilities.execution_mode == "sandbox":
+        return SandboxGitTarget(resolved.workspace)
+    if resolved.local_dir is None:
+        raise OctopError(
+            ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+            "Git is not available for this workspace",
+        )
     binary = await asyncio.to_thread(resolve_git_binary, _configured_git(server))
-    return HostGitTarget(ws_dir, binary)
+    return HostGitTarget(resolved.local_dir, binary)
 
 
 def _format_git_status(snapshot: Any) -> GitStatusModel:

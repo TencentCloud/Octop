@@ -18,7 +18,10 @@ export async function uploadFile(
 ): Promise<UploadResponse> {
   const formData = new FormData();
   formData.append("file", file);
-  return requestUpload<UploadResponse>(`/agents/${agentId}/upload`, formData);
+  const path = agentId.startsWith("ws_")
+    ? `/workspaces/${encodeURIComponent(agentId)}/chat/upload`
+    : `/agents/${agentId}/upload`;
+  return requestUpload<UploadResponse>(path, formData);
 }
 
 export const uploadImage = uploadFile;

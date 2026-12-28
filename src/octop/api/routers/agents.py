@@ -272,6 +272,7 @@ def _row_dict(
     repos = getattr(getattr(server, "services", None), "repos", None)
     from octop.infra.backend.workspace_capability import (  # noqa: PLC0415
         classify_agent_workspace_capability,
+        classify_expert_portability,
     )
 
     storage_repo = getattr(repos, "storage_backend_repo", None) if repos is not None else None
@@ -280,6 +281,7 @@ def _row_dict(
         cfg,
         storage_backend_repo=storage_repo,
     )
+    payload["portability"] = classify_expert_portability(row, cfg)
     if repos is not None:
         payload["script_cron_supported"] = can_agent_run_cron_script(
             repos,

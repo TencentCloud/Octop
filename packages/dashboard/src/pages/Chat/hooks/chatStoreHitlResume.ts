@@ -172,7 +172,10 @@ export async function resumeHitl(
   };
 
   try {
-    const res = await fetch(getApiUrl(`/agents/${agentId}/chat/hitl/resume`), {
+    const resumeUrl = agentId.startsWith("ws_")
+      ? `/workspaces/${encodeURIComponent(agentId)}/chat/hitl/resume`
+      : `/agents/${agentId}/chat/hitl/resume`;
+    const res = await fetch(getApiUrl(resumeUrl), {
       method: "POST",
       headers,
       body: JSON.stringify({

@@ -449,22 +449,36 @@ async def project_workspace_terminal_context(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Return system context for a project workspace terminal."""
-    from octop.api.common.project_workspace import require_live_workspace_dir
+    from octop.api.common.project_workspace import resolve_user_project_workspace
 
-    ws, live_dir = await asyncio.to_thread(
-        require_live_workspace_dir, workspace_id, user_id=user.id, server=server
+    resolved = await asyncio.to_thread(
+        resolve_user_project_workspace,
+        workspace_id,
+        user_id=user.id,
+        server=server,
+        instantiate_backend=False,
     )
+    ws = resolved.row
     os_name = platform.system()
     os_release = platform.release()
     machine = platform.machine()
-    supported, unsupported_reason = terminal_supported()
+    if not resolved.capabilities.can_terminal or resolved.local_dir is None:
+        supported = False
+        unsupported_reason = (
+            f"Interactive terminal is not supported for {resolved.capabilities.storage_kind} "
+            f"({resolved.capabilities.execution_mode}) workspaces."
+        )
+        ws_dir_str = str(ws.location or ws.path)
+    else:
+        supported, unsupported_reason = terminal_supported()
+        ws_dir_str = str(resolved.local_dir)
     return {
         "os": f"{os_name} {os_release} {machine}",
         "distro": "",
         "shell": _detect_shell(),
         "hostname": socket.gethostname(),
         "username": os.environ.get("USER") or os.environ.get("USERNAME") or "",
-        "workspace_dir": str(live_dir),
+        "workspace_dir": ws_dir_str,
         "workspace_id": workspace_id,
         "workspace_title": ws.title,
         "agent_id": ws.default_agent_id or "",
@@ -497,17 +511,36 @@ async def project_workspace_terminal_ws(
         await websocket.close(code=4003, reason="permission required")
         return
 
-    from octop.api.common.project_workspace import require_live_workspace_dir
+    from octop.api.common.project_workspace import resolve_user_project_workspace
 
     try:
-        _ws, live_dir = await asyncio.to_thread(
-            require_live_workspace_dir, workspace_id, user_id=user.id, server=server
+        resolved = await asyncio.to_thread(
+            resolve_user_project_workspace,
+            workspace_id,
+            user_id=user.id,
+            server=server,
+            instantiate_backend=False,
         )
     except OctopError as exc:
         await websocket.close(
             code=4404 if exc.code == ErrorCode.WORKSPACE_NOT_FOUND else 4003, reason=exc.code.value
         )
         return
+
+    if not resolved.capabilities.can_terminal or resolved.local_dir is None:
+        await websocket.accept()
+        await websocket.send_text(
+            json.dumps(
+                {
+                    "type": "error",
+                    "message": "Interactive terminal is not supported for this workspace backend.",
+                }
+            )
+        )
+        await websocket.close(code=4003, reason="terminal unsupported")
+        return
+
+    live_dir = resolved.local_dir
 
     supported, unsupported_reason = terminal_supported()
     if not supported:

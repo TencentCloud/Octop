@@ -7,6 +7,8 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from octop.api.routers.chat.models import ChatTurnBody
 from octop.api.routers.chat.turn import prepare_dashboard_turn
 from octop.infra.db.repos.thread_messages import ThreadMessageInput
@@ -137,11 +139,14 @@ async def test_sandbox_agent_rejected_when_binding_host_workspace(
     env_with_agent: Any,
     tmp_path: Path,
 ) -> None:
+    """Portable experts (including Docker/remote backends) may be pre-selected on a project;
+    external_runtime (managed) and env_bound experts are rejected for direct overlay.
+    """
     client, srv, auth, _aid = env_with_agent
     proj = tmp_path / "sandbox-test-proj"
     proj.mkdir()
 
-    # Register a Docker-backend agent row in DB + registry cache
+    # Register a Docker-backend expert (still portable for project overlay)
     docker_id = "docker_expert"
     srv.services.agent_repo.create(
         agent_id=docker_id,
@@ -149,20 +154,143 @@ async def test_sandbox_agent_rejected_when_binding_host_workspace(
         name="Docker Expert",
         config_json=json.dumps({"backend": {"type": "docker", "image": "python:3.12"}}),
     )
+    # Register an env_bound expert and a managed ACP agent (non-portable)
+    env_bound_id = "env_bound_expert"
+    srv.services.agent_repo.create(
+        agent_id=env_bound_id,
+        user_id=1,
+        name="Env Bound Expert",
+        config_json=json.dumps({"portability": "env_bound"}),
+    )
+    managed_id = "managed_acp_expert"
+    srv.services.agent_repo.create(
+        agent_id=managed_id,
+        user_id=1,
+        name="Managed ACP",
+        kind="managed",
+        config_json=json.dumps({}),
+    )
 
     r_agents = await client.get("/api/agents", headers=auth)
     assert r_agents.status_code == 200
     by_id = {a["agent_id"]: a for a in r_agents.json()}
     assert by_id[docker_id]["workspace_capability"]["mode"] == "sandbox_isolated"
     assert by_id[docker_id]["workspace_capability"]["supports_host_workspace"] is False
+    assert by_id[docker_id]["portability"]["portability"] == "portable"
+    assert by_id[docker_id]["portability"]["supports_project_overlay"] is True
+    assert by_id[env_bound_id]["portability"]["portability"] == "env_bound"
+    assert by_id[managed_id]["portability"]["portability"] == "external_runtime"
 
-    r_ws = await client.post(
+    # Portable Docker expert is now allowed as optional pre-selected expert.
+    r_ws_ok = await client.post(
         "/api/workspaces",
         json={"path": str(proj), "default_agent_id": docker_id},
         headers=auth,
     )
-    assert r_ws.status_code == 400, r_ws.text
-    assert r_ws.json()["error"]["code"] == "WORKSPACE_BACKEND_INCOMPATIBLE"
+    assert r_ws_ok.status_code == 200, r_ws_ok.text
+    assert r_ws_ok.json()["workspace"]["default_agent_id"] == docker_id
+
+    # Non-portable experts are rejected.
+    for blocked_id in (env_bound_id, managed_id):
+        r_blocked = await client.post(
+            "/api/workspaces",
+            json={"path": str(proj), "title": blocked_id, "default_agent_id": blocked_id},
+            headers=auth,
+        )
+        assert r_blocked.status_code == 400, r_blocked.text
+        assert r_blocked.json()["error"]["code"] == "WORKSPACE_BACKEND_INCOMPATIBLE"
+
+
+async def test_decoupled_project_threads_expert_switch_and_isolated_uploads(
+    env_with_agent: Any,
+    tmp_path: Path,
+) -> None:
+    client, srv, auth, _aid = env_with_agent
+    proj = tmp_path / "decoupled-proj"
+    proj.mkdir()
+
+    docker_id = "portable_docker"
+    srv.services.agent_repo.create(
+        agent_id=docker_id,
+        user_id=1,
+        name="Portable Docker Expert",
+        config_json=json.dumps({"backend": {"type": "docker", "image": "python:3.12"}}),
+    )
+    env_bound_id = "non_portable_env"
+    srv.services.agent_repo.create(
+        agent_id=env_bound_id,
+        user_id=1,
+        name="Env Bound",
+        config_json=json.dumps({"portability": "env_bound"}),
+    )
+
+    r_ws = await client.post("/api/workspaces", json={"path": str(proj)}, headers=auth)
+    assert r_ws.status_code == 200
+    ws_id = r_ws.json()["workspace"]["workspace_id"]
+    assert ws_id.startswith("ws_")
+
+    # 1. Create a decoupled project thread with NO expert attached.
+    r_create = await client.post(f"/api/workspaces/{ws_id}/threads", headers=auth)
+    assert r_create.status_code == 201, r_create.text
+    tid = r_create.json()["thread_id"]
+
+    r_list = await client.get(f"/api/workspaces/{ws_id}/threads", headers=auth)
+    assert r_list.status_code == 200, r_list.text
+    items = r_list.json()
+    assert len(items) == 1
+    assert items[0]["thread_id"] == tid
+    assert items[0]["workspace_id"] == ws_id
+    assert items[0]["expert_id"] is None
+
+    r_hist = await client.get(f"/api/workspaces/{ws_id}/threads/{tid}/history", headers=auth)
+    assert r_hist.status_code == 200, r_hist.text
+
+    # 2. Switch expert: None -> portable Docker expert -> None (same thread_id).
+    r_attach = await client.patch(
+        f"/api/threads/{tid}/expert",
+        json={"expert_id": docker_id},
+        headers=auth,
+    )
+    assert r_attach.status_code == 200, r_attach.text
+    assert r_attach.json()["thread_id"] == tid
+    assert r_attach.json()["expert_id"] == docker_id
+    assert r_attach.json()["expert_name"] == "Portable Docker Expert"
+
+    r_reject = await client.patch(
+        f"/api/threads/{tid}/expert",
+        json={"expert_id": env_bound_id},
+        headers=auth,
+    )
+    assert r_reject.status_code == 400
+    assert r_reject.json()["error"]["code"] == "WORKSPACE_BACKEND_INCOMPATIBLE"
+
+    r_detach = await client.patch(
+        f"/api/threads/{tid}/expert",
+        json={"expert_id": None},
+        headers=auth,
+    )
+    assert r_detach.status_code == 200, r_detach.text
+    assert r_detach.json()["expert_id"] is None
+
+    # 3. Upload chat attachment into isolated project-data dir (never touches repo or agent home).
+    payload = b"hello isolated project attachment"
+    r_up = await client.post(
+        f"/api/workspaces/{ws_id}/chat/upload",
+        files={"file": ("note.txt", payload, "text/plain")},
+        headers=auth,
+    )
+    assert r_up.status_code == 200, r_up.text
+    up = r_up.json()
+    assert up["workspace_path"].startswith("inbound/")
+    assert not list(proj.iterdir())  # project repository stays untouched
+
+    r_media = await client.get(
+        f"/api/workspaces/{ws_id}/chat/media",
+        params={"path": up["workspace_path"]},
+        headers=auth,
+    )
+    assert r_media.status_code == 200, r_media.text
+    assert r_media.content == payload
 
 
 async def test_prepare_dashboard_turn_binds_and_validates_workspace_cwd(
@@ -188,3 +316,134 @@ async def test_prepare_dashboard_turn_binds_and_validates_workspace_cwd(
     assert thread_row is not None
     assert thread_row.workspace_id == ws_id
     assert Path(thread_row.cwd or "").resolve() == proj.resolve()
+
+
+async def test_phase2_policy_managed_local_and_cluster_remote_storage(
+    env_with_agent: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, srv, auth, _aid = env_with_agent
+
+    # 1. Default single-node policy exposes host_dir & managed_local.
+    r_pol = await client.get("/api/workspaces/policy", headers=auth)
+    assert r_pol.status_code == 200, r_pol.text
+    pol = r_pol.json()["policy"]
+    assert pol["deployment_mode"] == "single_node"
+    assert pol["allow_host_dir"] is True
+
+    # 2. Create managed_local project without supplying path.
+    r_managed = await client.post(
+        "/api/workspaces",
+        json={"storage_kind": "managed_local", "title": "Managed Proj"},
+        headers=auth,
+    )
+    assert r_managed.status_code == 200, r_managed.text
+    ws_m = r_managed.json()["workspace"]
+    assert ws_m["storage_kind"] == "managed_local"
+    assert Path(ws_m["location"]).is_dir()
+    assert ws_m["capabilities"]["can_browse_files"] is True
+    assert ws_m["capabilities"]["can_git"] is True
+
+    # File write / read / tree work on managed_local.
+    r_put = await client.put(
+        f"/api/workspaces/{ws_m['workspace_id']}/file",
+        params={"path": "/README.md"},
+        json={"content": "# managed"},
+        headers=auth,
+    )
+    assert r_put.status_code == 200
+    r_get = await client.get(
+        f"/api/workspaces/{ws_m['workspace_id']}/file",
+        params={"path": "/README.md"},
+        headers=auth,
+    )
+    assert r_get.status_code == 200
+    assert r_get.json()["content"] == "# managed"
+
+    # 3. Cluster mode blocks host_dir and serves remote_storage via BackendWorkspace.
+    remote_root = tmp_path / "remote-store"
+    remote_root.mkdir()
+    srv.services.storage_backend_repo.create(
+        name="cluster-fs",
+        kind="filesystem",
+        config_json=json.dumps({"root_dir": str(remote_root)}),
+    )
+    monkeypatch.setenv("OCTOP_DEPLOYMENT_MODE", "cluster")
+
+    host_proj = tmp_path / "forbidden-host"
+    host_proj.mkdir()
+    r_block = await client.post(
+        "/api/workspaces",
+        json={"storage_kind": "host_dir", "path": str(host_proj)},
+        headers=auth,
+    )
+    assert r_block.status_code == 400
+    assert r_block.json()["error"]["code"] == "WORKSPACE_OP_UNSUPPORTED"
+
+    r_remote = await client.post(
+        "/api/workspaces",
+        json={
+            "storage_kind": "remote_storage",
+            "storage_backend_name": "cluster-fs",
+            "title": "Cluster Docs",
+        },
+        headers=auth,
+    )
+    assert r_remote.status_code == 200, r_remote.text
+    ws_r = r_remote.json()["workspace"]
+    assert ws_r["capabilities"]["can_git"] is False
+    assert ws_r["capabilities"]["can_terminal"] is False
+    assert ws_r["capabilities"]["is_cluster_shared"] is True
+
+    # Remote storage file write / read / tree go through BackendWorkspace.
+    r_rput = await client.put(
+        f"/api/workspaces/{ws_r['workspace_id']}/file",
+        params={"path": "/doc.txt"},
+        json={"content": "hello cluster"},
+        headers=auth,
+    )
+    assert r_rput.status_code == 200, r_rput.text
+    r_rget = await client.get(
+        f"/api/workspaces/{ws_r['workspace_id']}/file",
+        params={"path": "/doc.txt"},
+        headers=auth,
+    )
+    assert r_rget.status_code == 200, r_rget.text
+    assert r_rget.json()["content"] == "hello cluster"
+
+    # Git and terminal reject gracefully on remote_storage.
+    r_git = await client.get(f"/api/workspaces/{ws_r['workspace_id']}/git/status", headers=auth)
+    assert r_git.status_code == 400
+    assert r_git.json()["error"]["code"] == "WORKSPACE_OP_UNSUPPORTED"
+    r_term = await client.get(
+        f"/api/workspaces/{ws_r['workspace_id']}/terminal/context", headers=auth
+    )
+    assert r_term.status_code == 200
+    assert r_term.json()["terminal_supported"] is False
+
+    # Phase 3: persistence summary & shared cluster chat attachments.
+    assert ws_r["persistence"]["workspace_shared"] is True
+    assert ws_r["persistence"]["attachments_shared"] is True
+    assert ws_r["persistence"]["turn_lease_enabled"] is True
+
+    att_bytes = b"cluster-shared-attachment"
+    r_att = await client.post(
+        f"/api/workspaces/{ws_r['workspace_id']}/chat/upload",
+        files={"file": ("shared.txt", att_bytes, "text/plain")},
+        headers=auth,
+    )
+    assert r_att.status_code == 200, r_att.text
+    att_rel = r_att.json()["workspace_path"]
+    # Stored directly inside the shared remote backend root, not just node-local project-data.
+    stored_shared = remote_root / f"projects/{ws_r['workspace_id']}" / att_rel
+    assert stored_shared.is_file()
+    assert stored_shared.read_bytes() == att_bytes
+
+    r_att_get = await client.get(
+        f"/api/workspaces/{ws_r['workspace_id']}/chat/media",
+        params={"path": att_rel},
+        headers=auth,
+    )
+    assert r_att_get.status_code == 200, r_att_get.text
+    assert r_att_get.content == att_bytes

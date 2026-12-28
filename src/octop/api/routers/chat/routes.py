@@ -329,6 +329,27 @@ def _dashboard_hitl_stream_context(
     return f"{agent_id}:dashboard:{user_id}:dm", "dashboard"
 
 
+@router.post(
+    "/workspaces/{workspace_id}/chat/hitl/resume",
+    summary="Resume HITL approval for a project thread (SSE)",
+)
+async def resume_workspace_hitl(
+    workspace_id: str,
+    body: HitlResumeBody,
+    request: Request,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> StreamingResponse:
+    """Resume a paused human-in-the-loop approval on a decoupled project thread."""
+    return await resume_hitl(
+        agent_id=workspace_id,
+        body=body,
+        request=request,
+        user=user,
+        server=server,
+    )
+
+
 @router.post("/agents/{agent_id}/chat/hitl/resume", summary="Resume HITL approval (SSE)")
 async def resume_hitl(
     agent_id: str,

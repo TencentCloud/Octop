@@ -1,6 +1,7 @@
 import { getApiUrl } from "../config";
 import { getAuthToken, request, requestBlob, requestUpload } from "../request";
 import type {
+  ExpertPortability,
   OctopAgent,
   WorkspaceCapability,
 } from "../../context/AgentContext";
@@ -14,12 +15,55 @@ import type {
 } from "./git";
 import type { ThreadArtifact } from "./octopThreads";
 
+export interface WorkspaceCapabilities {
+  storage_kind: string;
+  can_browse_files: boolean;
+  can_write_files: boolean;
+  can_exec_shell: boolean;
+  can_git: boolean;
+  can_terminal: boolean;
+  is_cluster_shared: boolean;
+  execution_mode:
+    | "host"
+    | "bwrap_jail"
+    | "sandbox"
+    | "ephemeral_sandbox"
+    | "none"
+    | string;
+}
+
+export interface WorkspacePolicyResponse {
+  policy: {
+    deployment_mode: "single_node" | "multi_user" | "cluster" | string;
+    allowed_storage_kinds: string[];
+    default_storage_kind: string;
+    allow_host_dir: boolean;
+    multi_tenant_container: boolean;
+  };
+  storage_backends: Array<{
+    name: string;
+    kind: string;
+    category: "sandbox" | "remote_storage" | string;
+  }>;
+}
+
 export interface WorkspaceRecord {
   workspace_id: string;
   path: string;
   title: string;
   description: string;
   default_agent_id: string | null;
+  storage_kind?: string;
+  storage_backend_name?: string | null;
+  location?: string;
+  visibility?: string;
+  capabilities?: WorkspaceCapabilities;
+  persistence?: {
+    workspace_shared: boolean;
+    memory_backend: string;
+    attachments_shared: boolean;
+    turn_lease_enabled: boolean;
+  };
   pinned: boolean;
   position: number;
   path_status: "ok" | "missing_dir" | string;
@@ -47,6 +91,7 @@ export interface WorkspaceThreadItem {
   awaiting_user?: boolean;
   workspace_id?: string | null;
   cwd?: string | null;
+  expert_id?: string | null;
   artifacts?: Array<string | ThreadArtifact>;
   artifact_refs?: ThreadArtifact[];
 }
@@ -63,10 +108,13 @@ export interface WorkspaceTreeResponse {
 }
 
 export interface WorkspaceCreateBody {
-  path: string;
+  path?: string | null;
   title?: string | null;
   description?: string;
   default_agent_id?: string | null;
+  storage_kind?: string | null;
+  storage_backend_name?: string | null;
+  config?: Record<string, unknown>;
   pinned?: boolean;
 }
 
@@ -94,6 +142,56 @@ export interface ProjectUploadResult {
   path: string;
   size: number;
   filename: string;
+}
+
+export function isProjectRuntimeId(id: string | null | undefined): boolean {
+  return Boolean(id && id.startsWith("ws_"));
+}
+
+export function resolveExpertPortability(
+  agent:
+    | Pick<OctopAgent, "portability" | "bridge" | "kind" | "config">
+    | null
+    | undefined,
+): ExpertPortability {
+  if (agent?.portability) {
+    return agent.portability;
+  }
+  if (agent?.bridge) {
+    return {
+      portability: "external_runtime",
+      supports_project_overlay: false,
+      reason_code: "remote_bridge",
+    };
+  }
+  if (agent?.kind === "managed") {
+    return {
+      portability: "external_runtime",
+      supports_project_overlay: false,
+      reason_code: "managed_acp",
+    };
+  }
+  if (agent?.kind === "team") {
+    return {
+      portability: "external_runtime",
+      supports_project_overlay: false,
+      reason_code: "team_host",
+    };
+  }
+  const rawPortability = (agent?.config as Record<string, unknown> | undefined)
+    ?.portability;
+  if (rawPortability === "env_bound") {
+    return {
+      portability: "env_bound",
+      supports_project_overlay: false,
+      reason_code: "env_bound",
+    };
+  }
+  return {
+    portability: "portable",
+    supports_project_overlay: true,
+    reason_code: null,
+  };
 }
 
 /**
@@ -214,6 +312,9 @@ export function isAgentCompatibleWithWorkspace(
 }
 
 export const workspacesApi = {
+  getPolicy: (): Promise<WorkspacePolicyResponse> =>
+    request<WorkspacePolicyResponse>("/workspaces/policy"),
+
   getTree: (ungroupedLimit = 50) =>
     request<WorkspaceTreeResponse>(
       `/workspaces/tree?ungrouped_limit=${ungroupedLimit}`,
@@ -498,4 +599,37 @@ export const workspacesApi = {
         workspaceId,
       )}/git/history?limit=${limit}`,
     ),
+
+  setThreadExpert: (
+    threadId: string,
+    expertId: string | null,
+  ): Promise<{
+    thread_id: string;
+    workspace_id: string | null;
+    expert_id: string | null;
+    expert_name: string | null;
+  }> =>
+    request(`/threads/${encodeURIComponent(threadId)}/expert`, {
+      method: "PATCH",
+      body: JSON.stringify({ expert_id: expertId }),
+    }),
+
+  uploadChatAttachment: (
+    workspaceId: string,
+    file: File,
+  ): Promise<{
+    path: string;
+    workspace_path: string;
+    url: string;
+    access_url: string;
+    filename: string;
+    media_type: string;
+  }> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return requestUpload(
+      `/workspaces/${encodeURIComponent(workspaceId)}/chat/upload`,
+      formData,
+    );
+  },
 };

@@ -1,6 +1,6 @@
 # 项目模式与专家解耦架构设计
 
-> 状态：设计稿（尚未实现）  
+> 状态：Phase 1–3 核心架构已在 `feat/project-workspace` 分支落地  
 > 基线分支：`feat/project-workspace`（Schema v34，`034_project_workspaces.sql`）
 
 本文定义 Octop「项目模式」的演进架构：将 **项目（Workspace）** 与 **专家（Expert）** 彻底解耦，以统一后端抽象管理项目工作区，使对话支持 **可选关联专家**，并完整适配 **单机部署、单机多用户隔离部署、多副本集群部署** 等不同部署形态。

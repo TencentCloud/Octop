@@ -14,7 +14,12 @@ from langchain_core.messages import messages_from_dict
 from octop.api.common.agent import agent_is_shared, require_agent_row
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.deps import current_user, get_server
-from octop.api.routers.chat.models import ForkThreadBody, RebindSessionBody, RenameThreadBody
+from octop.api.routers.chat.models import (
+    ForkThreadBody,
+    RebindSessionBody,
+    RenameThreadBody,
+    SetThreadExpertBody,
+)
 from octop.api.routers.chat.serialize import (
     _HISTORY_DATA_ERRORS,
     HISTORY_DEFAULT_LIMIT,
@@ -190,8 +195,34 @@ def _history_migration_payload(server: Any, *, agent_id: str, user_id: int) -> d
     }
 
 
+def _is_project_runtime(server: Any, agent_id: str) -> bool:
+    from octop.infra.agents.project_runtime import is_project_runtime_id  # noqa: PLC0415
+
+    ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
+    return is_project_runtime_id(agent_id, ws_repo)
+
+
+def _require_runtime_access(
+    server: Any,
+    agent_id: str,
+    user: Any,
+    as_user: int | None,
+) -> Any:
+    if _is_project_runtime(server, agent_id):
+        from octop.api.common.project_workspace import require_user_workspace  # noqa: PLC0415
+
+        effective_uid = as_user if as_user is not None else user.id
+        return require_user_workspace(agent_id, user_id=effective_uid, server=server)
+    return require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+
+
 def _agent_facing_workspace_dir(server: Any, agent_id: str) -> Path:
     """Agent-visible workspace_dir for artifact path joins (not host root_dir map)."""
+    if _is_project_runtime(server, agent_id):
+        ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
+        ws_row = ws_repo.get(agent_id) if ws_repo is not None else None
+        if ws_row is not None:
+            return Path(ws_row.path)
     registry = getattr(getattr(server, "app_runtime", None), "agent_registry", None)
     if registry is not None and hasattr(registry, "get_config"):
         facing = agent_facing_workspace_dir_from_config(registry.get_config(agent_id))
@@ -214,7 +245,7 @@ def _require_thread(
     ``write`` is the owner's management actions (rename, delete, fork, contribute).
     A contributed thread stays readable and continuable by anyone who can open the expert.
     """
-    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    _require_runtime_access(server, agent_id, user, as_user)
     row = server.app_runtime.gateway.thread_registry.get_thread(thread_id)
     if row is None or row.agent_id != agent_id:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"thread {thread_id!r} not found")
@@ -225,6 +256,18 @@ def _require_thread(
     elif not thread_visible_to(row, effective_uid):
         raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
     return row
+
+
+@router.get("/workspaces/{workspace_id}/threads", summary="List project workspace threads")
+async def list_workspace_threads(
+    workspace_id: str,
+    limit: int = 50,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> list[dict[str, Any]]:
+    return await list_threads(
+        agent_id=workspace_id, limit=limit, as_user=None, user=user, server=server
+    )
 
 
 @router.get("/agents/{agent_id}/threads", summary="List threads")
@@ -240,7 +283,7 @@ async def list_threads(
     ``turn_active`` is true while a turn is still streaming; ``awaiting_user``
     is true when the thread is paused on a HITL approval or question.
     """
-    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    _require_runtime_access(server, agent_id, user, as_user)
     thread_registry = server.app_runtime.gateway.thread_registry
     effective_uid = as_user if as_user is not None else user.id
     rows = thread_registry.list_visible_threads(
@@ -299,6 +342,7 @@ async def list_threads(
             in (shared_awaiting_ids if r.contributed else awaiting_ids),
             "workspace_id": r.workspace_id,
             "cwd": r.cwd,
+            "expert_id": r.expert_id,
             **thread_artifacts_payload(
                 r.artifacts,
                 Path(r.cwd) if r.cwd else workspace_dir,
@@ -378,6 +422,23 @@ async def start_history_migration(
     }
 
 
+@router.post("/workspaces/{workspace_id}/threads", status_code=201, summary="New project thread")
+async def create_workspace_thread(
+    workspace_id: str,
+    rebind: bool = True,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    return await create_thread(
+        agent_id=workspace_id,
+        as_user=None,
+        rebind=rebind,
+        workspace_id=workspace_id,
+        user=user,
+        server=server,
+    )
+
+
 @router.post("/agents/{agent_id}/threads", status_code=201, summary="New thread")
 async def create_thread(
     agent_id: str,
@@ -392,22 +453,25 @@ async def create_thread(
     ``rebind=false`` inserts a thread without moving the agent's current
     dashboard session, so an embedded panel can keep its own conversation.
     """
-    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    is_project_rt = _is_project_runtime(server, agent_id)
+    _require_runtime_access(server, agent_id, user, as_user)
     effective_uid = as_user if as_user is not None else user.id
     clean_ws_id: str | None = None
     pinned_cwd: str | None = None
-    if workspace_id and workspace_id.strip():
+    target_ws_id = (workspace_id or "").strip() or (agent_id if is_project_rt else "")
+    if target_ws_id:
         from octop.api.common.project_workspace import (
             require_live_workspace_dir,
             validate_agent_for_workspace_dir,
         )
 
         ws, live_dir = require_live_workspace_dir(
-            workspace_id.strip(), user_id=effective_uid, server=server
+            target_ws_id, user_id=effective_uid, server=server
         )
-        validate_agent_for_workspace_dir(
-            agent_id, live_dir, user=user, server=server, as_user=as_user
-        )
+        if not is_project_rt:
+            validate_agent_for_workspace_dir(
+                agent_id, live_dir, user=user, server=server, as_user=as_user
+            )
         clean_ws_id = ws.workspace_id
         pinned_cwd = str(live_dir)
 
@@ -603,6 +667,29 @@ def _serialize_around_messages(
             }
         )
     return out
+
+
+@router.get(
+    "/workspaces/{workspace_id}/threads/{thread_id}/history",
+    summary="Project thread history",
+)
+async def get_workspace_thread_history(
+    workspace_id: str,
+    thread_id: str,
+    limit: int = HISTORY_DEFAULT_LIMIT,
+    offset: int = 0,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    return await get_thread_history(
+        agent_id=workspace_id,
+        thread_id=thread_id,
+        limit=limit,
+        offset=offset,
+        as_user=None,
+        user=user,
+        server=server,
+    )
 
 
 @router.get("/agents/{agent_id}/threads/{thread_id}/history", summary="Thread history")
@@ -825,6 +912,50 @@ async def rebind_session(
         acting_user_id=user.id,
     )
     return {"session_key": sk, "thread_id": body.thread_id}
+
+
+@router.patch("/threads/{thread_id}/expert", summary="Set optional expert on a project thread")
+async def set_thread_expert(
+    thread_id: str,
+    body: SetThreadExpertBody,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Attach, switch, or detach a portable expert on a project workspace thread.
+
+    Preserves the thread id, message history, checkpoints, and project files.
+    """
+    registry = server.app_runtime.gateway.thread_registry
+    row = registry.get_thread(thread_id)
+    if row is None:
+        raise OctopError(ErrorCode.NOT_FOUND, f"thread {thread_id!r} not found")
+    if row.user_id != user.id and not getattr(user, "is_admin", False):
+        raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
+    if not row.workspace_id:
+        raise OctopError(
+            ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+            "switching expert is only supported on project workspace threads",
+        )
+    clean_expert = (
+        body.expert_id.strip()
+        if isinstance(body.expert_id, str) and body.expert_id.strip()
+        else None
+    )
+    expert_name: str | None = None
+    if clean_expert is not None:
+        from octop.api.common.project_workspace import validate_expert_for_project_overlay
+
+        exp_row, _ = validate_expert_for_project_overlay(clean_expert, user=user, server=server)
+        expert_name = (getattr(exp_row, "name", None) or clean_expert).strip()
+    updated = registry.set_expert(thread_id, clean_expert)
+    if updated is None:
+        raise OctopError(ErrorCode.NOT_FOUND, f"thread {thread_id!r} not found")
+    return {
+        "thread_id": updated.thread_id,
+        "workspace_id": updated.workspace_id,
+        "expert_id": updated.expert_id,
+        "expert_name": expert_name,
+    }
 
 
 @router.patch("/agents/{agent_id}/threads/{thread_id}", summary="Update thread")

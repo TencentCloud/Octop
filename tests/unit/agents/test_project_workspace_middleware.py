@@ -149,3 +149,104 @@ async def test_resume_hitl_forwards_workspace_configurable_only_when_bound(
     chunks = [item async for item in manager.resume_hitl("agt", "thr-1", decisions)]
     assert chunks == []
     assert calls == [("agt", "thr-1", decisions, expect_kwargs)]
+
+
+def test_project_workspace_middleware_uses_custom_inbound_and_agents_md(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+) -> None:
+    (tmp_path / "AGENTS.md").write_text("# Repo Rule\nUse uv run pytest.", encoding="utf-8")
+    monkeypatch.setattr(
+        "octop.infra.agents.middleware.project_workspace.get_config",
+        lambda: {"configurable": {"workspace_cwd": str(tmp_path)}},
+    )
+    mw = ProjectWorkspaceMiddleware(
+        workspace=SimpleNamespace(workspace_dir=str(tmp_path), backend=SimpleNamespace()),
+        inbound_dir="/data/project-data/ws_1/inbound",
+    )
+    req = ModelRequest(
+        model=SimpleNamespace(),  # type: ignore[arg-type]
+        messages=[HumanMessage(content="hi")],
+        system_message=SystemMessage(content="Neutral base prompt"),
+    )
+    seen: list[ModelRequest[object]] = []
+
+    def handler(updated: ModelRequest[object]) -> ModelResponse[object]:
+        seen.append(updated)
+        return ModelResponse(result=[])
+
+    mw.wrap_model_call(req, handler)
+    assert len(seen) == 1
+    sys_msg = seen[0].system_message
+    assert sys_msg is not None
+    text = "".join(
+        str(b.get("text", "")) if isinstance(b, dict) else str(b) for b in sys_msg.content_blocks
+    )
+    assert "Project Attachment Store" in text
+    assert "/data/project-data/ws_1/inbound" in text
+    assert "Use uv run pytest." in text
+
+
+def test_expert_overlay_middleware_passthrough_and_injection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.infra.agents.middleware.expert_overlay import (
+        EXPERT_OVERLAY_KEY,
+        ExpertOverlayMiddleware,
+    )
+
+    mw = ExpertOverlayMiddleware()
+    req = ModelRequest(
+        model=SimpleNamespace(),  # type: ignore[arg-type]
+        messages=[HumanMessage(content="review")],
+        system_message=SystemMessage(content="Base"),
+    )
+
+    # No overlay -> passthrough
+    monkeypatch.setattr(
+        "octop.infra.agents.middleware.expert_overlay.get_config",
+        lambda: {"configurable": {}},
+    )
+    seen: list[ModelRequest[object]] = []
+    mw.wrap_model_call(
+        req,
+        lambda updated: (seen.append(updated), ModelResponse(result=[]))[1],
+    )
+    assert seen[-1] is req
+
+    # With overlay -> injects SOUL, read-only skills, and read-only memory
+    monkeypatch.setattr(
+        "octop.infra.agents.middleware.expert_overlay.get_config",
+        lambda: {
+            "configurable": {
+                EXPERT_OVERLAY_KEY: {
+                    "expert_id": "reviewer",
+                    "expert_name": "Code Reviewer",
+                    "system_prompt": "Focus on correctness.",
+                    "soul_text": "Be direct and thorough.",
+                    "skills_summary": [
+                        {
+                            "name": "audit",
+                            "description": "Security audit checklist",
+                            "path": "/experts/reviewer/skills/audit/SKILL.md",
+                        }
+                    ],
+                    "memory_snippets": ["Prefer minimal diffs."],
+                }
+            }
+        },
+    )
+    mw.wrap_model_call(
+        req,
+        lambda updated: (seen.append(updated), ModelResponse(result=[]))[1],
+    )
+    sys_msg = seen[-1].system_message
+    assert sys_msg is not None
+    text = "".join(
+        str(b.get("text", "")) if isinstance(b, dict) else str(b) for b in sys_msg.content_blocks
+    )
+    assert "Code Reviewer" in text
+    assert "Be direct and thorough." in text
+    assert "Security audit checklist" in text
+    assert "Prefer minimal diffs." in text
+    assert "read-only" in text.lower()

@@ -55,12 +55,14 @@ export default function WorkspacePicker({
   const [query, setQuery] = useState("");
 
   const capability = useMemo(
-    () => resolveWorkspaceCapability(activeAgent),
+    () => (activeAgent ? resolveWorkspaceCapability(activeAgent) : null),
     [activeAgent],
   );
-  const isSandboxIsolated =
-    !capability.supports_host_workspace ||
-    capability.mode === "sandbox_isolated";
+  const isSandboxIsolated = Boolean(
+    capability &&
+    (!capability.supports_host_workspace ||
+      capability.mode === "sandbox_isolated"),
+  );
 
   const suffixes = useMemo(
     () => computeDistinguishingSuffixes(workspaces.map((w) => w.path)),
@@ -86,7 +88,7 @@ export default function WorkspacePicker({
     const hint = t(
       "project.picker.sandboxIsolatedHint",
       "该专家运行在独立沙箱或远端环境（{{kind}}），Phase 1 本地工作区选择对其不生效，对话将自动使用专家自身的沙箱目录。",
-      { kind: capability.backend_kind },
+      { kind: capability?.backend_kind ?? "" },
     );
     return (
       <TooltipProvider delay={150}>
@@ -255,7 +257,7 @@ export default function WorkspacePicker({
                         ? t(
                             "project.picker.outsideRootHint",
                             "超出当前专家允许目录 ({{root}})",
-                            { root: capability.allowed_root_dir ?? "" },
+                            { root: capability?.allowed_root_dir ?? "" },
                           )
                         : ws.path
                   }

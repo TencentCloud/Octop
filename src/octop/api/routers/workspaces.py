@@ -10,16 +10,27 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from octop.api.common.project_workspace import (
+    deployment_policy_for_user,
     normalize_and_validate_host_dir,
     require_user_workspace,
-    validate_agent_for_workspace_dir,
+    user_workspace_root_policy,
+    validate_expert_for_project_overlay,
 )
 from octop.api.deps import current_user, get_server
 from octop.infra.agents.threads.artifact import thread_artifacts_payload
 from octop.infra.agents.workspace.dir import agent_facing_workspace_dir_from_config
+from octop.infra.backend.project_workspace_resolver import (
+    REMOTE_STORAGE_KINDS,
+    SANDBOX_STORAGE_KINDS,
+    VALID_STORAGE_KINDS,
+    WorkspaceCapabilities,
+    project_persistence_summary,
+    resolve_project_workspace,
+)
 from octop.infra.db.repos._base import UNSET
 from octop.infra.db.repos.threads import ThreadRow
 from octop.infra.db.repos.workspaces import WorkspaceRow
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.threads import thread_row_has_messages
 from octop.infra.users.identity import User
 from octop.infra.utils.host_dirs import host_path_text
@@ -28,10 +39,22 @@ router = APIRouter(prefix="/workspaces")
 
 
 class WorkspaceCreateBody(BaseModel):
-    path: str = Field(..., min_length=1, description="Absolute host directory path")
+    path: str | None = Field(
+        default=None,
+        description="Absolute host directory path (required when storage_kind='host_dir')",
+    )
     title: str | None = Field(default=None, max_length=120)
     description: str = Field(default="", max_length=500)
     default_agent_id: str | None = Field(default=None, max_length=128)
+    storage_kind: str | None = Field(
+        default=None,
+        description="host_dir | managed_local | sandbox | remote_storage",
+    )
+    storage_backend_name: str | None = Field(
+        default=None,
+        description="Named storage_backends entry (for sandbox / remote_storage)",
+    )
+    config: dict[str, Any] = Field(default_factory=dict)
     pinned: bool = False
 
 
@@ -61,18 +84,66 @@ def _probe_dir_sync(path_str: str) -> tuple[str, bool]:
     return "ok", is_git
 
 
+def _probe_workspace_sync(row: WorkspaceRow) -> tuple[str, bool]:
+    kind = (row.storage_kind or "host_dir").strip().lower() or "host_dir"
+    if kind in {"sandbox", "remote_storage", "bridge_dir"}:
+        return "ok", False
+    return _probe_dir_sync(row.location or row.path)
+
+
+def _capabilities_for_row(server: Any, row: WorkspaceRow) -> dict[str, Any]:
+    services = getattr(server, "services", None)
+    if services is None:
+        return {
+            "storage_kind": row.storage_kind or "host_dir",
+            "can_browse_files": False,
+            "can_write_files": False,
+            "can_exec_shell": False,
+            "can_git": False,
+            "can_terminal": False,
+            "is_cluster_shared": False,
+            "execution_mode": "none",
+        }
+    try:
+        resolved = resolve_project_workspace(
+            row,
+            paths=services.paths,
+            storage_backend_repo=getattr(services, "storage_backend_repo", None),
+            user_repo=getattr(services, "user_repo", None),
+            policy_repo=getattr(services, "user_policy_repo", None),
+            instantiate_backend=False,
+        )
+        return resolved.capabilities.to_dict()
+    except Exception:
+        return {
+            "storage_kind": row.storage_kind or "host_dir",
+            "can_browse_files": False,
+            "can_write_files": False,
+            "can_exec_shell": False,
+            "can_git": False,
+            "can_terminal": False,
+            "is_cluster_shared": False,
+            "execution_mode": "none",
+        }
+
+
 def _serialize_workspace(
     row: WorkspaceRow,
     *,
     path_status: str = "ok",
     is_git_repo: bool = False,
+    server: Any | None = None,
 ) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "workspace_id": row.workspace_id,
         "path": row.path,
         "title": row.title,
         "description": row.description,
         "default_agent_id": row.default_agent_id,
+        "storage_kind": row.storage_kind or "host_dir",
+        "storage_backend_name": row.storage_backend_name,
+        "location": row.location or row.path,
+        "visibility": row.visibility or "private",
         "pinned": row.pinned,
         "position": row.position,
         "path_status": path_status,
@@ -80,6 +151,25 @@ def _serialize_workspace(
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
+    if server is not None:
+        caps_dict = _capabilities_for_row(server, row)
+        out["capabilities"] = caps_dict
+        services = getattr(server, "services", None)
+        out["persistence"] = project_persistence_summary(
+            row,
+            config=getattr(services, "config", None) if services is not None else None,
+            capabilities=WorkspaceCapabilities(
+                storage_kind=str(caps_dict["storage_kind"]),
+                can_browse_files=bool(caps_dict["can_browse_files"]),
+                can_write_files=bool(caps_dict["can_write_files"]),
+                can_exec_shell=bool(caps_dict["can_exec_shell"]),
+                can_git=bool(caps_dict["can_git"]),
+                can_terminal=bool(caps_dict["can_terminal"]),
+                is_cluster_shared=bool(caps_dict["is_cluster_shared"]),
+                execution_mode=caps_dict["execution_mode"],
+            ),
+        )
+    return out
 
 
 def _agent_facing_workspace_dir(server: Any, agent_id: str) -> Path:
@@ -126,12 +216,34 @@ def _serialize_tree_thread(
         "awaiting_user": awaiting_user,
         "workspace_id": row.workspace_id,
         "cwd": row.cwd,
+        "expert_id": row.expert_id,
         **thread_artifacts_payload(
             row.artifacts,
             ws_dir,
             default_agent_id=row.agent_id,
         ),
     }
+
+
+@router.get("/policy", summary="Deployment policy and available backends for project workspaces")
+async def get_workspace_policy(
+    user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    policy = deployment_policy_for_user(server, user.id)
+    storage_repo = getattr(getattr(server, "services", None), "storage_backend_repo", None)
+    backends: list[dict[str, str]] = []
+    if storage_repo is not None and hasattr(storage_repo, "list_all"):
+        for sb in storage_repo.list_all():
+            kind = str(getattr(sb, "kind", "") or "").strip().lower()
+            name = str(getattr(sb, "name", "") or "").strip()
+            if not name:
+                continue
+            if kind in SANDBOX_STORAGE_KINDS:
+                backends.append({"name": name, "kind": kind, "category": "sandbox"})
+            elif kind in REMOTE_STORAGE_KINDS:
+                backends.append({"name": name, "kind": kind, "category": "remote_storage"})
+    return {"policy": policy.to_dict(), "storage_backends": backends}
 
 
 @router.get("/tree", summary="Read-only project workspaces tree with grouped threads")
@@ -147,7 +259,7 @@ async def get_workspaces_tree(
     """
     workspaces = server.services.workspace_repo.list_for_user(user.id)
     probe_results = await asyncio.gather(
-        *(asyncio.to_thread(_probe_dir_sync, ws.path) for ws in workspaces)
+        *(asyncio.to_thread(_probe_workspace_sync, ws) for ws in workspaces)
     )
 
     all_threads = server.services.thread_repo.list_threads_for_user(user.id, limit=500)
@@ -211,7 +323,9 @@ async def get_workspaces_tree(
 
     workspace_payloads = []
     for ws, (path_status, is_git) in zip(workspaces, probe_results, strict=True):
-        payload = _serialize_workspace(ws, path_status=path_status, is_git_repo=is_git)
+        payload = _serialize_workspace(
+            ws, path_status=path_status, is_git_repo=is_git, server=server
+        )
         payload["threads"] = by_ws.get(ws.workspace_id, [])
         workspace_payloads.append(payload)
 
@@ -231,10 +345,10 @@ async def list_workspaces(
 ) -> list[dict[str, Any]]:
     workspaces = server.services.workspace_repo.list_for_user(user.id)
     probe_results = await asyncio.gather(
-        *(asyncio.to_thread(_probe_dir_sync, ws.path) for ws in workspaces)
+        *(asyncio.to_thread(_probe_workspace_sync, ws) for ws in workspaces)
     )
     return [
-        _serialize_workspace(ws, path_status=status, is_git_repo=is_git)
+        _serialize_workspace(ws, path_status=status, is_git_repo=is_git, server=server)
         for ws, (status, is_git) in zip(workspaces, probe_results, strict=True)
     ]
 
@@ -245,13 +359,34 @@ async def create_workspace(
     user: User = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    canonical_dir = await asyncio.to_thread(
-        normalize_and_validate_host_dir,
-        body.path,
-        user_id=user.id,
-        server=server,
+    import json as _json  # noqa: PLC0415
+    import uuid as _uuid  # noqa: PLC0415
+
+    policy = deployment_policy_for_user(server, user.id)
+    storage_kind = (
+        (body.storage_kind or "").strip().lower()
+        if isinstance(body.storage_kind, str) and body.storage_kind.strip()
+        else (
+            "host_dir"
+            if (body.path or "").strip() and policy.allow_host_dir
+            else policy.default_storage_kind
+        )
     )
-    canonical_text = host_path_text(canonical_dir)
+    if storage_kind not in VALID_STORAGE_KINDS:
+        raise OctopError(
+            ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+            f"unsupported storage_kind {storage_kind!r}",
+        )
+    if storage_kind not in policy.allowed_storage_kinds:
+        raise OctopError(
+            ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+            f"storage_kind {storage_kind!r} is disabled in {policy.deployment_mode} mode",
+            details={
+                "storage_kind": storage_kind,
+                "deployment_mode": policy.deployment_mode,
+                "allowed_storage_kinds": list(policy.allowed_storage_kinds),
+            },
+        )
 
     clean_agent = (
         body.default_agent_id.strip()
@@ -259,25 +394,95 @@ async def create_workspace(
         else None
     )
     if clean_agent is not None:
-        validate_agent_for_workspace_dir(
+        validate_expert_for_project_overlay(
             clean_agent,
-            canonical_dir,
             user=user,
             server=server,
         )
 
-    title = (body.title or "").strip() or canonical_dir.name or canonical_text
+    ws_id_override: str | None = None
+    backend_name: str | None = None
+    path_value: str
+    location_value: str
+    default_title: str
+
+    if storage_kind == "host_dir":
+        canonical_dir = await asyncio.to_thread(
+            normalize_and_validate_host_dir,
+            body.path or "",
+            user_id=user.id,
+            server=server,
+        )
+        canonical_text = host_path_text(canonical_dir)
+        path_value = canonical_text
+        location_value = canonical_text
+        default_title = canonical_dir.name or canonical_text
+    elif storage_kind == "managed_local":
+        ws_id_override = f"ws_{_uuid.uuid4().hex[:16]}"
+        user_root = user_workspace_root_policy(server, user.id)
+        managed_dir = await asyncio.to_thread(
+            server.services.paths.ensure_managed_project_dir,
+            ws_id_override,
+            user_root=user_root,
+        )
+        managed_text = host_path_text(managed_dir)
+        path_value = managed_text
+        location_value = managed_text
+        default_title = ws_id_override
+    elif storage_kind in {"sandbox", "remote_storage"}:
+        backend_name = (body.storage_backend_name or "").strip()
+        if not backend_name:
+            raise OctopError(
+                ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+                f"storage_kind={storage_kind!r} requires storage_backend_name",
+            )
+        storage_repo = getattr(server.services, "storage_backend_repo", None)
+        sb_row = storage_repo.get_by_name(backend_name) if storage_repo is not None else None
+        if sb_row is None:
+            raise OctopError(
+                ErrorCode.NOT_FOUND,
+                f"storage backend {backend_name!r} not found",
+            )
+        sb_kind = str(getattr(sb_row, "kind", "") or "").strip().lower()
+        allowed_set = SANDBOX_STORAGE_KINDS if storage_kind == "sandbox" else REMOTE_STORAGE_KINDS
+        if sb_kind not in allowed_set:
+            raise OctopError(
+                ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+                f"storage backend {backend_name!r} (kind={sb_kind!r}) cannot be used as {storage_kind!r}",
+            )
+        ws_id_override = f"ws_{_uuid.uuid4().hex[:16]}"
+        if storage_kind == "sandbox":
+            location_value = f"/workspaces/{ws_id_override}"
+            path_value = f"sandbox://{backend_name}/{ws_id_override}"
+        else:
+            location_value = f"projects/{ws_id_override}"
+            path_value = f"remote://{backend_name}/projects/{ws_id_override}"
+        default_title = ws_id_override
+    else:
+        raise OctopError(
+            ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+            f"storage_kind {storage_kind!r} is not yet implemented",
+        )
+
+    title = (body.title or "").strip() or default_title
     row, created = server.services.workspace_repo.create(
         user_id=user.id,
-        path=canonical_text,
+        path=path_value,
         title=title,
         description=body.description,
         default_agent_id=clean_agent,
         pinned=body.pinned,
+        storage_kind=storage_kind,
+        storage_backend_name=backend_name,
+        location=location_value,
+        config_json=_json.dumps(body.config or {}, ensure_ascii=False),
+        workspace_id=ws_id_override,
     )
-    status, is_git = await asyncio.to_thread(_probe_dir_sync, row.path)
+    status, is_git = await asyncio.to_thread(_probe_workspace_sync, row)
     return {
-        "workspace": _serialize_workspace(row, path_status=status, is_git_repo=is_git),
+        "workspace": _serialize_workspace(
+            row, path_status=status, is_git_repo=is_git, server=server
+        ),
         "created": created,
     }
 
@@ -289,7 +494,7 @@ async def patch_workspace(
     user: User = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    existing = require_user_workspace(workspace_id, user_id=user.id, server=server)
+    require_user_workspace(workspace_id, user_id=user.id, server=server)
     fields = body.model_dump(exclude_unset=True)
 
     default_agent_arg: str | None | object = UNSET
@@ -301,9 +506,8 @@ async def patch_workspace(
             else None
         )
         if clean_agent is not None:
-            validate_agent_for_workspace_dir(
+            validate_expert_for_project_overlay(
                 clean_agent,
-                Path(existing.path),
                 user=user,
                 server=server,
             )
@@ -320,8 +524,12 @@ async def patch_workspace(
     if updated is None:
         require_user_workspace(workspace_id, user_id=user.id, server=server)
         assert updated is not None
-    status, is_git = await asyncio.to_thread(_probe_dir_sync, updated.path)
-    return {"workspace": _serialize_workspace(updated, path_status=status, is_git_repo=is_git)}
+    status, is_git = await asyncio.to_thread(_probe_workspace_sync, updated)
+    return {
+        "workspace": _serialize_workspace(
+            updated, path_status=status, is_git_repo=is_git, server=server
+        )
+    }
 
 
 @router.post("/reorder", summary="Persist workspace sidebar order")
@@ -343,4 +551,9 @@ async def delete_workspace(
     """Soft-delete workspace registration only; never touches disk folders or threads."""
     require_user_workspace(workspace_id, user_id=user.id, server=server)
     server.services.workspace_repo.soft_delete(workspace_id, user.id)
+    runtime = getattr(server, "app_runtime", None)
+    registry = getattr(runtime, "agent_registry", None) if runtime is not None else None
+    closer = getattr(registry, "close_project_runtime", None)
+    if callable(closer):
+        await closer(workspace_id)
     return {"deleted": True, "workspace_id": workspace_id}

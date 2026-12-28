@@ -95,6 +95,11 @@ class ChatTurnBody(BaseModel):
         default=None,
         description="Optional project workspace id for new threads in project mode.",
     )
+    expert_id: str | None = Field(
+        default=None,
+        max_length=128,
+        description="Optional portable expert id to overlay on a project thread.",
+    )
 
     @classmethod
     def from_ws_payload(cls, payload: dict[str, Any]) -> ChatTurnBody:
@@ -157,6 +162,9 @@ class ChatTurnBody(BaseModel):
             workspace_id=str(payload["workspace_id"]).strip()
             if isinstance(payload.get("workspace_id"), str) and str(payload["workspace_id"]).strip()
             else None,
+            expert_id=str(payload["expert_id"]).strip()
+            if isinstance(payload.get("expert_id"), str) and str(payload["expert_id"]).strip()
+            else None,
         )
 
 
@@ -184,6 +192,7 @@ class UserTurnWsFrame(BaseModel):
     client_pending_id: str | None = None
     expected_turn_id: str | None = None
     workspace_id: str | None = None
+    expert_id: str | None = None
 
     def to_turn_body(self) -> ChatTurnBody:
         return ChatTurnBody.from_ws_payload(self.model_dump(exclude_none=True))
@@ -196,6 +205,14 @@ class PolishBody(BaseModel):
 
 class RebindSessionBody(BaseModel):
     thread_id: str
+
+
+class SetThreadExpertBody(BaseModel):
+    expert_id: str | None = Field(
+        default=None,
+        max_length=128,
+        description="Portable expert id to attach to this project thread, or null to detach.",
+    )
 
 
 class ForkThreadBody(BaseModel):

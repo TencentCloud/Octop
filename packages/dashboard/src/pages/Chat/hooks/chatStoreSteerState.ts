@@ -249,6 +249,24 @@ export function getSessionWorkspaceId(key: string): string | undefined {
   return sessionWorkspaceIds.get(key);
 }
 
+const sessionExpertIds = new Map<string, string>();
+
+export function setSessionExpertId(
+  key: string,
+  expertId: string | null | undefined,
+): void {
+  if (!key) return;
+  if (expertId && expertId.trim()) {
+    sessionExpertIds.set(key, expertId.trim());
+  } else {
+    sessionExpertIds.delete(key);
+  }
+}
+
+export function getSessionExpertId(key: string): string | undefined {
+  return sessionExpertIds.get(key);
+}
+
 export function getActiveTurnId(sessionId: string): string | null {
   return getOrCreate(sessionId).activeTurnId ?? null;
 }

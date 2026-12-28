@@ -1,6 +1,7 @@
 import ChatInput from "./components/ChatInput";
 import LocalExecutionBar from "./components/LocalExecutionBar";
 import WorkspacePicker from "./components/WorkspacePicker";
+import ProjectExpertPicker from "./components/ProjectExpertPicker";
 import WorkspaceEditorDialog from "@/layouts/ProjectWorkspaceLayout/WorkspaceEditorDialog";
 import { workspacesApi } from "@/api/modules/workspaces";
 import { notifyWorkspacesChanged } from "@/layouts/ProjectWorkspaceLayout/projectStore";
@@ -11,8 +12,9 @@ export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
     outer.activeAgent?.bridge && outer.resolvedAgentId,
   );
   const showWorkspacePicker = Boolean(outer.isProjectLayout);
+  const showExpertPicker = Boolean(outer.isProjectRuntime);
   const leading =
-    showBridgeBar || showWorkspacePicker ? (
+    showBridgeBar || showWorkspacePicker || showExpertPicker ? (
       <div className="flex flex-wrap items-center gap-2">
         {showWorkspacePicker ? (
           <WorkspacePicker
@@ -22,6 +24,15 @@ export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
             locked={Boolean(outer.activeThreadId)}
             onSelectWorkspace={outer.handleSelectWorkspace}
             onAddWorkspace={() => outer.setWorkspaceEditorOpen(true)}
+          />
+        ) : null}
+        {showExpertPicker ? (
+          <ProjectExpertPicker
+            agents={outer.agents ?? []}
+            selectedExpertId={outer.activeProjectExpertId ?? null}
+            onSelectExpert={(nextId) => {
+              void outer.handleSelectProjectExpert?.(nextId);
+            }}
           />
         ) : null}
         {showBridgeBar && outer.resolvedAgentId ? (

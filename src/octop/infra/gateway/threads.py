@@ -462,8 +462,49 @@ class ThreadRegistry:
         *,
         workspace_id: str | None,
         cwd: str | None | object = ...,
+        workspace_snapshot_json: str | None | object = ...,
+        expert_id: str | None | object = ...,
     ) -> None:
-        self._threads.set_workspace(thread_id, workspace_id=workspace_id, cwd=cwd)
+        self._threads.set_workspace(
+            thread_id,
+            workspace_id=workspace_id,
+            cwd=cwd,
+            workspace_snapshot_json=workspace_snapshot_json,
+            expert_id=expert_id,
+        )
+
+    def set_expert(self, thread_id: str, expert_id: str | None) -> ThreadRow | None:
+        return self._threads.set_expert(thread_id, expert_id)
+
+    def list_by_workspace(
+        self,
+        *,
+        workspace_id: str,
+        user_id: int,
+        limit: int = 200,
+    ) -> list[ThreadRow]:
+        return self._threads.list_by_workspace(workspace_id, user_id, limit=limit)
+
+    def claim_turn_lease(
+        self,
+        thread_id: str,
+        *,
+        owner: str,
+        lease_seconds: int = 90,
+    ) -> str | None:
+        return self._threads.claim_turn_lease(thread_id, owner=owner, lease_seconds=lease_seconds)
+
+    def renew_turn_lease(
+        self,
+        thread_id: str,
+        *,
+        token: str,
+        lease_seconds: int = 90,
+    ) -> bool:
+        return self._threads.renew_turn_lease(thread_id, token=token, lease_seconds=lease_seconds)
+
+    def release_turn_lease(self, thread_id: str, *, token: str) -> bool:
+        return self._threads.release_turn_lease(thread_id, token=token)
 
     def list_threads_for_user(self, *, user_id: int, limit: int = 500) -> list[ThreadRow]:
         return self._threads.list_threads_for_user(user_id=user_id, limit=limit)

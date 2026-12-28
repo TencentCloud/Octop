@@ -12,6 +12,57 @@ from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.host_dirs import normalize_host_path
 
 WorkspaceCapabilityMode = Literal["host_local", "scoped_local", "sandbox_isolated"]
+ExpertPortability = Literal["portable", "env_bound", "external_runtime"]
+
+
+def classify_expert_portability(
+    row: Any,
+    cfg: dict[str, Any] | None = None,
+    *,
+    is_bridge: bool = False,
+) -> dict[str, Any]:
+    """Classify whether an expert can be mounted as a project-thread overlay.
+
+    Modes:
+    - ``portable``: normal expert whose prompt, skills, KB, MCP, and read-only
+      memory can overlay any project workspace regardless of its own default
+      storage backend (local, Docker, COS, S3, Postgres, bwrap).
+    - ``env_bound``: explicitly marked as requiring its own custom environment.
+    - ``external_runtime``: ``managed`` ACP runners or remote ``bridge`` peers;
+      in project mode they are invoked via ``@mention`` / ``ask_agent`` instead
+      of directly overlaying the project workspace runtime.
+    """
+    if is_bridge or bool(getattr(row, "bridge", False)):
+        return {
+            "portability": "external_runtime",
+            "supports_project_overlay": False,
+            "reason_code": "remote_bridge",
+        }
+    agent_kind = str(getattr(row, "kind", None) or "expert").strip().lower()
+    if agent_kind == "managed":
+        return {
+            "portability": "external_runtime",
+            "supports_project_overlay": False,
+            "reason_code": "managed_acp",
+        }
+    if agent_kind == "team":
+        return {
+            "portability": "external_runtime",
+            "supports_project_overlay": False,
+            "reason_code": "team_host",
+        }
+    raw_portability = str((cfg or {}).get("portability") or "").strip().lower()
+    if raw_portability == "env_bound":
+        return {
+            "portability": "env_bound",
+            "supports_project_overlay": False,
+            "reason_code": "env_bound",
+        }
+    return {
+        "portability": "portable",
+        "supports_project_overlay": True,
+        "reason_code": None,
+    }
 
 
 def _unwrap_default_backend_spec(spec: Any) -> Any:

@@ -1862,10 +1862,20 @@ class GlobalProcessor:
             return
 
         agent_row = self._agent_repo.get(agent_id)
+        ws_row = (
+            self._agent_manager.get_workspace_row(agent_id)
+            if agent_row is None and hasattr(self._agent_manager, "get_workspace_row")
+            else None
+        )
+        owner_id = (
+            agent_row.user_id
+            if agent_row is not None
+            else (ws_row.user_id if ws_row is not None else None)
+        )
         team_host = is_team_agent(agent_row)
         user_id = resolve_user_id_for_message(
             msg,
-            agent_owner_id=agent_row.user_id if agent_row is not None else None,
+            agent_owner_id=owner_id,
         )
         session_key = session_key_from_message(msg, agent_id=agent_id)
         channel_type = msg.channel_type or "unknown"
@@ -2134,16 +2144,42 @@ class GlobalProcessor:
                 thread_id=thread_id,
                 history_tracker=history_tracker,
             )
-            async with self.trajectory_turn(
-                agent_id=agent_id,
-                thread_id=thread_id,
-                agent_row=agent_row,
-                usage_tracker=usage_tracker,
-                user_content=None if meta.get("_resume_of") else msg.text or "",
-                source=channel_type,
-                request=request,
-                meta=meta,
-            ) as traj:
+            import contextlib  # noqa: PLC0415
+
+            use_turn_lease = (
+                hasattr(self._agent_manager, "is_project_runtime")
+                and self._agent_manager.is_project_runtime(agent_id)
+                and hasattr(self._thread_registry, "claim_turn_lease")
+            )
+            async with contextlib.AsyncExitStack() as turn_stack:
+                if use_turn_lease:
+                    import os as _os  # noqa: PLC0415
+                    import socket as _socket  # noqa: PLC0415
+
+                    from octop.infra.gateway.process.turn_lease import (  # noqa: PLC0415
+                        acquire_thread_turn_lease,
+                    )
+
+                    lease_owner = f"{_socket.gethostname()}:{_os.getpid()}"
+                    await turn_stack.enter_async_context(
+                        acquire_thread_turn_lease(
+                            self._thread_registry,
+                            thread_id,
+                            owner=lease_owner,
+                        )
+                    )
+                traj = await turn_stack.enter_async_context(
+                    self.trajectory_turn(
+                        agent_id=agent_id,
+                        thread_id=thread_id,
+                        agent_row=agent_row,
+                        usage_tracker=usage_tracker,
+                        user_content=None if meta.get("_resume_of") else msg.text or "",
+                        source=channel_type,
+                        request=request,
+                        meta=meta,
+                    )
+                )
                 async for chunk in iter_with_session_auto_approve(
                     self._agent_manager.stream(agent_id, request),
                     thread_id=thread_id,
@@ -2552,13 +2588,26 @@ class GlobalProcessor:
             agent=agent,
             member_agent_id=agent_id,
         )
-        self._stamp_turn_project_workspace(request, thread_id=thread_id, meta=meta)
+        self._stamp_turn_project_workspace(
+            request,
+            agent_id=agent_id,
+            thread_id=thread_id,
+            meta=meta,
+        )
+        await self._stamp_turn_expert_overlay(
+            request,
+            agent_id=agent_id,
+            thread_id=thread_id,
+            user_id=user_id,
+            meta=meta,
+        )
         return request
 
     def _stamp_turn_project_workspace(
         self,
         request: dict[str, Any],
         *,
+        agent_id: str,
         thread_id: str,
         meta: dict[str, Any] | None,
     ) -> None:
@@ -2576,13 +2625,80 @@ class GlobalProcessor:
                 ws_cwd = getattr(thread, "cwd", None)
         if not isinstance(ws_cwd, str) or not ws_cwd.strip():
             return
+        clean_cwd = ws_cwd.strip()
         configurable = request.get("configurable")
         if not isinstance(configurable, dict):
             configurable = {}
             request["configurable"] = configurable
-        configurable[WORKSPACE_CWD_KEY] = ws_cwd.strip()
+        configurable[WORKSPACE_CWD_KEY] = clean_cwd
         if isinstance(ws_id, str) and ws_id.strip():
             configurable[WORKSPACE_ID_KEY] = ws_id.strip()
+        # Wire octop-harness ChatRequest.working_dir so shell cwd & relative paths align.
+        try:
+            from octop_harness.working_dir import backend_working_dir_problem  # noqa: PLC0415
+
+            agent = self._agent_manager.get_agent(agent_id)
+            backend = getattr(agent, "_backend", None) or getattr(
+                getattr(agent, "workspace", None), "backend", None
+            )
+            if backend is not None and backend_working_dir_problem(backend) is None:
+                request["working_dir"] = clean_cwd
+        except Exception:
+            pass
+
+    async def _stamp_turn_expert_overlay(
+        self,
+        request: dict[str, Any],
+        *,
+        agent_id: str,
+        thread_id: str,
+        user_id: int,
+        meta: dict[str, Any] | None,
+    ) -> None:
+        from octop.infra.agents.middleware.expert_overlay import (  # noqa: PLC0415
+            EXPERT_ID_KEY,
+            EXPERT_OVERLAY_KEY,
+        )
+
+        raw_expert = (meta or {}).get(EXPERT_ID_KEY) if isinstance(meta, dict) else None
+        if not (isinstance(raw_expert, str) and raw_expert.strip()):
+            thread = self._thread_registry.get_thread(thread_id)
+            raw_expert = getattr(thread, "expert_id", None) if thread is not None else None
+        expert_id = raw_expert.strip() if isinstance(raw_expert, str) and raw_expert.strip() else ""
+        if not expert_id:
+            return
+        if not (
+            hasattr(self._agent_manager, "is_project_runtime")
+            and self._agent_manager.is_project_runtime(agent_id)
+        ):
+            return
+        user_row = self._user_repo.get(user_id) if self._user_repo is not None else None
+        if user_row is None:
+            return
+        from octop.infra.agents.project_runtime import compose_expert_overlay  # noqa: PLC0415
+
+        try:
+            composed = await compose_expert_overlay(
+                self._agent_manager,
+                expert_id=expert_id,
+                user=user_row,
+            )
+        except Exception:
+            logger.warning(
+                "failed to compose expert overlay expert=%s thread=%s",
+                expert_id,
+                thread_id,
+                exc_info=True,
+            )
+            return
+        configurable = request.get("configurable")
+        if not isinstance(configurable, dict):
+            configurable = {}
+            request["configurable"] = configurable
+        configurable[EXPERT_ID_KEY] = expert_id
+        configurable[EXPERT_OVERLAY_KEY] = composed["overlay"]
+        if not request.get("model") and composed.get("default_model"):
+            request["model"] = composed["default_model"]
 
     def _apply_turn_hitl_policy(self, thread_id: str, meta: dict[str, Any] | None) -> None:
         raw = (meta or {}).get("hitl_policy")
@@ -2996,6 +3112,11 @@ class GlobalProcessor:
             cfg = getattr(agent, "config", None) if agent is not None else None
             resolved_ref = getattr(cfg, "default_model", None) if cfg is not None else None
         agent_row = self._agent_repo.get(agent_id) if self._agent_repo is not None else None
+        ws_row = (
+            self._agent_manager.get_workspace_row(agent_id)
+            if agent_row is None and hasattr(self._agent_manager, "get_workspace_row")
+            else None
+        )
         user_row = self._user_repo.get(user_id) if self._user_repo is not None else None
         record_turn_usage(
             self._usage_repo,
@@ -3006,7 +3127,7 @@ class GlobalProcessor:
             outcome=outcome,
             expected_turn=expected_turn,
             model_ref=str(resolved_ref) if resolved_ref else None,
-            agent_name=str(getattr(agent_row, "name", "") or ""),
+            agent_name=str(getattr(agent_row, "name", "") or getattr(ws_row, "title", "") or ""),
             username=str(getattr(user_row, "username", "") or ""),
         )
 

@@ -10,6 +10,12 @@ export interface WorkspaceCapability {
   reason_code: string | null;
 }
 
+export interface ExpertPortability {
+  portability: "portable" | "env_bound" | "external_runtime";
+  supports_project_overlay: boolean;
+  reason_code: string | null;
+}
+
 export interface OctopAgent extends AgentRuntimeApiFields {
   /** Surrogate integer primary key from the database. */
   id: number;
@@ -28,6 +34,8 @@ export interface OctopAgent extends AgentRuntimeApiFields {
   is_owner?: boolean;
   /** Backend host-workspace compatibility metadata. */
   workspace_capability?: WorkspaceCapability | null;
+  /** Whether this expert can overlay a decoupled project thread. */
+  portability?: ExpertPortability | null;
   /** Whether this expert's backend and the viewer's policy allow script cron jobs. */
   script_cron_supported?: boolean;
   name: string;

@@ -41,7 +41,6 @@ import { ProjectShellProvider } from "./projectShellContext";
 import {
   dispatchOpenWorkspaceDock,
   notifyWorkspacesChanged,
-  pickExpertForWorkspace,
   useProjectWorkspaceStore,
 } from "./projectStore";
 import {
@@ -206,27 +205,16 @@ export default function ProjectWorkspaceLayout({
   const handleNewChatInWorkspace = useCallback(
     (ws: WorkspaceTreeItem) => {
       if (ws.path_status === "missing_dir") return;
-      const expertId = pickExpertForWorkspace(
-        ws,
-        agents,
-        store.prefs.lastAgentByWorkspace,
-        activeAgentId,
-      );
       store.setActiveWorkspaceId(ws.workspace_id);
       store.expandWorkspace(ws.workspace_id);
-      if (expertId) {
-        setActiveAgent(expertId);
-        navigate(
-          `/chat/${encodeURIComponent(expertId)}?workspace=${encodeURIComponent(
-            ws.workspace_id,
-          )}`,
-        );
-      } else {
-        navigate(`/chat?workspace=${encodeURIComponent(ws.workspace_id)}`);
-      }
+      navigate(
+        `/chat/${encodeURIComponent(ws.workspace_id)}?workspace=${encodeURIComponent(
+          ws.workspace_id,
+        )}`,
+      );
       if (isMobile) setMobileSheetOpen(false);
     },
-    [activeAgentId, agents, isMobile, navigate, setActiveAgent, store],
+    [isMobile, navigate, store],
   );
 
   const handleNewUngroupedChat = useCallback(() => {
