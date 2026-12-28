@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@octop/ui";
 import { ChatFilePreviewProvider } from "../ChatFilePreviewContext";
@@ -38,7 +44,11 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
+const viewer = vi.hoisted(() => ({ id: 1 }));
+vi.mock("@/hooks/useCurrentUser", () => ({ useCurrentUser: () => viewer }));
+
 const checkpoints = vi.hoisted(() => ({
+  latestMessage: vi.fn(),
   turnSummary: vi.fn(),
   turnDiff: vi.fn(),
   rewindPreview: vi.fn(),
@@ -66,11 +76,15 @@ function writeMessage(path = "src/app.py"): ChatMessage {
   };
 }
 
-function renderCard(messages: ChatMessage[], threadId: string | null = "th-1") {
+function renderCard(
+  messages: ChatMessage[],
+  threadId: string | null = "th-1",
+  isLatestTurn = false,
+) {
   const openFilePreview = vi.fn();
   const openGitChange = vi.fn();
   const openTurnDiff = vi.fn();
-  const view = render(
+  const card = (streaming = false) => (
     <App>
       <ChatFilePreviewProvider
         openFilePreview={openFilePreview}
@@ -80,19 +94,30 @@ function renderCard(messages: ChatMessage[], threadId: string | null = "th-1") {
         threadId={threadId}
       >
         <TurnFileChangeCard
-          messages={messages}
+          messages={[...messages]}
+          isLatestTurn={isLatestTurn}
+          streaming={streaming}
           agentId="ag-1"
           onOpenList={vi.fn()}
         />
       </ChatFilePreviewProvider>
-    </App>,
+    </App>
   );
-  return { ...view, openFilePreview, openGitChange, openTurnDiff };
+  const view = render(card());
+  return {
+    ...view,
+    update: (streaming = false) => view.rerender(card(streaming)),
+    openFilePreview,
+    openGitChange,
+    openTurnDiff,
+  };
 }
 
 describe("TurnFileChangeCard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    viewer.id = 1;
+    checkpoints.latestMessage.mockResolvedValue({ message_id: null });
     turnSummaryCache.clear();
     checkpoints.turnSummary.mockResolvedValue({
       files: [],
@@ -100,6 +125,126 @@ describe("TurnFileChangeCard", () => {
       deletions: 0,
       reverted: false,
     });
+  });
+
+  it("reads historical misses once and retries only the latest text-only turn", async () => {
+    vi.useFakeTimers();
+    try {
+      const views = Array.from({ length: 4 }, (_, i) =>
+        renderCard(
+          [{ ...writeMessage(), id: String(i), toolData: undefined }],
+          "th-1",
+          i === 3,
+        ),
+      );
+      await act(async () => {});
+      for (const view of views) view.update();
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      expect(checkpoints.turnSummary.mock.calls.map(([, , id]) => id)).toEqual([
+        "0",
+        "1",
+        "2",
+        "3",
+        "3",
+      ]);
+      expect(checkpoints.latestMessage).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("coalesces concurrent reads but keeps separate viewers isolated", async () => {
+    const messages = [writeMessage()];
+    renderCard(messages);
+    renderCard(messages);
+    expect(checkpoints.turnSummary).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    viewer.id = 2;
+    renderCard(messages);
+    await act(async () => {});
+    expect(checkpoints.turnSummary).toHaveBeenCalledTimes(2);
+  });
+
+  it("resolves a late live checkpoint once, reuses its summary and reviews its real ID", async () => {
+    vi.useFakeTimers();
+    try {
+      checkpoints.latestMessage
+        .mockResolvedValueOnce({ message_id: null })
+        .mockResolvedValueOnce({ message_id: "server-id" });
+      const view = renderCard([writeMessage()], "th-1", true);
+      await act(async () => {});
+      view.update();
+      expect(checkpoints.turnSummary).toHaveBeenCalledTimes(1);
+      checkpoints.turnSummary.mockImplementation(
+        async (_agent, _thread, id) => ({
+          files:
+            id === "server-id"
+              ? [{ path: "src/app.py", added: 1, removed: 0 }]
+              : [],
+          reverted: false,
+        }),
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+      expect(checkpoints.turnSummary.mock.calls.map(([, , id]) => id)).toEqual([
+        "assistant-1",
+        "assistant-1",
+        "server-id",
+      ]);
+      expect(checkpoints.latestMessage).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId("turn-undo")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /1 个文件变更/ }));
+      fireEvent.click(screen.getByRole("button", { name: "查看本轮改动" }));
+      expect(view.openTurnDiff).toHaveBeenCalledWith(
+        "ag-1",
+        "th-1",
+        "server-id",
+        "src/app.py",
+        "src/app.py",
+      );
+      view.unmount();
+      renderCard([writeMessage()], "th-1", true);
+      await act(async () => {});
+      expect(checkpoints.turnSummary).toHaveBeenCalledTimes(3);
+      expect(checkpoints.latestMessage).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never offers undo for a different latest checkpoint", async () => {
+    checkpoints.latestMessage.mockResolvedValue({ message_id: "earlier" });
+    checkpoints.turnSummary
+      .mockResolvedValueOnce({ files: [] })
+      .mockResolvedValueOnce({
+        files: [{ path: "other.txt", added: 1, removed: 0 }],
+      });
+    const view = renderCard([writeMessage()], "th-1", true);
+    await act(async () => {});
+    expect(checkpoints.turnSummary).toHaveBeenCalledWith(
+      "ag-1",
+      "th-1",
+      "earlier",
+    );
+    expect(screen.queryByTestId("turn-undo")).not.toBeInTheDocument();
+    view.unmount();
+  });
+
+  it("discards a pending read if the stream resumes before the response", async () => {
+    let finish!: () => void;
+    checkpoints.turnSummary.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({ files: [{ path: "src/app.py", added: 1, removed: 0 }] });
+      }),
+    );
+    const view = renderCard([writeMessage()]);
+    view.update(true);
+    await act(async () => finish());
+    expect(turnSummaryCache.size).toBe(0);
+    view.update(false);
+    await act(async () => {});
+    expect(checkpoints.turnSummary).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("turn-undo")).not.toBeInTheDocument();
   });
 
   it("counts a virtual write and its absolute checkpoint once and reviews the original path", async () => {
@@ -233,6 +378,10 @@ describe("TurnFileChangeCard", () => {
       expect(checkpoints.rewindPreview).toHaveBeenCalled();
     });
     expect(await screen.findByText("可回滚")).toBeInTheDocument();
+    checkpoints.turnSummary.mockResolvedValueOnce({
+      files: [{ path: "src/app.py", added: 2, removed: 0 }],
+      reverted: true,
+    });
     fireEvent.click(screen.getByRole("button", { name: /回滚 \(1\)/ }));
     await waitFor(() => {
       expect(checkpoints.rewindApply).toHaveBeenCalledWith(
@@ -241,6 +390,10 @@ describe("TurnFileChangeCard", () => {
         "assistant-1",
       );
     });
+    expect(
+      await screen.findByTestId("turn-change-reverted"),
+    ).toBeInTheDocument();
+    expect(checkpoints.turnSummary).toHaveBeenCalledTimes(2);
   });
 
   it("blocks undo when any file is unsafe (all-or-nothing)", async () => {
@@ -409,8 +562,9 @@ describe("TurnFileChangeCard", () => {
     ).toBeNull();
   });
 
-  it("Open still opens the file viewer", () => {
+  it("Open still opens the file viewer", async () => {
     const { openFilePreview } = renderCard([writeMessage()]);
+    await act(async () => {});
     fireEvent.click(screen.getByRole("button", { name: /1 个文件变更/ }));
     fireEvent.click(screen.getByRole("button", { name: "打开" }));
     expect(openFilePreview).toHaveBeenCalledWith("src/app.py", "ag-1");

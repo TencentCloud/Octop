@@ -29,6 +29,7 @@ import magpieLogo from "./magpie.svg";
 
 export const PROVIDER_LOGOS: Record<string, string> = {
   openai: openaiLogo,
+  "openai-compatible": openaiLogo,
   anthropic: anthropicLogo,
   gemini: geminiLogo,
   deepseek: deepseekLogo,

@@ -313,6 +313,20 @@ describe("mapBridgeAgent", () => {
 });
 
 describe("agentsSnapshotEqual", () => {
+  it("distinguishes a failed roster read from an empty team", () => {
+    const team = agent("A", "running", {
+      kind: "team",
+      member_ids: [],
+      members: [],
+    });
+    expect(
+      agentsSnapshotEqual(
+        [{ ...team, roster_state: "unknown" }],
+        [{ ...team, roster_state: "ready" }],
+      ),
+    ).toBe(false);
+  });
+
   it("notices expert default model, knowledge bases, and connectors", () => {
     const base = [
       agent("A", "running", {

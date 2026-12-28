@@ -1,4 +1,5 @@
 import { act, render, screen, within } from "@testing-library/react";
+import { ModalProvider } from "@octop/ui";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesktopUpdateProgress } from "@/utils/desktopBridge";
@@ -53,7 +54,7 @@ afterEach(() => {
 describe("<DesktopUpdatePanel />", () => {
   it("confirms in the page and only then asks the shell to install", async () => {
     const user = userEvent.setup();
-    render(<DesktopUpdatePanel />);
+    render(<DesktopUpdatePanel />, { wrapper: ModalProvider });
 
     expect(await screen.findByText("v1.0.4")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -70,6 +71,7 @@ describe("<DesktopUpdatePanel />", () => {
     );
 
     const dialog = await screen.findByRole("dialog");
+    expect(document.querySelector("[data-octop-confirm-host]")).toBeNull();
     expect(dialog).toHaveTextContent(
       "advancedSettings.update.shellConfirmTitle",
     );
@@ -102,7 +104,7 @@ describe("<DesktopUpdatePanel />", () => {
 
   it("shows shell progress on the page and stops the bar on failure", async () => {
     const user = userEvent.setup();
-    render(<DesktopUpdatePanel />);
+    render(<DesktopUpdatePanel />, { wrapper: ModalProvider });
     expect(await screen.findByText("v1.0.4")).toBeInTheDocument();
     expect(progressListener).toBeTypeOf("function");
 
@@ -112,6 +114,7 @@ describe("<DesktopUpdatePanel />", () => {
       }),
     );
     const dialog = await screen.findByRole("dialog");
+    expect(document.querySelector("[data-octop-confirm-host]")).toBeNull();
     await user.click(
       within(dialog).getByRole("button", {
         name: "advancedSettings.update.upgradeButton",

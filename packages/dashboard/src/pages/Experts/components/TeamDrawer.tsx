@@ -147,6 +147,16 @@ export default function TeamDrawer({
   const [pathMappings, setPathMappings] = useState<PathMapping[]>([]);
   const [templateFiles, setTemplateFiles] = useState<TeamTemplateFile[]>([]);
   const [templateLoading, setTemplateLoading] = useState(false);
+  // A list snapshot is for display only. PATCH replaces the entire roster.
+  const [roster, setRoster] = useState<{
+    teamId: string;
+    error?: string;
+  } | null>(null);
+  const rosterReady =
+    mode === "create" ||
+    (roster !== null &&
+      roster.teamId === team?.agent_id &&
+      roster.error === undefined);
   const [rosterExtras, setRosterExtras] = useState<TeamMemberOption[]>([]);
   const [visibility, setVisibility] = useState<ResourceVisibilityMode>("owner");
   const [groupIds, setGroupIds] = useState<string[]>([]);
@@ -166,9 +176,10 @@ export default function TeamDrawer({
     Form.useWatch("backend_choice", form) ?? DEFAULT_BACKEND;
 
   useEffect(() => {
+    setRoster(null);
+    setRosterExtras([]);
     if (!open) {
       iconTouchedRef.current = false;
-      setRosterExtras([]);
       setPathMappings([]);
       setVisibility("owner");
       setGroupIds([]);
@@ -185,7 +196,7 @@ export default function TeamDrawer({
         description: team.description ?? "",
         default_model: defaultModelToForm(team.default_model),
         welcome_message: team.welcome_message ?? "",
-        member_ids: team.member_ids ?? [],
+        member_ids: [],
         backend_choice: DEFAULT_BACKEND,
         composite_default: DEFAULT_BACKEND,
         root_dir: undefined,
@@ -219,6 +230,13 @@ export default function TeamDrawer({
         .get(team.agent_id)
         .then((record) => {
           if (cancelled) return;
+          if (record.roster_state === "unknown") {
+            setRoster({
+              teamId: team.agent_id,
+              error: t("experts.teams.membersUnavailable"),
+            });
+            return;
+          }
           form.setFieldsValue({
             name: record.name,
             description: record.description ?? "",
@@ -249,9 +267,18 @@ export default function TeamDrawer({
                   : undefined,
             })),
           );
+          setRoster({ teamId: team.agent_id });
         })
-        .catch(() => {
-          if (!cancelled) setRosterExtras([]);
+        .catch((error) => {
+          if (cancelled) return;
+          setRoster({
+            teamId: team.agent_id,
+            error: apiErrorMessage(
+              error,
+              t("experts.teams.membersUnavailable"),
+              t,
+            ),
+          });
         });
       return () => {
         cancelled = true;
@@ -272,7 +299,6 @@ export default function TeamDrawer({
     setPathMappings([]);
     setIconUrl(TEAM_AVATAR_URL);
     setAvatarFile(null);
-    setRosterExtras([]);
   }, [createBackendChoice, form, mode, open, t, team]);
 
   useEffect(() => {
@@ -314,6 +340,7 @@ export default function TeamDrawer({
     );
 
   const handleSubmit = async () => {
+    if (!rosterReady) return;
     const values = await form.validateFields().catch(() => undefined);
     if (!values) return;
     if (mode === "create" && values.backend_choice === "composite") {
@@ -676,22 +703,30 @@ export default function TeamDrawer({
 
             {/* ── Skills & resources (members are the team's capability) ── */}
             <ExpertDrawerSection id={SECTION_IDS.resources}>
-              <Form.Item
-                name="member_ids"
-                label={t("experts.teams.members")}
-                tooltip={t("experts.teams.membersHint")}
-                rules={[
-                  {
-                    validator: async (_, value: string[]) => {
-                      if (selectedRosterIds(value, pickerExperts).length < 2) {
-                        throw new Error(t("experts.teams.membersMin"));
-                      }
+              {rosterReady ? (
+                <Form.Item
+                  name="member_ids"
+                  label={t("experts.teams.members")}
+                  tooltip={t("experts.teams.membersHint")}
+                  rules={[
+                    {
+                      validator: async (_, value: string[]) => {
+                        if (
+                          selectedRosterIds(value, pickerExperts).length < 2
+                        ) {
+                          throw new Error(t("experts.teams.membersMin"));
+                        }
+                      },
                     },
-                  },
-                ]}
-              >
-                <TeamMemberPicker experts={pickerExperts} />
-              </Form.Item>
+                  ]}
+                >
+                  <TeamMemberPicker experts={pickerExperts} />
+                </Form.Item>
+              ) : roster?.error ? (
+                <Alert type="error" showIcon message={roster.error} />
+              ) : (
+                <Spin size="small" />
+              )}
               {sharingAvailable ? (
                 <ResourceVisibilityFormItem
                   allowOwner
@@ -755,7 +790,7 @@ export default function TeamDrawer({
           <Button
             type="primary"
             loading={submitting}
-            disabled={hasNoModels}
+            disabled={hasNoModels || !rosterReady}
             title={hasNoModels ? t("experts.noModelsWarning") : undefined}
             onClick={() => void handleSubmit()}
           >

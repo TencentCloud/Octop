@@ -171,7 +171,7 @@ export function EditAgentDrawerPanels({
                           file,
                         );
                         setIconUrl(result.icon_url);
-                        await refresh({ silent: true });
+                        await refresh({ silent: true, force: true });
                       } catch (err) {
                         message.error(
                           apiErrorMessage(
@@ -199,7 +199,7 @@ export function EditAgentDrawerPanels({
                           body: JSON.stringify({ icon_url: nextUrl }),
                         });
                         setIconUrl(nextUrl);
-                        await refresh({ silent: true });
+                        await refresh({ silent: true, force: true });
                       } catch (err) {
                         message.error(
                           apiErrorMessage(
@@ -219,7 +219,7 @@ export function EditAgentDrawerPanels({
                       try {
                         await octopAgentsApi.deleteAvatar(agent.agent_id);
                         setIconUrl(null);
-                        await refresh({ silent: true });
+                        await refresh({ silent: true, force: true });
                       } catch (err) {
                         message.error(
                           apiErrorMessage(
