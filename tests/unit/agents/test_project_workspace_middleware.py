@@ -133,6 +133,8 @@ async def test_resume_hitl_forwards_workspace_configurable_only_when_bound(
     manager._active_invocations = {}
     manager._archive_tasks = {}
     manager._history_backfills = {}
+    manager._maintenance_holds = {}
+    manager._reload_dirty = {}
     manager._reclaim_pending = set()
     manager._reclaim_holds = {}
     manager._reclaim_task = None
