@@ -25,6 +25,7 @@ describe("pathPermissionKeys", () => {
 
   it("matches workbench and legacy aliases", () => {
     expect(isWorkbenchPath("/workbench")).toBe(true);
+    expect(pathPermissionKeys("/live-control")).toEqual([...PERM.desktop]);
     expect(pathPermissionKeys("/workbench")).toEqual([...PERM.workbench]);
     expect(pathPermissionKeys("/workbench/terminal")).toEqual([
       ...PERM.terminal,

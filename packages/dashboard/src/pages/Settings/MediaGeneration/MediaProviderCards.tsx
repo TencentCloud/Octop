@@ -23,6 +23,7 @@ import type {
 } from "@/api/modules/mediaGeneration";
 import {
   providerLogo,
+  providerRequiresApiKey,
   type MediaGenerationDraft,
   type MediaProviderDraft,
   type ProviderModalMode,
@@ -41,6 +42,8 @@ const ICON_BTN_CLASS =
 
 export function MediaProviderCards({
   config,
+  presetMap,
+  presetDisplayName,
   unconfiguredPresets,
   saving,
   testing,
@@ -51,6 +54,8 @@ export function MediaProviderCards({
   handleTest,
 }: {
   config: MediaGenerationDraft;
+  presetMap: Map<MediaProviderName, MediaProviderPreset>;
+  presetDisplayName: (preset: MediaProviderPreset) => string;
   unconfiguredPresets: MediaProviderPreset[];
   saving: boolean;
   testing: string | null;
@@ -77,7 +82,11 @@ export function MediaProviderCards({
       ) : (
         <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3">
           {config.providers.map((provider) => {
-            const statusReady = provider.api_key_set;
+            const requiresKey = providerRequiresApiKey(
+              provider.provider,
+              presetMap.get(provider.provider),
+            );
+            const statusReady = !requiresKey || provider.api_key_set;
             const logo = providerLogo(provider.provider);
             return (
               <OctopCard
@@ -111,9 +120,11 @@ export function MediaProviderCards({
                         }
                       >
                         {t(
-                          statusReady
+                          provider.api_key_set
                             ? "mediaGeneration.authorized"
-                            : "mediaGeneration.unauthorized",
+                            : statusReady
+                              ? "mediaGeneration.configured"
+                              : "mediaGeneration.unauthorized",
                         )}
                       </OctopCardState>
                     </OctopCardNameRow>
@@ -247,6 +258,7 @@ export function MediaProviderCards({
           })}
 
           {unconfiguredPresets.map((preset) => {
+            const label = presetDisplayName(preset);
             return (
               <OctopCard
                 key={`preset-${preset.provider}`}
@@ -257,13 +269,13 @@ export function MediaProviderCards({
                   <OctopCardIcon style={{ background: "transparent" }}>
                     <img
                       src={providerLogo(preset.provider)}
-                      alt={preset.display_name}
+                      alt={label}
                       className={CATALOG_LOGO_CLASS}
                     />
                   </OctopCardIcon>
                   <OctopCardTitleBlock>
                     <OctopCardNameRow>
-                      <OctopCardName>{preset.display_name}</OctopCardName>
+                      <OctopCardName>{label}</OctopCardName>
                       <OctopCardState
                         style={{
                           color: "#fa8c16",
@@ -312,9 +324,13 @@ export function MediaProviderCards({
                     </span>
                     <span
                       className={DETAIL_VALUE_CLASS}
-                      title={preset.video_models[0]}
+                      title={
+                        preset.video_models[0] ||
+                        t("mediaGeneration.customModelCardValue")
+                      }
                     >
-                      {preset.video_models[0]}
+                      {preset.video_models[0] ||
+                        t("mediaGeneration.customModelCardValue")}
                     </span>
                   </div>
                   {preset.three_d_models.length > 0 && (
