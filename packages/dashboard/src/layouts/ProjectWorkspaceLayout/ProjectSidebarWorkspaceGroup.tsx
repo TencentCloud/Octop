@@ -1,0 +1,323 @@
+import {
+  Badge,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@octop/ui";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  FolderOpen,
+  GitBranch,
+  MoreHorizontal,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
+import type {
+  WorkspaceThreadItem,
+  WorkspaceTreeItem,
+} from "../../api/modules/workspaces";
+import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
+
+interface ProjectSidebarWorkspaceGroupProps {
+  workspace: WorkspaceTreeItem;
+  isExpanded: boolean;
+  active: boolean;
+  suffix: string;
+  prevSamePin: boolean;
+  nextSamePin: boolean;
+  defaultExpert: string | null;
+  activeThreadId: string | null;
+  agentNameById: Map<string, string>;
+  onToggleExpand: (workspaceId: string) => void;
+  onEditWorkspace: (workspace: WorkspaceTreeItem) => void;
+  onRemoveWorkspace: (workspace: WorkspaceTreeItem) => void;
+  onTogglePinWorkspace: (workspace: WorkspaceTreeItem) => void;
+  onMoveWorkspaceOrder?: (
+    workspaceId: string,
+    direction: "up" | "down",
+  ) => void;
+  onNewChatInWorkspace: (workspace: WorkspaceTreeItem) => void;
+  onOpenWorkspaceFiles: (workspace: WorkspaceTreeItem) => void;
+  onSelectThread: (thread: WorkspaceThreadItem) => void;
+  onRenameThread?: (thread: WorkspaceThreadItem, title: string) => void;
+  onPinThread?: (thread: WorkspaceThreadItem, pinned: boolean) => void;
+  onDeleteThread?: (thread: WorkspaceThreadItem) => void;
+}
+
+export function ProjectSidebarWorkspaceGroup({
+  workspace: ws,
+  isExpanded,
+  active,
+  suffix,
+  prevSamePin,
+  nextSamePin,
+  defaultExpert,
+  activeThreadId,
+  agentNameById,
+  onToggleExpand,
+  onEditWorkspace,
+  onRemoveWorkspace,
+  onTogglePinWorkspace,
+  onMoveWorkspaceOrder,
+  onNewChatInWorkspace,
+  onOpenWorkspaceFiles,
+  onSelectThread,
+  onRenameThread,
+  onPinThread,
+  onDeleteThread,
+}: ProjectSidebarWorkspaceGroupProps) {
+  const { t } = useTranslation();
+  const missing = ws.path_status === "missing_dir";
+
+  return (
+    <div
+      data-testid={`workspace-group-${ws.workspace_id}`}
+      className="rounded-md"
+    >
+      <div
+        className={cn(
+          "group/ws flex items-center gap-1 rounded-md px-1.5 py-1 text-sm transition-colors",
+          active
+            ? "bg-sidebar-accent/70 text-foreground"
+            : "hover:bg-sidebar-accent/50",
+          missing && "opacity-70",
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => onToggleExpand(ws.workspace_id)}
+          aria-expanded={isExpanded}
+          aria-label={t(
+            isExpanded ? "common.collapse" : "common.expand",
+            isExpanded ? "收起" : "展开",
+          )}
+          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
+        >
+          {isExpanded ? (
+            <ChevronDown className="size-3.5" />
+          ) : (
+            <ChevronRight className="size-3.5" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onToggleExpand(ws.workspace_id)}
+          title={
+            missing
+              ? `${ws.path} (${t("project.sidebar.missingDir", "目录不存在")})`
+              : ws.path
+          }
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left"
+        >
+          {missing ? (
+            <AlertTriangle
+              className="size-3.5 shrink-0 text-amber-500"
+              aria-hidden
+            />
+          ) : isExpanded ? (
+            <FolderOpen
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+          ) : (
+            <Folder
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+          )}
+          <span className="truncate text-[13px] font-medium">{ws.title}</span>
+          {suffix && (
+            <span className="shrink-0 truncate text-[11px] text-muted-foreground">
+              {suffix}
+            </span>
+          )}
+          {ws.is_git_repo && !missing && (
+            <GitBranch
+              className="size-3 shrink-0 text-muted-foreground/70"
+              aria-label="Git"
+            />
+          )}
+          {ws.pinned && (
+            <Pin
+              className="size-3 shrink-0 text-muted-foreground/70"
+              aria-hidden
+            />
+          )}
+        </button>
+
+        {missing && (
+          <Badge
+            variant="outline"
+            className="h-4 shrink-0 border-amber-500/40 px-1 text-[10px] text-amber-600 dark:text-amber-400"
+          >
+            {t("project.sidebar.missingDir", "目录不存在")}
+          </Badge>
+        )}
+
+        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/ws:opacity-100 focus-within:opacity-100">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  disabled={missing}
+                  onClick={() => onNewChatInWorkspace(ws)}
+                  aria-label={`${t("project.sidebar.newChat", "新建对话")} - ${ws.title}`}
+                  className="inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              }
+            />
+            <TooltipContent side="top">
+              {missing
+                ? t(
+                    "project.sidebar.missingDirNewChatHint",
+                    "目录不存在，无法新建对话",
+                  )
+                : t("project.sidebar.newChat", "在此工作区新建对话")}
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  disabled={missing}
+                  onClick={() => onOpenWorkspaceFiles(ws)}
+                  aria-label={`${t("project.sidebar.openFiles", "查看文件")} - ${ws.title}`}
+                  className="inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <FolderOpen className="size-3.5" />
+                </button>
+              }
+            />
+            <TooltipContent side="top">
+              {missing
+                ? t(
+                    "project.sidebar.missingDirFilesHint",
+                    "目录不存在，无法浏览文件",
+                  )
+                : t("project.sidebar.openFiles", "查看文件")}
+            </TooltipContent>
+          </Tooltip>
+
+          <Menu>
+            <MenuTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={`${t("common.more", "更多")} - ${ws.title}`}
+                  className="inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                >
+                  <MoreHorizontal className="size-3.5" />
+                </button>
+              }
+            />
+            <MenuContent align="end" className="w-48">
+              {defaultExpert && (
+                <>
+                  <div className="truncate px-2 py-1 text-[11px] text-muted-foreground">
+                    {t("project.sidebar.defaultExpert", "默认专家")}:{" "}
+                    {defaultExpert}
+                  </div>
+                  <MenuSeparator />
+                </>
+              )}
+              <MenuItem onClick={() => onEditWorkspace(ws)}>
+                <Pencil className="mr-2 size-3.5" />
+                {t("project.sidebar.editWorkspace", "编辑工作区")}
+              </MenuItem>
+              <MenuItem onClick={() => onTogglePinWorkspace(ws)}>
+                {ws.pinned ? (
+                  <>
+                    <PinOff className="mr-2 size-3.5" />
+                    {t("project.sidebar.unpin", "取消置顶")}
+                  </>
+                ) : (
+                  <>
+                    <Pin className="mr-2 size-3.5" />
+                    {t("project.sidebar.pin", "置顶工作区")}
+                  </>
+                )}
+              </MenuItem>
+              {onMoveWorkspaceOrder && prevSamePin && (
+                <MenuItem
+                  onClick={() => onMoveWorkspaceOrder(ws.workspace_id, "up")}
+                >
+                  <ArrowUp className="mr-2 size-3.5" />
+                  {t("project.sidebar.moveUp", "上移")}
+                </MenuItem>
+              )}
+              {onMoveWorkspaceOrder && nextSamePin && (
+                <MenuItem
+                  onClick={() => onMoveWorkspaceOrder(ws.workspace_id, "down")}
+                >
+                  <ArrowDown className="mr-2 size-3.5" />
+                  {t("project.sidebar.moveDown", "下移")}
+                </MenuItem>
+              )}
+              <MenuSeparator />
+              <MenuItem
+                className="text-destructive focus:text-destructive"
+                onClick={() => onRemoveWorkspace(ws)}
+              >
+                <Trash2 className="mr-2 size-3.5" />
+                {t("project.sidebar.remove", "移出列表（保留历史）")}
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        </div>
+      </div>
+
+      {isExpanded && (
+        <div className="mt-0.5 ml-3 border-l border-sidebar-border/80 pl-2">
+          {ws.threads.length === 0 ? (
+            <button
+              type="button"
+              disabled={missing}
+              onClick={() => onNewChatInWorkspace(ws)}
+              className="w-full cursor-pointer rounded px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-sidebar-accent/40 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {missing
+                ? t("project.sidebar.missingDirEmpty", "目录不存在，请重新绑定")
+                : t("project.sidebar.startFirstChat", "+ 发起该项目的首个对话")}
+            </button>
+          ) : (
+            ws.threads.map((thread) => (
+              <ProjectSidebarThreadRow
+                key={thread.thread_id}
+                thread={thread}
+                active={activeThreadId === thread.thread_id}
+                expertName={
+                  agentNameById.get(thread.agent_id) || thread.agent_id
+                }
+                onSelectThread={onSelectThread}
+                onRenameThread={onRenameThread}
+                onPinThread={onPinThread}
+                onDeleteThread={onDeleteThread}
+              />
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,21 +1,13 @@
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  useMemo,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  useLocation,
   useNavigate,
   useParams,
-  useLocation,
   useSearchParams,
 } from "react-router-dom";
 import { GraduationCap, Users } from "lucide-react";
 import { message as antMessage } from "@/utils/message";
-import { showConfirmModal } from "@/utils/confirmModal";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useHitlEnabled } from "@/hooks/useHitlEnabled";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -26,26 +18,14 @@ import { useSessions, fetchAndSyncSessionArtifacts } from "./hooks/useSessions";
 import * as chatStore from "./hooks/chatStore";
 import { useChatSidebarState } from "./hooks/useChatSidebarState";
 import { useChatHistoryRail } from "./hooks/useChatHistoryRail";
-import { useChatDockPanel } from "./hooks/useChatDockPanel";
-import { useBrowserToolDetection } from "./hooks/useBrowserToolDetection";
-import { listDockFilePathsForTree } from "./utils/dockFilePath";
-import {
-  shouldJumpToChromeInstall,
-  WORKBENCH_BROWSER_PATH,
-} from "./utils/chromeInstallGate";
-import { isBrowserToolName, isFileToolName } from "./constants";
-import { browserApi } from "@/api/modules/browser";
-import { type ChatInputHandle } from "./components/ChatInput";
+import { useChatPrefill } from "./hooks/useChatPrefill";
+import { useChatBrowserDock } from "./hooks/useChatBrowserDock";
+import { isFileToolName } from "./constants";
 import { useExpertChatWelcome } from "./hooks/useExpertQuickCards";
 import { useChatCatalogs } from "./hooks/useChatCatalogs";
 import { useAgent, selectEnabledExperts } from "@/context/AgentContext";
 import { useLayoutMode } from "@/context/LayoutModeContext";
 import { useProjectChatWorkspace } from "./hooks/useProjectChatWorkspace";
-import {
-  WORKSPACE_OPEN_DOCK_EVENT,
-  type OpenWorkspaceDockDetail,
-} from "@/layouts/ProjectWorkspaceLayout/types";
-import { useBrowserSessionState } from "@/hooks/useBrowserSessionState";
 import { prefetchVoiceConfig } from "@/hooks/useVoiceConfig";
 import {
   canReadAgentRuntimeStatus,
@@ -53,18 +33,13 @@ import {
 } from "@/utils/sharedExpert";
 import { isRemoteShadowAgent } from "@/utils/remoteExpert";
 import { isTeamAgent } from "@/utils/teamAgent";
-import type { ChatDockAddTabHandlers } from "./components/ChatDockPanel";
-import { dockTabIdForToolCall } from "./ChatToolDockContext";
 import { publicShareAvailable } from "./utils/publicShareHost";
 import { findPendingAsk, hasPendingHitl } from "./utils/pendingHitl";
 import { isAgentChatReady } from "@/utils/agentError";
 import { useMemoryMaintenance } from "./hooks/useMemoryMaintenance";
 import { useHistoryMigration } from "./hooks/useHistoryMigration";
 import { latestTodoPlan } from "@/utils/parseWriteTodos";
-import {
-  usePluginToolUis,
-  setPluginUiDockHandlers,
-} from "@/plugins/toolRenderers";
+import { usePluginToolUis } from "@/plugins/toolRenderers";
 import {
   peekPendingSearchJump,
   takePendingSearchJump,
@@ -74,7 +49,8 @@ import { revalidateSearchFileJump } from "./utils/searchFileJump";
 export function useChatPageSession() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const location = useLocation();
+  // Keep location subscription aligned with prior behavior on route changes.
+  useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   prefetchVoiceConfig();
   const { agentId: routeAgentId, threadId } = useParams<{
@@ -98,10 +74,10 @@ export function useChatPageSession() {
     agentId: string;
     threadId: string;
   } | null>(null);
-  const openShare = useCallback((threadId: string, agentId?: string | null) => {
-    if (!publicShareAvailable() || !agentId || !threadId) return;
+  const openShare = useCallback((tid: string, agentId?: string | null) => {
+    if (!publicShareAvailable() || !agentId || !tid) return;
     if (isRemoteShadowAgent({ agent_id: agentId })) return;
-    setShareTarget({ agentId, threadId });
+    setShareTarget({ agentId, threadId: tid });
   }, []);
   const [browserRecording, setBrowserRecording] = useState(false);
   const [browserRecordingId, setBrowserRecordingId] = useState<string | null>(
@@ -117,46 +93,7 @@ export function useChatPageSession() {
     handleSidebarResizeStart,
   } = useChatSidebarState(isMobile);
 
-  // Pre-fill text from router state or module-level pending prefill
-  // (set by cron-jobs suggestions before navigating here).
-  // Stored as a ref (not state) so it never triggers a parent re-render —
-  // re-renders would cause ChatInput to receive a new initialText prop and
-  // potentially overwrite text the user is already editing.
-  const prefillInputRef = useRef(
-    chatStore.consumePendingPrefillText() ||
-      ((location.state as { prefillInput?: string } | null)?.prefillInput ??
-        ""),
-  );
-  // Imperative handle to push a new prefill into the already-mounted ChatInput.
-  const chatInputRef = useRef<ChatInputHandle | null>(null);
-
-  // Clear the router state after consuming prefillInput so it doesn't persist
-  // on subsequent visits or page refreshes.
-  const clearPrefillRouteState = useEffectEvent(() => {
-    if (prefillInputRef.current) {
-      navigate(location.pathname, { replace: true, state: {} });
-    }
-  });
-  useEffect(() => {
-    clearPrefillRouteState();
-  }, []);
-
-  // When location.state arrives with a new prefillInput (component already mounted,
-  // user navigated here again from another page), push it imperatively so we
-  // never trigger a parent re-render that could disrupt the user's editing.
-  useEffect(() => {
-    const pending = chatStore.consumePendingPrefillText();
-    const val =
-      pending ||
-      ((location.state as { prefillInput?: string } | null)?.prefillInput ??
-        "");
-    if (val && val !== prefillInputRef.current) {
-      prefillInputRef.current = val;
-      chatInputRef.current?.setPrefillText(val);
-      navigate(location.pathname, { replace: true, state: {} });
-    }
-  }, [location.state, location.pathname, navigate]);
-
+  const { prefillInputRef, chatInputRef } = useChatPrefill();
   const activeThreadId = threadId || null;
 
   const {
@@ -211,21 +148,11 @@ export function useChatPageSession() {
   const ProfileIcon = isTeamChat ? Users : GraduationCap;
   const noAgents = !agentsLoading && agents.length === 0;
 
-  // Sidebar only lists "enabled" experts (harness running). Stopped / failed
-  // experts are hidden so the nav stays focused on agents that can actually
-  // chat right now — including the focused expert the user just stopped. The
-  // main panel still renders ``AgentNotReadyScreen`` on the same URL so users
-  // see a clear path back to ``/experts`` to re-enable it.
   const sidebarAgents = useMemo(
     () => selectEnabledExperts(agents, resolvedAgentId, { pinActive: false }),
     [agents, resolvedAgentId],
   );
 
-  /**
-   * Experts the user owns that are not chat-ready. The history rail only lists
-   * agents that can chat, so it needs this to tell "you have no experts" apart
-   * from "none of yours are running" before offering the create-expert nudge.
-   */
   const unreadyExperts = Math.max(0, agents.length - sidebarAgents.length);
 
   const {
@@ -434,9 +361,6 @@ export function useChatPageSession() {
   const scheduledLocksInput =
     scheduledRun.phase === "running" || scheduledRun.phase === "queued";
 
-  // A scheduled run can start while the user is already viewing this
-  // conversation: re-subscribe so its tokens stream in instead of waiting
-  // for the next history refresh.
   useEffect(() => {
     if (!resolvedAgentId || !activeThreadId) return;
     if (scheduledRun.phase === "idle" || isStreaming) return;
@@ -468,72 +392,33 @@ export function useChatPageSession() {
   const todoPlanLive =
     Boolean(todoPlan?.inLatestTurn) && (isStreaming || liveSpeakers.length > 0);
 
-  const { hasBrowserTool, setHasBrowserTool } = useBrowserToolDetection(
-    activeThreadId,
-    messages,
-  );
-
-  const {
-    sessionId: browserSessionId,
-    state: browserSessionState,
-    controlOwner: browserControlOwner,
-    environment: browserEnvironment,
-    refresh: refreshBrowserSession,
-  } = useBrowserSessionState(
+  const dock = useChatBrowserDock({
     threadId,
-    hasBrowserTool,
-    activeAgent?.bridge ? activeAgent.bridge_connection_id : null,
-  );
-
-  const onBrowserToolDone = useEffectEvent(() => {
-    void refreshBrowserSession();
+    activeThreadId,
+    resolvedAgentId,
+    activeAgent,
+    agents,
+    agentChatReady,
+    trajectoryEnabled,
+    sharedExpertViewer,
+    canTerminal,
+    isMobile,
+    effectiveWorkspaceId,
+    queryDockParam,
+    messages,
+    sessions,
+    setDraftWorkspaceId,
+    setSearchParams,
+    navigate,
+    t,
   });
 
-  useEffect(() => {
-    return chatStore.onToolEvent((event) => {
-      if (
-        event.kind === "toolDone" &&
-        event.sessionId === (activeThreadId ?? "") &&
-        isBrowserToolName(event.toolName)
-      ) {
-        onBrowserToolDone();
-      }
-    });
-  }, [activeThreadId]);
-
-  const {
-    dockOpen,
-    dockMode,
-    openTabs,
-    activeTabId,
-    panelSizes: dockPanelSizes,
-    commitPanelSize,
-    handleClose: handleDockClose,
-    handleModeChange: handleDockModeChange,
-    openFileList,
-    openFileAt,
-    openKnowledgeCitation,
-    openWorkspaceTab,
-    openBrowserTab,
-    openTerminalTab,
-    openTrajectoryTab,
-    toggleTrajectoryPanel,
-    openGitTab,
-    openGitHistoryTab,
-    openTurnDiffTab,
-    toggleBrowserPanel,
-    toggleWorkspacePanel,
-    toggleSidePanel,
-    toggleTerminalPanel,
-    openToolUiTab,
-    focusToolUiTab,
-    closeTab: closeDockTab,
-    setActiveTab: setDockActiveTab,
-  } = useChatDockPanel(isMobile, resolvedAgentId);
-
+  const { openFileAt } = dock;
   const fileJumpGenRef = useRef(0);
   const userIdRef = useRef<number | null>(user?.id ?? null);
-  userIdRef.current = user?.id ?? null;
+  useEffect(() => {
+    userIdRef.current = user?.id ?? null;
+  }, [user?.id]);
   useEffect(() => {
     ++fileJumpGenRef.current;
     const applyFileJump = () => {
@@ -574,208 +459,10 @@ export function useChatPageSession() {
       window.removeEventListener("octop:search-jump", applyFileJump);
     };
   }, [activeThreadId, openFileAt, resolvedAgentId, t, user?.id]);
-
-  const chromeCheckInFlightRef = useRef(false);
-  const bridgeConnectionId =
-    activeAgent?.bridge && activeAgent.bridge_connection_id
-      ? activeAgent.bridge_connection_id
-      : null;
-  const ensureChromeThen = useCallback(
-    async (then: () => void) => {
-      // A live session means Chrome is already running — skip the probe.
-      if (!browserSessionId) {
-        if (chromeCheckInFlightRef.current) return;
-        chromeCheckInFlightRef.current = true;
-        try {
-          const env = await browserApi.checkEnvStatus(resolvedAgentId);
-          if (shouldJumpToChromeInstall(env)) {
-            // Peer Chromium install is not tunneled — only nudge local install UX.
-            if (bridgeConnectionId) {
-              showConfirmModal(
-                {
-                  title: t("browserWorkspace.chromeMissingTitle"),
-                  content: t("chat.remoteExpert.manageToast"),
-                  okText: t("common.confirm"),
-                  cancelText: t("common.cancel"),
-                },
-                { isMobile },
-              );
-              return;
-            }
-            showConfirmModal(
-              {
-                title: t("browserWorkspace.chromeMissingTitle"),
-                content: t("browserWorkspace.chromeMissingJumpToInstall"),
-                okText: t("common.confirm"),
-                cancelText: t("common.cancel"),
-                onOk: () => {
-                  navigate(WORKBENCH_BROWSER_PATH);
-                },
-              },
-              { isMobile },
-            );
-            return;
-          }
-        } catch {
-          // Probe failed — keep the existing open-panel behavior.
-        } finally {
-          chromeCheckInFlightRef.current = false;
-        }
-      }
-      then();
-    },
-    [
-      browserSessionId,
-      bridgeConnectionId,
-      isMobile,
-      navigate,
-      resolvedAgentId,
-      t,
-    ],
-  );
-
-  const handleToggleBrowserPanel = useCallback(() => {
-    void ensureChromeThen(toggleBrowserPanel);
-  }, [ensureChromeThen, toggleBrowserPanel]);
-
-  const handleOpenBrowserTab = useCallback(() => {
-    void ensureChromeThen(openBrowserTab);
-  }, [ensureChromeThen, openBrowserTab]);
-
-  useEffect(() => {
-    const onOpenDock = (event: Event) => {
-      const detail = (event as CustomEvent<OpenWorkspaceDockDetail>).detail;
-      if (!detail) return;
-      if (detail.workspaceId && !activeThreadId) {
-        setDraftWorkspaceId(detail.workspaceId);
-      }
-      if (detail.tab === "files") openWorkspaceTab();
-      else if (detail.tab === "git") openGitTab();
-      else if (detail.tab === "terminal") openTerminalTab();
-    };
-    window.addEventListener(WORKSPACE_OPEN_DOCK_EVENT, onOpenDock);
-    return () =>
-      window.removeEventListener(WORKSPACE_OPEN_DOCK_EVENT, onOpenDock);
-  }, [
-    activeThreadId,
-    openGitTab,
-    openTerminalTab,
-    openWorkspaceTab,
-    setDraftWorkspaceId,
-  ]);
-
-  useEffect(() => {
-    if (!queryDockParam) return;
-    if (queryDockParam === "files") openWorkspaceTab();
-    else if (queryDockParam === "git") openGitTab();
-    else if (queryDockParam === "terminal") openTerminalTab();
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete("dock");
-        return next;
-      },
-      { replace: true },
-    );
-  }, [
-    openGitTab,
-    openTerminalTab,
-    openWorkspaceTab,
-    queryDockParam,
-    setSearchParams,
-  ]);
-
-  const dockAddTab = useMemo((): ChatDockAddTabHandlers => {
-    const handlers: ChatDockAddTabHandlers = {
-      onOpenBrowser: handleOpenBrowserTab,
-    };
-    if (!sharedExpertViewer) {
-      handlers.onOpenWorkspace = openWorkspaceTab;
-      handlers.workspaceDisabled = !agentChatReady && !effectiveWorkspaceId;
-      handlers.workspaceDisabledHint = t("workspace.requiresRunning");
-      handlers.onOpenFiles = openFileList;
-    }
-    if (canTerminal) {
-      handlers.onOpenTerminal = openTerminalTab;
-    }
-    handlers.onOpenGit = openGitTab;
-    if (trajectoryEnabled) {
-      handlers.onOpenTrajectory = openTrajectoryTab;
-      handlers.trajectoryDisabled = !agentChatReady || !activeThreadId;
-      handlers.trajectoryDisabledHint = !agentChatReady
-        ? t("workspace.requiresRunning")
-        : !activeThreadId
-          ? t(
-              "chat.trajectorySelectSession",
-              "Select a session to view trajectory",
-            )
-          : undefined;
-    }
-    return handlers;
-  }, [
-    activeThreadId,
-    agentChatReady,
-    canTerminal,
-    effectiveWorkspaceId,
-    handleOpenBrowserTab,
-    openFileList,
-    openGitTab,
-    openTerminalTab,
-    openTrajectoryTab,
-    openWorkspaceTab,
-    sharedExpertViewer,
-    t,
-    trajectoryEnabled,
-  ]);
-
-  const closeToolUiPanel = useCallback(
-    (callId: string) => {
-      closeDockTab(dockTabIdForToolCall(callId));
-    },
-    [closeDockTab],
-  );
-
-  useEffect(() => {
-    setPluginUiDockHandlers({
-      openSidePanel: openToolUiTab,
-      closeSidePanel: closeToolUiPanel,
-    });
-    return () => setPluginUiDockHandlers({});
-  }, [openToolUiTab, closeToolUiPanel]);
-
-  const composerSession = useMemo(
-    () => sessions.find((session) => session.id === activeThreadId) ?? null,
-    [sessions, activeThreadId],
-  );
-
-  const panelFilePaths = useMemo(() => {
-    const fromTabs = openTabs
-      .filter((tab) => tab.kind === "file")
-      .map((tab) => ({
-        path: tab.path,
-        ...(tab.agentId ? { agentId: tab.agentId } : {}),
-      }));
-    const fromThread = (composerSession?.artifacts ?? []).map((item) => ({
-      path: item.path,
-      ...(item.agent_id ? { agentId: item.agent_id } : {}),
-    }));
-    return listDockFilePathsForTree(
-      [...fromThread, ...fromTabs],
-      resolvedAgentId,
-    );
-  }, [openTabs, resolvedAgentId, composerSession?.artifacts]);
-
-  const dockAgentNameById = useMemo(() => {
-    const map: Record<string, string> = {};
-    for (const a of agents) {
-      if (a.agent_id) map[a.agent_id] = a.name || a.agent_id;
-    }
-    return map;
-  }, [agents]);
   return {
+    ...dock,
     ProfileIcon,
     activeAgent,
-    activeTabId,
     activeThreadId,
     activeTurnId,
     lastTurn,
@@ -783,13 +470,8 @@ export function useChatPageSession() {
     agentProfileOpen,
     agents,
     agentsLoading,
-    bridgeConnectionId,
-    browserControlOwner,
-    browserEnvironment,
     browserRecording,
     browserRecordingId,
-    browserSessionId,
-    browserSessionState,
     canConfigureModels,
     canTerminal,
     cancelStream,
@@ -798,31 +480,17 @@ export function useChatPageSession() {
     chatSkills,
     chatSubagents,
     clearMessages,
-    closeDockTab,
-    closeToolUiPanel,
-    commitPanelSize,
-    composerSession,
     contextUsage,
     createSession,
     deleteSession,
-    dockAddTab,
-    dockAgentNameById,
-    dockMode,
-    dockOpen,
-    dockPanelSizes,
     editAndResend,
     ensureThreadInList,
     expertQuickCards,
     fetchSessions,
-    focusToolUiTab,
-    handleDockClose,
-    handleDockModeChange,
     handleFetchAllSessions,
     handleLoadMoreSessions,
     handleRefreshSessions,
     handleSidebarResizeStart,
-    handleToggleBrowserPanel,
-    hasBrowserTool,
     hasPendingHitlPause,
     historyError,
     historyHasMore,
@@ -864,17 +532,7 @@ export function useChatPageSession() {
     messages,
     navigate,
     noAgents,
-    openBrowserTab,
-    openFileAt,
-    openFileList,
-    openGitHistoryTab,
-    openGitTab,
-    openKnowledgeCitation,
     openShare,
-    openTabs,
-    openToolUiTab,
-    openTurnDiffTab,
-    panelFilePaths,
     pendingAsk,
     pendingPlanPath,
     pinSession,
@@ -901,8 +559,6 @@ export function useChatPageSession() {
     setBrowserLastRecordingId,
     setBrowserRecording,
     setBrowserRecordingId,
-    setDockActiveTab,
-    setHasBrowserTool,
     setProfileAgentId,
     setShareTarget,
     setSidebarOpen,
@@ -919,10 +575,6 @@ export function useChatPageSession() {
     threadId,
     todoPlan,
     todoPlanLive,
-    toggleSidePanel,
-    toggleTerminalPanel,
-    toggleTrajectoryPanel,
-    toggleWorkspacePanel,
     trajectoryEnabled,
     turnRailVisible,
     unreadyExperts,
