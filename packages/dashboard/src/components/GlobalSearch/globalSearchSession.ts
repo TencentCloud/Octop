@@ -5,7 +5,6 @@ export interface SearchJumpTarget {
   agentId: string;
   threadId?: string;
   anchorKey?: string | null;
-  query?: string;
   producerAgentId?: string;
   relativePath?: string;
   filename?: string;

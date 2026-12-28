@@ -1991,6 +1991,15 @@
     "createSessionFailed": "创建会话失败，请重试",
     "searchSessions": "搜索专家或会话",
     "noSearchResults": "没有匹配的会话",
+    "findInConversation": {
+      "placeholder": "在对话中查找",
+      "previous": "上一处",
+      "next": "下一处",
+      "close": "关闭查找",
+      "noMatches": "无匹配",
+      "loading": "查找中",
+      "incomplete": "仅已加载"
+    },
     "globalSearch": {
       "title": "搜索",
       "open": "打开全局搜索",
@@ -2010,8 +2019,6 @@
         "user": "我",
         "assistant": "助手"
       },
-      "jumpedTo": "定位到「{{query}}」",
-      "clearHighlight": "清除高亮",
       "time": {
         "justNow": "刚刚",
         "minutesAgo": "{{count}}分钟前",
@@ -2045,8 +2052,6 @@
       "anchorEmpty": "没有找到这条命中附近的消息，已回到最新记录。",
       "anchorGeneration": "会话记录已更新，已停止拼接旧窗口并回到最新记录。",
       "close": "关闭搜索",
-      "backToSearch": "回到搜索",
-      "backToLatest": "回到最新消息",
       "loadNewer": "加载更新的消息"
     },
     "navScopeExperts": "专家",

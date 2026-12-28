@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import {
   PanelLeftOpen,
@@ -38,10 +39,23 @@ import MemoryMaintenanceBanner from "./components/MemoryMaintenanceBanner";
 import HistoryMigrationBanner from "./components/HistoryMigrationBanner";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import { OPEN_NAV_RECORDS_EVENT } from "@/layouts/chatHistoryRail";
-import { openGlobalSearch } from "@/components/GlobalSearch/globalSearchSession";
 import { ChatPageComposer } from "./ChatPageComposer";
 
 export function ChatPageView(outer: Record<string, any>) {
+  const [findHost, setFindHost] = useState<HTMLDivElement | null>(null);
+  const findSlot = (
+    <div
+      ref={setFindHost}
+      className="chat-find-slot ms-auto min-w-0 empty:hidden"
+      data-octop-no-drag=""
+    />
+  );
+  const titleActions = (
+    <>
+      {findSlot}
+      {outer.sidePanelToggle}
+    </>
+  );
   return (
     <ChatFilePreviewProvider
       openFilePreview={outer.openFileAt}
@@ -114,7 +128,7 @@ export function ChatPageView(outer: Record<string, any>) {
             >
               {/* Mobile toolbar — session list + optional title + agent profile */}
               {outer.isMobile && (
-                <div className="flex shrink-0 items-center justify-between px-2 py-1">
+                <div className="chat-mobile-toolbar flex shrink-0 items-center justify-between px-2 py-1">
                   <button
                     className={outer.MOBILE_MENU_BTN_CLASS}
                     onClick={() => {
@@ -144,6 +158,7 @@ export function ChatPageView(outer: Record<string, any>) {
                       <RemoteExpertHint agent={outer.activeAgent} />
                     </div>
                   )}
+                  {findSlot}
                   {outer.shareLinks &&
                   outer.activeSession &&
                   outer.activeSession.owned !== false &&
@@ -256,13 +271,13 @@ export function ChatPageView(outer: Record<string, any>) {
                     forkDisabledHint={outer.sessionForkDisabledHint}
                     isTeam={outer.isTeamChat}
                     agent={outer.activeAgent}
-                    sideSlot={outer.sidePanelToggle}
+                    sideSlot={titleActions}
                   />
                 ) : (
                   /* Empty chat: same row, same bounds — the composer must not
                    jump up before the first message exists. */
                   <div className="box-border flex h-13 w-full shrink-0 items-center py-0 ps-(--chat-column-pad-x,24px) pe-3">
-                    {outer.sidePanelToggle}
+                    {titleActions}
                   </div>
                 ))}
 
@@ -360,22 +375,13 @@ export function ChatPageView(outer: Record<string, any>) {
                         onRefreshHistory={outer.refreshHistory}
                         pauseAutoScroll={outer.anchorWindowActive}
                         targetAnchorKey={outer.targetAnchorKey}
-                        highlightQuery={outer.anchorHighlightQuery}
-                        onDismissHighlight={
-                          outer.hasAnchorHighlight
-                            ? outer.dismissAnchorHighlight
-                            : undefined
-                        }
+                        findHost={findHost}
+                        historyError={outer.historyError}
                         anchorStale={outer.anchorStale}
                         anchorNotice={outer.anchorNotice}
                         onBackToLatest={
-                          outer.showAnchorNav
+                          outer.anchorWindowActive
                             ? () => void outer.exitAnchorWindow()
-                            : undefined
-                        }
-                        onBackToSearch={
-                          outer.showAnchorNav
-                            ? () => openGlobalSearch({ restore: true })
                             : undefined
                         }
                         isStreaming={

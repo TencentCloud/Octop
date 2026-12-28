@@ -540,7 +540,6 @@ export function useChat(
     openAnchorWindow,
     loadOlderAround,
     loadNewerAround,
-    dismissAnchorHighlight,
     exitAnchorWindow,
   } = useChatAnchorWindow({
     stableSessionId,
@@ -675,13 +674,11 @@ export function useChat(
     clearMessages,
     resumeHitl,
     openAnchorWindow,
-    dismissAnchorHighlight,
     exitAnchorWindow,
     resetAnchorWindow,
     anchorWindowActive: anchorWindow !== null,
     anchorLoading,
     targetAnchorKey: anchorWindow?.targetAnchorKey ?? null,
-    anchorHighlightQuery: anchorWindow?.highlightQuery ?? null,
     anchorStale: anchorWindow?.anchorStale ?? false,
     anchorNotice,
   };

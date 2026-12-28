@@ -98,6 +98,7 @@ export interface UseAutoScrollReturn {
    */
   scrollToBottom: (instant?: boolean, sync?: boolean) => void;
   resumeAutoScroll: () => void;
+  stopFollowing: () => void;
   armProgrammaticGuard: (ms?: number) => void;
   handleAtBottomChange: (bottom: boolean) => void;
 }
@@ -597,6 +598,7 @@ export function useAutoScroll({
     isFollowMode,
     scrollToBottom,
     resumeAutoScroll,
+    stopFollowing: enterFreeMode,
     armProgrammaticGuard,
     handleAtBottomChange,
   };

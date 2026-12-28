@@ -1991,6 +1991,15 @@
     "createSessionFailed": "Failed to create a session — please try again",
     "searchSessions": "Search experts or conversations",
     "noSearchResults": "No matching conversations",
+    "findInConversation": {
+      "placeholder": "Find in conversation",
+      "previous": "Previous match",
+      "next": "Next match",
+      "close": "Close find",
+      "noMatches": "No matches",
+      "loading": "Searching",
+      "incomplete": "Loaded only"
+    },
     "globalSearch": {
       "title": "Search",
       "open": "Open global search",
@@ -2010,8 +2019,6 @@
         "user": "Me",
         "assistant": "Assistant"
       },
-      "jumpedTo": "Jumped to \"{{query}}\"",
-      "clearHighlight": "Clear highlight",
       "time": {
         "justNow": "Just now",
         "minutesAgo": "{{count}}m ago",
@@ -2045,8 +2052,6 @@
       "anchorEmpty": "Nearby messages for this hit were not found. Showing the latest messages.",
       "anchorGeneration": "The conversation history changed. The old window was discarded and the latest messages are shown.",
       "close": "Close search",
-      "backToSearch": "Back to search",
-      "backToLatest": "Back to latest messages",
       "loadNewer": "Load newer messages"
     },
     "navScopeExperts": "Experts",

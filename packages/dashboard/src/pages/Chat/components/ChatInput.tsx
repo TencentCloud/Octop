@@ -65,7 +65,6 @@ interface ChatInputProps {
   onCancel: () => void;
   onNewChat: () => void;
   onUserInput?: () => void;
-  onComposerFocus?: () => void;
   browserRecording?: boolean;
   browserReplayBusy?: boolean;
   browserLastRecordingId?: string | null;
@@ -155,7 +154,6 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       onCancel,
       onNewChat,
       onUserInput,
-      onComposerFocus,
       browserRecording,
       browserReplayBusy,
       browserLastRecordingId,
@@ -710,7 +708,6 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         mentionMenuOpen={mentionMenuOpen}
         mentionQuery={mentionQuery}
         onCancel={onCancel}
-        onComposerFocus={onComposerFocus}
         onConnectorsChange={onConnectorsChange}
         onConversationModeChange={onConversationModeChange}
         onHitlPolicyChange={onHitlPolicyChange}

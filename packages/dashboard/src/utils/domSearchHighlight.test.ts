@@ -1,88 +1,63 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyDomSearchHighlights } from "./domSearchHighlight";
+import {
+  countFindMatches,
+  findTextRanges,
+  paintFindMatches,
+} from "./domSearchHighlight";
 
 afterEach(() => vi.unstubAllGlobals());
 
-function mockRegistry() {
-  const registry = new Map<string, Set<Range>>();
-  vi.stubGlobal("CSS", { highlights: registry });
-  vi.stubGlobal(
-    "Highlight",
-    class extends Set<Range> {
-      constructor(...ranges: Range[]) {
-        super(ranges);
-      }
-    },
-  );
-  return registry;
-}
-
-describe("DOM search ranges", () => {
-  it("matches the phrase before its parts across Markdown text, code, lists and tables without replacing nodes", () => {
-    const registry = mockRegistry();
+describe("in-conversation text ranges", () => {
+  it("finds a literal phrase across inline markup without matching unrelated words or changing the DOM", () => {
     const root = document.createElement("article");
     root.innerHTML =
-      '<p>Find ME, <strong>find</strong></p><code>Me</code><pre><code>FIND</code></pre><ul><li>me</li></ul><table><tbody><tr><td>Find me</td></tr></tbody></table><script>find</script><style>me</style><div aria-hidden="true"><b>find</b></div>';
+      '<p>Fi<strong>nd</strong> me and find</p><p>me</p><code>find ME</code><pre><code>find <span>me</span></code></pre><button>find me</button><script>find me</script><div aria-hidden="true">find me</div>';
     const first = root.querySelector("p")!.firstChild;
-    const html = root.innerHTML;
-    const result = applyDomSearchHighlights(root, "  find me ");
-    expect(result.count).toBe(6);
-    expect(root.dataset.searchHighlightCount).toBe("6");
-    expect(result.firstRange?.startContainer).toBe(first);
-    expect(result.firstRange?.toString()).toBe("Find ME");
-    expect(
-      Array.from(registry.get("octop-search-hit")!, (r) => r.toString()),
-    ).toEqual(["Find ME", "find", "Me", "FIND", "me", "Find me"]);
-    result.cleanup();
-    expect(registry.size).toBe(0);
-    expect(root.dataset.searchHighlightCount).toBeUndefined();
-    expect(root.innerHTML).toBe(html);
-    expect(root.querySelector("p")!.firstChild).toBe(first);
+    const before = root.innerHTML;
+    const hits = findTextRanges(root, "find me");
+    expect(hits.map((r) => r.toString())).toEqual([
+      "Find me",
+      "find ME",
+      "find me",
+    ]);
+    expect(hits[0].startContainer).toBe(first);
+    expect(root.innerHTML).toBe(before);
   });
-
-  it("maps normalized matches back to exact UTF-16 offsets after emoji and length changes", () => {
-    const registry = mockRegistry();
+  it("maps NFKC text, punctuation, and single-character matches to nonoverlapping UTF-16 ranges", () => {
     const root = document.createElement("div");
     root.textContent = "🔍 oﬃce / ＡＢＣ / Cafe\u0301 / a+b / [x] / ＡＢＣ";
-    const result = applyDomSearchHighlights(
-      root,
-      "OFFICE abc Café a+b [x] ABC",
-    );
-    expect(
-      Array.from(registry.get("octop-search-hit")!, (r) => r.toString()),
-    ).toEqual(["oﬃce", "ＡＢＣ", "Cafe\u0301", "a+b", "[x]", "ＡＢＣ"]);
-    expect(result.firstRange?.startOffset).toBe(3);
-    result.cleanup();
+    for (const q of ["office", "abc", "Café", "a+b", "[x]", "f", " "]) {
+      const hits = findTextRanges(root, q);
+      expect(hits).toHaveLength(countFindMatches(root.textContent, q));
+    }
+    expect(findTextRanges(root, "office")[0].startOffset).toBe(3);
+    expect(findTextRanges(root, "f").map((r) => r.toString())).toEqual([
+      "ﬃ",
+      "f",
+    ]);
+    expect(findTextRanges(root, "abc").map((r) => r.toString())).toEqual([
+      "ＡＢＣ",
+      "ＡＢＣ",
+    ]);
+    expect(findTextRanges(root, "café")[0].toString()).toBe("Cafe\u0301");
+    expect(findTextRanges(root, "[x]")[0].toString()).toBe("[x]");
+    expect(findTextRanges(root, " ")).toHaveLength(0);
   });
-
-  it("does not overlap expanded ligatures or delete a newer target's highlights", () => {
-    const registry = mockRegistry();
-    const first = document.createElement("div");
-    first.textContent = "ﬃ";
-    const result = applyDomSearchHighlights(first, "f");
-    expect(result.count).toBe(1);
-    expect(result.firstRange?.toString()).toBe("ﬃ");
-    const next = applyDomSearchHighlights(
-      first.cloneNode(true) as HTMLElement,
-      "ffi",
-    );
-    result.cleanup();
-    expect(registry.size).toBe(1);
-    next.cleanup();
-    expect(registry.size).toBe(0);
-  });
-
-  it("returns a range for scrolling without CSS highlights and ignores blank queries", () => {
-    vi.stubGlobal("CSS", undefined);
+  it("keeps the active range distinct and never clears newer highlights", () => {
     const root = document.createElement("div");
-    root.textContent = "One TWO TWO";
-    const result = applyDomSearchHighlights(root, "two");
-    expect(result.count).toBe(2);
-    expect(result.firstRange?.toString()).toBe("TWO");
-    result.cleanup();
-    const empty = applyDomSearchHighlights(root, "  ");
-    expect(empty.count).toBe(0);
-    expect(empty.firstRange).toBeNull();
-    empty.cleanup();
+    root.textContent = "one ONE";
+    const hits = findTextRanges(root, "one");
+    vi.stubGlobal("CSS", undefined);
+    expect(paintFindMatches(hits, hits[0])).toBeUndefined();
+    const registry = new Map<string, Set<Range>>();
+    vi.stubGlobal("CSS", { highlights: registry });
+    vi.stubGlobal("Highlight", Set);
+    const before = paintFindMatches(hits, hits[0]);
+    const clear = paintFindMatches(hits, hits[1]);
+    before?.();
+    expect([...registry.get("octop-search-current")!]).toEqual([hits[1]]);
+    expect([...registry.get("octop-search-hit")!]).toEqual([hits[0]]);
+    clear?.();
+    expect(registry.size).toBe(0);
   });
 });

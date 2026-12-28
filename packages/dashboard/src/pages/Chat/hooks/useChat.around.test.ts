@@ -84,7 +84,7 @@ describe("useChat around window", () => {
     });
     const { result } = renderHook(() => useChat(thread, "agent"));
     await act(async () => {
-      await result.current.openAnchorWindow(thread, "seq:2:8", "body");
+      await result.current.openAnchorWindow(thread, "seq:2:8");
     });
     expect(result.current.anchorWindowActive).toBe(true);
     expect(result.current.targetAnchorKey).toBe("seq:2:8");
@@ -92,16 +92,14 @@ describe("useChat around window", () => {
       "anchor body",
     ]);
     expect(result.current.messages[0].id).toBe("seq:2:8");
-    expect(result.current.anchorHighlightQuery).toBe("body");
     vi.spyOn(chatStore, "sendTurn").mockResolvedValue(undefined);
     act(() => {
       result.current.sendMessage("new question", "agent");
     });
     expect(result.current.targetAnchorKey).toBeNull();
-    expect(result.current.anchorHighlightQuery).toBeNull();
   });
 
-  it("dismisses only the highlight and keeps both page cursors and stale state", async () => {
+  it("preserves the target and stale state when paging in both directions", async () => {
     const history = vi.spyOn(octopThreadsApi, "history");
     const page = {
       messages: [
@@ -127,20 +125,15 @@ describe("useChat around window", () => {
       .mockResolvedValue(page);
     const { result } = renderHook(() => useChat(thread, "agent"));
     await act(async () => {
-      await result.current.openAnchorWindow(thread, "msg:8", "nearby");
+      await result.current.openAnchorWindow(thread, "msg:8");
     });
-    const messages = result.current.messages;
-    act(() => result.current.dismissAnchorHighlight());
-    act(() => result.current.dismissAnchorHighlight());
     expect(result.current).toMatchObject({
-      targetAnchorKey: null,
-      anchorHighlightQuery: null,
+      targetAnchorKey: "msg:8",
       anchorWindowActive: true,
       anchorStale: true,
       historyHasMore: true,
       historyHasNewer: true,
     });
-    expect(result.current.messages).toBe(messages);
     expect(around).toHaveBeenCalledOnce();
     expect(history).not.toHaveBeenCalled();
     await act(async () => {
@@ -153,8 +146,8 @@ describe("useChat around window", () => {
       { direction: "older", cursor: "old" },
       { direction: "newer", cursor: "new" },
     ]);
-    expect(result.current.targetAnchorKey).toBeNull();
-    expect(result.current.anchorHighlightQuery).toBeNull();
+    expect(result.current.targetAnchorKey).toBe("msg:8");
+    expect(result.current.anchorStale).toBe(true);
     expect(result.current.anchorWindowActive).toBe(true);
     expect(history).not.toHaveBeenCalled();
   });

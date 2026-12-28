@@ -264,7 +264,6 @@ describe("GlobalSearchHost restore", () => {
         agentId: "lumen",
         threadId: "middle",
         anchorKey: "msg:m24",
-        query: "星图",
       });
       expect(readGlobalSearchSnapshot()).toEqual({
         identityKey: "1::",

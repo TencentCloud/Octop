@@ -78,12 +78,11 @@ export interface MessageListProps {
   onRefreshHistory?: () => void;
   pauseAutoScroll?: boolean;
   targetAnchorKey?: string | null;
-  highlightQuery?: string | null;
-  onDismissHighlight?: () => void;
+  findHost?: HTMLElement | null;
+  historyError?: boolean;
   anchorStale?: boolean;
   anchorNotice?: "stale" | "empty" | "generation" | null;
   onBackToLatest?: () => void;
-  onBackToSearch?: () => void;
   isStreaming?: boolean;
   /** Speakers still generating (tool gaps after composer unlock). */
   liveSpeakers?: ReadonlyArray<string>;

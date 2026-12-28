@@ -23,7 +23,6 @@ export type FailedHistoryOp =
 export interface AnchorWindowState {
   messages: AnchoredChatMessage[];
   targetAnchorKey: string | null;
-  highlightQuery: string | null;
   anchorStale: boolean;
   hasOlder: boolean;
   hasNewer: boolean;
@@ -77,11 +76,7 @@ export function useChatAnchorWindow({
   }, []);
 
   const openAnchorWindow = useCallback(
-    async (
-      targetThreadId: string,
-      anchor: string,
-      highlightQuery?: string | null,
-    ) => {
+    async (targetThreadId: string, anchor: string) => {
       if (!agentId || !targetThreadId || !anchor) return;
       const gen = ++aroundGenRef.current;
       aroundPageInFlightRef.current = false;
@@ -105,9 +100,6 @@ export function useChatAnchorWindow({
         setAnchorWindow({
           messages: converted,
           targetAnchorKey: around.target_anchor_key,
-          highlightQuery: around.target_anchor_key
-            ? highlightQuery?.trim() || null
-            : null,
           anchorStale: around.anchor_stale,
           hasOlder: around.has_older,
           hasNewer: around.has_newer,
@@ -288,15 +280,6 @@ export function useChatAnchorWindow({
     stableSessionId,
   ]);
 
-  const dismissAnchorHighlight = useCallback(() => {
-    setAnchorWindow((current) => {
-      if (!current || (!current.targetAnchorKey && !current.highlightQuery)) {
-        return current;
-      }
-      return { ...current, targetAnchorKey: null, highlightQuery: null };
-    });
-  }, []);
-
   const exitAnchorWindow = useCallback(async () => {
     resetAnchorWindow();
     chatStore.invalidateHistory(stableSessionId);
@@ -311,7 +294,6 @@ export function useChatAnchorWindow({
     openAnchorWindow,
     loadOlderAround,
     loadNewerAround,
-    dismissAnchorHighlight,
     exitAnchorWindow,
   };
 }

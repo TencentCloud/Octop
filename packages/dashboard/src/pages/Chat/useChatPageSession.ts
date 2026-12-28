@@ -334,20 +334,15 @@ export function useChatPageSession() {
     clearMessages,
     resumeHitl,
     openAnchorWindow,
-    dismissAnchorHighlight,
     exitAnchorWindow,
     resetAnchorWindow,
     anchorWindowActive,
     anchorLoading,
     targetAnchorKey,
-    anchorHighlightQuery,
     anchorStale,
     anchorNotice,
     historyHasNewer,
   } = useChat(activeThreadId, resolvedAgentId, isTeamChat);
-  const hasAnchorHighlight = Boolean(targetAnchorKey || anchorHighlightQuery);
-  const showAnchorNav =
-    anchorWindowActive && (hasAnchorHighlight || historyHasNewer);
   const [searchJumpHold, setSearchJumpHold] = useState(() =>
     Boolean(
       peekPendingSearchJump()?.kind === "conversation" &&
@@ -375,11 +370,7 @@ export function useChatPageSession() {
       if (jump.kind === "conversation" && jump.threadId && jump.anchorKey) {
         const gen = ++searchJumpGenRef.current;
         setSearchJumpHold(true);
-        void openAnchorWindow(
-          jump.threadId,
-          jump.anchorKey,
-          jump.query?.trim() || null,
-        ).finally(() => {
+        void openAnchorWindow(jump.threadId, jump.anchorKey).finally(() => {
           if (searchJumpGenRef.current === gen) setSearchJumpHold(false);
         });
       } else {
@@ -746,19 +737,15 @@ export function useChatPageSession() {
     historyMigration,
     historyRefreshing,
     hitlEnabled,
-    anchorHighlightQuery,
     anchorLoading,
     anchorNotice,
     anchorStale,
     anchorWindowActive,
-    dismissAnchorHighlight,
     exitAnchorWindow,
-    hasAnchorHighlight,
     loadNewerHistory,
     openAnchorWindow,
     resetAnchorWindow,
     searchJumpHold,
-    showAnchorNav,
     targetAnchorKey,
     isManagedChat,
     isMinimalLayout,

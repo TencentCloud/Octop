@@ -5,9 +5,6 @@ export function ChatPageComposer({ outer }: { outer: Record<string, any> }) {
   return (
     <ChatInput
       ref={outer.chatInputRef}
-      onComposerFocus={
-        outer.hasAnchorHighlight ? outer.dismissAnchorHighlight : undefined
-      }
       leading={
         outer.activeAgent?.bridge && outer.resolvedAgentId ? (
           <LocalExecutionBar

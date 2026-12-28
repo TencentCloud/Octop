@@ -118,10 +118,8 @@ export default function GlobalSearchHost({
     anchorKey?: string | null,
   ) => {
     rememberAndClose();
-    const query = search.submittedQuery || search.query.trim();
     setPendingSearchJump({
       kind: "conversation",
-      ...(anchorKey && query ? { query } : {}),
       agentId,
       threadId,
       anchorKey,

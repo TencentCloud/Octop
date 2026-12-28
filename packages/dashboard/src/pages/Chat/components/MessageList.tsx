@@ -6,6 +6,7 @@ import {
   useState,
   useLayoutEffect,
 } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -14,10 +15,8 @@ import {
   ConversationContent,
   Loader,
 } from "@octop/ui";
-import {
-  SearchAnchorBanners,
-  useSearchAnchorHighlight,
-} from "./SearchAnchorChrome";
+import { SearchAnchorBanners } from "./SearchAnchorChrome";
+import ConversationFind from "./ConversationFind";
 import ScrollToBottomButton from "./ScrollToBottomButton";
 import GeneratingIndicator from "./GeneratingIndicator";
 import TurnTimelineRail from "./TurnTimelineRail";
@@ -67,12 +66,11 @@ export default function MessageList(props: MessageListProps) {
     onRefreshHistory,
     pauseAutoScroll = false,
     targetAnchorKey = null,
-    highlightQuery = null,
-    onDismissHighlight,
+    findHost,
+    historyError,
     anchorStale = false,
     anchorNotice = null,
     onBackToLatest,
-    onBackToSearch,
     isStreaming,
     liveSpeakers = [],
     thinkingStartedAt = null,
@@ -120,7 +118,6 @@ export default function MessageList(props: MessageListProps) {
   const [firstItemIndex, setFirstItemIndex] = useState(VIRTUOSO_START_INDEX);
   /** First group id when an older-page load starts. Appends must not count as prepends. */
   const prependAnchorIdRef = useRef<string | null>(null);
-  const query = highlightQuery?.trim();
 
   const messageGroups = useMemo(
     () => groupConsecutiveAssistantMessages(messages, agentId ?? undefined),
@@ -350,6 +347,7 @@ export default function MessageList(props: MessageListProps) {
   const {
     showScrollBtn,
     scrollToBottom,
+    stopFollowing,
     armProgrammaticGuard,
     handleAtBottomChange,
   } = useAutoScroll({
@@ -457,20 +455,28 @@ export default function MessageList(props: MessageListProps) {
     );
   }, [historyHasMore, historyLoadingMore, requestOlderMessages, t]);
 
-  const { dismissHighlight, handleMessageClick } = useSearchAnchorHighlight({
-    messages,
-    targetGroupIndex,
-    targetAnchorKey,
-    query,
-    stableSessionKey,
-    useVirtual,
-    wrapperRef,
-    scrollerRef,
-    containerRef,
-    virtuosoRef,
-    armProgrammaticGuard,
-    onDismissHighlight,
-  });
+  // Global search opens a history window once. Paging must not pull the
+  // reader back to the anchor, and only in-conversation find paints text.
+  const lastAnchor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!targetAnchorKey || targetGroupIndex < 0) {
+      lastAnchor.current = null;
+      return;
+    }
+    const key = JSON.stringify([stableSessionKey, targetAnchorKey]);
+    if (lastAnchor.current === key) return;
+    if (useVirtual) {
+      virtuosoRef.current?.scrollToIndex({
+        index: targetGroupIndex,
+        align: "center",
+      });
+    } else {
+      wrapperRef.current
+        ?.querySelector('[data-search-anchor="true"]')
+        ?.scrollIntoView?.({ block: "center" });
+    }
+    lastAnchor.current = key;
+  }, [stableSessionKey, targetAnchorKey, targetGroupIndex, useVirtual]);
 
   const refreshFooter = useMemo(() => {
     if (!historyRefreshing) return null;
@@ -774,10 +780,27 @@ export default function MessageList(props: MessageListProps) {
   }
 
   return (
-    <Conversation
-      ref={wrapperRef}
-      className={cn("message-list-wrapper", pauseAutoScroll && "anchor-window")}
-    >
+    <Conversation ref={wrapperRef} className="message-list-wrapper">
+      {findHost &&
+        createPortal(
+          <ConversationFind
+            key={stableSessionKey}
+            groups={messageGroups}
+            wrapperRef={wrapperRef}
+            virtuosoRef={virtuosoRef}
+            stopFollowing={stopFollowing}
+            loading={!!(loading || historyLoadingMore)}
+            historyError={historyError}
+            loadPage={
+              historyHasMore
+                ? requestOlderMessages
+                : historyHasNewer
+                  ? onLoadNewerHistory
+                  : undefined
+            }
+          />,
+          findHost,
+        )}
       <TurnTimelineRail
         messages={messages}
         messageGroups={messageGroups}
@@ -797,18 +820,12 @@ export default function MessageList(props: MessageListProps) {
         anchorStale={anchorStale}
         anchorNotice={anchorNotice}
         hasMessages={messages.length > 0}
-        targetAnchorKey={targetAnchorKey}
-        query={query}
-        onBackToSearch={onBackToSearch}
-        onBackToLatest={onBackToLatest}
-        dismissHighlight={dismissHighlight}
       />
       {useVirtual ? (
         <Virtuoso
           key={stableSessionKey}
           ref={virtuosoRef}
           className={MESSAGE_LIST_CLASS}
-          onClick={handleMessageClick}
           style={{ height: "100%" }}
           data={messageGroups}
           context={virtuosoContext}
@@ -833,11 +850,7 @@ export default function MessageList(props: MessageListProps) {
           }
         />
       ) : (
-        <div
-          className={MESSAGE_LIST_CLASS}
-          ref={bindNonVirtualScroller}
-          onClick={handleMessageClick}
-        >
+        <div className={MESSAGE_LIST_CLASS} ref={bindNonVirtualScroller}>
           <ConversationContent
             className={cn(MESSAGE_LIST_INNER_CLASS, "gap-0 py-0")}
           >
@@ -858,7 +871,7 @@ export default function MessageList(props: MessageListProps) {
       <ScrollToBottomButton
         visible={showScrollBtn}
         hasNewActivity={Boolean(isStreaming || hasLiveSpeakers)}
-        onClick={() => scrollToBottom(true)}
+        onClick={onBackToLatest ?? (() => scrollToBottom(true))}
       />
     </Conversation>
   );
