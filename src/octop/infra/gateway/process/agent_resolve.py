@@ -31,10 +31,18 @@ def media_backend_for_agent(
     agent_manager: AgentManager,
     agent_id: str,
 ) -> AgentBackedMediaBackend | None:
-    """octop-gateway ``MediaBackend`` adapter for IM channel ingress."""
+    """Return an agent-scoped backend, including for a cold lazy expert.
+
+    Channel registration happens before lazy experts are loaded. Returning
+    ``None`` here would leave ``ChannelManager``'s filesystem-root backend in
+    place, so the adapter resolves the workspace on first media I/O instead.
+    """
     workspace = harness_workspace_for_agent(agent_manager, agent_id)
-    if workspace is None:
-        return None
     config = agent_manager.octop_config
     max_bytes = int(config.max_upload_bytes)
-    return AgentBackedMediaBackend(workspace, max_bytes=max_bytes)
+    return AgentBackedMediaBackend(
+        workspace,
+        max_bytes=max_bytes,
+        agent_manager=agent_manager,
+        agent_id=agent_id,
+    )
