@@ -357,12 +357,101 @@ async def test_capability_runs_off_event_loop(monkeypatch: pytest.MonkeyPatch) -
 
     loop_thread = threading.get_ident()
 
-    def probe(_server):
+    def probe(_server, *, include_probes):
         assert threading.get_ident() != loop_thread
+        assert not include_probes
         return {"usable": True}
 
     monkeypatch.setattr(knowledge_bases, "_capability_payload", probe)
     assert await knowledge_bases.capability(SimpleNamespace(), object()) == {"usable": True}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("backend", "enabled", "expected"),
+    [("onnx", False, []), ("onnx", True, ["onnx"]), ("remote", True, [])],
+)
+async def test_capability_probes_only_required_ocr_dependencies(
+    monkeypatch: pytest.MonkeyPatch, backend: str, enabled: bool, expected: list[str]
+) -> None:
+    from octop.api.routers import knowledge_bases
+    from octop.infra.knowledge import ocr
+
+    settings = {"knowledge_ocr_backend": backend, "knowledge_ocr_enabled": str(enabled).lower()}
+    server = SimpleNamespace(services=_services())
+    server.services.settings_repo.get = settings.get
+    probes = []
+    monkeypatch.setattr(ocr, "local_ocr_deps_available", lambda: probes.append("onnx") or True)
+    monkeypatch.setattr(ocr, "pdf_ocr_deps_available", lambda: probes.append("remote") or True)
+
+    catalog = await knowledge_bases.capability(server, object())
+    assert probes == expected
+    assert catalog["ocr"]["usable"] is (enabled and backend == "onnx")
+    drawer = await knowledge_bases.capability(server, object(), include_probes=True)
+    assert probes == [*expected, backend]
+    assert drawer["ocr"]["checks"]["deps_available"]
+
+
+def test_capability_reads_one_settings_snapshot_per_request(tmp_path: Path) -> None:
+    from octop.api.routers import knowledge_bases
+    from octop.infra.db.migrate import run_migrations
+    from octop.infra.db.pool import SqlitePool
+    from octop.infra.db.repos.settings import SettingsRepo
+
+    db = SqlitePool(tmp_path / "octop.db")
+    try:
+        run_migrations(db)
+        services = _services()
+        services.settings_repo = SettingsRepo(db)
+        server = SimpleNamespace(services=services)
+        services.settings_repo.set_many(
+            {
+                "knowledge_bases_enabled": "true",
+                "knowledge_ocr_backend": "remote",
+                "knowledge_rerank_model": "rank",
+                "knowledge_graph_model": "graph",
+                "knowledge_retrieval_k": "7",
+            }
+        )
+        queries: list[str] = []
+        with db.connect() as conn:
+            conn.set_trace_callback(queries.append)
+        payload = knowledge_bases._capability_payload(server)
+        assert len([sql for sql in queries if "FROM settings" in sql]) == 1
+        assert payload["intent"]["enabled"]
+        assert payload["ocr"]["backend"] == "remote"
+        assert payload["rerank"]["model"] == "rank"
+        assert payload["graph"]["model"] == "graph"
+        assert payload["retrieval_k"] == 7
+        services.settings_repo.set("knowledge_bases_enabled", "false")
+        assert not knowledge_bases._capability_payload(server)["intent"]["enabled"]
+    finally:
+        db.close()
+
+
+def test_capability_settings_cache_is_shared_and_request_scoped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.api.routers import knowledge_bases
+
+    reads = []
+    server = SimpleNamespace(services=_services())
+    server.services.settings_repo.get = lambda key: reads.append(key) or None
+
+    def read_shared_setting(get, _provider_repo, **_kwargs):
+        return {"value": get("shared")}
+
+    for name in (
+        "get_capability",
+        "get_ocr_capability",
+        "get_rerank_capability",
+        "get_graph_capability",
+    ):
+        monkeypatch.setattr(knowledge_bases, name, read_shared_setting)
+    knowledge_bases._capability_payload(server)
+    assert reads == ["shared"]
+    knowledge_bases._capability_payload(server)
+    assert reads == ["shared", "shared"]
 
 
 def test_create_and_update_base_body_validate_config() -> None:

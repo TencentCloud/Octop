@@ -308,6 +308,140 @@ afterEach(() => {
 });
 
 describe("KnowledgeBasesPage v2 browser regressions", () => {
+  it("shows setup only when the feature is disabled on older servers", async () => {
+    mocks.api.getCapability.mockResolvedValue(
+      makeCapability({ feature_enabled: false, usable: false }),
+    );
+    renderPage();
+    await screen.findByText("knowledgeBases.enableGuideTitle");
+    expect(screen.queryByText("Engineering Docs")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("knowledgeBases.health.readOnly"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the catalog and documents readable when an upgrade removes fastembed", async () => {
+    mocks.api.getCapability.mockResolvedValue(
+      makeCapability({
+        intent: { enabled: true },
+        prerequisites_ok: false,
+        usable: false,
+        health: {
+          status: "unavailable",
+          code: "local_deps_missing",
+          detail: "Cannot import fastembed",
+          provider_name: "",
+          in_container: true,
+          full_image_hint:
+            " In Docker, use ghcr.io/tencentcloud/octop:1.0.3-full (or :full).",
+        },
+      }),
+    );
+    mocks.api.listDocuments.mockResolvedValue([makeDoc({ id: "manual" })]);
+    renderPage();
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveTextContent(
+      "knowledgeBases.health.docker(image=ghcr.io/tencentcloud/octop:1.0.3-full)",
+    );
+    expect(
+      screen.queryByText("knowledgeBases.enableGuideTitle"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "knowledgeBases.create" }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "common.more" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("knowledgeBases.viewTable"));
+    for (const name of [
+      "common.edit",
+      "common.delete",
+      "knowledgeBases.addToChat",
+    ]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByText("Engineering Docs"));
+    await screen.findByText("manual.md");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "knowledgeBases.health.readOnly",
+    );
+    for (const key of [
+      "upload",
+      "createFile",
+      "createFolder",
+      "editDocument",
+      "renameFile",
+    ]) {
+      expect(
+        screen.queryByText(`knowledgeBases.${key}`),
+      ).not.toBeInTheDocument();
+    }
+    expect(
+      screen.queryByRole("button", { name: "common.more" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names a disabled remote model and provider and offers model settings", async () => {
+    mocks.api.getCapability.mockResolvedValue(
+      makeCapability({
+        backend: "remote",
+        selected_model: "Pro/BAAI/bge-m3",
+        provider_id: "7",
+        prerequisites_ok: false,
+        usable: false,
+        health: {
+          status: "unavailable",
+          code: "remote_model_disabled",
+          detail: "Model is disabled",
+          provider_name: "SiliconFlow",
+          in_container: false,
+          full_image_hint: "",
+        },
+      }),
+    );
+    renderPage();
+    await screen.findByText("Engineering Docs");
+    const banner = screen.getByRole("alert");
+    expect(banner).toHaveTextContent(
+      "knowledgeBases.health.modelDisabled(model=Pro/BAAI/bge-m3,provider=SiliconFlow)",
+    );
+    expect(
+      within(banner).getByRole("button", {
+        name: "knowledgeBases.manageModels",
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByText("knowledgeBases.enableGuideTitle"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("refreshes probes when opening settings from a legacy unavailable response", async () => {
+    mocks.api.getCapability.mockResolvedValueOnce(
+      makeCapability({ prerequisites_ok: false, usable: false }),
+    );
+    mocks.api.getEmbeddingOptions.mockResolvedValue({
+      onnx: [{ id: "bge-small", downloaded: true }],
+      remote: [],
+    });
+    mocks.api.getOcrOptions.mockResolvedValue({ remote: [] });
+    mocks.api.getGraphOptions.mockResolvedValue({ remote: [] });
+    mocks.api.getRerankOptions.mockResolvedValue({ providers: [] });
+    mocks.api.getOnnxDownloadStatus.mockResolvedValue({ status: "idle" });
+    renderPage();
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveTextContent("knowledgeBases.health.checkSettings");
+    fireEvent.click(
+      within(banner).getByRole("button", {
+        name: "knowledgeBases.settingsTitle",
+      }),
+    );
+    expect(mocks.api.getCapability).toHaveBeenLastCalledWith(undefined, true);
+    await screen.findByText("knowledgeBases.checkInstalled");
+    expect(
+      screen.queryByText("knowledgeBases.health.readOnly"),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps the private-only create form free of sharing and settings controls", async () => {
     mocks.currentUser = {
       ...mocks.currentUser!,

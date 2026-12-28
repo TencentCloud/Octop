@@ -31,8 +31,29 @@ export interface KnowledgeAdvancedSettings {
   context_char_budget: number;
 }
 
+export interface KnowledgeCapabilityHealth {
+  status: "ready" | "disabled" | "unavailable";
+  code:
+    | ""
+    | "feature_disabled"
+    | "model_unselected"
+    | "local_deps_missing"
+    | "local_model_not_downloaded"
+    | "remote_provider_missing"
+    | "remote_provider_disabled"
+    | "remote_model_disabled"
+    | "remote_model_missing"
+    | "prerequisites_failed";
+  detail: string;
+  provider_name: string;
+  in_container: boolean;
+  full_image_hint: string;
+}
+
 export interface KnowledgeCapability extends KnowledgeAdvancedSettings {
   feature_enabled: boolean;
+  intent?: { enabled: boolean };
+  health?: KnowledgeCapabilityHealth;
   backend: "onnx" | "remote";
   selected_model: string;
   provider_id: string;
@@ -422,10 +443,13 @@ function buildKnowledgeRequestInit(
 }
 
 export const knowledgeBasesApi = {
-  getCapability: (agentId?: string | null) =>
-    request<KnowledgeCapability>("/knowledge-bases/capability", {
-      headers: bridgeAgentHeaders(agentId),
-    }),
+  getCapability: (agentId?: string | null, includeProbes?: boolean) =>
+    request<KnowledgeCapability>(
+      includeProbes
+        ? "/knowledge-bases/capability?include_probes=true"
+        : "/knowledge-bases/capability",
+      { headers: bridgeAgentHeaders(agentId) },
+    ),
 
   setAdvancedSettings: (body: KnowledgeAdvancedSettings) =>
     request<KnowledgeAdvancedSettings>("/knowledge-bases/advanced-settings", {

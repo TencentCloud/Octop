@@ -74,6 +74,7 @@ async function openCards(documents: KnowledgeDocument[]) {
   vi.spyOn(knowledgeBasesApi, "list").mockResolvedValue([base]);
   vi.spyOn(knowledgeBasesApi, "get").mockResolvedValue(base);
   vi.spyOn(knowledgeBasesApi, "getCapability").mockResolvedValue({
+    feature_enabled: true,
     usable: true,
   } as KnowledgeCapability);
   vi.spyOn(knowledgeBasesApi, "listDocuments").mockResolvedValue(documents);
