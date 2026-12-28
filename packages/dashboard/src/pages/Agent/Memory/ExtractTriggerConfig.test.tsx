@@ -23,6 +23,8 @@ import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import { providerApi } from "@/api/modules/provider";
 import MemorySettings from "./MemorySettings";
 
+import { ManagedMemoryContext } from "./shared/managedMemory";
+
 const api = vi.mocked(memoryDashboardApi, true);
 const providers = vi.mocked(providerApi, true);
 
@@ -60,6 +62,46 @@ describe("<MemorySettings />", () => {
     expect(screen.getByText("已开启")).toBeInTheDocument();
     expect(screen.getByText("对话空闲后提炼")).toBeInTheDocument();
     expect(screen.getAllByRole("spinbutton")[0]).toHaveValue("5");
+  });
+
+  it("only saves the MCP tools switch for managed experts", async () => {
+    api.getExtractConfig.mockResolvedValue({
+      ...idleConfig,
+      extract_on_session_end: false,
+      extract_idle_seconds: 117,
+      extract_keep_rules: "Keep my preferences",
+    });
+    api.putExtractConfig.mockResolvedValue({
+      ...idleConfig,
+      memory_enabled: false,
+    });
+    const user = userEvent.setup();
+    render(
+      <ManagedMemoryContext.Provider value>
+        <MemorySettings
+          agentId="managed"
+          globalDefaultsEntry={<span>全局默认</span>}
+        />
+      </ManagedMemoryContext.Provider>,
+    );
+
+    const toggle = await screen.findByRole("switch", { name: "记忆工具" });
+    expect(screen.getByText(/支持 MCP 的运行器/)).toBeVisible();
+    expect(screen.getByText("全局默认")).toBeVisible();
+    expect(screen.queryByText("记忆提炼时机")).toBeNull();
+    expect(screen.queryByText("记忆提取模型")).toBeNull();
+    expect(screen.queryByText("记忆规则来源")).toBeNull();
+    expect(providers.listResolvedModels).not.toHaveBeenCalled();
+    await user.click(screen.getByText("记忆高级设置"));
+    expect(screen.queryByText("提炼调用参数")).toBeNull();
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: "保存专家设置" }));
+    await waitFor(() =>
+      expect(api.putExtractConfig).toHaveBeenCalledWith("managed", {
+        memory_enabled: false,
+      }),
+    );
+    expect(await screen.findByText("已关闭")).toBeVisible();
   });
 
   it("explains exactly what happens when memory is disabled", async () => {

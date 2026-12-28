@@ -33,6 +33,8 @@ vi.mock("@/api/modules/memoryDashboard", () => ({
 import { memoryDashboardApi } from "@/api/modules/memoryDashboard";
 import Overview from "./Overview";
 
+import { ManagedMemoryContext } from "./shared/managedMemory";
+
 const api = vi.mocked(memoryDashboardApi, true);
 
 const memoryConfig = {
@@ -108,6 +110,31 @@ describe("<Overview />", () => {
     expect(turns).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("2026-06-24")).toBeVisible();
   });
+
+  it.each([true, false])(
+    "shows tool availability for managed experts (enabled=%s)",
+    async (enabled) => {
+      stubOverview();
+      api.getExtractConfig.mockResolvedValue({
+        ...memoryConfig,
+        memory_enabled: enabled,
+      });
+      api.statsCounts.mockResolvedValue(
+        statsCountsFixture({ raw_events: 0, atoms: 0 }),
+      );
+      render(
+        <ManagedMemoryContext.Provider value>
+          <Overview agentId="managed" />
+        </ManagedMemoryContext.Provider>,
+      );
+      expect(
+        await screen.findByText(enabled ? "仅记忆工具" : "记忆工具已关闭"),
+      ).toBeVisible();
+      expect(screen.getByText(/托管专家不会自动收集/)).toBeVisible();
+      expect(screen.queryByText("记忆运行中")).toBeNull();
+      expect(screen.queryByText(/系统会自动捕获素材/)).toBeNull();
+    },
+  );
 
   it("shows the disabled memory state", async () => {
     stubOverview();

@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { ManagedMemoryContext } from "./shared/managedMemory";
 import {
   Alert,
   Collapse,
@@ -40,6 +42,7 @@ export function MemorySettingsAdvanced({
   setExtraBodyError: (value: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const managed = useContext(ManagedMemoryContext);
   const {
     memoryEnabled,
     extractMaxTokens,
@@ -50,6 +53,12 @@ export function MemorySettingsAdvanced({
     retryBackoffS,
     extraBody,
   } = draft;
+  const storage = (
+    <>
+      <MemoryStorage key={agentId} agentId={agentId} />
+      <MigrateMemory agentId={agentId} />
+    </>
+  );
   return (
     <Collapse
       className={styles.advancedSettings}
@@ -65,15 +74,22 @@ export function MemorySettingsAdvanced({
                   {t("memory.settings.advancedTitle", "记忆高级设置")}
                 </div>
                 <div className={styles.settingDescription}>
-                  {t(
-                    "memory.settings.advancedDescription",
-                    "调整提炼调用参数，检查记忆存储并查看维护进度。",
-                  )}
+                  {managed
+                    ? t(
+                        "memory.managed.advanced",
+                        "检查记忆存储、查看维护进度或迁移记忆。",
+                      )
+                    : t(
+                        "memory.settings.advancedDescription",
+                        "调整提炼调用参数，检查记忆存储并查看维护进度。",
+                      )}
                 </div>
               </div>
             </div>
           ),
-          children: (
+          children: managed ? (
+            storage
+          ) : (
             <>
               <Typography.Title level={5}>
                 {t("memory.settings.callParametersTitle", "提炼调用参数")}
@@ -354,8 +370,7 @@ export function MemorySettingsAdvanced({
                   />
                 </Space>
               </fieldset>
-              <MemoryStorage key={agentId} agentId={agentId} />
-              <MigrateMemory agentId={agentId} />
+              {storage}
             </>
           ),
         },

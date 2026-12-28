@@ -1,4 +1,8 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
+import {
+  ManagedMemoryContext,
+  managedMemoryDescription,
+} from "./shared/managedMemory";
 import {
   Alert,
   Button,
@@ -57,6 +61,7 @@ export function MemorySettingsCards({
   supportedCallOptions: string[] | undefined;
 }) {
   const { t } = useTranslation();
+  const managed = useContext(ManagedMemoryContext);
   const {
     memoryEnabled,
     mode,
@@ -68,21 +73,24 @@ export function MemorySettingsCards({
     keepRules,
     skipRules,
   } = draft;
-  return (
+  const title = managed
+    ? t("memory.managed.title", "记忆工具")
+    : t("memory.settings.storageTitle", "存储记忆");
+  const storage = (
     <>
       <Card className={styles.settingCard}>
         <div className={styles.settingRow}>
           <div className={styles.settingIdentity}>
             <SectionIcon icon={Database} />
             <div>
-              <div className={styles.settingTitle}>
-                {t("memory.settings.storageTitle", "存储记忆")}
-              </div>
+              <div className={styles.settingTitle}>{title}</div>
               <div className={styles.settingDescription}>
-                {t(
-                  "memory.settings.storageDescription",
-                  "允许 Agent 读取已有记忆，并从新对话中持续积累记忆。",
-                )}
+                {managed
+                  ? managedMemoryDescription(t)
+                  : t(
+                      "memory.settings.storageDescription",
+                      "允许 Agent 读取已有记忆，并从新对话中持续积累记忆。",
+                    )}
               </div>
             </div>
           </div>
@@ -99,14 +107,14 @@ export function MemorySettingsCards({
                   : t("memory.settings.disabled", "已关闭")}
             </span>
             <Switch
-              aria-label={t("memory.settings.storageTitle", "存储记忆")}
+              aria-label={title}
               checked={memoryEnabled}
               onChange={(value) => setField("memoryEnabled", value)}
             />
           </div>
         </div>
 
-        {!memoryEnabled ? (
+        {!managed && !memoryEnabled ? (
           <Alert
             className={styles.memoryWarning}
             type="warning"
@@ -122,7 +130,14 @@ export function MemorySettingsCards({
           />
         ) : null}
       </Card>
+      {managed && globalDefaultsEntry}
+    </>
+  );
+  if (managed) return storage;
 
+  return (
+    <>
+      {storage}
       <Card
         className={cx(
           styles.settingCard,
