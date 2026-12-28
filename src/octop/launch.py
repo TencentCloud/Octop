@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import signal
 import sys
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from typing import Any
@@ -115,6 +117,43 @@ def _build_uvicorn_server(
     return _CleanExitServer(config)
 
 
+def _sample_desktop_threads() -> None:
+    """Capture Python locations only. Never include paths, source, arguments or locals."""
+    allowed = sys.stdlib_module_names | {
+        "octop",
+        "octop_harness",
+        "uvicorn",
+        "fastapi",
+        "anyio",
+        "langchain_openai",
+        "langchain_anthropic",
+        "openai",
+        "anthropic",
+    }
+    stacks = []
+    for ident, frame in sys._current_frames().items():  # noqa: SLF001
+        if ident == threading.get_ident():
+            continue
+        locations = []
+        for _ in range(16):
+            module = frame.f_globals.get("__name__", "")
+            if isinstance(module, str) and module.partition(".")[0] in allowed:
+                locations.append(f"{module}.{frame.f_code.co_name}:{frame.f_lineno}")
+            else:
+                locations.append("<external>")
+            if frame.f_back is None:
+                break
+            frame = frame.f_back
+        name = "main" if ident == threading.main_thread().ident else str(ident)
+        stacks.append(f"{name}={' <- '.join(locations)}")
+    logger.warning(
+        "Desktop stall pid=%d monotonic=%.3f threads=%s",
+        os.getpid(),
+        time.monotonic(),
+        " | ".join(stacks),
+    )
+
+
 def _start_stdin_shutdown_watcher(
     loop: asyncio.AbstractEventLoop,
     on_eof: Callable[[], None],
@@ -130,6 +169,12 @@ def _start_stdin_shutdown_watcher(
         return None
 
     stop_event = threading.Event()
+    diagnostics = sys.platform == "win32" and desktop_shell_enabled()
+
+    def _dispatch_eof() -> None:
+        on_eof()
+        if diagnostics:
+            logger.info("Desktop shutdown pid=%d dispatched=%.3f", os.getpid(), time.monotonic())
 
     def _watch() -> None:
         while not stop_event.is_set():
@@ -139,9 +184,17 @@ def _start_stdin_shutdown_watcher(
                 break
             if chunk == b"":
                 break
+            # Electron writes one '?' per sample. Stay independent of asyncio
+            # and keep watching for EOF even if collecting a sample fails.
+            if diagnostics and chunk == b"?" and not stop_event.is_set():
+                with suppress(Exception):
+                    _sample_desktop_threads()
         if not stop_event.is_set():
+            received = time.monotonic()
             with suppress(RuntimeError):
-                loop.call_soon_threadsafe(on_eof)
+                loop.call_soon_threadsafe(_dispatch_eof)
+            if diagnostics:
+                logger.info("Desktop shutdown pid=%d stdin_closed=%.3f", os.getpid(), received)
 
     threading.Thread(target=_watch, name="octop-stdin-shutdown", daemon=True).start()
     return stop_event
