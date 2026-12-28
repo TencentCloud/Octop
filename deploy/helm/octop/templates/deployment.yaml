@@ -128,9 +128,10 @@ spec:
             timeoutSeconds: 5
           readinessProbe:
             httpGet:
-              path: /api/health
+              path: /api/health/ready
               port: http
-            periodSeconds: 10
+            periodSeconds: 5
+            failureThreshold: 1
             timeoutSeconds: 5
           livenessProbe:
             httpGet:

@@ -127,10 +127,12 @@ kubectl -n octop exec octop-pgvector-0 -- \
   sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dx"'
 
 kubectl -n octop port-forward svc/octop 8088:8088
-curl -fsS http://127.0.0.1:8088/api/health
+curl -fsS http://127.0.0.1:8088/api/health/ready
 ```
 
-`\dx` 里应能看到 `vector`。`/api/health` 返回 JSON，其中 `ok` 为 `true`，`db` 为 `true`。
+`\dx` 里应能看到 `vector`。应用连接池能查询数据库时，`/api/health/ready` 返回 `{"status":"ready"}`。请使用支持该接口的镜像。旧镜像返回 404 会导致 Pod 持续未就绪。
+
+就绪探针每 5 秒检查一次，一次失败即标记 Pod 未就绪。进程开始停机、数据库尚未绑定、连接池超时或查询失败时，就绪接口返回 503。启动和存活探针仍访问 `/api/health`，数据库故障不会导致 Pod 被存活探针重启。
 
 用 Ingress 域名和 `octop-admin` 里的用户名、密码登录。抢到租约的副本会执行对应的通道或定时任务，其他副本会记下跳过。
 
