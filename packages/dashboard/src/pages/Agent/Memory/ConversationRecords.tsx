@@ -11,59 +11,37 @@ import {
 import {
   Button,
   Card,
-  Drawer,
   Empty,
   Pagination,
-  Space,
   Spin,
   Table,
   Tooltip,
-  Typography,
-  cn as cx,
   type ColumnsType,
 } from "@octop/ui";
 import { message } from "@/utils/message";
 
-import {
-  Clock3,
-  Eye,
-  MessageSquare,
-  MessagesSquare,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+import { MessagesSquare, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import Markdown from "@/components/Markdown/LazyMarkdown";
 import {
   CHAT_HISTORY_PAGE_SIZE,
   octopThreadsApi,
   type OctopThread,
 } from "@/api/modules/octopThreads";
-import {
-  extractText,
-  filterDialogueHistoryMessages,
-} from "@/utils/messageParser";
+import { filterDialogueHistoryMessages } from "@/utils/messageParser";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
-import {
-  CHANNEL_ICONS,
-  CHANNEL_LABEL_KEYS,
-  CHANNEL_LABELS,
-  type ChannelKey,
-} from "@/constants/channels";
 import { useMemoryRequestGate } from "./shared/useMemoryRequestGate";
 import {
   confirmDeleteConversation,
   deleteConversation,
 } from "../../Chat/utils/deleteConversation";
-import {
-  formatMessageTime,
-  formatServerDateTime,
-  resolveMessageTimestampMs,
-} from "@/utils/formatMessageTime";
 import { conversationStyles as styles } from "./memoryWorkspaceStyles";
-
-const { Text } = Typography;
+import {
+  ConversationHistoryDrawer,
+  ConversationThreadCard,
+  buildConversationColumns,
+  type HistoryMessage,
+} from "./ConversationRecordsParts";
 
 const THREAD_LIST_PAGE_SIZE = 20;
 const THREAD_LIST_PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
@@ -71,132 +49,6 @@ const THREAD_LIST_PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 interface ConversationRecordsProps {
   agentId: string;
   searchQuery?: string;
-}
-
-interface HistoryMessage {
-  role: string;
-  content: unknown;
-  id?: string;
-  timestamp?: number;
-}
-
-function formatThreadTime(epochSec: number, timeZone: string): string {
-  return formatServerDateTime(epochSec, timeZone);
-}
-
-function ConversationChannel({ channel }: { channel: string }) {
-  const { t } = useTranslation();
-  const key = channel === "ui" || channel === "web" ? "dashboard" : channel;
-  const kind = Object.prototype.hasOwnProperty.call(CHANNEL_LABELS, key)
-    ? (key as ChannelKey)
-    : undefined;
-  const icon = kind && key !== "dashboard" ? CHANNEL_ICONS[kind] : undefined;
-  const label = t(
-    (kind && CHANNEL_LABEL_KEYS[kind]) || `memory.conversationChannel.${key}`,
-    {
-      defaultValue: (kind && CHANNEL_LABELS[kind]) || channel || "—",
-    },
-  );
-  const Glyph =
-    key === "dashboard"
-      ? MessageSquare
-      : channel === "cron"
-        ? Clock3
-        : MessagesSquare;
-
-  return (
-    <Tooltip title={label} trigger={["hover", "focus", "click"]}>
-      <button
-        type="button"
-        className={styles.conversationChannel}
-        aria-label={`${t("memory.conversationColumns.channel")} · ${label}`}
-      >
-        {icon ? (
-          <img src={icon} alt="" width={18} height={18} />
-        ) : (
-          <Glyph size={15} aria-hidden />
-        )}
-      </button>
-    </Tooltip>
-  );
-}
-
-interface ConversationThreadCardProps {
-  thread: OctopThread;
-  selected: boolean;
-  deleting: boolean;
-  timeZone: string;
-  onView: (thread: OctopThread) => void;
-  onDelete: (thread: OctopThread) => void;
-}
-
-function ConversationThreadCard({
-  thread,
-  selected,
-  deleting,
-  timeZone,
-  onView,
-  onDelete,
-}: ConversationThreadCardProps) {
-  const { t } = useTranslation();
-  const title = thread.title?.trim() || t("memory.untitledThread");
-
-  return (
-    <div
-      className={cx(
-        styles.conversationCard,
-        selected && styles.conversationCardSelected,
-      )}
-    >
-      <div className={styles.conversationCardHeader}>
-        <ConversationChannel channel={thread.channel_type} />
-        <span className={styles.conversationCardTitle} title={title}>
-          {title}
-        </span>
-      </div>
-      <Text code className={styles.conversationCardThreadId}>
-        {thread.thread_id}
-      </Text>
-      <div className={styles.conversationCardMeta}>
-        <div className={styles.conversationCardMetaRow}>
-          <span className={styles.conversationCardMetaLabel}>
-            {t("memory.conversationColumns.lastActive")}
-          </span>
-          <span className={styles.conversationTimeCell}>
-            {formatThreadTime(thread.last_active, timeZone)}
-          </span>
-        </div>
-        <div className={styles.conversationCardMetaRow}>
-          <span className={styles.conversationCardMetaLabel}>
-            {t("memory.conversationColumns.createdAt")}
-          </span>
-          <span className={styles.conversationTimeCell}>
-            {formatThreadTime(thread.created_at, timeZone)}
-          </span>
-        </div>
-      </div>
-      <div className={styles.conversationCardActions}>
-        <Button
-          type="default"
-          size="small"
-          icon={<Eye size={15} />}
-          onClick={() => void onView(thread)}
-        >
-          {t("common.view")}
-        </Button>
-        <Button
-          type="default"
-          size="small"
-          danger
-          icon={<Trash2 size={15} />}
-          loading={deleting}
-          onClick={() => onDelete(thread)}
-        >
-          {t("common.delete")}
-        </Button>
-      </div>
-    </div>
-  );
 }
 
 export default function ConversationRecords({
@@ -439,104 +291,14 @@ export default function ConversationRecords({
   }, [filteredThreads, cardPage, cardPageSize]);
 
   const columns: ColumnsType<OctopThread> = useMemo(
-    () => [
-      {
-        title: "",
-        dataIndex: "channel_type",
-        width: 56,
-        className: styles.conversationChannelColumn,
-        render: (channel: string) => <ConversationChannel channel={channel} />,
-      },
-      {
-        title: t("memory.conversationColumns.title"),
-        dataIndex: "title",
-        className: styles.conversationTitleColumn,
-        ellipsis: { showTitle: false },
-        render: (_, thread) => (
-          <button
-            type="button"
-            className={ui.threadLink}
-            onClick={() => void openThread(thread)}
-          >
-            <span title={thread.title?.trim() || undefined}>
-              {thread.title?.trim() || t("memory.untitledThread")}
-            </span>
-            <small
-              className={styles.conversationInlineId}
-              title={thread.thread_id}
-            >
-              {thread.thread_id}
-            </small>
-          </button>
-        ),
-      },
-      {
-        title: t("memory.conversationColumns.threadId"),
-        dataIndex: "thread_id",
-        responsive: ["xl"],
-        width: "30%",
-        className: styles.conversationIdColumn,
-        ellipsis: true,
-        render: (id: string) => (
-          <span className={styles.conversationThreadId} title={id}>
-            {id}
-          </span>
-        ),
-      },
-      {
-        title: t("memory.conversationColumns.lastActive"),
-        dataIndex: "last_active",
-        width: "max(150px, 17%)",
-        render: (ts: number) => (
-          <span className={styles.conversationTimeCell}>
-            {formatThreadTime(ts, serverTimezone)}
-          </span>
-        ),
-        sorter: (a, b) => a.last_active - b.last_active,
-        defaultSortOrder: "descend",
-      },
-      {
-        title: t("memory.conversationColumns.createdAt"),
-        dataIndex: "created_at",
-        width: "max(150px, 17%)",
-        render: (ts: number) => (
-          <span className={styles.conversationTimeCell}>
-            {formatThreadTime(ts, serverTimezone)}
-          </span>
-        ),
-        sorter: (a, b) => a.created_at - b.created_at,
-      },
-      {
-        title: t("memory.conversationColumns.actions"),
-        key: "actions",
-        width: 80,
-        fixed: "right",
-        render: (_, row) => (
-          <Space size={4} onClick={(e) => e.stopPropagation()}>
-            <Tooltip title={t("common.view")}>
-              <Button
-                type="text"
-                size="small"
-                icon={<Eye size={15} />}
-                aria-label={t("common.view")}
-                onClick={() => void openThread(row)}
-              />
-            </Tooltip>
-            <Tooltip title={t("common.delete")}>
-              <Button
-                type="text"
-                size="small"
-                danger
-                icon={<Trash2 size={15} />}
-                loading={deletingId === row.thread_id}
-                aria-label={t("common.delete")}
-                onClick={() => confirmDelete(row)}
-              />
-            </Tooltip>
-          </Space>
-        ),
-      },
-    ],
+    () =>
+      buildConversationColumns({
+        t,
+        serverTimezone,
+        deletingId,
+        onOpenThread: (thread) => void openThread(thread),
+        onConfirmDelete: confirmDelete,
+      }),
     [confirmDelete, deletingId, openThread, serverTimezone, t],
   );
 
@@ -651,103 +413,20 @@ export default function ConversationRecords({
         )}
       </div>
 
-      <Drawer
+      <ConversationHistoryDrawer
         open={drawerOpen}
-        title={
-          selectedThread
-            ? selectedThread.title?.trim() || t("memory.untitledThread")
-            : t("memory.conversationDetail")
-        }
-        width={isMobile ? "100%" : 520}
-        placement="right"
+        isMobile={isMobile}
+        selectedThread={selectedThread}
+        historyLoading={historyLoading}
+        historyHasMore={historyHasMore}
+        historyLoadingMore={historyLoadingMore}
+        visibleMessages={visibleMessages}
+        messagesContainerRef={messagesContainerRef}
+        serverTimezone={serverTimezone}
+        roleLabel={roleLabel}
         onClose={closeDrawer}
-        destroyOnHidden
-        className={styles.conversationDrawer}
-      >
-        {selectedThread ? (
-          <div className={styles.conversationDrawerMeta}>
-            <span className={styles.conversationDrawerMetaLabel}>
-              {t("memory.conversationColumns.threadId")}
-            </span>
-            <Text
-              type="secondary"
-              className={styles.conversationDrawerThreadId}
-              copyable
-            >
-              {selectedThread.thread_id}
-            </Text>
-          </div>
-        ) : null}
-        {historyLoading ? (
-          <div className={styles.conversationDrawerLoading}>
-            <Spin />
-          </div>
-        ) : visibleMessages.length === 0 ? (
-          <Empty description={t("memory.noConversationMessages")} />
-        ) : (
-          <div
-            ref={messagesContainerRef}
-            className={styles.conversationMessages}
-          >
-            {historyHasMore || historyLoadingMore ? (
-              <div className={styles.conversationLoadMore}>
-                <Button
-                  type="link"
-                  size="small"
-                  loading={historyLoadingMore}
-                  disabled={!historyHasMore || historyLoadingMore}
-                  onClick={() => void loadMoreHistory()}
-                >
-                  {historyLoadingMore
-                    ? t("memory.loadingEarlierMessages")
-                    : t("memory.loadEarlierMessages")}
-                </Button>
-              </div>
-            ) : null}
-            {visibleMessages.map((msg, index) => {
-              const text = extractText(msg.content).trim();
-              const role = msg.role || "unknown";
-              const timeLabel = (() => {
-                const tsMs = resolveMessageTimestampMs(msg.timestamp);
-                return tsMs > 0 ? formatMessageTime(tsMs, serverTimezone) : "";
-              })();
-              return (
-                <div
-                  key={msg.id ?? `${role}-${index}`}
-                  className={cx(
-                    styles.conversationMessage,
-                    styles[`conversationRole_${role}` as keyof typeof styles] ??
-                      "",
-                  )}
-                >
-                  <div className={styles.conversationMessageHeader}>
-                    <span className={styles.conversationMessageRole}>
-                      {roleLabel(role)}
-                    </span>
-                    {timeLabel ? (
-                      <span className={styles.conversationMessageTime}>
-                        {timeLabel}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className={styles.conversationMessageBody}>
-                    {role === "assistant" || role === "user" ? (
-                      <Markdown
-                        content={text}
-                        className={styles.conversationMarkdown}
-                      />
-                    ) : (
-                      <pre className={styles.conversationMessagePre}>
-                        {text}
-                      </pre>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Drawer>
+        onLoadMore={() => void loadMoreHistory()}
+      />
     </>
   );
 }

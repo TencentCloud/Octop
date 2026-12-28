@@ -1,32 +1,22 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { Form } from "@octop/ui";
 import { message } from "@/utils/message";
-import { showConfirmModal } from "@/utils/confirmModal";
 
 import { useTranslation } from "react-i18next";
 import { request } from "@/api/request";
 import { octopAgentsApi } from "@/api/modules/octopAgents";
 import { authApi } from "@/api/modules/auth";
-import { userRolesApi, type UserRole } from "@/api/modules/userRoles";
+import { type UserRole } from "@/api/modules/userRoles";
 import { useCardTableView } from "@/hooks/useCardTableView";
 import { useSetCurrentUser } from "@/hooks/useCurrentUser";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { apiErrorMessage } from "@/utils/apiError";
 import type { OctopAgent } from "@/context/AgentContext";
-import {
-  DEFAULT_EXPERT_TEMPLATE_ID,
-  useExpertTemplates,
-} from "./ExpertTemplatePicker";
-import { fetchFilesystemDefaults } from "@/utils/agentBackendForm";
+import { useExpertTemplates } from "./ExpertTemplatePicker";
 import { HOST_FS_ROOT } from "../../Experts/components/rootDirTree";
 
-import { uploadUserAvatar } from "./ProfileAvatar";
 import {
-  BatchAction,
-  BatchMaxAgentsFormValues,
-  BatchResponse,
-  BatchTokenFormValues,
   CreateValues,
   EditValues,
   PermissionCatalogItem,
@@ -34,10 +24,17 @@ import {
   UserRow,
   lockRemainingSeconds,
   permFullLabel,
-  policyFieldsFromRole,
-  policyPayload,
   useNowSeconds,
 } from "./userListModel";
+import {
+  buildCreateUserFormDefaults,
+  buildEditUserFormValues,
+  loadUsersAdminMetadata,
+  submitCreateUser,
+  submitEditUser,
+  submitResetUserPassword,
+} from "./userListActions";
+import { useUsersBatchActions } from "./useUsersBatchActions";
 
 export function useUsersListState() {
   const { t } = useTranslation();
@@ -69,12 +66,6 @@ export function useUsersListState() {
   const [agentDrawerUser, setAgentDrawerUser] = useState<UserRow | null>(null);
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [batchSubmitting, setBatchSubmitting] = useState(false);
-  const [batchTokenOpen, setBatchTokenOpen] = useState(false);
-  const [batchTokenForm] = Form.useForm<BatchTokenFormValues>();
-  const [batchMaxAgentsOpen, setBatchMaxAgentsOpen] = useState(false);
-  const [batchMaxAgentsForm] = Form.useForm<BatchMaxAgentsFormValues>();
   const { viewMode, setViewMode, showCardView } = useCardTableView("table");
   const [permCatalog, setPermCatalog] = useState<PermissionCatalogItem[]>([]);
   const [userRoles, setUserRoles] = useState<UserRole[]>([]);
@@ -160,39 +151,6 @@ export function useUsersListState() {
     });
   }, [rows, searchQuery]);
 
-  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const selectedVisibleCount = useMemo(
-    () => filteredRows.filter((row) => selectedIdSet.has(row.id)).length,
-    [filteredRows, selectedIdSet],
-  );
-
-  const clearSelection = useCallback(() => setSelectedIds([]), []);
-
-  const toggleSelectOne = useCallback((id: number, checked: boolean) => {
-    setSelectedIds((prev) => {
-      if (checked) {
-        return prev.includes(id) ? prev : [...prev, id];
-      }
-      return prev.filter((item) => item !== id);
-    });
-  }, []);
-
-  const setSelectAllVisible = useCallback(
-    (checked: boolean) => {
-      const visibleIds = filteredRows.map((row) => row.id);
-      setSelectedIds((prev) => {
-        if (checked) {
-          const next = new Set(prev);
-          for (const id of visibleIds) next.add(id);
-          return Array.from(next);
-        }
-        const drop = new Set(visibleIds);
-        return prev.filter((id) => !drop.has(id));
-      });
-    },
-    [filteredRows],
-  );
-
   const refreshUsers = useCallback(async () => {
     setLoading(true);
     try {
@@ -205,153 +163,7 @@ export function useUsersListState() {
     }
   }, [t]);
 
-  const reportBatchResult = useCallback(
-    (body: BatchResponse) => {
-      if (body.failed === 0) {
-        message.success(
-          t("adminUsers.batchSuccess", {
-            count: body.succeeded,
-            action: t(`adminUsers.batchAction.${body.action}`),
-          }),
-        );
-        return;
-      }
-      if (body.succeeded === 0) {
-        message.error(
-          t("adminUsers.batchAllFailed", {
-            failed: body.failed,
-            action: t(`adminUsers.batchAction.${body.action}`),
-          }),
-        );
-        return;
-      }
-      message.warning(
-        t("adminUsers.batchPartial", {
-          succeeded: body.succeeded,
-          failed: body.failed,
-          action: t(`adminUsers.batchAction.${body.action}`),
-        }),
-      );
-    },
-    [t],
-  );
-
-  const runBatch = useCallback(
-    async (
-      action: BatchAction,
-      options?: {
-        token_quota?: number | null;
-        token_period?: string | null;
-        max_agents?: number | null;
-      },
-    ) => {
-      if (selectedIds.length === 0) return;
-      setBatchSubmitting(true);
-      try {
-        const body = await request<BatchResponse>("/users/batch", {
-          method: "POST",
-          body: JSON.stringify({
-            user_ids: selectedIds,
-            action,
-            ...(action === "set_token_quota"
-              ? {
-                  token_quota: options?.token_quota ?? null,
-                  token_period: options?.token_period ?? null,
-                }
-              : {}),
-            ...(action === "set_max_agents"
-              ? { max_agents: options?.max_agents ?? null }
-              : {}),
-          }),
-        });
-        reportBatchResult(body);
-        clearSelection();
-        setBatchTokenOpen(false);
-        batchTokenForm.resetFields();
-        setBatchMaxAgentsOpen(false);
-        batchMaxAgentsForm.resetFields();
-        void refreshUsers();
-      } catch (err) {
-        message.error(apiErrorMessage(err, t("adminUsers.batchFailed"), t));
-      } finally {
-        setBatchSubmitting(false);
-      }
-    },
-    [
-      selectedIds,
-      reportBatchResult,
-      clearSelection,
-      batchTokenForm,
-      batchMaxAgentsForm,
-      refreshUsers,
-      t,
-    ],
-  );
-
-  const confirmBatchAction = (
-    action: Extract<BatchAction, "enable" | "disable" | "delete">,
-  ) => {
-    if (selectedIds.length === 0) return;
-    const titles = {
-      enable: "adminUsers.batchEnableConfirm",
-      disable: "adminUsers.batchDisableConfirm",
-      delete: "adminUsers.batchDeleteConfirm",
-    } as const;
-    const hints = {
-      enable: "adminUsers.batchEnableHint",
-      disable: "adminUsers.batchDisableHint",
-      delete: "adminUsers.batchDeleteHint",
-    } as const;
-    const okLabels = {
-      enable: t("adminUsers.batchEnable"),
-      disable: t("adminUsers.batchDisable"),
-      delete: t("common.delete"),
-    } as const;
-    showConfirmModal({
-      title: t(titles[action], { count: selectedIds.length }),
-      content: t(hints[action]),
-      okType: action === "delete" ? "danger" : "primary",
-      okText: okLabels[action],
-      cancelText: t("common.cancel"),
-      onOk: () => runBatch(action),
-    });
-  };
-
-  const openBatchToken = () => {
-    batchTokenForm.setFieldsValue({
-      limit_token_quota: true,
-      token_quota: 10_000_000,
-      token_period: "lifetime",
-    });
-    setBatchTokenOpen(true);
-  };
-
-  const submitBatchToken = async (values: BatchTokenFormValues) => {
-    await runBatch("set_token_quota", {
-      token_quota: values.limit_token_quota
-        ? (values.token_quota ?? null)
-        : null,
-      token_period: values.limit_token_quota
-        ? values.token_period === "daily" || values.token_period === "monthly"
-          ? values.token_period
-          : null
-        : null,
-    });
-  };
-
-  const openBatchMaxAgents = () => {
-    batchMaxAgentsForm.setFieldsValue({
-      limit_max_agents: true,
-      max_agents: 5,
-    });
-    setBatchMaxAgentsOpen(true);
-  };
-
-  const submitBatchMaxAgents = async (values: BatchMaxAgentsFormValues) => {
-    await runBatch("set_max_agents", {
-      max_agents: values.limit_max_agents ? (values.max_agents ?? null) : null,
-    });
-  };
+  const batch = useUsersBatchActions({ filteredRows, refreshUsers, t });
   useEffect(() => {
     if (!hasLockedUser) return;
     const anyExpired = rows.some(
@@ -421,128 +233,42 @@ export function useUsersListState() {
 
   useEffect(() => {
     void refreshAll();
-    authApi
-      .me()
-      .then((u) => {
-        setCurrentUserId(u.id);
-        setActorIsAdmin(u.role === "admin");
-      })
-      .catch(() => {
-        setCurrentUserId(null);
-        setActorIsAdmin(false);
-      });
-    request<PermissionCatalogItem[]>("/users/permissions")
-      .then(setPermCatalog)
-      .catch(() => setPermCatalog([]));
-    userRolesApi
-      .list()
-      .then(setUserRoles)
-      .catch(() => setUserRoles([]));
-    authApi
-      .getLdapStatus()
-      .then((status) => setLdapEnabled(status.enabled))
-      .catch(() => setLdapEnabled(false));
-    fetchFilesystemDefaults()
-      .then((defaults) => {
-        setFsTreeRoots(
-          defaults.browse_roots?.length
-            ? defaults.browse_roots
-            : [defaults.tree_root],
-        );
-        setWorkspaceRootAllowed(!defaults.in_container);
-      })
-      .catch(() => {
-        setFsTreeRoots([HOST_FS_ROOT]);
-        setWorkspaceRootAllowed(true);
-      });
+    loadUsersAdminMetadata({
+      setCurrentUserId,
+      setActorIsAdmin,
+      setPermCatalog,
+      setUserRoles,
+      setLdapEnabled,
+      setFsTreeRoots,
+      setWorkspaceRootAllowed,
+    });
   }, [refreshAll]);
 
-  const onCreate = async (values: CreateValues) => {
-    setSubmitting(true);
-    try {
-      const created = await request<UserRow>("/users", {
-        method: "POST",
-        body: JSON.stringify({
-          username: values.username,
-          display_name: values.display_name?.trim() || null,
-          email: values.email?.trim() || null,
-          ...(values.directory
-            ? { directory: true }
-            : { password: values.password }),
-          role: values.role,
-          permissions:
-            values.role === "admin" ? [] : (values.permissions ?? []),
-          role_name: values.role_name?.trim() || null,
-          ...policyPayload(values, { workspaceRootAllowed }),
-          create_default_expert: Boolean(values.create_default_expert),
-          expert_template_id: values.create_default_expert
-            ? values.expert_template_id || DEFAULT_EXPERT_TEMPLATE_ID
-            : null,
-        }),
-      });
-      if (pendingUserAvatar) {
-        try {
-          await uploadUserAvatar(created.id, pendingUserAvatar);
-        } catch (err) {
-          message.error(
-            apiErrorMessage(err, t("experts.avatarUploadFailed"), t),
-          );
-        }
-      } else if (pendingUserIcon) {
-        try {
-          await request(`/users/${created.id}`, {
-            method: "PATCH",
-            body: JSON.stringify({ avatar_icon: pendingUserIcon }),
-          });
-        } catch (err) {
-          message.error(
-            apiErrorMessage(err, t("experts.avatarUploadFailed"), t),
-          );
-        }
-      }
-      setPendingUserAvatar(null);
-      setPendingUserIcon(null);
-      message.success(
-        t("adminUsers.createSuccess", { username: values.username }),
-      );
-      form.resetFields();
-      setCreateOpen(false);
-      void refreshUsers();
-    } catch (err) {
-      message.error(apiErrorMessage(err, t("adminUsers.createFailed"), t));
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const onCreate = (values: CreateValues) =>
+    submitCreateUser({
+      values,
+      workspaceRootAllowed,
+      pendingUserAvatar,
+      pendingUserIcon,
+      setSubmitting,
+      onCreated: () => {
+        setPendingUserAvatar(null);
+        setPendingUserIcon(null);
+        form.resetFields();
+        setCreateOpen(false);
+        void refreshUsers();
+      },
+      t,
+    });
 
   const openCreate = () => {
-    const userRole = userRoles.find((role) => role.user_role_id === "user");
-    form.setFieldsValue({
-      role: userRole?.user_role_id ?? "user",
-      permissions: userRole
-        ? [...userRole.permissions]
-        : [...baselinePermissions],
-      role_name: userRole?.user_role_name,
-      username: undefined,
-      display_name: undefined,
-      email: undefined,
-      directory: false,
-      password: undefined,
-      confirm: undefined,
-      limit_workspace_root: false,
-      workspace_root_dir: undefined,
-      limit_token_quota: false,
-      token_quota: undefined,
-      token_period: "lifetime",
-      limit_max_agents: false,
-      max_agents: undefined,
-      limit_allowed_backend_types: false,
-      allowed_backend_types: undefined,
-      default_backend_type: undefined,
-      create_default_expert: true,
-      expert_template_id: DEFAULT_EXPERT_TEMPLATE_ID,
-      ...(userRole ? policyFieldsFromRole(userRole, workspaceRootAllowed) : {}),
-    });
+    form.setFieldsValue(
+      buildCreateUserFormDefaults(
+        userRoles,
+        baselinePermissions,
+        workspaceRootAllowed,
+      ),
+    );
     setPendingUserAvatar(null);
     setPendingUserIcon(null);
     setCreateOpen(true);
@@ -550,37 +276,9 @@ export function useUsersListState() {
 
   const openEdit = (row: UserRow) => {
     setEditTarget(row);
-    const matched =
-      userRoles.find((role) => role.user_role_id === row.role) ??
-      (row.role_name
-        ? userRoles.find((role) => role.user_role_name === row.role_name)
-        : undefined);
-    editForm.setFieldsValue({
-      display_name: row.display_name ?? "",
-      email: row.email ?? "",
-      role: matched?.user_role_id ?? row.role,
-      permissions: [...(row.permissions ?? [])],
-      role_name: row.role_name ?? matched?.user_role_name ?? undefined,
-      limit_workspace_root: workspaceRootAllowed
-        ? Boolean(row.workspace_root_dir)
-        : false,
-      workspace_root_dir: workspaceRootAllowed
-        ? (row.workspace_root_dir ?? undefined)
-        : undefined,
-      limit_token_quota: row.token_quota != null,
-      token_quota: row.token_quota ?? undefined,
-      token_period:
-        row.token_period === "daily" || row.token_period === "monthly"
-          ? row.token_period
-          : "lifetime",
-      limit_max_agents: row.max_agents != null,
-      max_agents: row.max_agents ?? undefined,
-      limit_allowed_backend_types: (row.allowed_backend_types?.length ?? 0) > 0,
-      allowed_backend_types: row.allowed_backend_types?.length
-        ? [...row.allowed_backend_types]
-        : undefined,
-      default_backend_type: row.default_backend_type ?? undefined,
-    });
+    editForm.setFieldsValue(
+      buildEditUserFormValues(row, userRoles, workspaceRootAllowed),
+    );
   };
 
   const togglePatch = async (
@@ -608,30 +306,20 @@ export function useUsersListState() {
     }
   };
 
-  const onEditSubmit = async (values: EditValues) => {
+  const onEditSubmit = (values: EditValues) => {
     if (!editTarget) return;
-    setEditSubmitting(true);
-    try {
-      await request(`/users/${editTarget.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          display_name: values.display_name?.trim() || null,
-          email: values.email?.trim() || null,
-          role: values.role,
-          permissions:
-            values.role === "admin" ? [] : (values.permissions ?? []),
-          role_name: values.role_name?.trim() || null,
-          ...policyPayload(values, { workspaceRootAllowed }),
-        }),
-      });
-      setEditTarget(null);
-      editForm.resetFields();
-      void refreshUsers();
-    } catch (err) {
-      message.error(apiErrorMessage(err, t("adminUsers.updateFailed"), t));
-    } finally {
-      setEditSubmitting(false);
-    }
+    return submitEditUser({
+      editTarget,
+      values,
+      workspaceRootAllowed,
+      setEditSubmitting,
+      onSaved: () => {
+        setEditTarget(null);
+        editForm.resetFields();
+        void refreshUsers();
+      },
+      t,
+    });
   };
 
   const onDelete = async (row: UserRow) => {
@@ -644,22 +332,18 @@ export function useUsersListState() {
     }
   };
 
-  const onResetSubmit = async (values: ResetValues) => {
+  const onResetSubmit = (values: ResetValues) => {
     if (!resetTarget) return;
-    setResetSubmitting(true);
-    try {
-      await request(`/users/${resetTarget.id}/reset-password`, {
-        method: "POST",
-        body: JSON.stringify({ new_password: values.password }),
-      });
-      message.success(t("adminUsers.resetSuccess"));
-      setResetTarget(null);
-      resetForm.resetFields();
-    } catch (err) {
-      message.error(apiErrorMessage(err, t("adminUsers.resetFailed"), t));
-    } finally {
-      setResetSubmitting(false);
-    }
+    return submitResetUserPassword({
+      resetTarget,
+      values,
+      setResetSubmitting,
+      onDone: () => {
+        setResetTarget(null);
+        resetForm.resetFields();
+      },
+      t,
+    });
   };
 
   const onResetMfa = async (row: UserRow) => {
@@ -731,16 +415,7 @@ export function useUsersListState() {
     setEditAgent,
     searchQuery,
     setSearchQuery,
-    selectedIds,
-    setSelectedIds,
-    batchSubmitting,
-    setBatchSubmitting,
-    batchTokenOpen,
-    setBatchTokenOpen,
-    batchTokenForm,
-    batchMaxAgentsOpen,
-    setBatchMaxAgentsOpen,
-    batchMaxAgentsForm,
+    ...batch,
     viewMode,
     setViewMode,
     showCardView,
@@ -761,19 +436,7 @@ export function useUsersListState() {
     agentsByUserId,
     drawerAgents,
     filteredRows,
-    selectedIdSet,
-    selectedVisibleCount,
-    clearSelection,
-    toggleSelectOne,
-    setSelectAllVisible,
     refreshUsers,
-    reportBatchResult,
-    runBatch,
-    confirmBatchAction,
-    openBatchToken,
-    submitBatchToken,
-    openBatchMaxAgents,
-    submitBatchMaxAgents,
     refreshAgents,
     patchAgent,
     handleDrawerStateChange,
