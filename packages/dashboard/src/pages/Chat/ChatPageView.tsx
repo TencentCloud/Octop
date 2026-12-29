@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import {
   PanelLeftOpen,
@@ -41,6 +42,20 @@ import { OPEN_NAV_RECORDS_EVENT } from "@/layouts/chatHistoryRail";
 import { ChatPageComposer } from "./ChatPageComposer";
 
 export function ChatPageView(outer: Record<string, any>) {
+  const [findHost, setFindHost] = useState<HTMLDivElement | null>(null);
+  const findSlot = (
+    <div
+      ref={setFindHost}
+      className="chat-find-slot ms-auto min-w-0 empty:hidden"
+      data-octop-no-drag=""
+    />
+  );
+  const titleActions = (
+    <>
+      {findSlot}
+      {outer.sidePanelToggle}
+    </>
+  );
   return (
     <ChatFilePreviewProvider
       openFilePreview={outer.openFileAt}
@@ -113,7 +128,7 @@ export function ChatPageView(outer: Record<string, any>) {
             >
               {/* Mobile toolbar — session list + optional title + agent profile */}
               {outer.isMobile && (
-                <div className="flex shrink-0 items-center justify-between px-2 py-1">
+                <div className="chat-mobile-toolbar flex shrink-0 items-center justify-between px-2 py-1">
                   <button
                     className={outer.MOBILE_MENU_BTN_CLASS}
                     onClick={() => {
@@ -143,6 +158,7 @@ export function ChatPageView(outer: Record<string, any>) {
                       <RemoteExpertHint agent={outer.activeAgent} />
                     </div>
                   )}
+                  {findSlot}
                   {outer.shareLinks &&
                   outer.activeSession &&
                   outer.activeSession.owned !== false &&
@@ -255,13 +271,13 @@ export function ChatPageView(outer: Record<string, any>) {
                     forkDisabledHint={outer.sessionForkDisabledHint}
                     isTeam={outer.isTeamChat}
                     agent={outer.activeAgent}
-                    sideSlot={outer.sidePanelToggle}
+                    sideSlot={titleActions}
                   />
                 ) : (
                   /* Empty chat: same row, same bounds — the composer must not
                    jump up before the first message exists. */
                   <div className="box-border flex h-13 w-full shrink-0 items-center py-0 ps-(--chat-column-pad-x,24px) pe-3">
-                    {outer.sidePanelToggle}
+                    {titleActions}
                   </div>
                 ))}
 
@@ -354,22 +370,29 @@ export function ChatPageView(outer: Record<string, any>) {
                         historyLoadingMore={outer.historyLoadingMore}
                         historyRefreshing={outer.historyRefreshing}
                         onLoadMoreHistory={outer.loadMoreHistory}
+                        onLoadNewerHistory={outer.loadNewerHistory}
+                        historyHasNewer={outer.historyHasNewer}
                         onRefreshHistory={outer.refreshHistory}
-                        isStreaming={outer.isStreaming}
-                        liveSpeakers={outer.liveSpeakers}
+                        pauseAutoScroll={outer.anchorWindowActive}
+                        targetAnchorKey={outer.targetAnchorKey}
+                        findHost={findHost}
+                        historyError={outer.historyError}
+                        anchorStale={outer.anchorStale}
+                        anchorNotice={outer.anchorNotice}
+                        onBackToLatest={
+                          outer.anchorWindowActive
+                            ? () => void outer.exitAnchorWindow()
+                            : undefined
+                        }
+                        isStreaming={
+                          outer.anchorWindowActive ? false : outer.isStreaming
+                        }
+                        liveSpeakers={
+                          outer.anchorWindowActive ? [] : outer.liveSpeakers
+                        }
                         thinkingStartedAt={outer.thinkingStartedAt}
                         sessionKey={outer.activeThreadId ?? undefined}
-                        onRegenerate={outer.handleRegenerate}
-                        onDisableStreamUsage={outer.handleDisableStreamUsage}
-                        onEditUserMessage={outer.handleEditUserMessage}
-                        onWithdrawSteer={outer.handleWithdrawSteer}
-                        onForkAssistantMessage={
-                          outer.handleForkAssistantMessage
-                        }
-                        forkDisabled={outer.forkDisabled}
-                        forkDisabledHint={outer.forkDisabledHint}
-                        onAcpPermissionSelect={outer.handleAcpPermissionSelect}
-                        onHitlDecision={outer.handleHitlDecision}
+                        {...outer.messageActions}
                         onTurnRailVisibilityChange={outer.setTurnRailVisible}
                         onOpenBrowser={
                           outer.hasBrowserTool
@@ -382,6 +405,7 @@ export function ChatPageView(outer: Record<string, any>) {
                             : outer.openFileList
                         }
                         turnStatusNotice={
+                          !outer.anchorWindowActive &&
                           !outer.isTeamChat &&
                           outer.lastTurn &&
                           shouldShowTurnOutcome(outer.lastTurn) ? (
@@ -401,6 +425,7 @@ export function ChatPageView(outer: Record<string, any>) {
                                 ) {
                                   return;
                                 }
+                                outer.resetAnchorWindow?.();
                                 void chatStore.sendTurn(
                                   outer.activeThreadId,
                                   { resumeTurnId },

@@ -394,6 +394,7 @@ export async function loadThreadHistory(
   agentId: string,
   load: HistoryLoad,
   cursor?: string | null,
+  pageSize?: number,
 ): Promise<{
   messages: ChatMessage[];
   hasMore: boolean;
@@ -417,7 +418,7 @@ export async function loadThreadHistory(
     syncSessionHitlPolicy,
     syncSessionMode,
   } = await import("./useSessions");
-  const limit = CHAT_HISTORY_PAGE_SIZE;
+  const limit = pageSize ?? CHAT_HISTORY_PAGE_SIZE;
   load.limit = limit;
   const history = await octopThreadsApi.history(agentId, threadId, {
     limit,

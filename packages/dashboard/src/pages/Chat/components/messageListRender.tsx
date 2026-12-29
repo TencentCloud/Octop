@@ -72,8 +72,21 @@ export interface MessageListProps {
   historyLoadingMore?: boolean;
   historyRefreshing?: boolean;
   /** Return false when the load did not start (caller must release any latch). */
-  onLoadMoreHistory?: () => boolean | void | Promise<boolean | void>;
+  onLoadMoreHistory?: (
+    limit?: number,
+  ) => boolean | void | Promise<boolean | void>;
+  onLoadNewerHistory?: (
+    limit?: number,
+  ) => boolean | void | Promise<boolean | void>;
+  historyHasNewer?: boolean;
   onRefreshHistory?: () => void;
+  pauseAutoScroll?: boolean;
+  targetAnchorKey?: string | null;
+  findHost?: HTMLElement | null;
+  historyError?: boolean;
+  anchorStale?: boolean;
+  anchorNotice?: "stale" | "empty" | "generation" | null;
+  onBackToLatest?: () => void;
   isStreaming?: boolean;
   /** Speakers still generating (tool gaps after composer unlock). */
   liveSpeakers?: ReadonlyArray<string>;
@@ -124,6 +137,7 @@ export interface GroupRenderContext {
   shellCommandDisabledTitle?: string;
   compactProcess?: boolean;
   registerBubbleRef: (messageId: string, el: HTMLDivElement | null) => void;
+  targetAnchorKey?: string | null;
 }
 
 export function renderMessageGroup(
@@ -149,6 +163,12 @@ export function renderMessageGroup(
       return (
         <div
           data-message-id={msg.id}
+          data-anchor-key={msg.anchorKey}
+          data-search-anchor={
+            ctx.targetAnchorKey && msg.anchorKey === ctx.targetAnchorKey
+              ? "true"
+              : undefined
+          }
           data-role="assistant"
           ref={(el) => {
             ctx.registerBubbleRef(msg.id, el);
@@ -181,6 +201,12 @@ export function renderMessageGroup(
     return (
       <div
         data-message-id={msg.id}
+        data-anchor-key={msg.anchorKey}
+        data-search-anchor={
+          ctx.targetAnchorKey && msg.anchorKey === ctx.targetAnchorKey
+            ? "true"
+            : undefined
+        }
         data-role={msg.role}
         ref={(el) => {
           ctx.registerBubbleRef(msg.id, el);
@@ -204,6 +230,18 @@ export function renderMessageGroup(
     <div
       key={groupKey}
       data-message-id={group.messages[0]?.id}
+      data-anchor-key={
+        ctx.targetAnchorKey &&
+        group.messages.some((msg) => msg.anchorKey === ctx.targetAnchorKey)
+          ? ctx.targetAnchorKey
+          : group.messages.find((msg) => msg.anchorKey)?.anchorKey
+      }
+      data-search-anchor={
+        ctx.targetAnchorKey &&
+        group.messages.some((msg) => msg.anchorKey === ctx.targetAnchorKey)
+          ? "true"
+          : undefined
+      }
       data-role="assistant"
       ref={(el) => {
         for (const msg of group.messages) {

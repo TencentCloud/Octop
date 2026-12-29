@@ -112,3 +112,31 @@ def test_mac_helpers_are_noops_elsewhere(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(cu, "_framework", boom)
     cu.request_mac_permissions()
     cu.open_mac_privacy_pane("accessibility")
+
+
+def test_capture_screen_scales_the_desktop_it_operates(monkeypatch: pytest.MonkeyPatch) -> None:
+    import base64
+    import io
+
+    from PIL import Image
+
+    from octop.infra.control.desktop import capture
+
+    shown: list[str | None] = []
+
+    def capture_jpeg(self: Any, *, quality: int) -> capture.CaptureFrame:
+        shown.append(self._display)
+        buf = io.BytesIO()
+        Image.new("RGB", (1600, 900), "navy").save(buf, format="JPEG", quality=quality)
+        return capture.CaptureFrame(base64.b64encode(buf.getvalue()).decode(), 1600, 900)
+
+    monkeypatch.setattr(capture.ScreenCapture, "capture_jpeg", capture_jpeg)
+    monkeypatch.setattr(cu, "_platform", lambda: "linux")
+    monkeypatch.setattr(cu.ocu_launch, "target_desktop", lambda _env: (":99", True))
+    image = cu.capture_screen(800)
+    assert image is not None
+    assert Image.open(io.BytesIO(image)).size == (800, 450)
+    assert shown == [":99"]
+
+    monkeypatch.setattr(cu.ocu_launch, "target_desktop", lambda _env: (None, False))
+    assert cu.capture_screen(800) is None

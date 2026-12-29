@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { constants } from "node:os";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -236,7 +237,11 @@ export async function runDev(command, args, { graceMs = 8_000, forceMs = 2_000, 
   return failed ? 1 : status;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node resolves symlinks in ``import.meta.url`` but not in ``argv``.
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   const [command, ...args] = process.argv.slice(2);
   try {
     if (!command) throw new Error("A development command is required.");

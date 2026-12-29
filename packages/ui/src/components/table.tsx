@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
+  useCallback,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ElementType,
@@ -24,7 +27,6 @@ import {
   RadioGroupItem as UiRadioGroupItem,
 } from "./radio-group";
 import {
-  Table as UiTable,
   TableBody as UiTableBody,
   TableCell as UiTableCell,
   TableFooter as UiTableFooter,
@@ -103,6 +105,19 @@ function AntHeaderRenderer<T>(context: {
   return (column?.title ?? null) as ReactNode;
 }
 
+const DEFAULT_VIEWPORT_HEIGHT = 480;
+const ROW_HEIGHT = { small: 36, middle: 40, large: 44 };
+const OVERSCAN = 8;
+
+function RowSpacer({ height, colSpan }: { height: number; colSpan: number }) {
+  if (height <= 0) return null;
+  return (
+    <tr aria-hidden="true" style={{ height }}>
+      <td className="border-0 p-0" colSpan={colSpan} />
+    </tr>
+  );
+}
+
 export function Table<T extends object = any>({
   dataSource,
   columns = [],
@@ -116,6 +131,9 @@ export function Table<T extends object = any>({
   onChange,
   size = "middle",
   scroll,
+  virtual = false,
+  virtualRowHeight,
+  onScroll,
   sticky,
   showHeader = true,
   bordered,
@@ -224,6 +242,52 @@ export function Table<T extends object = any>({
         )
     : sortedRows;
 
+  // Expanded content has variable height. Only window fixed-height rows.
+  const windowed = virtual && !expandable;
+  const maxHeight =
+    scroll?.y ?? (virtual ? DEFAULT_VIEWPORT_HEIGHT : undefined);
+  const rowHeight =
+    virtualRowHeight && virtualRowHeight > 0
+      ? virtualRowHeight
+      : ROW_HEIGHT[size];
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [firstRow, setFirstRow] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(DEFAULT_VIEWPORT_HEIGHT);
+  const measure = useCallback(
+    (viewport: HTMLDivElement) => {
+      // Quantize scroll updates to row boundaries.
+      setFirstRow(Math.max(0, Math.floor(viewport.scrollTop / rowHeight)));
+      if (typeof maxHeight !== "number") {
+        setViewportHeight(viewport.clientHeight || DEFAULT_VIEWPORT_HEIGHT);
+      }
+    },
+    [rowHeight, maxHeight],
+  );
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (!windowed || !viewport) return;
+    measure(viewport);
+    if (typeof maxHeight === "number" || typeof ResizeObserver === "undefined")
+      return;
+    const observer = new ResizeObserver(() => measure(viewport));
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [windowed, measure, maxHeight]);
+
+  const visibleCount = Math.ceil(
+    (typeof maxHeight === "number" ? maxHeight : viewportHeight) / rowHeight,
+  );
+  // The data may shrink before the browser clamps scrollTop.
+  const start = windowed
+    ? Math.max(0, Math.min(firstRow, pageRows.length - visibleCount) - OVERSCAN)
+    : 0;
+  const end = windowed
+    ? Math.min(pageRows.length, firstRow + visibleCount + OVERSCAN)
+    : pageRows.length;
+  const visibleRows = windowed ? pageRows.slice(start, end) : pageRows;
+  const colSpan = columnDefs.length + (rowSelection ? 1 : 0);
+
   // ------------------------------- selection --------------------------------
   const [innerSelection, setInnerSelection] = useState<Key[]>(
     rowSelection?.defaultSelectedRowKeys ?? [],
@@ -253,21 +317,23 @@ export function Table<T extends object = any>({
     expandable?.onExpand?.(next.includes(key), record);
   };
 
+  // Scrolling should not scan the whole page when there is no selection.
+  const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
   const allPageSelected =
+    selectedSet.size > 0 &&
     pageRows.length > 0 &&
-    pageRows.every((row) =>
-      selectedKeys.includes(getKey(row.original, row.index)),
-    );
+    pageRows.every((row) => selectedSet.has(getKey(row.original, row.index)));
   const somePageSelected =
-    pageRows.some((row) =>
-      selectedKeys.includes(getKey(row.original, row.index)),
-    ) && !allPageSelected;
+    selectedSet.size > 0 &&
+    !allPageSelected &&
+    pageRows.some((row) => selectedSet.has(getKey(row.original, row.index)));
 
   const loadingSpin =
     typeof loading === "object" ? loading.spinning !== false : loading;
   // shadcn's default cell padding is `p-3` / `px-3 py-2.5` with `text-sm`.
   const cellPadding = size === "small" ? "px-2.5 py-2 text-xs" : "p-3 text-sm";
-  const stickyHeader = Boolean(sticky) || Boolean(scroll?.y);
+  const bodyPadding = windowed ? cn(cellPadding, "py-0") : cellPadding;
+  const stickyHeader = Boolean(sticky) || maxHeight !== undefined;
 
   const sorterOrderFor = (id: string): SortOrder => {
     const entry = sorting.find((item) => item.id === id);
@@ -287,13 +353,27 @@ export function Table<T extends object = any>({
         {title ? (
           <div className="border-b border-border px-3 py-2">{title(data)}</div>
         ) : null}
+        {/* One scroll container for both axes and the sticky header. */}
         <div
+          ref={viewportRef}
+          data-slot="table-container"
           className="w-full overflow-x-auto"
           style={
-            scroll?.y ? { maxHeight: scroll.y, overflowY: "auto" } : undefined
+            maxHeight !== undefined
+              ? { maxHeight, overflowY: "auto" }
+              : undefined
+          }
+          onScroll={
+            windowed
+              ? (event) => {
+                  measure(event.currentTarget);
+                  onScroll?.(event);
+                }
+              : onScroll
           }
         >
-          <UiTable
+          <table
+            data-slot="table"
             className="w-full caption-bottom border-collapse text-left text-sm"
             style={{
               tableLayout: tableLayout === "fixed" ? "fixed" : undefined,
@@ -465,6 +545,7 @@ export function Table<T extends object = any>({
               </UiTableHeader>
             ) : null}
             <UiTableBody>
+              <RowSpacer height={start * rowHeight} colSpan={colSpan} />
               {loadingSpin && pageRows.length === 0 ? (
                 <UiTableRow>
                   <UiTableCell colSpan={columns.length + 2} className="py-12">
@@ -486,11 +567,12 @@ export function Table<T extends object = any>({
                   </UiTableCell>
                 </UiTableRow>
               ) : (
-                pageRows.map((row) => {
+                visibleRows.map((row) => {
                   const record = row.original;
                   const index = row.index;
                   const key = getKey(record, index);
                   const expanded = expandedKeys.includes(key);
+                  const selected = selectedSet.has(key);
                   const rowProps = onRow?.(record, index) ?? {};
                   const canExpand = expandable?.rowExpandable
                     ? expandable.rowExpandable(record)
@@ -499,9 +581,12 @@ export function Table<T extends object = any>({
                     <FragmentRow key={String(key)}>
                       <UiTableRow
                         {...rowProps}
-                        data-state={
-                          selectedKeys.includes(key) ? "selected" : undefined
+                        style={
+                          windowed
+                            ? { ...rowProps.style, height: rowHeight }
+                            : rowProps.style
                         }
+                        data-state={selected ? "selected" : undefined}
                         className={cn(
                           "group border-b transition-colors last:border-b-0 hover:bg-muted/50 data-[state=selected]:bg-muted",
                           typeof rowClassName === "function"
@@ -519,14 +604,12 @@ export function Table<T extends object = any>({
                       >
                         {rowSelection ? (
                           <UiTableCell
-                            className={cn("align-middle", cellPadding)}
+                            className={cn("align-middle", bodyPadding)}
                           >
                             {rowSelection.type === "radio" ? (
                               <UiRadioGroup
                                 orientation="horizontal"
-                                value={
-                                  selectedKeys.includes(key) ? "checked" : ""
-                                }
+                                value={selected ? "checked" : ""}
                                 onValueChange={() =>
                                   setSelected([key], [record])
                                 }
@@ -541,10 +624,10 @@ export function Table<T extends object = any>({
                             ) : (
                               <UiCheckbox
                                 aria-label={uiText("选择行", "Select row")}
-                                checked={selectedKeys.includes(key)}
+                                checked={selected}
                                 disabled={!isSelectable(record)}
                                 onCheckedChange={() => {
-                                  const next = selectedKeys.includes(key)
+                                  const next = selected
                                     ? selectedKeys.filter(
                                         (item) => item !== key,
                                       )
@@ -604,7 +687,7 @@ export function Table<T extends object = any>({
                               key={cell.id}
                               className={cn(
                                 "align-middle whitespace-normal text-foreground",
-                                cellPadding,
+                                bodyPadding,
                                 column?.align === "center" && "text-center",
                                 column?.align === "right" && "text-right",
                                 column?.ellipsis && "max-w-0 truncate",
@@ -614,7 +697,15 @@ export function Table<T extends object = any>({
                               {...extra}
                             >
                               <div
-                                className={cn(column?.ellipsis && "truncate")}
+                                className={cn(
+                                  windowed && "overflow-hidden",
+                                  column?.ellipsis && "truncate",
+                                )}
+                                style={
+                                  windowed
+                                    ? { maxHeight: rowHeight - 1 }
+                                    : undefined
+                                }
                               >
                                 {flexRender(
                                   cell.column.columnDef.cell,
@@ -648,9 +739,13 @@ export function Table<T extends object = any>({
                   );
                 })
               )}
+              <RowSpacer
+                height={(pageRows.length - end) * rowHeight}
+                colSpan={colSpan}
+              />
             </UiTableBody>
             {summary ? <UiTableFooter>{summary(data)}</UiTableFooter> : null}
-          </UiTable>
+          </table>
           {loadingSpin && pageRows.length > 0 ? (
             <div className="absolute inset-0 z-20 flex items-start justify-center bg-background/55 pt-16 backdrop-blur-[1px]">
               <LoadingIcon className="size-5 animate-spin text-muted-foreground" />

@@ -566,6 +566,39 @@
     "unavailableTitle": "Knowledge bases are not ready",
     "unavailableDescription": "Open Settings in the top-right to enable knowledge bases and configure an embedding model.",
     "unavailableDescriptionNonAdmin": "Knowledge bases are not enabled or not configured yet. Please contact an administrator.",
+    "depsInstall": {
+      "action": "Install Dependencies",
+      "install": "Install",
+      "progress": "View Progress",
+      "background": "Continue in Background",
+      "preparing": "Preparing to install local embedding dependencies",
+      "installing": "Installing local embedding dependencies",
+      "verifying": "Verifying local embedding dependencies",
+      "success": "Local embedding dependencies installed.",
+      "failed": "Installation failed. Check your network connection and server logs, then retry.",
+      "verifyFailed": "Could not load local embedding dependencies. Restart the server and try again.",
+      "detail": {
+        "collecting": "Collecting package information",
+        "resolved": "Package versions resolved",
+        "downloading": "Downloading packages",
+        "prepared": "Packages ready",
+        "installing": "Installing packages",
+        "installed": "Packages installed"
+      }
+    },
+    "health": {
+      "readOnly": "Knowledge bases are temporarily read-only",
+      "docker": "This Docker image lacks fastembed. Use {{image}} or switch to an online embedding model.",
+      "localDeps": "The local runtime can’t load fastembed. If you recently upgraded, reinstall fastembed or switch to an online embedding model.",
+      "download": "Download the local embedding model {{model}} in Knowledge Settings, or switch to an online embedding model.",
+      "modelDisabled": "The embedding model {{model}} is disabled for {{provider}}. Enable it in model settings.",
+      "providerDisabled": "The provider {{provider}} is disabled. Enable it in model settings or choose another provider.",
+      "providerMissing": "The configured embedding provider is missing. Choose another provider in knowledge base settings.",
+      "modelMissing": "The embedding model {{model}} is unavailable from {{provider}}. Choose another model in knowledge base settings.",
+      "selectModel": "Select an embedding model in knowledge base settings.",
+      "checkSettings": "The embedding model is unavailable. Check the model and provider in knowledge base settings.",
+      "contactAdmin": "Contact an administrator for help."
+    },
     "myBases": "My knowledge bases",
     "myMemory": "My memory",
     "totalBases": "{{count}} knowledge bases",
@@ -851,7 +884,7 @@
     "notDownloaded": "not downloaded",
     "checkRuntime": "Runtime",
     "checkInstalled": "installed",
-    "checkRuntimeMissing": "not installed; enabling installs it",
+    "checkRuntimeMissing": "Not installed",
     "checkWeights": "Weights",
     "checkDownloaded": "downloaded",
     "checkEncode": "Encoding",
@@ -1991,6 +2024,70 @@
     "createSessionFailed": "Failed to create a session — please try again",
     "searchSessions": "Search experts or conversations",
     "noSearchResults": "No matching conversations",
+    "findInConversation": {
+      "placeholder": "Find in conversation",
+      "previous": "Previous match",
+      "next": "Next match",
+      "close": "Close find",
+      "noMatches": "No matches",
+      "loading": "Searching",
+      "incomplete": "Loaded only"
+    },
+    "globalSearch": {
+      "title": "Search",
+      "open": "Open global search",
+      "trigger": "Search conversations or files",
+      "placeholder": "Search conversations or file names",
+      "clear": "Clear search",
+      "clearLabel": "Clear",
+      "fileHint": "Enter a file name or extension to find files from conversations.",
+      "recent": "Recent conversations",
+      "shortcuts": {
+        "navigate": "Navigate",
+        "open": "Open",
+        "close": "Close"
+      },
+      "role": {
+        "title": "Title",
+        "user": "Me",
+        "assistant": "Assistant"
+      },
+      "time": {
+        "justNow": "Just now",
+        "minutesAgo": "{{count}}m ago",
+        "today": "Today {{time}}",
+        "yesterday": "Yesterday {{time}}"
+      },
+      "scope": {
+        "conversations": "Conversations",
+        "files": "Files"
+      },
+      "files": "Files",
+      "conversations": "Conversations",
+      "searchInFiles": "Search by file name",
+      "searchable": "Ready to search",
+      "backfilling": "Indexing conversation history",
+      "partialFailed": "Some conversations failed to index",
+      "degraded": "Message search is unavailable; titles and file names still work",
+      "retryIndex": "Retry failed items",
+      "resultsChanged": "Search results have changed. Please try again.",
+      "retry": "Retry",
+      "searching": "Searching…",
+      "scanning": "Still looking",
+      "empty": "No matching results",
+      "loadMore": "Load more",
+      "singleCharTitleOnly": "A single non-Chinese character only matches conversation titles. Enter at least 2 characters to search message text.",
+      "untitled": "Untitled conversation",
+      "openFile": "Open file",
+      "backToThread": "Back to conversation",
+      "fileMissing": "The file is missing. You can still return to the conversation.",
+      "fileDenied": "This file cannot be opened",
+      "anchorStale": "This hit is out of date. Nearby messages are shown instead.",
+      "anchorEmpty": "Nearby messages for this hit were not found. Showing the latest messages.",
+      "anchorGeneration": "The conversation history changed. The old window was discarded and the latest messages are shown.",
+      "close": "Close search",
+      "loadNewer": "Load newer messages"
+    },
     "navScopeExperts": "Experts",
     "navScopeTeams": "Teams",
     "navScopeCloud": "Cloud",
@@ -2495,7 +2592,18 @@
       "atspi": "The system package at-spi2-core is missing, so the expert cannot read app windows. Install it on the server, then restart the remote desktop.",
       "connector": "The expert will be able to see and operate apps on this computer. It asks before it sends, deletes or pays for anything.",
       "connectorAction": "Turn on computer use",
-      "recheck": "Check again"
+      "recheck": "Check again",
+      "cloudOffline": "{{name}} is not connected, so the expert cannot reach that desktop. Continue once the connection is back, or choose another expert.",
+      "cloudOfflineAction": "View connection",
+      "cloudOfflineReconnect": "Reconnect",
+      "cloud": {
+        "runtime": "The computer use runtime is not installed on {{name}}. Open Live Control in the Octop over there and follow the steps.",
+        "macPermissions": "Octop on {{name}} needs Accessibility and Screen Recording. Allow them in System Settings on that computer.",
+        "desktop": "{{name}} has no desktop to operate. Install and start Remote Desktop in the Octop over there.",
+        "atspi": "The system package at-spi2-core is missing on {{name}}, so the expert cannot read app windows. Install it on that server, then restart the remote desktop.",
+        "connector": "Computer use is off on {{name}}. Open Live Control in the Octop over there and turn it on.",
+        "outdated": "Octop on {{name}} is an older version. Upgrade it to operate its desktop from here."
+      }
     },
     "shortcut": {
       "title": "Shortcut",
@@ -2505,6 +2613,14 @@
       "off": "Not set",
       "turnOff": "Turn off",
       "taken": "Another app already uses this shortcut. Choose a different one."
+    },
+    "cloud": {
+      "offline": "Offline",
+      "fallbackName": "The cloud",
+      "screen": "Desktop on {{name}}",
+      "screenFailed": "The picture from {{name}} is not available right now",
+      "showScreen": "Show the picture",
+      "hideScreen": "Hide the picture"
     }
   },
   "computerUse": {

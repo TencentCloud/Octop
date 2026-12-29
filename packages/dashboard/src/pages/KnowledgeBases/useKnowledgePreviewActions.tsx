@@ -57,6 +57,7 @@ export function useKnowledgePreviewActions(
     detailLoading,
     documents,
     downloadDocumentOriginal,
+    featureEnabled,
     handleBaseForbidden,
     loadDetail,
     loading,
@@ -551,7 +552,8 @@ export function useKnowledgePreviewActions(
     );
   };
 
-  const showEnableGuide = !loading && !usable;
+  const showEnableGuide = !loading && !featureEnabled;
+  const showUnavailableBanner = !loading && featureEnabled && !usable;
   const showEmptyGuide = !loading && usable && bases.length === 0;
   const emptyLayoutClassName = EMPTY_LAYOUT_CLASS;
   const setupMascot = <OctopEmptyMascot />;
@@ -578,6 +580,7 @@ export function useKnowledgePreviewActions(
     renderDocumentQuickActions,
     renderEntryName,
     showEnableGuide,
+    showUnavailableBanner,
     showEmptyGuide,
     emptyLayoutClassName,
     setupMascot,

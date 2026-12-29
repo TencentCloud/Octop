@@ -11,6 +11,8 @@ import { MemoryRouter } from "react-router-dom";
 import { VirtuosoGridMockContext } from "react-virtuoso";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import en from "../../locales/en.json";
+import zh from "../../locales/zh.json";
 import { ApiResponseError } from "../../api/responseError";
 import type {
   KnowledgeBase,
@@ -55,6 +57,8 @@ const mocks = vi.hoisted(() => ({
     getOcrOptions: vi.fn(),
     getRerankOptions: vi.fn(),
     getOnnxDownloadStatus: vi.fn(),
+    installOnnxDeps: vi.fn(),
+    getOnnxDepsInstallStatus: vi.fn(),
     deleteDocument: vi.fn(),
     renameDocument: vi.fn(),
     createFolder: vi.fn(),
@@ -305,6 +309,314 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("Knowledge base availability and dependency installation", () => {
+  function missingDeps(inContainer = false) {
+    return makeCapability({
+      intent: { enabled: true },
+      prerequisites_ok: false,
+      usable: false,
+      checks: { ...makeCapability().checks, deps_available: false },
+      health: {
+        status: "unavailable",
+        code: "local_deps_missing",
+        detail: "Cannot import fastembed",
+        provider_name: "",
+        in_container: inContainer,
+        full_image_hint: inContainer
+          ? " In Docker, use ghcr.io/tencentcloud/octop:1.0.3-full (or :full)."
+          : "",
+      },
+    });
+  }
+
+  beforeEach(() => {
+    mocks.api.getOnnxDepsInstallStatus.mockResolvedValue({ status: "idle" });
+    mocks.api.installOnnxDeps.mockResolvedValue({
+      status: "installing",
+      stage: "installing",
+      detail: "downloading",
+      progress: 0.45,
+    });
+    mocks.api.getEmbeddingOptions.mockResolvedValue({
+      onnx: [{ id: "bge-small", downloaded: true }],
+      remote: [],
+    });
+    mocks.api.getOcrOptions.mockResolvedValue({ remote: [] });
+    mocks.api.getGraphOptions.mockResolvedValue({ remote: [] });
+    mocks.api.getRerankOptions.mockResolvedValue({ providers: [] });
+    mocks.api.getOnnxDownloadStatus.mockResolvedValue({ status: "idle" });
+  });
+
+  it("shows setup only when the feature is disabled on older servers", async () => {
+    mocks.api.getCapability.mockResolvedValue(
+      makeCapability({ feature_enabled: false, usable: false }),
+    );
+    renderPage();
+    await screen.findByText("knowledgeBases.enableGuideTitle");
+    expect(screen.queryByText("Engineering Docs")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("knowledgeBases.health.readOnly"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the catalog and documents readable when an upgrade removes fastembed", async () => {
+    mocks.api.getCapability.mockResolvedValue(missingDeps(true));
+    mocks.api.listDocuments.mockResolvedValue([makeDoc({ id: "manual" })]);
+    renderPage();
+    const banner = await screen.findByRole("alert");
+    expect(
+      within(banner).queryByText("knowledgeBases.depsInstall.action"),
+    ).not.toBeInTheDocument();
+    expect(mocks.api.getOnnxDepsInstallStatus).not.toHaveBeenCalled();
+    expect(banner).toHaveTextContent(
+      "knowledgeBases.health.docker(image=ghcr.io/tencentcloud/octop:1.0.3-full)",
+    );
+    expect(
+      screen.queryByText("knowledgeBases.enableGuideTitle"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "knowledgeBases.create" }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "common.more" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("knowledgeBases.viewTable"));
+    for (const name of [
+      "common.edit",
+      "common.delete",
+      "knowledgeBases.addToChat",
+    ]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByText("Engineering Docs"));
+    await screen.findByText("manual.md");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "knowledgeBases.health.readOnly",
+    );
+    for (const key of [
+      "upload",
+      "createFile",
+      "createFolder",
+      "editDocument",
+      "renameFile",
+    ]) {
+      expect(
+        screen.queryByText(`knowledgeBases.${key}`),
+      ).not.toBeInTheDocument();
+    }
+    expect(
+      screen.queryByRole("button", { name: "common.more" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names a disabled remote model and provider and offers model settings", async () => {
+    mocks.api.getCapability.mockResolvedValue(
+      makeCapability({
+        backend: "remote",
+        selected_model: "Pro/BAAI/bge-m3",
+        provider_id: "7",
+        prerequisites_ok: false,
+        usable: false,
+        health: {
+          status: "unavailable",
+          code: "remote_model_disabled",
+          detail: "Model is disabled",
+          provider_name: "SiliconFlow",
+          in_container: false,
+          full_image_hint: "",
+        },
+      }),
+    );
+    renderPage();
+    await screen.findByText("Engineering Docs");
+    const banner = screen.getByRole("alert");
+    expect(banner).toHaveTextContent(
+      "knowledgeBases.health.modelDisabled(model=Pro/BAAI/bge-m3,provider=SiliconFlow)",
+    );
+    expect(
+      within(banner).getByRole("button", {
+        name: "knowledgeBases.manageModels",
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByText("knowledgeBases.enableGuideTitle"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("refreshes probes when opening settings from a legacy unavailable response", async () => {
+    mocks.api.getCapability.mockResolvedValueOnce(
+      makeCapability({ prerequisites_ok: false, usable: false }),
+    );
+    renderPage();
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveTextContent("knowledgeBases.health.checkSettings");
+    fireEvent.click(
+      within(banner).getByRole("button", {
+        name: "knowledgeBases.settingsTitle",
+      }),
+    );
+    expect(mocks.api.getCapability).toHaveBeenLastCalledWith(undefined, true);
+    await screen.findByText("knowledgeBases.checkInstalled");
+    expect(
+      screen.queryByText("knowledgeBases.health.readOnly"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers an online model as an alternative to downloading weights", async () => {
+    mocks.api.getCapability.mockResolvedValue(
+      makeCapability({
+        usable: false,
+        prerequisites_ok: false,
+        health: {
+          status: "unavailable",
+          code: "local_model_not_downloaded",
+          detail: "",
+          provider_name: "",
+          in_container: false,
+          full_image_hint: "",
+        },
+      }),
+    );
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "knowledgeBases.health.download(model=bge-small)",
+    );
+    expect(en.knowledgeBases.health.download).toContain(
+      "or switch to an online embedding model",
+    );
+    expect(zh.knowledgeBases.health.download).toContain("或切换到在线向量模型");
+  });
+
+  it("installs from the banner, keeps polling in the background and restores writes", async () => {
+    mocks.api.getCapability.mockResolvedValueOnce(missingDeps());
+    renderPage();
+    const banner = within(await screen.findByRole("alert"));
+    expect(
+      banner.getByText("knowledgeBases.settingsTitle"),
+    ).toBeInTheDocument();
+    mocks.api.getOnnxDepsInstallStatus.mockResolvedValue({
+      status: "done",
+      progress: 1,
+    });
+    fireEvent.click(banner.getByText("knowledgeBases.depsInstall.action"));
+    await screen.findByText("knowledgeBases.depsInstall.installing");
+    expect(
+      screen.getByText("knowledgeBases.depsInstall.detail.downloading"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("45%")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("knowledgeBases.depsInstall.background"));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    fireEvent.click(banner.getByText("knowledgeBases.depsInstall.progress"));
+    await screen.findByRole("dialog");
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByText("knowledgeBases.health.readOnly"),
+        ).not.toBeInTheDocument(),
+      { timeout: 3000 },
+    );
+    expect(mocks.api.installOnnxDeps).toHaveBeenCalledTimes(1);
+    expect(mocks.api.getCapability).toHaveBeenLastCalledWith(undefined, true);
+    expect(mocks.api.getEmbeddingOptions).toHaveBeenCalledWith({
+      allOnnx: false,
+    });
+    expect(
+      screen.getByRole("button", { name: "knowledgeBases.create" }),
+    ).toBeEnabled();
+    expect(
+      await screen.findByText("knowledgeBases.depsInstall.success"),
+    ).toBeInTheDocument();
+  });
+
+  it("starts from the settings runtime row and permits a retry after failure", async () => {
+    mocks.api.getCapability.mockResolvedValue(missingDeps());
+    mocks.api.installOnnxDeps.mockResolvedValueOnce({
+      status: "failed",
+      stage: "verifying",
+      progress: 0,
+      error: "server details",
+    });
+    renderPage();
+    const banner = within(await screen.findByRole("alert"));
+    fireEvent.click(banner.getByText("knowledgeBases.settingsTitle"));
+    await screen.findByText("knowledgeBases.checkRuntimeMissing");
+    fireEvent.click(screen.getByText("knowledgeBases.depsInstall.install"));
+    await screen.findByText("knowledgeBases.depsInstall.verifyFailed");
+    expect(screen.queryByText("server details")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("knowledgeBases.depsInstall.install"));
+    await screen.findByText("knowledgeBases.depsInstall.installing");
+    expect(mocks.api.installOnnxDeps).toHaveBeenCalledTimes(2);
+  });
+
+  it("reconnects to an existing install without another POST", async () => {
+    mocks.api.getCapability.mockResolvedValue(missingDeps());
+    mocks.api.getOnnxDepsInstallStatus.mockResolvedValue({
+      status: "verifying",
+      stage: "verifying",
+      progress: 0.9,
+    });
+    renderPage();
+    fireEvent.click(
+      await screen.findByText("knowledgeBases.depsInstall.progress"),
+    );
+    await screen.findByText("knowledgeBases.depsInstall.verifying");
+    expect(screen.getByText("90%")).toBeInTheDocument();
+    expect(mocks.api.installOnnxDeps).not.toHaveBeenCalled();
+  });
+
+  it("does not offer an installation inside container settings", async () => {
+    mocks.api.getCapability.mockResolvedValue(missingDeps(true));
+    renderPage();
+    const banner = within(await screen.findByRole("alert"));
+    fireEvent.click(banner.getByText("knowledgeBases.settingsTitle"));
+    await screen.findByText("knowledgeBases.checkRuntimeMissing");
+    expect(
+      screen.queryByText("knowledgeBases.depsInstall.install"),
+    ).not.toBeInTheDocument();
+    expect(mocks.api.getOnnxDepsInstallStatus).not.toHaveBeenCalled();
+  });
+
+  it("resumes an install when settings opens without a missing-dependencies banner", async () => {
+    mocks.api.getCapability.mockResolvedValue(
+      makeCapability({ checks: missingDeps().checks }),
+    );
+    mocks.api.getOnnxDepsInstallStatus.mockResolvedValue({
+      status: "preparing",
+      stage: "preparing",
+      progress: 0.1,
+    });
+    renderPage();
+    await screen.findByText("Engineering Docs");
+    expect(mocks.api.getOnnxDepsInstallStatus).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("knowledgeBases.settingsTitle"));
+    fireEvent.click(
+      await screen.findByText("knowledgeBases.depsInstall.progress"),
+    );
+    await screen.findByText("knowledgeBases.depsInstall.preparing");
+    expect(screen.getByText("10%")).toBeInTheDocument();
+    expect(mocks.api.installOnnxDeps).not.toHaveBeenCalled();
+  });
+
+  it("does not expose installation to users without knowledge settings permission", async () => {
+    mocks.currentUser = {
+      ...mocks.currentUser!,
+      role: "user",
+      permissions: ["knowledge_bases"],
+    };
+    mocks.api.getCapability.mockResolvedValue(missingDeps());
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "knowledgeBases.health.contactAdmin",
+    );
+    expect(
+      screen.queryByText("knowledgeBases.depsInstall.action"),
+    ).not.toBeInTheDocument();
+    expect(mocks.api.getOnnxDepsInstallStatus).not.toHaveBeenCalled();
+  });
 });
 
 describe("KnowledgeBasesPage v2 browser regressions", () => {
@@ -780,6 +1092,33 @@ describe("KnowledgeBasesPage v2 browser regressions", () => {
       ),
     ).toHaveLength(0);
     tableRender.unmount();
+  });
+
+  it("loads the next document page when the table scrolls near the bottom", async () => {
+    localStorage.setItem("octop:knowledge-bases-docs-view", "table");
+    mocks.api.listDocuments
+      .mockResolvedValueOnce(
+        Array.from({ length: 40 }, (_, i) => makeDoc({ id: `doc-${i}` })),
+      )
+      .mockResolvedValueOnce([makeDoc({ id: "last" })]);
+
+    renderPage();
+    fireEvent.click(await screen.findByText("Engineering Docs"));
+    await screen.findByText("doc-0.md");
+    const viewport = screen.getByRole("table").parentElement!;
+    Object.defineProperties(viewport, {
+      clientHeight: { value: 400 },
+      scrollHeight: { value: 1640 },
+    });
+    fireEvent.scroll(viewport, { target: { scrollTop: 500 } });
+    expect(mocks.api.listDocuments).toHaveBeenCalledTimes(1);
+    fireEvent.scroll(viewport, { target: { scrollTop: 1200 } });
+    await screen.findByText("last.md");
+    expect(mocks.api.listDocuments).toHaveBeenLastCalledWith(
+      "kb-1",
+      "",
+      expect.objectContaining({ afterId: "doc-39", limit: 40 }),
+    );
   });
 
   it("recovers once on 409 cursor invalidation and never falls back to full list on 403 or capability failure", async () => {

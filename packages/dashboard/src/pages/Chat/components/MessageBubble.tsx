@@ -504,7 +504,9 @@ function MessageBubble({
                       agentId={agentId}
                     />
                   )}
-                  {message.content && <div>{message.content}</div>}
+                  {message.content && (
+                    <div data-find-content>{message.content}</div>
+                  )}
                 </div>
               )}
             </div>
@@ -639,7 +641,7 @@ function MessageBubble({
                   />
                 )}
                 {textContent && (
-                  <MessageResponse>
+                  <MessageResponse data-find-content>
                     <Markdown
                       content={textContent}
                       isStreaming={isStreaming}

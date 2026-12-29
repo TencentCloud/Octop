@@ -269,7 +269,10 @@ export function useKnowledgeBasesBaseActions(
   };
 
   const canMakePrivate = (base: KnowledgeBase) =>
-    privateOnly && base.shared && isKnowledgeOwner(base, user);
+    usable && privateOnly && base.shared && isKnowledgeOwner(base, user);
+
+  const canWriteBase = (base: KnowledgeBase) =>
+    usable && canManageKnowledgeBase(base, user);
 
   const confirmMakePrivate = (base: KnowledgeBase) => {
     modal.confirm({
@@ -302,7 +305,6 @@ export function useKnowledgeBasesBaseActions(
   };
 
   const baseMenuItems = (base: KnowledgeBase): MenuProps["items"] => {
-    const canManage = canManageKnowledgeBase(base, user);
     const items: MenuProps["items"] = [];
     if (usable) {
       items.push({
@@ -326,7 +328,7 @@ export function useKnowledgeBasesBaseActions(
         },
       });
     }
-    if (canManage) {
+    if (canWriteBase(base)) {
       if (items.length > 0) {
         items.push({ type: "divider" });
       }
@@ -394,6 +396,7 @@ export function useKnowledgeBasesBaseActions(
     deleteBase,
     confirmDeleteBase,
     canMakePrivate,
+    canWriteBase,
     confirmMakePrivate,
     addBaseToChat,
     baseMenuItems,

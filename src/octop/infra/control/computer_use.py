@@ -9,7 +9,9 @@ desktop client, not a separate "Open Computer Use" identity.
 
 from __future__ import annotations
 
+import base64
 import ctypes
+import io
 import json
 import logging
 import os
@@ -181,6 +183,36 @@ def picked_remote_display() -> str | None:
     if _platform() != "linux" or ocu_launch.read_target(os.environ) != "remote":
         return None
     return ocu_launch.available_desktops(os.environ).get("remote")
+
+
+def capture_screen(max_width: int) -> bytes | None:
+    """JPEG of the desktop computer use operates (blocking), or ``None``.
+
+    For someone who cannot see that desktop, such as a Live Control capsule on
+    another machine. It opens no remote desktop session, so it never takes over
+    the one a viewer has open.
+    """
+    from PIL import Image  # noqa: PLC0415
+
+    from octop.infra.control.desktop.capture import ScreenCapture  # noqa: PLC0415
+
+    display: str | None = None
+    if _platform() == "linux":
+        display, _virtual = ocu_launch.target_desktop(os.environ)
+        if display is None:
+            return None
+    capture = ScreenCapture(display=display)
+    try:
+        frame = capture.capture_jpeg(quality=85)
+    finally:
+        capture.close()
+    if frame is None:
+        return None
+    with Image.open(io.BytesIO(base64.b64decode(frame.jpeg_b64))) as image:
+        image.thumbnail((max_width, max_width))
+        out = io.BytesIO()
+        image.save(out, format="JPEG", quality=75)
+    return out.getvalue()
 
 
 def computer_use_status() -> ComputerUseStatus:

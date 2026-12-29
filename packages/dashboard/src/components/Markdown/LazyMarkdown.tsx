@@ -5,7 +5,10 @@ const Markdown = lazy(() => import("./index"));
 
 function MarkdownPlainFallback({ content }: { content: string }) {
   return (
-    <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+    <div
+      data-markdown-pending
+      style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+    >
       {content}
     </div>
   );

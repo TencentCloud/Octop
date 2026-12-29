@@ -1,4 +1,4 @@
-import { request } from "../request";
+import { bridgeAgentHeaders, request, requestBlob } from "../request";
 
 export type ComputerUsePermission = "accessibility" | "screenRecording";
 
@@ -36,7 +36,17 @@ export interface ComputerUseStatus {
 }
 
 export const computerUseApi = {
-  status: () => request<ComputerUseStatus>("/computer-use/status"),
+  /** With a cloud expert's id, this and `screen` ask the Octop it lives on. */
+  status: (agentId?: string | null) =>
+    request<ComputerUseStatus>("/computer-use/status", {
+      headers: bridgeAgentHeaders(agentId),
+    }),
+  /** Picture of the desktop computer use operates. */
+  screen: (agentId: string, signal?: AbortSignal) =>
+    requestBlob("/computer-use/screen", {
+      headers: bridgeAgentHeaders(agentId),
+      signal,
+    }),
   requestPermissions: () =>
     request<void>("/computer-use/permissions/request", { method: "POST" }),
   openPermission: (permission: ComputerUsePermission) =>

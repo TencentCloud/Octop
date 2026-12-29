@@ -313,15 +313,17 @@ def build_app(server: OctopServer) -> FastAPI:
     install_jwt_auth(app, server)
     install_setup_lockdown(app, server)
 
-    if server.app_runtime is not None and server.app_runtime.bridge_manager is not None:
-        from octop.api.bridge_peer import prepare_peer_dashboard_turn
-        from octop.api.routers.browser.stream import run_browser_stream_session
+    from octop.api.bridge_peer import prepare_peer_dashboard_turn
+    from octop.api.routers.browser.stream import run_browser_stream_session
 
-        server.app_runtime.bridge_manager.bind_asgi_app(
+    # First-run setup and a database swap start the runtime after this app exists.
+    server.on_bridge_manager(
+        lambda manager: manager.bind_asgi_app(
             app,
             peer_turn_runner=prepare_peer_dashboard_turn,
             peer_browser_runner=run_browser_stream_session,
         )
+    )
 
     from octop.infra.setup.tls.challenge import challenge_store
 

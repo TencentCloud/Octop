@@ -17,6 +17,7 @@ import GlobalErrorBoundary from "@/components/ErrorBoundary";
 import { ServiceRestartProvider } from "@/context/ServiceRestartContext";
 import { BackupOperationProvider } from "@/context/BackupOperationContext";
 import { PwaAutoPrompt } from "@/components/PwaInstallPrompt";
+import GlobalSearchHost from "@/components/GlobalSearch/GlobalSearchHost";
 import {
   routeConfigs,
   resolveSelectedKey,
@@ -381,6 +382,7 @@ export default function MainLayout() {
   const stageBody = (
     <>
       <PwaAutoPrompt />
+      <GlobalSearchHost />
 
       {workbenchMounted && (
         <div

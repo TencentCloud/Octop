@@ -566,6 +566,39 @@
     "unavailableTitle": "知识库尚未就绪",
     "unavailableDescription": "请先在右上角设置中启用知识库，并配置可用的向量模型。",
     "unavailableDescriptionNonAdmin": "知识库尚未启用或未配置向量模型，请联系管理员。",
+    "depsInstall": {
+      "action": "一键安装依赖",
+      "install": "安装依赖",
+      "progress": "查看安装进度",
+      "background": "后台继续安装",
+      "preparing": "正在准备安装本地向量依赖",
+      "installing": "正在安装本地向量依赖",
+      "verifying": "正在验证本地向量依赖",
+      "success": "本地向量依赖已安装",
+      "failed": "安装失败。请检查网络连接和服务日志后重试。",
+      "verifyFailed": "无法加载本地向量依赖。请重启服务后重试。",
+      "detail": {
+        "collecting": "正在收集软件包信息",
+        "resolved": "已确定所需的软件包版本",
+        "downloading": "正在下载软件包",
+        "prepared": "软件包已就绪",
+        "installing": "正在安装软件包",
+        "installed": "软件包已安装"
+      }
+    },
+    "health": {
+      "readOnly": "知识库暂时只读",
+      "docker": "当前 Docker 镜像缺少 fastembed。请改用 {{image}} 镜像，或切换到在线向量模型。",
+      "localDeps": "本地运行环境无法加载 fastembed。如果刚刚升级过，请重新安装 fastembed，或切换到在线向量模型。",
+      "download": "请在知识库设置中下载本地向量模型 {{model}}，或切换到在线向量模型。",
+      "modelDisabled": "服务商「{{provider}}」的向量模型 {{model}} 已停用，请在模型设置中重新启用。",
+      "providerDisabled": "服务商「{{provider}}」已停用，请在模型设置中重新启用，或选择其他服务商。",
+      "providerMissing": "原向量模型服务商已不存在，请在知识库设置中选择其他服务商。",
+      "modelMissing": "服务商「{{provider}}」的向量模型 {{model}} 不可用，请在知识库设置中选择其他模型。",
+      "selectModel": "请在知识库设置中选择向量模型。",
+      "checkSettings": "向量模型暂时不可用，请在知识库设置中检查模型和服务商配置。",
+      "contactAdmin": "请联系管理员处理。"
+    },
     "myBases": "我的知识库",
     "myMemory": "我的记忆",
     "totalBases": "共 {{count}} 个知识库",
@@ -851,7 +884,7 @@
     "notDownloaded": "未下载",
     "checkRuntime": "运行时组件",
     "checkInstalled": "已安装",
-    "checkRuntimeMissing": "未安装，启用时会自动安装",
+    "checkRuntimeMissing": "未安装",
     "checkWeights": "模型权重",
     "checkDownloaded": "已下载",
     "checkEncode": "实际编码",
@@ -1991,6 +2024,70 @@
     "createSessionFailed": "创建会话失败，请重试",
     "searchSessions": "搜索专家或会话",
     "noSearchResults": "没有匹配的会话",
+    "findInConversation": {
+      "placeholder": "在对话中查找",
+      "previous": "上一处",
+      "next": "下一处",
+      "close": "关闭查找",
+      "noMatches": "无匹配",
+      "loading": "查找中",
+      "incomplete": "仅已加载"
+    },
+    "globalSearch": {
+      "title": "搜索",
+      "open": "打开全局搜索",
+      "trigger": "搜索会话或文件",
+      "placeholder": "搜索会话或文件名",
+      "clear": "清空搜索",
+      "clearLabel": "清空",
+      "fileHint": "输入文件名或扩展名，查找会话中的文件",
+      "recent": "最近会话",
+      "shortcuts": {
+        "navigate": "选择",
+        "open": "打开",
+        "close": "关闭"
+      },
+      "role": {
+        "title": "标题",
+        "user": "我",
+        "assistant": "助手"
+      },
+      "time": {
+        "justNow": "刚刚",
+        "minutesAgo": "{{count}}分钟前",
+        "today": "今天 {{time}}",
+        "yesterday": "昨天 {{time}}"
+      },
+      "scope": {
+        "conversations": "会话",
+        "files": "文件"
+      },
+      "files": "文件",
+      "conversations": "会话",
+      "searchInFiles": "按文件名查找",
+      "searchable": "可以搜索",
+      "backfilling": "正在回填历史索引",
+      "partialFailed": "部分会话索引失败",
+      "degraded": "正文索引不可用，仍可搜索会话标题和文件名",
+      "retryIndex": "重试失败项",
+      "resultsChanged": "搜索结果已更新，请重试",
+      "retry": "重试",
+      "searching": "正在搜索…",
+      "scanning": "正在继续查找",
+      "empty": "没有找到匹配结果",
+      "loadMore": "加载更多",
+      "singleCharTitleOnly": "单个非中文字符只匹配会话标题，输入至少 2 个字符可搜索正文。",
+      "untitled": "未命名会话",
+      "openFile": "打开文件",
+      "backToThread": "回到会话",
+      "fileMissing": "文件已缺失，仍可回到会话",
+      "fileDenied": "无法打开该文件",
+      "anchorStale": "这条命中已过期，已定位到附近消息。",
+      "anchorEmpty": "没有找到这条命中附近的消息，已回到最新记录。",
+      "anchorGeneration": "会话记录已更新，已停止拼接旧窗口并回到最新记录。",
+      "close": "关闭搜索",
+      "loadNewer": "加载更新的消息"
+    },
     "navScopeExperts": "专家",
     "navScopeTeams": "团队",
     "navScopeCloud": "云端",
@@ -2495,7 +2592,18 @@
       "atspi": "缺少系统组件 at-spi2-core，专家读不到应用界面。请在服务器上安装它，然后重启远程桌面。",
       "connector": "开启后，专家可以查看并操作这台电脑上的应用。发送、删除、付款这类操作会先问你。",
       "connectorAction": "开启电脑操控",
-      "recheck": "重新检测"
+      "recheck": "重新检测",
+      "cloudOffline": "{{name}} 没有连上，专家暂时无法操作那边的桌面。恢复连接后再继续，或者换一个专家。",
+      "cloudOfflineAction": "查看连接",
+      "cloudOfflineReconnect": "重新连接",
+      "cloud": {
+        "runtime": "{{name}} 上还没有安装操控组件。请在那边的 Octop 里打开「实时操控」，按提示安装。",
+        "macPermissions": "{{name}} 需要在系统设置里允许 Octop 使用「辅助功能」和「屏幕录制」。请到那台电脑上授权。",
+        "desktop": "{{name}} 没有可操作的桌面。请在那边的 Octop 里安装并启动「远程桌面」。",
+        "atspi": "{{name}} 缺少系统组件 at-spi2-core，专家读不到应用界面。请在那台服务器上安装它，然后重启远程桌面。",
+        "connector": "{{name}} 还没有开启电脑操控。请在那边的 Octop 里打开「实时操控」并开启。",
+        "outdated": "{{name}} 的 Octop 版本较旧，升级后才能在这里操控它的桌面。"
+      }
     },
     "shortcut": {
       "title": "快捷键",
@@ -2505,6 +2613,14 @@
       "off": "未设置",
       "turnOff": "关闭",
       "taken": "这个组合键已被其他应用占用，请换一个。"
+    },
+    "cloud": {
+      "offline": "未连接",
+      "fallbackName": "云端",
+      "screen": "{{name}} 的桌面",
+      "screenFailed": "{{name}} 的桌面画面暂时获取不到",
+      "showScreen": "展开画面",
+      "hideScreen": "收起画面"
     }
   },
   "computerUse": {

@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CSSProperties, Key, MouseEvent, ReactNode } from "react";
+import type {
+  CSSProperties,
+  Key,
+  MouseEvent,
+  ReactNode,
+  UIEventHandler,
+} from "react";
 
 export type SortOrder = "ascend" | "descend" | null;
 
@@ -126,6 +132,10 @@ export interface TableProps<T = any> {
   ) => void;
   size?: "small" | "middle" | "large";
   scroll?: { x?: number | string | true; y?: number | string };
+  virtual?: boolean;
+  /** Fixed row height in pixels when virtual scrolling is enabled. */
+  virtualRowHeight?: number;
+  onScroll?: UIEventHandler<HTMLDivElement>;
   sticky?: boolean | { offsetHeader?: number; offsetScroll?: number };
   showHeader?: boolean;
   bordered?: boolean;

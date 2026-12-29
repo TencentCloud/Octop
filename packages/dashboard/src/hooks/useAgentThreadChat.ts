@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { octopThreadsApi, type OctopThread } from "../api/modules/octopThreads";
 import type { HitlSessionPolicy } from "../api/types/hitl";
+import { invalidateHistory } from "../pages/Chat/hooks/chatStoreSession";
 import { useChat } from "../pages/Chat/hooks/useChat";
 import type { TurnSurface } from "../pages/Chat/hooks/chatStoreSend";
 import {
@@ -285,6 +286,13 @@ export function useAgentThreadChat(
     setBootNonce((value) => value + 1);
   }, []);
 
+  /** 连接断开期间专家可能一直在执行：重新读取会话，并接回还在进行的一轮。 */
+  const catchUp = useCallback(() => {
+    if (!visibleThreadId) return;
+    invalidateHistory(visibleThreadId);
+    void loadHistory(visibleThreadId);
+  }, [loadHistory, visibleThreadId]);
+
   /** 在对话内直接对挂起的工具调用作出审批决定。 */
   const resolveHitl = useCallback(
     (
@@ -312,6 +320,7 @@ export function useAgentThreadChat(
     selectThread,
     refreshThreads,
     reload,
+    catchUp,
     resolveHitl,
   };
 }

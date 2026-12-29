@@ -31,6 +31,7 @@ from octop.infra.db.repos.profile_avatars import ProfileAvatarRepo
 from octop.infra.db.repos.providers import ProviderRepo
 from octop.infra.db.repos.published_experts import PublishedExpertRepo
 from octop.infra.db.repos.resource_group_grants import ResourceGroupGrantRepo
+from octop.infra.db.repos.search_outbox import SearchOutboxRepo
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.db.repos.sessions import SessionRepo
 from octop.infra.db.repos.settings import SettingsRepo
@@ -68,6 +69,7 @@ class RepoBundle:
     session_repo: SessionRepo
     thread_repo: ThreadRepo
     thread_message_repo: ThreadMessageRepo
+    search_outbox_repo: SearchOutboxRepo
     thread_share_repo: ThreadShareRepo
     trajectory_event_repo: TrajectoryEventRepo
     secret_repo: SecretRepo
@@ -97,20 +99,22 @@ class RepoBundle:
     @classmethod
     def from_pool(cls, db: DatabasePool) -> RepoBundle:
         secret_repo = SecretRepo(db)
+        search_outbox_repo = SearchOutboxRepo(db)
         return cls(
             db=db,
-            user_repo=UserRepo(db),
+            user_repo=UserRepo(db, search_outbox_repo),
             user_policy_repo=UserPolicyRepo(db),
             invite_repo=InviteRepo(db),
-            agent_repo=AgentRepo(db),
+            agent_repo=AgentRepo(db, search_outbox_repo),
             provider_repo=SealedProviderRepo(ProviderRepo(db), secret_repo),
             channel_repo=ChannelRepo(db),
             cron_repo=CronJobRepo(db),
             cron_run_repo=CronRunRepo(db),
             hitl_pending_repo=HitlPendingRepo(db),
             session_repo=SessionRepo(db),
-            thread_repo=ThreadRepo(db),
-            thread_message_repo=ThreadMessageRepo(db),
+            thread_repo=ThreadRepo(db, search_outbox_repo),
+            thread_message_repo=ThreadMessageRepo(db, search_outbox_repo),
+            search_outbox_repo=search_outbox_repo,
             thread_share_repo=ThreadShareRepo(db),
             trajectory_event_repo=TrajectoryEventRepo(db),
             secret_repo=secret_repo,
@@ -196,6 +200,10 @@ class SharedServices:
     @property
     def thread_message_repo(self) -> ThreadMessageRepo:
         return self.repos.thread_message_repo
+
+    @property
+    def search_outbox_repo(self) -> SearchOutboxRepo:
+        return self.repos.search_outbox_repo
 
     @property
     def thread_share_repo(self) -> ThreadShareRepo:

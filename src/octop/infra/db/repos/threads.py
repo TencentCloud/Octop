@@ -15,6 +15,7 @@ from octop.infra.db.repos._base import (
     now_ts,
     sql_in_placeholders,
 )
+from octop.infra.db.repos.search_outbox import SearchOutboxRepo
 from octop.infra.utils.thread_artifact import (
     MAX_THREAD_ARTIFACTS,
     ThreadArtifact,
@@ -175,8 +176,32 @@ def repair_all_legacy_thread_titles(db: DatabasePool) -> int:
 
 
 class ThreadRepo:
-    def __init__(self, db: DatabasePool) -> None:
+    def __init__(
+        self, db: DatabasePool, search_outbox_repo: SearchOutboxRepo | None = None
+    ) -> None:
         self._db = db
+        self._search = search_outbox_repo or SearchOutboxRepo(db)
+
+    def _enqueue_thread_op(
+        self,
+        conn: Any,
+        op: str,
+        thread_id: str,
+        *,
+        thread_user_id: int | None = None,
+        agent_id: str | None = None,
+        contributed: bool | None = None,
+        force_if_indexed: bool = True,
+    ) -> None:
+        self._search.enqueue_thread_if_eligible_in_tx(
+            conn,
+            op,
+            thread_id,
+            thread_user_id=thread_user_id,
+            agent_id=agent_id,
+            contributed=contributed,
+            force_if_indexed=force_if_indexed,
+        )
 
     def insert(
         self,
@@ -190,6 +215,7 @@ class ThreadRepo:
         last_active: int | None = None,
     ) -> None:
         ts = now_ts()
+        clipped = clip_thread_title(title) if title else None
         with self._db.transaction() as conn:
             conn.execute(
                 "INSERT INTO threads(thread_id, agent_id, user_id, channel_type, "
@@ -201,7 +227,7 @@ class ThreadRepo:
                     user_id,
                     channel_type,
                     session_key,
-                    clip_thread_title(title) if title else None,
+                    clipped,
                     ts if last_active is None else last_active,
                     ts,
                 ),
@@ -211,6 +237,15 @@ class ThreadRepo:
                 "VALUES (?, 'ready', ?, NULL) ON CONFLICT(thread_id) DO NOTHING",
                 (thread_id, ts),
             )
+            if clipped:
+                self._enqueue_thread_op(
+                    conn,
+                    "upsert_title",
+                    thread_id,
+                    thread_user_id=user_id,
+                    agent_id=agent_id,
+                    contributed=False,
+                )
 
     def get(self, thread_id: str) -> ThreadRow | None:
         with self._db.connect() as conn:
@@ -331,6 +366,13 @@ class ThreadRepo:
                 "UPDATE threads SET contributed = ? WHERE thread_id = ?",
                 (bool_int(contributed), thread_id),
             )
+            self._enqueue_thread_op(
+                conn,
+                "sync_thread_meta",
+                thread_id,
+                contributed=contributed,
+                force_if_indexed=True,
+            )
 
     def list_by_session(self, *, session_key: str, limit: int = 50) -> list[ThreadRow]:
         with self._db.connect() as conn:
@@ -359,17 +401,21 @@ class ThreadRepo:
 
     def set_title_if_null(self, thread_id: str, title: str) -> None:
         with self._db.transaction() as conn:
-            conn.execute(
+            cur = conn.execute(
                 "UPDATE threads SET title = ? WHERE thread_id = ? AND title IS NULL",
                 (clip_thread_title(title), thread_id),
             )
+            if int(cur.rowcount or 0) > 0:
+                self._enqueue_thread_op(conn, "upsert_title", thread_id)
 
     def update_title(self, thread_id: str, title: str) -> None:
         with self._db.transaction() as conn:
-            conn.execute(
+            cur = conn.execute(
                 "UPDATE threads SET title = ? WHERE thread_id = ?",
                 (clip_thread_title(title), thread_id),
             )
+            if int(cur.rowcount or 0) > 0:
+                self._enqueue_thread_op(conn, "upsert_title", thread_id)
 
     def set_pinned(self, thread_id: str, pinned: bool) -> None:
         with self._db.transaction() as conn:
@@ -414,10 +460,12 @@ class ThreadRepo:
 
     def touch_last_active(self, thread_id: str) -> None:
         with self._db.transaction() as conn:
-            conn.execute(
+            cur = conn.execute(
                 "UPDATE threads SET last_active = ? WHERE thread_id = ?",
                 (now_ts(), thread_id),
             )
+            if int(cur.rowcount or 0) > 0:
+                self._enqueue_thread_op(conn, "sync_thread_meta", thread_id)
 
     def append_artifacts(
         self,
@@ -518,6 +566,20 @@ class ThreadRepo:
 
     def delete(self, thread_id: str) -> None:
         with self._db.transaction() as conn:
+            row = conn.execute(
+                "SELECT user_id, agent_id, contributed FROM threads WHERE thread_id = ?",
+                (thread_id,),
+            ).fetchone()
+            if row is not None:
+                self._enqueue_thread_op(
+                    conn,
+                    "delete_thread",
+                    thread_id,
+                    thread_user_id=int(row["user_id"]),
+                    agent_id=str(row["agent_id"]),
+                    contributed=bool(row["contributed"]),
+                    force_if_indexed=True,
+                )
             conn.execute("DELETE FROM threads WHERE thread_id = ?", (thread_id,))
 
     def list_by_thread_ids(self, thread_ids: Sequence[str]) -> dict[str, ThreadRow]:

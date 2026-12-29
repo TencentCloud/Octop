@@ -54,7 +54,7 @@ export function DesktopPanelBody() {
     canDesktop,
     handleConnect,
   } = useDesktopPanelContext();
-  useLiveControlConnect(envReady && !showStream, handleConnect);
+  useLiveControlConnect(envReady, showStream, handleConnect);
 
   const {
     envModalFooter,

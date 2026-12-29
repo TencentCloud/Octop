@@ -8,8 +8,9 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { cn } from "@octop/ui";
+import SearchTriggerButton from "@/components/GlobalSearch/SearchTriggerButton";
 import type { OctopAgent } from "@/context/AgentContext";
 import { octopThreadsApi } from "@/api/modules/octopThreads";
 import { deleteConversation } from "../utils/deleteConversation";
@@ -172,7 +173,7 @@ export default function MinimalAgentSessionNav({
     [agents],
   );
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchQuery = "";
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
   // The editor pulls PDF, JSZip, and the skill catalog. Load it on first edit
   // and keep it mounted so the drawer can animate closed.
@@ -575,20 +576,8 @@ export default function MinimalAgentSessionNav({
           />
         </Suspense>
       ) : null}
-      <div className="relative mx-1 mt-0 mb-2 shrink-0">
-        <Search
-          size={14}
-          className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
-          strokeWidth={2}
-        />
-        <input
-          type="search"
-          className="box-border h-8 w-full rounded-[9px] border border-input bg-card pr-2.5 pl-8 text-[13px] text-foreground shadow-(--shadow-surface) outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-(--faint) focus:border-(--border-strong) focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)]"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={t("chat.searchSessions", "搜索会话")}
-          aria-label={t("chat.searchSessions", "搜索会话")}
-        />
+      <div className="relative mx-1 mt-0 mb-2 shrink-0" data-octop-no-drag>
+        <SearchTriggerButton variant="minimal" />
       </div>
       <div className="mx-1 mt-0 mb-2 flex shrink-0 items-center gap-1.5">
         <ChatNavScopeTabs value={navScope} onChange={setNavScope} />
