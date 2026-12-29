@@ -15,17 +15,40 @@ _KEEP = 30
 def list_sessions(
     store: Path, project: Path, *, agent_id: str | None = None
 ) -> list[dict[str, Any]]:
-    entry = (read_json_object(store) or {}).get(str(project))
+    return _entries(read_json_object(store) or {}, project, agent_id)
+
+
+def _entries(
+    data: dict[str, Any], project: Path, agent_id: str | None = None
+) -> list[dict[str, Any]]:
+    entry = data.get(str(project))
     # The first format kept a single object per project.
     items = entry if isinstance(entry, list) else [entry]
-    return [
-        item
-        for item in items
-        if isinstance(item, dict)
-        and item.get("thread_id")
-        and item.get("agent_id")
-        and (agent_id is None or item["agent_id"] == agent_id)
-    ]
+    result = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        thread = item.get("thread_id")
+        owner = item.get("agent_id")
+        if (
+            not isinstance(thread, str)
+            or not thread
+            or thread in (".", "..")
+            or any(c in thread for c in "/\\:\0")
+        ):
+            continue
+        if not isinstance(owner, str) or not owner or (agent_id is not None and agent_id != owner):
+            continue
+        row = dict(item)
+        if not isinstance(row.get("title"), str):
+            row["title"] = thread
+        stamp = row.get("at")
+        if stamp is not None and (
+            not isinstance(stamp, (float, int)) or not 0 <= stamp < 253402214400
+        ):
+            row.pop("at", None)
+        result.append(row)
+    return result
 
 
 def _backup_corrupt(store: Path) -> Path:
@@ -56,7 +79,7 @@ def save_session(
 ) -> Path | None:
     """Save a session. A corrupt index is backed up first; the backup path is returned."""
     data, backup = _read_for_write(store)
-    items = list_sessions(store, project) if backup is None else []
+    items = _entries(data, project)
     old = next((item for item in items if item["thread_id"] == thread_id), None)
     item = {
         "thread_id": thread_id,
@@ -76,8 +99,8 @@ def rename_session(store: Path, project: Path, thread_id: str, title: str) -> bo
     cleaned = " ".join(title.split())[:80]
     if not cleaned:
         return False
-    data, backup = _read_for_write(store)
-    items = list_sessions(store, project) if backup is None else []
+    data, _backup = _read_for_write(store)
+    items = _entries(data, project)
     found = False
     updated: list[dict[str, Any]] = []
     for item in items:
@@ -95,8 +118,8 @@ def rename_session(store: Path, project: Path, thread_id: str, title: str) -> bo
 
 def delete_session(store: Path, project: Path, thread_id: str) -> bool:
     """Drop one session from the index. The checkpoint itself is left in place."""
-    data, backup = _read_for_write(store)
-    items = list_sessions(store, project) if backup is None else []
+    data, _backup = _read_for_write(store)
+    items = _entries(data, project)
     kept = [item for item in items if item["thread_id"] != thread_id]
     if len(kept) == len(items):
         return False
@@ -107,8 +130,8 @@ def delete_session(store: Path, project: Path, thread_id: str) -> bool:
 
 def import_session(store: Path, project: Path, item: dict[str, Any]) -> None:
     """Append a legacy session after existing ones, keeping its original timestamp."""
-    data, backup = _read_for_write(store)
-    items = list_sessions(store, project) if backup is None else []
+    data, _backup = _read_for_write(store)
+    items = _entries(data, project)
     thread_id = str(item["thread_id"])
     if any(i["thread_id"] == thread_id for i in items):
         return

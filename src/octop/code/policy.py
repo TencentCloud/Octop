@@ -87,6 +87,7 @@ def auto_editable(
     *,
     expert_home: str,
     project: str | Path | None = None,
+    extra_dirs: tuple[Path, ...] = (),
 ) -> bool:
     """Whether auto-edit mode covers this call: a write or edit inside the project."""
     if name not in ("write_file", "edit_file"):
@@ -98,9 +99,23 @@ def auto_editable(
     try:
         home = Path(expert_home).expanduser().resolve()
         candidate = Path(raw).expanduser()
-        if not candidate.is_absolute():
-            candidate = (Path(project) if project is not None else Path.cwd()) / candidate
-        resolved = candidate.resolve()
+        root = Path(project).resolve() if project is not None else Path.cwd()
+        resolved = (root / candidate).resolve()
+        if project is not None:
+            if any(resolved.is_relative_to(extra.resolve()) for extra in extra_dirs):
+                return False
+            if not resolved.is_relative_to(root):
+                # File tools also address the virtual project root as /file.
+                # Never reinterpret an expert mount or a host path as virtual.
+                if (
+                    not raw.startswith("/")
+                    or resolved.is_relative_to(home)
+                    or candidate.parent != Path(candidate.anchor)
+                ):
+                    return False
+                resolved = (root / raw.lstrip("/")).resolve()
+            if not resolved.is_relative_to(root):
+                return False
     except OSError:
         return False
     if resolved == home or home in resolved.parents:

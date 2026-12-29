@@ -44,10 +44,6 @@ async def _run_acp_server(*, agent_id: str | None, debug: bool) -> None:
                 return held["agent"]
             previous = held["agent"]
             shell_prev = held["shell"]
-            if previous is not None:
-                await previous.aclose()  # type: ignore[attr-defined]
-            if shell_prev is not None:
-                shell_prev.kill_running()  # type: ignore[attr-defined]
             shell = ProjectShell(root_dir=project, virtual_mode=True, sandbox=True)
             agent = build_coding_agent(
                 services,
@@ -58,6 +54,10 @@ async def _run_acp_server(*, agent_id: str | None, debug: bool) -> None:
                 trust_project=is_trusted(services.paths.root, project),
             )
             held.update(agent=agent, shell=shell, project=project)
+            if shell_prev is not None:
+                shell_prev.kill_running()  # type: ignore[attr-defined]
+            if previous is not None:
+                await previous.aclose()  # type: ignore[attr-defined]
             return agent
 
         try:
@@ -65,10 +65,10 @@ async def _run_acp_server(*, agent_id: str | None, debug: bool) -> None:
         finally:
             agent = held["agent"]
             shell = held["shell"]
-            if agent is not None:
-                await agent.aclose()  # type: ignore[attr-defined]
             if shell is not None:
                 shell.kill_running()  # type: ignore[attr-defined]
+            if agent is not None:
+                await agent.aclose()  # type: ignore[attr-defined]
             from octop.code.lsp import close_all
 
             close_all()
@@ -80,11 +80,12 @@ async def _run_acp_server(*, agent_id: str | None, debug: bool) -> None:
 def acp_cmd(agent_id: str | None, debug: bool) -> None:
     """Start the coding agent as an ACP server (stdio) for IDE clients."""
     from octop.cli.support.ctx import resolve_agent
+    from octop.infra.errors import OctopError
 
     aid = resolve_agent(agent_id)
     try:
         asyncio.run(_run_acp_server(agent_id=aid, debug=debug))
-    except click.ClickException:
-        raise
+    except OctopError as exc:
+        raise click.ClickException(exc.message) from exc
     except KeyboardInterrupt:
         raise SystemExit(0) from None

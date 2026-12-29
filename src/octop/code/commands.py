@@ -276,7 +276,8 @@ def _inside(project: Path, relative: str) -> Path | None:
 
 def _read_file(path: Path, label: str) -> str:
     try:
-        data = path.read_bytes()
+        with path.open("rb") as handle:
+            data = handle.read(4 * (_FILE_CHARS + 1))
     except OSError as exc:
         raise CommandError("command_file", path=label) from exc
     if b"\0" in data:

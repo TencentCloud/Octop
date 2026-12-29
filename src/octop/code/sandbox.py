@@ -90,7 +90,7 @@ def wrap_command(
     """Return argv for a jailed command, or ``None`` to run *command* unjailed."""
     kind = jail_kind()
     if kind == "seatbelt":
-        return ["sandbox-exec", "-p", seatbelt_profile(writable), "/bin/sh", "-c", command]
+        return ["/usr/bin/sandbox-exec", "-p", seatbelt_profile(writable), "/bin/sh", "-c", command]
     if kind == "bwrap":
         found = shutil.which("bwrap")
         if found:

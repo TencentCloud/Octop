@@ -317,7 +317,10 @@ async def _run(
             finally:
                 if hooks is not None:
                     await hooks.arun("SessionEnd", {"reason": "print"})
+                from octop.code.lsp import close_all
+
                 shell.kill_running()
+                close_all()
                 await agent.aclose()
         app: CodeApp | None = None
         try:

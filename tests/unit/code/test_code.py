@@ -189,6 +189,9 @@ async def test_tools_run_in_project_only_after_approval(
                 target.write_bytes(b"external")
                 assert rewind(home, app.thread_id, agent.workspace, False) is None
                 assert target.read_bytes() == b"external"
+                target.write_bytes(b"\xff")
+                assert rewind(home, app.thread_id, agent.workspace, False) is None
+                assert target.read_bytes() == b"\xff"
                 target.write_bytes(original)
                 assert rewind(home, app.thread_id, agent.workspace, False)
                 assert not target.exists()
@@ -603,6 +606,19 @@ def test_auto_edit_resolves_relative_and_home_paths(tmp_path: Path) -> None:
     home = project / ".octop" / "agents" / "a1"
     home.mkdir(parents=True)
     (project / "src").mkdir()
+    assert not auto_editable(
+        "write_file",
+        {"file_path": str(tmp_path / "other" / "file")},
+        expert_home=str(home),
+        project=project,
+        extra_dirs=(tmp_path / "other",),
+    )
+    assert not auto_editable(
+        "write_file",
+        {"file_path": str(tmp_path / "unrelated")},
+        expert_home=str(home),
+        project=project,
+    )
     assert auto_editable(
         "write_file",
         {"file_path": "src/a.py"},
@@ -2772,8 +2788,11 @@ def test_diff_files_include_untracked(tmp_path: Path) -> None:
     subprocess.run(["git", "add", "a.txt"], cwd=project, check=True)
     subprocess.run(["git", "commit", "-m", "init"], cwd=project, check=True, capture_output=True)
     (project / "b.txt").write_text("two\n")
+    (project / "中文.txt").write_text("new", encoding="utf-8")
+    subprocess.run(["git", "add", "中文.txt"], cwd=project, check=True)
+
     names = [name for name, _text in diff_files(project) or []]
-    assert "b.txt" in names
+    assert "b.txt" in names and "中文.txt" in names
 
 
 async def test_todo_progress_tracks_successful_updates_and_resets(tmp_path: Path) -> None:
@@ -2874,3 +2893,60 @@ async def test_print_failure_is_structured(output: str, capsys: pytest.CaptureFi
     )
     result = json.loads(capsys.readouterr().out)
     assert result["ok"] is False and result["errors"] == ["provider unavailable"]
+
+
+def test_lsp_reads_complete_frames_and_versions(tmp_path: Path) -> None:
+    from octop.code.lsp import _Client, _resolve
+
+    if sys.platform == "win32":
+        pytest.skip("POSIX pipe selectors")
+    target = tmp_path / "main.py"
+    target.write_text("pass", encoding="utf-8")
+    assert _resolve(tmp_path, "/main.py") == target.resolve()
+    server = """
+import json,sys
+version=0
+while True:
+    header=sys.stdin.buffer.readline()
+    if not header: break
+    sys.stdin.buffer.readline()
+    body=json.loads(sys.stdin.buffer.read(int(header.split(b':')[1])))
+    if 'textDocument' in body['params']:
+        version=body['params']['textDocument']['version']
+    if 'id' in body:
+        data=json.dumps(dict(id=body['id'],result=version)).encode()
+        frame=b'Content-Length: %d\\r\\n\\r\\n'%len(data)+data
+        sys.stdout.buffer.write(frame)
+        sys.stdout.buffer.flush()
+"""
+    client = _Client([sys.executable, "-u", "-c", server], tmp_path)
+    try:
+        for expected in (1, 2, 3):
+            client.open_file(target)
+            assert client.request("version", {}) == expected
+    finally:
+        client.close()
+
+
+async def test_plan_preserves_overlays_with_reasoning() -> None:
+    from octop.code.headless import PrintView
+    from octop.infra.agents.conversation_mode import CONFIG_MODE_KEY
+
+    async def stream(request: dict[str, Any], **kwargs: Any) -> Any:
+        assert request["conversation_mode"] == "plan"
+        assert request["configurable"][CONFIG_MODE_KEY] == "plan"
+        assert request["configurable"]["octop_reasoning_overrides"] == {"effort": "high"}
+        assert request["skills"] == request["mcp_servers"] == []
+        assert "mcp_use_default" not in request
+        yield {"type": "done"}
+
+    await run_turn(
+        _fake_agent(stream=stream),
+        "plan",
+        thread_id="t",
+        model=None,
+        view=PrintView(yolo=False),
+        conversation_mode="plan",
+        mcp=True,
+        reasoning={"effort": "high"},
+    )

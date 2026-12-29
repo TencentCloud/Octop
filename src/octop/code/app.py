@@ -377,6 +377,7 @@ class CodeApp(App[str]):
         from octop.code.settings import agent_settings
 
         settings = agent_settings(ctx.agent)
+        self._command_hints: dict[str, str] = {}
         self._shortcuts = settings.shortcuts if settings else {}
         colors = settings.colors if settings else {}
         self._palettes = {"dark": replace(DARK, **colors), "light": replace(LIGHT, **colors)}
@@ -839,9 +840,9 @@ class CodeApp(App[str]):
         self.last_typed = time.monotonic()
         self.query_one(Composer).insert(text)
 
-    def paste_clipboard_image(self) -> bool:
+    async def paste_clipboard_image(self) -> bool:
         """Attach a clipboard image. False means the key should paste text."""
-        found = read_clipboard_image()
+        found = await asyncio.to_thread(read_clipboard_image)
         if found is None:
             return False
         composer = self.query_one(Composer)
@@ -850,7 +851,7 @@ class CodeApp(App[str]):
             return True
         data, name = found
         try:
-            item = store_image(self.ctx.expert_home, data, name)
+            item = await asyncio.to_thread(store_image, self.ctx.expert_home, data, name)
         except (OSError, ValueError):
             self.run_worker(self._note(self.t("image_unreadable")))
             return True
@@ -1525,7 +1526,13 @@ class CodeApp(App[str]):
     async def _approve(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         key = session_key(name, args)
         home = str(self.ctx.expert_home)
-        editable = auto_editable(name, args, expert_home=home, project=self.ctx.project)
+        editable = auto_editable(
+            name,
+            args,
+            expert_home=home,
+            project=self.ctx.project,
+            extra_dirs=tuple(self.ctx.extra_dirs),
+        )
         if self.yolo or (editable and self.auto_edit) or (key and (name, key) in self.allowed):
             return {"type": "approve"}
         options = [("yes", self.t("approve.yes"))]
@@ -1713,12 +1720,13 @@ class CodeApp(App[str]):
         row, column = composer.cursor_location
         before = text.split("\n")[row][:column] if text else ""
         if re.fullmatch(r"/[\w:-]*", text):
-            project_cmds = [
-                f"/{command.name}"
+            self._command_hints = {
+                f"/{command.name}": _one_line(command.description or self.t("command.project"))
                 for command in load_commands(
                     self.ctx.project, user_home=self.ctx.home, trusted=self.ctx.trusted
                 )
-            ]
+            }
+            project_cmds = list(self._command_hints)
             taken = {command[1:] for command in project_cmds}
             skill_cmds = [
                 f"/{row['slug']}"
@@ -1842,15 +1850,10 @@ class CodeApp(App[str]):
         return rows
 
     def _slash_hint(self, command: str) -> str:
-        if command in _COMMANDS and command != "/review":
+        if command in self._command_hints:
+            return self._command_hints[command]
+        if command in _COMMANDS:
             return self.t(f"command.{command[1:]}")
-        found = find_command(
-            self.ctx.project, command, user_home=self.ctx.home, trusted=self.ctx.trusted
-        )
-        if found is not None:
-            return _one_line(found.description or self.t("command.project"))
-        if command == "/review":
-            return self.t("command.review")
         slug = command[1:]
         for skill in self._skills:
             if skill.get("slug") == slug:

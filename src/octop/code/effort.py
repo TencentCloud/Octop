@@ -39,6 +39,8 @@ def reasoning_overrides(services: Any, model_ref: str, effort: str) -> dict[str,
     if capability is None:
         return None
     if wanted in {"off", "disabled"}:
+        if not capability.get("toggle"):
+            return None
         return reasoning_request_parameters(capability, mode="disabled", effort=None) or None
     if wanted not in effort_choices(capability):
         return None

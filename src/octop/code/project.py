@@ -14,12 +14,12 @@ _LIMIT = 5000
 _SKIP = frozenset({"node_modules", "__pycache__", "dist", "build", "venv", "target"})
 
 
-def _git(project: Path, *args: str) -> str | None:
+def _git(project: Path, *args: str, timeout: float | None = 10) -> str | None:
     try:
         done = subprocess.run(
             ["git", "-c", "core.fsmonitor=false", "-C", str(project), *args],
             capture_output=True,
-            timeout=10,
+            timeout=timeout,
             check=False,
             stdin=subprocess.DEVNULL,
         )
@@ -53,17 +53,24 @@ def diff_files(project: Path) -> list[tuple[str, str]] | None:
         files.append((current, "\n".join(body)))
     listed = _git(project, "ls-files", "-o", "--exclude-standard", "-z") or ""
     known = {name for name, _text in files}
-    for name in listed.split("\0"):
+    remaining = 8_000_000
+    for name in listed.split("\0", _LIMIT)[:_LIMIT]:
         if not name or name in known:
             continue
         path = project / name
         if path.is_symlink() or not path.is_file():
             continue
         try:
-            if path.stat().st_size > 1000000:
-                files.append((name, f"{name} (>1 MB)"))
+            size = path.stat().st_size
+            if size > min(1_000_000, remaining):
+                files.append((name, f"{name} ({size:,} B)"))
                 continue
-            text = path.read_text(encoding="utf-8", errors="replace")
+            remaining -= size
+            data = path.read_bytes()
+            if b"\0" in data:
+                files.append((name, f"{name} ({size:,} B)"))
+                continue
+            text = data.decode("utf-8", errors="replace")
         except OSError:
             continue
         added = "\n".join(f"+{line}" for line in text.splitlines())
@@ -80,7 +87,19 @@ def diff(project: Path) -> str | None:
         if empty is None:
             return None
         base = empty.strip()
-    return _git(project, "diff", "--no-ext-diff", "--no-textconv", "--relative", base, "--")
+    return _git(
+        project,
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--relative",
+        base,
+        "--",
+    )
 
 
 def list_files(project: Path) -> list[str]:
@@ -121,6 +140,7 @@ def worktrees(project: Path, branch_name: str) -> str:
                 branch_name,
                 str(dest),
                 "HEAD",
+                timeout=None,
             )
             is None
         ):

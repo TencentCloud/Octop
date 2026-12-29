@@ -1553,7 +1553,7 @@ class Composer(TextArea):
             event.prevent_default()
             self.insert("\n")
             return
-        if event.key == "ctrl+v" and app.paste_clipboard_image():
+        if event.key == "ctrl+v" and await app.paste_clipboard_image():
             event.stop()
             event.prevent_default()
             return

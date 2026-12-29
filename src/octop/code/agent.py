@@ -216,7 +216,10 @@ def _mcp_setup(services: Any, row: Any, user_id: int) -> tuple[dict[str, Any], l
         if isinstance(spec, dict) and spec.get("transport")
     }
     picked = svc.merge_turn_mcp_servers(
-        user_id, None, extra_defaults=id_list_from_row(row, "mcp_servers")
+        user_id,
+        None,
+        extra_defaults=id_list_from_row(row, "mcp_servers"),
+        agent_owner_id=row.user_id,
     )
     defaults = [name for name in (picked or []) if name in usable]
     return usable, defaults or None
@@ -266,7 +269,7 @@ def build_coding_agent(
     extra = tuple(path.resolve() for path in extra_dirs)
     backend = project_backend(project, home, shell, extra=extra)
     if shell is not None:
-        shell.set_writable([project, home, *extra])
+        shell.set_writable([project, *extra])
     approval = {"allowed_decisions": ["approve", "reject"]}
     mcp_configs, mcp_defaults = _mcp_setup(services, row, user_id)
     language = resolve_user_locale(user_repo=services.user_repo, user_id=user_id)

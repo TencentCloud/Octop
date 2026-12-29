@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 
@@ -14,8 +15,10 @@ def coding_plugins(services: Any, cfg: dict[str, Any]) -> tuple[list[Any], list[
 
     manager = PluginManager(plugins_dir=paths.plugins_dir, config_path=paths.config)
     try:
+        manager.attach_control_plane(services.control_file_repo, services.settings_repo)
         manager.load_installed(install_deps=False)
     except Exception:
+        logging.getLogger(__name__).exception("Plugin loading failed")
         return [], []
 
     from octop_harness.plugins import PluginRegistry, build_plugin_tools
@@ -25,7 +28,7 @@ def coding_plugins(services: Any, cfg: dict[str, Any]) -> tuple[list[Any], list[
         expand_plugin_tools_default_on,
     )
     from octop.infra.agents.plugins.plugin_tool_names import sanitize_plugin_tool_names
-    from octop.infra.agents.settings.tool_catalog import tools_disabled_set
+    from octop.infra.agents.settings.tool_catalog import BUILTIN_TOOL_CATALOG, tools_disabled_set
 
     global_plugins = manager.global_enabled_map()
     if not isinstance(global_plugins, dict):
@@ -45,6 +48,8 @@ def coding_plugins(services: Any, cfg: dict[str, Any]) -> tuple[list[Any], list[
     tools = build_plugin_tools(agent_plugins=mount, global_plugins=effective)
     disabled = tools_disabled_set(cfg)
     tools = [tool for tool in tools if str(getattr(tool, "name", "")) not in disabled]
-    tools = sanitize_plugin_tool_names(tools, reserved=set())
+    reserved = {entry.name for entry in BUILTIN_TOOL_CATALOG}
+    reserved.update({"lsp_diagnostics", "lsp_hover", "lsp_definition", "lsp_references", "task"})
+    tools = sanitize_plugin_tool_names(tools, reserved=reserved)
     middleware = PluginRegistry().build_middleware_chain(global_enabled=effective)
     return tools, list(middleware or [])

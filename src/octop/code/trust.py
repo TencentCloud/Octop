@@ -51,7 +51,10 @@ def remember_trust(home: Path, project: Path) -> None:
         raw = read_json_object(path) or {}
     except JsonFileCorruptError:
         raw = {}
-    projects = [str(item) for item in raw.get("projects") or [] if isinstance(item, str)]
+    stored = raw.get("projects")
+    projects = (
+        [item for item in stored if isinstance(item, str)] if isinstance(stored, list) else []
+    )
     wanted = str(project.resolve())
     if wanted not in projects:
         projects.append(wanted)

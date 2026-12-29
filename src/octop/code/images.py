@@ -146,7 +146,7 @@ def resolve_image(raw: str, project: Path) -> Path | None:
         path = project / path
     try:
         path = path.resolve()
-    except OSError:
+    except (OSError, ValueError, RuntimeError):
         return None
     if path.suffix.lower() not in _SUFFIXES or not path.is_file():
         return None

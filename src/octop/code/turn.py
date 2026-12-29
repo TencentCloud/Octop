@@ -8,6 +8,7 @@ from typing import Any, Protocol
 
 from octop.code.images import image_bytes, message_text
 from octop.code.policy import printable
+from octop.infra.agents.conversation_mode import ConversationMode, stamp_conversation_mode
 
 REJECTED = "The user rejected this"
 _CALL_REJECTED = re.compile(
@@ -94,7 +95,7 @@ async def run_turn(
     thread_id: str,
     model: str | None,
     view: TurnView,
-    conversation_mode: str | None = None,
+    conversation_mode: ConversationMode | None = None,
     mcp: bool = False,
     reasoning: dict[str, Any] | None = None,
 ) -> None:
@@ -142,7 +143,7 @@ async def _stream_once(
     thread_id: str,
     model: str | None,
     view: TurnView,
-    conversation_mode: str | None = None,
+    conversation_mode: ConversationMode | None = None,
     mcp: bool = False,
     reasoning: dict[str, Any] | None = None,
 ) -> None:
@@ -153,11 +154,11 @@ async def _stream_once(
         **({"model": model} if model else {}),
     }
     if conversation_mode:
-        request["conversation_mode"] = conversation_mode
+        stamp_conversation_mode(request, conversation_mode)
     if mcp and conversation_mode not in ("ask", "plan"):
         request["mcp_use_default"] = True
     if reasoning:
-        request["configurable"] = {"octop_reasoning_overrides": reasoning}
+        request.setdefault("configurable", {})["octop_reasoning_overrides"] = reasoning
     stream = _open(
         agent.stream,
         request,

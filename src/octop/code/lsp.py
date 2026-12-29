@@ -7,6 +7,7 @@ Missing binaries return a short error; they are not installed.
 from __future__ import annotations
 
 import json
+import os
 import selectors
 import shutil
 import subprocess
@@ -90,17 +91,21 @@ class _Client:
         )
         self._next = 1
         self._lock = threading.Lock()
-        self._opened: set[str] = set()
+        self._opened: dict[str, int] = {}
         self._root = root
-        self.request(
-            "initialize",
-            {
-                "processId": None,
-                "rootUri": root.resolve().as_uri(),
-                "capabilities": {},
-            },
-        )
-        self.notify("initialized", {})
+        try:
+            self.request(
+                "initialize",
+                {
+                    "processId": None,
+                    "rootUri": root.resolve().as_uri(),
+                    "capabilities": {},
+                },
+            )
+            self.notify("initialized", {})
+        except Exception:
+            self.close()
+            raise
 
     def close(self) -> None:
         if self._proc.poll() is None:
@@ -129,11 +134,12 @@ class _Client:
     def open_file(self, path: Path) -> str:
         uri = path.resolve().as_uri()
         if uri in self._opened:
+            self._opened[uri] += 1
             text = path.read_text(encoding="utf-8", errors="replace")
             self.notify(
                 "textDocument/didChange",
                 {
-                    "textDocument": {"uri": uri, "version": 2},
+                    "textDocument": {"uri": uri, "version": self._opened[uri]},
                     "contentChanges": [{"text": text}],
                 },
             )
@@ -150,7 +156,7 @@ class _Client:
                 }
             },
         )
-        self._opened.add(uri)
+        self._opened[uri] = 1
         return uri
 
     def _send(self, payload: dict[str, Any]) -> None:
@@ -204,7 +210,7 @@ class _Client:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0 or not selector.select(remaining):
                     return None
-                chunk = stdout.read(size - len(buf))
+                chunk = os.read(fd, size - len(buf))
                 if not chunk:
                     return None
                 buf.extend(chunk)
@@ -245,9 +251,13 @@ def _resolve(project: Path, raw: str) -> Path:
         parsed = urlparse(text)
         text = unquote(parsed.path)
     candidate = Path(text)
-    if not candidate.is_absolute():
-        candidate = project / text.lstrip("/")
-    return candidate.resolve()
+    root = project.resolve()
+    if not candidate.is_absolute() or not candidate.is_relative_to(root):
+        candidate = root / text.lstrip("/")
+    target = candidate.resolve()
+    if not target.is_relative_to(root):
+        raise ValueError(raw)
+    return target
 
 
 def _format_locations(result: Any) -> str:
@@ -280,8 +290,8 @@ def diagnostics(project: Path, path: str) -> str:
             "textDocument/diagnostic",
             {"textDocument": {"uri": uri}},
         )
-    except (RuntimeError, TimeoutError, OSError):
-        result = None
+    except (RuntimeError, TimeoutError, OSError) as exc:
+        return f"Diagnostics unavailable: {exc}"
     items = []
     if isinstance(result, dict):
         items = list(result.get("items") or [])
@@ -299,6 +309,8 @@ def diagnostics(project: Path, path: str) -> str:
 
 def hover(project: Path, path: str, line: int, character: int) -> str:
     target = _resolve(project, path)
+    if not target.is_file():
+        return f"{path} is not a file."
     client = _client(project, target)
     if isinstance(client, str):
         return client
@@ -327,6 +339,8 @@ def hover(project: Path, path: str, line: int, character: int) -> str:
 
 def locations(project: Path, path: str, line: int, character: int, *, references: bool) -> str:
     target = _resolve(project, path)
+    if not target.is_file():
+        return f"{path} is not a file."
     client = _client(project, target)
     if isinstance(client, str):
         return client

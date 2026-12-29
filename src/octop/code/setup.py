@@ -23,6 +23,8 @@ def first_run(services: SharedServices) -> None:
     if fresh:
         click.echo(label("welcome"))
         username = click.prompt(label("username"), default="admin").strip()
+        if not username:
+            raise click.ClickException(label("username"))
         password = click.prompt(label("password"), hide_input=True, confirmation_prompt=True)
         validate_password_policy(password)
     provider = None
@@ -40,6 +42,8 @@ def first_run(services: SharedServices) -> None:
                 "anthropic": "https://api.anthropic.com",
             }[kind],
         ).strip()
+        if not endpoint:
+            raise click.ClickException(label("url"))
         key = (
             "ollama"
             if kind == "ollama"
