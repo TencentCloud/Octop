@@ -8,7 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Controller } from "react-hook-form";
+import { Controller, useWatch as useRHWatch } from "react-hook-form";
 import { CircleHelp } from "lucide-react";
 import { Label as UiLabel } from "./label";
 
@@ -25,6 +25,15 @@ import {
   useFieldDomId,
   useKitFormProvider,
 } from "./form-shared";
+
+function WatchedFormItem(props: FormItemProps) {
+  const { form } = useKitFormProvider("Form.Item", props.name);
+  // shouldUpdate items have no named Controller, so they must subscribe
+  // themselves. Without this, toggling a sibling Switch never re-renders
+  // the dependent fields (quota amount / reset period, max agents, …).
+  useRHWatch({ control: (form as AnyForm).control as never });
+  return <FormItemView {...props} />;
+}
 
 /* -------------------------------------------------------------------------- */
 /*                                 Form.Item                                  */
@@ -62,7 +71,17 @@ export interface FormItemProps {
   [key: string]: any;
 }
 
-export function FormItem({
+export function FormItem(props: FormItemProps) {
+  const { form } = useKitFormProvider("Form.Item", props.name);
+  // Unnamed Form.Item can render outside <Form> as a layout primitive.
+  // useWatch requires a real control, so subscribe only inside a form.
+  if (form && props.shouldUpdate) {
+    return <WatchedFormItem {...props} />;
+  }
+  return <FormItemView {...props} />;
+}
+
+function FormItemView({
   name,
   label,
   rules,

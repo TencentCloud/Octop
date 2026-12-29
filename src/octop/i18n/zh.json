@@ -759,6 +759,10 @@
     },
     "preflight_failed_summary": "一项或多项预检未通过"
   },
+  "tokenQuota": {
+    "exceeded_daily": "该账号今日 token 用量已达配额上限（{used}/{quota}），将在服务器时区（{timezone}）明日 0 点重置。请联系管理员调整。",
+    "exceeded_monthly": "该账号本月 token 用量已达配额上限（{used}/{quota}），将在服务器时区（{timezone}）下月 1 日重置。请联系管理员调整。"
+  },
   "tools": {
     "unknown": "未知工具",
     "read_file": "读取文件",

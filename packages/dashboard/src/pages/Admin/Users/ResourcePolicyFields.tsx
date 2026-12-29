@@ -9,7 +9,12 @@ import {
   CREATE_SECTION_CLASS,
   CREATE_SECTION_TITLE_CLASS,
 } from "./userFormStyles";
-import { MaxAgentsInput, TokenQuotaInput } from "./UserQuotaFields";
+import {
+  MaxAgentsInput,
+  TokenPeriodSelect,
+  TokenQuotaInput,
+} from "./UserQuotaFields";
+import { useServerTimezone } from "@/hooks/useServerTimezone";
 
 export const BACKEND_POLICY_GROUPS: {
   labelKey: string;
@@ -72,6 +77,7 @@ export function ResourcePolicyFields({
   workspaceRootAllowed: boolean;
 }) {
   const { t } = useTranslation();
+  const timezone = useServerTimezone();
   return (
     <div
       data-create-section=""
@@ -242,7 +248,7 @@ export function ResourcePolicyFields({
       ) : null}
       <Form.Item
         label={t("adminUsers.policyTokenQuota")}
-        extra={t("adminUsers.policyTokenQuotaHint")}
+        extra={t("adminUsers.policyTokenQuotaHint", { timezone })}
       >
         <Form.Item name="limit_token_quota" valuePropName="checked" noStyle>
           <Switch />
@@ -256,17 +262,25 @@ export function ResourcePolicyFields({
       >
         {({ getFieldValue }) =>
           getFieldValue("limit_token_quota") ? (
-            <Form.Item
-              name="token_quota"
-              rules={[
-                {
-                  required: true,
-                  message: t("adminUsers.policyTokenQuotaRequired"),
-                },
-              ]}
-            >
-              <TokenQuotaInput />
-            </Form.Item>
+            <>
+              <Form.Item
+                name="token_quota"
+                rules={[
+                  {
+                    required: true,
+                    message: t("adminUsers.policyTokenQuotaRequired"),
+                  },
+                ]}
+              >
+                <TokenQuotaInput />
+              </Form.Item>
+              <Form.Item
+                name="token_period"
+                label={t("adminUsers.tokenPeriodLabel")}
+              >
+                <TokenPeriodSelect />
+              </Form.Item>
+            </>
           ) : null
         }
       </Form.Item>
