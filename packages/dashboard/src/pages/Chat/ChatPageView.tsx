@@ -5,10 +5,8 @@ import {
   AlertTriangle,
   FolderOpen,
   GitBranch,
-  LayoutDashboard,
   PanelRightClose,
   PanelRightOpen,
-  SquareTerminal,
 } from "lucide-react";
 import * as chatStore from "./hooks/chatStore";
 import MessageList from "./components/MessageList";
@@ -244,48 +242,6 @@ export function ChatPageView(outer: ChatPageViewProps) {
               <GitBranch className="size-4" />
             </Button>
           )}
-        {outer.canTerminal &&
-          !outer.isMobile &&
-          (!activeWs || activeWs.capabilities?.can_terminal !== false) && (
-            <Button
-              type="button"
-              variant={projectShell.bottomTerminalOpen ? "secondary" : "ghost"}
-              size="icon"
-              onClick={projectShell.onToggleBottomTerminal}
-              aria-label={outer.t("project.terminal.toggle", "切换终端")}
-              title={outer.t("project.terminal.toggle", "切换终端")}
-              aria-pressed={projectShell.bottomTerminalOpen}
-              className="size-7 rounded-md text-muted-foreground hover:text-foreground"
-            >
-              <SquareTerminal className="size-4" />
-            </Button>
-          )}
-        {!outer.sharedExpertViewer && !outer.isMobile && (
-          <Button
-            type="button"
-            variant={
-              projectShell.overviewOpen && !outer.rightDockSplit
-                ? "secondary"
-                : "ghost"
-            }
-            size="icon"
-            onClick={() => {
-              const nextOpen = !(
-                projectShell.overviewOpen && !outer.rightDockSplit
-              );
-              if (nextOpen && outer.dockOpen && outer.dockMode === "right") {
-                outer.handleDockClose();
-              }
-              projectShell.onSetOverviewOpen(nextOpen);
-            }}
-            aria-label={outer.t("project.overview.title", "项目概览")}
-            title={outer.t("project.overview.title", "项目概览")}
-            aria-pressed={projectShell.overviewOpen && !outer.rightDockSplit}
-            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
-          >
-            <LayoutDashboard className="size-4" />
-          </Button>
-        )}
         {!outer.sharedExpertViewer && (
           <Button
             type="button"

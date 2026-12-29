@@ -299,10 +299,7 @@ describe("ProjectSidebar", () => {
     );
   });
 
-  it("renders permitted primary quick nav links and invokes onNavigate", async () => {
-    const user = userEvent.setup();
-    const onNavigate = vi.fn();
-
+  it("omits primary quick nav links and platform nav popover button", () => {
     render(
       <ProjectSidebar
         workspaces={[]}
@@ -329,11 +326,24 @@ describe("ProjectSidebar", () => {
         onNewChatInWorkspace={vi.fn()}
         onOpenWorkspaceFiles={vi.fn()}
         onSelectThread={vi.fn()}
-        onNavigate={onNavigate}
+        onNavigate={vi.fn()}
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "nav.tasks" }));
-    expect(onNavigate).toHaveBeenCalledWith("/tasks");
+    expect(
+      screen.queryByRole("button", { name: "nav.experts" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "nav.tasks" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "nav.skillPackages" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "nav.tokenUsage" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "更多页面" }),
+    ).not.toBeInTheDocument();
   });
 });

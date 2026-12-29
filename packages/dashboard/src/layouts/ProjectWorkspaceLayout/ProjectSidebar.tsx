@@ -144,7 +144,6 @@ export default function ProjectSidebar({
   reserveTrafficLightBand = false,
   activeWorkspaceId,
   activeThreadId,
-  selectedNavKey,
   agents,
   user,
   onUserChange,
@@ -389,14 +388,11 @@ export default function ProjectSidebar({
 
         {/* Primary Quick Actions */}
         <ProjectSidebarPrimaryNav
-          navSections={navSections}
-          selectedNavKey={selectedNavKey}
           isNewChatRoute={isNewChatRoute}
           isMobile={isMobile}
           newChatShortcut={newChatShortcut}
           onNewPrimaryChat={onNewPrimaryChat}
           onNewUngroupedChat={onNewUngroupedChat}
-          onNavigate={onNavigate}
         />
 
         {/* Scrollable Folder-Grouped Tree or Activity Feed */}
@@ -752,7 +748,6 @@ export default function ProjectSidebar({
 
         <ProjectSidebarFooter
           navSections={navSections}
-          selectedNavKey={selectedNavKey}
           user={user}
           onUserChange={onUserChange}
           onNavigate={onNavigate}
