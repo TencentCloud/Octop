@@ -147,7 +147,7 @@ export function ProjectSidebarBotGroup({
       </div>
 
       {isExpanded && threads.length > 0 && (
-        <div className="mt-0.5 ml-4 space-y-0.5 border-l border-sidebar-border/60 pl-2.5">
+        <div className="mt-0.5 ml-4 space-y-0.5 border-l border-sidebar-border/45 pl-2.5 dark:border-white/6">
           {threads.map((thread) => (
             <ProjectSidebarThreadRow
               key={thread.thread_id}

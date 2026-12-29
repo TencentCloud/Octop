@@ -598,7 +598,7 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
         </div>
       </div>
       {framedRight ? (
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60 bg-background dark:border-white/8">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/45 bg-background dark:border-white/6">
           {children}
         </div>
       ) : (

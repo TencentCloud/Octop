@@ -105,6 +105,7 @@ function MessageListInner(
     shellCommandDisabled,
     shellCommandDisabledTitle,
     compactProcess,
+    projectStyle,
     onTurnRailVisibilityChange,
     turnStatusNotice,
   } = props;
@@ -636,6 +637,7 @@ function MessageListInner(
       shellCommandDisabled,
       shellCommandDisabledTitle,
       compactProcess,
+      projectStyle,
       registerBubbleRef,
       targetAnchorKey,
     }),
@@ -662,6 +664,7 @@ function MessageListInner(
       shellCommandDisabled,
       shellCommandDisabledTitle,
       compactProcess,
+      projectStyle,
       registerBubbleRef,
       targetAnchorKey,
     ],

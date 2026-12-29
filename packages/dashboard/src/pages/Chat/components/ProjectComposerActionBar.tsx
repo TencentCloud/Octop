@@ -86,6 +86,7 @@ interface ProjectComposerActionBarProps {
   slashMenuItems: SlashMenuItem[];
   onSlashShortcutSelect: (command: string) => void;
   managed?: boolean;
+  onImageSelect: () => void;
   onFileSelect: () => void;
   onFolderSelect: () => void;
   onCancel: () => void;
@@ -133,6 +134,7 @@ export function ProjectComposerActionBar({
   slashMenuItems,
   onSlashShortcutSelect,
   managed = false,
+  onImageSelect,
   onFileSelect,
   onFolderSelect,
   onCancel,
@@ -400,6 +402,9 @@ export function ProjectComposerActionBar({
           showSubagentPicker={showSubagentPicker}
           mentionedSubagentCount={mentionedSubagents.length}
           badgeCount={badgeCount}
+          onImageSelect={onImageSelect}
+          onFileSelect={onFileSelect}
+          onFolderSelect={onFolderSelect}
         />
       </div>
 
@@ -483,10 +488,10 @@ export function ProjectComposerActionBar({
             className={cn(
               "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-[background-color,border-color,color,transform,opacity] duration-150 outline-none active:enabled:scale-95 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2",
               isStopButton
-                ? "border-foreground/20 bg-foreground text-background hover:opacity-90 dark:border-white/20"
+                ? "border-foreground/15 bg-foreground text-background hover:opacity-90 dark:border-white/12"
                 : canSend
-                  ? "border-foreground/20 bg-foreground text-background hover:opacity-90 dark:border-white/25 dark:bg-zinc-100 dark:text-zinc-950"
-                  : "border-border bg-muted/70 text-muted-foreground/70 dark:border-white/15 dark:bg-white/8 dark:text-zinc-400",
+                  ? "border-foreground/15 bg-foreground text-background hover:opacity-90 dark:border-white/14 dark:bg-zinc-100 dark:text-zinc-950"
+                  : "border-border/50 bg-muted/70 text-muted-foreground/70 dark:border-white/8 dark:bg-white/6 dark:text-zinc-400",
             )}
           >
             {isStopButton ? (

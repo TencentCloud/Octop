@@ -115,7 +115,7 @@ export function ProjectBottomTerminal({
         ref={panelRef}
         data-testid="project-bottom-terminal"
         style={{ height }}
-        className="flex min-h-0 w-full shrink-0 flex-col overflow-hidden rounded-xl border border-border/60 bg-background dark:border-white/8"
+        className="flex min-h-0 w-full shrink-0 flex-col overflow-hidden rounded-xl border border-border/45 bg-background dark:border-white/6"
       >
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <Suspense

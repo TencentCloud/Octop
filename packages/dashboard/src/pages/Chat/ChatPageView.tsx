@@ -92,9 +92,7 @@ export function ChatPageView(outer: ChatPageViewProps) {
   );
 
   useEffect(() => {
-    if (!outer.rightDockSplit && dockMaximized) {
-      setDockMaximized(false);
-    }
+    if (!outer.rightDockSplit && dockMaximized) setDockMaximized(false);
   }, [dockMaximized, outer.rightDockSplit]);
 
   useEffect(() => {
@@ -400,6 +398,7 @@ export function ChatPageView(outer: ChatPageViewProps) {
             messages={outer.messages}
             agentId={outer.resolvedAgentId}
             composerLookups={outer.composerLookups}
+            projectStyle={isFramedProject}
             loading={outer.awaitingThreadHistory}
             historyHasMore={outer.historyHasMore}
             historyLoadingMore={outer.historyLoadingMore}
@@ -474,7 +473,8 @@ export function ChatPageView(outer: ChatPageViewProps) {
     <div
       className={cn(
         "chat-main relative z-1 flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden bg-background p-0 max-md:p-0",
-        projectFramedDesktop && "rounded-xl border border-border/70",
+        projectFramedDesktop &&
+          "rounded-xl border border-border/45 dark:border-white/6",
       )}
       data-turn-rail={outer.turnRailVisible ? "true" : undefined}
     >

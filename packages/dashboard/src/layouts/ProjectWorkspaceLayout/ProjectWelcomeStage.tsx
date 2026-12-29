@@ -171,7 +171,7 @@ export function ProjectWelcomeStage({
                     { prefill: Boolean(card.expertName) },
                   )
                 }
-                className="inline-flex max-w-55 cursor-pointer items-center gap-1.5 rounded-lg border border-border/70 bg-card/70 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground"
+                className="inline-flex max-w-55 cursor-pointer items-center gap-1.5 rounded-lg border border-border/45 bg-card/60 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-border/60 hover:bg-accent/70 hover:text-foreground dark:border-white/6 dark:bg-white/4 dark:hover:border-white/10 dark:hover:bg-white/8"
               >
                 <span className="shrink-0 opacity-80">
                   <ExpertIcon

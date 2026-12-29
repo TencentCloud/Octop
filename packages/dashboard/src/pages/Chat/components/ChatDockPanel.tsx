@@ -453,7 +453,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
                   : "inline-flex h-7 min-w-14 max-w-45 shrink items-center gap-0.5 overflow-hidden rounded-[6px] pr-1 pl-2 text-muted-foreground [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit",
                 projectFramed
                   ? selected
-                    ? "border border-border/55 bg-background/95 text-foreground shadow-xs dark:border-white/10 dark:bg-white/10"
+                    ? "border border-border/45 bg-background/95 text-foreground shadow-xs dark:border-white/7 dark:bg-white/8"
                     : "border border-transparent hover:bg-muted/50 hover:text-foreground"
                   : selected && "bg-muted text-foreground",
               )}

@@ -28,6 +28,7 @@ export function useChatAttachments(agentId: string | null | undefined) {
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
@@ -105,6 +106,10 @@ export function useChatAttachments(agentId: string | null | undefined) {
     },
     [agentId, maxUploadBytes, maxUploadMb, t],
   );
+
+  const handleImageSelect = useCallback(() => {
+    imageInputRef.current?.click();
+  }, []);
 
   const handleFileSelect = useCallback(() => {
     fileInputRef.current?.click();
@@ -255,9 +260,11 @@ export function useChatAttachments(agentId: string | null | undefined) {
     attachments,
     uploading,
     dragOver,
+    imageInputRef,
     fileInputRef,
     folderInputRef,
     processFiles,
+    handleImageSelect,
     handleFileSelect,
     handleFolderSelect,
     handleFileChange,

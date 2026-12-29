@@ -311,9 +311,9 @@ export function ProjectBotInspectorPanel({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60 bg-background dark:border-white/8">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/45 bg-background dark:border-white/6">
         <div className="shrink-0 px-4 pt-6 pb-4 text-center">
-          <div className="mx-auto flex size-16 items-center justify-center overflow-hidden rounded-2xl bg-muted/60 ring-1 ring-border/50 dark:bg-white/6 dark:ring-white/8">
+          <div className="mx-auto flex size-16 items-center justify-center overflow-hidden rounded-2xl bg-muted/60 ring-1 ring-border/35 dark:bg-white/6 dark:ring-white/6">
             <ExpertIcon
               iconUrl={agent.icon_url}
               iconName={agent.icon_name}
@@ -337,7 +337,7 @@ export function ProjectBotInspectorPanel({
         <div
           role="tablist"
           aria-label={agent.name}
-          className="mx-4 mb-3 grid shrink-0 grid-cols-3 rounded-lg border border-border/50 bg-muted/40 p-0.5 dark:border-white/8 dark:bg-white/4"
+          className="mx-4 mb-3 grid shrink-0 grid-cols-3 rounded-lg border border-border/40 bg-muted/40 p-0.5 dark:border-white/6 dark:bg-white/4"
         >
           {(
             [
@@ -390,7 +390,7 @@ export function ProjectBotInspectorPanel({
                       key={th.thread_id}
                       type="button"
                       onClick={() => onSelectThread?.(th)}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-border/50 bg-muted/25 px-3 py-2 text-left text-xs transition-colors hover:bg-accent/60 dark:border-white/6 dark:bg-white/3"
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-border/40 bg-muted/25 px-3 py-2 text-left text-xs transition-colors hover:bg-accent/60 dark:border-white/5 dark:bg-white/3"
                     >
                       <span
                         className={cn(
@@ -417,7 +417,7 @@ export function ProjectBotInspectorPanel({
                       key={job.id}
                       type="button"
                       onClick={() => onNavigate?.("/cron")}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-border/50 bg-muted/25 px-3 py-2 text-left text-xs transition-colors hover:bg-accent/60 dark:border-white/6 dark:bg-white/3"
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-border/40 bg-muted/25 px-3 py-2 text-left text-xs transition-colors hover:bg-accent/60 dark:border-white/5 dark:bg-white/3"
                     >
                       <Clock
                         className="size-3.5 shrink-0 text-muted-foreground"
@@ -433,7 +433,7 @@ export function ProjectBotInspectorPanel({
                   ))}
                 </>
               ) : (
-                <div className="rounded-xl border border-border/50 bg-muted/30 px-4 py-7 text-center dark:border-white/6 dark:bg-white/3">
+                <div className="rounded-xl border border-border/40 bg-muted/30 px-4 py-7 text-center dark:border-white/5 dark:bg-white/3">
                   <CheckCircle2
                     className="mx-auto size-5 text-emerald-500"
                     aria-hidden
@@ -475,14 +475,14 @@ export function ProjectBotInspectorPanel({
                       name: agent.name,
                     },
                   )}
-                  className="h-8 pl-8 text-xs"
+                  className="h-8 border-border/45 bg-muted/35 pl-8 text-xs focus-visible:border-border/60 focus-visible:ring-0 dark:border-white/6 dark:bg-white/4 dark:focus-visible:border-white/10"
                 />
               </div>
 
               {addingMemory && (
                 <form
                   onSubmit={(e) => void handleSaveMemory(e)}
-                  className="space-y-2 rounded-xl border border-border/60 bg-muted/25 p-3 dark:border-white/8 dark:bg-white/3"
+                  className="space-y-2 rounded-xl border border-border/45 bg-muted/25 p-3 dark:border-white/6 dark:bg-white/3"
                 >
                   <Input
                     value={newMemoryText}
@@ -535,7 +535,7 @@ export function ProjectBotInspectorPanel({
                     <button
                       type="button"
                       onClick={() => setAddingMemory(true)}
-                      className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg border border-dashed border-border/70 bg-transparent py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+                      className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg border border-dashed border-border/45 bg-transparent py-1.5 text-xs text-muted-foreground transition-colors hover:border-border/60 hover:bg-muted/40 hover:text-foreground dark:border-white/8 dark:hover:border-white/12"
                     >
                       <Plus className="size-3.5" aria-hidden />
                       <span>{t("project.bot.addMemory", "记一条")}</span>
@@ -544,14 +544,14 @@ export function ProjectBotInspectorPanel({
                   {atoms.map((atom) => (
                     <div
                       key={atom.id}
-                      className="rounded-lg border border-border/50 bg-muted/25 px-3 py-2 text-xs leading-relaxed text-foreground dark:border-white/6 dark:bg-white/3"
+                      className="rounded-lg border border-border/40 bg-muted/25 px-3 py-2 text-xs leading-relaxed text-foreground dark:border-white/5 dark:bg-white/3"
                     >
                       {atom.assertion}
                     </div>
                   ))}
                 </div>
               ) : !addingMemory ? (
-                <div className="rounded-xl border border-border/50 bg-muted/30 px-4 py-7 text-center dark:border-white/6 dark:bg-white/3">
+                <div className="rounded-xl border border-border/40 bg-muted/30 px-4 py-7 text-center dark:border-white/5 dark:bg-white/3">
                   <Lightbulb
                     className="mx-auto size-5 text-muted-foreground"
                     aria-hidden
@@ -604,7 +604,7 @@ export function ProjectBotInspectorPanel({
                       name: agent.name,
                     },
                   )}
-                  className="h-8 pl-8 text-xs"
+                  className="h-8 border-border/45 bg-muted/35 pl-8 text-xs focus-visible:border-border/60 focus-visible:ring-0 dark:border-white/6 dark:bg-white/4 dark:focus-visible:border-white/10"
                 />
               </div>
 
@@ -666,7 +666,7 @@ export function ProjectBotInspectorPanel({
           )}
         </div>
 
-        <div className="flex h-10 shrink-0 items-center justify-between border-t border-border/50 px-3.5 text-[11px] text-muted-foreground dark:border-white/6">
+        <div className="flex h-10 shrink-0 items-center justify-between border-t border-border/35 px-3.5 text-[11px] text-muted-foreground dark:border-white/5">
           {tab === "tasks" && (
             <>
               <span className="truncate tabular-nums">

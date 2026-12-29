@@ -37,6 +37,7 @@ export function useChatPageComposer(session: ChatPageSession) {
     browserRecordingId,
     chatBasePath,
     chatSkills,
+    chatSubagents,
     clearMessages,
     composerSession,
     contextUsage,
@@ -246,6 +247,7 @@ export function useChatPageComposer(session: ChatPageSession) {
       connectors: chatConnectors,
       knowledgeBases: chatKnowledgeBases,
       agents: chatAgentOptions,
+      subagents: chatSubagents,
       models: availableModels,
     }),
     [
@@ -253,6 +255,7 @@ export function useChatPageComposer(session: ChatPageSession) {
       chatConnectors,
       chatKnowledgeBases,
       chatAgentOptions,
+      chatSubagents,
       availableModels,
     ],
   );

@@ -50,7 +50,7 @@ interface LauncherCardItem {
 
 function TerminalPreview({ repoName }: { repoName: string }) {
   return (
-    <div className="flex h-17 w-full max-w-44 flex-col justify-center gap-1 rounded-t-lg border border-b-0 border-zinc-800/80 bg-zinc-900 px-3 font-mono shadow-xs dark:border-white/10 dark:bg-zinc-950">
+    <div className="flex h-17 w-full max-w-44 flex-col justify-center gap-1 rounded-t-lg border border-b-0 border-zinc-800/70 bg-zinc-900 px-3 font-mono shadow-xs dark:border-white/7 dark:bg-zinc-950">
       <span className="truncate text-[10px] leading-tight text-zinc-400">
         {repoName}
       </span>
@@ -64,7 +64,7 @@ function TerminalPreview({ repoName }: { repoName: string }) {
 
 function BrowserPreview() {
   return (
-    <div className="flex h-17 w-full max-w-44 flex-col gap-1.5 rounded-t-lg border border-b-0 border-border/70 bg-background p-2 shadow-xs dark:border-white/10 dark:bg-zinc-900">
+    <div className="flex h-17 w-full max-w-44 flex-col gap-1.5 rounded-t-lg border border-b-0 border-border/45 bg-background p-2 shadow-xs dark:border-white/7 dark:bg-zinc-900">
       <div className="flex items-center gap-1">
         <span className="size-1.5 rounded-full bg-rose-400/80" />
         <span className="size-1.5 rounded-full bg-amber-400/80" />
@@ -81,7 +81,7 @@ function BrowserPreview() {
 
 function FilesPreview({ changeCount }: { changeCount: number }) {
   return (
-    <div className="flex h-17 w-full max-w-44 flex-col justify-center gap-1.5 rounded-t-lg border border-b-0 border-border/70 bg-background px-2.5 py-2 shadow-xs dark:border-white/10 dark:bg-zinc-900">
+    <div className="flex h-17 w-full max-w-44 flex-col justify-center gap-1.5 rounded-t-lg border border-b-0 border-border/45 bg-background px-2.5 py-2 shadow-xs dark:border-white/7 dark:bg-zinc-900">
       <div className="flex items-center gap-1.5">
         <span className="size-2 shrink-0 rounded-[2px] bg-amber-400/85" />
         <span className="h-1.5 w-14 rounded-full bg-muted-foreground/35 dark:bg-zinc-400/45" />
@@ -111,7 +111,7 @@ function GitPreview({
 }) {
   const dots = Math.min(Math.max(changeCount, branch ? 3 : 0), 5);
   return (
-    <div className="flex h-17 w-full max-w-44 flex-col justify-between rounded-t-lg border border-b-0 border-border/70 bg-background px-2.5 py-2 shadow-xs dark:border-white/10 dark:bg-zinc-900">
+    <div className="flex h-17 w-full max-w-44 flex-col justify-between rounded-t-lg border border-b-0 border-border/45 bg-background px-2.5 py-2 shadow-xs dark:border-white/7 dark:bg-zinc-900">
       <div className="flex items-center justify-between gap-1">
         <span className="max-w-28 truncate rounded bg-violet-500/15 px-1.5 py-0.5 font-mono text-[8px] leading-none text-violet-600 dark:text-violet-300">
           {branch || "main"}
@@ -169,9 +169,9 @@ function GitPreview({
 function ArtifactsPreview() {
   return (
     <div className="relative flex h-17 w-full max-w-44 items-end justify-center">
-      <div className="absolute bottom-0 h-13 w-11 -translate-x-5 -rotate-8 rounded-t-md border border-b-0 border-border/70 bg-card shadow-xs dark:border-white/10 dark:bg-zinc-800/75" />
-      <div className="absolute bottom-0 h-13 w-11 translate-x-5 rotate-8 rounded-t-md border border-b-0 border-border/70 bg-card shadow-xs dark:border-white/10 dark:bg-zinc-800/75" />
-      <div className="relative z-1 flex h-15 w-14 flex-col justify-center gap-1.5 rounded-t-md border border-b-0 border-border/80 bg-background px-2.5 py-2 shadow-sm dark:border-white/15 dark:bg-zinc-900">
+      <div className="absolute bottom-0 h-13 w-11 -translate-x-5 -rotate-8 rounded-t-md border border-b-0 border-border/45 bg-card shadow-xs dark:border-white/7 dark:bg-zinc-800/75" />
+      <div className="absolute bottom-0 h-13 w-11 translate-x-5 rotate-8 rounded-t-md border border-b-0 border-border/45 bg-card shadow-xs dark:border-white/7 dark:bg-zinc-800/75" />
+      <div className="relative z-1 flex h-15 w-14 flex-col justify-center gap-1.5 rounded-t-md border border-b-0 border-border/45 bg-background px-2.5 py-2 shadow-sm dark:border-white/7 dark:bg-zinc-900">
         <span className="h-1.5 w-full rounded-full bg-orange-400/75" />
         <span className="h-1 w-6 rounded-full bg-muted-foreground/35 dark:bg-zinc-400/45" />
         <span className="h-1 w-8 rounded-full bg-muted-foreground/25 dark:bg-zinc-500/40" />
@@ -182,7 +182,7 @@ function ArtifactsPreview() {
 
 function TrajectoryPreview() {
   return (
-    <div className="flex h-17 w-full max-w-44 items-center justify-center rounded-t-lg border border-b-0 border-border/70 bg-background px-2.5 py-2 shadow-xs dark:border-white/10 dark:bg-zinc-900">
+    <div className="flex h-17 w-full max-w-44 items-center justify-center rounded-t-lg border border-b-0 border-border/45 bg-background px-2.5 py-2 shadow-xs dark:border-white/7 dark:bg-zinc-900">
       <svg
         viewBox="0 0 116 34"
         className="h-8.5 w-full"
@@ -404,7 +404,7 @@ export function ProjectDockLauncher({
         className={cn(
           "flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-6",
           projectFramed &&
-            "rounded-xl border border-border/60 bg-background dark:border-white/8",
+            "rounded-xl border border-border/45 bg-background dark:border-white/6",
         )}
       >
         <div className="w-full max-w-md">
@@ -416,7 +416,7 @@ export function ProjectDockLauncher({
                 disabled={item.disabled}
                 title={item.disabled ? item.hint : undefined}
                 onClick={item.onClick}
-                className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/60 bg-card/80 text-left transition-colors hover:enabled:border-border disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/8 dark:bg-zinc-900/80"
+                className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/45 bg-card/80 text-left transition-colors hover:enabled:border-border/60 hover:enabled:bg-accent/30 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/6 dark:bg-zinc-900/80 dark:hover:enabled:border-white/10"
               >
                 <div
                   aria-hidden="true"
@@ -429,7 +429,7 @@ export function ProjectDockLauncher({
                     {item.preview}
                   </div>
                 </div>
-                <div className="flex h-9.5 w-full items-center gap-2 border-t border-border/45 bg-card px-3 dark:border-white/6 dark:bg-zinc-900/95">
+                <div className="flex h-9.5 w-full items-center gap-2 border-t border-border/35 bg-card px-3 dark:border-white/5 dark:bg-zinc-900/95">
                   <span className="shrink-0 text-muted-foreground transition-colors group-hover:enabled:text-foreground">
                     {item.icon}
                   </span>

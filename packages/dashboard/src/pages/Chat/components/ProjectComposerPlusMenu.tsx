@@ -3,7 +3,9 @@ import {
   Bot,
   ChevronLeft,
   ChevronRight,
+  FolderUp,
   GraduationCap,
+  ImagePlus,
   Link2,
   Paperclip,
   Plus,
@@ -13,6 +15,8 @@ import {
 import {
   Menu,
   MenuContent,
+  MenuItem,
+  MenuSeparator,
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
@@ -70,6 +74,9 @@ interface ProjectComposerPlusMenuProps {
   showSubagentPicker: boolean;
   mentionedSubagentCount: number;
   badgeCount: number;
+  onImageSelect: () => void;
+  onFileSelect: () => void;
+  onFolderSelect: () => void;
 }
 
 export function ProjectComposerPlusMenu({
@@ -105,6 +112,9 @@ export function ProjectComposerPlusMenu({
   showSubagentPicker,
   mentionedSubagentCount,
   badgeCount,
+  onImageSelect,
+  onFileSelect,
+  onFolderSelect,
 }: ProjectComposerPlusMenuProps) {
   const renderDesktopSubContent = (key: CompactPickerKey) => (
     <MenuSubContent
@@ -204,12 +214,29 @@ export function ProjectComposerPlusMenu({
       icon: <Zap size={16} />,
       label: t("shortcut.title", "快捷指令"),
     },
+  ];
+
+  const uploadActions = [
     {
-      key: "upload",
-      show: true,
+      key: "upload-image",
+      icon: <ImagePlus size={16} />,
+      label: t("upload.image", "上传图片"),
+      onClick: onImageSelect,
+      testId: "project-plus-upload-image",
+    },
+    {
+      key: "upload-file",
       icon: <Paperclip size={16} />,
-      label: t("upload.action", "Upload"),
-      itemDisabled: uploading,
+      label: t("upload.file", "上传文件"),
+      onClick: onFileSelect,
+      testId: "project-plus-upload-file",
+    },
+    {
+      key: "upload-folder",
+      icon: <FolderUp size={16} />,
+      label: t("upload.folder", "上传文件夹"),
+      onClick: onFolderSelect,
+      testId: "project-plus-upload-folder",
     },
   ];
 
@@ -236,6 +263,23 @@ export function ProjectComposerPlusMenu({
           sideOffset={6}
           className="flex w-max min-w-60 max-w-[min(320px,calc(100vw-32px))] flex-col gap-0.5 p-1.5"
         >
+          {uploadActions.map((action) => (
+            <MenuItem
+              key={action.key}
+              disabled={uploading}
+              data-testid={action.testId}
+              className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-[13px] text-foreground"
+              onClick={() => {
+                setPlusOpen(false);
+                closeCompactPicker();
+                action.onClick();
+              }}
+            >
+              {action.icon}
+              <span>{action.label}</span>
+            </MenuItem>
+          ))}
+          <MenuSeparator className="my-1" />
           {visibleItems.map((item) => (
             <MenuSub key={item.key}>
               <MenuSubTrigger
@@ -283,6 +327,26 @@ export function ProjectComposerPlusMenu({
         <div className="relative w-max min-w-60 max-w-[min(440px,calc(100vw-32px))]">
           {!compactPicker ? (
             <div className="flex flex-col gap-0.5 p-1.5">
+              {uploadActions.map((action) => (
+                <button
+                  key={action.key}
+                  type="button"
+                  disabled={uploading}
+                  data-testid={action.testId}
+                  className={MOBILE_OVERFLOW_ITEM_CLASS}
+                  onClick={() => {
+                    setPlusOpen(false);
+                    closeCompactPicker();
+                    action.onClick();
+                  }}
+                >
+                  <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
+                    {action.icon}
+                    <span>{action.label}</span>
+                  </span>
+                </button>
+              ))}
+              <div className="my-1 h-px bg-border/45 dark:bg-white/6" />
               {visibleItems.map((item) => (
                 <button
                   key={item.key}

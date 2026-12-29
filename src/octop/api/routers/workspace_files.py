@@ -23,6 +23,7 @@ from octop.api.common.upload_limit import read_upload_capped
 from octop.api.common.workspace import file_info_to_dict, reanchor_entry_path
 from octop.api.deps import current_user, get_server
 from octop.config import DEFAULT_MAX_UPLOAD_MB, upload_mb_to_bytes
+from octop.infra.backend.mention_index import collect_mention_paths
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.inbound_store import INBOUND_EXTENSION_MEDIA_TYPES
 from octop.infra.users.identity import User
@@ -199,6 +200,20 @@ async def _resolve_ws_target(workspace_id: str, *, user_id: int, server: Any) ->
         server=server,
         instantiate_backend=True,
     )
+
+
+@router.get(
+    "/{workspace_id}/mention-index",
+    summary="Bounded workspace file index for chat @ mentions",
+)
+async def project_mention_index(
+    workspace_id: str,
+    user: User = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    resolved = await _resolve_ws_target(workspace_id, user_id=user.id, server=server)
+    paths, truncated = await collect_mention_paths(resolved.workspace)
+    return {"paths": paths, "truncated": truncated}
 
 
 @router.get("/{workspace_id}/tree", summary="List one directory level in a project workspace")

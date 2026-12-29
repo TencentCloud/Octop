@@ -102,9 +102,9 @@ export function ProjectOverviewPanel({
   return (
     <aside
       data-testid="project-overview-panel"
-      className="flex h-full min-h-0 w-76 shrink-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-background"
+      className="flex h-full min-h-0 w-76 shrink-0 flex-col overflow-hidden rounded-xl border border-border/45 bg-background dark:border-white/6"
     >
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-border/60 px-3">
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-border/40 px-3 dark:border-white/5">
         <span className="text-[13px] font-medium text-foreground">
           {t("project.overview.title", "项目概览")}
         </span>
@@ -122,7 +122,7 @@ export function ProjectOverviewPanel({
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {/* Card 1: Workspace Identity & Context */}
-        <section className="rounded-xl border border-border/70 bg-card/60 p-3">
+        <section className="rounded-xl border border-border/40 bg-card/50 p-3 dark:border-white/6">
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               {missing ? (
@@ -206,7 +206,7 @@ export function ProjectOverviewPanel({
 
         {/* Card 2: Git Quick Actions */}
         {gitEnabled && activeWorkspace && (
-          <section className="rounded-xl border border-border/70 bg-card/60 p-3">
+          <section className="rounded-xl border border-border/40 bg-card/50 p-3 dark:border-white/6">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-foreground">Git</span>
               <div className="flex items-center gap-1">
@@ -292,7 +292,7 @@ export function ProjectOverviewPanel({
         )}
 
         {/* Card 3: Project Sessions Summary */}
-        <section className="rounded-xl border border-border/70 bg-card/60 p-3">
+        <section className="rounded-xl border border-border/40 bg-card/50 p-3 dark:border-white/6">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-foreground">
               {t("project.overview.sessionsTitle", "会话状态")}

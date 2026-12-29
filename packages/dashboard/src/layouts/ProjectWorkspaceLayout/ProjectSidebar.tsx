@@ -530,7 +530,7 @@ export default function ProjectSidebar({
                             <button
                               type="button"
                               onClick={onToggleOnlyActive}
-                              className="mt-0.5 flex w-full cursor-pointer items-center justify-between rounded-md border-0 border-t border-border/60 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent"
+                              className="mt-0.5 flex w-full cursor-pointer items-center justify-between rounded-md border-0 border-t border-border/40 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent dark:border-white/6"
                             >
                               <span>
                                 {t(
@@ -547,7 +547,7 @@ export default function ProjectSidebar({
                             <button
                               type="button"
                               onClick={onRefresh}
-                              className="mt-0.5 flex w-full cursor-pointer items-center gap-2 rounded-md border-0 border-t border-border/60 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent"
+                              className="mt-0.5 flex w-full cursor-pointer items-center gap-2 rounded-md border-0 border-t border-border/40 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent dark:border-white/6"
                             >
                               <RefreshCw className="size-3.5 text-muted-foreground" />
                               <span>
@@ -591,7 +591,7 @@ export default function ProjectSidebar({
                     <button
                       type="button"
                       onClick={onAddWorkspace}
-                      className="group/empty flex w-full cursor-pointer items-start gap-2.5 rounded-lg border border-dashed border-border/70 bg-transparent px-2.5 py-2 text-left transition-colors hover:border-border hover:bg-sidebar-accent/50"
+                      className="group/empty flex w-full cursor-pointer items-start gap-2.5 rounded-lg border border-dashed border-border/45 bg-transparent px-2.5 py-2 text-left transition-colors hover:border-border/60 hover:bg-sidebar-accent/50 dark:border-white/7 dark:hover:border-white/12"
                     >
                       <FolderPlus className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover/empty:text-foreground" />
                       <span className="min-w-0 flex-1">

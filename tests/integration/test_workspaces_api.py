@@ -442,3 +442,32 @@ async def test_phase2_policy_managed_local_and_cluster_remote_storage(
     )
     assert r_att_get.status_code == 200, r_att_get.text
     assert r_att_get.content == att_bytes
+
+
+async def test_workspace_mention_index_lists_files_and_skips_ignored_dirs(
+    env_with_agent: Any,
+    tmp_path: Path,
+) -> None:
+    client, _srv, auth, _aid = env_with_agent
+    proj = tmp_path / "mention-proj"
+    (proj / "src").mkdir(parents=True)
+    (proj / "README.md").write_text("# demo\n", encoding="utf-8")
+    (proj / "src" / "main.py").write_text("print('hi')\n", encoding="utf-8")
+    (proj / ".git").mkdir()
+    (proj / ".git" / "config").write_text("ignored", encoding="utf-8")
+    (proj / "node_modules" / "pkg").mkdir(parents=True)
+    (proj / "node_modules" / "pkg" / "index.js").write_text("ignored", encoding="utf-8")
+
+    r_ws = await client.post("/api/workspaces", json={"path": str(proj)}, headers=auth)
+    assert r_ws.status_code == 200, r_ws.text
+    ws_id = r_ws.json()["workspace"]["workspace_id"]
+
+    r_idx = await client.get(f"/api/workspaces/{ws_id}/mention-index", headers=auth)
+    assert r_idx.status_code == 200, r_idx.text
+    body = r_idx.json()
+    assert body["truncated"] is False
+    assert "README.md" in body["paths"]
+    assert "src/main.py" in body["paths"]
+    assert all(
+        not p.startswith(".git/") and not p.startswith("node_modules/") for p in body["paths"]
+    )

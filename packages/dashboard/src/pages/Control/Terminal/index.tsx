@@ -612,7 +612,7 @@ export default function TerminalPage({
               ) : headerMode === "seamless-bar" || sessionIds.length > 1 ? (
                 <div
                   className={cn(
-                    "flex shrink-0 items-center justify-between gap-2 border-b border-border/45 bg-background px-2.5",
+                    "flex shrink-0 items-center justify-between gap-2 border-b border-border/35 bg-background px-2.5 dark:border-white/5",
                     headerMode === "seamless-bar" ? "h-9.5" : "h-9",
                   )}
                 >
@@ -635,7 +635,7 @@ export default function TerminalPage({
                             className={cn(
                               "group/term-tab inline-flex h-6.5 shrink-0 items-center gap-1 rounded-md px-2 text-xs transition-colors",
                               selected
-                                ? "border border-border/55 bg-muted/65 text-foreground dark:border-white/10 dark:bg-white/10"
+                                ? "border border-border/45 bg-muted/65 text-foreground dark:border-white/7 dark:bg-white/8"
                                 : "border border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground",
                             )}
                           >

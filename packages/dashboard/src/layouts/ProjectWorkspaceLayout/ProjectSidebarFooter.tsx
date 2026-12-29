@@ -38,7 +38,7 @@ export function ProjectSidebarFooter({
 
   return (
     <div
-      className="flex shrink-0 items-center gap-1 border-t border-sidebar-border/60 px-2 pt-1.5"
+      className="flex shrink-0 items-center gap-1 border-t border-sidebar-border/45 px-2 pt-1.5 dark:border-white/5"
       style={{
         paddingBottom: "calc(6px + env(safe-area-inset-bottom, 0px))",
       }}

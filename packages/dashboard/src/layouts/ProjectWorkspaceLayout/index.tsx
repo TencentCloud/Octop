@@ -624,7 +624,8 @@ export default function ProjectWorkspaceLayout({
             <div
               className={cn(
                 "flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden bg-background",
-                !isMobile && "rounded-xl border border-border/70",
+                !isMobile &&
+                  "rounded-xl border border-border/45 dark:border-white/6",
               )}
             >
               <ProjectStageHeader

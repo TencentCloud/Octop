@@ -2,16 +2,18 @@ import {
   forwardRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, cn, PromptInputBody, PromptInputTextarea } from "@octop/ui";
+import { Badge, cn } from "@octop/ui";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useSlashCommands } from "@/hooks/useSlashCommands";
 import type { AgentSubagentSummary } from "@/api/modules/subagents";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
+import { useChatFilePreview } from "../ChatFilePreviewContext";
 import { useChatAttachments } from "../hooks/useChatAttachments";
 import { readInputDraft } from "../hooks/chatStore";
 import { useSlashMentionInput } from "../hooks/useSlashMentionInput";
@@ -29,9 +31,13 @@ import {
   type ChatInputHandle,
   type ChatInputProps,
 } from "./useChatInputLifecycle";
-import SlashCommandMenu from "./SlashCommandMenu";
-import MentionPickerMenu from "./MentionPickerMenu";
-import ChatInputPreviewBar from "./ChatInputPreviewBar";
+import type { MentionPick } from "./MentionPickerMenu";
+import {
+  ProjectRichPromptEditor,
+  type ProjectRichEditorHandle,
+} from "./ProjectRichPromptEditor";
+import { ProjectComposerSuggestionMenu } from "./ProjectComposerSuggestionMenu";
+import { ProjectComposerAttachmentRail } from "./ProjectComposerAttachmentRail";
 import ChatQueuedMessages from "./ChatQueuedMessages";
 import { ProjectComposerActionBar } from "./ProjectComposerActionBar";
 
@@ -90,9 +96,12 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
     const { t, i18n } = useTranslation();
     const { commands: slashCommands, labelFor } = useSlashCommands("ui");
     const skillDisplayName = useSkillDisplayName();
+    const filePreview = useChatFilePreview();
     const isMobile = useIsMobile();
     const shellRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const editorRef = useRef<ProjectRichEditorHandle>(null);
+    const lifecycleHandleRef = useRef<ChatInputHandle | null>(null);
     const [text, setText] = useState(
       () => initialText || readInputDraft(agentId, threadId),
     );
@@ -110,8 +119,10 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       attachments,
       uploading,
       dragOver,
+      imageInputRef,
       fileInputRef,
       folderInputRef,
+      handleImageSelect,
       handleFileSelect,
       handleFolderSelect,
       handleFileChange,
@@ -126,7 +137,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
     } = useChatAttachments(agentId);
 
     const { nativeDropActive } = useChatInputLifecycle({
-      ref,
+      ref: lifecycleHandleRef,
       shellRef,
       textareaRef,
       userHasEditedRef,
@@ -143,6 +154,27 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       restoreAttachments,
       t,
     });
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        setPrefillText: (newText: string) => {
+          lifecycleHandleRef.current?.setPrefillText(newText);
+          setTimeout(() => editorRef.current?.focusEnd(), 50);
+        },
+        setPrefillComposer: (newText, nextAttachments) => {
+          lifecycleHandleRef.current?.setPrefillComposer(
+            newText,
+            nextAttachments,
+          );
+          setTimeout(() => editorRef.current?.focusEnd(), 50);
+        },
+        focusComposer: () => {
+          editorRef.current?.focusEnd();
+        },
+      }),
+      [],
+    );
 
     const submitRef = useRef<() => void>(() => {});
     const MIN_TEXTAREA_HEIGHT = isMobile ? 42 : 44;
@@ -166,9 +198,9 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       filesTruncated,
       runSlashCommand,
       matchSlashCommand,
-      handleMentionSelect,
-      handleSlashSelect,
-      handleTextChange,
+      handleMentionSelect: baseHandleMentionSelect,
+      handleSlashSelect: baseHandleSlashSelect,
+      handleTextChangeWithCursor,
       handleKeyDown,
     } = useSlashMentionInput({
       text,
@@ -191,7 +223,52 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       onSubmitRef: submitRef,
       enterToSend: !isMobile,
       slashMenuEnabled: !managed,
+      fileMentionMinChars: 0,
     });
+
+    const handleMentionSelect = useCallback(
+      (pick: MentionPick) => {
+        baseHandleMentionSelect(pick);
+        requestAnimationFrame(() => {
+          editorRef.current?.focusEnd();
+        });
+      },
+      [baseHandleMentionSelect],
+    );
+
+    const handleSlashSelect = useCallback(
+      (command: string) => {
+        baseHandleSlashSelect(command);
+        requestAnimationFrame(() => {
+          editorRef.current?.focusEnd();
+        });
+      },
+      [baseHandleSlashSelect],
+    );
+
+    const richTextLookups = useMemo(
+      () => ({
+        skills: availableSkills,
+        skillLabelFor: skillDisplayName,
+        commands: slashCommands,
+        agents: availableExperts,
+        subagents: availableSubagents,
+      }),
+      [
+        availableSkills,
+        skillDisplayName,
+        slashCommands,
+        availableExperts,
+        availableSubagents,
+      ],
+    );
+
+    const handleOpenFileChip = useCallback(
+      (path: string) => {
+        filePreview?.openFilePreview(path, agentId);
+      },
+      [filePreview, agentId],
+    );
 
     const skillTokenRefs = useMemo<SkillTokenRef[]>(
       () =>
@@ -213,10 +290,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
         const next = insertSkillSlash(text, found);
         setText(next);
         requestAnimationFrame(() => {
-          const el = textareaRef.current;
-          if (!el) return;
-          el.focus();
-          el.setSelectionRange(next.length, next.length);
+          editorRef.current?.focusEnd();
         });
       },
       [text, skillTokenRefs],
@@ -233,10 +307,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
         const next = toggleExpertMention(text, agent.name);
         setText(next.text);
         requestAnimationFrame(() => {
-          const el = textareaRef.current;
-          if (!el) return;
-          el.focus();
-          el.setSelectionRange(next.cursor, next.cursor);
+          editorRef.current?.setCursorOffset(next.cursor);
         });
       },
       [text],
@@ -248,10 +319,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
         const next = toggleExpertMention(text, subagent.slug);
         setText(next.text);
         requestAnimationFrame(() => {
-          const el = textareaRef.current;
-          if (!el) return;
-          el.focus();
-          el.setSelectionRange(next.cursor, next.cursor);
+          editorRef.current?.setCursorOffset(next.cursor);
         });
       },
       [text],
@@ -352,7 +420,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
 
           <div
             data-testid="project-composer-main-box"
-            className="relative -mx-px -mt-px flex flex-col rounded-2xl border border-border/45 bg-white px-3.5 pt-2.5 pb-2 transition-colors focus-within:border-border/65 dark:border-white/6 dark:bg-zinc-900 dark:focus-within:border-white/10"
+            className="relative -mx-px -mt-px flex flex-col rounded-2xl border border-border/45 bg-white px-3.5 pt-2.5 pb-2 transition-colors focus-within:border-border/55 dark:border-white/6 dark:bg-zinc-900 dark:focus-within:border-white/8"
           >
             {onRemoveQueued && onReclaimQueued && (
               <div className="-mx-3.5 -mt-2.5 mb-2 overflow-hidden rounded-t-2xl">
@@ -365,32 +433,30 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
               </div>
             )}
 
-            <ChatInputPreviewBar
+            <ProjectComposerAttachmentRail
               attachments={attachments}
               uploading={uploading}
               selectedConnectors={selectedConnectors}
-              selectedModel={selectedModel}
-              availableModels={availableModels}
               availableConnectors={availableConnectors}
               availableKnowledgeBases={availableKnowledgeBases}
               onRemoveAttachment={removeAttachment}
               onConnectorsChange={onConnectorsChange}
               selectedKnowledgeBaseIds={selectedKnowledgeBaseIds}
               onKnowledgeBaseIdsChange={onKnowledgeBaseIdsChange}
-              onModelChange={onModelChange}
             />
 
-            <PromptInputBody className="relative flex-row items-end gap-2">
-              <PromptInputTextarea
-                ref={textareaRef}
-                className="chat-user-text min-h-11 max-h-40 flex-1 px-0 py-1 text-base leading-relaxed text-foreground transition-[height] duration-150 placeholder:text-muted-foreground md:text-[15px] max-md:min-h-10"
+            <div className="relative flex flex-row items-end gap-2">
+              <ProjectRichPromptEditor
+                ref={editorRef}
                 value={text}
-                onChange={(e) => {
+                lookups={richTextLookups}
+                onChange={(nextVal, cursorOffset) => {
                   userHasEditedRef.current = true;
-                  handleTextChange(e.target.value);
+                  handleTextChangeWithCursor(nextVal, cursorOffset);
                 }}
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
+                onOpenFileChip={handleOpenFileChip}
                 placeholder={
                   isStreaming || holdSend
                     ? t(
@@ -400,7 +466,6 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
                     : (placeholder ??
                       t("chatWelcome.inputPlaceholder", "Message Octop..."))
                 }
-                rows={1}
                 disabled={Boolean(disabled)}
                 enterKeyHint={isMobile ? "enter" : undefined}
               />
@@ -413,50 +478,39 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
                   /<span className="font-medium">slash</span>
                 </Badge>
               )}
-            </PromptInputBody>
+            </div>
 
             {mentionMenuOpen && (
-              <MentionPickerMenu
-                items={mentionItems}
-                query={mentionQuery}
+              <ProjectComposerSuggestionMenu
+                mode="mention"
+                activeIndex={mentionMenuIndex}
+                mentionItems={mentionItems}
+                mentionQuery={mentionQuery}
                 connectors={availableConnectors}
                 agents={mentionAgents}
                 subagents={availableSubagents}
                 filesLoading={filesLoading}
                 filesError={filesError}
                 filesTruncated={filesTruncated}
-                activeIndex={mentionMenuIndex}
-                onSelect={handleMentionSelect}
-                onHover={setMentionMenuIndex}
+                onMentionSelect={handleMentionSelect}
+                onMentionHover={setMentionMenuIndex}
+                onSlashSelect={handleSlashSelect}
+                onSlashHover={setSlashMenuIndex}
               />
             )}
 
-            {slashMenuOpen && slashMenuFlat.length > 0 && (
-              <div className="mx-0 mt-1.5 mb-1 max-h-[min(280px,38vh)] overflow-y-auto rounded-md border border-border bg-popover px-1.5 pt-1 pb-0.5 shadow-md animate-[chatShortcutFadeIn_0.12s_ease]">
-                <SlashCommandMenu
-                  groups={slashMenuGroups}
-                  flatItems={slashMenuFlat}
-                  activeIndex={slashMenuIndex}
-                  disabled={isStreaming || disabled}
-                  variant="inline"
-                  itemsGridClassName="grid grid-cols-2 gap-x-1.5 gap-y-1 px-0.5 pt-0 pb-1 min-[520px]:grid-cols-3"
-                  itemClassName="flex min-w-0 cursor-pointer flex-col items-start gap-0.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-xs leading-tight text-foreground transition-[background,color] duration-150 disabled:cursor-not-allowed disabled:opacity-40"
-                  activeClassName="bg-accent text-accent-foreground"
-                  categoryClassName="col-span-full px-1 pt-1.5 pb-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase [&:not(:first-child)]:mt-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-border [&:not(:first-child)]:pt-1.5"
-                  labelClassName="flex w-full min-w-0 items-center gap-1.5 text-xs font-medium [&>span:last-child]:min-w-0 [&>span:last-child]:flex-1 [&>span:last-child]:overflow-hidden [&>span:last-child]:text-ellipsis [&>span:last-child]:whitespace-nowrap"
-                  cmdClassName="max-w-full overflow-hidden rounded-xs bg-muted px-1.5 py-px font-mono text-[10px] text-ellipsis whitespace-nowrap text-muted-foreground max-md:text-xs"
-                  onSelect={handleSlashSelect}
-                  onHover={setSlashMenuIndex}
-                  footer={
-                    <div className="col-span-full mt-0.5 border-t border-border px-1 pt-1.5 pb-1 text-[10px] tracking-wide text-muted-foreground max-md:text-xs">
-                      {t(
-                        "slash.menuHint",
-                        "↑↓ navigate · Enter confirm · Esc close",
-                      )}
-                    </div>
-                  }
-                />
-              </div>
+            {!mentionMenuOpen && slashMenuOpen && slashMenuFlat.length > 0 && (
+              <ProjectComposerSuggestionMenu
+                mode="slash"
+                activeIndex={slashMenuIndex}
+                disabled={isStreaming || disabled}
+                slashGroups={slashMenuGroups}
+                slashFlatItems={slashMenuFlat}
+                onSlashSelect={handleSlashSelect}
+                onSlashHover={setSlashMenuIndex}
+                onMentionSelect={handleMentionSelect}
+                onMentionHover={setMentionMenuIndex}
+              />
             )}
 
             <ProjectComposerActionBar
@@ -498,6 +552,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
               slashMenuItems={slashMenuItems}
               onSlashShortcutSelect={handleSlashSelect}
               managed={managed}
+              onImageSelect={handleImageSelect}
               onFileSelect={handleFileSelect}
               onFolderSelect={handleFolderSelect}
               onCancel={onCancel}
@@ -514,6 +569,14 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
             </div>
           ) : null}
 
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            style={{ display: "none" }}
+            onChange={handleFileChange}
+          />
           <input
             ref={fileInputRef}
             type="file"

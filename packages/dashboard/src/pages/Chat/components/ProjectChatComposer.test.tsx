@@ -1,9 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResolvedModel } from "@/api/types";
 import { modelOptionValue } from "@/utils/modelOptions";
+import type { SkillSpec } from "../../Agent/Skills/useSkills";
+import { clearWorkspaceMentionIndexCache } from "../utils/fileMention";
 import { ProjectChatComposer } from "./ProjectChatComposer";
 import { ProjectComposerFooter } from "./ProjectComposerFooter";
 
@@ -18,10 +20,32 @@ vi.mock("@/hooks/useIsMobile", () => ({
   useIsMobile: () => false,
 }));
 
+const mockRequest = vi.hoisted(() => vi.fn());
+vi.mock("@/api/request", () => ({
+  request: (...args: unknown[]) => mockRequest(...args),
+}));
+
 vi.mock("@/hooks/useSlashCommands", () => ({
   useSlashCommands: () => ({
-    commands: [],
-    labelFor: (cmd: { name: string }) => cmd.name,
+    commands: [
+      {
+        name: "plan",
+        command: "/plan",
+        aliases: [],
+        label_en: "Plan",
+        label_zh: "计划",
+        description_en: "Plan task",
+        description_zh: "制定计划",
+        usage: "/plan <goal>",
+        icon: "List",
+        tone: "blue",
+        category: "workflow",
+        origins: ["ui"],
+        client_action: "none",
+      },
+    ],
+    labelFor: (cmd: { label_zh?: string; name: string }) =>
+      cmd.label_zh ?? cmd.name,
   }),
 }));
 
@@ -78,6 +102,11 @@ const MODELS: ResolvedModel[] = [
 ];
 
 describe("ProjectChatComposer", () => {
+  beforeEach(() => {
+    clearWorkspaceMentionIndexCache();
+    mockRequest.mockReset();
+  });
+
   it("renders only plus button, model selector, and circular up-arrow send button", () => {
     render(
       <MemoryRouter>
@@ -99,6 +128,12 @@ describe("ProjectChatComposer", () => {
     const modelTrigger = screen.getByTestId("project-composer-model-trigger");
     expect(modelTrigger).toHaveTextContent("Gemini Neon");
     expect(modelTrigger).toHaveTextContent("high");
+
+    // Selected model must not also appear as a preview chip above the textarea
+    expect(screen.getAllByText("Gemini Neon")).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: /Remove Gemini Neon/i }),
+    ).toBeNull();
 
     const sendBtn = screen.getByTestId("project-composer-send");
     expect(sendBtn).toBeDisabled();
@@ -323,6 +358,135 @@ describe("ProjectChatComposer", () => {
     expect(contextRing).toHaveAttribute("title");
     expect(contextRing.querySelector("span")?.className).toContain(
       "@max-[220px]/composer-footer:hidden",
+    );
+  });
+
+  it("opens floating slash menu, inserts an inline skill chip, and sends canonical /slug text", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn();
+    const skills = [
+      {
+        slug: "docker-ops",
+        name: "Docker 管理",
+        emoji: "📦",
+        description: "Docker helper",
+        enabled: true,
+      },
+    ] as unknown as SkillSpec[];
+
+    render(
+      <MemoryRouter>
+        <ProjectChatComposer
+          onSend={onSend}
+          onCancel={vi.fn()}
+          onNewChat={vi.fn()}
+          isStreaming={false}
+          availableSkills={skills}
+          availableModels={MODELS}
+          selectedModel={modelOptionValue(MODELS[0]!)}
+          onModelChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const editor = screen.getByRole("textbox");
+    await user.type(editor, "/");
+
+    const menu = await screen.findByTestId("project-slash-suggestion-menu");
+    expect(menu).toHaveAttribute("role", "listbox");
+
+    const skillOption = screen.getByRole("option", { name: /Docker 管理/ });
+    await user.click(skillOption);
+
+    await waitFor(() => {
+      const chip = editor.querySelector(
+        '[data-project-chip="1"][data-chip-kind="skill"]',
+      );
+      expect(chip).not.toBeNull();
+    });
+
+    await user.click(screen.getByTestId("project-composer-send"));
+    expect(onSend).toHaveBeenCalledWith("/docker-ops", undefined);
+  });
+
+  it("opens floating @ menu immediately on bare @ for project workspaces and inserts a clickable file chip", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn();
+    mockRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/mention-index")) {
+        return { paths: ["src/app.ts", "README.md"], truncated: false };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter>
+        <ProjectChatComposer
+          agentId="ws_demo123"
+          onSend={onSend}
+          onCancel={vi.fn()}
+          onNewChat={vi.fn()}
+          isStreaming={false}
+          availableModels={MODELS}
+          selectedModel={modelOptionValue(MODELS[0]!)}
+          onModelChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const editor = screen.getByRole("textbox");
+    await user.type(editor, "@");
+
+    const menu = await screen.findByTestId("project-mention-suggestion-menu");
+    expect(menu).toHaveAttribute("role", "listbox");
+
+    const fileOption = await screen.findByRole("option", { name: /app\.ts/ });
+    expect(mockRequest).toHaveBeenCalledWith(
+      "/workspaces/ws_demo123/mention-index",
+      expect.anything(),
+    );
+
+    await user.click(fileOption);
+
+    await waitFor(() => {
+      const chip = editor.querySelector(
+        '[data-project-chip="1"][data-chip-kind="file"]',
+      );
+      expect(chip).not.toBeNull();
+      expect(chip).toHaveAttribute("data-chip-value", "src/app.ts");
+    });
+
+    await user.click(screen.getByTestId("project-composer-send"));
+    expect(onSend).toHaveBeenCalledWith("@src/app.ts", undefined);
+  });
+
+  it("exposes direct one-click upload image, file, and folder items in the plus menu", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <ProjectChatComposer
+          agentId="ws_demo123"
+          onSend={vi.fn()}
+          onCancel={vi.fn()}
+          onNewChat={vi.fn()}
+          isStreaming={false}
+          availableModels={MODELS}
+          selectedModel={modelOptionValue(MODELS[0]!)}
+          onModelChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByTestId("composer-plus"));
+    expect(
+      await screen.findByTestId("project-plus-upload-image"),
+    ).toHaveTextContent("上传图片");
+    expect(screen.getByTestId("project-plus-upload-file")).toHaveTextContent(
+      "上传文件",
+    );
+    expect(screen.getByTestId("project-plus-upload-folder")).toHaveTextContent(
+      "上传文件夹",
     );
   });
 });
