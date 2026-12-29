@@ -190,8 +190,10 @@ class KnowledgeJobRepo:
         with self._db.transaction() as conn:
             return cancel_jobs(conn, "kb_id = ? AND doc_id = ?", (kb_id, doc_id))
 
-    def cancel_for_base(self, kb_id: str) -> int:
+    def cancel_for_base(self, kb_id: str, *, job_type: str | None = None) -> int:
         with self._db.transaction() as conn:
+            if job_type is not None:
+                return cancel_jobs(conn, "kb_id = ? AND job_type = ?", (kb_id, job_type))
             return cancel_jobs(conn, "kb_id = ?", (kb_id,))
 
     def reclaim_expired_jobs(self, now: int) -> int:
@@ -202,6 +204,51 @@ class KnowledgeJobRepo:
                 (now, now),
             )
             return int(cursor.rowcount)
+
+    def reclaim_expired_targets(self) -> list[tuple[str, str, str]]:
+        """Recover leases that were still live at startup, without scanning bases or graphs."""
+        expired = (
+            "job_type IN ('index', 'graph') AND status = 'processing' "
+            f"AND lease_until <= {self._now} AND cancel_requested = 0"
+        )
+        document = (
+            "SELECT 1 FROM knowledge_documents WHERE document_id = ? AND kb_id = ? "
+            "AND generation = ? AND is_dir = 0"
+        )
+        lock = " FOR UPDATE SKIP LOCKED" if self._lock else ""
+        targets = []
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                f"SELECT job_id, job_type, kb_id, doc_id, generation FROM knowledge_jobs WHERE {expired} "
+                "ORDER BY doc_id"
+            ).fetchall()
+            for row in rows:
+                # Lock document before job, as in publication. Recheck expiry in the
+                # write so that only one replica can return a given attempt.
+                key = (row["doc_id"], row["kb_id"], row["generation"])
+                if not conn.execute(document + lock, key).fetchone():
+                    # A locked document is still present. Leave it for a later tick.
+                    cancel_jobs(
+                        conn,
+                        f"job_id = ? AND {expired} AND NOT EXISTS ({document})",
+                        (row["job_id"], *key),
+                    )
+                    continue
+                cursor = conn.execute(
+                    "UPDATE knowledge_jobs SET status = 'pending', owner_id = '', "
+                    f"lease_until = 0, updated_at = {self._now} WHERE job_id = ? AND {expired}",
+                    (row["job_id"],),
+                )
+                if cursor.rowcount != 1:
+                    continue
+                if row["job_type"] == "index":
+                    conn.execute(
+                        f"UPDATE knowledge_documents SET status = 'pending', updated_at = {self._now} "
+                        "WHERE document_id = ? AND kb_id = ? AND generation = ? AND status = 'processing'",
+                        key,
+                    )
+                targets.append((row["job_type"], row["kb_id"], row["doc_id"]))
+        return targets
 
     @contextmanager
     def base_transaction(self, kb_id: str) -> Iterator[Any]:

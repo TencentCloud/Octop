@@ -753,3 +753,97 @@ async def test_scheduled_index_renews_while_parsing_and_publishes_once(
     with target.pool.read_connect() as conn:
         rows = conn.execute("SELECT status, attempts FROM knowledge_jobs").fetchall()
         assert [tuple(row) for row in rows] == [("completed", 1)]
+
+
+@pytest.mark.asyncio
+async def test_server_recovers_an_index_that_expires_after_boot_and_stops_cleanly(
+    index_target: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra import server
+
+    target = index_target
+    job = target.repo.jobs.claim_next("index", "crashed", 90)
+    assert job
+    jobs.resume_pending_index_jobs(target.services)
+    assert target.repo.get_document(target.doc).status == "processing"
+
+    queued = asyncio.Queue()
+    enqueue = jobs.enqueue_index_document
+
+    def schedule(*args):
+        queued.put_nowait(enqueue(*args))
+
+    monkeypatch.setattr(jobs, "enqueue_index_document", schedule)
+    monkeypatch.setattr(server, "RECONCILE_SECONDS", 0.02)
+    srv = server.OctopServer(home=tmp_path)
+    target.services.db = target.pool
+    srv.services = target.services
+    srv._serve_background = False
+    srv._start_knowledge_reconcile_loop()
+    assert srv._knowledge_reconcile_task is None
+    srv._serve_background = True
+    srv._start_knowledge_reconcile_loop()
+    task = srv._knowledge_reconcile_task
+    try:
+        with target.pool.transaction() as conn:
+            conn.execute(
+                "UPDATE knowledge_jobs SET lease_until = 0 WHERE job_id = ?", (job.job_id,)
+            )
+        indexer = await asyncio.wait_for(queued.get(), 5)
+        await asyncio.wait_for(indexer, 5)
+        assert target.repo.get_document(target.doc).status == "ready"
+        assert queued.empty()
+        with target.pool.read_connect() as conn:
+            row = conn.execute("SELECT status, attempts FROM knowledge_jobs").fetchone()
+            assert tuple(row) == ("completed", 2)
+    finally:
+        await srv._teardown_runtime()
+    assert task.cancelled() and srv._knowledge_reconcile_task is None
+
+
+@pytest.mark.asyncio
+async def test_reconciliation_leaves_live_leases_alone_without_scanning_bases(
+    index_target: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = index_target
+    job = target.repo.jobs.claim_next("index", "peer", 90)
+
+    def unexpected(*_args):
+        pytest.fail("idle reconciliation must not inspect graphs or enqueue work")
+
+    monkeypatch.setattr(target.repo, "list_all", unexpected)
+    monkeypatch.setattr(jobs, "get_graph_capability", unexpected)
+    monkeypatch.setattr(jobs, "enqueue_index_document", unexpected)
+    await jobs.reconcile_expired_knowledge_jobs(target.services)
+    assert target.repo.get_document(target.doc).status == "processing"
+    assert target.repo.jobs.renew_lease(job.job_id, "peer", 90)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("usable, already_queued", [(True, False), (True, True), (False, False)])
+async def test_expired_graph_requeues_only_when_usable_and_not_already_queued(
+    index_target: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    usable: bool,
+    already_queued: bool,
+) -> None:
+    target = index_target
+    jobs.process_document(target.services, target.kb, target.doc)
+    repo = target.repo.jobs
+    repo.enqueue_job(target.kb, target.doc, "graph", 1)
+    assert repo.claim_next("graph", "crashed", 0)
+    scheduled = []
+    monkeypatch.setattr(jobs, "get_graph_capability", lambda *_: {"usable": usable})
+    monkeypatch.setattr(jobs, "graph_job_queued", lambda *_: already_queued)
+    monkeypatch.setattr(
+        jobs, "enqueue_document_graph", lambda _, kb, doc: scheduled.append((kb, doc))
+    )
+    await jobs.reconcile_expired_knowledge_jobs(target.services)
+    await jobs.reconcile_expired_knowledge_jobs(target.services)
+    assert scheduled == ([(target.kb, target.doc)] if usable and not already_queued else [])
+    assert target.repo.get_document(target.doc).status == "ready"
+    with target.pool.read_connect() as conn:
+        row = conn.execute(
+            "SELECT status, owner_id, lease_until FROM knowledge_jobs WHERE job_type = 'graph'"
+        ).fetchone()
+        assert tuple(row) == ("pending", "", 0)

@@ -95,6 +95,10 @@ def graph_enabled(services: Any) -> bool:
     return bool(get_graph_capability(services.settings_repo.get)["enabled"])
 
 
+def graph_job_queued(kb_id: str, doc_id: str) -> bool:
+    return (kb_id, doc_id) in _queued
+
+
 # -- building ----------------------------------------------------------------
 
 

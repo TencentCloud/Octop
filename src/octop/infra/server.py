@@ -28,6 +28,7 @@ from octop.infra.agents.subagents.catalog import SubagentCatalog, default_packag
 from octop.infra.control.mobile.config_probe import ensure_mobile_capabilities_probed
 from octop.infra.cron.manager import CronManager
 from octop.infra.db.factory import open_database, should_defer_control_plane_db
+from octop.infra.db.lease import RECONCILE_SECONDS
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import ReadinessProbe
 from octop.infra.db.services import SharedServices, build_shared_services
@@ -376,6 +377,7 @@ class OctopServer:
         self._started_extensions: tuple[str, ...] = ()
         self.cluster_active_theme: str | None = None
         self._theme_sync_task: asyncio.Task[None] | None = None
+        self._knowledge_reconcile_task: asyncio.Task[None] | None = None
         self._sso_service: SsoService | None = None
         self._ldap_service: LdapAuthService | None = None
         self._ldap_bind_throttle: LdapBindThrottle | None = None
@@ -807,6 +809,7 @@ class OctopServer:
             )
             resume_pending_index_jobs(self.services)
             resume_pending_graph_jobs(self.services)
+            self._start_knowledge_reconcile_loop()
 
             # Resume Bridge links that opted into auto-reconnect (best-effort).
             async def _resume_bridges() -> None:
@@ -829,6 +832,26 @@ class OctopServer:
         if not lean:
             self._start_theme_sync_loop()
             await self._resume_tailscale()
+
+    def _start_knowledge_reconcile_loop(self) -> None:
+        from octop.infra.knowledge.jobs import reconcile_expired_knowledge_jobs
+
+        if not self._serve_background or self.services is None:
+            return
+        if self._knowledge_reconcile_task is not None and not self._knowledge_reconcile_task.done():
+            return
+
+        async def _loop() -> None:
+            while True:
+                await asyncio.sleep(RECONCILE_SECONDS)
+                if self.services is None:
+                    return
+                try:
+                    await reconcile_expired_knowledge_jobs(self.services)
+                except Exception:
+                    logger.warning("could not recover expired knowledge jobs", exc_info=True)
+
+        self._knowledge_reconcile_task = asyncio.create_task(_loop(), name="knowledge-reconcile")
 
     def _start_theme_sync_loop(self) -> None:
         from octop.infra.theme_sync import (  # noqa: PLC0415
@@ -992,6 +1015,11 @@ class OctopServer:
             if theme_task is not None and not theme_task.done():
                 theme_task.cancel()
             self._theme_sync_task = None
+            task, self._knowledge_reconcile_task = self._knowledge_reconcile_task, None
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
             started, self._started_extensions = self._started_extensions, ()
             if started:
                 from octop.infra.extensions import run_shutdown_hooks  # noqa: PLC0415

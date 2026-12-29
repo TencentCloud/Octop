@@ -268,10 +268,18 @@ def test_postgres_knowledge_jobs_upgrade_and_skip_locked(target: str) -> None:
         job = repo.jobs.claim_job(kb.id, doc.id, "index", "peer", 90)
         assert job and repo.jobs.renew_lease(job.job_id, "peer", 180)
         assert not repo.resume_pending_documents()
+        assert not repo.jobs.reclaim_expired_targets()
         assert repo.jobs.reclaim_expired_jobs(job.lease_until) == 0
         assert repo.jobs.fail_job(job.job_id, "peer", "failed")
         assert repo.get_document(doc.id).status == "failed"
         assert repo.reindex_all_documents("new")[0].generation == 2
+        assert repo.jobs.claim_next("index", "crashed", 0)
+        with pg.transaction() as conn:
+            conn.execute("SELECT document_id FROM knowledge_documents FOR UPDATE").fetchall()
+            assert repo.jobs.reclaim_expired_targets() == []
+        assert repo.jobs.reclaim_expired_targets() == [("index", kb.id, doc.id)]
+        assert repo.get_document(doc.id).status == "pending"
+        assert not repo.jobs.reclaim_expired_targets()
         retry = repo.jobs.claim_next("index", "next", 90)
         with repo.jobs.publish_index(retry, 2, 16, None) as current:
             assert current

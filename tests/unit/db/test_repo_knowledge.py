@@ -927,6 +927,31 @@ def test_job_leases_and_cancellation(db: SqlitePool, repo: KnowledgeRepo, owner_
     assert jobs.reclaim_expired_jobs(first.lease_until + 1000) == 0
 
 
+def test_reconcile_cancels_orphans_without_resetting_newer_documents(
+    db: SqlitePool, repo: KnowledgeRepo, owner_id: int
+) -> None:
+    base = repo.create_base(owner_user_id=owner_id, name="Orphans")
+    deleted, newer, folder = [
+        repo.create_document(kb_id=base.id, filename=name, byte_size=1, content_type="text/plain")
+        for name in ("deleted.txt", "newer.txt", "folder")
+    ]
+    for doc in (deleted, newer, folder):
+        assert repo.jobs.claim_job(base.id, doc.id, "index", "lost", 0)
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM knowledge_documents WHERE document_id = ?", (deleted.id,))
+        conn.execute(
+            "UPDATE knowledge_documents SET generation = 2 WHERE document_id = ?", (newer.id,)
+        )
+        conn.execute(
+            "UPDATE knowledge_documents SET is_dir = 1 WHERE document_id = ?", (folder.id,)
+        )
+    assert repo.jobs.reclaim_expired_targets() == []
+    assert repo.get_document(newer.id).status == "processing"
+    with db.read_connect() as conn:
+        rows = conn.execute("SELECT status, cancel_requested FROM knowledge_jobs").fetchall()
+        assert [tuple(row) for row in rows] == [("cancelled", 1)] * 3
+
+
 def test_resume_respects_live_peer_and_recovers_expired_and_legacy(
     db: SqlitePool, repo: KnowledgeRepo, owner_id: int
 ) -> None:

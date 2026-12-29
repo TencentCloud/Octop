@@ -246,6 +246,26 @@ def test_interrupted_graph_build_cannot_publish_stale_results(
         assert store.document_states()[doc_id].status == STATUS_PENDING
 
 
+def test_clear_graph_fences_running_extraction_but_preserves_index_lease(
+    env: SimpleNamespace,
+) -> None:
+    doc_id = _document(env, "plan.md", ["Apollo"])
+    other = _document(env, "other.md", ["other"], status="pending")
+    index_job = env.repo.jobs.claim_job(env.kb_id, other, "index", "peer", 90)
+    service = KnowledgeService(env.services)
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+
+    def extract(**_kwargs: object) -> ChunkGraph:
+        service.clear_graph(env.kb_id, actor_user_id=env.owner)
+        return _graph(0, [("Alice", "Apollo", "leads", "", 8)])
+
+    graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
+    assert store.cached_counts() == {}
+    assert store.document_states() == {}
+    assert store.counts() == (0, 0)
+    assert env.repo.jobs.renew_lease(index_job.job_id, "peer", 90)
+
+
 def test_build_forgets_a_document_that_no_longer_exists(env: SimpleNamespace) -> None:
     store = SqliteKnowledgeGraphStore(env.kb_id)
     store.replace_document("gone", [_graph(0, [("Alice", "Apollo", "leads", "", 8)])])

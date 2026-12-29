@@ -215,6 +215,16 @@ async def test_ocr_only_update_preserves_remote_embeddings_and_plain_documents(
         )
         for name in eligible | {"a.md", "b.txt", "c.csv", "d.docx"}
     ]
+    for suffix, new_name in ((".png", "receipt"), (".pdf", "invoice")):
+        original = repo.create_document(
+            kb_id=kb.id,
+            filename=new_name + suffix,
+            byte_size=1,
+            status="ready",
+            content_type=EXT_TO_CONTENT_TYPE[suffix],
+        )
+        documents.append(repo.rename_document(kb.id, original.id, new_name))
+        eligible.add(new_name)
     queued = []
     monkeypatch.setattr(
         jobs, "enqueue_index_document", lambda _, kb_id, doc_id: queued.append(doc_id)

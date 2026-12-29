@@ -1057,6 +1057,7 @@ class KnowledgeService:
     def clear_graph(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:
         """Drop the graph; documents indexed later are no longer extracted."""
         self.get_writable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        self._repo.jobs.cancel_for_base(kb_id, job_type="graph")
         open_knowledge_graph(self._services, kb_id).clear()
 
     def _graph_documents(self, kb_id: str) -> dict[str, int]:

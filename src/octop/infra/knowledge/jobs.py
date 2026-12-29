@@ -16,9 +16,14 @@ from octop.infra.db.lease import LEASE_SECONDS, RENEW_SECONDS
 from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.chunk import units
 from octop.infra.knowledge.embed import embed_knowledge_texts
-from octop.infra.knowledge.files import parser_path, parser_suffix
+from octop.infra.knowledge.files import EXT_TO_CONTENT_TYPE, parser_path, parser_suffix
 from octop.infra.knowledge.gate import assert_knowledge_usable
-from octop.infra.knowledge.graph import enqueue_document_graph, mark_document_reindexed
+from octop.infra.knowledge.graph import (
+    enqueue_document_graph,
+    graph_job_queued,
+    mark_document_reindexed,
+)
+from octop.infra.knowledge.graph_extract import get_graph_capability
 from octop.infra.knowledge.ocr import OCR_IMAGE_SUFFIXES, load_ocr_config, optional_ocr_extractor
 from octop.infra.knowledge.params import resolve_kb_config
 from octop.infra.knowledge.parse import parse_document
@@ -254,8 +259,11 @@ def reindex_all_documents(services: Any, embedding_model: str) -> None:
 
 async def reindex_ocr_documents(services: Any) -> None:
     """An OCR setting change affects only images and PDFs."""
+    suffixes = (".pdf", *sorted(OCR_IMAGE_SUFFIXES))
     documents = await asyncio.to_thread(
-        services.knowledge_repo.reindex_by_suffix, (".pdf", *sorted(OCR_IMAGE_SUFFIXES))
+        services.knowledge_repo.reindex_by_suffix,
+        suffixes,
+        content_types=sorted({EXT_TO_CONTENT_TYPE[suffix].lower() for suffix in suffixes}),
     )
     for document in documents:
         enqueue_index_document(services, document.kb_id, document.id)
@@ -266,3 +274,23 @@ def resume_pending_index_jobs(services: Any) -> None:
     documents = services.knowledge_repo.resume_pending_documents()
     for document in documents:
         enqueue_index_document(services, document.kb_id, document.id)
+
+
+async def reconcile_expired_knowledge_jobs(services: Any) -> None:
+    """Requeue only the expired jobs reclaimed by this replica."""
+    targets = await asyncio.to_thread(services.knowledge_repo.jobs.reclaim_expired_targets)
+    graphs = []
+    for job_type, kb_id, doc_id in targets:
+        if job_type == "index":
+            enqueue_index_document(services, kb_id, doc_id)
+        elif job_type == "graph":
+            graphs.append((kb_id, doc_id))
+    if not graphs:
+        return
+    capability = await asyncio.to_thread(
+        get_graph_capability, services.settings_repo.get, getattr(services, "provider_repo", None)
+    )
+    if capability["usable"]:
+        for kb_id, doc_id in graphs:
+            if not graph_job_queued(kb_id, doc_id):
+                enqueue_document_graph(services, kb_id, doc_id)

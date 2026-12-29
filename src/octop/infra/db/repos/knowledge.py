@@ -697,12 +697,18 @@ class KnowledgeRepo:
         """Reset all document work after changing the shared embedding model."""
         return self._reindex(embedding_model=embedding_model)
 
-    def reindex_by_suffix(self, suffixes: Sequence[str]) -> list[KnowledgeDocumentRow]:
+    def reindex_by_suffix(
+        self, suffixes: Sequence[str], *, content_types: Sequence[str] = ()
+    ) -> list[KnowledgeDocumentRow]:
         """Reset only the affected file formats, keeping the embedding model and dimension."""
-        return self._reindex(suffixes=suffixes)
+        return self._reindex(suffixes=suffixes, content_types=content_types)
 
     def _reindex(
-        self, *, embedding_model: str | None = None, suffixes: Sequence[str] = ()
+        self,
+        *,
+        embedding_model: str | None = None,
+        suffixes: Sequence[str] = (),
+        content_types: Sequence[str] = (),
     ) -> list[KnowledgeDocumentRow]:
         ts = now_ts()
         where = "is_dir = 0"
@@ -712,15 +718,19 @@ class KnowledgeRepo:
                     "UPDATE knowledge_bases SET embedding_model = ?, embedding_dim = 0, updated_at = ?",
                     (embedding_model, ts),
                 )
-            elif suffixes:
-                where += " AND (" + " OR ".join("lower(filename) LIKE ?" for _ in suffixes) + ")"
+            elif suffixes or content_types:
+                formats = ["lower(filename) LIKE ?" for _ in suffixes]
+                if content_types:
+                    placeholders = ", ".join("?" * len(content_types))
+                    formats.append(f"lower(content_type) IN ({placeholders})")
+                where += " AND (" + " OR ".join(formats) + ")"
             else:
                 return []
             rows = conn.execute(
                 "UPDATE knowledge_documents SET generation = generation + 1, "
                 "status = 'pending', error_message = '', chunk_count = 0, updated_at = ? "
                 f"WHERE {where} RETURNING *",
-                (ts, *(f"%{suffix}" for suffix in suffixes)),
+                (ts, *(f"%{suffix}" for suffix in suffixes), *content_types),
             ).fetchall()
             cancel_jobs(
                 conn,
