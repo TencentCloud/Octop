@@ -231,6 +231,16 @@ async def test_host_git_target_timeout_reaps_grandchild(tmp_path: Path) -> None:
         except ProcessLookupError:
             exited = True
             break
+        # A zombie was killed but PID 1 has not reaped it yet (container inits
+        # that never wait()); it is exited for our purposes.
+        try:
+            stat_text = Path(f"/proc/{grandchild_pid}/stat").read_text(encoding="utf-8")
+        except OSError:
+            stat_text = ""
+        state = stat_text.rsplit(")", 1)[-1].split()
+        if state and state[0] == "Z":
+            exited = True
+            break
         time.sleep(0.02)
     try:
         assert exited, f"grandchild {grandchild_pid} still alive after HostGitTarget timeout"

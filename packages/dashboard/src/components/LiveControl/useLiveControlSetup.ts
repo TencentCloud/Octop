@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiResponseError } from "@/api/responseError";
 import { computerUseApi } from "@/api/modules/computerUse";
@@ -22,8 +22,22 @@ export function useLiveControlSetup(agentId: string | null, active: boolean) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [outdated, setOutdated] = useState(false);
+  // A slow answer for the previous expert must not overwrite the new one's.
+  const seqRef = useRef(0);
+
+  // Switching experts invalidates in-flight checks and drops the old verdict,
+  // so the panel waits instead of flashing the previous expert's state.
+  useEffect(() => {
+    seqRef.current += 1;
+    setLoading(true);
+    setNeed(null);
+    setInstances([]);
+    setError("");
+    setOutdated(false);
+  }, [agentId]);
 
   const refresh = useCallback(async () => {
+    const seq = ++seqRef.current;
     setError("");
     setOutdated(false);
     try {
@@ -31,16 +45,18 @@ export function useLiveControlSetup(agentId: string | null, active: boolean) {
         computerUseApi.status(agentId),
         connectorsApi.listInstances(agentId),
       ]);
+      if (seq !== seqRef.current) return;
       setInstances(rows);
       setNeed(setupNeed(status, rows));
     } catch (err) {
+      if (seq !== seqRef.current) return;
       setOutdated(
         err instanceof ApiResponseError &&
           err.apiError?.code === "BRIDGE_REMOTE_UNSUPPORTED",
       );
       setError(err instanceof Error ? err.message : t("liveControl.loadError"));
     } finally {
-      setLoading(false);
+      if (seq === seqRef.current) setLoading(false);
     }
   }, [agentId, t]);
 
@@ -59,13 +75,16 @@ export function useLiveControlSetup(agentId: string | null, active: boolean) {
   }, [active, blocked, refresh]);
 
   const fix = useCallback(async () => {
+    const seq = seqRef.current;
     setBusy(true);
     setError("");
     try {
       if (need === "runtime") {
         const result = await connectorsApi.installCli(COMPUTER_USE_KIND);
         if (!result.installed) {
-          setError(result.error || t("liveControl.setup.runtimeFailed"));
+          if (seq === seqRef.current) {
+            setError(result.error || t("liveControl.setup.runtimeFailed"));
+          }
           return;
         }
       } else if (need === "macPermissions") {
@@ -79,7 +98,11 @@ export function useLiveControlSetup(agentId: string | null, active: boolean) {
       }
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("liveControl.loadError"));
+      if (seq === seqRef.current) {
+        setError(
+          err instanceof Error ? err.message : t("liveControl.loadError"),
+        );
+      }
     } finally {
       setBusy(false);
     }

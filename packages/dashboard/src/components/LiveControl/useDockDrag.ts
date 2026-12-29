@@ -34,6 +34,7 @@ export function useDockDrag() {
     let top = box.top - bounds.top;
     const origin = { left, top };
     const maxTop = bounds.height - box.height - MARGIN;
+    let moved = false;
     beginPointerDragSession({
       pointerId: event.pointerId,
       target: dock,
@@ -45,10 +46,12 @@ export function useDockDrag() {
           bounds.width - box.width - MARGIN,
         );
         top = clamp(origin.top + y - start.y, MARGIN, maxTop);
-        dock.style.transform = `translate(calc(-50% + ${left - origin.left}px), ${top - origin.top}px)`;
+        if (left !== origin.left || top !== origin.top) moved = true;
+        dock.style.transform = `translate(${left - origin.left}px, ${top - origin.top}px)`;
       },
       onEnd: () => {
         dock.style.transform = "";
+        if (!moved) return;
         // Relative to the width, and kept inside after the window shrinks.
         const half = box.width / 2;
         const inset = half + MARGIN;

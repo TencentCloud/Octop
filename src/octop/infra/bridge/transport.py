@@ -379,13 +379,20 @@ class BridgeSession:
             async with aclosing(chunks) as body:  # type: ignore[type-var]
                 await self.send_json({**head, "type": "tunnel.stream", "id": req_id})
                 async for piece in body:
-                    await self.send_json(
-                        {
-                            "type": "tunnel.chunk",
-                            "id": req_id,
-                            "body_b64": base64.b64encode(piece).decode("ascii"),
-                        }
-                    )
+                    # A producer piece can be any size; keep every frame under
+                    # the same cap as chunked bodies (base64 inflates by 4/3).
+                    slices = [
+                        piece[i : i + BODY_CHUNK_RAW_BYTES]
+                        for i in range(0, len(piece), BODY_CHUNK_RAW_BYTES)
+                    ] or [b""]
+                    for part in slices:
+                        await self.send_json(
+                            {
+                                "type": "tunnel.chunk",
+                                "id": req_id,
+                                "body_b64": base64.b64encode(part).decode("ascii"),
+                            }
+                        )
         except Exception as exc:
             logger.warning("bridge tunnel stream failed id=%s: %s", req_id, exc)
             error = str(exc)[:500] or type(exc).__name__

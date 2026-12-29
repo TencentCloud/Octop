@@ -19,7 +19,7 @@ vi.mock("@/api/modules/connectors", () => ({
 }));
 vi.mock("./liveControlModel", () => ({
   COMPUTER_USE_KIND: "open-computer-use",
-  setupNeed: () => mocks.need,
+  setupNeed: (status: { need?: string | null }) => status?.need ?? mocks.need,
   turnConnectors: () => [],
 }));
 
@@ -56,5 +56,39 @@ describe("useLiveControlSetup", () => {
     await waitFor(() => expect(result.current.error).toBe("offline"));
     await focus();
     await waitFor(() => expect(result.current.error).toBe(""));
+  });
+
+  it("drops the previous expert's verdict while the new one loads", async () => {
+    mocks.need = "macPermissions";
+    const { result, rerender } = renderHook(
+      ({ id }) => useLiveControlSetup(id, true),
+      { initialProps: { id: "a1" } },
+    );
+    await waitFor(() => expect(result.current.need).toBe("macPermissions"));
+
+    mocks.status.mockImplementationOnce(() => new Promise(() => {}));
+    rerender({ id: "a2" });
+    expect(result.current).toMatchObject({ loading: true, need: null });
+  });
+
+  it("ignores a slow answer for the previous expert", async () => {
+    let resolveFirst: (status: { need: string }) => void = () => {};
+    mocks.status.mockImplementationOnce(
+      () =>
+        new Promise<{ need: string }>((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    const { result, rerender } = renderHook(
+      ({ id }) => useLiveControlSetup(id, true),
+      { initialProps: { id: "a1" } },
+    );
+
+    rerender({ id: "a2" });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.need).toBeNull();
+
+    await act(async () => resolveFirst({ need: "macPermissions" }));
+    expect(result.current.need).toBeNull();
   });
 });

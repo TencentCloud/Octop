@@ -148,8 +148,27 @@ async def _stream_local_http(
         return {"type": "http.disconnect"}
 
     async def send(message: dict[str, Any]) -> None:
-        if not left.is_set():
-            await messages.put(message)
+        if left.is_set():
+            # Yield so a producer looping on dropped pieces cannot starve the
+            # disconnect listener that is about to cancel it.
+            await asyncio.sleep(0)
+            return
+        # Race the put against `left`: a plain `await put` on a full queue
+        # stays blocked after the consumer leaves, leaking this task.
+        put = asyncio.ensure_future(messages.put(message))
+        gone = asyncio.ensure_future(left.wait())
+        try:
+            done, _pending = await asyncio.wait({put, gone}, return_when=asyncio.FIRST_COMPLETED)
+            if put not in done:
+                put.cancel()
+                with suppress(asyncio.CancelledError):
+                    await put
+        finally:
+            if not put.done():
+                put.cancel()
+            gone.cancel()
+            with suppress(asyncio.CancelledError):
+                await gone
 
     async def run() -> None:
         try:
@@ -166,7 +185,7 @@ async def _stream_local_http(
         left.set()
         while not messages.empty():
             messages.get_nowait()
-        with suppress(Exception):
+        with suppress(Exception, asyncio.CancelledError):
             await task
 
     async def chunks() -> AsyncIterator[bytes]:
@@ -181,8 +200,13 @@ async def _stream_local_http(
     try:
         start = await messages.get()
     except asyncio.CancelledError:
-        # The link went down before the route answered.
+        # The link went down before the route answered. Drain and reap the
+        # app task instead of leaving it blocked on a full queue.
         left.set()
+        while not messages.empty():
+            messages.get_nowait()
+        with suppress(Exception, asyncio.CancelledError):
+            await task
         raise
     if start is None:
         await task

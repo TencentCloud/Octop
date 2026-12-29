@@ -29,6 +29,10 @@ import {
 import { cn } from "@octop/ui";
 import AskQuestionCard from "@/components/hitl/AskQuestionCard";
 import HitlApprovalCard from "@/components/hitl/HitlApprovalCard";
+import {
+  loadSavedConnectors,
+  saveConnectors,
+} from "@/pages/Chat/utils/chatStorage";
 import { ExpertIcon } from "@/components/iconForName";
 import LazyMarkdown from "@/components/Markdown/LazyMarkdown";
 import type { OctopAgent } from "@/context/AgentContext";
@@ -203,9 +207,18 @@ export default function LiveControlPanel({
         <IconButton
           label={t("liveControl.openChat")}
           disabled={!expert || !state.threadId}
-          onClick={() =>
-            onOpen(`/chat/${expert?.agent_id}/${state.threadId ?? ""}`)
-          }
+          onClick={() => {
+            if (expert?.agent_id && state.setup.connectors.length > 0) {
+              const merged = [
+                ...new Set([
+                  ...loadSavedConnectors(expert.agent_id),
+                  ...state.setup.connectors,
+                ]),
+              ];
+              saveConnectors(expert.agent_id, merged);
+            }
+            onOpen(`/chat/${expert?.agent_id}/${state.threadId ?? ""}`);
+          }}
         >
           <MessageSquare size={14} />
         </IconButton>

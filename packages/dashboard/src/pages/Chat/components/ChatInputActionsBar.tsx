@@ -36,6 +36,7 @@ import {
 } from "@octop/ui";
 import { catalogOffersUnattendedMode } from "@/api/modules/acp";
 import { acpSessionModeText } from "@/api/modules/acp";
+import LiveControlButton from "@/components/LiveControl/LiveControlButton";
 import ContextWindowRing from "./ContextWindowRing";
 import HitlPolicyPicker from "./HitlPolicyPicker";
 import ManagedApprovalPicker from "./ManagedApprovalPicker";
@@ -701,6 +702,11 @@ export function ChatInputActionsBar(outer: Record<string, any>) {
               </button>
             </Tooltip>
           )}
+        <LiveControlButton
+          agentId={!outer.isTeam && !outer.managed ? outer.agentId : null}
+          className={outer.SECONDARY_BTN_CLASS}
+          disabled={outer.disabled}
+        />
         {outer.isStreaming ? (
           outer.canSend ? (
             // Queue into the chip bar; ↵ Steer lives on the chip row.
