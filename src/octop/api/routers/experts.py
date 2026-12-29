@@ -4,7 +4,7 @@ GET  /api/experts                  → bundled expert summaries
 GET  /api/experts/{id}             → template metadata + lazy ``file_contents``
 POST /api/agents/from-expert/{id}  → create agent from bundled expert
 
-GET  /api/experts/hub              → portal market cards (``?q=&scene=``)
+GET  /api/experts/hub              → portal market cards (``?q=&scene=&skillset=``)
 GET  /api/experts/hub/{slug}       → portal market detail + quick prompts
 POST /api/experts/hub/{slug}/install → create agent from market expert
 """
@@ -16,15 +16,15 @@ import logging
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import apply_agent_audience, require_agent_owner_row, user_owns_agent
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
 from octop.api.common.validators import assert_user_backend_root_dirs
-from octop.api.deps import current_user, get_server
+from octop.api.deps import SKIP_SLIDING_RENEWAL_ATTR, current_user, get_server
 from octop.infra.agents.experts.avatar import (
     avatar_etag,
     display_published_expert_icon_url,
@@ -74,6 +74,7 @@ from octop.infra.agents.experts.published_creation import (
 from octop.infra.agents.experts.skillhub_market import (
     SkillHubMarketError,
     SkillHubMarketErrorKind,
+    skillset_slugs,
 )
 from octop.infra.agents.experts.snapshot_store import (
     materialize_snapshot,
@@ -612,6 +613,7 @@ async def get_published_expert_avatar(
     server: Any = Depends(get_server),
 ) -> Response:
     """Return the avatar bytes baked into the published snapshot, if any."""
+    setattr(request.state, SKIP_SLIDING_RENEWAL_ATTR, True)
     row = _require_published_expert(server, expert_id)
     found = read_published_avatar(server.services.control_file_repo, row.id)
     if found is None:
@@ -689,6 +691,7 @@ async def publish_agent_expert(
         raise OctopError(ErrorCode.FORBIDDEN, "agent not owned by user")
     assert server.app_runtime is not None
     assert server.services is not None
+    await server.app_runtime.agent_registry.ensure_opensandbox_expert_runtime(agent_id)
     workspace = server.app_runtime.agent_registry.workspace_for_agent(agent_id)
     if workspace is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
@@ -726,6 +729,7 @@ async def refresh_published_expert(
     source = require_agent_owner_row(row.source_agent_id, user=user, as_user=None, server=server)
     assert server.app_runtime is not None
     assert server.services is not None
+    await server.app_runtime.agent_registry.ensure_opensandbox_expert_runtime(row.source_agent_id)
     workspace = server.app_runtime.agent_registry.workspace_for_agent(row.source_agent_id)
     if workspace is None:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {row.source_agent_id!r} not found")
@@ -849,6 +853,16 @@ async def list_experts(
     return [_summary_dict(s) for s in catalog.list_summaries()]
 
 
+def _load_expert_hub(
+    q: str,
+    scene: str,
+    *,
+    skillset: bool,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    only_slugs = skillset_slugs() if skillset else None
+    return list_market_experts(q, scene, only_slugs=only_slugs)
+
+
 @router.get(
     "/experts/hub",
     response_model=ExpertHubListResponse,
@@ -857,11 +871,25 @@ async def list_experts(
 async def list_expert_hub(
     q: str = "",
     scene: str = "",
+    skillset: Annotated[
+        bool,
+        Query(
+            description=(
+                "When true, keep only cards whose slug exists as a SkillHub skillset. "
+                "The skill-package market sets this so every listed card can be imported."
+            ),
+        ),
+    ] = False,
     _: Any = Depends(current_user),
 ) -> dict[str, Any]:
     """List experts published on the octop.cloud market."""
     try:
-        portal_items, portal_scenes = await asyncio.to_thread(list_market_experts, q, scene)
+        portal_items, portal_scenes = await asyncio.to_thread(
+            _load_expert_hub,
+            q,
+            scene,
+            skillset=skillset,
+        )
         featured_ids = featured_expert_template_ids()
     except PortalMarketError as exc:
         logger.warning("remote expert market unavailable: %s", exc)
@@ -873,6 +901,9 @@ async def list_expert_hub(
             "expert market failed: upstream request failed",
             details={"reason": "upstream request failed"},
         ) from exc
+    except SkillHubMarketError as exc:
+        logger.warning("skillset catalog unavailable: %s", exc)
+        raise _map_skillhub_error(exc) from exc
     return {
         "items": [
             _portal_hub_item(item, include_content=False, featured_ids=featured_ids)

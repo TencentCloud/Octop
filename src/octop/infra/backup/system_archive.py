@@ -49,7 +49,9 @@ from octop.infra.backup.snapshot import (
 from octop.infra.db.migrate import _current_version, _max_discovered_version, run_migrations
 from octop.infra.db.pool import DatabasePool, SqlitePool
 from octop.infra.db.repos.agents import AgentRepo
+from octop.infra.db.repos.control_files import ControlFileRepo
 from octop.infra.db.repos.secrets import SecretRepo
+from octop.infra.db.repos.settings import SettingsRepo
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.env_file import env_file_path
 from octop.infra.utils.paths import PathLayout
@@ -228,6 +230,15 @@ def create_system_backup(
             raise OctopError(ErrorCode.INTERNAL_ERROR, "sqlite backup requires SqlitePool")
         if not pool.path.is_file():
             raise OctopError(ErrorCode.NOT_FOUND, f"database not found: {pool.path}")
+
+    # Offline CLI backups can precede the first server start after an upgrade.
+    # Published snapshots belong to the database even when workspaces are omitted.
+    if paths.published_experts_dir.is_dir():
+        from octop.infra.agents.experts.snapshot_store import adopt_local_snapshots
+
+        adopt_local_snapshots(
+            ControlFileRepo(pool), SettingsRepo(pool), paths.published_experts_dir
+        )
 
     env_path = env_file_path(paths.root)
     manifest = _build_manifest(

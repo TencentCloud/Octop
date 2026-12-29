@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -85,6 +86,22 @@ async def test_failed_turn_survives_reload_releases_running_state_and_has_no_err
                 )
                 response.raise_for_status()
                 body = response.json()
+                outcome = body["last_turn"]
+                assert ended["last_turn"] == outcome
+                assert outcome["status"] == "failed"
+                assert outcome["id"] == ended["turn_id"]
+                with sqlite3.connect(server.paths.db) as db:
+                    rows = db.execute(
+                        "SELECT outcome_json FROM usage_log WHERE thread_id=? AND turn_id=?",
+                        (thread_id, ended["turn_id"]),
+                    ).fetchall()
+                    assert len(rows) == 1
+                    assert json.loads(rows[0][0])["status"] == "failed"
+                    assert db.execute(
+                        "SELECT count(*) FROM trajectory_events WHERE turn_id=? "
+                        "AND kind='turn' AND is_error=1",
+                        (ended["turn_id"],),
+                    ).fetchone() == (1,)
                 errors = [
                     message for message in body["messages"] if message.get("status") == "error"
                 ]

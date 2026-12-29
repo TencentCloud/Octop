@@ -34,10 +34,10 @@ def run_feishu_bot_creator(
     *,
     platform: str = "feishu",
     timeout_sec: int = 300,
-) -> tuple[str, str]:
-    """Start creator, poll until credentials ready. Returns (app_id, app_secret)."""
+) -> dict[str, str]:
+    """Start creator, poll until credentials ready. Preserve the installer open_id when available."""
     proc = start_feishu_creator(platform=platform)
-    click.echo("Feishu bot creator started — scan QR in Feishu App when it appears.")
+    click.echo("Feishu bot creator started — scan QR in Feishu App when it appears.", err=True)
     shown_qr = False
     app_id = app_secret = None
     deadline = time.time() + timeout_sec
@@ -45,11 +45,6 @@ def run_feishu_bot_creator(
     try:
         while time.time() < deadline:
             poll = poll_feishu_creator(proc, lines)
-            for ev in poll.get("events") or []:
-                level = ev.get("level", "")
-                message = ev.get("message") or ev.get("step") or ""
-                if message and level in ("info", "success", ""):
-                    click.echo(f"  {message}")
             qr_url = poll.get("qr_url")
             if qr_url and not shown_qr:
                 render_qrcode_terminal(str(qr_url))
@@ -58,7 +53,13 @@ def run_feishu_bot_creator(
             app_secret = poll.get("app_secret") or app_secret
             status = poll.get("status")
             if app_id and app_secret:
-                return str(app_id), str(app_secret)
+                credentials = {"app_id": str(app_id), "app_secret": str(app_secret)}
+                for event in lines:
+                    if event.get("action") == "finish" and event.get("level") == "success":
+                        open_id = (event.get("data") or {}).get("open_id")
+                        if open_id:
+                            credentials["open_id"] = str(open_id)
+                return credentials
             if status == "failed":
                 raise click.ClickException(f"bot creator failed (code={poll.get('return_code')})")
             if status == "finished" and not (app_id and app_secret):

@@ -8,25 +8,49 @@ import tempfile
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import assert_agent_owner as _assert_agent_owner
 from octop.api.common.upload_limit import read_upload_capped
-from octop.api.deps import current_user, get_server, require_permission
+from octop.api.deps import (
+    authenticate_request,
+    current_user,
+    extract_raw_token,
+    get_server,
+    require_permission,
+)
+from octop.infra.agents.plugins.apps import (
+    PluginAppDef,
+    plugin_app_entry_api_path,
+    plugin_app_to_dict,
+)
 from octop.infra.agents.plugins.manager import PluginManager
 from octop.infra.agents.plugins.plugin_tool_defaults import (
     agent_plugin_enabled,
     merge_plugins_enabled_settings,
     merge_plugins_tool_settings,
 )
+from octop.infra.auth.tokens import (
+    PLUGIN_APP_TOKEN_TTL_SECONDS,
+    PURPOSE_PLUGIN_APP,
+    InvalidToken,
+    decode_token,
+    sign_token,
+    token_purpose,
+)
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.server import OctopServer
+from octop.infra.users.permissions import user_has_permission
 
 router = APIRouter(prefix="/plugins", tags=["plugins"])
 
+PLUGIN_APP_SESSION_COOKIE = "octop_plugin_app_session"
+
 _UI_CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".htm": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".mjs": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
@@ -73,6 +97,7 @@ class AgentPluginItem(BaseModel):
     name: str | None = None
     kind: str | None = None
     description: str | None = None
+    author: str | None = None
     icon: str | None = None
     group: str | None = None
     loaded: bool = False
@@ -109,6 +134,88 @@ async def list_plugins(
     return [
         _with_plugin_visibility(server, item) for item in _plugin_manager(server).list_installed()
     ]
+
+
+def _user_can_access_plugin_app(server: OctopServer, user: Any, app: PluginAppDef) -> bool:
+    from octop.infra.users.groups import RESOURCE_PLUGIN
+
+    is_admin = bool(getattr(user, "is_admin", False) or getattr(user, "role", "") == "admin")
+    access = _plugin_group_access(server)
+    if not access.allows(
+        user_id=int(user.id),
+        is_admin=is_admin,
+        resource_type=RESOURCE_PLUGIN,
+        resource_key=app.plugin_id,
+        is_owner=False,
+    ):
+        return False
+    return user_has_permission(user, app.permission_key)
+
+
+@router.get("/apps", summary="List frontend apps contributed by enabled plugins")
+async def list_plugin_apps(
+    server: OctopServer = Depends(get_server),
+    user: Any = Depends(current_user),
+) -> dict[str, list[dict[str, Any]]]:
+    """Return all enabled plugin apps the caller has visibility and permission to open."""
+    apps = [
+        plugin_app_to_dict(app)
+        for app in _plugin_manager(server).list_enabled_apps()
+        if _user_can_access_plugin_app(server, user, app)
+    ]
+    return {"apps": apps}
+
+
+@router.post(
+    "/{plugin_id}/apps/{app_id}/session",
+    summary="Issue a path-scoped HttpOnly cookie for loading an iframe plugin app",
+)
+async def create_plugin_app_session(
+    plugin_id: str,
+    app_id: str,
+    request: Request,
+    server: OctopServer = Depends(get_server),
+    user: Any = Depends(current_user),
+) -> Response:
+    """Mint a short-lived ``plugin_app`` cookie scoped to ``/api/plugins/{plugin_id}/ui/``."""
+    app = _plugin_manager(server).get_enabled_app(plugin_id, app_id)
+    if app is None:
+        raise OctopError(ErrorCode.NOT_FOUND, f"plugin app {plugin_id}:{app_id} not found")
+    if not _user_can_access_plugin_app(server, user, app):
+        raise OctopError(ErrorCode.FORBIDDEN, "permission required")
+    if server.services is None:
+        raise OctopError(ErrorCode.INTERNAL_ERROR, "services not initialized")
+    secret = server.services.secret_repo.get("jwt")
+    if secret is None:
+        raise OctopError(ErrorCode.INTERNAL_ERROR, "jwt secret not initialized")
+    token = sign_token(
+        secret,
+        sub=int(user.id),
+        uname=str(user.username),
+        role=str(user.role),
+        purpose=PURPOSE_PLUGIN_APP,
+        ttl_seconds=PLUGIN_APP_TOKEN_TTL_SECONDS,
+        plugin_id=app.plugin_id,
+        app_id=app.app_id,
+    )
+    entry_url = plugin_app_entry_api_path(app.plugin_id, app.entry)
+    resp = JSONResponse(
+        {
+            "entry_url": entry_url,
+            "expires_in": PLUGIN_APP_TOKEN_TTL_SECONDS,
+        }
+    )
+    cookie_path = f"/api/plugins/{app.plugin_id}/ui/"
+    resp.set_cookie(
+        key=PLUGIN_APP_SESSION_COOKIE,
+        value=token,
+        max_age=PLUGIN_APP_TOKEN_TTL_SECONDS,
+        path=cookie_path,
+        httponly=True,
+        samesite="strict",
+        secure=request.url.scheme == "https",
+    )
+    return resp
 
 
 @router.post("/reload", summary="Reload plugins from disk (admin)")
@@ -347,6 +454,8 @@ async def patch_plugin(
     item: dict[str, Any] | None = None
     if body.enabled is not None:
         item = mgr.set_enabled(plugin_id, body.enabled)
+        if plugin_id == "tailscale" and server.tailscale_manager is not None:
+            await server.tailscale_manager.on_plugin_enabled_changed(body.enabled)
         if server.app_runtime is not None:
             await server.refresh_plugin_channels()
             await server.app_runtime.agent_registry.reload_all()
@@ -377,12 +486,46 @@ async def uninstall_plugin(
 ) -> dict[str, str]:
     from octop.infra.users.groups import RESOURCE_PLUGIN
 
+    if plugin_id == "tailscale" and server.tailscale_manager is not None:
+        # Removing the plugin must not leave the node on the tailnet.
+        await server.tailscale_manager.disconnect()
     _plugin_manager(server).uninstall(plugin_id)
     _plugin_group_access(server).clear(RESOURCE_PLUGIN, plugin_id)
     if server.app_runtime is not None:
         await server.refresh_plugin_channels()
         await server.app_runtime.agent_registry.reload_all()
     return {"status": "ok", "id": plugin_id}
+
+
+def _authenticate_plugin_ui_request(
+    request: Request,
+    server: OctopServer,
+    plugin_id: str,
+) -> None:
+    """Authenticate a plugin UI asset request via Bearer JWT or path-scoped app cookie."""
+    raw = extract_raw_token(
+        authorization=request.headers.get("authorization"),
+        access_token=request.query_params.get("access_token"),
+    )
+    if raw is not None:
+        authenticate_request(request, server)
+        return
+    cookie_token = request.cookies.get(PLUGIN_APP_SESSION_COOKIE)
+    if not cookie_token:
+        raise OctopError(ErrorCode.MISSING_CREDENTIALS, "authentication required")
+    if server.services is None:
+        raise OctopError(ErrorCode.INTERNAL_ERROR, "services not initialized")
+    secret = server.services.secret_repo.get("jwt")
+    if secret is None:
+        raise OctopError(ErrorCode.INTERNAL_ERROR, "jwt secret not initialized")
+    try:
+        payload = decode_token(secret, cookie_token)
+        if token_purpose(payload) != PURPOSE_PLUGIN_APP:
+            raise InvalidToken("wrong token purpose")
+    except InvalidToken as exc:
+        raise OctopError(ErrorCode.AUTH_FAILED, "invalid plugin app session") from exc
+    if payload.get("plugin_id") != plugin_id:
+        raise OctopError(ErrorCode.FORBIDDEN, "plugin app session scope mismatch")
 
 
 @router.get(
@@ -393,22 +536,29 @@ async def uninstall_plugin(
 async def get_plugin_ui_asset(
     plugin_id: str,
     file_path: str,
+    request: Request,
     server: OctopServer = Depends(get_server),
-    _user: Any = Depends(current_user),
 ) -> Response:
     """Read-only static files from ``~/.octop/plugins/<id>/`` (typically ``ui/dist/``).
 
-    Authenticated users only. Paths are traversal-checked in ``PluginManager``.
+    Authenticated users (Bearer JWT) or iframe sessions with a valid
+    ``octop_plugin_app_session`` cookie only. Paths are traversal-checked in
+    ``PluginManager``.
     """
+    _authenticate_plugin_ui_request(request, server, plugin_id)
     target = _plugin_manager(server).resolve_ui_file(plugin_id, file_path)
     suffix = target.suffix.lower()
     media_type = _UI_CONTENT_TYPES.get(suffix) or mimetypes.guess_type(target.name)[0]
-    return FileResponse(
+    resp = FileResponse(
         path=target,
         media_type=media_type or "application/octet-stream",
         filename=target.name,
         content_disposition_type="inline",
     )
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 def _agent_row_and_config(
@@ -460,6 +610,7 @@ def _agent_plugins_response(
                 name=plugin.get("name"),
                 kind=plugin.get("kind"),
                 description=plugin.get("description"),
+                author=plugin.get("author"),
                 icon=plugin.get("icon"),
                 group=plugin.get("group"),
                 loaded=bool(plugin.get("loaded")),

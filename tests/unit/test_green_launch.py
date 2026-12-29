@@ -106,3 +106,38 @@ def test_launch_has_no_provider_seed() -> None:
     assert "_seed_initial_provider" not in source
     assert "nexusapi" not in source
     assert "OCTOP_DESKTOP_OOB" not in source
+
+
+def test_bootstrap_prepends_bundled_tools_to_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "packages").mkdir()
+    tools_bin = tmp_path / "tools" / "bin"
+    tools_bin.mkdir(parents=True)
+
+    module = _load_launch_module()
+    module.__file__ = str(tmp_path / "launch.py")
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "runtime" / "bin" / "python3"))
+    monkeypatch.setenv("PATH", os.pathsep.join([str(tools_bin), "/system/bin"]))
+
+    module._bootstrap()
+    module._bootstrap()
+
+    entries = os.environ["PATH"].split(os.pathsep)
+    assert entries.count(str(tools_bin)) == 1
+    assert entries.index(str(tools_bin)) < entries.index("/system/bin")
+
+
+def test_bootstrap_skips_missing_tools_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "packages").mkdir()
+
+    module = _load_launch_module()
+    module.__file__ = str(tmp_path / "launch.py")
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "runtime" / "bin" / "python3"))
+    monkeypatch.setenv("PATH", "/system/bin")
+
+    module._bootstrap()
+
+    assert str(tmp_path / "tools" / "bin") not in os.environ["PATH"].split(os.pathsep)

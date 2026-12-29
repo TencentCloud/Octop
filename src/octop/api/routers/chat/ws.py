@@ -16,12 +16,13 @@ from starlette.websockets import WebSocketState
 from octop.api.common.agent import assert_agent_access
 from octop.api.deps import resolve_user_from_token
 from octop.api.routers.chat.models import UserTurnWsFrame
-from octop.api.routers.chat.sse import json_chunk_default
+from octop.api.routers.chat.sse import dumps_ws_frame
 from octop.api.routers.chat.turn import (
     build_dashboard_inbound,
     prepare_dashboard_turn,
     turn_has_content,
 )
+from octop.infra.agents.middleware.live_control import MODEL_CALLS
 from octop.infra.agents.teams.team_manager import subscribe_with_member_catchup
 from octop.infra.bridge.ids import parse_bridge_agent_id
 from octop.infra.errors import ErrorCode, OctopError
@@ -29,6 +30,7 @@ from octop.infra.gateway.steer import SteerAdmitOk, SteerAdmitReject, SteerCoord
 from octop.infra.gateway.steer.types import preview_text
 from octop.infra.gateway.threads import thread_visible_to
 from octop.infra.gateway.ws import WS_CHANNEL_ID
+from octop.infra.utils.locale import resolve_request_locale
 
 logger = logging.getLogger(__name__)
 
@@ -97,9 +99,10 @@ async def dashboard_chat_ws(
     async def send_frame(frame: dict[str, Any]) -> None:
         if websocket.application_state != WebSocketState.CONNECTED:
             return
-        await websocket.send_text(
-            json.dumps(frame, ensure_ascii=False, default=json_chunk_default),
-        )
+        payload = await dumps_ws_frame(frame)
+        if websocket.application_state != WebSocketState.CONNECTED:
+            return
+        await websocket.send_text(payload)
 
     hub.register(connection_id, send_frame)
 
@@ -144,7 +147,7 @@ async def dashboard_chat_ws(
                     {
                         "type": "turn_status",
                         "thread_id": thread_id,
-                        "active": hub.is_turn_active(thread_id),
+                        "active": hub.is_streaming_turn(thread_id),
                     },
                 )
                 expired = gateway.steer.sweep_expired(thread_id)
@@ -175,8 +178,7 @@ async def dashboard_chat_ws(
                         {"type": "error", "message": f"thread {thread_id!r} not found"},
                     )
                     continue
-                gateway.steer.mark_cancelling(thread_id)
-                discarded = gateway.steer.discard(thread_id, reason="turn_cancelled")
+                discarded = gateway.cancel_thread_turn(agent_id, thread_id)
                 if discarded is not None:
                     await hub.push_to_thread(
                         thread_id,
@@ -190,7 +192,6 @@ async def dashboard_chat_ws(
                             "thread_id": thread_id,
                         },
                     )
-                server.app_runtime.agent_registry.cancel_stream(agent_id, thread_id)
                 continue
 
             if msg_type == "steer_remove":
@@ -204,6 +205,27 @@ async def dashboard_chat_ws(
                 )
                 continue
 
+            resume_of = ""
+            if msg_type == "resume_turn":
+                thread_id = str(payload.get("thread_id") or "")
+                resume_of = str(payload.get("expected_turn_id") or "")
+                previous = gateway.thread_registry.get_thread(thread_id)
+                saved = json.loads(getattr(previous, "last_turn_json", None) or "{}")
+                if (
+                    not resume_of
+                    or not previous
+                    or previous.agent_id != agent_id
+                    or previous.user_id != user.id
+                    or saved.get("_owner") != user.id
+                    or saved.get("id") != resume_of
+                    or not saved.get("can_resume")
+                    or hub.is_turn_active(thread_id)
+                    or _thread_hitl_paused(gateway, thread_id, agent_id)
+                ):
+                    await send_frame({"type": "resume.rejected", "thread_id": thread_id})
+                    continue
+                payload = {**saved.get("_options", {}), "thread_id": thread_id}
+                msg_type = "user_turn"
             if msg_type != "user_turn":
                 await send_frame({"type": "error", "message": f"unknown message type: {msg_type}"})
                 continue
@@ -239,21 +261,13 @@ async def dashboard_chat_ws(
             if gateway.steer.blocks_other_sender(prepared_early.thread_id, user.id) and bool(
                 getattr(thread_row, "contributed", False)
             ):
-                active = gateway.steer.get_state(prepared_early.thread_id)
-                await send_frame(
-                    {
-                        "type": "turn.busy",
-                        "thread_id": prepared_early.thread_id,
-                        "reason": "shared_turn_busy",
-                        "message_id": _ws_client_message_id(frame),
-                        "client_pending_id": frame.client_pending_id,
-                        "active_turn_id": active.turn_id if active is not None else None,
-                    }
-                )
+                await send_frame(_busy_frame(gateway, prepared_early.thread_id, frame))
                 continue
 
-            hitl_paused = _thread_hitl_paused(gateway, prepared_early.thread_id, agent_id)
-            if not hitl_paused:
+            # A running resume owns its park, but Live Control can unpark to
+            # accept corrections. Let steer.admit check the current turn phase.
+            hitl_paused = _has_pending_hitl(gateway, prepared_early.thread_id, agent_id)
+            if not hitl_paused and not _dashboard_resume_active(gateway, prepared_early.thread_id):
                 # A turn parked at an HITL interrupt leaves ``phase='hitl_paused'``
                 # behind so follow-ups queue behind the approval. If the approval
                 # was resolved elsewhere (another tab / reload) or never reached
@@ -276,8 +290,13 @@ async def dashboard_chat_ws(
             )
             if steered:
                 continue
+            # A restored card may have no in-memory park, or the sweep above
+            # may have removed it. Do not enqueue over a running resume.
+            if _dashboard_resume_active(gateway, prepared_early.thread_id):
+                await send_frame(_busy_frame(gateway, prepared_early.thread_id, frame))
+                continue
 
-            if not turn_has_content(turn):
+            if not resume_of and not turn_has_content(turn):
                 await send_frame({"type": "error", "message": "empty message"})
                 await send_frame({"type": "done"})
                 continue
@@ -290,6 +309,8 @@ async def dashboard_chat_ws(
                 ws_connection_id=connection_id,
                 user_is_admin=bool(getattr(user, "is_admin", False)),
             )
+            if resume_of:
+                inbound.metadata = {**(inbound.metadata or {}), "_resume_of": resume_of}
             channel_manager.enqueue(WS_CHANNEL_ID, inbound)
 
     except WebSocketDisconnect:
@@ -329,13 +350,15 @@ async def _bridge_chat_ws(
         return
 
     await websocket.accept()
+    locale = resolve_request_locale(websocket)
 
     async def send_frame(frame: dict[str, Any]) -> None:
         if websocket.application_state != WebSocketState.CONNECTED:
             return
-        await websocket.send_text(
-            json.dumps(frame, ensure_ascii=False, default=json_chunk_default),
-        )
+        payload = await dumps_ws_frame(frame)
+        if websocket.application_state != WebSocketState.CONNECTED:
+            return
+        await websocket.send_text(payload)
 
     listen_task: asyncio.Task[None] | None = None
     listen_thread_id = ""
@@ -343,6 +366,18 @@ async def _bridge_chat_ws(
     host_turn_task: asyncio.Task[None] | None = None
     host_turn_ended = False
     last_thread_id = ""
+
+    async def close_if_link_lost(exc: OctopError) -> None:
+        """Nothing arrives on this socket any more once the bridge is gone.
+
+        Left open it still looks subscribed, so the page would not attach again
+        when the bridge is back, while the turn over there goes on.
+        """
+        if exc.code != ErrorCode.BRIDGE_NOT_CONNECTED:
+            return
+        if websocket.application_state == WebSocketState.CONNECTED:
+            with contextlib.suppress(Exception):
+                await websocket.close(code=1011, reason=str(exc.code.value))
 
     async def stop_listen() -> None:
         nonlocal listen_task
@@ -374,6 +409,9 @@ async def _bridge_chat_ws(
                 )
             except asyncio.CancelledError:
                 raise
+            except OctopError as exc:
+                logger.warning("bridge chat listen ended: %s", exc)
+                await close_if_link_lost(exc)
             except Exception:
                 logger.exception("bridge chat listen failed")
 
@@ -424,8 +462,12 @@ async def _bridge_chat_ws(
         except asyncio.CancelledError:
             raise
         except OctopError as exc:
-            await send_frame({"type": "error", "message": str(exc)})
-            await send_frame({"type": "done"})
+            # Once the turn finished only the idle room subscriber goes down with
+            # the link, and there is nothing to report as failed.
+            if not (is_host and host_turn_ended):
+                await send_frame({"type": "error", "message": exc.localized_message(locale)})
+                await send_frame({"type": "done"})
+            await close_if_link_lost(exc)
         except Exception:
             logger.exception("bridge chat relay failed")
             await send_frame({"type": "error", "message": "bridge turn failed"})
@@ -653,7 +695,34 @@ def _ws_client_message_id(frame: UserTurnWsFrame) -> str | None:
     return None
 
 
+def _busy_frame(gateway: Any, thread_id: str, frame: UserTurnWsFrame) -> dict[str, Any]:
+    active = gateway.steer.get_state(thread_id)
+    return {
+        "type": "turn.busy",
+        "thread_id": thread_id,
+        "reason": "shared_turn_busy",
+        "message_id": _ws_client_message_id(frame),
+        "client_pending_id": frame.client_pending_id,
+        "active_turn_id": active.turn_id if active is not None else None,
+    }
+
+
+def _dashboard_resume_active(gateway: Any, thread_id: str) -> bool:
+    processor = getattr(gateway, "processor", None)
+    hitl = getattr(processor, "hitl_coordinator", None) if processor is not None else None
+    # The card is resolved before the graph resumes. Preserve its steer park
+    # until the processor has finished or registered a follow-up approval.
+    active = getattr(hitl, "dashboard_resume_active", None)
+    return callable(active) and active(thread_id) is True
+
+
 def _thread_hitl_paused(gateway: Any, thread_id: str, agent_id: str) -> bool:
+    return _dashboard_resume_active(gateway, thread_id) or _has_pending_hitl(
+        gateway, thread_id, agent_id
+    )
+
+
+def _has_pending_hitl(gateway: Any, thread_id: str, agent_id: str) -> bool:
     processor = getattr(gateway, "processor", None)
     hitl = getattr(processor, "hitl_coordinator", None) if processor is not None else None
     store = getattr(hitl, "store", None) if hitl is not None else None
@@ -758,6 +827,7 @@ async def _maybe_admit_steer(
         }
     )
     if result.emit_queued and result.seq is not None:
+        MODEL_CALLS.poke(thread_id)
         await hub.push_to_thread(
             thread_id,
             {

@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from octop.infra.cron.manager import CronManager
     from octop.infra.db.repos.agents import AgentRepo, AgentRow
     from octop.infra.db.repos.connectors import ConnectorRepo
+    from octop.infra.db.repos.thread_messages import ThreadMessageRepo
     from octop.infra.db.repos.usage import UsageRepo
     from octop.infra.db.repos.users import UserRepo
     from octop.infra.db.services import RepoBundle
@@ -31,6 +32,7 @@ class SlashCtx:
     agent_repo: AgentRepo | None = None
     connector_repo: ConnectorRepo | None = None
     usage_repo: UsageRepo | None = None
+    message_repo: ThreadMessageRepo | None = None
     user_repo: UserRepo | None = None
     agent_manager: AgentManager | None = None
     cron_manager: CronManager | None = None
@@ -94,6 +96,7 @@ def build_slash_ctx(
     user_repo: Any | None = None,
     agent_manager: AgentManager | None = None,
     usage_repo: Any | None = None,
+    message_repo: Any | None = None,
     cron_manager: CronManager | None = None,
     paths: Any | None = None,
     agent_id: str,
@@ -122,6 +125,7 @@ def build_slash_ctx(
         agent_repo = agent_repo or repos.agent_repo
         connector_repo = connector_repo or repos.connector_repo
         usage_repo = usage_repo or repos.usage_repo
+        message_repo = message_repo or repos.thread_message_repo
 
     user_loc = user_locale
     if user_loc is None and user_repo is not None and user_id > 0:
@@ -159,6 +163,7 @@ def build_slash_ctx(
         agent_repo=agent_repo,
         connector_repo=connector_repo,
         usage_repo=usage_repo,
+        message_repo=message_repo,
         user_repo=user_repo,
         agent_manager=agent_manager,
         cron_manager=cron_manager,

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
+from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, insert_returning_id, map_rows, now_ts
@@ -51,9 +53,9 @@ class UserGroupRepo:
             rows = conn.execute("SELECT * FROM user_group ORDER BY name").fetchall()
         return map_rows(rows, UserGroupRow)
 
-    def get(self, user_group_id: str) -> UserGroupRow | None:
-        with self._db.connect() as conn:
-            row = conn.execute(
+    def get(self, user_group_id: str, *, conn: Any | None = None) -> UserGroupRow | None:
+        with self._db.connect() if conn is None else nullcontext(conn) as tx:
+            row = tx.execute(
                 "SELECT * FROM user_group WHERE user_group_id = ?",
                 (user_group_id,),
             ).fetchone()

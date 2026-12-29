@@ -14,6 +14,7 @@ from octop.infra.gateway.slash.dispatcher import SlashDispatcher
 def _processor(reasoning_parameters: dict | None) -> GlobalProcessor:
     """A processor whose providers report an OpenAI-effort reasoning capability."""
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.default_mcp_servers = MagicMock(return_value=[])
     agent_manager.default_knowledge_base_ids = MagicMock(return_value=[])

@@ -139,6 +139,66 @@ def test_seed_does_not_add_new_bundled_id(tmp_path: Path) -> None:
     assert not (plugins_dir / "qrcode").exists()
 
 
+def test_seed_installs_builtin_infra_plugin_disabled_and_skips_the_rest(tmp_path: Path) -> None:
+    bundled = tmp_path / "bundled"
+    _write_plugin(bundled, "tailscale")
+    _write_plugin(bundled, "weather")
+    plugins_dir = tmp_path / "plugins"
+    config_path = tmp_path / "config.json"
+    copied = seed_bundled_plugins(
+        bundled_root=bundled,
+        plugins_dir=plugins_dir,
+        config_path=config_path,
+    )
+    assert copied == ["tailscale"]
+    assert (plugins_dir / "tailscale" / "plugin.yaml").is_file()
+    assert not (plugins_dir / "weather").exists()
+    raw = json.loads(config_path.read_text(encoding="utf-8"))
+    assert raw["plugins"] == {"tailscale": {"enabled": False}}
+
+
+def test_seed_restores_removed_builtin_infra_plugin_switched_off(tmp_path: Path) -> None:
+    """A stale ``enabled: true`` must not switch a re-seeded infra plugin back on."""
+    bundled = tmp_path / "bundled"
+    _write_plugin(bundled, "tailscale")
+    plugins_dir = tmp_path / "plugins"
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps({"plugins": {"tailscale": {"enabled": True}}, "port": 8088}),
+        encoding="utf-8",
+    )
+    copied = seed_bundled_plugins(
+        bundled_root=bundled,
+        plugins_dir=plugins_dir,
+        config_path=config_path,
+    )
+    assert copied == ["tailscale"]
+    raw = json.loads(config_path.read_text(encoding="utf-8"))
+    assert raw["plugins"]["tailscale"]["enabled"] is False
+    assert raw["port"] == 8088
+
+
+def test_seed_upgrade_keeps_builtin_infra_plugin_flag(tmp_path: Path) -> None:
+    bundled = tmp_path / "bundled"
+    _write_plugin(bundled, "tailscale", version="2.0.0")
+    plugins_dir = tmp_path / "plugins"
+    dest = _write_plugin(plugins_dir, "tailscale", version="1.0.0")
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps({"plugins": {"tailscale": {"enabled": True}}}),
+        encoding="utf-8",
+    )
+    copied = seed_bundled_plugins(
+        bundled_root=bundled,
+        plugins_dir=plugins_dir,
+        config_path=config_path,
+    )
+    assert copied == ["tailscale"]
+    assert "2.0.0" in (dest / "plugin.yaml").read_text(encoding="utf-8")
+    raw = json.loads(config_path.read_text(encoding="utf-8"))
+    assert raw["plugins"]["tailscale"]["enabled"] is True
+
+
 def test_load_installed_skips_disabled_before_import(tmp_path: Path) -> None:
     plugins_dir = tmp_path / "plugins"
     _write_plugin(plugins_dir, "weather")

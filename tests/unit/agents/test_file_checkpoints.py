@@ -22,35 +22,53 @@ from octop.infra.agents.file_checkpoints import (
 
 def test_save_load_roundtrip(tmp_path: Path) -> None:
     changes = [{"path": "a.md", "before": "old", "after": "new"}]
-    save_checkpoints(tmp_path, "ag", "th", "msg", changes)
-    assert load_checkpoints(tmp_path, "ag", "th", "msg") == changes
-    assert load_checkpoints(tmp_path, "ag", "th", "missing") == []
+    save_checkpoints(tmp_path, "th", "msg", changes)
+    assert (tmp_path / ".octop" / "file_checkpoints" / "th" / "msg.json").is_file()
+    assert not (tmp_path / ".gitignore").exists()
+    assert load_checkpoints(tmp_path, "th", "msg") == changes
+    assert load_checkpoints(tmp_path, "th", "missing") == []
 
 
 def test_load_accepts_legacy_bare_list(tmp_path: Path) -> None:
-    path = tmp_path / "file_checkpoints" / "ag" / "th" / "msg.json"
+    path = tmp_path / ".octop" / "file_checkpoints" / "th" / "msg.json"
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps([{"path": "a.md", "before": None, "after": "x"}]))
-    assert load_turn_state(tmp_path, "ag", "th", "msg") == {
+    assert load_turn_state(tmp_path, "th", "msg") == {
         "reverted": False,
         "changes": [{"path": "a.md", "before": None, "after": "x"}],
     }
 
 
+def test_load_falls_back_to_octop_home_store(tmp_path: Path) -> None:
+    from octop.infra.agents.file_checkpoints import legacy_checkpoint_root
+
+    workspace = tmp_path / "ws"
+    home = tmp_path / "home"
+    legacy = legacy_checkpoint_root(home, "ag")
+    path = legacy / "th" / "msg.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps({"reverted": False, "changes": [{"path": "a.md", "before": "o", "after": "n"}]})
+    )
+    assert load_checkpoints(workspace, "th", "msg", legacy_root=legacy) == [
+        {"path": "a.md", "before": "o", "after": "n"}
+    ]
+
+
 def test_revert_marker_roundtrip(tmp_path: Path) -> None:
     changes = [{"path": "a.md", "before": "old", "after": "new"}]
-    save_checkpoints(tmp_path, "ag", "th", "msg", changes)
-    assert load_turn_state(tmp_path, "ag", "th", "msg")["reverted"] is False
-    mark_turn_reverted(tmp_path, "ag", "th", "msg")
-    state = load_turn_state(tmp_path, "ag", "th", "msg")
+    save_checkpoints(tmp_path, "th", "msg", changes)
+    assert load_turn_state(tmp_path, "th", "msg")["reverted"] is False
+    mark_turn_reverted(tmp_path, "th", "msg")
+    state = load_turn_state(tmp_path, "th", "msg")
     assert state["reverted"] is True
     assert state["changes"] == changes
-    assert load_checkpoints(tmp_path, "ag", "th", "msg") == changes
+    assert load_checkpoints(tmp_path, "th", "msg") == changes
 
 
 def test_save_checkpoints_skips_empty(tmp_path: Path) -> None:
-    save_checkpoints(tmp_path, "ag", "th", "msg", [])
-    assert load_turn_state(tmp_path, "ag", "th", "msg") == {"reverted": False, "changes": []}
+    save_checkpoints(tmp_path, "th", "msg", [])
+    assert load_turn_state(tmp_path, "th", "msg") == {"reverted": False, "changes": []}
 
 
 def test_line_change_stat_counts_real_changed_lines() -> None:
@@ -178,10 +196,10 @@ def test_latest_message_id_picks_newest(tmp_path: Path) -> None:
 
     from octop.infra.agents.file_checkpoints import latest_message_id
 
-    assert latest_message_id(tmp_path, "ag", "th") is None
-    save_checkpoints(tmp_path, "ag", "th", "m-old", [{"path": "a", "before": None, "after": "x"}])
-    save_checkpoints(tmp_path, "ag", "th", "m-new", [{"path": "a", "before": "x", "after": "y"}])
-    old = tmp_path / "file_checkpoints" / "ag" / "th" / "m-old.json"
+    assert latest_message_id(tmp_path, "th") is None
+    save_checkpoints(tmp_path, "th", "m-old", [{"path": "a", "before": None, "after": "x"}])
+    save_checkpoints(tmp_path, "th", "m-new", [{"path": "a", "before": "x", "after": "y"}])
+    old = tmp_path / ".octop" / "file_checkpoints" / "th" / "m-old.json"
     now = time.time() - 60
     os.utime(old, (now, now))
-    assert latest_message_id(tmp_path, "ag", "th") == "m-new"
+    assert latest_message_id(tmp_path, "th") == "m-new"

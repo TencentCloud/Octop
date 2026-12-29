@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from tests.support.auth import create_user, resolve_user_id
@@ -61,13 +63,48 @@ async def test_patch_team_icon_url_persists_sample_portrait(env):
     assert row["icon_url"] == _CIRCLE
 
 
-async def test_team_workspace_dir_on_host_root(env):
+async def test_team_workspace_dir_on_host_root(
+    env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
     c, srv, auth = env
     assert srv.app_runtime is not None
+    home = srv.app_runtime.agent_registry.paths.root
     alpha = await _expert(c, auth, "alpha-ws")
     beta = await _expert(c, auth, "beta-ws")
-    home = srv.app_runtime.agent_registry.paths.root
-    picked = home / "team-picked-ws"
+
+    # Without workspace_root_dir policy, requested workspace_dir is ignored.
+    ignored = tmp_path / "team-ignored-ws"
+    unassigned = await c.post(
+        "/api/teams",
+        headers=auth,
+        json={
+            "name": "squad-no-policy",
+            "member_ids": [alpha, beta],
+            "config": {
+                "backend": {"type": "filesystem", "virtual_mode": True, "root_dir": "/"},
+                "workspace_dir": str(ignored),
+            },
+        },
+    )
+    assert unassigned.status_code == 200, unassigned.text
+    unassigned_id = unassigned.json()["agent_id"]
+    unassigned_detail = (await c.get(f"/api/agents/{unassigned_id}", headers=auth)).json()
+    assert unassigned_detail["config"]["workspace_dir"] == str(
+        (home / "agents" / unassigned_id).resolve()
+    )
+    assert not ignored.exists()
+
+    # With workspace_root_dir policy set, a chosen workspace_dir inside the root is kept and pinned.
+    me = (await c.get("/api/auth/me", headers=auth)).json()
+    set_root = await c.patch(
+        f"/api/users/{me['id']}",
+        headers=auth,
+        json={"workspace_root_dir": tmp_path.as_posix()},
+    )
+    assert set_root.status_code == 200, set_root.text
+
+    picked = tmp_path / "team-picked-ws"
     created = await c.post(
         "/api/teams",
         headers=auth,
@@ -89,7 +126,7 @@ async def test_team_workspace_dir_on_host_root(env):
     patched = await c.patch(
         f"/api/teams/{team_id}",
         headers=auth,
-        json={"name": "squad-ws", "config": {"workspace_dir": str(home / "team-moved-ws")}},
+        json={"name": "squad-ws", "config": {"workspace_dir": str(tmp_path / "team-moved-ws")}},
     )
     assert patched.status_code == 200, patched.text
     again = (await c.get(f"/api/agents/{team_id}", headers=auth)).json()
@@ -188,3 +225,70 @@ async def test_share_team_with_everyone_and_a_group(env):
     assert team_id in _team_ids((await c.get("/api/agents", headers=peer_auth)).json())
     assert team_id not in _team_ids((await c.get("/api/agents", headers=outsider_auth)).json())
     assert (await c.get(f"/api/teams/{team_id}", headers=outsider_auth)).status_code == 403
+
+
+async def test_patch_team_default_model_preserves_omitted_and_clears_null_to_auto(env):
+    c, _, auth = env
+    alpha = await _expert(c, auth, "alpha")
+    beta = await _expert(c, auth, "beta")
+    created = await c.post(
+        "/api/teams",
+        headers=auth,
+        json={
+            "name": "model-squad",
+            "member_ids": [alpha, beta],
+            "default_model": "openai/gpt-4o-mini",
+        },
+    )
+    assert created.status_code == 200, created.text
+    team_id = created.json()["agent_id"]
+    assert created.json()["default_model"] == "openai/gpt-4o-mini"
+
+    renamed = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"name": "model-squad-renamed"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["default_model"] == "openai/gpt-4o-mini"
+
+    updated = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"default_model": "openai/gpt-4.1"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["default_model"] == "openai/gpt-4.1"
+
+    cleared = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"default_model": None},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["default_model"] is None
+
+    fetched = await c.get(f"/api/teams/{team_id}", headers=auth)
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["default_model"] is None
+
+    listed = await c.get("/api/agents", headers=auth)
+    assert listed.status_code == 200, listed.text
+    row = next(item for item in listed.json() if item["agent_id"] == team_id)
+    assert row["default_model"] is None
+
+    restored = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"default_model": "openai/gpt-4o-mini"},
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["default_model"] == "openai/gpt-4o-mini"
+
+    blank = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"default_model": "   "},
+    )
+    assert blank.status_code == 200, blank.text
+    assert blank.json()["default_model"] is None

@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import time
 
 import pytest
+from packaging.requirements import Requirement
 
+from octop.infra.agents.providers import onnx_service
+from octop.infra.backend import opensandbox_deps
+from octop.infra.knowledge import ocr
 from octop.infra.utils import runtime_packages as mod
 
 
@@ -94,7 +99,18 @@ def test_install_packages_bootstraps_pip_on_missing_module(monkeypatch) -> None:
     assert any(cmd[:3] == [sys.executable, "-m", "ensurepip"] for cmd in calls)
 
 
-def test_install_packages_extra_fallback(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "spec",
+    [
+        onnx_service._LOCAL_EMBEDDING_SPEC,
+        ocr._LOCAL_SPEC,
+        ocr._PDF_SPEC,
+        opensandbox_deps._OPENSANDBOX_SPEC,
+    ],
+)
+@pytest.mark.parametrize("uv_bin", ["/usr/bin/uv", None])
+def test_install_packages_never_requests_octop(monkeypatch, spec, uv_bin) -> None:
+    """A failed install must not fall back to resolving ``octop`` (#1964: app downgrade)."""
     calls: list[list[str]] = []
 
     class FakeProc:
@@ -102,12 +118,18 @@ def test_install_packages_extra_fallback(monkeypatch) -> None:
         stderr = "network error"
         stdout = ""
 
-    monkeypatch.setattr(mod, "find_uv_binary", lambda: None)
+    monkeypatch.setattr(mod, "find_uv_binary", lambda: uv_bin)
     monkeypatch.setattr(subprocess, "run", lambda cmd, **_kw: calls.append(list(cmd)) or FakeProc())
-    spec = mod.PackageInstallSpec(packages=("fastembed>=0.4",), extra_fallback="local-embedding")
     with pytest.raises(RuntimeError, match="Could not install optional Python components"):
         mod.install_packages(spec, is_satisfied=lambda: False)
-    assert any("octop[local-embedding]" in cmd for cmd in calls)
+    install_cmds = [cmd for cmd in calls if "install" in cmd]
+    assert install_cmds
+    for cmd in install_cmds:
+        reqs = cmd[cmd.index("install") + 1 :]
+        args = [arg for arg in reqs if not arg.startswith("-") and arg != sys.executable]
+        names = {Requirement(arg).name for arg in args}
+        assert names == {Requirement(pkg).name for pkg in spec.packages}
+        assert "octop" not in names
 
 
 def test_find_uv_binary_uses_custom_search_paths(monkeypatch, tmp_path) -> None:
@@ -123,3 +145,63 @@ def test_install_failed_message_hides_shell_commands() -> None:
     msg = mod._install_failed_message("No module named pip")
     assert "pip install" not in msg
     assert "uv sync" not in msg
+
+
+async def test_async_install_streams_both_outputs_before_exit(monkeypatch, tmp_path) -> None:
+    monkeypatch.delattr(mod.os, "set_blocking", raising=False)
+    ack = tmp_path / "ack"
+    script = (
+        "import pathlib, sys, time\n"
+        "print('Collecting example', flush=True)\n"
+        "while not pathlib.Path(sys.argv[1]).exists(): time.sleep(0.01)\n"
+        "sys.stderr.write('Prepared 1 package\\rInstalled 1 package')\n"
+    )
+    cmd = [sys.executable, "-c", script, str(ack)]
+    monkeypatch.setattr(mod, "build_install_commands", lambda _: [cmd])
+    lines = []
+
+    def progress(line):
+        lines.append(line)
+        ack.touch()
+
+    assert (
+        await mod.install_packages_async(["example"], timeout=5, on_progress=progress)
+        == "installed"
+    )
+    assert lines == ["Collecting example", "Prepared 1 package", "Installed 1 package"]
+
+
+def test_install_progress_keeps_draining_after_callback_error() -> None:
+    cmd = [
+        sys.executable,
+        "-c",
+        "import sys; print('Collecting'); print('x' * 131072); sys.stdout.write('Installed')",
+    ]
+    lines = []
+
+    def progress(line: str) -> None:
+        if line in {"Collecting", "Installed"}:
+            lines.append(line)
+            raise RuntimeError("progress listener unavailable")
+
+    assert mod._run_install_command(cmd, timeout=5, on_progress=progress) == (True, "")
+    assert lines == ["Collecting", "Installed"]
+
+
+def test_install_progress_preserves_bounded_error_tail() -> None:
+    cmd = [
+        sys.executable,
+        "-c",
+        "import sys; print('x' * 5000, flush=True); sys.exit('No module named pip')",
+    ]
+    ok, detail = mod._run_install_command(cmd, timeout=5, on_progress=lambda _: None)
+    assert not ok and len(detail) == 800
+    assert mod._pip_missing_output(detail)
+
+
+def test_install_progress_deadline_includes_partial_and_silent_output() -> None:
+    cmd = [sys.executable, "-u", "-c", "import time; print('partial', end=''); time.sleep(30)"]
+    started = time.monotonic()
+    result = mod._run_install_command(cmd, timeout=1, on_progress=lambda _: None)
+    assert result == (False, "timed out")
+    assert time.monotonic() - started < 5

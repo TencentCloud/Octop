@@ -3,20 +3,31 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import importlib
 import json
 import logging
 import os
+import random
 import re
 import shutil
+import sys
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterable, Sequence
 from contextlib import asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from octop_harness import HarnessAgent, HarnessAgentConfig, HarnessAgentManager
+from octop_harness.backends import (
+    destroy_persistent_sandbox,
+    e2b_compat_spec_lifecycle,
+    e2b_compat_spec_scope,
+    spec_has_ephemeral_sandbox,
+    spec_has_remote_sandbox,
+)
 from octop_harness.registry import AgentEntry
 from octop_harness.security.models import SecurityPolicy
 from octop_memory import MemoryService
@@ -37,7 +48,11 @@ from octop.infra.agents.memory.backend import memory_backend_from_agent_config
 from octop.infra.agents.memory.slim import MemorySlimCoordinator
 from octop.infra.agents.memory_shared_access import shared_memory_tools
 from octop.infra.agents.providers import HostModelFactory, ProviderStore, sync_providers_to_harness
-from octop.infra.agents.providers.health import ModelHealthRegistry
+from octop.infra.agents.providers.health import (
+    ModelHealthRegistry,
+    provider_status,
+    transient_model_failure,
+)
 from octop.infra.agents.providers.reasoning import reasoning_request_parameters
 from octop.infra.agents.security import SecuritySettingsStore, ToolGuardRulesStore
 from octop.infra.agents.security.hitl_session import (
@@ -49,6 +64,7 @@ from octop.infra.agents.security.hitl_session import (
 from octop.infra.agents.settings.acp import ACPSettingsStore, runtime_acp_config
 from octop.infra.agents.settings.cls_observability import (
     ClsAgentApplication,
+    ClsMetadata,
     ClsObservabilitySettings,
     ClsObservabilitySettingsStore,
     env_cls_enabled,
@@ -95,6 +111,7 @@ from octop.infra.agents.settings.runtime_limits import (
 from octop.infra.agents.settings.runtime_limits import (
     resolve_context_max_tokens as config_context_max_tokens,
 )
+from octop.infra.backend.adapter import cube_spec_scope
 from octop.infra.backend.docker_spec import (
     enrich_docker_backend_spec,
     inject_docker_global_environment,
@@ -112,6 +129,7 @@ from octop.infra.connectors.builder import (
 )
 from octop.infra.connectors.service import ConnectorService
 from octop.infra.db.repos.audit import ACTOR_SYSTEM
+from octop.infra.desktop import desktop_shell_enabled
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.skills.presentation import apply_skill_presentation, localize_skill_summary
 from octop.infra.skills.skill_package_store import SkillPackageStore
@@ -135,10 +153,22 @@ if TYPE_CHECKING:
     from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
+_BUILTIN_MCP_FAILURE_COOLDOWN_S = 60.0
 
 install_acp_permission_queue()
 install_acp_tool_titles()
 install_acp_file_edits()
+
+
+def _log_desktop_start_stage(started: float, stage: str) -> None:
+    if sys.platform == "win32" and desktop_shell_enabled():
+        logger.info(
+            "Desktop agent startup pid=%d start=%.6f stage=%s monotonic=%.6f",
+            os.getpid(),
+            started,
+            stage,
+            time.monotonic(),
+        )
 
 
 def _model_retry_on_failure(
@@ -569,6 +599,47 @@ def _bind_custom_mcp_tools(
     agent._mcp_attached_user = attached
 
 
+_WINDOWS_PROVIDER_SDKS: dict[str, str] = {
+    "openai": "langchain_openai",
+    "openai_responses": "langchain_openai",
+    "anthropic": "langchain_anthropic",
+}
+
+
+def _preload_windows_provider_sdks(
+    providers: object,
+    *,
+    platform: str | None = None,
+) -> list[str]:
+    """Import configured provider SDKs on the main thread on Windows.
+
+    Prevents ``.pyd`` imports from racing with AnyIO ``WorkerThread.start()``
+    during the first lazy agent build after uvicorn starts listening.
+    """
+    if (sys.platform if platform is None else platform) != "win32":
+        return []
+    if not isinstance(providers, Iterable):
+        return []
+
+    seen: set[str] = set()
+    loaded: list[str] = []
+    for provider in providers:
+        proto = getattr(provider, "protocol", None)
+        if not isinstance(proto, str):
+            continue
+        sdk = _WINDOWS_PROVIDER_SDKS.get(proto.strip().lower())
+        if sdk is None or sdk in seen or sdk in sys.modules:
+            continue
+        seen.add(sdk)
+        try:
+            importlib.import_module(sdk)
+        except Exception:
+            logger.debug("failed to preload Windows provider SDK %s", sdk, exc_info=True)
+            continue
+        loaded.append(sdk)
+    return loaded
+
+
 # ---------------------------------------------------------------------------
 # AgentManager
 # ---------------------------------------------------------------------------
@@ -577,8 +648,9 @@ def _bind_custom_mcp_tools(
 class AgentManager:
     """Process-wide singleton: owns harness HarnessAgentManager + all HarnessAgent instances.
 
-    On boot, loads all enabled agents from the DB and registers them with the
-    harness HarnessAgentManager. Provides CRUD that stays in sync between DB and runtime.
+    On boot, reads enabled agents from the DB. Agents already marked ``running``
+    stay unloaded until this process actually uses them. Provides CRUD that
+    stays in sync between DB and runtime.
 
     Row data is always read directly from the DB — no in-process row cache —
     so callers always see the latest persisted state.
@@ -615,6 +687,7 @@ class AgentManager:
         self._plugin_manager = plugin_manager
         self._cron_manager: CronManager | None = None
         self._proactive_scheduler: ProactiveCareScheduler | None = None
+        self._on_agent_started: Callable[[str], Awaitable[None]] | None = None
         self._team_processor: Any | None = None
         self._hitl_session_store: HitlSessionPolicyStore | None = None
         from octop.infra.agents.teams import TeamJobTracker, TeamService
@@ -639,16 +712,17 @@ class AgentManager:
         self._active_invocations: dict[str, int] = {}
         # Background workspace archives of CubeSandbox turns (one task per agent).
         self._archive_tasks: dict[str, asyncio.Task[None]] = {}
+        self._archive_dirty: set[str] = set()
         self._invocation_waiters: dict[str, int] = {}
         self._history_backfills: dict[str, asyncio.Event] = {}
         # Agents whose SQLite file should be rebuilt once they are idle.
         self._reclaim_pending: set[str] = set()
-        self._reclaim_holds: dict[str, asyncio.Event] = {}
+        self._maintenance_holds: dict[str, asyncio.Event] = {}
         self._reclaim_task: asyncio.Task[None] | None = None
         self._reclaim_sweep_task: asyncio.Task[None] | None = None
         self._reclaim_wake: asyncio.Event | None = None
-        self._reload_dirty: set[str] = set()
-        self._reload_worker_running: dict[str, bool] = {}
+        # Pending rebuilds, carrying the connector user for shared agents.
+        self._reload_dirty: dict[str, int | None] = {}
         self._bootstrap_graph_refresh_pending: set[str] = set()
         # Completion latch set by the bootstrap callback. Do not cache False:
         # the middleware can complete between dashboard polls.
@@ -679,6 +753,7 @@ class AgentManager:
         self._tool_guard_rules = ToolGuardRulesStore(paths=paths, settings=repos.settings_repo)
         self._providers = ProviderStore(
             provider_repo=repos.provider_repo,
+            paths=paths,
         )
         self._host_models = HostModelFactory()
         self._model_health = ModelHealthRegistry()
@@ -692,6 +767,10 @@ class AgentManager:
         self._mcp_tool_cache: dict[tuple[int, str, str], list[Any]] = {}
         self._mcp_tool_cache_locks: dict[tuple[int, str], asyncio.Lock] = {}
         self._mcp_tool_cache_guard = asyncio.Lock()
+        self._mcp_tool_cache_global_gen: int = 0
+        self._mcp_tool_cache_user_gen: dict[int, int] = {}
+        self._mcp_tool_cache_entry_gen: dict[tuple[int, str], int] = {}
+        self._builtin_mcp_failures: dict[tuple[int, str], tuple[float, int | None, str]] = {}
         # Sanitized plugin tool name → original label (per agent, rebuilt on reload).
         self._plugin_tool_labels: dict[str, dict[str, str]] = {}
 
@@ -723,7 +802,10 @@ class AgentManager:
         self._tool_guard_rules = ToolGuardRulesStore(
             paths=self._paths, settings=repos.settings_repo
         )
-        self._providers = ProviderStore(provider_repo=repos.provider_repo)
+        self._providers = ProviderStore(
+            provider_repo=repos.provider_repo,
+            paths=self._paths,
+        )
         self._connector_svc = ConnectorService(
             repo=repos.connector_repo,
             secret_repo=repos.secret_repo,
@@ -734,6 +816,10 @@ class AgentManager:
     def set_cron_manager(self, cron_manager: CronManager) -> None:
         """Attach the process-wide CronManager (must be set before boot())."""
         self._cron_manager = cron_manager
+
+    def set_on_agent_started(self, callback: Callable[[str], Awaitable[None]] | None) -> None:
+        """Run after an expert finishes loading. Used to deliver a pending channel intro."""
+        self._on_agent_started = callback
 
     def set_proactive_scheduler(self, scheduler: ProactiveCareScheduler) -> None:
         """Attach the process-wide proactive-care scheduler (optional; used after create/delete)."""
@@ -753,9 +839,26 @@ class AgentManager:
     def teams(self) -> Any:
         return self._teams
 
-    async def boot(self) -> None:
+    async def boot(self, *, agent_ids: frozenset[str] | None = None) -> None:
+        """Start the harness runtime and agents.
+
+        When ``agent_ids`` is set (``octop acp``), only those agents start,
+        including rows whose ``last_state`` is ``stopped`` or ``running``.
+        Full ``octop run`` leaves a previously running expert unloaded until
+        the next use, and starts an enabled expert that has not run yet.
+        """
+        from octop.infra.agents.middleware.lazy_prompt_caching import (  # noqa: PLC0415
+            install_lazy_prompt_caching,
+        )
+        from octop.infra.agents.middleware.subagent_model_access import (  # noqa: PLC0415
+            install_subagent_model_guard,
+        )
+
+        install_lazy_prompt_caching()
+        install_subagent_model_guard()
         self._tool_guard_rules.ensure_seeded()
         providers = self._providers.build_harness_configs()
+        _preload_windows_provider_sdks(providers)
         self._harness_manager = HarnessAgentManager(
             providers=providers,
             langfuse=self._resolve_observability_harness_config(),
@@ -786,8 +889,18 @@ class AgentManager:
 
         rows = self._repos.agent_repo.list_all(include_disabled=False)
         for row in rows:
-            if row.last_state == "stopped":
-                continue
+            if agent_ids is not None:
+                if row.agent_id not in agent_ids:
+                    continue
+            else:
+                if row.last_state == "stopped":
+                    continue
+                # ``running`` survives restart, but the harness does not. The next
+                # conversation or scheduled run loads it. Pending covers a failed
+                # first start that has not succeeded yet. ``octop acp`` passes
+                # ``agent_ids`` and needs those harnesses in this process now.
+                if row.last_state == "running" or self._expert_runtime_pending(row):
+                    continue
             try:
                 await asyncio.wait_for(
                     self._start_agent(row),
@@ -814,6 +927,7 @@ class AgentManager:
                 )
 
     async def shutdown(self) -> None:
+        self._reload_dirty.clear()
         # The idle sweep reads the control-plane DB on a worker thread. Wait for
         # that read to finish before the caller closes the shared connection.
         sweep = self._reclaim_sweep_task
@@ -997,12 +1111,19 @@ class AgentManager:
                 config["persona"] = spec.persona_mbti.upper()
             from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
                 DEFAULT_SYSTEM_FILES_PATH,
+                assert_backend_not_control_plane,
+                assert_safe_workspace_dir,
+                default_agent_workspace_dir,
                 seed_workspace_dir_on_create,
             )
             from octop.infra.users.resource_policy import (
+                POLICY_MAX_AGENTS,
+                POLICY_WORKSPACE_ROOT_DIR,
                 apply_default_backend_type,
                 apply_workspace_root_to_config,
                 assert_agent_quota_available,
+                effective_workspace_root_dir,
+                max_agents_of,
                 raise_if_backend_outside_user_root,
                 raise_if_backend_types_disallowed,
                 raise_if_workspace_dir_outside_user_root,
@@ -1020,9 +1141,13 @@ class AgentManager:
                 apply_managed_backend(config)
                 pin_managed_runtime(config)
                 raw_workspace = config.get("workspace_dir")
-                if not isinstance(raw_workspace, str) or not raw_workspace.strip():
+                if spec.user_id is None and (
+                    not isinstance(raw_workspace, str) or not raw_workspace.strip()
+                ):
                     config["workspace_dir"] = managed_default_workspace(agent_id)
-                require_managed_fields(config)
+                runner_raw = config.get("managed_runner")
+                if not isinstance(runner_raw, str) or not runner_raw.strip():
+                    require_managed_fields(config)
             elif spec.user_id is not None:
                 apply_default_backend_type(self._repos.user_policy_repo, spec.user_id, config)
             if spec.user_id is not None:
@@ -1043,24 +1168,56 @@ class AgentManager:
                     spec.user_id,
                     config.get("backend"),
                 )
-                raise_if_workspace_dir_outside_user_root(
-                    self._repos.user_policy_repo,
-                    spec.user_id,
-                    config,
+                allowed_workspace_root = effective_workspace_root_dir(
+                    self._repos.user_policy_repo.get(spec.user_id, POLICY_WORKSPACE_ROOT_DIR)
                 )
+                if allowed_workspace_root is None:
+                    # Without an admin-configured workspace_root_dir policy, ignore
+                    # any request-supplied workspace_dir and use the server-assigned
+                    # directory for this agent.
+                    config.pop("workspace_dir", None)
+                else:
+                    raise_if_workspace_dir_outside_user_root(
+                        self._repos.user_policy_repo,
+                        spec.user_id,
+                        config,
+                    )
                 self._assert_named_storage_backends(spec.user_id, config.get("backend"))
                 raise_if_backend_types_disallowed(
                     self._repos.user_policy_repo,
                     spec.user_id,
                     config.get("backend"),
                     named_kind=self._named_storage_kind,
-                    require_present=True,
                 )
                 self._assert_model_ref(spec.user_id, spec.default_model)
 
-            # Create-time: user-assigned workspace_dir wins; otherwise default+encode.
+            assert_backend_not_control_plane(
+                config.get("backend"),
+                paths=self._paths,
+                agent_id=agent_id,
+                storage_backend_repo=getattr(self._repos, "storage_backend_repo", None),
+            )
+            raw_explicit_ws = config.get("workspace_dir")
+            workspace_dir_was_configured = isinstance(raw_explicit_ws, str) and bool(
+                raw_explicit_ws.strip()
+            )
+            if isinstance(raw_explicit_ws, str) and raw_explicit_ws.strip():
+                assert_safe_workspace_dir(
+                    raw_explicit_ws,
+                    config,
+                    paths=self._paths,
+                    agent_id=agent_id,
+                )
+
+            # Create-time: user-assigned workspace_dir wins when allowed by policy;
+            # otherwise allocate the server-assigned default directory.
             # After insert, resolve_workspace_dir reads the DB value as source of truth.
-            seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id)
+            # Defer mkdir until the atomic quota check succeeds.
+            seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id, ensure=False)
+            if kind == "managed":
+                from octop.infra.agents.managed import require_managed_fields  # noqa: PLC0415
+
+                require_managed_fields(config)
             # ``system_files_path`` is an internal layout control and must not
             # be user-configurable. New agents always use the default prefix.
             config.pop("system_files_path", None)
@@ -1073,6 +1230,23 @@ class AgentManager:
                     config["system_files_path"] = managed_project_root(runner)
             profile = extract_profile_from_config(config)
             config = strip_profile_config(config)
+            from octop.infra.agents.experts.lazy_runtime import (  # noqa: PLC0415
+                mark_runtime_pending,
+                should_defer_expert_runtime,
+            )
+
+            template_for_defer = spec.template_name or profile.get("template_name")
+            published_for_defer = spec.published_expert_id or profile.get("published_expert_id")
+            kind_for_defer = spec.kind if spec.kind in {"expert", "team"} else "expert"
+            defer_runtime = should_defer_expert_runtime(
+                kind=kind_for_defer,
+                template_name=template_for_defer if isinstance(template_for_defer, str) else None,
+                published_expert_id=(
+                    published_for_defer if isinstance(published_for_defer, str) else None
+                ),
+            )
+            if defer_runtime:
+                mark_runtime_pending(config)
             package_ids_json = (
                 dump_id_list(spec.skill_package_ids)
                 if spec.skill_package_ids is not None
@@ -1123,7 +1297,25 @@ class AgentManager:
                 knowledge_base_ids=knowledge_ids_json,
                 mcp_servers=mcp_servers_json,
                 kind=kind,
+                max_agents=(
+                    max_agents_of(self._repos.user_policy_repo.get(spec.user_id, POLICY_MAX_AGENTS))
+                    if spec.user_id is not None and kind != "team"
+                    else None
+                ),
             )
+            try:
+                if workspace_dir_was_configured:
+                    seed_workspace_dir_on_create(config, paths=self._paths, agent_id=agent_id)
+                else:
+                    default_agent_workspace_dir(
+                        self._paths,
+                        agent_id,
+                        cfg=config,
+                        ensure=True,
+                    )
+            except OSError:
+                self._repos.agent_repo.delete(agent_id)
+                raise
             row = self._repos.agent_repo.get(agent_id)
             assert row is not None
             if spec.is_shared:
@@ -1153,7 +1345,13 @@ class AgentManager:
                 except Exception:
                     await self._abort_incomplete_create(agent_id)
                     raise
-            if defer_bootstrap:
+            if defer_runtime:
+                # Chat treats ``running`` as ready. The harness stays unloaded
+                # until the first turn or an explicit start.
+                self._repos.agent_repo.set_state(agent_id, "running", error=None)
+                row = self._repos.agent_repo.get(agent_id)
+                assert row is not None
+            elif defer_bootstrap:
                 self._repos.agent_repo.set_state(agent_id, "starting")
                 row = self._repos.agent_repo.get(agent_id)
                 assert row is not None
@@ -1169,7 +1367,8 @@ class AgentManager:
                         await self._abort_incomplete_create(agent_id)
                     raise
                 if agent is not None and spec.kind == "team":
-                    if self._spec_is_opensandbox(self._backend_spec_for_row(row)):
+                    team_backend = self._backend_spec_for_row(row)
+                    if spec_has_ephemeral_sandbox(team_backend):
                         from octop.infra.agents.teams.service import seed_team_template
 
                         workspace = self._backend_workspace_for_row(row)
@@ -1178,7 +1377,8 @@ class AgentManager:
                             member_ids=list(spec.member_ids or []),
                         )
                 elif agent is not None and spec.template_name:
-                    if self._spec_is_opensandbox(self._backend_spec_for_row(row)):
+                    expert_backend = self._backend_spec_for_row(row)
+                    if spec_has_ephemeral_sandbox(expert_backend):
                         await self._seed_expert_template(row, spec.template_name)
                     reload = getattr(agent, "reload_subagents", None)
                     if callable(reload):
@@ -1263,8 +1463,11 @@ class AgentManager:
             out["system_files_path"] = current_raw["system_files_path"]
         else:
             out.pop("system_files_path", None)
-        if pin_workspace_dir and "workspace_dir" in current_raw:
-            out["workspace_dir"] = current_raw["workspace_dir"]
+        if pin_workspace_dir:
+            if "workspace_dir" in current_raw:
+                out["workspace_dir"] = current_raw["workspace_dir"]
+            else:
+                out.pop("workspace_dir", None)
         return out
 
     async def update(self, agent_id: str, **kwargs: Any) -> AgentRow:
@@ -1300,21 +1503,34 @@ class AgentManager:
                 agent_id, parsed_profile_cfg, pin_workspace_dir=True
             )
             owner_row = self._repos.agent_repo.get(agent_id)
+            previous_cfg = parse_config_json(owner_row.config_json) if owner_row is not None else {}
             if owner_row is not None and getattr(owner_row, "kind", None) == "managed":
                 from octop.infra.agents.managed import preserve_managed_config  # noqa: PLC0415
 
                 preserve_managed_config(
                     parsed_profile_cfg,
-                    parse_config_json(owner_row.config_json),
+                    previous_cfg,
                 )
+            if "backend" not in parsed_profile_cfg and "backend" in previous_cfg:
+                parsed_profile_cfg["backend"] = previous_cfg["backend"]
             if (
                 not compaction_set
                 and COMPACTION_CONFIG_KEY not in parsed_profile_cfg
                 and owner_row is not None
             ):
-                previous = parse_config_json(owner_row.config_json).get(COMPACTION_CONFIG_KEY)
+                previous = previous_cfg.get(COMPACTION_CONFIG_KEY)
                 if isinstance(previous, dict):
                     parsed_profile_cfg[COMPACTION_CONFIG_KEY] = previous
+            from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
+                assert_backend_not_control_plane,
+            )
+
+            assert_backend_not_control_plane(
+                parsed_profile_cfg.get("backend"),
+                paths=self._paths,
+                agent_id=agent_id,
+                storage_backend_repo=getattr(self._repos, "storage_backend_repo", None),
+            )
             if owner_row is not None and owner_row.user_id is not None:
                 from octop.infra.users.resource_policy import (
                     POLICY_WORKSPACE_ROOT_DIR,
@@ -1353,7 +1569,7 @@ class AgentManager:
                     owner_row.user_id,
                     parsed_profile_cfg.get("backend"),
                     named_kind=self._named_storage_kind,
-                    previous=parse_config_json(owner_row.config_json).get("backend"),
+                    previous=previous_cfg.get("backend"),
                 )
             lifted = extract_profile_from_config(parsed_profile_cfg)
             kwargs["config_json"] = dumps_config(parsed_profile_cfg)
@@ -1432,10 +1648,24 @@ class AgentManager:
                     logger.exception("failed to drop deleted expert %s from team rosters", agent_id)
             await asyncio.to_thread(self._quiesce_octop_memory, agent_id)
             await self._harness_manager.aremove_agent(agent_id)  # type: ignore[union-attr]
-            cube = self._agent_cube_spec(cfg.get("backend"))
-            if cube is not None:
+            try:
+                # ``named`` refs must be expanded before the sandbox is detected.
+                backend_spec = self._backend_spec_for_row(row, cfg=cfg)
+            except (OctopError, ValueError):
+                logger.warning("cannot resolve backend of %s; skip CubeSandbox cleanup", agent_id)
+                backend_spec = None
+            if (
+                self._agent_cube_spec(backend_spec) is not None
+                or self._agent_persistent_e2b_compat_spec(backend_spec) is not None
+            ):
+                prepared = self._prepare_e2b_compat_backend(
+                    self._prepare_cube_backend(backend_spec, row, include_workspace_backup=False),
+                    row,
+                )
                 await asyncio.to_thread(
-                    self._destroy_agent_cube_sandbox, self._prepare_cube_backend(cube, row)
+                    destroy_persistent_sandbox,
+                    prepared,
+                    scopes=("agent",),
                 )
         self._bootstrap_known.pop(agent_id, None)
         self._plugin_tool_labels.pop(agent_id, None)
@@ -1476,7 +1706,96 @@ class AgentManager:
             row = self._repos.agent_repo.get(agent_id)
             if row is None:
                 raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+            cfg = self._agent_config_dict(row)
+            try:
+                self._assert_backend_types_allowed_for_row(row, cfg.get("backend"))
+            except OctopError as exc:
+                self._repos.agent_repo.set_state(
+                    agent_id, "failed", error=format_agent_start_error(exc)
+                )
+                raise
+            if self._expert_runtime_pending(row):
+                await self.ensure_expert_runtime(agent_id, honor_stopped=False)
+                return
             await self._start_agent(row, init_workspace=False)
+
+    def _expert_runtime_pending(self, row: AgentRow) -> bool:
+        from octop.infra.agents.experts.lazy_runtime import runtime_pending  # noqa: PLC0415
+
+        return runtime_pending(self._agent_config_dict(row))
+
+    def _clear_expert_runtime_pending(self, agent_id: str) -> None:
+        from octop.infra.agents.experts.lazy_runtime import (  # noqa: PLC0415
+            PENDING_KEY,
+            runtime_pending,
+        )
+
+        cfg = self.get_config(agent_id)
+        if not runtime_pending(cfg):
+            return
+        cfg.pop(PENDING_KEY, None)
+        self.persist_harness_config(agent_id, cfg)
+
+    async def ensure_expert_runtime(self, agent_id: str, *, honor_stopped: bool = True) -> None:
+        """Load a harness the process does not have yet.
+
+        Used on the first conversation or scheduled run after start, and for
+        a template expert that has never been seeded. No-op once loaded, and
+        when the user has stopped the agent (unless ``honor_stopped`` is
+        false, i.e. an explicit start).
+        """
+        # object.__new__ stubs never attach a harness manager; a live manager
+        # always has the attribute, even before boot.
+        if not hasattr(self, "_harness_manager"):
+            return
+        if self._octop_harness_or_none(agent_id) is not None:
+            return
+        # Unit stubs construct AgentManager without repos; a live manager always has them.
+        if getattr(self, "_repos", None) is None:
+            return
+        row = self._repos.agent_repo.get(agent_id)
+        if row is None:
+            return
+        state = (row.last_state or "").strip().lower()
+        if honor_stopped and state == "stopped":
+            return
+        pending = self._expert_runtime_pending(row)
+        if state != "running" and not pending:
+            return
+        # ``_start_agent`` already serializes registration. A second caller
+        # sees the harness in place; re-seeding an OpenSandbox workspace is an
+        # overwrite of the same files.
+        agent = await self._start_agent(row, init_workspace=True)
+        if agent is None and self._octop_harness_or_none(row.agent_id) is None:
+            return
+        if pending and self._spec_is_ephemeral_remote(self._authorized_backend_spec_for_row(row)):
+            live = agent or self._octop_harness_or_none(row.agent_id)
+            if row.template_name:
+                # Create wrote these files only when the backend was a local disk.
+                # The live sandbox is still empty, so seed it now.
+                await self._seed_expert_template(row, row.template_name)
+            elif (row.published_expert_id or "").strip():
+                # Published snapshots were copied onto the host stand-in at create.
+                await self._push_host_seed_into_live(row, live)
+            reload = getattr(live, "reload_subagents", None) if live is not None else None
+            if callable(reload):
+                await asyncio.to_thread(reload)
+        if pending:
+            self._clear_expert_runtime_pending(row.agent_id)
+
+    async def ensure_opensandbox_expert_runtime(self, agent_id: str) -> None:
+        """Start a cold expert whose files live in a remote sandbox.
+
+        Local templates are copied at create. OpenSandbox and ephemeral E2B
+        skip that copy until a harness exists, so publishing the workspace
+        has to load it.
+        """
+        row = self._repos.agent_repo.get(agent_id)
+        if row is None or not self._spec_is_ephemeral_remote(
+            self._authorized_backend_spec_for_row(row)
+        ):
+            return
+        await self.ensure_expert_runtime(agent_id)
 
     def _lifecycle_lock_for(self, agent_id: str) -> asyncio.Lock:
         lock = self._agent_lifecycle_locks.get(agent_id)
@@ -1498,12 +1817,20 @@ class AgentManager:
         return "already exists in the registry" in str(exc)
 
     def _octop_harness_or_none(self, agent_id: str) -> HarnessAgent | None:
-        if self._harness_manager is None:
+        harness = getattr(self, "_harness_manager", None)
+        if harness is None:
+            return None
+        getter = getattr(harness, "get_agent", None)
+        if not callable(getter):
             return None
         try:
-            return self._harness_manager.get_agent(agent_id).agent
+            entry = getter(agent_id)
         except KeyError:
             return None
+        agent = getattr(entry, "agent", None)
+        if agent is None:
+            return None
+        return cast(HarnessAgent, agent)
 
     async def stop(self, agent_id: str) -> None:
         """Unload agent from harness runtime and persist ``last_state=stopped``."""
@@ -1640,6 +1967,11 @@ class AgentManager:
     def get_row(self, agent_id: str) -> AgentRow | None:
         """Look up an agent row by its public agent_id (ULID). Returns None if absent."""
         return self._repos.agent_repo.get(agent_id)
+
+    @property
+    def connector_service(self) -> ConnectorService:
+        """The connector service agents load MCP specs from."""
+        return self._connector_svc
 
     def workspace_for_agent(self, agent_id: str) -> Any | None:
         """Return the agent's :class:`BackendWorkspace`.
@@ -1837,7 +2169,9 @@ class AgentManager:
         try:
             agent = self.get_agent(agent_id)
         except OctopError:
-            return False
+            # A cold expert is not unloaded onboarding. The marker lives on the
+            # workspace, which can be read without registering the harness.
+            return self._bootstrap_marker_on_workspace(agent_id)
         if self._bootstrap_known.get(agent_id) is True:
             return True
         try:
@@ -1854,6 +2188,32 @@ class AgentManager:
         if known:
             self._bootstrap_known[agent_id] = True
         return known
+
+    def _bootstrap_marker_on_workspace(self, agent_id: str) -> bool:
+        if self.get_row(agent_id) is None:
+            return False
+        from octop_harness.middleware.bootstrap import bootstrap_marker_exists
+
+        try:
+            workspace = self.workspace_for_agent(agent_id)
+        except Exception:
+            logger.warning(
+                "bootstrap marker check failed for cold agent %s; assuming bootstrapped",
+                agent_id,
+                exc_info=True,
+            )
+            return True
+        if workspace is None:
+            return False
+        try:
+            return bool(bootstrap_marker_exists(workspace))
+        except Exception:
+            logger.warning(
+                "bootstrap marker check failed for cold agent %s; assuming bootstrapped",
+                agent_id,
+                exc_info=True,
+            )
+            return True
 
     def find_agents_using_provider(self, provider_name: str) -> list[dict[str, str]]:
         """Return agents referencing *provider_name* in config or default_model."""
@@ -1891,6 +2251,21 @@ class AgentManager:
             return self._harness_manager.get_agent(agent_id).agent
         except KeyError:
             raise self._unavailable_error(agent_id) from None
+
+    def is_loaded(self, agent_id: str) -> bool:
+        """True when this process currently holds a live harness handle."""
+        return self._octop_harness_or_none(agent_id) is not None
+
+    def uses_live_remote_workspace(self, agent_id: str) -> bool:
+        """True when workspace files live in a sandbox that exists only with a harness."""
+        row = self.get_row(agent_id)
+        if row is None:
+            return False
+        try:
+            spec = self._authorized_backend_spec_for_row(row)
+        except Exception:
+            return False
+        return self._spec_is_ephemeral_remote(spec)
 
     def _unavailable_error(self, agent_id: str) -> OctopError:
         """Map a missing live harness handle to the right public error code."""
@@ -2022,11 +2397,11 @@ class AgentManager:
         """Rebuild the database now. False means it was deferred until idle."""
         deadline = time.monotonic() + wait_s
         while True:
-            if self._try_acquire_reclaim(agent_id):
+            if self._try_acquire_maintenance(agent_id):
                 try:
                     done = await asyncio.to_thread(self._compact_agent_database_sync, agent_id)
                 finally:
-                    self._release_reclaim(agent_id)
+                    self._release_maintenance(agent_id)
                 if done:
                     self._reclaim_pending.discard(agent_id)
                     return True
@@ -2037,24 +2412,26 @@ class AgentManager:
                 return False
             await asyncio.sleep(0.25)
 
-    def _try_acquire_reclaim(self, agent_id: str) -> bool:
-        if (
+    def _agent_busy(self, agent_id: str) -> bool:
+        return (
             self.is_agent_active(agent_id)
             or self._invocation_waiters.get(agent_id, 0) > 0
-            or agent_id in self._reclaim_holds
+            or agent_id in self._maintenance_holds
             or agent_id in self._history_backfills
-        ):
+        )
+
+    def _try_acquire_maintenance(self, agent_id: str) -> bool:
+        """Reserve an idle agent for compaction or reload before the first await."""
+        if self._agent_busy(agent_id):
             return False
-        self._reclaim_holds[agent_id] = asyncio.Event()
-        if self.is_agent_active(agent_id) or self._invocation_waiters.get(agent_id, 0) > 0:
-            self._release_reclaim(agent_id)
-            return False
+        self._maintenance_holds[agent_id] = asyncio.Event()
         return True
 
-    def _release_reclaim(self, agent_id: str) -> None:
-        event = self._reclaim_holds.pop(agent_id, None)
+    def _release_maintenance(self, agent_id: str) -> None:
+        event = self._maintenance_holds.pop(agent_id, None)
         if event is not None:
             event.set()
+            self._start_pending_reload(agent_id)
 
     def _ensure_reclaim_task(self) -> None:
         if self._reclaim_wake is None:
@@ -2111,7 +2488,7 @@ class AgentManager:
             while self._reclaim_pending:
                 finished_one = False
                 for agent_id in list(self._reclaim_pending):
-                    if not self._try_acquire_reclaim(agent_id):
+                    if not self._try_acquire_maintenance(agent_id):
                         continue
                     try:
                         done = await asyncio.to_thread(self._compact_agent_database_sync, agent_id)
@@ -2119,7 +2496,7 @@ class AgentManager:
                         logger.warning("idle compact failed agent=%s", agent_id, exc_info=True)
                         done = False
                     finally:
-                        self._release_reclaim(agent_id)
+                        self._release_maintenance(agent_id)
                     if done:
                         self._reclaim_pending.discard(agent_id)
                         finished_one = True
@@ -2177,11 +2554,7 @@ class AgentManager:
 
     def try_begin_history_backfill(self, agent_id: str) -> bool:
         """Reserve an idle agent for one history backfill without racing a new turn."""
-        if (
-            self.is_agent_active(agent_id)
-            or self._invocation_waiters.get(agent_id, 0) > 0
-            or agent_id in self._history_backfills
-        ):
+        if self._agent_busy(agent_id):
             return False
         self._history_backfills[agent_id] = asyncio.Event()
         return True
@@ -2191,22 +2564,28 @@ class AgentManager:
         event = self._history_backfills.pop(agent_id, None)
         if event is not None:
             event.set()
+            self._start_pending_reload(agent_id)
 
     async def _begin_invocation(self, agent_id: str) -> None:
         self._invocation_waiters[agent_id] = self._invocation_waiters.get(agent_id, 0) + 1
         try:
             while True:
-                event = self._history_backfills.get(agent_id) or self._reclaim_holds.get(agent_id)
+                event = self._history_backfills.get(agent_id) or self._maintenance_holds.get(
+                    agent_id
+                )
                 if event is None:
                     break
                 await event.wait()
+            self._active_invocations[agent_id] = self._active_invocations.get(agent_id, 0) + 1
         finally:
             waiting = self._invocation_waiters.get(agent_id, 1) - 1
             if waiting > 0:
                 self._invocation_waiters[agent_id] = waiting
             else:
                 self._invocation_waiters.pop(agent_id, None)
-        self._active_invocations[agent_id] = self._active_invocations.get(agent_id, 0) + 1
+                # Cancellation can leave no turn to deliver the next idle transition.
+                if not self.is_agent_active(agent_id):
+                    self._start_pending_reload(agent_id)
 
     def _end_invocation(self, agent_id: str) -> None:
         active = self._active_invocations.get(agent_id, 1) - 1
@@ -2214,34 +2593,53 @@ class AgentManager:
             self._active_invocations[agent_id] = active
         else:
             self._active_invocations.pop(agent_id, None)
+            self._start_pending_reload(agent_id)
             if agent_id in self._reclaim_pending:
                 self._ensure_reclaim_task()
             # A sandbox only keeps its workspace in the writable layer; mirror it
             # after the turn so a rebuild on another node can restore it.
             self._schedule_workspace_archive(agent_id)
 
-    def _schedule_workspace_archive(self, agent_id: str) -> None:
-        """Archive a CubeSandbox workspace in the background, at most one per agent.
+    def schedule_workspace_archive(self, agent_id: str) -> None:
+        """Archive a CubeSandbox workspace in the background, coalescing overlaps.
 
-        Runs after the turn is fully accounted for, so it never delays the reply.
-        Backends without ``archive_workspace`` (local, docker, filesystem) are
-        skipped silently.
+        Runs after a turn or workspace file mutation, so it never delays the
+        reply or upload response. If an archive is already in flight for this
+        agent, marks it dirty so one follow-up pass runs after the current pass
+        finishes. Backends without ``archive_workspace`` (local, docker,
+        filesystem) are skipped silently.
         """
-        if agent_id in self._archive_tasks:
+        if self._workspace_archiver(agent_id) is None:
             return
-        archive = self._workspace_archiver(agent_id)
-        if archive is None:
+        dirty = getattr(self, "_archive_dirty", None)
+        if dirty is None:
+            dirty = set()
+            self._archive_dirty = dirty
+        if agent_id in self._archive_tasks:
+            dirty.add(agent_id)
             return
 
         async def _run() -> None:
             try:
-                await asyncio.to_thread(archive)
-            except Exception:  # noqa: BLE001 - never fail a turn over a mirror
-                logger.warning("workspace archive failed for %s", agent_id, exc_info=True)
+                while True:
+                    dirty.discard(agent_id)
+                    current = self._workspace_archiver(agent_id)
+                    if current is None:
+                        return
+                    try:
+                        await asyncio.to_thread(current)
+                    except Exception:  # noqa: BLE001 - never fail a turn over a mirror
+                        logger.warning("workspace archive failed for %s", agent_id, exc_info=True)
+                        return
+                    if agent_id not in dirty:
+                        return
             finally:
                 self._archive_tasks.pop(agent_id, None)
 
         self._archive_tasks[agent_id] = asyncio.get_running_loop().create_task(_run())
+
+    def _schedule_workspace_archive(self, agent_id: str) -> None:
+        self.schedule_workspace_archive(agent_id)
 
     def _workspace_archiver(self, agent_id: str) -> Callable[[], int] | None:
         """Return the backend's archive callable, if this agent runs in a sandbox."""
@@ -2253,7 +2651,10 @@ class AgentManager:
             return None
         backend = getattr(agent, "backend", None)
         if not getattr(backend, "archives_workspace", False):
-            return None
+            default = getattr(backend, "default", None)
+            if not getattr(default, "archives_workspace", False):
+                return None
+            backend = default
         archive = getattr(backend, "archive_workspace", None)
         return archive if callable(archive) else None
 
@@ -2265,6 +2666,68 @@ class AgentManager:
         finally:
             self._end_invocation(agent_id)
 
+    def _chat_recovery(
+        self, agent_id: str, req: dict[str, Any], state: dict[str, Any]
+    ) -> dict[str, Any]:
+        from octop.infra.agents.managed import is_managed_agent
+
+        agent = self._octop_harness_or_none(agent_id)
+        protocol = getattr(agent, "protocol", None)
+        manual = state.pop("resume_checkpoint", None)
+        if getattr(protocol, "supports_model_resume", False) is not True or is_managed_agent(
+            self.get_row(agent_id)
+        ):
+            if manual:
+                raise ValueError("This agent does not support model recovery")
+            return {}
+        cfg = self.get_config(agent_id)
+        retry = resolve_model_retry(cfg)
+        attempts = cfg.get("turn_resume_max_attempts")
+        maximum = min(10, max(0, attempts)) if isinstance(attempts, int) else 0
+        # The signature is a guard, never a source of authority. Every request
+        # is rebuilt with the current user's permissions and resource policies.
+        scope = {
+            k: req.get(k)
+            for k in (
+                "agent_id",
+                "thread_id",
+                "user",
+                "allowed_tools",
+                "skills",
+                "mcp_servers",
+                "conversation_mode",
+            )
+        }
+        fingerprint = hashlib.sha256(
+            json.dumps(scope, sort_keys=True, default=str).encode()
+        ).hexdigest()
+        state.update(scope=fingerprint, maximum=maximum)
+        state.pop("checkpoint", None)
+        if manual and state.pop("resume_scope", None) != fingerprint:
+            raise ValueError("Turn resources changed, cannot resume")
+        opts = req.get("configurable") or {}
+        automatic = opts.get("octop_auto_route") is True
+        ref = str(req.get("model") or opts.get("model") or "")
+
+        def decide(exc: Exception, checkpoint: dict[str, Any]) -> float | None:
+            from langgraph.errors import GraphRecursionError
+
+            if isinstance(exc, GraphRecursionError) or transient_model_failure(exc):
+                state["checkpoint"] = checkpoint
+            count = int(state.get("count", 0))
+            if (
+                not transient_model_failure(exc)
+                or count >= maximum
+                or state.get("sent_partial")
+                or state.get("stopped")
+            ):
+                return None
+            state["interruption"] = provider_status(exc) or type(exc).__name__
+            delay = min(retry.max_delay, retry.initial_delay * 2**count) * random.uniform(0.8, 1.0)
+            return float(max(delay, self._model_health.retry_after(ref) if automatic else 0.0))
+
+        return {"on_model_failure": decide, "resume_checkpoint": manual}
+
     async def stream(self, agent_id: str, request: dict[str, Any]) -> AsyncIterator[Any]:
         """Stream harness chunks (Langfuse tracing handled inside octop-harness)."""
         if self._harness_manager is None:
@@ -2275,8 +2738,13 @@ class AgentManager:
             self._thread_execution_lock(agent_id, thread_id),
             self._track_invocation(agent_id),
         ):
+            await self.ensure_expert_runtime(agent_id)
             self._apply_pending_bootstrap_graph_refresh(agent_id)
+            request = dict(request)
+            recovery = request.pop("_octop_turn", None)
             req = self._prepare_stream_request(agent_id, request)
+            if recovery is not None:
+                recovery["recursion_limit"] = req.get("recursion_limit") or 9999
             await attach_managed_turn(self, agent_id, req)
             from octop.infra.agents.teams.file_target import (  # noqa: PLC0415
                 bind_turn_file_target,
@@ -2288,7 +2756,10 @@ class AgentManager:
                 self._turn_model_access_from_request(req),
                 bind_turn_file_target(req),
             ):
-                chunk_stream = self._harness_manager.stream(agent_id, cast(Any, req))
+                options = (
+                    self._chat_recovery(agent_id, req, recovery) if recovery is not None else {}
+                )
+                chunk_stream = self._harness_manager.stream(agent_id, cast(Any, req), **options)
                 try:
                     async for chunk in chunk_stream:
                         yield chunk
@@ -2318,8 +2789,6 @@ class AgentManager:
     def _turn_model_access_for_user(self, user_id: int) -> Any:
         from octop.infra.agents.providers.turn_access import turn_model_access
 
-        if user_id <= 0:
-            return nullcontext()
         return turn_model_access(user_id, is_admin=self._user_is_admin(user_id))
 
     def _auto_route_candidates(self, *, needs_multimodal: bool) -> list[Any]:
@@ -2335,6 +2804,7 @@ class AgentManager:
         if self._harness_manager is None:
             raise self._unavailable_error(agent_id)
         async with self._track_invocation(agent_id):
+            await self.ensure_expert_runtime(agent_id)
             self._apply_pending_bootstrap_graph_refresh(agent_id)
             req = self._prepare_stream_request(agent_id, request)
             thread_id = str(req.get("thread_id") or thread_id_from_request(req) or "")
@@ -2368,6 +2838,7 @@ class AgentManager:
             self._thread_execution_lock(agent_id, thread_id),
             self._track_invocation(agent_id),
         ):
+            await self.ensure_expert_runtime(agent_id)
             self._apply_pending_bootstrap_graph_refresh(agent_id)
             with (
                 hitl_thread_scope(thread_id),
@@ -2390,7 +2861,16 @@ class AgentManager:
     def get_thread_model(self, agent_id: str, thread_id: str) -> str | None:
         if self._harness_manager is None:
             return None
-        return self._harness_manager.get_thread_model(agent_id, thread_id)
+        model_ref = self._harness_manager.get_thread_model(agent_id, thread_id)
+        if not isinstance(model_ref, str) or not model_ref.strip():
+            return None
+        ref = model_ref.strip()
+        providers = getattr(self, "_providers", None)
+        is_usable = getattr(providers, "is_model_ref_usable", None)
+        if callable(is_usable) and is_usable(ref) is False:
+            self.clear_thread_model(agent_id, thread_id)
+            return None
+        return ref
 
     def set_thread_model(self, agent_id: str, thread_id: str, model: str) -> None:
         if self._harness_manager is not None:
@@ -2399,6 +2879,13 @@ class AgentManager:
     def clear_thread_model(self, agent_id: str, thread_id: str) -> None:
         if self._harness_manager is not None:
             self._harness_manager.clear_thread_model(agent_id, thread_id)
+        repos = getattr(self, "_repos", None)
+        thread_repo = getattr(repos, "thread_repo", None) if repos is not None else None
+        clear_db = (
+            getattr(thread_repo, "clear_model_ref", None) if thread_repo is not None else None
+        )
+        if callable(clear_db):
+            clear_db(thread_id)
 
     def _resolve_configured_fallback_model_ref(self) -> str | None:
         """Return the configured fallback without applying runtime health."""
@@ -2409,13 +2896,28 @@ class AgentManager:
                 return ref
         return self._providers.resolve_first_model_ref()
 
-    def resolve_fallback_model_ref(self) -> str | None:
-        """Return the first healthy model for an automatic route."""
+    def resolve_fallback_model_ref(self, *, user_id: int | None = None) -> str | None:
+        """Return the first healthy model for an automatic route (filtered by user grants)."""
+        from octop.infra.agents.providers.turn_access import current_turn_model_access
+
+        effective_uid = user_id
+        if effective_uid is None:
+            access = current_turn_model_access()
+            if access is not None and not access[1]:
+                effective_uid = access[0]
+
+        def _allowed(ref: str) -> bool:
+            if effective_uid is None:
+                return True
+            if effective_uid <= 0:
+                return False
+            return self.model_ref_allowed_for_user(effective_uid, ref)
+
         configured = self._resolve_configured_fallback_model_ref()
-        if configured and self._model_health.is_routable(configured):
+        if configured and self._model_health.is_routable(configured) and _allowed(configured):
             return configured
         for candidate in self._providers.list_auto_route_candidates(needs_multimodal=False):
-            if self._model_health.is_routable(candidate.ref):
+            if self._model_health.is_routable(candidate.ref) and _allowed(candidate.ref):
                 return candidate.ref
         return None
 
@@ -2428,11 +2930,12 @@ class AgentManager:
     # ------------------------------------------------------------------
 
     async def reload(self, agent_id: str) -> None:
-        """Rebuild harness runtime for one agent (e.g. after plugin install)."""
+        """Rebuild now if idle, otherwise queue one reload after the last turn."""
         await self._reload_agent(agent_id)
 
     async def reload_all(self) -> None:
         """Rebuild harness runtime for every enabled agent (bounded parallel)."""
+        self.invalidate_mcp_tool_cache(None)
         agent_ids = [
             row.agent_id for row in self._repos.agent_repo.list_all(include_disabled=False)
         ]
@@ -2629,6 +3132,82 @@ class AgentManager:
 
         await asyncio.gather(*(_one(agent_id) for agent_id in agent_ids))
 
+    def _prune_stale_thread_models(
+        self,
+        *,
+        provider_name: str | None = None,
+        user_ids: Collection[int] | None = None,
+    ) -> None:
+        """Evict unusable or disallowed thread model overrides from memory and DB."""
+        prefix = f"{provider_name}/" if provider_name else None
+        user_filter = {int(uid) for uid in user_ids} if user_ids is not None else None
+        repos = getattr(self, "_repos", None)
+        thread_repo = getattr(repos, "thread_repo", None) if repos is not None else None
+
+        def _is_thread_model_valid(uid: int, ref: str) -> bool:
+            is_usable = getattr(self._providers, "is_model_ref_usable", None)
+            if callable(is_usable) and is_usable(ref) is False:
+                return False
+            return not (
+                repos is not None
+                and getattr(repos, "user_repo", None) is not None
+                and (uid <= 0 or not self.model_ref_allowed_for_user(uid, ref))
+            )
+
+        clear_stale = getattr(thread_repo, "clear_stale_model_refs", None) if thread_repo else None
+        if callable(clear_stale):
+            clear_stale(
+                is_valid=_is_thread_model_valid,
+                provider_name=provider_name,
+                user_ids=user_filter,
+            )
+
+        if self._harness_manager is None:
+            return
+        get_thread = getattr(thread_repo, "get", None) if thread_repo is not None else None
+        for entry in self._harness_manager.list_agents():
+            agent = getattr(entry, "agent", None)
+            thread_models = getattr(agent, "_thread_models", None)
+            if not isinstance(thread_models, dict) or not thread_models:
+                continue
+            for tid, ref in list(thread_models.items()):
+                if not isinstance(ref, str) or not ref.strip():
+                    continue
+                if prefix is not None and not ref.lower().startswith(prefix.lower()):
+                    continue
+                thread_uid: int | None = None
+                if callable(get_thread):
+                    thread_row = get_thread(tid)
+                    if thread_row is not None:
+                        thread_uid = int(thread_row.user_id or 0)
+                if user_filter is not None and (
+                    thread_uid is None or thread_uid not in user_filter
+                ):
+                    continue
+                stale = self._providers.is_model_ref_usable(ref) is False
+                if (
+                    not stale
+                    and thread_uid is not None
+                    and repos is not None
+                    and getattr(repos, "user_repo", None) is not None
+                ):
+                    stale = thread_uid <= 0 or not self.model_ref_allowed_for_user(thread_uid, ref)
+                if stale:
+                    clear = getattr(agent, "clear_thread_model", None)
+                    if callable(clear):
+                        clear(tid)
+                    else:
+                        thread_models.pop(tid, None)
+
+    def prune_thread_models(
+        self,
+        *,
+        provider_name: str | None = None,
+        user_ids: Collection[int] | None = None,
+    ) -> None:
+        """Public entry point to prune stale/disallowed thread model selections."""
+        self._prune_stale_thread_models(provider_name=provider_name, user_ids=user_ids)
+
     async def on_provider_changed(
         self,
         *,
@@ -2650,6 +3229,7 @@ class AgentManager:
             providers,
             shared_factory=self._harness_manager.shared_factory,
         )
+        self._prune_stale_thread_models(provider_name=provider_name)
         if self._harness_manager.shared_factory is None:
             return
         await self._reload_agents(
@@ -2675,23 +3255,20 @@ class AgentManager:
         row = self.get_row(agent_id)
         if row is None or is_team_agent(row):
             return
-        uid = self._connector_uid_for(row, connector_user_id=connector_user_id)
+        # A concurrent rebuild may have an override for a different user.
+        uid = connector_user_id if connector_user_id is not None else row.user_id
         if uid is None:
             logger.warning(
                 "agent %s: skip connector reload — agent.user_id is NULL and no connector_user_id",
                 agent_id,
             )
             return
-        self._connector_user_override[agent_id] = uid
-        try:
-            svc = self._connector_svc
-            for inst in self._repos.connector_repo.list_visible(uid):
-                if inst.status != "active":
-                    continue
-                await svc.ensure_fresh_credentials(inst.instance_id, inst.kind)
-            await self._reload_agent(agent_id)
-        finally:
-            self._connector_user_override.pop(agent_id, None)
+        svc = self._connector_svc
+        for inst in self._repos.connector_repo.list_visible(uid):
+            if inst.status != "active":
+                continue
+            await svc.ensure_fresh_credentials(inst.instance_id, inst.kind)
+        await self._reload_agent(agent_id, connector_user_id=uid)
 
     async def reload_connectors_for_user(self, user_id: int) -> None:
         self.invalidate_mcp_tool_cache(user_id)
@@ -2705,16 +3282,108 @@ class AgentManager:
                 continue
             await self.reload_connectors(row.agent_id, connector_user_id=user_id)
 
+    def _mcp_cache_gen_snapshot(self, user_id: int, server_name: str) -> tuple[int, int, int]:
+        global_gen = getattr(self, "_mcp_tool_cache_global_gen", 0)
+        user_gens: dict[int, int] = getattr(self, "_mcp_tool_cache_user_gen", {})
+        entry_gens: dict[tuple[int, str], int] = getattr(self, "_mcp_tool_cache_entry_gen", {})
+        return (
+            global_gen,
+            user_gens.get(user_id, 0),
+            entry_gens.get((user_id, server_name), 0),
+        )
+
+    def _bump_mcp_entry_gen(self, user_id: int, server_name: str) -> None:
+        entry_gens = getattr(self, "_mcp_tool_cache_entry_gen", None)
+        if entry_gens is None:
+            entry_gens = {}
+            self._mcp_tool_cache_entry_gen = entry_gens
+        key = (user_id, server_name)
+        entry_gens[key] = entry_gens.get(key, 0) + 1
+
     def invalidate_mcp_tool_cache(self, user_id: int | None = None) -> None:
-        """Drop cached custom MCP tools (one user, or all users when ``user_id`` is None)."""
+        """Drop cached custom MCP tools without deleting in-use per-server locks.
+
+        Bumps generation counters so any in-flight ``_get_or_load_mcp_tools``
+        load that started before invalidation discards its stale cache write.
+        """
         if user_id is None:
+            self._mcp_tool_cache_global_gen = getattr(self, "_mcp_tool_cache_global_gen", 0) + 1
             self._mcp_tool_cache.clear()
-            self._mcp_tool_cache_locks.clear()
+            builtin_failures: dict[tuple[int, str], tuple[float, int | None, str]] | None = getattr(
+                self, "_builtin_mcp_failures", None
+            )
+            if builtin_failures is not None:
+                builtin_failures.clear()
             return
+        user_gens = getattr(self, "_mcp_tool_cache_user_gen", None)
+        if user_gens is None:
+            user_gens = {}
+            self._mcp_tool_cache_user_gen = user_gens
+        user_gens[user_id] = user_gens.get(user_id, 0) + 1
         for cache_key in [k for k in self._mcp_tool_cache if k[0] == user_id]:
             del self._mcp_tool_cache[cache_key]
-        for lock_key in [k for k in self._mcp_tool_cache_locks if k[0] == user_id]:
-            del self._mcp_tool_cache_locks[lock_key]
+        builtin_failures = getattr(self, "_builtin_mcp_failures", None)
+        if builtin_failures is not None:
+            for fail_key in [k for k in builtin_failures if k[0] == user_id]:
+                del builtin_failures[fail_key]
+
+    def _invalidate_mcp_cache_for_agent(self, row: AgentRow | None) -> None:
+        """Drop custom MCP tool cache entries reachable by *row* during agent reload."""
+        if row is None or not isinstance(row.user_id, int):
+            self.invalidate_mcp_tool_cache(None)
+            return
+        self.invalidate_mcp_tool_cache(row.user_id)
+
+        from octop.infra.connectors.custom_mcp import (  # noqa: PLC0415
+            CUSTOM_MCP_KIND,
+            parse_shared_mcp_server_name,
+        )
+
+        repos = getattr(self, "_repos", None)
+        connector_repo = getattr(repos, "connector_repo", None) if repos is not None else None
+
+        # 1) If *row.user_id* owns a custom-mcp instance, invalidate every other
+        #    user's cached entries for servers shared from that parent instance
+        #    (named ``custom__<parent_instance_id>__<server_name>``).
+        get_by_user_kind = getattr(connector_repo, "get_by_user_kind", None)
+        if callable(get_by_user_kind):
+            parent = get_by_user_kind(row.user_id, CUSTOM_MCP_KIND)
+            parent_id = getattr(parent, "instance_id", None) if parent is not None else None
+            if isinstance(parent_id, str) and parent_id:
+                shared_prefix = f"custom__{parent_id}__"
+                for cache_key in [
+                    k for k in self._mcp_tool_cache if k[1].startswith(shared_prefix)
+                ]:
+                    del self._mcp_tool_cache[cache_key]
+                    self._bump_mcp_entry_gen(cache_key[0], cache_key[1])
+                for lock_key in list(self._mcp_tool_cache_locks):
+                    if lock_key[1].startswith(shared_prefix):
+                        self._bump_mcp_entry_gen(lock_key[0], lock_key[1])
+
+        # 2) If this agent references shared custom MCP servers owned by another
+        #    user (``custom__<parent_id>__<short_name>``), invalidate that owner's
+        #    matching ``(owner_id, short_name)`` entry without touching unrelated users.
+        raw_servers = self.default_mcp_servers(row.agent_id)
+        if not raw_servers:
+            return
+        get_inst = getattr(connector_repo, "get", None)
+        for name in raw_servers:
+            parsed = parse_shared_mcp_server_name(str(name).strip())
+            if parsed is None:
+                continue
+            parent_id, short_name = parsed
+            owner_uid: int | None = None
+            if callable(get_inst):
+                inst = get_inst(parent_id)
+                raw_uid = getattr(inst, "user_id", None) if inst is not None else None
+                if isinstance(raw_uid, int):
+                    owner_uid = raw_uid
+            if owner_uid is not None:
+                self._bump_mcp_entry_gen(owner_uid, short_name)
+                for cache_key in [
+                    k for k in self._mcp_tool_cache if k[0] == owner_uid and k[1] == short_name
+                ]:
+                    del self._mcp_tool_cache[cache_key]
 
     def mcp_server_labels_for_user(self, user_id: int) -> dict[str, str]:
         labels: dict[str, str] = {}
@@ -2785,9 +3454,11 @@ class AgentManager:
                 self._mcp_tool_cache_locks[(user_id, server_name)] = load_lock
 
         async with load_lock:
-            cached = self._mcp_tool_cache.get(cache_key)
-            if cached is not None:
-                return cached
+            async with self._mcp_tool_cache_guard:
+                cached = self._mcp_tool_cache.get(cache_key)
+                if cached is not None:
+                    return cached
+                start_gen = self._mcp_cache_gen_snapshot(user_id, server_name)
             from octop.infra.utils.env_file import (  # noqa: PLC0415
                 env_file_path,
                 load_env_file,
@@ -2804,21 +3475,30 @@ class AgentManager:
             sanitize_plugin_tool_names(raw)
             server_lock = await self._server_lock(user_id, server_name)
             wrapped = wrap_tools_for_shared_use(raw, server_lock)
-            self._mcp_tool_cache[cache_key] = wrapped
-            stale = [
-                key
-                for key in self._mcp_tool_cache
-                if key[0] == user_id and key[1] == server_name and key[2] != fp
-            ]
-            for key in stale:
-                del self._mcp_tool_cache[key]
-            logger.info(
-                "mcp tool cache store user=%s server=%s fingerprint=%s tools=%d",
-                user_id,
-                server_name,
-                fp,
-                len(wrapped),
-            )
+            async with self._mcp_tool_cache_guard:
+                if self._mcp_cache_gen_snapshot(user_id, server_name) == start_gen:
+                    self._mcp_tool_cache[cache_key] = wrapped
+                    stale = [
+                        key
+                        for key in self._mcp_tool_cache
+                        if key[0] == user_id and key[1] == server_name and key[2] != fp
+                    ]
+                    for key in stale:
+                        del self._mcp_tool_cache[key]
+                    logger.info(
+                        "mcp tool cache store user=%s server=%s fingerprint=%s tools=%d",
+                        user_id,
+                        server_name,
+                        fp,
+                        len(wrapped),
+                    )
+                else:
+                    logger.info(
+                        "mcp tool cache discarded stale load user=%s server=%s fingerprint=%s",
+                        user_id,
+                        server_name,
+                        fp,
+                    )
             return wrapped
 
     def merge_turn_mcp_servers(
@@ -2916,6 +3596,7 @@ class AgentManager:
 
         if is_team_agent(self.get_row(agent_id)):
             return []
+        await self.ensure_expert_runtime(agent_id)
         agent = self.get_agent(agent_id)
         row = self.get_row(agent_id)
         uid = self._connector_uid_for(row, connector_user_id=connector_user_id) if row else None
@@ -3076,54 +3757,93 @@ class AgentManager:
             )
 
         if builtin_missing:
-            logger.info(
-                "Reloading agent %s MCP tools (builtin_missing=%s)",
-                agent_id,
-                builtin_missing,
-            )
-            await self.reload_connectors(agent_id, connector_user_id=connector_user_id)
-            agent = self.get_agent(agent_id)
-            tool_set = getattr(agent, "_mcp_tool_name_set", frozenset())
-            still_builtin = [
+            now = time.monotonic()
+            builtin_failures = self._get_builtin_mcp_failures()
+            retry_builtin = [
                 n
                 for n in builtin_missing
-                if n in agent.config.mcp_server_configs
-                and not any(t.startswith(f"{n}_") for t in tool_set)
+                if uid is None
+                or (uid, n) not in builtin_failures
+                or builtin_failures[(uid, n)][0] <= now
             ]
-            still_builtin.extend(
-                n for n in builtin_missing if n not in agent.config.mcp_server_configs
-            )
-            still_builtin = sorted(set(still_builtin))
-            if still_builtin:
-                from octop_harness.mcp import aload_mcp_tools
-
-                from octop.infra.utils.env_file import (
-                    env_file_path,
-                    load_env_file,
-                    overlay_stdio_mcp_configs,
+            if not retry_builtin:
+                logger.debug(
+                    "prepare_chat_mcp agent=%s: skipping builtin MCP reload during cooldown (%s)",
+                    agent_id,
+                    builtin_missing,
                 )
+            else:
+                logger.info(
+                    "Reloading agent %s MCP tools (builtin_missing=%s)",
+                    agent_id,
+                    retry_builtin,
+                )
+                await self.reload_connectors(agent_id, connector_user_id=connector_user_id)
+                agent = self.get_agent(agent_id)
+                tool_set = getattr(agent, "_mcp_tool_name_set", frozenset())
+                still_builtin = [
+                    n
+                    for n in retry_builtin
+                    if n in agent.config.mcp_server_configs
+                    and not any(t.startswith(f"{n}_") for t in tool_set)
+                ]
+                still_builtin.extend(
+                    n for n in retry_builtin if n not in agent.config.mcp_server_configs
+                )
+                still_builtin = sorted(set(still_builtin))
+                if uid is not None:
+                    for n in retry_builtin:
+                        if n not in still_builtin:
+                            builtin_failures.pop((uid, n), None)
+                if still_builtin:
+                    import octop_harness.mcp as harness_mcp
 
-                subset = {
-                    n: agent.config.mcp_server_configs[n]
-                    for n in still_builtin
-                    if isinstance(agent.config.mcp_server_configs.get(n), dict)
-                    and agent.config.mcp_server_configs[n].get("transport")
-                }
-                if subset:
-                    logger.info(
-                        "prepare_chat_mcp agent=%s: targeted MCP reload for %s",
-                        agent_id,
-                        sorted(subset),
+                    from octop.infra.utils.env_file import (
+                        env_file_path,
+                        load_env_file,
+                        overlay_stdio_mcp_configs,
                     )
-                    global_env = load_env_file(env_file_path(self._paths.root))
-                    extra = await aload_mcp_tools(overlay_stdio_mcp_configs(subset, global_env))
-                    if extra:
-                        from octop.infra.agents.plugins.plugin_tool_names import (  # noqa: PLC0415
-                            sanitize_plugin_tool_names,
-                        )
 
-                        sanitize_plugin_tool_names(extra)
-                        agent.append_mcp_tools(extra)
+                    subset = {
+                        n: agent.config.mcp_server_configs[n]
+                        for n in still_builtin
+                        if isinstance(agent.config.mcp_server_configs.get(n), dict)
+                        and agent.config.mcp_server_configs[n].get("transport")
+                    }
+                    if subset:
+                        logger.info(
+                            "prepare_chat_mcp agent=%s: targeted MCP reload for %s",
+                            agent_id,
+                            sorted(subset),
+                        )
+                        global_env = load_env_file(env_file_path(self._paths.root))
+                        overlaid = overlay_stdio_mcp_configs(subset, global_env)
+                        aload_diag = getattr(harness_mcp, "aload_mcp_tools_with_diagnostics", None)
+                        if callable(aload_diag):
+                            load_result = await aload_diag(overlaid)
+                            extra = load_result.tools
+                            failures = load_result.failures
+                        else:
+                            extra = await harness_mcp.aload_mcp_tools(overlaid)
+                            failures = {}
+                        if extra:
+                            from octop.infra.agents.plugins.plugin_tool_names import (  # noqa: PLC0415
+                                sanitize_plugin_tool_names,
+                            )
+
+                            sanitize_plugin_tool_names(extra)
+                            agent.append_mcp_tools(extra)
+                        if uid is not None:
+                            cooldown_until = time.monotonic() + _BUILTIN_MCP_FAILURE_COOLDOWN_S
+                            for failed_name, failure in failures.items():
+                                builtin_failures[(uid, failed_name)] = (
+                                    cooldown_until,
+                                    failure.status_code,
+                                    failure.message,
+                                )
+                            for loaded_name in subset:
+                                if loaded_name not in failures:
+                                    builtin_failures.pop((uid, loaded_name), None)
 
             # Full reload drops previously appended custom tools — re-inject from cache.
             if custom_configs and uid is not None:
@@ -3184,15 +3904,43 @@ class AgentManager:
             still_missing = missing
         return still_missing
 
+    def _get_builtin_mcp_failures(
+        self,
+    ) -> dict[tuple[int, str], tuple[float, int | None, str]]:
+        store: dict[tuple[int, str], tuple[float, int | None, str]] | None = getattr(
+            self, "_builtin_mcp_failures", None
+        )
+        if store is None:
+            store = {}
+            self._builtin_mcp_failures = store
+        return store
+
     async def connector_auth_blocked(
         self, user_id: int, server_names: list[str]
     ) -> list[dict[str, Any]]:
         """Of the MCP servers that failed to load, the ones waiting for authorization."""
+        blocked: list[dict[str, Any]] = []
         try:
-            return await self._connector_svc.auth_blocked_servers(user_id, server_names)
+            blocked = await self._connector_svc.auth_blocked_servers(user_id, server_names)
         except Exception:
             logger.warning("connector auth check failed for user=%s", user_id, exc_info=True)
-            return []
+        seen = {str(item.get("server_name") or item.get("kind") or "") for item in blocked}
+        failures = self._get_builtin_mcp_failures()
+        for name in server_names:
+            if name in seen:
+                continue
+            entry = failures.get((user_id, name))
+            if entry is not None and entry[1] in (401, 403):
+                blocked.append(
+                    {
+                        "server_name": name,
+                        "display_name": name,
+                        "kind": name,
+                        "status": "auth_failed",
+                        "http_status": entry[1],
+                    }
+                )
+        return blocked
 
     async def _attach_gateway_tools(
         self,
@@ -3268,13 +4016,17 @@ class AgentManager:
         self,
         *,
         enabled: bool,
-        region: str,
+        region: str = "",
         topic_id: str = "",
         application_id: str = "",
         application_name: str = "octop",
         access_type: str = "Langfuse",
         use_internal_endpoint: bool = False,
+        endpoint: str | None = None,
         mask_content: bool = False,
+        metadata: ClsMetadata | None = None,
+        auth_mode: str | None = None,
+        api_key: str | None = None,
         secret_id: str | None = None,
         secret_key: str | None = None,
         auto_create_app: bool = False,
@@ -3283,17 +4035,30 @@ class AgentManager:
     ) -> tuple[ClsObservabilitySettings, ClsAgentApplication | None]:
         """Persist Tencent Cloud CLS observability settings and hot-update the harness runtime.
 
-        When ``enabled=True``, ``auto_create_app=True``, and ``topic_id`` is empty,
-        automatically creates (or reuses) a CLS AgentObs application via
-        ``CreateAgentApplication`` using the customer's SecretId/SecretKey.
+        Supports both API Key (``auth_mode="api_key"``) and Cloud API keys
+        (``auth_mode="aksk"``). When ``enabled=True``, ``auto_create_app=True``, and
+        ``topic_id`` is empty under ``aksk`` mode, automatically creates (or reuses) a
+        CLS AgentObs application via ``CreateAgentApplication``.
         """
         resolved_topic = topic_id.strip()
         resolved_app_id = application_id.strip()
         resolved_app_name = application_name.strip() or "octop"
         resolved_access_type = access_type.strip() or "Langfuse"
         provisioned_app: ClsAgentApplication | None = None
+        effective_auth_mode = self._cls_observability.resolve_auth_mode(
+            auth_mode=auth_mode,
+            api_key=api_key,
+            secret_id=secret_id,
+            secret_key=secret_key,
+        )
 
         if enabled and auto_create_app and not resolved_topic:
+            if effective_auth_mode == "api_key":
+                raise OctopError(
+                    ErrorCode.SLASH_BAD_ARGS,
+                    "auto_create_app requires SecretId/SecretKey (auth_mode='aksk'); "
+                    "in API Key mode please provide topic_id directly",
+                )
             provisioned_app = await self._cls_observability.create_application(
                 region=region,
                 application_name=resolved_app_name,
@@ -3316,12 +4081,14 @@ class AgentManager:
             application_name=resolved_app_name,
             access_type=resolved_access_type,
             use_internal_endpoint=use_internal_endpoint,
+            endpoint=endpoint,
             mask_content=mask_content,
+            metadata=metadata,
+            auth_mode=auth_mode,
+            api_key=api_key,
             secret_id=secret_id,
             secret_key=secret_key,
         )
-        if enabled and self._langfuse.load().enabled:
-            self._repos.settings_repo.set("observability_langfuse_enabled", "false")
         self._sync_observability_to_harness()
         return view, provisioned_app
 
@@ -3691,27 +4458,37 @@ class AgentManager:
         return normalized_ids
 
     def _user_is_admin(self, user_id: int | None) -> bool:
-        if user_id is None:
+        if user_id is None or user_id <= 0:
             return False
         user = self._repos.user_repo.get(user_id)
         return user is not None and user.role == "admin"
 
     def model_ref_allowed_for_user(self, user_id: int, model_ref: str | None) -> bool:
+        from octop.infra.agents.providers.turn_access import canonicalize_model_ref_for_grants
         from octop.infra.users.groups import model_ref_allowed
 
+        if user_id <= 0:
+            return False
+        canonical = canonicalize_model_ref_for_grants(self._repos, model_ref)
         return model_ref_allowed(
             self._repos,
             user_id=user_id,
             is_admin=self._user_is_admin(user_id),
-            model_ref=model_ref,
+            model_ref=canonical,
         )
 
     def _assert_model_ref(self, user_id: int, model_ref: str | None) -> None:
+        from octop.infra.agents.providers.turn_access import canonicalize_model_ref_for_grants
         from octop.infra.users.groups import RESOURCE_MODEL, GroupAccess
 
-        ref = (model_ref or "").strip()
+        ref = (canonicalize_model_ref_for_grants(self._repos, model_ref) or "").strip()
         if not ref or ref.lower() == "auto" or "/" not in ref:
             return
+        if user_id <= 0:
+            raise OctopError(
+                ErrorCode.RESOURCE_NOT_ALLOWED,
+                "resource is not visible to this user",
+            )
         GroupAccess(self._repos).assert_allowed(
             user_id=user_id,
             is_admin=self._user_is_admin(user_id),
@@ -3910,6 +4687,7 @@ class AgentManager:
         """
         from octop.infra.utils.frontmatter import parse_frontmatter
 
+        await self.ensure_expert_runtime(agent_id)
         agent = self.get_agent(agent_id)
         cfg = self.get_config(agent_id)
         workspace_dir = self.resolve_workspace_dir(agent_id)
@@ -3999,8 +4777,13 @@ class AgentManager:
         disabled = skills_disabled_set(cfg)
         store = self._skill_package_store()
         package_by_slug: dict[str, dict[str, Any]] = {}
+        agent_row = self._repos.agent_repo.get(agent_id)
+        owner_id = agent_row.user_id if agent_row is not None else None
         for package_id in package_ids:
-            if self._repos.skill_package_repo.get(package_id) is None:
+            package = self._repos.skill_package_repo.get(package_id)
+            if package is None:
+                continue
+            if owner_id is not None and not self._skill_package_visible(owner_id, package):
                 continue
             for summary in store.list_skill_summaries(package_id):
                 slug = str(summary.get("slug") or "").strip()
@@ -4050,14 +4833,23 @@ class AgentManager:
 
     async def list_subagent_summaries(self, agent_id: str) -> list[dict[str, Any]]:
         """Installed subagents for *agent_id* (delegates to octop-harness catalog)."""
+        await self.ensure_expert_runtime(agent_id)
         agent = self.get_agent(agent_id)
         rows = [dict(row) for row in await agent.list_subagent_summaries()]
         await _fill_missing_subagent_colors(agent, rows)
         return rows
 
     def sync_skills_disabled(self, agent_id: str, disabled: set[str]) -> None:
-        """Push ``skills_disabled`` to the running harness agent (hot update)."""
-        self.get_agent(agent_id).set_skills_disabled(disabled)
+        """Push ``skills_disabled`` to the running harness agent (hot update).
+
+        No-op when the agent is not loaded — persisted config still applies on
+        the next start via ``_build_harness_config``.
+        """
+        try:
+            agent = self.get_agent(agent_id)
+        except OctopError:
+            return
+        agent.set_skills_disabled(disabled)
 
     def sync_tools_disabled(self, agent_id: str, disabled: set[str]) -> None:
         """Push ``tools_disabled`` to the running harness agent (hot update).
@@ -4174,7 +4966,10 @@ class AgentManager:
             try:
                 from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
 
+                started = time.monotonic()
+                _log_desktop_start_stage(started, "config_begin")
                 cfg, metadata, tags, user_display = self._agent_runtime_bundle(row)
+                _log_desktop_start_stage(started, "config_ready")
                 # Team hosts already have AGENTS/SOUL/MEMORY from seed_team_template.
                 # Managed agents only keep AGENTS.md; the ACP runner owns skills
                 # and subagents under its own project directory.
@@ -4183,6 +4978,7 @@ class AgentManager:
                     and not is_team_agent(row)
                     and getattr(row, "kind", None) != "managed"
                 )
+                _log_desktop_start_stage(started, "harness_create_begin")
                 entry = await self._harness_manager.acreate_agent(
                     cfg,
                     agent_id=row.agent_id,
@@ -4190,7 +4986,9 @@ class AgentManager:
                     tags=tags,
                     init_workspace=seed_workspace,
                 )
+                _log_desktop_start_stage(started, "harness_create_resumed")
                 await self._post_start_agent(row, entry.agent, cfg, user_display=user_display)
+                _log_desktop_start_stage(started, "post_start_done")
                 self._repos.agent_repo.set_state(row.agent_id, "running", error=None)
                 logger.info("Agent %s (%s) started", row.agent_id, row.name)
                 return entry.agent
@@ -4263,6 +5061,19 @@ class AgentManager:
                     row.agent_id,
                     exc_info=True,
                 )
+            if getattr(row, "template_name", None) == "general-assistant":
+                try:
+                    from octop.infra.agents.experts.supplements import (  # noqa: PLC0415
+                        install_supplements,
+                    )
+
+                    await install_supplements(ws)
+                except Exception:
+                    logger.warning(
+                        "Agent %s: failed to sync supplement skills",
+                        row.agent_id,
+                        exc_info=True,
+                    )
             if self._plugin_manager is not None:
                 agent_plugins = self.get_config(row.agent_id).get("plugins")
                 await asyncio.to_thread(
@@ -4281,6 +5092,16 @@ class AgentManager:
                 self._mark_bootstrap_graph_refresh_pending(agent_id, agent)
 
             agent.on_bootstrap_complete = _on_bootstrap_complete
+        await self._notify_agent_started(row.agent_id)
+
+    async def _notify_agent_started(self, agent_id: str) -> None:
+        callback = self._on_agent_started
+        if callback is None:
+            return
+        try:
+            await callback(agent_id)
+        except Exception:
+            logger.exception("agent started callback failed agent=%s", agent_id)
 
     def _mark_bootstrap_graph_refresh_pending(self, agent_id: str, agent: HarnessAgent) -> None:
         """Record DB-backed config updates; graph rebuild runs on the next turn."""
@@ -4317,6 +5138,22 @@ class AgentManager:
     def _agent_config_dict(self, row: AgentRow) -> dict[str, Any]:
         cfg = parse_config_json(row.config_json)
         return overlay_skill_package_ids(cfg, row)
+
+    def _assert_backend_types_allowed_for_row(
+        self,
+        row: AgentRow,
+        backend_spec: Any,
+    ) -> None:
+        if row.user_id is None:
+            return
+        from octop.infra.users.resource_policy import raise_if_backend_types_disallowed
+
+        raise_if_backend_types_disallowed(
+            self._repos.user_policy_repo,
+            row.user_id,
+            backend_spec,
+            named_kind=self._named_storage_kind,
+        )
 
     def _backend_spec_for_row(
         self,
@@ -4360,13 +5197,27 @@ class AgentManager:
         resolved = windows_neutralize_host_root(resolved, workspace_dir=workspace_dir)
         return omit_docker_volumes(resolved)
 
+    def _authorized_backend_spec_for_row(
+        self,
+        row: AgentRow,
+        *,
+        cfg: dict[str, Any] | None = None,
+        workspace_dir: Path | None = None,
+    ) -> Any:
+        effective_cfg = self._agent_config_dict(row) if cfg is None else cfg
+        self._assert_backend_types_allowed_for_row(row, effective_cfg.get("backend"))
+        return self._backend_spec_for_row(row, cfg=effective_cfg, workspace_dir=workspace_dir)
+
     def resolved_backend_spec(self, agent_id: str) -> Any:
         """Backend spec for *agent_id* with Octop docker enrichments applied."""
         row = self._repos.agent_repo.get(agent_id)
         if row is None:
             return None
-        spec = self._backend_spec_for_row(row)
-        return self._prepare_cube_backend(self._prepare_docker_backend(spec, row), row)
+        spec = self._authorized_backend_spec_for_row(row)
+        return self._prepare_e2b_compat_backend(
+            self._prepare_cube_backend(self._prepare_docker_backend(spec, row), row),
+            row,
+        )
 
     def _owner_username(self, row: AgentRow) -> str | None:
         if row.user_id is None:
@@ -4386,14 +5237,102 @@ class AgentManager:
             isinstance(spec, dict) and spec.get("type") == "cubesandbox"
         )
 
-    def _prepare_cube_backend(self, backend: Any, row: AgentRow) -> Any:
+    @staticmethod
+    def _spec_is_e2b_compat(spec: Any) -> bool:
+        if spec == "e2b_compat":
+            return True
+        if not isinstance(spec, dict):
+            return False
+        if str(spec.get("type") or "").lower() == "e2b_compat":
+            return True
+        if spec.get("type") == "composite":
+            routes = spec.get("routes")
+            children = routes.values() if isinstance(routes, dict) else ()
+            return any(
+                AgentManager._spec_is_e2b_compat(child)
+                for child in (spec.get("default"), *children)
+            )
+        return False
+
+    def _spec_is_ephemeral_remote(self, spec: Any) -> bool:
+        """OpenSandbox or ephemeral E2B: files are not on the host until a harness exists."""
+        return spec_has_ephemeral_sandbox(spec)
+
+    def _prepare_e2b_compat_backend(self, backend: Any, row: AgentRow) -> Any:
+        """Strip untrusted connection fields and bind persistent e2b_compat ownership."""
+        if isinstance(backend, dict) and backend.get("type") == "composite":
+            return {
+                **backend,
+                "default": self._prepare_e2b_compat_backend(backend.get("default"), row),
+                "routes": {
+                    prefix: self._prepare_e2b_compat_backend(route, row)
+                    for prefix, route in (backend.get("routes") or {}).items()
+                },
+            }
+        if not self._spec_is_e2b_compat(backend):
+            return backend
+        spec = backend if isinstance(backend, dict) else {"type": "e2b_compat"}
+        allowed = {
+            "template",
+            "timeout",
+            "command_timeout",
+            "workspace_dir",
+            "auto_pause",
+            "octop_backend",
+        }
+        lifecycle = e2b_compat_spec_lifecycle(spec)
+        prepared: dict[str, Any] = {
+            "type": "e2b_compat",
+            "lifecycle": lifecycle,
+            **{key: value for key, value in spec.items() if key in allowed},
+        }
+        if lifecycle != "persistent":
+            return prepared
+        if row.user_id is None:
+            raise ValueError("Persistent e2b_compat sandbox requires an agent with an owner")
+        prepared.update(
+            {
+                "octop_scope": e2b_compat_spec_scope(spec),
+                "octop_user": str(row.user_id),
+                "octop_agent": row.agent_id,
+            }
+        )
+        return prepared
+
+    @classmethod
+    def _agent_persistent_e2b_compat_spec(cls, backend: Any) -> dict[str, Any] | None:
+        """Find an agent-owned persistent e2b_compat sandbox, including inside composite."""
+        if not isinstance(backend, dict):
+            return None
+        if (
+            str(backend.get("type") or "").lower() == "e2b_compat"
+            and e2b_compat_spec_lifecycle(backend) == "persistent"
+            and e2b_compat_spec_scope(backend) == "agent"
+        ):
+            return backend
+        if backend.get("type") == "composite":
+            routes = backend.get("routes")
+            children = routes.values() if isinstance(routes, dict) else ()
+            for spec in (backend.get("default"), *children):
+                found = cls._agent_persistent_e2b_compat_spec(spec)
+                if found is not None:
+                    return found
+        return None
+
+    def _prepare_cube_backend(
+        self, backend: Any, row: AgentRow, *, include_workspace_backup: bool = True
+    ) -> Any:
         """Bind CubeSandbox ownership to the persisted agent and trusted host settings."""
         if isinstance(backend, dict) and backend.get("type") == "composite":
             return {
                 **backend,
-                "default": self._prepare_cube_backend(backend.get("default"), row),
+                "default": self._prepare_cube_backend(
+                    backend.get("default"), row, include_workspace_backup=include_workspace_backup
+                ),
                 "routes": {
-                    prefix: self._prepare_cube_backend(route, row)
+                    prefix: self._prepare_cube_backend(
+                        route, row, include_workspace_backup=include_workspace_backup
+                    )
                     for prefix, route in (backend.get("routes") or {}).items()
                 },
             }
@@ -4402,14 +5341,19 @@ class AgentManager:
         if row.user_id is None:
             raise ValueError("CubeSandbox requires an agent with an owner")
         spec = backend if isinstance(backend, dict) else {}
-        allowed = {"template", "timeout", "command_timeout", "octop_scope"}
+        allowed = {"template", "timeout", "command_timeout"}
+        scope = cube_spec_scope(spec)
         prepared = {
             "type": "cubesandbox",
             **{key: value for key, value in spec.items() if key in allowed},
+            "octop_scope": scope,
             "octop_user": str(row.user_id),
             "octop_agent": row.agent_id,
         }
-        prepared.update(self._cube_workspace_backup())
+        # Runtime startup resolves the backup spec. Deletion only reuses an
+        # existing sandbox, so it must not pass the raw restore configuration.
+        if include_workspace_backup:
+            prepared.update(self._cube_workspace_backup())
         return prepared
 
     @staticmethod
@@ -4445,7 +5389,7 @@ class AgentManager:
             return {"type": "cubesandbox"}
         if not isinstance(backend, dict):
             return None
-        if backend.get("type") == "cubesandbox" and backend.get("octop_scope", "agent") == "agent":
+        if backend.get("type") == "cubesandbox" and cube_spec_scope(backend) == "agent":
             return backend
         if backend.get("type") == "composite":
             routes = backend.get("routes")
@@ -4455,24 +5399,6 @@ class AgentManager:
                 if cube is not None:
                     return cube
         return None
-
-    @classmethod
-    def _destroy_agent_cube_sandbox(cls, backend: Any) -> None:
-        spec = cls._agent_cube_spec(backend)
-        if spec is None:
-            return
-        from octop_harness.backends.cube_sandbox import CubeSandbox, CubeSandboxMissingError
-
-        try:
-            sandbox = CubeSandbox(
-                **{key: value for key, value in spec.items() if key != "type"}, reuse_only=True
-            )
-        except CubeSandboxMissingError:
-            return
-        try:
-            sandbox.destroy()
-        finally:
-            sandbox.close()
 
     def _prepare_docker_backend(self, backend: Any, row: AgentRow) -> Any:
         """Inject Octop docker defaults (prefix / agent_id / username) without overwrite."""
@@ -4507,11 +5433,12 @@ class AgentManager:
         if workspace_dir is None:
             workspace_dir = self.resolve_workspace_dir(row.agent_id)
         backend = self._prepare_docker_backend(
-            self._backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir),
+            self._authorized_backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir),
             row,
         )
         backend = self._prepare_cube_backend(backend, row)
-        if self._spec_is_opensandbox(backend) and not allow_ephemeral_remote:
+        backend = self._prepare_e2b_compat_backend(backend, row)
+        if spec_has_ephemeral_sandbox(backend) and not allow_ephemeral_remote:
             # Stopped-agent / seed fallback: do not create a throwaway remote sandbox.
             backend = {
                 "type": "filesystem",
@@ -4556,10 +5483,11 @@ class AgentManager:
         if not expert.files and not (expert_dir / MANIFEST_FILENAME).is_file():
             return
 
-        if self._spec_is_opensandbox(self._backend_spec_for_row(row)):
+        seed_backend = self._authorized_backend_spec_for_row(row)
+        if spec_has_ephemeral_sandbox(seed_backend):
             if self._harness_manager is None:
                 logger.info(
-                    "Agent %s: skip expert template seed until runtime (ephemeral OpenSandbox)",
+                    "Agent %s: skip expert template seed until runtime (ephemeral remote sandbox)",
                     row.agent_id,
                 )
                 return
@@ -4567,7 +5495,7 @@ class AgentManager:
                 workspace = self._harness_manager.get_agent(row.agent_id).agent.workspace
             except KeyError:
                 logger.info(
-                    "Agent %s: skip expert template seed until runtime (ephemeral OpenSandbox)",
+                    "Agent %s: skip expert template seed until runtime (ephemeral remote sandbox)",
                     row.agent_id,
                 )
                 return
@@ -4594,21 +5522,78 @@ class AgentManager:
             count,
         )
 
+    async def _push_host_seed_into_live(self, row: AgentRow, agent: HarnessAgent | None) -> None:
+        """Copy create-time host files into a remote sandbox that was still cold.
+
+        Published installs write the snapshot through the local stand-in.
+        Runtime databases and session logs stay on the host.
+        """
+        if agent is None:
+            return
+        host = self.resolve_workspace_dir(row.agent_id)
+        if not host.is_dir():
+            return
+        skip_names = {
+            "checkpoints.sqlite",
+            "checkpoints.sqlite-wal",
+            "checkpoints.sqlite-shm",
+            "memory.sqlite",
+            "memory.sqlite-wal",
+            "memory.sqlite-shm",
+        }
+        pairs: list[tuple[str, bytes]] = []
+        for path in host.rglob("*"):
+            if not path.is_file() or path.name in skip_names:
+                continue
+            rel = path.relative_to(host).as_posix()
+            if rel.startswith("sessions/"):
+                continue
+            pairs.append((rel, path.read_bytes()))
+        if not pairs:
+            return
+        await agent.workspace.aupload_many(pairs)
+
     # ------------------------------------------------------------------
     # Internal — background reload worker
     # ------------------------------------------------------------------
 
-    async def _reload_agent(self, agent_id: str) -> None:
+    async def _reload_agent(self, agent_id: str, *, connector_user_id: int | None = None) -> None:
+        # A turn can save its own configuration. Waiting for it here would deadlock.
+        if connector_user_id is not None:
+            self._reload_dirty[agent_id] = connector_user_id
+        if not self._try_acquire_maintenance(agent_id):
+            self._reload_dirty.setdefault(agent_id, None)
+            return
+        uid = self._reload_dirty.pop(agent_id, None)
+        try:
+            if uid is not None:
+                self._connector_user_override[agent_id] = uid
+            await self._rebuild_idle_agent(agent_id)
+        finally:
+            if uid is not None:
+                self._connector_user_override.pop(agent_id, None)
+            self._release_maintenance(agent_id)
+
+    async def _rebuild_idle_agent(self, agent_id: str) -> None:
         assert self._harness_manager is not None
         async with self._lifecycle_lock_for(agent_id):
             self._bootstrap_graph_refresh_pending.discard(agent_id)
             row = self._repos.agent_repo.get(agent_id)
+            if (
+                row is not None
+                and self._octop_harness_or_none(agent_id) is None
+                and (row.last_state == "running" or self._expert_runtime_pending(row))
+            ):
+                return
+            if row is not None and self._expert_runtime_pending(row):
+                return
             if not row or not row.enabled or row.last_state == "stopped":
                 await asyncio.to_thread(self._quiesce_octop_memory, agent_id)
                 await self._harness_manager.aremove_agent(agent_id)
                 return
             if self._harness_manager.shared_factory is None:
                 return
+            self._invalidate_mcp_cache_for_agent(row)
             try:
                 cfg, metadata, tags, user_display = self._agent_runtime_bundle(row)
                 entry = await self._harness_manager.arebuild_agent(
@@ -4629,6 +5614,9 @@ class AgentManager:
                     )
                     return
                 logger.exception("Background reload failed for agent %s", agent_id)
+                if isinstance(exc, OctopError) and exc.code is ErrorCode.BACKEND_TYPE_NOT_ALLOWED:
+                    await asyncio.to_thread(self._quiesce_octop_memory, agent_id)
+                    await self._harness_manager.aremove_agent(agent_id)
                 self._repos.agent_repo.set_state(
                     agent_id,
                     "failed",
@@ -4636,27 +5624,23 @@ class AgentManager:
                 )
 
     def _schedule_reload(self, agent_id: str) -> None:
-        """Queue a background harness reload; coalesces rapid successive updates."""
-        self._reload_dirty.add(agent_id)
-        if self._reload_worker_running.get(agent_id):
-            return
-        self._reload_worker_running[agent_id] = True
-        asyncio.create_task(self._reload_worker(agent_id), name=f"reload-agent-{agent_id}")
+        """Queue one rebuild that reads the latest config when the agent is idle."""
+        if agent_id not in self._reload_dirty:
+            self._reload_dirty[agent_id] = None
+            self._start_pending_reload(agent_id)
+
+    def _start_pending_reload(self, agent_id: str) -> None:
+        if agent_id in self._reload_dirty and not self._agent_busy(agent_id):
+            asyncio.create_task(self._reload_worker(agent_id), name=f"reload-agent-{agent_id}")
 
     async def _reload_worker(self, agent_id: str) -> None:
-        try:
-            while agent_id in self._reload_dirty:
-                self._reload_dirty.discard(agent_id)
-                try:
-                    await self._reload_agent(agent_id)
-                except Exception:
-                    logger.exception("Background reload failed for agent %s", agent_id)
-                if agent_id not in self._reload_dirty:
-                    break
-        finally:
-            self._reload_worker_running[agent_id] = False
-            if agent_id in self._reload_dirty:
-                self._schedule_reload(agent_id)
+        # A direct reload may have consumed the request, or a new turn may
+        # have begun since scheduling. Recheck admission on the event loop.
+        if agent_id in self._reload_dirty:
+            try:
+                await self._reload_agent(agent_id)
+            except Exception:
+                logger.exception("Background reload failed for agent %s", agent_id)
 
     # ------------------------------------------------------------------
     # Internal — harness config assembly & stream request prep
@@ -4790,7 +5774,60 @@ class AgentManager:
             configurable = dict(req.get("configurable") or {})
             configurable["plugin_tool_configs"] = tool_configs
             req["configurable"] = configurable
+        self._stamp_observability_identity(req)
         return apply_agent_runtime_to_stream_request(req, agent_cfg)
+
+    def _stamp_observability_identity(self, req: dict[str, Any]) -> None:
+        """Attach readable identity fields for observability trace metadata.
+
+        octop-harness forwards every ``ChatRequest.metadata`` entry into the
+        root run's metadata next to its own ``langfuse_user_id`` / ``source``
+        keys, so each Langfuse trace gains a ``username`` (login name),
+        ``user_display_name``, ``expert_name`` and ``channel`` (``wecom`` /
+        ``feishu`` / ``dashboard`` ...) for cost dashboards and audit trails.
+
+        Field semantics: ``username`` is the unique login name — safe to
+        aggregate cost by. ``user_display_name`` is the human-readable label
+        and may repeat across users, so it is display-only. The authoritative
+        identifiers remain the harness-stamped ``langfuse_user_id`` (user) and
+        ``agent_id`` (expert).
+
+        Values already present in the caller-supplied metadata win over the
+        derived ones, and a present field skips its DB lookup entirely: no
+        users-table read happens when ``username`` is supplied, and no
+        agents-table read happens when ``expert_name`` is supplied. The
+        request's own config read (``get_config``) is left untouched so its
+        callers/mocks keep working.
+        """
+        metadata = dict(req.get("metadata") or {})
+
+        if "username" not in metadata:
+            user_row = None
+            raw_user = req.get("user")
+            if not isinstance(raw_user, bool) and isinstance(raw_user, int | str):
+                try:
+                    user_id = int(raw_user)
+                except ValueError:
+                    user_id = 0
+                if user_id > 0:
+                    user_row = self._repos.user_repo.get(user_id)
+            if user_row is not None:
+                metadata.setdefault("username", user_row.username.strip())
+                metadata.setdefault("user_display_name", (user_row.display_name or "").strip())
+            else:
+                metadata.setdefault("username", "")
+                metadata.setdefault("user_display_name", "")
+
+        if "expert_name" not in metadata:
+            agent_key = str(req.get("agent_id") or "").strip()
+            row = self.get_row(agent_key) if agent_key else None
+            metadata["expert_name"] = (row.name or "").strip() if row is not None else ""
+
+        if "channel" not in metadata:
+            source = str(req.get("source") or "").strip()
+            metadata["channel"] = source.split("/", 1)[0] if source else ""
+
+        req["metadata"] = metadata
 
     def _stream_model_label(self, agent_id: str, request: dict[str, Any], thread_id: str) -> str:
         raw = request.get("model")
@@ -4889,6 +5926,35 @@ class AgentManager:
                 built.subagents_path = managed_subagent_dir(runner_id)
         return built
 
+    def _make_aux_usage_callback(self, row: AgentRow) -> Callable[[Any], None]:
+        """Record token usage emitted by harness background LLM calls."""
+        agent_id = row.agent_id
+        owner_id = int(row.user_id or 0)
+
+        def _on_aux_usage(event: Any) -> None:
+            usage_repo = getattr(self._repos, "usage_repo", None)
+            if usage_repo is None or owner_id <= 0:
+                return
+            raw_usage = getattr(event, "usage", None)
+            if not isinstance(raw_usage, dict):
+                return
+            from octop.infra.gateway.process.usage_record import record_turn_usage  # noqa: PLC0415
+
+            source = str(getattr(event, "source", "") or "memory_extract")
+            model_ref = str(getattr(event, "model_ref", "") or "").strip()
+            response_model = str(getattr(event, "response_model", "") or "").strip()
+            thread_id = str(getattr(event, "thread_id", "") or "")
+            record_turn_usage(
+                usage_repo,
+                agent_id=agent_id,
+                user_id=owner_id,
+                thread_id=thread_id,
+                usage={**raw_usage, "model": response_model or model_ref},
+                source=source,
+            )
+
+        return _on_aux_usage
+
     def _build_harness_config(self, row: AgentRow) -> HarnessAgentConfig:
         """Convert an AgentRow into a HarnessAgentConfig."""
         from octop_harness.middleware.bootstrap import bootstrap_marker_exists  # noqa: PLC0415
@@ -4928,8 +5994,12 @@ class AgentManager:
             if persisted:
                 cfg = persisted
 
-        backend = self._prepare_cube_backend(
-            self._backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir), row
+        backend = self._prepare_e2b_compat_backend(
+            self._prepare_cube_backend(
+                self._authorized_backend_spec_for_row(row, cfg=cfg, workspace_dir=workspace_dir),
+                row,
+            ),
+            row,
         )
         if getattr(row, "kind", None) == "managed":
             # The ACP runner is the agent. Reuse the workspace and runner
@@ -4945,7 +6015,7 @@ class AgentManager:
             row,
             cfg=cfg,
             workspace_dir=workspace_dir,
-            allow_ephemeral_remote=self._spec_is_opensandbox(backend),
+            allow_ephemeral_remote=spec_has_ephemeral_sandbox(backend),
         )
 
         from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
@@ -4966,6 +6036,12 @@ class AgentManager:
         knowledge_tools: list[Any] = []
         if not team_host:
             knowledge_tools = build_knowledge_tools(KnowledgeToolServices(self))
+
+        api_tools: list[Any] = []
+        if not team_host:
+            from octop.infra.agents.octop_api import build_octop_api_tool  # noqa: PLC0415
+
+            api_tools = [build_octop_api_tool(self._repos)]
 
         mobile_tools: list[Any] = []
         if not team_host and self._config.capabilities.mobile.enabled:
@@ -5030,7 +6106,7 @@ class AgentManager:
             plugin_tools,
             reserved={
                 str(getattr(t, "name", ""))
-                for t in [*(cron_tools or []), *knowledge_tools, *mobile_tools]
+                for t in [*(cron_tools or []), *knowledge_tools, *api_tools, *mobile_tools]
             },
         )
         self._plugin_tool_labels[row.agent_id] = {
@@ -5047,13 +6123,20 @@ class AgentManager:
 
         from octop.infra.agents.middleware.binary_read_guard import BinaryReadGuardMiddleware
         from octop.infra.agents.middleware.browser_profile import BrowserProfileMiddleware
+        from octop.infra.agents.middleware.computer_use_activity import (
+            ComputerUseActivityMiddleware,
+        )
         from octop.infra.agents.middleware.host_dispatch_guard import HostDispatchGuardMiddleware
+        from octop.infra.agents.middleware.live_control import LiveControlMiddleware
         from octop.infra.agents.middleware.mcp_output_schema import (
             McpOutputSchemaMiddleware,
             harness_handles_mcp_tool_errors,
         )
         from octop.infra.agents.middleware.octop_ui_offload import OctopUiOffloadMiddleware
         from octop.infra.agents.middleware.reasoning import ReasoningRequestMiddleware
+        from octop.infra.agents.middleware.shared_asset_guard import (
+            SharedAgentAssetGuardMiddleware,
+        )
         from octop.infra.agents.middleware.team_dispatch import TeamDispatchBriefingMiddleware
         from octop.infra.agents.middleware.team_file_target import TeamFileTargetMiddleware
         from octop.infra.agents.middleware.thread_artifacts import ThreadArtifactsMiddleware
@@ -5081,13 +6164,21 @@ class AgentManager:
             TokenQuotaMiddleware(
                 policy_repo=self._repos.user_policy_repo,
                 usage_repo=self._repos.usage_repo,
+                timezone=self._config.default_timezone,
             ),
             ReasoningRequestMiddleware(),
             TeamDispatchBriefingMiddleware(),
+            LiveControlMiddleware(),
             TeamFileTargetMiddleware(agent_id=row.agent_id, lookup=self.get_agent),
             KnowledgeSearchHintMiddleware(),
-            BrowserProfileMiddleware(),
+            BrowserProfileMiddleware(workspace_dir=workspace_dir),
+            ComputerUseActivityMiddleware(agent_name=row.name or row.agent_id, locale=agent_locale),
             BinaryReadGuardMiddleware(),
+            SharedAgentAssetGuardMiddleware(
+                owner_user_id=uid if isinstance(uid, int) else None,
+                user_repo=self._repos.user_repo,
+                workspace=ws,
+            ),
             *(() if harness_handles_mcp_tool_errors() else (McpOutputSchemaMiddleware(),)),
             WorkspaceImageMaterializeMiddleware(workspace=ws, locale=agent_locale),
             ThreadArtifactsMiddleware(
@@ -5104,6 +6195,7 @@ class AgentManager:
         if cron_tools:
             merged_tools.extend(cron_tools)
         merged_tools.extend(knowledge_tools)
+        merged_tools.extend(api_tools)
         merged_tools.extend(mobile_tools)
         merged_tools.extend(plugin_tools)
         merged_tools.extend(
@@ -5211,8 +6303,7 @@ class AgentManager:
         harness_backend: Any = (
             ws.backend
             if (
-                self._spec_is_opensandbox(backend)
-                or self._spec_is_cubesandbox(backend)
+                spec_has_remote_sandbox(backend)
                 or is_adapted_backend(ws.backend)
                 or is_remote_backend_spec(backend)
             )
@@ -5220,8 +6311,12 @@ class AgentManager:
         )
 
         harness_fields: dict[str, Any] = {}
+        if "inject_current_time" in _HARNESS_AGENT_CONFIG_FIELDS:
+            harness_fields["inject_current_time"] = self._config.inject_current_time
         if "decision" in _HARNESS_AGENT_CONFIG_FIELDS:
             harness_fields["decision"] = self._decision.harness_config()
+        if "on_aux_usage" in _HARNESS_AGENT_CONFIG_FIELDS:
+            harness_fields["on_aux_usage"] = self._make_aux_usage_callback(row)
 
         harness_cfg = HarnessAgentConfig(
             name=self._runtime_memory_namespace(row.agent_id),
@@ -5282,6 +6377,12 @@ class AgentManager:
         applied = self._merge_agently_write_interrupts(
             applied, self._connector_uid_for(row) if not team_host else None
         )
+        if api_tools:
+            from octop.infra.agents.octop_api import write_interrupt_on  # noqa: PLC0415
+
+            applied = replace(
+                applied, interrupt_on={**(applied.interrupt_on or {}), **write_interrupt_on()}
+            )
         interrupt_on = apply_session_bypass(applied.interrupt_on, self._hitl_session_store)
         if interrupt_on is not applied.interrupt_on:
             applied = replace(applied, interrupt_on=interrupt_on)
@@ -5328,10 +6429,26 @@ class AgentManager:
             middleware=[*prefix, *(applied.middleware or [])],
         )
         self._tool_guard_rules.ensure_seeded()
-        return replace(
+        final_cfg = replace(
             applied,
             tool_guard_rules_dir=str(self._tool_guard_rules.rules_dir),
         )
+        factory = (
+            self._harness_manager.shared_factory if self._harness_manager is not None else None
+        )
+        get_chat_model = getattr(factory, "get_chat_model", None)
+        if callable(get_chat_model):
+            from octop.infra.agents.middleware.subagent_model_access import (  # noqa: PLC0415
+                SubagentModelGuard,
+            )
+
+            final_cfg._octop_subagent_model_guard = SubagentModelGuard(  # type: ignore[attr-defined]
+                model_allowed=self.model_ref_allowed_for_user,
+                is_model_usable=self._providers.is_model_ref_usable,
+                resolve_fallback=lambda uid: self.resolve_fallback_model_ref(user_id=uid),
+                get_chat_model=get_chat_model,
+            )
+        return final_cfg
 
     def _install_team_host_dispatch(self) -> None:
         """Team hosts always enqueue inbox work, even on harness 1.0.8 (default sync)."""
@@ -5355,6 +6472,7 @@ class AgentManager:
             stream_host=getattr(room, "stream_host_followup_to_room", None),
             take_prompt=getattr(room, "take_peer_prompt", None)
             or getattr(proc, "take_team_peer_prompt", None),
+            prepare_member=getattr(room, "_prepare_member_request", None),
         )
 
     def _agently_write_interrupts(self, user_id: int | None) -> dict[str, Any]:

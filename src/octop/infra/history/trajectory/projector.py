@@ -69,6 +69,19 @@ def _project_harness_chunk(
         "request_seq": request_seq,
     }
 
+    if ctype == "turn":
+        result = chunk["result"]
+        status = result["status"]
+        return [
+            _event(
+                **common,
+                kind="turn",
+                summary=status,
+                payload=result,
+                is_error=status in {"aborted", "failed", "limit_reached"},
+            )
+        ]
+
     if ctype == "tool_call_chunk":
         call_id = str(chunk.get("id") or chunk.get("index", 0))
         name = str(chunk.get("name") or "")

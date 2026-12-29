@@ -497,6 +497,11 @@ async def probe_connector(
 
         return await probe(bearer_token(cred_payload))
 
+    if entry.kind == "open-computer-use":
+        from octop.infra.control import computer_use_session  # noqa: PLC0415
+
+        return await computer_use_session.probe(instance_id)
+
     if entry.mcp_mode == "gateway":
         try:
             await asyncio.to_thread(probe_gateway_credentials, entry.kind, cred_payload)

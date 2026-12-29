@@ -178,3 +178,81 @@ async def test_bootstrap_requires_catalog() -> None:
     registry.list_agents.return_value = []
     with pytest.raises(OctopError):
         await bootstrap_default_agent(registry, None, user_id=1, locale="zh")
+
+
+def test_parse_published_expert_template_id() -> None:
+    from octop.infra.agents.experts.default_agent import parse_published_expert_template_id
+
+    assert parse_published_expert_template_id("published:01JABC") == "01JABC"
+    assert parse_published_expert_template_id("  published: 01JABC  ") == "01JABC"
+    assert parse_published_expert_template_id("published:") is None
+    assert parse_published_expert_template_id("general-assistant") is None
+    assert parse_published_expert_template_id(None) is None
+
+
+async def test_bootstrap_first_expert_installs_published_template(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from octop.infra.agents.experts.default_agent import bootstrap_first_expert
+
+    published_row = SimpleNamespace(
+        id="pub-01",
+        name="Team Helper",
+        description="Published helper",
+        color="#2563eb",
+    )
+    registry = MagicMock()
+    registry.get_row.side_effect = lambda agent_id: (
+        SimpleNamespace(agent_id=agent_id) if agent_id == "ag-1" else None
+    )
+    registry.list_agents.return_value = []
+    registry.workspace_for_agent.return_value = None
+
+    server = MagicMock()
+    server.app_runtime.agent_registry = registry
+    server.user_manager.get.return_value = None
+    server.services.user_policy_repo.get.return_value = None
+    server.services.published_expert_repo.get.return_value = published_row
+    server.services.control_file_repo = object()
+
+    captured: dict[str, object] = {}
+
+    async def fake_install(
+        *, services: object, registry: object, user: object, expert_id: str, options: object
+    ) -> dict[str, object]:
+        captured["expert_id"] = expert_id
+        captured["options"] = options
+        return {"agent_id": "ag-1"}
+
+    monkeypatch.setattr(
+        "octop.infra.agents.experts.published_creation.install_published_expert",
+        fake_install,
+    )
+    monkeypatch.setattr(
+        "octop.infra.agents.experts.snapshot_store.read_snapshot_manifest",
+        lambda _repo, _eid: {"welcome_message": {"zh": "你好！", "en": "Hello!"}},
+    )
+
+    row = await bootstrap_first_expert(
+        server,
+        user_id=7,
+        locale="zh",
+        expert_id="published:pub-01",
+    )
+    assert row is not None and row.agent_id == "ag-1"
+    assert captured["expert_id"] == "pub-01"
+    opts = captured["options"]
+    assert opts.name == "Team Helper"
+    assert opts.welcome_message == "你好！"
+
+    # Skips when user already owns an agent
+    registry.list_agents.return_value = [SimpleNamespace(agent_id="existing")]
+    skipped = await bootstrap_first_expert(
+        server,
+        user_id=7,
+        locale="zh",
+        expert_id="published:pub-01",
+    )
+    assert skipped is None

@@ -2,23 +2,30 @@
 
 from __future__ import annotations
 
-import contextlib
+import asyncio
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
+from langchain_core.messages import messages_from_dict
 
 from octop.api.common.agent import agent_is_shared, require_agent_row
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.deps import current_user, get_server
 from octop.api.routers.chat.models import ForkThreadBody, RebindSessionBody, RenameThreadBody
 from octop.api.routers.chat.serialize import (
+    _HISTORY_DATA_ERRORS,
     HISTORY_DEFAULT_LIMIT,
+    _alias_managed_file_delivery,
     _backfill_thread_projection,
     _clamp_history_limit,
+    _enrich_history_tool_media,
+    _HistoryPage,
     _load_projected_thread_messages,
+    _sanitize_surrogate_values,
+    _serialize_history_message,
 )
 from octop.i18n import error_message
 from octop.infra.agents.security.hitl_session import parse_hitl_session_policy
@@ -242,7 +249,7 @@ async def list_threads(
     bound = thread_registry.get_bound_thread_id(
         ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=effective_uid)
     )
-    workspace_dir = _agent_facing_workspace_dir(server, agent_id)
+    workspace_dir = await asyncio.to_thread(_agent_facing_workspace_dir, server, agent_id)
     hub = server.app_runtime.gateway.ws_hub
     hitl_store = server.app_runtime.gateway.processor.hitl_coordinator.store
     awaiting_ids = hitl_store.pending_thread_ids(agent_id=agent_id, user_id=effective_uid)
@@ -286,6 +293,7 @@ async def list_threads(
             "session_mode": _listed_session_mode(agent_config, r),
             "pending_plan_path": r.pending_plan_path,
             "hitl_policy": _hitl_policy_payload(r, default_yolo=default_yolo),
+            "last_turn": getattr(r, "last_turn", None),
             "turn_active": hub.is_turn_active(r.thread_id),
             "awaiting_user": r.thread_id
             in (shared_awaiting_ids if r.contributed else awaiting_ids),
@@ -328,6 +336,7 @@ async def start_history_migration(
     """Queue a bounded batch; the gateway decodes exactly one checkpoint at a time."""
     require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     # Fail before changing persisted states when this agent is not actually available.
+    await server.app_runtime.agent_registry.ensure_expert_runtime(agent_id)
     server.app_runtime.agent_registry.get_agent(agent_id)
     effective_uid = as_user if as_user is not None else user.id
     if _agent_is_busy(server, agent_id):
@@ -437,6 +446,7 @@ async def get_thread_context_usage(
         mcp_servers=_parse_csv_query(mcp_servers),
         skills=_parse_csv_query(skills),
         usage_repo=server.services.usage_repo,
+        message_repo=server.services.thread_message_repo,
     )
     return {
         "max_tokens": breakdown.max_tokens,
@@ -448,6 +458,124 @@ async def get_thread_context_usage(
             if breakdown.segments.get(key, 0) > 0
         ],
     }
+
+
+@router.get(
+    "/agents/{agent_id}/threads/{thread_id}/history/around",
+    summary="History window around a search anchor",
+)
+async def get_thread_history_around(
+    agent_id: str,
+    thread_id: str,
+    anchor: str | None = None,
+    direction: Literal["around", "older", "newer"] = "around",
+    cursor: str | None = None,
+    before: int = 10,
+    after: int = 10,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return a bidirectional window around ``msg:<id>`` or ``seq:<gen>:<seq>``.
+
+    Each row carries a stable ``anchor_key``. A rebuilt generation marks the
+    previous ``seq`` anchor as ``anchor_stale``.
+    """
+    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    runtime = getattr(server, "app_runtime", None)
+    service = getattr(runtime, "search_service", None) if runtime is not None else None
+    if service is None:
+        raise OctopError(ErrorCode.NOT_FOUND, "search service is not available")
+    loop = asyncio.get_running_loop()
+    result = await loop.run_in_executor(
+        None,
+        lambda: service.history_around(
+            actor_user_id=user.id,
+            agent_id=agent_id,
+            thread_id=thread_id,
+            anchor=anchor,
+            direction=direction,
+            cursor=cursor,
+            before=before,
+            after=after,
+            as_user=as_user,
+        ),
+    )
+    payload: dict[str, Any] = result.to_dict()
+    services = getattr(server, "services", None)
+    thread_repo = getattr(services, "thread_repo", None) or getattr(
+        getattr(services, "repos", None), "thread_repo", None
+    )
+    thread_row = thread_repo.get(thread_id) if thread_repo is not None else None
+    has_user_repo = getattr(services, "user_repo", None) is not None
+    payload["messages"] = _serialize_around_messages(
+        payload.get("messages") or [],
+        user=user,
+        agent_id=agent_id,
+        thread_id=thread_id,
+        server=server if has_user_repo else None,
+        owner_user_id=getattr(thread_row, "user_id", None),
+    )
+    return payload
+
+
+def _serialize_around_messages(
+    rows: list[Any],
+    *,
+    user: Any,
+    agent_id: str,
+    thread_id: str | None = None,
+    server: Any = None,
+    owner_user_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """Project stored wire messages into the dashboard history shape."""
+    serialized: list[dict[str, Any]] = []
+    meta: list[dict[str, Any]] = []
+    page = _HistoryPage(thread_id=thread_id)
+    for page_index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        wire = row.get("message")
+        if not isinstance(wire, dict):
+            continue
+        seq = row.get("seq")
+        seq_int = seq if isinstance(seq, int) else None
+        stage = "row_decode"
+        try:
+            message = messages_from_dict([wire])[0]
+            stage = "message_serialize"
+            entry = _serialize_history_message(
+                message,
+                user=user,
+                fallback_created_at=row.get("created_at"),
+                page=page,
+                seq=seq_int,
+            )
+            if entry is None:
+                continue
+            entry = _sanitize_surrogate_values(entry)
+        except _HISTORY_DATA_ERRORS as exc:
+            page.warn(stage, type(exc), seq=seq_int, page_index=page_index)
+            continue
+        serialized.append(entry)
+        meta.append(row)
+    _alias_managed_file_delivery(serialized, page=page)
+    serialized = _enrich_history_tool_media(serialized, agent_id=agent_id, page=page)
+    if server is not None and isinstance(owner_user_id, int) and owner_user_id > 0:
+        _attach_message_authors(server, serialized, owner_user_id=owner_user_id)
+    out: list[dict[str, Any]] = []
+    for row, entry in zip(meta, serialized, strict=True):
+        out.append(
+            {
+                "anchor_key": row.get("anchor_key"),
+                "seq": row.get("seq"),
+                "message_id": row.get("message_id"),
+                "role": entry.get("role"),
+                "message": entry,
+                "created_at": row.get("created_at"),
+            }
+        )
+    return out
 
 
 @router.get("/agents/{agent_id}/threads/{thread_id}/history", summary="Thread history")
@@ -515,7 +643,7 @@ async def get_thread_history(
         agent_id=agent_id,
         user_id=None if row.contributed else effective_uid,
     )
-    workspace_dir = _agent_facing_workspace_dir(server, agent_id)
+    workspace_dir = await asyncio.to_thread(_agent_facing_workspace_dir, server, agent_id)
     return {
         "thread_id": thread_id,
         "messages": messages,
@@ -526,6 +654,7 @@ async def get_thread_history(
         "history_loading": history_loading,
         "history_status": projection_status,
         "history_retry_after_ms": 1500 if history_loading else 0,
+        "last_turn": getattr(row, "last_turn", None),
         "turn_active": server.app_runtime.gateway.ws_hub.is_turn_active(thread_id),
         "hitl_pending": hitl_pending,
         **thread_artifacts_payload(
@@ -540,6 +669,31 @@ async def get_thread_history(
             row, default_yolo=_managed_yolo_default(server, agent_id)
         ),
     }
+
+
+@router.get(
+    "/agents/{agent_id}/threads/{thread_id}/execution",
+    summary="Live conversation execution",
+)
+async def thread_execution(
+    agent_id: str,
+    thread_id: str,
+    as_user: int | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return the conversation's live scheduled-run phase.
+
+    Idle means nothing occupies the conversation. Running and waiting for
+    approval are read from the in-process registry, which is the same state
+    the composer uses to block ordinary input.
+    """
+    _require_thread(server, agent_id, thread_id, user, as_user)
+    gateway = server.app_runtime.gateway
+    snapshot = getattr(getattr(gateway, "session_executions", None), "snapshot", None)
+    if not callable(snapshot):
+        return {"phase": "idle", "blocks_input": False, "partial_text": "", "action_requests": []}
+    return dict(snapshot(thread_id))
 
 
 @router.post(
@@ -580,15 +734,7 @@ async def cancel_thread_turn(
     """
     _require_thread(server, agent_id, thread_id, user, as_user)
     gateway = server.app_runtime.gateway
-    steer = getattr(gateway, "steer", None)
-    if steer is not None:
-        # Clearing the parked queue also drops a stale ``hitl_paused`` phase, so
-        # the next message starts a fresh turn instead of queueing forever.
-        with contextlib.suppress(Exception):
-            steer.mark_cancelling(thread_id)
-        with contextlib.suppress(Exception):
-            steer.discard(thread_id, reason="turn_cancelled")
-    server.app_runtime.agent_registry.cancel_stream(agent_id, thread_id)
+    gateway.cancel_thread_turn(agent_id, thread_id)
     return {"thread_id": thread_id, "cancelled": True}
 
 
@@ -618,6 +764,7 @@ async def fork_thread(
         )
     row = _require_thread(server, agent_id, thread_id, user, as_user, write=True)
     effective_uid = as_user if as_user is not None else user.id
+    await server.app_runtime.agent_registry.ensure_expert_runtime(agent_id)
     harness = server.app_runtime.agent_registry.get_agent(agent_id)
     return await fork_dashboard_thread(
         thread_registry=server.app_runtime.gateway.thread_registry,

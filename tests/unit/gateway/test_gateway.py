@@ -58,6 +58,30 @@ async def test_gateway_boot_and_shutdown(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_gateway_boot_can_skip_im_channels(tmp_path: Path) -> None:
+    services = _make_services(tmp_path)
+    with patch("octop.infra.agents.manager.HarnessAgentManager") as mock_hm_cls:
+        mock_hm_cls.return_value = MagicMock()
+
+        registry = AgentManager(
+            repos=services.repos,
+            paths=services.paths,
+            config=services.config,
+        )
+        await registry.boot()
+
+        gw = Gateway(agent_manager=registry, repos=services.repos)
+        gw.reconcile_channels = AsyncMock()  # type: ignore[method-assign]
+        await gw.boot(serve_background=True, register_im_channels=False)
+        gw.reconcile_channels.assert_not_awaited()
+        assert gw._claim_channels is False
+        assert gw._reconcile_task is None
+
+        await gw.shutdown()
+        await registry.shutdown()
+
+
+@pytest.mark.asyncio
 async def test_create_channel_updates_existing_same_kind(tmp_path: Path) -> None:
     services = _make_services(tmp_path)
     agent_id, user_id = _seed_agent(services, tmp_path)
@@ -98,6 +122,41 @@ async def test_create_channel_updates_existing_same_kind(tmp_path: Path) -> None
     assert second.channel_id == first.channel_id
     assert json.loads(second.config_json)["token"] == "new"
     assert gw._repos.channel_repo.get(second_id) is None
+
+
+@pytest.mark.asyncio
+async def test_create_channel_skips_reconnect_when_config_unchanged(tmp_path: Path) -> None:
+    services = _make_services(tmp_path)
+    agent_id, user_id = _seed_agent(services, tmp_path)
+    gw = _gw(services)
+    cfg = {"app_id": "cli_1", "app_secret": "sec", "open_id": "ou_1", "response_mode": "stream"}
+
+    first = await gw.create_channel(
+        ChannelCreateSpec(
+            channel_id=new_ulid(),
+            agent_id=agent_id,
+            user_id=user_id,
+            kind="feishu",
+            name="feishu",
+            config=cfg,
+        )
+    )
+    assert gw._channel_manager.add_channel.await_count == 1
+    assert gw._channel_manager.remove_channel.await_count == 0
+
+    second = await gw.create_channel(
+        ChannelCreateSpec(
+            channel_id=new_ulid(),
+            agent_id=agent_id,
+            user_id=user_id,
+            kind="feishu",
+            name="feishu",
+            config=dict(cfg),
+        )
+    )
+    assert second.channel_id == first.channel_id
+    assert gw._channel_manager.add_channel.await_count == 1
+    assert gw._channel_manager.remove_channel.await_count == 0
 
 
 @pytest.mark.asyncio

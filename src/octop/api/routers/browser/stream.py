@@ -94,8 +94,16 @@ async def _capture_jpeg(sess: Any) -> str | None:
 
 
 async def _send_json(ws: WebSocket, payload: dict[str, Any]) -> None:
-    if ws.application_state == WebSocketState.CONNECTED:
-        await ws.send_text(json.dumps(payload))
+    if ws.application_state != WebSocketState.CONNECTED:
+        return
+    # JPEG frames are large. Dumping them on the loop stalls dashboard page loads.
+    if payload.get("type") == "frame":
+        text = await asyncio.to_thread(json.dumps, payload)
+    else:
+        text = json.dumps(payload)
+    if ws.application_state != WebSocketState.CONNECTED:
+        return
+    await ws.send_text(text)
 
 
 async def _send_session_snapshot(
