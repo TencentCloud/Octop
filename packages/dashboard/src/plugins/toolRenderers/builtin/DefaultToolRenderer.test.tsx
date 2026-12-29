@@ -1,7 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { builtinPluginHost } from "../host";
 import { DefaultToolRenderer } from "./DefaultToolRenderer";
+
+const mockRequestBlob = vi.hoisted(() => vi.fn());
+
+vi.mock("@/api/request", () => ({
+  requestBlob: mockRequestBlob,
+}));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -101,5 +107,49 @@ describe("DefaultToolRenderer streaming chrome", () => {
     expect(
       name.parentElement?.querySelector('[data-slot="ai-tool-live-dots"]'),
     ).toBeNull();
+  });
+
+  it("loads authenticated preview images via requestBlob instead of raw /api src", async () => {
+    const blob = new Blob(["png"], { type: "image/png" });
+    mockRequestBlob.mockResolvedValueOnce(blob);
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:http://localhost/auth-img");
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      const previewUrl =
+        "/api/agents/ETYE0Z/media/preview?source=outbound%2Fshot.png&mime=image%2Fpng";
+      render(
+        <DefaultToolRenderer
+          {...base}
+          toolName="open-computer-use__get_app_state"
+          displayName="查看应用界面"
+          status="done"
+          isStreaming={false}
+          agentId="ETYE0Z"
+          output={JSON.stringify([
+            {
+              type: "image",
+              preview_url: previewUrl,
+              filename: "shot.png",
+            },
+          ])}
+        />,
+      );
+
+      await waitFor(() => {
+        const img = document.querySelector("img");
+        expect(img).not.toBeNull();
+        expect(img?.getAttribute("src")).toBe("blob:http://localhost/auth-img");
+      });
+      expect(mockRequestBlob).toHaveBeenCalledWith(
+        "/agents/ETYE0Z/workspace/download?path=outbound%2Fshot.png",
+        expect.objectContaining({ cache: "no-store" }),
+      );
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
   });
 });

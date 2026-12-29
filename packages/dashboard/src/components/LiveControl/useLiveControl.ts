@@ -15,6 +15,7 @@ import {
   findPendingAsk,
 } from "@/pages/Chat/utils/pendingHitl";
 import { isDesktopShell } from "@/utils/desktopBridge";
+import { LIVE_CONTROL_EXPERT_KEY } from "@/utils/liveControl";
 import { isBridgeAgentId } from "@/utils/remoteExpert";
 import {
   liveControlExperts,
@@ -26,7 +27,7 @@ import {
 import { useCloudLink } from "./useCloudLink";
 import { useLiveControlSetup } from "./useLiveControlSetup";
 
-const EXPERT_KEY = "octop:live-control-expert";
+const EXPERT_KEY = LIVE_CONTROL_EXPERT_KEY;
 const THREAD_KEY = "octop:live-control-thread";
 const RETRY_MS = 250;
 

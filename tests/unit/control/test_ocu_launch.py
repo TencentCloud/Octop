@@ -74,6 +74,7 @@ def test_main_execs_runtime_with_desktop_env(
 ) -> None:
     calls: list[tuple[str, list[str], dict[str, str]]] = []
     monkeypatch.setattr(ocu_launch.os, "environ", virtual_desktop)
+    monkeypatch.setattr(ocu_launch, "_virtual_desktop_owned_by_root", lambda: False)
     monkeypatch.setattr(
         ocu_launch.os, "execvpe", lambda file, args, env: calls.append((file, args, env))
     )
@@ -81,6 +82,62 @@ def test_main_execs_runtime_with_desktop_env(
     assert calls[0][0] == "open-computer-use"
     assert calls[0][1] == ["open-computer-use", "mcp"]
     assert calls[0][2]["DISPLAY"] == ":99"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="sudo elevation is Unix only")
+def test_main_elevates_via_sudo_for_root_virtual_desktop(
+    virtual_desktop: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[str, list[str], dict[str, str]]] = []
+    environ = {**virtual_desktop, "OPEN_COMPUTER_USE_DISABLE_APP_AGENT_PROXY": "1"}
+    monkeypatch.setattr(ocu_launch.os, "environ", environ)
+    monkeypatch.setattr(ocu_launch.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(ocu_launch, "_virtual_desktop_owned_by_root", lambda: True)
+    monkeypatch.setattr(ocu_launch, "_can_sudo_noninteractive", lambda _s: True)
+    monkeypatch.setattr(
+        ocu_launch.shutil,
+        "which",
+        lambda cmd, path=None: (
+            "/usr/bin/sudo" if cmd == "sudo" else "/home/me/.local/bin/open-computer-use"
+        ),
+    )
+    monkeypatch.setattr(
+        ocu_launch.os, "execvpe", lambda file, args, env: calls.append((file, args, env))
+    )
+    ocu_launch.main(["mcp"])
+    assert len(calls) == 1
+    file, argv, _env = calls[0]
+    assert file == "/usr/bin/sudo"
+    assert argv[:3] == ["/usr/bin/sudo", "-n", "env"]
+    assert "HOME=/root" in argv
+    assert "DISPLAY=:99" in argv
+    assert "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-abc,guid=1" in argv
+    assert "OPEN_COMPUTER_USE_DISABLE_APP_AGENT_PROXY=1" in argv
+    assert argv[-2:] == ["/home/me/.local/bin/open-computer-use", "mcp"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="sudo elevation is Unix only")
+def test_main_falls_back_when_sudo_unavailable(
+    virtual_desktop: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[str, list[str], dict[str, str]]] = []
+    monkeypatch.setattr(ocu_launch.os, "environ", virtual_desktop)
+    monkeypatch.setattr(ocu_launch.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(ocu_launch, "_virtual_desktop_owned_by_root", lambda: True)
+    monkeypatch.setattr(ocu_launch, "_can_sudo_noninteractive", lambda _s: False)
+    monkeypatch.setattr(
+        ocu_launch.shutil,
+        "which",
+        lambda cmd, path=None: (
+            "/usr/bin/sudo" if cmd == "sudo" else "/home/me/.local/bin/open-computer-use"
+        ),
+    )
+    monkeypatch.setattr(
+        ocu_launch.os, "execvpe", lambda file, args, env: calls.append((file, args, env))
+    )
+    ocu_launch.main(["mcp"])
+    assert calls[0][0] == "open-computer-use"
+    assert calls[0][1] == ["open-computer-use", "mcp"]
 
 
 def test_linux_spec_starts_through_launcher(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -258,3 +315,22 @@ def test_stale_x11_socket_is_not_a_desktop(
         server.bind(str(stale))
         server.listen(1)
         assert ocu_launch.display_socket_exists(":5")
+
+
+def test_display_matching_virtual_desktop_still_treated_as_virtual(
+    virtual_desktop: dict[str, str],
+) -> None:
+    """Headed browser setup sets DISPLAY=:99 and its own XDG_RUNTIME_DIR;
+    ocu_launch must still treat :99 as the virtual desktop, not a local session.
+    """
+    environ = {
+        **virtual_desktop,
+        "DISPLAY": ":99",
+        "XDG_RUNTIME_DIR": "/tmp/runtime-octop-browser-1000",
+    }
+    assert ocu_launch.available_desktops(environ) == {"remote": ":99"}
+    assert ocu_launch.target_desktop(environ) == (":99", True)
+    env = ocu_launch.desktop_env(environ)
+    assert env["DISPLAY"] == ":99"
+    assert env["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/tmp/dbus-abc,guid=1"
+    assert env["XDG_RUNTIME_DIR"] == str(ocu_launch.DESKTOP_RUNTIME_DIR)

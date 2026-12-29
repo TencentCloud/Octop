@@ -19,12 +19,27 @@ from octop.infra.utils import subprocess_safe
 posix_only = pytest.mark.skipif(os.name != "posix", reason="needs shell scripts")
 
 
+def _pid_exited(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    # A zombie was killed but PID 1 has not reaped it yet (container inits that
+    # never wait()); it is exited for our purposes. /proc is Linux-only; other
+    # platforms fall back to the kill(pid, 0) check above, where init reaps
+    # orphans promptly.
+    try:
+        stat_text = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    state = stat_text.rsplit(")", 1)[-1].split()
+    return bool(state) and state[0] == "Z"
+
+
 def _wait_for_exit(pid: int, timeout: float = 0.5) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
+        if _pid_exited(pid):
             return True
         time.sleep(0.02)
     return False

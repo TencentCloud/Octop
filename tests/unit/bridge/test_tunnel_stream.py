@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -12,7 +13,11 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from octop.infra.bridge.http_tunnel import execute_local_http
-from octop.infra.bridge.transport import FEATURE_TUNNEL_STREAM, BridgeSession
+from octop.infra.bridge.transport import (
+    BODY_CHUNK_RAW_BYTES,
+    FEATURE_TUNNEL_STREAM,
+    BridgeSession,
+)
 
 PATH = "/api/agents/a1/chat/hitl/resume"
 
@@ -115,6 +120,63 @@ async def test_other_responses_and_older_peers_answer_whole() -> None:
     result = await hub.tunnel_request(method="POST", path=PATH, stream=True, timeout=5)
     assert "chunks" not in result
     assert base64.b64decode(result["body_b64"]) == b"data: one\n\ndata: two\n\n"
+    await asyncio.gather(hub.close(), served.close())
+
+
+@pytest.mark.asyncio
+async def test_stream_pieces_are_sliced_to_the_frame_cap() -> None:
+    frames: list[str] = []
+
+    async def send_text(text: str) -> None:
+        frames.append(text)
+
+    session = BridgeSession(connection_id="c", send_text=send_text)
+    big = b"x" * (BODY_CHUNK_RAW_BYTES * 2 + 5)
+    tail = b"data: end\n\n"
+
+    async def body() -> AsyncIterator[bytes]:
+        yield big
+        yield tail
+
+    await session._serve_stream("r1", {"status": 200, "headers": {}}, body())
+    payloads = [json.loads(frame) for frame in frames]
+    chunks = [p for p in payloads if p["type"] == "tunnel.chunk"]
+    assert chunks
+    assert all(len(base64.b64decode(c["body_b64"])) <= BODY_CHUNK_RAW_BYTES for c in chunks)
+    assert b"".join(base64.b64decode(c["body_b64"]) for c in chunks) == big + tail
+    assert payloads[-1] == {"type": "tunnel.end", "id": "r1", "error": ""}
+
+
+@pytest.mark.asyncio
+async def test_leaving_a_flooded_stream_unblocks_the_peer_route() -> None:
+    peer = _Peer()
+    app = FastAPI()
+
+    @app.post(PATH)
+    async def flood() -> StreamingResponse:
+        async def gen() -> AsyncIterator[str]:
+            # Far beyond the tunnel queue (64): the producer is blocked on a
+            # full queue when the consumer leaves.
+            for count in range(300):
+                yield f"data: {count}\n\n"
+
+        return StreamingResponse(gen(), media_type="text/event-stream")
+
+    peer.app = app
+    hub, served = _link(peer, {FEATURE_TUNNEL_STREAM})
+    result = await hub.tunnel_request(method="POST", path=PATH, stream=True, timeout=5)
+    chunks = result["chunks"]
+    assert await asyncio.wait_for(anext(chunks), 5)
+    await chunks.aclose()
+
+    async def producer_drained() -> None:
+        while any(
+            task.get_name() == "bridge-tunnel-stream" and not task.done()
+            for task in asyncio.all_tasks()
+        ):
+            await asyncio.sleep(0.05)
+
+    await asyncio.wait_for(producer_drained(), 5)
     await asyncio.gather(hub.close(), served.close())
 
 

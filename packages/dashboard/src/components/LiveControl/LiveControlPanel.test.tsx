@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { loadSavedConnectors } from "@/pages/Chat/utils/chatStorage";
 import type { OctopAgent } from "@/context/AgentContext";
 import LiveControlPanel from "./LiveControlPanel";
 import type { LiveControlState } from "./useLiveControl";
@@ -110,5 +111,32 @@ describe("LiveControlPanel", () => {
     );
     expect(setup.fix).toHaveBeenCalledTimes(1);
     expect(input()).toBeDisabled();
+  });
+
+  it("carries live control connectors into chat storage when opening chat", () => {
+    localStorage.clear();
+    const onOpen = vi.fn();
+    const base = state();
+    render(
+      <LiveControlPanel
+        state={state({
+          threadId: "thr_live",
+          setup: {
+            ...base.setup,
+            connectors: ["open-computer-use__1", "github__1"],
+          },
+        })}
+        onClose={vi.fn()}
+        onOpen={onOpen}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "liveControl.openChat" }),
+    );
+    expect(onOpen).toHaveBeenCalledWith("/chat/a1/thr_live");
+    expect(loadSavedConnectors("a1")).toEqual([
+      "open-computer-use__1",
+      "github__1",
+    ]);
   });
 });

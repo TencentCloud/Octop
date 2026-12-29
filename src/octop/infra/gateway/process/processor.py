@@ -81,6 +81,7 @@ from octop.infra.gateway.process.stream_project import (
     StreamProjectionState,
     enrich_tool_stream_chunk,
     project_stream,
+    slim_state_chunk_for_dashboard,
 )
 from octop.infra.gateway.process.turn import ChatTurn
 from octop.infra.gateway.process.usage_record import UsageTracker, record_turn_usage
@@ -2159,6 +2160,38 @@ class GlobalProcessor:
                         turn.progress(chunk)
                         await self._turn_progress(turn)
                     usage_tracker.observe(chunk)
+                    if chunk.get("type") == "tool_call_chunk":
+                        saw_tool_call = True
+                        note_live_tool_call(chunk, live_tool_call_ids)
+                    attachment_frames: list[dict[str, Any]] = []
+                    if chunk.get("type") == "tool_result":
+                        log_failed_tool_results(
+                            chunk,
+                            agent_id=agent_id,
+                            thread_id=thread_id,
+                            seen=emitted_tool_error_ids,
+                            live=saw_tool_call,
+                        )
+                        if harness_workspace is not None:
+                            chunk = await enrich_tool_result_with_backend(
+                                chunk,
+                                agent_id=agent_id,
+                                workspace=harness_workspace,
+                            )
+                            async for att in iter_dashboard_attachment_frames(
+                                chunk,
+                                agent_id=agent_id,
+                                workspace=harness_workspace,
+                                live_tool_call_ids=live_tool_call_ids,
+                                emitted_media_ids=emitted_media_ids,
+                                emitted_attachment_keys=emitted_attachment_keys,
+                            ):
+                                attachment_frames.append(att)
+                        else:
+                            chunk = enrich_tool_result_for_dashboard(
+                                chunk,
+                                agent_id=agent_id,
+                            )
                     history_tracker.observe(chunk)
                     await traj.observe(chunk)
                     if chunk.get("type") == "hitl_required":
@@ -2189,37 +2222,8 @@ class GlobalProcessor:
                                 "request": request_payload,
                                 "pending_id": record.pending_id,
                             }
-                    if chunk.get("type") == "tool_call_chunk":
-                        saw_tool_call = True
-                        note_live_tool_call(chunk, live_tool_call_ids)
-                    if chunk.get("type") == "tool_result":
-                        log_failed_tool_results(
-                            chunk,
-                            agent_id=agent_id,
-                            thread_id=thread_id,
-                            seen=emitted_tool_error_ids,
-                            live=saw_tool_call,
-                        )
-                        if harness_workspace is not None:
-                            chunk = await enrich_tool_result_with_backend(
-                                chunk,
-                                agent_id=agent_id,
-                                workspace=harness_workspace,
-                            )
-                            async for att in iter_dashboard_attachment_frames(
-                                chunk,
-                                agent_id=agent_id,
-                                workspace=harness_workspace,
-                                live_tool_call_ids=live_tool_call_ids,
-                                emitted_media_ids=emitted_media_ids,
-                                emitted_attachment_keys=emitted_attachment_keys,
-                            ):
-                                yield _maybe_stamp_team_host(att, agent_id, team_host)
-                        else:
-                            chunk = enrich_tool_result_for_dashboard(
-                                chunk,
-                                agent_id=agent_id,
-                            )
+                    for att in attachment_frames:
+                        yield _maybe_stamp_team_host(att, agent_id, team_host)
                     chunk = enrich_tool_stream_chunk(
                         chunk,
                         locale,
@@ -2227,6 +2231,7 @@ class GlobalProcessor:
                         agent_id=agent_id,
                         user_id=user_id,
                     )
+                    chunk = slim_state_chunk_for_dashboard(chunk)
                     yield _maybe_stamp_team_host(chunk, agent_id, team_host)
                 stream_ok = True
         except Exception as exc:
@@ -2294,6 +2299,7 @@ class GlobalProcessor:
         team_host = is_team_agent(self._agent_manager.get_row(agent_id))
         saw_tool_call = False
         emitted_tool_error_ids: set[str] = set()
+        harness_workspace = harness_workspace_for_agent(self._agent_manager, agent_id)
         from octop.infra.agents.octop_api import octop_api_turn_scope  # noqa: PLC0415
 
         try:
@@ -2313,13 +2319,6 @@ class GlobalProcessor:
                     if chunk.get("type") == "hitl_required":
                         turn.paused = True
                     usage_tracker.observe(chunk)
-                    history_tracker.observe(chunk)
-                    await self._aobserve_trajectory(
-                        agent_id=agent_id,
-                        thread_id=thread_id,
-                        chunk=chunk,
-                        enabled=traj_on,
-                    )
                     if chunk.get("type") == "tool_call_chunk":
                         saw_tool_call = True
                     if chunk.get("type") == "tool_result":
@@ -2330,6 +2329,25 @@ class GlobalProcessor:
                             seen=emitted_tool_error_ids,
                             live=saw_tool_call,
                         )
+                        if harness_workspace is not None:
+                            chunk = await enrich_tool_result_with_backend(
+                                chunk,
+                                agent_id=agent_id,
+                                workspace=harness_workspace,
+                            )
+                        else:
+                            chunk = enrich_tool_result_for_dashboard(
+                                chunk,
+                                agent_id=agent_id,
+                            )
+                    history_tracker.observe(chunk)
+                    await self._aobserve_trajectory(
+                        agent_id=agent_id,
+                        thread_id=thread_id,
+                        chunk=chunk,
+                        enabled=traj_on,
+                    )
+                    chunk = slim_state_chunk_for_dashboard(chunk)
                     yield _maybe_stamp_team_host(chunk, agent_id, team_host)
                 completed = True
         except Exception as exc:
