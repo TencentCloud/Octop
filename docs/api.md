@@ -144,9 +144,9 @@ does not set these headers itself.
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET`    | `/users` | admin | `[{id, username, role, display_name, email, enabled, ...}]` |
-| `POST`   | `/users` | admin | body `{username, password, role, display_name?, email?, permissions?, workspace_root_dir?, token_quota?}` → `201` |
+| `POST`   | `/users` | admin | body `{username, password, role, display_name?, email?, permissions?, workspace_root_dir?, token_quota?, token_period?}` → `201`. `token_period` is `daily`, `monthly`, or `null` (lifetime). Role policies store the same window as `token_quota` values `N`, `N:daily`, or `N:monthly`. |
 | `GET`    | `/users/{id}` | admin | full user row |
-| `PATCH`  | `/users/{id}` | admin | body subset of `{role, display_name, email, enabled, locale}` |
+| `PATCH`  | `/users/{id}` | admin | body subset of `{role, display_name, email, enabled, locale, token_quota?, token_period?}`. Omitting `token_period` keeps the stored window. |
 | `POST`   | `/users/{id}/reset-password` | admin | body `{new_password}` → `204` |
 | `POST`   | `/users/{id}/unlock-login` | admin | `204` (clears the lockout) |
 | `DELETE` | `/users/{id}` | admin | `204` |

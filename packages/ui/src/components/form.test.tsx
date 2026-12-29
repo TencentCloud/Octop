@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
 import { describe, expect, it } from "vitest";
 
@@ -42,5 +42,37 @@ describe("Form initialValues seeding", () => {
     });
     expect(formRef!.getFieldValue("name")).toBe("");
     expect(formRef!.getFieldValue("enabled")).toBe(true);
+  });
+});
+
+describe("Form.Item shouldUpdate", () => {
+  it("re-renders dependent fields when a sibling switch changes", () => {
+    function Harness() {
+      const [form] = Form.useForm<{ limit: boolean; amount?: number }>();
+      return (
+        <Form form={form} initialValues={{ limit: false }}>
+          <Form.Item name="limit" label="Limit" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+          <Form.Item
+            noStyle
+            shouldUpdate={(prev, cur) => prev.limit !== cur.limit}
+          >
+            {({ getFieldValue }) =>
+              getFieldValue("limit") ? (
+                <Form.Item name="amount" label="Amount">
+                  <Input />
+                </Form.Item>
+              ) : null
+            }
+          </Form.Item>
+        </Form>
+      );
+    }
+
+    render(<Harness />);
+    expect(screen.queryByLabelText("Amount")).toBeNull();
+    fireEvent.click(screen.getByRole("switch"));
+    expect(screen.getByLabelText("Amount")).toBeInTheDocument();
   });
 });

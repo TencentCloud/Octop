@@ -759,6 +759,10 @@
     },
     "preflight_failed_summary": "One or more preflight checks failed"
   },
+  "tokenQuota": {
+    "exceeded_daily": "This account has reached today's token quota ({used}/{quota}). The limit resets at midnight ({timezone}). Contact an administrator to adjust it.",
+    "exceeded_monthly": "This account has reached this month's token quota ({used}/{quota}). The limit resets on the 1st of next month ({timezone}). Contact an administrator to adjust it."
+  },
   "tools": {
     "unknown": "Unknown tool",
     "read_file": "Read file",

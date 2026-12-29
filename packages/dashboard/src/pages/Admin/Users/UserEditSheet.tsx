@@ -48,7 +48,11 @@ import {
   ResetValues,
   UserRow,
 } from "./userListModel";
-import { MaxAgentsInput, TokenQuotaInput } from "./UserQuotaFields";
+import {
+  MaxAgentsInput,
+  TokenPeriodSelect,
+  TokenQuotaInput,
+} from "./UserQuotaFields";
 
 export function UserEditSheet() {
   const {
@@ -81,6 +85,7 @@ export function UserEditSheet() {
     setBatchMaxAgentsOpen,
     batchMaxAgentsForm,
     submitBatchMaxAgents,
+    timeZone,
   } = useUsersListContext();
 
   const { Text } = Typography;
@@ -408,7 +413,7 @@ export function UserEditSheet() {
         >
           <Form.Item
             label={t("adminUsers.policyTokenQuota")}
-            extra={t("adminUsers.policyTokenQuotaHint")}
+            extra={t("adminUsers.policyTokenQuotaHint", { timezone: timeZone })}
           >
             <Form.Item name="limit_token_quota" valuePropName="checked" noStyle>
               <Switch />
@@ -422,17 +427,25 @@ export function UserEditSheet() {
           >
             {({ getFieldValue }) =>
               getFieldValue("limit_token_quota") ? (
-                <Form.Item
-                  name="token_quota"
-                  rules={[
-                    {
-                      required: true,
-                      message: t("adminUsers.policyTokenQuotaRequired"),
-                    },
-                  ]}
-                >
-                  <TokenQuotaInput />
-                </Form.Item>
+                <>
+                  <Form.Item
+                    name="token_quota"
+                    rules={[
+                      {
+                        required: true,
+                        message: t("adminUsers.policyTokenQuotaRequired"),
+                      },
+                    ]}
+                  >
+                    <TokenQuotaInput />
+                  </Form.Item>
+                  <Form.Item
+                    name="token_period"
+                    label={t("adminUsers.tokenPeriodLabel")}
+                  >
+                    <TokenPeriodSelect />
+                  </Form.Item>
+                </>
               ) : null
             }
           </Form.Item>

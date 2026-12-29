@@ -273,6 +273,7 @@ export function useRolesState() {
           permissions: [...baselinePermissions],
           limit_workspace_root: false,
           limit_token_quota: false,
+          token_period: "lifetime",
           limit_max_agents: false,
           limit_allowed_backend_types: false,
           default_backend_type: undefined,
@@ -290,6 +291,10 @@ export function useRolesState() {
             : undefined,
           limit_token_quota: editor.token_quota != null,
           token_quota: editor.token_quota ?? undefined,
+          token_period:
+            editor.token_period === "daily" || editor.token_period === "monthly"
+              ? editor.token_period
+              : "lifetime",
           limit_max_agents: editor.max_agents != null,
           max_agents: editor.max_agents ?? undefined,
           limit_allowed_backend_types:

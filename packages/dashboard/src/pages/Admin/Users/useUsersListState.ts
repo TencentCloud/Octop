@@ -241,6 +241,7 @@ export function useUsersListState() {
       action: BatchAction,
       options?: {
         token_quota?: number | null;
+        token_period?: string | null;
         max_agents?: number | null;
       },
     ) => {
@@ -253,7 +254,10 @@ export function useUsersListState() {
             user_ids: selectedIds,
             action,
             ...(action === "set_token_quota"
-              ? { token_quota: options?.token_quota ?? null }
+              ? {
+                  token_quota: options?.token_quota ?? null,
+                  token_period: options?.token_period ?? null,
+                }
               : {}),
             ...(action === "set_max_agents"
               ? { max_agents: options?.max_agents ?? null }
@@ -317,6 +321,7 @@ export function useUsersListState() {
     batchTokenForm.setFieldsValue({
       limit_token_quota: true,
       token_quota: 10_000_000,
+      token_period: "lifetime",
     });
     setBatchTokenOpen(true);
   };
@@ -325,6 +330,11 @@ export function useUsersListState() {
     await runBatch("set_token_quota", {
       token_quota: values.limit_token_quota
         ? (values.token_quota ?? null)
+        : null,
+      token_period: values.limit_token_quota
+        ? values.token_period === "daily" || values.token_period === "monthly"
+          ? values.token_period
+          : null
         : null,
     });
   };
@@ -523,6 +533,7 @@ export function useUsersListState() {
       workspace_root_dir: undefined,
       limit_token_quota: false,
       token_quota: undefined,
+      token_period: "lifetime",
       limit_max_agents: false,
       max_agents: undefined,
       limit_allowed_backend_types: false,
@@ -558,6 +569,10 @@ export function useUsersListState() {
         : undefined,
       limit_token_quota: row.token_quota != null,
       token_quota: row.token_quota ?? undefined,
+      token_period:
+        row.token_period === "daily" || row.token_period === "monthly"
+          ? row.token_period
+          : "lifetime",
       limit_max_agents: row.max_agents != null,
       max_agents: row.max_agents ?? undefined,
       limit_allowed_backend_types: (row.allowed_backend_types?.length ?? 0) > 0,

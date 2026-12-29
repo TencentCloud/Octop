@@ -8,7 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Controller } from "react-hook-form";
+import { Controller, useWatch as useRHWatch } from "react-hook-form";
 import { CircleHelp } from "lucide-react";
 import { Label as UiLabel } from "./label";
 
@@ -116,6 +116,14 @@ export function FormItem({
   const reservedFieldId = useFieldDomId(preferredFieldId, `${autoId}field`);
   // An unnamed item is a layout primitive: it owns no field, so no id.
   const fieldDomId = name === undefined ? undefined : reservedFieldId;
+
+  // shouldUpdate items have no named Controller, so they must subscribe
+  // themselves. Without this, toggling a sibling Switch never re-renders
+  // the dependent fields (quota amount / reset period, max agents, …).
+  useRHWatch({
+    control: form?.control as never,
+    disabled: !form || !shouldUpdate,
+  });
 
   if (shouldUpdate && typeof children === "function") {
     return instance ? <>{children(instance, { errors: [] })}</> : null;
