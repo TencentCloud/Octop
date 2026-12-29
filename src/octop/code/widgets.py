@@ -1026,6 +1026,8 @@ class ToolBlock(Static):
     def hold(self, waiting: bool) -> None:
         """Mark a call that is paused for approval."""
         if self._state in ("run", "wait"):
+            if self._state == "wait" and not waiting:
+                self._since = time.monotonic()
             self._state = "wait" if waiting else "run"
             self._meta = self._t("awaiting") if waiting else ""
             self._draw()

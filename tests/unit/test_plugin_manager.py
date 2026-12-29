@@ -462,6 +462,7 @@ def test_install_plugin_importing_legacy_harness_agent(tmp_path: Path) -> None:
 
     assert PluginContext is RealContext
     assert octop_harness.__name__ == "octop_harness"
+    assert octop_harness.__spec__.name == "octop_harness"
     assert sys.modules["harness_agent"] is octop_harness
 
 

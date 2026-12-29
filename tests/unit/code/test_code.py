@@ -763,6 +763,51 @@ def test_git_listing_ignores_ignored_files(tmp_path: Path) -> None:
     assert list_files(tmp_path) == [".gitignore", "a.py"]
 
 
+async def test_retry_retracts_only_the_failed_attempt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events: list[dict[str, Any]] = []
+    monkeypatch.setattr("octop.code.turn.get_stream_writer", lambda: events.append)
+
+    async def stream(request: dict[str, Any], **_kwargs: Any) -> Any:
+        yield {"type": "token", "content": "Earlier reply."}
+        yield {"type": "state_update", "node": "model"}
+        yield {"type": "token", "content": "Incomplete"}
+        await request["callbacks"][0].on_llm_error(ConnectionError())
+        yield {"type": "custom", "data": events.pop()}
+        yield {"type": "token", "content": "Again, "}
+        yield {"type": "custom", "ns": ("child",), "data": {"type": "code.discard_partial"}}
+        yield {"type": "token", "content": "again."}
+
+    app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
+    async with app.run_test() as pilot:
+        await pilot.press("g", "o", "enter")
+        await _until(pilot, lambda: not app.running)
+        assert [reply.source for reply in app.query(Reply)] == ["Earlier reply.", "Again, again."]
+        assert app._reply_text == "Earlier reply.Again, again."
+
+
+async def test_resume_restores_latest_context_before_next_turn(tmp_path: Path) -> None:
+    async def aget_history(thread: str, *, limit: int) -> list[Any]:
+        if thread == "empty":
+            return [HumanMessage("new question")]
+        return [
+            AIMessage(
+                "reply",
+                additional_kwargs={"context_usage": {"used_tokens": used, "max_tokens": 1000}},
+            )
+            for used in (20, 275)
+        ] + [HumanMessage("interrupted")]
+
+    agent = _fake_agent(aget_history=aget_history)
+    app = _app(tmp_path, agent, tmp_path, ProjectShell(root_dir=tmp_path))
+    async with app.run_test(size=(100, 40)):
+        await app._replay("saved")
+        assert "context 28%" in str(app.query_one("#footer", Static).content)
+        await app._replay("empty")
+        assert app.ctx_percent == 0
+
+
 async def test_resume_shows_the_question_and_the_tools(tmp_path: Path) -> None:
     call = {"id": "c1", "name": "execute", "args": {"command": "pytest -q"}}
     history: list[Any] = [
@@ -1806,6 +1851,47 @@ async def test_slash_skill_hint_stays_on_one_line(tmp_path: Path) -> None:
         count = app.query_one("#menu-count", Static).content
         assert isinstance(count, Text)
         assert count.plain == "2/2"
+
+
+async def test_shell_timers_skip_the_whole_approval_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = _app(tmp_path, _fake_agent(), tmp_path, ProjectShell(root_dir=tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        now = 100.0
+        clock = SimpleNamespace(monotonic=lambda: now)
+        monkeypatch.setattr("octop.code.app.time", clock)
+        monkeypatch.setattr("octop.code.widgets.time", clock)
+        app.running = True
+        app._started = now - 2
+        action = {"name": "execute", "args": {"command": "echo hi"}}
+        for call_id in ("a", "b"):
+            await app.tool_start(call_id, action["name"], action["args"])
+        blocks = list(app.query(ToolBlock))
+        assert len(blocks) == 2
+        approval = app.query_one(Approval)
+        task = asyncio.create_task(app.decide([action, action]))
+        previous = None
+        for delay in (9, 25):
+            await _until(
+                pilot,
+                lambda previous=previous: approval.waiting and approval._answer is not previous,
+            )
+            previous = approval._answer
+            now += delay
+            assert all(block.state == "wait" for block in blocks)
+            approval.answer("yes")
+        assert await task == [{"type": "approve"}] * 2
+        now += 1.5
+        app._tick()
+        assert " 1s " in str(app.query_one("#working", Static).content)
+        assert now - app._started == 3.5
+        for block in blocks:
+            block.pulse("⠹")
+            assert block._meta == "1s"
+            block.done("hi", failed=False)
+            assert block._meta == "1.5s"
+        app.running = False
 
 
 async def test_session_approval_only_covers_the_exact_command(tmp_path: Path) -> None:

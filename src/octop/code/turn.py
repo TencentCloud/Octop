@@ -6,6 +6,9 @@ import json
 import re
 from typing import Any, Protocol
 
+from langchain_core.callbacks import AsyncCallbackHandler
+from langgraph.config import get_stream_writer
+
 from octop.code.images import image_bytes, message_text
 from octop.code.policy import printable
 from octop.infra.agents.conversation_mode import ConversationMode, stamp_conversation_mode
@@ -36,6 +39,14 @@ def rejection_reason(content: str) -> str | None:
 STEER_DEPTH_CAP = 8
 STEER_CONTINUATION_CAP = 8
 STEER_TEXT_CAP_BYTES = 200_000
+
+
+class _AttemptEvents(AsyncCallbackHandler):
+    """Keep a failed attempt ordered with its tokens, including during retries."""
+
+    async def on_llm_error(self, error: BaseException, **kwargs: Any) -> None:
+        if isinstance(error, Exception):
+            get_stream_writer()({"type": "code.discard_partial"})
 
 
 class TurnView(Protocol):
@@ -153,6 +164,10 @@ async def _stream_once(
         "source": "code",
         **({"model": model} if model else {}),
     }
+    # Only a live transcript can retract text already displayed.
+    discard_partial = getattr(view, "discard_partial", None)
+    if discard_partial is not None:
+        request["callbacks"] = [_AttemptEvents()]
     if conversation_mode:
         stamp_conversation_mode(request, conversation_mode)
     if mcp and conversation_mode not in ("ask", "plan"):
@@ -212,6 +227,9 @@ async def _stream_once(
                     view.usage(chunk.get("usage") or {})
                 elif owner:
                     await view.sub_event(owner, chunk)
+            elif kind == "custom" and chunk.get("data") == {"type": "code.discard_partial"}:
+                if discard_partial is not None:
+                    await discard_partial()
             else:
                 await _show(chunk, view, pending)
             if kind == "tool_result" and not nested:

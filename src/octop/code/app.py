@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from octop_harness.context_usage import context_usage_from_messages
 from rich.text import Text
 from textual import events
 from textual.actions import SkipAction
@@ -416,7 +417,7 @@ class CodeApp(App[str]):
         self._exit_armed = 0.0
         self._following = False
         self._activity = ""
-        self._started = 0.0
+        self._started = self._activity_since = 0.0
         self._reply: Reply | None = None
         self._suggestion = ""
         self._suggest_gen = 0
@@ -648,7 +649,7 @@ class CodeApp(App[str]):
         working.display = self.running and not self.query_one(Approval).waiting
         if working.display:
             frame = _frame()
-            seconds = int(time.monotonic() - self._started)
+            seconds = int(time.monotonic() - self._activity_since)
             hint = ""
             if any(task.ended is None for task in self._subtasks):
                 hint = f" · {self.t('subtask_hint')}"
@@ -936,7 +937,8 @@ class CodeApp(App[str]):
 
     def _start(self, job: Any) -> None:
         self.running, self.interrupted = True, False
-        self._started, self._activity = time.monotonic(), self.t("activity.thinking")
+        self._started = self._activity_since = time.monotonic()
+        self._activity = self.t("activity.thinking")
         self._refresh_chrome()
         self.run_worker(self._run(job), group="turn", exit_on_error=False)
 
@@ -1039,7 +1041,7 @@ class CodeApp(App[str]):
     # ----- what a turn reports (TurnView) -----
 
     async def text(self, fragment: str) -> None:
-        self._activity = self.t("activity.writing")
+        self._set_activity(self.t("activity.writing"))
         if self._reply is None:
             if not fragment.strip():
                 return
@@ -1059,12 +1061,21 @@ class CodeApp(App[str]):
         if any(task.ended is None for task in self._subtasks):
             self.activity("running", "task")
         else:
-            self._activity = self.t("activity.thinking")
+            self._set_activity(self.t("activity.thinking"))
 
     async def _finish_thought(self) -> None:
         if self._thought is not None:
             self._thought.finish()
             self._thought = None
+
+    async def discard_partial(self) -> None:
+        """Retract just the unfinished message before the next model attempt."""
+        reply = self._reply
+        await self.commit()
+        if reply is not None:
+            self._reply_text = self._reply_text.removesuffix(reply.source)
+            await reply.remove()
+        await self.thinking()
 
     async def commit(self) -> None:
         await self._finish_thought()
@@ -1072,8 +1083,13 @@ class CodeApp(App[str]):
             reply, self._reply = self._reply, None
             await reply.finish()
 
+    def _set_activity(self, text: str) -> None:
+        if self._activity != text:
+            self._activity_since = time.monotonic()
+            self._activity = text
+
     def activity(self, verb: str, name: str) -> None:
-        self._activity = self.t(f"activity.{verb}", tool=label(name, self.t))
+        self._set_activity(self.t(f"activity.{verb}", tool=label(name, self.t)))
 
     async def tool_start(self, call_id: str, name: str, args: dict[str, Any]) -> None:
         self.activity("running", name)
@@ -1291,10 +1307,11 @@ class CodeApp(App[str]):
         if step is None:
             self.activity("running", "task")
             return
-        self.activity("running", step.tool)
+        activity = self.t("activity.running", tool=label(step.tool, self.t))
         target = tool_target(step.args)
         if target:
-            self._activity = f"{self._activity.removesuffix('…')} {target}…"
+            activity = f"{activity.removesuffix('…')} {target}…"
+        self._set_activity(activity)
 
     def _todo_entries(self) -> list[tuple[str, str]]:
         marks = {"completed": "✓", "cancelled": "⊘", "in_progress": "◐"}
@@ -1509,17 +1526,28 @@ class CodeApp(App[str]):
 
     async def decide(self, actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """One decision per pending action, in order."""
+        # The harness resumes the whole batch only after the last decision.
+        requests = [parse_action(action) for action in actions]
+        held = [b for b in self._tools.values() if (b.tool, b.args) in requests]
+        for block in held:
+            block.hold(True)
+        paused = time.monotonic()
         decisions = []
-        for action in actions:
-            name, args = parse_action(action)
-            if name == "ask_user_question":
-                decisions.append(await self._answer_questions(args.get("questions") or []))
-            else:
-                decisions.append(await self._approve(name, args))
+        try:
+            for name, args in requests:
+                if name == "ask_user_question":
+                    decisions.append(await self._answer_questions(args.get("questions") or []))
+                else:
+                    decisions.append(await self._approve(name, args))
+        finally:
+            self._activity_since = time.monotonic()
+            self._started += self._activity_since - paused
+            for block in held:
+                block.hold(False)
         await self.thinking()
-        for action, decision in zip(actions, decisions, strict=True):
+        for (name, _), decision in zip(requests, decisions, strict=True):
             if decision.get("type") == "approve":
-                self.activity("running", parse_action(action)[0])
+                self.activity("running", name)
                 break
         return decisions
 
@@ -1557,19 +1585,12 @@ class CodeApp(App[str]):
             if name in ("write_file", "edit_file", "delete", "execute", "web_fetch")
             else "other"
         )
-        held = next((b for b in self._tools.values() if b.tool == name and b.args == args), None)
-        if held is not None:
-            held.hold(True)
-        try:
-            choice, text = await self._ask(
-                self.t(f"approve.title.{kind}", tool=label(name, self.t)),
-                detail,
-                options,
-                text_key="no",
-            )
-        finally:
-            if held is not None:
-                held.hold(False)
+        choice, text = await self._ask(
+            self.t(f"approve.title.{kind}", tool=label(name, self.t)),
+            detail,
+            options,
+            text_key="no",
+        )
         if choice == "no":
             reason = f": {text}" if text else ""
             return {"type": "reject", "message": f"{REJECTED}{reason}"}
@@ -2125,7 +2146,7 @@ class CodeApp(App[str]):
 
         async def run(shell: str) -> str:
             self.interrupted = False
-            self._started = time.monotonic()
+            self._started = self._activity_since = time.monotonic()
             self._activity = self.t("activity.running", tool="Bash")
             self._refresh_chrome()
             block = ToolBlock("execute", {"command": shell}, self.t)
@@ -3005,6 +3026,8 @@ class CodeApp(App[str]):
         self.ctx_percent = 0
         self._tokens = [0, 0]
         await self._clear_log()
+        if usage := context_usage_from_messages(history):
+            self.context_usage(usage.used_tokens, usage.max_tokens)
         await self._note(self.t("resumed", count=len(history)))
         asked = [i for i, message in enumerate(history) if message.type == "human"]
         for message in history[asked[-12:][0] if asked else 0 :]:
