@@ -209,6 +209,8 @@ class GroupAccess:
         self,
         visibility: str,
         group_ids: Sequence[str] | None,
+        *,
+        conn: Any | None = None,
     ) -> list[str]:
         """Validate visibility args before any ``shared`` write.
 
@@ -234,7 +236,9 @@ class GroupAccess:
                 "choose at least one user group",
                 status=400,
             )
-        missing = [group_id for group_id in cleaned if self._groups.get(group_id) is None]
+        missing = [
+            group_id for group_id in cleaned if self._groups.get(group_id, conn=conn) is None
+        ]
         if missing:
             raise OctopError(ErrorCode.NOT_FOUND, "user group not found")
         return cleaned
@@ -245,14 +249,13 @@ class GroupAccess:
         resource_key: str,
         visibility: str,
         group_ids: Sequence[str] | None,
+        *,
+        conn: Any | None = None,
     ) -> None:
         if resource_type not in RESOURCE_TYPES:
             raise OctopError(ErrorCode.FORBIDDEN, "unknown resource type", status=400)
-        cleaned = self.validate_visibility(visibility, group_ids)
-        if visibility in {VISIBILITY_ALL, VISIBILITY_OWNER}:
-            self._grants.delete_resource(resource_type, resource_key)
-            return
-        self._grants.replace(resource_type, resource_key, cleaned)
+        cleaned = self.validate_visibility(visibility, group_ids, conn=conn)
+        self._grants.replace(resource_type, resource_key, cleaned, conn=conn)
 
     def clear(self, resource_type: str, resource_key: str) -> None:
         self._grants.delete_resource(resource_type, resource_key)

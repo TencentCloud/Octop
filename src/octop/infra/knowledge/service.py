@@ -1,12 +1,13 @@
 """Knowledge-base ownership checks and document upload orchestration.
 
-Visibility is owner or instance-wide ``shared``.
+Shared bases can be restricted to selected user groups.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -46,6 +47,7 @@ from octop.infra.knowledge.plane import (
 )
 from octop.infra.knowledge.relpath import normalize_kb_path, path_basename, path_parent
 from octop.infra.knowledge.web import WebPage, WebSourceConflict
+from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
 
 logger = logging.getLogger(__name__)
 
@@ -142,6 +144,8 @@ class KnowledgeService:
         description: str = "",
         default_open: bool = False,
         shared: bool = False,
+        visibility: str | None = None,
+        group_ids: Sequence[str] | None = None,
         icon_name: str = "",
         icon_url: str = "",
         max_documents: int = MAX_DOCS_PER_KB,
@@ -157,6 +161,10 @@ class KnowledgeService:
             raise ValueError(f"a user can own at most {MAX_BASES_PER_OWNER} knowledge bases")
         config_json = dump_kb_config(config) if config is not None else "{}"
         model = (self._services.settings_repo.get("knowledge_embedding_model") or "").strip()
+        grants: list[str] = []
+        if visibility is not None:
+            grants = GroupAccess(self._services.repos).validate_visibility(visibility, group_ids)
+            shared = visibility != "owner"
         return cast(
             KnowledgeBaseRow,
             self._repo.create_base(
@@ -165,6 +173,7 @@ class KnowledgeService:
                 description=description,
                 default_open=default_open,
                 shared=shared,
+                group_ids=grants,
                 icon_name=icon_name,
                 icon_url=icon_url,
                 embedding_model=model,
@@ -189,6 +198,8 @@ class KnowledgeService:
         description: str | None = None,
         default_open: bool | None = None,
         shared: bool | None = None,
+        visibility: str | None = None,
+        group_ids: Sequence[str] | None = None,
         icon_name: str | None = None,
         icon_url: str | None = None,
         max_documents: int | None = None,
@@ -201,17 +212,32 @@ class KnowledgeService:
         ):
             raise ValueError(f"max_documents must be between 0 and {MAX_KB_MAX_DOCUMENTS}")
         config_json = dump_kb_config(config) if config is not None else None
-        self._repo.update_base(
-            kb_id,
-            name=name,
-            description=description,
-            default_open=default_open,
-            shared=shared,
-            icon_name=icon_name,
-            icon_url=icon_url,
-            max_documents=max_documents,
-            config_json=config_json,
-        )
+        if visibility is not None:
+            shared = visibility != "owner"
+        elif shared is False and getattr(self._services, "repos", None) is not None:
+            visibility = "owner"
+        # Serialize audience changes with the shared flag, including legacy unshares.
+        with self._services.db.transaction() if visibility is not None else nullcontext() as conn:
+            self._repo.update_base(
+                kb_id,
+                name=name,
+                description=description,
+                default_open=default_open,
+                shared=shared,
+                icon_name=icon_name,
+                icon_url=icon_url,
+                max_documents=max_documents,
+                config_json=config_json,
+                conn=conn,
+            )
+            if visibility is not None:
+                GroupAccess(self._services.repos).set_visibility(
+                    RESOURCE_KNOWLEDGE_BASE,
+                    kb_id,
+                    visibility,
+                    group_ids if shared else (),
+                    conn=conn,
+                )
         return self._require_base(kb_id)
 
     def list_documents(
@@ -565,8 +591,6 @@ class KnowledgeService:
         if is_admin or base.owner_user_id == actor_user_id:
             return base
         if base.shared:
-            from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
-
             repos = getattr(self._services, "repos", None)
             if repos is None or GroupAccess(repos).allows(
                 user_id=actor_user_id,
@@ -1058,8 +1082,6 @@ class KnowledgeService:
             PgVectorKnowledgeIndex(kb_id, database).delete_kb()
             open_knowledge_graph(self._services, kb_id).clear()
         self._repo.delete_base(kb_id)
-        from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
-
         repos = getattr(self._services, "repos", None)
         if repos is not None:
             GroupAccess(repos).clear(RESOURCE_KNOWLEDGE_BASE, kb_id)
