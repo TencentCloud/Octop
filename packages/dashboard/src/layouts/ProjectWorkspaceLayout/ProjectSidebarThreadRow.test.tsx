@@ -53,6 +53,7 @@ describe("ProjectSidebarThreadRow", () => {
     );
 
     expect(screen.getByLabelText("运行中")).toBeInTheDocument();
+    expect(screen.getByTestId("thread-row-thr-1").className).toContain("h-8");
 
     await user.hover(screen.getByText("Refactor auth"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent(

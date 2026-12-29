@@ -28,6 +28,9 @@ interface ChatDockPanelsProps {
   allowEmptyOpen?: boolean;
   emptyContent?: ReactNode;
   projectFramed?: boolean;
+  maximized?: boolean;
+  onToggleMaximize?: () => void;
+  onMoveTerminalToBottom?: () => void;
 }
 
 /**
@@ -64,6 +67,9 @@ export default function ChatDockPanels({
   allowEmptyOpen = false,
   emptyContent = null,
   projectFramed = false,
+  maximized = false,
+  onToggleMaximize,
+  onMoveTerminalToBottom,
 }: ChatDockPanelsProps) {
   const hasTabs = openTabs.length > 0;
   const showEmpty =
@@ -82,7 +88,7 @@ export default function ChatDockPanels({
       <div
         className={
           projectFramed && effectiveMode === "right"
-            ? "flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border/70 bg-background"
+            ? "flex h-full min-h-0 w-full flex-col overflow-hidden bg-transparent"
             : "flex h-full min-h-0 w-full flex-col overflow-hidden bg-background"
         }
       >
@@ -113,6 +119,9 @@ export default function ChatDockPanels({
       surfaceVisible={visible}
       addTab={addTab}
       projectFramed={projectFramed}
+      maximized={maximized}
+      onToggleMaximize={onToggleMaximize}
+      onMoveTerminalToBottom={onMoveTerminalToBottom}
     />
   );
 
@@ -121,7 +130,7 @@ export default function ChatDockPanels({
       <div
         style={{ display: visible ? "flex" : "none" }}
         aria-hidden={!visible}
-        className="h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border/70 bg-background"
+        className="h-full min-h-0 w-full flex-col overflow-hidden bg-transparent"
       >
         {panel}
       </div>

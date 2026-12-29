@@ -41,12 +41,13 @@ function clampNumber(
 
 const DEFAULT_PREFS: ProjectUiPrefs = {
   expandedIds: [],
+  expandedBotIds: [],
+  botsSectionExpanded: true,
   ungroupedExpanded: false,
   projectsSectionExpanded: true,
   sidebarCollapsed: false,
   sidebarWidth: PROJECT_SIDEBAR_DEFAULT_WIDTH,
   sidebarView: "projects",
-  welcomeAmbientGlow: true,
   overviewOpen: false,
   chatColumnMaxWidth: PROJECT_CHAT_COLUMN_DEFAULT_WIDTH,
   bottomTerminalOpen: false,
@@ -70,6 +71,15 @@ function loadUiPrefs(): ProjectUiPrefs {
       expandedIds: Array.isArray(parsed.expandedIds)
         ? parsed.expandedIds.filter((x): x is string => typeof x === "string")
         : [],
+      expandedBotIds: Array.isArray(parsed.expandedBotIds)
+        ? parsed.expandedBotIds.filter(
+            (x): x is string => typeof x === "string",
+          )
+        : [],
+      botsSectionExpanded:
+        typeof parsed.botsSectionExpanded === "boolean"
+          ? parsed.botsSectionExpanded
+          : true,
       ungroupedExpanded: Boolean(parsed.ungroupedExpanded),
       projectsSectionExpanded:
         typeof parsed.projectsSectionExpanded === "boolean"
@@ -83,10 +93,6 @@ function loadUiPrefs(): ProjectUiPrefs {
         PROJECT_SIDEBAR_DEFAULT_WIDTH,
       ),
       sidebarView,
-      welcomeAmbientGlow:
-        typeof parsed.welcomeAmbientGlow === "boolean"
-          ? parsed.welcomeAmbientGlow
-          : true,
       overviewOpen: Boolean(parsed.overviewOpen),
       chatColumnMaxWidth: clampNumber(
         parsed.chatColumnMaxWidth,
@@ -191,6 +197,9 @@ export function pickExpertForWorkspace(
 
 export function useProjectWorkspaceStore() {
   const [workspaces, setWorkspaces] = useState<WorkspaceTreeItem[]>([]);
+  const [agentThreads, setAgentThreads] = useState<
+    Record<string, WorkspaceThreadItem[]>
+  >({});
   const [ungroupedThreads, setUngroupedThreads] = useState<
     WorkspaceThreadItem[]
   >([]);
@@ -222,6 +231,11 @@ export function useProjectWorkspaceStore() {
       const res = await workspacesApi.getTree();
       if (seq !== requestSeqRef.current) return;
       setWorkspaces(res.workspaces);
+      let nextAgentThreads: Record<string, WorkspaceThreadItem[]> = {};
+      if (res.agent_threads) {
+        nextAgentThreads = res.agent_threads;
+      }
+      setAgentThreads(nextAgentThreads);
       setUngroupedThreads(res.ungrouped_threads);
       setUngroupedTotal(res.ungrouped_total);
       setHasMoreUngrouped(res.has_more_ungrouped);
@@ -293,6 +307,39 @@ export function useProjectWorkspaceStore() {
     [updatePrefs],
   );
 
+  const toggleBotExpanded = useCallback(
+    (agentId: string) => {
+      updatePrefs((prev) => {
+        const exists = prev.expandedBotIds.includes(agentId);
+        return {
+          ...prev,
+          expandedBotIds: exists
+            ? prev.expandedBotIds.filter((id) => id !== agentId)
+            : [...prev.expandedBotIds, agentId],
+        };
+      });
+    },
+    [updatePrefs],
+  );
+
+  const expandBot = useCallback(
+    (agentId: string) => {
+      updatePrefs((prev) =>
+        prev.expandedBotIds.includes(agentId)
+          ? prev
+          : { ...prev, expandedBotIds: [...prev.expandedBotIds, agentId] },
+      );
+    },
+    [updatePrefs],
+  );
+
+  const toggleBotsSectionExpanded = useCallback(() => {
+    updatePrefs((prev) => ({
+      ...prev,
+      botsSectionExpanded: !prev.botsSectionExpanded,
+    }));
+  }, [updatePrefs]);
+
   const toggleUngroupedExpanded = useCallback(() => {
     updatePrefs((prev) => ({
       ...prev,
@@ -337,13 +384,6 @@ export function useProjectWorkspaceStore() {
     updatePrefs((prev) => ({
       ...prev,
       sidebarView: prev.sidebarView === "activity" ? "projects" : "activity",
-    }));
-  }, [updatePrefs]);
-
-  const toggleWelcomeAmbientGlow = useCallback(() => {
-    updatePrefs((prev) => ({
-      ...prev,
-      welcomeAmbientGlow: !prev.welcomeAmbientGlow,
     }));
   }, [updatePrefs]);
 
@@ -548,6 +588,7 @@ export function useProjectWorkspaceStore() {
 
   return {
     workspaces,
+    agentThreads,
     ungroupedThreads,
     ungroupedTotal,
     hasMoreUngrouped,
@@ -557,6 +598,9 @@ export function useProjectWorkspaceStore() {
     refresh,
     toggleExpanded,
     expandWorkspace,
+    toggleBotExpanded,
+    expandBot,
+    toggleBotsSectionExpanded,
     toggleUngroupedExpanded,
     toggleProjectsSectionExpanded,
     expandAllWorkspaces,
@@ -565,7 +609,6 @@ export function useProjectWorkspaceStore() {
     setSidebarWidth,
     setSidebarView,
     toggleSidebarView,
-    toggleWelcomeAmbientGlow,
     setOverviewOpen,
     toggleOverviewOpen,
     setChatColumnMaxWidth,

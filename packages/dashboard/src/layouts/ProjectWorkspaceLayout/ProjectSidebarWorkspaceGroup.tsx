@@ -118,11 +118,11 @@ export function ProjectSidebarWorkspaceGroup({
   return (
     <div
       data-testid={`workspace-group-${ws.workspace_id}`}
-      className="rounded-lg"
+      className="rounded-md"
     >
       <div
         className={cn(
-          "group/ws flex items-center gap-1 rounded-lg px-1.5 py-1.5 text-[13px] transition-colors",
+          "group/ws flex h-8 items-center gap-1 rounded-md px-1.5 text-[13px] transition-colors",
           active
             ? "bg-sidebar-accent/55 text-foreground"
             : "text-sidebar-foreground/90 hover:bg-sidebar-accent/45 hover:text-foreground",
@@ -180,12 +180,12 @@ export function ProjectSidebarWorkspaceGroup({
         )}
 
         {collapsedIndicator && (
-          <span className="flex shrink-0 items-center pr-1 group-hover/ws:hidden group-has-focus-visible/ws:hidden group-has-data-popup-open/ws:hidden">
+          <span className="flex h-6 shrink-0 items-center pr-1 group-hover/ws:hidden group-has-focus-visible/ws:hidden group-has-data-popup-open/ws:hidden">
             {collapsedIndicator}
           </span>
         )}
 
-        <div className="hidden shrink-0 items-center gap-0.5 group-hover/ws:flex group-has-focus-visible/ws:flex group-has-data-popup-open/ws:flex">
+        <div className="hidden h-6 shrink-0 items-center gap-0.5 group-hover/ws:flex group-has-focus-visible/ws:flex group-has-data-popup-open/ws:flex">
           <Tooltip>
             <TooltipTrigger
               render={

@@ -37,16 +37,13 @@ vi.mock("../../hooks/useServerTimezone", () => ({
 }));
 
 describe("ProjectWelcomeStage", () => {
-  it("renders ambient glow toggle and recent threads list", async () => {
+  it("renders recent threads list without ambient glow backdrop or toggle", async () => {
     const user = userEvent.setup();
-    const onToggleAmbientGlow = vi.fn();
     const onSelectThread = vi.fn();
 
     render(
       <ProjectWelcomeStage
         workspaceTitle="Octop"
-        ambientGlow
-        onToggleAmbientGlow={onToggleAmbientGlow}
         recentThreads={[
           {
             workspaceTitle: "Octop",
@@ -70,10 +67,11 @@ describe("ProjectWelcomeStage", () => {
     );
 
     expect(
-      screen.getByTestId("project-welcome-ambient-glow"),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "切换背景动效" }));
-    expect(onToggleAmbientGlow).toHaveBeenCalledTimes(1);
+      screen.queryByTestId("project-welcome-ambient-glow"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "切换背景动效" }),
+    ).not.toBeInTheDocument();
 
     expect(screen.getByTestId("project-welcome-recent")).toBeInTheDocument();
     await user.click(screen.getByText("Refine project layout"));

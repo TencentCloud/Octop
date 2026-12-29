@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -26,9 +26,10 @@ import {
   Search,
   SlidersHorizontal,
 } from "lucide-react";
-import type {
-  WorkspaceThreadItem,
-  WorkspaceTreeItem,
+import {
+  isProjectRuntimeId,
+  type WorkspaceThreadItem,
+  type WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import type { OctopUser } from "../../api/modules/auth";
 import type { OctopAgent } from "../../context/AgentContext";
@@ -42,6 +43,7 @@ import { formatThreadTitle } from "../../pages/Chat/utils/threadTitle";
 import { buildNavSections, type NavSection } from "../sidebarNav";
 import { computeDistinguishingSuffixes } from "./pathSuffix";
 import { ProjectSidebarActivityList } from "./ProjectSidebarActivityList";
+import { ProjectSidebarBotGroup } from "./ProjectSidebarBotGroup";
 import { ProjectSidebarFooter } from "./ProjectSidebarFooter";
 import { ProjectSidebarPrimaryNav } from "./ProjectSidebarPrimaryNav";
 import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
@@ -50,11 +52,14 @@ import type { ProjectSidebarView, ProjectThreadSort } from "./types";
 
 export interface ProjectSidebarProps {
   workspaces: WorkspaceTreeItem[];
+  agentThreads?: Record<string, WorkspaceThreadItem[]>;
   ungroupedThreads: WorkspaceThreadItem[];
   ungroupedTotal: number;
   hasMoreUngrouped?: boolean;
   loading?: boolean;
   expandedIds: string[];
+  expandedBotIds?: string[];
+  botsSectionExpanded?: boolean;
   ungroupedExpanded: boolean;
   projectsSectionExpanded?: boolean;
   sidebarView?: ProjectSidebarView;
@@ -64,6 +69,7 @@ export interface ProjectSidebarProps {
   isMobile?: boolean;
   reserveTrafficLightBand?: boolean;
   activeWorkspaceId: string | null;
+  activeAgentId?: string | null;
   activeThreadId: string | null;
   selectedNavKey?: string;
   agents: OctopAgent[];
@@ -71,6 +77,9 @@ export interface ProjectSidebarProps {
   onUserChange?: (user: OctopUser) => void;
   mobileEnabled?: boolean;
   onToggleExpand: (workspaceId: string) => void;
+  onToggleBotExpand?: (agentId: string) => void;
+  onToggleBotsSectionExpand?: () => void;
+  onNewChatWithBot?: (agent: OctopAgent) => void;
   onToggleUngroupedExpand: () => void;
   onToggleProjectsSectionExpand?: () => void;
   onToggleSidebarView?: () => void;
@@ -126,11 +135,14 @@ function sortAndFilterThreads(
 
 export default function ProjectSidebar({
   workspaces,
+  agentThreads = {},
   ungroupedThreads,
   ungroupedTotal,
   hasMoreUngrouped = false,
   loading = false,
   expandedIds,
+  expandedBotIds = [],
+  botsSectionExpanded = true,
   ungroupedExpanded,
   projectsSectionExpanded = true,
   sidebarView = "projects",
@@ -140,12 +152,16 @@ export default function ProjectSidebar({
   isMobile = false,
   reserveTrafficLightBand = false,
   activeWorkspaceId,
+  activeAgentId = null,
   activeThreadId,
   agents,
   user,
   onUserChange,
   mobileEnabled = false,
   onToggleExpand,
+  onToggleBotExpand,
+  onToggleBotsSectionExpand,
+  onNewChatWithBot,
   onToggleUngroupedExpand,
   onToggleProjectsSectionExpand,
   onExpandAll,
@@ -178,6 +194,8 @@ export default function ProjectSidebar({
     [workspaces],
   );
 
+  const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
+
   const agentNameById = useMemo(() => {
     const map = new Map<string, string>();
     for (const a of agents) map.set(a.agent_id, a.name);
@@ -197,6 +215,11 @@ export default function ProjectSidebar({
     [user, mobileEnabled],
   );
 
+  const botAgents = useMemo(
+    () => agents.filter((a) => !isProjectRuntimeId(a.agent_id)),
+    [agents],
+  );
+
   const filteredUngrouped = useMemo(
     () => sortAndFilterThreads(ungroupedThreads, threadSort, onlyActiveThreads),
     [onlyActiveThreads, threadSort, ungroupedThreads],
@@ -206,7 +229,6 @@ export default function ProjectSidebar({
     workspaces.length > 0 &&
     workspaces.every((ws) => expandedIds.includes(ws.workspace_id));
 
-  const newChatShortcut = isMac ? "⌘ N" : "Alt N";
   const searchShortcut = isMac ? "⌘ K" : "Ctrl K";
   const iconBtnClass =
     "inline-flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground";
@@ -290,8 +312,6 @@ export default function ProjectSidebar({
         {/* Primary Quick Actions */}
         <ProjectSidebarPrimaryNav
           isNewChatRoute={isNewChatRoute}
-          isMobile={isMobile}
-          newChatShortcut={newChatShortcut}
           onNewPrimaryChat={onNewPrimaryChat}
           onNewUngroupedChat={onNewUngroupedChat}
         />
@@ -301,6 +321,7 @@ export default function ProjectSidebar({
           {sidebarView === "activity" ? (
             <ProjectSidebarActivityList
               workspaces={workspaces}
+              agentThreads={agentThreads}
               ungroupedThreads={ungroupedThreads}
               activeThreadId={activeThreadId}
               agentNameById={agentNameById}
@@ -311,6 +332,60 @@ export default function ProjectSidebar({
             />
           ) : (
             <>
+              {/* Bot (Expert) Section above Projects */}
+              {botAgents.length > 0 && (
+                <Collapsible
+                  open={botsSectionExpanded}
+                  onOpenChange={() => onToggleBotsSectionExpand?.()}
+                  className="mb-2"
+                  data-testid="project-bots-section"
+                >
+                  <div className="group/section sticky top-0 z-1 flex h-8 items-center justify-between bg-sidebar px-1.5">
+                    <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground">
+                      <span>{t("project.sidebar.botsSection", "Bot")}</span>
+                      <span className="text-muted-foreground/60 tabular-nums">
+                        {botAgents.length}
+                      </span>
+                      <ChevronRight
+                        aria-hidden
+                        className={cn(
+                          "size-3 opacity-0 transition-[opacity,transform] group-hover/section:opacity-100",
+                          botsSectionExpanded && "rotate-90",
+                        )}
+                      />
+                    </CollapsibleTrigger>
+                  </div>
+                  <CollapsibleContent className="space-y-0.5">
+                    {botAgents.map((agent) => {
+                      const botThreads = sortAndFilterThreads(
+                        agentThreads[agent.agent_id] ?? [],
+                        threadSort,
+                        onlyActiveThreads,
+                      );
+                      return (
+                        <ProjectSidebarBotGroup
+                          key={agent.agent_id}
+                          agent={agent}
+                          threads={botThreads}
+                          isExpanded={expandedBotIds.includes(agent.agent_id)}
+                          active={
+                            activeAgentId === agent.agent_id &&
+                            !activeWorkspaceId
+                          }
+                          activeThreadId={activeThreadId}
+                          onToggleExpand={(id) => onToggleBotExpand?.(id)}
+                          onNewChatWithBot={(bot) => onNewChatWithBot?.(bot)}
+                          onSelectThread={onSelectThread}
+                          onRenameThread={onRenameThread}
+                          onPinThread={onPinThread}
+                          onDeleteThread={onDeleteThread}
+                        />
+                      );
+                    })}
+                  </CollapsibleContent>
+                </Collapsible>
+              )}
+
               {/* Projects Section — one header carrying all list actions
                   (Antigravity「Projects」/ DSH「工作区」/ WorkBuddy「分组」). */}
               <Collapsible
@@ -333,7 +408,15 @@ export default function ProjectSidebar({
                       )}
                     />
                   </CollapsibleTrigger>
-                  <div className="flex items-center gap-0.5">
+                  <div
+                    data-testid="project-section-actions"
+                    className={cn(
+                      "flex items-center gap-0.5 transition-opacity",
+                      !isMobile &&
+                        !filterPopoverOpen &&
+                        "opacity-0 group-hover/section:opacity-100 group-focus-within/section:opacity-100",
+                    )}
+                  >
                     {(onExpandAll || onCollapseAll) &&
                       workspaces.length > 0 && (
                         <Tooltip>
@@ -375,7 +458,10 @@ export default function ProjectSidebar({
                     {(onThreadSortChange ||
                       onToggleOnlyActive ||
                       onRefresh) && (
-                      <Popover>
+                      <Popover
+                        open={filterPopoverOpen}
+                        onOpenChange={setFilterPopoverOpen}
+                      >
                         <Tooltip>
                           <TooltipTrigger
                             render={
@@ -578,9 +664,25 @@ export default function ProjectSidebar({
                 data-testid="project-ungrouped-bucket"
               >
                 <div className="group/section flex h-8 items-center justify-between px-1.5">
-                  <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground">
+                  <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden
+                      data-testid="project-ungrouped-folder-icon"
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                    >
+                      <path
+                        d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+                        strokeDasharray="3 2.2"
+                      />
+                    </svg>
                     <span className="truncate">
-                      {t("project.sidebar.ungroupedTitle", "其他对话")}
+                      {t("project.sidebar.ungroupedTitle", "无项目")}
                     </span>
                     {ungroupedTotal > 0 && (
                       <span className="shrink-0 text-muted-foreground/60 tabular-nums">

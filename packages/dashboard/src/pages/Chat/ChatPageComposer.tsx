@@ -1,7 +1,7 @@
 import ChatInput from "./components/ChatInput";
+import { ProjectChatComposer } from "./components/ProjectChatComposer";
 import LocalExecutionBar from "./components/LocalExecutionBar";
 import WorkspacePicker from "./components/WorkspacePicker";
-import ProjectExpertPicker from "./components/ProjectExpertPicker";
 import { ProjectComposerFooter } from "./components/ProjectComposerFooter";
 import WorkspaceEditorDialog from "@/layouts/ProjectWorkspaceLayout/WorkspaceEditorDialog";
 import { workspacesApi } from "@/api/modules/workspaces";
@@ -14,14 +14,89 @@ export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
   const showBridgeBar = Boolean(
     outer.activeAgent?.bridge && outer.resolvedAgentId,
   );
-  const showWorkspacePicker = Boolean(outer.isProjectLayout);
-  const showExpertPicker = Boolean(outer.isProjectRuntime);
+  const showWorkspacePicker = Boolean(
+    outer.isProjectLayout && (outer.isProjectRuntime || !outer.resolvedAgentId),
+  );
   const activeWorkspace =
     (outer.projectWorkspaces ?? []).find(
       (w) => w.workspace_id === outer.effectiveWorkspaceId,
     ) ??
     projectShell?.activeWorkspace ??
     null;
+
+  const isComposerDisabled =
+    !outer.agentChatReady ||
+    outer.noAgents ||
+    outer.memoryMaintBlocking ||
+    outer.scheduledLocksInput ||
+    (!outer.isManagedChat &&
+      (!outer.modelsReady || outer.availableModels.length === 0));
+
+  const sharedComposerProps = {
+    ref: outer.chatInputRef,
+    onSend: outer.wrappedHandleSend,
+    onQueue: outer.enqueueUnlessSharedBusy,
+    queuedItems: outer.displayQueuedItems,
+    onRemoveQueued: outer.removeQueued,
+    onReclaimQueued: outer.reclaimQueued,
+    onSteerQueued: outer.handleSteerQueued,
+    onCancel: outer.cancelStream,
+    onNewChat: outer.handleNewChat,
+    isStreaming: outer.isStreaming,
+    holdSend: outer.membersStillTalking,
+    isTeam: outer.isTeamChat,
+    disabled: isComposerDisabled,
+    initialText: outer.prefillInputRef.current,
+    onComposerCleared: () => {
+      outer.prefillInputRef.current = "";
+    },
+    availableModels: outer.availableModels,
+    selectedModel: outer.selectedModel,
+    onModelChange: outer.setSelectedModel,
+    reasoningMode: outer.reasoningMode,
+    reasoningEffort: outer.reasoningEffort,
+    modelReasoning: outer.modelReasoning,
+    onModelReasoningChange: outer.setModelReasoning,
+    onReasoningChange: outer.handleReasoningChange,
+    conversationMode: outer.conversationMode,
+    onConversationModeChange: outer.handleConversationModeChange,
+    sessionModes: outer.sessionModes,
+    sessionMode: outer.sessionMode,
+    onSessionModeChange: outer.handleSessionModeChange,
+    hitlPolicy: outer.hitlPolicy,
+    onHitlPolicyChange:
+      outer.hitlEnabled || outer.isManagedChat
+        ? outer.handleComposerHitlPolicyChange
+        : undefined,
+    lockThreadSettings: outer.composerSession?.owned === false,
+    availableConnectors: outer.isTeamChat ? undefined : outer.chatConnectors,
+    selectedConnectors: outer.isTeamChat ? [] : outer.selectedConnectors,
+    onConnectorsChange: outer.isTeamChat
+      ? undefined
+      : outer.handleConnectorsChange,
+    availableKnowledgeBases: outer.isTeamChat
+      ? undefined
+      : outer.chatKnowledgeBases,
+    selectedKnowledgeBaseIds: outer.isTeamChat
+      ? []
+      : outer.selectedKnowledgeBaseIds,
+    onKnowledgeBaseIdsChange: outer.isTeamChat
+      ? undefined
+      : outer.handleKnowledgeBaseIdsChange,
+    availableSkills: outer.isTeamChat ? undefined : outer.chatSkills,
+    availableAgents: outer.chatAgentOptions,
+    availableExperts: outer.isTeamChat
+      ? outer.teamExpertOptions
+      : outer.chatAgentOptionsPickable,
+    availableSubagents: outer.isTeamChat ? undefined : outer.chatSubagents,
+    agentId: outer.resolvedAgentId,
+    threadId: outer.activeThreadId,
+    managed: outer.isManagedChat,
+    defaultModel: outer.activeAgent?.default_model ?? null,
+    contextUsedTokens: outer.contextUsedTokens,
+    contextMaxTokens: outer.contextMaxTokens,
+    decisionSaved: outer.decisionSaved,
+  };
 
   const attachedFooter = outer.isProjectLayout ? (
     <ProjectComposerFooter
@@ -32,24 +107,25 @@ export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
       locked={Boolean(outer.activeThreadId)}
       onSelectWorkspace={outer.handleSelectWorkspace}
       onAddWorkspace={() => outer.setWorkspaceEditorOpen(true)}
-      showExpertPicker={showExpertPicker}
-      agents={outer.agents ?? []}
-      selectedExpertId={outer.activeProjectExpertId ?? null}
-      onSelectExpert={(nextId) => {
-        void outer.handleSelectProjectExpert?.(nextId);
-      }}
+      showWorkspacePicker={showWorkspacePicker}
       showBridgeBar={showBridgeBar}
       resolvedAgentId={outer.resolvedAgentId ?? null}
       activeThreadId={outer.activeThreadId ?? null}
       onOpenGit={projectShell?.onOpenWorkspaceGit}
+      hasMessages={outer.messages.length > 0}
+      managed={outer.isManagedChat}
+      selectedConnectors={outer.isTeamChat ? [] : outer.selectedConnectors}
+      isMobile={outer.isMobile}
+      decisionSaved={outer.decisionSaved}
+      onCompact={() => outer.wrappedHandleSend("/compact")}
+      compactDisabled={outer.isStreaming || isComposerDisabled}
       contextUsedTokens={outer.contextUsedTokens}
       contextMaxTokens={outer.contextMaxTokens}
     />
   ) : null;
 
   const leading =
-    !outer.isProjectLayout &&
-    (showBridgeBar || showWorkspacePicker || showExpertPicker) ? (
+    !outer.isProjectLayout && (showBridgeBar || showWorkspacePicker) ? (
       <div className="flex flex-wrap items-center gap-2">
         {showWorkspacePicker ? (
           <WorkspacePicker
@@ -59,15 +135,6 @@ export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
             locked={Boolean(outer.activeThreadId)}
             onSelectWorkspace={outer.handleSelectWorkspace}
             onAddWorkspace={() => outer.setWorkspaceEditorOpen(true)}
-          />
-        ) : null}
-        {showExpertPicker ? (
-          <ProjectExpertPicker
-            agents={outer.agents ?? []}
-            selectedExpertId={outer.activeProjectExpertId ?? null}
-            onSelectExpert={(nextId) => {
-              void outer.handleSelectProjectExpert?.(nextId);
-            }}
           />
         ) : null}
         {showBridgeBar && outer.resolvedAgentId ? (
@@ -81,90 +148,18 @@ export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
 
   return (
     <>
-      <ChatInput
-        ref={outer.chatInputRef}
-        leading={leading}
-        attachedFooter={attachedFooter}
-        placeholder={
-          outer.isProjectLayout
-            ? outer.t("project.composer.placeholder", "输入问题或指令…")
-            : undefined
-        }
-        onSend={outer.wrappedHandleSend}
-        onQueue={outer.enqueueUnlessSharedBusy}
-        queuedItems={outer.displayQueuedItems}
-        onRemoveQueued={outer.removeQueued}
-        onReclaimQueued={outer.reclaimQueued}
-        onSteerQueued={outer.handleSteerQueued}
-        onCancel={outer.cancelStream}
-        onNewChat={outer.handleNewChat}
-        isStreaming={outer.isStreaming}
-        holdSend={outer.membersStillTalking}
-        isTeam={outer.isTeamChat}
-        disabled={
-          !outer.agentChatReady ||
-          outer.noAgents ||
-          outer.memoryMaintBlocking ||
-          outer.scheduledLocksInput ||
-          (!outer.isManagedChat &&
-            (!outer.modelsReady || outer.availableModels.length === 0))
-        }
-        initialText={outer.prefillInputRef.current}
-        onComposerCleared={() => {
-          outer.prefillInputRef.current = "";
-        }}
-        availableModels={outer.availableModels}
-        selectedModel={outer.selectedModel}
-        onModelChange={outer.setSelectedModel}
-        reasoningMode={outer.reasoningMode}
-        reasoningEffort={outer.reasoningEffort}
-        modelReasoning={outer.modelReasoning}
-        onModelReasoningChange={outer.setModelReasoning}
-        onReasoningChange={outer.handleReasoningChange}
-        conversationMode={outer.conversationMode}
-        onConversationModeChange={outer.handleConversationModeChange}
-        sessionModes={outer.sessionModes}
-        sessionMode={outer.sessionMode}
-        onSessionModeChange={outer.handleSessionModeChange}
-        hitlPolicy={outer.hitlPolicy}
-        onHitlPolicyChange={
-          outer.hitlEnabled || outer.isManagedChat
-            ? outer.handleComposerHitlPolicyChange
-            : undefined
-        }
-        lockThreadSettings={outer.composerSession?.owned === false}
-        availableConnectors={
-          outer.isTeamChat ? undefined : outer.chatConnectors
-        }
-        selectedConnectors={outer.isTeamChat ? [] : outer.selectedConnectors}
-        onConnectorsChange={
-          outer.isTeamChat ? undefined : outer.handleConnectorsChange
-        }
-        availableKnowledgeBases={
-          outer.isTeamChat ? undefined : outer.chatKnowledgeBases
-        }
-        selectedKnowledgeBaseIds={
-          outer.isTeamChat ? [] : outer.selectedKnowledgeBaseIds
-        }
-        onKnowledgeBaseIdsChange={
-          outer.isTeamChat ? undefined : outer.handleKnowledgeBaseIdsChange
-        }
-        availableSkills={outer.isTeamChat ? undefined : outer.chatSkills}
-        availableAgents={outer.chatAgentOptions}
-        availableExperts={
-          outer.isTeamChat
-            ? outer.teamExpertOptions
-            : outer.chatAgentOptionsPickable
-        }
-        availableSubagents={outer.isTeamChat ? undefined : outer.chatSubagents}
-        agentId={outer.resolvedAgentId}
-        threadId={outer.activeThreadId}
-        managed={outer.isManagedChat}
-        defaultModel={outer.activeAgent?.default_model ?? null}
-        contextUsedTokens={outer.contextUsedTokens}
-        contextMaxTokens={outer.contextMaxTokens}
-        decisionSaved={outer.decisionSaved}
-      />
+      {outer.isProjectLayout ? (
+        <ProjectChatComposer
+          {...sharedComposerProps}
+          attachedFooter={attachedFooter}
+          placeholder={outer.t(
+            "project.composer.placeholder",
+            "输入问题或指令…",
+          )}
+        />
+      ) : (
+        <ChatInput {...sharedComposerProps} leading={leading} />
+      )}
       {showWorkspacePicker && outer.workspaceEditorOpen ? (
         <WorkspaceEditorDialog
           open={outer.workspaceEditorOpen}

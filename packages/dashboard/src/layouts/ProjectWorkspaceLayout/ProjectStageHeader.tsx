@@ -8,7 +8,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@octop/ui";
-import { ArrowLeft, ArrowRight, PanelLeftOpen, PlusCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, PanelLeftOpen, SquarePen } from "lucide-react";
 import {
   DESKTOP_DRAG_REGION_CLASS,
   DESKTOP_NO_DRAG_CLASS,
@@ -150,7 +150,7 @@ export function ProjectStageHeader({
                       aria-label={t("project.sidebar.newTask", "新建对话")}
                       className="size-7 rounded-md text-muted-foreground hover:text-foreground"
                     >
-                      <PlusCircle className="size-3.5" />
+                      <SquarePen className="size-3.5" />
                     </Button>
                   }
                 />

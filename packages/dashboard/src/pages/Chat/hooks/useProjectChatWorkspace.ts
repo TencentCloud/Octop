@@ -4,12 +4,10 @@ import type { NavigateFunction, SetURLSearchParams } from "react-router-dom";
 import { message as antMessage } from "@/utils/message";
 import type { OctopAgent } from "@/context/AgentContext";
 import {
-  isAgentCompatibleWithWorkspace,
   resolveWorkspaceCapability,
   workspacesApi,
   type WorkspaceRecord,
 } from "@/api/modules/workspaces";
-import { pickExpertForWorkspace } from "@/layouts/ProjectWorkspaceLayout/projectStore";
 import { WORKSPACE_CHANGED_EVENT } from "@/layouts/ProjectWorkspaceLayout/types";
 import { isDraftExecutionThread } from "../localExecution";
 import type { Session } from "./sessionModel";
@@ -34,11 +32,11 @@ export function useProjectChatWorkspace({
   chatBasePath = "/chat",
   queryWorkspaceParam,
   activeAgent,
-  agents,
+  agents: _agents,
   resolvedAgentId,
   activeThreadId,
   sessions,
-  setActiveAgent,
+  setActiveAgent: _setActiveAgent,
   navigate,
   setSearchParams,
   t,
@@ -135,33 +133,6 @@ export function useProjectChatWorkspace({
     (nextWorkspaceId: string | null) => {
       setDraftWorkspaceId(nextWorkspaceId);
       if (nextWorkspaceId) {
-        const ws =
-          projectWorkspaces.find((w) => w.workspace_id === nextWorkspaceId) ??
-          null;
-        if (ws) {
-          const compat = activeAgent
-            ? isAgentCompatibleWithWorkspace(activeAgent, ws.path)
-            : { compatible: true };
-          const shouldSwitchExpert =
-            ws.default_agent_id &&
-            agents.some(
-              (a) =>
-                a.agent_id === ws.default_agent_id &&
-                a.state === "running" &&
-                isAgentCompatibleWithWorkspace(a, ws.path).compatible,
-            );
-          if (shouldSwitchExpert && ws.default_agent_id) {
-            setActiveAgent(ws.default_agent_id);
-          } else if (!compat.compatible) {
-            const picked = pickExpertForWorkspace(
-              ws,
-              agents,
-              {},
-              resolvedAgentId,
-            );
-            if (picked) setActiveAgent(picked);
-          }
-        }
         if (isProjectLayout && !activeThreadId && navigate) {
           navigate(`${chatBasePath}/${encodeURIComponent(nextWorkspaceId)}`, {
             replace: true,
@@ -195,18 +166,7 @@ export function useProjectChatWorkspace({
         );
       }
     },
-    [
-      activeAgent,
-      activeThreadId,
-      agents,
-      chatBasePath,
-      isProjectLayout,
-      navigate,
-      projectWorkspaces,
-      resolvedAgentId,
-      setActiveAgent,
-      setSearchParams,
-    ],
+    [activeThreadId, chatBasePath, isProjectLayout, navigate, setSearchParams],
   );
 
   return {

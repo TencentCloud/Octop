@@ -17,6 +17,7 @@ from octop.api.common.project_workspace import (
     validate_expert_for_project_overlay,
 )
 from octop.api.deps import current_user, get_server
+from octop.infra.agents.project_runtime import is_project_runtime_id
 from octop.infra.agents.threads.artifact import thread_artifacts_payload
 from octop.infra.agents.workspace.dir import agent_facing_workspace_dir_from_config
 from octop.infra.backend.project_workspace_resolver import (
@@ -298,6 +299,7 @@ async def get_workspaces_tree(
 
     active_ws_ids = {ws.workspace_id for ws in workspaces}
     by_ws: dict[str, list[dict[str, Any]]] = {ws.workspace_id: [] for ws in workspaces}
+    by_agent: dict[str, list[dict[str, Any]]] = {}
     ungrouped: list[dict[str, Any]] = []
 
     for row in all_threads:
@@ -318,6 +320,8 @@ async def get_workspaces_tree(
         )
         if row.workspace_id and row.workspace_id in active_ws_ids:
             by_ws[row.workspace_id].append(item)
+        elif not is_project_runtime_id(row.agent_id):
+            by_agent.setdefault(row.agent_id, []).append(item)
         else:
             ungrouped.append(item)
 
@@ -332,6 +336,7 @@ async def get_workspaces_tree(
     has_more_ungrouped = len(ungrouped) > ungrouped_limit
     return {
         "workspaces": workspace_payloads,
+        "agent_threads": {aid: items[:ungrouped_limit] for aid, items in by_agent.items()},
         "ungrouped_threads": ungrouped[:ungrouped_limit],
         "ungrouped_total": len(ungrouped),
         "has_more_ungrouped": has_more_ungrouped,

@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import {
   Alert,
   AlertDescription,
-  Badge,
   Button,
   Checkbox,
   Dialog,
@@ -15,10 +14,9 @@ import {
   Input,
   Label,
 } from "@octop/ui";
-import { AlertTriangle, Folder, Lock } from "lucide-react";
+import { AlertTriangle, Folder } from "lucide-react";
 import type { OctopAgent } from "../../context/AgentContext";
 import {
-  resolveExpertPortability,
   workspacesApi,
   type WorkspaceCreateBody,
   type WorkspacePatchBody,
@@ -34,7 +32,7 @@ interface WorkspaceEditorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editingWorkspace?: WorkspaceRecord | null;
-  agents: OctopAgent[];
+  agents?: OctopAgent[];
   onCreate: (body: WorkspaceCreateBody) => Promise<WorkspaceRecord>;
   onUpdate: (
     workspaceId: string,
@@ -46,7 +44,6 @@ export default function WorkspaceEditorDialog({
   open,
   onOpenChange,
   editingWorkspace = null,
-  agents,
   onCreate,
   onUpdate,
 }: WorkspaceEditorDialogProps) {
@@ -61,7 +58,6 @@ export default function WorkspaceEditorDialog({
   );
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [defaultAgentId, setDefaultAgentId] = useState("");
   const [pinned, setPinned] = useState(false);
   const [treeRoots, setTreeRoots] = useState<string[] | undefined>(undefined);
   const [saving, setSaving] = useState(false);
@@ -76,7 +72,6 @@ export default function WorkspaceEditorDialog({
       setStorageBackendName(editingWorkspace.storage_backend_name ?? "");
       setTitle(editingWorkspace.title);
       setDescription(editingWorkspace.description ?? "");
-      setDefaultAgentId(editingWorkspace.default_agent_id ?? "");
       setPinned(Boolean(editingWorkspace.pinned));
     } else {
       setPath("");
@@ -84,7 +79,6 @@ export default function WorkspaceEditorDialog({
       setStorageBackendName("");
       setTitle("");
       setDescription("");
-      setDefaultAgentId("");
       setPinned(false);
     }
   }, [editingWorkspace, open]);
@@ -127,30 +121,6 @@ export default function WorkspaceEditorDialog({
       cancelled = true;
     };
   }, [isEdit, open]);
-
-  const agentOptions = useMemo(() => {
-    return agents
-      .filter((a) => !a.kind || a.kind === "expert" || a.kind === "managed")
-      .map((agent) => {
-        const portability = resolveExpertPortability(agent);
-        return {
-          agent,
-          compatible: portability.supports_project_overlay,
-          reason: portability.reason_code,
-          portability,
-        };
-      });
-  }, [agents]);
-
-  const hasIncompatibleAgents = useMemo(
-    () => agentOptions.some((o) => !o.compatible),
-    [agentOptions],
-  );
-
-  const selectedOption = useMemo(
-    () => agentOptions.find((o) => o.agent.agent_id === defaultAgentId) ?? null,
-    [agentOptions, defaultAgentId],
-  );
 
   const formatSubmitError = (err: unknown): string => {
     const parsed = parseApiError(err);
@@ -219,16 +189,6 @@ export default function WorkspaceEditorDialog({
       );
       return;
     }
-    if (selectedOption && !selectedOption.compatible) {
-      setErrorMsg(
-        t(
-          "project.errors.backendIncompatible",
-          "所选专家不支持设为项目默认专家，请换选其他专家或留空。",
-        ),
-      );
-      return;
-    }
-
     setSaving(true);
     setErrorMsg(null);
     try {
@@ -236,7 +196,6 @@ export default function WorkspaceEditorDialog({
         await onUpdate(editingWorkspace.workspace_id, {
           title: title.trim() || pathBasename(editingWorkspace.path),
           description: description.trim(),
-          default_agent_id: defaultAgentId || null,
           pinned,
         });
       } else {
@@ -249,7 +208,6 @@ export default function WorkspaceEditorDialog({
               : undefined,
           title: title.trim() || undefined,
           description: description.trim(),
-          default_agent_id: defaultAgentId || null,
           pinned,
         });
       }
@@ -263,7 +221,7 @@ export default function WorkspaceEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px]">
+      <DialogContent className="sm:max-w-130">
         <DialogHeader>
           <DialogTitle>
             {isEdit
@@ -413,67 +371,6 @@ export default function WorkspaceEditorDialog({
                 "简短备注",
               )}
             />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="workspace-agent-select">
-              {t("project.editor.defaultExpertLabel", "默认专家（可选）")}
-            </Label>
-            <select
-              id="workspace-agent-select"
-              value={defaultAgentId}
-              onChange={(e) => setDefaultAgentId(e.target.value)}
-              className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="">
-                {t("project.editor.noDefaultExpert", "不指定")}
-              </option>
-              {agentOptions.map(({ agent, compatible }) => {
-                const suffix = !compatible
-                  ? t("project.editor.overlayDisabledTag", "（仅支持 @ 提及）")
-                  : agent.state !== "running"
-                    ? `（${t("experts.stopped", "未运行")}）`
-                    : "";
-                return (
-                  <option
-                    key={agent.agent_id}
-                    value={agent.agent_id}
-                    disabled={!compatible}
-                  >
-                    {agent.name}
-                    {suffix}
-                  </option>
-                );
-              })}
-            </select>
-
-            {hasIncompatibleAgents && (
-              <div className="flex items-start gap-2 rounded-md border border-border/70 bg-muted/40 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
-                <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                <div className="space-y-1">
-                  <p>
-                    {t(
-                      "project.editor.overlayNotice",
-                      "以下专家仅支持在对话中通过 @ 提及调用：",
-                    )}
-                  </p>
-                  <div className="flex flex-wrap gap-1">
-                    {agentOptions
-                      .filter((o) => !o.compatible)
-                      .slice(0, 6)
-                      .map(({ agent }) => (
-                        <Badge
-                          key={agent.agent_id}
-                          variant="secondary"
-                          className="h-4 px-1.5 text-[10px] font-normal"
-                        >
-                          {agent.name}
-                        </Badge>
-                      ))}
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
 
           <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">

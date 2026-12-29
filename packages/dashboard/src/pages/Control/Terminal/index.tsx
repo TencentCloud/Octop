@@ -1,4 +1,12 @@
-import { useEffect, useRef, useCallback, useState, useMemo, memo } from "react";
+import {
+  useEffect,
+  useRef,
+  useCallback,
+  useState,
+  useMemo,
+  memo,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Dropdown, Tooltip, cn, type MenuProps } from "@octop/ui";
 import {
@@ -9,6 +17,7 @@ import {
   Palette,
   Bot,
   RefreshCw,
+  X,
 } from "lucide-react";
 import { ChromeTabBar } from "@/components/ChromeTabBar";
 import AiPanel from "./components/AiPanel";
@@ -25,6 +34,8 @@ import {
   TERMINAL_THEMES,
   TERMINAL_THEME_STORAGE_KEY,
   DEFAULT_THEME,
+  SEAMLESS_THEME_KEY,
+  getSeamlessTerminalTheme,
   getTerminalTheme,
   type TerminalThemeDefinition,
 } from "./terminalThemes";
@@ -103,6 +114,7 @@ const TerminalTab = memo(function TerminalTab({
   themeDefinition,
   agentId,
   workspaceId = null,
+  seamless = false,
   onOutputCapture,
 }: {
   sessionId: string;
@@ -127,6 +139,8 @@ const TerminalTab = memo(function TerminalTab({
   agentId: string;
   /** Optional project workspace directory override. */
   workspaceId?: string | null;
+  /** Blend transparently into the host card surface. */
+  seamless?: boolean;
   /** Capture PTY output for AI autopilot heuristics. */
   onOutputCapture?: (sessionId: string, data: string) => void;
 }) {
@@ -214,11 +228,21 @@ const TerminalTab = memo(function TerminalTab({
   }, [isActive, isPageVisible]);
 
   const needsReconnect = connState === "disconnected" || connState === "error";
+  const blendSurface = seamless || themeDefinition.key === SEAMLESS_THEME_KEY;
 
   return (
     <div
-      className="relative box-border flex h-full min-h-0 flex-1 flex-col overflow-hidden p-1 transition-[background-color] duration-200 ease-[ease] [&_.xterm]:h-full [&_.xterm]:min-h-0 [&_.xterm]:flex-1 [&_.xterm-screen]:h-full! [&_.xterm-viewport]:overflow-y-auto! [&_.xterm-viewport]:bg-inherit!"
-      style={{ backgroundColor: themeDefinition.theme.background as string }}
+      className={cn(
+        "relative box-border flex h-full min-h-0 flex-1 flex-col overflow-hidden transition-[background-color] duration-200 ease-[ease] [&_.xterm]:h-full [&_.xterm]:min-h-0 [&_.xterm]:flex-1 [&_.xterm-screen]:h-full! [&_.xterm-viewport]:overflow-y-auto! [&_.xterm-viewport]:scrollbar-thin",
+        blendSurface
+          ? "bg-background px-3.5 py-2.5 [&_.xterm-viewport]:bg-transparent!"
+          : "px-3 py-2 [&_.xterm-viewport]:bg-inherit!",
+      )}
+      style={
+        blendSurface
+          ? undefined
+          : { backgroundColor: themeDefinition.theme.background as string }
+      }
     >
       <TerminalView
         terminalRef={termRef}
@@ -273,13 +297,21 @@ interface TerminalPageProps {
   embedded?: boolean;
   /** Optional project workspace id (connects PTY rooted at that workspace). */
   workspaceId?: string | null;
+  /** Header presentation mode for seamless project-dock embedding. */
+  headerMode?: "chrome" | "seamless-none" | "seamless-bar";
+  /** Optional trailing controls rendered in seamless-bar mode. */
+  headerTrailing?: ReactNode;
 }
 
 export default function TerminalPage({
   isVisible = true,
   embedded = false,
   workspaceId = null,
+  headerMode = "chrome",
+  headerTrailing,
 }: TerminalPageProps) {
+  const isSeamless =
+    headerMode === "seamless-none" || headerMode === "seamless-bar";
   const { t } = useTranslation();
   const { isDark } = useTheme();
   const isMobile = useIsMobile();
@@ -324,8 +356,11 @@ export default function TerminalPage({
   });
 
   const themeDefinition = useMemo(
-    () => getTerminalTheme(themeKey || null, isDark),
-    [themeKey, isDark],
+    () =>
+      isSeamless
+        ? getSeamlessTerminalTheme(isDark)
+        : getTerminalTheme(themeKey || null, isDark),
+    [isDark, isSeamless, themeKey],
   );
 
   const handleThemeChange = useCallback((key: string) => {
@@ -384,7 +419,19 @@ export default function TerminalPage({
     const darkThemes = TERMINAL_THEMES.filter((th) => th.isDark);
     const lightThemes = TERMINAL_THEMES.filter((th) => !th.isDark);
 
-    const items: MenuProps["items"] = [];
+    const items: MenuProps["items"] = [
+      {
+        key: SEAMLESS_THEME_KEY,
+        label: (
+          <span className={THEME_MENU_ITEM_CLASS}>
+            <ThemeColorDot color={isDark ? "#141416" : "#ffffff"} />
+            <span>{t("terminal.themes.auto", "跟随界面")}</span>
+          </span>
+        ),
+        onClick: () => handleThemeChange(SEAMLESS_THEME_KEY),
+      },
+      { key: "auto-divider", type: "divider" },
+    ];
 
     // Dark group
     items.push({
@@ -430,7 +477,7 @@ export default function TerminalPage({
     });
 
     return items;
-  }, [t, handleThemeChange]);
+  }, [isDark, t, handleThemeChange]);
 
   // ── Chrome tabs + session panes ────────────────────────────────────────────
 
@@ -552,15 +599,95 @@ export default function TerminalPage({
             </div>
           ) : (
             <>
-              <ChromeTabBar
-                tabs={chromeTabs}
-                activeKey={activeId ?? undefined}
-                onChange={setActiveId}
-                onClose={handleCloseTab}
-                onNewTab={handleAddTab}
-                newTabTitle={t("terminal.newTab")}
-                trailing={tabBarExtra}
-              />
+              {headerMode === "chrome" ? (
+                <ChromeTabBar
+                  tabs={chromeTabs}
+                  activeKey={activeId ?? undefined}
+                  onChange={setActiveId}
+                  onClose={handleCloseTab}
+                  onNewTab={handleAddTab}
+                  newTabTitle={t("terminal.newTab")}
+                  trailing={tabBarExtra}
+                />
+              ) : headerMode === "seamless-bar" || sessionIds.length > 1 ? (
+                <div
+                  className={cn(
+                    "flex shrink-0 items-center justify-between gap-2 border-b border-border/45 bg-background px-2.5",
+                    headerMode === "seamless-bar" ? "h-9.5" : "h-9",
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-thin">
+                    <div
+                      className="flex shrink-0 items-center gap-1"
+                      role="tablist"
+                    >
+                      {sessionIds.map((id, index) => {
+                        const selected = id === activeId;
+                        const label =
+                          sessionIds.length === 1
+                            ? "zsh"
+                            : `${t("terminal.session")} ${index + 1}`;
+                        return (
+                          <div
+                            key={id}
+                            role="tab"
+                            aria-selected={selected}
+                            className={cn(
+                              "group/term-tab inline-flex h-6.5 shrink-0 items-center gap-1 rounded-md px-2 text-xs transition-colors",
+                              selected
+                                ? "border border-border/55 bg-muted/65 text-foreground dark:border-white/10 dark:bg-white/10"
+                                : "border border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground",
+                            )}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setActiveId(id)}
+                              className="inline-flex h-full cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-xs text-inherit"
+                            >
+                              <SquareTerminal
+                                size={13}
+                                strokeWidth={1.8}
+                                className="shrink-0 opacity-80"
+                                aria-hidden
+                              />
+                              <span className="truncate">{label}</span>
+                            </button>
+                            {sessionIds.length > 1 ? (
+                              <button
+                                type="button"
+                                onClick={(e) => handleCloseTab(id, e)}
+                                aria-label={t("common.close", "关闭")}
+                                className={cn(
+                                  "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground",
+                                  !selected &&
+                                    "opacity-0 transition-opacity group-hover/term-tab:opacity-100",
+                                )}
+                              >
+                                <X size={11} strokeWidth={2} />
+                              </button>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <Tooltip title={t("terminal.newTab")}>
+                      <button
+                        type="button"
+                        onClick={handleAddTab}
+                        aria-label={t("terminal.newTab")}
+                        className="inline-flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+                      >
+                        <Plus size={13} strokeWidth={2} />
+                      </button>
+                    </Tooltip>
+                  </div>
+                  {headerMode === "seamless-bar" && headerTrailing ? (
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      {headerTrailing}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 {sessionIds.map((id) => (
                   <div
@@ -587,6 +714,7 @@ export default function TerminalPage({
                       themeDefinition={themeDefinition}
                       agentId={opsAgent?.agent_id || ""}
                       workspaceId={workspaceId}
+                      seamless={isSeamless}
                       onOutputCapture={handleOutputCapture}
                     />
                   </div>

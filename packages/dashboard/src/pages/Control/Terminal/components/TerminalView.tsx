@@ -86,12 +86,17 @@ export default function TerminalView({
 
     const term = new Terminal({
       fontFamily:
-        '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", "Courier New", monospace',
-      fontSize: 14,
-      lineHeight: 1.4,
+        '"SF Mono", "JetBrains Mono", ui-monospace, Menlo, "Fira Code", "Cascadia Code", Consolas, monospace',
+      fontSize: 13,
+      lineHeight: 1.48,
+      letterSpacing: 0,
+      fontWeight: "400",
+      fontWeightBold: "600",
       cursorBlink: true,
-      cursorStyle: "block",
-      allowTransparency: false,
+      cursorStyle: "bar",
+      cursorWidth: 2,
+      allowTransparency: true,
+      customGlyphs: true,
       scrollback: 5000,
       // PTY output often uses LF-only newlines; treat them like CRLF so the
       // cursor returns to column 0 and zsh prompt redraw does not leave a
@@ -188,6 +193,7 @@ export default function TerminalView({
   return (
     <div
       ref={containerRef}
+      className="antialiased"
       style={{
         width: "100%",
         height: "100%",

@@ -104,13 +104,14 @@ async def test_workspace_crud_optional_expert_and_tree_grouping(
         ],
     )
 
-    # /tree groups t1 under ws_a and t2 under ungrouped_threads
+    # /tree groups t1 under ws_a and t2 under agent_threads[aid] (never ungrouped_threads)
     r_tree = await client.get("/api/workspaces/tree", headers=auth)
     assert r_tree.status_code == 200, r_tree.text
     tree = r_tree.json()
     ws_map = {item["workspace_id"]: item for item in tree["workspaces"]}
     assert [th["thread_id"] for th in ws_map[ws_a["workspace_id"]]["threads"]] == [t1["thread_id"]]
-    assert any(th["thread_id"] == t2["thread_id"] for th in tree["ungrouped_threads"])
+    assert any(th["thread_id"] == t2["thread_id"] for th in tree["agent_threads"][aid])
+    assert all(th["thread_id"] != t2["thread_id"] for th in tree["ungrouped_threads"])
 
     # Remove directory from disk -> missing_dir status in /tree without mutating DB
     shutil.rmtree(proj_b)
@@ -123,7 +124,7 @@ async def test_workspace_crud_optional_expert_and_tree_grouping(
     )
     assert ws_b_view["path_status"] == "missing_dir"
 
-    # Soft-delete ws_a: folder & thread stay intact; thread moves to ungrouped
+    # Soft-delete ws_a: folder & thread stay intact; expert thread moves to agent_threads[aid]
     r_del = await client.delete(f"/api/workspaces/{ws_a['workspace_id']}", headers=auth)
     assert r_del.status_code == 200
     assert proj_a.exists()
@@ -131,7 +132,10 @@ async def test_workspace_crud_optional_expert_and_tree_grouping(
     assert r_tree_after.status_code == 200
     assert all(w["workspace_id"] != ws_a["workspace_id"] for w in r_tree_after.json()["workspaces"])
     assert any(
-        th["thread_id"] == t1["thread_id"] for th in r_tree_after.json()["ungrouped_threads"]
+        th["thread_id"] == t1["thread_id"] for th in r_tree_after.json()["agent_threads"][aid]
+    )
+    assert all(
+        th["thread_id"] != t1["thread_id"] for th in r_tree_after.json()["ungrouped_threads"]
     )
 
 
@@ -245,24 +249,15 @@ async def test_decoupled_project_threads_expert_switch_and_isolated_uploads(
     r_hist = await client.get(f"/api/workspaces/{ws_id}/threads/{tid}/history", headers=auth)
     assert r_hist.status_code == 200, r_hist.text
 
-    # 2. Switch expert: None -> portable Docker expert -> None (same thread_id).
-    r_attach = await client.patch(
-        f"/api/threads/{tid}/expert",
-        json={"expert_id": docker_id},
-        headers=auth,
-    )
-    assert r_attach.status_code == 200, r_attach.text
-    assert r_attach.json()["thread_id"] == tid
-    assert r_attach.json()["expert_id"] == docker_id
-    assert r_attach.json()["expert_name"] == "Portable Docker Expert"
-
-    r_reject = await client.patch(
-        f"/api/threads/{tid}/expert",
-        json={"expert_id": env_bound_id},
-        headers=auth,
-    )
-    assert r_reject.status_code == 400
-    assert r_reject.json()["error"]["code"] == "WORKSPACE_BACKEND_INCOMPATIBLE"
+    # 2. Experts cannot be associated with project workspace threads; detach (None) remains allowed.
+    for blocked_expert in (docker_id, env_bound_id):
+        r_reject = await client.patch(
+            f"/api/threads/{tid}/expert",
+            json={"expert_id": blocked_expert},
+            headers=auth,
+        )
+        assert r_reject.status_code == 400
+        assert r_reject.json()["error"]["code"] == "WORKSPACE_OP_UNSUPPORTED"
 
     r_detach = await client.patch(
         f"/api/threads/{tid}/expert",

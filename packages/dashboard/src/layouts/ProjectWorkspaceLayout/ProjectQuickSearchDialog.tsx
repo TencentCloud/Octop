@@ -22,6 +22,8 @@ interface ProjectQuickSearchDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaces: WorkspaceTreeItem[];
+  agentThreads?: Record<string, WorkspaceThreadItem[]>;
+  agentNameById?: Map<string, string>;
   ungroupedThreads: WorkspaceThreadItem[];
   navSections: NavSection[];
   onSelectWorkspace: (workspace: WorkspaceTreeItem) => void;
@@ -33,6 +35,8 @@ export function ProjectQuickSearchDialog({
   open,
   onOpenChange,
   workspaces,
+  agentThreads = {},
+  agentNameById,
   ungroupedThreads,
   navSections,
   onSelectWorkspace,
@@ -92,6 +96,27 @@ export function ProjectQuickSearchDialog({
       }
     }
 
+    for (const [agentId, threads] of Object.entries(agentThreads)) {
+      const botName = agentNameById?.get(agentId) || agentId;
+      for (const thread of threads) {
+        const title =
+          formatThreadTitle(thread.title) || t("chat.newChat", "新对话");
+        if (
+          !q ||
+          title.toLowerCase().includes(q) ||
+          botName.toLowerCase().includes(q)
+        ) {
+          out.push({
+            id: `th:${thread.thread_id}`,
+            group: "threads",
+            label: title,
+            subtitle: botName,
+            onSelect: () => onSelectThread(thread),
+          });
+        }
+      }
+    }
+
     for (const thread of ungroupedThreads) {
       const title =
         formatThreadTitle(thread.title) || t("chat.newChat", "新对话");
@@ -100,7 +125,7 @@ export function ProjectQuickSearchDialog({
           id: `th:${thread.thread_id}`,
           group: "threads",
           label: title,
-          subtitle: t("project.sidebar.ungroupedTitle", "其他对话"),
+          subtitle: t("project.sidebar.ungroupedTitle", "无项目"),
           onSelect: () => onSelectThread(thread),
         });
       }
@@ -123,6 +148,8 @@ export function ProjectQuickSearchDialog({
 
     return out.slice(0, 40);
   }, [
+    agentNameById,
+    agentThreads,
     navSections,
     onNavigate,
     onSelectThread,

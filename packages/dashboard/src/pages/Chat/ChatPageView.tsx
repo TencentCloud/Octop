@@ -1,4 +1,10 @@
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { createPortal } from "react-dom";
 import { Alert, Badge, Button, cn } from "@octop/ui";
 import {
@@ -6,6 +12,7 @@ import {
   FolderOpen,
   GitBranch,
   PanelRightOpen,
+  Settings,
 } from "lucide-react";
 import * as chatStore from "./hooks/chatStore";
 import MessageList from "./components/MessageList";
@@ -34,6 +41,7 @@ import { ChatPageComposer } from "./ChatPageComposer";
 import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
 import { ProjectStageHeader } from "@/layouts/ProjectWorkspaceLayout/ProjectStageHeader";
 import { ProjectBottomTerminal } from "@/layouts/ProjectWorkspaceLayout/ProjectBottomTerminal";
+import { ProjectBotInspectorPanel } from "@/layouts/ProjectWorkspaceLayout/ProjectBotInspectorPanel";
 import { ProjectDockLauncher } from "@/layouts/ProjectWorkspaceLayout/ProjectDockLauncher";
 import {
   ProjectWelcomeStage,
@@ -58,6 +66,7 @@ export type ChatPageViewProps = ChatPageSession &
 
 export function ChatPageView(outer: ChatPageViewProps) {
   const [findHost, setFindHost] = useState<HTMLDivElement | null>(null);
+  const [dockMaximized, setDockMaximized] = useState(false);
   const findSlot = (
     <div
       ref={setFindHost}
@@ -75,6 +84,50 @@ export function ChatPageView(outer: ChatPageViewProps) {
   const chatPageRef = useRef<HTMLDivElement | null>(null);
   const isFramedProject = Boolean(outer.isProjectLayout && projectShell);
   const projectFramedDesktop = isFramedProject && !outer.isMobile;
+  const isBotRoute = Boolean(
+    isFramedProject && !outer.isProjectRuntime && outer.activeAgent,
+  );
+  const dockMaximizedActive = Boolean(
+    projectFramedDesktop && outer.rightDockSplit && dockMaximized,
+  );
+
+  useEffect(() => {
+    if (!outer.rightDockSplit && dockMaximized) {
+      setDockMaximized(false);
+    }
+  }, [dockMaximized, outer.rightDockSplit]);
+
+  useEffect(() => {
+    if (!dockMaximizedActive) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+        return;
+      }
+      setDockMaximized(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dockMaximizedActive]);
+
+  const handleFramedDockClose = () => {
+    setDockMaximized(false);
+    outer.handleDockClose();
+  };
+
+  const handleToggleDockMaximize = projectFramedDesktop
+    ? () => setDockMaximized((prev) => !prev)
+    : undefined;
   const useCenteredWelcome =
     isFramedProject &&
     outer.showWelcome &&
@@ -109,9 +162,16 @@ export function ChatPageView(outer: ChatPageViewProps) {
       for (const ws of projectShell.workspaces) {
         for (const th of ws.threads) push(th, ws.title);
       }
+      for (const [agentId, threads] of Object.entries(
+        projectShell.agentThreads,
+      )) {
+        const botName =
+          outer.agents?.find((a) => a.agent_id === agentId)?.name || agentId;
+        for (const th of threads) push(th, botName);
+      }
       const ungroupedLabel = outer.t(
         "project.sidebar.ungroupedTitle",
-        "其他对话",
+        "无项目",
       );
       for (const th of projectShell.ungroupedThreads) {
         push(th, ungroupedLabel);
@@ -207,6 +267,25 @@ export function ChatPageView(outer: ChatPageViewProps) {
     isFramedProject && projectShell ? (
       <div className="flex items-center gap-0.5">
         {findSlot}
+        {!outer.sharedExpertViewer &&
+          isBotRoute &&
+          !outer.dockOpen &&
+          outer.activeAgent && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                outer.setProfileAgentId(null);
+                outer.setAgentProfileOpen(true);
+              }}
+              aria-label={outer.t("project.bot.settings", "设置")}
+              title={outer.t("project.bot.settings", "设置")}
+              className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+            >
+              <Settings className="size-4" />
+            </Button>
+          )}
         {!outer.sharedExpertViewer && activeWs && !activeWsMissing && (
           <Button
             type="button"
@@ -291,8 +370,6 @@ export function ChatPageView(outer: ChatPageViewProps) {
           }
           welcomeSuffix={outer.isTeamChat ? outer.welcomeSuffix : null}
           isTeam={outer.isTeamChat}
-          ambientGlow={projectShell?.welcomeAmbientGlow ?? true}
-          onToggleAmbientGlow={projectShell?.onToggleWelcomeAmbientGlow}
           recentThreads={welcomeRecentThreads}
           onSelectThread={projectShell?.onSelectThread}
           quickCards={outer.expertQuickCards}
@@ -586,6 +663,7 @@ export function ChatPageView(outer: ChatPageViewProps) {
               outer.rightDockSplit || outer.dockPopup || projectFramedDesktop
             }
             projectFramed={projectFramedDesktop}
+            maximized={dockMaximizedActive}
             isMobile={outer.isMobile}
             onCommitSize={outer.commitPanelSize}
             dock={
@@ -608,17 +686,61 @@ export function ChatPageView(outer: ChatPageViewProps) {
                 threadId={outer.activeThreadId}
                 isStreamingTurn={outer.isStreaming}
                 onModeChange={outer.handleDockModeChange}
-                onClose={outer.handleDockClose}
+                onClose={handleFramedDockClose}
                 addTab={outer.dockAddTab}
                 allowEmptyOpen={isFramedProject}
                 projectFramed={projectFramedDesktop}
+                maximized={dockMaximizedActive}
+                onToggleMaximize={handleToggleDockMaximize}
+                onMoveTerminalToBottom={
+                  projectFramedDesktop && projectShell && outer.canTerminal
+                    ? () => {
+                        setDockMaximized(false);
+                        outer.closeDockTab("terminal");
+                        if (!projectShell.bottomTerminalOpen) {
+                          projectShell.onToggleBottomTerminal();
+                        }
+                      }
+                    : undefined
+                }
                 emptyContent={
-                  isFramedProject ? (
+                  isBotRoute && outer.activeAgent ? (
+                    <ProjectBotInspectorPanel
+                      agent={outer.activeAgent}
+                      threads={
+                        projectShell?.agentThreads[
+                          outer.activeAgent.agent_id
+                        ] ?? []
+                      }
+                      isStreaming={outer.isStreaming}
+                      isMobile={outer.isMobile}
+                      onClose={handleFramedDockClose}
+                      onOpenSettings={() => {
+                        outer.setProfileAgentId(null);
+                        outer.setAgentProfileOpen(true);
+                      }}
+                      onSelectThread={projectShell?.onSelectThread}
+                      onOpenFile={(path) =>
+                        outer.openFileAt(path, outer.activeAgent?.agent_id)
+                      }
+                      onOpenWorkspace={outer.dockAddTab.onOpenWorkspace}
+                      onOpenTrajectory={
+                        outer.dockAddTab.trajectoryDisabled
+                          ? undefined
+                          : outer.dockAddTab.onOpenTrajectory
+                      }
+                      onNavigate={(path) => outer.navigate(path)}
+                    />
+                  ) : isFramedProject ? (
                     <ProjectDockLauncher
                       addTab={outer.dockAddTab}
+                      workspaceId={activeWs?.workspace_id ?? null}
                       workspaceTitle={activeWs?.title ?? null}
                       isMobile={outer.isMobile}
-                      onClose={outer.handleDockClose}
+                      maximized={dockMaximizedActive}
+                      onToggleMaximize={handleToggleDockMaximize}
+                      projectFramed={projectFramedDesktop}
+                      onClose={handleFramedDockClose}
                     />
                   ) : null
                 }
@@ -662,6 +784,10 @@ export function ChatPageView(outer: ChatPageViewProps) {
                       workspaceId={terminalWorkspaceId}
                       workspaceTitle={activeWs?.title ?? null}
                       onHeightChange={projectShell.onBottomTerminalHeightChange}
+                      onMoveToRight={() => {
+                        projectShell.onCloseBottomTerminal();
+                        outer.dockAddTab.onOpenTerminal?.();
+                      }}
                       onClose={projectShell.onCloseBottomTerminal}
                     />
                   )}

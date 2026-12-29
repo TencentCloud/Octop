@@ -23,12 +23,13 @@ export const PROJECT_CHAT_COLUMN_MAX_WIDTH = 1280;
 
 export interface ProjectUiPrefs {
   expandedIds: string[];
+  expandedBotIds: string[];
+  botsSectionExpanded: boolean;
   ungroupedExpanded: boolean;
   projectsSectionExpanded: boolean;
   sidebarCollapsed: boolean;
   sidebarWidth: number;
   sidebarView: ProjectSidebarView;
-  welcomeAmbientGlow: boolean;
   overviewOpen: boolean;
   chatColumnMaxWidth: number;
   bottomTerminalOpen: boolean;

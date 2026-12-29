@@ -9,8 +9,15 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
+vi.mock("./useWorkspaceGitStatus", () => ({
+  useWorkspaceGitStatus: (workspaceId: string | null) => ({
+    data: workspaceId ? { branch: "feat/kettu-dock" } : null,
+  }),
+  countGitChanges: (data: { branch?: string } | null) => (data ? 3 : 0),
+}));
+
 describe("ProjectDockLauncher", () => {
-  it("renders all tool cards in the same grid and dispatches open handlers", async () => {
+  it("renders Kettu-style top chrome and all tool cards in one grid", async () => {
     const user = userEvent.setup();
     const onOpenWorkspace = vi.fn();
     const onOpenGit = vi.fn();
@@ -18,10 +25,14 @@ describe("ProjectDockLauncher", () => {
     const onOpenBrowser = vi.fn();
     const onOpenFiles = vi.fn();
     const onOpenTrajectory = vi.fn();
+    const onToggleMaximize = vi.fn();
     const onClose = vi.fn();
 
     render(
       <ProjectDockLauncher
+        workspaceId="ws-1"
+        workspaceTitle="Octop"
+        onToggleMaximize={onToggleMaximize}
         onClose={onClose}
         addTab={{
           onOpenWorkspace,
@@ -35,7 +46,15 @@ describe("ProjectDockLauncher", () => {
     );
 
     expect(screen.getByTestId("project-dock-launcher")).toBeInTheDocument();
-    expect(screen.getByText("工具面板")).toBeInTheDocument();
+    expect(screen.queryByText("工具面板")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "添加面板" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("feat/kettu-dock")).toBeInTheDocument();
+
+    const maxBtn = screen.getByRole("button", { name: "最大化" });
+    await user.click(maxBtn);
+    expect(onToggleMaximize).toHaveBeenCalledTimes(1);
 
     const terminalBtn = screen.getByRole("button", { name: "终端" });
     const browserBtn = screen.getByRole("button", { name: "浏览器" });
@@ -81,9 +100,10 @@ describe("ProjectDockLauncher", () => {
       />,
     );
 
-    const trajectoryBtn = screen.getByRole("button", { name: "运行轨迹" });
+    const trajectoryBtn = screen.getByRole("button", { name: /运行轨迹/ });
     expect(trajectoryBtn).toBeDisabled();
     expect(trajectoryBtn).toHaveAttribute("title", "暂无运行轨迹");
+    expect(trajectoryBtn).toHaveTextContent("暂无运行轨迹");
   });
 
   it("does not render shortcut badges or open cards on single-key presses", async () => {

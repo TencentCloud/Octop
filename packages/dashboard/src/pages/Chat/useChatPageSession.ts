@@ -30,8 +30,7 @@ import {
   chatBasePathForLayout,
   resolveProjectLayoutMode,
 } from "@/layouts/chatHistoryRail";
-import { isProjectRuntimeId, workspacesApi } from "@/api/modules/workspaces";
-import { notifyWorkspacesChanged } from "@/layouts/ProjectWorkspaceLayout/projectStore";
+import { isProjectRuntimeId } from "@/api/modules/workspaces";
 import { useProjectChatWorkspace } from "./hooks/useProjectChatWorkspace";
 import { prefetchVoiceConfig } from "@/hooks/useVoiceConfig";
 import {
@@ -251,53 +250,17 @@ export function useChatPageSession() {
     return fetchSessions(activeThreadId ?? undefined);
   }, [fetchSessions, activeThreadId]);
 
-  const [draftExpertId, setDraftExpertId] = useState<string | null>(null);
-  const activeSessionExpertId = useMemo(() => {
-    if (!activeThreadId) return null;
-    return sessions.find((s) => s.id === activeThreadId)?.expertId ?? null;
-  }, [activeThreadId, sessions]);
-  const activeProjectExpertId = isProjectRuntime
-    ? activeThreadId
-      ? activeSessionExpertId
-      : draftExpertId
-    : null;
+  const activeProjectExpertId: string | null = null;
   useEffect(() => {
     if (!isProjectRuntime || !resolvedAgentId) return;
     const key = activeThreadId || resolvedAgentId;
-    chatStore.setSessionExpertId(key, activeProjectExpertId);
-  }, [
-    activeProjectExpertId,
-    activeThreadId,
-    isProjectRuntime,
-    resolvedAgentId,
-  ]);
+    chatStore.setSessionExpertId(key, null);
+  }, [activeThreadId, isProjectRuntime, resolvedAgentId]);
   const handleSelectProjectExpert = useCallback(
-    async (nextExpertId: string | null) => {
-      if (!isProjectRuntime || !resolvedAgentId) return;
-      if (!activeThreadId) {
-        setDraftExpertId(nextExpertId);
-        chatStore.setSessionExpertId(resolvedAgentId, nextExpertId);
-        return;
-      }
-      try {
-        await workspacesApi.setThreadExpert(activeThreadId, nextExpertId);
-        chatStore.setSessionExpertId(activeThreadId, nextExpertId);
-        await fetchSessions(activeThreadId);
-        notifyWorkspacesChanged();
-        antMessage.success(
-          nextExpertId
-            ? t("project.expertPicker.switched", "已切换专家")
-            : t("project.expertPicker.detached", "已取消专家"),
-        );
-      } catch (err) {
-        antMessage.error(
-          err instanceof Error
-            ? err.message
-            : t("project.expertPicker.switchFailed", "切换专家失败"),
-        );
-      }
+    async (_nextExpertId: string | null) => {
+      // Experts are decoupled from project workspace sessions.
     },
-    [activeThreadId, fetchSessions, isProjectRuntime, resolvedAgentId, t],
+    [],
   );
 
   useEffect(() => {

@@ -21,7 +21,6 @@ from octop.api.common.project_workspace import (
     normalize_and_validate_host_dir,
     require_live_workspace_dir,
     validate_agent_for_workspace_dir,
-    validate_expert_for_project_overlay,
 )
 from octop.api.common.validators import validate_chat_mcp_servers, validate_chat_skills
 from octop.api.routers.chat.models import ChatTurnBody
@@ -386,10 +385,10 @@ async def prepare_dashboard_turn(
             agent_id, user_id=user.id, server=server, instantiate_backend=False
         )
         if requested_expert_id:
-            exp_row, _ = validate_expert_for_project_overlay(
-                requested_expert_id, user=user, server=server
+            raise OctopError(
+                ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+                "Experts cannot be associated with project workspace sessions.",
             )
-            default_model = (getattr(exp_row, "default_model", None) or "").strip() or None
     else:
         row = require_agent_row(agent_id, user=user, as_user=None, server=server)
         default_model = (row.default_model or "").strip() or None
@@ -455,12 +454,9 @@ async def prepare_dashboard_turn(
         thread_id=thread_id,
         requested_workspace_id=requested_ws_id,
         is_project_rt=is_project_rt,
-        expert_id=requested_expert_id if is_project_rt else None,
+        expert_id=None,
     )
-    effective_expert_id = requested_expert_id
-    if is_project_rt and not effective_expert_id:
-        t_row = thread_registry.get_thread(thread_id)
-        effective_expert_id = getattr(t_row, "expert_id", None) if t_row is not None else None
+    effective_expert_id: str | None = None
     model_ref = (turn.default_model or "").strip() or None
     if (
         model_ref is not None

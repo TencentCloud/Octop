@@ -941,20 +941,19 @@ async def set_thread_expert(
         if isinstance(body.expert_id, str) and body.expert_id.strip()
         else None
     )
-    expert_name: str | None = None
     if clean_expert is not None:
-        from octop.api.common.project_workspace import validate_expert_for_project_overlay
-
-        exp_row, _ = validate_expert_for_project_overlay(clean_expert, user=user, server=server)
-        expert_name = (getattr(exp_row, "name", None) or clean_expert).strip()
-    updated = registry.set_expert(thread_id, clean_expert)
+        raise OctopError(
+            ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+            "Experts cannot be associated with project workspace sessions.",
+        )
+    updated = registry.set_expert(thread_id, None)
     if updated is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"thread {thread_id!r} not found")
     return {
         "thread_id": updated.thread_id,
         "workspace_id": updated.workspace_id,
         "expert_id": updated.expert_id,
-        "expert_name": expert_name,
+        "expert_name": None,
     }
 
 

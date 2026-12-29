@@ -102,6 +102,7 @@ export interface WorkspaceTreeItem extends WorkspaceRecord {
 
 export interface WorkspaceTreeResponse {
   workspaces: WorkspaceTreeItem[];
+  agent_threads?: Record<string, WorkspaceThreadItem[]>;
   ungrouped_threads: WorkspaceThreadItem[];
   ungrouped_total: number;
   has_more_ungrouped: boolean;

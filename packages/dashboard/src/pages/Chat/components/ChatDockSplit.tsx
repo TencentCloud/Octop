@@ -34,6 +34,8 @@ interface ChatDockSplitProps {
   overflowVisible: boolean;
   /** Render a transparent gutter handle between framed rounded panes (Project Mode). */
   projectFramed?: boolean;
+  /** Temporarily expand the dock across the full split without remounting either pane. */
+  maximized?: boolean;
   isMobile: boolean;
   onCommitSize: (axis: SplitAxis, size: number) => void;
   dock: ReactNode;
@@ -67,6 +69,7 @@ export default function ChatDockSplit({
   dockMounted,
   overflowVisible,
   projectFramed = false,
+  maximized = false,
   isMobile,
   onCommitSize,
   dock,
@@ -152,6 +155,14 @@ export default function ChatDockSplit({
     return () => setDockResizing(root, false);
   }, []);
 
+  useEffect(() => {
+    if (!active || !dockMounted) return;
+    const raf = window.requestAnimationFrame(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [active, dockMounted, maximized]);
+
   const onHandlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     setDockResizing(groupElRef.current, true);
@@ -169,6 +180,7 @@ export default function ChatDockSplit({
   // group. An open bottom dock stays inside the shared frame and can clip.
   const chatOverflow = !active || overflowVisible ? "visible" : "hidden";
   const horizontal = orientation === "horizontal";
+  const dockMaximized = Boolean(maximized && active && dockMounted);
 
   return (
     <ResizablePanelGroup
@@ -203,8 +215,12 @@ export default function ChatDockSplit({
       <ResizablePanel
         id="chat-main"
         minSize={horizontal && !isMobile ? CHAT_MIN_PX : 0}
-        className="h-full min-h-0 w-full min-w-0"
-        style={{ overflow: chatOverflow }}
+        className={cn(
+          "h-full min-h-0 w-full min-w-0",
+          dockMaximized &&
+            "pointer-events-none max-w-0! flex-[0_0_0px]! overflow-hidden! opacity-0",
+        )}
+        style={{ overflow: dockMaximized ? "hidden" : chatOverflow }}
       >
         {children}
       </ResizablePanel>
@@ -219,6 +235,7 @@ export default function ChatDockSplit({
           }
           className={cn(
             "group/resizer z-10",
+            dockMaximized && "hidden!",
             projectFramed && horizontal
               ? "w-2 bg-transparent after:hidden"
               : "bg-border",
@@ -255,7 +272,10 @@ export default function ChatDockSplit({
           minSize={active ? DOCK_MIN_PX : 0}
           maxSize={active ? (horizontal ? "70%" : "75%") : 0}
           groupResizeBehavior="preserve-pixel-size"
-          className="h-full min-h-0 w-full min-w-0"
+          className={cn(
+            "h-full min-h-0 w-full min-w-0",
+            dockMaximized && "max-w-full! flex-[1_1_100%]!",
+          )}
           style={{ overflow: splitOverflow }}
         >
           {dock}

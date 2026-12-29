@@ -7051,6 +7051,7 @@
     "reconnect": "Reconnect",
     "themes": {
       "label": "Color Theme",
+      "auto": "Follow App",
       "darkGroup": "Dark",
       "lightGroup": "Light",
       "vscodeDark": "VS Code Dark",
@@ -10042,6 +10043,8 @@
   "project": {
     "sidebar": {
       "workspacesTitle": "Workspaces",
+      "botsSection": "Bots",
+      "botIdleHint": "Start a conversation",
       "addWorkspace": "Add project",
       "addShort": "Add",
       "emptyHint": "No projects yet. Add a folder to get started.",
@@ -10060,7 +10063,7 @@
       "remove": "Remove",
       "removeConfirm": "Remove “{{name}}” from the list? Local files and chat history will not be deleted.",
       "startFirstChat": "+ New chat",
-      "ungroupedTitle": "Other chats",
+      "ungroupedTitle": "No project",
       "newUngroupedChat": "New chat",
       "ungroupedEmpty": "No chats yet",
       "ungroupedMore": "Showing latest 50 chats",

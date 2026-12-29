@@ -32,6 +32,7 @@ interface ActivityEntry {
 
 interface ProjectSidebarActivityListProps {
   workspaces: WorkspaceTreeItem[];
+  agentThreads?: Record<string, WorkspaceThreadItem[]>;
   ungroupedThreads: WorkspaceThreadItem[];
   activeThreadId: string | null;
   agentNameById: Map<string, string>;
@@ -45,6 +46,7 @@ const RECENT_LIMIT = 40;
 
 export function ProjectSidebarActivityList({
   workspaces,
+  agentThreads = {},
   ungroupedThreads,
   activeThreadId,
   agentNameById,
@@ -55,7 +57,7 @@ export function ProjectSidebarActivityList({
 }: ProjectSidebarActivityListProps) {
   const { t } = useTranslation();
   const timeZone = useServerTimezone();
-  const ungroupedLabel = t("project.sidebar.ungroupedTitle", "其他对话");
+  const ungroupedLabel = t("project.sidebar.ungroupedTitle", "无项目");
 
   const groups = useMemo(() => {
     const running: ActivityEntry[] = [];
@@ -78,6 +80,12 @@ export function ProjectSidebarActivityList({
     for (const ws of workspaces) {
       for (const thread of ws.threads) {
         push(thread, ws.title);
+      }
+    }
+    for (const [agentId, threads] of Object.entries(agentThreads)) {
+      const botName = agentNameById.get(agentId) || agentId;
+      for (const thread of threads) {
+        push(thread, botName);
       }
     }
     for (const thread of ungroupedThreads) {
@@ -117,7 +125,14 @@ export function ProjectSidebarActivityList({
       });
     }
     return out;
-  }, [t, ungroupedLabel, ungroupedThreads, workspaces]);
+  }, [
+    agentNameById,
+    agentThreads,
+    t,
+    ungroupedLabel,
+    ungroupedThreads,
+    workspaces,
+  ]);
 
   const hasMenu = Boolean(onRenameThread || onPinThread || onDeleteThread);
 

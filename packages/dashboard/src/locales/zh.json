@@ -7051,6 +7051,7 @@
     "reconnect": "重新连接",
     "themes": {
       "label": "配色主题",
+      "auto": "跟随界面",
       "darkGroup": "深色",
       "lightGroup": "浅色",
       "vscodeDark": "VS Code 深色",
@@ -10042,6 +10043,8 @@
   "project": {
     "sidebar": {
       "workspacesTitle": "工作区",
+      "botsSection": "Bot",
+      "botIdleHint": "随时开始对话",
       "addWorkspace": "添加项目",
       "addShort": "添加",
       "emptyHint": "暂无项目，添加一个文件夹开始。",
@@ -10060,7 +10063,7 @@
       "remove": "移出列表",
       "removeConfirm": "确定移出“{{name}}”？本地文件夹和对话记录不会被删除。",
       "startFirstChat": "+ 新建对话",
-      "ungroupedTitle": "其他对话",
+      "ungroupedTitle": "无项目",
       "newUngroupedChat": "新建对话",
       "ungroupedEmpty": "暂无对话",
       "ungroupedMore": "仅显示最近 50 条对话",

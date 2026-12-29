@@ -7,8 +7,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Button, Spin } from "@octop/ui";
-import { Terminal, X } from "lucide-react";
+import { Button, Spin, Tooltip } from "@octop/ui";
+import { PanelRight, X } from "lucide-react";
 import { beginPointerDragSession } from "../../hooks/usePointerDragSession";
 import {
   PROJECT_BOTTOM_TERMINAL_DEFAULT_HEIGHT,
@@ -24,6 +24,7 @@ interface ProjectBottomTerminalProps {
   workspaceId: string | null;
   workspaceTitle?: string | null;
   onHeightChange: (height: number) => void;
+  onMoveToRight?: () => void;
   onClose: () => void;
 }
 
@@ -31,8 +32,9 @@ export function ProjectBottomTerminal({
   open,
   height,
   workspaceId,
-  workspaceTitle = null,
+  workspaceTitle: _workspaceTitle = null,
   onHeightChange,
+  onMoveToRight,
   onClose,
 }: ProjectBottomTerminalProps) {
   const { t } = useTranslation();
@@ -113,33 +115,8 @@ export function ProjectBottomTerminal({
         ref={panelRef}
         data-testid="project-bottom-terminal"
         style={{ height }}
-        className="flex min-h-0 w-full shrink-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-background"
+        className="flex min-h-0 w-full shrink-0 flex-col overflow-hidden rounded-xl border border-border/60 bg-background dark:border-white/8"
       >
-        <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/60 bg-background px-3">
-          <Terminal className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="text-xs font-medium text-foreground">
-            {t("chat.dockTerminalTitle", "终端")}
-          </span>
-          {workspaceTitle && (
-            <Badge
-              variant="secondary"
-              className="h-5 max-w-50 truncate px-1.5 font-normal text-[11px]"
-            >
-              {workspaceTitle}
-            </Badge>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            aria-label={t("common.close", "关闭")}
-            className="ml-auto size-6 rounded-md text-muted-foreground hover:text-foreground"
-          >
-            <X className="size-3.5" />
-          </Button>
-        </div>
-
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <Suspense
             fallback={
@@ -148,7 +125,45 @@ export function ProjectBottomTerminal({
               </div>
             }
           >
-            <TerminalPage embedded isVisible={open} workspaceId={workspaceId} />
+            <TerminalPage
+              embedded
+              headerMode="seamless-bar"
+              isVisible={open}
+              workspaceId={workspaceId}
+              headerTrailing={
+                <>
+                  {onMoveToRight ? (
+                    <Tooltip
+                      title={t("project.terminal.moveToRight", "移到右侧")}
+                    >
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={onMoveToRight}
+                        aria-label={t(
+                          "project.terminal.moveToRight",
+                          "移到右侧",
+                        )}
+                        className="size-6 rounded-md text-muted-foreground hover:text-foreground"
+                      >
+                        <PanelRight className="size-3.5" />
+                      </Button>
+                    </Tooltip>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={onClose}
+                    aria-label={t("common.close", "关闭")}
+                    className="size-6 rounded-md text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </>
+              }
+            />
           </Suspense>
         </div>
       </div>

@@ -9,10 +9,10 @@ export interface ProjectShellContextValue {
   isMobile: boolean;
   reserveTrafficLightBand: boolean;
   workspaces: WorkspaceTreeItem[];
+  agentThreads: Record<string, WorkspaceThreadItem[]>;
   ungroupedThreads: WorkspaceThreadItem[];
   activeWorkspace: WorkspaceTreeItem | null;
   activeWorkspaceSuffix: string;
-  welcomeAmbientGlow: boolean;
   overviewOpen: boolean;
   chatColumnMaxWidth: number;
   bottomTerminalOpen: boolean;
@@ -23,7 +23,6 @@ export interface ProjectShellContextValue {
   onGoForward: () => void;
   onNewChat: () => void;
   onOpenSearch: () => void;
-  onToggleWelcomeAmbientGlow: () => void;
   onSetOverviewOpen: (open: boolean) => void;
   onToggleOverview: () => void;
   onChatColumnMaxWidthChange: (width: number) => void;

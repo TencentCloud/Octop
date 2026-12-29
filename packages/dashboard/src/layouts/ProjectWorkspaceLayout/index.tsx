@@ -306,6 +306,19 @@ export default function ProjectWorkspaceLayout({
     [isMobile, navigate, setActiveAgent, store],
   );
 
+  const handleNewChatWithBot = useCallback(
+    (agent: (typeof agents)[number]) => {
+      store.setActiveWorkspaceId(null);
+      store.expandBot(agent.agent_id);
+      setActiveAgent(agent.agent_id);
+      navigate(`${PROJECT_BASE_PATH}/${encodeURIComponent(agent.agent_id)}`, {
+        state: { newChat: true },
+      });
+      if (isMobile) setMobileSheetOpen(false);
+    },
+    [isMobile, navigate, setActiveAgent, store],
+  );
+
   const handleRenameThread = useCallback(
     async (thread: WorkspaceThreadItem, nextTitle: string) => {
       await octopThreadsApi.rename(
@@ -427,11 +440,14 @@ export default function ProjectWorkspaceLayout({
 
   const sidebarProps = {
     workspaces: store.workspaces,
+    agentThreads: store.agentThreads,
     ungroupedThreads: store.ungroupedThreads,
     ungroupedTotal: store.ungroupedTotal,
     hasMoreUngrouped: store.hasMoreUngrouped,
     loading: store.loading,
     expandedIds: store.prefs.expandedIds,
+    expandedBotIds: store.prefs.expandedBotIds,
+    botsSectionExpanded: store.prefs.botsSectionExpanded,
     ungroupedExpanded: store.prefs.ungroupedExpanded,
     projectsSectionExpanded: store.prefs.projectsSectionExpanded,
     sidebarView: store.prefs.sidebarView,
@@ -441,6 +457,7 @@ export default function ProjectWorkspaceLayout({
     isMobile,
     reserveTrafficLightBand,
     activeWorkspaceId: activeWorkspace?.workspace_id ?? null,
+    activeAgentId,
     activeThreadId,
     selectedNavKey,
     agents,
@@ -448,6 +465,9 @@ export default function ProjectWorkspaceLayout({
     onUserChange: (u: NonNullable<typeof user>) => setUser(u),
     mobileEnabled,
     onToggleExpand: store.toggleExpanded,
+    onToggleBotExpand: store.toggleBotExpanded,
+    onToggleBotsSectionExpand: store.toggleBotsSectionExpanded,
+    onNewChatWithBot: handleNewChatWithBot,
     onToggleUngroupedExpand: store.toggleUngroupedExpanded,
     onToggleProjectsSectionExpand: store.toggleProjectsSectionExpanded,
     onToggleSidebarView: store.toggleSidebarView,
@@ -491,10 +511,10 @@ export default function ProjectWorkspaceLayout({
       isMobile,
       reserveTrafficLightBand,
       workspaces: store.workspaces,
+      agentThreads: store.agentThreads,
       ungroupedThreads: store.ungroupedThreads,
       activeWorkspace,
       activeWorkspaceSuffix: activeSuffix,
-      welcomeAmbientGlow: store.prefs.welcomeAmbientGlow,
       overviewOpen: store.prefs.overviewOpen,
       chatColumnMaxWidth: store.prefs.chatColumnMaxWidth,
       bottomTerminalOpen: store.prefs.bottomTerminalOpen,
@@ -507,7 +527,6 @@ export default function ProjectWorkspaceLayout({
       onGoForward: handleGoForward,
       onNewChat: handleNewPrimaryChat,
       onOpenSearch: () => setSearchOpen(true),
-      onToggleWelcomeAmbientGlow: store.toggleWelcomeAmbientGlow,
       onSetOverviewOpen: store.setOverviewOpen,
       onToggleOverview: store.toggleOverviewOpen,
       onChatColumnMaxWidthChange: store.setChatColumnMaxWidth,
@@ -535,6 +554,12 @@ export default function ProjectWorkspaceLayout({
       store,
     ],
   );
+
+  const agentNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of agents) map.set(a.agent_id, a.name);
+    return map;
+  }, [agents]);
 
   const stagePadding = isMobile
     ? "p-0"
@@ -641,6 +666,8 @@ export default function ProjectWorkspaceLayout({
           open={searchOpen}
           onOpenChange={setSearchOpen}
           workspaces={store.workspaces}
+          agentThreads={store.agentThreads}
+          agentNameById={agentNameById}
           ungroupedThreads={store.ungroupedThreads}
           navSections={navSections}
           onSelectWorkspace={handleNewChatInWorkspace}

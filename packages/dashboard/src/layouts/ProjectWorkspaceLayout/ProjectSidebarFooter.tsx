@@ -38,9 +38,9 @@ export function ProjectSidebarFooter({
 
   return (
     <div
-      className="flex shrink-0 items-center gap-1 border-t border-sidebar-border/60 px-2 pt-2"
+      className="flex shrink-0 items-center gap-1 border-t border-sidebar-border/60 px-2 pt-1.5"
       style={{
-        paddingBottom: "calc(8px + env(safe-area-inset-bottom, 0px))",
+        paddingBottom: "calc(6px + env(safe-area-inset-bottom, 0px))",
       }}
     >
       <div className="min-w-0 flex-1">
@@ -48,6 +48,7 @@ export function ProjectSidebarFooter({
           user={user}
           onUserChange={onUserChange}
           placement="sidebar"
+          dense
         />
       </div>
 
@@ -61,9 +62,9 @@ export function ProjectSidebarFooter({
                 size="icon"
                 onClick={() => onNavigate(settingsPath)}
                 aria-label={t("project.sidebar.settings", "设置")}
-                className="size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
               >
-                <Settings className="size-4" aria-hidden />
+                <Settings className="size-3.5" aria-hidden />
               </Button>
             }
           />

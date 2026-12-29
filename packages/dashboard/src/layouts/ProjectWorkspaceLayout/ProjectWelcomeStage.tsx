@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Button, cn } from "@octop/ui";
-import { AlertTriangle, Loader2, MessageSquare, Waves } from "lucide-react";
+import { Badge } from "@octop/ui";
+import { AlertTriangle, Loader2, MessageSquare } from "lucide-react";
 import type { WorkspaceThreadItem } from "../../api/modules/workspaces";
 import { ExpertIcon } from "../../components/iconForName";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
@@ -26,8 +26,6 @@ interface ProjectWelcomeStageProps {
   agentName?: string | null;
   welcomeSuffix?: string | null;
   isTeam?: boolean;
-  ambientGlow?: boolean;
-  onToggleAmbientGlow?: () => void;
   recentThreads?: WelcomeRecentThreadEntry[];
   onSelectThread?: (thread: WorkspaceThreadItem) => void;
   quickCards: WelcomeQuickCard[];
@@ -41,8 +39,6 @@ export function ProjectWelcomeStage({
   agentName,
   welcomeSuffix,
   isTeam = false,
-  ambientGlow = true,
-  onToggleAmbientGlow,
   recentThreads = [],
   onSelectThread,
   quickCards,
@@ -75,39 +71,6 @@ export function ProjectWelcomeStage({
       data-testid="project-welcome-stage"
       className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-x-hidden overflow-y-auto px-4 pb-10 sm:px-6"
     >
-      {ambientGlow && (
-        <div
-          aria-hidden
-          data-testid="project-welcome-ambient-glow"
-          className="pointer-events-none absolute inset-0 overflow-hidden"
-        >
-          <div className="absolute top-1/2 left-1/2 h-[380px] w-[820px] -translate-x-1/2 -translate-y-1/2">
-            <div className="absolute top-0 -left-16 h-[320px] w-[420px] rounded-full bg-sky-400/20 blur-[90px] dark:bg-indigo-500/12" />
-            <div className="absolute top-4 -right-12 h-[300px] w-[400px] rounded-full bg-orange-300/22 blur-[90px] dark:bg-amber-500/10" />
-          </div>
-        </div>
-      )}
-
-      {onToggleAmbientGlow && (
-        <div className="absolute top-3 right-3 z-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onToggleAmbientGlow}
-            aria-pressed={ambientGlow}
-            aria-label={t("project.welcome.toggleGlow", "切换背景动效")}
-            title={t("project.welcome.toggleGlow", "切换背景动效")}
-            className={cn(
-              "size-7 rounded-md hover:bg-accent/70 hover:text-foreground",
-              ambientGlow ? "text-foreground/75" : "text-muted-foreground/60",
-            )}
-          >
-            <Waves className="size-4" aria-hidden />
-          </Button>
-        </div>
-      )}
-
       <div className="relative z-1 flex w-full max-w-190 flex-col items-center">
         <h1 className="m-0 text-center text-2xl leading-tight font-semibold tracking-tight text-foreground sm:text-[28px]">
           {heading}

@@ -103,12 +103,16 @@ export default function WorkspacePicker({
                 className={cn(
                   "inline-flex items-center gap-1.5 text-xs text-muted-foreground",
                   inline
-                    ? "h-6 rounded-md px-1.5"
+                    ? "h-6 shrink-0 rounded-md px-1.5 @max-[280px]/composer-footer:gap-0"
                     : "h-7 rounded-md border border-border/70 bg-muted/60 px-2.5",
                 )}
               >
                 <Lock className="size-3 shrink-0" aria-hidden />
-                <span>
+                <span
+                  className={cn(
+                    inline && "truncate @max-[280px]/composer-footer:hidden",
+                  )}
+                >
                   {t("project.picker.sandboxIsolatedBadge", "独立环境目录")}
                 </span>
               </span>
@@ -123,22 +127,29 @@ export default function WorkspacePicker({
   }
 
   if (locked) {
+    const lockedLabel = selectedWorkspace
+      ? selectedWorkspace.title
+      : t("project.picker.noWorkspaceBound", "未关联项目");
     return (
       <span
         data-testid="workspace-picker-locked"
-        title={selectedWorkspace?.path}
+        title={selectedWorkspace?.path ?? lockedLabel}
+        aria-label={lockedLabel}
         className={cn(
-          "inline-flex max-w-[260px] items-center gap-1.5 text-xs text-muted-foreground",
+          "inline-flex items-center gap-1.5 text-xs text-muted-foreground",
           inline
-            ? "h-6 rounded-md px-1.5"
-            : "h-7 rounded-md border border-border/70 bg-muted/50 px-2.5",
+            ? "h-6 min-w-6 max-w-52 shrink rounded-md px-1.5 @max-[280px]/composer-footer:shrink-0 @max-[280px]/composer-footer:gap-0"
+            : "h-7 max-w-65 rounded-md border border-border/70 bg-muted/50 px-2.5",
         )}
       >
         <Folder className="size-3.5 shrink-0" aria-hidden />
-        <span className="truncate">
-          {selectedWorkspace
-            ? selectedWorkspace.title
-            : t("project.picker.noWorkspaceBound", "未关联项目")}
+        <span
+          className={cn(
+            "truncate",
+            inline && "@max-[280px]/composer-footer:hidden",
+          )}
+        >
+          {lockedLabel}
         </span>
       </span>
     );
@@ -147,15 +158,22 @@ export default function WorkspacePicker({
   const triggerSuffix = selectedWorkspace
     ? (suffixes.get(selectedWorkspace.path) ?? "")
     : "";
+  const triggerLabel = selectedWorkspace
+    ? selectedWorkspace.title
+    : t("project.picker.defaultDir", "选择项目");
+  const triggerTitle = selectedWorkspace
+    ? `${selectedWorkspace.title} (${selectedWorkspace.path})`
+    : triggerLabel;
 
   const showClear = Boolean(selectedWorkspace) && !inline;
 
   return (
     <div
       className={cn(
-        "inline-flex max-w-[320px] items-center gap-0.5",
-        !inline &&
-          "rounded-full border border-border/60 bg-muted/50 px-1 py-0.5",
+        "inline-flex items-center gap-0.5",
+        inline
+          ? "min-w-0 max-w-56 shrink @max-[280px]/composer-footer:shrink-0"
+          : "max-w-80 rounded-full border border-border/60 bg-muted/50 px-1 py-0.5",
       )}
     >
       {showClear && (
@@ -182,31 +200,49 @@ export default function WorkspacePicker({
               variant="ghost"
               size="sm"
               data-testid="workspace-picker-trigger"
+              title={inline ? triggerTitle : undefined}
+              aria-label={inline ? triggerLabel : undefined}
               className={cn(
-                "h-6 max-w-65 gap-1.5 border-0 bg-transparent text-xs font-normal",
+                "h-6 gap-1.5 border-0 bg-transparent text-xs font-normal",
                 inline
-                  ? "rounded-md px-1.5 text-muted-foreground hover:bg-background/80 hover:text-foreground"
-                  : "rounded-full px-2 text-foreground hover:bg-background/70",
+                  ? "min-w-6 max-w-full shrink rounded-md px-1.5 text-muted-foreground hover:bg-background/80 hover:text-foreground @max-[280px]/composer-footer:shrink-0 @max-[280px]/composer-footer:gap-0"
+                  : "max-w-65 rounded-full px-2 text-foreground hover:bg-background/70",
               )}
             >
               <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="truncate">
-                {selectedWorkspace
-                  ? selectedWorkspace.title
-                  : t("project.picker.defaultDir", "选择项目")}
+              <span
+                className={cn(
+                  "truncate",
+                  inline && "@max-[280px]/composer-footer:hidden",
+                )}
+              >
+                {triggerLabel}
               </span>
               {selectedWorkspace?.is_git_repo && (
                 <GitBranch
-                  className="size-3 shrink-0 text-muted-foreground/80"
+                  className={cn(
+                    "size-3 shrink-0 text-muted-foreground/80",
+                    inline && "@max-[360px]/composer-footer:hidden",
+                  )}
                   aria-hidden
                 />
               )}
               {triggerSuffix && (
-                <span className="hidden truncate text-[11px] text-muted-foreground sm:inline">
+                <span
+                  className={cn(
+                    "hidden truncate text-[11px] text-muted-foreground sm:inline",
+                    inline && "@max-[440px]/composer-footer:hidden",
+                  )}
+                >
                   {triggerSuffix}
                 </span>
               )}
-              <ChevronDown className="ml-0.5 size-3 shrink-0 opacity-60" />
+              <ChevronDown
+                className={cn(
+                  "ml-0.5 size-3 shrink-0 opacity-60",
+                  inline && "@max-[280px]/composer-footer:hidden",
+                )}
+              />
             </Button>
           }
         />
@@ -275,7 +311,9 @@ export default function WorkspacePicker({
                         ? t(
                             "project.picker.outsideRootHint",
                             "超出当前专家允许目录 ({{root}})",
-                            { root: capability?.allowed_root_dir ?? "" },
+                            {
+                              root: capability?.allowed_root_dir ?? "",
+                            },
                           )
                         : ws.path
                   }

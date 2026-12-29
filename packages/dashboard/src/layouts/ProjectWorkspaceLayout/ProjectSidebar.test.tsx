@@ -345,4 +345,118 @@ describe("ProjectSidebar", () => {
       screen.queryByRole("button", { name: "更多页面" }),
     ).not.toBeInTheDocument();
   });
+
+  it("reveals project header actions only on hover and shows dashed folder icon for ungrouped section", () => {
+    render(
+      <ProjectSidebar
+        workspaces={[]}
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={[]}
+        ungroupedExpanded={false}
+        activeWorkspaceId={null}
+        activeThreadId={null}
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+      />,
+    );
+
+    const actions = screen.getByTestId("project-section-actions");
+    expect(actions.className).toContain("opacity-0");
+    expect(actions.className).toContain("group-hover/section:opacity-100");
+
+    const ungrouped = screen.getByTestId("project-ungrouped-bucket");
+    expect(ungrouped).toHaveTextContent("无项目");
+    const icon = screen.getByTestId("project-ungrouped-folder-icon");
+    expect(icon.querySelector("path")?.getAttribute("stroke-dasharray")).toBe(
+      "3 2.2",
+    );
+  });
+
+  it("renders Bot section above Projects with bot historical threads carried underneath", async () => {
+    const user = userEvent.setup();
+    const onNewChatWithBot = vi.fn();
+    const onSelectThread = vi.fn();
+    const onToggleBotExpand = vi.fn();
+
+    render(
+      <ProjectSidebar
+        workspaces={[
+          makeWorkspace({
+            workspace_id: "ws-proj",
+            path: "/repo/octop",
+            title: "Octop",
+            threads: [],
+          }),
+        ]}
+        agentThreads={{
+          coder: [
+            {
+              thread_id: "thr-bot-1",
+              agent_id: "coder",
+              title: "Fix CI workflow",
+              channel_type: "dashboard",
+              session_key: "sk-bot-1",
+              last_active: Math.floor(Date.now() / 1000) - 60,
+              created_at: 100,
+              workspace_id: null,
+            },
+          ],
+        }}
+        expandedBotIds={["coder"]}
+        botsSectionExpanded
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={[]}
+        ungroupedExpanded
+        activeWorkspaceId={null}
+        activeThreadId={null}
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleBotExpand={onToggleBotExpand}
+        onNewChatWithBot={onNewChatWithBot}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={onSelectThread}
+      />,
+    );
+
+    const botsSection = screen.getByTestId("project-bots-section");
+    const wsGroup = screen.getByTestId("workspace-group-ws-proj");
+    // Bot section sits before project workspace group in DOM order.
+    expect(
+      botsSection.compareDocumentPosition(wsGroup) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Thread carried under bot, not under 无项目.
+    expect(botsSection).toHaveTextContent("Fix CI workflow");
+    const ungrouped = screen.getByTestId("project-ungrouped-bucket");
+    expect(ungrouped).not.toHaveTextContent("Fix CI workflow");
+
+    // Fixed height row for zero hover shift.
+    const threadRow = screen.getByTestId("thread-row-thr-bot-1");
+    expect(threadRow.className).toContain("h-8");
+
+    // New chat button on bot invokes onNewChatWithBot.
+    await user.click(screen.getByRole("button", { name: "新建对话 - Coder" }));
+    expect(onNewChatWithBot).toHaveBeenCalledWith(
+      expect.objectContaining({ agent_id: "coder" }),
+    );
+  });
 });
