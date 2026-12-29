@@ -117,6 +117,11 @@ def active_session_count() -> int:
     return len(_sessions)
 
 
+def active_displays() -> set[str | None]:
+    """Displays the remote desktop page is streaming right now."""
+    return {session.display for session in list(_sessions.values())}
+
+
 def session_limit() -> int:
     return _MAX_DESKTOP_SESSIONS
 

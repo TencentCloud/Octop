@@ -323,6 +323,8 @@ def list_host_subdirs(
     for child in children:
         if len(entries) >= _MAX_LIST_ENTRIES:
             break
+        if child.name.startswith("."):
+            continue
         if not child.is_dir():
             continue
         try:

@@ -152,6 +152,9 @@ def rebind_control_plane(server: OctopServer, *, adopt_existing: bool = False) -
             new_services.settings_repo,
         )
         server.plugin_manager.load_installed(install_deps=False)
+    if server.tailscale_manager is not None:
+        # Lease and intent live in settings; follow the pool that replaced the old one.
+        server.tailscale_manager.set_settings_repo(new_services.settings_repo)
     if server.app_runtime is not None:
         server.app_runtime.replace_services(new_services, config)
     server._ensure_jwt_secret()  # noqa: SLF001 — re-seed secrets on empty DB

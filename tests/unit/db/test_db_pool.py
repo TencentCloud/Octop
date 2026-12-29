@@ -6,6 +6,8 @@ import os
 import sqlite3
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
@@ -57,13 +59,15 @@ def test_db_pool_file_is_0600(tmp_path: Path):
     assert mode == 0o600
 
 
-def test_close_waits_for_in_flight_connection(db: SqlitePool) -> None:
+@pytest.mark.parametrize("read_only", [False, True])
+def test_close_waits_for_in_flight_connection(db: SqlitePool, read_only: bool) -> None:
     """Closing must not free the connection while another thread is inside it."""
     started = threading.Event()
     release = threading.Event()
+    connect = db.read_connect if read_only else db.connect
 
     def hold() -> None:
-        with db.connect() as conn:
+        with connect() as conn:
             started.set()
             assert release.wait(timeout=5)
             conn.execute("SELECT 1").fetchone()
@@ -80,6 +84,61 @@ def test_close_waits_for_in_flight_connection(db: SqlitePool) -> None:
     holder.join(timeout=5)
     assert not closer.is_alive()
     assert not holder.is_alive()
+
+
+def test_read_connect_does_not_wait_for_writer(tmp_path: Path) -> None:
+    name = "目录 #1.db" if os.name == "nt" else "目录 #1?.db"
+    pool = SqlitePool(tmp_path / name)
+
+    def read() -> int:
+        with pool.read_connect() as reader:
+            assert reader.execute("PRAGMA query_only").fetchone()[0] == 1
+            with pytest.raises(sqlite3.OperationalError, match="readonly"):
+                reader.execute("INSERT INTO items VALUES (1)")
+            return reader.execute("SELECT count(*) AS n FROM items").fetchone()["n"]
+
+    with pool.connect() as writer:
+        writer.execute("CREATE TABLE items (id INTEGER)")
+    with ThreadPoolExecutor(max_workers=1) as executor, pool.transaction() as writer:
+        writer.execute("INSERT INTO items VALUES (2)")
+        assert executor.submit(read).result(timeout=5) == 0
+    assert read() == 1
+    pool.close()
+
+
+def test_read_connect_is_bounded_reuses_and_closes_all_handles(db: SqlitePool) -> None:
+    started = threading.Event()
+
+    def borrow() -> sqlite3.Connection:
+        started.set()
+        with db.read_connect() as reader:
+            return reader
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        with ExitStack() as stack:
+            readers = {stack.enter_context(db.read_connect()) for _ in range(4)}
+            assert len(readers) == 4
+            waiting = executor.submit(borrow)
+            assert started.wait(timeout=5)
+            with pytest.raises(TimeoutError):
+                waiting.result(timeout=0.1)
+        assert waiting.result(timeout=5) in readers
+    db.close()
+    for reader in readers:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            reader.execute("SELECT 1")
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"), db.read_connect():
+        pass
+
+
+def test_read_connect_shares_in_memory_database() -> None:
+    pool = SqlitePool(Path(":memory:"))
+    with pool.connect() as writer:
+        writer.execute("CREATE TABLE items (id INTEGER)")
+    with pool.read_connect() as reader:
+        assert reader is writer
+        assert reader.execute("SELECT count(*) FROM items").fetchone()[0] == 0
+    pool.close()
 
 
 def test_run_migrations_creates_tables(db: SqlitePool):
@@ -146,7 +205,13 @@ def test_run_migrations_idempotent(db: SqlitePool):
         sso_indexes = {
             r["name"] for r in conn.execute("PRAGMA index_list(sso_providers)").fetchall()
         }
-    assert v == 27
+        usage_cols = {r["name"] for r in conn.execute("PRAGMA table_info(usage_log)").fetchall()}
+        usage_indexes = {r["name"] for r in conn.execute("PRAGMA index_list(usage_log)").fetchall()}
+    assert "tailscale_runtime" in table_names
+    assert {"last_turn_id", "last_turn_json"}.issubset(thread_cols)
+    assert {"turn_id", "outcome_json"}.issubset(usage_cols)
+    assert "idx_usage_chat_turn" in usage_indexes
+    assert v == 34
     assert "login_failed_count" in cols
     assert "login_locked_until" in cols
     assert {"mfa_version", "mfa_failed_count", "mfa_locked_until", "password_version"}.issubset(
@@ -257,7 +322,7 @@ def test_repair_legacy_schema_ensures_columns(tmp_path: Path) -> None:
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         # Simulate a schema version ahead of what the columns reflect
         conn.execute("UPDATE _schema_version SET version = 2")
@@ -277,14 +342,14 @@ def test_migration_002_idempotent_when_column_already_present(tmp_path: Path) ->
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         conn.execute("ALTER TABLE cron_jobs ADD COLUMN mcp_servers TEXT NOT NULL DEFAULT '[]'")
     run_migrations(pool)
     with pool.connect() as conn:
         v = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert v == 27
+    assert v == 34
     assert "mcp_servers" in cron_cols
     assert "skill_packages" in {
         r["name"]
@@ -300,7 +365,7 @@ def test_migration_005_preserves_populated_users_and_constraints(tmp_path: Path)
         Path(__file__).resolve().parents[3] / "src/octop/infra/db/migrations/001_initial.sql"
     )
     with pool.connect() as conn:
-        conn.executescript(initial_migration.read_text())
+        conn.executescript(initial_migration.read_text(encoding="utf-8"))
         conn.execute("UPDATE _schema_version SET version = 4")
         conn.execute(
             """
@@ -421,14 +486,14 @@ def test_stuck_version_6_without_permissions_column_is_repaired(tmp_path: Path) 
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         conn.execute("UPDATE _schema_version SET version = 6")
     run_migrations(pool)
     with pool.connect() as conn:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         version = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
-    assert version == 27
+    assert version == 34
     assert "permissions" in cols
 
 
@@ -441,7 +506,7 @@ def test_schema_v10_without_projection_tables_is_repaired(tmp_path: Path) -> Non
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         conn.execute("UPDATE _schema_version SET version = 10")
     run_migrations(pool)
@@ -453,7 +518,7 @@ def test_schema_v10_without_projection_tables_is_repaired(tmp_path: Path) -> Non
         }
         kb_cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert version == 27
+    assert version == 34
     assert {"thread_messages", "thread_history_projection", "trajectory_events"}.issubset(
         table_names
     )
@@ -474,7 +539,7 @@ def test_ahead_of_max_schema_version_clamps_to_max(tmp_path: Path) -> None:
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         conn.execute("UPDATE _schema_version SET version = 8")
     run_migrations(pool)
@@ -488,7 +553,7 @@ def test_ahead_of_max_schema_version_clamps_to_max(tmp_path: Path) -> None:
             r["name"]
             for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
-    assert version == 27
+    assert version == 34
     assert "skill_package_id" in pkg_cols
     assert "published_expert_id" in pub_cols
     assert "user_invites" in invite_tables
@@ -502,7 +567,7 @@ def test_current_watermark_repairs_pre_v13_connectors_schema(tmp_path: Path) -> 
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         conn.execute("UPDATE _schema_version SET version = 13")
         conn.execute(
@@ -544,15 +609,14 @@ def test_foreign_keys_enabled(db: SqlitePool):
     assert fk == 1
 
 
-def test_wal_synchronous_is_normal_only_on_windows(tmp_path: Path):
+def test_wal_synchronous_is_normal(tmp_path: Path):
     pool = SqlitePool(tmp_path / "octop.db")
     with pool.connect() as conn:
         mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
         sync = conn.execute("PRAGMA synchronous").fetchone()[0]
     pool.close()
     assert mode == "wal"
-    # Windows: NORMAL (1). Elsewhere: SQLite default FULL (2).
-    assert sync == (1 if os.name == "nt" else 2)
+    assert sync == 1  # NORMAL
 
 
 def test_pre_squash_schema_version_clamped_and_knowledge_tables_filled(
@@ -566,7 +630,7 @@ def test_pre_squash_schema_version_clamped_and_knowledge_tables_filled(
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         # Simulate a develop DB whose recorded version is ahead of the
         # consolidated max, so reconcile clamps and repairs knowledge tables.
@@ -582,7 +646,7 @@ def test_pre_squash_schema_version_clamped_and_knowledge_tables_filled(
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
         user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
-    assert version == 27
+    assert version == 34
     assert "permissions" in user_cols
     assert {
         "published_experts",
@@ -730,7 +794,9 @@ def test_v7_sqlite_sql_upgrades_legacy_text_pks(tmp_path: Path) -> None:
             "id, kb_id, filename, content_type, byte_size, created_at, updated_at) "
             "VALUES ('doc1', 'kb1', 'a.md', 'text/markdown', 1, 1, 1)"
         )
-        conn.executescript((migrations / "007_resource_identity_and_profile.sql").read_text())
+        conn.executescript(
+            (migrations / "007_resource_identity_and_profile.sql").read_text(encoding="utf-8")
+        )
 
     with pool.connect() as conn:
         version = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
@@ -788,7 +854,7 @@ def test_v14_to_v15_adds_sso_provider_kind_without_rebuilding(tmp_path: Path) ->
         bound = conn.execute(
             "SELECT sso_provider_id FROM users WHERE username = 'sso-admin'"
         ).fetchone()[0]
-    assert version == 27
+    assert version == 34
     assert int(row["id"]) == int(provider_id)
     assert row["kind"] == "oidc"
     assert row["extra"] == "{}"

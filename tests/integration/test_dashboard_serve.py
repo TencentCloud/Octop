@@ -69,3 +69,31 @@ async def test_path_traversal_is_blocked(tmp_octop_home: Path) -> None:
                 r = c.get(encoded)
                 assert r.status_code in (200, 404)
                 assert "root:" not in r.text
+
+
+async def test_precompressed_asset_content_negotiation(tmp_octop_home: Path) -> None:
+    asset_dir = _DASHBOARD / "assets"
+    sample = next(
+        (p for p in asset_dir.glob("*.js") if p.with_name(f"{p.name}.br").is_file()), None
+    )
+    if sample is None:
+        return
+    async with octop_client(tmp_octop_home) as (_client, srv):
+        app = build_app(srv)
+        with TestClient(app) as c:
+            r_br = c.get(f"/assets/{sample.name}", headers={"Accept-Encoding": "br, gzip"})
+            assert r_br.status_code == 200
+            assert r_br.headers.get("content-encoding") == "br"
+            assert r_br.headers.get("vary") == "Accept-Encoding"
+            assert "javascript" in r_br.headers.get("content-type", "")
+
+            r_gz = c.get(f"/assets/{sample.name}", headers={"Accept-Encoding": "gzip"})
+            assert r_gz.status_code == 200
+            assert r_gz.headers.get("content-encoding") == "gzip"
+            assert r_gz.headers.get("vary") == "Accept-Encoding"
+            assert "javascript" in r_gz.headers.get("content-type", "")
+
+            r_raw = c.get(f"/assets/{sample.name}", headers={"Accept-Encoding": "identity"})
+            assert r_raw.status_code == 200
+            assert r_raw.headers.get("content-encoding") is None
+            assert r_raw.headers.get("vary") == "Accept-Encoding"

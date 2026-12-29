@@ -158,7 +158,7 @@ _CATALOG: dict[str, _RunnerSpec] = {
     ),
     "cursor_cli": _RunnerSpec(
         command="agent",
-        args=("acp",),
+        args=("--trust", "acp"),
         requires=(),
         docs_url="https://cursor.com/docs/cli/installation",
         label_zh="Cursor CLI",
@@ -216,6 +216,44 @@ _CATALOG: dict[str, _RunnerSpec] = {
             ),
         },
     ),
+    "antigravity": _RunnerSpec(
+        command="agy",
+        args=("acp",),
+        requires=(),
+        docs_url="https://antigravity.google/docs/install?tab=cli",
+        label_zh="Antigravity",
+        label_en="Antigravity",
+        scripts={
+            "linux": _posix("curl -fsSL https://antigravity.google/cli/install.sh | bash"),
+            "darwin": _posix("curl -fsSL https://antigravity.google/cli/install.sh | bash"),
+            "win32": _win("irm https://antigravity.google/cli/install.ps1 | iex"),
+        },
+    ),
+    "deepseek_harness": _RunnerSpec(
+        command="dsh",
+        args=("acp",),
+        requires=(),
+        docs_url="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md",
+        label_zh="DeepSeek Harness",
+        label_en="DeepSeek Harness",
+        scripts={
+            "linux": _posix(
+                "npm install -g @deepseek-ai/dsh@latest\n"
+                "# Requires Node.js 24.9+. Install Node.js if npm is not on PATH.\n"
+                "# ACP starts with: dsh acp"
+            ),
+            "darwin": _posix(
+                "npm install -g @deepseek-ai/dsh@latest\n"
+                "# Requires Node.js 24.9+. Install Node.js if npm is not on PATH.\n"
+                "# ACP starts with: dsh acp"
+            ),
+            "win32": _win(
+                "npm install -g @deepseek-ai/dsh@latest\n"
+                "# Requires Node.js 24.9+. Install Node.js if npm is not on PATH.\n"
+                "# ACP starts with: dsh acp"
+            ),
+        },
+    ),
 }
 
 
@@ -245,6 +283,7 @@ def _host_env(extra: dict[str, str] | None) -> dict[str, str]:
         home / ".cursor" / "bin",
         home / "AppData" / "Local" / "codebuddy" / "bin",
         home / "AppData" / "Local" / "cursor-agent",
+        home / "AppData" / "Local" / "agy" / "bin",
     )
     existing = [str(path) for path in candidates if path.is_dir()]
     if existing:

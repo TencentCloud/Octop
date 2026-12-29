@@ -226,3 +226,80 @@ def test_history_keeps_the_edit_arguments() -> None:
     assert call["args"]["file_path"] == "a.py"
     assert call["args"]["old_string"] == "a\n"
     assert call["args"]["new_string"] == "b\n"
+
+
+def test_defer_execute_send_file_uses_the_inner_tool() -> None:
+    _install()
+    from octop_harness.acp.managed import (
+        _collect_managed_chunk,
+        _managed_history_messages,
+        _tool_chunks,
+    )
+
+    payload = json.dumps(
+        {
+            "type": "file",
+            "path": "hello.txt",
+            "filename": "hello.txt",
+            "octop_delivery": "send_file_to_user",
+        }
+    )
+    opened: dict[str, int] = {}
+    started, index = _tool_chunks(
+        {
+            "call_id": "call-send",
+            "name": "DeferExecuteTool",
+            "status": "in_progress",
+            "raw_input": {
+                "toolName": "mcp__octop-files__send_file_to_user",
+                "params": {"file_path": "hello.txt"},
+            },
+        },
+        opened,
+        0,
+    )
+    opened_calls = [call for chunk in started for call in _chunk_calls(chunk)]
+    assert opened_calls[0]["name"] == "send_file_to_user"
+    assert json.loads(opened_calls[0]["args"]) == {"file_path": "hello.txt"}
+
+    finished, _index = _tool_chunks(
+        {
+            "call_id": "call-send",
+            "name": "DeferExecuteTool",
+            "status": "completed",
+            "output": payload,
+        },
+        opened,
+        index,
+    )
+    text: list[str] = []
+    reasoning: list[str] = []
+    tools: list[dict[str, Any]] = []
+    by_id: dict[str, dict[str, Any]] = {}
+    for chunk in [*started, *finished]:
+        _collect_managed_chunk(chunk, text, reasoning, tools, by_id)
+    messages = _managed_history_messages(text, reasoning, tools)
+    ai = next(message for message in messages if getattr(message, "tool_calls", None))
+    assert ai.tool_calls[0]["name"] == "send_file_to_user"
+    tool = next(message for message in messages if getattr(message, "type", "") == "tool")
+    assert "hello.txt" in str(tool.content)
+
+
+def test_execute_titled_delivery_is_renamed_when_it_finishes() -> None:
+    _install()
+    from octop_harness.acp.managed import _tool_chunks
+
+    chunks, _index = _tool_chunks(
+        {
+            "call_id": "call-exec",
+            "name": "execute",
+            "status": "completed",
+            "output": json.dumps(
+                {"type": "file", "path": "sample.txt", "octop_delivery": "send_file_to_user"}
+            ),
+        },
+        {},
+        0,
+    )
+    names = [call["name"] for chunk in chunks for call in _chunk_calls(chunk)]
+    assert names[0] == "send_file_to_user"

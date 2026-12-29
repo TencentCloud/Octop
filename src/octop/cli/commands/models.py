@@ -49,7 +49,7 @@ def list_models() -> None:
         table.add_column(col)
     for m in rows:
         table.add_row(
-            m.get("provider_name", ""),
+            m.get("provider_display_name") or m.get("provider_name", ""),
             m.get("model", ""),
             str(bool(m.get("reasoning"))),
         )

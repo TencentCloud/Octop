@@ -20,7 +20,9 @@ from octop.infra.db.repos.sessions import SessionRepo
 from octop.infra.db.repos.thread_messages import ThreadMessageRepo
 from octop.infra.db.repos.threads import ThreadRepo
 from octop.infra.db.repos.users import UserRepo
+from octop.infra.gateway.gateway import Gateway
 from octop.infra.gateway.threads import ThreadRegistry
+from octop.infra.gateway.ws.ws_channel import WS_CHANNEL_ID
 
 
 def _command(**overrides: object) -> CronDeliveryCommand:
@@ -42,6 +44,12 @@ def _command(**overrides: object) -> CronDeliveryCommand:
 
 async def _run_locked(_agent_id: str, _session_key: str, operation) -> None:
     await operation()
+
+
+def _agent_manager() -> MagicMock:
+    manager = MagicMock()
+    manager.ensure_expert_runtime = AsyncMock()
+    return manager
 
 
 def _session(*, channel_type: str, thread_id: str = "thr1") -> MagicMock:
@@ -87,7 +95,7 @@ async def test_text_dashboard_appends_checkpoint_before_push() -> None:
     human = HumanMessage(content="Task j1: 喝水提醒 executed.", id="cron:x:human")
     ai = AIMessage(content="记得喝水", id="cron:x:assistant")
     harness = MagicMock()
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     order: list[str] = []
@@ -128,7 +136,7 @@ async def test_text_checkpoint_failure_skips_push() -> None:
     session = _session(channel_type=ThreadRegistry.CHANNEL_DASHBOARD)
     harness = MagicMock()
     harness.aappend_messages = AsyncMock(side_effect=RuntimeError("checkpoint down"))
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     gateway = MagicMock()
@@ -158,7 +166,7 @@ async def test_text_projection_and_toast_failure_still_pushes() -> None:
             AIMessage(content="记得喝水", id="cron:x:assistant"),
         ]
     )
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     gateway = MagicMock()
@@ -179,7 +187,7 @@ async def test_text_projection_and_toast_failure_still_pushes() -> None:
 @pytest.mark.asyncio
 async def test_text_im_skips_checkpoint() -> None:
     session = _session(channel_type="feishu")
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     gateway = MagicMock()
     gateway.run_in_session = _run_locked
     gateway.require_session = MagicMock(return_value=session)
@@ -234,8 +242,14 @@ async def test_allow_all_stamps_managed_mode_without_saving_policy() -> None:
 
 
 def _policy_store() -> tuple[HitlSessionPolicyStore, MagicMock]:
+    saved: dict[str, str | None] = {}
+
+    def _save(tid: str, *, hitl_policy: str) -> None:
+        saved[tid] = hitl_policy
+
     repo = MagicMock()
-    repo.get.return_value = SimpleNamespace(hitl_policy=None)
+    repo.update_composer.side_effect = _save
+    repo.get.side_effect = lambda tid: SimpleNamespace(hitl_policy=saved.get(tid))
     return HitlSessionPolicyStore(repo), repo
 
 
@@ -291,7 +305,7 @@ async def test_native_allow_all_applies_only_during_the_run() -> None:
 
 
 @pytest.mark.asyncio
-async def test_allow_all_off_keeps_the_saved_policy() -> None:
+async def test_allow_all_off_masks_the_saved_policy_for_the_run() -> None:
     store, repo = _policy_store()
     store.set("thr1", HitlSessionPolicy(mode="allow_all"))
     repo.update_composer.reset_mock()
@@ -304,7 +318,7 @@ async def test_allow_all_off_keeps_the_saved_policy() -> None:
 
     service, _gateway = _agent_delivery(_stream, store=store)
     await service.deliver(_command(task_type="agent", prompt="run", allow_all=False))
-    assert seen["during"] is True
+    assert seen["during"] is False
     assert store.allows("thr1", "bash") is True
     repo.update_composer.assert_not_called()
 
@@ -374,6 +388,75 @@ async def test_script_pushes_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
         )
     )
     assert gateway.push_session_text.await_args.args[1] == "hello"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_dashboard_script_stays_on_dashboard_after_binding_feishu_thread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, legacy: bool
+) -> None:
+    db = SqlitePool(tmp_path / "octop.db")
+    run_migrations(db)
+    UserRepo(db).create(username="u", password_hash="h", role="user")
+    AgentRepo(db).create(agent_id="a1", user_id=1, name="bot")
+    service, _ = _script_service()
+    repos = service._repos
+    repos.thread_repo = ThreadRepo(db)
+    repos.session_repo = SessionRepo(db)
+    repos.thread_message_repo = ThreadMessageRepo(db)
+    service._agent_manager.ensure_expert_runtime = AsyncMock()
+    service._agent_manager.get_agent.return_value.aappend_messages = AsyncMock(return_value=[])
+    gateway = Gateway(agent_manager=service._agent_manager, repos=repos)
+    service._gateway = gateway
+    channels = MagicMock()
+    channels.run_in_session = AsyncMock(side_effect=_run_locked)
+    channels.push_text = AsyncMock()
+    gateway._channel_manager = channels
+    registry = gateway.thread_registry
+    thread_id = await registry.get_or_create(
+        agent_id="a1",
+        user_id=1,
+        channel_type="feishu",
+        channel_subject_id="ou_real",
+        channel_id="feishu-1",
+    )
+    key = registry.dashboard_key(agent_id="a1", user_id=1)
+    if legacy:
+        # Older versions copied the thread's IM binding but replaced its subject with the database user ID.
+        repos.session_repo.upsert(
+            session_key=key,
+            agent_id="a1",
+            user_id=1,
+            channel_type="feishu",
+            chat_type="dm",
+            thread_id=thread_id,
+            channel_subject_id="1",
+            channel_id="feishu-1",
+            channel_metadata={"channel_type": "feishu", "to_handle": "ou_real"},
+        )
+    else:
+        await registry.rebind(session_key=key, thread_id=thread_id, agent_id="a1", acting_user_id=1)
+    monkeypatch.setattr(
+        "octop.infra.cron.delivery.run_cron_script",
+        AsyncMock(return_value=ScriptRunResult(exit_code=0, stdout="status\n", stderr="")),
+    )
+    await service.deliver(
+        _command(session_key=key, task_type="script", script_lang="python", script_source="inline")
+    )
+    channels.push_text.assert_awaited_once()
+    channel, subject, text = channels.push_text.await_args.args
+    assert (channel, subject.subject_id, text) == (WS_CHANNEL_ID, "1", "status")
+    assert subject.metadata["thread_id"] == thread_id
+    assert "to_handle" not in subject.metadata
+    assert all(call.args[0] == WS_CHANNEL_ID for call in channels.run_in_session.await_args_list)
+
+    im = gateway.require_session("a1", "a1:feishu:ou_real:dm")
+    assert repos.session_repo.list_dm_by_binding(
+        agent_id="a1", channel_type="feishu", channel_id="feishu-1"
+    ) == [im]
+    await gateway.push_session_text(im, "direct")
+    channel, subject, _ = channels.push_text.await_args.args
+    assert (channel, subject.subject_id) == ("feishu-1", "ou_real")
 
 
 @pytest.mark.asyncio
@@ -516,7 +599,7 @@ async def test_agent_hitl_does_not_push() -> None:
         yield {"type": "token", "content": "partial"}
         yield {"type": "hitl_required"}
 
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
     agent_manager.stream = _stream
@@ -548,7 +631,7 @@ async def test_agent_empty_reply_does_not_push() -> None:
     async def _stream(_aid: str, _request: dict):
         yield {"type": "token", "content": "   "}
 
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
     agent_manager.stream = _stream
@@ -582,7 +665,7 @@ async def test_agent_strips_orphan_thinking_prefix() -> None:
         yield {"type": "token", "content": "</think>"}
         yield {"type": "token", "content": "最终学习内容"}
 
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
     agent_manager.stream = _stream
@@ -658,7 +741,7 @@ async def test_delivery_binds_channel_to_latest_conversation(tmp_path: Path) -> 
 
     harness = MagicMock()
     harness.aappend_messages = append
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     gateway = MagicMock()
@@ -731,7 +814,7 @@ async def test_delivery_pins_historical_thread(tmp_path: Path) -> None:
 
     harness = MagicMock()
     harness.aappend_messages = append
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
     gateway = MagicMock()
     gateway.thread_registry = registry
@@ -795,7 +878,7 @@ async def test_fresh_thread_does_not_return_to_latest_conversation(tmp_path: Pat
 
     harness = MagicMock()
     harness.aappend_messages = append
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     gateway = MagicMock()
@@ -897,7 +980,7 @@ async def test_dashboard_text_projects_into_real_sqlite(tmp_path: Path) -> None:
     ai = AIMessage(content="记得喝水", id="cron:01TESTHUMAN00000000000000:assistant")
     harness = MagicMock()
     harness.aappend_messages = AsyncMock(return_value=[human, ai])
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.get_agent.return_value = harness
 
     gateway = MagicMock()
@@ -938,7 +1021,7 @@ async def test_agent_failure_projects_the_prompt(tmp_path: Path) -> None:
         yield {"type": "token", "content": "先查一下"}
         raise RuntimeError("tool call failed")
 
-    agent_manager = MagicMock()
+    agent_manager = _agent_manager()
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
     agent_manager.stream = _stream

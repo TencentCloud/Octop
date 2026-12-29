@@ -14,6 +14,7 @@ from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 
 from octop.api.deps import resolve_user_from_token
+from octop.infra.control.computer_use import picked_remote_display
 from octop.infra.control.desktop.input import canvas_to_screen, run_desktop_action
 from octop.infra.control.desktop.session import (
     DesktopSession,
@@ -65,6 +66,11 @@ async def _send_json(ws: WebSocket, payload: dict[str, Any]) -> None:
 
 
 def _resolve_display() -> str | None:
+    # Computer use was pointed at the virtual remote desktop: show that one, so
+    # the user watches the desktop the expert operates.
+    picked = picked_remote_display()
+    if picked:
+        return picked
     status = desktop_status()
     if status.display:
         return status.display

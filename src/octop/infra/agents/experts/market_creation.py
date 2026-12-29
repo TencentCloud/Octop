@@ -46,6 +46,7 @@ class SkillHubMarketAgentCreateOptions:
     tool_call_limit_enabled: bool | None = None
     tool_call_run_limit: int | None = None
     model_retry_enabled: bool | None = None
+    turn_resume_max_attempts: int | None = None
     model_retry_max_retries: int | None = None
     model_retry_initial_delay: float | None = None
     model_retry_max_delay: float | None = None

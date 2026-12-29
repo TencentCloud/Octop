@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import uuid
 from dataclasses import dataclass
 from typing import Any
 
+from octop.infra.db.lease import cell, claim_lease_sql, release_lease_sql
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, bool_int, map_rows, now_ts
 from octop.infra.users.groups import RESOURCE_CONNECTOR, group_visibility_sql
@@ -27,6 +29,9 @@ class ConnectorRow:
     config_json: str | None
     created_at: int
     updated_at: int
+    cred_lease_owner: str | None = None
+    cred_lease_token: str | None = None
+    cred_lease_until: int | None = None
 
     @classmethod
     def from_row(cls, r: DbRow) -> ConnectorRow:
@@ -45,6 +50,13 @@ class ConnectorRow:
             config_json=r["config_json"],
             created_at=r["created_at"],
             updated_at=r["updated_at"],
+            cred_lease_owner=cell(r, "cred_lease_owner") or None,
+            cred_lease_token=cell(r, "cred_lease_token") or None,
+            cred_lease_until=(
+                int(cell(r, "cred_lease_until"))
+                if cell(r, "cred_lease_until") not in (None, "")
+                else None
+            ),
         )
 
     @property
@@ -254,6 +266,39 @@ class ConnectorRepo:
                 "credential_rotated_at = ?, updated_at = ? WHERE instance_id = ?",
                 (blob, expires_at, ts, ts, instance_id),
             )
+
+    def claim_credential_lease(
+        self,
+        instance_id: str,
+        *,
+        owner: str,
+        lease_seconds: int,
+    ) -> ConnectorRow | None:
+        """Take the credential lease when it is free or expired."""
+        token = uuid.uuid4().hex
+        sql = claim_lease_sql(
+            self._db.dialect,
+            table="connectors",
+            id_column="instance_id",
+            owner_column="cred_lease_owner",
+            token_column="cred_lease_token",
+            until_column="cred_lease_until",
+        )
+        with self._db.transaction() as conn:
+            row = conn.execute(sql, (owner, token, int(lease_seconds), instance_id)).fetchone()
+        return ConnectorRow.from_row(row) if row else None
+
+    def release_credential_lease(self, instance_id: str, *, token: str) -> bool:
+        sql = release_lease_sql(
+            table="connectors",
+            id_column="instance_id",
+            owner_column="cred_lease_owner",
+            token_column="cred_lease_token",
+            until_column="cred_lease_until",
+        )
+        with self._db.transaction() as conn:
+            cur = conn.execute(sql, (instance_id, token))
+            return int(cur.rowcount or 0) > 0
 
     def delete(self, instance_id: str) -> None:
         with self._db.transaction() as conn:

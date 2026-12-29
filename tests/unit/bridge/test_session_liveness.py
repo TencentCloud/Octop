@@ -175,6 +175,39 @@ async def test_require_live_session_waits_for_outbound_supervisor() -> None:
 
 
 @pytest.mark.asyncio
+async def test_relay_user_turn_leaves_a_steered_turn_open() -> None:
+    """The steer joined a turn that goes on: ending it here would freeze the page."""
+    from octop.infra.bridge.manager import BridgeManager
+
+    mgr = BridgeManager(
+        bridge_repo=MagicMock(),
+        secret_repo=MagicMock(),
+        user_repo=MagicMock(),
+        advertise_base_url="http://local.test",
+    )
+    mgr.get_usable = MagicMock(return_value=_bridge_row())  # type: ignore[method-assign]
+    sess = BridgeSession(connection_id="cid1", send_text=AsyncMock())
+    mgr._sessions["cid1"] = sess
+
+    async def send_json(payload: dict[str, Any]) -> None:
+        request_id = str(payload["request_id"])
+        await mgr._turn_waiters[request_id].put(
+            {"type": "turn.end", "request_id": request_id, "steered": True}
+        )
+
+    sess.send_json = send_json  # type: ignore[method-assign]
+    on_frame = AsyncMock()
+    await mgr.relay_user_turn(
+        connection_id="cid1",
+        owner_user_id=1,
+        remote_agent_id="agent",
+        turn_payload={"text": "and add the date"},
+        on_frame=on_frame,
+    )
+    on_frame.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_relay_user_turn_closes_generating_when_peer_stops_at_done() -> None:
     from octop.infra.bridge.manager import BridgeManager
     from octop.infra.db.repos.bridge_connections import BridgeConnectionRow

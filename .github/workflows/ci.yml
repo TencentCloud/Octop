@@ -45,35 +45,43 @@ jobs:
     name: Frontend checks
     runs-on: ubuntu-latest
     if: ${{ !startsWith(github.head_ref, 'chore/sync-develop-after-') }}
-    defaults:
-      run:
-        working-directory: dashboard
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v5
-        with:
-          # Same Node as deploy/docker/Dockerfile and release.yml.
-          node-version: "20"
-          cache: npm
-          cache-dependency-path: dashboard/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Type check
-        run: npx tsc -b
-
-      - name: Test
-        run: npm test
-
-      # Electron shell is pinned separately from the dashboard: Node 24 and
-      # pnpm 12, matching octop-desktop.yml.
+      # Workspace dashboard lives at the repo root (pnpm-lock.yaml). pnpm must
+      # be on PATH before setup-node so the pnpm store cache resolves.
       - uses: pnpm/action-setup@v6
         with:
           version: 12.15.0
           run_install: false
 
+      - uses: actions/setup-node@v5
+        with:
+          # Same Node as deploy/docker/Dockerfile and release.yml.
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm run typecheck
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Format check
+        run: pnpm run format:check
+
+      - name: Test
+        run: pnpm run test
+
+      - name: Build dashboard
+        run: NODE_ENV=production NODE_OPTIONS="--max-old-space-size=4096" pnpm --filter octop-dashboard build
+
+      # Electron shell is a separate lockfile and stays on Node 24, matching
+      # octop-desktop.yml. pnpm 12 is already installed above.
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
@@ -203,6 +211,14 @@ jobs:
 
       - name: Test
         run: make test PYTEST_JOBS=logical
+
+      # PYTHONUTF8 is read only at interpreter startup. cp1252 (this runner)
+      # can decode UTF-8 bytes without raising, so the job runs the encoding
+      # regressions with UTF-8 mode off; those tests assert the characters.
+      - name: Legacy default encoding
+        env:
+          PYTHONUTF8: "0"
+        run: uv run pytest -q --tb=short tests/unit/infra/setup/test_self_update_encoding.py tests/unit/db/test_migration_sql_encoding.py
 
   live-tests:
     name: "Live tests (real credentials)"

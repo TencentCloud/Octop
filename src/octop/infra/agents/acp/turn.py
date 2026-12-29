@@ -156,6 +156,7 @@ def _team_workspace_note(
     locale: str,
     *,
     deliver: bool,
+    restrict_shared_assets: bool = False,
 ) -> tuple[str, str] | None:
     """URL and prompt note for the host workspace, or ``None`` when unset."""
     from octop.infra.agents.acp.team_workspace_mcp import (
@@ -197,6 +198,7 @@ def _team_workspace_note(
             deliver=deliver,
             member_agent_id=member,
             mounts=mounts,
+            restrict_shared_assets=restrict_shared_assets,
         )
     elif isinstance(host_id, str) and host_id.strip():
         scope = TeamWorkspaceScope(
@@ -206,6 +208,7 @@ def _team_workspace_note(
             deliver=deliver,
             member_agent_id=member,
             mounts=mounts,
+            restrict_shared_assets=restrict_shared_assets,
         )
     else:
         return None
@@ -258,7 +261,8 @@ def _cron_note(locale: str, timezone_name: str) -> str:
             "不要调用 CronCreate、CronDelete、CronList：那些只存在于当前会话，不会出现在任务列表里。"
             f"日程按 {timezone_name} 解释。"
             "固定提醒用 task_type=text；需要每次查询或执行操作时用 task_type=agent。"
-            "智能体任务要跳过本次审批时 allow_all=true，不会改对话里已保存的放通。"
+            "智能体任务要跳过本次审批时 allow_all=true，不会改对话里已保存的放通，"
+            "对话里已有的放通也不作用于这次定时执行。"
             "重复用 trigger=cron:五段表达式或 interval:秒数；"
             "一次性用 trigger=date:带时区的 ISO 时间。"
         )
@@ -272,7 +276,8 @@ def _cron_note(locale: str, timezone_name: str) -> str:
         f"Interpret schedules in {timezone_name}. "
         "Use task_type=text for a fixed reminder, or task_type=agent when each run must act. "
         "Set allow_all=true on an agent job to skip approval for that run only; "
-        "it does not change the conversation's saved approval setting. "
+        "it does not change the conversation's saved approval setting, and a saved "
+        "conversation bypass does not apply to the run. "
         "trigger=cron:<5 fields> or interval:<seconds> to repeat; "
         "trigger=date:<ISO with offset> to run once."
     )
@@ -456,13 +461,46 @@ async def managed_mcp_specs(
         note, agents = None, None
     if agents is not None:
         specs[_AGENTS_NAME] = agents
+    from octop.infra.agents.security.shared_asset_guard import (  # noqa: PLC0415
+        is_shared_non_owner_user,
+    )
+    from octop.infra.agents.teams.file_target import HOST_KEY  # noqa: PLC0415
+
+    user_repo = getattr(getattr(manager, "_repos", None), "user_repo", None)
+    restrict_shared = is_shared_non_owner_user(
+        user_id,
+        owner_user_id=getattr(row, "user_id", None),
+        user_repo=user_repo,
+    )
+    team_restrict = restrict_shared
+    if not team_restrict:
+        host_id = cfg.get(HOST_KEY)
+        if isinstance(host_id, str) and host_id.strip():
+            get_row = getattr(manager, "get_row", None)
+            host_row = get_row(host_id.strip()) if callable(get_row) else None
+            if host_row is not None:
+                team_restrict = is_shared_non_owner_user(
+                    user_id,
+                    owner_user_id=getattr(host_row, "user_id", None),
+                    user_repo=user_repo,
+                )
+
     send_enabled = bool(_enabled(disabled, MANAGED_FILE_TOOLS))
-    workspace_note = _team_workspace_note(manager, cfg, locale, deliver=send_enabled)
+    workspace_note = _team_workspace_note(
+        manager,
+        cfg,
+        locale,
+        deliver=send_enabled,
+        restrict_shared_assets=team_restrict,
+    )
     if send_enabled and workspace_note is None:
         _attach(
             specs,
             _FILES_NAME,
-            files_mcp_url(config=manager._config, token=retain_file_scope(agent_id)),
+            files_mcp_url(
+                config=manager._config,
+                token=retain_file_scope(agent_id, restrict_shared_assets=restrict_shared),
+            ),
         )
     cron_tools = _enabled(disabled, MANAGED_CRON_TOOLS)
     if user_id is not None and cron_tools and getattr(manager, "_cron_manager", None) is not None:

@@ -97,6 +97,7 @@ async def _ctx(
     require = require_agent_owner_row if owner_only else require_agent_row
     row = require(agent_id, user=user, as_user=as_user, server=server)
     cfg = registry.get_config(agent_id)
+    await registry.ensure_expert_runtime(agent_id)
     agent = registry.get_agent(agent_id)
     return _AgentCtx(runtime=row, workspace=agent.workspace, config=cfg)
 
@@ -306,7 +307,12 @@ async def list_skill_package_mounts(
     packages: list[dict[str, Any]] = []
     for package_id in package_ids:
         package = store.repo.get(package_id)
-        if package is None:
+        # Keep stale IDs available for unmounting without exposing revoked content.
+        if (
+            package is None
+            or not store.can_view(package, user)
+            or not _skill_package_group_allows(server, user, package)
+        ):
             continue
         packages.append(
             {
@@ -345,23 +351,21 @@ async def replace_skill_package_mounts(
     return {"package_ids": package_ids}
 
 
-def _assert_skill_package_group(server: Any, user: Any, row: Any, locale: str) -> None:
+def _skill_package_group_allows(server: Any, user: Any, row: Any) -> bool:
     """Groups narrow a shared package. They do not open a private one."""
     services = getattr(server, "services", None)
     repos = getattr(services, "repos", None) if services is not None else None
     if repos is None:
-        return
+        return True
     from octop.infra.users.groups import RESOURCE_SKILL_PACKAGE, GroupAccess
 
-    if GroupAccess(repos).allows(
+    return GroupAccess(repos).allows(
         user_id=user.id,
         is_admin=bool(getattr(user, "is_admin", False)),
         resource_type=RESOURCE_SKILL_PACKAGE,
         resource_key=row.id,
         is_owner=str(user.id) == str(row.created_by),
-    ):
-        return
-    raise OctopError.localized(ErrorCode.SKILL_PACKAGE_NOT_FOUND, locale)
+    )
 
 
 def _skill_package_store(server: Any) -> SkillPackageStore:
@@ -410,7 +414,10 @@ async def copy_skill_package_to_workspace(
             resolve_request_locale(request),
         )
     store.assert_can_copy(package_row, user)
-    _assert_skill_package_group(server, user, package_row, resolve_request_locale(request))
+    if not _skill_package_group_allows(server, user, package_row):
+        raise OctopError.localized(
+            ErrorCode.SKILL_PACKAGE_NOT_FOUND, resolve_request_locale(request)
+        )
     try:
         requested_slugs = list(
             dict.fromkeys(validate_skill_slug(slug) for slug in body.skill_slugs)
@@ -504,7 +511,7 @@ async def get_skill(
         user=user,
         as_user=as_user,
         server=server,
-        owner_only=False,
+        owner_only=True,
     )
     resolved = await _resolve_skill(ctx.workspace, name)
     if resolved is None:

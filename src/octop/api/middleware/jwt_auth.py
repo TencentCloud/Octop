@@ -18,7 +18,9 @@ from fastapi.responses import JSONResponse
 
 from octop.api.deps import (
     ACCESS_TOKEN_RESPONSE_HEADER,
+    SKIP_SLIDING_RENEWAL_ATTR,
     authenticate_request,
+    enforce_agent_token_boundary,
     extract_raw_token,
     is_jwt_exempt_request,
     maybe_sliding_renew_token,
@@ -41,6 +43,11 @@ def install(app: Any, server: Any) -> None:
         call_next: Callable[[Request], Awaitable[Any]],
     ) -> Any:
         path = request.url.path
+        try:
+            enforce_agent_token_boundary(request, server)
+        except OctopError as exc:
+            locale = resolve_request_locale(request)
+            return JSONResponse(status_code=exc.status, content=exc.to_envelope(locale=locale))
         if not path.startswith("/api/") or is_jwt_exempt_request(request):
             return await call_next(request)
 
@@ -64,11 +71,12 @@ def install(app: Any, server: Any) -> None:
             return JSONResponse(status_code=exc.status, content=exc.to_envelope(locale=locale))
 
         response = await call_next(request)
-        if raw is not None:
+        if raw is not None and not getattr(request.state, SKIP_SLIDING_RENEWAL_ATTR, False):
             try:
                 renewed = maybe_sliding_renew_token(server, raw, request.state.octop_user)
             except OctopError:
                 renewed = None
             if renewed:
                 response.headers[ACCESS_TOKEN_RESPONSE_HEADER] = renewed
+                response.headers["Cache-Control"] = "no-store"
         return response

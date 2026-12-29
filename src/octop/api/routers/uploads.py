@@ -80,4 +80,9 @@ async def upload_attachment(
         data=data,
         max_bytes=max_bytes,
     )
+    app_runtime = getattr(server, "app_runtime", None)
+    registry = getattr(app_runtime, "agent_registry", None)
+    schedule_archive = getattr(registry, "schedule_workspace_archive", None)
+    if callable(schedule_archive):
+        schedule_archive(agent_id)
     return _attachment_payload(agent_id, stored)

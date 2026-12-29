@@ -240,11 +240,11 @@ exit /b 0
 set "_RD=%~1"
 set "_DEST=%_RD%\src\octop\dashboard"
 if exist "%_DEST%\index.html" (set "CONSOLE_AVAILABLE=1" & exit /b 0)
-if not exist "%_RD%\dashboard\package.json" exit /b 0
-where npm >nul 2>&1 || exit /b 0
+if not exist "%_RD%\packages\dashboard\package.json" exit /b 0
+where pnpm >nul 2>&1 || exit /b 0
 echo [octop] Building dashboard...
-pushd "%_RD%\dashboard"
-npm ci && npm run build
+pushd "%_RD%"
+pnpm install --frozen-lockfile && pnpm --filter octop-dashboard build
 popd
 if exist "%_DEST%\index.html" set "CONSOLE_AVAILABLE=1"
 exit /b 0

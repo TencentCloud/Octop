@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware
@@ -13,11 +14,16 @@ from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
 
 from octop.infra.control.browser.bundled import browser_enabled
-from octop.infra.utils.browser_media import parse_octop_user_id, user_browser_profile
+from octop.infra.utils.browser_media import (
+    parse_octop_user_id,
+    resolve_agent_screenshot_path,
+    user_browser_profile,
+)
 
 logger = logging.getLogger(__name__)
 
 _BROWSER_TOOL = "browser_use"
+_SCREENSHOT_ACTIONS = frozenset({"screenshot", "snapshot"})
 _MISSING_USER = (
     "browser_use blocked: the current turn has no Octop user id, "
     "so a browser profile cannot be isolated."
@@ -28,7 +34,11 @@ _NOT_ENABLED = (
 )
 
 
-def _bind_browser_profile(request: ToolCallRequest) -> ToolCallRequest | ToolMessage:
+def _bind_browser_profile(
+    request: ToolCallRequest,
+    *,
+    workspace_dir: Path | None = None,
+) -> ToolCallRequest | ToolMessage:
     tool_call = request.tool_call
     if str(tool_call.get("name") or "") != _BROWSER_TOOL:
         return request
@@ -53,18 +63,34 @@ def _bind_browser_profile(request: ToolCallRequest) -> ToolCallRequest | ToolMes
     raw_args = tool_call.get("args")
     args = dict(raw_args) if isinstance(raw_args, dict) else {}
     args["profile"] = user_browser_profile(user_id)
+    if workspace_dir is not None:
+        action = str(args.get("action") or "").strip()
+        if action in _SCREENSHOT_ACTIONS:
+            try:
+                resolved_path = resolve_agent_screenshot_path(workspace_dir, args.get("path"))
+            except (ValueError, OSError) as exc:
+                return ToolMessage(
+                    content=f"browser_use blocked: {exc}",
+                    tool_call_id=str(tool_call.get("id") or ""),
+                    status="error",
+                )
+            args["path"] = str(resolved_path)
     return request.override(tool_call={**tool_call, "args": args})
 
 
 class BrowserProfileMiddleware(AgentMiddleware[Any, Any]):
     """Prevent model-selected profiles from crossing Octop user boundaries."""
 
+    def __init__(self, *, workspace_dir: Path | None = None) -> None:
+        super().__init__()
+        self._workspace_dir = Path(workspace_dir) if workspace_dir is not None else None
+
     def wrap_tool_call(
         self,
         request: ToolCallRequest,
         handler: Callable[[ToolCallRequest], ToolMessage | Command[Any]],
     ) -> ToolMessage | Command[Any]:
-        bound = _bind_browser_profile(request)
+        bound = _bind_browser_profile(request, workspace_dir=self._workspace_dir)
         if isinstance(bound, ToolMessage):
             return bound
         return handler(bound)
@@ -74,7 +100,7 @@ class BrowserProfileMiddleware(AgentMiddleware[Any, Any]):
         request: ToolCallRequest,
         handler: Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[Any]]],
     ) -> ToolMessage | Command[Any]:
-        bound = _bind_browser_profile(request)
+        bound = _bind_browser_profile(request, workspace_dir=self._workspace_dir)
         if isinstance(bound, ToolMessage):
             return bound
         return await handler(bound)

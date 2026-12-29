@@ -30,6 +30,30 @@ def turn_model_access(user_id: int, *, is_admin: bool) -> Iterator[None]:
         _TURN_ACCESS.reset(token)
 
 
+def canonicalize_model_ref_for_grants(repos: Any, model_ref: str | None) -> str | None:
+    """Normalize provider prefix casing against stored ProviderRow.name when exact lookup misses."""
+    ref = (model_ref or "").strip()
+    if not ref or "/" not in ref:
+        return ref or None
+    provider_name, _, model_id = ref.partition("/")
+    provider_repo = getattr(repos, "provider_repo", None)
+    if provider_repo is None:
+        return ref
+    get_by_name = getattr(provider_repo, "get_by_name", None)
+    if callable(get_by_name) and get_by_name(provider_name) is not None:
+        return ref
+    list_all = getattr(provider_repo, "list_all", None)
+    if callable(list_all):
+        rows = list_all()
+        if isinstance(rows, list):
+            lowered = provider_name.lower()
+            for row in rows:
+                rname = getattr(row, "name", None)
+                if isinstance(rname, str) and rname.lower() == lowered:
+                    return f"{rname}/{model_id}"
+    return ref
+
+
 def filter_auto_route_candidates[T](candidates: Sequence[T], *, repos: Any) -> list[T]:
     """Drop candidates the current turn's user is not allowed to call.
 
@@ -39,6 +63,8 @@ def filter_auto_route_candidates[T](candidates: Sequence[T], *, repos: Any) -> l
     if access is None:
         return list(candidates)
     user_id, is_admin = access
+    if not is_admin and user_id <= 0:
+        return []
     return [
         candidate
         for candidate in candidates
@@ -46,6 +72,6 @@ def filter_auto_route_candidates[T](candidates: Sequence[T], *, repos: Any) -> l
             repos,
             user_id=user_id,
             is_admin=is_admin,
-            model_ref=str(getattr(candidate, "ref", "")),
+            model_ref=canonicalize_model_ref_for_grants(repos, str(getattr(candidate, "ref", ""))),
         )
     ]

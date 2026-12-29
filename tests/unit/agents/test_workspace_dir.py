@@ -87,6 +87,20 @@ def test_scoped_default_persists_agent_facing_path(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize("layout", ["default", "scoped", "explicit"])
+def test_seed_workspace_can_defer_directory_creation(tmp_path: Path, layout: str) -> None:
+    paths = PathLayout(tmp_path / "octop-home")
+    cfg = _scoped_cfg(tmp_path / "root") if layout == "scoped" else {}
+    if layout == "explicit":
+        cfg["workspace_dir"] = str(tmp_path / "custom")
+    host = seed_workspace_dir_on_create(cfg, paths=paths, agent_id="DEFER1", ensure=False)
+    assert not host.exists()
+    persisted = dict(cfg)
+    assert seed_workspace_dir_on_create(cfg, paths=paths, agent_id="DEFER1") == host
+    assert cfg == persisted
+    assert host.is_dir()
+
+
 def test_host_ops_map_octop_workspaces_under_root(tmp_path: Path) -> None:
     root = tmp_path / "home"
     expected = root / ".octop" / "workspaces" / "J1BT2X"

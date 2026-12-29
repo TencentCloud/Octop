@@ -1,5 +1,6 @@
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import "./globals.css";
 
 /**
  * Every shell page is a static HTML file with a single ``#root``. The pages are

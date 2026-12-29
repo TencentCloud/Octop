@@ -1,21 +1,30 @@
 import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { constants } from "node:os";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
 const PS_MAX_BUFFER = 8 * 1024 * 1024;
+// A group-directed SIGINT can land in the fork→setsid window, before `ps` has
+// left this process group. Retry those; a later spawn is already detached.
+const PS_SIGNAL_RETRIES = 2;
+const PS_RETRY_SIGNALS = new Set(["SIGINT", "SIGTERM", "SIGHUP"]);
 
 // `execFile` drops `detached`, so ps would stay in this process's group and a
 // terminal SIGINT would kill the inspection mid-snapshot. `spawn` keeps it.
-function runPs(args) {
+function spawnPs(args) {
+  return spawn("ps", args, {
+    detached: true,
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: 1_000,
+    killSignal: "SIGKILL",
+    env: { ...process.env, LC_ALL: "C" },
+  });
+}
+
+function runPsOnce(args, launch) {
   return new Promise((resolve, reject) => {
-    const child = spawn("ps", args, {
-      detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
-      timeout: 1_000,
-      killSignal: "SIGKILL",
-      env: { ...process.env, LC_ALL: "C" },
-    });
+    const child = launch(args);
     const stdout = [];
     const stderr = [];
     let stdoutSize = 0;
@@ -46,9 +55,23 @@ function runPs(args) {
         return;
       }
       const detail = Buffer.concat(stderr).toString("utf8").trim();
-      finish(new Error(`ps exited ${code ?? signal}${detail ? `: ${detail}` : ""}`));
+      const error = new Error(`ps exited ${code ?? signal}${detail ? `: ${detail}` : ""}`);
+      error.psSignal = signal;
+      finish(error);
     });
   });
+}
+
+// `launch` is the real `ps` spawn. Tests pass a stub so a signalled exit can be
+// retried without touching the host process table.
+export async function runPs(args, launch = spawnPs) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await runPsOnce(args, launch);
+    } catch (error) {
+      if (attempt >= PS_SIGNAL_RETRIES || !PS_RETRY_SIGNALS.has(error.psSignal)) throw error;
+    }
+  }
 }
 
 async function processTable() {
@@ -214,7 +237,11 @@ export async function runDev(command, args, { graceMs = 8_000, forceMs = 2_000, 
   return failed ? 1 : status;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node resolves symlinks in ``import.meta.url`` but not in ``argv``.
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   const [command, ...args] = process.argv.slice(2);
   try {
     if (!command) throw new Error("A development command is required.");

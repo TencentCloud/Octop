@@ -16,12 +16,14 @@ from __future__ import annotations
 import os
 
 _DESKTOP_SHELL_ENV = "OCTOP_DESKTOP_SHELL"
+_SHELL_SHUTDOWN_STDIN_ENV = "OCTOP_SHELL_SHUTDOWN_STDIN"
 
 # Shell-owned keys that the ``~/.octop/env`` file and ``/api/envs`` must never
 # override: they control process identity, bind address, and update ownership.
 SHELL_OWNED_ENV_KEYS = frozenset(
     {
         "OCTOP_DESKTOP_SHELL",
+        "OCTOP_SHELL_SHUTDOWN_STDIN",
         "OCTOP_DESKTOP",
         "OCTOP_GREEN_PACKAGES",
         "OCTOP_BIND_HOST",
@@ -46,6 +48,12 @@ SHELL_POLICY_ENV_KEYS = frozenset(
 def desktop_shell_enabled() -> bool:
     """Return true when this process is the desktop-hosted sidecar."""
     raw = (os.environ.get(_DESKTOP_SHELL_ENV) or "").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
+
+
+def shell_shutdown_stdin_enabled() -> bool:
+    """Return true when closing stdin should trigger graceful server shutdown."""
+    raw = (os.environ.get(_SHELL_SHUTDOWN_STDIN_ENV) or "").strip().lower()
     return raw in {"1", "true", "yes", "on"}
 
 
