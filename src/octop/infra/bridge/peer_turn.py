@@ -28,6 +28,7 @@ USER_TURN_WS_KEYS = frozenset(
         "client_pending_id",
         "expected_turn_id",
         "workspace_id",
+        "expert_id",
     }
 )
 
