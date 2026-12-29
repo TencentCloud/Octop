@@ -435,11 +435,11 @@ export default function ContextWindowRing({
             style={{ height: "auto" }}
           >
             <SheetHeader className="shrink-0 border-b border-border pr-12">
-              <SheetTitle className="min-w-0 truncate text-base leading-none">
+              <SheetTitle className="min-w-0 truncate text-base leading-6">
                 {t("chat.contextWindow.breakdownTitle")}
               </SheetTitle>
             </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm">
               {popoverContent}
             </div>
           </SheetContent>

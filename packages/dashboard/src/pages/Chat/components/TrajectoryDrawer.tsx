@@ -473,7 +473,7 @@ export default function TrajectoryDrawer({
         style={{ width: isMobile ? "100%" : "80vw", maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 flex-row items-center justify-between gap-3 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {t("chat.trajectoryTitle", "Trajectory")}
           </SheetTitle>
           {titleActions}

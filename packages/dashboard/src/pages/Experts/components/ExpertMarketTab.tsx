@@ -579,11 +579,11 @@ export default function ExpertMarketTab({
           style={{ width: 560, maxWidth: "100vw" }}
         >
           <SheetHeader className="shrink-0 border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
+            <SheetTitle className="min-w-0 truncate text-base leading-6">
               {selected ? labelOf(selected, lang) : ""}
             </SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
             {selected && (
               <div className="flex min-w-0 flex-col gap-4.5">
                 <p className="m-0 text-sm leading-[1.7] wrap-break-word text-muted-foreground">

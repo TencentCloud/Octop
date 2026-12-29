@@ -70,16 +70,23 @@ function FieldHint({ children }: { children: string }) {
 function SectionHeader({
   title,
   description,
+  first = false,
 }: {
   title: string;
   description?: string;
+  first?: boolean;
 }) {
   return (
-    <div style={{ marginBottom: 16 }}>
+    <div className="mb-2">
       <Divider
         orientation="left"
         orientationMargin={0}
-        style={{ marginBottom: 4, fontSize: 14, fontWeight: 600 }}
+        style={{
+          marginTop: first ? 0 : undefined,
+          marginBottom: 4,
+          fontSize: 14,
+          fontWeight: 600,
+        }}
       >
         {title}
       </Divider>
@@ -89,7 +96,7 @@ function SectionHeader({
             fontSize: 12,
             lineHeight: 1.5,
             display: "block",
-            marginBottom: 4,
+            marginBottom: 0,
             color: "var(--muted-foreground)",
           }}
         >
@@ -277,12 +284,12 @@ export function JobDrawer({
         className="gap-0 sm:max-w-none"
         style={{ width: 520, maxWidth: "100vw" }}
       >
-        <SheetHeader className="shrink-0 border-b border-border px-4 py-3.5 pr-12 sm:px-6 sm:py-4 sm:pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+        <SheetHeader className="shrink-0 border-b border-border pr-12">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {editingJob ? t("cronJobs.editJob") : t("cronJobs.createJob")}
           </SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm sm:p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           {remote ? (
             <Alert
               type="info"
@@ -300,6 +307,7 @@ export function JobDrawer({
             initialValues={buildDefaultFormValues(cronTimezone)}
           >
             <SectionHeader
+              first
               title={t("cronJobs.form.sectionBasic")}
               description={t("cronJobs.form.sectionBasicDesc")}
             />

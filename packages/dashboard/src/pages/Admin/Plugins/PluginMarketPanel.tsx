@@ -389,11 +389,11 @@ export function PluginMarketPanel() {
           style={{ width: 520, maxWidth: "100vw" }}
         >
           <SheetHeader className="border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
+            <SheetTitle className="min-w-0 truncate text-base leading-6">
               {t("plugins.detailTitle")}
             </SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
             {detail ? (
               <div className={PLUGIN_DRAWER_CONTENT_CLASS}>
                 <PluginDetailIdentity

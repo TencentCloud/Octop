@@ -385,13 +385,13 @@ function ConfigureDrawer({
         style={{ width: 520, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {t("advancedSettings.search.configureTitle", {
               name: provider.name,
             })}
           </SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           <div className="mb-4 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-normal text-muted-foreground">
             {t(provider.descriptionKey)}
           </div>

@@ -7,7 +7,6 @@ import {
   Segmented,
   Select,
   Spin,
-  cn,
   Sheet,
   SheetContent,
   SheetFooter,
@@ -502,7 +501,7 @@ export function ChannelDrawer({
         style={{ width: 520, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             <div className="flex items-center gap-2">
               {CHANNEL_ICONS[selectedKind] && (
                 <img
@@ -519,12 +518,7 @@ export function ChannelDrawer({
             </div>
           </SheetTitle>
         </SheetHeader>
-        <div
-          className={cn(
-            "min-h-0 flex-1 overflow-y-auto px-4 text-sm",
-            loadingConfig && "pb-4",
-          )}
-        >
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           {loadingConfig ? (
             <div
               style={{ display: "flex", justifyContent: "center", padding: 60 }}

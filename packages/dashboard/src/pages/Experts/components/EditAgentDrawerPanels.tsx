@@ -136,7 +136,7 @@ export function EditAgentDrawerPanels({
             <Alert
               type="info"
               showIcon
-              className="mx-6"
+              className="mx-4 mt-4"
               message={t("chat.remoteExpert.editBanner")}
               style={{ marginBottom: 16 }}
             />
