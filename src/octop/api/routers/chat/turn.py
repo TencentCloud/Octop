@@ -82,6 +82,18 @@ async def resolve_thread_id(
         return thread_id, sk
     bound = thread_registry.get_bound_thread_id(sk)
     if bound:
+        # Same guards as the explicit-thread branch above: a session key
+        # belongs to one agent, and its thread must be visible to this user.
+        session = thread_registry.get_session(sk)
+        owner = session.agent_id if session is not None else None
+        if owner != agent_id:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                f"session key {sk!r} belongs to agent {owner!r}, not {agent_id!r}",
+            )
+        row = thread_registry.get_thread(bound)
+        if row is None or not thread_visible_to(row, user_id):
+            raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
         return bound, sk
     tid = await thread_registry.get_or_create_by_key(
         session_key=sk,

@@ -47,6 +47,43 @@ async def test_resolve_thread_id_rejects_another_users_thread() -> None:
     assert registry.rebound is False
 
 
+class _BoundSessionRegistry:
+    """Registry whose session key is already bound to another agent."""
+
+    def __init__(self, session_agent_id: str) -> None:
+        self._session_agent_id = session_agent_id
+        self.rebound = False
+
+    def get_thread(self, thread_id: str) -> object:
+        return SimpleNamespace(agent_id=self._session_agent_id, user_id=1, contributed=False)
+
+    def get_bound_thread_id(self, session_key: str) -> str:
+        return "bound-thread"
+
+    def get_session(self, session_key: str) -> object:
+        return SimpleNamespace(agent_id=self._session_agent_id)
+
+    async def rebind(self, **_kwargs: object) -> None:
+        self.rebound = True
+
+
+async def test_resolve_thread_id_rejects_a_session_key_owned_by_another_agent() -> None:
+    """A client-supplied key bound elsewhere must not hand over that thread."""
+    registry = _BoundSessionRegistry("agent-a")
+
+    with pytest.raises(OctopError) as exc_info:
+        await resolve_thread_id(
+            agent_id="agent-b",
+            user_id=1,
+            thread_registry=registry,
+            thread_id=None,
+            session_key="shared",
+        )
+
+    assert exc_info.value.code == ErrorCode.FORBIDDEN
+    assert registry.rebound is False
+
+
 def test_build_composer_context_omits_default_model() -> None:
     ctx = build_composer_context(
         mcp_servers=["github"],

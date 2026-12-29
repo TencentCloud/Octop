@@ -314,7 +314,9 @@ def print_slash_help(*, locale: str = "zh", include_hitl_approval: bool = False)
         click.echo(f"    … and {len(commands) - 20} more (see dashboard /help)")
 
 
-def print_welcome(*, agent_id: str, model: str, session_key: str, thread_id: str | None) -> None:
+def print_welcome(
+    *, agent_id: str, model: str, session_key: str | None, thread_id: str | None
+) -> None:
     from importlib.metadata import version as pkg_version
 
     console = Console()
@@ -324,7 +326,7 @@ def print_welcome(*, agent_id: str, model: str, session_key: str, thread_id: str
         ver = "unknown"
     console.print(f"  [bold green]Octop[/] [dim]v{ver}[/] — interactive chat")
     console.print(f"  [dim]Agent: {agent_id}  Model: {model or 'default'}[/]")
-    console.print(f"  [dim]Session: {session_key}[/]", end="")
+    console.print(f"  [dim]Session: {session_key or 'per-agent'}[/]", end="")
     if thread_id:
         console.print(f"  Thread: {thread_id[:12]}…[/]")
     else:

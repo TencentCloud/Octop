@@ -15,7 +15,7 @@ _MODEL_CLEARED_RE = re.compile(r"已清除模型覆盖|Model override cleared", 
 @dataclass
 class ReplSession:
     agent_id: str
-    session_key: str
+    session_key: str | None
     model: str | None = None
     conversation_mode: str | None = None
     thread_id: str | None = None

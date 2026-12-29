@@ -31,6 +31,17 @@ async def prepare_cli_turn(
         return thread_id, sk
     bound = thread_registry.get_bound_thread_id(sk)
     if bound:
+        # A session key identifies one conversation owned by one agent. A
+        # binding left behind by another agent must never receive this
+        # agent's turn — that would write into (and answer from) the other
+        # agent's thread.
+        session = thread_registry.get_session(sk)
+        owner = session.agent_id if session is not None else None
+        if owner != agent_id:
+            raise OctopError(
+                ErrorCode.FORBIDDEN,
+                f"session key {sk!r} belongs to agent {owner!r}, not {agent_id!r}",
+            )
         return bound, sk
     tid = await thread_registry.get_or_create_by_key(
         session_key=sk,
