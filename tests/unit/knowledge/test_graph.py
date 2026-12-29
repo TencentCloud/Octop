@@ -49,6 +49,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     owner = UserRepo(pool).create(username="owner", password_hash="h", role="user")
     base = repo.create_base(owner_user_id=owner, name="Docs")
     services = SimpleNamespace(
+        db=pool,
         knowledge_repo=repo,
         settings_repo=SettingsRepo(pool),
         provider_repo=SimpleNamespace(get=lambda _id: None),
@@ -270,7 +271,7 @@ def test_enqueue_base_graph_queues_documents_and_forgets_deleted_ones(
     )
 
     async def run() -> int:
-        count = graph.enqueue_base_graph(env.services, env.kb_id, [kept])
+        count = await graph.enqueue_base_graph(env.services, env.kb_id, [kept])
         await asyncio.sleep(0)
         await asyncio.gather(
             *(task for task in asyncio.all_tasks() if task is not asyncio.current_task())
@@ -301,9 +302,13 @@ def test_building_again_skips_documents_already_in_the_graph(
     )
 
     async def run() -> tuple[int, int]:
-        first = graph.enqueue_base_graph(env.services, env.kb_id, [done, partial, failed, new])
+        first = await graph.enqueue_base_graph(
+            env.services, env.kb_id, [done, partial, failed, new]
+        )
         # A second click while the first is still queued does not queue anything twice.
-        second = graph.enqueue_base_graph(env.services, env.kb_id, [done, partial, failed, new])
+        second = await graph.enqueue_base_graph(
+            env.services, env.kb_id, [done, partial, failed, new]
+        )
         await asyncio.sleep(0)
         await asyncio.gather(
             *(task for task in asyncio.all_tasks() if task is not asyncio.current_task())
@@ -538,7 +543,7 @@ def test_graph_reads_legacy_index_without_backfill_and_reuses_connections(
     ]
     graph_uri = store.path.resolve().as_uri() + "?mode=ro"
     index_uri = index.resolve().as_uri() + "?mode=ro"
-    assert opened == [index_uri, graph_uri]
+    assert opened == [graph_uri, index_uri]
     assert [s for s in statements if "FROM chunks " in s] == [
         f"SELECT chunk_id, doc_id, ordinal, meta_json FROM chunks WHERE chunk_id IN ('{doc}:0') AND ordinal = 0"
     ]
@@ -664,7 +669,7 @@ def test_graph_reuses_unchanged_sections_and_reanchors_evidence_after_edits(
     assert stats()["passages_extracted"] == 2
     store = SqliteKnowledgeGraphStore(env.kb_id)
     assert store.entity_chunks("alice") == [(doc_id, 2)]
-    assert store.relations_of(["alice"])[0].chunks == ((doc_id, 2),)
+    assert store.relations_of(["alice"], include_chunks=True)[0].chunks == ((doc_id, 2),)
 
     calls.clear()
     intro = "# Preface\n" + "丙" * 680
@@ -674,7 +679,7 @@ def test_graph_reuses_unchanged_sections_and_reanchors_evidence_after_edits(
     graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
     assert calls == [intro]
     assert stats()["passages_total"] == stats()["passages_extracted"] == 3
-    assert store.relations_of(["alice"])[0].chunks == ((doc_id, 3),)
+    assert store.relations_of(["alice"], include_chunks=True)[0].chunks == ((doc_id, 3),)
     source = graph.entity_view(env.services, env.kb_id, "alice")["passages"][0]
     assert source["ordinal"] == 3
     assert "Alice leads Apollo." in source["text"]
@@ -766,3 +771,145 @@ def test_duplicate_index_windows_only_embed_once(
     jobs.process_document(env.services, env.kb_id, doc_id)
     assert calls == [["a" * 800]]
     assert KnowledgeIndex(env.kb_id).list_doc_chunks(doc_id) == [(0, "a" * 800), (1, "a" * 800)]
+
+
+def test_hub_reads_rank_in_sql_and_keep_all_direct_citations(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+    store.replace_document(
+        "hub",
+        [_graph(i, [("Alice", f"Node{i:02}", "owns", f"edge {i}", i + 1)]) for i in range(60)],
+    )
+    store.replace_document(
+        "other",
+        [
+            _graph(0, [("Bob", "Alice", "knows", "", 80)]),
+            _graph(1, [("Alice", "Node59", "owns", "", 1)]),
+            _graph(2, [("Node59", "Bob", "links", "", 90)]),
+        ],
+    )
+    opened: list[str] = []
+    statements: list[str] = []
+    connect = sqlite3.connect
+
+    def trace(path: str, **kwargs: object) -> sqlite3.Connection:
+        opened.append(str(path))
+        conn = connect(path, **kwargs)
+        conn.set_trace_callback(statements.append)
+        return conn
+
+    monkeypatch.setattr(sqlite3, "connect", trace)
+    assert graph.graph_view(store, limit=2) == {
+        "nodes": [
+            {"id": "alice", "name": "Alice", "type": "concept", "mentions": 62, "degree": 1},
+            {"id": "node59", "name": "Node59", "type": "concept", "mentions": 3, "degree": 1},
+        ],
+        "edges": [{"source": "alice", "target": "node59", "labels": ["owns"], "weight": 61.0}],
+    }
+    assert not any(
+        "knowledge_graph_relations " in sql or "knowledge_graph_entities " in sql
+        for sql in statements
+    )
+    assert any("source_key IN (" in sql and "AND target_key IN (" in sql for sql in statements)
+    statements.clear()
+    view = graph.entity_view(env.services, env.kb_id, "Alice")
+    assert len(view["relations"]) == 50
+    assert view["relations"][0]["source"] == {"id": "bob", "name": "Bob"}
+    assert view["relations"][-1]["target"] == {"id": "node11", "name": "Node11"}
+    assert any("knowledge_graph_edge_agg" in sql and "LIMIT 50" in sql for sql in statements)
+    assert not any("knowledge_graph_relations " in sql for sql in statements)
+
+    opened.clear()
+    statements.clear()
+    expansion = graph.expand_query(store, "Alice", max_facts=2)
+    assert expansion.facts == ("Bob -> knows -> Alice", "Alice -> owns -> Node59: edge 59")
+    assert expansion.chunks == (
+        ("other", 0),
+        ("hub", 59),
+        ("other", 1),
+        *(("hub", i) for i in reversed(range(59))),
+    )
+    assert opened == [store.path.resolve().as_uri() + "?mode=ro"]
+    assert all("strength" not in sql for sql in statements)
+    assert graph.expand_query(store, "Alice", max_facts=0) == graph.GraphExpansion(
+        chunks=expansion.chunks
+    )
+
+
+def test_graph_stats_only_resolve_missing_passage_totals(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = KnowledgeService(env.services)
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+    docs = [_document(env, f"{i}.md", ["a", "b", "c"]) for i in range(5)]
+    for doc in docs:
+        env.repo.update_document(doc, chunk_count=3)
+    _document(env, "draft.md", [], status="pending")
+    env.repo.ensure_folder(env.kb_id, "folder")
+    cached = replace(_graph(0, [("Alice", "Bob", "knows", "", 1)]), digest="x")
+    store.replace_document(docs[0], [cached, replace(cached, ordinal=1, digest="y")])
+    store.replace_document(docs[1], [cached], error="partial")
+    store.mark_document(docs[2], STATUS_PENDING)
+    store.save_chunk(docs[2], cached)
+    store.mark_document(docs[3], STATUS_FAILED, error="down")
+    requested: list[str] = []
+
+    def counts(_services: object, _kb_id: str, ids: list[str]) -> dict[str, int]:
+        requested.extend(ids)
+        return dict.fromkeys(ids, 2)
+
+    monkeypatch.setattr("octop.infra.knowledge.service.read_graph_passage_counts", counts)
+    monkeypatch.setattr(env.repo, "list_documents", lambda *_: pytest.fail("full document scan"))
+    stats = service.get_graph(env.kb_id, actor_user_id=env.owner, search="Bob")["stats"]
+    assert set(requested) == set(docs[1:])
+    assert stats == {
+        "built": True,
+        "entities": 2,
+        "relations": 1,
+        "documents_total": 5,
+        "documents_ready": 2,
+        "documents_partial": 1,
+        "documents_pending": 1,
+        "documents_failed": 1,
+        "passages_total": 10,
+        "passages_extracted": 4,
+        "passages_failed": 3,
+    }
+    requested.clear()
+    for doc in docs[1:]:
+        store.replace_document(doc, [cached, replace(cached, ordinal=1, digest="y")])
+    stats = service.get_graph(env.kb_id, actor_user_id=env.owner, search="Bob")["stats"]
+    assert stats["passages_total"] == stats["passages_extracted"] == 10
+    assert requested == []
+
+
+def test_unbuilt_summary_counts_only_ready_files_and_reads_only_ambiguous_totals(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = KnowledgeService(env.services)
+    _document(env, "draft.md", [], status="pending")
+    env.repo.ensure_folder(env.kb_id, "folder")
+    single = _document(env, "single.md", ["single"])
+    env.repo.update_document(single, chunk_count=1)
+    requested = []
+
+    def counts(_services: object, _kb: str, docs: list[str]) -> dict[str, int]:
+        requested.extend(docs)
+        return dict.fromkeys(docs, 2)
+
+    monkeypatch.setattr("octop.infra.knowledge.service.read_graph_passage_counts", counts)
+    monkeypatch.setattr(env.repo, "list_documents", lambda *_: pytest.fail("full document scan"))
+    monkeypatch.setattr(service, "_graph_documents", lambda *_: pytest.fail("built graph path"))
+    stats = service.get_graph(env.kb_id, actor_user_id=env.owner)["stats"]
+    assert not stats["built"]
+    assert stats["documents_total"] == stats["passages_total"] == 1
+    assert not requested
+
+    grouped = _document(env, "multi.md", ["one", "two", "three"])
+    env.repo.update_document(grouped, chunk_count=3)
+    stats = service.get_graph(env.kb_id, actor_user_id=env.owner)["stats"]
+    assert stats["documents_total"] == 2
+    assert stats["passages_total"] == 3
+    assert stats["passages_extracted"] == stats["passages_failed"] == 0
+    assert requested == [grouped]
