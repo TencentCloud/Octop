@@ -81,6 +81,7 @@ Octop (`octop/` workspace directory)     Python package root (`src/octop/`)
   infra/                      domain core (agents, DB, gateway, …)
   api/                        HTTP adapters (FastAPI)
   cli/                        Click commands
+  code/                       `octop code` coding TUI; CLI only registers the subcommand
   dashboard/                  built SPA artifact — do NOT edit
 
 dashboard/                    frontend source (Vite) — edit here
@@ -97,25 +98,29 @@ tests/                        pytest (`unit/`, `integration/`)
 ```
 dashboard/ ──HTTP──► api/ ──► infra/ ──► infra/utils/, octop.config
 cli/ ──► launch.py ──► api/ + infra/
+cli/ ──register──► code/
+code/ ──► infra/ + octop.config + octop.i18n
 ```
 
 | Layer | Role | May import | Must NOT import |
 |-------|------|------------|-----------------|
-| `octop.config` | Env-based `OctopConfig` | stdlib, pydantic | `infra/`, `api/`, `cli/`, `launch.py` |
-| `octop.i18n` | Locale JSON + `tr()` + per-namespace helpers | `infra/utils/locale`, stdlib | `api/`, `cli/`, `dashboard/` |
+| `octop.config` | Env-based `OctopConfig` | stdlib, pydantic | `infra/`, `api/`, `cli/`, `code/`, `launch.py` |
+| `octop.i18n` | Locale JSON + `tr()` + per-namespace helpers | `infra/utils/locale`, stdlib | `api/`, `cli/`, `code/`, `dashboard/` |
 | `octop.launch` | Wire `OctopServer`, `build_app`, uvicorn for `octop run` | `infra/`, `api/` | business logic; must not be imported by `infra/` |
 | `infra/utils/` | Pure helpers (paths, ulid, env files, Ollama) | stdlib, third-party | any other `infra/*` domain code |
 | `infra/db/repos/` | One repo per table — SQL only | `infra/db/_base`, `infra/utils/` | `agents/`, `gateway/`, `api/`, orchestration |
-| `infra/` (domain) | Business logic & orchestration | `infra/utils/`, `infra/db/`, `octop.config`, peer `infra/*` subpackages, `infra/errors`, `infra/metrics` | `api/`, `cli/`, `launch.py`, `dashboard/` |
-| `api/` | HTTP: routing, auth, SSE, OpenAPI | `infra/`, `octop.config`, sibling `api/*` | `cli/`, `launch.py`; no business rules that belong in `infra/` |
-| `cli/` | Terminal UX | `infra/`, `octop.config`, `launch.py`, sibling `cli/*` | `api/`; domain logic duplicated from `infra/` |
+| `infra/` (domain) | Business logic & orchestration | `infra/utils/`, `infra/db/`, `octop.config`, peer `infra/*` subpackages, `infra/errors`, `infra/metrics` | `api/`, `cli/`, `code/`, `launch.py`, `dashboard/` |
+| `api/` | HTTP: routing, auth, SSE, OpenAPI | `infra/`, `octop.config`, sibling `api/*` | `cli/`, `code/`, `launch.py`; no business rules that belong in `infra/` |
+| `cli/` | Terminal UX | `infra/`, `octop.config`, `launch.py`, sibling `cli/*`; `octop.code.command` only to register `octop code` | `api/`; domain logic duplicated from `infra/` |
+| `code/` | `octop code` coding TUI | `infra/`, `octop.config`, `octop.i18n`, sibling `code/*` | `cli/`, `api/`, `launch.py` |
 | `dashboard/` | React UI | `dashboard/src/api` → backend over HTTP | Python packages; no direct DB or `infra/` access |
 
 **Hard bans**
 
-- `infra/` → `api/`, `cli/`, or `launch.py`.
-- `api/` → `cli/` or `launch.py`.
+- `infra/` → `api/`, `cli/`, `code/`, or `launch.py`.
+- `api/` → `cli/`, `code/`, or `launch.py`.
 - `cli/` → `api/` (use `launch.py` for `octop run` instead).
+- `code/` → `cli/`, `api/`, or `launch.py`.
 - `infra/db/repos/` → any non-DB `infra` package.
 - `infra/utils/` → any non-utils `infra` package.
 - Routers/helpers in `api/routers/` must stay thin: validate HTTP, call `infra/`, map errors — not new domain rules.
@@ -431,7 +436,7 @@ Boundary rules are in [§5](#5-module-boundaries). Additionally:
 | Internationalization (backend) | `src/octop/i18n/`, `infra/utils/locale.py`, `api/routers/i18n.py` |
 | Internationalization (dashboard) | `dashboard/src/locales/`, `dashboard/src/i18n.ts`, `dashboard/src/utils/apiError.ts` |
 | Server timezone (config.json) | `default_timezone` in `config.py`; `GET /api/settings/timezone`; `dashboard/src/hooks/useServerTimezone.ts`; `dashboard/src/utils/formatMessageTime.ts` |
-| Test layout & shared helpers | `tests/support/` (`fakes`, `auth`, `http`, `scenarios`, `app`), `tests/integration/conftest.py`, `tests/unit/{db,cron,gateway,agents,api,cli}/` |
+| Test layout & shared helpers | `tests/support/` (`fakes`, `auth`, `http`, `scenarios`, `app`), `tests/integration/conftest.py`, `tests/unit/{db,cron,gateway,agents,api,cli,code}/` |
 | Pre-commit hooks | `make install-hooks` → `.githooks/pre-commit` (`make all` incl. `format-all` + dashboard build) |
 | What is a Thread? | `infra/gateway/threads.py`, `infra/db/repos/threads.py` |
 | Workspace backend resolution | `infra/backend/resolver.py`, `infra/backend/adapter.py` |

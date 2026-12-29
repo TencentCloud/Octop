@@ -100,15 +100,9 @@ octop acp --agent main
 | `--agent ID` | Agent to expose (default: CLI `default_agent` or first agent) |
 | `--debug` | Log to stderr |
 
-This starts a **standalone** `OctopServer` (reads `~/.octop`), boots the agent, and speaks ACP on stdin/stdout. It does **not** require `octop run` to be running; it is a separate process.
+The coding agent runs in the ACP process. The IDE supplies the project directory. Project instructions, settings, hooks and skills require a directory previously trusted in `octop code`. Restart the ACP session after changing trust.
 
-Pin the default agent for convenience:
-
-```bash
-octop user login --username you
-# set default_agent in ~/.octop/cli_state.json, or:
-octop --agent main acp
-```
+Use `octop config set-user` and `octop agent use` to pin local defaults.
 
 ### Zed example
 
@@ -197,7 +191,7 @@ Runner shape:
 | Runner missing on some agents | Upgrade to user-global runners; open `/acp` once or `GET /api/acp` to trigger migration |
 | `acp_runner` lists runner but start fails with “Unknown runner” | Restart `octop run` after adding a custom runner (ACP service cache is process-wide) |
 | External runner returns no text | Check CLI auth/quota (e.g. `codebuddy auth status`) |
-| `octop acp` fails immediately | Agent not running or invalid `--agent`; create/start agent in dashboard first |
+| `octop acp` fails immediately | No usable expert, or `--agent` does not name one; create an expert first |
 | Command not found | Use absolute path in runner `command` if `PATH` for the server process differs from your shell |
 | Kimi Code fails to start | Install [kimi-code](https://github.com/MoonshotAI/kimi-code) and run `kimi` login on the host |
 | Cursor CLI fails to start | Install Cursor CLI; run `agent login` or set `CURSOR_API_KEY` |

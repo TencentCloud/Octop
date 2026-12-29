@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-# command name -> (relative module path, attribute name, short help)
+# command name -> (module path, attribute name, short help)
+# Paths under octop.cli are relative; another package uses an absolute module path.
 COMMANDS: dict[str, tuple[str, str, str]] = {
     "memory": (".commands.memory", "memory", "Live memory maintenance (backup and slim)."),
     "init": (".commands.init", "init", "Bootstrap an Octop server install."),
@@ -36,6 +37,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "doctor": (".commands.doctor", "doctor", "Offline health checks."),
     "bridge": (".commands.bridge", "bridge", "Manage remote Octop bridge peers."),
     "acp": (".commands.acp", "acp_cmd", "Run Octop agent as ACP server (stdio)."),
+    "code": ("octop.code.command", "code_cmd", "Coding agent in the current directory."),
     "plugin": (".commands.plugin", "plugin", "Install and manage plugins."),
     "cloud": (".commands.cloud", "cloud", "Tencent Cloud credential bridge (tccli import)."),
     "migrate": (

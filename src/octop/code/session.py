@@ -1,0 +1,122 @@
+"""Which threads were started in which project, newest first."""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+from typing import Any
+
+from octop.infra.utils.json_file import JsonFileCorruptError, read_json_object, write_json_atomic
+
+_KEEP = 30
+
+
+def list_sessions(
+    store: Path, project: Path, *, agent_id: str | None = None
+) -> list[dict[str, Any]]:
+    entry = (read_json_object(store) or {}).get(str(project))
+    # The first format kept a single object per project.
+    items = entry if isinstance(entry, list) else [entry]
+    return [
+        item
+        for item in items
+        if isinstance(item, dict)
+        and item.get("thread_id")
+        and item.get("agent_id")
+        and (agent_id is None or item["agent_id"] == agent_id)
+    ]
+
+
+def _backup_corrupt(store: Path) -> Path:
+    raw = store.read_bytes()
+    index = 0
+    while True:
+        suffix = ".corrupt" if index == 0 else f".corrupt.{index}"
+        backup = store.with_name(store.name + suffix)
+        try:
+            fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            index += 1
+            continue
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(raw)
+        return backup
+
+
+def _read_for_write(store: Path) -> tuple[dict[str, Any], Path | None]:
+    try:
+        return read_json_object(store) or {}, None
+    except JsonFileCorruptError:
+        return {}, _backup_corrupt(store)
+
+
+def save_session(
+    store: Path, project: Path, *, thread_id: str, agent_id: str, title: str, parent: str = ""
+) -> Path | None:
+    """Save a session. A corrupt index is backed up first; the backup path is returned."""
+    data, backup = _read_for_write(store)
+    items = list_sessions(store, project) if backup is None else []
+    old = next((item for item in items if item["thread_id"] == thread_id), None)
+    item = {
+        "thread_id": thread_id,
+        "agent_id": agent_id,
+        "title": (old or {}).get("title") or " ".join(title.split())[:80],
+        "at": int(time.time()),
+    }
+    if parent or (old or {}).get("parent"):
+        item["parent"] = parent or (old or {})["parent"]
+    data[str(project)] = [item, *[i for i in items if i["thread_id"] != thread_id]][:_KEEP]
+    write_json_atomic(store, data)
+    return backup
+
+
+def rename_session(store: Path, project: Path, thread_id: str, title: str) -> bool:
+    """Rename one saved session. False when that thread is not in the index."""
+    cleaned = " ".join(title.split())[:80]
+    if not cleaned:
+        return False
+    data, backup = _read_for_write(store)
+    items = list_sessions(store, project) if backup is None else []
+    found = False
+    updated: list[dict[str, Any]] = []
+    for item in items:
+        if item["thread_id"] == thread_id:
+            updated.append({**item, "title": cleaned})
+            found = True
+        else:
+            updated.append(item)
+    if not found:
+        return False
+    data[str(project)] = updated
+    write_json_atomic(store, data)
+    return True
+
+
+def delete_session(store: Path, project: Path, thread_id: str) -> bool:
+    """Drop one session from the index. The checkpoint itself is left in place."""
+    data, backup = _read_for_write(store)
+    items = list_sessions(store, project) if backup is None else []
+    kept = [item for item in items if item["thread_id"] != thread_id]
+    if len(kept) == len(items):
+        return False
+    data[str(project)] = kept
+    write_json_atomic(store, data)
+    return True
+
+
+def import_session(store: Path, project: Path, item: dict[str, Any]) -> None:
+    """Append a legacy session after existing ones, keeping its original timestamp."""
+    data, backup = _read_for_write(store)
+    items = list_sessions(store, project) if backup is None else []
+    thread_id = str(item["thread_id"])
+    if any(i["thread_id"] == thread_id for i in items):
+        return
+    migrated = {
+        "thread_id": thread_id,
+        "agent_id": str(item["agent_id"]),
+        "title": " ".join(str(item.get("title") or thread_id).split())[:80],
+        "at": item.get("at") or int(time.time()),
+    }
+    data[str(project)] = [*items, migrated][:_KEEP]
+    write_json_atomic(store, data)

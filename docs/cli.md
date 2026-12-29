@@ -66,7 +66,7 @@ Octop commands pick one of these transports:
 | **Offline** (local DB only) | Need to read/write `~/.octop` without a running server | No | `init`, `backup`, `plugin`, `agent list`, `chats list/get/create/update/delete`, `cron list`, `user *`, `admin overview/audit`, `models presets/list/active`, `cls config`, `bridge list/get` |
 | **Attach** (HTTP / WS) | Need a live `octop run` process (IM, streams, model pulls) | Yes (`octop user login`) | `chats send/repl`, `models ollama-*`, `skills enable/disable`, `provider test` |
 | **Live channel status** | Query the running gateway | `OCTOP_ACCESS_TOKEN` | `channel status` |
-| **Embedded** (in-process) | CLI boots `OctopServer` for a single command | No | `channel test/probe`, `octop acp`, `octop chats repl`, `octop chats send` (defaults to embedded), `octop agent create/from-expert/start/stop/reload` |
+| **Embedded** (in-process) | CLI boots `OctopServer` for a single command (`code` builds only the agent) | No | `channel test/probe`, `octop code`, `octop acp`, `octop chats repl`, `octop chats send` (defaults to embedded), `octop agent create/from-expert/start/stop/reload` |
 | **Embedded (bridge)** | In-process `BridgeManager` (no full server); CLI cannot keep the WS after exit | No | `bridge probe/create/patch/delete/connect/disconnect/agents` |
 
 The dashboards and HTTP callers manage their own JWTs and do **not**
@@ -606,11 +606,26 @@ Like `agent create`, the command boots a short-lived in-process server; if
 `octop run` is already running, restart it afterwards to load the migrated
 providers and channels.
 
+## `octop code`
+
+Coding agent in the current directory, running in this process.
+
+```bash
+octopcode [PATH]              # short for `octop code`
+octop code [PATH]             # default: current directory
+octop code --agent <id> [PATH] # borrow this expert's models and skills
+octop code --resume [PATH]     # continue the last session of the directory
+octop code --print "prompt"    # run one turn and print the reply
+octop code --add-dir ../lib    # also allow another directory
+```
+
+The project may be the home directory, or `OCTOP_HOME` itself. Writing, editing, deleting, running commands and fetching web pages ask for approval. When the system can jail writes, commands may write only in the project, added directories, and temp. Paste an image path, or press Ctrl+V, to attach an image: it is copied into the expert directory, shown in the transcript, and sent to the model. Rex, Kitty, Ghostty, WezTerm and iTerm2 draw that preview as the image itself. Other terminals fall back to a half-block preview. In the prompt: `/experts`, `/skills`, `/status`, `/compact`, `/permissions`, `/yolo`, `/effort`, `/add-dir`, `/login`, `/settings`, `/sandbox`, `/mcp`, `/hooks`, `/copy`, `/model`, `/resume`, `/new`, `/diff`, `/theme`, `/help`, `/exit`, and `/skill-name` to run a skill. Coding-only MCP servers and command hooks can be set in `~/.octop/settings.json`. Only trusted projects load local instructions, skills, commands and settings. Accept the prompt or use `/trust` to remember a directory. Use `--trust` for one invocation. Print mode supports `--output json` and `--output jsonl`. Project settings override the user file when both set the same name. Markdown files under `.octop/commands` become project commands (`git/commit.md` is `/git:commit`). A project command replaces a skill of the same name. Built-in commands stay reserved except for the fallback `/review`. `{{args}}` inserts the arguments, `@{path}` inserts a project file, and `!{command}` runs only after approval. Ctrl-C interrupts the turn; press it twice at an empty prompt (or type `exit`, or Ctrl-D) to quit. Session index, input history and memory stay on the expert. The project only records the last expert in `.octop/code.json`. See [code.md](code.md).
+
 ## `octop acp`
 
-Expose an Octop agent as a stdio JSON-RPC ACP server. Boots a
-standalone `OctopServer` (reads `~/.octop`); does **not** require
-`octop run` to be running.
+Expose the coding agent as a stdio JSON-RPC ACP server. The IDE `cwd`
+is the project directory. Approvals go through the IDE. This does **not**
+start IM channels or cron, and does **not** require `octop run`.
 
 ```
 Usage: octop acp [OPTIONS]
