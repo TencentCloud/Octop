@@ -15,9 +15,6 @@ import {
   cn,
 } from "@octop/ui";
 import {
-  Activity,
-  ArrowLeft,
-  ArrowRight,
   Check,
   ChevronRight,
   ChevronsDownUp,
@@ -151,14 +148,11 @@ export default function ProjectSidebar({
   onToggleExpand,
   onToggleUngroupedExpand,
   onToggleProjectsSectionExpand,
-  onToggleSidebarView,
   onExpandAll,
   onCollapseAll,
   onThreadSortChange,
   onToggleOnlyActive,
   onToggleCollapse,
-  onGoBack,
-  onGoForward,
   onOpenSearch,
   onNewPrimaryChat,
   onRefresh,
@@ -212,15 +206,6 @@ export default function ProjectSidebar({
     workspaces.length > 0 &&
     workspaces.every((ws) => expandedIds.includes(ws.workspace_id));
 
-  const hasLiveActivity = useMemo(() => {
-    for (const ws of workspaces) {
-      if (ws.threads.some((th) => th.turn_active || th.awaiting_user)) {
-        return true;
-      }
-    }
-    return ungroupedThreads.some((th) => th.turn_active || th.awaiting_user);
-  }, [ungroupedThreads, workspaces]);
-
   const newChatShortcut = isMac ? "⌘ N" : "Alt N";
   const searchShortcut = isMac ? "⌘ K" : "Ctrl K";
   const iconBtnClass =
@@ -269,56 +254,6 @@ export default function ProjectSidebar({
             </Tooltip>
           )}
 
-          {!isMobile && onGoBack && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={onGoBack}
-                    aria-label={t("project.sidebar.back", "后退")}
-                    className={cn(
-                      "size-7 rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                      DESKTOP_NO_DRAG_CLASS,
-                    )}
-                  >
-                    <ArrowLeft className="size-3.5" />
-                  </Button>
-                }
-              />
-              <TooltipContent side="bottom">
-                {t("project.sidebar.back", "后退")}
-              </TooltipContent>
-            </Tooltip>
-          )}
-
-          {!isMobile && onGoForward && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={onGoForward}
-                    aria-label={t("project.sidebar.forward", "前进")}
-                    className={cn(
-                      "size-7 rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                      DESKTOP_NO_DRAG_CLASS,
-                    )}
-                  >
-                    <ArrowRight className="size-3.5" />
-                  </Button>
-                }
-              />
-              <TooltipContent side="bottom">
-                {t("project.sidebar.forward", "前进")}
-              </TooltipContent>
-            </Tooltip>
-          )}
-
           <div
             className={cn(
               "ml-auto flex shrink-0 items-center gap-0.5",
@@ -346,40 +281,6 @@ export default function ProjectSidebar({
                   {!isMobile && (
                     <span className="ml-1.5 opacity-60">{searchShortcut}</span>
                   )}
-                </TooltipContent>
-              </Tooltip>
-            )}
-
-            {onToggleSidebarView && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={onToggleSidebarView}
-                      aria-pressed={sidebarView === "activity"}
-                      aria-label={t("project.sidebar.activityView", "活动视图")}
-                      className={cn(
-                        "relative size-7 rounded-md hover:bg-sidebar-accent hover:text-foreground",
-                        sidebarView === "activity"
-                          ? "bg-sidebar-accent text-foreground"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      <Activity className="size-3.5" />
-                      {hasLiveActivity && (
-                        <span
-                          aria-hidden
-                          className="absolute top-1 right-1 size-1.5 rounded-full bg-primary"
-                        />
-                      )}
-                    </Button>
-                  }
-                />
-                <TooltipContent side="bottom">
-                  {t("project.sidebar.activityView", "活动视图")}
                 </TooltipContent>
               </Tooltip>
             )}

@@ -283,10 +283,9 @@ describe("ProjectSidebar", () => {
       />,
     );
 
-    const toggle = screen.getByRole("button", { name: "活动视图" });
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
-    await user.click(toggle);
-    expect(onToggleSidebarView).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole("button", { name: "活动视图" }),
+    ).not.toBeInTheDocument();
 
     expect(screen.getByTestId("project-activity-list")).toBeInTheDocument();
     expect(screen.getByText("运行中")).toBeInTheDocument();

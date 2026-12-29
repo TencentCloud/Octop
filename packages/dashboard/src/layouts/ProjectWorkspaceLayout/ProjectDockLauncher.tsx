@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@octop/ui";
 import {
@@ -27,7 +27,6 @@ interface ProjectDockLauncherProps {
 interface LauncherCardItem {
   key: string;
   label: string;
-  shortcut: string;
   icon: ReactNode;
   preview: ReactNode;
   disabled?: boolean;
@@ -35,11 +34,146 @@ interface LauncherCardItem {
   onClick: () => void;
 }
 
-function isEditableFocused(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  return target.isContentEditable;
+function TerminalPreview({ repoName }: { repoName: string }) {
+  return (
+    <div className="flex h-16 w-24 flex-col justify-center gap-1 rounded-lg border border-zinc-800/80 bg-zinc-900 px-3 font-mono shadow-xs dark:border-white/8 dark:bg-zinc-950">
+      <span className="truncate text-[9px] leading-tight text-zinc-400">
+        {repoName}
+      </span>
+      <span className="flex items-center gap-1 text-[10px] leading-none text-emerald-400">
+        <span>&gt;</span>
+        <span className="inline-block h-2.5 w-1.5 rounded-[1px] bg-emerald-400/85" />
+      </span>
+    </div>
+  );
+}
+
+function BrowserPreview() {
+  return (
+    <div className="flex h-16 w-24 flex-col gap-1.5 rounded-lg border border-border/70 bg-background p-2 shadow-xs dark:border-white/10 dark:bg-zinc-900">
+      <div className="flex items-center gap-1">
+        <span className="size-1.5 rounded-full bg-rose-400/75" />
+        <span className="size-1.5 rounded-full bg-amber-400/75" />
+        <span className="size-1.5 rounded-full bg-emerald-400/75" />
+      </div>
+      <div className="h-3.5 w-full rounded-[3px] bg-sky-400/25 dark:bg-sky-400/20" />
+      <div className="grid flex-1 grid-cols-2 gap-1.5">
+        <div className="rounded-[3px] bg-muted-foreground/15 dark:bg-white/8" />
+        <div className="rounded-[3px] bg-amber-400/25 dark:bg-amber-400/20" />
+      </div>
+    </div>
+  );
+}
+
+function FilesPreview() {
+  return (
+    <div className="flex h-16 w-24 flex-col justify-center gap-2 rounded-lg border border-border/70 bg-background px-2.5 py-2 shadow-xs dark:border-white/10 dark:bg-zinc-900">
+      <div className="flex items-center gap-1.5">
+        <span className="size-2 shrink-0 rounded-[2px] bg-amber-400/85" />
+        <span className="h-1.5 w-10 rounded-full bg-muted-foreground/35 dark:bg-zinc-400/45" />
+      </div>
+      <div className="flex items-center gap-1.5 pl-2.5">
+        <span className="h-1.5 w-9 rounded-full bg-sky-400/65" />
+        <span className="ml-auto size-1.5 shrink-0 rounded-full bg-emerald-400/80" />
+      </div>
+      <div className="flex items-center gap-1.5 pl-2.5">
+        <span className="h-1.5 w-7 rounded-full bg-muted-foreground/25 dark:bg-zinc-500/45" />
+      </div>
+    </div>
+  );
+}
+
+function GitPreview() {
+  return (
+    <div className="flex h-16 w-24 flex-col justify-between rounded-lg border border-border/70 bg-background px-2.5 py-2 shadow-xs dark:border-white/10 dark:bg-zinc-900">
+      <span className="w-fit rounded bg-violet-500/15 px-1.5 py-0.5 font-mono text-[8px] leading-none text-violet-600 dark:text-violet-300">
+        main
+      </span>
+      <svg
+        viewBox="0 0 76 20"
+        className="h-5 w-full"
+        fill="none"
+        strokeLinecap="round"
+      >
+        <path
+          d="M8 14H68"
+          strokeWidth="1.75"
+          className="stroke-violet-400/55"
+        />
+        <path
+          d="M20 14C28 14 32 5 44 5C54 5 54 14 60 14"
+          strokeWidth="1.75"
+          className="stroke-emerald-400/75"
+        />
+        <circle
+          cx="12"
+          cy="14"
+          r="2.6"
+          className="fill-violet-500 dark:fill-violet-400"
+        />
+        <circle
+          cx="44"
+          cy="5"
+          r="2.6"
+          className="fill-emerald-500 dark:fill-emerald-400"
+        />
+        <circle
+          cx="64"
+          cy="14"
+          r="2.6"
+          className="fill-violet-500 dark:fill-violet-400"
+        />
+      </svg>
+    </div>
+  );
+}
+
+function ArtifactsPreview() {
+  return (
+    <div className="relative flex h-16 w-24 items-center justify-center">
+      <div className="absolute h-13 w-10 -translate-x-3.5 -rotate-8 rounded-md border border-border/70 bg-card shadow-xs dark:border-white/10 dark:bg-zinc-800/75" />
+      <div className="absolute h-13 w-10 translate-x-3.5 rotate-8 rounded-md border border-border/70 bg-card shadow-xs dark:border-white/10 dark:bg-zinc-800/75" />
+      <div className="relative z-1 flex h-14 w-11 flex-col justify-center gap-1.5 rounded-md border border-border/80 bg-background px-2 py-2 shadow-sm dark:border-white/15 dark:bg-zinc-900">
+        <span className="h-1.5 w-full rounded-full bg-rose-400/75" />
+        <span className="h-1 w-5 rounded-full bg-muted-foreground/35 dark:bg-zinc-400/45" />
+        <span className="h-1 w-6 rounded-full bg-muted-foreground/25 dark:bg-zinc-500/40" />
+      </div>
+    </div>
+  );
+}
+
+function TrajectoryPreview() {
+  return (
+    <div className="flex h-16 w-24 items-center justify-center rounded-lg border border-border/70 bg-background px-2.5 py-2 shadow-xs dark:border-white/10 dark:bg-zinc-900">
+      <svg
+        viewBox="0 0 76 36"
+        className="h-9 w-full"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path
+          d="M6 28H70"
+          strokeWidth="1"
+          className="stroke-border/60 dark:stroke-white/8"
+        />
+        <path
+          d="M10 26 C 22 26, 26 10, 38 10 C 50 10, 54 18, 66 14"
+          strokeWidth="1.75"
+          className="stroke-cyan-500/70 dark:stroke-cyan-400/75"
+        />
+        <circle cx="10" cy="26" r="2.5" className="fill-emerald-500" />
+        <circle cx="38" cy="10" r="5" className="fill-cyan-400/20" />
+        <circle
+          cx="38"
+          cy="10"
+          r="2.6"
+          className="fill-cyan-500 dark:fill-cyan-400"
+        />
+        <circle cx="66" cy="14" r="2.5" className="fill-sky-400/80" />
+      </svg>
+    </div>
+  );
 }
 
 export function ProjectDockLauncher({
@@ -58,18 +192,9 @@ export function ProjectDockLauncher({
       out.push({
         key: "terminal",
         label: t("project.dock.terminal", "终端"),
-        shortcut: "T",
         icon: <Terminal className="size-3.5" />,
         onClick: addTab.onOpenTerminal,
-        preview: (
-          <div className="flex h-full w-full flex-col justify-center rounded-md bg-zinc-900 px-2.5 py-2 font-mono text-[10px] leading-snug text-zinc-200 dark:bg-zinc-950">
-            <span className="truncate text-zinc-400">{repoName}</span>
-            <span className="mt-0.5 flex items-center gap-1 text-emerald-400">
-              <span>&gt;</span>
-              <span className="inline-block h-2.5 w-1.5 rounded-[1px] bg-zinc-300/80" />
-            </span>
-          </div>
-        ),
+        preview: <TerminalPreview repoName={repoName} />,
       });
     }
 
@@ -77,23 +202,9 @@ export function ProjectDockLauncher({
       out.push({
         key: "browser",
         label: t("project.dock.browser", "浏览器"),
-        shortcut: "B",
         icon: <Globe className="size-3.5" />,
         onClick: addTab.onOpenBrowser,
-        preview: (
-          <div className="flex h-full w-full flex-col rounded-md border border-sky-200/70 bg-white/95 p-1.5 dark:border-sky-500/20 dark:bg-zinc-900">
-            <div className="mb-1.5 flex items-center gap-1">
-              <span className="size-1.5 rounded-full bg-rose-400/80" />
-              <span className="size-1.5 rounded-full bg-amber-400/80" />
-              <span className="size-1.5 rounded-full bg-emerald-400/80" />
-            </div>
-            <div className="grid flex-1 grid-cols-3 gap-1">
-              <div className="rounded bg-orange-400/75" />
-              <div className="rounded bg-sky-400/75" />
-              <div className="rounded bg-emerald-400/75" />
-            </div>
-          </div>
-        ),
+        preview: <BrowserPreview />,
       });
     }
 
@@ -101,26 +212,11 @@ export function ProjectDockLauncher({
       out.push({
         key: "workspace",
         label: t("project.dock.files", "文件"),
-        shortcut: "F",
         icon: <FolderOpen className="size-3.5" />,
         disabled: addTab.workspaceDisabled,
         hint: addTab.workspaceDisabledHint,
         onClick: addTab.onOpenWorkspace,
-        preview: (
-          <div className="flex h-full w-full flex-col justify-center gap-1 rounded-md border border-amber-200/70 bg-white/95 px-2 py-1.5 dark:border-amber-500/20 dark:bg-zinc-900">
-            <div className="flex items-center gap-1.5">
-              <span className="size-2 rounded-[2px] bg-amber-400/80" />
-              <span className="h-1.5 w-12 rounded bg-muted-foreground/30" />
-            </div>
-            <div className="flex items-center gap-1.5 pl-2.5">
-              <span className="h-1.5 w-10 rounded bg-sky-400/60" />
-              <span className="ml-auto size-2.5 rounded-[2px] bg-emerald-400/70" />
-            </div>
-            <div className="flex items-center gap-1.5 pl-2.5">
-              <span className="h-1.5 w-8 rounded bg-muted-foreground/25" />
-            </div>
-          </div>
-        ),
+        preview: <FilesPreview />,
       });
     }
 
@@ -128,24 +224,9 @@ export function ProjectDockLauncher({
       out.push({
         key: "git",
         label: t("project.dock.git", "Git"),
-        shortcut: "G",
         icon: <GitBranch className="size-3.5" />,
         onClick: addTab.onOpenGit,
-        preview: (
-          <div className="flex h-full w-full flex-col justify-between rounded-md border border-violet-200/70 bg-white/95 px-2 py-1.5 dark:border-violet-500/20 dark:bg-zinc-900">
-            <span className="w-fit rounded bg-violet-100 px-1.5 py-px font-mono text-[9px] text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
-              main
-            </span>
-            <div className="flex items-center justify-between gap-1">
-              <span className="h-1.5 w-10 rounded bg-muted-foreground/25" />
-              <span className="flex items-center gap-0.5">
-                <span className="size-1.5 rounded-full bg-emerald-500" />
-                <span className="size-1.5 rounded-full bg-emerald-500" />
-                <span className="size-1.5 rounded-full bg-emerald-500/50" />
-              </span>
-            </div>
-          </div>
-        ),
+        preview: <GitPreview />,
       });
     }
 
@@ -153,73 +234,26 @@ export function ProjectDockLauncher({
       out.push({
         key: "files",
         label: t("project.dock.artifacts", "制品"),
-        shortcut: "A",
         icon: <FilePen className="size-3.5" />,
         onClick: addTab.onOpenFiles,
-        preview: (
-          <div className="relative flex h-full w-full items-center justify-center">
-            <div className="absolute h-10 w-10 -translate-x-3 -rotate-6 rounded border border-border/60 bg-white/90 shadow-xs dark:bg-zinc-900" />
-            <div className="absolute h-10 w-10 translate-x-3 rotate-6 rounded border border-border/60 bg-white/90 shadow-xs dark:bg-zinc-900" />
-            <div className="relative flex h-11 w-10 flex-col gap-1 rounded border border-border/80 bg-white p-1.5 shadow-sm dark:bg-zinc-800">
-              <span className="h-1 w-full rounded bg-rose-300/80" />
-              <span className="h-1 w-5 rounded bg-muted-foreground/30" />
-              <span className="h-1 w-6 rounded bg-muted-foreground/25" />
-            </div>
-          </div>
-        ),
+        preview: <ArtifactsPreview />,
+      });
+    }
+
+    if (addTab?.onOpenTrajectory) {
+      out.push({
+        key: "trajectory",
+        label: t("project.dock.trajectory", "运行轨迹"),
+        icon: <Activity className="size-3.5" />,
+        disabled: addTab.trajectoryDisabled,
+        hint: addTab.trajectoryDisabledHint,
+        onClick: addTab.onOpenTrajectory,
+        preview: <TrajectoryPreview />,
       });
     }
 
     return out;
   }, [addTab, t, workspaceTitle]);
-
-  const trajectoryItem = useMemo(
-    () =>
-      addTab?.onOpenTrajectory
-        ? {
-            label: t("project.dock.trajectory", "运行轨迹"),
-            shortcut: "R",
-            disabled: addTab.trajectoryDisabled,
-            hint: addTab.trajectoryDisabledHint,
-            onClick: addTab.onOpenTrajectory,
-          }
-        : null,
-    [addTab, t],
-  );
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.defaultPrevented ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        e.shiftKey
-      )
-        return;
-      if (isEditableFocused(e.target)) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
-        return;
-      }
-      const key = e.key.toUpperCase();
-      const matched = cards.find((c) => c.shortcut === key && !c.disabled);
-      if (matched) {
-        e.preventDefault();
-        matched.onClick();
-        return;
-      }
-      if (
-        trajectoryItem &&
-        key === trajectoryItem.shortcut &&
-        !trajectoryItem.disabled
-      ) {
-        e.preventDefault();
-        trajectoryItem.onClick();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [cards, trajectoryItem]);
 
   return (
     <div
@@ -263,41 +297,25 @@ export function ProjectDockLauncher({
                 onClick={item.onClick}
                 className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/70 bg-card/60 p-1.5 text-left transition-colors hover:enabled:border-border hover:enabled:bg-accent/50 disabled:cursor-not-allowed disabled:opacity-45"
               >
-                <div className="h-18 w-full overflow-hidden rounded-lg bg-muted/50 p-1.5">
-                  {item.preview}
+                <div
+                  aria-hidden="true"
+                  className="flex h-24 w-full items-center justify-center overflow-hidden rounded-lg bg-muted/45 p-3 dark:bg-zinc-900/70"
+                >
+                  <div className="transition-transform duration-200 group-hover:enabled:-translate-y-0.5">
+                    {item.preview}
+                  </div>
                 </div>
-                <div className="flex w-full items-center gap-1.5 px-1 pt-2 pb-1">
-                  <span className="text-muted-foreground group-hover:enabled:text-foreground">
+                <div className="flex w-full items-center gap-1.5 px-1.5 pt-2 pb-1">
+                  <span className="text-muted-foreground transition-colors group-hover:enabled:text-foreground">
                     {item.icon}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
                     {item.label}
                   </span>
-                  <kbd className="shrink-0 font-sans text-[10px] text-muted-foreground/70">
-                    {item.shortcut}
-                  </kbd>
                 </div>
               </button>
             ))}
           </div>
-
-          {trajectoryItem && (
-            <button
-              type="button"
-              disabled={trajectoryItem.disabled}
-              title={trajectoryItem.disabled ? trajectoryItem.hint : undefined}
-              onClick={trajectoryItem.onClick}
-              className="mt-2.5 flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border/70 bg-card/60 px-3 py-2 text-left text-xs transition-colors hover:enabled:border-border hover:enabled:bg-accent/50 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <Activity className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-                {trajectoryItem.label}
-              </span>
-              <kbd className="shrink-0 font-sans text-[10px] text-muted-foreground/70">
-                {trajectoryItem.shortcut}
-              </kbd>
-            </button>
-          )}
         </div>
       </div>
     </div>

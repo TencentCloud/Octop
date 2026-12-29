@@ -10,12 +10,14 @@ vi.mock("react-i18next", () => ({
 }));
 
 describe("ProjectDockLauncher", () => {
-  it("renders tool cards and dispatches open handlers", async () => {
+  it("renders all tool cards in the same grid and dispatches open handlers", async () => {
     const user = userEvent.setup();
     const onOpenWorkspace = vi.fn();
     const onOpenGit = vi.fn();
     const onOpenTerminal = vi.fn();
     const onOpenBrowser = vi.fn();
+    const onOpenFiles = vi.fn();
+    const onOpenTrajectory = vi.fn();
     const onClose = vi.fn();
 
     render(
@@ -26,6 +28,8 @@ describe("ProjectDockLauncher", () => {
           onOpenGit,
           onOpenTerminal,
           onOpenBrowser,
+          onOpenFiles,
+          onOpenTrajectory,
         }}
       />,
     );
@@ -33,57 +37,87 @@ describe("ProjectDockLauncher", () => {
     expect(screen.getByTestId("project-dock-launcher")).toBeInTheDocument();
     expect(screen.getByText("工具面板")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /文件/ }));
-    expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
+    const terminalBtn = screen.getByRole("button", { name: "终端" });
+    const browserBtn = screen.getByRole("button", { name: "浏览器" });
+    const workspaceBtn = screen.getByRole("button", { name: "文件" });
+    const gitBtn = screen.getByRole("button", { name: "Git" });
+    const filesBtn = screen.getByRole("button", { name: "制品" });
+    const trajectoryBtn = screen.getByRole("button", { name: "运行轨迹" });
 
-    await user.click(screen.getByRole("button", { name: /Git/ }));
-    expect(onOpenGit).toHaveBeenCalledTimes(1);
+    expect(trajectoryBtn.parentElement).toBe(terminalBtn.parentElement);
+    expect(terminalBtn.parentElement?.children).toHaveLength(6);
 
-    await user.click(screen.getByRole("button", { name: /终端/ }));
+    await user.click(terminalBtn);
     expect(onOpenTerminal).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole("button", { name: /浏览器/ }));
+    await user.click(browserBtn);
     expect(onOpenBrowser).toHaveBeenCalledTimes(1);
+
+    await user.click(workspaceBtn);
+    expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
+
+    await user.click(gitBtn);
+    expect(onOpenGit).toHaveBeenCalledTimes(1);
+
+    await user.click(filesBtn);
+    expect(onOpenFiles).toHaveBeenCalledTimes(1);
+
+    await user.click(trajectoryBtn);
+    expect(onOpenTrajectory).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: "收起侧栏" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("dispatches single-key shortcuts when not focused in an input", async () => {
-    const user = userEvent.setup();
-    const onOpenWorkspace = vi.fn();
-    const onOpenGit = vi.fn();
-    const onOpenTerminal = vi.fn();
-
+  it("disables trajectory card with hint when trajectoryDisabled is true", () => {
     render(
-      <div>
-        <input aria-label="Search input" />
-        <ProjectDockLauncher
-          workspaceTitle="Octop"
-          onClose={vi.fn()}
-          addTab={{
-            onOpenWorkspace,
-            onOpenGit,
-            onOpenTerminal,
-          }}
-        />
-      </div>,
+      <ProjectDockLauncher
+        onClose={vi.fn()}
+        addTab={{
+          onOpenTrajectory: vi.fn(),
+          trajectoryDisabled: true,
+          trajectoryDisabledHint: "暂无运行轨迹",
+        }}
+      />,
     );
 
-    await user.keyboard("f");
-    expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
+    const trajectoryBtn = screen.getByRole("button", { name: "运行轨迹" });
+    expect(trajectoryBtn).toBeDisabled();
+    expect(trajectoryBtn).toHaveAttribute("title", "暂无运行轨迹");
+  });
 
-    await user.keyboard("g");
-    expect(onOpenGit).toHaveBeenCalledTimes(1);
+  it("does not render shortcut badges or open cards on single-key presses", async () => {
+    const user = userEvent.setup();
+    const onOpenTerminal = vi.fn();
+    const onOpenBrowser = vi.fn();
+    const onOpenWorkspace = vi.fn();
+    const onOpenGit = vi.fn();
+    const onOpenFiles = vi.fn();
+    const onOpenTrajectory = vi.fn();
 
-    await user.keyboard("t");
-    expect(onOpenTerminal).toHaveBeenCalledTimes(1);
+    const { container } = render(
+      <ProjectDockLauncher
+        workspaceTitle="Octop"
+        onClose={vi.fn()}
+        addTab={{
+          onOpenTerminal,
+          onOpenBrowser,
+          onOpenWorkspace,
+          onOpenGit,
+          onOpenFiles,
+          onOpenTrajectory,
+        }}
+      />,
+    );
 
-    const input = screen.getByLabelText("Search input");
-    await user.click(input);
-    await user.keyboard("fgt");
-    expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
-    expect(onOpenGit).toHaveBeenCalledTimes(1);
-    expect(onOpenTerminal).toHaveBeenCalledTimes(1);
+    expect(container.querySelectorAll("kbd")).toHaveLength(0);
+
+    await user.keyboard("tbfgar");
+    expect(onOpenTerminal).not.toHaveBeenCalled();
+    expect(onOpenBrowser).not.toHaveBeenCalled();
+    expect(onOpenWorkspace).not.toHaveBeenCalled();
+    expect(onOpenGit).not.toHaveBeenCalled();
+    expect(onOpenFiles).not.toHaveBeenCalled();
+    expect(onOpenTrajectory).not.toHaveBeenCalled();
   });
 });

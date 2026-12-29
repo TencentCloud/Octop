@@ -260,11 +260,6 @@ export function ChatInputBody(outer: ChatInputBodyProps) {
           onChange={outer.handleFileChange}
         />
       </PromptInput>
-      {!outer.isMobile && (
-        <p className="mx-auto mt-2 mb-0 w-full max-w-(--chat-column-max,960px) p-0 text-center text-[11px] leading-snug text-muted-foreground select-none">
-          {outer.t("chatWelcome.aiDisclaimer")}
-        </p>
-      )}
     </div>
   );
 }

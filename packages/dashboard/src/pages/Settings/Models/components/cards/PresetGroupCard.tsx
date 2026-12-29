@@ -238,6 +238,7 @@ export function PresetGroupCard({
         <ProviderCard
           catalog={catalog}
           provider={activeEntry.provider}
+          logoId={presetLogoId(activeEntry.preset)}
           onSaved={onSaved}
           isHover={isHover}
           onMouseEnter={onMouseEnter}

@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   FolderOpen,
   GitBranch,
-  PanelRightClose,
   PanelRightOpen,
 } from "lucide-react";
 import * as chatStore from "./hooks/chatStore";
@@ -242,36 +241,22 @@ export function ChatPageView(outer: ChatPageViewProps) {
               <GitBranch className="size-4" />
             </Button>
           )}
-        {!outer.sharedExpertViewer && (
+        {!outer.sharedExpertViewer && !outer.dockOpen && (
           <Button
             type="button"
-            variant={outer.dockOpen ? "secondary" : "ghost"}
+            variant="ghost"
             size="icon"
             disabled={!outer.agentChatReady && !outer.effectiveWorkspaceId}
             onClick={() => {
-              if (!outer.dockOpen) {
-                projectShell.onSetOverviewOpen(false);
-              }
+              projectShell.onSetOverviewOpen(false);
               outer.toggleSidePanel();
             }}
-            aria-label={
-              outer.dockOpen
-                ? outer.t("chat.closeSidePanel", "收起侧栏")
-                : outer.t("chat.openSidePanel", "展开侧栏")
-            }
-            title={
-              outer.dockOpen
-                ? outer.t("chat.closeSidePanel", "收起侧栏")
-                : outer.t("chat.openSidePanel", "展开侧栏")
-            }
-            aria-expanded={outer.dockOpen}
+            aria-label={outer.t("chat.openSidePanel", "展开侧栏")}
+            title={outer.t("chat.openSidePanel", "展开侧栏")}
+            aria-expanded={false}
             className="size-7 rounded-md text-muted-foreground hover:text-foreground"
           >
-            {outer.dockOpen ? (
-              <PanelRightClose className="size-4" />
-            ) : (
-              <PanelRightOpen className="size-4" />
-            )}
+            <PanelRightOpen className="size-4" />
           </Button>
         )}
       </div>

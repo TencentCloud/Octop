@@ -8,7 +8,7 @@ import {
   Route,
   Search,
 } from "lucide-react";
-import { Tooltip, cn } from "@octop/ui";
+import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import {
   modelOptionLabel,
@@ -129,7 +129,7 @@ export function buildChatModelMenu(outer: BuildChatInputMenusParams) {
               aria-hidden
             />
           </div>
-          <div className="flex max-h-70 w-full min-w-0 flex-col gap-0.5 overflow-y-auto pt-1.5 pb-0.5 group-[]/flyout:min-h-0 group-[]/flyout:max-h-none group-[]/flyout:flex-1">
+          <div className="mt-1.5 flex max-h-70 w-full min-w-0 flex-col gap-0.5 overflow-y-auto pb-0.5 group-[]/flyout:min-h-0 group-[]/flyout:max-h-none group-[]/flyout:flex-1">
             {outer.showAutoModel ? (
               <button
                 type="button"
@@ -197,20 +197,14 @@ export function buildChatModelMenu(outer: BuildChatInputMenusParams) {
                           outer.closePlusMenu();
                         }}
                       >
-                        <Tooltip
-                          title={modelOptionLabel(model)}
-                          mouseEnterDelay={0.4}
-                          placement="top"
+                        <span
+                          className={cn(
+                            "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground group-[]/flyout:[word-break:normal]",
+                            active && "text-primary",
+                          )}
                         >
-                          <span
-                            className={cn(
-                              "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground group-[]/flyout:[word-break:normal]",
-                              active && "text-primary",
-                            )}
-                          >
-                            {modelDisplayName}
-                          </span>
-                        </Tooltip>
+                          {modelDisplayName}
+                        </span>
                       </button>
                       {capability && outer.onReasoningChange && (
                         <button

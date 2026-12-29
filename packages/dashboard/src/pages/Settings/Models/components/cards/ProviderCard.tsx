@@ -76,6 +76,8 @@ interface ProviderCardProps {
   apiPrefix?: string;
   /** Expert-style catalog card. Chat models keep the existing card. */
   catalog?: boolean;
+  /** Explicit preset logo id (preferred over fuzzy lookup by provider.name). */
+  logoId?: string;
 }
 
 export function ProviderCard({
@@ -86,6 +88,7 @@ export function ProviderCard({
   onMouseLeave,
   apiPrefix = "/admin/providers",
   catalog = false,
+  logoId,
 }: ProviderCardProps) {
   const { t } = useTranslation();
   const [modalOpen, setModalOpen] = useState(false);
@@ -237,10 +240,11 @@ export function ProviderCard({
     return provider.api_key_set ? "••••••••" : null;
   })();
 
-  // Try lookup by name, lowercase name, then fall back to custom logo.
+  // Prefer explicit preset logoId, then lookup by name/slug, then fall back to custom logo.
   // Provider names like "DeepSeek" → "deepseek", "Tencent Cloud Coding Plan" → try both.
   const nameSlug = provider.name.toLowerCase().replace(/\s+/g, "-");
   const logo =
+    (logoId ? getProviderLogo(logoId) : undefined) ??
     getProviderLogo(isCodexOAuth ? "openai" : provider.name) ??
     getProviderLogo(provider.name.toLowerCase()) ??
     getProviderLogo(nameSlug) ??

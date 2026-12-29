@@ -5,14 +5,11 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { Search } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import {
   isGlobalSearchOpen,
   subscribeGlobalSearch,
 } from "@/components/GlobalSearch/globalSearchSession";
 import { CHAT_HISTORY_RAIL_ID } from "@/layouts/chatHistoryRail";
-import { isMacPlatform } from "@/utils/railShortcuts";
 import {
   useConversationMatches,
   type FindViewport,
@@ -28,13 +25,11 @@ interface Props extends FindViewport {
 }
 
 export default function ConversationFind(props: Props) {
-  const { t } = useTranslation();
   const { wrapperRef, loading, historyError, loadPage, pageSize, paging } =
     props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const opener = useRef<HTMLButtonElement>(null);
   const restore = useRef<HTMLElement | null>(null);
   const phrase = open ? query.trim() : "";
   const fetchingHistory = Boolean(
@@ -99,10 +94,9 @@ export default function ConversationFind(props: Props) {
     setOpen(false);
     requestAnimationFrame(() => {
       const last = restore.current;
-      (last?.isConnected && last !== document.body
-        ? last
-        : opener.current
-      )?.focus({ preventScroll: true });
+      if (last?.isConnected && last !== document.body) {
+        last.focus({ preventScroll: true });
+      }
     });
   }
   useLayoutEffect(() => {
@@ -162,21 +156,7 @@ export default function ConversationFind(props: Props) {
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
   });
-  if (!open) {
-    const label = t("chat.findInConversation.placeholder", "在对话中查找");
-    return (
-      <button
-        type="button"
-        ref={opener}
-        className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground"
-        title={label + "  " + (isMacPlatform() ? "⌘F" : "Ctrl+F")}
-        aria-label={label}
-        onClick={start}
-      >
-        <Search size={16} aria-hidden />
-      </button>
-    );
-  }
+  if (!open) return null;
   return (
     <ConversationFindBar
       {...matches}
