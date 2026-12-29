@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -235,10 +236,14 @@ def test_picked_desktop_down_drops_session_env(
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="X11 sockets are Unix only")
-def test_stale_x11_socket_is_not_a_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stale_x11_socket_is_not_a_desktop(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
     real_path = ocu_launch.Path
-    sock_dir = tmp_path / "x11"
-    sock_dir.mkdir()
+    # A socket path holds about 100 characters, less than ``tmp_path`` on macOS.
+    short_dir = tempfile.TemporaryDirectory(dir="/tmp")
+    request.addfinalizer(short_dir.cleanup)
+    sock_dir = real_path(short_dir.name)
     monkeypatch.setattr(
         ocu_launch,
         "Path",

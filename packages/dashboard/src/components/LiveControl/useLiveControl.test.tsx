@@ -13,8 +13,10 @@ const mocks = vi.hoisted(() => ({
     send: vi.fn(),
     cancelStream: vi.fn(),
     startNewThread: vi.fn(),
+    catchUp: vi.fn(),
     resolveHitl: vi.fn(),
   },
+  offline: false,
   steer: vi.fn(),
   restore: null as null | ((event: Record<string, unknown>) => void),
   setup: {
@@ -42,9 +44,18 @@ vi.mock("react-i18next", () => ({
 vi.mock("@/context/AgentContext", () => ({
   useAgent: (pick: (state: unknown) => unknown) =>
     pick({
-      agents: [{ agent_id: "a1", is_owner: true, name: "A" }],
+      agents: [
+        { agent_id: "a1", is_owner: true, name: "A" },
+        {
+          agent_id: "bridge:c1:r1",
+          bridge: true,
+          name: "R",
+          bridge_disconnected: mocks.offline,
+        },
+      ],
       activeAgentId: "a1",
       loading: false,
+      refresh: vi.fn(),
     }),
 }));
 vi.mock("@/hooks/useAgentThreadChat", () => ({
@@ -102,6 +113,8 @@ const pendingCard = (name: string, args: Record<string, unknown>) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
+  mocks.offline = false;
   mocks.chat.messages = [];
   mocks.chat.isStreaming = false;
   mocks.voice.recording = false;
@@ -110,6 +123,37 @@ beforeEach(() => {
 });
 
 describe("useLiveControl", () => {
+  it("offers cloud experts only where it is asked to", () => {
+    const names = (cloud: boolean) =>
+      renderHook(() => useLiveControl(true, cloud)).result.current.experts.map(
+        (item) => item.name,
+      );
+    expect(names(false)).toEqual(["A"]);
+    expect(names(true)).toEqual(["A", "R"]);
+  });
+
+  it("never hands a cloud expert's task to this computer", () => {
+    localStorage.setItem("octop:live-control-expert", "bridge:gone:r1");
+    const { result } = renderHook(() => useLiveControl(true, true));
+    expect(result.current).toMatchObject({
+      expert: null,
+      cloudOffline: true,
+      phase: "setup",
+      canSend: false,
+    });
+  });
+
+  it("catches up with the task when the cloud is back", () => {
+    localStorage.setItem("octop:live-control-expert", "bridge:c1:r1");
+    mocks.offline = true;
+    const { result, rerender } = renderHook(() => useLiveControl(true, true));
+    expect(result.current.phase).toBe("setup");
+    expect(mocks.chat.catchUp).not.toHaveBeenCalled();
+    mocks.offline = false;
+    rerender();
+    expect(mocks.chat.catchUp).toHaveBeenCalledTimes(1);
+  });
+
   it("starts a turn with computer use attached", async () => {
     const { result } = renderHook(() => useLiveControl(true));
     act(() => void result.current.submit(" open the editor "));

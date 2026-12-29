@@ -10,7 +10,7 @@ import re
 import shutil
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from logging.handlers import TimedRotatingFileHandler
@@ -374,12 +374,19 @@ class OctopServer:
         self._serve_background = True
         self._boot_agent_ids: frozenset[str] | None = None
         self._started_extensions: tuple[str, ...] = ()
+        self._bridge_binder: Callable[[Any], None] | None = None
         self.cluster_active_theme: str | None = None
         self._theme_sync_task: asyncio.Task[None] | None = None
         self._sso_service: SsoService | None = None
         self._ldap_service: LdapAuthService | None = None
         self._ldap_bind_throttle: LdapBindThrottle | None = None
         self._ldap_bind_throttle_services: SharedServices | None = None
+
+    def on_bridge_manager(self, bind: Callable[[Any], None]) -> None:
+        """Run *bind* on the current Bridge manager and on every later one."""
+        self._bridge_binder = bind
+        if self.app_runtime is not None and self.app_runtime.bridge_manager is not None:
+            bind(self.app_runtime.bridge_manager)
 
     # Backward compat: expose user_manager directly
     @property
@@ -779,6 +786,8 @@ class OctopServer:
             advertise_base_url=advertise,
             token_signer=_sign_user_token,
         )
+        if self._bridge_binder is not None:
+            self._bridge_binder(bridge_mgr)
 
         self.app_runtime = AppRuntime(
             agent_registry=registry,

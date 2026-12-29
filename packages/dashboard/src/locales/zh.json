@@ -2495,7 +2495,18 @@
       "atspi": "缺少系统组件 at-spi2-core，专家读不到应用界面。请在服务器上安装它，然后重启远程桌面。",
       "connector": "开启后，专家可以查看并操作这台电脑上的应用。发送、删除、付款这类操作会先问你。",
       "connectorAction": "开启电脑操控",
-      "recheck": "重新检测"
+      "recheck": "重新检测",
+      "cloudOffline": "{{name}} 没有连上，专家暂时无法操作那边的桌面。恢复连接后再继续，或者换一个专家。",
+      "cloudOfflineAction": "查看连接",
+      "cloudOfflineReconnect": "重新连接",
+      "cloud": {
+        "runtime": "{{name}} 上还没有安装操控组件。请在那边的 Octop 里打开「实时操控」，按提示安装。",
+        "macPermissions": "{{name}} 需要在系统设置里允许 Octop 使用「辅助功能」和「屏幕录制」。请到那台电脑上授权。",
+        "desktop": "{{name}} 没有可操作的桌面。请在那边的 Octop 里安装并启动「远程桌面」。",
+        "atspi": "{{name}} 缺少系统组件 at-spi2-core，专家读不到应用界面。请在那台服务器上安装它，然后重启远程桌面。",
+        "connector": "{{name}} 还没有开启电脑操控。请在那边的 Octop 里打开「实时操控」并开启。",
+        "outdated": "{{name}} 的 Octop 版本较旧，升级后才能在这里操控它的桌面。"
+      }
     },
     "shortcut": {
       "title": "快捷键",
@@ -2505,6 +2516,14 @@
       "off": "未设置",
       "turnOff": "关闭",
       "taken": "这个组合键已被其他应用占用，请换一个。"
+    },
+    "cloud": {
+      "offline": "未连接",
+      "fallbackName": "云端",
+      "screen": "{{name}} 的桌面",
+      "screenFailed": "{{name}} 的桌面画面暂时获取不到",
+      "showScreen": "展开画面",
+      "hideScreen": "收起画面"
     }
   },
   "computerUse": {

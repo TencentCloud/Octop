@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
 from langchain.agents.middleware import ModelRequest
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from octop.api.routers.chat.models import UserTurnWsFrame
 from octop.infra.agents.middleware.live_control import (
@@ -89,3 +90,46 @@ async def test_new_input_interrupts_only_a_running_model_call(
     finally:
         MODEL_CALLS.unwatch("t1")
     assert fired == expected
+
+
+@pytest.mark.asyncio
+async def test_screenshot_of_an_interrupted_call_is_shown_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "octop.infra.agents.middleware.live_control.get_config",
+        lambda: {"configurable": {CONFIG_KEY: "live_control", "thread_id": "t1"}},
+    )
+    shot = [{"type": "image", "base64": "aGk=", "mime_type": "image/png"}]
+    offloaded = [{"type": "text", "text": "[image offloaded: path=.media-cache/x.png]"}]
+
+    def request(content: list[Any], *more: Any) -> ModelRequest[Any]:
+        return ModelRequest(
+            model=FakeListChatModel(responses=["ok"]),
+            messages=[
+                HumanMessage("open the editor", id="h1"),
+                AIMessage("", id="a1"),
+                ToolMessage(content, tool_call_id="c1", id="m1"),
+                *more,
+            ],
+            system_message=None,
+            tools=[],
+            state={"messages": []},
+            runtime=None,  # type: ignore[arg-type]
+        )
+
+    seen: list[Any] = []
+
+    async def interrupted(_req: ModelRequest[Any]) -> Any:
+        raise asyncio.CancelledError
+
+    async def answered(req: ModelRequest[Any]) -> Any:
+        seen.append(req.messages[2].content)
+
+    middleware = LiveControlMiddleware()
+    with pytest.raises(asyncio.CancelledError):
+        await middleware.awrap_model_call(request(shot), interrupted)
+    said = HumanMessage("and add the date", id="h2")
+    await middleware.awrap_model_call(request(offloaded, said), answered)
+    await middleware.awrap_model_call(request(offloaded, said), answered)
+    assert seen == [shot, offloaded]

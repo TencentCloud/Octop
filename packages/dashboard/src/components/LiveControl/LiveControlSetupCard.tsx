@@ -5,14 +5,47 @@ import type { LiveControlState } from "./useLiveControl";
 
 /** What still blocks computer use, with the button that fixes it. */
 export default function LiveControlSetupCard({
-  state: { expert, setup },
+  state: { expert, setup, cloudOffline, link },
   onOpen,
 }: {
   state: LiveControlState;
   onOpen: (path: string) => void;
 }) {
   const { t } = useTranslation();
-  const { need, busy, error, fix, refresh } = setup;
+  const { need, busy, error, outdated, fix, refresh } = setup;
+  const cloudName =
+    expert?.bridge_connection_name || t("liveControl.cloud.fallbackName");
+  if (cloudOffline) {
+    return (
+      <Setup
+        text={t("liveControl.setup.cloudOffline", { name: cloudName })}
+        error={link.error}
+      >
+        <Button
+          size="small"
+          type="primary"
+          loading={link.busy}
+          onClick={() => void link.reconnect()}
+        >
+          {t("liveControl.setup.cloudOfflineReconnect")}
+        </Button>
+        <Button size="small" type="text" onClick={() => onOpen("/bridge")}>
+          {t("liveControl.setup.cloudOfflineAction")}
+        </Button>
+      </Setup>
+    );
+  }
+  if (expert?.bridge && (need || outdated)) {
+    // Setting a cloud's desktop up is done over there.
+    const reason = outdated ? "outdated" : need;
+    return (
+      <Setup text={t(`liveControl.setup.cloud.${reason}`, { name: cloudName })}>
+        <Button size="small" onClick={() => void refresh()}>
+          {t("liveControl.setup.recheck")}
+        </Button>
+      </Setup>
+    );
+  }
   if (!expert) {
     return (
       <Setup text={t("liveControl.setup.expert")}>

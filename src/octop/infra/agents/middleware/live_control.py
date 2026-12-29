@@ -7,20 +7,25 @@ model-call time, so nothing is written into the conversation.
 
 What the user says meanwhile interrupts the model call that is running. Tools
 only start after the call returns, so an interrupt never cuts an action short.
+The screenshot that call was looking at is shown again in the next one.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterator
+import asyncio
+from collections import OrderedDict
+from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import AIMessage, AnyMessage, SystemMessage
 from langgraph.config import get_config
 
 CONFIG_KEY = "octop_surface"
 LIVE_CONTROL_SURFACE = "live_control"
+
+_UNSEEN_THREADS = 32
 
 _RULES = """\
 # Live Control
@@ -87,8 +92,51 @@ def _with_rules(request: ModelRequest[Any]) -> ModelRequest[Any]:
     return request.override(system_message=SystemMessage(content_blocks=blocks))
 
 
+def _media_since_reply(messages: Sequence[AnyMessage]) -> dict[str, Any]:
+    """Content with media, by message id, that no model reply has followed yet."""
+    found: dict[str, Any] = {}
+    for message in reversed(messages):
+        if isinstance(message, AIMessage):
+            break
+        if (
+            message.id
+            and isinstance(message.content, list)
+            and any(isinstance(b, dict) and b.get("type") != "text" for b in message.content)
+        ):
+            found[message.id] = message.content
+    return found
+
+
 class LiveControlMiddleware(AgentMiddleware[Any, Any]):
     """Working rules and interruptible model calls for turns sent from the capsule."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        # Media goes to the model once and is a text placeholder from then on
+        # (``MediaOffloadMiddleware``). A call that was cut off counted as that
+        # once, so keep what it was given for the call that replaces it.
+        self._unseen: OrderedDict[str, dict[str, Any]] = OrderedDict()
+
+    def _show_unseen(self, thread_id: str, request: ModelRequest[Any]) -> ModelRequest[Any]:
+        unseen = self._unseen.pop(thread_id, None)
+        if not unseen:
+            return request
+        return request.override(
+            messages=[
+                message.model_copy(update={"content": unseen[message.id]})
+                if message.id in unseen
+                else message
+                for message in request.messages
+            ]
+        )
+
+    def _keep_unseen(self, thread_id: str, request: ModelRequest[Any]) -> None:
+        unseen = _media_since_reply(request.messages)
+        if not unseen:
+            return
+        self._unseen[thread_id] = unseen
+        while len(self._unseen) > _UNSEEN_THREADS:
+            self._unseen.popitem(last=False)
 
     def wrap_model_call(
         self,
@@ -105,8 +153,14 @@ class LiveControlMiddleware(AgentMiddleware[Any, Any]):
         configurable = _live_configurable()
         if configurable is None:
             return await handler(request)
-        with MODEL_CALLS.running(str(configurable.get("thread_id") or "")):
-            return await handler(_with_rules(request))
+        thread_id = str(configurable.get("thread_id") or "")
+        request = self._show_unseen(thread_id, request)
+        try:
+            with MODEL_CALLS.running(thread_id):
+                return await handler(_with_rules(request))
+        except asyncio.CancelledError:
+            self._keep_unseen(thread_id, request)
+            raise
 
 
 __all__ = ["CONFIG_KEY", "LIVE_CONTROL_SURFACE", "MODEL_CALLS", "LiveControlMiddleware"]

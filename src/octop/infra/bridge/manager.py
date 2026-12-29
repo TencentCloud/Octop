@@ -1459,7 +1459,11 @@ class BridgeManager:
         query: str = "",
         headers: dict[str, str] | None = None,
         body: bytes | None = None,
+        stream: bool = False,
     ) -> httpx.Response:
+        """One hop to the peer. With ``stream``, an SSE response may come back
+        still open: read it with ``aiter_raw`` when ``is_closed`` is false.
+        """
         from octop.infra.bridge.tunnel_policy import (  # noqa: PLC0415
             is_tunnel_path_allowed,
             shared_viewer_may_tunnel,
@@ -1501,6 +1505,7 @@ class BridgeManager:
                 query=query,
                 headers=headers,
                 body=body,
+                stream=stream,
             )
         except (TimeoutError, ConnectionError) as exc:
             # Only drop the socket that failed. A replacement for this id must stay up.
@@ -1526,7 +1531,7 @@ class BridgeManager:
             )
         status = int(result.get("status") or 502)
         hdrs = result.get("headers") if isinstance(result.get("headers"), dict) else {}
-        content = decode_body_b64(result)
+        content = result.get("chunks") or decode_body_b64(result)
         return httpx.Response(status, headers=hdrs, content=content)
 
     async def _owner_access_token(self, connection_id: str) -> str:
@@ -1560,6 +1565,7 @@ class BridgeManager:
             headers={str(k): str(v) for k, v in headers.items()},
             body=body,
             access_token=token,
+            stream=payload.get("stream") is True,
         )
 
     # -- agents via tunnel ---------------------------------------------------
@@ -1915,7 +1921,9 @@ class BridgeManager:
             )
             if prepared.inbound is None:
                 # Mid-turn steer: frames already went to the live subscriber.
-                await sess.send_json({"type": "turn.end", "request_id": request_id})
+                await sess.send_json(
+                    {"type": "turn.end", "request_id": request_id, "steered": True}
+                )
                 return
             hub.subscribe(prepared.thread_id, bridge_conn_id)
             await sess.send_json(
@@ -2461,8 +2469,8 @@ class BridgeManager:
                 elif msg_type == "turn.end":
                     # Older peers stop at harness ``done`` and never send
                     # ``turn.ended``. The dashboard leaves Generating on until
-                    # that frame arrives.
-                    if not saw_turn_ended:
+                    # that frame arrives. A steer joined a turn that goes on.
+                    if not saw_turn_ended and not msg.get("steered"):
                         await on_frame({"type": "turn.ended"})
                     return
         except asyncio.CancelledError:
