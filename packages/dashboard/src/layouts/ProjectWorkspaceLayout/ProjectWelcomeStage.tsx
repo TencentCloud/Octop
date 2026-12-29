@@ -69,7 +69,6 @@ export function ProjectWelcomeStage({
             name: userName,
           })
         : t("project.welcome.heading", "有什么需要处理？");
-  const showSubtitle = isTeam || Boolean(agentName);
 
   return (
     <div
@@ -124,25 +123,9 @@ export function ProjectWelcomeStage({
           </Badge>
         )}
 
-        {showSubtitle && (
+        {isTeam && (
           <p className="mt-2 mb-0 max-w-lg text-center text-sm text-muted-foreground">
-            {isTeam ? (
-              (welcomeSuffix ?? t("chatWelcome.descriptionWithTeamSuffix"))
-            ) : (
-              <>
-                <Badge
-                  variant="secondary"
-                  className={
-                    welcomeSuffix
-                      ? "mr-1.5 inline-block rounded-md border border-border bg-secondary px-1.5 py-px text-xs font-medium text-foreground"
-                      : "inline-block rounded-md border border-border bg-secondary px-1.5 py-px text-xs font-medium text-foreground"
-                  }
-                >
-                  @{agentName}
-                </Badge>
-                {welcomeSuffix ? <span>{welcomeSuffix}</span> : null}
-              </>
-            )}
+            {welcomeSuffix ?? t("chatWelcome.descriptionWithTeamSuffix")}
           </p>
         )}
 

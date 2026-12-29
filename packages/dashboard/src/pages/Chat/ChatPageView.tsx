@@ -286,8 +286,10 @@ export function ChatPageView(outer: ChatPageViewProps) {
               ? () => projectShell.onOpenWorkspaceFiles(activeWs.workspace_id)
               : undefined
           }
-          agentName={outer.activeAgent?.name ?? null}
-          welcomeSuffix={outer.welcomeSuffix}
+          agentName={
+            outer.isTeamChat ? (outer.activeAgent?.name ?? null) : null
+          }
+          welcomeSuffix={outer.isTeamChat ? outer.welcomeSuffix : null}
           isTeam={outer.isTeamChat}
           ambientGlow={projectShell?.welcomeAmbientGlow ?? true}
           onToggleAmbientGlow={projectShell?.onToggleWelcomeAmbientGlow}

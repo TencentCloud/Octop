@@ -5,11 +5,19 @@ import { ProjectWelcomeStage } from "./ProjectWelcomeStage";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, fallback?: string, opts?: Record<string, unknown>) => {
-      const tpl = fallback ?? key;
-      if (!opts) return tpl;
+    t: (
+      key: string,
+      fallbackOrOpts?: string | Record<string, unknown>,
+      opts?: Record<string, unknown>,
+    ) => {
+      const tpl = typeof fallbackOrOpts === "string" ? fallbackOrOpts : key;
+      const values =
+        typeof fallbackOrOpts === "object" && fallbackOrOpts !== null
+          ? fallbackOrOpts
+          : opts;
+      if (!values) return tpl;
       return tpl.replace(/\{\{(\w+)\}\}/g, (_m, k: string) =>
-        String(opts[k] ?? ""),
+        String(values[k] ?? ""),
       );
     },
   }),
@@ -72,5 +80,38 @@ describe("ProjectWelcomeStage", () => {
     expect(onSelectThread).toHaveBeenCalledWith(
       expect.objectContaining({ thread_id: "thr-1" }),
     );
+  });
+
+  it("does not render expert mention badge or welcome suffix for non-team chat", () => {
+    render(
+      <ProjectWelcomeStage
+        agentName="通用专家2"
+        welcomeSuffix="无论工作还是生活，说出你的想法"
+        quickCards={[]}
+        onPromptClick={vi.fn()}
+        composer={<div data-testid="mock-composer" />}
+      />,
+    );
+
+    expect(screen.queryByText("@通用专家2")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("无论工作还是生活，说出你的想法"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps team heading and subtitle for team chat", () => {
+    render(
+      <ProjectWelcomeStage
+        isTeam
+        agentName="研发团队"
+        welcomeSuffix="协同处理复杂任务"
+        quickCards={[]}
+        onPromptClick={vi.fn()}
+        composer={<div data-testid="mock-composer" />}
+      />,
+    );
+
+    expect(screen.getByText("chatWelcome.teamHeading")).toBeInTheDocument();
+    expect(screen.getByText("协同处理复杂任务")).toBeInTheDocument();
   });
 });
