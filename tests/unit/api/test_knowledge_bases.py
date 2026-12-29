@@ -319,13 +319,15 @@ async def test_catalog_batches_metadata_off_loop_without_avatar_bytes(
 
     loop_thread = threading.get_ident()
     trace: list[tuple[int, str]] = []
-    with db.connect() as conn:
+    with db.connect() as conn, db.read_connect() as reader:
         conn.set_trace_callback(lambda sql: trace.append((threading.get_ident(), sql)))
+        reader.set_trace_callback(lambda sql: trace.append((threading.get_ident(), sql)))
     try:
         payloads = await knowledge_bases.list_bases(server, user)
     finally:
-        with db.connect() as conn:
+        with db.connect() as conn, db.read_connect() as reader:
             conn.set_trace_callback(None)
+            reader.set_trace_callback(None)
     assert all(thread_id != loop_thread for thread_id, _ in trace)
     queries = [sql for _, sql in trace]
     assert len(queries) == 8  # catalog + owners + grants + avatar versions + 4 settings
@@ -349,6 +351,55 @@ async def test_catalog_batches_metadata_off_loop_without_avatar_bytes(
     refreshed = await knowledge_bases.list_bases(server, user)
     assert refreshed[1]["effective_config"]["query"]["retrieval_k"] == 9
     db.close()
+
+
+@pytest.mark.asyncio
+async def test_option_queries_and_onnx_probe_run_off_event_loop(monkeypatch) -> None:
+    from octop.api.routers import knowledge_bases
+
+    loop_thread = threading.get_ident()
+    server = SimpleNamespace(services=_services())
+
+    def probe(**kwargs):
+        assert threading.get_ident() != loop_thread
+        return []
+
+    server.services.provider_repo.list_all = probe
+    monkeypatch.setattr(knowledge_bases, "_onnx_options_for_knowledge", probe)
+    for route in (
+        knowledge_bases.embedding_options,
+        knowledge_bases.ocr_options,
+        knowledge_bases.rerank_options,
+        knowledge_bases.graph_options,
+    ):
+        await route(server=server, _admin=object())
+
+
+@pytest.mark.asyncio
+async def test_avatar_reads_and_deletes_run_off_event_loop(monkeypatch) -> None:
+    from octop.api.routers import knowledge_bases
+
+    loop_thread = threading.get_ident()
+    calls = []
+
+    def probe(action):
+        def run(*args, **kwargs):
+            assert threading.get_ident() != loop_thread
+            calls.append(action)
+            return action
+
+        return run
+
+    avatars = SimpleNamespace(response=probe("response"), delete=probe("delete"))
+    service = SimpleNamespace(
+        get_readable_base=probe("read"), require_owner=probe("owner"), update_base=probe("update")
+    )
+    monkeypatch.setattr(knowledge_bases, "_knowledge_service", lambda _: service)
+    server = SimpleNamespace(services=_services(avatars=lambda _: avatars))
+    user = SimpleNamespace(id=1, is_admin=False)
+    assert await knowledge_bases.get_kb_avatar("kb", _request(), server, user) == "response"
+    await knowledge_bases.delete_kb_avatar("kb", _request(), server, user)
+    assert calls == ["read", "response", "owner", "delete", "update"]
 
 
 @pytest.mark.asyncio
@@ -2058,6 +2109,14 @@ async def test_hit_test_maps_unreadable_and_missing_bases(tmp_path, monkeypatch)
     server = SimpleNamespace(services=services)
     body = knowledge_bases.HitTestBody(query="plans")
 
+    loop_thread = threading.get_ident()
+    get_base = services.knowledge_repo.get_base
+
+    def checked_get_base(kb_id):
+        assert threading.get_ident() != loop_thread
+        return get_base(kb_id)
+
+    monkeypatch.setattr(services.knowledge_repo, "get_base", checked_get_base)
     with pytest.raises(OctopError) as forbidden:
         await knowledge_bases.hit_test(
             kb.id,

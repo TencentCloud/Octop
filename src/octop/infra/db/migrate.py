@@ -2599,6 +2599,30 @@ def _ensure_knowledge_document_source_url_schema(db: DatabasePool) -> None:
     _ensure_column(db, "knowledge_documents", "source_url", "TEXT NOT NULL DEFAULT ''")
 
 
+def _ensure_knowledge_parent_path_schema(db: DatabasePool, *, upgrade: bool = False) -> None:
+    """Backfill once on upgrade or after a legacy table rebuild, never on normal startup."""
+    has_column = "parent_path" in _table_columns(db, "knowledge_documents")
+    if has_column and not upgrade:
+        with db.connect() as conn:
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_knowledge_documents_kb_parent_order "
+                "ON knowledge_documents(kb_id, parent_path, is_dir DESC, path)"
+            )
+        return
+
+    suffix = ".pg.sql" if db.dialect == "postgresql" else ".sql"
+    sql = (_MIGRATIONS_DIR / f"034_knowledge_parent_path{suffix}").read_text(encoding="utf-8")
+    # Keep ALTER and backfill atomic. SQLite lacks ADD COLUMN IF NOT EXISTS,
+    # and repairing a skipped migration must not rewind a newer watermark.
+    with db.transaction() as conn:
+        for stmt in _split_pg_sql(sql):
+            if has_column and stmt.startswith("ALTER TABLE"):
+                continue
+            if not upgrade and stmt.startswith("UPDATE _schema_version"):
+                continue
+            conn.execute(stmt)
+
+
 def _ensure_bridge_icon_url_schema(db: DatabasePool) -> None:
     """Optional portrait URL on bridge connections. Idempotent."""
     if not _table_exists(db, "bridge_connections"):
@@ -3282,13 +3306,17 @@ def run_migrations(db: DatabasePool) -> None:
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
-        if version == 33:
+        if version in (33, 34):
             # Restored databases can have a recent watermark but pre-folder tables.
             _rebuild_knowledge_identity_schema(db)
+        if version == 33:
             _ensure_knowledge_document_order_index(db)
             _ensure_global_thread_search_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
+        if version == 34:
+            _ensure_knowledge_parent_path_schema(db, upgrade=True)
             continue
         if db.dialect == "postgresql":
             sql = path.read_text(encoding="utf-8")
@@ -3335,6 +3363,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_knowledge_base_icon_url_schema(db)
     _ensure_knowledge_base_config_json_schema(db)
     _ensure_knowledge_document_source_url_schema(db)
+    _ensure_knowledge_parent_path_schema(db)
     _ensure_turn_result_schema(db)
     _ensure_global_thread_search_schema(db)
     _ensure_bridge_icon_url_schema(db)
