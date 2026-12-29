@@ -7,6 +7,7 @@ from typing import Any
 import yaml
 
 _BOM = "\ufeff"
+_YAML_LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 def _without_bom(text: str) -> str:
@@ -94,7 +95,7 @@ def parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     raw = text[start + 3 : end - 4]  # skip opening ---\n, exclude closing \n---
     body = text[end:].lstrip("\n")
     try:
-        meta = yaml.safe_load(raw) or {}
+        meta = yaml.load(raw, Loader=_YAML_LOADER) or {}
         if not isinstance(meta, dict):
             return {}, text
         return meta, body

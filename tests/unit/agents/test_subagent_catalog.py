@@ -8,6 +8,7 @@ from pathlib import Path
 from octop.infra.agents.subagents.catalog import (
     TRANSLATION_PLACEHOLDER_NAME,
     SubagentCatalog,
+    clear_bundled_catalog_cache,
     default_package_root,
     slugify,
 )
@@ -216,3 +217,42 @@ def test_bundled_library_zh_path_exists() -> None:
             continue
         md_files = list(div_dir.glob("*.md"))
         assert md_files, f"zh/{div_dir.name}/ has no markdown files"
+
+
+def test_bundled_catalog_refresh_uses_process_cache(monkeypatch) -> None:
+    clear_bundled_catalog_cache()
+    calls = 0
+    orig_scan_locale = SubagentCatalog._scan_locale
+
+    def counting_scan(self, locale, locale_root, divisions):
+        nonlocal calls
+        calls += 1
+        return orig_scan_locale(self, locale, locale_root, divisions)
+
+    monkeypatch.setattr(SubagentCatalog, "_scan_locale", counting_scan)
+
+    first = SubagentCatalog(default_package_root())
+    first.refresh()
+    first_calls = calls
+    assert first_calls > 0
+
+    second = SubagentCatalog(default_package_root())
+    second.refresh()
+    assert calls == first_calls
+    assert [s.slug for s in second.list_summaries()] == [s.slug for s in first.list_summaries()]
+    assert second.list_divisions() == first.list_divisions()
+
+
+def test_custom_catalog_refresh_never_uses_bundled_cache(tmp_path: Path) -> None:
+    root = _make_library(tmp_path)
+    catalog = SubagentCatalog(root)
+    catalog.refresh()
+    assert len(catalog.list_summaries()) == 2
+
+    extra_dir = root / "library" / "en" / "engineering"
+    (extra_dir / "engineering-new-agent.md").write_text(
+        "---\nname: New Agent\ndescription: Added later\n---\n\n# New Agent\n",
+        encoding="utf-8",
+    )
+    catalog.refresh()
+    assert catalog.get("engineering-new-agent") is not None

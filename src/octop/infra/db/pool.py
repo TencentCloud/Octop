@@ -14,6 +14,16 @@ from typing import Any, Protocol, runtime_checkable
 SQLITE_BUSY_TIMEOUT_MS = 30_000
 
 
+def is_fast_sqlite_enabled() -> bool:
+    """True when tests opt into low-durability SQLite settings for speed."""
+    return os.environ.get("OCTOP_TEST_FAST_SQLITE", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def qmark_to_pyformat(sql: str) -> str:
     """Rewrite ``?`` placeholders to psycopg ``%s`` (no string-literal awareness)."""
     return sql.replace("?", "%s")
@@ -56,14 +66,19 @@ class SqlitePool:
         conn.row_factory = sqlite3.Row
         conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
         conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL")
-        # WAL + FULL fsyncs every autocommit statement. On Windows that is
-        # FlushFileBuffers and dominates pytest (and the app), so only Windows
-        # drops to NORMAL (SQLite's recommended WAL setting): an OS crash can
-        # drop the last transaction, an application crash cannot corrupt the
-        # file. Other platforms keep the default FULL.
-        if os.name == "nt":
-            conn.execute("PRAGMA synchronous = NORMAL")
+        self._fast_mode: bool = is_fast_sqlite_enabled()
+        if self._fast_mode:
+            conn.execute("PRAGMA journal_mode = MEMORY")
+            conn.execute("PRAGMA synchronous = OFF")
+        else:
+            conn.execute("PRAGMA journal_mode = WAL")
+            # WAL + FULL fsyncs every autocommit statement. On Windows that is
+            # FlushFileBuffers and dominates pytest (and the app), so only Windows
+            # drops to NORMAL (SQLite's recommended WAL setting): an OS crash can
+            # drop the last transaction, an application crash cannot corrupt the
+            # file. Other platforms keep the default FULL.
+            if os.name == "nt":
+                conn.execute("PRAGMA synchronous = NORMAL")
         self._conn: sqlite3.Connection | None = conn
         self._lock = threading.RLock()
         if first_create and os.name == "posix":
@@ -114,7 +129,7 @@ class SqlitePool:
             conn = self._conn
             self._conn = None
             if conn is not None:
-                if not conn.in_transaction:
+                if not self._fast_mode and not conn.in_transaction:
                     with suppress(sqlite3.Error):
                         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
                 conn.close()

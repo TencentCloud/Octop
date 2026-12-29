@@ -863,3 +863,70 @@ def test_transaction_completes_while_a_competing_writer_waits(
         keys = {row["k"] for row in conn.execute("SELECT k FROM scratch").fetchall()}
     assert keys == {"competitor", "ours"}
     competitor.close()
+
+
+def test_fast_sqlite_mode_pragmas_and_template_restore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.db import migrate as migrate_mod
+    from octop.infra.db.pool import SQLITE_BUSY_TIMEOUT_MS
+
+    monkeypatch.setenv("OCTOP_TEST_FAST_SQLITE", "1")
+    migrate_mod.reset_sqlite_migration_template()
+
+    calls = 0
+    orig = migrate_mod._run_migrations_uncached
+
+    def counting_migrate(pool):
+        nonlocal calls
+        calls += 1
+        return orig(pool)
+
+    monkeypatch.setattr(migrate_mod, "_run_migrations_uncached", counting_migrate)
+
+    try:
+        db1_path = tmp_path / "one.db"
+        db1 = SqlitePool(db1_path)
+        with db1.connect() as conn:
+            assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "memory"
+            assert conn.execute("PRAGMA synchronous").fetchone()[0] == 0
+            assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+            assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == SQLITE_BUSY_TIMEOUT_MS
+        run_migrations(db1)
+        assert calls == 1
+
+        db2_path = tmp_path / "two.db"
+        db2 = SqlitePool(db2_path)
+        run_migrations(db2)
+        assert calls == 1
+
+        for pool in (db1, db2):
+            with pool.connect() as conn:
+                assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 33
+                roles = {
+                    r[0] for r in conn.execute("SELECT user_role_id FROM user_role").fetchall()
+                }
+                assert roles == {"admin", "user"}
+                tables = {
+                    r[0]
+                    for r in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    ).fetchall()
+                }
+                assert {"users", "agents", "threads", "cron_jobs"}.issubset(tables)
+
+        # Non-empty DB must bypass the template so repair/upgrade migrations run.
+        with db2.transaction() as conn:
+            conn.execute("DELETE FROM user_role WHERE user_role_id = 'admin'")
+        run_migrations(db2)
+        assert calls == 2
+        with db2.connect() as conn:
+            roles = {r[0] for r in conn.execute("SELECT user_role_id FROM user_role").fetchall()}
+            assert roles == {"admin", "user"}
+
+        db1.close()
+        db2.close()
+        assert not db1_path.with_name(db1_path.name + "-wal").exists()
+        assert not db2_path.with_name(db2_path.name + "-wal").exists()
+    finally:
+        migrate_mod.reset_sqlite_migration_template()

@@ -67,3 +67,10 @@ def test_validate_password_policy_rejects_common_password():
     with pytest.raises(OctopError) as ei:
         validate_password_policy("password1")
     assert ei.value.code is ErrorCode.PASSWORD_TOO_WEAK
+
+
+def test_password_module_uses_production_argon2_defaults() -> None:
+    from octop.infra.users import password as password_mod
+
+    assert password_mod._HASHER.time_cost >= 3
+    assert password_mod._HASHER.memory_cost >= 65536
