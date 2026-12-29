@@ -20,6 +20,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from octop_harness import ModelConfig, ProviderConfig
 from rich.cells import cell_len
 from rich.text import Text
+from textual import events
 from textual.widgets import OptionList, Static
 
 from octop.code import agent as coding
@@ -3255,8 +3256,12 @@ async def test_sidebar_background_approval_queue_and_exit(tmp_path: Path) -> Non
             decisions.append(await first._approve("execute", {"command": "echo test"}))
 
         first._start(run())
-        await pilot.press("ctrl+b", "n", "z")
+        await pilot.press("ctrl+b")
+        for key in "nz":
+            app.post_message(events.Key(key, key))
+        await _until(pilot, lambda: app.session is not first and app.session.is_mounted)
         second = app.session
+        await _until(pilot, lambda: second.query_one(Composer).text == "z")
         assert second is not first and first.running
         second._start(release.wait())
         ready.set()

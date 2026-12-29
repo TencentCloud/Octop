@@ -22,7 +22,7 @@ def test_project_backend_still_supports_shell_commands(tmp_path: Path) -> None:
     home.mkdir()
     backend = _backend(project, home)
     assert supports_execution(backend)
-    result = backend.execute("echo ran > ran.txt")
+    result = backend.execute("echo ran>ran.txt")
     assert result.exit_code == 0
     assert (project / "ran.txt").read_text(encoding="utf-8") == "ran\n"
 
@@ -79,7 +79,7 @@ def test_expert_host_path_still_reads_the_mounted_file(tmp_path: Path) -> None:
     assert read.file_data["content"] == "note\n"
 
 
-def test_outside_host_path_does_not_read_the_host_file(tmp_path: Path) -> None:
+async def test_outside_host_path_does_not_read_the_host_file(tmp_path: Path) -> None:
     project = tmp_path / "proj"
     home = tmp_path / "expert"
     project.mkdir()
@@ -87,9 +87,9 @@ def test_outside_host_path_does_not_read_the_host_file(tmp_path: Path) -> None:
     outside = tmp_path / "secret.txt"
     outside.write_text("secret\n", encoding="utf-8")
     backend = _backend(project, home)
-    read = backend.read(str(outside))
-    content = "" if read.file_data is None else read.file_data.get("content", "")
-    assert read.error is not None or content != "secret\n"
+    for read in (backend.read(str(outside)), await backend.aread(str(outside))):
+        assert read.error is not None
+        assert read.file_data is None
 
 
 def test_host_glob_prefix_finds_the_project_file(tmp_path: Path) -> None:

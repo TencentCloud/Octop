@@ -48,13 +48,14 @@ def map_file_path(raw: str, *, project: Path, home: Path, extra: tuple[Path, ...
     # The expert directory can sit inside the project, including the home
     # directory. Its mount is the host path, so keep that route.
     if _inside(resolved, home):
-        return str(resolved)
+        return (home / resolved.relative_to(home)).as_posix()
     if _inside(resolved, project):
         relative = resolved.relative_to(project).as_posix()
         return "/" if relative == "." else f"/{relative}"
     for root in extra:
-        if _inside(resolved, root.resolve()):
-            return str(resolved)
+        root = root.resolve()
+        if _inside(resolved, root):
+            return (root / resolved.relative_to(root)).as_posix()
     return raw
 
 
@@ -65,6 +66,8 @@ def map_glob_pattern(
     text = pattern.strip()
     if not text.startswith("/") and not Path(text).expanduser().is_absolute():
         return pattern
+    if Path(text).drive:
+        text = text.replace("\\", "/")
     cut = len(text)
     for index, char in enumerate(text):
         if char in "*?[":
@@ -73,7 +76,7 @@ def map_glob_pattern(
     prefix = text[:cut].rstrip("/") or "/"
     mapped = map_file_path(prefix, project=project, home=home, extra=extra)
     if mapped == prefix:
-        return pattern
+        return text
     return mapped.rstrip("/") + text[len(prefix) :]
 
 
@@ -90,12 +93,17 @@ class ProjectPaths(MountedCompositeBackend):
         project = project.resolve()
         home = home.resolve()
         extras = tuple(path.resolve() for path in extra)
+        # CompositeBackend matches literal slash-delimited prefixes, including on Windows.
         routes: dict[str, BackendProtocol] = {
-            f"{home}/": FilesystemBackend(root_dir=str(home), virtual_mode=True)
+            home.as_posix().rstrip("/") + "/": FilesystemBackend(
+                root_dir=str(home), virtual_mode=True
+            )
         }
         for root in extras:
             if root != project and root != home:
-                routes[f"{root}/"] = FilesystemBackend(root_dir=str(root), virtual_mode=True)
+                routes[root.as_posix().rstrip("/") + "/"] = FilesystemBackend(
+                    root_dir=str(root), virtual_mode=True
+                )
         super().__init__(
             default=shell or ProjectShell(root_dir=project, virtual_mode=True),
             routes=routes,
@@ -114,8 +122,8 @@ class ProjectPaths(MountedCompositeBackend):
     def _resolve_path(self, key: str) -> Path:
         mapped = self._map(key)
         for root in (self._home, *self._extra):
-            text = str(root)
-            if mapped == text or mapped.startswith(text + "/") or mapped.startswith(text + "\\"):
+            text = root.as_posix().rstrip("/")
+            if mapped == text or mapped.startswith(text + "/"):
                 return Path(mapped)
         return super()._resolve_path(mapped)
 
@@ -126,10 +134,16 @@ class ProjectPaths(MountedCompositeBackend):
         return await super().als(self._map(path))
 
     def read(self, file_path: str, offset: int = 0, limit: int = 2000) -> ReadResult:
-        return super().read(self._map(file_path), offset=offset, limit=limit)
+        try:
+            return super().read(self._map(file_path), offset=offset, limit=limit)
+        except ValueError as exc:
+            return ReadResult(error=str(exc))
 
     async def aread(self, file_path: str, offset: int = 0, limit: int = 2000) -> ReadResult:
-        return await super().aread(self._map(file_path), offset=offset, limit=limit)
+        try:
+            return await super().aread(self._map(file_path), offset=offset, limit=limit)
+        except ValueError as exc:
+            return ReadResult(error=str(exc))
 
     def write(self, file_path: str, content: str) -> WriteResult:
         return super().write(self._map(file_path), content)

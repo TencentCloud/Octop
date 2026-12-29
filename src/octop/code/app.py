@@ -575,7 +575,7 @@ class CodeApp(App[str]):
         elif self.session._login:
             self.session.query_one("#login-key").focus()
         else:
-            self.session.query_one(Composer).focus()
+            self.screen.set_focus(self.session.query_one(Composer))
 
     async def new_context(self, key: Key | None) -> CodeContext:
         from octop.code.agent import build_coding_agent

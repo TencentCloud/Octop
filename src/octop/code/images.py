@@ -30,10 +30,11 @@ MAX_MODEL_BYTES = 2 * 1024 * 1024
 _SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 _MODEL_MIME = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 _EXT = r"(?:png|jpe?g|gif|webp|bmp)"
+_IMAGE_ROOT = r"(?:[a-z]:[\\/]|~|/)"
 _PATH = re.compile(
     rf"file://[^\s'\"]+\.{_EXT}"
-    rf"|['\"](?P<quoted>(?:~|/)[^'\"]+\.{_EXT})['\"]"
-    rf"|(?P<bare>(?:~|/)[^\n'\"]+?\.{_EXT})",
+    rf"|['\"](?P<quoted>{_IMAGE_ROOT}[^'\"]+\.{_EXT})['\"]"
+    rf"|(?P<bare>{_IMAGE_ROOT}[^\n'\"]+?\.{_EXT})",
     re.IGNORECASE,
 )
 _LINE_PATH = re.compile(rf"^\s*['\"]?(?P<path>.+\.{_EXT})['\"]?\s*$", re.IGNORECASE)

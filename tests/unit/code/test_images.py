@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -28,6 +29,15 @@ def test_bare_absolute_image_path_may_contain_spaces(tmp_path: Path) -> None:
     assert str(shot) not in text
     assert "look" in text
     assert "my_shot.png" in text or "shot.png" in text
+
+
+def test_windows_drive_paths_are_extracted_with_the_drive(tmp_path: Path) -> None:
+    from octop.code.images import image_paths
+
+    for path in (r"D:\shots\my shot.png", "D:/shots/my shot.png"):
+        with patch("octop.code.images.resolve_image", return_value=tmp_path / "shot.png"):
+            assert image_paths(f"describe {path} please", tmp_path) == [path]
+            assert image_paths(f'describe "{path}" please', tmp_path) == [path]
 
 
 def test_quoted_image_path_does_not_leave_quotes(tmp_path: Path) -> None:

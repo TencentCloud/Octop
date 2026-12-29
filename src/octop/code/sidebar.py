@@ -50,7 +50,10 @@ class Sidebar(Vertical):
     #session-edit { display: none; height: 1; padding: 0; border: none; background: $user-band; }
     #session-keys { height: auto; color: $text-muted; margin-bottom: 1; }
     """
-    BINDINGS = [Binding("escape", "back", priority=True, show=False)]
+    BINDINGS = [
+        Binding("escape", "back", priority=True, show=False),
+        Binding("n", "new_session", priority=True, show=False),
+    ]
 
     def __init__(self, home: Path) -> None:
         super().__init__()
@@ -320,6 +323,13 @@ class Sidebar(Vertical):
         else:
             self.dismiss()
 
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool:
+        return action != "new_session" or (self.options.has_focus and self.mode != "delete")
+
+    async def action_new_session(self) -> None:
+        # Finish switching before Textual routes the next keystroke.
+        await self.host.open_session(None)
+
     async def on_key(self, event: events.Key) -> None:
         key = event.key
         if self.editor.has_focus:
@@ -334,8 +344,6 @@ class Sidebar(Vertical):
             self.action_back()
         elif key in ("left", "right"):
             self.set_scope(key == "right")
-        elif key == "n":
-            await self.host.open_session(None)
         elif key == "exclamation_mark":
             self.pending_only = not self.pending_only
             self.draw()
