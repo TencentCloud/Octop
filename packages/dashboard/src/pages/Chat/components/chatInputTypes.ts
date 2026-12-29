@@ -38,6 +38,7 @@ export type ChatConnectorItem = {
 
 export interface ChatInputBodyProps {
   agentId?: string | null;
+  attachedFooter?: ReactNode;
   attachments: ChatAttachment[];
   availableConnectors?: ChatConnectorItem[];
   availableExperts: ChatAgentOption[];

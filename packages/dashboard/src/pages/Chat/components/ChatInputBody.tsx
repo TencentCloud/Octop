@@ -236,6 +236,15 @@ export function ChatInputBody(outer: ChatInputBodyProps) {
           onSubmit={outer.submitMessage}
         />
 
+        {outer.attachedFooter ? (
+          <div
+            data-testid="chat-composer-attached-footer"
+            className="-mx-3 -mb-2 mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-b-[15px] border-t border-border/60 bg-muted/35 px-3 py-1.5"
+          >
+            {outer.attachedFooter}
+          </div>
+        ) : null}
+
         <input
           ref={outer.fileInputRef}
           type="file"

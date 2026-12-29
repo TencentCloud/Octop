@@ -48,4 +48,42 @@ describe("ProjectDockLauncher", () => {
     await user.click(screen.getByRole("button", { name: "收起侧栏" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("dispatches single-key shortcuts when not focused in an input", async () => {
+    const user = userEvent.setup();
+    const onOpenWorkspace = vi.fn();
+    const onOpenGit = vi.fn();
+    const onOpenTerminal = vi.fn();
+
+    render(
+      <div>
+        <input aria-label="Search input" />
+        <ProjectDockLauncher
+          workspaceTitle="Octop"
+          onClose={vi.fn()}
+          addTab={{
+            onOpenWorkspace,
+            onOpenGit,
+            onOpenTerminal,
+          }}
+        />
+      </div>,
+    );
+
+    await user.keyboard("f");
+    expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
+
+    await user.keyboard("g");
+    expect(onOpenGit).toHaveBeenCalledTimes(1);
+
+    await user.keyboard("t");
+    expect(onOpenTerminal).toHaveBeenCalledTimes(1);
+
+    const input = screen.getByLabelText("Search input");
+    await user.click(input);
+    await user.keyboard("fgt");
+    expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
+    expect(onOpenGit).toHaveBeenCalledTimes(1);
+    expect(onOpenTerminal).toHaveBeenCalledTimes(1);
+  });
 });

@@ -265,10 +265,11 @@ export default function ProjectWorkspaceLayout({
   }, [activeWorkspace, handleNewChatInWorkspace, handleNewUngroupedChat]);
 
   const handleOpenWorkspaceDock = useCallback(
-    (tab: "files" | "git", workspaceId: string) => {
+    (tab: "files" | "git" | "gitHistory", workspaceId: string) => {
       const ws = store.workspaces.find((w) => w.workspace_id === workspaceId);
       if (ws?.path_status === "missing_dir") return;
       store.setActiveWorkspaceId(workspaceId);
+      store.setOverviewOpen(false);
       if (onChatRoute) {
         dispatchOpenWorkspaceDock(tab, workspaceId);
       } else {
@@ -433,6 +434,8 @@ export default function ProjectWorkspaceLayout({
     expandedIds: store.prefs.expandedIds,
     ungroupedExpanded: store.prefs.ungroupedExpanded,
     projectsSectionExpanded: store.prefs.projectsSectionExpanded,
+    sidebarView: store.prefs.sidebarView,
+    isNewChatRoute: onChatRoute && !activeThreadId,
     threadSort: store.prefs.threadSort,
     onlyActiveThreads: store.prefs.onlyActiveThreads,
     isMobile,
@@ -447,6 +450,7 @@ export default function ProjectWorkspaceLayout({
     onToggleExpand: store.toggleExpanded,
     onToggleUngroupedExpand: store.toggleUngroupedExpanded,
     onToggleProjectsSectionExpand: store.toggleProjectsSectionExpanded,
+    onToggleSidebarView: store.toggleSidebarView,
     onExpandAll: store.expandAllWorkspaces,
     onCollapseAll: store.collapseAllWorkspaces,
     onThreadSortChange: store.setThreadSort,
@@ -486,8 +490,13 @@ export default function ProjectWorkspaceLayout({
       sidebarCollapsed: store.prefs.sidebarCollapsed,
       isMobile,
       reserveTrafficLightBand,
+      workspaces: store.workspaces,
+      ungroupedThreads: store.ungroupedThreads,
       activeWorkspace,
       activeWorkspaceSuffix: activeSuffix,
+      welcomeAmbientGlow: store.prefs.welcomeAmbientGlow,
+      overviewOpen: store.prefs.overviewOpen,
+      chatColumnMaxWidth: store.prefs.chatColumnMaxWidth,
       bottomTerminalOpen: store.prefs.bottomTerminalOpen,
       bottomTerminalHeight: store.prefs.bottomTerminalHeight,
       onExpandSidebar: () => {
@@ -498,6 +507,11 @@ export default function ProjectWorkspaceLayout({
       onGoForward: handleGoForward,
       onNewChat: handleNewPrimaryChat,
       onOpenSearch: () => setSearchOpen(true),
+      onToggleWelcomeAmbientGlow: store.toggleWelcomeAmbientGlow,
+      onSetOverviewOpen: store.setOverviewOpen,
+      onToggleOverview: store.toggleOverviewOpen,
+      onChatColumnMaxWidthChange: store.setChatColumnMaxWidth,
+      onSelectThread: handleSelectThread,
       onToggleBottomTerminal: store.toggleBottomTerminal,
       onCloseBottomTerminal: () => store.setBottomTerminalOpen(false),
       onBottomTerminalHeightChange: store.setBottomTerminalHeight,
@@ -505,6 +519,8 @@ export default function ProjectWorkspaceLayout({
         handleOpenWorkspaceDock("files", workspaceId),
       onOpenWorkspaceGit: (workspaceId: string) =>
         handleOpenWorkspaceDock("git", workspaceId),
+      onOpenWorkspaceGitHistory: (workspaceId: string) =>
+        handleOpenWorkspaceDock("gitHistory", workspaceId),
     }),
     [
       activeSuffix,
@@ -513,6 +529,7 @@ export default function ProjectWorkspaceLayout({
       handleGoForward,
       handleNewPrimaryChat,
       handleOpenWorkspaceDock,
+      handleSelectThread,
       isMobile,
       reserveTrafficLightBand,
       store,

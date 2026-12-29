@@ -1,12 +1,20 @@
 import { createContext, useContext, type ReactNode } from "react";
-import type { WorkspaceTreeItem } from "../../api/modules/workspaces";
+import type {
+  WorkspaceThreadItem,
+  WorkspaceTreeItem,
+} from "../../api/modules/workspaces";
 
 export interface ProjectShellContextValue {
   sidebarCollapsed: boolean;
   isMobile: boolean;
   reserveTrafficLightBand: boolean;
+  workspaces: WorkspaceTreeItem[];
+  ungroupedThreads: WorkspaceThreadItem[];
   activeWorkspace: WorkspaceTreeItem | null;
   activeWorkspaceSuffix: string;
+  welcomeAmbientGlow: boolean;
+  overviewOpen: boolean;
+  chatColumnMaxWidth: number;
   bottomTerminalOpen: boolean;
   bottomTerminalHeight: number;
   onExpandSidebar: () => void;
@@ -15,11 +23,17 @@ export interface ProjectShellContextValue {
   onGoForward: () => void;
   onNewChat: () => void;
   onOpenSearch: () => void;
+  onToggleWelcomeAmbientGlow: () => void;
+  onSetOverviewOpen: (open: boolean) => void;
+  onToggleOverview: () => void;
+  onChatColumnMaxWidthChange: (width: number) => void;
+  onSelectThread: (thread: WorkspaceThreadItem) => void;
   onToggleBottomTerminal: () => void;
   onCloseBottomTerminal: () => void;
   onBottomTerminalHeightChange: (height: number) => void;
   onOpenWorkspaceFiles: (workspaceId: string) => void;
   onOpenWorkspaceGit: (workspaceId: string) => void;
+  onOpenWorkspaceGitHistory: (workspaceId: string) => void;
 }
 
 const ProjectShellContext = createContext<ProjectShellContextValue | null>(

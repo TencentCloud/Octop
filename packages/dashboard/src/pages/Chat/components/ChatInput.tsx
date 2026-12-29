@@ -90,6 +90,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       contextMaxTokens = 128_000,
       leading = null,
       taskDock = null,
+      attachedFooter = null,
       decisionSaved = 0,
       managed = false,
       placeholder,
@@ -348,6 +349,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       <ChatInputBody
         {...submit}
         agentId={agentId}
+        attachedFooter={attachedFooter}
         attachments={attachments}
         availableConnectors={availableConnectors}
         availableExperts={availableExperts}

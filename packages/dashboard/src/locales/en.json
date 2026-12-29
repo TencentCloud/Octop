@@ -10082,7 +10082,13 @@
       "refreshList": "Refresh list",
       "addFolder": "Open a project folder",
       "runningCount": "{{count}} running",
-      "awaitingCount": "{{count}} awaiting your input"
+      "awaitingCount": "{{count}} awaiting your input",
+      "activityView": "Activity view",
+      "activityRunning": "Running",
+      "activityAwaiting": "Awaiting input",
+      "activityRecent": "Recent chats",
+      "activityEmpty": "No recent activity",
+      "settings": "Settings"
     },
     "header": {
       "ungroupedContext": "No project",
@@ -10090,7 +10096,10 @@
     },
     "composer": {
       "selectExpert": "Select expert (optional)",
-      "placeholder": "Ask anything or describe a task…"
+      "placeholder": "Ask anything or describe a task…",
+      "envLocal": "Local",
+      "envSandbox": "Sandbox",
+      "envRemote": "Remote"
     },
     "editor": {
       "createTitle": "Add project",
@@ -10174,7 +10183,8 @@
       "browser": "Browser",
       "browserDesc": "View and control the browser",
       "trajectory": "Trajectory",
-      "trajectoryDesc": "View execution steps for this chat"
+      "trajectoryDesc": "View execution steps for this chat",
+      "artifacts": "Artifacts"
     },
     "terminal": {
       "resizeHeight": "Resize terminal height",
@@ -10189,7 +10199,23 @@
     "welcome": {
       "heading": "What are we working on?",
       "greeting": "{{name}}, what's next?",
-      "projectHeading": "What should we do in {{project}}?"
+      "projectHeading": "What should we do in {{project}}?",
+      "continueRecent": "Continue where you left off",
+      "toggleGlow": "Toggle ambient glow"
+    },
+    "overview": {
+      "title": "Overview",
+      "contextUsage": "Context usage",
+      "gitClean": "Clean working tree",
+      "gitChanges": "{{count}} changes",
+      "viewDiff": "View diff",
+      "viewFiles": "Browse files",
+      "openTerminal": "Open terminal",
+      "commitHistory": "History",
+      "sessionsTitle": "Sessions",
+      "sessionsTotal": "{{count}} total",
+      "resizeContentWidth": "Resize content width",
+      "resizeContentWidthHint": "Drag to resize content width, double-click to reset"
     },
     "thread": {
       "statusRunning": "Running",

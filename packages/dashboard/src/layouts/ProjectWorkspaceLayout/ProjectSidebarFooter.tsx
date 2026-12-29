@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Button,
   Popover,
@@ -9,7 +9,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@octop/ui";
-import { LayoutGrid } from "lucide-react";
+import { LayoutGrid, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { OctopUser } from "../../api/modules/auth";
 import AvatarDropdown from "../../components/AvatarDropdown";
@@ -32,6 +32,21 @@ export function ProjectSidebarFooter({
 }: ProjectSidebarFooterProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+
+  const settingsPath = useMemo(() => {
+    for (const key of ["personalization", "models"]) {
+      for (const section of navSections) {
+        const hit = section.items.find((item) => item.key === key);
+        if (hit) return hit.path;
+      }
+    }
+    for (const section of navSections) {
+      if (section.id === "settings" || section.id === "admin") {
+        if (section.items[0]) return section.items[0].path;
+      }
+    }
+    return null;
+  }, [navSections]);
 
   return (
     <div
@@ -110,6 +125,28 @@ export function ProjectSidebarFooter({
             ))}
           </PopoverContent>
         </Popover>
+      )}
+
+      {settingsPath && onNavigate && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => onNavigate(settingsPath)}
+                aria-label={t("project.sidebar.settings", "设置")}
+                className="size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+              >
+                <Settings className="size-4" aria-hidden />
+              </Button>
+            }
+          />
+          <TooltipContent side="top">
+            {t("project.sidebar.settings", "设置")}
+          </TooltipContent>
+        </Tooltip>
       )}
     </div>
   );

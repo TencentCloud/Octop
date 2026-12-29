@@ -13,12 +13,16 @@ import {
   PROJECT_BOTTOM_TERMINAL_DEFAULT_HEIGHT,
   PROJECT_BOTTOM_TERMINAL_MAX_HEIGHT,
   PROJECT_BOTTOM_TERMINAL_MIN_HEIGHT,
+  PROJECT_CHAT_COLUMN_DEFAULT_WIDTH,
+  PROJECT_CHAT_COLUMN_MAX_WIDTH,
+  PROJECT_CHAT_COLUMN_MIN_WIDTH,
   PROJECT_SIDEBAR_DEFAULT_WIDTH,
   PROJECT_SIDEBAR_MAX_WIDTH,
   PROJECT_SIDEBAR_MIN_WIDTH,
   WORKSPACE_CHANGED_EVENT,
   WORKSPACE_OPEN_DOCK_EVENT,
   type OpenWorkspaceDockDetail,
+  type ProjectSidebarView,
   type ProjectThreadSort,
   type ProjectUiPrefs,
 } from "./types";
@@ -41,6 +45,10 @@ const DEFAULT_PREFS: ProjectUiPrefs = {
   projectsSectionExpanded: true,
   sidebarCollapsed: false,
   sidebarWidth: PROJECT_SIDEBAR_DEFAULT_WIDTH,
+  sidebarView: "projects",
+  welcomeAmbientGlow: true,
+  overviewOpen: false,
+  chatColumnMaxWidth: PROJECT_CHAT_COLUMN_DEFAULT_WIDTH,
   bottomTerminalOpen: false,
   bottomTerminalHeight: PROJECT_BOTTOM_TERMINAL_DEFAULT_HEIGHT,
   threadSort: "recent",
@@ -56,6 +64,8 @@ function loadUiPrefs(): ProjectUiPrefs {
     const parsed = JSON.parse(raw) as Partial<ProjectUiPrefs>;
     const threadSort: ProjectThreadSort =
       parsed.threadSort === "title" ? "title" : "recent";
+    const sidebarView: ProjectSidebarView =
+      parsed.sidebarView === "activity" ? "activity" : "projects";
     return {
       expandedIds: Array.isArray(parsed.expandedIds)
         ? parsed.expandedIds.filter((x): x is string => typeof x === "string")
@@ -71,6 +81,18 @@ function loadUiPrefs(): ProjectUiPrefs {
         PROJECT_SIDEBAR_MIN_WIDTH,
         PROJECT_SIDEBAR_MAX_WIDTH,
         PROJECT_SIDEBAR_DEFAULT_WIDTH,
+      ),
+      sidebarView,
+      welcomeAmbientGlow:
+        typeof parsed.welcomeAmbientGlow === "boolean"
+          ? parsed.welcomeAmbientGlow
+          : true,
+      overviewOpen: Boolean(parsed.overviewOpen),
+      chatColumnMaxWidth: clampNumber(
+        parsed.chatColumnMaxWidth,
+        PROJECT_CHAT_COLUMN_MIN_WIDTH,
+        PROJECT_CHAT_COLUMN_MAX_WIDTH,
+        PROJECT_CHAT_COLUMN_DEFAULT_WIDTH,
       ),
       bottomTerminalOpen: Boolean(parsed.bottomTerminalOpen),
       bottomTerminalHeight: clampNumber(
@@ -302,6 +324,62 @@ export function useProjectWorkspaceStore() {
     [updatePrefs],
   );
 
+  const setSidebarView = useCallback(
+    (view: ProjectSidebarView) => {
+      updatePrefs((prev) =>
+        prev.sidebarView === view ? prev : { ...prev, sidebarView: view },
+      );
+    },
+    [updatePrefs],
+  );
+
+  const toggleSidebarView = useCallback(() => {
+    updatePrefs((prev) => ({
+      ...prev,
+      sidebarView: prev.sidebarView === "activity" ? "projects" : "activity",
+    }));
+  }, [updatePrefs]);
+
+  const toggleWelcomeAmbientGlow = useCallback(() => {
+    updatePrefs((prev) => ({
+      ...prev,
+      welcomeAmbientGlow: !prev.welcomeAmbientGlow,
+    }));
+  }, [updatePrefs]);
+
+  const setOverviewOpen = useCallback(
+    (open: boolean) => {
+      updatePrefs((prev) =>
+        prev.overviewOpen === open ? prev : { ...prev, overviewOpen: open },
+      );
+    },
+    [updatePrefs],
+  );
+
+  const toggleOverviewOpen = useCallback(() => {
+    updatePrefs((prev) => ({
+      ...prev,
+      overviewOpen: !prev.overviewOpen,
+    }));
+  }, [updatePrefs]);
+
+  const setChatColumnMaxWidth = useCallback(
+    (width: number) => {
+      const clamped = clampNumber(
+        width,
+        PROJECT_CHAT_COLUMN_MIN_WIDTH,
+        PROJECT_CHAT_COLUMN_MAX_WIDTH,
+        PROJECT_CHAT_COLUMN_DEFAULT_WIDTH,
+      );
+      updatePrefs((prev) =>
+        prev.chatColumnMaxWidth === clamped
+          ? prev
+          : { ...prev, chatColumnMaxWidth: clamped },
+      );
+    },
+    [updatePrefs],
+  );
+
   const toggleProjectsSectionExpanded = useCallback(() => {
     updatePrefs((prev) => ({
       ...prev,
@@ -485,6 +563,12 @@ export function useProjectWorkspaceStore() {
     collapseAllWorkspaces,
     toggleSidebarCollapsed,
     setSidebarWidth,
+    setSidebarView,
+    toggleSidebarView,
+    toggleWelcomeAmbientGlow,
+    setOverviewOpen,
+    toggleOverviewOpen,
+    setChatColumnMaxWidth,
     setBottomTerminalOpen,
     toggleBottomTerminal,
     setBottomTerminalHeight,

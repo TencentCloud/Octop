@@ -10082,7 +10082,13 @@
       "refreshList": "刷新列表",
       "addFolder": "打开项目文件夹",
       "runningCount": "{{count}} 个对话运行中",
-      "awaitingCount": "{{count}} 个对话等待确认"
+      "awaitingCount": "{{count}} 个对话等待确认",
+      "activityView": "活动视图",
+      "activityRunning": "运行中",
+      "activityAwaiting": "等待确认",
+      "activityRecent": "最近对话",
+      "activityEmpty": "暂无活动记录",
+      "settings": "设置"
     },
     "header": {
       "ungroupedContext": "未关联项目",
@@ -10090,7 +10096,10 @@
     },
     "composer": {
       "selectExpert": "选择执行专家（可选）",
-      "placeholder": "输入问题或指令…"
+      "placeholder": "输入问题或指令…",
+      "envLocal": "本机",
+      "envSandbox": "沙箱",
+      "envRemote": "远程存储"
     },
     "editor": {
       "createTitle": "添加项目",
@@ -10174,7 +10183,8 @@
       "browser": "浏览器",
       "browserDesc": "查看并操作浏览器",
       "trajectory": "运行轨迹",
-      "trajectoryDesc": "查看本次对话的执行过程"
+      "trajectoryDesc": "查看本次对话的执行过程",
+      "artifacts": "制品"
     },
     "terminal": {
       "resizeHeight": "调整终端高度",
@@ -10189,7 +10199,23 @@
     "welcome": {
       "heading": "有什么需要处理？",
       "greeting": "{{name}}，接下来做什么？",
-      "projectHeading": "在 {{project}} 中做点什么？"
+      "projectHeading": "在 {{project}} 中做点什么？",
+      "continueRecent": "接着上次继续",
+      "toggleGlow": "切换背景动效"
+    },
+    "overview": {
+      "title": "项目概览",
+      "contextUsage": "上下文用量",
+      "gitClean": "工作区干净",
+      "gitChanges": "{{count}} 处改动",
+      "viewDiff": "查看 Diff",
+      "viewFiles": "浏览文件",
+      "openTerminal": "打开终端",
+      "commitHistory": "提交记录",
+      "sessionsTitle": "会话状态",
+      "sessionsTotal": "共 {{count}} 个",
+      "resizeContentWidth": "调整内容宽度",
+      "resizeContentWidthHint": "拖动调整内容宽度，双击恢复默认"
     },
     "thread": {
       "statusRunning": "运行中",

@@ -40,6 +40,8 @@ interface ChatDockPanelShellProps {
    * clicks do not close the dock while the menu is dismissing.
    */
   overlayMenuOpen?: boolean;
+  /** Align right-dock header height to h-11 (44px) with ProjectStageHeader. */
+  projectFramed?: boolean;
   children: React.ReactNode;
 }
 
@@ -123,6 +125,7 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
   title,
   toolbarActions,
   overlayMenuOpen = false,
+  projectFramed = false,
   children,
 }) => {
   const { t } = useTranslation();
@@ -458,7 +461,12 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
       style={popupStyle}
     >
       <div
-        className="octop-dock-toolbar relative z-2 box-border flex h-(--fn-chat-chrome-height,52px) max-h-(--fn-chat-chrome-height,52px) min-h-(--fn-chat-chrome-height,52px) flex-[0_0_var(--fn-chat-chrome-height,52px)] cursor-grab items-center gap-2 overflow-hidden border-b-0 bg-background pr-3 pl-4 text-foreground active:cursor-grabbing"
+        className={cn(
+          "octop-dock-toolbar relative z-2 box-border flex cursor-grab items-center gap-2 overflow-hidden bg-background pr-3 pl-4 text-foreground active:cursor-grabbing",
+          projectFramed && mode === "right"
+            ? "h-11 max-h-11 min-h-11 flex-[0_0_44px] border-b border-border/60"
+            : "h-(--fn-chat-chrome-height,52px) max-h-(--fn-chat-chrome-height,52px) min-h-(--fn-chat-chrome-height,52px) flex-[0_0_var(--fn-chat-chrome-height,52px)] border-b-0",
+        )}
         onPointerDown={handlePopupDragStart}
         style={toolbarStyle}
       >

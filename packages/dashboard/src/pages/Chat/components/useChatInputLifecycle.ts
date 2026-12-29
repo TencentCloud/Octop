@@ -110,6 +110,7 @@ export interface ChatInputProps {
   placeholder?: string;
   leading?: ReactNode;
   taskDock?: ReactNode;
+  attachedFooter?: ReactNode;
 }
 
 interface UseChatInputLifecycleParams {

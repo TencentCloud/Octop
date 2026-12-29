@@ -2,19 +2,54 @@ import ChatInput from "./components/ChatInput";
 import LocalExecutionBar from "./components/LocalExecutionBar";
 import WorkspacePicker from "./components/WorkspacePicker";
 import ProjectExpertPicker from "./components/ProjectExpertPicker";
+import { ProjectComposerFooter } from "./components/ProjectComposerFooter";
 import WorkspaceEditorDialog from "@/layouts/ProjectWorkspaceLayout/WorkspaceEditorDialog";
 import { workspacesApi } from "@/api/modules/workspaces";
 import { notifyWorkspacesChanged } from "@/layouts/ProjectWorkspaceLayout/projectStore";
+import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
 import type { ChatPageViewProps } from "./ChatPageView";
 
 export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
+  const projectShell = useProjectShell();
   const showBridgeBar = Boolean(
     outer.activeAgent?.bridge && outer.resolvedAgentId,
   );
   const showWorkspacePicker = Boolean(outer.isProjectLayout);
   const showExpertPicker = Boolean(outer.isProjectRuntime);
+  const activeWorkspace =
+    (outer.projectWorkspaces ?? []).find(
+      (w) => w.workspace_id === outer.effectiveWorkspaceId,
+    ) ??
+    projectShell?.activeWorkspace ??
+    null;
+
+  const attachedFooter = outer.isProjectLayout ? (
+    <ProjectComposerFooter
+      workspaces={outer.projectWorkspaces ?? []}
+      selectedWorkspaceId={outer.effectiveWorkspaceId ?? null}
+      activeWorkspace={activeWorkspace}
+      activeAgent={outer.activeAgent ?? null}
+      locked={Boolean(outer.activeThreadId)}
+      onSelectWorkspace={outer.handleSelectWorkspace}
+      onAddWorkspace={() => outer.setWorkspaceEditorOpen(true)}
+      showExpertPicker={showExpertPicker}
+      agents={outer.agents ?? []}
+      selectedExpertId={outer.activeProjectExpertId ?? null}
+      onSelectExpert={(nextId) => {
+        void outer.handleSelectProjectExpert?.(nextId);
+      }}
+      showBridgeBar={showBridgeBar}
+      resolvedAgentId={outer.resolvedAgentId ?? null}
+      activeThreadId={outer.activeThreadId ?? null}
+      onOpenGit={projectShell?.onOpenWorkspaceGit}
+      contextUsedTokens={outer.contextUsedTokens}
+      contextMaxTokens={outer.contextMaxTokens}
+    />
+  ) : null;
+
   const leading =
-    showBridgeBar || showWorkspacePicker || showExpertPicker ? (
+    !outer.isProjectLayout &&
+    (showBridgeBar || showWorkspacePicker || showExpertPicker) ? (
       <div className="flex flex-wrap items-center gap-2">
         {showWorkspacePicker ? (
           <WorkspacePicker
@@ -49,6 +84,7 @@ export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
       <ChatInput
         ref={outer.chatInputRef}
         leading={leading}
+        attachedFooter={attachedFooter}
         placeholder={
           outer.isProjectLayout
             ? outer.t("project.composer.placeholder", "输入问题或指令…")

@@ -209,6 +209,7 @@ export function useChatBrowserDock({
       }
       if (detail.tab === "files") openWorkspaceTab();
       else if (detail.tab === "git") openGitTab();
+      else if (detail.tab === "gitHistory") openGitHistoryTab();
       else if (detail.tab === "terminal") openTerminalTab();
       else if (detail.tab === "browser") handleOpenBrowserTab();
     };
@@ -218,6 +219,7 @@ export function useChatBrowserDock({
   }, [
     activeThreadId,
     handleOpenBrowserTab,
+    openGitHistoryTab,
     openGitTab,
     openTerminalTab,
     openWorkspaceTab,
@@ -228,6 +230,7 @@ export function useChatBrowserDock({
     if (!queryDockParam) return;
     if (queryDockParam === "files") openWorkspaceTab();
     else if (queryDockParam === "git") openGitTab();
+    else if (queryDockParam === "gitHistory") openGitHistoryTab();
     else if (queryDockParam === "terminal") openTerminalTab();
     setSearchParams(
       (prev) => {
@@ -238,6 +241,7 @@ export function useChatBrowserDock({
       { replace: true },
     );
   }, [
+    openGitHistoryTab,
     openGitTab,
     openTerminalTab,
     openWorkspaceTab,

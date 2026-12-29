@@ -221,4 +221,119 @@ describe("ProjectSidebar", () => {
     expect(screen.getByTestId("project-ungrouped-bucket")).toBeInTheDocument();
     expect(screen.getByText("Sandbox scratch")).toBeInTheDocument();
   });
+
+  it("toggles into activity view grouped by live status with project subtitles", async () => {
+    const user = userEvent.setup();
+    const onToggleSidebarView = vi.fn();
+    const onSelectThread = vi.fn();
+
+    const workspaces: WorkspaceTreeItem[] = [
+      makeWorkspace({
+        workspace_id: "ws-alpha",
+        path: "/Users/ada/alpha",
+        title: "Alpha",
+        threads: [
+          {
+            thread_id: "thr-run",
+            agent_id: "coder",
+            title: "Build dashboard",
+            channel_type: "dashboard",
+            session_key: "sk-run",
+            last_active: Math.floor(Date.now() / 1000) - 20,
+            created_at: 100,
+            workspace_id: "ws-alpha",
+            turn_active: true,
+          },
+          {
+            thread_id: "thr-done",
+            agent_id: "coder",
+            title: "Ship release",
+            channel_type: "dashboard",
+            session_key: "sk-done",
+            last_active: Math.floor(Date.now() / 1000) - 600,
+            created_at: 90,
+            workspace_id: "ws-alpha",
+          },
+        ],
+      }),
+    ];
+
+    render(
+      <ProjectSidebar
+        workspaces={workspaces}
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={["ws-alpha"]}
+        ungroupedExpanded={false}
+        sidebarView="activity"
+        activeWorkspaceId="ws-alpha"
+        activeThreadId={null}
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onToggleSidebarView={onToggleSidebarView}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={onSelectThread}
+      />,
+    );
+
+    const toggle = screen.getByRole("button", { name: "活动视图" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await user.click(toggle);
+    expect(onToggleSidebarView).toHaveBeenCalledTimes(1);
+
+    expect(screen.getByTestId("project-activity-list")).toBeInTheDocument();
+    expect(screen.getByText("运行中")).toBeInTheDocument();
+    expect(screen.getByText("最近对话")).toBeInTheDocument();
+    expect(screen.getAllByText("Alpha")).toHaveLength(2);
+
+    await user.click(screen.getByText("Build dashboard"));
+    expect(onSelectThread).toHaveBeenCalledWith(
+      expect.objectContaining({ thread_id: "thr-run" }),
+    );
+  });
+
+  it("renders permitted primary quick nav links and invokes onNavigate", async () => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+
+    render(
+      <ProjectSidebar
+        workspaces={[]}
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={[]}
+        ungroupedExpanded={false}
+        activeWorkspaceId={null}
+        activeThreadId={null}
+        agents={agents}
+        user={{
+          id: 1,
+          username: "admin",
+          role: "admin",
+          display_name: "Admin",
+          permissions: ["experts", "tasks", "skill_packages", "token_usage"],
+        }}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+        onNavigate={onNavigate}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "nav.tasks" }));
+    expect(onNavigate).toHaveBeenCalledWith("/tasks");
+  });
 });

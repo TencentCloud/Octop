@@ -112,6 +112,7 @@ export default function ChatDockPanels({
       isStreamingTurn={isStreamingTurn}
       surfaceVisible={visible}
       addTab={addTab}
+      projectFramed={projectFramed}
     />
   );
 

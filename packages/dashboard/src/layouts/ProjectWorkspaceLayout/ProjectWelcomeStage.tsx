@@ -1,23 +1,35 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, cn } from "@octop/ui";
-import { AlertTriangle, FolderOpen, GitBranch } from "lucide-react";
+import { Badge, Button, cn } from "@octop/ui";
+import { AlertTriangle, Loader2, MessageSquare, Waves } from "lucide-react";
+import type { WorkspaceThreadItem } from "../../api/modules/workspaces";
 import { ExpertIcon } from "../../components/iconForName";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
+import { useServerTimezone } from "../../hooks/useServerTimezone";
 import type { WelcomeQuickCard } from "../../pages/Chat/components/WelcomeScreen";
 import { withExpertMention } from "../../pages/Chat/utils/expertMention";
+import { formatThreadTitle } from "../../pages/Chat/utils/threadTitle";
+import { formatCompactRelativeAge } from "./relativeAge";
+
+export interface WelcomeRecentThreadEntry {
+  thread: WorkspaceThreadItem;
+  workspaceTitle: string;
+}
 
 interface ProjectWelcomeStageProps {
   workspaceTitle?: string | null;
-  /** Folder location of the active project, shown as a context chip. */
+  /** Folder location of the active project (kept for API compatibility). */
   workspacePath?: string | null;
   workspaceIsGit?: boolean;
   workspaceMissing?: boolean;
-  /** Opens the project file dock from the context chip. */
   onOpenWorkspaceFiles?: () => void;
   agentName?: string | null;
   welcomeSuffix?: string | null;
   isTeam?: boolean;
+  ambientGlow?: boolean;
+  onToggleAmbientGlow?: () => void;
+  recentThreads?: WelcomeRecentThreadEntry[];
+  onSelectThread?: (thread: WorkspaceThreadItem) => void;
   quickCards: WelcomeQuickCard[];
   onPromptClick: (text: string, options?: { prefill?: boolean }) => void;
   composer: ReactNode;
@@ -25,24 +37,25 @@ interface ProjectWelcomeStageProps {
 
 export function ProjectWelcomeStage({
   workspaceTitle,
-  workspacePath,
-  workspaceIsGit = false,
   workspaceMissing = false,
-  onOpenWorkspaceFiles,
   agentName,
   welcomeSuffix,
   isTeam = false,
+  ambientGlow = true,
+  onToggleAmbientGlow,
+  recentThreads = [],
+  onSelectThread,
   quickCards,
   onPromptClick,
   composer,
 }: ProjectWelcomeStageProps) {
   const { t } = useTranslation();
   const user = useCurrentUser();
+  const timeZone = useServerTimezone();
   const visibleCards = quickCards.slice(0, 4);
+  const visibleRecent = recentThreads.slice(0, 4);
   const userName = (user?.display_name || user?.username || "").trim();
   const projectTitle = workspaceTitle?.trim() || "";
-  // Antigravity / DSH style: greet the person, keep the project as context
-  // rather than replacing the whole heading with a folder name.
   const heading = isTeam
     ? t("chatWelcome.teamHeading", {
         name: agentName?.trim() || t("chatWelcome.teamNameFallback"),
@@ -57,53 +70,58 @@ export function ProjectWelcomeStage({
           })
         : t("project.welcome.heading", "有什么需要处理？");
   const showSubtitle = isTeam || Boolean(agentName);
-  const showProjectChip = !isTeam && Boolean(projectTitle && workspacePath);
 
   return (
     <div
       data-testid="project-welcome-stage"
-      className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-10 sm:px-6"
+      className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-x-hidden overflow-y-auto px-4 pb-10 sm:px-6"
     >
-      <div className="flex w-full max-w-190 flex-col items-center">
+      {ambientGlow && (
+        <div
+          aria-hidden
+          data-testid="project-welcome-ambient-glow"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <div className="absolute top-1/2 left-1/2 h-[380px] w-[820px] -translate-x-1/2 -translate-y-1/2">
+            <div className="absolute top-0 -left-16 h-[320px] w-[420px] rounded-full bg-sky-400/20 blur-[90px] dark:bg-indigo-500/12" />
+            <div className="absolute top-4 -right-12 h-[300px] w-[400px] rounded-full bg-orange-300/22 blur-[90px] dark:bg-amber-500/10" />
+          </div>
+        </div>
+      )}
+
+      {onToggleAmbientGlow && (
+        <div className="absolute top-3 right-3 z-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onToggleAmbientGlow}
+            aria-pressed={ambientGlow}
+            aria-label={t("project.welcome.toggleGlow", "切换背景动效")}
+            title={t("project.welcome.toggleGlow", "切换背景动效")}
+            className={cn(
+              "size-7 rounded-md hover:bg-accent/70 hover:text-foreground",
+              ambientGlow ? "text-foreground/75" : "text-muted-foreground/60",
+            )}
+          >
+            <Waves className="size-4" aria-hidden />
+          </Button>
+        </div>
+      )}
+
+      <div className="relative z-1 flex w-full max-w-190 flex-col items-center">
         <h1 className="m-0 text-center text-2xl leading-tight font-semibold tracking-tight text-foreground sm:text-[28px]">
           {heading}
         </h1>
 
-        {showProjectChip && (
-          <button
-            type="button"
-            disabled={workspaceMissing || !onOpenWorkspaceFiles}
-            onClick={onOpenWorkspaceFiles}
-            title={workspacePath ?? undefined}
-            data-testid="project-welcome-context"
-            className={cn(
-              "mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-card/60 px-2.5 py-1 text-xs text-muted-foreground transition-colors",
-              !workspaceMissing &&
-                onOpenWorkspaceFiles &&
-                "cursor-pointer hover:border-border hover:bg-accent hover:text-foreground",
-              (workspaceMissing || !onOpenWorkspaceFiles) && "cursor-default",
-            )}
+        {!isTeam && workspaceMissing && (
+          <Badge
+            variant="outline"
+            className="mt-2.5 gap-1 border-amber-500/40 px-2 py-0.5 text-[11px] text-amber-600 dark:text-amber-400"
           >
-            {workspaceMissing ? (
-              <AlertTriangle className="size-3.5 shrink-0 text-amber-500" />
-            ) : (
-              <FolderOpen className="size-3.5 shrink-0" />
-            )}
-            <span className="min-w-0 truncate font-mono text-[11px]">
-              {workspacePath}
-            </span>
-            {workspaceIsGit && !workspaceMissing && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 border-l border-border/70 pl-1.5">
-                <GitBranch className="size-3" />
-                Git
-              </span>
-            )}
-            {workspaceMissing && (
-              <span className="shrink-0 text-amber-600 dark:text-amber-400">
-                {t("project.sidebar.missingDir", "目录不存在")}
-              </span>
-            )}
-          </button>
+            <AlertTriangle className="size-3" aria-hidden />
+            {t("project.sidebar.missingDir", "目录不存在")}
+          </Badge>
         )}
 
         {showSubtitle && (
@@ -132,8 +150,69 @@ export function ProjectWelcomeStage({
           {composer}
         </div>
 
+        {visibleRecent.length > 0 && onSelectThread && (
+          <section
+            data-testid="project-welcome-recent"
+            className="mt-6 w-full max-w-170"
+          >
+            <h2 className="m-0 mb-1.5 px-2.5 text-xs font-medium text-muted-foreground">
+              {t("project.welcome.continueRecent", "接着上次继续")}
+            </h2>
+            <div className="space-y-0.5">
+              {visibleRecent.map(({ thread, workspaceTitle: wsTitle }) => {
+                const title =
+                  formatThreadTitle(thread.title) ||
+                  t("chat.newChat", "新对话");
+                const ageLabel = formatCompactRelativeAge(
+                  thread.last_active,
+                  t,
+                  timeZone,
+                );
+                return (
+                  <button
+                    key={thread.thread_id}
+                    type="button"
+                    onClick={() => onSelectThread(thread)}
+                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left text-[13px] transition-colors hover:bg-accent/70"
+                  >
+                    <span className="flex size-4 shrink-0 items-center justify-center">
+                      {thread.turn_active ? (
+                        <Loader2
+                          className="size-3.5 animate-spin text-primary"
+                          aria-hidden
+                        />
+                      ) : thread.awaiting_user ? (
+                        <span
+                          className="size-2 rounded-full bg-amber-500"
+                          aria-hidden
+                        />
+                      ) : (
+                        <MessageSquare
+                          className="size-3.5 text-muted-foreground/80"
+                          aria-hidden
+                        />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-medium text-foreground/90">
+                      {title}
+                    </span>
+                    {ageLabel && (
+                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                        {ageLabel}
+                      </span>
+                    )}
+                    <span className="max-w-36 shrink-0 truncate text-xs text-muted-foreground/80">
+                      {wsTitle}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {visibleCards.length > 0 && (
-          <div className="mt-3 flex w-full flex-wrap items-center justify-center gap-2">
+          <div className="mt-4 flex w-full flex-wrap items-center justify-center gap-2">
             {visibleCards.map((card, idx) => (
               <button
                 key={`${card.expertName ?? ""}-${card.title}-${idx}`}

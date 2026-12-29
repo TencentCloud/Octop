@@ -10,6 +10,7 @@ export interface ProjectExpertPickerProps {
   selectedExpertId: string | null;
   disabled?: boolean;
   onSelectExpert: (expertId: string | null) => void;
+  variant?: "pill" | "inline";
 }
 
 export default function ProjectExpertPicker({
@@ -17,7 +18,9 @@ export default function ProjectExpertPicker({
   selectedExpertId,
   disabled = false,
   onSelectExpert,
+  variant = "pill",
 }: ProjectExpertPickerProps) {
+  const inline = variant === "inline";
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
@@ -38,8 +41,14 @@ export default function ProjectExpertPicker({
   );
 
   return (
-    <div className="inline-flex max-w-[260px] items-center gap-0.5 rounded-full border border-border/60 bg-muted/50 px-1 py-0.5">
-      {selected && !disabled && (
+    <div
+      className={cn(
+        "inline-flex max-w-[260px] items-center gap-0.5",
+        !inline &&
+          "rounded-full border border-border/60 bg-muted/50 px-1 py-0.5",
+      )}
+    >
+      {selected && !disabled && !inline && (
         <button
           type="button"
           onClick={() => onSelectExpert(null)}
@@ -58,7 +67,12 @@ export default function ProjectExpertPicker({
               size="sm"
               disabled={disabled}
               data-testid="project-expert-picker-trigger"
-              className="h-6 max-w-56 gap-1.5 rounded-full border-0 bg-transparent px-2 text-xs font-normal text-foreground hover:bg-background/70"
+              className={cn(
+                "h-6 max-w-56 gap-1.5 border-0 bg-transparent text-xs font-normal",
+                inline
+                  ? "rounded-md px-1.5 text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                  : "rounded-full px-2 text-foreground hover:bg-background/70",
+              )}
             >
               {selected ? (
                 <Sparkles className="size-3.5 shrink-0 text-primary" />

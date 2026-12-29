@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Alert, Badge, Button, cn } from "@octop/ui";
 import {
   AlertTriangle,
   FolderOpen,
   GitBranch,
+  LayoutDashboard,
   PanelRightClose,
   PanelRightOpen,
   SquareTerminal,
@@ -37,7 +38,12 @@ import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellCo
 import { ProjectStageHeader } from "@/layouts/ProjectWorkspaceLayout/ProjectStageHeader";
 import { ProjectBottomTerminal } from "@/layouts/ProjectWorkspaceLayout/ProjectBottomTerminal";
 import { ProjectDockLauncher } from "@/layouts/ProjectWorkspaceLayout/ProjectDockLauncher";
-import { ProjectWelcomeStage } from "@/layouts/ProjectWorkspaceLayout/ProjectWelcomeStage";
+import {
+  ProjectWelcomeStage,
+  type WelcomeRecentThreadEntry,
+} from "@/layouts/ProjectWorkspaceLayout/ProjectWelcomeStage";
+import { ProjectOverviewPanel } from "@/layouts/ProjectWorkspaceLayout/ProjectOverviewPanel";
+import { ProjectColumnWidthResizer } from "@/layouts/ProjectWorkspaceLayout/ProjectColumnWidthResizer";
 import type { ChatPageSession } from "./useChatPageSession";
 import type { ChatPageComposer as ChatPageComposerState } from "./useChatPageComposer";
 import type { ChatPageActions } from "./useChatPageActions";
@@ -69,6 +75,7 @@ export function ChatPageView(outer: ChatPageViewProps) {
     </>
   );
   const projectShell = useProjectShell();
+  const chatPageRef = useRef<HTMLDivElement | null>(null);
   const isFramedProject = Boolean(outer.isProjectLayout && projectShell);
   const projectFramedDesktop = isFramedProject && !outer.isMobile;
   const useCenteredWelcome =
@@ -85,6 +92,38 @@ export function ChatPageView(outer: ChatPageViewProps) {
   const activeWsMissing = activeWs?.path_status === "missing_dir";
   const terminalWorkspaceId =
     outer.effectiveWorkspaceId ?? activeWs?.workspace_id ?? null;
+
+  const welcomeRecentThreads = useMemo<WelcomeRecentThreadEntry[]>(() => {
+    if (!projectShell || !useCenteredWelcome) return [];
+    const seen = new Set<string>();
+    const out: WelcomeRecentThreadEntry[] = [];
+    const push = (
+      thread: WelcomeRecentThreadEntry["thread"],
+      workspaceTitle: string,
+    ) => {
+      if (seen.has(thread.thread_id)) return;
+      seen.add(thread.thread_id);
+      out.push({ thread, workspaceTitle });
+    };
+    if (activeWs) {
+      for (const th of activeWs.threads) push(th, activeWs.title);
+    }
+    if (out.length === 0) {
+      for (const ws of projectShell.workspaces) {
+        for (const th of ws.threads) push(th, ws.title);
+      }
+      const ungroupedLabel = outer.t(
+        "project.sidebar.ungroupedTitle",
+        "其他对话",
+      );
+      for (const th of projectShell.ungroupedThreads) {
+        push(th, ungroupedLabel);
+      }
+    }
+    return out
+      .sort((a, b) => (b.thread.last_active ?? 0) - (a.thread.last_active ?? 0))
+      .slice(0, 4);
+  }, [activeWs, outer, projectShell, useCenteredWelcome]);
 
   const projectHeaderLeft =
     hasActiveThreadHeader && outer.activeSession && outer.activeSessionTitle ? (
@@ -221,13 +260,44 @@ export function ChatPageView(outer: ChatPageViewProps) {
               <SquareTerminal className="size-4" />
             </Button>
           )}
+        {!outer.sharedExpertViewer && !outer.isMobile && (
+          <Button
+            type="button"
+            variant={
+              projectShell.overviewOpen && !outer.rightDockSplit
+                ? "secondary"
+                : "ghost"
+            }
+            size="icon"
+            onClick={() => {
+              const nextOpen = !(
+                projectShell.overviewOpen && !outer.rightDockSplit
+              );
+              if (nextOpen && outer.dockOpen && outer.dockMode === "right") {
+                outer.handleDockClose();
+              }
+              projectShell.onSetOverviewOpen(nextOpen);
+            }}
+            aria-label={outer.t("project.overview.title", "项目概览")}
+            title={outer.t("project.overview.title", "项目概览")}
+            aria-pressed={projectShell.overviewOpen && !outer.rightDockSplit}
+            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+          >
+            <LayoutDashboard className="size-4" />
+          </Button>
+        )}
         {!outer.sharedExpertViewer && (
           <Button
             type="button"
             variant={outer.dockOpen ? "secondary" : "ghost"}
             size="icon"
             disabled={!outer.agentChatReady && !outer.effectiveWorkspaceId}
-            onClick={outer.toggleSidePanel}
+            onClick={() => {
+              if (!outer.dockOpen) {
+                projectShell.onSetOverviewOpen(false);
+              }
+              outer.toggleSidePanel();
+            }}
             aria-label={
               outer.dockOpen
                 ? outer.t("chat.closeSidePanel", "收起侧栏")
@@ -278,6 +348,10 @@ export function ChatPageView(outer: ChatPageViewProps) {
           agentName={outer.activeAgent?.name ?? null}
           welcomeSuffix={outer.welcomeSuffix}
           isTeam={outer.isTeamChat}
+          ambientGlow={projectShell?.welcomeAmbientGlow ?? true}
+          onToggleAmbientGlow={projectShell?.onToggleWelcomeAmbientGlow}
+          recentThreads={welcomeRecentThreads}
+          onSelectThread={projectShell?.onSelectThread}
           quickCards={outer.expertQuickCards}
           onPromptClick={outer.handlePromptClick}
           composer={<ChatPageComposer outer={outer} />}
@@ -499,6 +573,14 @@ export function ChatPageView(outer: ChatPageViewProps) {
         !outer.dockOpen &&
         !outer.agentProfileOpen && <ChatFloatingRail outer={outer} />}
 
+      {projectFramedDesktop && projectShell && !useCenteredWelcome && (
+        <ProjectColumnWidthResizer
+          chatPageRef={chatPageRef}
+          width={projectShell.chatColumnMaxWidth}
+          onWidthChange={projectShell.onChatColumnMaxWidthChange}
+        />
+      )}
+
       {!useCenteredWelcome && (
         <>
           <ChatComposerDocks outer={outer} />
@@ -529,6 +611,14 @@ export function ChatPageView(outer: ChatPageViewProps) {
           ? createPortal(outer.chatSidebarPanel, outer.chatHistoryRail)
           : null}
         <div
+          ref={chatPageRef}
+          style={
+            projectFramedDesktop && projectShell
+              ? ({
+                  "--chat-column-max": `${projectShell.chatColumnMaxWidth}px`,
+                } as CSSProperties)
+              : undefined
+          }
           className={cn(
             "chat-page relative flex h-full w-full bg-transparent [--chat-main-min:320px] [--chat-dock-gutter:8px] [--chat-column-max:960px] [--chat-column-pad-x:32px] [--chat-column-pad-x-narrow:12px] [--chat-msg-avatar-slot:48px] [--chat-msg-gutter:4px] [--chat-title-color:var(--foreground)] max-md:[--chat-column-pad-x:var(--chat-column-pad-x-narrow)] max-md:[--chat-msg-avatar-slot:36px] max-md:[--chat-msg-gutter:8px]",
             "overflow-visible",
@@ -583,6 +673,7 @@ export function ChatPageView(outer: ChatPageViewProps) {
                   isFramedProject ? (
                     <ProjectDockLauncher
                       addTab={outer.dockAddTab}
+                      workspaceTitle={activeWs?.title ?? null}
                       isMobile={outer.isMobile}
                       onClose={outer.handleDockClose}
                     />
@@ -593,8 +684,30 @@ export function ChatPageView(outer: ChatPageViewProps) {
           >
             {isFramedProject && projectShell ? (
               <div className="flex h-full min-h-0 w-full flex-col">
-                <div className="flex min-h-0 flex-1 flex-col">
-                  {mainCardBody}
+                <div className="flex min-h-0 flex-1 gap-2">
+                  <div className="flex min-w-0 min-h-0 flex-1 flex-col">
+                    {mainCardBody}
+                  </div>
+                  {projectFramedDesktop &&
+                    projectShell.overviewOpen &&
+                    !outer.rightDockSplit && (
+                      <ProjectOverviewPanel
+                        activeWorkspace={activeWs}
+                        ungroupedThreads={projectShell.ungroupedThreads}
+                        activeThreadId={outer.activeThreadId ?? null}
+                        contextUsedTokens={outer.contextUsedTokens ?? null}
+                        contextMaxTokens={outer.contextMaxTokens ?? 128_000}
+                        canTerminal={outer.canTerminal}
+                        onClose={() => projectShell.onSetOverviewOpen(false)}
+                        onOpenFiles={projectShell.onOpenWorkspaceFiles}
+                        onOpenGit={projectShell.onOpenWorkspaceGit}
+                        onOpenGitHistory={
+                          projectShell.onOpenWorkspaceGitHistory
+                        }
+                        onToggleTerminal={projectShell.onToggleBottomTerminal}
+                        onSelectThread={projectShell.onSelectThread}
+                      />
+                    )}
                 </div>
                 {outer.canTerminal &&
                   !outer.isMobile &&

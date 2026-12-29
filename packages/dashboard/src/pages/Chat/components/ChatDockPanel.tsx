@@ -78,6 +78,8 @@ interface ChatDockPanelProps {
   surfaceVisible?: boolean;
   /** Open workspace / browser / terminal / file-list tabs from the title-bar +. */
   addTab?: ChatDockAddTabHandlers;
+  /** Align dock header height with ProjectStageHeader (h-11) when framed. */
+  projectFramed?: boolean;
 }
 
 /**
@@ -107,6 +109,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
   isStreamingTurn = false,
   surfaceVisible = true,
   addTab,
+  projectFramed = false,
 }) => {
   const { t } = useTranslation();
   const currentUser = useCurrentUser();
@@ -452,6 +455,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
       title={tabBar}
       toolbarActions={toolbarActions}
       overlayMenuOpen={addTabMenuOpen}
+      projectFramed={projectFramed}
     >
       <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
         {openTabs.some((tab) => tab.kind === "files") && (

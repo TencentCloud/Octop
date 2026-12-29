@@ -40,6 +40,7 @@ export interface WorkspacePickerProps {
   locked?: boolean;
   onSelectWorkspace: (workspaceId: string | null) => void;
   onAddWorkspace?: () => void;
+  variant?: "pill" | "inline";
 }
 
 export default function WorkspacePicker({
@@ -49,7 +50,9 @@ export default function WorkspacePicker({
   locked = false,
   onSelectWorkspace,
   onAddWorkspace,
+  variant = "pill",
 }: WorkspacePickerProps) {
+  const inline = variant === "inline";
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -97,7 +100,12 @@ export default function WorkspacePicker({
             render={
               <span
                 data-testid="workspace-picker-sandbox"
-                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/70 bg-muted/60 px-2.5 text-xs text-muted-foreground"
+                className={cn(
+                  "inline-flex items-center gap-1.5 text-xs text-muted-foreground",
+                  inline
+                    ? "h-6 rounded-md px-1.5"
+                    : "h-7 rounded-md border border-border/70 bg-muted/60 px-2.5",
+                )}
               >
                 <Lock className="size-3 shrink-0" aria-hidden />
                 <span>
@@ -119,7 +127,12 @@ export default function WorkspacePicker({
       <span
         data-testid="workspace-picker-locked"
         title={selectedWorkspace?.path}
-        className="inline-flex h-7 max-w-[260px] items-center gap-1.5 rounded-md border border-border/70 bg-muted/50 px-2.5 text-xs text-muted-foreground"
+        className={cn(
+          "inline-flex max-w-[260px] items-center gap-1.5 text-xs text-muted-foreground",
+          inline
+            ? "h-6 rounded-md px-1.5"
+            : "h-7 rounded-md border border-border/70 bg-muted/50 px-2.5",
+        )}
       >
         <Folder className="size-3.5 shrink-0" aria-hidden />
         <span className="truncate">
@@ -135,10 +148,16 @@ export default function WorkspacePicker({
     ? (suffixes.get(selectedWorkspace.path) ?? "")
     : "";
 
-  const showClear = Boolean(selectedWorkspace);
+  const showClear = Boolean(selectedWorkspace) && !inline;
 
   return (
-    <div className="inline-flex max-w-[320px] items-center gap-0.5 rounded-full border border-border/60 bg-muted/50 px-1 py-0.5">
+    <div
+      className={cn(
+        "inline-flex max-w-[320px] items-center gap-0.5",
+        !inline &&
+          "rounded-full border border-border/60 bg-muted/50 px-1 py-0.5",
+      )}
+    >
       {showClear && (
         <button
           type="button"
@@ -163,7 +182,12 @@ export default function WorkspacePicker({
               variant="ghost"
               size="sm"
               data-testid="workspace-picker-trigger"
-              className="h-6 max-w-65 gap-1.5 rounded-full border-0 bg-transparent px-2 text-xs font-normal text-foreground hover:bg-background/70"
+              className={cn(
+                "h-6 max-w-65 gap-1.5 border-0 bg-transparent text-xs font-normal",
+                inline
+                  ? "rounded-md px-1.5 text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                  : "rounded-full px-2 text-foreground hover:bg-background/70",
+              )}
             >
               <Folder className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate">
