@@ -50,7 +50,7 @@ function separate(
       for (let b = a + 1; b < count; b += 1) {
         let offsetX = xs[b] - xs[a];
         let offsetY = ys[b] - ys[a];
-        let distance = Math.hypot(offsetX, offsetY);
+        let distance = Math.sqrt(offsetX * offsetX + offsetY * offsetY);
         if (distance >= gap) continue;
         if (distance < 0.01) {
           // Same spot: split them along a fixed direction so the result stays stable.
@@ -147,7 +147,10 @@ export function layoutGraph(
       for (let b = a + 1; b < nodes.length; b += 1) {
         const offsetX = xs[a] - xs[b];
         const offsetY = ys[a] - ys[b];
-        const distance = Math.max(Math.hypot(offsetX, offsetY), 0.01);
+        const distance = Math.max(
+          Math.sqrt(offsetX * offsetX + offsetY * offsetY),
+          0.01,
+        );
         const push = (ideal * ideal) / distance;
         dx[a] += (offsetX / distance) * push;
         dy[a] += (offsetY / distance) * push;
@@ -158,7 +161,10 @@ export function layoutGraph(
     for (const [a, b] of links) {
       const offsetX = xs[a] - xs[b];
       const offsetY = ys[a] - ys[b];
-      const distance = Math.max(Math.hypot(offsetX, offsetY), 0.01);
+      const distance = Math.max(
+        Math.sqrt(offsetX * offsetX + offsetY * offsetY),
+        0.01,
+      );
       const pull = (distance * distance) / ideal;
       dx[a] -= (offsetX / distance) * pull;
       dy[a] -= (offsetY / distance) * pull;
@@ -171,7 +177,10 @@ export function layoutGraph(
       // A pull to the middle keeps unconnected nodes from drifting away for good.
       dx[index] += (centerX - xs[index]) * GRAVITY;
       dy[index] += (centerY - ys[index]) * GRAVITY;
-      const move = Math.max(Math.hypot(dx[index], dy[index]), 0.01);
+      const move = Math.max(
+        Math.sqrt(dx[index] * dx[index] + dy[index] * dy[index]),
+        0.01,
+      );
       const capped = Math.min(move, limit);
       xs[index] += (dx[index] / move) * capped;
       ys[index] += (dy[index] / move) * capped;

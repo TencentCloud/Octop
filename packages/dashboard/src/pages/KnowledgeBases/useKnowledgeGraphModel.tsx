@@ -7,45 +7,31 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
   type ReactNode,
 } from "react";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { knowledgeQueryKeys, useAppQueryClient } from "@/lib/queryClient";
 import { App, Popconfirm } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   knowledgeBasesApi,
-  type KnowledgeGraph,
   type KnowledgeGraphEntityDetail,
 } from "@/api/modules/knowledgeBases";
 import { apiErrorMessage } from "@/utils/apiError";
 import { type GraphLocateRequest } from "./KnowledgeGraphCanvas";
-import { layoutGraph } from "./knowledgeGraphLayout";
+import { useKnowledgeGraphLayout } from "./useKnowledgeGraphLayout";
 import { ENTITY_TYPES, entityType } from "./knowledgeGraphView";
 
-export const TYPE_COLORS: Record<string, string> = {
-  person: "#4c8df6",
-  organization: "#9a6ae8",
-  location: "#2fa87a",
-  product: "#f08c3a",
-  technology: "#18a5b8",
-  event: "#e5607c",
-  document: "#b08a4f",
-  concept: "#7d8ce0",
-  time: "#c9a227",
-  other: "#8c96a3",
-};
-
-export const CANVAS_WIDTH = 760;
-export const CANVAS_HEIGHT = 520;
 export const NODE_LIMIT = 80;
 export const POLL_MS = 3000;
 /** Typing pauses this long before the search reaches the server. */
 export const SEARCH_DEBOUNCE_MS = 300;
 
 export function typeClass(type: string): string {
-  return `fill-[var(--graph-type-color)] bg-[var(--graph-type-color)] [--graph-type-color:${
-    TYPE_COLORS[entityType(type)]
-  }]`;
+  return `graph-type-${entityType(type)} fill-(--graph-type-color) bg-(--graph-type-color)`;
 }
 
 export function escapeRegExp(text: string): string {
@@ -86,6 +72,15 @@ export interface Props {
   actionsHost?: HTMLElement | null;
 }
 
+function subscribeVisibility(update: () => void) {
+  document.addEventListener("visibilitychange", update);
+  return () => document.removeEventListener("visibilitychange", update);
+}
+
+function isVisible() {
+  return !document.hidden && document.visibilityState !== "hidden";
+}
+
 export function useKnowledgeGraphModel({
   open,
   kbId,
@@ -98,8 +93,6 @@ export function useKnowledgeGraphModel({
 }: Props) {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const [graph, setGraph] = useState<KnowledgeGraph | null>(null);
-  const [loading, setLoading] = useState(false);
   const [building, setBuilding] = useState(false);
   const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
@@ -111,40 +104,65 @@ export function useKnowledgeGraphModel({
   const [locate, setLocate] = useState<GraphLocateRequest | null>(null);
   const [detail, setDetail] = useState<KnowledgeGraphEntityDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const requestSeq = useRef(0);
-
-  const load = useCallback(
-    async (quiet = false) => {
-      if (!kbId) return;
-      const seq = (requestSeq.current += 1);
-      if (!quiet) setLoading(true);
-      try {
-        const next = await knowledgeBasesApi.getGraph(kbId, {
-          q: search || undefined,
-          limit: NODE_LIMIT,
-        });
-        if (seq === requestSeq.current) setGraph(next);
-      } catch (error) {
-        if (!quiet) {
-          message.error(
-            apiErrorMessage(error, t("knowledgeBases.graphLoadFailed"), t),
-          );
-        }
-      } finally {
-        if (!quiet && seq === requestSeq.current) setLoading(false);
-      }
+  const client = useAppQueryClient();
+  const userId = useCurrentUser()?.id ?? null;
+  const visible = useSyncExternalStore(subscribeVisibility, isVisible);
+  const graphKey = knowledgeQueryKeys.graph(userId, kbId);
+  const query = useQuery(
+    {
+      queryKey: [...graphKey, search],
+      enabled: open && !!kbId,
+      queryFn: kbId
+        ? () =>
+            knowledgeBasesApi.getGraph(kbId, {
+              q: search || undefined,
+              limit: NODE_LIMIT,
+            })
+        : skipToken,
+      // Keep the search input mounted while the next slice loads.
+      placeholderData: (previous, last) =>
+        graphKey.every((part, i) => part === last?.queryKey[i])
+          ? previous
+          : undefined,
+      refetchIntervalInBackground: false,
+      refetchInterval: ({ state }) => {
+        if (!visible || !canBuild || !state.data?.stats.documents_pending)
+          return false;
+        // A slow read owns its full interval. Resume only once it settles.
+        if (state.fetchStatus !== "idle") return false;
+        return state.error
+          ? Math.min(POLL_MS * 2 ** state.errorUpdateCount, 30_000)
+          : POLL_MS;
+      },
     },
-    [kbId, message, search, t],
+    client,
   );
-
+  const graph = open ? query.data : undefined;
+  const loading = query.isLoading;
+  const loadError = query.isLoadingError ? query.error : null;
   useEffect(() => {
-    if (!open) return;
-    void load();
-  }, [open, load]);
+    if (open && loadError) {
+      message.error(
+        apiErrorMessage(loadError, t("knowledgeBases.graphLoadFailed"), t),
+      );
+    }
+  }, [open, loadError, message, t]);
+
+  const refreshGraph = async () => {
+    // A build may finish during a poll. Wait for the older read, then
+    // invalidate every search slice, including the currently active one.
+    await client.refetchQueries(
+      { queryKey: graphKey, type: "active", fetchStatus: "fetching" },
+      { cancelRefetch: false },
+    );
+    await client.invalidateQueries(
+      { queryKey: graphKey },
+      { cancelRefetch: false },
+    );
+  };
 
   useEffect(() => {
     if (open) return;
-    setGraph(null);
     setSearchDraft("");
     setSearch("");
     setSelectedId(null);
@@ -161,13 +179,6 @@ export function useKnowledgeGraphModel({
   }, [searchDraft, search]);
 
   const pending = graph?.stats.documents_pending ?? 0;
-  useEffect(() => {
-    // Without an extraction model nothing is running, so there is nothing to wait for.
-    if (!open || pending <= 0 || !canBuild) return;
-    const timer = window.setInterval(() => void load(true), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [open, pending, canBuild, load]);
-
   useEffect(() => {
     setPeekId(null);
     if (!open || !kbId || !selectedId) {
@@ -201,12 +212,12 @@ export function useKnowledgeGraphModel({
   // Only the set of nodes and edges decides the layout; polling must not reshuffle it.
   const layoutKey = useMemo(
     () =>
-      `${nodes.map((node) => node.id).join("|")}#${edges
-        .map((edge) => `${edge.source}>${edge.target}`)
-        .join("|")}`,
+      JSON.stringify([
+        nodes.map((node) => node.id),
+        edges.map((edge) => [edge.source, edge.target]),
+      ]),
     [nodes, edges],
   );
-  const frameRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!embedded) return;
@@ -248,48 +259,13 @@ export function useKnowledgeGraphModel({
       window.removeEventListener("resize", measure);
     };
   }, [embedded, open, loading, pending]);
-  const [frameSize, setFrameSize] = useState({
-    width: CANVAS_WIDTH,
-    height: CANVAS_HEIGHT,
-  });
-  useEffect(() => {
-    const node = frameRef.current;
-    if (!node) return;
-    const measure = () => {
-      const box = node.getBoundingClientRect();
-      if (box.width < 40 || box.height < 40) return;
-      const width = Math.max(320, Math.round(box.width));
-      const height = Math.max(280, Math.round(box.height));
-      setFrameSize((current) =>
-        current.width === width && current.height === height
-          ? current
-          : { width, height },
-      );
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [embedded, open, loading]);
-  const canvasWidth = frameSize.width;
-  const canvasHeight = frameSize.height;
-  const positions = useMemo(
-    () =>
-      layoutGraph(nodes, edges, {
-        width: canvasWidth,
-        height: canvasHeight,
-        margin: 56,
-        // A handful of search hits should stay together, not fly to the corners.
-        maxStretch: embedded
-          ? Math.min(6, Math.max(1, nodes.length / 8))
-          : undefined,
-        minGap: embedded ? 42 : undefined,
-      }),
-    // layoutKey already captures the node and edge identity.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [layoutKey, canvasWidth, canvasHeight],
+  const { frameRef, frameSize, positions } = useKnowledgeGraphLayout(
+    nodes,
+    edges,
+    layoutKey,
+    embedded,
   );
+  const { width: canvasWidth, height: canvasHeight } = frameSize;
   const typeCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const node of nodes) {
@@ -331,7 +307,7 @@ export function useKnowledgeGraphModel({
       } else {
         message.info(t("knowledgeBases.graphUpToDate"));
       }
-      await load(true);
+      await refreshGraph();
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.graphBuildFailed"), t),
@@ -347,7 +323,7 @@ export function useKnowledgeGraphModel({
       await knowledgeBasesApi.deleteGraph(kbId);
       setSelectedId(null);
       message.success(t("knowledgeBases.graphDeleted"));
-      await load(true);
+      await refreshGraph();
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.graphDeleteFailed"), t),
@@ -400,9 +376,7 @@ export function useKnowledgeGraphModel({
     t,
     message,
     graph,
-    setGraph,
     loading,
-    setLoading,
     building,
     setBuilding,
     searchDraft,
@@ -421,8 +395,6 @@ export function useKnowledgeGraphModel({
     setDetail,
     detailLoading,
     setDetailLoading,
-    requestSeq,
-    load,
     pending,
     nodes,
     edges,
@@ -430,7 +402,6 @@ export function useKnowledgeGraphModel({
     frameRef,
     bodyRef,
     frameSize,
-    setFrameSize,
     canvasWidth,
     canvasHeight,
     positions,

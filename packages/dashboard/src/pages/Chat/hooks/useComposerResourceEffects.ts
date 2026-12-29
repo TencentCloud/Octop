@@ -2,11 +2,9 @@ import { useEffect } from "react";
 import { connectorsApi } from "@/api/modules/connectors";
 import { providerApi } from "@/api/modules/provider";
 import { preferencesApi } from "@/api/modules/preferences";
-import {
-  knowledgeBasesApi,
-  type KnowledgeBase,
-  type KnowledgeCapability,
-} from "@/api/modules/knowledgeBases";
+import { useKnowledgeCatalog } from "@/hooks/useKnowledgeCatalog";
+import { isBridgeAgentId } from "@/utils/remoteExpert";
+import { ApiResponseError } from "@/api/responseError";
 import { CONNECTORS_CHANGED_EVENT } from "../../Agent/Connectors/customMcpUtils";
 import { activeModelToRef } from "./useChatContextWindow";
 import {
@@ -137,110 +135,78 @@ export function useComposerResourceEffects(outer: Record<string, any>) {
     outer.agentsLoading,
   ]);
 
+  // Local experts share the same catalog as the knowledge page. Only a
+  // bridge hop targets another server and needs its own cache and header.
+  const { capability, bases: catalog } = useKnowledgeCatalog(
+    outer.currentUserId,
+    outer.remoteBridge || isBridgeAgentId(outer.resolvedAgentId)
+      ? outer.resolvedAgentId
+      : undefined,
+    !outer.agentsLoading && !outer.teamHost,
+  );
+  const forbidden = [capability.error, catalog.error].some(
+    (error) => error instanceof ApiResponseError && error.status === 403,
+  );
   useEffect(() => {
     if (outer.agentsLoading) return;
-    if (outer.teamHost) {
-      outer.knowledgeCatalogRef.current = null;
+    if (outer.teamHost || forbidden || capability.data?.usable === false) {
+      if (!outer.teamHost) consumePendingAttachKnowledgeBaseId();
       outer.setSelectedKnowledgeBaseIds([]);
       outer.setChatKnowledgeBases(undefined);
       return;
     }
-    let cancelled = false;
+    const bases = catalog.data;
+    if (!capability.data?.usable || !bases) return;
     const pendingId = peekPendingAttachKnowledgeBaseId();
-    const agentKey = outer.resolvedAgentId ?? null;
-    const applyKnowledgeBases = (
-      bases: KnowledgeBase[],
-      consumePending: boolean,
-    ) => {
-      outer.knowledgeCatalogRef.current = { agentId: agentKey, bases };
-      outer.setChatKnowledgeBases((current: any) =>
-        current === bases ? current : bases,
-      );
-      const ownedDefaults = bases
-        .filter(
-          (base) =>
-            base.default_open &&
-            outer.currentUserId != null &&
-            base.owner_user_id === outer.currentUserId,
-        )
-        .map((base) => base.id);
-      const allowed = new Set(bases.map((base) => base.id));
-      // Peer owner_user_id rarely matches local user id — for remote
-      // experts, treat default_open flags on the peer list as usable.
-      const bridgeDefaults = outer.remoteBridge
-        ? bases.filter((base) => base.default_open).map((base) => base.id)
-        : ownedDefaults;
-      const defaults = withDefaultOpenKnowledgeBases(
-        bridgeDefaults,
-        (outer.expertKnowledgeBaseIds ?? []).filter((id: any) =>
-          allowed.has(id),
-        ),
-      );
-      const ignoreSaved =
-        outer.isNewSession ||
-        outer.sessionSourceRef.current.promotedThreadId !== null;
-      outer.setSelectedKnowledgeBaseIds((previous: any) => {
-        const base = resolveInitialConnectors({
-          // resolver is selection-generic (string ids)
-          prev: previous,
-          saved: outer.resolvedAgentId
-            ? loadSavedKnowledgeBaseIds(outer.resolvedAgentId)
-            : [],
-          hasSaved: outer.resolvedAgentId
-            ? hasSavedKnowledgeBaseIds(outer.resolvedAgentId)
-            : false,
-          defaults,
-          allowed,
-          ignorePrev: !outer.composerTouchedRef.current,
-          ignoreSaved,
-          preferPrev: outer.composerTouchedRef.current,
-        });
-        const next =
-          pendingId && allowed.has(pendingId) && !base.includes(pendingId)
-            ? [...base, pendingId]
-            : base;
-        return outer.sameIds(previous, next) ? previous : next;
+    outer.setChatKnowledgeBases(bases);
+    const ownedDefaults = bases
+      .filter(
+        (base) =>
+          base.default_open &&
+          outer.currentUserId != null &&
+          base.owner_user_id === outer.currentUserId,
+      )
+      .map((base) => base.id);
+    const allowed = new Set(bases.map((base) => base.id));
+    // Peer owner_user_id rarely matches local user id — for remote
+    // experts, treat default_open flags on the peer list as usable.
+    const bridgeDefaults = outer.remoteBridge
+      ? bases.filter((base) => base.default_open).map((base) => base.id)
+      : ownedDefaults;
+    const defaults = withDefaultOpenKnowledgeBases(
+      bridgeDefaults,
+      (outer.expertKnowledgeBaseIds ?? []).filter((id: any) => allowed.has(id)),
+    );
+    const ignoreSaved =
+      outer.isNewSession ||
+      outer.sessionSourceRef.current.promotedThreadId !== null;
+    outer.setSelectedKnowledgeBaseIds((previous: any) => {
+      const base = resolveInitialConnectors({
+        // resolver is selection-generic (string ids)
+        prev: previous,
+        saved: outer.resolvedAgentId
+          ? loadSavedKnowledgeBaseIds(outer.resolvedAgentId)
+          : [],
+        hasSaved: outer.resolvedAgentId
+          ? hasSavedKnowledgeBaseIds(outer.resolvedAgentId)
+          : false,
+        defaults,
+        allowed,
+        ignorePrev: !outer.composerTouchedRef.current,
+        ignoreSaved,
+        preferPrev: outer.composerTouchedRef.current,
       });
-      if (consumePending && pendingId) consumePendingAttachKnowledgeBaseId();
-    };
-    // Same expert: recompute chips from the list already on screen so a new
-    // chat or a refreshed default does not blank the picker while the
-    // request is in flight.
-    const cachedKnowledge = outer.knowledgeCatalogRef.current;
-    if (cachedKnowledge && cachedKnowledge.agentId === agentKey) {
-      applyKnowledgeBases(cachedKnowledge.bases, false);
-    }
-
-    const loadCapability = (): Promise<KnowledgeCapability> =>
-      knowledgeBasesApi.getCapability(outer.resolvedAgentId);
-    const loadBases = (): Promise<KnowledgeBase[]> =>
-      knowledgeBasesApi.list(outer.resolvedAgentId);
-
-    void loadCapability()
-      .then((capability) => {
-        if (cancelled) return;
-        if (!capability.usable) {
-          if (pendingId) consumePendingAttachKnowledgeBaseId();
-          outer.knowledgeCatalogRef.current = null;
-          outer.setChatKnowledgeBases(undefined);
-          outer.setSelectedKnowledgeBaseIds([]);
-          return;
-        }
-        return loadBases().then((bases) => {
-          if (cancelled) return;
-          applyKnowledgeBases(bases, true);
-        });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        if (outer.knowledgeCatalogRef.current?.agentId !== agentKey) {
-          outer.setChatKnowledgeBases(undefined);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
+      const next =
+        pendingId && allowed.has(pendingId) && !base.includes(pendingId)
+          ? [...base, pendingId]
+          : base;
+      return outer.sameIds(previous, next) ? previous : next;
+    });
+    if (pendingId) consumePendingAttachKnowledgeBaseId();
   }, [
+    capability.data?.usable,
+    catalog.data,
+    forbidden,
     outer.resolvedAgentId,
     outer.currentUserId,
     outer.isNewSession,

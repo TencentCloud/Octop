@@ -1,8 +1,10 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, type SetStateAction } from "react";
 import {
   knowledgeBasesApi,
+  type KnowledgeBase,
   type KnowledgeCapability,
 } from "@/api/modules/knowledgeBases";
+import { knowledgeQueryKeys } from "@/lib/queryClient";
 import { apiErrorMessage, isNotFoundApiError } from "@/utils/apiError";
 import { KNOWLEDGE_DOC_TREE_ROOT } from "./knowledgeFolder";
 import {
@@ -37,13 +39,12 @@ export function useKnowledgeBasesLoaders(
     message,
     onnxDownloadTimer,
     onnxExpandedRef,
+    queries,
+    user,
     resetBrowserCaches,
     selected,
     selectedIdRef,
     setBaseView,
-    setBases,
-    setCapability,
-    setCapabilityStatus,
     setCatalog,
     setCurrentFolder,
     setDetailLoading,
@@ -52,27 +53,15 @@ export function useKnowledgeBasesLoaders(
     setDownloadProgress,
     setDownloadProgressLabel,
     setDownloadProgressOpen,
-    setFeatureBackend,
-    setFeatureEnabledDraft,
-    setFeatureModel,
     setFeatureOptionsLoading,
-    setFeatureProviderId,
     setFolderPages,
     setGraphProviders,
     setInBase,
-    setLoading,
-    setOcrBackend,
-    setOcrEnabledDraft,
-    setOcrModel,
-    setOcrProviderId,
     setOcrRemoteProviders,
     setOnnxDownloading,
     setOnnxExpanded,
     setOnnxExpanding,
     setRemoteProviders,
-    setRerankEnabledDraft,
-    setRerankModel,
-    setRerankProviderId,
     setRerankProviders,
     setSelected,
     statusPollCursorRef,
@@ -81,6 +70,59 @@ export function useKnowledgeBasesLoaders(
     t,
   } = kbPage;
 
+  const { client, bases, capability } = queries;
+  const userId = user?.id ?? null;
+
+  // Mutations either return the updated rows/settings or ask for a fresh list.
+  // Fence off any older background read before writing the mutation result.
+  const setBases = (next: SetStateAction<KnowledgeBase[]>) => {
+    const queryKey = knowledgeQueryKeys.bases(userId);
+    void client.cancelQueries({ queryKey });
+    client.setQueryData<KnowledgeBase[]>(queryKey, (rows) =>
+      typeof next === "function" ? next(rows ?? []) : next,
+    );
+  };
+  const setCapability = (next: SetStateAction<KnowledgeCapability | null>) => {
+    const queryKey = knowledgeQueryKeys.capability(userId);
+    void client.cancelQueries({ queryKey });
+    client.setQueryData<KnowledgeCapability>(
+      queryKey,
+      (current) =>
+        (typeof next === "function" ? next(current ?? null) : next) ??
+        undefined,
+    );
+  };
+  const loadBases = useCallback(
+    () =>
+      client.invalidateQueries({ queryKey: knowledgeQueryKeys.bases(userId) }),
+    [client, userId],
+  );
+  const loadCapability = useCallback(
+    () =>
+      client.invalidateQueries({
+        queryKey: knowledgeQueryKeys.capability(userId),
+      }),
+    [client, userId],
+  );
+
+  useEffect(() => {
+    const rows = bases.data;
+    if (rows) {
+      setSelected((current) =>
+        current && !rows.some((row) => row.id === current.id) ? null : current,
+      );
+    }
+  }, [bases.data, setSelected]);
+
+  const loadError = bases.error ?? capability.error;
+  useEffect(() => {
+    if (loadError) {
+      message.error(
+        apiErrorMessage(loadError, t("knowledgeBases.loadFailed"), t),
+      );
+    }
+  }, [loadError, message, t]);
+
   const handleBaseForbidden = useCallback(() => {
     resetBrowserCaches();
     setSelected(null);
@@ -88,47 +130,14 @@ export function useKnowledgeBasesLoaders(
     setInBase(false);
     setBaseView("docs");
     void loadBases();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadBases defined below
-  }, [resetBrowserCaches]);
-  const loadBases = useCallback(async () => {
-    try {
-      const rows = await knowledgeBasesApi.list();
-      setBases(rows);
-      setSelected((current) =>
-        current && !rows.some((row) => row.id === current.id) ? null : current,
-      );
-    } catch (error) {
-      message.error(apiErrorMessage(error, t("knowledgeBases.loadFailed"), t));
-    }
-  }, [t]);
-
-  const loadCapability =
-    useCallback(async (): Promise<KnowledgeCapability | null> => {
-      setCapabilityStatus("loading");
-      try {
-        const nextCapability = await knowledgeBasesApi.getCapability();
-        setCapability(nextCapability);
-        setCapabilityStatus("ready");
-        setFeatureModel(nextCapability.selected_model || undefined);
-        setFeatureBackend(nextCapability.backend);
-        setFeatureProviderId(nextCapability.provider_id || undefined);
-        setFeatureEnabledDraft(Boolean(nextCapability.feature_enabled));
-        setOcrEnabledDraft(Boolean(nextCapability.ocr?.enabled));
-        setOcrBackend(nextCapability.ocr?.backend ?? "onnx");
-        setOcrModel(nextCapability.ocr?.model || "rapidocr");
-        setOcrProviderId(nextCapability.ocr?.provider_id || undefined);
-        setRerankEnabledDraft(Boolean(nextCapability.rerank?.enabled));
-        setRerankProviderId(nextCapability.rerank?.provider_id || undefined);
-        setRerankModel(nextCapability.rerank?.model || undefined);
-        return nextCapability;
-      } catch (error) {
-        setCapabilityStatus("error");
-        message.error(
-          apiErrorMessage(error, t("knowledgeBases.loadFailed"), t),
-        );
-        return null;
-      }
-    }, [t]);
+  }, [
+    resetBrowserCaches,
+    loadBases,
+    setSelected,
+    setDocuments,
+    setInBase,
+    setBaseView,
+  ]);
 
   const loadEmbeddingOptions = useCallback(
     async (allOnnx = false) => {
@@ -225,6 +234,7 @@ export function useKnowledgeBasesLoaders(
       if (status === "done") {
         try {
           await knowledgeBasesApi.activateOnnx(modelId);
+          void loadCapability();
           message.success(t("knowledgeBases.onnxServiceEnabled"));
         } catch (activateError) {
           message.success(t("models.onnxDownloadDone", { model: modelId }));
@@ -240,7 +250,16 @@ export function useKnowledgeBasesLoaders(
       }
       message.error(error || t("models.onnxDownloadFailed"));
     },
-    [loadEmbeddingOptions, stopOnnxDownloadWatch, t],
+    [
+      loadCapability,
+      loadEmbeddingOptions,
+      stopOnnxDownloadWatch,
+      message,
+      onnxExpandedRef,
+      setDownloadProgressOpen,
+      setOnnxDownloading,
+      t,
+    ],
   );
 
   const watchOnnxDownloadStatus = useCallback(
@@ -380,12 +399,6 @@ export function useKnowledgeBasesLoaders(
       return next;
     });
   }, [currentFolder]);
-
-  useEffect(() => {
-    void Promise.all([loadBases(), loadCapability()]).finally(() =>
-      setLoading(false),
-    );
-  }, [loadBases, loadCapability]);
 
   // Load folder page lazily when navigating to a folder in v2 mode.
   useEffect(() => {
@@ -552,6 +565,8 @@ export function useKnowledgeBasesLoaders(
     selected,
   ]);
   return {
+    setBases,
+    setCapability,
     loadBases,
     loadCapability,
     loadEmbeddingOptions,

@@ -1,5 +1,18 @@
 import type { LayoutPoint } from "./knowledgeGraphLayout";
 
+export const TYPE_COLORS: Record<string, string> = {
+  person: "#4c8df6",
+  organization: "#9a6ae8",
+  location: "#2fa87a",
+  product: "#f08c3a",
+  technology: "#18a5b8",
+  event: "#e5607c",
+  document: "#b08a4f",
+  concept: "#7d8ce0",
+  time: "#c9a227",
+  other: "#8c96a3",
+};
+
 export const ENTITY_TYPES = [
   "person",
   "organization",
@@ -137,8 +150,8 @@ export interface LabelCandidate {
 /** Rough rendered width: CJK glyphs are about one em, Latin about 0.6 em. */
 export function textWidth(text: string, fontSize: number): number {
   let width = 0;
-  for (const char of text) {
-    width += /[\u2e80-\uffff]/.test(char) ? fontSize : fontSize * 0.6;
+  for (let i = 0; i < text.length; i += 1) {
+    width += text.charCodeAt(i) >= 0x2e80 ? fontSize : fontSize * 0.6;
   }
   return width;
 }

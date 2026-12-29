@@ -4,6 +4,8 @@ import "./styles/components.css";
 import "./styles/layout.css";
 import "./styles/pages.css";
 
+import { QueryClientProvider } from "@tanstack/react-query";
+import { appQueryClient } from "./lib/queryClient";
 import dayjs from "dayjs";
 import "dayjs/locale/zh-cn";
 import { useEffect } from "react";
@@ -105,9 +107,11 @@ function App() {
     // Suspense fallback, so a nav click looks like it did nothing.
     <BrowserRouter basename={routerBasename()} useTransitions={false}>
       <GlobalErrorBoundary>
-        <ThemeProvider>
-          <ThemedApp />
-        </ThemeProvider>
+        <QueryClientProvider client={appQueryClient}>
+          <ThemeProvider>
+            <ThemedApp />
+          </ThemeProvider>
+        </QueryClientProvider>
       </GlobalErrorBoundary>
     </BrowserRouter>
   );
