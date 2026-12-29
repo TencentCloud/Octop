@@ -141,30 +141,36 @@ export default function TencentCloudAuthModal({
       popup = openSsoPopup();
     }
     try {
-      const started =
-        mode === "login"
-          ? await tencentCloudAuthApi.startOauthLogin("/chat")
-          : await tencentCloudAuthApi.startOauthBind("/chat");
+      let started;
+      if (mode === "login") {
+        started = await tencentCloudAuthApi.startOauthLogin("/chat");
+      } else {
+        started = await tencentCloudAuthApi.startOauthBind("/chat");
+      }
       if (started.flow === "callback") {
-        if (popup && !popup.closed) {
-          popup.location.href = started.auth_url;
-        } else {
-          popup?.close();
+        let reused = false;
+        if (popup) {
+          if (!popup.closed) {
+            popup.location.href = started.auth_url;
+            reused = true;
+          }
+        }
+        if (!reused) {
+          if (popup) popup.close();
           window.open(started.auth_url, "_blank", "noopener,noreferrer");
         }
         message.info(t("tencentAuth.callbackOpened"));
-        return;
+      } else {
+        if (popup) popup.close();
+        setAuthUrl(started.auth_url);
+        setAuthState(started.state);
+        window.open(started.auth_url, "_blank", "noopener,noreferrer");
       }
-      popup?.close();
-      setAuthUrl(started.auth_url);
-      setAuthState(started.state);
-      window.open(started.auth_url, "_blank", "noopener,noreferrer");
     } catch (error) {
       popup?.close();
       message.error(apiErrorMessage(error, t("cloud.authFailed"), t));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   const submitOauthCode = async (raw: string) => {
@@ -186,7 +192,7 @@ export default function TencentCloudAuthModal({
         );
         message.success(t("tencentAuth.loginSuccess"));
         onClose();
-        await onLoginSuccess?.(res);
+        if (onLoginSuccess) await onLoginSuccess(res);
       } else {
         const next = await tencentCloudAuthApi.completeOauthBind(
           trimmed,
@@ -195,13 +201,12 @@ export default function TencentCloudAuthModal({
         message.success(t("cloud.authSuccess"));
         setSwitching(false);
         onClose();
-        await onBindSuccess?.(next);
+        if (onBindSuccess) await onBindSuccess(next);
       }
     } catch (error) {
       message.error(apiErrorMessage(error, t("cloud.authFailed"), t));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   const submitFromClipboard = async () => {
@@ -224,12 +229,11 @@ export default function TencentCloudAuthModal({
       const next = await tencentCloudAuthApi.importFromTccli();
       message.success(t("cloud.importSuccess"));
       onClose();
-      await onBindSuccess?.(next);
+      if (onBindSuccess) await onBindSuccess(next);
     } catch (error) {
       message.error(apiErrorMessage(error, t("cloud.importFailed"), t));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   const handleCamSubmit = async (values: CamFormValues) => {
@@ -259,19 +263,18 @@ export default function TencentCloudAuthModal({
         const res = await tencentCloudAuthApi.loginWithCam(payload);
         message.success(t("tencentAuth.loginSuccess"));
         onClose();
-        await onLoginSuccess?.(res);
+        if (onLoginSuccess) await onLoginSuccess(res);
       } else {
         const next = await tencentCloudAuthApi.bindCam(payload);
         message.success(t("tencentAuth.camBindSuccess"));
         setSwitching(false);
         onClose();
-        await onBindSuccess?.(next);
+        if (onBindSuccess) await onBindSuccess(next);
       }
     } catch (error) {
       message.error(apiErrorMessage(error, t("cloud.authFailed"), t));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   const handleRefresh = async () => {
@@ -281,32 +284,31 @@ export default function TencentCloudAuthModal({
       if (next.authorized) {
         message.success(t("cloud.refreshSuccess"));
       } else {
-        message.warning(next.error || t("cloud.refreshFailed"));
+        let warnMsg = t("cloud.refreshFailed");
+        if (next.error) warnMsg = next.error;
+        message.warning(warnMsg);
       }
-      await onBindSuccess?.(next);
+      if (onBindSuccess) await onBindSuccess(next);
     } catch (error) {
       message.error(apiErrorMessage(error, t("cloud.refreshFailed"), t));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   const handleDisconnect = async (unlinkLogin: boolean) => {
     setBusy(true);
+    const successMsg = unlinkLogin
+      ? t("tencentAuth.unlinkedSuccess")
+      : t("tencentAuth.disconnectedSuccess");
     try {
       await tencentCloudAuthApi.unbindAccount(unlinkLogin);
-      message.success(
-        unlinkLogin
-          ? t("tencentAuth.unlinkedSuccess")
-          : t("tencentAuth.disconnectedSuccess"),
-      );
+      message.success(successMsg);
       onClose();
-      await onUnbindSuccess?.();
+      if (onUnbindSuccess) await onUnbindSuccess();
     } catch (error) {
       message.error(apiErrorMessage(error, t("account.ssoUnbindFailed"), t));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   const oauthBody = (
