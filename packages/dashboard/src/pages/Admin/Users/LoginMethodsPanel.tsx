@@ -318,6 +318,8 @@ export default function LoginMethodsPanel({
     void loadSettings(false);
   };
 
+  const isContainedDrawer = activeDrawer === "oidc" || activeDrawer === "ldap";
+
   return (
     <div className={cn(PANEL_SHELL_CLASS, "w-full pb-6")}>
       <TabPanelHeader
@@ -583,9 +585,23 @@ export default function LoginMethodsPanel({
         onClose={closeDrawer}
         width={700}
         destroyOnHidden
-        styles={{ body: { padding: "16px 20px 28px" } }}
+        classNames={{
+          body: isContainedDrawer
+            ? "md:flex md:flex-col md:overflow-hidden"
+            : undefined,
+        }}
+        styles={{
+          body: {
+            padding: isContainedDrawer ? "16px 20px 20px" : "16px 20px 28px",
+          },
+        }}
       >
-        <div className="[&_.grid]:grid-cols-1! [&_aside]:static! [&_aside]:order-[-1]! [&_aside]:col-start-auto! [&_aside]:row-start-auto!">
+        <div
+          className={cn(
+            "[&_.grid]:grid-cols-1! [&_aside]:static! [&_aside]:order-[-1]! [&_aside]:col-start-auto! [&_aside]:row-start-auto!",
+            isContainedDrawer && "md:flex md:min-h-0 md:flex-1 md:flex-col",
+          )}
+        >
           {activeDrawer === "tencent_cloud" ? (
             <TencentCloudConfigContent
               isLastActiveMethod={isLastActiveAlternative("tencent_cloud")}
