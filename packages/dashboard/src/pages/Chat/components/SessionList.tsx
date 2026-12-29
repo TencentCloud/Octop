@@ -384,7 +384,7 @@ export default function SessionList({
       <div className="mb-2.5 flex shrink-0 items-center gap-1.5 px-3">
         <ChatNavScopeTabs value={navScope} onChange={setNavScope} />
       </div>
-      <div className="mb-2.5 flex shrink-0 items-center gap-1.5 px-3">
+      <div className="mb-1 flex shrink-0 items-center gap-1.5 px-3">
         <ChatNavCreateButton
           scope={navScope}
           onCreate={() => navCreate.open(navScope)}
@@ -397,7 +397,7 @@ export default function SessionList({
       </div>
       <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
 
-      <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pt-2 pb-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pt-1 pb-3">
         {listedAgents.length === 0 &&
         (searching || catalog.loading || hiddenAgents.length === 0) ? (
           searching || catalog.loading ? (
@@ -416,7 +416,7 @@ export default function SessionList({
               </p>
               <button
                 type="button"
-                className="cursor-pointer border-0 bg-transparent p-0 text-left text-[13px] font-medium text-primary hover:underline"
+                className="mt-1 inline-flex h-7.5 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-input bg-card px-3 text-xs leading-none font-medium text-foreground shadow-none transition-[background-color,border-color,color] duration-150 hover:border-(--border-strong) hover:bg-muted focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-1"
                 onClick={() => navigate("/experts")}
               >
                 {t("chat.goToExperts")}
