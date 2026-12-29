@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { message } from "@octop/ui";
 import { useMemoizedFn, useUnmountedRef } from "ahooks";
 import {
   knowledgeBasesApi,
@@ -18,7 +19,6 @@ export function useKnowledgeDepsInstall({
   capability,
   featureModalOpen,
   loadEmbeddingOptions,
-  message,
   setCapability,
   t,
 }: KnowledgeBasesState & KnowledgeBasesLoaders) {

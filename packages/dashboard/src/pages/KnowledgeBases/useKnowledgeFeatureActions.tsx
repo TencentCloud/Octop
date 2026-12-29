@@ -78,9 +78,8 @@ export function useKnowledgeFeatureActions(
         ok: false,
         error: error instanceof Error ? error.message : String(error),
       });
-    } finally {
-      setOnnxProbing(false);
     }
+    setOnnxProbing(false);
   };
 
   const saveFeature = async (confirmed = false) => {
@@ -93,9 +92,8 @@ export function useKnowledgeFeatureActions(
         message.error(
           apiErrorMessage(error, t("knowledgeBases.featureSaveFailed"), t),
         );
-      } finally {
-        setFeatureSaving(false);
       }
+      setFeatureSaving(false);
       return;
     }
     if (!featureModel || (featureBackend === "remote" && !featureProviderId)) {
@@ -145,32 +143,32 @@ export function useKnowledgeFeatureActions(
       return;
     }
     setFeatureSaving(true);
+    const payload = {
+      enabled: true,
+      backend: featureBackend,
+      model: featureModel,
+      provider_id: featureBackend === "remote" ? featureProviderId : "",
+      ocr_enabled: ocrEnabledDraft,
+      ocr_backend: ocrBackend,
+      ocr_model: ocrBackend === "remote" ? ocrModel : "rapidocr",
+      ocr_provider_id: ocrBackend === "remote" ? ocrProviderId : "",
+      rerank_enabled: rerankEnabledDraft,
+      rerank_provider_id: rerankProviderId ?? "",
+      rerank_model: rerankModel ?? "",
+      graph_enabled: graphEnabledDraft,
+      graph_provider_id: graphProviderId ?? "",
+      graph_model: graphModel ?? "",
+    };
     try {
-      const next = await knowledgeBasesApi.setFeature({
-        enabled: true,
-        backend: featureBackend,
-        model: featureModel,
-        provider_id: featureBackend === "remote" ? featureProviderId : "",
-        ocr_enabled: ocrEnabledDraft,
-        ocr_backend: ocrBackend,
-        ocr_model: ocrBackend === "remote" ? ocrModel : "rapidocr",
-        ocr_provider_id: ocrBackend === "remote" ? ocrProviderId : "",
-        rerank_enabled: rerankEnabledDraft,
-        rerank_provider_id: rerankProviderId ?? "",
-        rerank_model: rerankModel ?? "",
-        graph_enabled: graphEnabledDraft,
-        graph_provider_id: graphProviderId ?? "",
-        graph_model: graphModel ?? "",
-      });
+      const next = await knowledgeBasesApi.setFeature(payload);
       setCapability(next);
       message.success(t("knowledgeBases.featureEnabled"));
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.featureSaveFailed"), t),
       );
-    } finally {
-      setFeatureSaving(false);
     }
+    setFeatureSaving(false);
   };
 
   const saveAdvancedSettings = async (settings: KnowledgeAdvancedSettings) => {
@@ -189,9 +187,8 @@ export function useKnowledgeFeatureActions(
           t,
         ),
       );
-    } finally {
-      setAdvancedSettingsSaving(false);
     }
+    setAdvancedSettingsSaving(false);
   };
 
   const openSettings = () => {

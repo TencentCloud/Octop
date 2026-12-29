@@ -21,6 +21,7 @@ import {
   useState,
 } from "react";
 import type { VirtuosoHandle } from "react-virtuoso";
+import { useCommittedRef } from "@octop/ui";
 import { shouldEnterFreeModeOnScrollUp } from "./scrollFreeMode";
 
 // ─── constants ────────────────────────────────────────────────────────────────
@@ -220,8 +221,7 @@ export function useAutoScroll({
     [armProgrammaticGuard],
   );
 
-  const pauseFollowRef = useRef(pauseFollow);
-  pauseFollowRef.current = pauseFollow;
+  const pauseFollowRef = useCommittedRef(pauseFollow);
   const prevPauseFollowRef = useRef(pauseFollow);
 
   const scrollToBottomInFollowMode = useCallback(
@@ -285,7 +285,14 @@ export function useAutoScroll({
         run();
       });
     },
-    [smooth, armProgrammaticGuard, pinScrollerToBottom, endRef, getScroller],
+    [
+      smooth,
+      armProgrammaticGuard,
+      pinScrollerToBottom,
+      endRef,
+      getScroller,
+      pauseFollowRef,
+    ],
   );
 
   const scrollToBottom = useCallback(
@@ -596,6 +603,7 @@ export function useAutoScroll({
     nearTopThreshold,
     overscrollBottomThreshold,
     scrollerMountKey,
+    pauseFollowRef,
   ]);
 
   return {

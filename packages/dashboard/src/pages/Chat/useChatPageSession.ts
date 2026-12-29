@@ -8,6 +8,7 @@ import {
 } from "react-router-dom";
 import { GraduationCap, Users } from "lucide-react";
 import { message as antMessage } from "@/utils/message";
+import { useCommittedRef } from "@octop/ui";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useHitlEnabled } from "@/hooks/useHitlEnabled";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -395,10 +396,8 @@ export function useChatPageSession() {
     ),
   );
   const searchJumpGenRef = useRef(0);
-  const anchorWindowActiveRef = useRef(anchorWindowActive);
-  anchorWindowActiveRef.current = anchorWindowActive;
-  const exitAnchorWindowRef = useRef(exitAnchorWindow);
-  exitAnchorWindowRef.current = exitAnchorWindow;
+  const anchorWindowActiveRef = useCommittedRef(anchorWindowActive);
+  const exitAnchorWindowRef = useCommittedRef(exitAnchorWindow);
 
   useEffect(() => {
     const applyJump = () => {
@@ -433,7 +432,13 @@ export function useChatPageSession() {
       setSearchJumpHold(false);
       window.removeEventListener("octop:search-jump", applyJump);
     };
-  }, [activeThreadId, openAnchorWindow, resolvedAgentId]);
+  }, [
+    activeThreadId,
+    anchorWindowActiveRef,
+    exitAnchorWindowRef,
+    openAnchorWindow,
+    resolvedAgentId,
+  ]);
   const scheduledRun = useThreadExecution(resolvedAgentId, activeThreadId);
   const scheduledLocksInput =
     scheduledRun.phase === "running" || scheduledRun.phase === "queued";

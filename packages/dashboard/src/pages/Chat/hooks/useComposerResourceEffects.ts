@@ -224,7 +224,7 @@ export function useComposerResourceEffects({
   const { capability, bases: catalog } = useKnowledgeCatalog(
     currentUserId,
     remoteBridge || isBridgeAgentId(resolvedAgentId)
-      ? resolvedAgentId
+      ? (resolvedAgentId ?? undefined)
       : undefined,
     !agentsLoading && !teamHost,
   );

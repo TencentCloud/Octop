@@ -25,6 +25,7 @@ import type {
   KnowledgeRequestOptions,
   KnowledgeRerankOptions,
   ListKnowledgeDocumentsOptions,
+  OnnxDepsInstallState,
 } from "./knowledgeBasesTypes";
 
 export * from "./knowledgeBasesTypes";

@@ -512,12 +512,12 @@ function MessageListInner(
   );
 
   const scrollToBottomNow = useEffectEvent((instant?: boolean) => {
-    scrollToBottom(instant);
+    if (!pauseAutoScroll) scrollToBottom(instant);
   });
 
   useEffect(() => {
     // MessageListInner is keyed by stableSessionKey; pin to bottom on mount.
-    if (!pauseAutoScroll) scrollToBottomNow(true);
+    scrollToBottomNow(true);
   }, []);
 
   // Arm load-older once history finishes loading.
@@ -586,7 +586,13 @@ function MessageListInner(
     } else {
       scrollToBottomNow(true);
     }
-  }, [loading, messages.length, pauseAutoScroll, useVirtual, armProgrammaticGuard]);
+  }, [
+    loading,
+    messages.length,
+    pauseAutoScroll,
+    useVirtual,
+    armProgrammaticGuard,
+  ]);
 
   // On send: pin instantly in layout so the new user bubble is visible before
   // paint. A deferred smooth scroll left a frame where the message was below

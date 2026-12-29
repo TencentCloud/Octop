@@ -29,6 +29,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
     activeModelRef,
     activeThreadId,
     agentChatReady,
+    anchorWindowActive,
     availableModels,
     chatBasePath,
     chatInputRef,
@@ -47,6 +48,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
     handleRefreshSessions,
     handleSelectSession,
     handleSidebarResizeStart,
+    handleWithdrawSteer,
     hasPendingHitlPause,
     historyError,
     historyHydrated,
@@ -508,13 +510,13 @@ export function useChatPageActions(params: ChatPageActionsParams) {
   ) : null;
   // Search windows contain anchor IDs and may omit the latest turns. Neither
   // editing by store ID nor forking by distance from the end is safe here.
-  const messageActions = outer.anchorWindowActive
+  const messageActions = anchorWindowActive
     ? {}
     : {
         onRegenerate: handleRegenerate,
         onDisableStreamUsage: handleDisableStreamUsage,
         onEditUserMessage: handleEditUserMessage,
-        onWithdrawSteer: outer.handleWithdrawSteer,
+        onWithdrawSteer: handleWithdrawSteer,
         onForkAssistantMessage: handleForkAssistantMessage,
         forkDisabled,
         forkDisabledHint,

@@ -34,6 +34,44 @@ export interface GlobalSearchSnapshot {
   scrollTop: number;
 }
 
+async function fetchSearchPages(params: {
+  page: SearchPage;
+  q: string;
+  scope: SearchScope;
+  agentId?: string | null;
+  asUser?: number | null;
+  target: number;
+  signal: AbortSignal;
+  acceptEpoch: (next: number) => boolean;
+}): Promise<
+  | { status: "aborted" }
+  | { status: "stale" }
+  | { status: "ok"; page: SearchPage; titleOnly: boolean }
+> {
+  let { page } = params;
+  let titleOnly = false;
+  do {
+    const cursor = page.list.nextCursor ?? undefined;
+    const response = await threadSearchApi.search({
+      q: params.q,
+      scope: params.scope,
+      agent_id: params.agentId,
+      as_user: params.asUser,
+      cursor,
+      limit: params.target - page.list.items.length,
+      signal: params.signal,
+    });
+    if (params.signal.aborted) return { status: "aborted" };
+    const rebuilt = params.acceptEpoch(response.build_epoch);
+    if (response.cursor_stale || (cursor && rebuilt)) {
+      return { status: "stale" };
+    }
+    if (!cursor) titleOnly = response.single_char_title_only;
+    page = mergePage(page, response, params.q, params.target);
+  } while (page.list.scanPending);
+  return { status: "ok", page, titleOnly };
+}
+
 export function useGlobalThreadSearch({
   open,
   identity,
@@ -45,6 +83,7 @@ export function useGlobalThreadSearch({
   const { agentId, asUser } = identity;
   const key = searchIdentityKey(identity);
   const [state, dispatch] = useReducer(searchReducer, initialSearch);
+  const [renderedKey, setRenderedKey] = useState(key);
   const [recent, setRecent] = useState<ConversationHitItem[]>([]);
   // A restore, tab switch and submit can all happen before React renders.
   // Keep only the immediate input here. The reducer owns the result lists.
@@ -76,77 +115,101 @@ export function useGlobalThreadSearch({
   }, []);
 
   const fetchPage = useCallback(
-    async function run(
-      mode: SearchMode | "restore",
-      restarted = false,
-    ): Promise<void> {
+    async (mode: SearchMode | "restore"): Promise<void> => {
       const { scope, query } = input.current;
       const q = query.trim();
-      const append = mode === "append";
       if (!open || !q || input.current.identityKey !== key) return;
-      let page: SearchPage =
-        scope === "files"
-          ? { scope, list: append ? state.files : EMPTY_LIST }
-          : { scope, list: append ? state.conversations : EMPTY_LIST };
-      if (
-        append &&
-        (pending.current || !page.list.nextCursor || q !== state.submittedQuery)
-      )
-        return;
-      cancel();
-      const controller = new AbortController();
-      const { signal } = controller;
-      // A synchronous tab switch must see invalidations before React renders.
-      // Appending keeps the last complete page usable, restoring clears both.
-      pending.current = {
-        controller,
-        invalidated:
-          mode === "restore" || restarted ? "both" : append ? null : scope,
-      };
-      dispatch({ type: "start", mode: mode === "restore" ? "replace" : mode });
-      const target = page.list.items.length + SEARCH_DEFAULT_CONVERSATION_LIMIT;
-      try {
-        let titleOnly = false;
-        do {
-          const cursor = page.list.nextCursor ?? undefined;
-          const response = await threadSearchApi.search({
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const restarted = attempt === 1;
+        const append = !restarted && mode === "append";
+        let page: SearchPage =
+          scope === "files"
+            ? { scope, list: append ? state.files : EMPTY_LIST }
+            : { scope, list: append ? state.conversations : EMPTY_LIST };
+        if (
+          append &&
+          (pending.current ||
+            !page.list.nextCursor ||
+            q !== state.submittedQuery)
+        )
+          return;
+        cancel();
+        const controller = new AbortController();
+        const { signal } = controller;
+        // A synchronous tab switch must see invalidations before React renders.
+        // Appending keeps the last complete page usable, restoring clears both.
+        pending.current = {
+          controller,
+          invalidated:
+            mode === "restore" || restarted ? "both" : append ? null : scope,
+        };
+        const startMode = restarted
+          ? "replace"
+          : mode === "restore"
+            ? "replace"
+            : mode;
+        dispatch({ type: "start", mode: startMode });
+        const target =
+          page.list.items.length + SEARCH_DEFAULT_CONVERSATION_LIMIT;
+        let restart = false;
+        let outcome: Awaited<ReturnType<typeof fetchSearchPages>> | null = null;
+        let failed: unknown = null;
+        let hasError = false;
+        try {
+          outcome = await fetchSearchPages({
+            page,
             q,
             scope,
-            agent_id: agentId,
-            as_user: asUser,
-            cursor,
-            limit: target - page.list.items.length,
+            agentId,
+            asUser,
+            target,
             signal,
+            acceptEpoch,
           });
-          // The transport may still resolve after cancellation.
-          if (signal.aborted) return;
-          const rebuilt = acceptEpoch(response.build_epoch);
-          if (response.cursor_stale || (cursor && rebuilt)) {
-            dispatch({ type: "invalidate" });
-            // A bad first page must not trigger an unbounded retry loop.
-            if (restarted)
-              throw new Error(
-                t("chat.globalSearch.resultsChanged", "搜索结果已更新，请重试"),
-              );
-            return run("replace", true);
-          }
-          if (!cursor) titleOnly = response.single_char_title_only;
-          page = mergePage(page, response, q, target);
-        } while (page.list.scanPending);
-        dispatch({ type: "success", page, titleOnly });
-      } catch (error) {
+        } catch (error) {
+          failed = error;
+          hasError = true;
+        }
         if (signal.aborted) return;
-        if (error instanceof Error && error.name === "AbortError") {
-          dispatch({ type: "cancel" });
+        if (hasError) {
+          if (failed instanceof Error && failed.name === "AbortError") {
+            dispatch({ type: "cancel" });
+            pending.current = null;
+            return;
+          }
+          dispatch({
+            type: "failure",
+            denied: isDenied(failed),
+            message: failed instanceof Error ? failed.message : "search failed",
+          });
+          pending.current = null;
           return;
         }
-        dispatch({
-          type: "failure",
-          denied: isDenied(error),
-          message: error instanceof Error ? error.message : "search failed",
-        });
-      } finally {
+        if (outcome && outcome.status === "aborted") return;
+        if (outcome && outcome.status === "stale") {
+          dispatch({ type: "invalidate" });
+          if (restarted) {
+            dispatch({
+              type: "failure",
+              denied: false,
+              message: t(
+                "chat.globalSearch.resultsChanged",
+                "搜索结果已更新，请重试",
+              ),
+            });
+            pending.current = null;
+            return;
+          }
+          restart = true;
+        } else if (outcome && outcome.status === "ok") {
+          dispatch({
+            type: "success",
+            page: outcome.page,
+            titleOnly: outcome.titleOnly,
+          });
+        }
         if (!signal.aborted) pending.current = null;
+        if (!restart) return;
       }
     },
     [
@@ -248,6 +311,7 @@ export function useGlobalThreadSearch({
       input.current.identityKey = key;
       input.current.scrollTop = 0;
       epoch.current = null;
+      setRenderedKey(key);
       dispatch({ type: "reset" });
       if (open) void fetchPage("replace");
     } else if (open) {
@@ -286,7 +350,7 @@ export function useGlobalThreadSearch({
   );
 
   // Hide the previous user's results even on the render before effect cleanup.
-  const sameUser = input.current.identityKey === key;
+  const sameUser = renderedKey === key;
   const visible = sameUser ? state : initialSearch;
   return {
     ...index,

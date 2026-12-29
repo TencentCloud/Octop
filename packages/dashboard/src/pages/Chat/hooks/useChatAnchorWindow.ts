@@ -1,10 +1,4 @@
-import {
-  useState,
-  useCallback,
-  useRef,
-  useEffect,
-  type MutableRefObject,
-} from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import * as chatStore from "./chatStore";
 import { threadSearchApi } from "@/api/modules/threadSearch";
 import {
@@ -36,13 +30,13 @@ export function useChatAnchorWindow({
   agentId,
   loadHistory,
   setHistoryError,
-  failedHistoryOperation,
+  onFailedOperation,
 }: {
   stableSessionId: string;
   agentId: string | null;
   loadHistory: (targetThreadId: string) => Promise<void>;
   setHistoryError: (value: boolean) => void;
-  failedHistoryOperation: MutableRefObject<FailedHistoryOp>;
+  onFailedOperation: (op: FailedHistoryOp) => void;
 }) {
   const [anchorWindow, setAnchorWindow] = useState<AnchorWindowState | null>(
     null,
@@ -86,6 +80,12 @@ export function useChatAnchorWindow({
       const gen = ++aroundGenRef.current;
       aroundPageInFlightRef.current = true;
       setAnchorLoading(true);
+      const finish = () => {
+        if (aroundGenRef.current === gen) {
+          aroundPageInFlightRef.current = false;
+          setAnchorLoading(false);
+        }
+      };
       try {
         const around = await threadSearchApi.historyAround(
           agentId,
@@ -95,6 +95,7 @@ export function useChatAnchorWindow({
         if (aroundGenRef.current !== gen) return;
         const converted = convertAroundMessages(around.messages, agentId);
         if (converted.length === 0) {
+          finish();
           return loadLatest(targetThreadId, "empty");
         }
         setAnchorWindow({
@@ -107,22 +108,21 @@ export function useChatAnchorWindow({
           newerCursor: around.newer_cursor,
           generation: around.generation,
         });
-        setAnchorNotice(around.anchor_stale ? "stale" : null);
+        let notice: "stale" | null = null;
+        if (around.anchor_stale) notice = "stale";
+        setAnchorNotice(notice);
         setHistoryError(false);
       } catch {
         if (aroundGenRef.current === gen) {
-          failedHistoryOperation.current = "initial";
+          onFailedOperation("initial");
           setHistoryError(true);
+          finish();
           return loadLatest(targetThreadId, "empty");
         }
-      } finally {
-        if (aroundGenRef.current === gen) {
-          aroundPageInFlightRef.current = false;
-          setAnchorLoading(false);
-        }
       }
+      finish();
     },
-    [agentId, failedHistoryOperation, loadLatest, setHistoryError],
+    [agentId, loadLatest, onFailedOperation, setHistoryError],
   );
 
   const loadAroundPage = useCallback(
@@ -137,19 +137,32 @@ export function useChatAnchorWindow({
       const gen = aroundGenRef.current;
       aroundPageInFlightRef.current = true;
       setAnchorLoading(true);
+      const finish = () => {
+        if (aroundGenRef.current === gen) {
+          aroundPageInFlightRef.current = false;
+          setAnchorLoading(false);
+        }
+      };
+      let ok = false;
+      const params = {
+        direction,
+        cursor,
+        ...(limit !== undefined
+          ? older
+            ? { before: limit }
+            : { after: limit }
+          : {}),
+      };
       try {
         const page = await threadSearchApi.historyAround(
           agentId,
           stableSessionId,
-          {
-            direction,
-            cursor,
-            ...(limit !== undefined && { [older ? "before" : "after"]: limit }),
-          },
+          params,
         );
         if (aroundGenRef.current !== gen) return false;
         if (page.generation !== anchorWindow.generation) {
           await loadLatest(stableSessionId, "generation");
+          finish();
           return false;
         }
         const incoming = convertAroundMessages(page.messages, agentId);
@@ -169,27 +182,21 @@ export function useChatAnchorWindow({
           };
         });
         setHistoryError(false);
-        return true;
+        ok = true;
       } catch {
         if (aroundGenRef.current === gen) {
-          failedHistoryOperation.current = older
-            ? "around_older"
-            : "around_newer";
+          onFailedOperation(older ? "around_older" : "around_newer");
           setHistoryError(true);
         }
-        return false;
-      } finally {
-        if (aroundGenRef.current === gen) {
-          aroundPageInFlightRef.current = false;
-          setAnchorLoading(false);
-        }
       }
+      finish();
+      return ok;
     },
     [
       agentId,
       anchorWindow,
-      failedHistoryOperation,
       loadLatest,
+      onFailedOperation,
       setHistoryError,
       stableSessionId,
     ],
