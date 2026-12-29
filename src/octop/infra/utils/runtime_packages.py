@@ -17,7 +17,6 @@ import shutil
 import subprocess
 import sys
 import threading
-import time
 from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
@@ -148,7 +147,6 @@ def _stream_install_command(
     cmd: list[str], timeout: int, on_progress: Callable[[str], None]
 ) -> tuple[bool, str]:
     """Drain both streams without blocking the deadline on a quiet or partial line."""
-    deadline = time.monotonic() + timeout
     with subprocess.Popen(
         cmd,
         stdin=subprocess.DEVNULL,
@@ -158,40 +156,53 @@ def _stream_install_command(
         creationflags=windows_no_window_flags(),
         start_new_session=os.name == "posix",
     ) as proc:
+        stdout = proc.stdout
+        assert stdout is not None
         job = attach_windows_process_job(proc.pid)
-        tail = pending = b""
-        try:
-            assert proc.stdout is not None
-            os.set_blocking(proc.stdout.fileno(), False)
-            while (remaining := deadline - time.monotonic()) > 0:
-                finished = proc.poll() is not None
-                chunk = proc.stdout.read(65536)
-                if chunk:
+        tail = b""
+
+        def _emit(line: bytes) -> None:
+            if line:
+                # A failing listener must not leave the installer blocked on a full pipe.
+                with suppress(Exception):
+                    on_progress(line.decode(errors="replace"))
+
+        def _drain() -> None:
+            nonlocal tail
+            pending = b""
+            # On timeout the waiting thread closes the pipe to unblock the reader.
+            with suppress(OSError, ValueError):
+                while chunk := stdout.read(65536):
                     tail = (tail + chunk)[-3200:]
                     lines = (pending + chunk).replace(b"\r", b"\n").split(b"\n")
                     # A verbose installer can emit very long progress lines
                     # without a newline. Only the prefix identifies the stage.
                     pending = lines.pop()[:65536]
                     for line in lines:
-                        if line:
-                            on_progress(line.decode(errors="replace"))
-                elif finished:
-                    if pending:
-                        on_progress(pending.decode(errors="replace"))
-                    if proc.returncode == 0:
-                        return True, ""
-                    return False, tail.decode(errors="replace").strip()[-800:]
-                else:
-                    with suppress(subprocess.TimeoutExpired):
-                        proc.wait(timeout=min(0.05, remaining))
+                        _emit(line)
+                _emit(pending)
+
+        reader = threading.Thread(target=_drain, daemon=True)
+        try:
+            reader.start()
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
             return False, "timed out"
         finally:
             if proc.poll() is None:
                 kill_process_tree(proc.pid, job=job)
                 with suppress(OSError):
                     proc.kill()
+                with suppress(OSError):
+                    stdout.close()
+            if reader.is_alive():
+                reader.join(timeout=2)
             if job is not None:
                 job.close()
+
+        if proc.returncode == 0:
+            return True, ""
+        return False, tail.decode(errors="replace").strip()[-800:]
 
 
 def _run_install_command(

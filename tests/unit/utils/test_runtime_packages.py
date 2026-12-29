@@ -148,6 +148,7 @@ def test_install_failed_message_hides_shell_commands() -> None:
 
 
 async def test_async_install_streams_both_outputs_before_exit(monkeypatch, tmp_path) -> None:
+    monkeypatch.delattr(mod.os, "set_blocking", raising=False)
     ack = tmp_path / "ack"
     script = (
         "import pathlib, sys, time\n"
@@ -168,6 +169,23 @@ async def test_async_install_streams_both_outputs_before_exit(monkeypatch, tmp_p
         == "installed"
     )
     assert lines == ["Collecting example", "Prepared 1 package", "Installed 1 package"]
+
+
+def test_install_progress_keeps_draining_after_callback_error() -> None:
+    cmd = [
+        sys.executable,
+        "-c",
+        "import sys; print('Collecting'); print('x' * 131072); sys.stdout.write('Installed')",
+    ]
+    lines = []
+
+    def progress(line: str) -> None:
+        if line in {"Collecting", "Installed"}:
+            lines.append(line)
+            raise RuntimeError("progress listener unavailable")
+
+    assert mod._run_install_command(cmd, timeout=5, on_progress=progress) == (True, "")
+    assert lines == ["Collecting", "Installed"]
 
 
 def test_install_progress_preserves_bounded_error_tail() -> None:
