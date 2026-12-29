@@ -16,9 +16,10 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
-from functools import lru_cache
+from functools import lru_cache, partial
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +36,9 @@ from octop.infra.agents.providers.onnx_windows import (
 from octop.infra.utils.paths import PathLayout
 from octop.infra.utils.runtime_packages import (
     PackageInstallSpec,
+    find_uv_binary,
     install_packages,
+    pip_importable,
     purge_import_cache,
 )
 
@@ -720,4 +723,147 @@ class OnnxDownloadManager:
             watcher.join(timeout=2.0)
 
 
+class OnnxDepsInstallStatus(StrEnum):
+    IDLE = "idle"
+    PREPARING = "preparing"
+    INSTALLING = "installing"
+    VERIFYING = "verifying"
+    DONE = "done"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class OnnxDepsInstallState:
+    status: OnnxDepsInstallStatus = OnnxDepsInstallStatus.IDLE
+    progress: float = 0.0
+    stage: str = ""
+    detail: str = ""
+    error: str | None = None
+    task_id: str = ""
+    updated_at: float = field(default_factory=time.time)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "status": self.status.value}
+
+
+# Send only known activity names to the dashboard. Installer output may
+# contain private package indexes, credentials and local filesystem paths.
+_INSTALL_PROGRESS = {
+    "collecting": 0.25,
+    "resolved": 0.35,
+    "downloading": 0.45,
+    "prepared": 0.65,
+    "installing": 0.75,
+    "installed": 0.85,
+}
+
+
+class OnnxDepsInstallManager:
+    """One background install per server process, with immutable polling snapshots."""
+
+    def __init__(self) -> None:
+        self._lock = asyncio.Lock()
+        self._state = OnnxDepsInstallState()
+        self._task: asyncio.Task[None] | None = None
+
+    @property
+    def state(self) -> OnnxDepsInstallState:
+        return self._state
+
+    def _stage(self, status: OnnxDepsInstallStatus, progress: float) -> None:
+        self._state = OnnxDepsInstallState(
+            status=status, stage=status.value, progress=progress, task_id=self._state.task_id
+        )
+
+    async def start_install(self) -> OnnxDepsInstallState:
+        async with self._lock:
+            if self._task is not None and not self._task.done():
+                return self._state
+            try:
+                ready = await asyncio.to_thread(local_embedding_deps_available)
+            except (ImportError, OSError, RuntimeError):
+                # A broken native import also needs the repair path.
+                ready = False
+            self._state = OnnxDepsInstallState(task_id=uuid.uuid4().hex)
+            if ready:
+                self._stage(OnnxDepsInstallStatus.DONE, 1.0)
+            else:
+                self._stage(OnnxDepsInstallStatus.PREPARING, 0.10)
+                self._task = asyncio.create_task(self._run())
+            return self._state
+
+    def _advance(self, progress: float, detail: str) -> None:
+        if self._state.status == OnnxDepsInstallStatus.INSTALLING:
+            self._state = replace(
+                self._state,
+                progress=max(self._state.progress, progress),
+                detail=detail,
+                updated_at=time.time(),
+            )
+
+    @staticmethod
+    def _prepare() -> None:
+        _purge_failed_imports()
+        _check_windows_runtime()
+        if not (find_uv_binary() or pip_importable() or find_spec("ensurepip")):
+            raise RuntimeError("No Python package installer is available.")
+
+    @staticmethod
+    def _verify() -> None:
+        _reset_embedding_cache()
+        _check_windows_runtime(refresh=True)
+        if not local_embedding_deps_available():
+            raise RuntimeError("Local embedding components could not be loaded.")
+
+    async def _run(self) -> None:
+        loop = asyncio.get_running_loop()
+
+        def on_progress(line: str) -> None:
+            words = line.lower().split()
+            if words[:1] == ["successfully"]:
+                words = words[1:]
+            if words and words[0] in _INSTALL_PROGRESS:
+                loop.call_soon_threadsafe(self._advance, _INSTALL_PROGRESS[words[0]], words[0])
+
+        try:
+            await asyncio.to_thread(self._prepare)
+            self._stage(OnnxDepsInstallStatus.INSTALLING, 0.20)
+            install = loop.run_in_executor(
+                None,
+                partial(
+                    install_packages,
+                    _LOCAL_EMBEDDING_SPEC,
+                    is_satisfied=_check_install,
+                    import_modules=("fastembed", "huggingface_hub"),
+                    timeout=300,
+                    on_progress=on_progress,
+                ),
+            )
+            while not install.done():
+                await asyncio.wait([install], timeout=2)
+                if not install.done() and self._state.progress < 0.80:
+                    self._advance(min(0.80, self._state.progress + 0.01), self._state.detail)
+            await install
+            self._stage(OnnxDepsInstallStatus.VERIFYING, 0.90)
+            await asyncio.to_thread(self._verify)
+            self._stage(OnnxDepsInstallStatus.DONE, 1.0)
+        except Exception:
+            logger.exception("Local embedding dependency installation failed")
+            await asyncio.to_thread(_reset_embedding_cache)
+            error = (
+                "Could not load local embedding components. Restart the server and retry."
+                if self._state.status == OnnxDepsInstallStatus.VERIFYING
+                else "Could not install local embedding components. Check the network and server logs, then retry."
+            )
+            self._state = replace(
+                self._state,
+                status=OnnxDepsInstallStatus.FAILED,
+                progress=0.0,
+                detail="",
+                error=error,
+                updated_at=time.time(),
+            )
+
+
 DOWNLOAD_MANAGER = OnnxDownloadManager()
+DEPS_INSTALL_MANAGER = OnnxDepsInstallManager()

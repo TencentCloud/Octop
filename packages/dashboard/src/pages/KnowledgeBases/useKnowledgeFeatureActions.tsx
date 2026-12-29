@@ -7,10 +7,12 @@ import { formatSizeGb } from "@/utils/embeddingDownload";
 import type { KnowledgeBasesState } from "./useKnowledgeBasesState";
 import type { KnowledgeBasesDerived } from "./useKnowledgeBasesDerived";
 import type { KnowledgeBasesLoaders } from "./useKnowledgeBasesLoaders";
+import { useKnowledgeDepsInstall } from "./useKnowledgeDepsInstall";
 
 export function useKnowledgeFeatureActions(
   kbPage: KnowledgeBasesState & KnowledgeBasesDerived & KnowledgeBasesLoaders,
 ) {
+  const depsInstall = useKnowledgeDepsInstall(kbPage);
   const {
     applyOnnxDownloadProgress,
     capability,
@@ -292,6 +294,7 @@ export function useKnowledgeFeatureActions(
   };
 
   return {
+    ...depsInstall,
     runOnnxProbe,
     saveFeature,
     saveAdvancedSettings,

@@ -416,6 +416,16 @@ export interface KnowledgeGraphEntityDetail {
   }[];
 }
 
+export interface OnnxDepsInstallState {
+  status: "idle" | "preparing" | "installing" | "verifying" | "done" | "failed";
+  progress: number;
+  stage: string;
+  detail: string;
+  error: string | null;
+  task_id: string;
+  updated_at: number;
+}
+
 export interface KnowledgeOnnxDownloadState {
   status: "idle" | "downloading" | "loading" | "done" | "failed";
   progress: number;
@@ -527,6 +537,14 @@ export const knowledgeBasesApi = {
     request<void>(`/knowledge-bases/${encodeURIComponent(id)}/graph`, {
       method: "DELETE",
     }),
+
+  installOnnxDeps: () =>
+    request<OnnxDepsInstallState>("/knowledge-bases/onnx-deps-install", {
+      method: "POST",
+    }),
+
+  getOnnxDepsInstallStatus: () =>
+    request<OnnxDepsInstallState>("/knowledge-bases/onnx-deps-install-status"),
 
   downloadOnnx: (model: string) =>
     request<KnowledgeOnnxDownloadState>("/knowledge-bases/onnx-download", {

@@ -935,6 +935,46 @@ async def test_reindex_base_prepares_files_off_loop_then_enqueues_on_loop(
     assert events == [("prepare", "a"), ("enqueue", "a"), ("prepare", "b"), ("enqueue", "b")]
 
 
+def test_onnx_deps_install_and_status_require_knowledge_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from octop.api.app import _install_exception_handlers
+    from octop.api.routers import knowledge_bases
+    from octop.infra.agents.providers.onnx_service import (
+        OnnxDepsInstallState,
+        OnnxDepsInstallStatus,
+    )
+
+    state = OnnxDepsInstallState(
+        status=OnnxDepsInstallStatus.INSTALLING,
+        stage="installing",
+        task_id="task",
+        progress=0.45,
+        detail="downloading",
+    )
+    manager = SimpleNamespace(start_install=AsyncMock(return_value=state), state=state)
+    monkeypatch.setattr(knowledge_bases, "DEPS_INSTALL_MANAGER", manager)
+    user = SimpleNamespace(is_admin=False, permissions=["knowledge_bases"])
+    app = FastAPI()
+    _install_exception_handlers(app)
+    app.include_router(knowledge_bases.router, prefix="/api")
+    app.dependency_overrides[knowledge_bases.current_user] = lambda: user
+    path = "/api/knowledge-bases/onnx-deps-install"
+    with TestClient(app) as client:
+        assert client.post(path).status_code == 403
+        assert client.get(path + "-status").status_code == 403
+        manager.start_install.assert_not_awaited()
+        user.permissions = ["knowledge_settings"]
+        assert client.post(path).json() == state.to_dict()
+        assert client.get(path + "-status").json() == state.to_dict()
+        manager.start_install.assert_awaited_once_with()
+
+
 @pytest.mark.asyncio
 async def test_onnx_download_starts_catalog_model(monkeypatch: pytest.MonkeyPatch) -> None:
     from octop.api.routers import knowledge_bases

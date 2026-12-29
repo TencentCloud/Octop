@@ -1,6 +1,7 @@
 import type { KnowledgeBasesPageModel } from "./useKnowledgeBasesPage";
 import { KnowledgeBaseDetail } from "./KnowledgeBaseDetail";
 import { KnowledgeBasesCatalog } from "./KnowledgeBasesCatalog";
+import { DepsInstallButton } from "./KnowledgeFeatureSettings";
 import { Plus, Settings } from "lucide-react";
 import { Alert, Button } from "@octop/ui";
 import StreamSetupGuide from "@/components/StreamSetupGuide/StreamSetupGuide";
@@ -67,9 +68,15 @@ function UnavailableBanner({ kbPage }: { kbPage: KnowledgeBasesPageModel }) {
             {t("knowledgeBases.manageModels")}
           </Button>
         ) : canConfigureKb ? (
-          <Button size="small" onClick={openSettings}>
-            {t("knowledgeBases.settingsTitle")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {capabilityHealth?.code === "local_deps_missing" &&
+              !capabilityHealth.in_container && (
+                <DepsInstallButton kbPage={kbPage} />
+              )}
+            <Button size="small" onClick={openSettings}>
+              {t("knowledgeBases.settingsTitle")}
+            </Button>
+          </div>
         ) : undefined
       }
     />

@@ -37,7 +37,9 @@ from octop.infra.agents.providers.onnx_catalog import (
     list_onnx_catalog_models,
 )
 from octop.infra.agents.providers.onnx_service import (
+    DEPS_INSTALL_MANAGER,
     DOWNLOAD_MANAGER,
+    OnnxDepsInstallState,
     OnnxServiceConfig,
     assert_catalog_model,
     ensure_local_embedding_deps_async,
@@ -1105,6 +1107,29 @@ async def put_feature(
     ):
         reindex_all_documents(server.services, capability["selected_model"])
     return capability
+
+
+@router.post(
+    "/onnx-deps-install",
+    summary="Install local embedding dependencies",
+    description="Requires knowledge settings permission. Returns the active install if one is in progress.",
+    response_model=OnnxDepsInstallState,
+)
+async def start_onnx_deps_install(
+    _: User = Depends(require_permission("knowledge_settings")),
+) -> dict[str, Any]:
+    return (await DEPS_INSTALL_MANAGER.start_install()).to_dict()
+
+
+@router.get(
+    "/onnx-deps-install-status",
+    summary="Poll local embedding dependency installation progress",
+    response_model=OnnxDepsInstallState,
+)
+async def onnx_deps_install_status(
+    _: User = Depends(require_permission("knowledge_settings")),
+) -> dict[str, Any]:
+    return DEPS_INSTALL_MANAGER.state.to_dict()
 
 
 @router.post("/onnx-download", summary="Download a local ONNX embedding model")
