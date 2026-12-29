@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 from typing import Any
 
 from langchain_core.messages import HumanMessage
@@ -41,10 +43,24 @@ _MAX_LABEL_CHARS = 60
 _MAX_DESCRIPTION_CHARS = 300
 # A full reply (15 entities, 20 relations, one sentence each) fits well within this.
 MAX_OUTPUT_TOKENS = 4096
-# Seconds one extraction attempt may take. The shared LLM default (600 s, retried by
-# the SDK) lets one stuck passage hold a worker for half an hour; a passage that
-# times out is skipped and sent again on the next build.
-CALL_TIMEOUT_S = 180.0
+
+
+def graph_workers(name: str, default: int) -> int:
+    try:
+        return max(1, min(16, int(os.environ.get(name, default))))
+    except ValueError:
+        return default
+
+
+def _call_timeout() -> float:
+    try:
+        value = float(os.environ.get("OCTOP_GRAPH_CALL_TIMEOUT_S", "90"))
+    except ValueError:
+        return 90.0
+    return value if math.isfinite(value) and value > 0 else 90.0
+
+
+CALL_TIMEOUT_S = _call_timeout()
 
 _PROMPT = """You extract a knowledge graph from one passage of a document.
 
@@ -255,7 +271,7 @@ class GraphExtractor:
             raise RuntimeError("knowledge graph extraction is not ready")
         provider = _provider(services.provider_repo, capability["provider_id"])
         assert provider is not None  # "usable" means the provider is there and ready
-        model = build_probe_chat_model(provider, model_id=capability["model"])
+        model = build_probe_chat_model(provider, model_id=capability["model"], max_retries=1)
         options = extraction_options(provider, capability["model"], model)
         # The OpenAI and Anthropic adapters take a per-request timeout; Bedrock does not.
         if KIND_TO_PROTOCOL.get(provider.kind, provider.kind) != "bedrock":

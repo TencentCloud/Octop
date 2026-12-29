@@ -612,6 +612,13 @@ def test_move_file_to_another_base_takes_its_original_and_chunks(
     owner, kb_id, target_id = _two_bases(service)
     repo = service._services.knowledge_repo
     doc = repo.get_document_by_path(kb_id, "notes/readme.md")
+    from octop.infra.knowledge.graph_store import ChunkEntity, ChunkGraph, SqliteKnowledgeGraphStore
+
+    graph = SqliteKnowledgeGraphStore(kb_id)
+    graph.replace_document(
+        doc.id, [ChunkGraph(0, entities=(ChunkEntity("Apollo", "project", ""),))]
+    )
+    assert graph.counts() == (1, 0)
     service._blobs().write_parsed_text(kb_id, doc.id, "old preview")
 
     moved = service.move_document(
@@ -619,6 +626,9 @@ def test_move_file_to_another_base_takes_its_original_and_chunks(
     )
 
     assert (moved.id, moved.kb_id, moved.path) == (doc.id, target_id, "inbox/readme.md")
+    assert moved.generation == doc.generation + 1
+    assert graph.counts() == (0, 0)
+    assert doc.id not in graph.document_states()
     assert moved.blob_key == f"{target_id}/blobs/{doc.id}"
     assert service._blobs().read_parsed_text(kb_id, doc.id) is None
     assert service._blobs().read_parsed_text(target_id, doc.id) is None

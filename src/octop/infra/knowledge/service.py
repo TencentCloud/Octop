@@ -23,7 +23,7 @@ from octop.infra.db.repos.knowledge import (
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.knowledge import jobs
 from octop.infra.knowledge.blobs import KnowledgeBlobs, legacy_key, original_key
-from octop.infra.knowledge.files import EXT_TO_CONTENT_TYPE, parser_path
+from octop.infra.knowledge.files import EXT_TO_CONTENT_TYPE, knowledge_base_dir, parser_path
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import (
     entity_view,
@@ -680,7 +680,7 @@ class KnowledgeService:
             lambda: self._replace_web_document(previous, actor_user_id, page, is_admin),
         )
         if changed:
-            await jobs.refresh_document_graph(self._services, row.kb_id, row.id)
+            await jobs.refresh_document_graph(self._services, row.kb_id, row.id, row.generation)
         return row, changed
 
     def _replace_web_document(
@@ -771,8 +771,14 @@ class KnowledgeService:
             raise LookupError("knowledge document not found")
         removed = [row for row in self._repo.delete_document(doc_id) if not row.is_dir]
         self._blobs().delete_many(kb_id, [(row.id, row.filename, row.blob_key) for row in removed])
+        # A first index may still be parsing. Do not create an empty sidecar to delete from it.
+        indexed = (
+            postgres_database(self._services) is not None
+            or (knowledge_base_dir(kb_id) / "index.sqlite").is_file()
+        )
         for row in removed:
-            open_knowledge_index(self._services, kb_id).delete_doc(row.id)
+            if indexed:
+                open_knowledge_index(self._services, kb_id).delete_doc(row.id)
             open_knowledge_graph(self._services, kb_id).delete_document(row.id)
 
     def reindex_document(
@@ -909,13 +915,15 @@ class KnowledgeService:
         except Exception:
             self._discard_copies(dest.id, copied)
             raise
-        self._discard_copies(source.id, files)
+        self._discard_copies(source.id, files, remove_graph=True)
         dimension = source.embedding_dim if same_model else 0
         if dimension and not dest.embedding_dim:
             self._repo.update_base(dest.id, embedding_dim=dimension)
         return cast(KnowledgeDocumentRow, result)
 
-    def _discard_copies(self, kb_id: str, rows: list[KnowledgeDocumentRow]) -> None:
+    def _discard_copies(
+        self, kb_id: str, rows: list[KnowledgeDocumentRow], *, remove_graph: bool = False
+    ) -> None:
         """Best-effort removal of originals and chunks a base no longer owns."""
         index = open_knowledge_index(self._services, kb_id)
         try:
@@ -929,6 +937,17 @@ class KnowledgeService:
                 logger.warning(
                     "could not clean up knowledge document %s in %s", row.id, kb_id, exc_info=True
                 )
+
+            if remove_graph:
+                try:
+                    open_knowledge_graph(self._services, kb_id).delete_document(row.id)
+                except Exception:
+                    logger.warning(
+                        "could not clean up knowledge graph for %s in %s",
+                        row.id,
+                        kb_id,
+                        exc_info=True,
+                    )
 
     def pending_file_ids(self, document: KnowledgeDocumentRow) -> list[str]:
         """Files of a document or folder still waiting to be indexed."""
@@ -1053,13 +1072,14 @@ class KnowledgeService:
 
     def delete_base(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:
         self.require_owner(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        # Fence publishers before deleting vector and graph rows on either backend.
+        self._repo.delete_base(kb_id)
         database = postgres_database(self._services)
         if database is not None:
             from octop.infra.knowledge.pg_index import PgVectorKnowledgeIndex
 
             PgVectorKnowledgeIndex(kb_id, database).delete_kb()
             open_knowledge_graph(self._services, kb_id).clear()
-        self._repo.delete_base(kb_id)
         from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
 
         repos = getattr(self._services, "repos", None)

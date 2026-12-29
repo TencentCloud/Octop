@@ -162,6 +162,92 @@ async def test_enabling_reindexes_documents_when_model_changes(
 
 
 @pytest.mark.asyncio
+async def test_ocr_only_update_preserves_remote_embeddings_and_plain_documents(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from octop.api.routers import knowledge_bases
+    from octop.infra.db.migrate import run_migrations
+    from octop.infra.db.pool import SqlitePool
+    from octop.infra.db.repos.knowledge import KnowledgeRepo
+    from octop.infra.db.repos.users import UserRepo
+    from octop.infra.knowledge import jobs
+    from octop.infra.knowledge.files import EXT_TO_CONTENT_TYPE
+
+    settings = {
+        "knowledge_bases_enabled": "true",
+        "knowledge_embedding_backend": "remote",
+        "knowledge_embedding_provider_id": "7",
+        "knowledge_embedding_model": "text-embedding-3-small",
+        "knowledge_ocr_enabled": "true",
+    }
+    provider = SimpleNamespace(
+        id=7,
+        enabled=True,
+        name="remote",
+        base_url="https://example.test",
+        api_key="key",
+        extra_json="{}",
+        get_models=lambda: [{"id": "text-embedding-3-small", "task": "embedding"}],
+    )
+    db = SqlitePool(tmp_path / "octop.db")
+    run_migrations(db)
+    repo = KnowledgeRepo(db)
+    owner = UserRepo(db).create(username="owner", role="user")
+    kb = repo.create_base(
+        owner_user_id=owner,
+        name="Docs",
+        embedding_dim=384,
+        embedding_model="text-embedding-3-small",
+    )
+    services = SimpleNamespace(
+        knowledge_repo=repo,
+        settings_repo=SimpleNamespace(get=settings.get, set=settings.__setitem__),
+        provider_repo={7: provider},
+    )
+    eligible = {"scan.PDF", "p.png", "j.jpg", "photo.jpeg", "x.webp"}
+    documents = [
+        repo.create_document(
+            kb_id=kb.id,
+            filename=name,
+            byte_size=1,
+            status="ready",
+            content_type=EXT_TO_CONTENT_TYPE[Path(name).suffix.lower()],
+        )
+        for name in eligible | {"a.md", "b.txt", "c.csv", "d.docx"}
+    ]
+    queued = []
+    monkeypatch.setattr(
+        jobs, "enqueue_index_document", lambda _, kb_id, doc_id: queued.append(doc_id)
+    )
+    monkeypatch.setattr(
+        knowledge_bases,
+        "ensure_local_embedding_deps_async",
+        lambda **_: pytest.fail("unexpected ONNX install"),
+    )
+    monkeypatch.setattr(
+        knowledge_bases, "_enable_onnx_service", lambda *_: pytest.fail("ONNX started")
+    )
+    result = await knowledge_bases.put_feature(
+        knowledge_bases.FeatureBody(enabled=True, ocr_enabled=False),
+        request=_request(),
+        server=SimpleNamespace(services=services),
+        _admin=object(),
+    )
+    assert result["backend"] == "remote" and result["provider_id"] == "7"
+    assert result["selected_model"] == "text-embedding-3-small"
+    assert result["ocr"]["enabled"] is False
+    assert repo.get_base(kb.id).embedding_dim == 384
+    assert sorted(queued) == sorted(d.id for d in documents if d.filename in eligible)
+    for doc in documents:
+        current = repo.get_document(doc.id)
+        if doc.filename in eligible:
+            assert (current.generation, current.status) == (2, "pending")
+        else:
+            assert current == doc
+    db.close()
+
+
+@pytest.mark.asyncio
 async def test_create_base_maps_disabled_feature_error(monkeypatch: pytest.MonkeyPatch) -> None:
     from octop.api.routers import knowledge_bases
 

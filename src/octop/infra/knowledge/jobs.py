@@ -1,4 +1,4 @@
-"""In-process document indexing jobs."""
+"""Leased document indexing jobs with local concurrency limits."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from contextvars import copy_context
 from typing import Any, NamedTuple
 from weakref import WeakValueDictionary
 
+from octop.infra.db.lease import LEASE_SECONDS, RENEW_SECONDS
 from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.chunk import units
 from octop.infra.knowledge.embed import embed_knowledge_texts
@@ -23,6 +24,7 @@ from octop.infra.knowledge.params import resolve_kb_config
 from octop.infra.knowledge.parse import parse_document
 from octop.infra.knowledge.plane import open_knowledge_index
 from octop.infra.knowledge.segments import group_metadata
+from octop.infra.utils.ulid import new_ulid
 
 logger = logging.getLogger(__name__)
 
@@ -114,49 +116,78 @@ def web_index_hash(services: Any, text: str, kb_config: Any = None) -> str:
     return digest.hexdigest()
 
 
-def process_document(services: Any, kb_id: str, doc_id: str) -> None:
-    """Synchronously parse, embed, and atomically replace one document's chunks."""
+async def _renew_index_lease(jobs: Any, job_id: str, owner: str) -> None:
+    while True:
+        await asyncio.sleep(RENEW_SECONDS)
+        if not await asyncio.to_thread(jobs.renew_lease, job_id, owner, LEASE_SECONDS):
+            return
+
+
+def process_document(
+    services: Any, kb_id: str, doc_id: str, loop: asyncio.AbstractEventLoop | None = None
+) -> int | None:
+    """Return the published generation, or None if another worker owns or replaced it."""
     repo = services.knowledge_repo
-    assert_knowledge_usable(services.settings_repo.get, getattr(services, "provider_repo", None))
     document = repo.get_document(doc_id)
-    base = repo.get_base(kb_id)
-    if document is None or base is None:
-        raise LookupError("knowledge document or base not found")
-    if document.kb_id != kb_id or document.is_dir:
-        # Moved to another base after this job was queued; the move queued it there.
-        return
-    repo.update_document(doc_id, status="processing", error_message="")
+    if document is None or document.kb_id != kb_id or document.is_dir:
+        return None
+    expected_gen = document.generation
+    jobs = repo.jobs
+    # Queued work is persisted with the document. A synchronous caller can also
+    # explicitly rebuild a ready document or retry a failed one.
+    if loop is None and jobs.enqueue_job(kb_id, doc_id, "index", expected_gen) is None:
+        return None
+    owner = new_ulid()
+    job = jobs.claim_job(kb_id, doc_id, "index", owner, LEASE_SECONDS, generation=expected_gen)
+    if job is None:
+        return None
+    heartbeat = None
     try:
+        if loop is not None:
+            heartbeat = asyncio.run_coroutine_threadsafe(
+                _renew_index_lease(jobs, job.job_id, owner), loop
+            )
+        base = repo.get_base(kb_id)
+        if base is None:
+            return None
+        assert_knowledge_usable(
+            services.settings_repo.get, getattr(services, "provider_repo", None)
+        )
         kb_config = getattr(base, "config_json", None)
         resolved = resolve_kb_config(services.settings_repo.get, kb_config)
         blobs = KnowledgeBlobs.from_services(services)
-        path = blobs.ensure_local(kb_id, doc_id, document.filename, blob_key=document.blob_key)
-        before = path.stat()
+        with jobs.guard(kb_id, doc_id, expected_gen, job=job) as current:
+            if not current:
+                return None
+            path = blobs.ensure_local(kb_id, doc_id, document.filename, blob_key=document.blob_key)
+            before = path.stat()
         with parser_path(path, document.filename, document.content_type) as source:
             text = parse_document(
                 source,
                 ocr=optional_ocr_extractor(services),
                 pdf_parse_mode=resolved.pdf_parse_mode,
             )
-        blobs.cache_parsed_text(kb_id, doc_id, text, path, before)
+        with jobs.guard(kb_id, doc_id, expected_gen, job=job) as current:
+            if not current:
+                return None
+            blobs.cache_parsed_text(kb_id, doc_id, text, path, before)
         fingerprint = web_index_hash(services, text, kb_config) if document.source_url else None
         chunks, embeddings, metadata = PreparedIndex.from_text(services, text, kb_config)
-        open_knowledge_index(services, kb_id).replace_doc_chunks(
-            doc_id, chunks, embeddings, metadata=metadata
-        )
         dimension = len(embeddings[0]) if embeddings else 0
-        repo.update_document(
-            doc_id,
-            status="ready",
-            error_message="",
-            chunk_count=len(chunks),
-            content_hash=fingerprint,
-        )
-        if dimension and base.embedding_dim != dimension:
-            repo.update_base(kb_id, embedding_dim=dimension)
+        with jobs.publish_index(job, len(chunks), dimension, fingerprint) as current:
+            if not current:
+                return None
+            open_knowledge_index(services, kb_id).replace_doc_chunks(
+                doc_id, chunks, embeddings, metadata=metadata
+            )
+        return int(expected_gen)
     except Exception as exc:
-        repo.update_document(doc_id, status="failed", error_message=str(exc), chunk_count=0)
-        raise
+        if jobs.fail_job(job.job_id, owner, str(exc)):
+            raise
+        return None
+    finally:
+        if heartbeat is not None:
+            heartbeat.cancel()
 
 
 class PreparedIndex(NamedTuple):
@@ -186,19 +217,27 @@ def enqueue_index_document(services: Any, kb_id: str, doc_id: str) -> asyncio.Ta
     """Schedule CPU- and I/O-bound indexing outside the event loop."""
 
     async def _run() -> None:
-        await run_index_job(
-            kb_id, doc_id, lambda: process_document(services, kb_id, doc_id), services=services
+        loop = asyncio.get_running_loop()
+        generation = await run_index_job(
+            kb_id,
+            doc_id,
+            lambda: process_document(services, kb_id, doc_id, loop),
+            services=services,
         )
-        await refresh_document_graph(services, kb_id, doc_id)
+        if generation is not None:
+            await refresh_document_graph(services, kb_id, doc_id, generation)
 
     return asyncio.create_task(_run())
 
 
-async def refresh_document_graph(services: Any, kb_id: str, doc_id: str) -> None:
-    loop = asyncio.get_running_loop()
+async def refresh_document_graph(services: Any, kb_id: str, doc_id: str, generation: int) -> None:
+    def refresh() -> bool:
+        with services.knowledge_repo.jobs.guard(kb_id, doc_id, generation) as current:
+            return bool(current and mark_document_reindexed(services, kb_id, doc_id))
+
     # The document is searchable now; its graph is refreshed outside the index slot.
     try:
-        stale = await loop.run_in_executor(None, mark_document_reindexed, services, kb_id, doc_id)
+        stale = await asyncio.to_thread(refresh)
     except Exception:
         logger.warning("knowledge graph refresh skipped for %s", doc_id, exc_info=True)
         return
@@ -209,6 +248,15 @@ async def refresh_document_graph(services: Any, kb_id: str, doc_id: str) -> None
 def reindex_all_documents(services: Any, embedding_model: str) -> None:
     """Reset every index to use ``embedding_model`` and schedule fresh work."""
     documents = services.knowledge_repo.reindex_all_documents(embedding_model)
+    for document in documents:
+        enqueue_index_document(services, document.kb_id, document.id)
+
+
+async def reindex_ocr_documents(services: Any) -> None:
+    """An OCR setting change affects only images and PDFs."""
+    documents = await asyncio.to_thread(
+        services.knowledge_repo.reindex_by_suffix, (".pdf", *sorted(OCR_IMAGE_SUFFIXES))
+    )
     for document in documents:
         enqueue_index_document(services, document.kb_id, document.id)
 

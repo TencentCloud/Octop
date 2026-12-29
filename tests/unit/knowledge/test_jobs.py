@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,7 +31,7 @@ def test_enqueue_index_document_limits_concurrency(monkeypatch: pytest.MonkeyPat
     entered = threading.Event()
     hold = threading.Event()
 
-    def blocking(_services: object, _kb: str, _doc: str) -> None:
+    def blocking(_services: object, _kb: str, _doc: str, _loop: object) -> None:
         nonlocal active, peak
         with lock:
             active += 1
@@ -81,7 +82,7 @@ async def test_remote_slots_run_alongside_ocr_but_share_document_lock(monkeypatc
     started = set()
     lock = threading.Lock()
 
-    def work(source, _kb, doc):
+    def work(source, _kb, doc, _loop):
         if source is remote:
             duplicate.set()
             return
@@ -127,7 +128,7 @@ async def test_same_document_waits_without_blocking_another_base(
     finished = threading.Event()
     started_newer = threading.Event()
 
-    def process(text: str, kb: str, doc: str) -> None:
+    def process(text: str, kb: str, doc: str, _loop: object) -> None:
         if text == "older":
             entered.set()
             assert release.wait(10)
@@ -193,7 +194,7 @@ async def test_failed_indexer_releases_document_and_slot_for_retry(
 ) -> None:
     jobs.reset_index_semaphore_for_tests()
 
-    def process(fail: bool, _kb: str, _doc: str) -> None:
+    def process(fail: bool, _kb: str, _doc: str, _loop: object) -> None:
         if fail:
             raise RuntimeError("embedding failed")
 
@@ -448,7 +449,7 @@ def test_indexing_refreshes_an_existing_graph_after_the_index_slot(
 ) -> None:
     jobs.reset_index_semaphore_for_tests()
     events: list[str] = []
-    monkeypatch.setattr(jobs, "process_document", lambda *_args: events.append("indexed"))
+    monkeypatch.setattr(jobs, "process_document", lambda *_args: events.append("indexed") or 1)
     monkeypatch.setattr(
         jobs, "mark_document_reindexed", lambda _services, _kb, doc_id: doc_id == "with-graph"
     )
@@ -459,8 +460,11 @@ def test_indexing_refreshes_an_existing_graph_after_the_index_slot(
     )
 
     async def run() -> None:
-        await jobs.enqueue_index_document(object(), "kb", "with-graph")
-        await jobs.enqueue_index_document(object(), "kb", "without-graph")
+        services = SimpleNamespace(
+            knowledge_repo=SimpleNamespace(jobs=SimpleNamespace(guard=lambda *_: nullcontext(True)))
+        )
+        await jobs.enqueue_index_document(services, "kb", "with-graph")
+        await jobs.enqueue_index_document(services, "kb", "without-graph")
 
     asyncio.run(run())
 
@@ -475,14 +479,17 @@ def test_indexing_succeeds_when_the_graph_cannot_be_checked(
     def boom(*_args: object) -> bool:
         raise RuntimeError("graph storage is unavailable")
 
-    monkeypatch.setattr(jobs, "process_document", lambda *_args: None)
+    monkeypatch.setattr(jobs, "process_document", lambda *_args: 1)
     monkeypatch.setattr(jobs, "mark_document_reindexed", boom)
     monkeypatch.setattr(
         jobs, "enqueue_document_graph", lambda *_args: pytest.fail("must not be queued")
     )
 
     async def run() -> None:
-        await jobs.enqueue_index_document(object(), "kb", "doc")
+        services = SimpleNamespace(
+            knowledge_repo=SimpleNamespace(jobs=SimpleNamespace(guard=lambda *_: nullcontext(True)))
+        )
+        await jobs.enqueue_index_document(services, "kb", "doc")
 
     asyncio.run(run())
 
@@ -579,3 +586,170 @@ def test_ark_embedding_indexes_and_retrieves_text(tmp_path: Path, monkeypatch) -
         k=1,
     )
     assert result.hits[0].text == "2. orange"
+
+
+@pytest.fixture
+def index_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    repo = KnowledgeRepo(pool)
+    owner = UserRepo(pool).create(username="owner", role="user")
+    base = repo.create_base(
+        owner_user_id=owner, name="Docs", embedding_model="old", embedding_dim=2
+    )
+    doc = repo.create_document(
+        kb_id=base.id, filename="a.txt", byte_size=3, content_type="text/plain"
+    )
+    path = write_document(base.id, doc.id, doc.filename, b"old")
+    services = SimpleNamespace(knowledge_repo=repo, settings_repo=SettingsRepo(pool))
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", lambda *_: None)
+    monkeypatch.setattr("octop.infra.knowledge.service.assert_knowledge_usable", lambda *_: None)
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", lambda *_: [[1.0, 0.0]])
+    return SimpleNamespace(
+        pool=pool,
+        repo=repo,
+        owner=owner,
+        kb=base.id,
+        doc=doc.id,
+        directory=path.parent.parent,
+        service=KnowledgeService(services),
+        services=services,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "action", ["delete_document", "delete_base", "edit", "reindex", "switch", "cancel"]
+)
+async def test_stale_indexer_does_not_publish(
+    index_target: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, action: str
+) -> None:
+    target = index_target
+    kb, doc, owner = target.kb, target.doc, target.owner
+    entered, release = threading.Event(), threading.Event()
+
+    def parse(*_args, **_kwargs):
+        entered.set()
+        assert release.wait(10)
+        return "stale"
+
+    monkeypatch.setattr(jobs, "parse_document", parse)
+    monkeypatch.setattr(jobs, "open_knowledge_index", lambda *_: pytest.fail("stale index opened"))
+    monkeypatch.setattr(
+        jobs, "mark_document_reindexed", lambda *_: pytest.fail("stale graph refreshed")
+    )
+    task = jobs.enqueue_index_document(target.services, kb, doc)
+    try:
+        assert await asyncio.to_thread(entered.wait, 5)
+        assert target.repo.get_document(doc).status == "processing"
+        if action == "delete_document":
+            target.service.delete_document(kb, doc, actor_user_id=owner)
+        elif action == "delete_base":
+            target.service.delete_base(kb, actor_user_id=owner)
+        elif action == "edit":
+            target.service.update_text_document(kb, doc, actor_user_id=owner, content="new")
+        elif action == "reindex":
+            target.service.reindex_document(kb, doc, actor_user_id=owner)
+        elif action == "switch":
+            target.repo.reindex_all_documents("new")
+        else:
+            target.repo.jobs.cancel_for_document(kb, doc)
+    finally:
+        release.set()
+        await task
+
+    assert not (target.directory / "index.sqlite").exists()
+    if action == "delete_base":
+        assert not target.directory.exists()
+    if action.startswith("delete"):
+        assert target.repo.get_document(doc) is None
+    elif action != "cancel":
+        latest = target.repo.get_document(doc)
+        assert (latest.generation, latest.status, latest.chunk_count) == (2, "pending", 0)
+        if action == "switch":
+            assert target.repo.get_base(kb).embedding_dim == 0
+    with target.pool.read_connect() as conn:
+        cancelled = conn.execute("SELECT * FROM knowledge_jobs WHERE generation = 1").fetchone()
+        assert cancelled["cancel_requested"] == 1 and cancelled["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("fail", [True, False])
+def test_generation_changes_during_embedding_preserve_newer_index(
+    index_target: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, fail: bool
+) -> None:
+    target = index_target
+    kb, doc = target.kb, target.doc
+    index = KnowledgeIndex(kb)
+
+    def embed(*_):
+        # Change only the generation to exercise the CAS independently of cancellation.
+        with target.pool.transaction() as conn:
+            conn.execute(
+                "UPDATE knowledge_documents SET generation = 2, status = 'ready', chunk_count = 2"
+            )
+        index.replace_doc_chunks(doc, ["new", "text"], [[1.0], [2.0]])
+        if fail:
+            raise RuntimeError("stale error")
+        return [[1.0, 0.0]]
+
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", embed)
+    assert jobs.process_document(target.services, kb, doc) is None
+    assert index.list_doc_chunks(doc) == [(0, "new"), (1, "text")]
+    latest = target.repo.get_document(doc)
+    assert (latest.generation, latest.status, latest.chunk_count) == (2, "ready", 2)
+
+
+def test_prerequisite_error_fails_document_and_job(
+    index_target: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_):
+        raise RuntimeError("embedding provider unavailable")
+
+    target = index_target
+    monkeypatch.setattr(jobs, "assert_knowledge_usable", fail)
+    with pytest.raises(RuntimeError, match="embedding provider unavailable"):
+        jobs.process_document(target.services, target.kb, target.doc)
+    doc = target.repo.get_document(target.doc)
+    assert (doc.status, doc.error_message) == ("failed", "embedding provider unavailable")
+    with target.pool.read_connect() as conn:
+        row = conn.execute("SELECT * FROM knowledge_jobs").fetchone()
+        assert row["status"] == "failed" and row["error_message"] == doc.error_message
+        assert row["lease_until"] == 0
+
+
+@pytest.mark.asyncio
+async def test_scheduled_index_renews_while_parsing_and_publishes_once(
+    index_target: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = index_target
+    renewed = threading.Event()
+    job_repo = type(target.repo.jobs)
+    renew = job_repo.renew_lease
+    refreshes = []
+
+    def observe(*args):
+        result = renew(*args)
+        if result:
+            renewed.set()
+        return result
+
+    def parse(*_args, **_kwargs):
+        assert renewed.wait(5)
+        return "current"
+
+    monkeypatch.setattr(jobs, "RENEW_SECONDS", 0.02)
+    monkeypatch.setattr(job_repo, "renew_lease", observe)
+    monkeypatch.setattr(jobs, "parse_document", parse)
+    monkeypatch.setattr(
+        jobs, "mark_document_reindexed", lambda _, kb, doc: refreshes.append((kb, doc))
+    )
+    await asyncio.gather(
+        *(jobs.enqueue_index_document(target.services, target.kb, target.doc) for _ in range(2))
+    )
+    assert refreshes == [(target.kb, target.doc)]
+    assert target.repo.get_document(target.doc).status == "ready"
+    assert KnowledgeIndex(target.kb).list_doc_chunks(target.doc) == [(0, "current")]
+    with target.pool.read_connect() as conn:
+        rows = conn.execute("SELECT status, attempts FROM knowledge_jobs").fetchall()
+        assert [tuple(row) for row in rows] == [("completed", 1)]

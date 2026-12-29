@@ -13,11 +13,12 @@ import logging
 import re
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, replace
 from typing import Any
 
-from octop.infra.knowledge.graph_extract import GraphExtractor, get_graph_capability
+from octop.infra.db.lease import LEASE_SECONDS, RENEW_SECONDS
+from octop.infra.knowledge.graph_extract import GraphExtractor, get_graph_capability, graph_workers
 from octop.infra.knowledge.graph_store import (
     STATUS_FAILED,
     STATUS_PENDING,
@@ -33,13 +34,13 @@ from octop.infra.knowledge.graph_store import (
     passage_digest,
 )
 from octop.infra.knowledge.plane import open_knowledge_index, postgres_database, read_graph_passages
+from octop.infra.utils.ulid import new_ulid
 
 logger = logging.getLogger(__name__)
 
-# Two documents in flight share one pool of model calls, so the next document's
-# passages fill the workers while the last passages of the previous one finish.
-GRAPH_CONCURRENCY = 2
-_CHUNK_WORKERS = 4
+# Concurrent documents share a single pool of model calls.
+GRAPH_CONCURRENCY = graph_workers("OCTOP_GRAPH_DOC_CONCURRENCY", 2)
+_CHUNK_WORKERS = graph_workers("OCTOP_GRAPH_CHUNK_WORKERS", 4)
 _graph_semaphore: asyncio.Semaphore | None = None
 _chunk_pool: ThreadPoolExecutor | None = None
 _chunk_pool_lock = threading.Lock()
@@ -116,12 +117,23 @@ def build_document_graph(
     if document is None or document.kb_id != kb_id or document.is_dir:
         store.delete_document(doc_id)
         return
-    store.mark_document(doc_id, STATUS_PROCESSING)
+    jobs = services.knowledge_repo.jobs
+    generation = document.generation
+    owner = new_ulid()
+    if jobs.enqueue_job(kb_id, doc_id, "graph", generation) is None:
+        return
+    job = jobs.claim_job(kb_id, doc_id, "graph", owner, LEASE_SECONDS, generation=generation)
+    if job is None:
+        return
     try:
-        if document.status != "ready":
-            raise RuntimeError("knowledge document is not indexed yet")
-        index = open_knowledge_index(services, kb_id)
-        passages = index.graph_passages(doc_id)
+        with jobs.guard(kb_id, doc_id, generation, job=job) as current:
+            if not current:
+                return
+            if document.status != "ready":
+                raise RuntimeError("knowledge document is not indexed yet")
+            store.mark_document(doc_id, STATUS_PROCESSING)
+            index = open_knowledge_index(services, kb_id)
+            passages = index.graph_passages(doc_id)
         chunks = passages.chunks
         digests = {ordinal: passage_digest(text) for ordinal, text in chunks}
         cached = store.cached_chunks(list(digests.values()))
@@ -139,6 +151,9 @@ def build_document_graph(
 
             def run(item: tuple[int, str]) -> ChunkGraph | None:
                 ordinal, text = item
+                latest = services.knowledge_repo.get_document(doc_id)
+                if latest is None or latest.kb_id != kb_id or latest.generation != generation:
+                    return None
                 try:
                     found = extract(filename=document.filename, ordinal=ordinal, text=text)
                 except Exception:
@@ -150,22 +165,40 @@ def build_document_graph(
                     )
                     return None
                 found = replace(found, ordinal=ordinal, digest=digests[ordinal])
-                store.save_chunk(doc_id, found)
+                with jobs.guard(kb_id, doc_id, generation, job=job) as current:
+                    if not current:
+                        return None
+                    store.save_chunk(doc_id, found)
                 return found
 
             pool = _get_chunk_pool()
-            for (ordinal, _text), result in zip(missing, pool.map(run, missing), strict=True):
-                results[ordinal] = result
+            pending = {pool.submit(run, item): item[0] for item in missing}
+            while pending:
+                done, _ = wait(pending, timeout=RENEW_SECONDS)
+                for future in done:
+                    results[pending.pop(future)] = future.result()
+                if pending and not jobs.renew_lease(job.job_id, owner, LEASE_SECONDS):
+                    for future in pending:
+                        future.cancel()
+                    return
         extracted = [result for _ordinal, result in sorted(results.items()) if result is not None]
         failed = len(results) - len(extracted)
-        if chunks and not extracted:
-            raise RuntimeError("knowledge graph extraction failed for every passage")
-        note = f"{failed} of {len(results)} passages could not be extracted" if failed else ""
-        store.replace_document(
-            doc_id, extracted, error=note, source_ordinal=passages.source_ordinal
-        )
+        with jobs.guard(kb_id, doc_id, generation, job=job) as current:
+            if not current:
+                return
+            if chunks and not extracted:
+                raise RuntimeError("knowledge graph extraction failed for every passage")
+            note = f"{failed} of {len(results)} passages could not be extracted" if failed else ""
+            store.replace_document(
+                doc_id, extracted, error=note, source_ordinal=passages.source_ordinal
+            )
+        jobs.complete_job(job.job_id, owner)
     except Exception as exc:
-        store.mark_document(doc_id, STATUS_FAILED, error=str(exc))
+        with jobs.guard(kb_id, doc_id, generation, job=job) as current:
+            if not current:
+                return
+            store.mark_document(doc_id, STATUS_FAILED, error=str(exc))
+        jobs.fail_job(job.job_id, owner, str(exc))
         raise
 
 

@@ -2486,6 +2486,12 @@ def _ensure_knowledge_blobs_schema(db: DatabasePool, *, upgrade: bool = False) -
     _apply_knowledge_column_migration(db, "035_knowledge_blobs", has_column, upgrade)
 
 
+def _ensure_knowledge_jobs_schema(db: DatabasePool, *, upgrade: bool = False) -> None:
+    """Repair skipped v36 DDL even when the recorded version is already current."""
+    has_column = "generation" in _table_columns(db, "knowledge_documents")
+    _apply_knowledge_column_migration(db, "036_knowledge_jobs", has_column, upgrade)
+
+
 def _apply_knowledge_column_migration(
     db: DatabasePool, name: str, has_column: bool, upgrade: bool
 ) -> None:
@@ -3181,7 +3187,7 @@ def run_migrations(db: DatabasePool) -> None:
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
-        if version in (33, 34, 35):
+        if version in (33, 34, 35, 36):
             # Restored databases can have a recent watermark but pre-folder tables.
             _rebuild_knowledge_identity_schema(db)
         if version == 34:
@@ -3189,6 +3195,9 @@ def run_migrations(db: DatabasePool) -> None:
             continue
         if version == 35:
             _ensure_knowledge_blobs_schema(db, upgrade=True)
+            continue
+        if version == 36:
+            _ensure_knowledge_jobs_schema(db, upgrade=True)
             continue
         if db.dialect == "postgresql":
             sql = path.read_text(encoding="utf-8")
@@ -3241,6 +3250,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_knowledge_document_source_url_schema(db)
     _ensure_knowledge_parent_path_schema(db)
     _ensure_knowledge_blobs_schema(db)
+    _ensure_knowledge_jobs_schema(db)
     _ensure_turn_result_schema(db)
     _ensure_bridge_icon_url_schema(db)
     _ensure_bridge_shared_schema(db)

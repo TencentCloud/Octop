@@ -115,7 +115,7 @@ def test_postgres_knowledge_upgrade_and_dual_read(
         run_migrations(pg)
         assert repo.get_document(old.id).blob_key == ""
         with pg.connect() as conn:
-            assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 35
+            assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 36
             assert conn.execute("SELECT to_regclass('public.idx_knowledge_blobs_kb')").fetchone()[0]
 
         blobs = KnowledgeBlobs(database, pool=pg)
@@ -236,3 +236,56 @@ def test_schema_drift_leaves_target_empty(source: SqlitePool, target: str) -> No
         migrate_sqlite_to_postgres(source.path, target, dry_run=False)
     with psycopg.connect(target) as check:
         assert check.execute("SELECT to_regclass('public.users')").fetchone() == (None,)
+
+
+@requires_postgresql
+@pytest.mark.postgresql
+def test_postgres_knowledge_jobs_upgrade_and_skip_locked(target: str) -> None:
+    pg = PostgresPool(target)
+    try:
+        run_migrations(pg)
+        repo = KnowledgeRepo(pg)
+        owner = UserRepo(pg).create(username="owner", role="admin")
+        kb = repo.create_base(owner_user_id=owner, name="Jobs")
+        doc = repo.create_document(
+            kb_id=kb.id, filename="old.md", content_type="text/markdown", byte_size=1
+        )
+        with pg.transaction() as conn:
+            conn.execute("ALTER TABLE knowledge_documents DROP COLUMN generation")
+            conn.execute("DROP TABLE knowledge_jobs")
+            conn.execute("UPDATE _schema_version SET version = 35")
+        run_migrations(pg)
+        run_migrations(pg)
+        assert repo.get_document(doc.id).generation == 1
+        assert repo.resume_pending_documents() == [repo.get_document(doc.id)]
+        with pg.transaction() as conn:
+            assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 36
+            assert conn.execute("SELECT to_regclass('public.idx_knowledge_jobs_claim')").fetchone()[
+                0
+            ]
+            conn.execute("SELECT job_id FROM knowledge_jobs FOR UPDATE").fetchall()
+            assert repo.jobs.claim_next("index", "skipped", 90) is None
+        job = repo.jobs.claim_job(kb.id, doc.id, "index", "peer", 90)
+        assert job and repo.jobs.renew_lease(job.job_id, "peer", 180)
+        assert not repo.resume_pending_documents()
+        assert repo.jobs.reclaim_expired_jobs(job.lease_until) == 0
+        assert repo.jobs.fail_job(job.job_id, "peer", "failed")
+        assert repo.get_document(doc.id).status == "failed"
+        assert repo.reindex_all_documents("new")[0].generation == 2
+        retry = repo.jobs.claim_next("index", "next", 90)
+        with repo.jobs.publish_index(retry, 2, 16, None) as current:
+            assert current
+        assert repo.get_document(doc.id).status == "ready"
+        assert repo.get_base(kb.id).embedding_dim == 16
+        assert repo.jobs.enqueue_job(kb.id, doc.id, "graph", 2)
+        assert repo.jobs.claim_next("graph", "builder", 90)
+        repo.delete_base(kb.id)
+        with pg.connect() as conn:
+            assert (
+                conn.execute(
+                    "SELECT status FROM knowledge_jobs WHERE job_type = 'graph'"
+                ).fetchone()[0]
+                == "cancelled"
+            )
+    finally:
+        pg.close()

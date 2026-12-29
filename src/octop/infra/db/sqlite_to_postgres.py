@@ -169,9 +169,10 @@ def _transfer(source: sqlite3.Connection, conn: psycopg.Connection[Any]) -> dict
         for row in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     }
     version = conn.execute("SELECT version FROM _schema_version").fetchone()
-    # v35 stores knowledge bytes on disk in SQLite and in a PostgreSQL-only table.
+    # v36 jobs are portable. Only the v35 blob table is PostgreSQL-specific.
     if (
-        target_tables - tables != {"knowledge_blobs"}
+        "knowledge_jobs" not in tables
+        or target_tables - tables != {"knowledge_blobs"}
         or tables - target_tables
         or not version
         or version[0] != _max_discovered_version("sqlite")

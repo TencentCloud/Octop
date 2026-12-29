@@ -51,7 +51,7 @@ def test_knowledge_tables_migrated(db: SqlitePool) -> None:
         "knowledge_bases",
         "knowledge_documents",
     }.issubset(names)
-    assert v == 35
+    assert v == 36
     assert "knowledge_blobs" not in names
     assert "knowledge_base_members" not in names
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
@@ -78,7 +78,7 @@ def test_blob_key_upgrade_and_repair(
     run_migrations(db)
     assert repo.get_document(doc.id).blob_key == doc.blob_key
     with db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 35
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 36
 
 
 @pytest.mark.parametrize("version", [32, 33])
@@ -89,7 +89,7 @@ def test_document_order_index_upgrade_and_repair(db: SqlitePool, version: int) -
     run_migrations(db)
     run_migrations(db)
     with db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 35
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 36
         keys = conn.execute("PRAGMA index_xinfo(idx_knowledge_documents_kb_dir_path)").fetchall()
     assert [(row["name"], row["desc"]) for row in keys if row["key"]] == [
         ("kb_id", 0),
@@ -130,7 +130,7 @@ def test_parent_path_upgrade_and_repair(
         conn.execute("DROP INDEX idx_knowledge_documents_kb_parent_order")
     run_migrations(db)
     with db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 35
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 36
         keys = conn.execute("PRAGMA index_xinfo(idx_knowledge_documents_kb_parent_order)")
         assert [(row["name"], row["desc"]) for row in keys if row["key"]] == [
             ("kb_id", 0),
@@ -858,3 +858,103 @@ def test_get_documents_by_ids_and_navigation_projection(repo: KnowledgeRepo, own
         (doc_a.id, "a.txt", "a.txt", "text/plain", ""),
         (doc_b.id, "guide/b.md", "b.md", "text/markdown", "https://example.com/b"),
     ]
+
+
+@pytest.mark.parametrize("version", [35, 36])
+def test_job_migration_and_repair(
+    db: SqlitePool, repo: KnowledgeRepo, owner_id: int, version: int
+) -> None:
+    base = repo.create_base(owner_user_id=owner_id, name="Upgrade")
+    doc = repo.create_document(
+        kb_id=base.id, filename="a.txt", byte_size=1, content_type="text/plain"
+    )
+    with db.transaction() as conn:
+        conn.execute("DROP TABLE knowledge_jobs")
+        conn.execute("ALTER TABLE knowledge_documents DROP COLUMN generation")
+        conn.execute("UPDATE _schema_version SET version = ?", (version,))
+    run_migrations(db)
+    assert repo.get_document(doc.id).generation == 1
+    repo.update_document(doc.id, status="pending")
+    run_migrations(db)
+    assert repo.get_document(doc.id).generation == 2
+    with db.read_connect() as conn:
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 36
+        assert conn.execute("SELECT generation FROM knowledge_jobs").fetchone()[0] == 2
+        assert {row["name"] for row in conn.execute("PRAGMA index_list(knowledge_jobs)")} >= {
+            "idx_knowledge_jobs_claim",
+            "idx_knowledge_jobs_doc",
+        }
+
+
+def test_job_leases_and_cancellation(db: SqlitePool, repo: KnowledgeRepo, owner_id: int) -> None:
+    base = repo.create_base(owner_user_id=owner_id, name="Jobs")
+    doc = repo.create_document(
+        kb_id=base.id, filename="a.txt", byte_size=1, content_type="text/plain"
+    )
+    jobs = repo.jobs
+    key = (base.id, doc.id, "index")
+    job_id = jobs.enqueue_job(*key, doc.generation)
+    first = jobs.claim_job(*key, "first", 60)
+    assert first and first.job_id == job_id and first.attempts == 1
+    assert jobs.enqueue_job(*key, doc.generation) == first.job_id
+    assert jobs.claim_next("index", "second", 60) is None
+    assert not jobs.renew_lease(job_id, "second", 120)
+    assert not jobs.fail_job(job_id, "second", "stale")
+    assert not jobs.complete_job(job_id, "second")
+    assert jobs.renew_lease(job_id, "first", 120)
+    assert jobs.reclaim_expired_jobs(first.lease_until) == 0
+    with db.transaction() as conn:
+        conn.execute("UPDATE knowledge_jobs SET lease_until = 1 WHERE job_id = ?", (job_id,))
+    assert not jobs.renew_lease(job_id, "first", 120)
+    assert jobs.reclaim_expired_jobs(1) == 1
+    second = jobs.claim_next("index", "second", 60)
+    assert second and second.job_id == job_id and second.attempts == 2
+    assert not jobs.complete_job(job_id, "first")
+    with jobs.publish_index(first, 1, 512, None) as current:
+        assert not current
+    assert jobs.fail_job(job_id, "second", "broken")
+    assert repo.get_document(doc.id).error_message == "broken"
+    graph_id = jobs.enqueue_job(base.id, doc.id, "graph", doc.generation)
+    assert jobs.claim_next("graph", "builder", 10)
+    assert jobs.complete_job(graph_id, "builder")
+    assert not jobs.fail_job(graph_id, "builder", "too late")
+    assert jobs.enqueue_job(*key, doc.generation)
+    assert jobs.cancel_for_document(base.id, doc.id) == 1
+    assert jobs.claim_next("index", "third", 60) is None
+    assert jobs.enqueue_job(base.id, doc.id, "graph", doc.generation)
+    assert jobs.claim_next("graph", "builder", 10)
+    assert jobs.cancel_for_base(base.id) == 1
+    assert jobs.reclaim_expired_jobs(first.lease_until + 1000) == 0
+
+
+def test_resume_respects_live_peer_and_recovers_expired_and_legacy(
+    db: SqlitePool, repo: KnowledgeRepo, owner_id: int
+) -> None:
+    base = repo.create_base(owner_user_id=owner_id, name="Jobs")
+    live, dead, legacy = [
+        repo.create_document(kb_id=base.id, filename=name, byte_size=1, content_type="text/plain")
+        for name in ("live.txt", "dead.txt", "legacy.txt")
+    ]
+    assert repo.jobs.claim_job(base.id, live.id, "index", "peer", 90)
+    assert repo.jobs.claim_job(base.id, dead.id, "index", "lost", 90)
+    with db.transaction() as conn:
+        conn.execute("UPDATE knowledge_jobs SET lease_until = 0 WHERE doc_id = ?", (dead.id,))
+        conn.execute("DELETE FROM knowledge_jobs WHERE doc_id = ?", (legacy.id,))
+        conn.execute(
+            "UPDATE knowledge_documents SET status = 'processing' WHERE document_id = ?",
+            (legacy.id,),
+        )
+    second = SqlitePool(db.path)
+    try:
+        peer = KnowledgeRepo(second)
+        for _ in range(2):
+            resumed = peer.resume_pending_documents()
+            assert {row.id for row in resumed} == {dead.id, legacy.id}
+            assert all(row.status == "pending" for row in resumed)
+        assert peer.get_document(live.id).status == "processing"
+        assert not peer.jobs.claim_job(base.id, live.id, "index", "new", 90)
+        assert peer.jobs.claim_job(base.id, dead.id, "index", "new", 90).attempts == 2
+        assert peer.jobs.claim_job(base.id, legacy.id, "index", "new", 90).attempts == 1
+        assert peer.jobs.claim_next("index", "new", 90) is None
+    finally:
+        second.close()

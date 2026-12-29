@@ -148,6 +148,7 @@ def ensure_ocr_deps(*, backend: str) -> str:
     try:
         outcome = install_packages(
             _LOCAL_SPEC if local else _PDF_SPEC,
+            timeout=180,
             is_satisfied=lambda: _probe_ocr_deps(local=local),
             import_modules=("rapidocr", "onnxruntime", "pymupdf") if local else ("pymupdf",),
         )
