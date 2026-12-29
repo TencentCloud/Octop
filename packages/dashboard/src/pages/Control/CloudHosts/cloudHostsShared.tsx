@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshCw } from "lucide-react";
+import type { TencentCloudAccountStatus } from "@/api/modules/tencentCloudAuth";
+import { authModeLabel } from "@/components/TencentCloudAuthModal";
 import { ALERT_MIN, WARN_MIN, levelTone } from "./theme";
 import { type TrendPoint } from "./components/CloudOverviewBoard";
 import { cn } from "@octop/ui";
@@ -23,16 +25,7 @@ export const MINI_VALUE_CLASS =
 export const MONO_CLASS =
   "[font-family:var(--sc-mono)] text-xs tracking-[-0.01em] tabular-nums";
 
-export type CloudStatus = {
-  authorized: boolean;
-  state: "valid" | "expired" | "missing";
-  expires_at?: number;
-  remaining_seconds?: number;
-  can_refresh?: boolean;
-  error?: string;
-  /** 本次授权/续期是否已写入本机 tccli（对话里的运维专家读的就是它） */
-  tccli_mirror?: "ok" | "skipped" | "failed";
-};
+export type CloudStatus = TencentCloudAccountStatus;
 
 export type Region = { id: string; name: string };
 
@@ -172,8 +165,8 @@ export function CredentialBadge({
     return null;
   }
 
-  const critical = remaining <= 60;
-  const urgent = remaining <= 300;
+  const critical = expiresAt != null && remaining <= 60;
+  const urgent = expiresAt != null && remaining <= 300;
   return (
     <button
       type="button"
@@ -185,7 +178,9 @@ export function CredentialBadge({
     >
       <span className="h-1.5 w-1.5 rounded-full bg-[#10b981] shadow-[0_0_0_3px_rgba(52,199,89,0.16)] group-data-[tone=danger]:bg-[#df5665] group-data-[tone=danger]:shadow-[0_0_0_3px_rgba(255,59,48,0.2)] group-data-[tone=warning]:bg-[#ea580c] group-data-[tone=warning]:shadow-[0_0_0_3px_rgba(255,149,0,0.18)]" />
       <span>
-        {t("cloud.authorized")} · {formatRemaining(remaining)}
+        {expiresAt != null
+          ? `${t("cloud.authorized")} · ${formatRemaining(remaining)}`
+          : `${authModeLabel(status.auth_mode, t)} · ${t("tencentAuth.permanent")}`}
       </span>
       <RefreshCw
         size={11}

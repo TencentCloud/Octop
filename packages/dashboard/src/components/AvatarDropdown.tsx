@@ -40,6 +40,10 @@ import {
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { authApi } from "../api/modules/auth";
+import {
+  tencentCloudAuthApi,
+  type TencentCloudAccountStatus,
+} from "../api/modules/tencentCloudAuth";
 import { preferencesApi } from "../api/modules/preferences";
 import { holdDesktopLocalAutoLogin } from "../api/desktopSession";
 import { clearAuthToken } from "../api/request";
@@ -51,6 +55,7 @@ import { useUserRole } from "../hooks/useUserRole";
 import { useIsMobile } from "../hooks/useIsMobile";
 import AppVersionBadge from "./AppVersionBadge";
 import { AvatarDropdownSettings } from "./AvatarDropdownSettings";
+import TencentCloudAuthModal from "./TencentCloudAuthModal";
 import ThemeSwitcher from "./ThemeSwitcher";
 
 import type { OctopUser } from "../api/modules/auth";
@@ -109,6 +114,9 @@ export default function AvatarDropdown({
     { kind: string; display_name: string; enabled: boolean }[]
   >([]);
   const [ssoBindingKind, setSsoBindingKind] = useState<string | null>(null);
+  const [tencentAccount, setTencentAccount] =
+    useState<TencentCloudAccountStatus | null>(null);
+  const [tencentModalOpen, setTencentModalOpen] = useState(false);
   const [profileForm] = Form.useForm<{ display_name: string }>();
 
   const handleLogout = useCallback(async () => {
@@ -257,6 +265,13 @@ export default function AvatarDropdown({
 
   const closeSettings = () => setSettingsOpen(false);
 
+  const refreshTencentAccount = useCallback(() => {
+    void tencentCloudAuthApi
+      .getAccount(false)
+      .then((next) => setTencentAccount(next))
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     if (!settingsOpen) return;
     void authApi
@@ -269,7 +284,8 @@ export default function AvatarDropdown({
         setSsoProviders(status.providers.filter((item) => item.enabled)),
       )
       .catch(() => undefined);
-  }, [onUserChange, settingsOpen]);
+    refreshTencentAccount();
+  }, [onUserChange, refreshTencentAccount, settingsOpen]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -491,6 +507,8 @@ export default function AvatarDropdown({
       canUnbindKind={canUnbindKind}
       handleUnbindOauth={handleUnbindOauth}
       handleBindOauth={handleBindOauth}
+      tencentAccount={tencentAccount}
+      onOpenTencentModal={() => setTencentModalOpen(true)}
     />
   );
 
@@ -570,6 +588,28 @@ export default function AvatarDropdown({
           />
         </Suspense>
       ) : null}
+
+      <TencentCloudAuthModal
+        open={tencentModalOpen}
+        mode="bind"
+        status={tencentAccount}
+        oauthFlow={tencentAccount?.oauth_flow ?? "tccli"}
+        onClose={() => setTencentModalOpen(false)}
+        onBindSuccess={(next) => {
+          setTencentAccount(next);
+          void authApi
+            .me()
+            .then((u) => onUserChange?.(u))
+            .catch(() => undefined);
+        }}
+        onUnbindSuccess={() => {
+          refreshTencentAccount();
+          void authApi
+            .me()
+            .then((u) => onUserChange?.(u))
+            .catch(() => undefined);
+        }}
+      />
     </>
   );
 }
