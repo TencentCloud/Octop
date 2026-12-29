@@ -38,7 +38,9 @@ from octop.infra.agents.providers.onnx_catalog import (
     list_onnx_catalog_models,
 )
 from octop.infra.agents.providers.onnx_service import (
+    DEPS_INSTALL_MANAGER,
     DOWNLOAD_MANAGER,
+    OnnxDepsInstallState,
     OnnxServiceConfig,
     assert_catalog_model,
     ensure_local_embedding_deps_async,
@@ -783,18 +785,20 @@ def _require_usable(server: OctopServer, request: Request) -> None:
         ) from exc
 
 
-def _capability_payload(server: OctopServer) -> dict[str, Any]:
+def _capability_payload(server: OctopServer, *, include_probes: bool = False) -> dict[str, Any]:
     assert server.services is not None
-    payload = get_capability(server.services.settings_repo.get, server.services.provider_repo)
+    # The four capabilities use distinct keys. Batch them when possible and
+    # keep the cache request-local for settings adapters with only get().
+    settings_repo = server.services.settings_repo
+    snapshot = getattr(settings_repo, "get_knowledge_settings", None)
+    settings_get = snapshot().get if snapshot is not None else cache(settings_repo.get)
+    provider_repo = server.services.provider_repo
+    payload = get_capability(settings_get, provider_repo)
     payload["ocr"] = get_ocr_capability(
-        server.services.settings_repo.get, server.services.provider_repo
+        settings_get, provider_repo, probe_local_deps=include_probes
     )
-    payload["rerank"] = get_rerank_capability(
-        server.services.settings_repo.get, server.services.provider_repo
-    )
-    payload["graph"] = get_graph_capability(
-        server.services.settings_repo.get, server.services.provider_repo
-    )
+    payload["rerank"] = get_rerank_capability(settings_get, provider_repo)
+    payload["graph"] = get_graph_capability(settings_get, provider_repo)
     payload["limits"] = {
         "max_bases_per_owner": MAX_BASES_PER_OWNER,
         "max_docs_per_kb": MAX_DOCS_PER_KB,
@@ -808,8 +812,12 @@ def _capability_payload(server: OctopServer) -> dict[str, Any]:
 async def capability(
     server: OctopServer = Depends(get_server),
     _user: User = Depends(current_user),
+    include_probes: Annotated[
+        bool,
+        Query(description="Check optional OCR dependencies even when not needed for browsing."),
+    ] = False,
 ) -> dict[str, Any]:
-    return await asyncio.to_thread(_capability_payload, server)
+    return await asyncio.to_thread(_capability_payload, server, include_probes=include_probes)
 
 
 @router.put(
@@ -1081,7 +1089,7 @@ async def put_feature(
         ) from exc
     for key, value in staged_writes:
         server.services.settings_repo.set(key, value)
-    capability = _capability_payload(server)
+    capability = _capability_payload(server, include_probes=True)
     if body.enabled and selected_backend == "onnx":
         selected_model = str(capability.get("selected_model") or "").strip()
         if selected_model:
@@ -1100,6 +1108,29 @@ async def put_feature(
     ):
         reindex_all_documents(server.services, capability["selected_model"])
     return capability
+
+
+@router.post(
+    "/onnx-deps-install",
+    summary="Install local embedding dependencies",
+    description="Requires knowledge settings permission. Returns the active install if one is in progress.",
+    response_model=OnnxDepsInstallState,
+)
+async def start_onnx_deps_install(
+    _: User = Depends(require_permission("knowledge_settings")),
+) -> dict[str, Any]:
+    return (await DEPS_INSTALL_MANAGER.start_install()).to_dict()
+
+
+@router.get(
+    "/onnx-deps-install-status",
+    summary="Poll local embedding dependency installation progress",
+    response_model=OnnxDepsInstallState,
+)
+async def onnx_deps_install_status(
+    _: User = Depends(require_permission("knowledge_settings")),
+) -> dict[str, Any]:
+    return DEPS_INSTALL_MANAGER.state.to_dict()
 
 
 @router.post("/onnx-download", summary="Download a local ONNX embedding model")

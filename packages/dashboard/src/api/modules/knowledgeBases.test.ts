@@ -22,6 +22,28 @@ beforeEach(() => {
 });
 
 describe("knowledgeBasesApi", () => {
+  it("starts the local dependency installer and reads its progress", () => {
+    knowledgeBasesApi.installOnnxDeps();
+    knowledgeBasesApi.getOnnxDepsInstallStatus();
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/knowledge-bases/onnx-deps-install",
+      { method: "POST" },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      "/knowledge-bases/onnx-deps-install-status",
+    );
+  });
+
+  it("opts into dependency probes without dropping the agent header", () => {
+    knowledgeBasesApi.getCapability("agent-1", true);
+    expect(request).toHaveBeenCalledWith(
+      "/knowledge-bases/capability?include_probes=true",
+      { headers: { "X-Octop-Agent-Id": "agent-1" } },
+    );
+  });
+
   it("uses the knowledge-base capability and feature endpoints", () => {
     knowledgeBasesApi.getCapability();
     knowledgeBasesApi.setFeature({ enabled: true, model: "BAAI/bge-small" });

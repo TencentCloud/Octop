@@ -55,8 +55,11 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
   const canManageSelected = Boolean(
     selected && canManageKnowledgeBase(selected, user),
   );
-  const canWriteSelected = canManageSelected;
+  const featureEnabled = Boolean(
+    capability?.intent?.enabled ?? capability?.feature_enabled,
+  );
   const usable = Boolean(capability?.usable);
+  const canWriteSelected = usable && canManageSelected;
   const supportedDocumentTypes = capability?.ocr?.usable
     ? `${BASE_DOCUMENT_TYPES},${OCR_DOCUMENT_TYPES}`
     : BASE_DOCUMENT_TYPES;
@@ -286,6 +289,8 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
   return {
     canManageSelected,
     canWriteSelected,
+    featureEnabled,
+    capabilityHealth: capability?.health ?? null,
     usable,
     supportedDocumentTypes,
     limits,

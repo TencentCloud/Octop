@@ -7,15 +7,18 @@ import { formatSizeGb } from "@/utils/embeddingDownload";
 import type { KnowledgeBasesState } from "./useKnowledgeBasesState";
 import type { KnowledgeBasesDerived } from "./useKnowledgeBasesDerived";
 import type { KnowledgeBasesLoaders } from "./useKnowledgeBasesLoaders";
+import { useKnowledgeDepsInstall } from "./useKnowledgeDepsInstall";
 
 export function useKnowledgeFeatureActions(
   kbPage: KnowledgeBasesState & KnowledgeBasesDerived & KnowledgeBasesLoaders,
 ) {
+  const depsInstall = useKnowledgeDepsInstall(kbPage);
   const {
     applyOnnxDownloadProgress,
     capability,
     catalog,
     featureBackend,
+    featureEnabled,
     featureEnabledDraft,
     featureModel,
     featureProviderId,
@@ -198,7 +201,7 @@ export function useKnowledgeFeatureActions(
     const selectedBackend = capability?.backend ?? "onnx";
     onnxExpandedRef.current = false;
     setOnnxExpanded(false);
-    setFeatureEnabledDraft(Boolean(capability?.feature_enabled));
+    setFeatureEnabledDraft(featureEnabled);
     setFeatureBackend(selectedBackend);
     setFeatureModel(selectedModel);
     setFeatureProviderId(capability?.provider_id || undefined);
@@ -213,6 +216,17 @@ export function useKnowledgeFeatureActions(
     setGraphProviderId(capability?.graph?.provider_id || undefined);
     setGraphModel(capability?.graph?.model || undefined);
     setFeatureModalOpen(true);
+    // Refresh dependency checks without resetting edits or replacing a newer save.
+    void knowledgeBasesApi
+      .getCapability(undefined, true)
+      .then((next) =>
+        setCapability((current) => (current === capability ? next : current)),
+      )
+      .catch((error) =>
+        message.error(
+          apiErrorMessage(error, t("knowledgeBases.loadFailed"), t),
+        ),
+      );
     void (async () => {
       const options = await loadEmbeddingOptions(false);
       const selectedInCatalog = Boolean(
@@ -280,6 +294,7 @@ export function useKnowledgeFeatureActions(
   };
 
   return {
+    ...depsInstall,
     runOnnxProbe,
     saveFeature,
     saveAdvancedSettings,
