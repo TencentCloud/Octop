@@ -795,6 +795,15 @@ class OctopServer:
         if not lean:
             await gateway.refresh_media_backends()
 
+        # Durable peer-delivery queue. Install it after the agents are up, then
+        # re-deliver every message that was accepted but never consumed before
+        # this process started - the harness inbox keeps queued work in memory
+        # only, so those messages would otherwise vanish with the old process.
+        try:
+            gateway.processor.install_delivery_queue()
+        except Exception:  # a queue problem must not stop the server
+            logger.exception("could not install the peer delivery queue")
+
         user_mgr = UserManager(self.services)
         await user_mgr.boot()
         if not lean:
