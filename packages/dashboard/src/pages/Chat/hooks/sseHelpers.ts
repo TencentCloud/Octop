@@ -199,6 +199,13 @@ export interface ChatMessage {
   editedFiles?: string[];
   /** Decision-model pass for this turn. Shown inside the process fold. */
   decision?: DecisionNotice;
+  /** Structured context-compaction notice rendered inline in the chat stream. */
+  compaction?: {
+    summarizedCount: number;
+    preservedCount?: number;
+    filePath?: string;
+    summary?: string;
+  };
 }
 
 /** Per-session state held in the chat store's module-scoped Map. */

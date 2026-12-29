@@ -1842,6 +1842,8 @@
     "decisionBadge": "决策模型已介入",
     "decisionBadgeNamed": "决策模型 {{model}} 已介入",
     "decisionEmpty": "本轮保持原样",
+    "contextCompacted": "上下文已压缩（已摘要 {{count}} 条较早消息）",
+    "contextCompactedGeneric": "上下文已压缩",
     "decisionRequestFailed": "决策服务多次请求失败（{{detail}}），本轮保持原样",
     "decisionRequestFailedBadge": "决策请求失败",
     "decisionRequestFailedBadgeNamed": "决策模型 {{model}} 请求失败",

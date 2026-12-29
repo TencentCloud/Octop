@@ -1141,21 +1141,35 @@ def build_usage_context(
 
         points: list[float] = []
         compaction_indices: list[int] = []
+        marked_indices: set[int] = set()
         comp_ts = sorted(compactions_by_tid.get(tid, []))
         comp_cursor = 0
 
         for idx, r in enumerate(trows):
             pct_val = min(100.0, _pct(r.input_tokens, ctx_win))
             points.append(pct_val)
-            # Mark compaction either by persisted compacted event ts or sharp >30% prompt drop.
+            # Mark compaction either by persisted compacted event ts or sharp >=25% prompt drop.
             marked = False
             while comp_cursor < len(comp_ts) and comp_ts[comp_cursor] <= r.ts:
-                if idx > 0:
+                if idx not in marked_indices:
                     compaction_indices.append(idx)
-                    marked = True
+                    marked_indices.add(idx)
+                marked = True
                 comp_cursor += 1
-            if not marked and idx > 0 and points[idx - 1] - pct_val >= 25.0:
+            if (
+                not marked
+                and idx > 0
+                and points[idx - 1] - pct_val >= 25.0
+                and idx not in marked_indices
+            ):
                 compaction_indices.append(idx)
+                marked_indices.add(idx)
+
+        if comp_cursor < len(comp_ts) and trows:
+            last_idx = len(trows) - 1
+            if last_idx not in marked_indices:
+                compaction_indices.append(last_idx)
+                marked_indices.add(last_idx)
 
         peak_pct = max(points) if points else 0.0
         comp_count = max(len(comp_ts), len(compaction_indices))

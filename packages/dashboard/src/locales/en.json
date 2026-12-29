@@ -1842,6 +1842,8 @@
     "decisionBadge": "Decision model stepped in",
     "decisionBadgeNamed": "Decision model {{model}} stepped in",
     "decisionEmpty": "catalog unchanged",
+    "contextCompacted": "Context compacted ({{count}} earlier messages summarized)",
+    "contextCompactedGeneric": "Context compacted",
     "decisionRequestFailed": "Decision service failed after retries ({{detail}}); catalog unchanged",
     "decisionRequestFailedBadge": "Decision request failed",
     "decisionRequestFailedBadgeNamed": "Decision model {{model}} request failed",

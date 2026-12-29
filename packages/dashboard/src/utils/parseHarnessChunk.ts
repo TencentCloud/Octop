@@ -143,6 +143,16 @@ export interface AttachmentChunk {
   agent_id?: string;
 }
 
+export interface CompactedChunk {
+  type: "compacted";
+  summarized_count: number;
+  preserved_count?: number;
+  removed_tokens?: number;
+  summary?: string;
+  file_path?: string;
+  agent_id?: string;
+}
+
 export type HarnessChunk =
   | TokenChunk
   | ReasoningChunk
@@ -156,7 +166,8 @@ export type HarnessChunk =
   | ErrorChunk
   | HitlRequiredChunk
   | SlashActionChunk
-  | AttachmentChunk;
+  | AttachmentChunk
+  | CompactedChunk;
 
 /**
  * Parse one ``data: …`` SSE frame line into a typed chunk.
@@ -336,6 +347,24 @@ export function parseHarnessChunk(line: string): HarnessChunk | null {
           typeof obj.mime_type === "string" ? obj.mime_type : undefined,
         kind: typeof obj.kind === "string" ? obj.kind : undefined,
         filename: typeof obj.filename === "string" ? obj.filename : undefined,
+        agent_id: agentId,
+      };
+    case "compacted":
+      return {
+        type: "compacted",
+        summarized_count:
+          typeof obj.summarized_count === "number" ? obj.summarized_count : 0,
+        preserved_count:
+          typeof obj.preserved_count === "number"
+            ? obj.preserved_count
+            : undefined,
+        removed_tokens:
+          typeof obj.removed_tokens === "number"
+            ? obj.removed_tokens
+            : undefined,
+        summary: typeof obj.summary === "string" ? obj.summary : undefined,
+        file_path:
+          typeof obj.file_path === "string" ? obj.file_path : undefined,
         agent_id: agentId,
       };
     default:
