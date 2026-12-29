@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 import sqlite3
 import struct
 from collections import Counter
@@ -28,6 +29,10 @@ from octop.infra.utils.paths import PathLayout
 logger = logging.getLogger(__name__)
 _SEARCH_BATCH = 512
 _FTS_BATCH = 200
+_MAX_KEYWORD_TERMS = 24
+_KEYWORD_RUN = re.compile(
+    r"(?P<cjk>[\u4e00-\u9fff]+)|[^\s\x00\u4e00-\u9fff,;:!?，。！？、；：（）]+"
+)
 _backfills = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knowledge-fts")
 _scheduled: set[Path] = set()
 _foreground_writers: Counter[Path] = Counter()
@@ -72,21 +77,37 @@ def rank_groups(hits: list[Hit], k: int) -> list[Hit]:
     return result
 
 
+def _keyword_tokens(query: str) -> Iterator[str]:
+    """Reserve space for words and identifiers before expanding Chinese runs."""
+    cjk_runs: list[str] = []
+    for match in _KEYWORD_RUN.finditer(query):
+        if run := match["cjk"]:
+            cjk_runs.append(run)
+        else:
+            word = match[0].strip("""'"()[]{}*+-^.“”""")
+            if len(word) >= 2 and any(ch.isalnum() for ch in word):
+                yield word
+
+    # Interleave bigrams and FTS trigrams. For long runs, sample across the
+    # sentence before filling gaps so the opening words don't take every slot.
+    for run in cjk_runs:
+        ends = range(2, len(run) + 1)
+        stride = max(1, math.ceil(2 * len(ends) / _MAX_KEYWORD_TERMS))
+        for offset in range(stride):
+            for end in ends[offset::stride]:
+                yield run[end - 2 : end]
+                if end >= 3:
+                    yield run[end - 3 : end]
+
+
 def keyword_terms(query: str) -> list[str]:
-    """Keep identifiers like ERR-9527 intact and ignore punctuation-only tokens."""
-    terms = (
-        word.strip("""'":()[]{}*+-^.,!?，。！？“”""")
-        for word in (query or "").replace("\x00", " ").split()
-    )
-    return list(dict.fromkeys(term for term in terms if any(ch.isalnum() for ch in term)))
-
-
-def keyword_patterns(terms: Sequence[str]) -> list[str]:
-    """Escape literal substring matches for LIKE and ILIKE with a backslash escape."""
-    return [
-        "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        for term in terms
-    ]
+    """Bound query work and count each distinct term once in priority order."""
+    terms: dict[str, str] = {}
+    for token in _keyword_tokens(query or ""):
+        terms.setdefault(token.lower(), token)
+        if len(terms) == _MAX_KEYWORD_TERMS:
+            break
+    return list(terms.values())
 
 
 def rank_index_rows(rows: Iterable[tuple[str, str, int, str, object, float]], k: int) -> list[Hit]:
@@ -300,7 +321,7 @@ class KnowledgeIndex:
 
     def list_doc_chunks(self, doc_id: str) -> list[tuple[int, str]]:
         """Return stored slices for one document, in ordinal order."""
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT ordinal, text FROM chunks WHERE doc_id = ? ORDER BY ordinal",
                 (doc_id,),
@@ -309,7 +330,7 @@ class KnowledgeIndex:
 
     def graph_passages(self, doc_id: str) -> GraphPassages:
         """Load the indexed groups in a single read, without vectors."""
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT ordinal, text, meta_json FROM chunks WHERE doc_id = ? ORDER BY ordinal",
                 (doc_id,),
@@ -318,19 +339,19 @@ class KnowledgeIndex:
 
     def graph_passage_counts(self) -> dict[str, int]:
         """Graph totals for the dashboard, without loading document text."""
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             rows = conn.execute("SELECT doc_id, meta_json FROM chunks WHERE ordinal = 0").fetchall()
         return graph_counts(rows)
 
     def first_chunk_texts(self) -> dict[str, str]:
         """Return the first stored slice for every document in this index."""
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             rows = conn.execute("SELECT doc_id, text FROM chunks WHERE ordinal = 0").fetchall()
         return {str(doc_id): str(text) for doc_id, text in rows}
 
     def read_doc_chunks(self, doc_id: str) -> list[tuple[str, list[float], dict[str, object]]]:
         """Return one document's chunks as ``(text, embedding, metadata)``, in order."""
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT text, embedding, meta_json FROM chunks WHERE doc_id = ? ORDER BY ordinal",
                 (doc_id,),
@@ -365,7 +386,11 @@ class KnowledgeIndex:
         long_terms = [term for term in terms if len(term) >= 3]
         short_terms = [term for term in terms if len(term) < 3]
         doc_filter = "" if doc_ids is None else "AND doc_id IN (SELECT value FROM json_each(:docs))"
-        params: dict[str, object] = {"k": k}
+        params: dict[str, object] = {
+            "k": k,
+            "short": json.dumps(short_terms),
+            "long": json.dumps(long_terms),
+        }
         if doc_ids is not None:
             params["docs"] = json.dumps(list(doc_ids))
 
@@ -374,7 +399,7 @@ class KnowledgeIndex:
             params["query"] = " OR ".join(
                 '"' + term.replace('"', '""') + '"' for term in long_terms
             )
-            # A partial FTS match would suppress LIKE for all remaining rows.
+            # A partial FTS match would suppress the fallback for all remaining rows.
             # Check the cursor in the same snapshot as the search.
             fts_sql = f"""
                 SELECT chunk_id, 1.0 - rank FROM chunks_fts
@@ -382,22 +407,26 @@ class KnowledgeIndex:
                   AND NOT EXISTS (SELECT 1 FROM chunks_fts_backfill)
             """
 
-        # Always match short terms literally. Retry long terms only on an FTS
-        # miss (e.g. unicode61 with unsegmented CJK). Combine scores per unit
-        # before choosing groups so a double match never duplicates a sibling.
+        # Short ASCII words can start a token (PG in pgvector) but cannot
+        # match inside it (AI in email). CJK bigrams always compete with FTS.
         group = "COALESCE(json_extract(c.meta_json, '$.semantic_group'), c.ordinal)"
         sql = f"""
             WITH fts(chunk_id, score) AS ({fts_sql}),
-            patterns AS (
+            terms AS (
                 SELECT value FROM json_each(:short)
                 UNION ALL
                 SELECT value FROM json_each(:long) WHERE NOT EXISTS (SELECT 1 FROM fts)
             ), scores AS (
                 SELECT chunk_id, score FROM fts
                 UNION ALL
-                SELECT c.chunk_id, COUNT(*) * 1.0 / MAX(1, length(c.text))
-                FROM patterns p CROSS JOIN chunks c
-                WHERE c.text LIKE p.value ESCAPE '\\' {doc_filter}
+                SELECT c.chunk_id, COUNT(*)
+                FROM terms t CROSS JOIN chunks c
+                WHERE CASE
+                    WHEN t.value GLOB '[a-zA-Z0-9][a-zA-Z0-9]'
+                        THEN (' ' || lower(c.text)) GLOB ('*[^a-z0-9_]' || lower(t.value) || '*')
+                    WHEN t.value GLOB '*[a-zA-Z]*' THEN instr(lower(c.text), lower(t.value))
+                    ELSE instr(c.text, t.value)
+                END {doc_filter}
                 GROUP BY c.chunk_id
             ), matches AS (
                 SELECT c.chunk_id, c.doc_id, {group} AS grp, SUM(s.score) AS score
@@ -411,13 +440,7 @@ class KnowledgeIndex:
             FROM winners w JOIN chunks c ON c.doc_id = w.doc_id AND {group} = w.grp
             LEFT JOIN matches m ON m.chunk_id = c.chunk_id
         """
-        with self._connect() as conn:
-            # SQLite limits LIKE patterns in bytes, including escapes and wildcards.
-            limit = conn.getlimit(sqlite3.SQLITE_LIMIT_LIKE_PATTERN_LENGTH)
-            for name, subset in (("short", short_terms), ("long", long_terms)):
-                params[name] = json.dumps(
-                    [p for p in keyword_patterns(subset) if len(p.encode()) <= limit]
-                )
+        with closing(self._connect()) as conn:
             rows = conn.execute(sql, params).fetchall()
         return rank_index_rows(rows, k)
 

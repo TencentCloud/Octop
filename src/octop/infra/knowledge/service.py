@@ -894,7 +894,12 @@ class KnowledgeService:
         blobs = self._blobs()
         source_index = open_knowledge_index(self._services, source.id)
         dest_index = open_knowledge_index(self._services, dest.id)
-        same_model = source.embedding_model == dest.embedding_model
+        same_model = (
+            bool(source.embedding_model)
+            and source.embedding_model == dest.embedding_model
+            and source.embedding_dim > 0
+            and source.embedding_dim == dest.embedding_dim
+        )
         reindex: list[str] = []
         copied: list[KnowledgeDocumentRow] = []
         try:
