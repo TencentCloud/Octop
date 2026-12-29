@@ -239,7 +239,8 @@ def test_interrupted_graph_build_cannot_publish_stale_results(
     assert store.cached_counts() == {}
     assert store.counts() == (0, 0)
     if action == "delete_base":
-        assert not store.path.parent.exists()
+        assert not store.path.exists()
+        assert env.repo.get_base(env.kb_id) is None
     elif action == "delete_document":
         assert store.document_states() == {}
     else:
