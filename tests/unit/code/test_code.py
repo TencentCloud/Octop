@@ -10,6 +10,7 @@ import threading
 import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -38,6 +39,13 @@ from octop.code.widgets import (
     UserMessage,
 )
 from octop.infra.errors import OctopError
+
+# The published 1.0.17 and the companion source build share a version number.
+requires_project_harness = pytest.mark.skipif(
+    version("octop-harness") == "1.0.17"
+    and "working_directory" not in coding.HarnessAgentConfig.__dataclass_fields__,
+    reason="Project sessions require TencentCloud/octop-harness#437",
+)
 
 _CALLS = [
     ("write_file", {"file_path": "/kept.txt", "content": "hi\n"}),
@@ -149,6 +157,7 @@ def _screen(app: CodeApp) -> str:
     return "\n".join(out)
 
 
+@requires_project_harness
 @pytest.mark.parametrize("approve", [True, False])
 async def test_tools_run_in_project_only_after_approval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_url: str, approve: bool
@@ -219,6 +228,7 @@ async def test_tools_run_in_project_only_after_approval(
     assert not (tmp_path / "octop" / "code_sessions.json").exists()
 
 
+@requires_project_harness
 async def test_auto_edit_still_asks_for_commands(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_url: str
 ) -> None:
@@ -243,6 +253,7 @@ async def test_auto_edit_still_asks_for_commands(
         await agent.aclose()
 
 
+@requires_project_harness
 async def test_yolo_runs_writes_and_commands_without_asking(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_url: str
 ) -> None:
@@ -487,6 +498,7 @@ def test_killed_command_reports_the_interrupt(tmp_path: Path) -> None:
     assert shell.execute("sleep 5", timeout=1).exit_code == 124
 
 
+@requires_project_harness
 async def test_the_globally_active_model_is_used(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -510,11 +522,13 @@ async def test_the_globally_active_model_is_used(
         services, agent_id="a1", user_id=1, project=tmp_path / "project"
     )
     try:
+        assert agent.config.working_directory == "/"
         assert agent.config.default_model == "p/chosen"
     finally:
         await agent.aclose()
 
 
+@requires_project_harness
 @pytest.mark.parametrize(
     ("relative", "config"),
     [(".", "/octop/config.json"), ("octop", "/config.json")],
@@ -541,6 +555,7 @@ async def test_project_may_contain_octop_home(
         await agent.aclose()
 
 
+@requires_project_harness
 async def test_project_inside_octop_home_can_start(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -554,6 +569,15 @@ async def test_project_inside_octop_home_can_start(
 def test_home_directory_is_shown_as_tilde() -> None:
     assert _short(Path.home()) == "~"
     assert _short(Path.home() / "Projects") == "~/Projects"
+
+
+def test_legacy_harness_reports_upgrade_before_project_setup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if "working_directory" in coding.HarnessAgentConfig.__dataclass_fields__:
+        monkeypatch.setattr(coding, "HarnessAgentConfig", SimpleNamespace(__dataclass_fields__={}))
+    with pytest.raises(OctopError, match="working_directory"):
+        coding.build_coding_agent(_services(tmp_path), agent_id="a1", user_id=1, project=tmp_path)
 
 
 def test_another_users_expert_is_refused(tmp_path: Path) -> None:
@@ -864,6 +888,7 @@ def test_terminal_reply_and_saved_choice(tmp_path: Path) -> None:
     assert theme.resolve("dark", "light") == "dark"
 
 
+@requires_project_harness
 def test_project_skills_and_expert_memory_are_wired(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1297,6 +1322,7 @@ def test_inline_image_protocol_and_cell_box(monkeypatch: pytest.MonkeyPatch) -> 
         images._PROTOCOL = None
 
 
+@requires_project_harness
 async def test_copied_image_is_readable_by_the_coding_agent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_url: str
 ) -> None:
@@ -2207,6 +2233,7 @@ class _SubModel(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+@requires_project_harness
 @pytest.mark.parametrize("approve", [True, False])
 async def test_subagent_write_waits_for_approval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, approve: bool
@@ -2302,6 +2329,7 @@ class _ParallelSubModel(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+@requires_project_harness
 async def test_parallel_subagent_writes_resume_after_approval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

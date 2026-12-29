@@ -245,6 +245,12 @@ def build_coding_agent(
             ErrorCode.WORKSPACE_OP_UNSUPPORTED, f"{row.kind} experts cannot run octop code"
         )
 
+    language = resolve_user_locale(user_repo=services.user_repo, user_id=user_id)
+    if "working_directory" not in HarnessAgentConfig.__dataclass_fields__:
+        from octop.i18n import tr
+
+        raise OctopError(ErrorCode.AGENT_FAILED, tr("code_cli.harness_required", language))
+
     project = project.resolve()
     home = workspace_dir_from_config_json(
         row.config_json, paths=services.paths, agent_id=agent_id, ensure=False
@@ -272,7 +278,6 @@ def build_coding_agent(
         shell.set_writable([project, *extra])
     approval = {"allowed_decisions": ["approve", "reject"]}
     mcp_configs, mcp_defaults = _mcp_setup(services, row, user_id)
-    language = resolve_user_locale(user_repo=services.user_repo, user_id=user_id)
     system_files = system_files_path_from_config(cfg)
     # An expert with its own agents keeps them. Otherwise pin the packaged
     # general-purpose subagent so the harness tool filter still applies.
@@ -313,10 +318,9 @@ def build_coding_agent(
         disabled=code_settings.disable_all_hooks,
     )
     middleware = [ReasoningRequestMiddleware(), *plugin_middleware, HookMiddleware(hooks)]
-    if "working_directory" not in HarnessAgentConfig.__dataclass_fields__:
-        from octop.i18n import tr
-
-        raise OctopError(ErrorCode.AGENT_FAILED, tr("code_cli.harness_required", language))
+    # Only pass the version-dependent option after checking the installed harness above.
+    config_options = _memory_kwargs(services, cfg, home)
+    config_options["working_directory"] = "/"
     agent = HarnessAgent(
         HarnessAgentConfig(
             name=f"code-{agent_id}",
@@ -337,7 +341,6 @@ def build_coding_agent(
                 + "lsp_definition and lsp_references. Use them when a compiler "
                 + "error or a symbol lookup would help."
             ),
-            working_directory="/",
             # Harness drops ``interrupt_on`` until an expert is bootstrapped.
             bootstrap_enabled=False,
             interrupt_on=interrupt,
@@ -351,7 +354,7 @@ def build_coding_agent(
             memory_namespace=_memory_namespace(services, agent_id),
             mcp_server_configs=mcp_configs,
             mcp_default_servers=mcp_defaults,
-            **_memory_kwargs(services, cfg, home),
+            **config_options,
         )
     )
     bind_agent(agent, code_settings, hooks)
