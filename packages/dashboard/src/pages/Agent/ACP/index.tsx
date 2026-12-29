@@ -365,7 +365,7 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
       {runnersLoading && cards.length === 0 ? (
         <CardSkeleton count={4} />
       ) : (
-        <OctopCardGrid className="grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 pt-1 pb-9 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3">
+        <OctopCardGrid className="grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 pt-1 pb-5 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3">
           {cards.map(({ key, cfg }) => (
             <ACPCard
               key={key}
@@ -383,15 +383,17 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
         </OctopCardGrid>
       )}
 
-      <div className="mt-7 border-t border-border pt-5">
-        <p className={SCOPE_HINT_CLASS}>{t("acp.toolEnabledHint")}</p>
+      <div className="mt-0 border-t border-border pt-4">
+        <p className="m-0 mb-2.5 text-xs leading-5 text-muted-foreground">
+          {t("acp.toolEnabledHint")}
+        </p>
         {!activeAgentId ? (
           <Empty
             description={t("mbtiPage.pickAgent")}
             image={Empty.PRESENTED_IMAGE_SIMPLE}
           />
         ) : (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2.5 text-[13px] leading-5 text-foreground/85">
             <span>{t("acp.toolEnabled")}</span>
             {toolSwitch}
           </div>

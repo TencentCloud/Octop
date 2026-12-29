@@ -146,8 +146,18 @@ export function AcpHostPanel({
     : t("acp.host.checking");
 
   return (
-    <div className="m-0 mb-5 flex flex-col gap-3 rounded-md bg-muted p-3">
-      <div className={HOST_SECTION_TITLE_CLASS}>{t("acp.host.title")}</div>
+    <div className="m-0 flex flex-col gap-3 rounded-[10px] border border-border bg-card p-3.5 shadow-(--shadow-surface)">
+      <div className="flex items-center justify-between gap-3">
+        <div className={HOST_SECTION_TITLE_CLASS}>{t("acp.host.title")}</div>
+        <Button
+          size="small"
+          icon={<RefreshCw size={12} />}
+          loading={loading}
+          onClick={() => void refresh()}
+        >
+          {t("acp.host.recheck")}
+        </Button>
+      </div>
       {loading && !env ? (
         <div className={HOST_STATUS_CLASS}>
           <Spin size="small" />
@@ -174,17 +184,6 @@ export function AcpHostPanel({
           </span>
         </div>
       )}
-
-      <div className={HOST_ACTIONS_CLASS}>
-        <Button
-          size="small"
-          icon={<RefreshCw size={12} />}
-          loading={loading}
-          onClick={() => void refresh()}
-        >
-          {t("acp.host.recheck")}
-        </Button>
-      </div>
 
       <AcpSectionToggle
         label={t("acp.host.installMethods")}
@@ -245,7 +244,7 @@ export function AcpHostPanel({
                 }),
               }))}
             />
-            <pre className="m-0 max-h-35 overflow-auto rounded-[6px] bg-background px-2.5 py-2 font-mono text-[11px] leading-normal whitespace-pre-wrap wrap-break-word">
+            <pre className="m-0 max-h-35 overflow-auto rounded-[8px] border border-border bg-muted/40 px-3 py-2 font-mono text-[11px] leading-normal whitespace-pre-wrap wrap-break-word">
               {selectedScript}
             </pre>
             <div className={HOST_ACTIONS_CLASS}>
@@ -278,7 +277,7 @@ export function AcpHostPanel({
           </div>
           <p className={HOST_SECTION_DESC_CLASS}>{t("acp.host.octopDesc")}</p>
           {env?.agent_prompt ? (
-            <pre className="m-0 max-h-35 overflow-auto rounded-[6px] bg-background px-2.5 py-2 font-[inherit] text-xs leading-normal whitespace-pre-wrap wrap-break-word">
+            <pre className="m-0 max-h-35 overflow-auto rounded-[8px] border border-border bg-muted/40 px-3 py-2 font-[inherit] text-xs leading-normal whitespace-pre-wrap wrap-break-word">
               {env.agent_prompt}
             </pre>
           ) : null}

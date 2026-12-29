@@ -60,7 +60,7 @@ import {
 } from "./connectorStyles";
 
 const FIELD_CLASS =
-  "flex flex-col gap-1.5 [&_label]:text-[13px] [&_label]:font-medium [&_label]:text-muted-foreground";
+  "flex flex-col gap-1.5 [&_label]:text-[13px] [&_label]:leading-5 [&_label]:font-medium [&_label]:text-foreground";
 const FIELD_HINT_CLASS = "text-xs leading-[1.45] text-muted-foreground";
 const REQUIRED_MARK_CLASS = "text-destructive";
 
