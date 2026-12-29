@@ -6,6 +6,7 @@ import {
   useState,
   useLayoutEffect,
 } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -14,6 +15,8 @@ import {
   ConversationContent,
   Loader,
 } from "@octop/ui";
+import { SearchAnchorBanners } from "./SearchAnchorChrome";
+import ConversationFind from "./ConversationFind";
 import ScrollToBottomButton from "./ScrollToBottomButton";
 import GeneratingIndicator from "./GeneratingIndicator";
 import TurnTimelineRail from "./TurnTimelineRail";
@@ -58,7 +61,16 @@ export default function MessageList(props: MessageListProps) {
     historyLoadingMore,
     historyRefreshing,
     onLoadMoreHistory,
+    onLoadNewerHistory,
+    historyHasNewer,
     onRefreshHistory,
+    pauseAutoScroll = false,
+    targetAnchorKey = null,
+    findHost,
+    historyError,
+    anchorStale = false,
+    anchorNotice = null,
+    onBackToLatest,
     isStreaming,
     liveSpeakers = [],
     thinkingStartedAt = null,
@@ -96,6 +108,7 @@ export default function MessageList(props: MessageListProps) {
   const prevInitialLoadingRef = useRef(false);
   const scrollHeightBeforePrependRef = useRef<number | null>(null);
   const loadMoreRequestedRef = useRef(false);
+  const findPagingRef = useRef(false);
   const canLoadOlderRef = useRef(false);
   /** Virtuoso reports at-top separately — scrollTop is not near 0 with firstItemIndex. */
   const atTopRef = useRef(false);
@@ -110,6 +123,15 @@ export default function MessageList(props: MessageListProps) {
   const messageGroups = useMemo(
     () => groupConsecutiveAssistantMessages(messages, agentId ?? undefined),
     [messages, agentId],
+  );
+  const targetGroupIndex = useMemo(
+    () =>
+      targetAnchorKey
+        ? messageGroups.findIndex((group) =>
+            group.messages.some((msg) => msg.anchorKey === targetAnchorKey),
+          )
+        : -1,
+    [messageGroups, targetAnchorKey],
   );
   const messageGroupsRef = useRef(messageGroups);
   messageGroupsRef.current = messageGroups;
@@ -199,9 +221,11 @@ export default function MessageList(props: MessageListProps) {
     useVirtual,
   };
 
-  const requestOlderMessages = useCallback(() => {
+  const requestOlderMessages = useCallback((limit?: number) => {
     const g = loadOlderGateRef.current;
     if (
+      // Mounting Virtuoso after a find page can also trigger a near-top load.
+      (findPagingRef.current && limit === undefined) ||
       !canLoadOlderRef.current ||
       !g.historyHasMore ||
       g.historyLoadingMore ||
@@ -218,7 +242,7 @@ export default function MessageList(props: MessageListProps) {
     const anchorGroup = messageGroupsRef.current[0];
     prependAnchorIdRef.current = anchorGroup?.messages[0]?.id ?? null;
     loadMoreRequestedRef.current = true;
-    void Promise.resolve(g.onLoadMoreHistory()).then(
+    void Promise.resolve(g.onLoadMoreHistory(limit)).then(
       (started) => {
         // Early-return in loadMoreHistory leaves historyLoadingMore false, so the
         // effect below never clears this latch — release it explicitly.
@@ -326,6 +350,7 @@ export default function MessageList(props: MessageListProps) {
   const {
     showScrollBtn,
     scrollToBottom,
+    stopFollowing,
     armProgrammaticGuard,
     handleAtBottomChange,
   } = useAutoScroll({
@@ -340,6 +365,7 @@ export default function MessageList(props: MessageListProps) {
     onOverscrollBottom: requestRefreshMessages,
     deps: [scrollFollowToken],
     skipNextDepsScrollRef,
+    pauseFollow: pauseAutoScroll,
   });
 
   const handleAtTopStateChange = useCallback(
@@ -421,7 +447,7 @@ export default function MessageList(props: MessageListProps) {
                 variant="link"
                 size="sm"
                 className="h-auto px-1 py-0 text-[12px]"
-                onClick={requestOlderMessages}
+                onClick={() => requestOlderMessages()}
               >
                 {t("chat.loadEarlierMessages")}
               </Button>
@@ -431,6 +457,28 @@ export default function MessageList(props: MessageListProps) {
       </div>
     );
   }, [historyHasMore, historyLoadingMore, requestOlderMessages, t]);
+
+  // Prepending preserves the message object. Reopening even the same hit
+  // creates a new one, so only an explicit jump repositions the reader.
+  const anchorMessage = messageGroups[targetGroupIndex]?.messages.find(
+    (msg) => msg.anchorKey === targetAnchorKey,
+  );
+  const lastAnchor = useRef<typeof anchorMessage>(undefined);
+  useEffect(() => {
+    if (lastAnchor.current === anchorMessage) return;
+    lastAnchor.current = anchorMessage;
+    if (!anchorMessage) return;
+    if (useVirtual) {
+      virtuosoRef.current?.scrollToIndex({
+        index: targetGroupIndex,
+        align: "center",
+      });
+    } else {
+      wrapperRef.current
+        ?.querySelector('[data-search-anchor="true"]')
+        ?.scrollIntoView?.({ block: "center" });
+    }
+  }, [anchorMessage, targetGroupIndex, useVirtual]);
 
   const refreshFooter = useMemo(() => {
     if (!historyRefreshing) return null;
@@ -490,7 +538,7 @@ export default function MessageList(props: MessageListProps) {
     scrollHeightBeforePrependRef.current = null;
     prependAnchorIdRef.current = null;
     setFirstItemIndex(VIRTUOSO_START_INDEX);
-    scrollToBottomRef.current(true);
+    if (!pauseAutoScroll) scrollToBottomRef.current(true);
     // Intentionally only sessionKey — see scrollToBottomRef above.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- session switch only
   }, [stableSessionKey]);
@@ -546,6 +594,10 @@ export default function MessageList(props: MessageListProps) {
   useLayoutEffect(() => {
     // First paint after history arrives: pin before the browser paints the
     // top-of-thread frame (avoids a visible top→bottom jump on refresh).
+    if (pauseAutoScroll) {
+      prevInitialLoadingRef.current = !!loading;
+      return;
+    }
     if (messages.length === 0) return;
     if (!(prevInitialLoadingRef.current || loading)) return;
     const scroller = useVirtual ? scrollerRef.current : containerRef.current;
@@ -556,7 +608,13 @@ export default function MessageList(props: MessageListProps) {
       scrollToBottomRef.current(true);
     }
     prevInitialLoadingRef.current = !!loading;
-  }, [loading, messages.length, useVirtual, armProgrammaticGuard]);
+  }, [
+    loading,
+    messages.length,
+    pauseAutoScroll,
+    useVirtual,
+    armProgrammaticGuard,
+  ]);
 
   useEffect(() => {
     prevInitialLoadingRef.current = !!loading;
@@ -605,6 +663,7 @@ export default function MessageList(props: MessageListProps) {
       shellCommandDisabledTitle,
       compactProcess,
       registerBubbleRef,
+      targetAnchorKey,
     }),
     [
       agentId,
@@ -630,12 +689,30 @@ export default function MessageList(props: MessageListProps) {
       shellCommandDisabledTitle,
       compactProcess,
       registerBubbleRef,
+      targetAnchorKey,
     ],
+  );
+
+  const newerHistoryControl = useMemo(
+    () =>
+      historyHasNewer ? (
+        <div className="flex items-center justify-center gap-2 py-3 text-[12px] text-muted-foreground">
+          <button
+            type="button"
+            className="cursor-pointer rounded-md border-0 bg-secondary px-2.5 py-1 text-[12px] text-foreground hover:bg-accent"
+            onClick={() => void onLoadNewerHistory?.()}
+          >
+            {t("chat.globalSearch.loadNewer", "加载更新的消息")}
+          </button>
+        </div>
+      ) : null,
+    [historyHasNewer, onLoadNewerHistory, t],
   );
 
   const footer = useMemo(
     () => (
       <>
+        {newerHistoryControl}
         {showGenerating && (
           <div className="box-border flex min-h-9 w-full min-w-0 max-w-full items-center overflow-hidden px-1 pt-1 pb-2 *:box-border *:w-full *:min-w-0 *:max-w-full *:flex-auto">
             <GeneratingIndicator
@@ -653,6 +730,7 @@ export default function MessageList(props: MessageListProps) {
       </>
     ),
     [
+      newerHistoryControl,
       showGenerating,
       thinkingStartedAt,
       isAwaitingAssistantReply,
@@ -665,7 +743,10 @@ export default function MessageList(props: MessageListProps) {
   );
 
   const hasFooter =
-    showGenerating || Boolean(turnStatusNotice) || Boolean(refreshFooter);
+    showGenerating ||
+    Boolean(turnStatusNotice) ||
+    Boolean(refreshFooter) ||
+    Boolean(historyHasNewer);
 
   const virtuosoContext = useMemo<VirtuosoListContext>(
     () => ({
@@ -678,6 +759,13 @@ export default function MessageList(props: MessageListProps) {
   // History first paint uses a loading spinner with no scroll node. When messages
   // arrive the list mounts; bump scrollerMountKey so useAutoScroll re-binds
   // wheel/scroll listeners (deps would otherwise stay stale after a null bind).
+  const bindVirtualScroller = useCallback((el: HTMLElement | Window | null) => {
+    const next = el instanceof HTMLElement ? el : null;
+    if (next === scrollerRef.current) return;
+    scrollerRef.current = next;
+    if (next) setScrollerMountKey((k) => k + 1);
+  }, []);
+
   const bindNonVirtualScroller = useCallback((el: HTMLDivElement | null) => {
     containerRef.current = el;
     if (el) {
@@ -695,6 +783,28 @@ export default function MessageList(props: MessageListProps) {
 
   return (
     <Conversation ref={wrapperRef} className="message-list-wrapper">
+      {findHost &&
+        createPortal(
+          <ConversationFind
+            key={stableSessionKey}
+            groups={messageGroups}
+            wrapperRef={wrapperRef}
+            virtuosoRef={virtuosoRef}
+            stopFollowing={stopFollowing}
+            loading={!!(loading || historyLoadingMore)}
+            historyError={historyError}
+            pageSize={pauseAutoScroll ? 100 : 200}
+            paging={findPagingRef}
+            loadPage={
+              historyHasMore
+                ? requestOlderMessages
+                : historyHasNewer
+                  ? onLoadNewerHistory
+                  : undefined
+            }
+          />,
+          findHost,
+        )}
       <TurnTimelineRail
         messages={messages}
         messageGroups={messageGroups}
@@ -710,6 +820,11 @@ export default function MessageList(props: MessageListProps) {
         armProgrammaticGuard={armProgrammaticGuard}
         onVisibilityChange={onTurnRailVisibilityChange}
       />
+      <SearchAnchorBanners
+        anchorStale={anchorStale}
+        anchorNotice={anchorNotice}
+        hasMessages={messages.length > 0}
+      />
       {useVirtual ? (
         <Virtuoso
           key={stableSessionKey}
@@ -720,23 +835,19 @@ export default function MessageList(props: MessageListProps) {
           context={virtuosoContext}
           firstItemIndex={firstItemIndex}
           initialTopMostItemIndex={
-            messageGroups.length === 0
-              ? firstItemIndex
-              : firstItemIndex + messageGroups.length - 1
+            targetGroupIndex >= 0
+              ? targetGroupIndex
+              : messageGroups.length === 0
+                ? firstItemIndex
+                : firstItemIndex + messageGroups.length - 1
           }
           increaseViewportBy={{ top: 600, bottom: 800 }}
           followOutput={false}
           atBottomStateChange={handleAtBottomChange}
           atTopStateChange={handleAtTopStateChange}
           atTopThreshold={200}
-          startReached={requestOlderMessages}
-          scrollerRef={(el) => {
-            const next = el instanceof HTMLElement ? el : null;
-            if (next !== scrollerRef.current) {
-              scrollerRef.current = next;
-              if (next) setScrollerMountKey((k) => k + 1);
-            }
-          }}
+          startReached={() => requestOlderMessages()}
+          scrollerRef={bindVirtualScroller}
           components={virtuosoComponents}
           itemContent={(index, group) =>
             renderMessageGroup(group, index - firstItemIndex, groupContext)
@@ -764,7 +875,7 @@ export default function MessageList(props: MessageListProps) {
       <ScrollToBottomButton
         visible={showScrollBtn}
         hasNewActivity={Boolean(isStreaming || hasLiveSpeakers)}
-        onClick={() => scrollToBottom(true)}
+        onClick={onBackToLatest ?? (() => scrollToBottom(true))}
       />
     </Conversation>
   );

@@ -405,12 +405,18 @@ importers:
       remark-math:
         specifier: ^6.0.0
         version: 6.0.0(supports-color@7.2.0)
+      remark-parse:
+        specifier: ^11.0.0
+        version: 11.0.0(supports-color@7.2.0)
       tailwind-merge:
         specifier: 'catalog:'
         version: 3.7.1
       three:
         specifier: ^0.187.0
         version: 0.187.0
+      unified:
+        specifier: ^11.0.5
+        version: 11.0.5
       xlsx:
         specifier: ^0.18.5
         version: 0.18.5
@@ -436,6 +442,9 @@ importers:
       '@types/i18next':
         specifier: ^12.1.0
         version: 12.1.0
+      '@types/mdast':
+        specifier: ^4.0.4
+        version: 4.0.4
       '@types/node':
         specifier: ^25.0.3
         version: 25.9.9
@@ -484,9 +493,6 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 5.8.3
-      unified:
-        specifier: ^11.0.5
-        version: 11.0.5
       vite:
         specifier: ^6.3.5
         version: 6.4.6(@types/node@25.9.9)(jiti@2.7.0)(less@4.9.1(supports-color@7.2.0))(lightningcss@1.33.0)(terser@5.51.4)

@@ -194,6 +194,28 @@ html[data-theme="dark"] [data-dock-panel] {
   }
 }
 
+/* Let the find bar use the existing title row, including in a split pane. */
+.chat-mobile-toolbar:has(.chat-find-slot [role="search"])
+  > :not(.chat-find-slot) {
+  display: none;
+}
+.chat-mobile-toolbar .chat-find-slot:has([role="search"]) {
+  flex: 1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+@container chat-main (max-width: 535px) {
+  .chat-title-bar:has(.chat-find-slot [role="search"])
+    [data-slot="chat-title-left"] {
+    display: none;
+  }
+
+  .chat-find-slot:has([role="search"]) {
+    flex: 1;
+  }
+}
+
 @layer components {
   .chat-main {
     container: chat-main / inline-size;
@@ -272,6 +294,16 @@ html[data-theme="dark"] [data-dock-panel] {
     .message-list-wrapper[data-turn-rail="true"] .messageListInner {
       padding-inline-start: var(--chat-column-pad-x, 24px);
     }
+  }
+
+  ::highlight(octop-search-hit) {
+    background-color: rgba(250, 204, 21, 0.27);
+    color: inherit;
+  }
+
+  ::highlight(octop-search-current) {
+    background-color: rgba(250, 191, 10, 0.68);
+    color: inherit;
   }
 
   @container chat-main (max-width: 560px) {

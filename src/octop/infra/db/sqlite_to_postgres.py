@@ -80,7 +80,7 @@ def _initialize_target(conn: psycopg.Connection[Any]) -> None:
     ).fetchone():
         raise MigrationError("target")
     run_migrations(_MigrationPool(conn))
-    # Only these rows were seeded by the migrations in our uncommitted, new DB.
+    # Clear seeds for tables we copy. Keep the fresh search worker lease.
     conn.execute("DELETE FROM settings")
     conn.execute("DELETE FROM user_role")
     conn.execute("DELETE FROM tailscale_runtime")
@@ -120,6 +120,15 @@ def _copy_table(
         ).fetchall()
         if {c for c, _, _ in schema} != set(columns):
             raise MigrationError("schema")
+        # The SQLite search sidecar stays behind. Preserve search_user_activation
+        # so the worker rebuilds the empty PostgreSQL index from current history.
+        if table in {
+            "search_index_meta",
+            "search_index_outbox",
+            "search_thread_state",
+            "search_worker_lease",
+        }:
+            return 0
         binary = {columns.index(c) for c, kind, _ in schema if kind == "bytea"}
         config = columns.index("config_json") if table == "agents" else None
         count = 0
@@ -168,8 +177,10 @@ def _transfer(source: sqlite3.Connection, conn: psycopg.Connection[Any]) -> dict
         row[0]
         for row in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     }
+    if target_tables - tables != {"thread_search_docs"} or tables - target_tables:
+        raise MigrationError("schema")
     version = conn.execute("SELECT version FROM _schema_version").fetchone()
-    if tables != target_tables or not version or version[0] != _max_discovered_version("sqlite"):
+    if not version or version[0] != _max_discovered_version("sqlite"):
         raise MigrationError("schema")
     order: TopologicalSorter[str] = TopologicalSorter()
     for table in sorted(tables - {"_schema_version"}):
@@ -178,7 +189,8 @@ def _transfer(source: sqlite3.Connection, conn: psycopg.Connection[Any]) -> dict
         "SELECT conrelid::regclass::text, confrelid::regclass::text FROM pg_constraint "
         "WHERE contype = 'f' AND connamespace = 'public'::regnamespace"
     ):
-        order.add(fk[0], fk[1])
+        if fk[0] in tables:
+            order.add(fk[0], fk[1])
     sequences = dict(source.execute("SELECT name, seq FROM sqlite_sequence"))
     counts: dict[str, int] = {}
     for table in order.static_order():

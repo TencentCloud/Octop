@@ -20,8 +20,10 @@ from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import PostgresPool, SqlitePool
 from octop.infra.db.repos.agents import AgentRepo
 from octop.infra.db.repos.knowledge import KnowledgeRepo
+from octop.infra.db.repos.search_outbox import SearchOutboxRepo
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.db.repos.skill_packages import SkillPackageRepo
+from octop.infra.db.repos.thread_messages import ThreadMessageRepo
 from octop.infra.db.repos.users import UserRepo
 from octop.infra.db.sqlite_to_postgres import MigrationError, migrate_sqlite_to_postgres
 
@@ -97,8 +99,12 @@ def test_dry_run_transfer_and_refuse_overwrite(source: SqlitePool, target: str) 
     agents.create(agent_id="one", user_id=user, name="One", config_json=original)
     agents.create(agent_id="two", user_id=user, name="Two", config_json=explicit)
     SecretRepo(source).put("sample", b"\x00\xff\\\t")
+    search = SearchOutboxRepo(source)
+    search.activate_user(user)
+    assert search.claim_lease("sqlite", "source-token") is not None
+    UserRepo(source).delete(removed)
+    assert search.fetch_outbox_batch()[0].op == "delete_user"
     with source.transaction() as conn:
-        conn.execute("DELETE FROM users WHERE id = ?", (removed,))
         conn.execute("UPDATE settings SET value = 'other' WHERE key = 'active_stt_provider'")
         conn.execute(
             "INSERT INTO threads(thread_id, agent_id, user_id, channel_type, session_key, "
@@ -110,6 +116,8 @@ def test_dry_run_transfer_and_refuse_overwrite(source: SqlitePool, target: str) 
             "VALUES ('thread', 1, 'user', ?, 4102444800)",
             ('{"text":"你好"}',),
         )
+    ThreadMessageRepo(source).mark_projection("thread", "ready")
+    search.upsert_thread_state("thread", status="ready", indexed_generation=1, indexed_max_seq=1)
 
     runner = CliRunner()
     env = {"OCTOP_MIGRATE_DATABASE_URL": target}
@@ -135,7 +143,15 @@ def test_dry_run_transfer_and_refuse_overwrite(source: SqlitePool, target: str) 
         assert AgentRepo(pg).get("two").config_json == explicit
         memory = json.loads(AgentRepo(pg).get("one").config_json)["memory"]
         assert memory == {"capture_enabled": False, "backend": {"type": "sqlite"}}
+        pg_search = SearchOutboxRepo(pg)
+        assert pg_search.list_activated_user_ids() == {user}
+        assert ThreadMessageRepo(pg).projection_status("thread") == "ready"
+        assert pg_search.get_thread_state("thread") is None
+        assert pg_search.fetch_outbox_batch() == []
+        assert pg_search.claim_lease("postgres", "target-token") is not None
         with pg.connect() as conn:
+            assert conn.execute("SELECT 1 FROM search_index_meta").fetchone() is None
+            assert conn.execute("SELECT 1 FROM thread_search_docs").fetchone() is None
             row = conn.execute("SELECT message_json, created_at FROM thread_messages").fetchone()
             assert row[0] == '{"text":"你好"}' and row[1] == 4102444800
             assert (
@@ -163,9 +179,19 @@ def test_late_copy_error_rolls_back_schema_and_data(source: SqlitePool, target: 
 
 @requires_postgresql
 @pytest.mark.postgresql
-def test_schema_drift_leaves_target_empty(source: SqlitePool, target: str) -> None:
+@pytest.mark.parametrize(
+    "ddl",
+    [
+        "ALTER TABLE users ADD COLUMN extra TEXT",
+        "ALTER TABLE search_index_outbox ADD COLUMN extra TEXT",
+        "CREATE TABLE unexpected (id INTEGER)",
+        "CREATE TABLE thread_search_docs (doc_id INTEGER)",
+        "DROP TABLE search_thread_state",
+    ],
+)
+def test_schema_drift_leaves_target_empty(source: SqlitePool, target: str, ddl: str) -> None:
     with source.connect() as conn:
-        conn.execute("ALTER TABLE users ADD COLUMN extra TEXT")
+        conn.execute(ddl)
     with pytest.raises(MigrationError, match="schema"):
         migrate_sqlite_to_postgres(source.path, target, dry_run=False)
     with psycopg.connect(target) as check:
