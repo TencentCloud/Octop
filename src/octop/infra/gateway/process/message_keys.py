@@ -13,6 +13,8 @@ from octop.infra.utils.weixin_context import with_weixin_send_token
 
 # Persisted on HumanMessage.additional_kwargs for dashboard history UI.
 COMPOSER_CTX_KEY = "octop_composer_context"
+# A drained correction is still part of the preceding user turn.
+STEER_CONTINUATION_KEY = "octop_steer_continuation"
 INBOUND_ATTACHMENTS_KEY = "octop_inbound_attachments"
 # Who sent this user turn. Shared conversations render a different portrait per person.
 AUTHOR_USER_ID_KEY = "octop_author_user_id"

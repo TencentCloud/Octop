@@ -149,3 +149,15 @@ def worktrees(project: Path, branch_name: str) -> str:
     if result is None:
         raise ValueError(str(project))
     return result
+
+
+def worktree_status(project: Path, *, trusted: bool) -> str:
+    """Identify the checked out branch (including detached worktrees) and local edits."""
+    ref = branch(project) or (_git(project, "rev-parse", "--short", "HEAD") or "").strip()
+    if (
+        ref
+        and trusted
+        and _git(project, "--no-optional-locks", "status", "--porcelain", "-unormal", timeout=2)
+    ):
+        ref += " *"
+    return ref

@@ -922,6 +922,12 @@ class TeamManager:
     async def _prepare_member_request(self, agent_id: str, request: Any) -> None:
         """Stamp a peer turn. Sync ``ask_agent`` and room dispatch both call this."""
         payload, writeback = _member_request_view(request, agent_id)
+        # A peer assignment or inbox follow-up uses a HumanMessage for the
+        # model, but its author is another expert. Keep it in chat history only.
+        payload["configurable"] = {
+            **(payload.get("configurable") or {}),
+            "octop_memory_capture_exclude": True,
+        }
         try:
             await self._attach_member_resources(
                 payload,
@@ -1013,6 +1019,7 @@ class TeamManager:
             logger.debug("team file target user text skipped", exc_info=True)
         if file_target_opt_out(*texts):
             return
+        await self._agent_manager.ensure_expert_runtime(speaker_id)
         bridged = peer_target_for_thread(room)
         if bridged is not None:
             directory = str(getattr(bridged, "directory", "") or "").strip()
@@ -1041,6 +1048,7 @@ class TeamManager:
                 cfg[BRIEFING_KEY] = note
             return
         try:
+            await self._agent_manager.ensure_expert_runtime(host_id)
             host = self._agent_manager.get_agent(host_id)
         except Exception:
             logger.info("team file target skipped; host %s is not running", host_id)
@@ -2871,7 +2879,7 @@ def _patch_inbox_wrapup(
             source="inbox",
             session_key=session_key.strip() if isinstance(session_key, str) else None,
             configurable={
-                **({"octop_memory_capture_exclude": True} if error_text else {}),
+                "octop_memory_capture_exclude": True,
                 "octop_decision_followup": True,
                 "peer_invoke_mode": "async",
                 "octop_decision_finished_member": str(getattr(msg, "target_agent_id", "") or ""),

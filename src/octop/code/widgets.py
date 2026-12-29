@@ -1540,6 +1540,7 @@ class Composer(TextArea):
 
     async def _on_key(self, event: events.Key) -> None:
         app: Any = self.app
+        app = app.session
         app.last_typed = time.monotonic()
         if app.composer_key(event.key):
             event.stop()
@@ -1618,7 +1619,9 @@ class Approval(Vertical, can_focus=True):
         self.query_one("#approval-options").display = True
         self._draw()
         self.display = True
-        self.focus()
+        host: Any = self.app
+        if host.session.query_one(Approval) is self and not host.sidebar.has_focus_within:
+            self.focus()
         try:
             return await self._answer
         finally:
@@ -1657,9 +1660,11 @@ class Approval(Vertical, can_focus=True):
         )
         self.query_one("#approval-title", Static).update(heading)
         out = Text(no_wrap=True)
-        for index, (_key, title) in enumerate(self._options):
+        for index, (key, title) in enumerate(self._options):
             out.append("\n" if index else "")
             chosen = index == self._selected
+            if width < 48 and key == "no" and self._text_key == "no":
+                title = self._t("approve.reject_short")
             row = gutter("❯" if chosen else " ", Text(f"{index + 1}. {title}"), width)
             if chosen:
                 lines = row.split("\n")
@@ -1671,7 +1676,12 @@ class Approval(Vertical, can_focus=True):
         self.query_one("#approval-options", Static).update(out)
         # Give the detail two extra rows in short terminals.
         used = heading.plain.count("\n") + out.plain.count("\n") + 6
-        room = int(self.app.size.height * 0.6) - used
+        height = (
+            self.parent.size.height if isinstance(self.parent, Vertical) else self.app.size.height
+        )
+        limit = min(max(int(height * 0.6), used), max(1, height - 2))
+        self.styles.max_height = limit
+        room = limit - used
         detail = self.query_one("#approval-scroll")
         detail.styles.margin = (0 if room < 4 else 1, 0)
         detail.styles.max_height = min(max(room + (2 if room < 4 else 0), 1), 16)
@@ -1690,6 +1700,7 @@ class Approval(Vertical, can_focus=True):
         if not self.waiting or self.typing:
             return
         app: Any = self.app
+        app = app.session
         number = event.character if (event.character or "") in "123456789" else ""
         if (event.key == "enter" or number) and time.monotonic() - app.last_typed < self.GUARD:
             app.last_typed = time.monotonic()

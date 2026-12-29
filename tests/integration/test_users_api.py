@@ -583,3 +583,139 @@ async def test_sharing_audience_counts_enabled_users_and_groups(env):
     assert group.status_code == 201, group.text
     body = (await c.get("/api/user-groups/audience", headers=auth)).json()
     assert body == {"user_count": 1, "group_count": 1}
+
+
+async def test_admin_can_create_user_with_token_period(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "period_create",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 5000,
+            "token_period": "daily",
+        },
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["token_quota"] == 5000
+    assert r.json()["token_period"] == "daily"
+
+
+async def test_patch_token_quota_alone_keeps_period(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "period_keep",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 1000,
+            "token_period": "daily",
+        },
+    )
+    uid = r.json()["id"]
+    r = await c.patch(f"/api/users/{uid}", headers=auth, json={"token_quota": 2000})
+    assert r.status_code == 200, r.text
+    assert r.json()["token_quota"] == 2000
+    assert r.json()["token_period"] == "daily"
+
+
+async def test_patch_token_period_null_without_quota_is_noop(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={"username": "period_noop", "password": "TestPass12", "role": "user"},
+    )
+    uid = r.json()["id"]
+    r = await c.patch(f"/api/users/{uid}", headers=auth, json={"token_period": None})
+    assert r.status_code == 200, r.text
+    assert r.json()["token_quota"] is None
+    assert r.json()["token_period"] is None
+
+
+async def test_batch_set_token_quota_without_period_keeps_existing_period(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "batch_keep_period",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 1000,
+            "token_period": "monthly",
+        },
+    )
+    uid = r.json()["id"]
+    r = await c.post(
+        "/api/users/batch",
+        headers=auth,
+        json={"user_ids": [uid], "action": "set_token_quota", "token_quota": 2000},
+    )
+    assert r.status_code == 200, r.text
+    listed = {u["id"]: u for u in (await c.get("/api/users", headers=auth)).json()}
+    assert listed[uid]["token_quota"] == 2000
+    assert listed[uid]["token_period"] == "monthly"
+
+
+async def test_batch_set_token_quota_with_period(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={"username": "batch_period", "password": "TestPass12", "role": "user"},
+    )
+    uid = r.json()["id"]
+    r = await c.post(
+        "/api/users/batch",
+        headers=auth,
+        json={
+            "user_ids": [uid],
+            "action": "set_token_quota",
+            "token_quota": 8000,
+            "token_period": "monthly",
+        },
+    )
+    assert r.status_code == 200, r.text
+    listed = {u["id"]: u for u in (await c.get("/api/users", headers=auth)).json()}
+    assert listed[uid]["token_quota"] == 8000
+    assert listed[uid]["token_period"] == "monthly"
+
+
+async def test_create_user_rejects_invalid_token_period(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "bad_period",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 1000,
+            "token_period": "weekly",
+        },
+    )
+    assert r.status_code == 400, r.text
+
+
+async def test_patch_token_period_without_quota_is_rejected(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={"username": "period_no_quota", "password": "TestPass12", "role": "user"},
+    )
+    uid = r.json()["id"]
+    r = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"token_period": "daily"},
+    )
+    assert r.status_code == 400, r.text
+    got = await c.get(f"/api/users/{uid}", headers=auth)
+    assert got.json()["token_quota"] is None
+    assert got.json()["token_period"] is None

@@ -344,6 +344,7 @@ async def test_start_history_migration_queues_bounded_candidates() -> None:
     repo.migration_active_thread_ids.return_value = ["thr_a", "thr_b"]
     queue.contains.side_effect = [False, False, True, True]
     user = MagicMock(id=7, is_admin=False)
+    server.app_runtime.agent_registry.ensure_expert_runtime = AsyncMock()
 
     out = await history_mod.start_history_migration(
         "agt_1",

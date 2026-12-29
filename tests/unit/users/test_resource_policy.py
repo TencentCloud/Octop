@@ -19,6 +19,7 @@ from octop.infra.users.resource_policy import (
     POLICY_MAX_AGENTS,
     POLICY_TOKEN_QUOTA,
     POLICY_WORKSPACE_ROOT_DIR,
+    TokenQuotaRule,
     apply_default_backend_type,
     apply_workspace_root_to_config,
     assert_agent_quota_available,
@@ -27,12 +28,19 @@ from octop.infra.users.resource_policy import (
     assert_token_quota_available,
     clamp_backend_to_workspace_root,
     effective_default_backend_type,
+    format_token_quota,
     normalize_allowed_backend_types,
     normalize_default_backend_type,
+    normalize_token_period,
     normalize_workspace_root_dir,
+    parse_token_quota,
+    parse_token_quota_strict,
+    period_start_ts,
     persisted_workspace_within_root,
     public_policy_fields,
     raise_if_backend_types_disallowed,
+    token_period_of,
+    token_quota_of,
 )
 
 
@@ -339,6 +347,7 @@ def test_user_policy_repo_named_rows(db: SqlitePool, tmp_path: Path) -> None:
     assert public_policy_fields(policies.list_for_user(uid)) == {
         "workspace_root_dir": str(jail),
         "token_quota": 42,
+        "token_period": None,
         "max_agents": None,
         "allowed_backend_types": None,
         "default_backend_type": None,
@@ -623,3 +632,119 @@ def test_apply_default_backend_type_fills_only_a_missing_backend(db: SqlitePool)
     remote: dict[str, object] = {}
     apply_default_backend_type(policies, uid, remote)
     assert remote["backend"] == {"type": "docker"}
+
+
+def test_parse_token_quota_lifetime_and_windows() -> None:
+    assert parse_token_quota(1000) == TokenQuotaRule(limit=1000, period=None)
+    assert parse_token_quota("1000") == TokenQuotaRule(limit=1000, period=None)
+    assert parse_token_quota("1000:daily") == TokenQuotaRule(limit=1000, period="daily")
+    assert parse_token_quota("1000:monthly") == TokenQuotaRule(limit=1000, period="monthly")
+    assert parse_token_quota({"token_quota": "42"}) == TokenQuotaRule(limit=42, period=None)
+    assert parse_token_quota(True) is None
+    assert parse_token_quota("1000:weekly") is None
+    assert token_quota_of("8000:daily") == 8000
+    assert token_period_of("8000:daily") == "daily"
+    assert format_token_quota(1000, "daily") == "1000:daily"
+    assert format_token_quota(None, "daily") is None
+
+
+def test_parse_token_quota_strict_rejects_invalid() -> None:
+    with pytest.raises(OctopError):
+        parse_token_quota_strict("1000:weekly")
+    with pytest.raises(OctopError):
+        normalize_token_period("weekly")
+
+
+def test_period_start_ts_uses_server_timezone() -> None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tz = "Asia/Shanghai"
+    now = int(datetime(2026, 12, 10, 14, 30, tzinfo=ZoneInfo(tz)).timestamp())
+    assert period_start_ts("daily", tz, now=now) == int(
+        datetime(2026, 12, 10, 0, 0, tzinfo=ZoneInfo(tz)).timestamp()
+    )
+    assert period_start_ts("monthly", tz, now=now) == int(
+        datetime(2026, 12, 1, 0, 0, tzinfo=ZoneInfo(tz)).timestamp()
+    )
+
+
+def test_total_tokens_for_user_since_filter(db: SqlitePool) -> None:
+    users = UserRepo(db)
+    usage = UsageRepo(db)
+    uid = users.create(username="usage_since", password_hash="h", role="user")
+    AgentRepo(db).create(agent_id="u1", user_id=uid, name="u")
+    usage.record(agent_id="u1", user_id=uid, input_tokens=10, output_tokens=0, ts=1000)
+    usage.record(agent_id="u1", user_id=uid, input_tokens=20, output_tokens=0, ts=3000)
+    assert usage.total_tokens_for_user(uid) == 30
+    assert usage.total_tokens_for_user(uid, since=3000) == 20
+    assert usage.total_tokens_for_user(uid, since=4000) == 0
+
+
+def test_assert_token_quota_available_daily_ignores_prior_day(db: SqlitePool) -> None:
+    users = UserRepo(db)
+    policies = UserPolicyRepo(db)
+    usage = UsageRepo(db)
+    uid = users.create(username="daily_user", password_hash="h", role="user")
+    AgentRepo(db).create(agent_id="d1", user_id=uid, name="d")
+    policies.set(uid, POLICY_TOKEN_QUOTA, "100:daily")
+    usage.record(
+        agent_id="d1",
+        user_id=uid,
+        input_tokens=90,
+        output_tokens=0,
+        model="m",
+        thread_id="old",
+    )
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE usage_log SET ts = ? WHERE thread_id = ?",
+            (period_start_ts("daily", "UTC") - 3600, "old"),
+        )
+    assert_token_quota_available(policies, usage, uid, timezone="UTC")
+    usage.record(
+        agent_id="d1",
+        user_id=uid,
+        input_tokens=100,
+        output_tokens=0,
+        model="m",
+        thread_id="new",
+    )
+    with pytest.raises(OctopError) as exc:
+        assert_token_quota_available(policies, usage, uid, timezone="UTC")
+    assert exc.value.details["period"] == "daily"
+    assert exc.value.details["used"] == 100
+
+
+def test_assert_token_quota_available_monthly_ignores_prior_month(db: SqlitePool) -> None:
+    users = UserRepo(db)
+    policies = UserPolicyRepo(db)
+    usage = UsageRepo(db)
+    uid = users.create(username="monthly_user", password_hash="h", role="user")
+    AgentRepo(db).create(agent_id="m1", user_id=uid, name="m")
+    policies.set(uid, POLICY_TOKEN_QUOTA, "50:monthly")
+    usage.record(
+        agent_id="m1",
+        user_id=uid,
+        input_tokens=40,
+        output_tokens=0,
+        model="m",
+        thread_id="last_month",
+    )
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE usage_log SET ts = ? WHERE thread_id = ?",
+            (period_start_ts("monthly", "UTC") - 86400, "last_month"),
+        )
+    assert_token_quota_available(policies, usage, uid, timezone="UTC")
+    usage.record(
+        agent_id="m1",
+        user_id=uid,
+        input_tokens=50,
+        output_tokens=0,
+        model="m",
+        thread_id="this_month",
+    )
+    with pytest.raises(OctopError) as exc:
+        assert_token_quota_available(policies, usage, uid, timezone="UTC")
+    assert exc.value.details["period"] == "monthly"

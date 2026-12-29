@@ -31,9 +31,10 @@ Commands:
   clean      Remove CLI state or wipe all of ~/.octop.
   completion Shell completion utilities.
   config     CLI state (base URL, defaults).
+  doctor     Local health checks.
   cron       Cron job management commands.
   init       Bootstrap an Octop server install.
-  migrate    Migrate an OpenClaw or Hermes Agent setup into an expert.
+  migrate    Migrate SQLite to PostgreSQL or import an OpenClaw or Hermes Agent setup.
   models     Model catalog and active-model settings.
   plugin     Install and manage plugins.
   provider   Provider management (admin write).
@@ -66,7 +67,7 @@ Octop commands pick one of these transports:
 | **Offline** (local DB only) | Need to read/write `~/.octop` without a running server | No | `init`, `backup`, `plugin`, `agent list`, `chats list/get/create/update/delete`, `cron list`, `user *`, `admin overview/audit`, `models presets/list/active`, `cls config`, `bridge list/get` |
 | **Attach** (HTTP / WS) | Need a live `octop run` process (IM, streams, model pulls) | Yes (`octop user login`) | `chats send/repl`, `models ollama-*`, `skills enable/disable`, `provider test` |
 | **Live channel status** | Query the running gateway | `OCTOP_ACCESS_TOKEN` | `channel status` |
-| **Embedded** (in-process) | CLI boots `OctopServer` for a single command (`code` builds only the agent) | No | `channel test/probe`, `octop code`, `octop acp`, `octop chats repl`, `octop chats send` (defaults to embedded), `octop agent create/from-expert/start/stop/reload` |
+| **Embedded** (in-process) | CLI boots `OctopServer` for a single command | No | `channel test/probe`, `octop acp`, `octop chats repl`, `octop chats send` (defaults to embedded), `octop agent create/from-expert/start/stop/reload` |
 | **Embedded (bridge)** | In-process `BridgeManager` (no full server); CLI cannot keep the WS after exit | No | `bridge probe/create/patch/delete/connect/disconnect/agents` |
 
 The dashboards and HTTP callers manage their own JWTs and do **not**
@@ -122,6 +123,43 @@ credential for the chosen auth mode. Use `--access-type Langfuse|Agent`,
 the saved options. For STS, use the server's CLS environment configuration,
 including `TENCENTCLOUD_TOKEN`. Use `octop cls create-api-key` to call CLS
 `CreateApiKey` for an application using saved or environment Cloud API keys.
+
+### Custom CLS trace fields
+
+Pass `--metadata` as a flat JSON object to `octop cls config` when binding a
+topic or on its own to update an enabled database-backed configuration.
+The object replaces the saved fields. Omit it to keep the fields on the same
+topic. Changing topics clears them unless you provide a new object.
+
+```bash
+# Send one synthetic span with temporary fields, leaving the saved fields unchanged.
+octop --json cls send-test-trace --metadata '{"cls_uin":"12345","user_id":"test-machine","user_name":"demo","agents":"example"}'
+
+# Save fields for all spans on this instance. Restart Octop after local changes.
+octop cls config --metadata '{"tenant":"demo","release":12,"trial":true}'
+
+# Send one synthetic span with the saved fields, or clear them for future runs.
+octop --json cls send-test-trace
+octop cls config --metadata '{}'
+```
+
+`send-test-trace` uses the enabled CLS settings in the local instance database.
+It sends no chat messages and needs no LLM or running server. An accepted
+request returns a `trace_id`. Search for `traceID:"<trace_id>"` in the CLS
+Trace Topic to verify ingestion. The existing `cls test` connection probe
+sends an empty OTLP request.
+
+Use letters, digits, or underscores at the start of a field name. Subsequent
+characters may also include dots and hyphens. Values can be strings up to 200
+characters, finite numbers (integers must fit in signed 64 bits), or booleans.
+Quote identifiers to preserve leading zeros. Each field becomes an individual
+span attribute. For a key named `tenant`, inspect
+`attribute.langfuse.trace.metadata.tenant` in Langfuse mode or
+`attribute.agent.custom.tenant` in Agent mode. Existing request attributes
+take precedence in Langfuse mode. A custom `user_id` does not change `user.id`.
+
+These fields are visible in CLS settings and survive content masking.
+Keep credentials, message text and sensitive personal data out of metadata.
 
 `show` identifies the active backend and displays masked settings. `test` probes
 the management API and the configured OTLP ingestion endpoint from the server.
@@ -481,6 +519,47 @@ Boot-env captcha (`OCTOP_CAPTCHA_*`) is not touched by `reset` — unset
 those in the environment file if they are the actual lockout cause.
 Restart `octop run` (if already running) for the change to apply.
 
+## `octop doctor db`
+
+Use `octop doctor db` for a SQLite quick check. Add `--full` for an integrity
+check or `--path FILE` to inspect one file. These checks open a fresh SQLite
+connection and cannot verify the handles held by a running server.
+
+On Linux, collect a process snapshot before restarting the server. Supply the
+PID of the Octop server as seen from the same PID and mount namespaces. In
+Docker, run the command inside the container and verify the server PID there.
+Set `OCTOP_HOME` to the same directory used by that instance.
+
+```sh
+octop doctor db --pid "$OCTOP_SERVER_PID"
+octop --json doctor db --pid "$OCTOP_SERVER_PID" --path "$OCTOP_HOME/octop.db"
+```
+
+This mode compares open database, WAL and SHM handles in `/proc` with the
+device and inode of each current file. It only considers existing databases
+discovered under `OCTOP_HOME`. A missing main file or a different mount path can
+prevent matching. The command never connects to SQLite, changes files, or
+signals the server. It cannot be combined with `--full`, `--fix`, `--reset`
+or `--yes`.
+
+The report uses database numbers in discovery order to avoid printing private
+paths. Use `--path` to check a specific database. For each matched component,
+`deleted` counts unlinked handles and `stale` counts handles whose current path
+is missing or has a different file identity. These counts can overlap.
+`generations` counts distinct file identities across handles and the current
+path. Several handles for the same WAL count as one generation.
+
+Exit code 0 means all matched handles agreed at inspection time. Exit code 1
+covers stale handles and inconclusive checks. Check the JSON `status` for
+`no_match`, `unsupported`, `unavailable` or `incomplete`. Verify the PID,
+mounts and procfs permissions before retrying.
+
+If stale handles persist, preserve the report and relevant redacted logs.
+Plan a maintenance window to stop every writer, including the server, and
+make a consistent backup before further checks. Leave the WAL and SHM files
+in place. A stale handle alone cannot establish corruption or its cause.
+Do not run `--fix` or `--reset` based on this snapshot.
+
 ## `octop backup`
 
 Export and restore Octop backups. Works fully offline.
@@ -558,6 +637,46 @@ Commands:
 
 ## `octop migrate`
 
+### SQLite to PostgreSQL
+
+Use `octop migrate sqlite-to-postgres` to move the **control plane** of an existing
+installation. It copies accounts, secrets, experts, providers, channels, jobs,
+chat history and other database rows. It leaves the source and server configuration
+unchanged. The source must match the current Octop schema. Extra tables and
+columns cause the import to fail.
+
+**Check the scope first.** If the installation has knowledge bases or global
+skill packages, keep using SQLite. The command refuses those installations
+because their local files and indexes need a separate transfer. Keep the original
+workspaces, memory and checkpoint files accessible on the same host. Agents
+with no explicit memory backend are pinned to SQLite on the target so they can
+still read those files. Explicit backend choices stay intact.
+
+1. Back up the installation. If needed, upgrade the SQLite instance by starting
+   this version of Octop once. Stop every writer, including background services.
+2. Create a dedicated PostgreSQL database with an empty `public` schema and no
+   custom schemas. Set `OCTOP_MIGRATE_DATABASE_URL` in the CLI environment to its
+   connection URL using a trusted secret source. The role needs permission to
+   create tables. Even a dry run sends **all data, including credentials**, to
+   this database. Use a trusted target and protected connection.
+3. Run both commands with the actual path to the control-plane database. The
+   first performs the full transfer and rolls it back. The second commits schema
+   and data together after checking each table's row count. A failed transfer
+   rolls back. A populated target is always refused.
+
+   ```sh
+   octop --json migrate sqlite-to-postgres --from ~/.octop/octop.db --dry-run
+   octop --json migrate sqlite-to-postgres --from ~/.octop/octop.db
+   ```
+
+4. Compare the reported counts with the source. Before accepting new traffic,
+   set [the server database configuration](configuration.md) to point to the
+   target, restart on the same host and verify logins, conversations and memory.
+   To revert before new writes, stop the service and restore the old configuration.
+   After cutover, new PostgreSQL writes are absent from the SQLite snapshot.
+
+### OpenClaw and Hermes Agent
+
 Bring an existing OpenClaw or Hermes Agent setup into one Octop expert. The
 source is read where it lives (`~/.openclaw`, `~/.hermes`, or `--from`) and is
 never modified.
@@ -615,6 +734,7 @@ octopcode [PATH]              # short for `octop code`
 octop code [PATH]             # default: current directory
 octop code --agent <id> [PATH] # borrow this expert's models and skills
 octop code --resume [PATH]     # continue the last session of the directory
+octop code resume <ID>         # reopen a session in its original project
 octop code --print "prompt"    # run one turn and print the reply
 octop code --add-dir ../lib    # also allow another directory
 ```
@@ -623,9 +743,9 @@ The project may be the home directory, or `OCTOP_HOME` itself. Writing, editing,
 
 ## `octop acp`
 
-Expose the coding agent as a stdio JSON-RPC ACP server. The IDE `cwd`
-is the project directory. Approvals go through the IDE. This does **not**
-start IM channels or cron, and does **not** require `octop run`.
+Expose an Octop agent as a stdio JSON-RPC ACP server. Boots a
+standalone `OctopServer` (reads `~/.octop`); does **not** require
+`octop run` to be running.
 
 ```
 Usage: octop acp [OPTIONS]

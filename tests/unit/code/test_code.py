@@ -178,7 +178,7 @@ async def test_tools_run_in_project_only_after_approval(
                 answered = approval._answer
                 await pilot.press("enter" if approve else "escape")
                 await _until(pilot, answered.done)
-            await _until(pilot, lambda: not app.running)
+            await _until(pilot, lambda: not app.session.running)
             screen = _screen(app)
             if approve:
                 from octop.code.rewind import rewind
@@ -187,19 +187,23 @@ async def test_tools_run_in_project_only_after_approval(
                 target = project / "kept.txt"
                 original = target.read_bytes()
                 target.write_bytes(b"external")
-                assert rewind(home, app.thread_id, agent.workspace, False) is None
+                assert rewind(home, app.session.thread_id, agent.workspace, False) is None
                 assert target.read_bytes() == b"external"
                 target.write_bytes(b"\xff")
-                assert rewind(home, app.thread_id, agent.workspace, False) is None
+                assert rewind(home, app.session.thread_id, agent.workspace, False) is None
                 assert target.read_bytes() == b"\xff"
                 target.write_bytes(original)
-                assert rewind(home, app.thread_id, agent.workspace, False)
+                assert rewind(home, app.session.thread_id, agent.workspace, False)
                 assert not target.exists()
-                assert rewind(home, app.thread_id, agent.workspace, True)
+                assert rewind(home, app.session.thread_id, agent.workspace, True)
                 assert target.read_bytes() == original
-                await app._command("/fork experiment")
-                assert list_sessions(app._session_store(), project)[0]["parent"] != app.thread_id
-                assert await agent.aget_history(app.thread_id)
+                await app.session._command("/fork experiment")
+                assert app.session.thread_id.startswith("octop-")
+                assert (
+                    list_sessions(app.session._session_store(), project)[0]["parent"]
+                    != app.session.thread_id
+                )
+                assert await agent.aget_history(app.session.thread_id)
     finally:
         await agent.aclose()
 
@@ -234,7 +238,7 @@ async def test_auto_edit_still_asks_for_commands(
             assert (project / "kept.txt").exists() and not (project / "ran.txt").exists()
             await pilot.pause(Approval.GUARD)
             await pilot.press("escape")
-            await _until(pilot, lambda: not app.running)
+            await _until(pilot, lambda: not app.session.running)
     finally:
         await agent.aclose()
 
@@ -253,16 +257,16 @@ async def test_yolo_runs_writes_and_commands_without_asking(
     try:
         async with app.run_test(size=(100, 40)) as pilot:
             await pilot.press(*"/yolo", "enter")
-            await _until(pilot, lambda: app.yolo)
+            await _until(pilot, lambda: app.session.yolo)
             await pilot.press("g", "o", "enter")
             await _until(
                 pilot,
                 lambda: (project / "kept.txt").exists() and (project / "ran.txt").exists(),
             )
             assert not app.query_one(Approval).waiting
-            await _until(pilot, lambda: not app.running)
+            await _until(pilot, lambda: not app.session.running)
             await pilot.press(*"/yolo", "enter")
-            await _until(pilot, lambda: not app.yolo)
+            await _until(pilot, lambda: not app.session.yolo)
     finally:
         await agent.aclose()
 
@@ -293,7 +297,7 @@ async def test_typing_does_not_approve_by_accident(tmp_path: Path) -> None:
         assert approval.waiting and not resumed
         await pilot.pause(Approval.GUARD)
         await pilot.press("enter")
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
         assert app.query_one(Composer).text == "next"
     assert resumed == [[{"type": "approve"}]]
 
@@ -317,7 +321,7 @@ async def test_reject_with_a_reason(tmp_path: Path) -> None:
         await _until(pilot, lambda: approval.waiting)
         await pilot.pause(Approval.GUARD)
         await pilot.press("3", "n", "o", "enter")
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
     assert resumed == [[{"type": "reject", "message": "The user rejected this: no"}]]
 
 
@@ -362,9 +366,9 @@ async def test_messages_sent_while_running_are_queued(tmp_path: Path) -> None:
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press("a", "enter", "b", "enter")
-        assert app.queue == ["b"]
+        assert app.session.queue == ["b"]
         release.set()
-        await _until(pilot, lambda: len(sent) == 2 and not app.running)
+        await _until(pilot, lambda: len(sent) == 2 and not app.session.running)
     assert sent == ["a", "b"]
 
 
@@ -396,12 +400,12 @@ async def test_second_enter_steers_after_tools_and_hides_the_dropped_reply(
     app = _app(tmp_path, agent, tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press("a", "enter")
-        await _until(pilot, lambda: sent == ["a"] and app.running)
+        await _until(pilot, lambda: sent == ["a"] and app.session.running)
         await pilot.press("b", "enter", "enter")
-        assert app.queue == []
-        assert app.steers == ["b"]
+        assert app.session.queue == []
+        assert app.session.steers == ["b"]
         waiting.set()
-        await _until(pilot, lambda: sent == ["a", "b"] and not app.running)
+        await _until(pilot, lambda: sent == ["a", "b"] and not app.session.running)
         assert "should drop" not in _screen(app)
         assert "after steer" in _screen(app)
 
@@ -416,10 +420,10 @@ async def test_typing_between_enters_queues_again(tmp_path: Path) -> None:
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press("a", "enter", "b", "enter", "c", "enter")
-        assert app.queue == ["b", "c"]
-        assert app.steers == []
+        assert app.session.queue == ["b", "c"]
+        assert app.session.steers == []
         release.set()
-        await _until(pilot, lambda: not app.running and not app.queue)
+        await _until(pilot, lambda: not app.session.running and not app.session.queue)
 
 
 async def test_up_arrow_edits_a_queued_message_in_place(tmp_path: Path) -> None:
@@ -436,10 +440,10 @@ async def test_up_arrow_edits_a_queued_message_in_place(tmp_path: Path) -> None:
         assert app.query_one(Composer).text == "c"
         await pilot.press("2")
         await pilot.press("enter")
-        assert app.queue == ["b", "c2"]
+        assert app.session.queue == ["b", "c2"]
         assert app.query_one(Composer).text == ""
         release.set()
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
 
 
 async def test_shell_command_output_goes_with_the_next_message(tmp_path: Path) -> None:
@@ -453,9 +457,9 @@ async def test_shell_command_output_goes_with_the_next_message(tmp_path: Path) -
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, shell)
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press(*"!echo marker", "enter")
-        await _until(pilot, lambda: not app.running and app.query(ToolBlock))
+        await _until(pilot, lambda: not app.session.running and app.query(ToolBlock))
         await pilot.press("h", "i", "enter")
-        await _until(pilot, lambda: sent and not app.running)
+        await _until(pilot, lambda: sent and not app.session.running)
     assert "marker" in sent[0] and sent[0].endswith("hi")
 
 
@@ -468,7 +472,7 @@ async def test_esc_kills_the_running_command(tmp_path: Path) -> None:
         await _until(pilot, lambda: shell._running)
         started = time.monotonic()
         await pilot.press("escape")
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
     assert time.monotonic() - started < 10
 
 
@@ -594,7 +598,7 @@ def test_session_key_and_auto_edit_scope() -> None:
     assert session_key("web_fetch", {"url": "file:///etc/passwd"}) is None
     assert session_key("web_fetch", {"url": "http://[::1"}) is None
     assert session_key("delete", {"file_path": "/a"}) is None
-    home = "/home/u/.octop/agents/a1"
+    home = "/workspace/.octop/agents/a1"
     assert auto_editable("write_file", {"file_path": "/src/a.py"}, expert_home=home)
     for path in ("/.git/hooks/pre-commit", "/a/../../x", f"{home}/SOUL.md", ""):
         assert not auto_editable("write_file", {"file_path": path}, expert_home=home)
@@ -782,9 +786,9 @@ async def test_retry_retracts_only_the_failed_attempt(
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test() as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
         assert [reply.source for reply in app.query(Reply)] == ["Earlier reply.", "Again, again."]
-        assert app._reply_text == "Earlier reply.Again, again."
+        assert app.session._reply_text == "Earlier reply.Again, again."
 
 
 async def test_resume_restores_latest_context_before_next_turn(tmp_path: Path) -> None:
@@ -802,10 +806,10 @@ async def test_resume_restores_latest_context_before_next_turn(tmp_path: Path) -
     agent = _fake_agent(aget_history=aget_history)
     app = _app(tmp_path, agent, tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)):
-        await app._replay("saved")
+        await app.session._replay("saved")
         assert "context 28%" in str(app.query_one("#footer", Static).content)
-        await app._replay("empty")
-        assert app.ctx_percent == 0
+        await app.session._replay("empty")
+        assert app.session.ctx_percent == 0
 
 
 async def test_resume_shows_the_question_and_the_tools(tmp_path: Path) -> None:
@@ -823,7 +827,7 @@ async def test_resume_shows_the_question_and_the_tools(tmp_path: Path) -> None:
     agent = _fake_agent(aget_history=aget_history)
     app = _app(tmp_path, agent, tmp_path, ProjectShell(root_dir=tmp_path, virtual_mode=True))
     async with app.run_test(size=(100, 40)) as pilot:
-        await app._replay("t1")
+        await app.session._replay("t1")
         await pilot.pause()
         assert list(app.query(UserMessage))
         assert [(b.tool, b.args) for b in app.query(ToolBlock)] == [("execute", call["args"])]
@@ -969,7 +973,7 @@ async def test_status_and_hyphenated_skill_commands(tmp_path: Path) -> None:
         assert "p/m" not in status
         await pilot.press("escape")
         await pilot.press(*"/skill-creator", "enter")
-        await _until(pilot, lambda: sent and not app.running)
+        await _until(pilot, lambda: sent and not app.session.running)
     assert sent == ["/skill-creator"]
 
 
@@ -1075,9 +1079,9 @@ async def test_project_command_beats_a_skill_and_builtin_stays(
         await pilot.press(*"/git:c", "tab")
         assert app.query_one(Composer).text == "/git:commit"
         await pilot.press(*" parser", "enter")
-        await _until(pilot, lambda: sent and not app.running)
+        await _until(pilot, lambda: sent and not app.session.running)
         await pilot.press(*"/review parser", "enter")
-        await _until(pilot, lambda: len(sent) == 2 and not app.running)
+        await _until(pilot, lambda: len(sent) == 2 and not app.session.running)
         await pilot.press(*"/help", "enter")
         await _until(
             pilot,
@@ -1120,7 +1124,7 @@ async def test_project_command_shell_runs_only_after_approval(tmp_path: Path) ->
         await _until(pilot, lambda: approval.waiting)
         await pilot.pause(Approval.GUARD)
         await pilot.press("enter")
-        await _until(pilot, lambda: sent and not app.running)
+        await _until(pilot, lambda: sent and not app.session.running)
     assert not (tmp_path / "pwned").exists()
     assert sent[0].startswith("Output:")
     assert "hello;touch pwned" in sent[0]
@@ -1145,23 +1149,23 @@ def _translate(locale: str):
     return translate
 
 
-def test_tool_labels_follow_the_locale_and_failures_keep_the_file_name() -> None:
+def test_tool_labels_follow_the_locale_and_failures_keep_the_file_name(tmp_path: Path) -> None:
     from octop.code.widgets import label
 
     assert label("read_file", _translate("zh")) == "读取"
     assert label("execute", _translate("en")) == "Bash"
-    path = "/var/folders/rq/example/T/rex-clipboard-shot.png"
+    path = str(tmp_path / "clipboard-shot.png")
     block = ToolBlock("read_file", {"file_path": path}, _translate("zh"))
     block.done(f"Error: File '{path}' not found", failed=True)
-    assert "rex-clipboard-shot.png" in block._preview.plain
-    assert "/var/folders" not in block._preview.plain
+    assert "clipboard-shot.png" in block._preview.plain
+    assert str(tmp_path) not in block._preview.plain
     assert "读取" in str(block.render()) or block._preview.plain
 
 
 async def test_pasted_image_path_is_previewed_and_sent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    shot = tmp_path / "outside" / "rex-clipboard-shot.png"
+    shot = tmp_path / "outside" / "clipboard-shot.png"
     shot.parent.mkdir()
     shot.write_bytes(_png())
     sent: list[Any] = []
@@ -1172,16 +1176,16 @@ async def test_pasted_image_path_is_previewed_and_sent(
 
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
-        app.on_composer_pasted(Composer.Pasted(f"{shot}\nplease identify the image"))
+        app.session.on_composer_pasted(Composer.Pasted(f"{shot}\nplease identify the image"))
         await pilot.pause()
         drafted = app.query_one(Composer).text
         assert str(shot) not in drafted
-        assert "rex-clipboard-shot.png" in drafted
+        assert "clipboard-shot.png" in drafted
         await pilot.press("enter")
-        await _until(pilot, lambda: sent and not app.running)
+        await _until(pilot, lambda: sent and not app.session.running)
         shown = app.query_one(UserMessage)
         assert "please identify the image" in shown.plain
-        assert "rex-clipboard-shot.png" in shown.plain
+        assert "clipboard-shot.png" in shown.plain
         assert str(shot) not in shown.plain
         assert "▀" in shown.plain
     content = sent[0]
@@ -1209,7 +1213,7 @@ async def test_ctrl_v_attaches_a_clipboard_image(
         await pilot.press("ctrl+v")
         assert "clipboard.png" in app.query_one(Composer).text
         await pilot.press("enter")
-        await _until(pilot, lambda: sent and not app.running)
+        await _until(pilot, lambda: sent and not app.session.running)
         assert "▀" in app.query_one(UserMessage).plain
     assert isinstance(sent[0], list)
     assert any(block.get("type") == "image_url" for block in sent[0])
@@ -1246,7 +1250,7 @@ async def test_image_read_shows_a_preview_instead_of_bytes(tmp_path: Path) -> No
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: app.query(ToolBlock) and not app.running)
+        await _until(pilot, lambda: app.query(ToolBlock) and not app.session.running)
         block = app.query_one(ToolBlock)
         assert "▀" in block._preview.plain
         assert encoded[:20] not in block._preview.plain
@@ -1301,7 +1305,7 @@ async def test_copied_image_is_readable_by_the_coding_agent(
     _fake_providers(monkeypatch, model_url)
     project = tmp_path / "project"
     project.mkdir()
-    outside = tmp_path / "rex-clipboard-shot.png"
+    outside = tmp_path / "clipboard-shot.png"
     outside.write_bytes(_png())
     shell = ProjectShell(root_dir=project, virtual_mode=True)
     agent = coding.build_coding_agent(
@@ -1358,13 +1362,13 @@ async def test_thinking_row_grows_with_its_text_and_the_mark_moves(tmp_path: Pat
         assert thought.headline[0] in "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
         assert "expand" not in thought.headline and "collapse" not in thought.headline
         assert thought.query_one(".thought-scroll").size.height == 1
-        await app.reasoning("\n" + "\n".join(f"step {n}" for n in range(10)))
+        await app.session.reasoning("\n" + "\n".join(f"step {n}" for n in range(10)))
         await pilot.pause()
         assert thought.query_one(".thought-scroll").size.height == 6
         thought.on_click()
         assert thought.open and thought.query_one(".thought-scroll").display
         release.set()
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
         assert thought.headline.startswith("✻")
         assert thought.headline.endswith("expand")
         assert not thought.query_one(".thought-scroll").display
@@ -1382,7 +1386,7 @@ async def test_finished_thought_expands_without_an_inner_scrollbar(tmp_path: Pat
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(80, 24)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: not app.running and app.query(Thought))
+        await _until(pilot, lambda: not app.session.running and app.query(Thought))
         thought = app.query_one(Thought)
         thought.on_click()
         await pilot.pause()
@@ -1401,7 +1405,7 @@ async def test_chat_scrollbar_is_half_width_on_the_right_edge(tmp_path: Path) ->
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(80, 24)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: not app.running and app.query(Reply))
+        await _until(pilot, lambda: not app.session.running and app.query(Reply))
         log = app.query_one("#log")
         await _until(pilot, lambda: log.vertical_scrollbar.display)
         bar = log.vertical_scrollbar
@@ -1480,7 +1484,9 @@ async def test_chat_turn_shows_thinking_code_and_a_diff(tmp_path: Path) -> None:
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: not app.running and app.query(ToolBlock) and app.query(Reply))
+        await _until(
+            pilot, lambda: not app.session.running and app.query(ToolBlock) and app.query(Reply)
+        )
         thought = app.query_one(Thought)
         assert not thought.open
         assert not thought.query_one(".thought-scroll").display
@@ -1637,7 +1643,7 @@ async def test_wide_table_keeps_full_headers(tmp_path: Path) -> None:
             row[: row.index("91")]
         ) + cell_len("91")
         release.set()
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
 
 
 def test_painted_table_follows_markdown_alignment() -> None:
@@ -1665,7 +1671,7 @@ async def test_reply_paragraphs_keep_a_blank_line_and_list_items_stay_tight(tmp_
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(72, 20)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: not app.running and app.query(MarkdownBulletList))
+        await _until(pilot, lambda: not app.session.running and app.query(MarkdownBulletList))
         reply = app.query_one(Reply)
         blocks = list(reply.markdown.children)
         intro, heading, listing = blocks[0], blocks[1], blocks[2]
@@ -1689,7 +1695,7 @@ async def test_reply_heading_keeps_one_blank_line_above_and_below(tmp_path: Path
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(72, 24)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: not app.running and len(app.query(MarkdownH2)) == 2)
+        await _until(pilot, lambda: not app.session.running and len(app.query(MarkdownH2)) == 2)
         reply = app.query_one(Reply)
         intro, heading, listing, nxt, closing = list(reply.markdown.children)
         assert isinstance(intro, MarkdownParagraph) and isinstance(heading, MarkdownH2)
@@ -1714,7 +1720,7 @@ async def test_reply_bullet_lines_up_with_a_leading_heading(tmp_path: Path) -> N
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(72, 16)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: not app.running and app.query(MarkdownH2))
+        await _until(pilot, lambda: not app.session.running and app.query(MarkdownH2))
         reply = app.query_one(Reply)
         bullet = reply.query_one(".bullet")
         heading = reply.query_one(MarkdownH2)
@@ -1735,7 +1741,7 @@ async def test_reply_subheading_and_fence_keep_a_blank_line_before_the_next_bloc
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(72, 20)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: not app.running and app.query(MarkdownH3))
+        await _until(pilot, lambda: not app.session.running and app.query(MarkdownH3))
         reply = app.query_one(Reply)
         _intro, heading, under, fence, after = list(reply.markdown.children)
         assert isinstance(heading, MarkdownH3) and isinstance(under, MarkdownParagraph)
@@ -1754,7 +1760,7 @@ async def test_reply_bullet_lines_up_with_a_leading_code_fence(tmp_path: Path) -
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(72, 18)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: not app.running and app.query(MarkdownFence))
+        await _until(pilot, lambda: not app.session.running and app.query(MarkdownFence))
         reply = app.query_one(Reply)
         bullet = reply.query_one(".bullet")
         fence = reply.query_one(MarkdownFence)
@@ -1773,7 +1779,9 @@ async def test_chat_has_no_header_and_loading_line_offers_queue(tmp_path: Path) 
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press("h", "i", "enter")
-        await _until(pilot, lambda: app.running and app.query_one("#working", Static).display)
+        await _until(
+            pilot, lambda: app.session.running and app.query_one("#working", Static).display
+        )
         assert not app.query("#header")
         working = app.query_one("#working", Static).content
         assert isinstance(working, Text)
@@ -1791,7 +1799,7 @@ async def test_chat_has_no_header_and_loading_line_offers_queue(tmp_path: Path) 
         painted = "".join(segment.text for segment in app.screen._compositor.render_strips()[-1])
         assert "? keys" in painted and "context" in painted
         release.set()
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
 
 
 async def test_slash_skill_hint_stays_on_one_line(tmp_path: Path) -> None:
@@ -1862,15 +1870,15 @@ async def test_shell_timers_skip_the_whole_approval_batch(
         clock = SimpleNamespace(monotonic=lambda: now)
         monkeypatch.setattr("octop.code.app.time", clock)
         monkeypatch.setattr("octop.code.widgets.time", clock)
-        app.running = True
-        app._started = now - 2
+        app.session.running = True
+        app.session._started = now - 2
         action = {"name": "execute", "args": {"command": "echo hi"}}
         for call_id in ("a", "b"):
-            await app.tool_start(call_id, action["name"], action["args"])
+            await app.session.tool_start(call_id, action["name"], action["args"])
         blocks = list(app.query(ToolBlock))
         assert len(blocks) == 2
         approval = app.query_one(Approval)
-        task = asyncio.create_task(app.decide([action, action]))
+        task = asyncio.create_task(app.session.decide([action, action]))
         previous = None
         for delay in (9, 25):
             await _until(
@@ -1883,15 +1891,15 @@ async def test_shell_timers_skip_the_whole_approval_batch(
             approval.answer("yes")
         assert await task == [{"type": "approve"}] * 2
         now += 1.5
-        app._tick()
+        app.session._tick()
         assert " 1s " in str(app.query_one("#working", Static).content)
-        assert now - app._started == 3.5
+        assert now - app.session._started == 3.5
         for block in blocks:
             block.pulse("⠹")
             assert block._meta == "1s"
             block.done("hi", failed=False)
             assert block._meta == "1.5s"
-        app.running = False
+        app.session.running = False
 
 
 async def test_session_approval_only_covers_the_exact_command(tmp_path: Path) -> None:
@@ -1900,7 +1908,7 @@ async def test_session_approval_only_covers_the_exact_command(tmp_path: Path) ->
         approval = app.query_one(Approval)
 
         async def ask(command: str, choice: str) -> None:
-            task = asyncio.create_task(app._approve("execute", {"command": command}))
+            task = asyncio.create_task(app.session._approve("execute", {"command": command}))
             await _until(pilot, lambda: approval.waiting or task.done(), seconds=3)
             assert approval.waiting
             approval.answer(choice)
@@ -1908,7 +1916,7 @@ async def test_session_approval_only_covers_the_exact_command(tmp_path: Path) ->
 
         await ask("git diff --stat", "session")
         assert await asyncio.wait_for(
-            app._approve("execute", {"command": "git diff --stat"}), 3
+            app.session._approve("execute", {"command": "git diff --stat"}), 3
         ) == {"type": "approve"}
         await ask("git diff --output=out.txt", "no")
         await ask("git diff  --stat", "no")
@@ -1924,7 +1932,7 @@ async def test_escape_dismisses_a_model_question(tmp_path: Path) -> None:
     async with app.run_test(size=(100, 40)) as pilot:
         approval = app.query_one(Approval)
         task = asyncio.create_task(
-            app.decide([{"name": "ask_user_question", "args": {"questions": questions}}])
+            app.session.decide([{"name": "ask_user_question", "args": {"questions": questions}}])
         )
         await _until(pilot, lambda: approval.waiting)
         await pilot.press("escape")
@@ -1946,17 +1954,17 @@ async def test_corrupt_session_index_is_reported_and_backed_up(
         yield {"type": "token", "content": "ok"}
 
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
-    store = app._session_store()
+    store = app.session._session_store()
     store.parent.mkdir(parents=True, exist_ok=True)
     store.write_bytes(corrupt)
     async with app.run_test(size=(100, 40)) as pilot:
-        await app._command("/resume")
+        await app.session._command("/resume")
         notes = "\n".join(str(n.content).replace("\n  ", "") for n in app.query(Note))
         assert "corrupt" in notes.lower() and str(store) in notes
         assert store.read_bytes() == corrupt
 
-        await app._send("hello")
-        await _until(pilot, lambda: not app.running)
+        await app.session._send("hello")
+        await _until(pilot, lambda: not app.session.running)
         backup = store.with_name(store.name + ".corrupt")
         assert backup.read_bytes() == corrupt
         assert list_sessions(store, tmp_path)[0]["title"] == "hello"
@@ -1964,11 +1972,106 @@ async def test_corrupt_session_index_is_reported_and_backed_up(
         assert str(backup) in notes
 
         store.write_bytes(b"second corruption")
-        await app._send("again")
-        await _until(pilot, lambda: not app.running)
+        await app.session._send("again")
+        await _until(pilot, lambda: not app.session.running)
         assert backup.read_bytes() == corrupt
         copies = [p.read_bytes() for p in store.parent.glob(store.name + ".corrupt*")]
         assert sorted(copies) == sorted([corrupt, b"second corruption"])
+
+
+def test_code_silences_only_retired_history_warning(
+    tmp_octop_home: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from octop.code.command import _open_services
+    from octop.config import _warn_retired_history_config, load_config
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_octop_home))
+    monkeypatch.setenv("OCTOP_HISTORY_V2_ENABLED", "1")
+    monkeypatch.setenv("OCTOP_PORT", "invalid")
+    config = tmp_octop_home / "config.json"
+    config.write_text('{"history_v2_enabled": true}', encoding="utf-8")
+    _warn_retired_history_config.cache_clear()
+    try:
+        with _open_services():
+            assert "retired and ignored" not in caplog.text
+            assert "OCTOP_PORT" in caplog.text
+        load_config(config)
+        assert "retired and ignored" in caplog.text
+    finally:
+        _warn_retired_history_config.cache_clear()
+
+
+def test_exit_command_reopens_exact_session_in_its_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shlex
+    from contextlib import nullcontext
+    from unittest.mock import AsyncMock
+
+    import click
+    from click.testing import CliRunner
+
+    from octop.code import command, headless
+    from octop.code.store import sessions_path
+    from octop.code.trust import remember_trust
+    from octop.i18n import tr
+
+    services = _services(tmp_path)
+    project = (tmp_path / "project folder").resolve()
+    project.mkdir()
+    expert = tmp_path / "octop" / "agents" / "a1"
+    store = sessions_path(expert, services.agent_repo.get("a1").config_json)
+    save_session(store, project, thread_id="code-older", agent_id="a1", title="legacy")
+    monkeypatch.setattr(command, "_open_services", lambda: nullcontext(services))
+    monkeypatch.setattr(command, "_pinned_defaults", lambda: (None, None))
+    monkeypatch.setattr(
+        coding, "build_coding_agent", lambda *a, **kw: _fake_agent(aclose=AsyncMock())
+    )
+    run = AsyncMock(return_value=0)
+    monkeypatch.setattr(headless, "run_print", run)
+
+    monkeypatch.chdir(tmp_path)
+    remember_trust(services.paths.root, tmp_path)
+    runner = CliRunner()
+    flags = ["--agent", "a1", "--print", "continue"]
+    fresh = runner.invoke(command.code_cmd, [str(project), *flags])
+    assert fresh.exit_code == 0, fresh.output
+    new_id = run.await_args.kwargs["thread_id"]
+    assert new_id.startswith("octop-")
+    short = command._resume_command(new_id, agent_id=None, user=None)
+    assert short == f"octop code resume {new_id}"
+    for locale in ("zh", "en"):
+        assert tr("code_cli.goodbye", locale, command=short).splitlines()[1] == short
+    latest = runner.invoke(command.code_cmd, ["--resume", str(project), *flags])
+    assert latest.exit_code == 0, latest.output
+    assert run.await_args.kwargs["thread_id"] == new_id
+
+    with click.Context(command.code_cmd, info_name="octopcode"):
+        hint = command._resume_command("code-older", agent_id="a1", user=None)
+    assert hint == "octop code resume code-older --agent a1"
+
+    def check_project(*args: Any, **kwargs: Any) -> Any:
+        assert kwargs["project"] == project
+        assert not kwargs["trust_project"]
+        return _fake_agent(aclose=AsyncMock())
+
+    monkeypatch.setattr(coding, "build_coding_agent", check_project)
+    exact = runner.invoke(command.code_cmd, [*shlex.split(hint)[2:], "--print", "continue"])
+    assert exact.exit_code == 0, exact.output
+    assert run.await_args.kwargs["thread_id"] == "code-older"
+
+    for thread, path in (("code-missing", project), ("code-older", tmp_path)):
+        missing = runner.invoke(command.code_cmd, ["resume", thread, str(path), *flags])
+        assert missing.exit_code == 1 and "not found" in missing.output
+    newer = runner.invoke(command.code_cmd, ["resume", new_id, *flags])
+    assert newer.exit_code == 0, newer.output
+    assert run.await_args.kwargs["thread_id"] == new_id
+    missing = runner.invoke(command.code_cmd, ["resume", "unknown", *flags])
+    assert missing.exit_code == 1 and "not found" in missing.output
+    project.rename(tmp_path / "moved")
+    unavailable = runner.invoke(command.code_cmd, ["resume", new_id, *flags])
+    assert unavailable.exit_code == 1 and "Project unavailable" in unavailable.output
+    assert run.await_count == 4
 
 
 def test_cli_resume_reports_a_corrupt_session_index(
@@ -2127,7 +2230,7 @@ async def test_subagent_write_waits_for_approval(
             assert not (project / "note.txt").exists()
             await pilot.pause(Approval.GUARD)
             await pilot.press("enter" if approve else "escape")
-            await _until(pilot, lambda: not app.running)
+            await _until(pilot, lambda: not app.session.running)
             rows = app.query_one("#tasks", Static).content
             shown = rows.plain if isinstance(rows, Text) else str(rows)
     finally:
@@ -2218,13 +2321,13 @@ async def test_parallel_subagent_writes_resume_after_approval(
     try:
         async with app.run_test(size=(100, 40)) as pilot:
             await pilot.press(*"/yolo", "enter")
-            await _until(pilot, lambda: app.yolo)
+            await _until(pilot, lambda: app.session.yolo)
             await pilot.press("g", "o", "enter")
             await _until(
                 pilot,
                 lambda: (project / "alpha.txt").exists() and (project / "beta.txt").exists(),
             )
-            await _until(pilot, lambda: not app.running)
+            await _until(pilot, lambda: not app.session.running)
     finally:
         await agent.aclose()
         server.shutdown()
@@ -2269,13 +2372,13 @@ async def test_parallel_subagent_writes_resume_after_approval(
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: bool(app._subtasks))
+        await _until(pilot, lambda: bool(app.session._subtasks))
         row = app.query_one("#tasks", Static)
         shown = row.content.plain if isinstance(row.content, Text) else str(row.content)
         assert "Write the note" in shown and "s" in shown
         assert "Write" in shown.splitlines()[-1]
         assert all("secret step" not in reply.source for reply in app.query(Reply))
-        app.log_view.focus()
+        app.session.log_view.focus()
         await pilot.press("down", "enter")
         await _until(pilot, lambda: isinstance(app.screen, SubagentScreen))
         detail = app.screen.query_one("#subagent-text", Static)
@@ -2284,7 +2387,7 @@ async def test_parallel_subagent_writes_resume_after_approval(
         await pilot.press("escape")
         await _until(pilot, lambda: not isinstance(app.screen, SubagentScreen))
         release.set()
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
 
 
 def _task_call(call_id: str, description: str) -> dict[str, Any]:
@@ -2319,17 +2422,17 @@ async def test_subtask_rows_stay_on_one_line_and_up_moves_the_selection(tmp_path
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(80, 30)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: bool(app._subtasks) and not app.running)
+        await _until(pilot, lambda: bool(app.session._subtasks) and not app.session.running)
         await pilot.pause()
         row = app.query_one("#tasks", Static)
         lines = _plain(row).splitlines()
         assert len(lines) == 2 and row.region.height == 2
         assert "then summarize" in lines[0] and lines[0].rstrip().endswith("s")
         await pilot.press("down", "down", "up")
-        assert app._sub_at == 0
+        assert app.session._sub_at == 0
         assert app.query_one(Composer).text == ""
         await pilot.press("up")
-        assert app._sub_at is None
+        assert app.session._sub_at is None
 
 
 async def test_clicking_a_subtask_row_opens_its_steps(tmp_path: Path) -> None:
@@ -2376,18 +2479,20 @@ async def test_clicking_a_subtask_row_opens_its_steps(tmp_path: Path) -> None:
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: bool(app._subtasks) and bool(app._subtasks[0].steps))
+        await _until(
+            pilot, lambda: bool(app.session._subtasks) and bool(app.session._subtasks[0].steps)
+        )
         await pilot.pause()
         shown = _plain(app.query_one("#tasks", Static))
         assert "Read" in shown and "/src/store.ts" in shown
-        assert "/src/store.ts" in app._activity
+        assert "/src/store.ts" in app.session._activity
         await pilot.click("#tasks")
         await _until(pilot, lambda: isinstance(app.screen, SubagentScreen))
         body = _plain(app.screen.query_one("#subagent-text", Static))
         assert "/src/store.ts" in body
         await pilot.press("escape")
         release.set()
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
 
     nested = {"ns": ["tools:abc"]}
     write = {"id": "w1", "name": "write_file", "args": {"file_path": "/n.txt", "content": "x"}}
@@ -2426,7 +2531,7 @@ async def test_clicking_a_subtask_row_opens_its_steps(tmp_path: Path) -> None:
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: bool(app._subtasks) and not app.running)
+        await _until(pilot, lambda: bool(app.session._subtasks) and not app.session.running)
         await pilot.press("down", "enter")
         await _until(pilot, lambda: isinstance(app.screen, SubagentScreen))
         await pilot.pause()
@@ -2474,7 +2579,7 @@ async def test_approval_closes_the_subtask_window_and_keeps_running_status(
     app = _app(tmp_path, agent, tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: bool(app._subtasks))
+        await _until(pilot, lambda: bool(app.session._subtasks))
         await pilot.press("down", "enter")
         await _until(pilot, lambda: isinstance(app.screen, SubagentScreen))
         ask.set()
@@ -2483,9 +2588,9 @@ async def test_approval_closes_the_subtask_window_and_keeps_running_status(
         await pilot.pause()
         assert not isinstance(app.screen, SubagentScreen)
         approval.answer("yes")
-        await _until(pilot, lambda: not approval.waiting and "Write" in app._activity)
+        await _until(pilot, lambda: not approval.waiting and "Write" in app.session._activity)
         release.set()
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
 
 
 async def test_finished_sibling_keeps_the_subtask_status(tmp_path: Path) -> None:
@@ -2511,14 +2616,17 @@ async def test_finished_sibling_keeps_the_subtask_status(tmp_path: Path) -> None
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: bool(app._subtasks) and app._subtasks[0].ended is not None)
+        await _until(
+            pilot,
+            lambda: bool(app.session._subtasks) and app.session._subtasks[0].ended is not None,
+        )
         await pilot.pause()
-        assert app._activity == "Running Task…"
+        assert app.session._activity == "Running Task…"
         release.set()
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
         await pilot.press("n", "enter")
-        await _until(pilot, lambda: not app.running)
-        assert len(app._subtasks) == 2
+        await _until(pilot, lambda: not app.session.running)
+        assert len(app.session._subtasks) == 2
 
 
 def test_printable_drops_whole_color_codes() -> None:
@@ -2542,15 +2650,18 @@ async def test_compact_shows_progress_and_new_session_resets_tokens(tmp_path: Pa
         ProjectShell(root_dir=tmp_path),
     )
     async with app.run_test(size=(100, 40)) as pilot:
-        app.used_thread = app.thread_id
-        await asyncio.wait_for(app._command("/compact"), 2)
+        app.session.used_thread = app.session.thread_id
+        await asyncio.wait_for(app.session._command("/compact"), 2)
         working = app.query_one("#working", Static)
         await _until(pilot, lambda: working.display and "Compacting" in _plain(working), 5)
         release.set()
-        await _until(pilot, lambda: not app.running)
-        app._tokens = [10, 2]
-        await app._command("/new")
-        assert app._tokens == [0, 0]
+        await _until(pilot, lambda: not app.session.running)
+        app.session._tokens = [10, 2]
+        first = app.session.thread_id
+        assert first.startswith("octop-")
+        await app.session._command("/new")
+        assert app.session.thread_id.startswith("octop-") and app.session.thread_id != first
+        assert app.session._tokens == [0, 0]
 
 
 async def test_help_groups_keys_in_aligned_highlighted_columns(tmp_path: Path) -> None:
@@ -2587,7 +2698,7 @@ async def test_help_groups_keys_in_aligned_highlighted_columns(tmp_path: Path) -
         assert app.screen is original and app.query(Splash)
         await pilot.press(*"/help", "enter", "escape")
         assert app.screen is original and app.query_one(Composer).has_focus
-        assert not app.log_view.query(HelpView)
+        assert not app.session.log_view.query(HelpView)
 
 
 def _rows(app: CodeApp) -> list[str]:
@@ -2613,7 +2724,7 @@ async def test_transcript_menu_and_input_share_one_text_column(tmp_path: Path) -
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(90, 30)) as pilot:
         await pilot.press(*"question", "enter")
-        await _until(pilot, lambda: not app.running and app.query(Reply))
+        await _until(pilot, lambda: not app.session.running and app.query(Reply))
         await pilot.press("/", "m")
         menu = app.query_one("#menu", OptionList)
         await _until(pilot, lambda: menu.display)
@@ -2655,7 +2766,7 @@ async def test_consecutive_steps_fold_into_one_summary_and_ctrl_o_opens_all(
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(90, 30)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: not app.running and app.query(Reply))
+        await _until(pilot, lambda: not app.session.running and app.query(Reply))
         await pilot.pause()
         group = app.query_one(ProcessGroup)
         assert group.region.height == 1
@@ -2695,7 +2806,7 @@ async def test_failed_step_stays_visible_in_a_folded_summary(tmp_path: Path) -> 
     app = _app(tmp_path, _fake_agent(stream=stream), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(90, 30)) as pilot:
         await pilot.press("g", "o", "enter")
-        await _until(pilot, lambda: not app.running and app.query(ProcessGroup))
+        await _until(pilot, lambda: not app.session.running and app.query(ProcessGroup))
         await pilot.pause()
         read, run = app.query(ToolBlock)
         assert not read.display and run.display
@@ -2730,18 +2841,18 @@ async def test_status_and_permissions_use_the_help_layout(tmp_path: Path) -> Non
             ("/permissions", "Mode"),
             ("/settings", "Theme"),
         ):
-            await app._command(command)
+            await app.session._command(command)
             await pilot.pause()
             view = next(v for v in app.screen.query(HelpView) if v.display)
             assert expected.lower() in _plain(view).lower()
             if command == "/status":
                 await pilot.press("left")
-                assert app.thread_id in _plain(
+                assert app.session.thread_id in _plain(
                     next(v for v in app.screen.query(HelpView) if v.display)
                 )
             await pilot.click("#sheet-close")
             assert app.query_one(Composer).has_focus
-            assert not app.log_view.query(HelpView)
+            assert not app.session.log_view.query(HelpView)
 
 
 async def test_long_subtask_window_scrolls_and_keeps_its_hint(tmp_path: Path) -> None:
@@ -2749,13 +2860,13 @@ async def test_long_subtask_window_scrolls_and_keeps_its_hint(tmp_path: Path) ->
 
     app = _app(tmp_path, _fake_agent(), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 36)) as pilot:
-        await app.tool_start("t1", "task", {"description": "Long job"})
+        await app.session.tool_start("t1", "task", {"description": "Long job"})
         for index in range(60):
-            await app.sub_event(
+            await app.session.sub_event(
                 "t1", {"type": "tool_call_chunk", "id": f"s{index}", "name": "read_file"}
             )
-        app._sub_at = 0
-        app._open_subtask()
+        app.session._sub_at = 0
+        app.session._open_subtask()
         await pilot.pause()
         await pilot.pause()
         screen = app.screen
@@ -2766,7 +2877,7 @@ async def test_long_subtask_window_scrolls_and_keeps_its_hint(tmp_path: Path) ->
         assert body.max_scroll_y > 0
         assert box.max_scroll_y == 0
         assert box.content_region.contains_region(hint.region)
-        assert any(app.t("subagent_close") in row for row in _rows(app))
+        assert any(app.session.t("subagent_close") in row for row in _rows(app))
 
 
 async def test_long_approval_keeps_its_choices_on_screen(tmp_path: Path) -> None:
@@ -2774,7 +2885,7 @@ async def test_long_approval_keeps_its_choices_on_screen(tmp_path: Path) -> None
     async with app.run_test(size=(80, 24)) as pilot:
         content = "\n".join(f"x{i} = {i}" for i in range(40))
         task = asyncio.create_task(
-            app._approve("write_file", {"file_path": "/a.py", "content": content})
+            app.session._approve("write_file", {"file_path": "/a.py", "content": content})
         )
         approval = app.query_one(Approval)
         await _until(pilot, lambda: approval.waiting)
@@ -2843,12 +2954,12 @@ def test_user_command_loses_to_the_project(tmp_path: Path) -> None:
 async def test_plan_mode_and_permission_edits(tmp_path: Path) -> None:
     app = _app(tmp_path, _fake_agent(), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(100, 30)) as pilot:
-        await app._command("/plan")
-        assert app.plan
-        await app._command("/permissions allow pytest -q")
-        assert ("execute", "pytest -q") in app.allowed
-        await app._command("/permissions forget pytest -q")
-        assert ("execute", "pytest -q") not in app.allowed
+        await app.session._command("/plan")
+        assert app.session.plan
+        await app.session._command("/permissions allow pytest -q")
+        assert ("execute", "pytest -q") in app.session.allowed
+        await app.session._command("/permissions forget pytest -q")
+        assert ("execute", "pytest -q") not in app.session.allowed
         await pilot.pause()
 
 
@@ -2888,14 +2999,14 @@ async def test_todo_progress_tracks_successful_updates_and_resets(tmp_path: Path
 
     async def update(states: list[str], failed: bool = False) -> None:
         items = [{"content": f"item {i}", "status": state} for i, state in enumerate(states)]
-        await app.tool_start("todo", "write_todos", {"todos": items})
-        await app.tool_done("todo", "", failed=failed)
+        await app.session.tool_start("todo", "write_todos", {"todos": items})
+        await app.session.tool_done("todo", "", failed=failed)
 
     async with app.run_test(size=(80, 24)) as pilot:
         panel = app.query_one("#todos", Static)
         assert not panel.display
         release = asyncio.Event()
-        app._start(release.wait())
+        app.session._start(release.wait())
         await update(["completed", "pending", "in_progress", "pending", "pending"])
         assert panel.display and "1/5" in _plain(panel)
         assert "item 2" in _plain(panel).splitlines()[1]
@@ -2906,33 +3017,36 @@ async def test_todo_progress_tracks_successful_updates_and_resets(tmp_path: Path
         assert len(_plain(panel).splitlines()) == 1
         await pilot.press("ctrl+t")
         assert isinstance(app.screen, TodoSheet)
-        prompt = asyncio.create_task(app._approve("execute", {"command": "pytest"}))
+        prompt = asyncio.create_task(app.session._approve("execute", {"command": "pytest"}))
         await _until(pilot, lambda: app.query_one(Approval).waiting)
         await pilot.pause()
         assert not panel.display and not isinstance(app.screen, TodoSheet)
         app.query_one(Approval).answer("no")
         await prompt
-        app.interrupted = True
+        app.session.interrupted = True
         release.set()
-        await _until(pilot, lambda: not app.running)
+        await _until(pilot, lambda: not app.session.running)
         await pilot.pause()
         assert panel.display and "1/5" in _plain(panel)
         await update(["completed"] * 5)
         assert not panel.display
         assert any("All 5 tasks completed" in _plain(n) for n in app.query(Note))
         await update(["pending"])
-        await app._command("/new")
-        assert not app._todos and not panel.display
+        await app.session._command("/new")
+        assert not app.session._todos and not app.session.query_one("#todos").display
+        assert panel.display and not app.panes[0].display
+        await app.open_session(app.panes[0].key)
+        assert app.session._todos and panel.display
 
 
 async def test_fast_command_does_not_pick_stale_menu(tmp_path: Path) -> None:
     app = _app(tmp_path, _fake_agent(), tmp_path, ProjectShell(root_dir=tmp_path))
     async with app.run_test(size=(80, 24)):
-        app._set_input("/u")
-        app._update_menu()
-        app._set_input("/undo")
-        assert not app.composer_key("enter")
-        assert app._menu is None
+        app.session._set_input("/u")
+        app.session._update_menu()
+        app.session._set_input("/undo")
+        assert not app.session.composer_key("enter")
+        assert app.session._menu is None
 
 
 def test_create_worktree(tmp_path: Path) -> None:
@@ -3036,3 +3150,202 @@ async def test_plan_preserves_overlays_with_reasoning() -> None:
         mcp=True,
         reasoning={"effort": "high"},
     )
+
+
+async def test_sidebar_width_preference_and_escape(tmp_path: Path) -> None:
+    app = _app(tmp_path, _fake_agent(), tmp_path, ProjectShell(root_dir=tmp_path))
+    store = app.session._session_store()
+    save_session(store, tmp_path, thread_id="code-saved", agent_id="a1", title="Earlier")
+    async with app.run_test(size=(130, 32)) as pilot:
+        await pilot.pause()
+        assert app.sidebar.display and 28 <= app.sidebar.size.width <= 34
+        assert app.session.size.width >= 95
+        await pilot.press("ctrl+b")
+        assert not app.sidebar.display
+        await pilot.resize_terminal(80, 24)
+        await pilot.press("x", "ctrl+b")
+        assert app.sidebar.display and app.sidebar.options.has_focus
+        assert app.session.size.width == 80
+        await pilot.press("escape")
+        assert not app.sidebar.display
+        composer = app.session.query_one(Composer)
+        assert composer.has_focus and composer.text == "x"
+    again = _app(tmp_path, _fake_agent(), tmp_path, ProjectShell(root_dir=tmp_path))
+    async with again.run_test(size=(130, 32)) as pilot:
+        await pilot.pause()
+        assert not again.sidebar.display
+        await pilot.press("ctrl+b", "escape")
+        assert again.sidebar.display and again.session.query_one(Composer).has_focus
+
+
+async def test_sidebar_resume_filter_rename_remove(tmp_path: Path) -> None:
+    async def history(thread: str, **_: Any) -> list[Any]:
+        return [HumanMessage(content=thread)]
+
+    other = (tmp_path / "other").resolve()
+    other.mkdir()
+    app = _app(
+        tmp_path, _fake_agent(aget_history=history), tmp_path, ProjectShell(root_dir=tmp_path)
+    )
+    app.ctx.extra_dirs = [tmp_path]
+    store = app.session._session_store()
+    save_session(store, other, thread_id="code-old", agent_id="a1", title="Target")
+    save_session(store, other, thread_id="foreign", agent_id="a2", title="Hidden")
+    async with app.run_test(size=(100, 32)) as pilot:
+        first = app.session
+        assert not app.sidebar.display and len(app.entries) == 2
+        await pilot.resize_terminal(130, 32)
+        assert not app.sidebar.display  # Another project's history must not open this sidebar.
+        await pilot.press("z", "ctrl+r", *"target", "enter")
+        await pilot.pause()
+        assert app.ctx.project == other and app.session.thread_id == "code-old"
+        assert (
+            not app.ctx.trusted and not app.ctx.extra_dirs and app.ctx.shell is not first.ctx.shell
+        )
+        assert first.query_one(Composer).text == "z"
+        await pilot.press("ctrl+r", "down", "r")
+        assert app.sidebar.editor.has_focus and app.sidebar.mode == "rename"
+        await pilot.press(*"updated", "enter")
+        assert list_sessions(store, other, agent_id="a1")[0]["title"] == "updated"
+        await pilot.press("d", "escape")
+        assert app.session.thread_id == "code-old"
+        await pilot.press("d", "y")
+        assert app.session.thread_id != "code-old"
+        assert [row["thread_id"] for row in list_sessions(store, other)] == ["foreign"]
+
+
+async def test_sidebar_background_approval_queue_and_exit(tmp_path: Path) -> None:
+    app = _app(tmp_path, _fake_agent(), tmp_path, ProjectShell(root_dir=tmp_path))
+    ready = asyncio.Event()
+    release = asyncio.Event()
+    decisions = []
+    async with app.run_test(size=(80, 28)) as pilot:
+        first = app.session
+
+        async def run() -> None:
+            await ready.wait()
+            decisions.append(await first._approve("execute", {"command": "echo test"}))
+
+        first._start(run())
+        await pilot.press("ctrl+b", "n", "z")
+        second = app.session
+        assert second is not first and first.running
+        second._start(release.wait())
+        ready.set()
+        await _until(pilot, lambda: app.entries[first.key].state == "waiting")
+        assert app.alert.display and second.query_one(Composer).has_focus
+        assert app.entries[second.key].state == "running"
+        await second._quit()
+        assert app.is_running and not first.interrupted
+        await pilot.press("ctrl+b", "exclamation_mark")
+        assert app.sidebar.items == [tmp_path, first.key]
+        await pilot.press("enter")
+        assert app.session is first and first.query_one(Approval).has_focus
+        first.query_one(Approval).answer("yes")
+        await _until(pilot, lambda: not first.running)
+        assert decisions == [{"type": "approve"}]
+        release.set()
+        await _until(pilot, lambda: second.unread == "done")
+        assert app.alert.display and second.query_one(Composer).text == "z"
+        await app.open_session(second.key)
+        await pilot.pause()
+        assert not second.unread and not app.alert.display and second.query_one(Composer).has_focus
+
+
+@pytest.mark.parametrize("locale", ["zh", "en"])
+async def test_sidebar_scope_experts_and_aligned_keys(tmp_path: Path, locale: str) -> None:
+    from octop.code.store import sessions_path
+
+    services = _services(tmp_path)
+    app = _app(tmp_path, _fake_agent(), tmp_path, ProjectShell(root_dir=tmp_path))
+    app.ctx.locale = locale
+    app.ctx.services = services
+    app.ctx.user_id = 1
+    rows = []
+    other = tmp_path / "child"
+    other.mkdir()
+    for agent_id, name in (("a1", "Coder"), ("a2", "Reviewer"), ("a3", "测试专家")):
+        home = tmp_path / "octop" / "agents" / agent_id
+        config = json.dumps({"workspace_dir": str(home)})
+        rows.append(
+            SimpleNamespace(agent_id=agent_id, name=name, kind="expert", config_json=config)
+        )
+        store = sessions_path(home, config)
+        for project in (tmp_path, other):
+            save_session(store, project, thread_id="code-same", agent_id=agent_id, title="Same")
+    services.agent_repo.list_by_user = lambda user, include_disabled: rows
+    async with app.run_test(size=(100, 28)) as pilot:
+        await pilot.press("ctrl+b")
+        sidebar = app.sidebar
+        assert sidebar.options.has_focus
+        assert other not in sidebar.items
+        assert all((tmp_path, row.agent_id, "code-same") in sidebar.items for row in rows)
+        text = "\n".join(line.text for line in app.screen._compositor.render_strips())
+        assert all(row.name in text for row in rows)
+        shortcuts = _plain(sidebar.query_one("#session-keys", Static)).splitlines()
+        assert len(shortcuts) == 3
+        assert all(cell_len(line) <= sidebar.content_size.width for line in shortcuts)
+        assert [
+            cell_len(line[: line.index(key)])
+            for line, key in zip(shortcuts, ("n   ", "d   ", "Esc "), strict=True)
+        ] == [15] * 3
+        assert ("当前目录" if locale == "zh" else "Current") in text
+        await pilot.press("right")
+        assert other in sidebar.items
+        await pilot.press("left")
+        assert other not in sidebar.items
+        await pilot.click("#session-heading", offset=(18, 1))
+        assert other in sidebar.items
+        await pilot.press("escape")
+        assert other not in sidebar.items
+        await pilot.press("a", "b", "left", "x")
+        assert app.session.query_one(Composer).text == "axb"
+
+
+@pytest.mark.parametrize("locale", ["en", "zh"])
+async def test_narrow_approval_and_background_alert(tmp_path: Path, locale: str) -> None:
+    app = _app(tmp_path, _fake_agent(), tmp_path, ProjectShell(root_dir=tmp_path))
+    app.ctx.locale = locale
+    async with app.run_test(size=(36, 15)) as pilot:
+        first = app.session
+        task = asyncio.create_task(first._approve("execute", {"command": "git diff --stat"}))
+        approval = first.query_one(Approval)
+        await _until(pilot, lambda: approval.waiting)
+        await pilot.pause()
+        assert approval.content_region.contains_region(
+            approval.query_one("#approval-options").region
+        )
+        assert "Esc" in _plain(first.query_one("#footer", Static))
+        await app.open_session(None)
+        await pilot.pause()
+        assert ("待处理 1" if locale == "zh" else "1 waiting") in _plain(app.alert)
+        await pilot.resize_terminal(80, 24)
+        await pilot.pause()
+        lines = "".join(line.text for line in app.screen._compositor.render_strips())
+        assert lines.count("Ctrl+B") == 1
+        await pilot.click("#session-alert")
+        assert app.sidebar.selected == first.key
+        await pilot.press("enter", "escape")
+        assert (await asyncio.wait_for(task, 3))["type"] == "reject"
+
+
+@pytest.mark.parametrize("locale", ["en", "zh"])
+async def test_provider_errors_explain_next_step_without_credentials(
+    tmp_path: Path, locale: str
+) -> None:
+    app = _app(tmp_path, _fake_agent(), tmp_path, ProjectShell(root_dir=tmp_path))
+    app.ctx.locale = locale
+    async with app.run_test(size=(105, 30)):
+        for message, key in [
+            ("Error code: 401 - Incorrect API key provided: sk-do-not-echo", "auth"),
+            ("HTTP 403 Forbidden", "permission"),
+            ("Error code: 429 - insufficient_quota", "quota"),
+            ("Error code: 429 - rate_limit_exceeded", "limit"),
+            ("Connection error.", "connection"),
+        ]:
+            await app.session.error(message)
+            note = list(app.session.query(Note))[-1]
+            assert note._text == app.session.t("provider_error." + key)
+            assert "sk-do-not-echo" not in note._text
+        await app.session.error("Invalid tool arguments on line 401")
+        assert "Invalid tool arguments on line 401" in list(app.session.query(Note))[-1]._text

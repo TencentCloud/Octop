@@ -54,6 +54,19 @@ The root can be overridden with `OCTOP_HOME` (absolute path). Most
 sub-paths are exposed as properties on `PathLayout` in
 `octop.infra.utils.paths`.
 
+## Remote knowledge embeddings with Volcengine Ark
+
+In Models, add an embedding model such as `doubao-embedding-vision-251215`
+with the Ark base URL `https://ark.cn-beijing.volces.com/api/v3` and your API key.
+Test the model, then select it under knowledge-base settings. For an opaque
+deployment ID (`ep-*`), use the full URL ending in `/embeddings/multimodal`
+and mark the model as an embedding model.
+
+Octop uses [Ark multimodal embeddings](https://docs.volcengine.com/docs/ark/vectorization?lang=zh)
+for text chunks and queries. Each request produces one dense vector, so indexing
+sends a separate request for each distinct chunk in a document. Coding Plan
+and other OpenAI-compatible base URLs keep standard text batching.
+
 ## Local knowledge indexing and systemd resource limits
 
 Local ONNX embeddings process one chunk at a time with two inference threads.
@@ -61,6 +74,17 @@ Indexing, retrieval, and model probes share one cached model per process and
 serialize inference. Switching the model or `OCTOP_HOME`, or deleting the cached
 model, releases the resident session. Knowledge indexing processes one document
 at a time; large imports continue in the background.
+
+On Windows, Octop checks `fastembed` and reads the model catalog in a separate
+Python process. A failed DLL import or a probe timeout leaves local embeddings
+unavailable. The preset catalog and configured remote embeddings remain
+available. Inference still runs in the server after a successful probe.
+
+If the log reports a Windows `fastembed/onnxruntime` probe failure, check the
+[ONNX Runtime requirements](https://onnxruntime.ai/docs/install/#requirements)
+and the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+for your Python architecture. Restart Octop after repairing the runtime to
+repeat the check. You can use a remote embedding provider in the meantime.
 
 Knowledge search and graph extraction share one semantic plan per indexed
 document. The indexer respects sections, fenced code and natural paragraphs.
@@ -126,6 +150,7 @@ on each start. Schema (`OctopConfig` in `octop/config.py`):
   "login_lockout_seconds": 900,
   "cors_origins": [],
   "default_timezone": "Asia/Shanghai",
+  "inject_current_time": true,
   "enable_dashboard": true,
   "theme": "default",
   "enable_api_docs": false,
@@ -161,6 +186,11 @@ Notes:
   scheduling, and harness. Legacy `cron_timezone` in `config.json` and
   `OCTOP_CRON_TIMEZONE` are still accepted; the new key/env wins when both
   are set.
+- With a Harness version supporting `inject_current_time`, regular chat requests
+  include the turn start date, weekday, local time and UTC offset in the configured
+  timezone. The note stays out of chat history. Set `inject_current_time` to
+  `false` to disable the note while keeping the `current_time` tool available.
+  Older Harness versions (including 1.0.16) ignore this setting.
 - `database.password`: when the wizard configures PostgreSQL via discrete
   fields, this **may** be written into `config.json` (convenient for local
   first-run). In production, prefer using only `OCTOP_DATABASE_PASSWORD` or
@@ -213,6 +243,7 @@ Each variable, when set, takes precedence over the matching key in
 | `OCTOP_CAPTCHA_CAM_SECRET_KEY` | string | empty | Tencent only: CAM API SecretKey; never logged; `GET /api/envs` redacts it |
 | `OCTOP_CAPTCHA_V3_MIN_SCORE` | float | `0.5` | Minimum `recaptcha-v3` score; admin UI is read-only |
 | `OCTOP_DEFAULT_TIMEZONE` | IANA tz | `Asia/Shanghai` | Default timezone for display, scheduling, and harness (`cron_timezone` / `OCTOP_CRON_TIMEZONE` still accepted) |
+| `OCTOP_INJECT_CURRENT_TIME` | bool | `true` | Include a local time reference in each chat turn on supported Harness versions |
 | `OCTOP_CORS_ORIGINS` | comma-sep list | empty | Permitted CORS origins for the dashboard / external callers |
 | `OCTOP_ENABLE_DASHBOARD` | bool | `true` | Serve the built React SPA at `/` |
 | `OCTOP_THEME` | string | unset | Override `config.json` `theme` for this process. Unset leaves the file value |
@@ -221,6 +252,7 @@ Each variable, when set, takes precedence over the matching key in
 | `OCTOP_MAX_UPLOAD_MB` | int | `100` | Max upload size in MiB for chat attachments, IM inbound, and knowledge documents (1–1024) |
 | `OCTOP_SSRF_ALLOWLIST` | comma-sep list | empty | Outbound targets that may be private / LAN addresses for voice providers, OAuth MCP discovery and token calls, and other guarded probes: host names (`whisper.corp`), `.suffix` domains (`.lan`) or CIDRs (`192.168.1.0/24`). Targets are still resolved and pinned to the checked IP. Listing a name trusts its DNS answers. Empty keeps the default public-https-only policy |
 | `OCTOP_SSRF_ALLOW_HTTP` | bool | `false` | Let targets in `OCTOP_SSRF_ALLOWLIST` use plain `http`; everything else stays https-only |
+| `OCTOP_CLOUD_KEY_FILE` | absolute path | unset | Read-only [Tencent Cloud login key](#tencent-cloud-logins) shared by PostgreSQL replicas |
 | `OCTOP_DATABASE_URL` | string | empty | Full DSN — overrides the `OCTOP_DATABASE_*` fields below |
 | `OCTOP_DATABASE_DRIVER` | `sqlite` \| `postgresql` | `sqlite` | Storage backend |
 | `OCTOP_DATABASE_SQLITE_PATH` | path | `octop.db` | SQLite file path (relative to `OCTOP_HOME` unless absolute) |
@@ -258,8 +290,10 @@ originals are stored in that same database (`public.skill_package_files` and
 `knowledge_bases`. SQLite keeps the local `skill-packages/` and
 `knowledge/` directories. The `vector` extension is not created by Octop
 migrations; enable it with `deploy/docker/postgres/init-vector.sql` or
-`CREATE EXTENSION vector` before indexing knowledge. There is no sqlite→PostgreSQL
-content migration in this release — pick the driver at install time.
+`CREATE EXTENSION vector` before indexing knowledge. The offline
+[SQLite to PostgreSQL transfer](cli.md#sqlite-to-postgresql) moves the control
+plane only. It refuses installations with knowledge bases or global skill packages
+because their local files and indexes need a separate transfer.
 
 ### Agent memory vs control plane
 
@@ -359,6 +393,32 @@ old secret is overwritten in place — no zero-downtime rotation today.
 Per-agent provider credentials (e.g. API keys) live in the SQLite
 `providers` table and are surfaced through
 `infra/connectors/credential_crypto.py` for connector OAuth flows.
+
+### Tencent Cloud logins
+
+When several Octop processes share PostgreSQL, provide the **same Fernet key**
+to every server and `octop cloud import-tccli` process. Set
+`OCTOP_CLOUD_KEY_FILE` to the absolute path of a private, read-only file outside
+`OCTOP_HOME`. The [Helm chart](../deploy/helm/octop/README.md#tencent-cloud-logins)
+mounts this file when `secrets.cloud` names an existing Secret. Keep a separate
+backup of the key. A missing or malformed configured file blocks Cloud access.
+
+To retain existing logins, use the original `OCTOP_HOME/secrets/cloud.key` from
+the instance that saved them. For a new installation, generate a key once on a
+trusted host in a protected directory using the Octop Python environment.
+
+```sh
+(umask 077 && python -c 'from cryptography.fernet import Fernet; open("cloud.key", "xb").write(Fernet.generate_key())')
+```
+
+Update all replicas together before accepting new authorizations. Old logins
+sealed with a different or lost key need reauthorization. During import, an
+unreadable database row wins over a conflicting local login. Octop keeps the
+local ciphertext under `secrets/cloud/tencent-<id>.enc.<uuid>.bak` outside
+the automatic import path so it cannot restore a login after logout.
+
+If the variable is unset, a single PostgreSQL instance continues to use its
+local `cloud.key`. SQLite always keeps its own key and encrypted local files.
 
 ## Retired segmented history archive
 

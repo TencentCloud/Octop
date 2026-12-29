@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from octop.code.session import import_session, list_sessions
+from octop.code.session import import_session, list_sessions, project_sessions
 from octop.infra.agents.settings.profile import parse_config_json
 from octop.infra.agents.workspace.dir import host_system_dir
 from octop.infra.utils.json_file import JsonFileCorruptError, read_json_object, write_json_atomic
@@ -127,5 +127,17 @@ def migrate_global_history(home: Path, dest: Path) -> None:
     old.rename(old.with_name("code_history.migrated"))
 
 
-def sessions_for(store: Path, project: Path, agent_id: str) -> list[dict[str, Any]]:
-    return list_sessions(store, project, agent_id=agent_id)
+def find_session(
+    store: Path, project: Path | None, agent_id: str, thread_id: str | None
+) -> tuple[Path, dict[str, Any]] | None:
+    """An explicit directory constrains the lookup. Only an exact ID can span projects."""
+    if project is None:
+        if thread_id is not None:
+            for path, item in project_sessions(store, agent_id):
+                if item["thread_id"] == thread_id:
+                    return path, item
+    else:
+        for item in list_sessions(store, project, agent_id=agent_id):
+            if thread_id is None or item["thread_id"] == thread_id:
+                return project, item
+    return None

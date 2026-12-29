@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const nsh = readFileSync(join(here, "../build/installer.nsh"), "utf8");
-const main = readFileSync(join(here, "../main/index.ts"), "utf8");
+const main = readFileSync(join(here, "../main/update/shell-updater.ts"), "utf8");
 const arch = readFileSync(join(here, "../../docs/DESKTOP_ARCHITECTURE.zh.md"), "utf8");
 
 function scriptsFrom(source) {

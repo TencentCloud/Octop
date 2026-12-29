@@ -68,8 +68,13 @@ def _source_group(source: str) -> str:
     return "background"
 
 
-def _agent_maps(server: Any) -> dict[str, str]:
-    rows = server.services.agent_repo.list_all(include_disabled=True)
+def _agent_maps(server: Any, *, user_id: int | None = None) -> dict[str, str]:
+    repo = server.services.agent_repo
+    if user_id is None:
+        rows = repo.list_all(include_disabled=True)
+    else:
+        rows = repo.list_by_user(user_id, include_disabled=True)
+        rows.extend(repo.list_shared(exclude_user_id=user_id, viewer_user_id=user_id))
     return {str(r.agent_id): str(r.name or r.agent_id) for r in rows}
 
 
@@ -286,7 +291,7 @@ def build_usage_overview(
     now_val = int(time.time())
     start, end = resolve_usage_window(window, timezone=timezone, now=now_val)
     usage_repo = server.services.usage_repo
-    live_agents = _agent_maps(server)
+    live_agents = _agent_maps(server, user_id=user_id)
     live_users = _user_maps(server)
 
     # Unfiltered-by-source rows drive the 5 source cards & filter dropdown options.
@@ -369,11 +374,10 @@ def build_usage_overview(
     valid_split = (
         split_by if split_by in ("model", "provider", "agent", "source", "user") else "model"
     )
-    agent_snap: dict[str, str] = {}
+    # Keep the expert choices and series labels independent of agent selection.
+    agent_snap = usage_repo.agent_snapshots(user_id=user_id, start=start, end=end, model=model)
     user_snap: dict[int, str] = {}
     for r in window_all_source_rows:
-        if r.agent_name and r.agent_id not in agent_snap:
-            agent_snap[r.agent_id] = r.agent_name
         if r.username and r.user_id not in user_snap:
             user_snap[r.user_id] = r.username
 
@@ -599,10 +603,10 @@ def build_usage_overview(
     seen_agents: dict[str, dict[str, Any]] = {}
     for aid, aname in live_agents.items():
         seen_agents[aid] = {"id": aid, "name": aname, "deleted": False}
-    for r in window_all_source_rows:
-        if r.agent_id not in seen_agents:
-            lbl, is_del = _resolve_agent_label(r.agent_id, live_agents, r.agent_name)
-            seen_agents[r.agent_id] = {"id": r.agent_id, "name": lbl, "deleted": is_del}
+    for aid, name in agent_snap.items():
+        if aid not in seen_agents:
+            lbl, is_del = _resolve_agent_label(aid, live_agents, name)
+            seen_agents[aid] = {"id": aid, "name": lbl, "deleted": is_del}
     distinct_models = sorted({r.model.strip() for r in window_all_source_rows if r.model.strip()})
 
     return {
@@ -622,7 +626,9 @@ def build_usage_overview(
         "calendar": calendar,
         "insights": insights,
         "filter_options": {
-            "agents": sorted(seen_agents.values(), key=lambda x: (x["deleted"], x["name"].lower())),
+            "agents": sorted(
+                seen_agents.values(), key=lambda x: (x["deleted"], x["name"].lower(), x["id"])
+            ),
             "models": distinct_models,
         },
     }

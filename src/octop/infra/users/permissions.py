@@ -244,6 +244,15 @@ PERMISSIONS: dict[str, PermissionDef] = {
         page_zh="用户",
         page_en="Users",
     ),
+    "sso_tencent_cloud": _p(
+        "sso_tencent_cloud",
+        "admin",
+        "腾讯云",
+        "Tencent Cloud",
+        page="users",
+        page_zh="用户",
+        page_en="Users",
+    ),
     "app_config": _p(
         "app_config",
         "admin",
@@ -392,6 +401,20 @@ PERMISSIONS: dict[str, PermissionDef] = {
         page_zh="模型",
         page_en="Models",
     ),
+    # Optional alternatives to the default management grants. Admin-category
+    # keys are never auto-selected for new accounts or role templates.
+    "skill_packages_use": _p(
+        "skill_packages_use",
+        "admin",
+        "技能包（仅查看和挂载）",
+        "Skill packages (view and mount only)",
+    ),
+    "knowledge_bases_private": _p(
+        "knowledge_bases_private",
+        "admin",
+        "知识库（仅私有管理）",
+        "Knowledge bases (private management only)",
+    ),
     "knowledge_settings": _p(
         "knowledge_settings",
         "admin",
@@ -482,7 +505,7 @@ ASSIGNABLE_PERMISSION_KEYS: set[str] = {key for key, perm in PERMISSIONS.items()
 # Retired umbrellas. Holding the parent grants every tab; holding any tab
 # still satisfies routes that check the parent (``connectors``).
 LEGACY_GRANTS: dict[str, tuple[str, ...]] = {
-    "sso": ("sso_feishu", "sso_wecom", "sso_dingtalk", "sso_oidc", "sso_ldap"),
+    "sso": ("sso_feishu", "sso_wecom", "sso_dingtalk", "sso_oidc", "sso_ldap", "sso_tencent_cloud"),
     "security": (
         "security_hitl",
         "security_filesystem",

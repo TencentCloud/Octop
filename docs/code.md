@@ -1,8 +1,6 @@
-# `octop code` 与 `octop acp` 设计
+# Octop Code
 
-状态：`octop code` 第一版已实现；`octop acp` 按 §6 使用编码 agent、项目目录和审批。
-
-`octop code` 是当前目录上的编码 agent：进目录、对话、改代码、退出。`octop acp` 是同一个 agent 给 IDE 用的入口。两者都**在自己的进程里运行**，不连接后台服务。
+`octop code` 在终端进程内运行，可直接在项目目录里读代码、改文件、执行命令。
 
 ## 1. 决定
 
@@ -18,11 +16,11 @@
 ## 2. 分层
 
 ```text
-octop code / octop acp    Octop CLI：界面、输入、选专家和会话
+octop code                Octop CLI：界面、输入、选专家和会话
         │
 Octop infra               专家、模型配置、会话历史（同进程调用）
         │
-octop-harness             模型循环、工具、审批暂停与恢复、ACP 协议
+octop-harness             模型循环、工具、审批暂停与恢复
 ```
 
 `octop-gateway`（IM 桥）不改。
@@ -34,8 +32,8 @@ octop code                      # 当前目录
 octop code /path/to/repo
 octop code --agent <id> [PATH]
 octop code --resume [PATH]      # 继续这个目录最近一次会话
+octop code resume <ID> [PATH]   # 继续指定会话
 octop code --print "提示" [PATH] # 跑一轮，把回复打到标准输出
-octop acp --agent <id>         # 目录由 IDE 传入
 ```
 
 未写 `--agent` 时：在已信任目录优先使用这个项目上次的专家（`<project>/.octop/code.json`），否则按现有 CLI 规则解析，再否则用第一个可用的专家。`octop code` 不要求登录。首次交互启动可创建本地管理员、Coder 专家和模型配置。已有配置会继续使用。
@@ -57,7 +55,7 @@ octop acp --agent <id>         # 目录由 IDE 传入
 
 ## 5. 终端界面
 
-当前交互以本节为准。早期草案和演示页已归档，不再作为实现依据。
+当前交互以本节为准。
 
 全屏界面。代码集中在 `src/octop/code/`，与 `cli/` 平级。CLI 只注册 `code` 子命令。
 
@@ -77,41 +75,26 @@ octop acp --agent <id>         # 目录由 IDE 传入
 - 编码会话读取 `OCTOP_HOME/settings.json`，再读项目 `.octop/settings.json`，同名项以项目为准。这里可以写只给编码会话用的 `mcpServers` 和命令 hook。`disableAllHooks` 为 true 时不运行 hook
 - 命令 hook 的事件是 `SessionStart`、`SessionEnd`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`Stop`。命令从标准输入读到事件 JSON。退出码 2，或输出里的 `decision` 为 `block`，会拦住这次工具调用或这次提交
 - 一轮正常结束后，输入框会给出下一句建议。建议跟用户上一句的语言走。`Tab`、右方向键或空输入时的 `Enter` 把建议填进输入框，不会直接发送。开始输入后建议消失。`ui.enableFollowupSuggestions` 为 false 时不生成
+- Ctrl+B 开关会话侧栏。默认只列出当前目录的会话，有多个专家时标明各自的名字。焦点在列表时，← 查看当前目录，→ 查看全部项目，也可以点击顶部的范围标签。Ctrl+R 在所有项目中按标题、项目路径、专家或会话 ID 搜索。↑↓ 和回车切换会话，点击项目名折叠或展开，Esc 返回输入框。侧栏内按 n 新建、r 改名、d 后按 y 从历史列表移除。删除保留底层检查点，运行中、待审批或有草稿的会话无法从侧栏删除。
+- 至少 120 列且当前目录有多条会话时默认展开，90–119 列默认收起，Ctrl+B 的选择会保留。小于 90 列时临时浮在左侧，选择后自动关闭。
+- 切换会话或用 `/new` 新建时，其他会话的任务在当前终端进程里继续运行。输入草稿、队列和审批各自独立。侧栏显示专家、活动子任务数、Git 分支或提交，已信任项目的工作区有修改时显示 `*`。切换项目时按目标目录重新判断信任，未信任时可用 `/trust`。
+- 后台需要审批或完成时会通知，点击底部计数或在侧栏按 `!` 查看所有项目的待处理会话。回到相应会话再做决定。退出前若有任务仍在运行，会提示再次确认。退出进程会结束这些任务。意外退出后，可恢复已保存的对话。未完成的请求不会自动重发，重试前请先检查文件和工具执行结果。
 - Ctrl+S 暂存或取回草稿。Ctrl+G 用 `$VISUAL` 或 `$EDITOR` 编辑当前输入。PgUp 和 PgDn 翻页查看对话
 - `--print` 不打开全屏界面。默认拒绝写文件和命令；加上 `--yolo` 才批准
 - `/experts` 换专家并开始新会话；技能开关写进当前专家，和网页、`octop skills` 相同
 - 项目技能读 `.agents/skills` 和 `.octop/skills`，同名时后者覆盖前者
 - 项目命令读 `.octop/commands` 下的 Markdown。用户命令读 `OCTOP_HOME/commands`，同名时项目命令优先。`git/commit.md` 用 `/git:commit` 调用。正文可用 `{{args}}`，没有该占位符时参数追加在末尾；`@{路径}` 插入项目内文件；`!{命令}` 先走和其它命令相同的审批，再把输出填进提示。同名时项目命令优先于技能。内置命令名保留，项目文件不能覆盖 `/exit`、`/permissions` 这类命令。符号链接不加载
 - Ctrl-C 打断当前轮；空输入时连按两次退出；`exit`、`quit`、Ctrl-D 也能退出
+- 退出时会显示可复制的 `octop code resume <ID>` 命令。新会话 ID 以 `octop-` 开头，已有的 `code-` 会话仍用原 ID 恢复。可在任意目录执行这条命令，Octop 会按 ID 找回原项目。手动指定 PATH 时只在指定目录查找。
 - `--resume` 按目录继续会话，并回显最近 12 轮用户对话。`/rename`、`/delete`、`/export` 改当前会话。会话索引损坏时会提示；下次保存会话时先备份损坏文件，再建立新索引
 
 模型按聊天的顺序取：专家固定的模型、全局启用的模型、第一个可用模型。
 
 会话正文、checkpoint、恢复索引、输入历史和记忆都在当前专家目录里，和这个专家的网页、IM 共用。项目里只留下上次用的专家。旧的全局 `code_sessions.json` 和 `code_history` 会在启动时迁到对应专家，然后改名为 `.migrated`。迁移保留会话原来的顺序和时间。这些会话没有登记到会话列表，**网页里看不到**。
 
-## 6. ACP
-
-`octop acp` 在本进程里组装和 `octop code` 相同的编码 agent，不启动 IM 通道和定时任务。IDE 传来的 `cwd` 作为项目目录，规则同 §4。需要审批时转成 `session/request_permission`，拿到回答后再恢复。取消会调用 harness 的取消。只为已信任的目录加载项目说明、技能、命令和设置。
-
-## 7. 步骤
-
-1. 项目目录与专家目录分离（已完成）。
-2. `octop code` 第一版（已完成）。
-3. 补齐 ACP（§6）（已完成）。
-
-验收：在一个 git 仓库里启动 `octop code`，批准后改动落在仓库里，仓库里没有多出专家数据；退出后 `--resume` 能接上。IDE 里同样能审批和打断。
-
-## 8. 风险
-
-- `octop run` 同时开着时，两个进程写同一套数据。现有 `chats repl` 已是这样，但编码任务写得更多，需要专门测试。
-
-## 附：放弃的方案
-
-早先的设计让 TUI 和 ACP 连接后台实例，以便和网页、IM 实时共用会话。它需要单实例锁、后台进程发现与启动、跨端审批、重启对账和聊天接口改造，相对编码 agent 的需求太重。已写的锁和发现代码存在本地 `git stash`（`tui: shared-runtime design`）里。
-
 ## Beta 验收
 
-使用 Python 3.12，在干净的虚拟环境中同时安装测试包里的 Octop 和 octop-harness 两个 wheel。当前需要支持 `working_directory` 和 ACP 目录绑定的配套 harness。不要用公开版 1.0.16 替代。
+使用 Python 3.12 和配套的 octop-harness 构建。当前需要 `HarnessAgentConfig.working_directory` 和并行审批支持。仓库锁定的 1.0.17 未提供该字段。
 
 1. 在临时 Git 仓库运行 `octopcode`。拒绝项目信任，打开 `/doctor` 检查路径、模型、沙箱和审批模式。按 Esc 返回。空输入时按 `?` 打开或关闭帮助。
 2. 用 `/init` 请求生成 AGENTS.md 草案，用 `/review` 请求只读审查。两者会向模型发送提示。已加载的同名 review 命令优先。

@@ -37,6 +37,7 @@ from octop.infra.gateway.media.backend_files import (
     media_preview_url,
     read_file_url_bytes,
     resolve_dashboard_media_url,
+    save_inline_media_to_workspace,
     workspace_download_url,
 )
 from octop.infra.gateway.media.inbound_store import display_name_from_stored
@@ -513,13 +514,27 @@ async def enrich_tool_result_with_backend(
             content,
             lambda block: _enrich_block_with_backend(block, agent_id=agent_id, workspace=workspace),
         )
-        if enriched is content:
+        has_artifact = (
+            bool(message.get("artifact"))
+            if isinstance(message, dict)
+            else bool(getattr(message, "artifact", None))
+        )
+        if enriched is content and not has_artifact:
             out_messages.append(message)
             continue
         if isinstance(message, dict):
             msg_copy = dict(message)
             msg_copy["content"] = enriched
+            if has_artifact:
+                msg_copy["artifact"] = None
             out_messages.append(msg_copy)
+        elif hasattr(message, "model_copy") and callable(message.model_copy):
+            # Avoid mutating live LangChain ToolMessages in-place (the model may
+            # still read inline base64 from the original message in graph state).
+            update: dict[str, Any] = {"content": enriched}
+            if has_artifact:
+                update["artifact"] = None
+            out_messages.append(message.model_copy(update=update))
         else:
             with contextlib.suppress(AttributeError):
                 message.content = enriched
@@ -557,6 +572,59 @@ def _file_block_path(block: dict[str, Any], raw_url: str) -> str | None:
     return extract_workspace_rel(raw_url)
 
 
+def _extract_inline_base64(block: dict[str, Any]) -> tuple[bytes, str] | None:
+    """Decode inline base64 media payloads (v1 ``base64``, ``source.data``, or ``data:`` URI)."""
+    mime = str(block.get("mime_type") or block.get("mime") or "").strip()
+    raw_b64 = block.get("base64")
+    if isinstance(raw_b64, str) and raw_b64:
+        try:
+            return base64.b64decode(raw_b64), mime or "application/octet-stream"
+        except (ValueError, TypeError):
+            return None
+
+    source = block.get("source")
+    if isinstance(source, dict) and source.get("type") == "base64":
+        payload = source.get("data")
+        if isinstance(payload, str) and payload:
+            src_mime = (
+                str(source.get("media_type") or source.get("mime_type") or mime).strip()
+                or "application/octet-stream"
+            )
+            try:
+                return base64.b64decode(payload), src_mime
+            except (ValueError, TypeError):
+                return None
+
+    url_val = block.get("url")
+    if isinstance(url_val, str) and url_val.startswith("data:") and ";base64," in url_val:
+        header, _, payload = url_val.partition(";base64,")
+        data_mime = header.removeprefix("data:").strip() or mime or "application/octet-stream"
+        try:
+            return base64.b64decode(payload), data_mime
+        except (ValueError, TypeError):
+            return None
+
+    return None
+
+
+def _slim_inline_base64_block(
+    block: dict[str, Any], *, rel: str, preview: str, mime: str
+) -> dict[str, Any]:
+    """Replace inline base64 data with a workspace preview URL so WS frames stay small."""
+    out = dict(block)
+    out.pop("base64", None)
+    out["preview_url"] = preview
+    out["path"] = rel
+    if mime and not out.get("mime_type"):
+        out["mime_type"] = mime
+    if isinstance(out.get("url"), str) and out["url"].startswith("data:"):
+        out["url"] = preview
+    source = out.get("source")
+    if isinstance(source, dict) and source.get("type") == "base64":
+        out["source"] = {"type": "url", "url": preview, "mime_type": mime}
+    return out
+
+
 async def _enrich_block_with_backend(
     block: Any, *, agent_id: str, workspace: BackendWorkspace
 ) -> Any:
@@ -580,6 +648,21 @@ async def _enrich_block_with_backend(
         return block
 
     if not raw_url.startswith("file://"):
+        inline = _extract_inline_base64(block)
+        if inline is not None:
+            raw_bytes, block_mime = inline
+            try:
+                rel, url = await save_inline_media_to_workspace(
+                    workspace,
+                    agent_id,
+                    raw_bytes,
+                    mime=block_mime,
+                    filename=filename or f"{btype}",
+                )
+            except Exception as exc:
+                logger.warning("inline media offload failed: %s", exc)
+            else:
+                return _slim_inline_base64_block(block, rel=rel, preview=url, mime=block_mime)
         return enrich_media_block_preview(block, agent_id=agent_id)
 
     url = await resolve_dashboard_media_url(

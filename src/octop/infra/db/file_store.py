@@ -15,11 +15,14 @@ each index is renamed to the destination table before the table enters
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager, suppress
 from typing import Any
 
 from octop_harness.backends.postgres import PostgresBackend, PostgresConfig
 
 from octop.config import DatabaseConfig
+from octop.infra.db.pool import DatabasePool
 
 KNOWLEDGE_FILES = "knowledge_files"
 KNOWLEDGE_CHUNKS = "knowledge_chunks"
@@ -67,42 +70,130 @@ def adopt_legacy_content_tables(database: DatabaseConfig) -> None:
     import psycopg
 
     with psycopg.connect(database.postgresql_conninfo(), autocommit=True) as conn:
-        for schema, old_name, new_name in _LEGACY_TABLES:
-            if _relation_exists(conn, "public", new_name):
-                _retarget_storage_names(
-                    conn, "public", new_name, legacy=old_name, canonical=new_name
-                )
-            if not _relation_exists(conn, schema, old_name):
-                continue
-            if not _relation_exists(conn, "public", new_name):
-                _retarget_storage_names(conn, schema, old_name, legacy=old_name, canonical=new_name)
-                conn.execute(f"ALTER TABLE {_q(schema)}.{_q(old_name)} SET SCHEMA public")
-                if old_name != new_name:
-                    conn.execute(f"ALTER TABLE public.{_q(old_name)} RENAME TO {_q(new_name)}")
-                continue
-            conn.execute(
-                f"INSERT INTO public.{_q(new_name)} SELECT * FROM {_q(schema)}.{_q(old_name)} "
-                "ON CONFLICT DO NOTHING"
-            )
-            conn.execute(f"DROP TABLE {_q(schema)}.{_q(old_name)}")
-        for schema in _LEGACY_SCHEMAS:
-            exists = conn.execute(
-                "SELECT 1 FROM pg_namespace WHERE nspname = %s",
-                (schema,),
-            ).fetchone()
-            if exists is None:
-                continue
-            left = conn.execute(
-                """
-                SELECT 1
-                FROM pg_class c
-                JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = %s AND c.relkind = 'r'
-                """,
-                (schema,),
-            ).fetchone()
-            if left is None:
-                conn.execute(f"DROP SCHEMA {_q(schema)}")
+        _adopt_legacy_content_tables(conn)
+
+
+def ensure_postgres_content_tables_ready(db: DatabasePool) -> None:
+    """Adopt legacy content tables once the PostgreSQL control plane is ready."""
+    if db.dialect != "postgresql":
+        return
+    with db.transaction() as proxy:
+        _adopt_legacy_content_tables(getattr(proxy, "_conn", proxy))
+
+
+def _adopt_legacy_content_tables(conn: Any) -> None:
+    for schema, old_name, new_name in _LEGACY_TABLES:
+        if _relation_exists(conn, "public", new_name):
+            _retarget_storage_names(conn, "public", new_name, legacy=old_name, canonical=new_name)
+        if not _relation_exists(conn, schema, old_name):
+            continue
+        if not _relation_exists(conn, "public", new_name):
+            _retarget_storage_names(conn, schema, old_name, legacy=old_name, canonical=new_name)
+            conn.execute(f"ALTER TABLE {_q(schema)}.{_q(old_name)} SET SCHEMA public")
+            if old_name != new_name:
+                conn.execute(f"ALTER TABLE public.{_q(old_name)} RENAME TO {_q(new_name)}")
+            continue
+        conn.execute(
+            f"INSERT INTO public.{_q(new_name)} SELECT * FROM {_q(schema)}.{_q(old_name)} "
+            "ON CONFLICT DO NOTHING"
+        )
+        conn.execute(f"DROP TABLE {_q(schema)}.{_q(old_name)}")
+    for schema in _LEGACY_SCHEMAS:
+        exists = conn.execute(
+            "SELECT 1 FROM pg_namespace WHERE nspname = %s",
+            (schema,),
+        ).fetchone()
+        if exists is None:
+            continue
+        left = conn.execute(
+            """
+            SELECT 1
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = %s AND c.relkind = 'r'
+            """,
+            (schema,),
+        ).fetchone()
+        if left is None:
+            conn.execute(f"DROP SCHEMA {_q(schema)}")
+
+
+def _is_undefined_table(exc: Exception) -> bool:
+    return getattr(exc, "sqlstate", None) == "42P01"
+
+
+def _has_legacy_table_for(conn: Any, schema: str, table: str) -> bool:
+    if schema != "public":
+        return False
+    return any(
+        _relation_exists(conn, legacy_schema, legacy_name)
+        for legacy_schema, legacy_name, canonical in _LEGACY_TABLES
+        if canonical == table
+    )
+
+
+@contextmanager
+def _pg_raw_connection(database: DatabaseConfig, pool: DatabasePool | None = None) -> Iterator[Any]:
+    if pool is not None and getattr(pool, "dialect", None) == "postgresql":
+        with pool.connect() as proxy:
+            yield getattr(proxy, "_conn", proxy)
+        return
+    import psycopg
+
+    with psycopg.connect(database.postgresql_conninfo()) as conn:
+        yield conn
+
+
+def existing_postgres_file_paths(
+    database: DatabaseConfig,
+    keys: Sequence[str],
+    *,
+    schema: str = "public",
+    table: str = KNOWLEDGE_FILES,
+    pool: DatabasePool | None = None,
+    batch_size: int = 500,
+) -> set[str]:
+    """Return the subset of *keys* present in ``schema.table`` without reading bytes.
+
+    Reuses *pool* when provided. A genuinely missing file table (SQLSTATE 42P01)
+    adopts an unmigrated legacy table if present, or returns an empty set on a
+    fresh database. Connection and other operational errors propagate.
+    """
+    unique_keys = list(dict.fromkeys(key for key in keys if key))
+    if not unique_keys or not database.is_postgresql:
+        return set()
+    qualified = f"{_q(schema)}.{_q(table)}"
+    query = f"SELECT path FROM {qualified} WHERE path = ANY(%s)"
+    found: set[str] = set()
+    adopted = False
+    with _pg_raw_connection(database, pool) as conn:
+        for offset in range(0, len(unique_keys), batch_size):
+            batch = unique_keys[offset : offset + batch_size]
+            try:
+                rows = conn.execute(query, (batch,)).fetchall()
+            except Exception as exc:
+                if not _is_undefined_table(exc):
+                    raise
+                with suppress(Exception):
+                    conn.rollback()
+                if not adopted and _has_legacy_table_for(conn, schema, table):
+                    _adopt_legacy_content_tables(conn)
+                    with suppress(Exception):
+                        conn.commit()
+                    adopted = True
+                    try:
+                        rows = conn.execute(query, (batch,)).fetchall()
+                    except Exception as retry_exc:
+                        if _is_undefined_table(retry_exc):
+                            with suppress(Exception):
+                                conn.rollback()
+                            return set()
+                        raise
+                else:
+                    return set()
+            for row in rows:
+                found.add(str(row[0]))
+    return found
 
 
 def _retarget_storage_names(

@@ -134,6 +134,11 @@ def _row_to_dict(
         runtime = gateway.runtime_status_to_dict(r.channel_id, locale=locale)
         if runtime is not None:
             out["runtime"] = runtime
+        summary_fn = getattr(gateway, "managed_connector_summary", None)
+        if callable(summary_fn):
+            managed = summary_fn(r)
+            if managed is not None:
+                out["managed_connector"] = managed
     return out
 
 

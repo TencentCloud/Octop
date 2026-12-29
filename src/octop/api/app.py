@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import mimetypes
 from collections.abc import Sequence
 from dataclasses import dataclass
+from html import escape
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,7 @@ from octop.api.middleware.jwt_auth import install as install_jwt_auth
 from octop.api.middleware.setup_lockdown import install as install_setup_lockdown
 from octop.api.openapi_meta import API_DESCRIPTION, OPENAPI_TAGS, configure_openapi
 from octop.config import DEFAULT_THEME
+from octop.infra.branding import ImageSlot, read_branding, read_image
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.server import OctopServer
 from octop.infra.themes import (
@@ -181,6 +184,62 @@ def _dashboard_fallback(
     return _dashboard_response(index_file, "", accept_encoding)
 
 
+# Older pages and pinned app icons can keep requesting these stable names
+# after the dashboard switches to revisioned URLs.
+_LOGO_FILES: dict[str, ImageSlot] = {
+    "favico.svg": "mark",
+    "logo_mark.svg": "mark",
+    "logo_vertical_dark.svg": "mark",
+    "logo_vertical_white.svg": "mark",
+    "logo_horizontal_dark.png": "light",
+    "logo_horizontal_white.png": "dark",
+    "apple-touch-icon.png": "apple",
+    "pwa-192.png": "mark",
+    "pwa-512.png": "pwa",
+}
+
+
+def _branded_asset(slot: ImageSlot, server: OctopServer) -> Response | None:
+    if not server.services:
+        return None
+    repo = server.services.settings_repo
+    resolved = read_branding(repo).resolve(slot)
+    if resolved is None:
+        return None
+    return Response(
+        read_image(repo, resolved), media_type="image/png", headers={"Cache-Control": "no-cache"}
+    )
+
+
+def _branded_dashboard(index: Path, server: OctopServer) -> HTMLResponse | None:
+    """Render the title and icon URLs before React starts."""
+    if not server.services:
+        return None
+    view = read_branding(server.services.settings_repo)
+    if not view.revision and not view.page_title:
+        return None
+    html = index.read_text(encoding="utf-8")
+    for filename in (
+        "favico.svg",
+        "apple-touch-icon.png",
+        "logo_horizontal_dark.png",
+        "logo_horizontal_white.png",
+    ):
+        slot = view.resolve(_LOGO_FILES[filename])
+        if slot:
+            html = html.replace(
+                filename + '"', f'api/branding/image?slot={slot}&amp;v={view.revision}"'
+            )
+    if view.mark:
+        html = html.replace('type="image/svg+xml"', 'type="image/png"', 1)
+        html = html.replace(
+            'manifest.json"', f'api/branding/manifest.webmanifest?v={view.revision}"'
+        )
+    if view.page_title:
+        html = html.replace("<title>Octop</title>", f"<title>{escape(view.page_title)}</title>", 1)
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+
 def _mount_routers(app: FastAPI, mounts: Sequence[_RouterMount]) -> None:
     for spec in mounts:
         app.include_router(spec.router, prefix=spec.prefix, tags=list(spec.tags))
@@ -254,15 +313,17 @@ def build_app(server: OctopServer) -> FastAPI:
     install_jwt_auth(app, server)
     install_setup_lockdown(app, server)
 
-    if server.app_runtime is not None and server.app_runtime.bridge_manager is not None:
-        from octop.api.bridge_peer import prepare_peer_dashboard_turn
-        from octop.api.routers.browser.stream import run_browser_stream_session
+    from octop.api.bridge_peer import prepare_peer_dashboard_turn
+    from octop.api.routers.browser.stream import run_browser_stream_session
 
-        server.app_runtime.bridge_manager.bind_asgi_app(
+    # First-run setup and a database swap start the runtime after this app exists.
+    server.on_bridge_manager(
+        lambda manager: manager.bind_asgi_app(
             app,
             peer_turn_runner=prepare_peer_dashboard_turn,
             peer_browser_runner=run_browser_stream_session,
         )
+    )
 
     from octop.infra.setup.tls.challenge import challenge_store
 
@@ -287,7 +348,9 @@ def build_app(server: OctopServer) -> FastAPI:
         auth_mfa,
         auth_oauth,
         auth_oidc,
+        auth_tencent,
         backup,
+        branding,
         bridge,
         browser,
         channels,
@@ -364,6 +427,7 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(auth_oidc.router, "/api/auth", ["auth"]),
             _RouterMount(auth_oauth.router, "/api/auth", ["auth"]),
             _RouterMount(auth_ldap.router, "/api/auth", ["auth"]),
+            _RouterMount(auth_tencent.router, "/api/auth", ["auth"]),
             _RouterMount(invites.public_router, "/api/auth/invite", ["auth"]),
             _RouterMount(preferences.router, "/api", ["auth"]),
             _RouterMount(i18n.router, "/api", ["i18n"]),
@@ -394,6 +458,7 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(voice.router, "/api/voice", ["voice"]),
             _RouterMount(admin.router, "/api/admin", ["admin"]),
             _RouterMount(app_config.router, "/api", ["admin"]),
+            _RouterMount(branding.router, "/api", ["admin"]),
             _RouterMount(themes.router, "/api", ["admin"]),
             _RouterMount(backup.router, "/api/admin", ["admin"]),
             _RouterMount(admin_providers_router, "/api/admin/providers", ["admin"]),
@@ -557,8 +622,22 @@ def build_app(server: OctopServer) -> FastAPI:
                     candidate.relative_to(dashboard_dir.resolve())
                 except ValueError:
                     return _dashboard_fallback(index_file, full_path, accept_encoding)
-                if candidate.is_file():
+                if candidate.is_file() and full_path != "index.html":
+                    if (
+                        active_theme == DEFAULT_THEME
+                        and full_path in _LOGO_FILES
+                        and request.query_params.get("builtin") != "1"
+                    ):
+                        asset = await asyncio.to_thread(
+                            _branded_asset, _LOGO_FILES[full_path], server
+                        )
+                        if asset is not None:
+                            return asset
                     return _dashboard_response(candidate, full_path, accept_encoding)
+            if active_theme == DEFAULT_THEME and not is_dashboard_asset_path(full_path):
+                branded = await asyncio.to_thread(_branded_dashboard, index_file, server)
+                if branded is not None:
+                    return branded
             return _dashboard_fallback(index_file, full_path, accept_encoding)
 
     return app

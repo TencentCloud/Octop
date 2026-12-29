@@ -127,7 +127,7 @@ def load_settings(home: Path, project: Path, *, trusted: bool) -> CodeSettings:
                     if (
                         action in {"editor", "todos", "expand", "stash"}
                         and isinstance(key, str)
-                        and re.fullmatch(r"f(?:[1-9]|1[0-2])|ctrl\+[behjklnpruwy]", key)
+                        and re.fullmatch(r"f(?:[1-9]|1[0-2])|ctrl\+[ehjklnpuwy]", key)
                         and key not in settings.shortcuts.values()
                     ):
                         settings.shortcuts[action] = key

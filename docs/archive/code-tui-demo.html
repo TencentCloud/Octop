@@ -90,7 +90,7 @@
 <body>
 <div class="page">
   <div class="term" id="term">
-    <div class="titlebar"><i></i><i></i><i></i><span>zsh — ~/Projects/demo — octop code</span></div>
+    <div class="titlebar"><i></i><i></i><i></i><span>zsh — ~/demo — octop code</span></div>
     <div class="header">
       <div><b>◆ Octop</b> <span class="dim">1.0.3 ·</span> <span id="who">通用专家</span></div>
       <div class="dim" id="session">新会话</div>
@@ -156,7 +156,7 @@ const COMMANDS = [
   ['/model', '切换模型'], ['/resume', '继续历史会话'], ['/new', '开始新会话'], ['/compact', '压缩上下文'],
   ['/diff', '查看本次改动'], ['/help', '快捷键'], ['/exit', '退出'],
 ];
-const MODELS = [['deepseek/deepseek-chat', '全局当前模型'], ['qwen/qwen3-coder-plus', ''], ['openai/gpt-5-mini', ''], ['anthropic/claude-sonnet', '']];
+const MODELS = [['demo/model-a', '全局当前模型'], ['demo/model-b', ''], ['demo/model-c', ''], ['demo/model-d', '']];
 const SESSIONS = [['昨天 18:20', '给 cli 加一个 --json 参数'], ['12-20 09:05', '为什么 test_config 在 CI 上失败'], ['12-18 22:41', '重构 config.py 的加载逻辑']];
 
 // 仓库内置专家的原文（library/<id>/manifest.json）
@@ -237,7 +237,7 @@ function splash() {
     <div class="info">
       <span>专家</span><span>${esc(expert.name)}</span>
       <span>模型</span><span>${esc(state.model)}</span>
-      <span>目录</span><span>~/Projects/demo (main)</span>
+      <span>目录</span><span>~/demo (main)</span>
       <span>安全</span><span>写文件、执行命令前先问你</span>
     </div>
     <div class="quick">${expert.quick.map(([title], i) => `<button data-q="${i}"><b>${i + 1}</b> ${esc(title)}</button>`).join('')}</div>
@@ -325,7 +325,7 @@ function refresh() {
     : state.exitArmed > Date.now() ? '再按一次 Ctrl+C 退出'
     : state.running ? 'Enter 排队 · Esc 中断'
     : input.value.startsWith('!') ? '终端命令：直接在项目目录执行，不问审批'
-    : '~/Projects/demo (main) · ? 快捷键';
+    : '~/demo (main) · ? 快捷键';
   $('hint').textContent = hint;
   $('queued').innerHTML = state.queue.map((q) => `<div class="queued dim">↳ 排队：${esc(q)}　<span>(↑ 取回)</span></div>`).join('');
   composer.hidden = !!state.approval;
@@ -442,7 +442,7 @@ async function fixScenario(id) {
   if (!r.ok) return rejected(t, '跑测试', r, id);
   state.verb = '正在运行 pytest…'; await wait(2600, id);
   const head = '⎿ ...                                                      [100%]\n  3 passed in 0.12s';
-  const full = '⎿ platform darwin -- Python 3.12.7, pytest-8.3.4\n  rootdir: ~/Projects/demo\n  collected 3 items\n\n  test_app.py::test_add PASSED\n  test_app.py::test_add_negative PASSED\n  test_app.py::test_add_zero PASSED\n\n  3 passed in 0.12s';
+  const full = '⎿ platform darwin -- Python 3.12.7, pytest-8.3.4\n  rootdir: ~/demo\n  collected 3 items\n\n  test_app.py::test_add PASSED\n  test_app.py::test_add_negative PASSED\n  test_app.py::test_add_zero PASSED\n\n  3 passed in 0.12s';
   t.done('2.6s', `<span class="dim">${head}\n  … 另有 7 行（Ctrl+O 展开）</span>`, `<span class="dim">${full}</span>`);
   state.ctx = 12; refresh();
   await stream('`add` 原来做的是减法，现在返回两数之和，3 个测试都通过。', id);
@@ -596,7 +596,7 @@ function welcome() {
 }
 function quit() {
   runId++; state.running = false;
-  $('term').innerHTML = `<div class="titlebar"><i></i><i></i><i></i><span>zsh — ~/Projects/demo</span></div><div class="exited">已退出。继续这次会话：\n  <b>octop code --resume</b>\n\n~/Projects/demo $ ▌\n\n<span class="dim">点右侧“重置 demo”重新开始。</span></div>`;
+  $('term').innerHTML = `<div class="titlebar"><i></i><i></i><i></i><span>zsh — ~/demo</span></div><div class="exited">已退出。继续这次会话：\n  <b>octop code --resume</b>\n\n~/demo $ ▌\n\n<span class="dim">点右侧“重置 demo”重新开始。</span></div>`;
 }
 
 /* ---------- submit ---------- */

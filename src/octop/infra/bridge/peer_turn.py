@@ -17,6 +17,7 @@ USER_TURN_WS_KEYS = frozenset(
         "reasoning_effort",
         "conversation_mode",
         "session_mode",
+        "surface",
         "hitl_policy",
         "mcp_servers",
         "knowledge_base_ids",

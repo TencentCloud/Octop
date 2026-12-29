@@ -6,8 +6,8 @@ import asyncio
 import json
 import logging
 import os
+import shlex
 import sys
-import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -72,7 +72,7 @@ def _open_services() -> Iterator[SharedServices]:
 
     paths = PathLayout.from_env()
     apply_env_file(env_file_path(paths.root))
-    config = load_config(paths.config)
+    config = load_config(paths.config, warn_retired_history=False)
     db = open_database(config, paths)
     run_migrations(db)
     services = build_shared_services(db=db, paths=paths, config=config)
@@ -121,12 +121,22 @@ def _chosen(explicit: str | None, inherited: str | None, env_name: str) -> str |
     return env or None
 
 
+def _resume_command(thread_id: str, *, agent_id: str | None, user: str | None) -> str:
+    args = ["octop", "code", "resume", thread_id]
+    if agent_id:
+        args.extend(["--agent", agent_id])
+    if user:
+        args.extend(["--user", user])
+    return shlex.join(args)
+
+
 async def _run(
-    project: Path,
+    project: Path | None,
     *,
     agent_id: str | None,
     as_user: str | None,
     resume: bool,
+    session_id: str | None = None,
     prompt: str | None = None,
     yolo: bool = False,
     trust: bool = False,
@@ -136,16 +146,16 @@ async def _run(
     effort: str | None = None,
 ) -> int:
     from octop.code.agent import build_coding_agent
-    from octop.code.app import CodeApp, CodeContext
+    from octop.code.app import CodeApp, CodeContext, close_agent
     from octop.code.images import ask_cell_size, enable_graphics, remember_cell_size
     from octop.code.shell import ProjectShell
     from octop.code.store import (
+        find_session,
         history_path,
         migrate_global_history,
         migrate_global_sessions,
         remember_expert,
         remembered_expert,
-        sessions_for,
         sessions_path,
     )
     from octop.code.theme import ask_terminal
@@ -155,6 +165,9 @@ async def _run(
     from octop.infra.users.acting import resolve_acting_user_id
     from octop.infra.utils.locale import resolve_user_locale
 
+    if project is None and session_id is None:
+        project = Path.cwd().resolve()
+    resume = resume or session_id is not None
     with _open_services() as services:
         home = services.paths.root
 
@@ -176,12 +189,12 @@ async def _run(
         aid = _chosen(agent_id, root_agent, "OCTOP_AGENT") or pinned_agent
         from octop.code.trust import ask_trust, is_trusted, project_offers_content, remember_trust
 
-        trusted = trust or is_trusted(home, project)
+        trusted = project is not None and (trust or is_trusted(home, project))
         if prompt is None and not resume:
             from octop.code.setup import first_run
 
             await asyncio.to_thread(first_run, services)
-        if not aid and trusted:
+        if not aid and project is not None and trusted:
             remembered = remembered_expert(project)
             if remembered and services.agent_repo.get(remembered) is not None:
                 aid = remembered
@@ -222,29 +235,38 @@ async def _run(
         if resume:
             try:
                 store = _store_for(aid)
-                sessions = sessions_for(store, project, aid) if store is not None else []
-                if not sessions and agent_id is None:
-                    # The remembered expert may have no session here; try the others.
-                    sessions = []
+                match = find_session(store, project, aid, session_id) if store else None
+                if match is None and not (agent_id or root_agent):
                     for row in services.agent_repo.list_by_user(user_id, include_disabled=False):
-                        if row.kind != "expert":
+                        if row.kind != "expert" or row.agent_id == aid:
                             continue
                         other = _store_for(row.agent_id)
-                        found = (
-                            sessions_for(other, project, row.agent_id) if other is not None else []
-                        )
-                        if found:
-                            aid = row.agent_id
-                            sessions = found
-                            break
+                        if other:
+                            match = find_session(other, project, row.agent_id, session_id)
+                            if match is not None:
+                                break
             except JsonFileCorruptError as exc:
                 locale = resolve_user_locale(user_repo=services.user_repo, user_id=user_id)
                 raise click.ClickException(
                     tr("code_cli.sessions_corrupt", locale, path=str(exc.path))
                 ) from exc
-            if not sessions:
-                raise click.ClickException(f"no previous session in {project}")
-            session = sessions[0]
+            if match is None:
+                locale = resolve_user_locale(user_repo=services.user_repo, user_id=user_id)
+                if project is None:
+                    raise click.ClickException(
+                        tr("code_cli.unknown_session", locale, session_id=session_id)
+                    )
+                key = "session_not_found" if session_id is not None else "no_previous_session"
+                raise click.ClickException(
+                    tr(f"code_cli.{key}", locale, project=project, session_id=session_id)
+                )
+            directory, session = match
+            if project is None:
+                project = directory.resolve()
+                if not project.is_dir():
+                    locale = resolve_user_locale(user_repo=services.user_repo, user_id=user_id)
+                    raise click.ClickException(tr("code_cli.sidebar.missing", locale, path=project))
+                trusted = trust or is_trusted(home, project)
             aid = session["agent_id"]
             user_id = resolve_acting_user_id(
                 services,
@@ -252,6 +274,7 @@ async def _run(
                 pinned_username=pinned_user,
                 agent_id=aid,
             )
+        assert project is not None
         chosen = services.agent_repo.get(aid)
         if chosen is not None:
             chosen_home = workspace_dir_from_config_json(
@@ -284,8 +307,9 @@ async def _run(
             await hooks.arun("SessionStart", {"source": "resume" if resume else "startup"})
         if prompt is not None:
             from octop.code.headless import run_print
+            from octop.code.session import new_thread_id, save_session
 
-            thread = session["thread_id"] if session else f"code-{uuid.uuid4().hex}"
+            thread = session["thread_id"] if session else new_thread_id()
             try:
                 mcp = bool(getattr(agent.config, "mcp_default_servers", None))
                 code = await run_print(
@@ -304,8 +328,6 @@ async def _run(
                     expert_home = workspace_dir_from_config_json(
                         expert_row.config_json, paths=services.paths, agent_id=aid, ensure=False
                     ).resolve()
-                    from octop.code.session import save_session
-
                     save_session(
                         sessions_path(expert_home, expert_row.config_json),
                         project,
@@ -364,25 +386,28 @@ async def _run(
                 try:
                     used = await app.run_async()
                 finally:
-                    shell.kill_running()
+                    for pane in app.panes:
+                        pane.ctx.shell.kill_running()
             if used:
-                click.echo(tr("code_cli.goodbye", locale))
+                command = _resume_command(
+                    used,
+                    agent_id=app.ctx.agent_id
+                    if agent_id or root_agent or aid != app.ctx.agent_id
+                    else None,
+                    user=explicit_user,
+                )
+                click.echo(tr("code_cli.goodbye", locale, command=command))
             return 0
         finally:
-            ending = app.ctx.agent if app is not None else agent
-            from octop.code.settings import agent_hooks
-
-            end_hooks = agent_hooks(ending)
-            if end_hooks is not None:
-                await end_hooks.arun("SessionEnd", {"reason": "exit"})
-            await ending.aclose()
+            for ending in [pane.ctx.agent for pane in app.panes] if app is not None else [agent]:
+                await close_agent(ending)
             from octop.code.lsp import close_all
 
             close_all()
 
 
 @click.command("code", context_settings={"help_option_names": ["-h", "--help"]})
-@click.argument("path", default=".", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.argument("args", nargs=-1, metavar="[PATH] | resume SESSION_ID [PATH]")
 @click.option("--agent", "agent_id", default=None, help="Expert to borrow models and skills from")
 @click.option("--user", "as_user", default=None, help="Admin: act as user (username).")
 @click.option("--resume", is_flag=True, help="Continue the last session of this directory")
@@ -409,7 +434,7 @@ async def _run(
 @click.option("--no-sandbox", is_flag=True, help="Run commands without the write jail")
 @click.option("--effort", default=None, help="Thinking effort for this session")
 def code_cmd(
-    path: Path,
+    args: tuple[str, ...],
     agent_id: str | None,
     as_user: str | None,
     resume: bool,
@@ -421,7 +446,19 @@ def code_cmd(
     no_sandbox: bool,
     effort: str | None,
 ) -> None:
-    """Start a coding agent in PATH (default: current directory)."""
+    """Start a coding agent in PATH (default: current directory).
+
+    Use resume SESSION_ID to reopen a session in its original project.
+    """
+    session_id = None
+    if len(args) >= 2 and args[0] == "resume":
+        session_id = args[1]
+        args = args[2:]
+    if len(args) > 1:
+        raise click.UsageError("Expected [PATH] or resume SESSION_ID [PATH]")
+    path = Path(args[0]) if args else None
+    if path is not None:
+        click.Path(exists=True, file_okay=False).convert(path, None, click.get_current_context())
     if print_prompt is None and not (sys.stdin.isatty() and sys.stdout.isatty()):
         raise click.ClickException("octop code needs an interactive terminal")
     if output != "text" and print_prompt is None:
@@ -433,10 +470,11 @@ def code_cmd(
     try:
         code = asyncio.run(
             _run(
-                path.resolve(),
+                path.resolve() if path is not None else None,
                 agent_id=agent_id,
                 as_user=as_user,
                 resume=resume,
+                session_id=session_id,
                 prompt=print_prompt,
                 yolo=yolo,
                 trust=trust,

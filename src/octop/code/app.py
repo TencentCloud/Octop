@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from octop_harness.context_usage import context_usage_from_messages
 from rich.text import Text
@@ -17,7 +17,7 @@ from textual import events
 from textual.actions import SkipAction
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, VerticalScroll
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.scrollbar import ScrollBar
 from textual.widgets import Input, OptionList, Static, TextArea
 from textual.widgets.option_list import Option
@@ -50,7 +50,15 @@ from octop.code.policy import (
     printable,
     session_key,
 )
-from octop.code.session import delete_session, list_sessions, rename_session, save_session
+from octop.code.session import (
+    delete_session,
+    list_sessions,
+    new_thread_id,
+    project_sessions,
+    rename_session,
+    save_session,
+)
+from octop.code.sidebar import Entry, Key, Sidebar
 from octop.code.store import append_history, load_history, sessions_path
 from octop.code.theme import DARK, LIGHT, textual_theme
 from octop.code.turn import (
@@ -181,6 +189,8 @@ _HELP_KEYS = (
         "control",
         (
             ("Esc", "escape"),
+            ("Ctrl+B", "sidebar"),
+            ("Ctrl+R", "search_sessions"),
             ("Ctrl+O", "expand"),
             ("Ctrl+T", "tasks"),
             ("Shift+Tab", "mode"),
@@ -246,6 +256,33 @@ def _short(path: Path) -> str:
     return "~" if relative == Path(".") else f"~/{relative}"
 
 
+def _provider_error(message: str) -> str | None:
+    """Map provider responses to actionable hints without echoing credentials."""
+    text = message.casefold()
+    # A quota error may use HTTP 429, as does temporary throttling.
+    if re.search(
+        r"insufficient[_ ](?:quota|balance|credits?|funds)|credit balance|exceeded your current quota|余额不足|额度不足|payment required",
+        text,
+    ):
+        return "quota"
+    if re.search(
+        r"invalid[_ ]api[_ ]?key|incorrect api key|authentication error|unauthorized|expired[_ ]token|invalid[_ ]token|密钥无效",
+        text,
+    ):
+        return "auth"
+    status = re.search(
+        r"(?:^|error code[: ]+|http(?:/\d\.\d)? |status(?: code)?[: =]+)(401|402|403|429)\b", text
+    )
+    if status:
+        return {"401": "auth", "402": "quota", "403": "permission", "429": "limit"}[status[1]]
+    if re.search(
+        r"connection (?:error|refused|reset)|connecterror|apiconnectionerror|failed to connect|timed out|network is unreachable|name or service not known|连接失败|连接超时",
+        text,
+    ):
+        return "connection"
+    return None
+
+
 def _one_line(text: str) -> str:
     """Skill descriptions are trigger prose and often span several lines."""
     return " ".join(text.split())
@@ -268,26 +305,29 @@ def _frame() -> str:
     return _FRAMES[int(time.monotonic() * 11) % len(_FRAMES)]
 
 
+async def close_agent(agent: Any) -> None:
+    from octop.code.settings import agent_hooks
+
+    try:
+        hooks = agent_hooks(agent)
+        if hooks is not None:
+            await hooks.arun("SessionEnd", {"reason": "exit"})
+    finally:
+        await agent.aclose()
+
+
 class CodeApp(App[str]):
     """Returns the id of the last thread that was used, or ``""``."""
 
-    ENABLE_COMMAND_PALETTE = False
     BINDINGS = [
-        Binding("escape", "escape", priority=True, show=False),
-        Binding("ctrl+c", "ctrl_c", priority=True, show=False),
-        Binding("ctrl+d", "eof", priority=True, show=False),
-        Binding("ctrl+t", "todos", id="todos", priority=True, show=False),
-        Binding("ctrl+o", "expand", id="expand", priority=True, show=False),
-        Binding("shift+tab", "mode", priority=True, show=False),
-        Binding("ctrl+s", "stash", id="stash", priority=True, show=False),
-        Binding("ctrl+g", "editor", id="editor", priority=True, show=False),
-        Binding("pageup", "page_up", priority=True, show=False),
-        Binding("pagedown", "page_down", priority=True, show=False),
-        Binding("down", "subtask_step(1)", priority=True, show=False),
-        Binding("up", "subtask_step(-1)", priority=True, show=False),
-        Binding("enter", "subtask_enter", priority=True, show=False),
+        Binding("ctrl+b", "sidebar", priority=True, show=False),
+        Binding("ctrl+r", "search", priority=True, show=False),
     ]
+    ENABLE_COMMAND_PALETTE = False
     CSS = """
+    #workspace { height: 1fr; layers: base drawer; }
+    #session-alert { display: none; height: 1; padding: 0 2; background: $user-band; }
+    SessionPane { width: 1fr; height: 1fr; }
     Screen { background: $background; color: $foreground; }
     #splash #octopus { width: 100%; height: auto; text-align: left; }
     #log { width: 100%; height: 1fr; padding: 1 0; scrollbar-size-vertical: 1; scrollbar-gutter: stable; }
@@ -378,7 +418,6 @@ class CodeApp(App[str]):
         from octop.code.settings import agent_settings
 
         settings = agent_settings(ctx.agent)
-        self._command_hints: dict[str, str] = {}
         self._shortcuts = settings.shortcuts if settings else {}
         colors = settings.colors if settings else {}
         self._palettes = {"dark": replace(DARK, **colors), "light": replace(LIGHT, **colors)}
@@ -389,8 +428,306 @@ class CodeApp(App[str]):
         self.register_theme(textual_theme("octop-dark", self._palettes["dark"], dark=True))
         self.register_theme(textual_theme("octop-light", self._palettes["light"], dark=False))
         self.theme = f"octop-{mode}"
+        self.session = SessionPane(ctx)
+        self.panes = [self.session]
+        self.sidebar = Sidebar(ctx.home)
+        self.alert = Static(id="session-alert")
+        self.entries: dict[Key, Entry] = {}
+        self.saved: dict[Key, Entry] = {}
+        self.background_counts = (0, 0, 0)
+        self.quit_until = 0.0
+        self.switch_lock = asyncio.Lock()
+
+    @property
+    def ctx(self) -> CodeContext:
+        return self.session.ctx
+
+    def compose(self) -> ComposeResult:
+        with Horizontal(id="workspace"):
+            yield self.sidebar
+            yield self.session
+        yield self.alert
+
+    def on_mount(self) -> None:
+        self.reload_index()
+
+    def on_resize(self) -> None:
+        if self.sidebar.is_mounted:
+            self.sidebar.layout_for_width()
+            self._draw_alert()
+
+    async def action_quit(self) -> None:
+        await self.session._quit()
+
+    def action_sidebar(self) -> None:
+        if not self.screen.is_modal:
+            if self.sidebar.display:
+                self.sidebar.toggle()
+            else:
+                self.reload_index()
+                self.sidebar.toggle(opening=True)
+
+    def action_search(self) -> None:
+        if not self.screen.is_modal:
+            self.reload_index()
+            self.sidebar.show(search=True)
+
+    def reload_index(self) -> None:
+        from octop.infra.agents.workspace.dir import workspace_dir_from_config_json
+
+        stores = {self.ctx.agent_id: (self.ctx.expert, self.session._session_store())}
+        for row in self.session._expert_rows():
+            if row.agent_id not in stores:
+                home = workspace_dir_from_config_json(
+                    row.config_json,
+                    paths=self.ctx.services.paths,
+                    agent_id=row.agent_id,
+                    ensure=False,
+                ).resolve()
+                stores[row.agent_id] = (
+                    row.name or row.agent_id,
+                    sessions_path(home, row.config_json),
+                )
+        saved = []
+        for agent_id, (name, store) in stores.items():
+            try:
+                rows = project_sessions(store, agent_id)
+            except (JsonFileCorruptError, OSError):
+                continue
+            for path, row in rows:
+                key = path, agent_id, row["thread_id"]
+                saved.append(Entry(key, row["title"], name, store, row.get("at") or 0))
+        saved.sort(key=lambda item: item.at, reverse=True)
+        self.saved = {item.key: item for item in saved}
+        self.refresh_sessions()
+        self.sidebar.layout_for_width()
+
+    def refresh_sessions(self) -> None:
+        entries = self.saved.copy()
+        background = []
+        for pane in self.panes:
+            if not pane.is_mounted:
+                continue
+            entry = entries.get(pane.key) or Entry(
+                pane.key, pane.t("sidebar.new"), pane.ctx.expert, pane._session_store()
+            )
+            state = pane.unread
+            if pane.query_one(Approval).waiting:
+                state = "waiting"
+            elif pane.running:
+                state = "running"
+            count = sum(task.ended is None for task in pane._subtasks)
+            details = [entry.expert, pane.worktree]
+            if count:
+                details.insert(0, pane.t("sidebar.agents", count=count))
+            entries[pane.key] = replace(
+                entry, state=state, detail=" · ".join(filter(None, details))
+            )
+            if pane is not self.session and state:
+                background.append(state)
+        if entries != self.entries:
+            self.entries = entries
+            self.sidebar.draw()
+        running = background.count("running")
+        waiting = background.count("waiting")
+        self.background_counts = (waiting, running, len(background) - running - waiting)
+        self._draw_alert()
+
+    def _draw_alert(self) -> None:
+        self.alert.display = any(self.background_counts)
+        if self.alert.display:
+            width = max(1, self.size.width - 4)
+            line = Text()
+            for key, count in zip(
+                ("waiting", "running", "unread"), self.background_counts, strict=True
+            ):
+                if not count:
+                    continue
+                label = self.session.t(f"sidebar.alert_{key}", count=count)
+                color = theme.current.warn if key == "waiting" else theme.current.dim
+                if line:
+                    line.append(" · ", style=theme.current.dim)
+                line.append(label, style=color)
+            if not self.sidebar.display and line.cell_len + 8 <= width:
+                line.append("  Ctrl+B", style=theme.current.dim)
+            line.truncate(width, overflow="ellipsis")
+            self.alert.update(line)
+        self.session._refresh_chrome()
+
+    def on_click(self, event: events.Click) -> None:
+        if event.widget is self.alert:
+            self.sidebar.show()
+            if self.background_counts[0]:
+                self.sidebar.pending_only = True
+                self.sidebar.draw()
+            elif any(
+                item.state and item.key[0] != self.ctx.project for item in self.entries.values()
+            ):
+                self.sidebar.set_scope(True)
+
+    def focus_session(self) -> None:
+        approval = self.session.query_one(Approval)
+        if approval.waiting:
+            if approval.typing:
+                approval.query_one(Input).focus()
+            else:
+                approval.focus()
+        elif self.session._login:
+            self.session.query_one("#login-key").focus()
+        else:
+            self.session.query_one(Composer).focus()
+
+    async def new_context(self, key: Key | None) -> CodeContext:
+        from octop.code.agent import build_coding_agent
+        from octop.code.settings import agent_hooks
+        from octop.code.shell import ProjectShell
+        from octop.code.trust import is_trusted
+        from octop.code.welcome import load_welcome
+        from octop.infra.agents.workspace.dir import workspace_dir_from_config_json
+
+        ctx = self.ctx
+        project, aid, thread = key or (ctx.project, ctx.agent_id, "")
+        if not project.is_dir():
+            raise FileNotFoundError(self.session.t("sidebar.missing", path=project))
+        project = project.resolve()
+        same = project == ctx.project
+        child = replace(
+            ctx,
+            project=project,
+            agent_id=aid,
+            thread_id=thread or None,
+            trusted=ctx.trusted if same else is_trusted(ctx.home, project),
+            extra_dirs=list(ctx.extra_dirs) if same else [],
+            shell=ProjectShell(
+                root_dir=project, virtual_mode=True, sandbox=ctx.shell.sandbox if same else True
+            ),
+        )
+        if ctx.services is None:
+            return child
+        row = next((r for r in self.session._expert_rows() if r.agent_id == aid), None)
+        if row is None or ctx.user_id is None:
+            raise ValueError(self.session.t("unknown_expert", name=aid))
+        child.expert = row.name or aid
+        child.expert_home = workspace_dir_from_config_json(
+            row.config_json, paths=ctx.services.paths, agent_id=aid, ensure=False
+        ).resolve()
+        child.sessions = sessions_path(child.expert_home, row.config_json)
+        child.agent = build_coding_agent(
+            ctx.services,
+            agent_id=aid,
+            user_id=ctx.user_id,
+            project=project,
+            shell=child.shell,
+            trust_project=child.trusted,
+            extra_dirs=child.extra_dirs,
+        )
+        try:
+            child.welcome, child.quick = await load_welcome(row, child.agent.workspace, ctx.locale)
+            hooks = agent_hooks(child.agent)
+            if hooks is not None:
+                await hooks.arun("SessionStart", {"source": "resume" if thread else "startup"})
+        except BaseException:
+            await child.agent.aclose()
+            raise
+        return child
+
+    async def open_session(self, key: Key | None) -> None:
+        async with self.switch_lock:
+            await self._activate(key)
+
+    async def _activate(self, key: Key | None) -> None:
+        pane = next((p for p in self.panes if p.key == key), None)
+        if key is None:
+            # Reuse a blank prompt, never an in-flight session or a draft.
+            pane = next(
+                (
+                    p
+                    for p in self.panes
+                    if p.key[:2] == self.session.key[:2]
+                    and not p.running
+                    and not p.used_thread
+                    and not p._login
+                    and not p.query_one(Approval).waiting
+                    and not p.query_one(Composer).text
+                    and p.query(Splash)
+                    and not p._todos
+                    and not p.unread
+                ),
+                None,
+            )
+        if pane is None:
+            try:
+                ctx = await self.new_context(key)
+            except Exception as exc:
+                self.notify(str(exc), severity="error", markup=False)
+                return
+            pane = SessionPane(ctx)
+            self.panes.append(pane)
+        if pane is not self.session:
+            self.session._drop_images()
+            self.session.display = False
+            self.session = pane
+            if not pane.is_mounted:
+                await self.query_one("#workspace").mount(pane)
+            pane.display = True
+        pane.unread = ""
+        self.sidebar.folded.discard(pane.ctx.project)
+        self.reload_index()
+        self.sidebar.dismiss()
+        pane.call_after_refresh(pane._refresh_chrome)
+
+    async def remove_session(self, item: Entry) -> None:
+        pane = next((p for p in self.panes if p.key == item.key), None)
+        if pane is not None:
+            if pane.running or pane.query_one(Approval).waiting or pane.query_one(Composer).text:
+                self.notify(pane.t("sidebar.busy"), severity="warning")
+                return
+            if pane is self.session:
+                await pane._delete_command()
+                return
+            self.panes.remove(pane)
+            await pane.remove()
+            if pane.ctx.services is not None:
+                await close_agent(pane.ctx.agent)
+        project, _, thread = item.key
+        delete_session(item.store, project, thread)
+        self.reload_index()
+
+    def post_display_hook(self) -> None:
+        super().post_display_hook()
+        if self.sidebar.display and self.sidebar.has_class("floating"):
+            return
+        if not self.is_headless and graphics_protocol() and self._driver is not None:
+            self.session._place_images()
+
+
+class SessionPane(Vertical):
+    """One conversation, including its workers, approval and input state."""
+
+    BINDINGS = [
+        Binding("escape", "escape", priority=True, show=False),
+        Binding("ctrl+c", "ctrl_c", priority=True, show=False),
+        Binding("ctrl+d", "eof", priority=True, show=False),
+        Binding("ctrl+t", "todos", id="todos", priority=True, show=False),
+        Binding("ctrl+o", "expand", id="expand", priority=True, show=False),
+        Binding("shift+tab", "mode", priority=True, show=False),
+        Binding("ctrl+s", "stash", id="stash", priority=True, show=False),
+        Binding("ctrl+g", "editor", id="editor", priority=True, show=False),
+        Binding("pageup", "page_up", priority=True, show=False),
+        Binding("pagedown", "page_down", priority=True, show=False),
+        Binding("down", "subtask_step(1)", priority=True, show=False),
+        Binding("up", "subtask_step(-1)", priority=True, show=False),
+        Binding("enter", "subtask_enter", priority=True, show=False),
+    ]
+
+    def __init__(self, ctx: CodeContext) -> None:
+        super().__init__()
         self.ctx = ctx
-        self.thread_id = ctx.thread_id or f"code-{uuid.uuid4().hex}"
+        self._command_hints: dict[str, str] = {}
+        self.unread = ""
+        self.failed = False
+        self.worktree = ""
+        self.thread_id = ctx.thread_id or new_thread_id()
         self.used_thread = ctx.thread_id or ""
         self.model: str | None = None
         self._approval_mode = "ask"
@@ -440,6 +777,14 @@ class CodeApp(App[str]):
             int, tuple[int, int, int, int, tuple[int, int, int, int] | None, bytes]
         ] = {}
 
+    @property
+    def host(self) -> CodeApp:
+        return cast(CodeApp, self.app)
+
+    @property
+    def key(self) -> Key:
+        return self.ctx.project, self.ctx.agent_id, self.thread_id
+
     def t(self, key: str, **values: object) -> str:
         return tr(f"code_cli.{key}", self.ctx.locale, **values)
 
@@ -461,7 +806,10 @@ class CodeApp(App[str]):
         yield Static(id="footer")
 
     async def on_mount(self) -> None:
-        self._branch = await asyncio.to_thread(repo.branch, self.ctx.project)
+        self.worktree = await asyncio.to_thread(
+            repo.worktree_status, self.ctx.project, trusted=self.ctx.trusted
+        )
+        self._branch = self.worktree.removesuffix(" *")
         for selector in (
             "#todos",
             "#tasks",
@@ -478,7 +826,8 @@ class CodeApp(App[str]):
         composer.placeholder = self.t("placeholder")
         composer.focus()
         await self._reload_skills()
-        self._restore_draft()
+        if self is self.host.panes[0]:
+            self._restore_draft()
 
         if self.ctx.thread_id:
             await self._replay(self.ctx.thread_id)
@@ -567,7 +916,7 @@ class CodeApp(App[str]):
         shell = composer.text.startswith("!")
         box.set_class(shell, "shell")
         if approval.waiting:
-            hint = self.t("hint.approval")
+            hint = self.t("hint.approval_short" if self.size.width < 52 else "hint.approval")
         elif self._login:
             hint = self.t("hint.login")
         elif self._menu:
@@ -586,6 +935,13 @@ class CodeApp(App[str]):
         badge = Text(f" {self._mode_text()} ", style=f"bold {palette.background} on {accent}")
         room = max(width - badge.cell_len - 1, 0)
         left = Text(hint or self.t("hint.help"), style=palette.text if hint else palette.dim)
+        if (
+            not hint
+            and width >= 74
+            and not self.host.sidebar.display
+            and not self.host.alert.display
+        ):
+            left.append(" · " + self.t("sidebar.shortcut"))
         left.truncate(room, overflow="ellipsis")
         context = self.t("context", percent=self.ctx_percent)
         model = Text(self._model_label(), style=palette.text)
@@ -642,6 +998,8 @@ class CodeApp(App[str]):
         self._draw_tasks()
 
     def _tick(self) -> None:
+        if not self.display:
+            return
         if not self.query("#working"):  # the screen is being torn down
             return
         self._follow()
@@ -697,7 +1055,7 @@ class CodeApp(App[str]):
 
     def _recolour(self) -> None:
         """Colours are stored as styles, so a switch rewrites the ones on screen."""
-        theme.current = self._palettes["light" if self.theme == "octop-light" else "dark"]
+        theme.current = self.host._palettes["light" if self.host.theme == "octop-light" else "dark"]
         for splash in self.query(Splash):
             splash._shortcuts()
         for message in self.query(UserMessage):
@@ -937,6 +1295,8 @@ class CodeApp(App[str]):
 
     def _start(self, job: Any) -> None:
         self.running, self.interrupted = True, False
+        self.failed = False
+        self.host.refresh_sessions()
         self._started = self._activity_since = time.monotonic()
         self._activity = self.t("activity.thinking")
         self._refresh_chrome()
@@ -946,8 +1306,15 @@ class CodeApp(App[str]):
         try:
             await job
         except Exception as exc:  # a failed turn must not end the session
-            await self._note(self.t("error", message=str(exc)), classes="error")
+            await self.error(str(exc))
         finally:
+            self.worktree = await asyncio.to_thread(
+                repo.worktree_status, self.ctx.project, trusted=self.ctx.trusted
+            )
+            for pane in self.host.panes:
+                if pane.ctx.project == self.ctx.project:
+                    pane.worktree = self.worktree
+                    pane._branch = self.worktree.removesuffix(" *")
             self.running = False
             self._files = None
         await self.commit()
@@ -971,6 +1338,19 @@ class CodeApp(App[str]):
         self._tools = {}
         self._refresh_chrome()
         await self._advance_queue()
+        if self is not self.host.session and not self.running:
+            self.unread = "stopped" if self.interrupted else "failed" if self.failed else "done"
+            self._notify_background(self.unread)
+        self.host.refresh_sessions()
+
+    def _notify_background(self, state: str) -> None:
+        entry = self.host.entries.get(self.key)
+        self.host.notify(
+            self.t("sidebar." + state),
+            title=entry.title if entry else self.ctx.project.name,
+            severity="warning" if state in ("waiting", "failed") else "information",
+            markup=False,
+        )
 
     async def _advance_queue(self) -> None:
         if self.queue and self._queue_edit is None and not self.running:
@@ -1033,7 +1413,8 @@ class CodeApp(App[str]):
         await self._step(block)
         result = await asyncio.to_thread(self.ctx.shell.execute, command)
         output = str(result.output)
-        block.done(printable(output), failed=result.exit_code not in (0, None))
+        self.failed = result.exit_code not in (0, None)
+        block.done(printable(output), failed=self.failed)
         self._shell_context.append(
             f"I ran `{command}` in the project myself:\n```\n{output[-_SHELL_OUTPUT_CHARS:]}\n```"
         )
@@ -1099,6 +1480,7 @@ class CodeApp(App[str]):
             summary = printable(str(args.get("description") or args.get("subagent_type") or name))
             summary = _one_line(summary) or name
             self._subtasks.append(_Subtask(call_id, summary, time.monotonic()))
+            self.host.refresh_sessions()
             self._draw_tasks()
             return
         block = ToolBlock(name, args, self.t)
@@ -1122,6 +1504,7 @@ class CodeApp(App[str]):
             task.failed = failed
             task.result = content
             task.timed = timed
+            self.host.refresh_sessions()
             self._draw_tasks()
             self._refresh_subtask_screen()
             self._note_subtask_activity()
@@ -1141,11 +1524,11 @@ class CodeApp(App[str]):
                 return
             self._todos = block.todos
             self._draw_todos()
-            if isinstance(self.screen, TodoSheet):
+            if self is self.host.session and isinstance(self.host.screen, TodoSheet):
                 if self._todos:
-                    self.screen.refresh_tasks(self._todo_entries())
+                    self.host.screen.refresh_tasks(self._todo_entries())
                 else:
-                    self.screen.dismiss()
+                    self.host.screen.dismiss()
             if self._todos and all(state == "completed" for state, _ in self._todos):
                 await self._note(self.t("todo_done", count=len(self._todos)), kind="ok")
         if rejected is None and not failed and block.tool in ("write_file", "edit_file"):
@@ -1186,7 +1569,10 @@ class CodeApp(App[str]):
         self._tokens[1] += int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
 
     async def error(self, message: str) -> None:
-        await self._note(self.t("error", message=message), classes="error")
+        self.failed = True
+        key = _provider_error(message)
+        text = self.t(f"provider_error.{key}") if key else self.t("error", message=message)
+        await self._note(text, classes="error")
 
     async def sub_event(self, call_id: str, chunk: dict[str, Any]) -> None:
         task = next((item for item in self._subtasks if item.call_id == call_id), None)
@@ -1329,7 +1715,7 @@ class CodeApp(App[str]):
             or self.query_one(Approval).waiting
         ):
             return
-        await self.push_screen(
+        await self.host.push_screen(
             TodoSheet(
                 self.t("help.tasks"), [("", [("", self._todo_entries())])], self.t("help.close")
             )
@@ -1422,7 +1808,7 @@ class CodeApp(App[str]):
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """Subtask keys work while the transcript has focus, if the input is empty."""
-        if isinstance(self.screen, BottomSheet):
+        if isinstance(self.host.screen, BottomSheet):
             return False
         if action not in {"subtask_step", "subtask_enter"}:
             return True
@@ -1468,7 +1854,7 @@ class CodeApp(App[str]):
         task = self._subtasks[self._sub_at]
         screen = SubagentScreen(*self._subtask_view(task), self.t("subagent_close"))
         self._sub_screen = screen
-        self.push_screen(screen, lambda _result: self._subtask_closed())
+        self.host.push_screen(screen, lambda _result: self._subtask_closed())
 
     def _subtask_closed(self) -> None:
         self._sub_screen = None
@@ -1629,8 +2015,8 @@ class CodeApp(App[str]):
         self, title: str, detail: Text, options: list[tuple[str, str]], *, text_key: str
     ) -> tuple[str, str]:
         self._close_menu()
-        if isinstance(self.screen, BottomSheet):
-            await self.pop_screen()
+        if self is self.host.session and isinstance(self.host.screen, BottomSheet):
+            await self.host.pop_screen()
         if self._sub_screen is not None:
             self._sub_screen.dismiss()
         self._sub_at = None
@@ -1646,12 +2032,17 @@ class CodeApp(App[str]):
         )
         await asyncio.sleep(0)
         self._refresh_chrome()
+        self.host.refresh_sessions()
+        if self is not self.host.session:
+            self._notify_background("waiting")
         try:
             return await answer
         finally:
             self.query_one("#composer-box").display = True
-            self.query_one(Composer).focus()
+            if self is self.host.session and not self.host.sidebar.has_focus_within:
+                self.query_one(Composer).focus()
             self._refresh_chrome()
+            self.host.refresh_sessions()
 
     # ----- menus and commands -----
 
@@ -1796,8 +2187,7 @@ class CodeApp(App[str]):
             self.model = value
             await self._note(self.t("model_changed", model=self._model_label(value)), kind="ok")
         elif menu.kind == "resume":
-            self.thread_id = self.used_thread = value
-            await self._replay(value)
+            await self.host.open_session((self.ctx.project, self.ctx.agent_id, value))
         elif menu.kind == "diff":
             text = self._diff_files.get(value, "")
             if text:
@@ -1814,13 +2204,15 @@ class CodeApp(App[str]):
 
     async def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         await self._pick(event.option_index, submit=True)
-        self.query_one(Composer).focus()
+        self.host.focus_session()
 
     async def _set_theme(self, choice: str) -> None:
-        self.theme_choice = choice
+        self.host.theme_choice = choice
         theme.save(self.ctx.home, choice)
-        self.theme = f"octop-{theme.resolve(choice, self.ctx.terminal_theme)}"
-        self._recolour()
+        self.host.theme = f"octop-{theme.resolve(choice, self.ctx.terminal_theme)}"
+        for pane in self.host.panes:
+            pane._recolour()
+        self.host.sidebar.draw()
         await self._note(self.t("theme_set", what=self.t(f"theme.{choice}")), kind="ok")
 
     def _session_store(self) -> Path:
@@ -1836,6 +2228,7 @@ class CodeApp(App[str]):
             agent_id=self.ctx.agent_id,
             title=title,
         )
+        self.host.reload_index()
         if backup is not None:
             await self._note(self.t("sessions_backed_up", path=str(backup)), classes="error")
 
@@ -1930,6 +2323,8 @@ class CodeApp(App[str]):
                 await self._note(self.t("busy", command=name))
             else:
                 await self._send(line)
+        elif name == "/new":
+            await self.host.open_session(None)
         elif name == "/diff":
             files = await asyncio.to_thread(repo.diff_files, self.ctx.project)
             if files is None:
@@ -1953,14 +2348,6 @@ class CodeApp(App[str]):
                 await self._project_action(name, argument.strip())
             except Exception as exc:
                 await self._note(self.t("error", message=str(exc)), classes="error")
-        elif name == "/new":
-            self.thread_id = f"code-{uuid.uuid4().hex}"
-            self.used_thread = ""
-            self.ctx_percent = 0
-            self._cost = None
-            self._tokens = [0, 0]
-            self._shell_context = []
-            await self._show_splash()
         elif name == "/theme":
             wanted = argument.strip()
             if wanted in theme.CHOICES:
@@ -1972,12 +2359,12 @@ class CodeApp(App[str]):
                         [
                             (
                                 self.t(f"theme.{choice}"),
-                                self.t("menu_current") if choice == self.theme_choice else "",
+                                self.t("menu_current") if choice == self.host.theme_choice else "",
                             )
                             for choice in theme.CHOICES
                         ]
                     ),
-                    highlighted=theme.CHOICES.index(self.theme_choice),
+                    highlighted=theme.CHOICES.index(self.host.theme_choice),
                 )
         elif name == "/model":
             known = [f"{p.id}/{m.id}" for p in self.ctx.agent.config.providers for m in p.models]
@@ -2091,7 +2478,7 @@ class CodeApp(App[str]):
                 self.t(f"help.{group}"),
                 [
                     (
-                        self._shortcuts.get("todos" if what == "tasks" else what, key),
+                        self.host._shortcuts.get("todos" if what == "tasks" else what, key),
                         self.t(f"help.{what}"),
                     )
                     for key, what in keys
@@ -2122,9 +2509,13 @@ class CodeApp(App[str]):
     async def _sheet(
         self, title: str, pages: list[tuple[str, list[HelpSection]]], *, single: bool = True
     ) -> None:
-        if not isinstance(self.screen, BottomSheet) and not self.query_one(Approval).waiting:
+        if (
+            self is self.host.session
+            and not isinstance(self.host.screen, BottomSheet)
+            and not self.query_one(Approval).waiting
+        ):
             hint = self.t("help.navigate" if len(pages) > 1 else "help.close")
-            await self.push_screen(BottomSheet(title, pages, hint, single=single))
+            await self.host.push_screen(BottomSheet(title, pages, hint, single=single))
 
     async def _project_command(self, name: str, argument: str) -> None:
         if self.running:
@@ -2137,6 +2528,7 @@ class CodeApp(App[str]):
             await self._note(self.t("unknown_command", command=f"/{name}"))
             return
         self.running = True
+        self.host.refresh_sessions()
         self._refresh_chrome()
         started = False
 
@@ -2186,6 +2578,7 @@ class CodeApp(App[str]):
         finally:
             if not started:
                 self.running = False
+                self.host.refresh_sessions()
                 self._refresh_chrome()
 
     def _expert_rows(self) -> list[Any]:
@@ -2281,7 +2674,7 @@ class CodeApp(App[str]):
         self._history = load_history(self._history_path())
         self._history_at = None
         self.model = None
-        self.thread_id = f"code-{uuid.uuid4().hex}"
+        self.thread_id = new_thread_id()
         self.used_thread = ""
         self.ctx_percent = 0
         self._cost = None
@@ -2292,7 +2685,10 @@ class CodeApp(App[str]):
         self._queue_edit = None
         if self.ctx.trusted:
             remember_expert(self.ctx.project, agent_id)
-        await previous.aclose()
+        self.allowed.clear()
+        self._approval_mode = "ask"
+        await close_agent(previous)
+        self.host.reload_index()
         await self._reload_skills()
         await self._show_splash()
         await self._note(self.t("expert_changed", name=self.ctx.expert), kind="ok")
@@ -2397,7 +2793,7 @@ class CodeApp(App[str]):
             if not messages or len(messages) > 100000:
                 await self._note(self.t("unavailable"))
                 return
-            child = f"code-{uuid.uuid4().hex}"
+            child = new_thread_id()
             await self.ctx.agent.aappend_messages(child, messages)
             save_session(
                 self._session_store(),
@@ -2408,6 +2804,9 @@ class CodeApp(App[str]):
                 parent=parent,
             )
             self.thread_id = self.used_thread = child
+            self.allowed.clear()
+            self._approval_mode = "ask"
+            self.host.reload_index()
             await self._replay(child)
             return
         elif name == "/tree":
@@ -2462,7 +2861,7 @@ class CodeApp(App[str]):
         config = [
             (self.t("permissions.mode"), self._mode_text()),
             (self.t("status.effort"), self.effort or self.t("effort_auto")),
-            (self.t("settings_theme"), self.theme_choice),
+            (self.t("settings_theme"), self.host.theme_choice),
             (
                 self.t("status.sandbox"),
                 self.t(
@@ -2841,7 +3240,7 @@ class CodeApp(App[str]):
             return
         rows = [
             (self.t("status.model"), self._model_label()),
-            (self.t("settings_theme"), self.theme_choice),
+            (self.t("settings_theme"), self.host.theme_choice),
             (self.t("status.effort"), self.effort or self.t("effort_auto")),
             (
                 self.t("status.sandbox"),
@@ -2964,6 +3363,7 @@ class CodeApp(App[str]):
             await self._note(self.t("rename_usage"))
             return
         if rename_session(self._session_store(), self.ctx.project, self.used_thread, title):
+            self.host.reload_index()
             await self._note(self.t("renamed", title=title), kind="ok")
         else:
             await self._note(self.t("rename_usage"))
@@ -2973,8 +3373,15 @@ class CodeApp(App[str]):
             await self._note(self.t("delete_empty"))
             return
         delete_session(self._session_store(), self.ctx.project, self.used_thread)
-        self.thread_id = f"code-{uuid.uuid4().hex}"
+        self.thread_id = new_thread_id()
         self.used_thread = ""
+        self.allowed.clear()
+        self._approval_mode = "ask"
+        self._shell_context.clear()
+        self._tokens = [0, 0]
+        self.ctx_percent = 0
+        self._cost = None
+        self.host.reload_index()
         await self._show_splash()
         await self._note(self.t("deleted"), kind="ok")
 
@@ -3013,7 +3420,7 @@ class CodeApp(App[str]):
         if not text:
             await self._note(self.t("copy_empty"))
             return
-        self.copy_to_clipboard(text)
+        self.host.copy_to_clipboard(text)
         await self._note(self.t("copied"), kind="ok")
 
     async def _replay(self, thread_id: str) -> None:
@@ -3100,7 +3507,7 @@ class CodeApp(App[str]):
 
     async def action_ctrl_c(self) -> None:
         if selected := self.screen.get_selected_text():
-            self.copy_to_clipboard(selected)
+            self.host.copy_to_clipboard(selected)
             self.screen.clear_selection()
         elif self.query_one(Approval).waiting or self._menu or self._login:
             self.action_escape()
@@ -3182,21 +3589,16 @@ class CodeApp(App[str]):
             handle.write(composer.text)
             path = handle.name
         try:
-            with self.suspend():
+            with self.host.suspend():
                 subprocess.run([*shlex.split(editor), path], check=False)
             self._set_input(Path(path).read_text(encoding="utf-8"))
         finally:
             Path(path).unlink(missing_ok=True)
         self._refresh_chrome()
 
-    def post_display_hook(self) -> None:
-        super().post_display_hook()
-        if not self.is_headless and graphics_protocol() and self._driver is not None:
-            self._place_images()
-
     def _place_images(self) -> None:
         """Draw inline images after Textual paints, clipped to the transcript."""
-        driver = self._driver
+        driver = self.host._driver
         if driver is None:
             return
         log = self.query_one("#log").scrollable_content_region
@@ -3275,7 +3677,7 @@ class CodeApp(App[str]):
         return image_id
 
     def _drop_images(self) -> None:
-        driver = self._driver
+        driver = self.host._driver
         if driver is None or graphics_protocol() != "kitty" or not self._graphics:
             self._graphics.clear()
             self._graphic_at.clear()
@@ -3286,7 +3688,14 @@ class CodeApp(App[str]):
         self._graphic_at.clear()
 
     async def _quit(self) -> None:
-        if self.running:
-            self._interrupt()
+        busy = [
+            pane for pane in self.host.panes if pane.running or pane.query_one(Approval).waiting
+        ]
+        if busy and self.host.quit_until < time.monotonic():
+            self.host.quit_until = time.monotonic() + 5
+            self.host.notify(self.t("sidebar.quit", count=len(busy)), severity="warning")
+            return
+        for pane in busy:
+            pane._interrupt()
         self._drop_images()
-        self.exit(self.used_thread)
+        self.host.exit(self.used_thread)

@@ -50,7 +50,7 @@ def test_call_tool_humanizes_errors(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     )
 
     def _fake_run(*_a: Any, **_k: Any) -> str:
-        raise ValueError("请先运行 `wecom-cli init`")
+        raise ValueError("请先运行 `wecom-cli auth init`")
 
     monkeypatch.setattr(
         "octop.infra.connectors.gateway.adapters.wecom_cli.run_cli",
@@ -59,10 +59,46 @@ def test_call_tool_humanizes_errors(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     with pytest.raises(ValueError, match="Bot") as ei:
         wecom_cli.call_tool(
             {"bot_id": "b1", "bot_secret": "s1", "instance_id": "i1"},
-            "doc",
-            {"method": "create_doc", "args": {}},
+            "wecom",
+            {"args": "meeting list"},
         )
     assert "wecom-cli" not in str(ei.value)
+
+
+def test_call_tool_blocks_denied_subcommands() -> None:
+    for cmd in ("auth init", "upgrade", "--unknown-flag auth"):
+        with pytest.raises(ValueError) as ei:
+            wecom_cli.call_tool(
+                {"bot_id": "b1", "bot_secret": "s1", "instance_id": "i1"},
+                "wecom",
+                {"args": cmd},
+            )
+        assert "wecom-cli" not in str(ei.value)
+
+
+def test_call_tool_allows_standalone_help_and_truncates(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    monkeypatch.setattr(
+        "octop.infra.connectors.gateway.adapters.wecom_cli.resolve_binary",
+        lambda _n: fake_bin_path("wecom-cli"),
+    )
+    monkeypatch.setattr(
+        "octop.infra.connectors.gateway.adapters.wecom_cli.materialize_wecom_bot_config",
+        lambda *a, **k: None,
+    )
+    monkeypatch.setattr(
+        "octop.infra.connectors.gateway.adapters.wecom_cli.run_cli",
+        lambda *_a, **_k: "x" * 40_000,
+    )
+    out = wecom_cli.call_tool(
+        {"bot_id": "b1", "bot_secret": "s1", "instance_id": "i1"},
+        "wecom",
+        {"args": "--help"},
+    )
+    assert "truncated" in out
+    assert len(out) < 33_000
 
 
 def test_probe_requires_non_empty_mcp_cache(

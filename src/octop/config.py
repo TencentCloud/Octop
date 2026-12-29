@@ -48,6 +48,7 @@ _DATABASE_ENV_KEYS = (
     "OCTOP_DATABASE_NAME",
     "OCTOP_DATABASE_USER",
     "OCTOP_DATABASE_PASSWORD",
+    "OCTOP_DATABASE_POOL_MAX_SIZE",
 )
 
 
@@ -68,6 +69,7 @@ class DatabaseConfig:
     user: str = "octop"
     password: str | None = None
     url: str | None = None  # verbatim OCTOP_DATABASE_URL when set
+    pool_max_size: int = 8
 
     @property
     def is_sqlite(self) -> bool:
@@ -153,6 +155,7 @@ class OctopConfig:
     login_lockout_seconds: int = 900
     cors_origins: list[str] = field(default_factory=list)
     default_timezone: str = "Asia/Shanghai"
+    inject_current_time: bool = True
     # Optional explicit git executable for self-hosted installs whose service
     # PATH does not include it (Homebrew / Git for Windows / NixOS).
     git_binary: str = ""
@@ -382,6 +385,20 @@ def _parse_database_section(raw: object) -> dict[str, Any]:
     return raw
 
 
+def _parse_pool_max_size(raw: object) -> int:
+    if raw is None or raw == "":
+        return 8
+    if isinstance(raw, bool) or not isinstance(raw, int | str):
+        raise ValueError("database.pool_max_size must be an integer >= 1")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("database.pool_max_size must be an integer >= 1") from exc
+    if value < 1:
+        raise ValueError("database.pool_max_size must be an integer >= 1")
+    return value
+
+
 def parse_database_config(merged: dict[str, Any]) -> DatabaseConfig:
     """Validate and build ``DatabaseConfig`` from a merged dict (file + env)."""
     driver = str(merged.get("driver", "sqlite")).strip().lower()
@@ -390,11 +407,13 @@ def parse_database_config(merged: dict[str, Any]) -> DatabaseConfig:
         msg = f"database.driver must be one of {allowed}, got {driver!r}"
         raise ValueError(msg)
 
+    pool_max_size = _parse_pool_max_size(merged.get("pool_max_size", 8))
+
     if driver == "sqlite":
         sqlite_path = str(merged.get("sqlite_path", "octop.db")).strip()
         if not sqlite_path:
             raise ValueError("database.sqlite_path must not be empty")
-        return DatabaseConfig(driver=driver, sqlite_path=sqlite_path)
+        return DatabaseConfig(driver=driver, sqlite_path=sqlite_path, pool_max_size=pool_max_size)
 
     host = str(merged.get("host", "")).strip()
     database = str(merged.get("database", "")).strip()
@@ -426,6 +445,7 @@ def parse_database_config(merged: dict[str, Any]) -> DatabaseConfig:
         user=user,
         password=password,
         url=url,
+        pool_max_size=pool_max_size,
     )
 
 
@@ -447,6 +467,8 @@ def _apply_database_env(merged_db: dict[str, Any]) -> dict[str, Any]:
         out["user"] = v
     if v := os.environ.get("OCTOP_DATABASE_PASSWORD"):
         out["password"] = v
+    if v := os.environ.get("OCTOP_DATABASE_POOL_MAX_SIZE"):
+        out["pool_max_size"] = _coerce_int("OCTOP_DATABASE_POOL_MAX_SIZE", v, 8)
     return out
 
 
@@ -573,7 +595,12 @@ def validate_persisted_config(raw: dict[str, Any]) -> None:
     _optional_str(raw, "git_binary")
     if "theme" in raw:
         normalize_theme_id(raw.get("theme"))
-    for key in ("enable_dashboard", "enable_api_docs", "require_setup_password"):
+    for key in (
+        "enable_dashboard",
+        "enable_api_docs",
+        "require_setup_password",
+        "inject_current_time",
+    ):
         _optional_bool(raw, key)
     upload = _optional_int(raw, "max_upload_mb")
     if upload is not None and not MIN_MAX_UPLOAD_MB <= upload <= MAX_MAX_UPLOAD_MB:
@@ -614,7 +641,7 @@ def _warn_retired_history_config() -> None:
     logger.warning("history_v2_enabled and OCTOP_HISTORY_V2_ENABLED are retired and ignored")
 
 
-def load_config(path: Path) -> OctopConfig:
+def load_config(path: Path, *, warn_retired_history: bool = True) -> OctopConfig:
     """Load ``config.json``; write defaults if absent. Apply env overrides.
 
     A corrupt file raises with the path and parser position named, and is never
@@ -644,7 +671,9 @@ def load_config(path: Path) -> OctopConfig:
         raw = {}
         database_in_file = False
 
-    if "history_v2_enabled" in raw or "OCTOP_HISTORY_V2_ENABLED" in os.environ:
+    if warn_retired_history and (
+        "history_v2_enabled" in raw or "OCTOP_HISTORY_V2_ENABLED" in os.environ
+    ):
         _warn_retired_history_config()
     merged = {**file_defaults, **raw}
     # Legacy key: prefer default_timezone when both are present in the file.
@@ -681,6 +710,10 @@ def load_config(path: Path) -> OctopConfig:
         v := os.environ.get("OCTOP_CRON_TIMEZONE")
     ):
         merged["default_timezone"] = v
+    _optional_bool(raw, "inject_current_time")
+    inject_current_time = raw.get("inject_current_time") is not False
+    if v := os.environ.get("OCTOP_INJECT_CURRENT_TIME"):
+        inject_current_time = _coerce_bool("OCTOP_INJECT_CURRENT_TIME", v, inject_current_time)
     if v := os.environ.get("OCTOP_CORS_ORIGINS"):
         merged["cors_origins"] = [s.strip() for s in v.split(",") if s.strip()]
     if v := os.environ.get("OCTOP_ENABLE_DASHBOARD"):
@@ -833,6 +866,7 @@ def load_config(path: Path) -> OctopConfig:
         login_lockout_seconds=int(merged.get("login_lockout_seconds", 900)),
         cors_origins=list(merged.get("cors_origins") or []),
         default_timezone=str(merged.get("default_timezone") or "Asia/Shanghai"),
+        inject_current_time=inject_current_time,
         git_binary=str(merged.get("git_binary") or "").strip(),
         enable_dashboard=bool(merged["enable_dashboard"]),
         theme=theme,
