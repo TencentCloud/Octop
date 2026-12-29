@@ -773,6 +773,7 @@ export function KnowledgeDocumentsView({
     <div ref={viewportRef} className={DOCS_VIEWPORT_CLASS} data-kb-view="table">
       <ResizableTable
         virtual
+        virtualRowHeight={TABLE_ROW_HEIGHT}
         storageKey="kb-documents"
         size="small"
         rowKey="id"

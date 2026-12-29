@@ -782,6 +782,33 @@ describe("KnowledgeBasesPage v2 browser regressions", () => {
     tableRender.unmount();
   });
 
+  it("loads the next document page when the table scrolls near the bottom", async () => {
+    localStorage.setItem("octop:knowledge-bases-docs-view", "table");
+    mocks.api.listDocuments
+      .mockResolvedValueOnce(
+        Array.from({ length: 40 }, (_, i) => makeDoc({ id: `doc-${i}` })),
+      )
+      .mockResolvedValueOnce([makeDoc({ id: "last" })]);
+
+    renderPage();
+    fireEvent.click(await screen.findByText("Engineering Docs"));
+    await screen.findByText("doc-0.md");
+    const viewport = screen.getByRole("table").parentElement!;
+    Object.defineProperties(viewport, {
+      clientHeight: { value: 400 },
+      scrollHeight: { value: 1640 },
+    });
+    fireEvent.scroll(viewport, { target: { scrollTop: 500 } });
+    expect(mocks.api.listDocuments).toHaveBeenCalledTimes(1);
+    fireEvent.scroll(viewport, { target: { scrollTop: 1200 } });
+    await screen.findByText("last.md");
+    expect(mocks.api.listDocuments).toHaveBeenLastCalledWith(
+      "kb-1",
+      "",
+      expect.objectContaining({ afterId: "doc-39", limit: 40 }),
+    );
+  });
+
   it("recovers once on 409 cursor invalidation and never falls back to full list on 403 or capability failure", async () => {
     const page1 = Array.from({ length: 40 }, (_, i) =>
       makeDoc({
