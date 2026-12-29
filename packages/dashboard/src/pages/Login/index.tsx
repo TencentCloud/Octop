@@ -1,10 +1,4 @@
-import {
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-  type ReactNode,
-} from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
@@ -12,14 +6,13 @@ import {
   Checkbox,
   Input,
   Label,
-  Separator,
   Spinner,
   Tray,
   TrayCard,
 } from "@octop/ui";
 import { message } from "@/utils/message";
 
-import { Eye, EyeOff, Fingerprint, KeyRound, Lock, User } from "lucide-react";
+import { Eye, EyeOff, Fingerprint, Lock, User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   clearAuthToken,
@@ -34,6 +27,11 @@ import {
   type MfaMethod,
   type OauthProviderStatus,
 } from "@/api/modules/auth";
+import {
+  tencentCloudAuthApi,
+  type TencentPublicLoginStatus,
+} from "@/api/modules/tencentCloudAuth";
+import TencentCloudAuthModal from "@/components/TencentCloudAuthModal";
 import { apiErrorMessage } from "@/utils/apiError";
 import { useBranding, wordmark } from "@/context/branding";
 import { useTheme } from "@/context/ThemeContext";
@@ -54,11 +52,8 @@ import {
   webauthnGet,
   webauthnGetConditional,
 } from "@/utils/webauthn";
-import feishuIcon from "@/assets/channels/feishu.svg";
-import dingtalkIcon from "@/assets/channels/dingtalk.svg";
-import wecomIcon from "@/assets/channels/wecom.svg";
-import googleIcon from "@/assets/providers/google.svg";
 import CaptchaField, { type CaptchaFieldHandle } from "./CaptchaField";
+import { LoginExternalButtons } from "./LoginExternalButtons";
 import { LoginMfaStep } from "./LoginMfaStep";
 import ForgotPasswordModal from "./ForgotPasswordModal";
 import { type PublicCaptchaConfig } from "./captchaAdapters";
@@ -82,45 +77,6 @@ function spacedTwoHan(label: string): string {
   return label;
 }
 
-function providerLabel(
-  provider: OauthProviderStatus,
-  t: (key: string, opts?: Record<string, string>) => string,
-): string {
-  const name = provider.display_name.trim();
-  if (name) return name;
-  return t(`login.providerKind.${provider.kind}`, {
-    defaultValue: provider.kind,
-  });
-}
-
-function providerIcon(provider: OauthProviderStatus): ReactNode {
-  if (provider.kind === "feishu") {
-    return (
-      <img src={feishuIcon} alt="" width={18} height={18} draggable={false} />
-    );
-  }
-  if (provider.kind === "dingtalk") {
-    return (
-      <img src={dingtalkIcon} alt="" width={18} height={18} draggable={false} />
-    );
-  }
-  if (provider.kind === "wecom") {
-    return (
-      <img src={wecomIcon} alt="" width={18} height={18} draggable={false} />
-    );
-  }
-  const name = provider.display_name.trim().toLowerCase();
-  if (
-    provider.kind === "oidc" &&
-    (name === "google" || name.includes("google"))
-  ) {
-    return (
-      <img src={googleIcon} alt="" width={18} height={18} draggable={false} />
-    );
-  }
-  return <KeyRound size={18} />;
-}
-
 function defaultMfaMode(methods: MfaMethod[]): MfaStepMode {
   // Prefer the factor the user actually enrolled; recovery is a fallback only.
   if (methods.includes("totp")) return "totp";
@@ -142,6 +98,11 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [providers, setProviders] = useState<OauthProviderStatus[]>([]);
   const [ldap, setLdap] = useState<LdapStatus | null>(null);
+  const [tencentLogin, setTencentLogin] =
+    useState<TencentPublicLoginStatus | null>(null);
+  const [tencentModalOpen, setTencentModalOpen] = useState(false);
+  const [localLoginEnabled, setLocalLoginEnabled] = useState(true);
+  const [authStatusLoaded, setAuthStatusLoaded] = useState(false);
   const [ssoLoadingKind, setSsoLoadingKind] = useState<string | null>(null);
   const [captchaReady, setCaptchaReady] = useState(false);
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
@@ -218,6 +179,8 @@ export default function LoginPage() {
           navigate("/setup", { replace: true });
           return;
         }
+        setLocalLoginEnabled(status.local_login_enabled !== false);
+        setAuthStatusLoaded(true);
         if (isDesktopShell()) {
           setShowCreateLocal(true);
           setLocalAccountExists(status.local_account);
@@ -235,6 +198,12 @@ export default function LoginPage() {
           .getLdapStatus()
           .then((next) => {
             if (!cancelled) setLdap(next);
+          })
+          .catch(() => {});
+        tencentCloudAuthApi
+          .getLoginStatus()
+          .then((next) => {
+            if (!cancelled) setTencentLogin(next);
           })
           .catch(() => {});
         authApi
@@ -320,10 +289,13 @@ export default function LoginPage() {
     [navigate, remember],
   );
 
+  const showPasswordForm = localLoginEnabled || Boolean(ldap?.enabled);
+
   // Conditional UI: passkeys appear in the username autofill when available.
   useEffect(() => {
     if (
       mfaChallenge ||
+      !showPasswordForm ||
       !passwordlessLogin ||
       !passkeyAvailable ||
       passkeyIpHost ||
@@ -375,6 +347,7 @@ export default function LoginPage() {
     passkeyAvailable,
     passkeyIpHost,
     passwordlessLogin,
+    showPasswordForm,
     t,
   ]);
 
@@ -416,6 +389,43 @@ export default function LoginPage() {
       message.error(apiErrorMessage(err, t("login.oidcStartFailed"), t));
       setSsoLoadingKind(null);
     }
+  };
+
+  const onTencentLoginClick = async () => {
+    if (!tencentLogin?.enabled) return;
+    setRememberLoginPreference(remember);
+    if (
+      tencentLogin.allow_oauth &&
+      !tencentLogin.allow_cam &&
+      tencentLogin.oauth_flow === "callback"
+    ) {
+      setSsoLoadingKind("tencent_cloud");
+      const popup = openSsoPopup();
+      try {
+        const started = await tencentCloudAuthApi.startOauthLogin("/chat");
+        if (popup && !popup.closed) {
+          popup.location.href = started.auth_url;
+          const timer = window.setInterval(() => {
+            if (!popup || popup.closed) {
+              window.clearInterval(timer);
+              setSsoLoadingKind((current) =>
+                current === "tencent_cloud" ? null : current,
+              );
+            }
+          }, 400);
+        } else {
+          popup?.close();
+          message.error(t("account.ssoPopupBlocked"));
+          setSsoLoadingKind(null);
+        }
+      } catch (err) {
+        popup?.close();
+        message.error(apiErrorMessage(err, t("login.oidcStartFailed"), t));
+        setSsoLoadingKind(null);
+      }
+      return;
+    }
+    setTencentModalOpen(true);
   };
 
   const handleLocalAccount = async () => {
@@ -577,111 +587,138 @@ export default function LoginPage() {
               {t("login.title")}
             </h2>
 
-            <div className="relative w-full">
-              <User className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-              <Input
-                placeholder={t("login.username")}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete={
-                  passwordlessLogin ? "username webauthn" : "username"
-                }
-                name="username"
-                autoFocus
-                className="h-10 rounded-lg pl-9"
-              />
-            </div>
+            {showPasswordForm ? (
+              <>
+                <div className="relative w-full">
+                  <User className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                  <Input
+                    placeholder={t("login.username")}
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    autoComplete={
+                      passwordlessLogin ? "username webauthn" : "username"
+                    }
+                    name="username"
+                    autoFocus
+                    className="h-10 rounded-lg pl-9"
+                  />
+                </div>
 
-            <div className="relative w-full">
-              <Lock className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-              <Input
-                type={passwordVisible ? "text" : "password"}
-                placeholder={t("login.password")}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void handleLogin();
-                }}
-                autoComplete="current-password"
-                name="password"
-                className="h-10 rounded-lg pr-9 pl-9"
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={passwordVisible ? "hide password" : "show password"}
-                onClick={() => setPasswordVisible((prev) => !prev)}
-                className="login-eye absolute top-1/2 right-3 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center transition-colors"
-              >
-                {passwordVisible ? (
-                  <EyeOff className="size-4" />
-                ) : (
-                  <Eye className="size-4" />
+                <div className="relative w-full">
+                  <Lock className="login-field-icon pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                  <Input
+                    type={passwordVisible ? "text" : "password"}
+                    placeholder={t("login.password")}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void handleLogin();
+                    }}
+                    autoComplete="current-password"
+                    name="password"
+                    className="h-10 rounded-lg pr-9 pl-9"
+                  />
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={
+                      passwordVisible ? "hide password" : "show password"
+                    }
+                    onClick={() => setPasswordVisible((prev) => !prev)}
+                    className="login-eye absolute top-1/2 right-3 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center transition-colors"
+                  >
+                    {passwordVisible ? (
+                      <EyeOff className="size-4" />
+                    ) : (
+                      <Eye className="size-4" />
+                    )}
+                  </button>
+                </div>
+
+                {ldap?.enabled && (
+                  <p className="-mt-2 mb-0 w-full text-center text-xs leading-normal text-muted-foreground">
+                    {t(
+                      localLoginEnabled
+                        ? "login.ldapHint"
+                        : "login.ldapOnlyHint",
+                      {
+                        name:
+                          ldap.display_name.trim() || t("adminSso.ldap.kind"),
+                      },
+                    )}
+                  </p>
                 )}
-              </button>
-            </div>
 
-            {ldap?.enabled && (
-              <p className="-mt-2 mb-0 w-full text-center text-xs leading-normal text-muted-foreground">
-                {t("login.ldapHint", {
-                  name: ldap.display_name.trim() || t("adminSso.ldap.kind"),
-                })}
+                <CaptchaField
+                  ref={captchaRef}
+                  config={captcha}
+                  resetKey={captchaResetKey}
+                  slideHint={t("login.slideHint")}
+                  slideVerifiedLabel={t("login.slideVerified")}
+                  unsupportedLabel={t("login.unsupportedCaptcha")}
+                  onReadyChange={setCaptchaReady}
+                />
+
+                <div className="flex w-full items-center justify-between gap-3">
+                  <Label
+                    htmlFor="login-remember"
+                    className="cursor-pointer font-normal text-muted-foreground"
+                  >
+                    <Checkbox
+                      id="login-remember"
+                      aria-label={t("login.remember")}
+                      checked={remember}
+                      onCheckedChange={(checked) => setRemember(checked)}
+                    />
+                    <span>{t("login.remember")}</span>
+                  </Label>
+                  {localLoginEnabled ? (
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      data-testid="login-forgot-password-toggle"
+                      onClick={() => setShowForgotHelp(true)}
+                      className="h-auto shrink-0 p-0 text-xs font-normal text-muted-foreground hover:text-foreground"
+                    >
+                      {t("login.forgotPassword", "Forgot password?")}
+                    </Button>
+                  ) : null}
+                </div>
+                <ForgotPasswordModal
+                  open={showForgotHelp}
+                  onClose={() => setShowForgotHelp(false)}
+                />
+
+                <Button
+                  type="button"
+                  size="lg"
+                  className="h-11 w-full rounded-lg font-medium"
+                  onClick={() => void handleLogin()}
+                  disabled={loading || !username || !password || !captchaReady}
+                >
+                  {loading ? <Spinner className="size-4" /> : null}
+                  {spacedTwoHan(t("login.submit"))}
+                </Button>
+              </>
+            ) : (
+              <p
+                data-testid="login-external-only-hint"
+                className="m-0 w-full text-center text-[13px] leading-relaxed text-muted-foreground"
+              >
+                {showCreateLocal ||
+                providers.length > 0 ||
+                tencentLogin?.enabled ||
+                passwordlessLogin ||
+                !authStatusLoaded
+                  ? t("login.externalOnlyHint")
+                  : t("login.noMethodsAvailable")}
               </p>
             )}
 
-            <CaptchaField
-              ref={captchaRef}
-              config={captcha}
-              resetKey={captchaResetKey}
-              slideHint={t("login.slideHint")}
-              slideVerifiedLabel={t("login.slideVerified")}
-              unsupportedLabel={t("login.unsupportedCaptcha")}
-              onReadyChange={setCaptchaReady}
-            />
-
-            <div className="flex w-full items-center justify-between gap-3">
-              <Label
-                htmlFor="login-remember"
-                className="cursor-pointer font-normal text-muted-foreground"
-              >
-                <Checkbox
-                  id="login-remember"
-                  aria-label={t("login.remember")}
-                  checked={remember}
-                  onCheckedChange={(checked) => setRemember(checked)}
-                />
-                <span>{t("login.remember")}</span>
-              </Label>
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                data-testid="login-forgot-password-toggle"
-                onClick={() => setShowForgotHelp(true)}
-                className="h-auto shrink-0 p-0 text-xs font-normal text-muted-foreground hover:text-foreground"
-              >
-                {t("login.forgotPassword", "Forgot password?")}
-              </Button>
-            </div>
-            <ForgotPasswordModal
-              open={showForgotHelp}
-              onClose={() => setShowForgotHelp(false)}
-            />
-
-            <Button
-              type="button"
-              size="lg"
-              className="h-11 w-full rounded-lg font-medium"
-              onClick={() => void handleLogin()}
-              disabled={loading || !username || !password || !captchaReady}
-            >
-              {loading ? <Spinner className="size-4" /> : null}
-              {spacedTwoHan(t("login.submit"))}
-            </Button>
-
             {passwordlessLogin ? (
               passkeyAvailable && !passkeyIpHost ? (
-                conditionalOk ? (
+                showPasswordForm && conditionalOk ? (
                   <Button
                     type="button"
                     variant="link"
@@ -722,58 +759,31 @@ export default function LoginPage() {
               )
             ) : null}
 
-            {(showCreateLocal || providers.length > 0) && (
-              <div className="flex w-full items-center gap-3 text-xs text-muted-foreground">
-                <Separator className="flex-1" />
-                <span>{t("login.or")}</span>
-                <Separator className="flex-1" />
-              </div>
-            )}
-
-            {showCreateLocal && (
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                data-testid="login-create-local"
-                className="h-11 w-full rounded-lg font-medium"
-                disabled={localLoading}
-                onClick={() => void handleLocalAccount()}
-              >
-                {localLoading ? <Spinner className="size-4" /> : null}
-                {t(
-                  localAccountExists
-                    ? "login.signInLocalAccount"
-                    : "login.createLocalAccount",
-                )}
-              </Button>
-            )}
-
-            {providers.length > 0 && (
-              <>
-                {providers.map((provider) => (
-                  <Button
-                    key={provider.kind}
-                    type="button"
-                    variant="outline"
-                    size="lg"
-                    className="h-11 w-full rounded-lg font-medium"
-                    disabled={ssoLoadingKind === provider.kind}
-                    onClick={() => void onSso(provider.kind)}
-                  >
-                    {ssoLoadingKind === provider.kind ? (
-                      <Spinner className="size-4" />
-                    ) : (
-                      providerIcon(provider)
-                    )}
-                    {t("login.oidcWith", { name: providerLabel(provider, t) })}
-                  </Button>
-                ))}
-              </>
-            )}
+            <LoginExternalButtons
+              showDivider={showPasswordForm}
+              tencentLogin={tencentLogin}
+              showCreateLocal={showCreateLocal}
+              localAccountExists={localAccountExists}
+              localLoading={localLoading}
+              providers={providers}
+              ssoLoadingKind={ssoLoadingKind}
+              onTencentClick={() => void onTencentLoginClick()}
+              onLocalAccountClick={() => void handleLocalAccount()}
+              onSsoClick={(kind) => void onSso(kind)}
+            />
           </CardContent>
         </TrayCard>
       </Tray>
+      <TencentCloudAuthModal
+        open={tencentModalOpen}
+        mode="login"
+        allowOauth={tencentLogin?.allow_oauth ?? true}
+        allowCam={tencentLogin?.allow_cam ?? true}
+        oauthFlow={tencentLogin?.oauth_flow ?? "tccli"}
+        showTccliImport={false}
+        onClose={() => setTencentModalOpen(false)}
+        onLoginSuccess={(res) => finishLogin(res.access_token, res.user.locale)}
+      />
     </div>
   );
 }

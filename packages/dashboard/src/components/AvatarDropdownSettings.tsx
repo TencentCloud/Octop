@@ -13,12 +13,15 @@ import {
 import { KeyRound, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { authApi, type OctopUser } from "../api/modules/auth";
+import type { TencentCloudAccountStatus } from "../api/modules/tencentCloudAuth";
+import { authModeLabel } from "./TencentCloudAuthModal";
 import { apiErrorMessage } from "../utils/apiError";
 import { message } from "@/utils/message";
 import type { LayoutMode } from "../layouts/layoutModeStorage";
 import feishuIcon from "../assets/channels/feishu.svg";
 import dingtalkIcon from "../assets/channels/dingtalk.svg";
 import wecomIcon from "../assets/channels/wecom.svg";
+import tencentCloudIcon from "../assets/providers/tencent-cloud.svg";
 import { ProfileAvatarPicker } from "../pages/Admin/Users/ProfileAvatar";
 
 const PaletteSwitcher = lazy(() => import("./PaletteSwitcher"));
@@ -64,6 +67,8 @@ export function AvatarDropdownSettings({
   canUnbindKind,
   handleUnbindOauth,
   handleBindOauth,
+  tencentAccount,
+  onOpenTencentModal,
 }: {
   displayName: string;
   user: OctopUser | null;
@@ -86,6 +91,8 @@ export function AvatarDropdownSettings({
   canUnbindKind: (kind: string) => boolean;
   handleUnbindOauth: (kind: string) => void | Promise<void>;
   handleBindOauth: (kind: string) => void | Promise<void>;
+  tencentAccount?: TencentCloudAccountStatus | null;
+  onOpenTencentModal?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -341,6 +348,61 @@ export function AvatarDropdownSettings({
           </section>
         </>
       )}
+
+      {onOpenTencentModal ? (
+        <>
+          <Divider className="my-4!" />
+          <section className="py-1">
+            <div className="mb-3">
+              <h3 className={SECTION_TITLE_CLASS}>
+                {t("tencentAuth.accountSectionTitle")}
+              </h3>
+              <p className={SECTION_DESC_CLASS}>
+                {t("tencentAuth.accountSectionDesc")}
+              </p>
+            </div>
+            <ul className="m-0 list-none overflow-hidden rounded-[10px] border border-border bg-card p-0">
+              <li className="flex items-center gap-3 px-3.5 py-3">
+                <span
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted [&_img]:block"
+                  aria-hidden
+                >
+                  <img
+                    src={tencentCloudIcon}
+                    alt=""
+                    width={18}
+                    height={18}
+                    draggable={false}
+                  />
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-[13px] leading-[1.3] font-semibold text-foreground">
+                    {t("adminSso.tencent.kind")}
+                  </span>
+                  <span className="text-xs leading-[1.35] text-muted-foreground">
+                    {tencentAccount?.authorized
+                      ? `${authModeLabel(tencentAccount.auth_mode, t)}${
+                          tencentAccount.identity?.account_id
+                            ? ` · UIN ${tencentAccount.identity.account_id}`
+                            : ""
+                        }`
+                      : t("account.ssoStatusUnlinked")}
+                  </span>
+                </div>
+                <Button
+                  size="small"
+                  type={tencentAccount?.authorized ? "default" : "primary"}
+                  onClick={onOpenTencentModal}
+                >
+                  {tencentAccount?.authorized
+                    ? t("tencentAuth.manage")
+                    : t("account.ssoConnect")}
+                </Button>
+              </li>
+            </ul>
+          </section>
+        </>
+      ) : null}
     </div>
   );
 }
