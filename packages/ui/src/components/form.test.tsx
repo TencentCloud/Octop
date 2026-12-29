@@ -46,6 +46,15 @@ describe("Form initialValues seeding", () => {
 });
 
 describe("Form.Item shouldUpdate", () => {
+  it("renders as a standalone layout item without a Form", () => {
+    render(
+      <Form.Item label="Filename" htmlFor="filename">
+        <Input id="filename" />
+      </Form.Item>,
+    );
+    expect(screen.getByLabelText("Filename")).toBeInTheDocument();
+  });
+
   it("re-renders dependent fields when a sibling switch changes", () => {
     function Harness() {
       const [form] = Form.useForm<{ limit: boolean; amount?: number }>();

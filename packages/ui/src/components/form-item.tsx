@@ -26,6 +26,15 @@ import {
   useKitFormProvider,
 } from "./form-shared";
 
+function WatchedFormItem(props: FormItemProps) {
+  const { form } = useKitFormProvider("Form.Item", props.name);
+  // shouldUpdate items have no named Controller, so they must subscribe
+  // themselves. Without this, toggling a sibling Switch never re-renders
+  // the dependent fields (quota amount / reset period, max agents, …).
+  useRHWatch({ control: (form as AnyForm).control as never });
+  return <FormItemView {...props} />;
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                 Form.Item                                  */
 /* -------------------------------------------------------------------------- */
@@ -62,7 +71,17 @@ export interface FormItemProps {
   [key: string]: any;
 }
 
-export function FormItem({
+export function FormItem(props: FormItemProps) {
+  const { form } = useKitFormProvider("Form.Item", props.name);
+  // Unnamed Form.Item can render outside <Form> as a layout primitive.
+  // useWatch requires a real control, so subscribe only inside a form.
+  if (form && props.shouldUpdate) {
+    return <WatchedFormItem {...props} />;
+  }
+  return <FormItemView {...props} />;
+}
+
+function FormItemView({
   name,
   label,
   rules,
@@ -116,14 +135,6 @@ export function FormItem({
   const reservedFieldId = useFieldDomId(preferredFieldId, `${autoId}field`);
   // An unnamed item is a layout primitive: it owns no field, so no id.
   const fieldDomId = name === undefined ? undefined : reservedFieldId;
-
-  // shouldUpdate items have no named Controller, so they must subscribe
-  // themselves. Without this, toggling a sibling Switch never re-renders
-  // the dependent fields (quota amount / reset period, max agents, …).
-  useRHWatch({
-    control: form?.control as never,
-    disabled: !form || !shouldUpdate,
-  });
 
   if (shouldUpdate && typeof children === "function") {
     return instance ? <>{children(instance, { errors: [] })}</> : null;
