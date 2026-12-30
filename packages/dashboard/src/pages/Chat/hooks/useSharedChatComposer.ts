@@ -93,6 +93,16 @@ export function useSharedChatComposer(outer: ChatPageViewProps) {
     agentId: outer.resolvedAgentId,
     threadId: outer.activeThreadId,
     managed: outer.isManagedChat,
+    sessionArtifacts: (outer.composerSession?.artifacts ?? []).map((item) => ({
+      path: item.path,
+      filename: item.path.split("/").pop(),
+      agent_id: item.agent_id,
+    })),
+    isRemoteOffline: Boolean(
+      outer.activeAgent?.bridge &&
+      (outer.activeAgent.bridge_disconnected ||
+        outer.activeAgent.state !== "running"),
+    ),
     defaultModel: outer.activeAgent?.default_model ?? null,
     contextUsedTokens: outer.contextUsedTokens,
     contextMaxTokens: outer.contextMaxTokens,

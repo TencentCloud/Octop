@@ -526,15 +526,8 @@ export const ProjectRichPromptEditor = forwardRef<
 
   const handleEditorPaste = useCallback(
     (e: ClipboardEvent<HTMLDivElement>) => {
-      const items = e.clipboardData?.items;
-      if (items) {
-        for (let i = 0; i < items.length; i++) {
-          if (items[i]?.kind === "file") {
-            onPaste?.(e);
-            return;
-          }
-        }
-      }
+      onPaste?.(e);
+      if (e.defaultPrevented) return;
       const plain = e.clipboardData?.getData("text/plain");
       if (plain === undefined) return;
       e.preventDefault();

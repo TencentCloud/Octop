@@ -11,6 +11,10 @@ import { message, Modal } from "@octop/ui";
 import type { TFunction } from "i18next";
 import { textAssistApi } from "@/api/modules/textAssist";
 import type { UserPreferences } from "@/api/modules/preferences";
+import {
+  estimateInlinePayloadBytes,
+  MAX_INLINE_PAYLOAD_BYTES,
+} from "../utils/attachmentRules";
 import { stripThinkingTags } from "../utils/chatAttachments";
 import { ensureExpertMentions } from "../utils/expertMention";
 import {
@@ -78,6 +82,7 @@ export interface UseChatInputSubmitParams {
   threadId?: string | null;
   userHasEditedRef: MutableRefObject<boolean>;
   modelReasoning?: UserPreferences["model_reasoning"];
+  visionSupported?: boolean;
 }
 
 export function useChatInputSubmit<
@@ -125,6 +130,7 @@ export function useChatInputSubmit<
   textareaRef,
   threadId,
   userHasEditedRef,
+  visionSupported = true,
 }: Omit<UseChatInputSubmitParams, "matchSlashCommand" | "runSlashCommand"> & {
   matchSlashCommand: (text: string) => TSlashItem | null | undefined;
   runSlashCommand: (item: TSlashItem) => void;
@@ -171,6 +177,43 @@ export function useChatInputSubmit<
     const trimmed = text.trim();
     if ((!trimmed && attachments.length === 0) || disabled) return;
     const wireText = materializeSkillSlashes(trimmed, skillTokenRefs).trim();
+
+    if (/^\/btw(?:\s|$)/i.test(wireText) && attachments.length > 0) {
+      message.warning(
+        t("upload.btwNoAttachments", "/btw 只带文字，附件请到侧聊里加"),
+      );
+      return;
+    }
+
+    if (attachments.some((att) => att.status === "error")) {
+      message.error(
+        t("upload.removeFailedBeforeSend", "请先移除未能添加的附件"),
+      );
+      return;
+    }
+
+    if (attachments.some((att) => att.status === "loading")) {
+      message.info(t("upload.waitForUpload", "附件正在读取，请稍候再发送"));
+      return;
+    }
+
+    if (attachments.length > 0) {
+      const inlineBytes = estimateInlinePayloadBytes(
+        wireText,
+        attachments,
+        visionSupported,
+      );
+      if (inlineBytes > MAX_INLINE_PAYLOAD_BYTES) {
+        message.error(
+          t(
+            "upload.inlinePayloadExceeded",
+            "单条消息内联总容量超过 20 MB，请移除部分附件后再发送",
+          ),
+        );
+        return;
+      }
+    }
+
     const slashItem = matchSlashCommand(wireText);
     if (slashItem && slashItem.spec.client_action !== "none") {
       // Slash actions are never queued — run immediately or leave input alone.
@@ -229,6 +272,7 @@ export function useChatInputSubmit<
     t,
     resetComposerAfterSubmit,
     onSend,
+    visionSupported,
   ]);
 
   const handleReclaimQueued = useCallback(

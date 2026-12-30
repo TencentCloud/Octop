@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, cn } from "@octop/ui";
+import { modelOptionValue } from "@/utils/modelOptions";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useSlashCommands } from "@/hooks/useSlashCommands";
 import type { AgentSubagentSummary } from "@/api/modules/subagents";
@@ -17,6 +18,7 @@ import { useChatFilePreview } from "../ChatFilePreviewContext";
 import { useChatAttachments } from "../hooks/useChatAttachments";
 import { readInputDraft } from "../hooks/chatStore";
 import { useSlashMentionInput } from "../hooks/useSlashMentionInput";
+import { modelSupportsVision } from "../utils/attachmentRules";
 import { toggleExpertMention } from "../utils/expertMention";
 import {
   insertSkillSlash,
@@ -25,6 +27,7 @@ import {
 } from "../utils/skillSlash";
 import { isSlashCommandText } from "../utils/slashText";
 import { useSkillDisplayName } from "../../Agent/Skills/skillDisplayNames";
+import { useProjectComposerExtras } from "./useProjectComposerExtras";
 import { useChatInputSubmit } from "./useChatInputSubmit";
 import {
   useChatInputLifecycle,
@@ -89,6 +92,8 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       taskDock = null,
       attachedFooter = null,
       managed = false,
+      sessionArtifacts = [],
+      isRemoteOffline = false,
       placeholder,
     },
     ref,
@@ -110,6 +115,21 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
     const ignoreInitialTextRef = useRef<string | null>(null);
     const prevInitialTextRef = useRef(initialText);
 
+    const activeModel = useMemo(
+      () =>
+        selectedModel
+          ? ((availableModels ?? []).find(
+              (m) => modelOptionValue(m) === selectedModel,
+            ) ?? null)
+          : null,
+      [availableModels, selectedModel],
+    );
+    const visionSupported = useMemo(
+      () => modelSupportsVision(activeModel),
+      [activeModel],
+    );
+    const isRemoteHost = Boolean(agentId?.startsWith("bridge:"));
+
     const setComposerText = useCallback((value: string) => {
       userHasEditedRef.current = true;
       setText(value);
@@ -119,14 +139,25 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       attachments,
       uploading,
       dragOver,
+      messageImageDragOver,
+      selectedAttachmentId,
+      setSelectedAttachmentId,
+      liveAnnouncement,
+      canUndoRemove,
       imageInputRef,
       fileInputRef,
       folderInputRef,
+      addWorkspaceArtifact,
       handleImageSelect,
       handleFileSelect,
       handleFolderSelect,
       handleFileChange,
+      handleFolderChange,
       removeAttachment,
+      undoRemoveAttachment,
+      markAttachmentUnavailable,
+      selectLastAttachment,
+      clearSelectedAttachment,
       clearAttachments,
       restoreAttachments,
       handlePaste,
@@ -134,7 +165,12 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       handleDragLeave,
       handleDragOver,
       handleDrop,
-    } = useChatAttachments(agentId);
+    } = useChatAttachments(agentId, {
+      disabled: Boolean(disabled),
+      visionSupported,
+      modelLabel: activeModel?.name || activeModel?.model,
+      isRemoteHost,
+    });
 
     const { nativeDropActive } = useChatInputLifecycle({
       ref: lifecycleHandleRef,
@@ -369,16 +405,46 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       textareaRef,
       threadId,
       userHasEditedRef,
+      visionSupported,
     });
 
     useEffect(() => {
       submitRef.current = submit.submitMessage;
     }, [submit.submitMessage]);
 
+    const {
+      handlePasteAsText,
+      handleTriggerMentionFile,
+      handleTriggerCommand,
+      handleEditorKeyDownWithAttachments,
+    } = useProjectComposerExtras({
+      disabled,
+      text,
+      attachments,
+      selectedAttachmentId,
+      canUndoRemove,
+      mentionMenuOpen,
+      slashMenuOpen,
+      shellRef,
+      editorRef,
+      userHasEditedRef,
+      setComposerText,
+      handleTextChangeWithCursor,
+      handleKeyDown,
+      handleFileSelect,
+      handleDrop,
+      removeAttachment,
+      undoRemoveAttachment,
+      selectLastAttachment,
+      clearSelectedAttachment,
+    });
+
     const filteredExperts = useMemo(
       () => availableExperts.filter((a) => a.agent_id !== agentId),
       [availableExperts, agentId],
     );
+
+    const showComposerHighlight = submit.showDrop || messageImageDragOver;
 
     return (
       <div
@@ -389,7 +455,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
         data-slot="ai-prompt-input"
         className={cn(
           "chat-input shrink-0 bg-background px-(--chat-column-pad-x,24px) pt-2 pb-3 max-md:px-3 max-md:pt-1.5 max-md:pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--keyboard-offset,0px)))] max-md:transition-[padding-bottom] max-md:duration-150 max-md:ease-[ease]",
-          submit.showDrop && "group/drop-active",
+          showComposerHighlight && "group/drop-active",
         )}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
@@ -406,16 +472,24 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
           data-testid="project-chat-composer"
           className={cn(
             "relative mx-auto my-0 w-full max-w-(--chat-column-max,960px) min-w-0 rounded-2xl border border-border/40 bg-muted/45 transition-[border-color,box-shadow,transform] duration-200 ease-(--octop-ease) dark:border-white/5 dark:bg-zinc-950/75",
-            submit.showDrop &&
-              "scale-[1.005] border-(--border-strong) ring-2 ring-black/8 dark:ring-white/12",
+            showComposerHighlight &&
+              "scale-[1.005] border-primary ring-2 ring-primary/20 dark:border-primary/70",
           )}
         >
-          {submit.showDrop && (
+          {showComposerHighlight && (
             <div
-              className="pointer-events-none absolute inset-0 z-5 flex items-center justify-center rounded-[inherit] border-[1.5px] border-dashed border-primary bg-background/90 p-3 text-center text-sm font-semibold text-primary select-none"
+              className="pointer-events-none absolute inset-0 z-5 flex flex-col items-center justify-center gap-0.5 rounded-[inherit] border-[1.5px] border-dashed border-primary bg-background/92 p-3 text-center select-none"
               data-testid="chat-drop-overlay"
             >
-              {t("upload.dropHint", "Drop files or a folder to upload")}
+              <span className="text-sm font-semibold text-primary">
+                {t("upload.dropTitle", "松手即可添加")}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {t(
+                  "upload.dropSubtitle",
+                  "图片、文件和文件夹 · 一次最多 20 个",
+                )}
+              </span>
             </div>
           )}
 
@@ -435,12 +509,19 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
             )}
 
             <ProjectComposerAttachmentRail
+              agentId={agentId}
               attachments={attachments}
               uploading={uploading}
+              selectedAttachmentId={selectedAttachmentId}
+              onSelectAttachment={setSelectedAttachmentId}
+              liveAnnouncement={liveAnnouncement}
               selectedConnectors={selectedConnectors}
               availableConnectors={availableConnectors}
               availableKnowledgeBases={availableKnowledgeBases}
               onRemoveAttachment={removeAttachment}
+              onPasteAsText={handlePasteAsText}
+              onMarkUnavailable={markAttachmentUnavailable}
+              onFocusEditor={() => editorRef.current?.focusEnd()}
               onConnectorsChange={onConnectorsChange}
               selectedKnowledgeBaseIds={selectedKnowledgeBaseIds}
               onKnowledgeBaseIdsChange={onKnowledgeBaseIdsChange}
@@ -455,7 +536,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
                   userHasEditedRef.current = true;
                   handleTextChangeWithCursor(nextVal, cursorOffset);
                 }}
-                onKeyDown={handleKeyDown}
+                onKeyDown={handleEditorKeyDownWithAttachments}
                 onPaste={handlePaste}
                 onOpenFileChip={handleOpenFileChip}
                 placeholder={
@@ -553,9 +634,14 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
               slashMenuItems={slashMenuItems}
               onSlashShortcutSelect={handleSlashSelect}
               managed={managed}
+              sessionArtifacts={sessionArtifacts}
+              isRemoteOffline={isRemoteOffline}
               onImageSelect={handleImageSelect}
               onFileSelect={handleFileSelect}
               onFolderSelect={handleFolderSelect}
+              onSelectArtifact={addWorkspaceArtifact}
+              onTriggerMentionFile={handleTriggerMentionFile}
+              onTriggerCommand={handleTriggerCommand}
               onCancel={onCancel}
               onSubmit={submit.submitMessage}
             />
@@ -590,7 +676,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
             type="file"
             multiple
             style={{ display: "none" }}
-            onChange={handleFileChange}
+            onChange={handleFolderChange}
           />
         </div>
       </div>

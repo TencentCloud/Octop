@@ -22,6 +22,7 @@ import { parseSkillSlugsInText } from "../utils/skillSlash";
 import { buildChatInputMenus } from "./buildChatInputMenus";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import { ProjectComposerPlusMenu } from "./ProjectComposerPlusMenu";
+import type { SessionArtifactItem } from "./ComposerArtifactPicker";
 import { useChatModelPicker } from "./useChatModelPicker";
 import {
   MOBILE_OVERFLOW_ITEM_ACTIVE_CLASS,
@@ -87,9 +88,14 @@ interface ProjectComposerActionBarProps {
   slashMenuItems: SlashMenuItem[];
   onSlashShortcutSelect: (command: string) => void;
   managed?: boolean;
+  sessionArtifacts?: SessionArtifactItem[];
+  isRemoteOffline?: boolean;
   onImageSelect: () => void;
   onFileSelect: () => void;
   onFolderSelect: () => void;
+  onSelectArtifact?: (path: string, filename: string, isDir?: boolean) => void;
+  onTriggerMentionFile?: () => void;
+  onTriggerCommand?: () => void;
   onCancel: () => void;
   onSubmit: () => void;
 }
@@ -133,9 +139,14 @@ export function ProjectComposerActionBar({
   slashMenuItems,
   onSlashShortcutSelect,
   managed = false,
+  sessionArtifacts,
+  isRemoteOffline = false,
   onImageSelect,
   onFileSelect,
   onFolderSelect,
+  onSelectArtifact,
+  onTriggerMentionFile,
+  onTriggerCommand,
   onCancel,
   onSubmit,
 }: ProjectComposerActionBarProps) {
@@ -235,10 +246,14 @@ export function ProjectComposerActionBar({
     [availableModels, selectedModel],
   );
 
-  const activeReasoningLabel =
-    activeModel && activeModel.reasoning_config
-      ? modelPicker.reasoningSummary(activeModel, true)
-      : null;
+  const activeReasoningEffortLabel = useMemo(() => {
+    if (!activeModel?.reasoning_config) return null;
+    if (activeModel.reasoning_config.adapter === "status_only") return null;
+    if (reasoningMode === "disabled") return null;
+    const trimmed = reasoningEffort?.trim();
+    if (!trimmed) return null;
+    return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  }, [activeModel, reasoningEffort, reasoningMode]);
 
   const resetModelPicker = () => {
     modelPicker.setReasoningModelRef(null);
@@ -252,6 +267,7 @@ export function ProjectComposerActionBar({
 
   const closePlusMenu = () => {
     setPlusOpen(false);
+    setModelOpen(false);
     closeCompactPicker();
   };
 
@@ -361,6 +377,7 @@ export function ProjectComposerActionBar({
     subagent: t("chat.subagentPicker"),
     shortcut: t("shortcut.title", "快捷指令"),
     upload: t("upload.action", "Upload"),
+    artifact: t("upload.addArtifact", "添加产物…"),
   };
 
   const isStopButton = isStreaming && !canSend;
@@ -401,9 +418,15 @@ export function ProjectComposerActionBar({
           showSubagentPicker={showSubagentPicker}
           mentionedSubagentCount={mentionedSubagents.length}
           badgeCount={badgeCount}
+          agentId={agentId}
+          sessionArtifacts={sessionArtifacts}
+          isRemoteOffline={isRemoteOffline}
           onImageSelect={onImageSelect}
           onFileSelect={onFileSelect}
           onFolderSelect={onFolderSelect}
+          onSelectArtifact={onSelectArtifact}
+          onTriggerMentionFile={onTriggerMentionFile}
+          onTriggerCommand={onTriggerCommand}
         />
       </div>
 
@@ -444,14 +467,16 @@ export function ProjectComposerActionBar({
               ) : (
                 <Sparkles className="size-3.5 shrink-0 text-primary" />
               )}
-              <span className="truncate text-[13px] font-medium text-foreground">
-                {modelPicker.selectedModelTriggerLabel}
-              </span>
-              {activeReasoningLabel && (
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {activeReasoningLabel}
+              <span className="flex min-w-0 items-center text-[13px]">
+                <span className="truncate font-medium text-foreground">
+                  {modelPicker.selectedModelTriggerLabel}
                 </span>
-              )}
+                {activeReasoningEffortLabel && (
+                  <span className="shrink-0 whitespace-pre font-normal text-muted-foreground">
+                    {` · ${activeReasoningEffortLabel}`}
+                  </span>
+                )}
+              </span>
               <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
             </button>
           </Popover>

@@ -12,6 +12,7 @@ import {
   workspacePathFromAccessUrl,
 } from "@/utils/toolMediaBlocks";
 import { copyText } from "@/utils/copyText";
+import { MESSAGE_IMAGE_DRAG_MIME } from "../utils/droppedFiles";
 import { MessageFileCard } from "./MessageFileCard";
 import {
   DefaultToolRenderer,
@@ -192,20 +193,37 @@ function RefreshableImage({
   }
 
   return (
-    <Image
-      key={`${src}-${idx}`}
-      src={src}
-      alt={filename || `image-${idx}`}
-      className="max-h-75 max-w-[min(300px,80vw)] cursor-pointer rounded-[18px] object-contain shadow-[0_14px_28px_rgba(15,23,42,0.08)]"
-      width="auto"
-      style={{
-        maxWidth: 300,
-        maxHeight: 300,
-        borderRadius: 8,
-        objectFit: "contain",
+    <div
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.setData(
+          MESSAGE_IMAGE_DRAG_MIME,
+          JSON.stringify({
+            url: resolvedUrl,
+            filename,
+            workspacePath,
+            mediaType,
+          }),
+        );
       }}
-      onError={handleError}
-    />
+      className="inline-block"
+    >
+      <Image
+        key={`${src}-${idx}`}
+        src={src}
+        alt={filename || `image-${idx}`}
+        className="max-h-40 max-w-[min(300px,80vw)] cursor-pointer rounded-[12px] object-contain shadow-[0_14px_28px_rgba(15,23,42,0.08)]"
+        width="auto"
+        style={{
+          maxWidth: 300,
+          maxHeight: 160,
+          borderRadius: 8,
+          objectFit: "contain",
+        }}
+        onError={handleError}
+      />
+    </div>
   );
 }
 

@@ -286,6 +286,7 @@ export default function ChatInputActionsRow({
     subagent: t("chat.subagentPicker"),
     shortcut: t("shortcut.title", "快捷指令"),
     upload: t("upload.action", "Upload"),
+    artifact: t("upload.addArtifact", "添加产物…"),
   };
 
   const menus = buildChatInputMenus({

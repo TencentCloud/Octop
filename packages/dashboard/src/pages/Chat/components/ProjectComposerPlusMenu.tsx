@@ -1,15 +1,17 @@
 import {
+  AtSign,
   BookOpen,
   Bot,
   ChevronLeft,
   ChevronRight,
   FolderUp,
   GraduationCap,
-  ImagePlus,
   Link2,
+  Package,
   Paperclip,
   Plus,
   Sparkles,
+  Terminal,
   Zap,
 } from "lucide-react";
 import {
@@ -29,17 +31,19 @@ import {
   MOBILE_OVERFLOW_ITEM_CLASS,
   MOBILE_OVERFLOW_ITEM_MAIN_CLASS,
   MOBILE_OVERFLOW_ITEM_META_CLASS,
-  PLUS_MENU_SUBTRIGGER_CLASS,
-  PLUS_MENU_SUBTRIGGER_MAIN_CLASS,
   PlusMenuCount,
   type CompactPickerKey,
 } from "./chatInputActionsStyles";
+import {
+  ComposerArtifactPicker,
+  type SessionArtifactItem,
+} from "./ComposerArtifactPicker";
 
 const PLUS_BTN_CLASS =
   "relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2";
 
 const FULL_ROW_CLASS =
-  "flex min-h-8 w-full max-w-none cursor-pointer items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-[13px] leading-5 text-foreground";
+  "flex min-h-8 w-full max-w-none cursor-pointer items-center gap-2 rounded-[10px] px-2 py-1.5 text-[13px] leading-5 text-foreground";
 
 interface ProjectComposerPlusMenuProps {
   t: TFunction;
@@ -74,9 +78,15 @@ interface ProjectComposerPlusMenuProps {
   showSubagentPicker: boolean;
   mentionedSubagentCount: number;
   badgeCount: number;
+  agentId?: string | null;
+  sessionArtifacts?: SessionArtifactItem[];
+  isRemoteOffline?: boolean;
   onImageSelect: () => void;
   onFileSelect: () => void;
   onFolderSelect: () => void;
+  onSelectArtifact?: (path: string, filename: string, isDir?: boolean) => void;
+  onTriggerMentionFile?: () => void;
+  onTriggerCommand?: () => void;
 }
 
 export function ProjectComposerPlusMenu({
@@ -112,9 +122,14 @@ export function ProjectComposerPlusMenu({
   showSubagentPicker,
   mentionedSubagentCount,
   badgeCount,
-  onImageSelect,
+  agentId,
+  sessionArtifacts = [],
+  isRemoteOffline = false,
   onFileSelect,
   onFolderSelect,
+  onSelectArtifact,
+  onTriggerMentionFile,
+  onTriggerCommand,
 }: ProjectComposerPlusMenuProps) {
   const plusButtonRef = useRef<HTMLButtonElement>(null);
   const getComposerAnchor = () => {
@@ -129,7 +144,7 @@ export function ProjectComposerPlusMenu({
       ref={plusButtonRef}
       type="button"
       disabled={disabled && !showModePicker}
-      aria-label={t("chat.composerMore", "更多工具")}
+      aria-label={t("chat.composerMore", "添加文件、照片或文件夹")}
       data-testid="composer-plus"
       className={cn(
         PLUS_BTN_CLASS,
@@ -214,31 +229,91 @@ export function ProjectComposerPlusMenu({
     },
   ];
 
-  const uploadActions = [
-    {
-      key: "upload-image",
-      icon: <ImagePlus size={16} />,
-      label: t("upload.image", "上传图片"),
-      onClick: onImageSelect,
-      testId: "project-plus-upload-image",
-    },
+  const primaryActions = [
     {
       key: "upload-file",
       icon: <Paperclip size={16} />,
-      label: t("upload.file", "上传文件"),
-      onClick: onFileSelect,
+      label: t("upload.addFilesOrPhotos", "添加文件或照片…"),
+      shortcut: "⌘U",
+      onClick: () => {
+        setPlusOpen(false);
+        closeCompactPicker();
+        onFileSelect();
+      },
       testId: "project-plus-upload-file",
+      disabled: uploading,
+      closeOnClick: true,
     },
     {
       key: "upload-folder",
       icon: <FolderUp size={16} />,
-      label: t("upload.folder", "上传文件夹"),
-      onClick: onFolderSelect,
+      label: t("upload.addFolder", "添加文件夹…"),
+      onClick: () => {
+        setPlusOpen(false);
+        closeCompactPicker();
+        onFolderSelect();
+      },
       testId: "project-plus-upload-folder",
+      disabled: uploading,
+      closeOnClick: true,
+    },
+    {
+      key: "add-artifact",
+      icon: <Package size={16} />,
+      label: t("upload.addArtifact", "添加产物…"),
+      onClick: () => openCompactPicker("artifact"),
+      testId: "project-plus-add-artifact",
+      disabled: false,
+      closeOnClick: false,
+    },
+  ];
+
+  const quickEntryActions = [
+    {
+      key: "mention-file",
+      icon: <AtSign size={16} />,
+      label: t("upload.mentionFile", "提及文件"),
+      shortcut: "@",
+      onClick: () => {
+        setPlusOpen(false);
+        closeCompactPicker();
+        onTriggerMentionFile?.();
+      },
+      testId: "project-plus-mention-file",
+    },
+    {
+      key: "command",
+      icon: <Terminal size={16} />,
+      label: t("upload.command", "命令"),
+      shortcut: "/",
+      onClick: () => {
+        setPlusOpen(false);
+        closeCompactPicker();
+        onTriggerCommand?.();
+      },
+      testId: "project-plus-command",
     },
   ];
 
   const visibleItems = items.filter((item) => item.show);
+
+  const renderPanelContent = (pickerKey: CompactPickerKey) => {
+    if (pickerKey === "artifact") {
+      return (
+        <ComposerArtifactPicker
+          agentId={agentId}
+          sessionArtifacts={sessionArtifacts}
+          isRemoteOffline={isRemoteOffline}
+          onSelectArtifact={(path, filename, isDir) => {
+            onSelectArtifact?.(path, filename, isDir);
+            setPlusOpen(false);
+            closeCompactPicker();
+          }}
+        />
+      );
+    }
+    return renderPickerBody(pickerKey);
+  };
 
   if (!isMobile) {
     return (
@@ -250,7 +325,7 @@ export function ProjectComposerPlusMenu({
         }}
       >
         <Tooltip
-          title={t("chat.composerMore", "更多工具")}
+          title={t("chat.composerMore", "添加文件、照片或文件夹")}
           mouseEnterDelay={0.4}
         >
           <MenuTrigger render={plusButton} />
@@ -265,53 +340,77 @@ export function ProjectComposerPlusMenu({
         >
           {!compactPicker ? (
             <>
-              <div className="px-2 pt-0.5 pb-0.5 text-xs text-muted-foreground">
-                {t("chat.plusMenu.add", "添加")}
-              </div>
-              {uploadActions.map((action) => (
+              {primaryActions.map((action) => (
                 <MenuItem
                   key={action.key}
-                  disabled={uploading}
+                  disabled={action.disabled}
+                  closeOnClick={action.closeOnClick}
                   data-testid={action.testId}
                   className={FULL_ROW_CLASS}
-                  onClick={() => {
-                    setPlusOpen(false);
-                    closeCompactPicker();
-                    action.onClick();
-                  }}
+                  onClick={action.onClick}
                 >
                   <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4">
                     {action.icon}
                   </span>
                   <span className="font-medium">{action.label}</span>
-                </MenuItem>
-              ))}
-              {visibleItems.map((item) => (
-                <MenuItem
-                  key={item.key}
-                  closeOnClick={false}
-                  disabled={item.itemDisabled}
-                  title={item.title}
-                  className={FULL_ROW_CLASS}
-                  onClick={() => openCompactPicker(item.key)}
-                >
-                  <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4">
-                    {item.icon}
-                  </span>
-                  <span className="font-medium">{item.label}</span>
-                  {item.count ? (
-                    <PlusMenuCount
-                      count={item.count}
-                      className={item.countClassName}
-                    />
-                  ) : null}
-                  {item.meta ? (
-                    <span className="min-w-0 truncate text-muted-foreground">
-                      {item.meta}
+                  {action.shortcut ? (
+                    <span className="ml-auto text-xs text-muted-foreground">
+                      {action.shortcut}
                     </span>
                   ) : null}
                 </MenuItem>
               ))}
+
+              <MenuSeparator className="my-1" />
+
+              {quickEntryActions.map((action) => (
+                <MenuItem
+                  key={action.key}
+                  data-testid={action.testId}
+                  className={FULL_ROW_CLASS}
+                  onClick={action.onClick}
+                >
+                  <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4">
+                    {action.icon}
+                  </span>
+                  <span className="font-medium">{action.label}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {action.shortcut}
+                  </span>
+                </MenuItem>
+              ))}
+
+              {visibleItems.length > 0 && (
+                <>
+                  <MenuSeparator className="my-1" />
+                  {visibleItems.map((item) => (
+                    <MenuItem
+                      key={item.key}
+                      closeOnClick={false}
+                      disabled={item.itemDisabled}
+                      title={item.title}
+                      className={FULL_ROW_CLASS}
+                      onClick={() => openCompactPicker(item.key)}
+                    >
+                      <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4">
+                        {item.icon}
+                      </span>
+                      <span className="font-medium">{item.label}</span>
+                      {item.count ? (
+                        <PlusMenuCount
+                          count={item.count}
+                          className={item.countClassName}
+                        />
+                      ) : null}
+                      {item.meta ? (
+                        <span className="min-w-0 truncate text-muted-foreground">
+                          {item.meta}
+                        </span>
+                      ) : null}
+                    </MenuItem>
+                  ))}
+                </>
+              )}
             </>
           ) : (
             <div
@@ -327,7 +426,7 @@ export function ProjectComposerPlusMenu({
                 <span>{compactPickerTitle[compactPicker]}</span>
               </button>
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden *:min-h-0 *:flex-1">
-                {renderPickerBody(compactPicker)}
+                {renderPanelContent(compactPicker)}
               </div>
             </div>
           )}
@@ -352,49 +451,72 @@ export function ProjectComposerPlusMenu({
         <div className="relative w-max min-w-60 max-w-[min(440px,calc(100vw-32px))]">
           {!compactPicker ? (
             <div className="flex flex-col gap-0.5 p-1.5">
-              {uploadActions.map((action) => (
+              {primaryActions.map((action) => (
                 <button
                   key={action.key}
                   type="button"
-                  disabled={uploading}
+                  disabled={action.disabled}
                   data-testid={action.testId}
                   className={MOBILE_OVERFLOW_ITEM_CLASS}
-                  onClick={() => {
-                    setPlusOpen(false);
-                    closeCompactPicker();
-                    action.onClick();
-                  }}
+                  onClick={action.onClick}
                 >
                   <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
                     {action.icon}
                     <span>{action.label}</span>
                   </span>
+                  {action.shortcut ? (
+                    <span className="text-xs text-muted-foreground">
+                      {action.shortcut}
+                    </span>
+                  ) : null}
                 </button>
               ))}
               <div className="my-1 h-px bg-border/45 dark:bg-white/6" />
-              {visibleItems.map((item) => (
+              {quickEntryActions.map((action) => (
                 <button
-                  key={item.key}
+                  key={action.key}
                   type="button"
-                  disabled={item.itemDisabled}
+                  data-testid={action.testId}
                   className={MOBILE_OVERFLOW_ITEM_CLASS}
-                  onClick={() => openCompactPicker(item.key)}
+                  onClick={action.onClick}
                 >
                   <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
-                    {item.icon}
-                    <span>{item.label}</span>
-                    {item.count ? (
-                      <PlusMenuCount
-                        count={item.count}
-                        className={item.countClassName}
-                      />
-                    ) : null}
+                    {action.icon}
+                    <span>{action.label}</span>
                   </span>
-                  <span className={MOBILE_OVERFLOW_ITEM_META_CLASS}>
-                    <ChevronRight size={14} />
+                  <span className="text-xs text-muted-foreground">
+                    {action.shortcut}
                   </span>
                 </button>
               ))}
+              {visibleItems.length > 0 && (
+                <>
+                  <div className="my-1 h-px bg-border/45 dark:bg-white/6" />
+                  {visibleItems.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      disabled={item.itemDisabled}
+                      className={MOBILE_OVERFLOW_ITEM_CLASS}
+                      onClick={() => openCompactPicker(item.key)}
+                    >
+                      <span className={MOBILE_OVERFLOW_ITEM_MAIN_CLASS}>
+                        {item.icon}
+                        <span>{item.label}</span>
+                        {item.count ? (
+                          <PlusMenuCount
+                            count={item.count}
+                            className={item.countClassName}
+                          />
+                        ) : null}
+                      </span>
+                      <span className={MOBILE_OVERFLOW_ITEM_META_CLASS}>
+                        <ChevronRight size={14} />
+                      </span>
+                    </button>
+                  ))}
+                </>
+              )}
             </div>
           ) : (
             <div
@@ -410,7 +532,7 @@ export function ProjectComposerPlusMenu({
                 <span>{compactPickerTitle[compactPicker]}</span>
               </button>
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden *:min-h-0 *:flex-1">
-                {renderPickerBody(compactPicker)}
+                {renderPanelContent(compactPicker)}
               </div>
             </div>
           )}

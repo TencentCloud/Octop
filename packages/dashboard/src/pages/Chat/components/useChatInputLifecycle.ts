@@ -31,8 +31,11 @@ import {
   consumePendingPrefillAttachments,
   onSteerRestore,
   readInputDraft,
+  readInputDraftAttachments,
   writeInputDraft,
+  writeInputDraftAttachments,
 } from "../hooks/chatStore";
+import type { SessionArtifactItem } from "./ComposerArtifactPicker";
 
 /** Imperative handle exposed via ref for programmatic text injection. */
 export interface ChatInputHandle {
@@ -108,6 +111,8 @@ export interface ChatInputProps {
   contextMaxTokens?: number;
   decisionSaved?: number;
   managed?: boolean;
+  sessionArtifacts?: SessionArtifactItem[];
+  isRemoteOffline?: boolean;
   placeholder?: string;
   leading?: ReactNode;
   taskDock?: ReactNode;
@@ -283,7 +288,15 @@ export function useChatInputLifecycle({
     if (pendingAttachments.length > 0) {
       restoreAttachments(pendingAttachments);
     } else {
-      clearAttachments();
+      const savedDraftAttachments = readInputDraftAttachments(
+        agentId,
+        threadId,
+      );
+      if (savedDraftAttachments.length > 0) {
+        restoreAttachments(savedDraftAttachments);
+      } else {
+        clearAttachments();
+      }
     }
   }, [
     agentId,
@@ -369,6 +382,14 @@ export function useChatInputLifecycle({
     }, 250);
     return () => window.clearTimeout(timer);
   }, [text, agentId, threadId]);
+
+  useEffect(() => {
+    if (!agentId) return;
+    const timer = window.setTimeout(() => {
+      writeInputDraftAttachments(agentId, threadId, attachments);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [attachments, agentId, threadId]);
 
   return { nativeDropActive };
 }

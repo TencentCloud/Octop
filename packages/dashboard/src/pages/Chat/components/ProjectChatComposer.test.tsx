@@ -462,7 +462,7 @@ describe("ProjectChatComposer", () => {
     expect(onSend).toHaveBeenCalledWith("@src/app.ts", undefined);
   });
 
-  it("exposes direct one-click upload image, file, and folder items in the plus menu", async () => {
+  it("exposes PRD attachment actions in exact order without browser screenshot", async () => {
     const user = userEvent.setup();
 
     render(
@@ -482,13 +482,23 @@ describe("ProjectChatComposer", () => {
 
     await user.click(screen.getByTestId("composer-plus"));
     expect(
-      await screen.findByTestId("project-plus-upload-image"),
-    ).toHaveTextContent("上传图片");
+      await screen.findByTestId("project-plus-upload-file"),
+    ).toHaveTextContent("添加文件或照片…");
     expect(screen.getByTestId("project-plus-upload-file")).toHaveTextContent(
-      "上传文件",
+      "⌘U",
     );
     expect(screen.getByTestId("project-plus-upload-folder")).toHaveTextContent(
-      "上传文件夹",
+      "添加文件夹…",
+    );
+    expect(screen.getByTestId("project-plus-add-artifact")).toHaveTextContent(
+      "添加产物…",
+    );
+    expect(screen.queryByTestId("project-plus-browser-screenshot")).toBeNull();
+    expect(screen.getByTestId("project-plus-mention-file")).toHaveTextContent(
+      "提及文件",
+    );
+    expect(screen.getByTestId("project-plus-command")).toHaveTextContent(
+      "命令",
     );
   });
 

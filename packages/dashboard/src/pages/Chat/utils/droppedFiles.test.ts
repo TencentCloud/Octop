@@ -119,17 +119,22 @@ describe("snapshotDroppedEntries", () => {
     await expect(filesFromSnapshot(snapshot)).resolves.toEqual({
       files: [],
       truncated: false,
+      skippedDirectories: 0,
     });
   });
 
-  it("keeps the first 500 files and reports the rest", async () => {
+  it("keeps the first max files and reports the rest", async () => {
     const entries = Array.from({ length: MAX_CHAT_UPLOAD_FILES + 1 }, (_, i) =>
       fileEntry(new File(["x"], `f${i}.txt`)),
     );
     const collected = await filesFromSnapshot({
       entries,
+      directoryEntries: [],
       files: [],
       hadFileItems: true,
+      hasDirectories: false,
+      nonDiskItems: false,
+      messageImagePayload: null,
     });
     expect(collected.files).toHaveLength(MAX_CHAT_UPLOAD_FILES);
     expect(collected.truncated).toBe(true);
@@ -144,8 +149,12 @@ describe("snapshotDroppedEntries", () => {
     );
     expect(snapshot).toEqual<DropSnapshot>({
       entries: [],
+      directoryEntries: [],
       files: [],
       hadFileItems: false,
+      hasDirectories: false,
+      nonDiskItems: false,
+      messageImagePayload: null,
     });
   });
 });

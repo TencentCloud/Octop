@@ -303,11 +303,23 @@ def _workspace_path_from_block(block: dict[str, Any]) -> str | None:
     return None
 
 
+_MAX_INLINE_CONTENT_BYTES = 256 * 1024
+_MAX_FOLDER_SUMMARY_BYTES = 64 * 1024
+
+
+def _clip_utf8(text: str, max_bytes: int) -> str:
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    return encoded[:max_bytes].decode("utf-8", errors="ignore")
+
+
 def content_parts_from_dashboard_turn(turn: ChatTurnBody) -> list[ContentPart]:
     """Convert dashboard WS ``messages`` / ``text`` into gateway ContentParts.
 
-    Attachments must already live under workspace ``inbound/`` (via upload).
-    Preview URLs are ignored — only ``workspace_path`` matters.
+    Attachments must already live under workspace ``inbound/`` (via upload),
+    except inline folder summaries and inline pasted text blocks.
+    Preview URLs are ignored — only ``workspace_path`` matters for file bytes.
     """
     parts: list[ContentPart] = []
     text = _turn_plain_text(turn)
@@ -341,19 +353,65 @@ def content_parts_from_dashboard_turn(turn: ChatTurnBody) -> list[ContentPart]:
         if btype not in ("image", "file", "image_url"):
             continue
 
+        block_kind = str(block.get("kind") or "").strip().lower()
         path = _workspace_path_from_block(block)
+        media_type = _mime_from_block(block)
+        filename = str(
+            block.get("filename")
+            or block.get("name")
+            or (Path(path).name if path else "")
+            or "attachment"
+        )
+
+        if btype == "file" and block_kind == "folder":
+            folder_summary_raw = block.get("folder_summary")
+            if isinstance(folder_summary_raw, str) and folder_summary_raw.strip():
+                summary = _clip_utf8(folder_summary_raw.strip(), _MAX_FOLDER_SUMMARY_BYTES)
+                parts.append(
+                    TextContent(
+                        text=f"[Attachment Folder: {filename}]\n{summary}\n[/Attachment Folder]"
+                    )
+                )
+            elif path:
+                parts.append(
+                    FileContent(
+                        local_path=path,
+                        filename=filename,
+                        mime_type="inode/directory",
+                    )
+                )
+            continue
+
+        inline_content_raw = block.get("inline_content") if btype == "file" else None
+        inline_content = (
+            _clip_utf8(inline_content_raw, _MAX_INLINE_CONTENT_BYTES)
+            if isinstance(inline_content_raw, str) and inline_content_raw.strip()
+            else ""
+        )
+
+        if btype == "file" and block_kind == "pasted_text" and inline_content and not path:
+            parts.append(TextContent(text=inline_content))
+            continue
+
         if not path:
+            if inline_content:
+                parts.append(
+                    TextContent(
+                        text=f"[Attachment Content: {filename}]\n{inline_content}\n[/Attachment Content]"
+                    )
+                )
             # Upload always returns workspace_path; ignore preview-only blocks.
             continue
 
-        media_type = _mime_from_block(block)
-        filename = str(
-            block.get("filename") or block.get("name") or Path(path).name or "attachment"
-        )
-        use_vision = is_vision_attachment(
-            kind="image" if btype in ("image", "image_url") else btype,
-            media_type=media_type,
-            path=path,
+        force_file_link = bool(btype == "file" and block.get("force_file_link"))
+        use_vision = (
+            False
+            if force_file_link
+            else is_vision_attachment(
+                kind="image" if btype in ("image", "image_url") else btype,
+                media_type=media_type,
+                path=path,
+            )
         )
         if use_vision:
             parts.append(
@@ -371,7 +429,50 @@ def content_parts_from_dashboard_turn(turn: ChatTurnBody) -> list[ContentPart]:
                     mime_type=media_type or "application/octet-stream",
                 )
             )
+            if inline_content:
+                parts.append(
+                    TextContent(
+                        text=f"[Attachment Content: {filename}]\n{inline_content}\n[/Attachment Content]"
+                    )
+                )
     return parts
+
+
+def _folder_attachments_from_turn(turn: ChatTurnBody) -> list[dict[str, str]]:
+    """Extract folder metadata rows so history UI can render folder cards."""
+    rows: list[dict[str, str]] = []
+    for msg in reversed(turn.messages):
+        if not isinstance(msg, dict):
+            continue
+        if str(msg.get("role") or "").lower() != "user":
+            continue
+        content = msg.get("content")
+        if not isinstance(content, list):
+            break
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if str(block.get("type") or "") != "file":
+                continue
+            if str(block.get("kind") or "").lower() != "folder":
+                continue
+            filename = str(block.get("filename") or block.get("name") or "folder")
+            folder_path = str(
+                block.get("folder_path")
+                or block.get("workspace_path")
+                or block.get("workspacePath")
+                or filename
+            )
+            rows.append(
+                {
+                    "filename": filename,
+                    "media_type": "inode/directory",
+                    "kind": "folder",
+                    "workspace_path": folder_path,
+                }
+            )
+        break
+    return rows
 
 
 async def prepare_dashboard_turn(
@@ -502,6 +603,17 @@ async def prepare_dashboard_turn(
     )
     inbound_content = content_parts_from_dashboard_turn(turn)
     inbound_attachments = inbound_attachments_from_parts(inbound_content)
+    folder_attachments = _folder_attachments_from_turn(turn)
+    if folder_attachments:
+        existing_keys = {
+            (row.get("kind"), row.get("workspace_path"), row.get("filename"))
+            for row in inbound_attachments
+        }
+        for row in folder_attachments:
+            key = (row.get("kind"), row.get("workspace_path"), row.get("filename"))
+            if key not in existing_keys:
+                inbound_attachments.append(row)
+                existing_keys.add(key)
     return PreparedDashboardTurn(
         thread_id=thread_id,
         session_key=session_key,
