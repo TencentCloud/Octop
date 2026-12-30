@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -209,6 +209,8 @@ def _serialize_tree_thread(
         "created_at": row.created_at,
         "has_messages": has_messages,
         "pinned": row.pinned,
+        "archived": row.archived,
+        "archived_at": row.archived_at,
         "unread_count": unread_count,
         "contributed": bool(row.contributed),
         "owned": row.user_id == user_id,
@@ -251,6 +253,7 @@ async def get_workspace_policy(
 @router.get("/tree", summary="Read-only project workspaces tree with grouped threads")
 async def get_workspaces_tree(
     ungrouped_limit: int = Query(default=50, ge=1, le=200),
+    archived: Literal["active", "archived", "all"] = Query(default="active"),
     user: User = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
@@ -264,7 +267,9 @@ async def get_workspaces_tree(
         *(asyncio.to_thread(_probe_workspace_sync, ws) for ws in workspaces)
     )
 
-    all_threads = server.services.thread_repo.list_threads_for_user(user.id, limit=500)
+    all_threads = server.services.thread_repo.list_threads_for_user(
+        user.id, limit=500, archived=archived
+    )
     message_repo = server.services.thread_message_repo
     thread_ids = [t.thread_id for t in all_threads]
     ids_with_messages = message_repo.threads_with_messages(thread_ids)
@@ -326,12 +331,26 @@ async def get_workspaces_tree(
         else:
             ungrouped.append(item)
 
+    ws_archived_counts: dict[str, int] = {}
+    agent_archived_counts: dict[str, int] = {}
+    ungrouped_archived_total = 0
+    archived_total = 0
+    for ws_id, aid, cnt in server.services.thread_repo.archived_counts_by_group(user.id):
+        archived_total += cnt
+        if ws_id and ws_id in active_ws_ids:
+            ws_archived_counts[ws_id] = ws_archived_counts.get(ws_id, 0) + cnt
+        elif not is_project_runtime_id(aid):
+            agent_archived_counts[aid] = agent_archived_counts.get(aid, 0) + cnt
+        else:
+            ungrouped_archived_total += cnt
+
     workspace_payloads = []
     for ws, (path_status, is_git) in zip(workspaces, probe_results, strict=True):
         payload = _serialize_workspace(
             ws, path_status=path_status, is_git_repo=is_git, server=server
         )
         payload["threads"] = by_ws.get(ws.workspace_id, [])
+        payload["archived_thread_count"] = ws_archived_counts.get(ws.workspace_id, 0)
         workspace_payloads.append(payload)
 
     has_more_ungrouped = len(ungrouped) > ungrouped_limit
@@ -341,6 +360,9 @@ async def get_workspaces_tree(
         "ungrouped_threads": ungrouped[:ungrouped_limit],
         "ungrouped_total": len(ungrouped),
         "has_more_ungrouped": has_more_ungrouped,
+        "archived_total": archived_total,
+        "agent_archived_counts": agent_archived_counts,
+        "ungrouped_archived_total": ungrouped_archived_total,
     }
 
 

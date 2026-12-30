@@ -308,6 +308,15 @@ class SessionRepo:
         with self._db.transaction() as conn:
             conn.execute("DELETE FROM sessions WHERE thread_id = ?", (thread_id,))
 
+    def delete_virtual_for_user_thread(self, thread_id: str, user_id: int) -> None:
+        """Unbind dashboard/CLI sessions pointing at an archived thread (preserve IM sessions)."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "DELETE FROM sessions "
+                "WHERE thread_id = ? AND user_id = ? AND channel_type IN ('dashboard', 'cli')",
+                (thread_id, user_id),
+            )
+
     def increment_unread(self, session_key: str, *, delta: int = 1) -> None:
         with self._db.transaction() as conn:
             conn.execute(

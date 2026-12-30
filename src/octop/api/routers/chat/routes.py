@@ -362,6 +362,8 @@ async def resume_hitl(
     from octop.api.routers.chat.history import _require_thread  # noqa: PLC0415
 
     thread_row = _require_thread(server, agent_id, body.thread_id, user, None)
+    if getattr(thread_row, "archived", False):
+        server.app_runtime.gateway.thread_registry.unarchive_thread(body.thread_id)
     processor = server.app_runtime.gateway.processor
     hitl_coordinator = processor.hitl_coordinator
     requested_id = (body.pending_id or "").strip()

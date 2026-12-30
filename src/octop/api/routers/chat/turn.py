@@ -171,6 +171,8 @@ async def resolve_thread_id(
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"thread {thread_id!r} not found")
         if not thread_visible_to(row, user_id):
             raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
+        if row.archived:
+            thread_registry.unarchive_thread(thread_id)
         await thread_registry.rebind(
             session_key=sk,
             thread_id=thread_id,
@@ -181,12 +183,19 @@ async def resolve_thread_id(
     bound = thread_registry.get_bound_thread_id(sk)
     if bound:
         bound_row = thread_registry.get_thread(bound)
+        if bound_row is None or bound_row.archived:
+            tid = await thread_registry.reset(
+                agent_id=agent_id,
+                user_id=user_id,
+                channel_type=ThreadRegistry.CHANNEL_DASHBOARD,
+                channel_subject_id=str(user_id),
+            )
+            return tid, sk
         if requested_workspace_id:
             # Never hijack an existing non-empty thread or a thread bound to another workspace.
-            if (
-                bound_row is not None
-                and bound_row.last_active == 0
-                and bound_row.workspace_id in (None, requested_workspace_id)
+            if bound_row.last_active == 0 and bound_row.workspace_id in (
+                None,
+                requested_workspace_id,
             ):
                 return bound, sk
             tid = await thread_registry.reset(

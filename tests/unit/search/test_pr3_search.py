@@ -911,12 +911,24 @@ def test_http_recent_visibility_order_and_revocation(env: dict) -> None:
         "anchor_key": None,
         "last_active": 20,
         "generation": 7,
+        "archived": False,
+        "archived_at": None,
     }
     assert client.get(path, params={"limit": 2}).json()["items"] == items[:2]
     assert client.get(path, params={"agent_id": "shared"}).json()["items"] == items[:2]
     assert client.get(path, params={"agent_id": "unknown"}).status_code == 404
     assert client.get(path, params={"as_user": other}).status_code == 403
     assert not env["worker"].activated
+
+    # Archived threads stay hidden from recent() but remain searchable with archived=True.
+    repos.thread_repo.set_archived("own-shared", True)
+    recent_after_archive = client.get(path).json()["items"]
+    assert "own-shared" not in [row["thread_id"] for row in recent_after_archive]
+    search_hits = client.get("/api/threads/search", params={"q": "own-shared"}).json()["items"]
+    hit = next(row for row in search_hits if row["thread_id"] == "own-shared")
+    assert hit["archived"] is True
+    assert isinstance(hit["archived_at"], int)
+    repos.thread_repo.set_archived("own-shared", False)
 
     repos.thread_repo.set_contributed("contrib", False)
     assert client.get(path).json()["items"] == items[1:]
