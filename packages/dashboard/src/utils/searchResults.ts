@@ -1,3 +1,4 @@
+import { unionBy } from "es-toolkit";
 import type {
   ConversationHitItem,
   FileHitItem,
@@ -45,15 +46,7 @@ export function mergePage(
     hits: T[],
     key: (hit: T) => string,
   ): SearchList<T> {
-    const seen = new Set(list.items.map(key));
-    const items = list.items.slice();
-    for (const hit of hits) {
-      const id = key(hit);
-      if (!seen.has(id)) {
-        items.push(hit);
-        seen.add(id);
-      }
-    }
+    const items = unionBy(list.items, hits, key);
     const nextCursor =
       response.next_cursor === list.nextCursor ? null : response.next_cursor;
     return {

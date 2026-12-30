@@ -1,10 +1,5 @@
-import {
-  useState,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useCallback,
-} from "react";
+import { useUnmountedRef } from "ahooks";
+import { useState, useEffect, useEffectEvent, useCallback } from "react";
 import api from "../api";
 import { bridgeApi } from "../api/modules/bridge";
 import { getWsUrl } from "../api/config";
@@ -78,14 +73,7 @@ export function useBrowserSessionState(
     useState<DisplayEnvironment>("headless-server");
   const [isConnected, setIsConnected] = useState(false);
 
-  const unmountedRef = useRef(false);
-
-  useEffect(() => {
-    unmountedRef.current = false;
-    return () => {
-      unmountedRef.current = true;
-    };
-  }, []);
+  const unmountedRef = useUnmountedRef();
 
   // ── HTTP fetch (initial + fallback) ──────────────────────────────────
 
@@ -109,7 +97,7 @@ export function useBrowserSessionState(
     } catch {
       // octop-browser / bridge tunnel may be unavailable — ignore
     }
-  }, [bridgeConnectionId]);
+  }, [bridgeConnectionId, unmountedRef]);
 
   const readConversationId = useEffectEvent(() => conversationId);
 

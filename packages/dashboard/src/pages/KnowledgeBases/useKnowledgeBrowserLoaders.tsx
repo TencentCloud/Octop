@@ -1,3 +1,4 @@
+import { omit } from "es-toolkit";
 import { message } from "@octop/ui";
 import { useCallback, useEffect, useMemo } from "react";
 import { Folder } from "lucide-react";
@@ -220,9 +221,7 @@ export function useKnowledgeBrowserLoaders(
       generations.delete(key);
       setFolderPages((prev) => {
         if (!prev[key]) return prev;
-        const next = { ...prev };
-        delete next[key];
-        return next;
+        return omit(prev, [key]);
       });
     };
   }, [

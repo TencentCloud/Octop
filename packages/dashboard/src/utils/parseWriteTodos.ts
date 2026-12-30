@@ -1,3 +1,5 @@
+import { isNotNil } from "es-toolkit";
+
 export type TodoItemStatus =
   | "pending"
   | "in_progress"
@@ -68,7 +70,7 @@ function parseTodoPayload(raw: unknown): TodoListItem[] {
   if (Array.isArray(raw)) {
     return raw
       .map((item, index) => normalizeTodo(item, index))
-      .filter((item): item is TodoListItem => item !== null);
+      .filter(isNotNil);
   }
   if (typeof raw === "object") {
     const obj = raw as Record<string, unknown>;
@@ -76,7 +78,7 @@ function parseTodoPayload(raw: unknown): TodoListItem[] {
     if (Array.isArray(candidates)) {
       return candidates
         .map((item, index) => normalizeTodo(item, index))
-        .filter((item): item is TodoListItem => item !== null);
+        .filter(isNotNil);
     }
   }
   return [];

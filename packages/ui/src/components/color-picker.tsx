@@ -9,6 +9,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { clamp } from "es-toolkit";
 import { ChevronDown } from "lucide-react";
 
 import { Portal, useDismiss, useFloating } from "../lib/floating";
@@ -42,10 +43,6 @@ interface HslColor {
   h: number;
   s: number;
   l: number;
-}
-
-function clamp(n: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, n));
 }
 
 function normalizeHex(input: string): string | null {

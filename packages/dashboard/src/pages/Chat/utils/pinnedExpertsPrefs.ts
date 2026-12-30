@@ -1,3 +1,5 @@
+import { uniq } from "es-toolkit";
+
 /** localStorage preference: experts pinned to the top of the chat nav. */
 
 export const PINNED_EXPERTS_STORAGE_KEY = "octop:pinned-experts";
@@ -39,10 +41,7 @@ export function writePinnedExpertIds(
   userId?: number | null,
 ): void {
   try {
-    const unique: string[] = [];
-    for (const id of ids) {
-      if (id.length > 0 && !unique.includes(id)) unique.push(id);
-    }
+    const unique = uniq([...ids].filter((id) => id.length > 0));
     const key = pinnedExpertsStorageKey(userId);
     if (unique.length === 0) {
       localStorage.removeItem(key);

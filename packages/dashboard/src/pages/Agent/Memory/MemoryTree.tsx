@@ -1,3 +1,4 @@
+import { omit, sumBy } from "es-toolkit";
 import SectionIcon from "./shared/SectionIcon";
 import { useEffect, useRef, useState, useId } from "react";
 import { Button, Skeleton } from "@octop/ui";
@@ -125,11 +126,7 @@ function TopicTree({
 
   function invalidateBranch(entityId: string) {
     started.current.delete(entityId);
-    setBranches((old) => {
-      const next = { ...old };
-      delete next[entityId];
-      return next;
-    });
+    setBranches((old) => omit(old, [entityId]));
   }
 
   // Fetch only open branches. The identity token also rejects stale retry results.
@@ -197,7 +194,7 @@ function TopicTree({
       },
     });
   }
-  const count = topics.reduce((sum, topic) => sum + topic.atom_count, 0);
+  const count = sumBy(topics, (topic) => topic.atom_count);
   const openTree = t("memory.topicBrowser.open", "查看完整记忆树");
   const retry = t("common.retry", "重试");
   return (

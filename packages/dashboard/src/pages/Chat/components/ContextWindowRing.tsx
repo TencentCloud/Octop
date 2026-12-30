@@ -1,3 +1,4 @@
+import { sumBy } from "es-toolkit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -258,7 +259,7 @@ export default function ContextWindowRing({
             { key: "conversation", tokens: displayUsed },
           ] as ContextUsageBreakdown["segments"])
         : display.segments;
-  const segmentTotal = segments.reduce((sum, item) => sum + item.tokens, 0);
+  const segmentTotal = sumBy(segments, (item) => item.tokens);
   // The legend row matches 本会话累计. The snapshot field is only the latest
   // model call, which is much smaller once a turn has called the model again.
   const savedTokens =

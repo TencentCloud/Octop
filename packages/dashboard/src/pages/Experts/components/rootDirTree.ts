@@ -1,3 +1,5 @@
+import { isNotNil } from "es-toolkit";
+
 export interface DirTreeNode {
   value: string;
   title: string;
@@ -107,9 +109,7 @@ export function sanitizeTree(
     const key = compareKey(node.value);
     if (seen.has(key)) return null;
     seen.add(key);
-    const children = (node.children ?? [])
-      .map(walk)
-      .filter((child): child is DirTreeNode => child != null);
+    const children = (node.children ?? []).map(walk).filter(isNotNil);
     return {
       ...node,
       children: children.length > 0 ? children : undefined,

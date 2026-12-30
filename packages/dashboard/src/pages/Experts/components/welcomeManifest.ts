@@ -1,3 +1,4 @@
+import { isPlainObject } from "es-toolkit";
 import type { LocalizedText } from "@/utils/localizedText";
 
 export interface QuickPrompt {
@@ -67,7 +68,7 @@ export function parseManifestObject(
   if (!text) return { ok: true, value: {} };
   try {
     const parsed: unknown = JSON.parse(text);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    if (isPlainObject(parsed)) {
       return { ok: true, value: parsed as Record<string, unknown> };
     }
   } catch {

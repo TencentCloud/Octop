@@ -1,3 +1,4 @@
+import { isNotNil } from "es-toolkit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -33,7 +34,6 @@ import {
   resolveModelLogo,
   type ChatInputActionsRowProps,
   type CompactPickerKey,
-  type ToolbarPickerKey,
 } from "./chatInputActionsStyles";
 import { useChatModelPicker } from "./useChatModelPicker";
 
@@ -222,7 +222,7 @@ export default function ChatInputActionsRow({
       showExpertPicker ? "expert" : null,
       showSubagentPicker ? "subagent" : null,
     ] as const
-  ).filter((key): key is ToolbarPickerKey => key !== null);
+  ).filter(isNotNil);
 
   const flattenOverflow =
     !useCompactControls && overflowKeys.length > 0 && overflowKeys.length < 3;

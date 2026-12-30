@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useInterval } from "ahooks";
+import { useState } from "react";
 import { Button, Progress, Spin } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import type { MemoryMaintenanceStatus } from "../hooks/useMemoryMaintenance";
@@ -32,11 +33,7 @@ export default function MemoryMaintenanceBanner({
   const terminal = ["done", "failed", "skipped"].includes(status.phase);
   const resultKey = `${status.started_at ?? status.updated_at ?? ""}:${status.phase}`;
 
-  useEffect(() => {
-    if (terminal) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [terminal]);
+  useInterval(() => setNow(Date.now()), terminal ? undefined : 1000);
 
   const end = terminal
     ? (status.updated_at ?? status.started_at ?? now / 1000)

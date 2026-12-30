@@ -1,3 +1,4 @@
+import { uniq } from "es-toolkit";
 import { ASK_USER_TOOL_NAME } from "@/api/types/hitl";
 import type { ComputerUseStatus } from "@/api/modules/computerUse";
 import type { ConnectorInstance } from "@/api/modules/connectors";
@@ -96,7 +97,7 @@ export function turnConnectors(instances: ConnectorInstance[]): string[] {
           item.usable !== false),
     )
     .map((item) => item.mcp_server_name);
-  return [...new Set(names)];
+  return uniq(names);
 }
 
 export function setupNeed(

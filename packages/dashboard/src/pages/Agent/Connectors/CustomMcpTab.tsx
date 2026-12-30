@@ -1,3 +1,4 @@
+import { omit } from "es-toolkit";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Spin } from "@octop/ui";
 import { message } from "@/utils/message";
@@ -231,9 +232,7 @@ export function CustomMcpTab({ focusServerName }: CustomMcpTabProps) {
     syncJsonFromCards(nextCards);
     setProbeResults((prev) => {
       if (!(key in prev)) return prev;
-      const next = { ...prev };
-      delete next[key];
-      return next;
+      return omit(prev, [key]);
     });
     setOauthAvailable((prev) => {
       if (!(key in prev)) return prev;
@@ -267,9 +266,7 @@ export function CustomMcpTab({ focusServerName }: CustomMcpTabProps) {
   const clearProbeResult = (key: string) => {
     setProbeResults((prev) => {
       if (!(key in prev)) return prev;
-      const next = { ...prev };
-      delete next[key];
-      return next;
+      return omit(prev, [key]);
     });
     setOauthAvailable((prev) => {
       if (!(key in prev)) return prev;

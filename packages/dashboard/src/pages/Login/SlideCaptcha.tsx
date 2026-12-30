@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCommittedRef } from "@octop/ui";
 import { Check, ChevronRight } from "lucide-react";
@@ -78,7 +79,7 @@ export default function SlideCaptcha({
   );
 
   const clampOffset = (raw: number, max: number) =>
-    Math.min(max, Math.max(0, raw));
+    clamp(raw, 0, Math.max(0, max));
 
   const beginDrag = (clientX: number) => {
     if (verifiedRef.current) return;

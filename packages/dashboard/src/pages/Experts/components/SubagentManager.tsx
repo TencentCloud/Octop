@@ -2,6 +2,7 @@
  * SubagentManager — reusable subagent management content.
  * Used inside SubagentCatalogDrawer (Drawer) and Subagents page.
  */
+import { useDebounce } from "ahooks";
 import {
   useCallback,
   useEffect,
@@ -108,7 +109,9 @@ export default function SubagentManager({
   const [loadingInstalled, setLoadingInstalled] = useState(false);
   const [activeTab, setActiveTab] = useState(initialTab);
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const trimmedSearch = search.trim();
+  const debouncedRaw = useDebounce(trimmedSearch, { wait: 250 });
+  const debouncedSearch = trimmedSearch ? debouncedRaw : "";
   const [installingSlug, setInstallingSlug] = useState<string | null>(null);
   const [installedSlugs, setInstalledSlugs] = useState<Set<string>>(
     () => new Set(initialInstalled ?? []),
@@ -133,11 +136,6 @@ export default function SubagentManager({
   useEffect(() => {
     if (initialInstalled) setInstalledSlugs(new Set(initialInstalled));
   }, [installedKey, initialInstalled]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [search]);
 
   const loadInstalled = useCallback(async () => {
     if (!agentReady) {
@@ -177,7 +175,6 @@ export default function SubagentManager({
   useEffect(() => {
     setActiveTab(initialTab);
     setSearch("");
-    setDebouncedSearch("");
     void loadCatalog();
     void loadInstalled();
   }, [agentId, initialTab, loadCatalog, loadInstalled]);

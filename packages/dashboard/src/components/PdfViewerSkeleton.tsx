@@ -1,9 +1,11 @@
+import { clamp } from "es-toolkit";
+
 /** Thin top progress bar: real percent while downloading, sliding
  *  (indeterminate) while pdf.js parses. */
 export function PdfLoadingBar({ percent }: { percent?: number | null }) {
   const clamped =
     percent != null && Number.isFinite(percent)
-      ? Math.max(2, Math.min(100, Math.round(percent)))
+      ? clamp(Math.round(percent), 2, 100)
       : null;
   return (
     <div

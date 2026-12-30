@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useTimeout } from "ahooks";
+import { useState } from "react";
 import {
   Tooltip,
   Dialog,
@@ -278,17 +279,16 @@ export default function PwaInstallPrompt({
  */
 export function PwaAutoPrompt() {
   const [show, setShow] = useState(false);
+  const [shouldPrompt] = useState(
+    () =>
+      isIosDevice() &&
+      !isStandalone() &&
+      !isDesktopShell() &&
+      !localStorage.getItem(DISMISSED_KEY) &&
+      !localStorage.getItem(IOS_SHOWN_KEY),
+  );
 
-  useEffect(() => {
-    if (!isIosDevice() || isStandalone() || isDesktopShell()) return;
-    if (
-      localStorage.getItem(DISMISSED_KEY) ||
-      localStorage.getItem(IOS_SHOWN_KEY)
-    )
-      return;
-    const t = setTimeout(() => setShow(true), 4000);
-    return () => clearTimeout(t);
-  }, []);
+  useTimeout(() => setShow(true), shouldPrompt ? 4000 : undefined);
 
   const handleClose = () => {
     localStorage.setItem(IOS_SHOWN_KEY, "1");

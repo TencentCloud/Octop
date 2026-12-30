@@ -100,7 +100,7 @@ export function centeredRange(
   minimum: number,
   maximum: number,
 ): TrajectoryTimeRange {
-  const clampedWidth = Math.min(maximum - minimum, Math.max(0, width));
+  const clampedWidth = clamp(width, 0, Math.max(0, maximum - minimum));
   const start = Math.min(
     Math.max(center - clampedWidth / 2, minimum),
     maximum - clampedWidth,

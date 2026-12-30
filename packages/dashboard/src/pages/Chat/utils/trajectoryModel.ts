@@ -1,3 +1,4 @@
+import { isNotNil } from "es-toolkit";
 import type {
   TrajectoryEvent,
   TrajectoryKind,
@@ -469,9 +470,7 @@ export function collapseTurnRows(
     const rest = group.slice(1);
     const toolCalls = rest.filter((event) => event.kind === "tool").length;
     const requestSeqs = new Set(
-      rest
-        .map((event) => event.request_seq)
-        .filter((value): value is number => value != null),
+      rest.map((event) => event.request_seq).filter(isNotNil),
     );
     const steps =
       requestSeqs.size > 0

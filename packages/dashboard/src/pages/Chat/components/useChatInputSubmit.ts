@@ -6,6 +6,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
+import { clamp } from "es-toolkit";
 import { message, Modal } from "@octop/ui";
 import type { TFunction } from "i18next";
 import { textAssistApi } from "@/api/modules/textAssist";
@@ -331,7 +332,7 @@ export function useChatInputSubmit<
       document.body.appendChild(clone);
       const h = clone.scrollHeight;
       document.body.removeChild(clone);
-      return Math.max(Math.min(h, 160), MIN_TEXTAREA_HEIGHT);
+      return clamp(h, MIN_TEXTAREA_HEIGHT, 160);
     })();
     const current = ta.getBoundingClientRect().height;
     if (Math.abs(target - current) < 0.5) return; // height unchanged

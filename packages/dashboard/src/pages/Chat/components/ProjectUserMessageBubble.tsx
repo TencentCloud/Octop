@@ -1,3 +1,4 @@
+import { noop } from "es-toolkit";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, FileText, GraduationCap, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -41,8 +42,6 @@ interface ProjectUserMessageBubbleProps {
   onWithdrawSteer?: (messageId: string) => void;
   compact?: boolean;
 }
-
-const noop = () => undefined;
 
 function ProjectInlineChip({
   segment,

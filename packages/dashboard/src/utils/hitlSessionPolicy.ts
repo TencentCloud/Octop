@@ -1,3 +1,4 @@
+import { isPlainObject, union, uniq } from "es-toolkit";
 import type {
   HitlDecisionHandler,
   HitlSessionMode,
@@ -9,7 +10,7 @@ export type { HitlDecisionHandler, HitlSessionMode, HitlSessionPolicy };
 export const DEFAULT_HITL_SESSION_POLICY: HitlSessionPolicy = { mode: "ask" };
 
 export function parseHitlSessionPolicy(value: unknown): HitlSessionPolicy {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     return DEFAULT_HITL_SESSION_POLICY;
   }
   const raw = value as { mode?: unknown; tools?: unknown };
@@ -24,7 +25,7 @@ export function parseHitlSessionPolicy(value: unknown): HitlSessionPolicy {
         )
       : [];
     return tools.length
-      ? { mode: "smart", tools: [...new Set(tools)] }
+      ? { mode: "smart", tools: uniq(tools) }
       : { mode: "smart" };
   }
   if (raw.mode === "allow_tools") {
@@ -35,7 +36,7 @@ export function parseHitlSessionPolicy(value: unknown): HitlSessionPolicy {
         )
       : [];
     if (tools.length === 0) return DEFAULT_HITL_SESSION_POLICY;
-    return { mode: "allow_tools", tools: [...new Set(tools)] };
+    return { mode: "allow_tools", tools: uniq(tools) };
   }
   return DEFAULT_HITL_SESSION_POLICY;
 }
@@ -56,7 +57,7 @@ export function mergeAllowTools(
   const extra = names
     .map((name) => name.trim())
     .filter((name) => name.length > 0);
-  const tools = [...new Set([...(current.tools ?? []), ...extra])];
+  const tools = union(current.tools ?? [], extra);
   if (tools.length === 0) return DEFAULT_HITL_SESSION_POLICY;
   if (current.mode === "smart") return { mode: "smart", tools };
   return { mode: "allow_tools", tools };

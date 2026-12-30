@@ -1,3 +1,4 @@
+import { isPlainObject } from "es-toolkit";
 import { octopAgentsApi } from "../api/modules/octopAgents";
 import type { AgentRuntimeApiFields } from "../utils/agentRuntimeConfig";
 import { toBridgeShadowAgentId } from "../utils/remoteExpert";
@@ -353,7 +354,7 @@ function bridgeShadowConfig(value: unknown): Record<string, unknown> {
     out.conversation_mode = mode;
   }
   const backend = src.backend;
-  if (backend && typeof backend === "object" && !Array.isArray(backend)) {
+  if (isPlainObject(backend)) {
     out.backend = backend;
   }
   return out;

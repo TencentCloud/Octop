@@ -2,6 +2,7 @@
  * Embeddable per-agent channels grid (preset cards + ChannelDrawer).
  * Lives under Agent/Channels — shared by Personalization tab and Experts drawer.
  */
+import { isPlainObject, omitBy } from "es-toolkit";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Form, Button, Empty } from "@octop/ui";
 import { message } from "@/utils/message";
@@ -71,7 +72,7 @@ function configFromFormValues(
     const trimmed = __raw_config.trim();
     if (trimmed) {
       const parsed = JSON.parse(trimmed) as Record<string, unknown>;
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      if (isPlainObject(parsed)) {
         config = parsed;
       }
     }
@@ -316,9 +317,7 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
             ? { allow_all_channels: cfg.allow_all_channels !== false }
             : {}),
           __raw_config: JSON.stringify(
-            Object.fromEntries(
-              Object.entries(cfg).filter(([key]) => !kept.has(key)),
-            ),
+            omitBy(cfg, (_value, key) => kept.has(key)),
             null,
             2,
           ),

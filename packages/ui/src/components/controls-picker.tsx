@@ -9,6 +9,7 @@ import {
   type InputHTMLAttributes,
 } from "react";
 import dayjs, { type Dayjs } from "dayjs";
+import { range } from "es-toolkit";
 import { CalendarIcon, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { cn } from "../lib/utils";
@@ -47,7 +48,7 @@ function CalendarPanel({
   const daysInMonth = view.daysInMonth();
   const cells: Array<number | null> = [
     ...Array.from({ length: startWeekday }, () => null),
-    ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
+    ...range(1, daysInMonth + 1),
   ];
   while (cells.length % 7 !== 0) cells.push(null);
 

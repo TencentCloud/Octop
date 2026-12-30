@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import {
   layoutGraph,
@@ -110,7 +111,7 @@ export function useKnowledgeGraphLayout(
           ...size,
           margin: 56,
           maxStretch: embedded
-            ? Math.min(6, Math.max(1, currentNodes.length / 8))
+            ? clamp(currentNodes.length / 8, 1, 6)
             : undefined,
           minGap: embedded ? 42 : undefined,
         },

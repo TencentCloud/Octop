@@ -200,6 +200,9 @@ catalogs:
     dayjs:
       specifier: ^1.11.23
       version: 1.11.23
+    es-toolkit:
+      specifier: ^1.53.2
+      version: 1.53.2
     lucide-react:
       specifier: ^0.562.0
       version: 0.562.0
@@ -269,6 +272,9 @@ importers:
       dayjs:
         specifier: 'catalog:'
         version: 1.11.23
+      es-toolkit:
+        specifier: 'catalog:'
+        version: 1.53.2
       lucide-react:
         specifier: 'catalog:'
         version: 0.562.0(react@19.3.1)
@@ -345,6 +351,9 @@ importers:
       docx-preview:
         specifier: ^0.3.2
         version: 0.3.7
+      es-toolkit:
+        specifier: 'catalog:'
+        version: 1.53.2
       i18next:
         specifier: ^25.8.4
         version: 25.10.10(typescript@5.8.3)
@@ -535,6 +544,9 @@ importers:
       dayjs:
         specifier: 'catalog:'
         version: 1.11.23
+      es-toolkit:
+        specifier: 'catalog:'
+        version: 1.53.2
       i18next:
         specifier: ^25.8.4
         version: 25.10.10(typescript@5.8.3)

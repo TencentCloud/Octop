@@ -1,3 +1,4 @@
+import { omit } from "es-toolkit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Form } from "@octop/ui";
 import { message } from "@/utils/message";
@@ -365,9 +366,7 @@ export default function BridgeSettingsPanel({
       if (updated.status !== "connected") {
         setAgentsByConn((prev) => {
           if (!(updated.connection_id in prev)) return prev;
-          const next = { ...prev };
-          delete next[updated.connection_id];
-          return next;
+          return omit(prev, [updated.connection_id]);
         });
         return;
       }
@@ -459,9 +458,7 @@ export default function BridgeSettingsPanel({
             );
             setAgentsByConn((prev) => {
               if (!(row.connection_id in prev)) return prev;
-              const next = { ...prev };
-              delete next[row.connection_id];
-              return next;
+              return omit(prev, [row.connection_id]);
             });
             message.success(t("advancedSettings.bridge.deleted"));
             await refreshAgents({ silent: true, force: true });

@@ -1,3 +1,4 @@
+import { isPlainObject } from "es-toolkit";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import type { ToolRenderProps } from "../types";
@@ -30,10 +31,7 @@ export function BuiltinOctopUiFallback({
 }: ToolRenderProps & { annotateMissingPlugin?: boolean }) {
   const { t } = useTranslation();
   if (isSilentPluginUiData(data)) return null;
-  const obj =
-    data && typeof data === "object" && !Array.isArray(data)
-      ? (data as Record<string, unknown>)
-      : null;
+  const obj = isPlainObject(data) ? (data as Record<string, unknown>) : null;
   const showReturnedText = annotateMissingPlugin && Boolean(textFallback);
   const title = showReturnedText
     ? displayName || toolName || "Tool result"

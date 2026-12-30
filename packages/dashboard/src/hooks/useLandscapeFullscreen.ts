@@ -1,4 +1,5 @@
-import { useCallback, useEffect, type RefObject } from "react";
+import { useEventListener } from "ahooks";
+import { useCallback, type RefObject } from "react";
 
 interface UseLandscapeFullscreenOptions {
   isMobile: boolean;
@@ -49,16 +50,15 @@ export function useLandscapeFullscreen(
     }
   }, [containerRef, isMobile, onError]);
 
-  useEffect(() => {
-    const onFullscreenChange = () => {
+  useEventListener(
+    "fullscreenchange",
+    () => {
       if (!document.fullscreenElement) {
         tryUnlockOrientation();
       }
-    };
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () =>
-      document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, []);
+    },
+    { target: () => document },
+  );
 
   return toggle;
 }
