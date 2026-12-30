@@ -34,6 +34,10 @@ export function ChatNavDrawers({
       ),
     [agents],
   );
+  const [teamDrawerMounted, setTeamDrawerMounted] = useState(scope === "teams");
+  if (scope === "teams" && !teamDrawerMounted) {
+    setTeamDrawerMounted(true);
+  }
   return (
     <>
       <ExpertCreateDrawer
@@ -44,9 +48,9 @@ export function ChatNavDrawers({
           void refresh({ silent: true, force: true });
         }}
       />
-      {scope === "teams" ? (
+      {teamDrawerMounted ? (
         <TeamDrawer
-          open
+          open={scope === "teams"}
           mode="create"
           experts={members}
           onClose={onClose}
