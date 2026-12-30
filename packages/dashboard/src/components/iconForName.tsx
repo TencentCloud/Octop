@@ -9,7 +9,7 @@
  */
 
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Sparkles,
   Globe,
@@ -197,28 +197,25 @@ function ExpertIconImage({
   className?: string;
 }) {
   const { src, loadState } = useAuthImageSrc(url);
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const imgFailed = failedUrl === url;
   const [shown, setShown] = useState(false);
-  const fadeRef = useRef(false);
-  const seenUrl = useRef(url);
-  useEffect(() => {
-    setImgFailed(false);
-  }, [url]);
-  if (seenUrl.current !== url) {
-    seenUrl.current = url;
-    fadeRef.current = loadState === "loading";
-  } else if (loadState === "loading") {
-    fadeRef.current = true;
+  const [fadeForUrl, setFadeForUrl] = useState<string | null>(() =>
+    loadState === "loading" ? url : null,
+  );
+  if (loadState === "loading" && fadeForUrl !== url) {
+    setFadeForUrl(url);
   }
+  const shouldFade = fadeForUrl === url;
   const reveal = loadState === "ready" && Boolean(src) && !imgFailed;
   useEffect(() => {
-    if (!reveal || !fadeRef.current) {
+    if (!reveal || !shouldFade) {
       setShown(false);
       return;
     }
     const frame = requestAnimationFrame(() => setShown(true));
     return () => cancelAnimationFrame(frame);
-  }, [reveal, src]);
+  }, [reveal, shouldFade, src]);
   if (loadState === "error" || imgFailed) {
     return iconForName(iconName, size);
   }
@@ -232,7 +229,7 @@ function ExpertIconImage({
   const fillSlot = Boolean(className);
   const imageClass = cn(
     "absolute inset-0 block size-full rounded-[inherit]",
-    fadeRef.current &&
+    shouldFade &&
       (shown
         ? "opacity-100 transition-opacity duration-220 ease-[ease]"
         : "opacity-0"),
@@ -261,7 +258,7 @@ function ExpertIconImage({
           src={src}
           alt=""
           className={imageClass}
-          onError={() => setImgFailed(true)}
+          onError={() => setFailedUrl(url)}
           style={{ objectFit: cover ? "cover" : "contain" }}
         />
       ) : null}

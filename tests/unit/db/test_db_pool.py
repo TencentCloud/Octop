@@ -211,7 +211,7 @@ def test_run_migrations_idempotent(db: SqlitePool):
     assert {"last_turn_id", "last_turn_json"}.issubset(thread_cols)
     assert {"turn_id", "outcome_json"}.issubset(usage_cols)
     assert "idx_usage_chat_turn" in usage_indexes
-    assert v == 34
+    assert v == 35
     assert "login_failed_count" in cols
     assert "login_locked_until" in cols
     assert {"mfa_version", "mfa_failed_count", "mfa_locked_until", "password_version"}.issubset(
@@ -349,7 +349,7 @@ def test_migration_002_idempotent_when_column_already_present(tmp_path: Path) ->
     with pool.connect() as conn:
         v = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert v == 34
+    assert v == 35
     assert "mcp_servers" in cron_cols
     assert "skill_packages" in {
         r["name"]
@@ -493,7 +493,7 @@ def test_stuck_version_6_without_permissions_column_is_repaired(tmp_path: Path) 
     with pool.connect() as conn:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         version = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
-    assert version == 34
+    assert version == 35
     assert "permissions" in cols
 
 
@@ -518,7 +518,7 @@ def test_schema_v10_without_projection_tables_is_repaired(tmp_path: Path) -> Non
         }
         kb_cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert version == 34
+    assert version == 35
     assert {"thread_messages", "thread_history_projection", "trajectory_events"}.issubset(
         table_names
     )
@@ -553,7 +553,7 @@ def test_ahead_of_max_schema_version_clamps_to_max(tmp_path: Path) -> None:
             r["name"]
             for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
-    assert version == 34
+    assert version == 35
     assert "skill_package_id" in pkg_cols
     assert "published_expert_id" in pub_cols
     assert "user_invites" in invite_tables
@@ -646,7 +646,7 @@ def test_pre_squash_schema_version_clamped_and_knowledge_tables_filled(
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
         user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
-    assert version == 34
+    assert version == 35
     assert "permissions" in user_cols
     assert {
         "published_experts",
@@ -854,7 +854,7 @@ def test_v14_to_v15_adds_sso_provider_kind_without_rebuilding(tmp_path: Path) ->
         bound = conn.execute(
             "SELECT sso_provider_id FROM users WHERE username = 'sso-admin'"
         ).fetchone()[0]
-    assert version == 34
+    assert version == 35
     assert int(row["id"]) == int(provider_id)
     assert row["kind"] == "oidc"
     assert row["extra"] == "{}"
@@ -921,3 +921,59 @@ def test_transaction_completes_while_a_competing_writer_waits(
         keys = {row["k"] for row in conn.execute("SELECT k FROM scratch").fetchall()}
     assert keys == {"competitor", "ours"}
     competitor.close()
+
+
+def test_v34_drops_agent_fk_for_decoupled_project_threads(db: SqlitePool) -> None:
+    """After v34 migrations, threads/sessions accept ws_* project runtime IDs without agents FK."""
+    from octop.infra.db.migrate import _ensure_project_workspaces_schema
+
+    run_migrations(db)
+    # Re-running the idempotent helper must succeed cleanly.
+    _ensure_project_workspaces_schema(db)
+
+    with db.connect() as conn:
+        threads_fks = [
+            row["table"] for row in conn.execute("PRAGMA foreign_key_list(threads)").fetchall()
+        ]
+        sessions_fks = [
+            row["table"] for row in conn.execute("PRAGMA foreign_key_list(sessions)").fetchall()
+        ]
+        thread_cols = {r["name"] for r in conn.execute("PRAGMA table_info(threads)").fetchall()}
+    assert "agents" not in threads_fks
+    assert "agents" not in sessions_fks
+    assert {"workspace_id", "cwd", "expert_id", "workspace_snapshot_json"}.issubset(thread_cols)
+
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO users(username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
+            ("proj_u", "h", "admin", 1),
+        )
+        uid = int(conn.execute("SELECT id FROM users WHERE username = 'proj_u'").fetchone()["id"])
+        conn.execute(
+            "INSERT INTO threads(thread_id, agent_id, user_id, channel_type, session_key, "
+            "last_active, created_at, workspace_id, expert_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "thr_ws_1",
+                "ws_test123",
+                uid,
+                "dashboard",
+                "ws_test123:dashboard:1:dm",
+                0,
+                1,
+                "ws_test123",
+                None,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO sessions(session_key, agent_id, user_id, channel_type, thread_id, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            ("ws_test123:dashboard:1:dm", "ws_test123", uid, "dashboard", "thr_ws_1", 1),
+        )
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT agent_id, workspace_id, expert_id FROM threads WHERE thread_id='thr_ws_1'"
+        ).fetchone()
+    assert row["agent_id"] == "ws_test123"
+    assert row["workspace_id"] == "ws_test123"
+    assert row["expert_id"] is None

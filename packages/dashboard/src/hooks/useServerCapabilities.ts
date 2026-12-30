@@ -1,37 +1,25 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { octopSettingsApi } from "../api/modules/settings";
-
-/** Coalesce Header + Sidebar mounts so first paint hits capabilities once. */
-let inFlight: Promise<boolean> | null = null;
-
-async function loadMobileEnabled(): Promise<boolean> {
-  if (inFlight) return inFlight;
-  inFlight = octopSettingsApi
-    .capabilities()
-    .then((data) => Boolean(data.mobile?.enabled))
-    .catch(() => false)
-    .finally(() => {
-      inFlight = null;
-    });
-  return inFlight;
-}
+import { useAppQueryClient } from "../query/queryClient";
+import { queryKeys } from "../query/queryKeys";
 
 export function useServerCapabilities() {
-  const [mobileEnabled, setMobileEnabled] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const qc = useAppQueryClient();
+  const query = useQuery(
+    {
+      queryKey: queryKeys.server.capabilities(),
+      staleTime: Infinity,
+      queryFn: () =>
+        octopSettingsApi
+          .capabilities()
+          .then((data) => Boolean(data.mobile?.enabled))
+          .catch(() => false),
+    },
+    qc,
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-    void loadMobileEnabled().then((enabled) => {
-      if (!cancelled) {
-        setMobileEnabled(enabled);
-        setLoading(false);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  return { mobileEnabled, loading };
+  return {
+    mobileEnabled: query.data ?? false,
+    loading: query.isLoading,
+  };
 }

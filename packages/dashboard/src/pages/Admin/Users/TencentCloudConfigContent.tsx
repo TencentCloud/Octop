@@ -13,6 +13,7 @@ import {
   Tag,
   Tooltip,
   Typography,
+  useCommittedRef,
 } from "@octop/ui";
 import { Check, Copy, Lock, RefreshCw, Save, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -102,8 +103,7 @@ export default function TencentCloudConfigContent({
     useState<TencentLinkedMembersResponse | null>(null);
 
   const hydratingRef = useRef(false);
-  const tRef = useRef(t);
-  tRef.current = t;
+  const tRef = useCommittedRef(t);
 
   const enabled = Form.useWatch("enabled", form) ?? false;
   const displayName = Form.useWatch("display_name", form) ?? "";
@@ -132,9 +132,8 @@ export default function TencentCloudConfigContent({
       setMembersData(await tencentCloudAuthApi.getLinkedMembers());
     } catch {
       // Keep config form usable even if member list fails.
-    } finally {
-      setMembersLoading(false);
     }
+    setMembersLoading(false);
   }, []);
 
   const loadConfig = useCallback(async () => {
@@ -149,10 +148,9 @@ export default function TencentCloudConfigContent({
           tRef.current,
         ),
       );
-    } finally {
-      setLoading(false);
     }
-  }, [applyConfig]);
+    setLoading(false);
+  }, [applyConfig, tRef]);
 
   useEffect(() => {
     void loadConfig();
@@ -162,16 +160,15 @@ export default function TencentCloudConfigContent({
   const toggleEnabled = async (next: boolean) => {
     const previous = !next;
     const name = displayName.trim() || t("adminSso.tencent.kind");
+    const toast = next
+      ? t("adminSso.statusEnabled", { name })
+      : t("adminSso.statusDisabled");
     setToggling(true);
     try {
       const saved = await tencentCloudAuthApi.putAdminConfig({ enabled: next });
       applyConfig(saved);
-      onChanged?.();
-      message.success(
-        next
-          ? t("adminSso.statusEnabled", { name })
-          : t("adminSso.statusDisabled"),
-      );
+      if (onChanged) onChanged();
+      message.success(toast);
     } catch (error) {
       hydratingRef.current = true;
       form.setFieldsValue({ enabled: previous });
@@ -179,42 +176,40 @@ export default function TencentCloudConfigContent({
         hydratingRef.current = false;
       });
       message.error(apiErrorMessage(error, t("adminSso.saveFailed"), t));
-    } finally {
-      setToggling(false);
     }
+    setToggling(false);
   };
 
   const saveConfig = async (submitted: TencentFormValues) => {
     const stored = form.getFieldsValue(true) as Partial<TencentFormValues>;
     const values = { ...stored, ...submitted };
     setSaving(true);
+    const body: TencentAdminConfigPut = {
+      enabled: Boolean(values.enabled),
+      display_name: (values.display_name || "").trim(),
+      allow_oauth: Boolean(values.allow_oauth),
+      allow_cam: Boolean(values.allow_cam),
+      oauth_flow: values.oauth_flow === "callback" ? "callback" : "tccli",
+      oauth_app_id: (values.oauth_app_id || "").trim(),
+      oauth_authorize_url: (values.oauth_authorize_url || "").trim(),
+      oauth_token_url: (values.oauth_token_url || "").trim(),
+      oauth_sts_url: (values.oauth_sts_url || "").trim(),
+      oauth_scope: (values.oauth_scope || "").trim(),
+      dashboard_origin: (values.dashboard_origin || "").trim() || null,
+      auto_provision: Boolean(values.auto_provision),
+      allowed_account_ids: (values.allowed_account_ids || "").trim(),
+      grant_cloud_permission: Boolean(values.grant_cloud_permission),
+    };
+    const secret = (submitted.oauth_client_secret || "").trim();
+    if (secret) body.oauth_client_secret = secret;
     try {
-      const body: TencentAdminConfigPut = {
-        enabled: Boolean(values.enabled),
-        display_name: (values.display_name || "").trim(),
-        allow_oauth: Boolean(values.allow_oauth),
-        allow_cam: Boolean(values.allow_cam),
-        oauth_flow: values.oauth_flow === "callback" ? "callback" : "tccli",
-        oauth_app_id: (values.oauth_app_id || "").trim(),
-        oauth_authorize_url: (values.oauth_authorize_url || "").trim(),
-        oauth_token_url: (values.oauth_token_url || "").trim(),
-        oauth_sts_url: (values.oauth_sts_url || "").trim(),
-        oauth_scope: (values.oauth_scope || "").trim(),
-        dashboard_origin: (values.dashboard_origin || "").trim() || null,
-        auto_provision: Boolean(values.auto_provision),
-        allowed_account_ids: (values.allowed_account_ids || "").trim(),
-        grant_cloud_permission: Boolean(values.grant_cloud_permission),
-      };
-      const secret = (submitted.oauth_client_secret || "").trim();
-      if (secret) body.oauth_client_secret = secret;
       applyConfig(await tencentCloudAuthApi.putAdminConfig(body));
-      onChanged?.();
+      if (onChanged) onChanged();
       message.success(t("adminSso.saved"));
     } catch (error) {
       message.error(apiErrorMessage(error, t("adminSso.saveFailed"), t));
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   };
 
   const copyRedirectUri = async () => {

@@ -37,9 +37,8 @@ export function useCloudLink(
       await refreshAgents({ silent: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : t("liveControl.loadError"));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }, [connectionId, refreshAgents, t]);
 
   return { busy, error, reconnect };

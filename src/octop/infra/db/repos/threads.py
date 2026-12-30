@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from octop.infra.db.lease import (
+    LEASE_SECONDS,
+    claim_lease_sql,
+    opt_int,
+    release_lease_sql,
+    renew_lease_sql,
+)
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import (
     DbRow,
@@ -56,6 +64,13 @@ class ThreadRow:
     pending_plan_path: str | None = None
     hitl_policy: str | None = None
     contributed: bool = False
+    workspace_id: str | None = None
+    cwd: str | None = None
+    expert_id: str | None = None
+    workspace_snapshot_json: str | None = None
+    turn_lease_owner: str | None = None
+    turn_lease_token: str | None = None
+    turn_lease_until: int | None = None
 
     last_turn_json: str | None = field(default=None, repr=False)
 
@@ -92,6 +107,34 @@ class ThreadRow:
             last_turn_json = r["last_turn_json"]
         except (KeyError, IndexError):
             last_turn_json = None
+        try:
+            raw_workspace_id = r["workspace_id"]
+        except (KeyError, IndexError):
+            raw_workspace_id = None
+        try:
+            raw_cwd = r["cwd"]
+        except (KeyError, IndexError):
+            raw_cwd = None
+        try:
+            raw_expert_id = r["expert_id"]
+        except (KeyError, IndexError):
+            raw_expert_id = None
+        try:
+            raw_ws_snapshot = r["workspace_snapshot_json"]
+        except (KeyError, IndexError):
+            raw_ws_snapshot = None
+        try:
+            raw_lease_owner = r["turn_lease_owner"]
+        except (KeyError, IndexError):
+            raw_lease_owner = None
+        try:
+            raw_lease_token = r["turn_lease_token"]
+        except (KeyError, IndexError):
+            raw_lease_token = None
+        try:
+            raw_lease_until = r["turn_lease_until"]
+        except (KeyError, IndexError):
+            raw_lease_until = None
         return cls(
             id=r["id"],
             thread_id=r["thread_id"],
@@ -112,6 +155,23 @@ class ThreadRow:
             hitl_policy=str(hitl_policy) if hitl_policy else None,
             last_turn_json=last_turn_json,
             contributed=contributed,
+            workspace_id=str(raw_workspace_id).strip()
+            if isinstance(raw_workspace_id, str) and raw_workspace_id.strip()
+            else None,
+            cwd=str(raw_cwd).strip() if isinstance(raw_cwd, str) and raw_cwd.strip() else None,
+            expert_id=str(raw_expert_id).strip()
+            if isinstance(raw_expert_id, str) and raw_expert_id.strip()
+            else None,
+            workspace_snapshot_json=str(raw_ws_snapshot)
+            if isinstance(raw_ws_snapshot, str) and raw_ws_snapshot.strip()
+            else None,
+            turn_lease_owner=str(raw_lease_owner).strip()
+            if isinstance(raw_lease_owner, str) and raw_lease_owner.strip()
+            else None,
+            turn_lease_token=str(raw_lease_token).strip()
+            if isinstance(raw_lease_token, str) and raw_lease_token.strip()
+            else None,
+            turn_lease_until=opt_int(raw_lease_until),
         )
 
 
@@ -285,6 +345,141 @@ class ThreadRepo:
                 (user_id,),
             ).fetchall()
         return [(str(row["agent_id"]), str(row["thread_id"])) for row in rows]
+
+    def list_threads_for_user(
+        self,
+        user_id: int,
+        *,
+        limit: int = 500,
+    ) -> list[ThreadRow]:
+        """Return all threads owned by ``user_id`` ordered by pin and recent activity."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM threads WHERE user_id = ? "
+                "ORDER BY pinned DESC, "
+                "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
+                "thread_id DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
+        return map_rows(rows, ThreadRow)
+
+    def set_workspace(
+        self,
+        thread_id: str,
+        *,
+        workspace_id: str | None,
+        cwd: str | None | object = ...,
+        workspace_snapshot_json: str | None | object = ...,
+        expert_id: str | None | object = ...,
+    ) -> None:
+        """Bind or update a thread's workspace ownership (optionally pinning ``cwd`` / ``expert_id``)."""
+        clean_ws = (
+            workspace_id.strip() if isinstance(workspace_id, str) and workspace_id.strip() else None
+        )
+        sets = ["workspace_id = ?"]
+        params: list[Any] = [clean_ws]
+        if cwd is not ...:
+            sets.append("cwd = ?")
+            params.append(cwd.strip() if isinstance(cwd, str) and cwd.strip() else None)
+        if workspace_snapshot_json is not ...:
+            sets.append("workspace_snapshot_json = ?")
+            params.append(
+                workspace_snapshot_json
+                if isinstance(workspace_snapshot_json, str) and workspace_snapshot_json.strip()
+                else None
+            )
+        if expert_id is not ...:
+            sets.append("expert_id = ?")
+            params.append(
+                expert_id.strip() if isinstance(expert_id, str) and expert_id.strip() else None
+            )
+        params.append(thread_id)
+        with self._db.transaction() as conn:
+            conn.execute(f"UPDATE threads SET {', '.join(sets)} WHERE thread_id = ?", params)
+
+    def set_expert(self, thread_id: str, expert_id: str | None) -> ThreadRow | None:
+        """Update the optional associated expert for a project thread."""
+        clean_expert = (
+            expert_id.strip() if isinstance(expert_id, str) and expert_id.strip() else None
+        )
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE threads SET expert_id = ? WHERE thread_id = ?",
+                (clean_expert, thread_id),
+            )
+            row = conn.execute("SELECT * FROM threads WHERE thread_id = ?", (thread_id,)).fetchone()
+        return ThreadRow.from_row(row) if row else None
+
+    def list_by_workspace(
+        self,
+        workspace_id: str,
+        user_id: int,
+        *,
+        limit: int = 200,
+    ) -> list[ThreadRow]:
+        """Return threads bound to ``workspace_id`` owned by ``user_id``."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM threads WHERE workspace_id = ? AND user_id = ? "
+                "ORDER BY pinned DESC, "
+                "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
+                "thread_id DESC LIMIT ?",
+                (workspace_id, user_id, limit),
+            ).fetchall()
+        return map_rows(rows, ThreadRow)
+
+    def claim_turn_lease(
+        self,
+        thread_id: str,
+        *,
+        owner: str,
+        lease_seconds: int = LEASE_SECONDS,
+    ) -> str | None:
+        """Claim a single-writer turn lease on *thread_id*; returns fence token or ``None``."""
+        token = uuid.uuid4().hex
+        sql = claim_lease_sql(
+            self._db.dialect,
+            table="threads",
+            id_column="thread_id",
+            owner_column="turn_lease_owner",
+            token_column="turn_lease_token",
+            until_column="turn_lease_until",
+        )
+        with self._db.transaction() as conn:
+            row = conn.execute(sql, (owner, token, int(lease_seconds), thread_id)).fetchone()
+        return token if row is not None else None
+
+    def renew_turn_lease(
+        self,
+        thread_id: str,
+        *,
+        token: str,
+        lease_seconds: int = LEASE_SECONDS,
+    ) -> bool:
+        """Extend an active turn lease only if *token* still matches."""
+        sql = renew_lease_sql(
+            self._db.dialect,
+            table="threads",
+            id_column="thread_id",
+            token_column="turn_lease_token",
+            until_column="turn_lease_until",
+        )
+        with self._db.transaction() as conn:
+            cur = conn.execute(sql, (int(lease_seconds), thread_id, token))
+            return int(cur.rowcount or 0) > 0
+
+    def release_turn_lease(self, thread_id: str, *, token: str) -> bool:
+        """Release a turn lease only if *token* still matches."""
+        sql = release_lease_sql(
+            table="threads",
+            id_column="thread_id",
+            owner_column="turn_lease_owner",
+            token_column="turn_lease_token",
+            until_column="turn_lease_until",
+        )
+        with self._db.transaction() as conn:
+            cur = conn.execute(sql, (thread_id, token))
+            return int(cur.rowcount or 0) > 0
 
     def latest_user_activity(self, agent_id: str) -> int | None:
         """Latest thread touch for ``agent_id``, ignoring empty threads.

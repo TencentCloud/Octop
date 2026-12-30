@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useLayoutEffect,
+} from "react";
 import { beginPointerDragSession } from "./usePointerDragSession";
 
 interface UseHorizontalResizeOptions {
@@ -39,7 +45,9 @@ export function useHorizontalResize({
   const [size, setSize] = useState(() => loadSize(storageKey, defaultSize));
   const [isResizing, setIsResizing] = useState(false);
   const sizeRef = useRef(size);
-  sizeRef.current = size;
+  useLayoutEffect(() => {
+    sizeRef.current = size;
+  });
   const targetRef = useRef<HTMLElement | null>(null);
   const pendingRef = useRef<number | null>(null);
   const startRef = useRef({ x: 0, w: 0 });

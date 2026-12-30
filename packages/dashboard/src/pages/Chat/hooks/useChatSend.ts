@@ -13,6 +13,7 @@ import {
 } from "./useSessions";
 import type { HitlSessionPolicy } from "@/utils/hitlSessionPolicy";
 import * as chatStore from "./chatStore";
+import { notifyWorkspacesChanged } from "../../../layouts/ProjectWorkspaceLayout/projectStore";
 import { EMPTY_CHAT_SESSION_KEY, PENDING_THREAD_ID } from "../constants";
 import { localDirectoryMissing, pinLocalExecution } from "../localExecution";
 import { message } from "@/utils/message";
@@ -25,6 +26,7 @@ import {
 import { parseSkillSlugsInText } from "../utils/skillSlash";
 
 interface UseChatSendParams {
+  chatBasePath?: string;
   resolvedAgentId: string | null | undefined;
   activeThreadId: string | null;
   selectedModel: string | null;
@@ -39,12 +41,16 @@ interface UseChatSendParams {
   sessionMode?: string;
   hitlPolicy?: HitlSessionPolicy;
   defaultModel?: string | null;
+  workspaceId?: string | null;
   sendMessage: (
     text: string,
     agentId: string,
     options?: SendMessageOptions,
   ) => void;
-  createSession: () => { session: Session; resolvedId: Promise<string> };
+  createSession: (options?: { workspaceId?: string | null }) => {
+    session: Session;
+    resolvedId: Promise<string>;
+  };
   /** Called when auto-recording starts successfully from a pending message. */
   onAutoRecordingStarted?: (recordingId: string) => void;
   t: TFunction;
@@ -67,6 +73,7 @@ export type ChatSendOverrides = {
 };
 
 export function useChatSend({
+  chatBasePath = "/chat",
   resolvedAgentId,
   activeThreadId,
   selectedModel,
@@ -80,6 +87,7 @@ export function useChatSend({
   sessionMode,
   hitlPolicy,
   defaultModel,
+  workspaceId = null,
   sendMessage,
   createSession,
   onAutoRecordingStarted,
@@ -157,6 +165,7 @@ export function useChatSend({
           conversationMode: mode,
           hitlPolicy: policy,
           sessionMode,
+          workspaceId,
         });
       };
 
@@ -190,7 +199,9 @@ export function useChatSend({
         ...(policy ? { hitlPolicy: policy } : {}),
         ...(sessionMode ? { sessionMode } : {}),
       };
-      const { resolvedId } = createSession();
+      const { resolvedId } = workspaceId
+        ? createSession({ workspaceId })
+        : createSession();
       syncSessionComposerSettings(PENDING_THREAD_ID, initialComposerSettings);
       const snap = chatStore.getSnapshot(EMPTY_CHAT_SESSION_KEY);
       // Break any leftover ``__pending__`` → previous thr_* alias so this new
@@ -198,12 +209,12 @@ export function useChatSend({
       chatStore.detachSessionKey(PENDING_THREAD_ID);
       chatStore.setMessages(PENDING_THREAD_ID, snap.messages);
       chatStore.clearMessages(EMPTY_CHAT_SESSION_KEY);
-      navigate(`/chat/${agent}/${PENDING_THREAD_ID}`);
+      navigate(`${chatBasePath}/${agent}/${PENDING_THREAD_ID}`);
 
       void resolvedId.then((tid) => {
         if (!tid) {
           chatStore.clearMessages(PENDING_THREAD_ID);
-          navigate(`/chat/${agent}`, { replace: true });
+          navigate(`${chatBasePath}/${agent}`, { replace: true });
           message.error(t("chat.createSessionFailed", "创建会话失败，请重试"));
           return;
         }
@@ -230,12 +241,16 @@ export function useChatSend({
           policy,
           userMsg.id,
           sessionMode,
+          undefined,
+          workspaceId,
         );
-        navigate(`/chat/${agent}/${tid}`, { replace: true });
+        notifyWorkspacesChanged();
+        navigate(`${chatBasePath}/${agent}/${tid}`, { replace: true });
       });
       return true;
     },
     [
+      chatBasePath,
       activeThreadId,
       sendMessage,
       createSession,
@@ -252,6 +267,7 @@ export function useChatSend({
       sessionMode,
       hitlPolicy,
       defaultModel,
+      workspaceId,
       t,
     ],
   );

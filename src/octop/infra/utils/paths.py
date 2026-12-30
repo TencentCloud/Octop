@@ -104,6 +104,56 @@ class PathLayout:
         out.mkdir(parents=True, exist_ok=True)
         return out
 
+    @property
+    def project_data_root(self) -> Path:
+        """Isolated runtime data directory for projects: ``~/.octop/project-data/``."""
+        return self.root / "project-data"
+
+    def project_data_dir(self, workspace_id: str) -> Path:
+        """Per-project runtime data dir (checkpoints, sessions, inbound, memory)."""
+        if not is_single_path_segment(workspace_id):
+            raise ValueError("workspace_id must be a single directory name")
+        return self.project_data_root / workspace_id
+
+    def ensure_project_data_dir(self, workspace_id: str) -> Path:
+        """Per-project runtime data dir, mkdir -p."""
+        out = self.project_data_dir(workspace_id)
+        out.mkdir(parents=True, exist_ok=True)
+        return out
+
+    @property
+    def managed_projects_root(self) -> Path:
+        """Default root for platform-managed local project directories: ``~/.octop/projects/``."""
+        raw_rwx = os.environ.get("OCTOP_PROJECT_RWX_ROOT", "").strip()
+        if raw_rwx:
+            return Path(raw_rwx).expanduser()
+        return self.root / "projects"
+
+    def managed_project_dir(
+        self,
+        workspace_id: str,
+        *,
+        user_root: str | Path | None = None,
+    ) -> Path:
+        """Managed local directory for *workspace_id*, optionally scoped inside *user_root*."""
+        if not is_single_path_segment(workspace_id):
+            raise ValueError("workspace_id must be a single directory name")
+        base = (
+            Path(user_root).expanduser() / "projects" if user_root else self.managed_projects_root
+        )
+        return base / workspace_id
+
+    def ensure_managed_project_dir(
+        self,
+        workspace_id: str,
+        *,
+        user_root: str | Path | None = None,
+    ) -> Path:
+        """Create and return a managed local project directory."""
+        out = self.managed_project_dir(workspace_id, user_root=user_root)
+        out.mkdir(parents=True, exist_ok=True)
+        return out
+
     def ensure_root(self) -> Path:
         self.root.mkdir(parents=True, exist_ok=True)
         return self.root

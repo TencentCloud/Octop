@@ -12,6 +12,7 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  useCommittedRef,
   type TreeDataNode,
 } from "@octop/ui";
 import { message } from "@/utils/message";
@@ -157,8 +158,7 @@ export function StorageBrowseDrawer({
   const [content, setContent] = useState("");
   const [fileLoading, setFileLoading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
-  const expandedKeysRef = useRef(expandedKeys);
-  expandedKeysRef.current = expandedKeys;
+  const expandedKeysRef = useCommittedRef(expandedKeys);
 
   const buildStorageRootNode = useCallback(
     (children: TreeDataNode[]): TreeDataNode => ({
@@ -202,50 +202,56 @@ export function StorageBrowseDrawer({
     }).catch(() => undefined);
   }, [backendId]);
 
-  const refreshRoot = useCallback(async () => {
-    if (backendId == null) return;
-    const keepExpanded = [...expandedKeysRef.current];
-    setLoading(true);
-    try {
-      const data = await fetchTree("/");
-      let nodes = [buildStorageRootNode(toTreeNodes(data, STORAGE_ROOT_PATH))];
-      const dirs = keepExpanded
-        .filter((key) => key !== storageRootKey())
-        .sort((a, b) => pathDepth(a) - pathDepth(b));
-      for (const key of dirs) {
-        const { path, is_dir } = pathFromKey(key);
-        if (!is_dir) continue;
-        try {
-          const children = toTreeNodes(await fetchTree(path), path);
-          nodes = replaceNodeChildren(nodes, key, children);
-        } catch {
-          // Keep the collapsed placeholder; expand will retry.
+  const refreshRoot = useCallback(
+    async (overrideExpanded?: string[]) => {
+      if (backendId == null) return;
+      const keepExpanded = overrideExpanded ?? [...expandedKeysRef.current];
+      setLoading(true);
+      try {
+        const data = await fetchTree("/");
+        let nodes = [
+          buildStorageRootNode(toTreeNodes(data, STORAGE_ROOT_PATH)),
+        ];
+        const dirs = keepExpanded
+          .filter((key) => key !== storageRootKey())
+          .sort((a, b) => pathDepth(a) - pathDepth(b));
+        for (const key of dirs) {
+          const { path, is_dir } = pathFromKey(key);
+          if (!is_dir) continue;
+          try {
+            const children = toTreeNodes(await fetchTree(path), path);
+            nodes = replaceNodeChildren(nodes, key, children);
+          } catch {
+            // Keep the collapsed placeholder; expand will retry.
+          }
         }
+        setTreeData(nodes);
+        setExpandedKeys(
+          keepExpanded.length ? keepExpanded : [storageRootKey()],
+        );
+        setLoadError(false);
+      } catch (err) {
+        message.error(storageBrowseError(err, t));
+        setLoadError(true);
+      } finally {
+        setLoading(false);
       }
-      setTreeData(nodes);
-      setExpandedKeys(keepExpanded.length ? keepExpanded : [storageRootKey()]);
-      setLoadError(false);
-    } catch (err) {
-      message.error(storageBrowseError(err, t));
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [backendId, fetchTree, t, buildStorageRootNode]);
+    },
+    [backendId, expandedKeysRef, fetchTree, t, buildStorageRootNode],
+  );
 
   useEffect(() => {
     if (!open || !backend) return;
     setTreeData([]);
     setLoadError(false);
-    expandedKeysRef.current = [storageRootKey()];
     setExpandedKeys([storageRootKey()]);
-    void refreshRoot();
+    void refreshRoot([storageRootKey()]);
     return () => {
       closePreview();
       setDownloadPrompt(null);
       releaseBrowse();
     };
-  }, [open, backendId, refreshRoot, closePreview, releaseBrowse]);
+  }, [open, backend, refreshRoot, closePreview, releaseBrowse]);
 
   const onLoadData = async (node: TreeDataNode): Promise<void> => {
     const { path, is_dir } = pathFromKey(String(node.key));

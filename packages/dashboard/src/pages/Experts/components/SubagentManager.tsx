@@ -9,7 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { Alert, App, Empty, Form, Input, Spin, cn } from "@octop/ui";
+import { Alert, Empty, Form, Input, Spin, cn, message, Modal } from "@octop/ui";
 
 import {
   Download,
@@ -98,7 +98,6 @@ export default function SubagentManager({
   initialTab = INSTALLED_TAB,
 }: SubagentManagerProps) {
   const { t, i18n } = useTranslation();
-  const { modal, message } = App.useApp();
   const lang = normalizeUiLocale(i18n.language);
   const [divisions, setDivisions] = useState<SubagentCatalogDivision[]>([]);
   const [allItems, setAllItems] = useState<SubagentCatalogItem[]>([]);
@@ -367,7 +366,7 @@ export default function SubagentManager({
   };
 
   const confirmDeleteSubagent = (subagent: AgentSubagentSummary) => {
-    modal.confirm({
+    Modal.confirm({
       title: t("workspace.deleteConfirm"),
       okText: t("common.delete"),
       cancelText: t("common.cancel"),

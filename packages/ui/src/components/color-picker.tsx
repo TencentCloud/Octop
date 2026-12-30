@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -327,7 +328,9 @@ export function ColorPicker({
   const areaRef = useRef<HTMLDivElement>(null);
   const hueRef = useRef<HTMLDivElement>(null);
   const latestHsbRef = useRef(hsb);
-  latestHsbRef.current = hsb;
+  useLayoutEffect(() => {
+    latestHsbRef.current = hsb;
+  });
 
   const { surfaceRef, style: popupStyle } = useFloating(anchorRef, open, {
     placement: "bottom",
@@ -354,6 +357,7 @@ export function ColorPicker({
   }, [currentHex, hexFocused]);
 
   const emit = (nextHsb: HsbColor, complete: boolean) => {
+    latestHsbRef.current = nextHsb;
     setHsb(nextHsb);
     const hex = hsbToHex(nextHsb);
     const color = makeColor(hex);

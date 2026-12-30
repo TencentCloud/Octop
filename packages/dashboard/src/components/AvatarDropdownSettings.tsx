@@ -6,11 +6,9 @@ import {
   Tag,
   Divider,
   Segmented,
-  Badge as UiBadge,
-  Button as UiButton,
   type FormInstance,
 } from "@octop/ui";
-import { KeyRound, Sparkles } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { authApi, type OctopUser } from "../api/modules/auth";
 import type { TencentCloudAccountStatus } from "../api/modules/tencentCloudAuth";
@@ -55,8 +53,6 @@ export function AvatarDropdownSettings({
   handleSaveProfile,
   layoutMode,
   setLayoutMode,
-  minimalNewUiPreview,
-  setMinimalNewUiPreview,
   currentLang,
   handleLocaleChange,
   settingsOpen,
@@ -79,8 +75,6 @@ export function AvatarDropdownSettings({
   handleSaveProfile: (values: { display_name: string }) => void | Promise<void>;
   layoutMode: LayoutMode;
   setLayoutMode: (mode: LayoutMode) => void;
-  minimalNewUiPreview: boolean;
-  setMinimalNewUiPreview: (next: boolean) => void;
   currentLang: string;
   handleLocaleChange: (val: string) => void;
   settingsOpen: boolean;
@@ -213,40 +207,10 @@ export function AvatarDropdownSettings({
           value={layoutMode}
           options={[
             { label: t("account.layoutClassic"), value: "classic" },
-            { label: t("account.layoutMinimal"), value: "minimal" },
+            { label: t("account.layoutProject", "项目模式"), value: "project" },
           ]}
           onChange={(val) => setLayoutMode(val as LayoutMode)}
         />
-        {layoutMode === "minimal" ? (
-          <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/60 px-3 py-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                <Sparkles className="size-3.5 shrink-0" />
-                <span>{t("account.minimalNewUiPreview", "新版项目制 UI")}</span>
-                <UiBadge variant="outline" className="px-1.5 py-0 text-[10px]">
-                  Preview
-                </UiBadge>
-              </div>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                {t(
-                  "account.minimalNewUiPreviewHint",
-                  "预览新版项目制工作区 UI",
-                )}
-              </p>
-            </div>
-            <UiButton
-              type="button"
-              size="sm"
-              variant={minimalNewUiPreview ? "outline" : "default"}
-              onClick={() => setMinimalNewUiPreview(!minimalNewUiPreview)}
-              className="h-7 shrink-0 px-2.5 text-xs"
-            >
-              {minimalNewUiPreview
-                ? t("account.minimalNewUiPreviewOff", "退出预览")
-                : t("account.minimalNewUiPreviewOn", "开启预览")}
-            </UiButton>
-          </div>
-        ) : null}
       </section>
 
       <Divider className="my-4!" />

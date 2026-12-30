@@ -1,4 +1,5 @@
 import { request } from "@/api/request";
+import { isProjectRuntimeId } from "@/api/modules/workspaces";
 import { withFromWorkspace } from "@/utils/fromWorkspace";
 
 export const WORKSPACE_MENTION_LIMIT = 20;
@@ -54,9 +55,12 @@ export function isSkippedWorkspacePath(path: string): boolean {
   return rel.split("/").some((seg) => SKIP_SEGMENTS.has(seg));
 }
 
-/** True when the cached file index should be filtered. Empty `@` and one character stay hints. */
-export function shouldSearchWorkspaceMentions(query: string): boolean {
-  return query.trim().length >= WORKSPACE_MENTION_MIN_CHARS;
+/** True when the cached file index should be filtered. Empty `@` and one character stay hints by default. */
+export function shouldSearchWorkspaceMentions(
+  query: string,
+  minChars = WORKSPACE_MENTION_MIN_CHARS,
+): boolean {
+  return query.trim().length >= minChars;
 }
 
 /** Path-shaped queries (`docs/a`, `api.md`) should surface files first. */
@@ -90,12 +94,14 @@ export function workspaceMentionHintState(input: {
   error: "need_agent" | "failed" | null;
   fileCount: number;
   truncated?: boolean;
+  minChars?: number;
 }): WorkspaceMentionHint | null {
+  const minChars = input.minChars ?? WORKSPACE_MENTION_MIN_CHARS;
   if (input.loading) return "searching";
   if (input.error) return input.error;
   const q = input.query.trim();
-  if (!q) return "typeToSearch";
-  if (!shouldSearchWorkspaceMentions(q)) return "typeMore";
+  if (!q && minChars > 0) return "typeToSearch";
+  if (!shouldSearchWorkspaceMentions(q, minChars)) return "typeMore";
   if (input.truncated) return "filesTruncated";
   if (input.fileCount === 0) return "filesEmpty";
   return null;
@@ -185,8 +191,11 @@ export async function loadWorkspaceMentionIndex(
 ): Promise<WorkspaceMentionIndex> {
   const cached = cachedWorkspaceMentionIndex(agentId);
   if (cached) return cached;
+  const url = isProjectRuntimeId(agentId)
+    ? `/workspaces/${encodeURIComponent(agentId)}/mention-index`
+    : `/agents/${encodeURIComponent(agentId)}/workspace/mention-index`;
   const body = await request<{ paths?: string[]; truncated?: boolean }>(
-    `/agents/${encodeURIComponent(agentId)}/workspace/mention-index`,
+    url,
     signal ? { signal } : {},
   );
   const index: WorkspaceMentionIndex = {

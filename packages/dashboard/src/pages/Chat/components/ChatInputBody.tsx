@@ -11,8 +11,9 @@ import ChatInputPreviewBar from "./ChatInputPreviewBar";
 import ChatInputActionsRow from "./ChatInputActionsRow";
 import ChatQueuedMessages from "./ChatQueuedMessages";
 import { isSlashCommandText } from "../utils/slashText";
+import type { ChatInputBodyProps } from "./chatInputTypes";
 
-export function ChatInputBody(outer: Record<string, any>) {
+export function ChatInputBody(outer: ChatInputBodyProps) {
   return (
     <div
       ref={outer.shellRef}
@@ -96,10 +97,11 @@ export function ChatInputBody(outer: Record<string, any>) {
                     "chat.steer.placeholder",
                     "Keep typing to queue a mid-turn steer…",
                   )
-                : outer.t("chatWelcome.inputPlaceholder", "Message Octop...")
+                : (outer.placeholder ??
+                  outer.t("chatWelcome.inputPlaceholder", "Message Octop..."))
             }
             rows={1}
-            disabled={outer.disabled}
+            disabled={Boolean(outer.disabled)}
             enterKeyHint={outer.isMobile ? "enter" : undefined}
           />
           {/*
@@ -166,9 +168,9 @@ export function ChatInputBody(outer: Record<string, any>) {
 
         <ChatInputActionsRow
           isMobile={outer.isMobile}
-          isStreaming={outer.isStreaming || outer.holdSend}
+          isStreaming={Boolean(outer.isStreaming || outer.holdSend)}
           isTeam={outer.isTeam}
-          disabled={outer.disabled}
+          disabled={Boolean(outer.disabled)}
           canSend={outer.canSend}
           text={outer.text}
           polishing={outer.polishing}
@@ -234,6 +236,15 @@ export function ChatInputBody(outer: Record<string, any>) {
           onSubmit={outer.submitMessage}
         />
 
+        {outer.attachedFooter ? (
+          <div
+            data-testid="chat-composer-attached-footer"
+            className="-mx-3 -mb-2 mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-b-[15px] border-t border-border/60 bg-muted/35 px-3 py-1.5"
+          >
+            {outer.attachedFooter}
+          </div>
+        ) : null}
+
         <input
           ref={outer.fileInputRef}
           type="file"
@@ -249,11 +260,6 @@ export function ChatInputBody(outer: Record<string, any>) {
           onChange={outer.handleFileChange}
         />
       </PromptInput>
-      {!outer.isMobile && (
-        <p className="mx-auto mt-2 mb-0 w-full max-w-(--chat-column-max,960px) p-0 text-center text-[11px] leading-snug text-muted-foreground select-none">
-          {outer.t("chatWelcome.aiDisclaimer")}
-        </p>
-      )}
     </div>
   );
 }

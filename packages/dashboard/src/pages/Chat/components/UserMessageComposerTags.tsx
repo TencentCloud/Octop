@@ -5,6 +5,8 @@ import type { UserComposerContext } from "../hooks/useChat";
 import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import { useSkillDisplayName } from "../../Agent/Skills/skillDisplayNames";
 import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
+import type { SlashCommandSpec } from "@/api/modules/slash";
+import type { AgentSubagentSummary } from "@/api/modules/subagents";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import ExpertAgentAvatar from "./ExpertAgentAvatar";
 import { incomingShareProps } from "@/components/SharedResourceBadge";
@@ -22,6 +24,8 @@ export interface ComposerTagLookups {
   connectors?: ChatConnectorOption[];
   knowledgeBases?: KnowledgeBase[];
   agents?: ChatAgentOption[];
+  subagents?: AgentSubagentSummary[];
+  commands?: SlashCommandSpec[];
   models?: readonly ModelPickerOption[];
 }
 

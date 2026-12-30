@@ -14,7 +14,7 @@ import {
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { knowledgeQueryKeys, useAppQueryClient } from "@/lib/queryClient";
-import { App, Popconfirm } from "@octop/ui";
+import { Popconfirm, message } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   knowledgeBasesApi,
@@ -92,7 +92,6 @@ export function useKnowledgeGraphModel({
   actionsHost = null,
 }: Props) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const [building, setBuilding] = useState(false);
   const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
@@ -146,7 +145,7 @@ export function useKnowledgeGraphModel({
         apiErrorMessage(loadError, t("knowledgeBases.graphLoadFailed"), t),
       );
     }
-  }, [open, loadError, message, t]);
+  }, [open, loadError, t]);
 
   const refreshGraph = async () => {
     // A build may finish during a poll. Wait for the older read, then
@@ -205,7 +204,7 @@ export function useKnowledgeGraphModel({
     return () => {
       cancelled = true;
     };
-  }, [open, kbId, selectedId, message, t]);
+  }, [open, kbId, selectedId, t]);
 
   const nodes = useMemo(() => graph?.nodes ?? [], [graph]);
   const edges = useMemo(() => graph?.edges ?? [], [graph]);
@@ -374,7 +373,6 @@ export function useKnowledgeGraphModel({
     embedded,
     actionsHost,
     t,
-    message,
     graph,
     loading,
     building,

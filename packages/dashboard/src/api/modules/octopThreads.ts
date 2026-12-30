@@ -82,6 +82,10 @@ export interface OctopThread {
   last_turn?: TurnOutcome | null;
   /** True when this thread is paused on a HITL approval or question. */
   awaiting_user?: boolean;
+  /** Optional project workspace id bound to this thread. */
+  workspace_id?: string | null;
+  /** Immutable host directory pinned when this thread was created in project mode. */
+  cwd?: string | null;
   /** Shared with other users who can open this expert. */
   contributed?: boolean;
   /** False when the thread was contributed by someone else. */
@@ -229,13 +233,23 @@ export const octopThreadsApi = {
       `/agents/${encodeURIComponent(agentId)}/threads?limit=${limit}`,
     ),
 
-  create: (agentId: string, options?: { rebind?: boolean }) =>
-    request<{ thread_id: string; session_key: string }>(
-      `/agents/${encodeURIComponent(agentId)}/threads${
-        options?.rebind === false ? "?rebind=false" : ""
-      }`,
-      { method: "POST" },
-    ),
+  create: (
+    agentId: string,
+    options?: { rebind?: boolean; workspaceId?: string | null },
+  ) => {
+    const params = new URLSearchParams();
+    if (options?.rebind === false) params.set("rebind", "false");
+    if (options?.workspaceId) params.set("workspace_id", options.workspaceId);
+    const qs = params.toString();
+    return request<{
+      thread_id: string;
+      session_key: string;
+      workspace_id?: string | null;
+      cwd?: string | null;
+    }>(`/agents/${encodeURIComponent(agentId)}/threads${qs ? `?${qs}` : ""}`, {
+      method: "POST",
+    });
+  },
 
   historyMigrationStatus: (agentId: string) =>
     request<HistoryMigrationStatus>(

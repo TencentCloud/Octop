@@ -1,4 +1,10 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import {
+  useState,
+  useCallback,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+} from "react";
 import { useStore } from "zustand";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import type { HitlSessionPolicy } from "@/api/types/hitl";
@@ -64,6 +70,7 @@ export interface SendMessageOptions {
   hitlPolicy?: HitlSessionPolicy | null;
   sessionMode?: string | null;
   surface?: TurnSurface;
+  workspaceId?: string | null;
 }
 
 // ── The hook ──────────────────────────────────────────────────────────────
@@ -169,6 +176,7 @@ export function useChat(
         hitlPolicy,
         sessionMode,
         surface,
+        workspaceId,
       }: SendMessageOptions = {},
     ) => {
       const key = storeKey || stableSessionId;
@@ -218,6 +226,7 @@ export function useChat(
         userMsg.id,
         sessionMode,
         surface,
+        workspaceId,
       );
     },
     [currentUser, stableSessionId],
@@ -540,6 +549,10 @@ export function useChat(
     [agentId, stableSessionId, historyRefreshing, historyLoading],
   );
 
+  const onFailedHistoryOp = useCallback((op: FailedHistoryOp) => {
+    failedHistoryOperation.current = op;
+  }, []);
+
   const {
     anchorWindow,
     anchorNotice,
@@ -554,9 +567,11 @@ export function useChat(
     agentId,
     loadHistory,
     setHistoryError,
-    failedHistoryOperation,
+    onFailedOperation: onFailedHistoryOp,
   });
-  resetAnchorWindowRef.current = resetAnchorWindow;
+  useLayoutEffect(() => {
+    resetAnchorWindowRef.current = resetAnchorWindow;
+  }, [resetAnchorWindow]);
 
   const retryHistory = useCallback(async () => {
     if (failedHistoryOperation.current === "around_older") {

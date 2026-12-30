@@ -3261,6 +3261,142 @@ def _expand_page_tab_permissions(db: DatabasePool) -> None:
             )
 
 
+def _drop_table_agent_fk_sqlite(db: DatabasePool, table_name: str) -> None:
+    """Idempotently drop any FK referencing ``agents`` on a SQLite table."""
+    if not _table_exists(db, table_name):
+        return
+    with db.connect() as conn:
+        fk_rows = conn.execute(f"PRAGMA foreign_key_list({table_name})").fetchall()
+        has_agent_fk = any(
+            str(r["table"] if isinstance(r, Mapping) else r[2]).lower() == "agents" for r in fk_rows
+        )
+        if not has_agent_fk:
+            return
+        master = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table_name,),
+        ).fetchone()
+        if master is None or not master[0]:
+            return
+        raw_create_sql = str(master[0])
+        new_create_sql = re.sub(
+            r"\s+REFERENCES\s+agents\s*\(\s*agent_id\s*\)(?:\s+ON\s+(?:DELETE|UPDATE)\s+(?:CASCADE|SET\s+NULL|SET\s+DEFAULT|RESTRICT|NO\s+ACTION))*",
+            "",
+            raw_create_sql,
+            flags=re.IGNORECASE,
+        )
+        if new_create_sql == raw_create_sql:
+            return
+        idx_rows = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL",
+            (table_name,),
+        ).fetchall()
+        index_sqls = [str(r[0]) for r in idx_rows if r[0]]
+        col_rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+        cols = [str(r["name"] if isinstance(r, Mapping) else r[1]) for r in col_rows]
+        col_list = ", ".join(f'"{c}"' for c in cols)
+        legacy_name = f"{table_name}_legacy_v34"
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("PRAGMA legacy_alter_table = ON")
+        try:
+            with db.transaction() as tx:
+                tx.execute(f"DROP TABLE IF EXISTS {legacy_name}")
+                tx.execute(f"ALTER TABLE {table_name} RENAME TO {legacy_name}")
+                tx.execute(new_create_sql)
+                tx.execute(
+                    f"INSERT INTO {table_name} ({col_list}) SELECT {col_list} FROM {legacy_name}"
+                )
+                tx.execute(f"DROP TABLE {legacy_name}")
+                for idx_sql in index_sqls:
+                    tx.execute(idx_sql)
+        finally:
+            conn.execute("PRAGMA legacy_alter_table = OFF")
+            conn.execute("PRAGMA foreign_keys = ON")
+
+
+def _drop_agent_fk_pg(db: DatabasePool, table_name: str) -> None:
+    """Idempotently drop any FK referencing ``agents`` on a PostgreSQL table."""
+    if not _table_exists(db, table_name):
+        return
+    with db.connect() as conn, conn.transaction():
+        rows = conn.execute(
+            "SELECT conname FROM pg_constraint "
+            "WHERE conrelid = %s::regclass AND contype = 'f' "
+            "AND confrelid = 'agents'::regclass",
+            (table_name,),
+        ).fetchall()
+        for row in rows:
+            name = row["conname"] if isinstance(row, Mapping) else row[0]
+            conn.execute(f'ALTER TABLE {table_name} DROP CONSTRAINT IF EXISTS "{name}"')
+
+
+def _ensure_project_workspaces_schema(db: DatabasePool) -> None:
+    """Project workspaces table, thread decoupling columns, and FK drop (v35). Idempotent."""
+    stamp = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    if not _table_exists(db, "workspaces"):
+        with db.transaction() as conn:
+            conn.execute(
+                f"""
+                CREATE TABLE IF NOT EXISTS workspaces (
+                  workspace_id         TEXT PRIMARY KEY,
+                  user_id              {stamp} NOT NULL,
+                  path                 TEXT NOT NULL,
+                  title                TEXT NOT NULL,
+                  description          TEXT NOT NULL DEFAULT '',
+                  default_agent_id     TEXT,
+                  storage_kind         TEXT NOT NULL DEFAULT 'host_dir',
+                  storage_backend_name TEXT,
+                  location             TEXT NOT NULL DEFAULT '',
+                  config_json          TEXT NOT NULL DEFAULT '{{}}',
+                  visibility           TEXT NOT NULL DEFAULT 'private',
+                  pinned               INTEGER NOT NULL DEFAULT 0,
+                  position             INTEGER NOT NULL DEFAULT 0,
+                  deleted_at           {stamp},
+                  created_at           {stamp} NOT NULL,
+                  updated_at           {stamp} NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_workspaces_user_active_path "
+                "ON workspaces(user_id, path) WHERE deleted_at IS NULL"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_workspaces_user_order "
+                "ON workspaces(user_id, deleted_at, pinned DESC, position ASC, updated_at DESC)"
+            )
+    else:
+        _ensure_column(db, "workspaces", "storage_kind", "TEXT NOT NULL DEFAULT 'host_dir'")
+        _ensure_column(db, "workspaces", "storage_backend_name", "TEXT")
+        _ensure_column(db, "workspaces", "location", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(db, "workspaces", "config_json", "TEXT NOT NULL DEFAULT '{}'")
+        _ensure_column(db, "workspaces", "visibility", "TEXT NOT NULL DEFAULT 'private'")
+        with db.transaction() as conn:
+            conn.execute("UPDATE workspaces SET location = path WHERE location = '' AND path <> ''")
+    if _table_exists(db, "threads"):
+        _ensure_column(db, "threads", "workspace_id", "TEXT")
+        _ensure_column(db, "threads", "cwd", "TEXT")
+        _ensure_column(db, "threads", "expert_id", "TEXT")
+        _ensure_column(db, "threads", "workspace_snapshot_json", "TEXT")
+        _ensure_column(db, "threads", "turn_lease_owner", "TEXT")
+        _ensure_column(db, "threads", "turn_lease_token", "TEXT")
+        _ensure_column(db, "threads", "turn_lease_until", stamp)
+        if db.dialect == "postgresql":
+            _drop_agent_fk_pg(db, "threads")
+        else:
+            _drop_table_agent_fk_sqlite(db, "threads")
+        with db.transaction() as conn:
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_threads_user_workspace "
+                "ON threads(user_id, workspace_id, last_active DESC)"
+            )
+    if _table_exists(db, "sessions"):
+        if db.dialect == "postgresql":
+            _drop_agent_fk_pg(db, "sessions")
+        else:
+            _drop_table_agent_fk_sqlite(db, "sessions")
+
+
 def run_migrations(db: DatabasePool) -> None:
     if db.dialect == "sqlite":
         _repair_legacy_schema(db)
@@ -3317,6 +3453,11 @@ def run_migrations(db: DatabasePool) -> None:
             continue
         if version == 34:
             _ensure_knowledge_parent_path_schema(db, upgrade=True)
+            continue
+        if version == 35:
+            _ensure_project_workspaces_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
         if db.dialect == "postgresql":
             sql = path.read_text(encoding="utf-8")
@@ -3385,6 +3526,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_invite_expert_template_schema(db)
     _ensure_tailscale_runtime_schema(db)
     _ensure_usage_log_preserve_history_schema(db)
+    _ensure_project_workspaces_schema(db)
     _grant_default_nav_permissions(db)
     _grant_personalization_tab_permissions(db)
     _grant_bridge_permission(db)

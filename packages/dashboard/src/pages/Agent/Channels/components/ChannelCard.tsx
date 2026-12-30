@@ -156,7 +156,7 @@ export function ChannelCard({
       onMouseLeave={onMouseLeave}
     >
       <OctopCardHeader centered className="px-4 pt-4">
-        <OctopCardIcon style={{ background: "transparent" }}>
+        <OctopCardIcon className="bg-transparent after:hidden dark:bg-transparent">
           {icon ? (
             <img
               src={icon}

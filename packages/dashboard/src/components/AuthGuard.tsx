@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { clearAuthToken, getAuthToken } from "../api/request";
 import { authApi, type OctopUser } from "../api/modules/auth";
@@ -37,8 +37,9 @@ interface AuthGuardProps {
  */
 export default function AuthGuard({ children }: AuthGuardProps) {
   const navigate = useNavigate();
-  const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
+  const redirectTo = useEffectEvent(
+    (path: string, options?: { replace?: boolean }) => navigate(path, options),
+  );
 
   const [checking, setChecking] = useState(true);
   const [authed, setAuthed] = useState(false);
@@ -63,7 +64,7 @@ export default function AuthGuard({ children }: AuthGuardProps) {
         // previous install so background prefetch cannot stampede lockdown.
         if (status.setup_required) {
           clearAuthToken();
-          if (!cancelled) navigateRef.current("/setup", { replace: true });
+          if (!cancelled) redirectTo("/setup", { replace: true });
           return;
         }
 
@@ -74,7 +75,7 @@ export default function AuthGuard({ children }: AuthGuardProps) {
             setAuthed(false);
             // Stay on the spinner until navigation away completes — do not
             // flip ``checking`` off or children would mount and 401→/login.
-            navigateRef.current("/login", { replace: true });
+            redirectTo("/login", { replace: true });
           }
           return;
         }
@@ -99,7 +100,7 @@ export default function AuthGuard({ children }: AuthGuardProps) {
             return;
           }
           setAuthed(false);
-          navigateRef.current("/login", { replace: true });
+          redirectTo("/login", { replace: true });
         }
       } catch (err) {
         if (cancelled) return;

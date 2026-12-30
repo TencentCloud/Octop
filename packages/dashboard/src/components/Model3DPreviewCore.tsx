@@ -4,7 +4,13 @@
  * Loaded lazily so ``three`` stays out of the initial bundle.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { Button, Tooltip, cn } from "@octop/ui";
 import {
   AlertCircle,
@@ -253,8 +259,7 @@ export default function Model3DPreviewCore({
   const presetRef = useRef<CameraPreset | null>(null);
   const modelRootRef = useRef<THREE.Object3D | null>(null);
   const gridRef = useRef<THREE.GridHelper | null>(null);
-  const playingAnimRef = useRef(playingAnim);
-  playingAnimRef.current = playingAnim;
+  const isPlayingAnim = useEffectEvent(() => playingAnim);
 
   const onBlobProgress = useCallback((loaded: number, total: number) => {
     if (total > 0) setDownloadPercent((loaded / total) * 100);
@@ -480,7 +485,7 @@ export default function Model3DPreviewCore({
           const now = performance.now();
           const delta = (now - lastFrameTime) / 1000;
           lastFrameTime = now;
-          if (mixer && playingAnimRef.current) {
+          if (mixer && isPlayingAnim()) {
             mixer.update(delta);
           }
           activeControls.update();

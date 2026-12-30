@@ -6,17 +6,9 @@ import {
   Input,
   Popconfirm,
   Segmented,
-  Select,
-  Space,
   Spin,
   Switch,
   Tooltip,
-  Typography,
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
 } from "@octop/ui";
 import {
   LayoutGrid,
@@ -29,7 +21,6 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ResizableTable } from "@/components/ResizableTable";
-import { TextAssistBar } from "@/components/TextAssistBar";
 import {
   OctopCard,
   OctopCardDesc,
@@ -55,7 +46,7 @@ import { useCardTableView } from "@/hooks/useCardTableView";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { apiErrorMessage } from "@/utils/apiError";
 import { formatServerDateTime } from "@/utils/formatMessageTime";
-import { ProfileAvatar, ProfileAvatarPicker } from "./ProfileAvatar";
+import { ProfileAvatar } from "./ProfileAvatar";
 import {
   CARD_BODY_ROW_CLASS,
   CARD_BODY_SECTION_CLASS,
@@ -64,36 +55,25 @@ import {
   PANEL_SHELL_CLASS,
   ROLE_CARD_AVATAR_CLASS,
   ROLE_CARD_LOADING_CLASS,
-  ROLE_ID_FIELD_CLASS,
-  ROLE_ID_META_CLASS,
   ROLE_LEGEND_CLASS,
   ROLE_LEGEND_LABEL_CLASS,
   ROLE_LEGEND_TEXT_CLASS,
-  ROLE_SELECT_ICON_CLASS,
-  ROLE_SELECT_NAME_CLASS,
-  ROLE_SELECT_OPTION_CLASS,
   ROLE_TOOLBAR_CLASS,
   ROLE_VIEW_MODE_LABEL_CLASS,
-  TEXT_ASSIST_FIELD_CLASS,
-  USER_CELL_AVATAR_CLASS,
-  USER_CELL_CLASS,
-  USER_CELL_MUTED_CLASS,
-  USER_CELL_NAME_CLASS,
-  USER_CELL_TEXT_CLASS,
   USER_SEARCH_CLASS,
   USER_SEARCH_ROW_CLASS,
 } from "./userStyles";
 
 import {
-  AccessDetail,
   AccessSummary,
-  GROUP_ID_RE,
   MemberFaces,
   accessTags,
   accountLabel,
   type Account,
   type GroupFormValues,
 } from "./groupAccess";
+import { GroupDrawerSheet } from "./GroupDrawerSheet";
+import { buildGroupTableColumns } from "./groupTableColumns";
 
 export default function GroupsPanel() {
   const { t } = useTranslation();
@@ -159,7 +139,7 @@ export default function GroupsPanel() {
         .toLowerCase()
         .includes(needle);
     });
-  }, [query, rows, t, usersById]);
+  }, [query, rows, usersById]);
 
   const openCreate = () => {
     setEditing(null);
@@ -450,308 +430,34 @@ export default function GroupsPanel() {
                 />
               ),
             }}
-            columns={[
-              {
-                title: t("adminUsers.groupName"),
-                dataIndex: "name",
-                width: 240,
-                render: (_name: string, row: UserGroup) => (
-                  <div className={USER_CELL_CLASS}>
-                    <ProfileAvatar
-                      url={row.avatar_url}
-                      icon={row.avatar_icon}
-                      kind="role"
-                      className={USER_CELL_AVATAR_CLASS}
-                    />
-                    <span className={USER_CELL_TEXT_CLASS}>
-                      <span
-                        className={ROLE_ID_META_CLASS}
-                        title={row.user_group_id}
-                      >
-                        {row.user_group_id}
-                      </span>
-                      <span className={USER_CELL_NAME_CLASS}>{row.name}</span>
-                    </span>
-                  </div>
-                ),
-              },
-              {
-                title: t("adminUsers.groupDescription"),
-                dataIndex: "description",
-                ellipsis: true,
-                render: (value: string | null) => (
-                  <span
-                    className={USER_CELL_MUTED_CLASS}
-                    title={value?.trim() || undefined}
-                  >
-                    {value?.trim() || "—"}
-                  </span>
-                ),
-              },
-              {
-                title: t("adminUsers.groupAccessTitle"),
-                width: 260,
-                render: (_value: unknown, row: UserGroup) => (
-                  <AccessSummary access={row.access} />
-                ),
-              },
-              {
-                title: t("adminUsers.groupMembers"),
-                width: 220,
-                render: (_value: unknown, row: UserGroup) => (
-                  <Space size={8}>
-                    <MemberFaces
-                      ids={row.member_ids ?? []}
-                      usersById={usersById}
-                    />
-                    <span className={USER_CELL_MUTED_CLASS}>
-                      {t("adminUsers.groupMemberCount", {
-                        count: row.member_count,
-                      })}
-                    </span>
-                  </Space>
-                ),
-              },
-              {
-                title: t("adminUsers.groupEnabled"),
-                width: 110,
-                render: (_value: unknown, row: UserGroup) => (
-                  <Switch
-                    checked={row.enabled !== false}
-                    onChange={(checked) => void setEnabled(row, checked)}
-                  />
-                ),
-              },
-              {
-                title: t("adminUsers.groupColCreated"),
-                width: 180,
-                render: (_value: unknown, row: UserGroup) => (
-                  <span className={USER_CELL_MUTED_CLASS}>
-                    {formatServerDateTime(row.created_at, timeZone)}
-                  </span>
-                ),
-              },
-              {
-                title: "",
-                width: 96,
-                render: (_value: unknown, row: UserGroup) => (
-                  <Space>
-                    <Button
-                      type="text"
-                      icon={<Pencil size={16} />}
-                      onClick={() => void openEdit(row)}
-                      aria-label={t("common.edit")}
-                    />
-                    <Popconfirm
-                      title={t("adminUsers.groupDeleteConfirm", {
-                        name: row.name,
-                      })}
-                      onConfirm={() => void remove(row)}
-                    >
-                      <Button
-                        type="text"
-                        danger
-                        icon={<Trash2 size={16} />}
-                        aria-label={t("common.delete")}
-                      />
-                    </Popconfirm>
-                  </Space>
-                ),
-              },
-            ]}
+            columns={buildGroupTableColumns({
+              t,
+              timeZone,
+              usersById,
+              onToggleEnabled: (row, checked) => void setEnabled(row, checked),
+              onEdit: (row) => void openEdit(row),
+              onRemove: (row) => void remove(row),
+            })}
           />
         )}
       </div>
 
-      <Sheet
+      <GroupDrawerSheet
         open={open}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setOpen(false);
-        }}
-      >
-        <SheetContent
-          side="right"
-          className="sm:max-w-none"
-          style={{ width: 520, maxWidth: "100vw" }}
-        >
-          <SheetHeader className="border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-6">
-              {editing
-                ? t("adminUsers.groupEditTitle", { name: editing.name })
-                : t("adminUsers.groupCreateTitle")}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
-            <ProfileAvatarPicker
-              kind="role"
-              avatarUrl={pendingAvatar ? undefined : editing?.avatar_url}
-              icon={editing ? editing.avatar_icon : pendingIcon}
-              onSelectIcon={async (icon) => {
-                if (!editing) {
-                  setPendingIcon(icon);
-                  setPendingAvatar(null);
-                  return;
-                }
-                const updated = await userGroupsApi.update(
-                  editing.user_group_id,
-                  {
-                    avatar_icon: icon,
-                  },
-                );
-                if (editing.avatar_url) {
-                  await userGroupsApi.deleteAvatar(editing.user_group_id);
-                }
-                setEditing({ ...editing, ...updated, avatar_url: null });
-                void load();
-              }}
-              onPick={async (file) => {
-                if (!editing) {
-                  setPendingAvatar(file);
-                  setPendingIcon(null);
-                  return;
-                }
-                const uploaded = await userGroupsApi.uploadAvatar(
-                  editing.user_group_id,
-                  file,
-                );
-                setEditing({ ...editing, avatar_url: uploaded.avatar_url });
-                void load();
-              }}
-              onRemove={
-                editing
-                  ? async () => {
-                      await userGroupsApi.deleteAvatar(editing.user_group_id);
-                      setEditing({ ...editing, avatar_url: null });
-                      void load();
-                    }
-                  : pendingAvatar
-                    ? () => setPendingAvatar(null)
-                    : undefined
-              }
-            />
-            <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
-              {editing ? (
-                <Form.Item label={t("adminUsers.groupColId")}>
-                  <Typography.Text
-                    code
-                    copyable={{ text: editing.user_group_id }}
-                    className={ROLE_ID_FIELD_CLASS}
-                  >
-                    {editing.user_group_id}
-                  </Typography.Text>
-                </Form.Item>
-              ) : (
-                <Form.Item
-                  name="user_group_id"
-                  label={t("adminUsers.groupColId")}
-                  extra={t("adminUsers.groupIdHint")}
-                  rules={[
-                    {
-                      validator: (_: unknown, value: string | undefined) => {
-                        const id = value?.trim() ?? "";
-                        if (!id) return Promise.resolve();
-                        if (!GROUP_ID_RE.test(id)) {
-                          return Promise.reject(
-                            new Error(t("adminUsers.groupIdInvalid")),
-                          );
-                        }
-                        return Promise.resolve();
-                      },
-                    },
-                  ]}
-                >
-                  <Input
-                    maxLength={64}
-                    allowClear
-                    placeholder={t("adminUsers.groupIdPlaceholder")}
-                  />
-                </Form.Item>
-              )}
-              <Form.Item
-                name="name"
-                label={t("adminUsers.groupName")}
-                rules={[{ required: true, whitespace: true }]}
-              >
-                <Input maxLength={64} autoFocus />
-              </Form.Item>
-              <Form.Item
-                name="description"
-                label={t("adminUsers.groupDescription")}
-                className={TEXT_ASSIST_FIELD_CLASS}
-              >
-                <Input.TextArea rows={3} />
-              </Form.Item>
-              <TextAssistBar
-                kind="user_group.description"
-                getName={() => String(form.getFieldValue("name") ?? "")}
-                getText={() => String(form.getFieldValue("description") ?? "")}
-                onApply={(text) =>
-                  form.setFieldsValue({ description: text.slice(0, 500) })
-                }
-              />
-              <Form.Item name="user_ids" label={t("adminUsers.groupMembers")}>
-                <Select
-                  mode="multiple"
-                  optionFilterProp="label"
-                  options={users.map((user) => ({
-                    value: user.id,
-                    label: accountLabel(user),
-                    disabled: user.disabled,
-                  }))}
-                  optionRender={(option) => {
-                    const user = usersById.get(Number(option.value));
-                    if (!user) return option.label;
-                    return (
-                      <span className={ROLE_SELECT_OPTION_CLASS}>
-                        <ProfileAvatar
-                          url={user.avatar_url}
-                          icon={user.avatar_icon}
-                          kind="user"
-                          className={ROLE_SELECT_ICON_CLASS}
-                        />
-                        <span className={ROLE_SELECT_NAME_CLASS}>
-                          {accountLabel(user)}
-                        </span>
-                      </span>
-                    );
-                  }}
-                  labelRender={(option) => {
-                    const user = usersById.get(Number(option.value));
-                    if (!user) return option.label;
-                    return (
-                      <span className={ROLE_SELECT_OPTION_CLASS}>
-                        <ProfileAvatar
-                          url={user.avatar_url}
-                          icon={user.avatar_icon}
-                          kind="user"
-                          className={ROLE_SELECT_ICON_CLASS}
-                        />
-                        <span className={ROLE_SELECT_NAME_CLASS}>
-                          {accountLabel(user)}
-                        </span>
-                      </span>
-                    );
-                  }}
-                />
-              </Form.Item>
-              <Form.Item
-                name="enabled"
-                label={t("adminUsers.groupEnabled")}
-                valuePropName="checked"
-              >
-                <Switch />
-              </Form.Item>
-            </Form>
-            {editing ? <AccessDetail access={editing.access} /> : null}
-          </div>
-          <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
-            <Button onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
-            <Button type="primary" loading={saving} onClick={() => void save()}>
-              {t("common.save")}
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+        editing={editing}
+        saving={saving}
+        pendingAvatar={pendingAvatar}
+        pendingIcon={pendingIcon}
+        users={users}
+        usersById={usersById}
+        form={form}
+        setOpen={setOpen}
+        setEditing={setEditing}
+        setPendingAvatar={setPendingAvatar}
+        setPendingIcon={setPendingIcon}
+        onReload={() => void load()}
+        onSave={() => void save()}
+      />
     </div>
   );
 }

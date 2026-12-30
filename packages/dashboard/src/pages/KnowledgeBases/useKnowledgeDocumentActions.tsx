@@ -1,3 +1,4 @@
+import { message } from "@octop/ui";
 import { type DragEvent } from "react";
 import {
   knowledgeBasesApi,
@@ -50,7 +51,6 @@ export function useKnowledgeDocumentActions(
     limits,
     loadBases,
     loadDetail,
-    message,
     moveBases,
     moveDestination,
     moveTarget,

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { Button, Switch, Input } from "@octop/ui";
 import { message } from "@/utils/message";
 
@@ -47,24 +47,17 @@ export function MarkdownCopy({
 }: MarkdownCopyProps) {
   const { t } = useTranslation();
   const [isCopying, setIsCopying] = useState(false);
-  const [editContent, setEditContent] = useState(content);
-  const [localShowMarkdown, setLocalShowMarkdown] = useState(showMarkdown);
+  const isEditing = editable && !textareaProps.disabled;
+  const [editDraft, setEditDraft] = useState<string | null>(null);
+  const editContent = editDraft ?? content;
+  const [markdownToggle, setMarkdownToggle] = useState<boolean | null>(null);
+  const localShowMarkdown = isEditing
+    ? false
+    : (markdownToggle ?? showMarkdown);
   const markdownContent = useMemo(
     () => stripFrontmatter(content || ""),
     [content],
   );
-
-  useEffect(() => {
-    setEditContent(content);
-  }, [content]);
-
-  useEffect(() => {
-    if (editable && !textareaProps.disabled) {
-      setLocalShowMarkdown(false);
-    } else {
-      setLocalShowMarkdown(showMarkdown);
-    }
-  }, [editable, textareaProps.disabled, showMarkdown]);
 
   const copyToClipboard = async () => {
     const contentToCopy =
@@ -91,14 +84,14 @@ export function MarkdownCopy({
 
   const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const newContent = e.target.value;
-    setEditContent(newContent);
+    setEditDraft(newContent);
     if (onContentChange) {
       onContentChange(newContent);
     }
   };
 
   const handleShowMarkdownChange = (show: boolean) => {
-    setLocalShowMarkdown(show);
+    setMarkdownToggle(show);
     if (onShowMarkdownChange) {
       onShowMarkdownChange(show);
     }

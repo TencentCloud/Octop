@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useLayoutEffect,
+} from "react";
 import type { ChatMessage } from "../pages/Chat/hooks/useChat";
 import { deriveMessageContent } from "../pages/Chat/utils/messageContent";
 import { extractBashBlocks } from "../utils/shellCodeBlock";
@@ -51,10 +57,11 @@ export function useTerminalAutopilot({
 
   const abortRef = useRef<AbortController | null>(null);
   const pausedRef = useRef(false);
-  const stepsRef = useRef<AutopilotStep[]>([]);
+  const stepsRef = useRef(steps);
+  useLayoutEffect(() => {
+    stepsRef.current = steps;
+  });
   const planningMsgCountRef = useRef(0);
-
-  stepsRef.current = steps;
 
   const reset = useCallback(() => {
     abortRef.current?.abort();

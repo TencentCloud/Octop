@@ -170,11 +170,13 @@
     }
   }
 
-  .octop-markdown > :first-child {
+  .octop-markdown > :first-child,
+  .octop-markdown > .octop-markdown-block:first-child > :first-child {
     margin-top: 0;
   }
 
-  .octop-markdown > :last-child {
+  .octop-markdown > :last-child,
+  .octop-markdown > .octop-markdown-block:last-child > :last-child {
     margin-bottom: 0;
   }
 
@@ -267,6 +269,32 @@
     font-size: inherit;
   }
 
+  .octop-shiki-pre {
+    margin: 0;
+    padding: 12px 16px;
+    border-radius: 0 0 8px 8px;
+    background: var(--card);
+    color: var(--foreground);
+    overflow-x: auto;
+    font-size: 13px;
+    line-height: 1.55;
+    font-family:
+      "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+
+  .octop-shiki-pre code {
+    display: block;
+    background: none;
+    padding: 0;
+    font-size: inherit;
+    font-family: inherit;
+  }
+
+  .octop-code-line {
+    display: block;
+    min-height: 1em;
+  }
+
   .octop-markdown-mermaid {
     margin: 0.75em 0;
     padding: 16px;
@@ -316,8 +344,21 @@
     background: var(--muted);
   }
 
+  /* Keep the active streaming tail greedy so settled lines do not re-wrap on each token. */
+  .octop-markdown-streaming > .octop-markdown-block[data-tail="true"] {
+    text-wrap-style: auto;
+  }
+
+  /* Subtle opacity-only fade when a fresh block mounts during live streaming. */
+  .octop-markdown-block[data-enter="true"] {
+    animation: octop-markdown-block-enter 180ms ease-out both;
+  }
+
   /* Keep streaming caret inline with the last text block to avoid line-jump jitter. */
-  .octop-markdown-streaming > :last-child::after {
+  .octop-markdown-streaming > :last-child::after,
+  .octop-markdown-streaming
+    > .octop-markdown-block:last-child
+    > :last-child::after {
     content: "";
     display: inline-block;
     width: 7px;
@@ -329,9 +370,22 @@
     animation: octop-markdown-caret-blink 0.8s steps(2) infinite;
   }
 
+  .octop-markdown-streaming > .octop-markdown-block:last-child::after,
   .octop-markdown-streaming > pre:last-child::after,
   .octop-markdown-streaming
-    > .octop-markdown-codeblock-wrapper:last-child::after {
+    > .octop-markdown-codeblock-wrapper:last-child::after,
+  .octop-markdown-streaming
+    > .octop-markdown-block:last-child
+    > pre:last-child::after,
+  .octop-markdown-streaming
+    > .octop-markdown-block:last-child
+    > .octop-markdown-codeblock-wrapper:last-child::after,
+  .octop-markdown-streaming
+    > .octop-markdown-block:last-child
+    > .octop-markdown-table-wrap:last-child::after,
+  .octop-markdown-streaming
+    > .octop-markdown-block:last-child
+    > .octop-markdown-mermaid:last-child::after {
     display: none;
   }
 
@@ -651,6 +705,15 @@
   }
 }
 
+@keyframes octop-markdown-block-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes octop-pdf-bar-slide {
   0% {
     left: -40%;
@@ -663,7 +726,11 @@
 @media (prefers-reduced-motion: reduce) {
   .octop-spinner-ring,
   [data-onboarding-active],
+  .octop-markdown-block[data-enter="true"],
   .octop-markdown-streaming > :last-child::after,
+  .octop-markdown-streaming
+    > .octop-markdown-block:last-child
+    > :last-child::after,
   .octop-pdf-loading-bar-indeterminate {
     animation: none;
   }

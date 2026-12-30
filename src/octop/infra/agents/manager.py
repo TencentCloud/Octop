@@ -1736,6 +1736,61 @@ class AgentManager:
         cfg.pop(PENDING_KEY, None)
         self.persist_harness_config(agent_id, cfg)
 
+    def is_project_runtime(self, agent_id: str) -> bool:
+        """True when *agent_id* refers to a decoupled project workspace runtime."""
+        from octop.infra.agents.project_runtime import is_project_runtime_id  # noqa: PLC0415
+
+        repos = getattr(self, "_repos", None)
+        ws_repo = getattr(repos, "workspace_repo", None) if repos is not None else None
+        return is_project_runtime_id(agent_id, ws_repo)
+
+    def get_workspace_row(self, workspace_id: str) -> Any | None:
+        repos = getattr(self, "_repos", None)
+        ws_repo = getattr(repos, "workspace_repo", None) if repos is not None else None
+        if ws_repo is None:
+            return None
+        return ws_repo.get(workspace_id)
+
+    async def ensure_project_runtime(self, workspace_id: str) -> HarnessAgent | None:
+        """Lazily create and register a neutral :class:`HarnessAgent` for *workspace_id*."""
+        if not hasattr(self, "_harness_manager") or self._harness_manager is None:
+            return None
+        if self._harness_manager.shared_factory is None:
+            return None
+        if getattr(self, "_repos", None) is None:
+            return None
+        ws_row = self.get_workspace_row(workspace_id)
+        if ws_row is None or ws_row.deleted_at is not None:
+            return None
+        async with self._lifecycle_lock_for(workspace_id):
+            existing = self._octop_harness_or_none(workspace_id)
+            if existing is not None:
+                return existing
+            from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+                build_project_harness_config,
+            )
+
+            cfg = build_project_harness_config(self, ws_row)
+            entry = await self._harness_manager.acreate_agent(
+                cfg,
+                agent_id=ws_row.workspace_id,
+                metadata={"project_workspace_id": ws_row.workspace_id, "user_id": ws_row.user_id},
+                tags=["project_workspace"],
+                init_workspace=False,
+            )
+            logger.info("Project runtime %s (%s) started", ws_row.workspace_id, ws_row.title)
+            return entry.agent
+
+    async def close_project_runtime(self, workspace_id: str) -> None:
+        """Stop and remove a project runtime from memory when its workspace is deleted."""
+        if not hasattr(self, "_harness_manager") or self._harness_manager is None:
+            return
+        async with self._lifecycle_lock_for(workspace_id):
+            remove = getattr(self._harness_manager, "aremove_agent", None)
+            if callable(remove):
+                with suppress(KeyError, Exception):
+                    await remove(workspace_id)
+
     async def ensure_expert_runtime(self, agent_id: str, *, honor_stopped: bool = True) -> None:
         """Load a harness the process does not have yet.
 
@@ -1755,6 +1810,8 @@ class AgentManager:
             return
         row = self._repos.agent_repo.get(agent_id)
         if row is None:
+            if self.is_project_runtime(agent_id):
+                await self.ensure_project_runtime(agent_id)
             return
         state = (row.last_state or "").strip().lower()
         if honor_stopped and state == "stopped":
@@ -1982,6 +2039,18 @@ class AgentManager:
         """
         row = self.get_row(agent_id)
         if row is None:
+            ws_row = self.get_workspace_row(agent_id)
+            if ws_row is not None and ws_row.deleted_at is None:
+                if self._harness_manager is not None:
+                    try:
+                        return self._harness_manager.get_agent(agent_id).agent.workspace
+                    except KeyError:
+                        pass
+                from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+                    project_backend_workspace,
+                )
+
+                return project_backend_workspace(self, ws_row)
             return None
         if self._harness_manager is not None:
             try:
@@ -2840,12 +2909,34 @@ class AgentManager:
         ):
             await self.ensure_expert_runtime(agent_id)
             self._apply_pending_bootstrap_graph_refresh(agent_id)
+            from octop.infra.agents.middleware.project_workspace import (  # noqa: PLC0415
+                WORKSPACE_CWD_KEY,
+                WORKSPACE_ID_KEY,
+            )
+
+            repos = getattr(self, "_repos", None)
+            thread_row = (
+                repos.thread_repo.get(thread_id)
+                if repos is not None and getattr(repos, "thread_repo", None) is not None
+                else None
+            )
+            resume_configurable: dict[str, Any] = {}
+            if thread_row is not None:
+                if isinstance(thread_row.cwd, str) and thread_row.cwd.strip():
+                    resume_configurable[WORKSPACE_CWD_KEY] = thread_row.cwd.strip()
+                if isinstance(thread_row.workspace_id, str) and thread_row.workspace_id.strip():
+                    resume_configurable[WORKSPACE_ID_KEY] = thread_row.workspace_id.strip()
             with (
                 hitl_thread_scope(thread_id),
                 turn_model_scope(self._stream_model_label(agent_id, {}, thread_id)),
                 self._turn_model_access_for_thread(thread_id),
             ):
-                chunk_stream = self._harness_manager.resume_hitl(agent_id, thread_id, decisions)
+                if resume_configurable:
+                    chunk_stream = self._harness_manager.resume_hitl(
+                        agent_id, thread_id, decisions, configurable=resume_configurable
+                    )
+                else:
+                    chunk_stream = self._harness_manager.resume_hitl(agent_id, thread_id, decisions)
                 try:
                     async for chunk in chunk_stream:
                         yield chunk
@@ -6133,6 +6224,7 @@ class AgentManager:
             harness_handles_mcp_tool_errors,
         )
         from octop.infra.agents.middleware.octop_ui_offload import OctopUiOffloadMiddleware
+        from octop.infra.agents.middleware.project_workspace import ProjectWorkspaceMiddleware
         from octop.infra.agents.middleware.reasoning import ReasoningRequestMiddleware
         from octop.infra.agents.middleware.shared_asset_guard import (
             SharedAgentAssetGuardMiddleware,
@@ -6167,6 +6259,7 @@ class AgentManager:
                 timezone=self._config.default_timezone,
             ),
             ReasoningRequestMiddleware(),
+            ProjectWorkspaceMiddleware(workspace=ws),
             TeamDispatchBriefingMiddleware(),
             LiveControlMiddleware(),
             TeamFileTargetMiddleware(agent_id=row.agent_id, lookup=self.get_agent),

@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { providerApi } from "../api/modules/provider";
 import { request } from "../api/request";
 import { isAgentResolvableStorageKind } from "../pages/Admin/Storage/useStorageBackends";
+import { useAppQueryClient } from "../query/queryClient";
+import { queryKeys } from "../query/queryKeys";
 import type { ModelPickerOption } from "../utils/modelOptions";
 import { isBridgeAgentId } from "../utils/remoteExpert";
 
@@ -20,6 +22,9 @@ export interface AgentFormResources {
   backendsLoading: boolean;
 }
 
+const EMPTY_MODELS: ModelPickerOption[] = [];
+const EMPTY_BACKENDS: AgentStorageBackend[] = [];
+
 /**
  * Load resolved models + enabled storage backends for agent create/edit drawers.
  * Pass a Bridge shadow ``agentId`` so model lists hop to the peer.
@@ -28,61 +33,46 @@ export function useAgentFormResources(
   enabled: boolean,
   agentId?: string | null,
 ): AgentFormResources {
-  const [models, setModels] = useState<ModelPickerOption[]>([]);
-  const [modelsLoading, setModelsLoading] = useState(false);
-  const [backends, setBackends] = useState<AgentStorageBackend[]>([]);
-  const [backendsLoading, setBackendsLoading] = useState(false);
+  const qc = useAppQueryClient();
+  const isBridge = isBridgeAgentId(agentId);
 
-  useEffect(() => {
-    if (!enabled) {
-      setModels([]);
-      setBackends([]);
-      return;
-    }
+  const modelsQuery = useQuery(
+    {
+      queryKey: queryKeys.models.resolved(agentId),
+      enabled,
+      queryFn: () =>
+        providerApi
+          .listResolvedModels(agentId)
+          .then((data) => data as ModelPickerOption[])
+          .catch(() => EMPTY_MODELS),
+    },
+    qc,
+  );
 
-    let cancelled = false;
-    setModelsLoading(true);
-    setBackendsLoading(true);
+  // Storage backends are not in the Bridge tunnel allowlist.
+  const backendsQuery = useQuery(
+    {
+      queryKey: ["storage", "backends", "agentForm"],
+      enabled: enabled && !isBridge,
+      queryFn: () =>
+        request<AgentStorageBackend[]>("/storage-backends")
+          .then((data) =>
+            data.filter(
+              (b) => b.enabled && isAgentResolvableStorageKind(b.kind),
+            ),
+          )
+          .catch(() => EMPTY_BACKENDS),
+    },
+    qc,
+  );
 
-    void providerApi
-      .listResolvedModels(agentId)
-      .then((data) => {
-        if (!cancelled) setModels(data as ModelPickerOption[]);
-      })
-      .catch(() => {
-        if (!cancelled) setModels([]);
-      })
-      .finally(() => {
-        if (!cancelled) setModelsLoading(false);
-      });
-
-    // Storage backends are not in the Bridge tunnel allowlist.
-    if (isBridgeAgentId(agentId)) {
-      setBackends([]);
-      setBackendsLoading(false);
-    } else {
-      void request<AgentStorageBackend[]>("/storage-backends")
-        .then((data) => {
-          if (!cancelled) {
-            setBackends(
-              data.filter(
-                (b) => b.enabled && isAgentResolvableStorageKind(b.kind),
-              ),
-            );
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setBackends([]);
-        })
-        .finally(() => {
-          if (!cancelled) setBackendsLoading(false);
-        });
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, agentId]);
-
-  return { models, modelsLoading, backends, backendsLoading };
+  return {
+    models: enabled ? (modelsQuery.data ?? EMPTY_MODELS) : EMPTY_MODELS,
+    modelsLoading: enabled && modelsQuery.isFetching,
+    backends:
+      enabled && !isBridge
+        ? (backendsQuery.data ?? EMPTY_BACKENDS)
+        : EMPTY_BACKENDS,
+    backendsLoading: enabled && !isBridge && backendsQuery.isFetching,
+  };
 }

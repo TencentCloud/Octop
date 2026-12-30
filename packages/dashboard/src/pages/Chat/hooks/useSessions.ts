@@ -261,70 +261,85 @@ export function useSessions(agentId: string | null) {
     });
   }, []);
 
-  const createSession = useCallback((): {
-    session: Session;
-    resolvedId: Promise<string>;
-  } => {
-    if (!agentId) {
-      const empty: Session = {
-        id: "",
+  const createSession = useCallback(
+    (options?: {
+      workspaceId?: string | null;
+    }): {
+      session: Session;
+      resolvedId: Promise<string>;
+    } => {
+      const targetWorkspaceId = options?.workspaceId?.trim() || null;
+      if (!agentId) {
+        const empty: Session = {
+          id: "",
+          name: "New Chat",
+          threadId: "",
+          updatedAt: null,
+          channelType: "dashboard",
+        };
+        return { session: empty, resolvedId: Promise.resolve("") };
+      }
+      const placeholder: Session = {
+        id: "__pending__",
         name: "New Chat",
         threadId: "",
-        updatedAt: null,
+        updatedAt: new Date().toISOString(),
         channelType: "dashboard",
+        ...(targetWorkspaceId ? { workspaceId: targetWorkspaceId } : {}),
       };
-      return { session: empty, resolvedId: Promise.resolve("") };
-    }
-    const placeholder: Session = {
-      id: "__pending__",
-      name: "New Chat",
-      threadId: "",
-      updatedAt: new Date().toISOString(),
-      channelType: "dashboard",
-    };
-    setModuleSessions((prev) => sortSessions([placeholder, ...prev]));
-    const resolvedId = octopThreadsApi
-      .create(agentId)
-      .then((created) => {
-        markPendingThread(created.thread_id);
-        const now = Math.floor(Date.now() / 1000);
-        const session = toSession({
-          thread_id: created.thread_id,
-          title: null,
-          // last_active stays 0 server-side until first turn; use created_at for sort.
-          last_active: 0,
-          created_at: now,
-          channel_type: "dashboard",
-          agent_id: agentId,
+      setModuleSessions((prev) => sortSessions([placeholder, ...prev]));
+      const resolvedId = octopThreadsApi
+        .create(
+          agentId,
+          targetWorkspaceId ? { workspaceId: targetWorkspaceId } : undefined,
+        )
+        .then((created) => {
+          markPendingThread(created.thread_id);
+          const now = Math.floor(Date.now() / 1000);
+          const session = toSession({
+            thread_id: created.thread_id,
+            title: null,
+            // last_active stays 0 server-side until first turn; use created_at for sort.
+            last_active: 0,
+            created_at: now,
+            channel_type: "dashboard",
+            agent_id: agentId,
+            workspace_id: created.workspace_id ?? targetWorkspaceId,
+            cwd: created.cwd ?? null,
+          });
+          setModuleSessions((prev) => {
+            const pending = prev.find((s) => s.id === "__pending__");
+            const merged: Session = pending
+              ? {
+                  ...session,
+                  modelRef: pending.modelRef ?? session.modelRef,
+                  reasoningMode: pending.reasoningMode ?? session.reasoningMode,
+                  reasoningEffort:
+                    pending.reasoningEffort ?? session.reasoningEffort,
+                  conversationMode:
+                    pending.conversationMode ?? session.conversationMode,
+                  hitlPolicy: pending.hitlPolicy ?? session.hitlPolicy,
+                  sessionMode: pending.sessionMode ?? session.sessionMode,
+                  workspaceId: session.workspaceId ?? pending.workspaceId,
+                }
+              : session;
+            return sortSessions([
+              merged,
+              ...prev.filter((s) => s.id !== "__pending__"),
+            ]);
+          });
+          return created.thread_id;
+        })
+        .catch(() => {
+          setModuleSessions((prev) =>
+            prev.filter((s) => s.id !== "__pending__"),
+          );
+          return "";
         });
-        setModuleSessions((prev) => {
-          const pending = prev.find((s) => s.id === "__pending__");
-          const merged: Session = pending
-            ? {
-                ...session,
-                modelRef: pending.modelRef ?? session.modelRef,
-                reasoningMode: pending.reasoningMode ?? session.reasoningMode,
-                reasoningEffort:
-                  pending.reasoningEffort ?? session.reasoningEffort,
-                conversationMode:
-                  pending.conversationMode ?? session.conversationMode,
-                hitlPolicy: pending.hitlPolicy ?? session.hitlPolicy,
-                sessionMode: pending.sessionMode ?? session.sessionMode,
-              }
-            : session;
-          return sortSessions([
-            merged,
-            ...prev.filter((s) => s.id !== "__pending__"),
-          ]);
-        });
-        return created.thread_id;
-      })
-      .catch(() => {
-        setModuleSessions((prev) => prev.filter((s) => s.id !== "__pending__"));
-        return "";
-      });
-    return { session: placeholder, resolvedId };
-  }, [agentId]);
+      return { session: placeholder, resolvedId };
+    },
+    [agentId],
+  );
 
   const deleteSession = useCallback(
     async (id: string, compact: boolean) => {

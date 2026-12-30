@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo } from "react";
 import { Folder } from "lucide-react";
 import {
   DEFAULT_KNOWLEDGE_LIMITS,
@@ -142,7 +142,9 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
     documentSearch,
     documents,
   ]);
-  folderEntriesRef.current = folderEntries;
+  useLayoutEffect(() => {
+    folderEntriesRef.current = folderEntries;
+  }, [folderEntries, folderEntriesRef]);
   const currentBaseCachedFolders = useMemo(() => {
     const map: Record<
       string,

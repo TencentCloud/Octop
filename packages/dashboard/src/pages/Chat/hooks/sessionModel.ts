@@ -31,6 +31,9 @@ export interface Session {
   contributed?: boolean;
   /** False when another user contributed this conversation. */
   owned?: boolean;
+  workspaceId?: string | null;
+  cwd?: string | null;
+  expertId?: string | null;
 }
 
 /** Result of probing whether a thread exists for the current agent. */
@@ -61,6 +64,9 @@ export function toSession(row: {
   unread_count?: number;
   contributed?: boolean;
   owned?: boolean;
+  workspace_id?: string | null;
+  cwd?: string | null;
+  expert_id?: string | null;
 }): Session {
   const hasActivity =
     Boolean(row.has_messages) || Boolean(row.title) || row.last_active > 0;
@@ -100,6 +106,9 @@ export function toSession(row: {
     unreadCount: row.unread_count ?? 0,
     contributed: Boolean(row.contributed),
     owned: row.owned !== false,
+    workspaceId: row.workspace_id ?? null,
+    cwd: row.cwd ?? null,
+    expertId: row.expert_id ?? null,
   };
 }
 

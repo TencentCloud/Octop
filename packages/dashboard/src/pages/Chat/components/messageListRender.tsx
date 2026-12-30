@@ -4,6 +4,7 @@ import type { HitlDecisionHandler } from "@/api/types/hitl";
 import type { ChatMessage } from "../hooks/useChat";
 import type { ComposerTagLookups } from "./UserMessageComposerTags";
 import MessageBubble from "./MessageBubble";
+import ProjectUserMessageBubble from "./ProjectUserMessageBubble";
 import AssistantTurnView from "./AssistantTurnView";
 import { isLiveAssistantTurn } from "./liveAssistantTurn";
 import { type MessageGroup } from "../utils/messageGrouping";
@@ -107,6 +108,8 @@ export interface MessageListProps {
   shellCommandDisabled?: boolean;
   shellCommandDisabledTitle?: string;
   compactProcess?: boolean;
+  /** Use dedicated Project Mode rich-text user message bubbles. */
+  projectStyle?: boolean;
   /** Notify chat chrome when the in-thread turn rail is shown (for gutter align). */
   onTurnRailVisibilityChange?: (visible: boolean) => void;
   /** Optional inline turn status notice rendered below the last message. */
@@ -136,6 +139,7 @@ export interface GroupRenderContext {
   shellCommandDisabled?: boolean;
   shellCommandDisabledTitle?: string;
   compactProcess?: boolean;
+  projectStyle?: boolean;
   registerBubbleRef: (messageId: string, el: HTMLDivElement | null) => void;
   targetAnchorKey?: string | null;
 }
@@ -212,15 +216,25 @@ export function renderMessageGroup(
           ctx.registerBubbleRef(msg.id, el);
         }}
       >
-        <MessageBubble
-          message={msg}
-          agentId={ctx.agentId}
-          composerLookups={ctx.composerLookups}
-          onRegenerate={ctx.onRegenerate}
-          onDisableStreamUsage={ctx.onDisableStreamUsage}
-          onEditUserMessage={ctx.onEditUserMessage}
-          onWithdrawSteer={ctx.onWithdrawSteer}
-        />
+        {ctx.projectStyle && msg.role === "user" ? (
+          <ProjectUserMessageBubble
+            message={msg}
+            agentId={ctx.agentId}
+            composerLookups={ctx.composerLookups}
+            onEditUserMessage={ctx.onEditUserMessage}
+            onWithdrawSteer={ctx.onWithdrawSteer}
+          />
+        ) : (
+          <MessageBubble
+            message={msg}
+            agentId={ctx.agentId}
+            composerLookups={ctx.composerLookups}
+            onRegenerate={ctx.onRegenerate}
+            onDisableStreamUsage={ctx.onDisableStreamUsage}
+            onEditUserMessage={ctx.onEditUserMessage}
+            onWithdrawSteer={ctx.onWithdrawSteer}
+          />
+        )}
       </div>
     );
   }

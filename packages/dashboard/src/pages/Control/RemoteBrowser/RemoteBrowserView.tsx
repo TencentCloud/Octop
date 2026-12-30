@@ -1,32 +1,13 @@
 import { useCallback, useMemo } from "react";
-import {
-  Alert,
-  Button,
-  Modal,
-  Result,
-  Select,
-  Space,
-  Spin,
-  Tooltip,
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  cn,
-} from "@octop/ui";
+import { Button, Tooltip, cn, message } from "@octop/ui";
 
 import {
-  AlertCircle,
   Bot,
   CheckCircle2,
-  Copy,
   Globe,
-  Maximize2,
   Play,
-  RefreshCw,
   Square,
   Sparkles,
-  Terminal,
   Trash2,
 } from "lucide-react";
 
@@ -41,15 +22,13 @@ import { normalizeUrl } from "@/utils/normalizeUrl";
 import { useLandscapeFullscreen } from "@/hooks/useLandscapeFullscreen";
 import { useRemoteBrowserContext } from "./remoteBrowserContext";
 import BrowserViewer from "@/components/BrowserViewer";
-import {
-  CONTROLS_LABEL_CLASS,
-  CONTROLS_SECTION_CLASS,
-  INSTALL_LOG_CLASS,
-  INSTALL_PROGRESS_CLASS,
-  INSTALL_PROGRESS_TITLE_CLASS,
-  Text,
-} from "./remoteBrowserShared";
 import { BookmarkBar } from "./BookmarkBar";
+import {
+  RemoteBrowserControlsSheet,
+  RemoteBrowserEnvModal,
+  RemoteBrowserInstallProgress,
+  RemoteBrowserUninstallProgress,
+} from "./RemoteBrowserEnvModal";
 
 export function RemoteBrowserView() {
   const {
@@ -66,7 +45,6 @@ export function RemoteBrowserView() {
     envStatus,
     embedded,
     isVisible,
-    antMessage,
     isMobile,
     uninstalling,
     envModalOpen,
@@ -125,248 +103,6 @@ export function RemoteBrowserView() {
     showEdgeControls,
   } = useRemoteBrowserContext();
 
-  const renderInstallLog = (
-    maxHeight?: number,
-    extraClass?: string,
-    emptyLabel?: string,
-  ) => (
-    <div
-      ref={installLogRef}
-      className={cn(INSTALL_LOG_CLASS, extraClass)}
-      style={maxHeight !== undefined ? { maxHeight } : undefined}
-    >
-      {installLogs.length === 0 ? (
-        <div>
-          {emptyLabel ?? t("remoteBrowser.installing", "正在启动安装...")}
-        </div>
-      ) : (
-        installLogs.map((line, i) => <div key={i}>{line}</div>)
-      )}
-      <div ref={logEndRef} />
-    </div>
-  );
-
-  const renderViewportUninstallProgress = () => (
-    <div className={INSTALL_PROGRESS_CLASS}>
-      <RefreshCw size={32} className="animate-spin text-muted-foreground" />
-      <div className={INSTALL_PROGRESS_TITLE_CLASS}>
-        {t("remoteBrowser.uninstalling", "正在卸载…")}
-      </div>
-      <div className={INSTALL_LOG_CLASS}>
-        {uninstallLogs.length === 0 ? (
-          <div>{t("remoteBrowser.uninstalling", "正在卸载…")}</div>
-        ) : (
-          uninstallLogs.map((line, i) => <div key={i}>{line}</div>)
-        )}
-      </div>
-    </div>
-  );
-
-  const renderViewportInstallProgress = () => (
-    <div className={INSTALL_PROGRESS_CLASS}>
-      <RefreshCw size={32} className="animate-spin text-muted-foreground" />
-      <div className={INSTALL_PROGRESS_TITLE_CLASS}>
-        {t("remoteBrowser.installProgress", "正在安装中…")}
-      </div>
-      {renderInstallLog()}
-      <div className="flex justify-center">
-        <Button onClick={cancelInstall}>{t("common.cancel")}</Button>
-      </div>
-    </div>
-  );
-
-  const renderEnvModalContent = () => {
-    if (envLoading && installPhase === "idle") {
-      return (
-        <div style={{ display: "flex", justifyContent: "center", padding: 32 }}>
-          <Spin />
-        </div>
-      );
-    }
-
-    if (installPhase === "installing") {
-      return (
-        <div>
-          <div style={{ textAlign: "center", marginBottom: 12 }}>
-            <Spin />
-            <Text style={{ marginLeft: 8 }}>
-              {t("remoteBrowser.installingBrowser", "正在安装...")}
-            </Text>
-          </div>
-          {renderInstallLog()}
-        </div>
-      );
-    }
-
-    if (installPhase === "install_success") {
-      return (
-        <Result
-          icon={<CheckCircle2 size={40} color="var(--success)" />}
-          title={t("remoteBrowser.installSuccess", "安装成功")}
-          subTitle={t(
-            "remoteBrowser.installSuccessHint",
-            "浏览器已就绪，可启动会话",
-          )}
-          style={{ padding: "8px 0" }}
-        />
-      );
-    }
-
-    if (installPhase === "install_failed") {
-      return (
-        <div>
-          <Result
-            icon={<Terminal size={40} color="var(--destructive)" />}
-            title={t("remoteBrowser.installFailed", "安装失败")}
-            subTitle={t(
-              "remoteBrowser.installFailedHint",
-              "自动安装失败，请重试。",
-            )}
-            style={{ padding: "8px 0" }}
-          />
-          <div>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 6,
-              }}
-            >
-              <span style={{ fontSize: 12, color: "var(--muted-foreground)" }}>
-                {t("remoteBrowser.installLog", "安装日志")}
-              </span>
-              <Button
-                size="small"
-                icon={<Copy size={14} />}
-                onClick={() => void handleCopyInstallLog()}
-              >
-                {t("common.copyErrorForOctop", "复制错误信息")}
-              </Button>
-            </div>
-            {renderInstallLog(180, undefined, t("common.installLogEmpty"))}
-            <div
-              style={{
-                marginTop: 8,
-                fontSize: 12,
-                lineHeight: 1.6,
-                color: "var(--muted-foreground)",
-              }}
-            >
-              {t(
-                "common.askOctopHint",
-                "若安装失败，可复制下方错误信息发给 Octop 排查。",
-              )}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (envReady) {
-      return (
-        <Result
-          icon={<CheckCircle2 size={40} color="var(--success)" />}
-          title={t("remoteBrowser.browserAlreadyInstalled", "浏览器已就绪")}
-          subTitle={t(
-            "remoteBrowser.envReady",
-            "可以帮你打开网页、填写表单和截图了",
-          )}
-          style={{ padding: "8px 0" }}
-        />
-      );
-    }
-
-    if (!envStatus?.playwright) {
-      // octop-browser works without Playwright, so this is informational
-      // rather than a blocking error
-      if (envStatus?.harness_browser) {
-        return (
-          <Alert
-            type="info"
-            showIcon
-            message={t(
-              "remoteBrowser.playwrightOptional",
-              "playwright 包未安装（可选）",
-            )}
-            description={t(
-              "remoteBrowser.playwrightOptionalDesc",
-              "octop-browser (CDP) 已就绪，浏览器功能可用。如需 Playwright 备用模式，可安装 octop[browser] extras。",
-            )}
-          />
-        );
-      }
-      return (
-        <Alert
-          type="error"
-          showIcon
-          message={t("remoteBrowser.playwrightMissing", "playwright 包未安装")}
-          description={envStatus?.error ?? undefined}
-        />
-      );
-    }
-
-    return (
-      <Result
-        icon={<AlertCircle size={40} color="var(--warning)" />}
-        title={
-          needsEnable
-            ? t("remoteBrowser.enableTitle", "浏览器已安装，尚未启用")
-            : t("remoteBrowser.notInstalled", "未检测到可用浏览器")
-        }
-        subTitle={
-          needsEnable
-            ? t("remoteBrowser.enableHint")
-            : t(
-                "remoteBrowser.notInstalledHint",
-                "Octop 需要浏览器才能帮你自动打开网页、填写表单和截图。点击下方按钮即可自动安装，无需手动配置。",
-              )
-        }
-        style={{ padding: "8px 0" }}
-      />
-    );
-  };
-
-  const envModalFooter = () => {
-    if (installPhase === "installing") {
-      return <Button onClick={closeEnvModal}>{t("common.cancel")}</Button>;
-    }
-    if (installPhase === "install_failed") {
-      return (
-        <Space>
-          <Button onClick={closeEnvModal}>{t("common.close")}</Button>
-          <Button type="primary" onClick={startInstall}>
-            {t("remoteBrowser.installRetry", "重新安装")}
-          </Button>
-        </Space>
-      );
-    }
-    if (installPhase === "install_success") {
-      return (
-        <Button type="primary" onClick={closeEnvModal}>
-          {t("common.close")}
-        </Button>
-      );
-    }
-    if (!envReady) {
-      return (
-        <Space>
-          <Button onClick={closeEnvModal}>{t("common.close")}</Button>
-          <Button type="primary" onClick={startInstall}>
-            {needsEnable
-              ? t("remoteBrowser.enable", "启用浏览器")
-              : t("remoteBrowser.install", "安装浏览器")}
-          </Button>
-        </Space>
-      );
-    }
-    return (
-      <Button type="primary" onClick={closeEnvModal}>
-        {t("common.close")}
-      </Button>
-    );
-  };
-
   const tabs = useMemo(() => session?.tabs ?? [], [session?.tabs]);
 
   const currentBookmarked = isBookmarked(navUrl);
@@ -378,70 +114,22 @@ export function RemoteBrowserView() {
       setNavUrl(target);
       streamNavigate(target);
     },
-    [streamNavigate],
+    [streamNavigate, setNavUrl],
   );
 
   const handleFullscreen = useLandscapeFullscreen(containerRef, {
     isMobile,
     onError: () =>
-      antMessage.error(t("remoteBrowser.fullscreenFailed", "无法进入全屏")),
+      message.error(t("remoteBrowser.fullscreenFailed", "无法进入全屏")),
   });
 
-  const openControlsDrawer = useCallback(() => setControlsOpen(true), []);
-  const closeControlsDrawer = useCallback(() => setControlsOpen(false), []);
-
-  const renderControlsDrawer = () => (
-    <div className="flex flex-col gap-4">
-      <div className={CONTROLS_SECTION_CLASS}>
-        <span className={CONTROLS_LABEL_CLASS}>
-          {t("remoteBrowser.autoRefresh", "自动刷新")}
-        </span>
-        <Select
-          size="middle"
-          className="w-full"
-          value={refreshInterval}
-          onChange={handleRefreshIntervalChange}
-          options={refreshSelectOptions}
-        />
-      </div>
-      <div className={CONTROLS_SECTION_CLASS}>
-        <span className={CONTROLS_LABEL_CLASS}>
-          {t("remoteBrowser.viewportMode", "视口模式")}
-        </span>
-        <Select
-          size="middle"
-          className="w-full"
-          value={viewportMode}
-          onChange={handleViewportChange}
-          options={viewportSelectOptions}
-        />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Button
-          block
-          icon={<Maximize2 size={14} />}
-          onClick={() => {
-            closeControlsDrawer();
-            void handleFullscreen();
-          }}
-        >
-          {t("remoteBrowser.fullscreen", "全屏")}
-        </Button>
-        {session ? (
-          <Button
-            block
-            danger
-            icon={<Square size={14} />}
-            onClick={() => {
-              closeControlsDrawer();
-              shutdownBrowser();
-            }}
-          >
-            {t("remoteBrowser.stop", "关闭浏览器")}
-          </Button>
-        ) : null}
-      </div>
-    </div>
+  const openControlsDrawer = useCallback(
+    () => setControlsOpen(true),
+    [setControlsOpen],
+  );
+  const closeControlsDrawer = useCallback(
+    () => setControlsOpen(false),
+    [setControlsOpen],
   );
 
   const checkAction = {
@@ -474,18 +162,21 @@ export function RemoteBrowserView() {
 
   const pageBody = (
     <>
-      <Modal
-        title={t("remoteBrowser.checkInstall", "检查浏览器")}
+      <RemoteBrowserEnvModal
         open={envModalOpen}
-        onCancel={closeEnvModal}
-        footer={envModalFooter()}
-        width={isMobile ? "100%" : 520}
-        style={isMobile ? { top: 20, maxWidth: "100vw" } : undefined}
-        destroyOnHidden
-        maskClosable={installPhase !== "installing"}
-      >
-        {renderEnvModalContent()}
-      </Modal>
+        isMobile={isMobile}
+        envLoading={envLoading}
+        installPhase={installPhase}
+        envReady={envReady}
+        envStatus={envStatus}
+        needsEnable={needsEnable}
+        installLogRef={installLogRef}
+        logEndRef={logEndRef}
+        installLogs={installLogs}
+        onClose={closeEnvModal}
+        onStartInstall={startInstall}
+        onCopyInstallLog={() => void handleCopyInstallLog()}
+      />
 
       <SkillRecordGuideModal
         open={skillGuideOpen}
@@ -494,32 +185,20 @@ export function RemoteBrowserView() {
         envReady={envReady}
       />
 
-      <Sheet
+      <RemoteBrowserControlsSheet
         open={controlsOpen}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) closeControlsDrawer();
-        }}
-      >
-        <SheetContent
-          side={isMobile ? "bottom" : "right"}
-          keepMounted
-          className="sm:max-w-none"
-          style={
-            isMobile
-              ? { height: "min(70vh, 520px)" }
-              : { width: 320, maxWidth: "100vw" }
-          }
-        >
-          <SheetHeader className="shrink-0 border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-6">
-              {t("remoteBrowser.controlsTitle", "控制面板")}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
-            {renderControlsDrawer()}
-          </div>
-        </SheetContent>
-      </Sheet>
+        isMobile={isMobile}
+        refreshInterval={refreshInterval}
+        refreshSelectOptions={refreshSelectOptions}
+        viewportMode={viewportMode}
+        viewportSelectOptions={viewportSelectOptions}
+        hasSession={Boolean(session)}
+        onClose={closeControlsDrawer}
+        onRefreshIntervalChange={handleRefreshIntervalChange}
+        onViewportChange={handleViewportChange}
+        onFullscreen={() => void handleFullscreen()}
+        onShutdown={shutdownBrowser}
+      />
 
       <div className="flex h-full min-h-0 flex-col gap-3 max-md:gap-2">
         {!embedded ? (
@@ -635,9 +314,16 @@ export function RemoteBrowserView() {
             ) : (
               <div className="flex min-h-60 flex-1 items-stretch justify-center overflow-auto rounded-lg border-none bg-background">
                 {installPhase === "installing" ? (
-                  renderViewportInstallProgress()
+                  <RemoteBrowserInstallProgress
+                    installLogRef={installLogRef}
+                    logEndRef={logEndRef}
+                    installLogs={installLogs}
+                    cancelInstall={cancelInstall}
+                  />
                 ) : uninstalling ? (
-                  renderViewportUninstallProgress()
+                  <RemoteBrowserUninstallProgress
+                    uninstallLogs={uninstallLogs}
+                  />
                 ) : (
                   <StreamSetupGuide
                     plain

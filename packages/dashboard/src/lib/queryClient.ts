@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientContext } from "@tanstack/react-query";
 import { useContext, useState } from "react";
+import { queryClient } from "@/query/queryClient";
 
 function createClient() {
   return new QueryClient({
@@ -9,7 +10,7 @@ function createClient() {
   });
 }
 
-export const appQueryClient = createClient();
+export const appQueryClient = queryClient;
 
 /** Standalone panels without the app provider get a private cache per mount. */
 export function useAppQueryClient() {

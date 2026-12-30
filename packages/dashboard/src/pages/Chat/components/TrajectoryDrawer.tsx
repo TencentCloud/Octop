@@ -152,36 +152,6 @@ export default function TrajectoryDrawer({
     "chat.trajectoryToolCallOnly",
     "(tool call only)",
   );
-  const formatCallSummary = (count: number, names: readonly string[]) => {
-    const namesJoined = names.join(", ");
-    if (count === 1) {
-      return t(
-        "chat.trajectoryCollapsedToolCallOne",
-        "{{count}} tool call · {{names}}",
-        {
-          count,
-          names: namesJoined,
-        },
-      );
-    }
-    return t(
-      "chat.trajectoryCollapsedToolCallMany",
-      "{{count}} tool calls · {{names}}",
-      {
-        count,
-        names: namesJoined,
-      },
-    );
-  };
-  const formatTurnSummary = (steps: number, toolCalls: number) =>
-    t(
-      "chat.trajectoryCollapsedTurn",
-      "{{steps}} steps · {{toolCalls}} tool calls",
-      {
-        steps,
-        toolCalls,
-      },
-    );
 
   const displayEvents = useMemo(
     () => ensureToolCallParents(events, toolCallOnlyLabel),
@@ -196,12 +166,42 @@ export default function TrajectoryDrawer({
     assistantIdsWithTools.every((id) => collapsedAssistants.has(id));
 
   const ledgerEvents = useMemo(() => {
+    const callSummary = (count: number, names: readonly string[]) => {
+      const namesJoined = names.join(", ");
+      if (count === 1) {
+        return t(
+          "chat.trajectoryCollapsedToolCallOne",
+          "{{count}} tool call · {{names}}",
+          {
+            count,
+            names: namesJoined,
+          },
+        );
+      }
+      return t(
+        "chat.trajectoryCollapsedToolCallMany",
+        "{{count}} tool calls · {{names}}",
+        {
+          count,
+          names: namesJoined,
+        },
+      );
+    };
+    const turnSummary = (steps: number, toolCalls: number) =>
+      t(
+        "chat.trajectoryCollapsedTurn",
+        "{{steps}} steps · {{toolCalls}} tool calls",
+        {
+          steps,
+          toolCalls,
+        },
+      );
     let rows = displayEvents;
     if (collapseTurn) {
-      rows = collapseTurnRows(rows, formatTurnSummary);
+      rows = collapseTurnRows(rows, turnSummary);
     }
     if (collapsedAssistants.size > 0) {
-      rows = collapseCallRows(rows, formatCallSummary, collapsedAssistants);
+      rows = collapseCallRows(rows, callSummary, collapsedAssistants);
     }
     return rows;
   }, [displayEvents, collapseTurn, collapsedAssistants, t]);

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { createContext, useContext, useEffect, useMemo, useRef } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
   useForm as useRHForm,
   type FieldValues,
@@ -456,26 +456,32 @@ export function useFormInstance(): FormInstance {
  * and break `<label for>` / `getElementById` lookups. Reserve the antd-style id
  * first come, first served and fall back to a generated one on collision.
  */
-const reservedFieldIds = new Set<string>();
+const reservedFieldIds = new Map<string, symbol>();
 
 export function useFieldDomId(
   preferred: string | undefined,
   fallback: string,
 ): string {
-  const idRef = useRef<string | undefined>(undefined);
-  if (idRef.current === undefined) {
-    const candidate =
-      preferred && !reservedFieldIds.has(preferred) ? preferred : fallback;
-    reservedFieldIds.add(candidate);
-    idRef.current = candidate;
-  }
-  const id = idRef.current;
+  const [owner] = useState(() => Symbol("field-dom-id"));
+  const [id] = useState(() => {
+    if (preferred) {
+      const holder = reservedFieldIds.get(preferred);
+      if (holder === undefined || holder === owner) {
+        reservedFieldIds.set(preferred, owner);
+        return preferred;
+      }
+    }
+    reservedFieldIds.set(fallback, owner);
+    return fallback;
+  });
   useEffect(() => {
-    reservedFieldIds.add(id);
+    reservedFieldIds.set(id, owner);
     return () => {
-      reservedFieldIds.delete(id);
+      if (reservedFieldIds.get(id) === owner) {
+        reservedFieldIds.delete(id);
+      }
     };
-  }, [id]);
+  }, [id, owner]);
   return id;
 }
 

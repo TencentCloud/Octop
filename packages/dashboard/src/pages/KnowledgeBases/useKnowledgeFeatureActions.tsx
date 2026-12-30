@@ -1,3 +1,4 @@
+import { message, Modal } from "@octop/ui";
 import {
   knowledgeBasesApi,
   type KnowledgeAdvancedSettings,
@@ -29,8 +30,6 @@ export function useKnowledgeFeatureActions(
     loadGraphOptions,
     loadOcrOptions,
     loadRerankOptions,
-    message,
-    modal,
     ocrBackend,
     ocrEnabledDraft,
     ocrModel,
@@ -79,9 +78,8 @@ export function useKnowledgeFeatureActions(
         ok: false,
         error: error instanceof Error ? error.message : String(error),
       });
-    } finally {
-      setOnnxProbing(false);
     }
+    setOnnxProbing(false);
   };
 
   const saveFeature = async (confirmed = false) => {
@@ -94,9 +92,8 @@ export function useKnowledgeFeatureActions(
         message.error(
           apiErrorMessage(error, t("knowledgeBases.featureSaveFailed"), t),
         );
-      } finally {
-        setFeatureSaving(false);
       }
+      setFeatureSaving(false);
       return;
     }
     if (!featureModel || (featureBackend === "remote" && !featureProviderId)) {
@@ -136,7 +133,7 @@ export function useKnowledgeFeatureActions(
           (capability.ocr?.model !== ocrModel ||
             capability.ocr?.provider_id !== ocrProviderId)))
     ) {
-      modal.confirm({
+      Modal.confirm({
         title: t("knowledgeBases.rebuildConfirmTitle"),
         content: t("knowledgeBases.rebuildConfirmDescription"),
         okText: t("common.confirm"),
@@ -146,32 +143,32 @@ export function useKnowledgeFeatureActions(
       return;
     }
     setFeatureSaving(true);
+    const payload = {
+      enabled: true,
+      backend: featureBackend,
+      model: featureModel,
+      provider_id: featureBackend === "remote" ? featureProviderId : "",
+      ocr_enabled: ocrEnabledDraft,
+      ocr_backend: ocrBackend,
+      ocr_model: ocrBackend === "remote" ? ocrModel : "rapidocr",
+      ocr_provider_id: ocrBackend === "remote" ? ocrProviderId : "",
+      rerank_enabled: rerankEnabledDraft,
+      rerank_provider_id: rerankProviderId ?? "",
+      rerank_model: rerankModel ?? "",
+      graph_enabled: graphEnabledDraft,
+      graph_provider_id: graphProviderId ?? "",
+      graph_model: graphModel ?? "",
+    };
     try {
-      const next = await knowledgeBasesApi.setFeature({
-        enabled: true,
-        backend: featureBackend,
-        model: featureModel,
-        provider_id: featureBackend === "remote" ? featureProviderId : "",
-        ocr_enabled: ocrEnabledDraft,
-        ocr_backend: ocrBackend,
-        ocr_model: ocrBackend === "remote" ? ocrModel : "rapidocr",
-        ocr_provider_id: ocrBackend === "remote" ? ocrProviderId : "",
-        rerank_enabled: rerankEnabledDraft,
-        rerank_provider_id: rerankProviderId ?? "",
-        rerank_model: rerankModel ?? "",
-        graph_enabled: graphEnabledDraft,
-        graph_provider_id: graphProviderId ?? "",
-        graph_model: graphModel ?? "",
-      });
+      const next = await knowledgeBasesApi.setFeature(payload);
       setCapability(next);
       message.success(t("knowledgeBases.featureEnabled"));
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.featureSaveFailed"), t),
       );
-    } finally {
-      setFeatureSaving(false);
     }
+    setFeatureSaving(false);
   };
 
   const saveAdvancedSettings = async (settings: KnowledgeAdvancedSettings) => {
@@ -190,9 +187,8 @@ export function useKnowledgeFeatureActions(
           t,
         ),
       );
-    } finally {
-      setAdvancedSettingsSaving(false);
     }
+    setAdvancedSettingsSaving(false);
   };
 
   const openSettings = () => {
@@ -255,7 +251,7 @@ export function useKnowledgeFeatureActions(
   const startOnnxDownload = async (modelId: string) => {
     const selected = catalog.find((model) => model.id === modelId);
     const size = formatSizeGb(selected?.size_gb);
-    modal.confirm({
+    Modal.confirm({
       title: t("models.localDownloadConfirmTitle"),
       content: t("models.localDownloadConfirmOnnx", {
         name: modelId,
@@ -265,7 +261,7 @@ export function useKnowledgeFeatureActions(
       cancelText: t("common.cancel"),
       // Return void so antd closes this confirm immediately. An async onOk
       // stays open (OK button loading) until downloadOnnx settles, and
-      // modal.confirm is pinned at z-index 2000, above the progress dialog.
+      // Modal.confirm is pinned at z-index 2000, above the progress dialog.
       onOk: () => {
         setOnnxDownloading(true);
         setDownloadProgressModel(modelId);

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import {
   layoutGraph,
   type LayoutNode,
@@ -97,25 +97,26 @@ export function useKnowledgeGraphLayout(
     };
   }, [node, hasNodes]);
 
+  const readGraph = useEffectEvent(() => ({ nodes, edges }));
+
   useEffect(() => {
     if (!size || !hasNodes) return;
+    const { nodes: currentNodes, edges: currentEdges } = readGraph();
     return requestGraphLayout(
       [
-        nodes,
-        edges,
+        currentNodes,
+        currentEdges,
         {
           ...size,
           margin: 56,
           maxStretch: embedded
-            ? Math.min(6, Math.max(1, nodes.length / 8))
+            ? Math.min(6, Math.max(1, currentNodes.length / 8))
             : undefined,
           minGap: embedded ? 42 : undefined,
         },
       ],
       setPositions,
     );
-    // Only topology affects layout. A poll can change counts and labels.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layoutKey, size, embedded, hasNodes]);
 
   return { frameRef, positions, frameSize: size ?? DEFAULT_SIZE };

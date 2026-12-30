@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, App, Button, Empty, Form, Switch } from "@octop/ui";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Alert,
+  Button,
+  Empty,
+  Form,
+  Switch,
+  message,
+  Modal,
+  useCommittedRef,
+} from "@octop/ui";
 
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -56,7 +65,6 @@ interface ACPPanelProps {
 /** ACP runners manager — shared by `/acp` and Personalization → Tools. */
 export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const { activeAgentId: contextAgentId, agents } = useAgent((state) => ({
     activeAgentId: state.activeAgentId,
     agents: state.agents,
@@ -78,7 +86,7 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
   const [isCreateMode, setIsCreateMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
-  const activeAgentIdRef = useRef(activeAgentId);
+  const activeAgentIdRef = useCommittedRef(activeAgentId);
 
   const activeAgent = useMemo(
     () => agents.find((row) => row.agent_id === activeAgentId) ?? null,
@@ -90,10 +98,6 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
   // Under directory sandbox: lock runner enable/edit only. The per-agent
   // acp_runner tool toggle stays available (host-spawned runners may already
   // be enabled for other agents on this account).
-
-  useEffect(() => {
-    activeAgentIdRef.current = activeAgentId;
-  }, [activeAgentId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -150,7 +154,7 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
     return () => {
       cancelled = true;
     };
-  }, [activeAgentId, t]);
+  }, [activeAgentId, activeAgentIdRef, t]);
 
   const orderedKeys = useMemo(() => {
     const keys = Object.keys(runners || {});
@@ -188,7 +192,7 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
       }
       return saved.tool_enabled;
     },
-    [],
+    [activeAgentIdRef],
   );
 
   const handleToolToggle = async (checked: boolean) => {
@@ -308,7 +312,7 @@ export function ACPPanel({ agentId: agentIdProp }: ACPPanelProps = {}) {
 
   const handleDelete = () => {
     if (!activeKey || isBuiltinRunner(activeKey)) return;
-    modal.confirm({
+    Modal.confirm({
       title: t("acp.deleteTitle", { name: activeKey }),
       content: t("acp.deleteConfirm"),
       okText: t("common.delete"),
