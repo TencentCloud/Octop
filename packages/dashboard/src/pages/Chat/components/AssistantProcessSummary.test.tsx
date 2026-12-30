@@ -378,4 +378,29 @@ describe("thinking display preference", () => {
       await screen.findByRole("switch", { name: "chat.collapseThinking" }),
     ).not.toBeChecked();
   });
+
+  it("omits the rail above the first step and keeps rail segments outside dots", () => {
+    const tool = runningToolSplit();
+    const thinking = thinkingSplit();
+    const split: AssistantTurnSplit = {
+      tools: tool.tools,
+      thinkings: thinking.thinkings,
+      processSteps: [...thinking.processSteps, ...tool.processSteps],
+      answerMessage: null,
+    };
+    const { container } = render(
+      <AssistantProcessSummary split={split} isStreaming />,
+    );
+    const tops = container.querySelectorAll('[data-slot="process-rail-top"]');
+    const bottoms = container.querySelectorAll(
+      '[data-slot="process-rail-bottom"]',
+    );
+    const dots = container.querySelectorAll('[data-slot="process-rail-dot"]');
+
+    expect(dots).toHaveLength(2);
+    expect(tops).toHaveLength(1);
+    expect(bottoms).toHaveLength(1);
+    expect(bottoms[0]).toHaveStyle({ top: "18px" });
+    expect(tops[0]).toHaveStyle({ height: "10.5px" });
+  });
 });

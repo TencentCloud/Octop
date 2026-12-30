@@ -142,7 +142,7 @@ export const POOL_MODEL_ACTIONS_CLASS =
   "ml-1 flex size-8 shrink-0 items-center justify-center";
 
 export const MODAL_FOOTER_CLASS =
-  "flex items-center justify-between max-md:flex-col-reverse max-md:items-stretch max-md:gap-3";
+  "flex w-full items-center justify-between gap-2 max-md:flex-col-reverse max-md:items-stretch max-md:gap-3";
 
 export const MODAL_FOOTER_LEFT_CLASS =
   "flex items-center max-md:justify-center";

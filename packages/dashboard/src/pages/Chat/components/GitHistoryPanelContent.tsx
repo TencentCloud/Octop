@@ -20,17 +20,17 @@ import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { formatServerDateTimeSeconds } from "@/utils/formatMessageTime";
 
 const SIGNATURE_TONE_CLASS: Record<SignatureBadge["tone"], string> = {
-  good: "text-[#1a7f37]",
-  bad: "text-[#cf222e]",
-  warn: "text-[#9a6700]",
+  good: "text-[#1a7f37] dark:text-[#3fb950]",
+  bad: "text-[#cf222e] dark:text-[#f85149]",
+  warn: "text-[#9a6700] dark:text-[#d29922]",
   muted: "text-muted-foreground",
 };
 
-const HISTORY_GRID_COLS_CLASS =
-  "grid grid-cols-[64px_52px_minmax(0,96px)_minmax(0,1fr)_92px_118px_58px] items-center gap-x-2 px-2";
+const HISTORY_WIDE_GRID_CLASS =
+  "@[620px]:grid @[620px]:grid-cols-[minmax(32px,64px)_56px_minmax(0,1fr)_96px_124px_64px] @[620px]:items-center @[620px]:py-px";
 
 const HISTORY_GRAPH_CLASS =
-  "overflow-hidden font-mono whitespace-pre text-[#1a7f37]";
+  "min-w-8 max-w-16 shrink-0 overflow-hidden font-mono whitespace-pre text-[#1a7f37] dark:text-[#3fb950] @[620px]:min-w-0 @[620px]:max-w-none";
 
 interface SignatureBadge {
   key: string;
@@ -133,6 +133,7 @@ export default function GitHistoryPanelContent({
         </span>
         <Tooltip title={t("common.refresh")}>
           <Button
+            type="text"
             size="small"
             icon={
               <RefreshCw
@@ -154,12 +155,12 @@ export default function GitHistoryPanelContent({
           {error}
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto pt-1 pb-3 text-xs">
+        <div className="@container min-h-0 flex-1 overflow-auto pt-1 pb-3 text-xs">
           {rows.map((row, index) =>
             !row.sha ? (
               <div
                 key={`g:${index}`}
-                className={cn(HISTORY_GRID_COLS_CLASS, "min-h-4.5 py-0")}
+                className="flex min-h-4.5 items-center px-2.5 py-0"
               >
                 <span className={HISTORY_GRAPH_CLASS}>{row.graph}</span>
               </div>
@@ -167,49 +168,55 @@ export default function GitHistoryPanelContent({
               <div
                 key={row.sha}
                 className={cn(
-                  HISTORY_GRID_COLS_CLASS,
-                  "min-h-6 py-px hover:bg-accent",
+                  "flex min-h-6 items-start gap-x-2 px-2.5 py-1 hover:bg-accent",
+                  HISTORY_WIDE_GRID_CLASS,
                 )}
                 data-testid="git-history-row"
                 data-sha={row.sha}
                 data-signature={row.signature ?? "N"}
               >
                 <span className={HISTORY_GRAPH_CLASS}>{row.graph}</span>
-                <span className="shrink-0 font-mono text-[#8250df]">
-                  {row.short}
-                </span>
-                <span className="flex min-w-0 gap-1 overflow-hidden">
-                  {refsOf(row).map((ref) => (
-                    <span
-                      key={ref}
-                      className="shrink-0 rounded-lg bg-[rgba(9,105,218,0.12)] px-1.5 py-0 text-[10px] text-[#0969da]"
-                    >
-                      {ref}
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5 @[620px]:contents">
+                  <div className="flex min-w-0 items-center gap-1.5 @[620px]:contents">
+                    <span className="shrink-0 font-mono text-[#8250df] dark:text-[#a371f7]">
+                      {row.short}
                     </span>
-                  ))}
-                </span>
-                <span
-                  className="min-w-0 truncate text-foreground"
-                  title={row.subject ?? ""}
-                >
-                  {row.subject}
-                </span>
-                <span
-                  className="min-w-0 truncate text-[11px] text-muted-foreground"
-                  title={
-                    row.author && row.author !== row.committer
-                      ? `${t("git.history.author", "作者")}: ${row.author}`
-                      : undefined
-                  }
-                >
-                  {row.committer ?? row.author ?? ""}
-                </span>
-                <span className="text-right text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
-                  {row.date
-                    ? formatServerDateTimeSeconds(row.date, timeZone)
-                    : ""}
-                </span>
-                <SignatureBadgeView row={row} />
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                      {refsOf(row).map((ref) => (
+                        <span
+                          key={ref}
+                          className="shrink-0 rounded-lg bg-[rgba(9,105,218,0.12)] px-1.5 py-0 text-[10px] text-[#0969da] dark:bg-[rgba(88,166,255,0.18)] dark:text-[#58a6ff]"
+                        >
+                          {ref}
+                        </span>
+                      ))}
+                      <span
+                        className="min-w-0 flex-1 truncate text-foreground"
+                        title={row.subject ?? ""}
+                      >
+                        {row.subject}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="flex min-w-0 items-center gap-2 @[620px]:contents">
+                    <span
+                      className="min-w-0 truncate text-[11px] text-muted-foreground"
+                      title={
+                        row.author && row.author !== row.committer
+                          ? `${t("git.history.author", "作者")}: ${row.author}`
+                          : undefined
+                      }
+                    >
+                      {row.committer ?? row.author ?? ""}
+                    </span>
+                    <span className="shrink-0 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums @[620px]:text-right">
+                      {row.date
+                        ? formatServerDateTimeSeconds(row.date, timeZone)
+                        : ""}
+                    </span>
+                    <SignatureBadgeView row={row} />
+                  </div>
+                </div>
               </div>
             ),
           )}

@@ -8,10 +8,12 @@ import type { SkillSpec } from "../../Agent/Skills/useSkills";
 import { clearWorkspaceMentionIndexCache } from "../utils/fileMention";
 import { ProjectChatComposer } from "./ProjectChatComposer";
 import { ProjectComposerFooter } from "./ProjectComposerFooter";
+import zhLocale from "@/locales/zh.json";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, fallback?: string) => fallback ?? key,
+    t: (key: string, fallback?: unknown) =>
+      typeof fallback === "string" ? fallback : key,
     i18n: { language: "zh-CN" },
   }),
 }));
@@ -488,5 +490,79 @@ describe("ProjectChatComposer", () => {
     expect(screen.getByTestId("project-plus-upload-folder")).toHaveTextContent(
       "上传文件夹",
     );
+  });
+
+  it("renders both token usage and context popovers in the footer when messages exist and uses 上下文 title", async () => {
+    const user = userEvent.setup();
+    expect(zhLocale.chat.contextWindow.breakdownTitle).toBe("上下文");
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <ProjectComposerFooter
+          workspaces={[]}
+          selectedWorkspaceId={null}
+          activeWorkspace={null}
+          activeAgent={null}
+          locked={false}
+          onSelectWorkspace={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          showWorkspacePicker={false}
+          showBridgeBar={false}
+          resolvedAgentId="agent-1"
+          activeThreadId="thr-1"
+          hasMessages={false}
+          contextUsedTokens={16_640}
+          contextMaxTokens={128_000}
+          sessionUsage={{
+            input_tokens: 13_389,
+            output_tokens: 867,
+            total_tokens: 14_256,
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByTestId("project-composer-token-usage")).toBeNull();
+    expect(screen.queryByTestId("project-composer-context-pct")).toBeNull();
+
+    rerender(
+      <MemoryRouter>
+        <ProjectComposerFooter
+          workspaces={[]}
+          selectedWorkspaceId={null}
+          activeWorkspace={null}
+          activeAgent={null}
+          locked={false}
+          onSelectWorkspace={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          showWorkspacePicker={false}
+          showBridgeBar={false}
+          resolvedAgentId="agent-1"
+          activeThreadId="thr-1"
+          hasMessages
+          contextUsedTokens={16_640}
+          contextMaxTokens={128_000}
+          sessionUsage={{
+            input_tokens: 13_389,
+            output_tokens: 867,
+            total_tokens: 14_256,
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByTestId("project-composer-token-usage"),
+    ).toBeInTheDocument();
+    const contextBtn = screen.getByTestId("project-composer-context-pct");
+    expect(contextBtn).toBeInTheDocument();
+
+    await user.click(contextBtn);
+    await waitFor(() => {
+      expect(
+        screen.getByText("chat.contextWindow.breakdownTitle"),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText("~16.6K / 128K")).toBeInTheDocument();
   });
 });

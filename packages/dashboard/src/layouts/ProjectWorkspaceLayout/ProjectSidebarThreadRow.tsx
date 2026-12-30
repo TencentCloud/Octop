@@ -75,7 +75,7 @@ export function ProjectSidebarThreadRow({
           <div
             data-testid={`thread-row-${thread.thread_id}`}
             className={cn(
-              "group/thread relative flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors",
+              "group/thread relative flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors",
               active
                 ? "bg-sidebar-accent font-medium text-foreground"
                 : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
@@ -91,7 +91,7 @@ export function ProjectSidebarThreadRow({
                     ? "awaiting"
                     : "idle"
               }
-              className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-inherit"
+              className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-inherit after:absolute after:inset-0 after:rounded-md after:content-['']"
             >
               {thread.turn_active ? (
                 <Loader2
@@ -123,7 +123,7 @@ export function ProjectSidebarThreadRow({
               )}
             </button>
 
-            <div className="flex h-6 shrink-0 items-center">
+            <div className="pointer-events-none relative z-1 flex h-6 shrink-0 items-center">
               {ageLabel && (
                 <span
                   className={cn(
@@ -149,7 +149,7 @@ export function ProjectSidebarThreadRow({
                         e.stopPropagation();
                         onPinThread(thread, !thread.pinned);
                       }}
-                      className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                      className="pointer-events-auto inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                     >
                       {thread.pinned ? (
                         <PinOff className="size-3.5" />
@@ -165,7 +165,7 @@ export function ProjectSidebarThreadRow({
                           type="button"
                           aria-label={t("common.more", "更多")}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                          className="pointer-events-auto inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                         >
                           <MoreHorizontal className="size-3.5" />
                         </button>
