@@ -615,7 +615,7 @@ html[data-theme="dark"],
    exit are keyframes on `translate` so a sheet that was `hidden` (kept
    mounted) still runs: a transform transition started in that same frame
    stays stuck at the off-screen keyframe. The parent push lives on
-   `transform` (`--nested-dialogs`) and uses the same 360ms, so the two
+   `transform` (`--octop-sheet-offset`) and uses the same 360ms, so the two
    slabs move together. The panel stays opaque; the mask fades. */
 @keyframes octop-sheet-mask-in {
   from {
@@ -716,55 +716,46 @@ html[data-theme="dark"],
 }
 
 [data-slot="sheet-content"] {
-  --octop-drawer-push: 180px;
   transition: transform 360ms var(--octop-ease);
+}
+
+/* A stacked sheet stops short of the strips kept for the sheets underneath.
+   `!important` so it also wins over callers' inline maxWidth. */
+[data-slot="sheet-content"]:not([data-sheet-depth="0"]) {
+  max-width: var(--octop-sheet-cap, 100vw) !important;
 }
 
 [data-slot="sheet-content"][data-starting-style],
 [data-slot="sheet-content"][data-ending-style],
-[data-slot="sheet-content"][data-nested-dialog-open] {
+[data-slot="sheet-content"]:not([data-sheet-depth="0"]) {
   will-change: transform, translate;
 }
 
+/* Nested sheets: `sheet-stack.ts` writes --octop-sheet-offset so every sheet
+   underneath slides out by just enough to keep a strip of itself visible
+   beside the sheet opened on top of it. `transform` (not `translate`) so the
+   enter/exit keyframes, which own `translate`, still play at full width. */
 [data-slot="sheet-content"][data-side="right"] {
-  transform: translate3d(
-    calc(var(--nested-dialogs, 0) * -1 * var(--octop-drawer-push)),
-    0,
-    0
-  );
+  transform: translate3d(var(--octop-sheet-offset, 0px), 0, 0);
   box-shadow:
     -18px 0 44px -14px rgba(10, 10, 10, 0.16),
     -6px 0 16px -8px rgba(10, 10, 10, 0.08);
 }
 
 [data-slot="sheet-content"][data-side="left"] {
-  transform: translate3d(
-    calc(var(--nested-dialogs, 0) * var(--octop-drawer-push)),
-    0,
-    0
-  );
+  transform: translate3d(var(--octop-sheet-offset, 0px), 0, 0);
   box-shadow:
     18px 0 44px -14px rgba(10, 10, 10, 0.16),
     6px 0 16px -8px rgba(10, 10, 10, 0.08);
 }
 
 [data-slot="sheet-content"][data-side="top"] {
-  transform: translate3d(
-    0,
-    calc(var(--nested-dialogs, 0) * var(--octop-drawer-push)),
-    0
-  );
   box-shadow:
     0 18px 44px -14px rgba(10, 10, 10, 0.16),
     0 6px 16px -8px rgba(10, 10, 10, 0.08);
 }
 
 [data-slot="sheet-content"][data-side="bottom"] {
-  transform: translate3d(
-    0,
-    calc(var(--nested-dialogs, 0) * -1 * var(--octop-drawer-push)),
-    0
-  );
   box-shadow:
     0 -18px 44px -14px rgba(10, 10, 10, 0.16),
     0 -6px 16px -8px rgba(10, 10, 10, 0.08);
@@ -855,7 +846,6 @@ html[data-theme="dark"] [data-slot="sheet-content"][data-side="bottom"] {
   [data-slot="sheet-backdrop"][data-ending-style] {
     animation: none;
     translate: none;
-    transform: none;
     transition: opacity 160ms ease;
     will-change: auto;
   }
