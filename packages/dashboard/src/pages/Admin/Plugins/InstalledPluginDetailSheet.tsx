@@ -24,10 +24,12 @@ import {
   PLUGIN_REQUIRES_TAGS_CLASS,
 } from "@/components/plugins/pluginStyles";
 
-export const DETAIL_ROW_CLASS = "flex min-w-0 flex-col gap-0.5";
-export const DETAIL_LABEL_CLASS = "text-xs leading-[1.4] text-muted-foreground";
+export const DETAIL_ROW_CLASS =
+  "grid grid-cols-[72px_minmax(0,1fr)] items-baseline gap-x-3 gap-y-0.5";
+export const DETAIL_LABEL_CLASS =
+  "text-xs leading-[1.45] text-muted-foreground";
 export const DETAIL_VALUE_CLASS =
-  "min-w-0 text-[13px] leading-normal wrap-break-word text-foreground";
+  "min-w-0 text-[13px] leading-[1.45] wrap-break-word text-foreground";
 export const DETAIL_MONO_CLASS =
   "font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-xs text-muted-foreground";
 
@@ -63,11 +65,11 @@ export function InstalledPluginDetailSheet({
         style={{ width: 520, maxWidth: "100vw" }}
       >
         <SheetHeader className="border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {t("plugins.detailTitle")}
           </SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           {detail ? (
             <div className={PLUGIN_DRAWER_CONTENT_CLASS}>
               {detail.error ? (
@@ -88,7 +90,7 @@ export function InstalledPluginDetailSheet({
                 version={detail.version}
                 trailing={statusTag(detail, t)}
               >
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-2 border-t border-border pt-3">
                   <div className={DETAIL_ROW_CLASS}>
                     <span className={DETAIL_LABEL_CLASS}>
                       {t("plugins.colPath")}
@@ -133,7 +135,7 @@ export function InstalledPluginDetailSheet({
               />
 
               <section className={PLUGIN_DRAWER_SECTION_CLASS}>
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex items-center justify-between gap-4">
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className={PLUGIN_DRAWER_SECTION_TITLE_CLASS}>
                       {t("plugins.colEnabled")}

@@ -111,12 +111,14 @@ export function CloudHostsView() {
     <div className={PAGE_CLASS}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Space wrap>
-          <CredentialBadge
-            status={status}
-            busy={busy}
-            onExpire={handleExpire}
-            onRenew={() => void refreshCredential()}
-          />
+          {status?.authorized ? (
+            <CredentialBadge
+              status={status}
+              busy={busy}
+              onExpire={handleExpire}
+              onRenew={() => void refreshCredential()}
+            />
+          ) : null}
           <RegionPicker
             regions={regions}
             counts={regionCounts}

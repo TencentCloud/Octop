@@ -194,7 +194,7 @@ export function OctopCardDesc({
         "line-clamp-2 overflow-hidden text-[13px] leading-5.5 wrap-break-word text-muted-foreground",
         compact
           ? "mx-4.5 mt-1.5 mb-2.5 h-auto min-h-0 max-md:mx-3.5"
-          : "mx-4.5 mt-2 mb-2.5 min-h-[22px] max-md:mx-3.5",
+          : "mx-4.5 mt-2 mb-2.5 min-h-11 max-md:mx-3.5",
         className,
       )}
       {...rest}

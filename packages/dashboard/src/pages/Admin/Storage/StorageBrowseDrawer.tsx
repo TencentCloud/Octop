@@ -328,7 +328,7 @@ export function StorageBrowseDrawer({
         style={{ width: 520, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 flex-row items-center justify-between gap-3 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {backend
               ? t("storage.browseTitle", { name: backend.name })
               : t("storage.browse")}
@@ -343,7 +343,7 @@ export function StorageBrowseDrawer({
             <RefreshCw size={14} />
           </button>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           {loading && treeData.length === 0 ? (
             <div className="flex items-center justify-center p-15">
               <Spin />

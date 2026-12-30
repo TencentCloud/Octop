@@ -165,7 +165,7 @@ function ModalComponent({
           ...styles?.mask,
         }}
         className={cn(
-          "flex max-h-[calc(100vh-4rem)] w-full flex-col gap-4",
+          "flex max-h-[calc(100vh-4rem)] w-full flex-col gap-3",
           rootClassName,
           className,
           classNames?.content,

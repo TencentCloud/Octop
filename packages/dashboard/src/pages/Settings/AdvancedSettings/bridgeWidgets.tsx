@@ -21,15 +21,15 @@ import { type TabBarItem } from "@/components/TabLabel/TabBar";
 
 export const PROBE_BOX_CLASS =
   "flex w-full items-center gap-3 rounded-[10px] border border-border bg-muted px-3 py-2.5 text-left text-foreground";
-export const CREATE_SECTION_CLASS = "mb-2";
+export const CREATE_SECTION_CLASS = "flex flex-col gap-3";
 export const CREATE_SECTION_DIVIDED_CLASS =
-  "mb-2 mt-2 border-t border-border pt-4";
+  "flex flex-col gap-3 border-t border-border pt-3.5";
 export const CREATE_SECTION_TITLE_CLASS =
-  "mb-3 text-[13px] font-semibold uppercase tracking-[0.02em] text-muted-foreground";
+  "m-0 text-xs font-semibold uppercase tracking-[0.4px] text-muted-foreground";
 export const CREATE_FORM_CLASS =
-  "[&_.octop-form-item-extra]:mt-1 [&_.octop-form-item-extra]:text-xs [&_.octop-form-item-extra]:leading-normal [&_.octop-form-item-extra]:text-muted-foreground";
+  "flex flex-col gap-3.5 [&_.octop-form-item-extra]:mt-1 [&_.octop-form-item-extra]:text-xs [&_.octop-form-item-extra]:leading-normal [&_.octop-form-item-extra]:text-muted-foreground";
 export const DRAWER_HINT_CLASS =
-  "mt-0 mb-3 rounded-md bg-muted px-3 py-2.5 text-[13px] leading-normal text-muted-foreground";
+  "m-0 mb-3 rounded-[10px] border border-border bg-muted/40 px-3 py-2.5 text-xs leading-5 text-muted-foreground";
 export const PROBE_PANEL_CLASS = "mt-5 border-t border-border pt-4";
 export const PROBE_PANEL_HEAD_CLASS =
   "mb-2.5 flex items-center gap-2 text-[13px] font-semibold text-foreground";

@@ -54,7 +54,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed left-1/2 z-50 w-[min(480px,calc(100vw-32px))] -translate-x-1/2 rounded-[14px] border border-border bg-card p-6 text-foreground shadow-(--shadow-float) outline-none transition-[opacity,transform] duration-200 ease-(--octop-ease) data-starting-style:translate-y-1 data-starting-style:scale-[0.97] data-starting-style:opacity-0 data-ending-style:scale-[0.97] data-ending-style:opacity-0 motion-reduce:transition-none",
+          "fixed left-1/2 z-50 w-[min(480px,calc(100vw-32px))] -translate-x-1/2 rounded-[14px] border border-border bg-card p-5 text-foreground shadow-(--shadow-float) outline-none transition-[opacity,transform] duration-200 ease-(--octop-ease) data-starting-style:translate-y-1 data-starting-style:scale-[0.97] data-starting-style:opacity-0 data-ending-style:scale-[0.97] data-ending-style:opacity-0 motion-reduce:transition-none",
           centered ? "top-1/2 -translate-y-1/2" : "top-[8vh] translate-y-0",
           className,
         )}
@@ -64,7 +64,7 @@ function DialogContent({
         {showClose ? (
           <DialogPrimitive.Close
             aria-label="Close"
-            className="absolute right-4 top-4 inline-flex size-7 cursor-pointer items-center justify-center rounded-xs text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="absolute right-4 top-4.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-xs text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <X className="size-4" />
           </DialogPrimitive.Close>
@@ -81,7 +81,7 @@ function DialogHeader({
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 pr-6", className)}
+      className={cn("flex flex-col gap-1.5 pr-8", className)}
       {...props}
     />
   );
@@ -92,7 +92,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "text-lg font-semibold leading-none text-foreground",
+        "m-0 text-base font-semibold leading-6 text-foreground",
         className,
       )}
       {...props}
@@ -107,7 +107,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("m-0 text-sm leading-5 text-muted-foreground", className)}
       {...props}
     />
   );

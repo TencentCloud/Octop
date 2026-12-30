@@ -29,7 +29,7 @@ export const RUNNER_MANAGE_LINK_CLASS =
   "ml-auto text-xs leading-[1.4] font-medium";
 
 export const AGENT_CARD2_CLASS =
-  "flex min-h-35 min-w-0 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150 ease-[ease] hover:border-(--border-strong) hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)]";
+  "flex h-full min-h-35 min-w-0 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150 ease-[ease] hover:border-(--border-strong) hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)]";
 
 export const AGENT_CARD2_HEADER_CLASS =
   "flex min-w-0 items-start gap-3 px-5 pt-4.75 pb-0 max-md:gap-2.5 max-md:px-3.5 max-md:pt-4 max-md:pb-0";
@@ -75,7 +75,7 @@ export const AGENT_CARD_ID_VALUE_CLASS =
 export const AGENT_CARD_ID_ICON_CLASS = "shrink-0 opacity-50";
 
 export const AGENT_CARD2_DESC_CLASS =
-  "mx-4 mt-2 mb-2.5 line-clamp-2 min-h-5.5 overflow-hidden text-[13px] leading-5.5 text-muted-foreground max-md:mx-3.5 max-md:mt-2 max-md:mb-2.5";
+  "mx-4 mt-2 mb-2.5 line-clamp-2 min-h-11 overflow-hidden text-[13px] leading-5.5 text-muted-foreground max-md:mx-3.5 max-md:mt-2 max-md:mb-2.5";
 
 export const AGENT_CARD2_FOOTER_CLASS =
   "mt-auto flex h-auto min-h-[46px] min-w-0 items-center justify-between gap-2 border-t border-border bg-card px-4 py-2 max-md:min-h-11 max-md:flex-wrap max-md:gap-2 max-md:px-3.5";
@@ -106,7 +106,7 @@ export const AGENT_CARD_ERROR_ACTION_CLASS =
   "mt-1.5 block w-full cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-medium text-primary hover:underline";
 
 export const EXPERT_TEMPLATE_CARD_CLASS =
-  "group/template relative flex min-h-35 min-w-0 cursor-pointer flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150 ease-[ease] hover:border-(--border-strong) hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)]";
+  "group/template relative flex h-full min-h-35 min-w-0 cursor-pointer flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150 ease-[ease] hover:border-(--border-strong) hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)]";
 
 export const EXPERT_INSTALLED_LABEL_CLASS =
   "inline-flex shrink-0 items-center gap-1 text-xs font-medium text-success";

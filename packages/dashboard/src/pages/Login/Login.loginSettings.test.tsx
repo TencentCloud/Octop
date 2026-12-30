@@ -92,11 +92,11 @@ describe("Login page built-in login toggle", () => {
     renderLogin();
 
     await waitFor(() => {
+      expect(screen.getByText("login.ldapOnlyHint")).toBeInTheDocument();
       expect(document.querySelector('input[name="username"]')).not.toBeNull();
       expect(document.querySelector('input[name="password"]')).not.toBeNull();
+      expect(screen.queryByTestId("login-forgot-password-toggle")).toBeNull();
+      expect(screen.queryByTestId("login-external-only-hint")).toBeNull();
     });
-
-    expect(screen.queryByTestId("login-forgot-password-toggle")).toBeNull();
-    expect(screen.queryByTestId("login-external-only-hint")).toBeNull();
   });
 });

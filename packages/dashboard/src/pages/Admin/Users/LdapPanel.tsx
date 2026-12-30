@@ -24,17 +24,17 @@ import {
   SSO_FOOTER_ACTIONS_CLASS,
   SSO_FOOTER_CLASS,
   SSO_FOOTER_META_CLASS,
-  SSO_FORM_CLASS,
+  SSO_SCROLL_FORM_CLASS as SSO_FORM_CLASS,
   SSO_KIND_BADGE_CLASS,
   SSO_LAYOUT_CLASS,
-  SSO_PROVIDERS_CLASS,
+  SSO_SCROLL_PROVIDERS_CLASS as SSO_PROVIDERS_CLASS,
   SSO_SECRET_LABEL_CLASS,
   SSO_SECRET_TAG_CLASS,
   SSO_SECTION_CLASS,
   SSO_SECTION_HEADER_CLASS,
   SSO_SECTION_HINT_CLASS,
   SSO_SECTION_TITLE_CLASS,
-  SSO_STANDALONE_CLASS,
+  SSO_SCROLL_STANDALONE_CLASS as SSO_STANDALONE_CLASS,
   SSO_STANDALONE_META_CLASS,
   SSO_STANDALONE_TOOLBAR_CLASS,
   SSO_STATUS_DOT_OFF_CLASS,
@@ -282,7 +282,10 @@ export default function LdapPanel() {
 
   return (
     <div className={SSO_PROVIDERS_CLASS}>
-      <Spin spinning={loading}>
+      <Spin
+        spinning={loading}
+        className="flex min-h-0 flex-1 flex-col max-md:block [&>div]:flex [&>div]:min-h-0 [&>div]:flex-1 [&>div]:flex-col max-md:[&>div]:block"
+      >
         <Form<LdapFormValues>
           form={form}
           layout="vertical"
@@ -348,400 +351,414 @@ export default function LdapPanel() {
               </Form.Item>
             </div>
 
-            <div className={SSO_LAYOUT_CLASS}>
-              <LdapPanelAside
-                guideStep={guideStep}
-                enabled={enabled}
-                previewName={previewName}
-                warnings={warnings}
-                testResult={testResult}
-                setTestResult={setTestResult}
-              />
-
-              <div>
-                <section className={SSO_SECTION_CLASS}>
-                  <div className={SSO_SECTION_HEADER_CLASS}>
-                    <h4 className={SSO_SECTION_TITLE_CLASS}>
-                      {t("adminSso.ldap.sectionServer")}
-                    </h4>
-                    <p className={SSO_SECTION_HINT_CLASS}>
-                      {t("adminSso.ldap.sectionServerHint")}
-                    </p>
-                  </div>
-
-                  <Form.Item
-                    name="display_name"
-                    label={t("adminSso.ldap.displayName")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("adminSso.ldap.displayNameRequired"),
-                      },
-                    ]}
-                  >
-                    <Input
-                      placeholder={t("adminSso.ldap.displayNamePlaceholder")}
-                    />
-                  </Form.Item>
-
-                  <Form.Item
-                    name="server_url"
-                    label={t("adminSso.ldap.serverUrl")}
-                    extra={t("adminSso.ldap.serverUrlHint")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("adminSso.ldap.serverUrlRequired"),
-                      },
-                      {
-                        validator: async (_, value: string | undefined) => {
-                          const raw = (value ?? "").trim();
-                          if (!raw) return;
-                          if (!/^ldaps?:\/\/[^\s/]+/i.test(raw)) {
-                            throw new Error(
-                              t("adminSso.ldap.serverUrlInvalid"),
-                            );
-                          }
-                        },
-                      },
-                    ]}
-                  >
-                    <Input
-                      placeholder={t("adminSso.ldap.serverUrlPlaceholder")}
-                      autoComplete="off"
-                    />
-                  </Form.Item>
-
-                  <div className={SSO_FIELD_GRID_CLASS}>
-                    <Form.Item
-                      name="start_tls"
-                      label={t("adminSso.ldap.startTls")}
-                      extra={t("adminSso.ldap.startTlsHint")}
-                      valuePropName="checked"
-                    >
-                      <Switch />
-                    </Form.Item>
-                    <Form.Item
-                      name="verify_tls"
-                      label={t("adminSso.ldap.verifyTls")}
-                      extra={t("adminSso.ldap.verifyTlsHint")}
-                      valuePropName="checked"
-                    >
-                      <Switch />
-                    </Form.Item>
-                  </div>
-                </section>
-
-                <section className={SSO_SECTION_CLASS}>
-                  <div className={SSO_SECTION_HEADER_CLASS}>
-                    <h4 className={SSO_SECTION_TITLE_CLASS}>
-                      {t("adminSso.ldap.sectionBind")}
-                    </h4>
-                    <p className={SSO_SECTION_HINT_CLASS}>
-                      {t("adminSso.ldap.sectionBindHint")}
-                    </p>
-                  </div>
-
-                  <Form.Item
-                    name="bind_dn"
-                    label={t("adminSso.ldap.bindDn")}
-                    extra={t("adminSso.ldap.bindDnHint")}
-                  >
-                    <Input
-                      placeholder={t("adminSso.ldap.bindDnPlaceholder")}
-                      autoComplete="off"
-                    />
-                  </Form.Item>
-
-                  <Form.Item
-                    name="bind_password"
-                    label={
-                      <span className={SSO_SECRET_LABEL_CLASS}>
-                        {t("adminSso.ldap.bindPassword")}
-                        {hasBindPassword && (
-                          <Tag className={SSO_SECRET_TAG_CLASS}>
-                            <Lock size={11} />
-                            {t("adminSso.ldap.bindPasswordConfiguredTag")}
-                          </Tag>
-                        )}
-                      </span>
-                    }
-                    extra={
-                      hasBindPassword
-                        ? t("adminSso.ldap.bindPasswordConfigured")
-                        : t("adminSso.ldap.bindPasswordHint")
-                    }
-                  >
-                    <Input.Password
-                      autoComplete="new-password"
-                      placeholder={
-                        hasBindPassword
-                          ? t("adminSso.ldap.bindPasswordPlaceholder")
-                          : undefined
-                      }
-                    />
-                  </Form.Item>
-                </section>
-
-                <section className={SSO_SECTION_CLASS}>
-                  <div className={SSO_SECTION_HEADER_CLASS}>
-                    <h4 className={SSO_SECTION_TITLE_CLASS}>
-                      {t("adminSso.ldap.sectionSearch")}
-                    </h4>
-                    <p className={SSO_SECTION_HINT_CLASS}>
-                      {t("adminSso.ldap.sectionSearchHint")}
-                    </p>
-                  </div>
-
-                  <Form.Item
-                    name="user_base_dn"
-                    label={t("adminSso.ldap.userBaseDn")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("adminSso.ldap.userBaseDnRequired"),
-                      },
-                    ]}
-                  >
-                    <Input
-                      placeholder={t("adminSso.ldap.userBaseDnPlaceholder")}
-                      autoComplete="off"
-                    />
-                  </Form.Item>
-
-                  <Form.Item
-                    name="user_filter"
-                    label={t("adminSso.ldap.userFilter")}
-                    extra={t("adminSso.ldap.userFilterHint")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("adminSso.ldap.userFilterRequired"),
-                      },
-                      {
-                        validator: async (_, value: string | undefined) => {
-                          const raw = (value ?? "").trim();
-                          if (raw && !raw.includes("{username}")) {
-                            throw new Error(
-                              t("adminSso.ldap.userFilterPlaceholderRequired"),
-                            );
-                          }
-                        },
-                      },
-                    ]}
-                  >
-                    <Input
-                      placeholder={t("adminSso.ldap.userFilterPlaceholder")}
-                      autoComplete="off"
-                    />
-                  </Form.Item>
-                </section>
-
-                <section className={SSO_SECTION_CLASS}>
-                  <div className={SSO_SECTION_HEADER_CLASS}>
-                    <h4 className={SSO_SECTION_TITLE_CLASS}>
-                      {t("adminSso.ldap.sectionAttributes")}
-                    </h4>
-                    <p className={SSO_SECTION_HINT_CLASS}>
-                      {t("adminSso.ldap.sectionAttributesHint")}
-                    </p>
-                  </div>
-
-                  <div className={SSO_FIELD_GRID_CLASS}>
-                    <Form.Item
-                      name="username_attribute"
-                      label={t("adminSso.ldap.usernameAttribute")}
-                      rules={[
-                        {
-                          required: true,
-                          message: t("adminSso.ldap.usernameAttributeRequired"),
-                        },
-                      ]}
-                    >
-                      <Input autoComplete="off" />
-                    </Form.Item>
-                    <Form.Item
-                      name="email_attribute"
-                      label={t("adminSso.ldap.emailAttribute")}
-                    >
-                      <Input autoComplete="off" />
-                    </Form.Item>
-                    <Form.Item
-                      name="display_name_attribute"
-                      label={t("adminSso.ldap.displayNameAttribute")}
-                    >
-                      <Input autoComplete="off" />
-                    </Form.Item>
-                    <Form.Item
-                      name="subject_attribute"
-                      label={t("adminSso.ldap.subjectAttribute")}
-                      extra={
-                        !subjectAttribute.trim() && detectedSubjectAttribute
-                          ? t("adminSso.ldap.subjectAttributeDetected", {
-                              name: detectedSubjectAttribute,
-                            })
-                          : t("adminSso.ldap.subjectAttributeHint")
-                      }
-                    >
-                      <Input autoComplete="off" />
-                    </Form.Item>
-                    <Form.Item
-                      name="group_attribute"
-                      label={t("adminSso.ldap.groupAttribute")}
-                      extra={t("adminSso.ldap.groupAttributeHint")}
-                    >
-                      <Input autoComplete="off" disabled={groupSearch} />
-                    </Form.Item>
-                  </div>
-
-                  <Form.Item
-                    name="group_search"
-                    label={t("adminSso.ldap.groupSearch")}
-                    extra={t("adminSso.ldap.groupSearchHint")}
-                    valuePropName="checked"
-                  >
-                    <Switch />
-                  </Form.Item>
-
-                  {groupSearch && (
-                    <div className={SSO_FIELD_GRID_CLASS}>
-                      <Form.Item
-                        name="group_search_base"
-                        label={t("adminSso.ldap.groupSearchBase")}
-                        extra={t("adminSso.ldap.groupSearchBaseHint")}
-                      >
-                        <Input autoComplete="off" />
-                      </Form.Item>
-                      <Form.Item
-                        name="group_member_attribute"
-                        label={t("adminSso.ldap.groupMemberAttribute")}
-                        extra={t("adminSso.ldap.groupMemberAttributeHint")}
-                      >
-                        <Input autoComplete="off" />
-                      </Form.Item>
-                    </div>
-                  )}
-                </section>
-
-                <section className={SSO_SECTION_CLASS}>
-                  <div className={SSO_SECTION_HEADER_CLASS}>
-                    <h4 className={SSO_SECTION_TITLE_CLASS}>
-                      {t("adminSso.ldap.sectionAccess")}
-                    </h4>
-                    <p className={SSO_SECTION_HINT_CLASS}>
-                      {t("adminSso.ldap.sectionAccessHint")}
-                    </p>
-                  </div>
-
-                  <Form.Item
-                    name="admin_groups"
-                    label={t("adminSso.ldap.adminGroups")}
-                    extra={t("adminSso.ldap.adminGroupsHint")}
-                  >
-                    <Input
-                      placeholder={t("adminSso.ldap.adminGroupsPlaceholder")}
-                      autoComplete="off"
-                    />
-                  </Form.Item>
-
-                  <Alert
-                    className={SSO_ALERT_CLASS}
-                    type="info"
-                    showIcon
-                    message={t("adminSso.ldap.adminGroupsOnceTitle")}
-                    description={t("adminSso.ldap.adminGroupsOnceBody")}
+            <div className="flex min-h-0 flex-1 flex-col max-md:block">
+              <div className="min-h-0 flex-1 overflow-y-auto pr-2 scrollbar-gutter-stable max-md:flex-none max-md:overflow-visible max-md:pr-0 max-md:scrollbar-gutter-auto">
+                <div className={SSO_LAYOUT_CLASS}>
+                  <LdapPanelAside
+                    guideStep={guideStep}
+                    enabled={enabled}
+                    previewName={previewName}
+                    warnings={warnings}
+                    testResult={testResult}
+                    setTestResult={setTestResult}
                   />
 
-                  <Form.Item
-                    name="allowed_groups"
-                    label={t("adminSso.ldap.allowedGroups")}
-                    extra={t("adminSso.ldap.allowedGroupsHint")}
-                  >
-                    <Input
-                      placeholder={t("adminSso.ldap.allowedGroupsPlaceholder")}
-                      autoComplete="off"
-                    />
-                  </Form.Item>
+                  <div>
+                    <section className={SSO_SECTION_CLASS}>
+                      <div className={SSO_SECTION_HEADER_CLASS}>
+                        <h4 className={SSO_SECTION_TITLE_CLASS}>
+                          {t("adminSso.ldap.sectionServer")}
+                        </h4>
+                        <p className={SSO_SECTION_HINT_CLASS}>
+                          {t("adminSso.ldap.sectionServerHint")}
+                        </p>
+                      </div>
 
-                  <Form.Item
-                    name="auto_provision"
-                    label={t("adminSso.ldap.autoProvision")}
-                    extra={t("adminSso.ldap.autoProvisionHint")}
-                    valuePropName="checked"
-                  >
-                    <Switch />
-                  </Form.Item>
-                </section>
+                      <Form.Item
+                        name="display_name"
+                        label={t("adminSso.ldap.displayName")}
+                        rules={[
+                          {
+                            required: true,
+                            message: t("adminSso.ldap.displayNameRequired"),
+                          },
+                        ]}
+                      >
+                        <Input
+                          placeholder={t(
+                            "adminSso.ldap.displayNamePlaceholder",
+                          )}
+                        />
+                      </Form.Item>
 
-                <Collapse
-                  ghost
-                  className={SSO_ADVANCED_CLASS}
-                  items={[
-                    {
-                      key: "advanced",
-                      label: t("adminSso.sectionAdvanced"),
-                      children: (
+                      <Form.Item
+                        name="server_url"
+                        label={t("adminSso.ldap.serverUrl")}
+                        extra={t("adminSso.ldap.serverUrlHint")}
+                        rules={[
+                          {
+                            required: true,
+                            message: t("adminSso.ldap.serverUrlRequired"),
+                          },
+                          {
+                            validator: async (_, value: string | undefined) => {
+                              const raw = (value ?? "").trim();
+                              if (!raw) return;
+                              if (!/^ldaps?:\/\/[^\s/]+/i.test(raw)) {
+                                throw new Error(
+                                  t("adminSso.ldap.serverUrlInvalid"),
+                                );
+                              }
+                            },
+                          },
+                        ]}
+                      >
+                        <Input
+                          placeholder={t("adminSso.ldap.serverUrlPlaceholder")}
+                          autoComplete="off"
+                        />
+                      </Form.Item>
+
+                      <div className={SSO_FIELD_GRID_CLASS}>
                         <Form.Item
-                          name="timeout_seconds"
-                          label={t("adminSso.ldap.timeout")}
-                          extra={t("adminSso.ldap.timeoutHint")}
+                          name="start_tls"
+                          label={t("adminSso.ldap.startTls")}
+                          extra={t("adminSso.ldap.startTlsHint")}
+                          valuePropName="checked"
+                        >
+                          <Switch />
+                        </Form.Item>
+                        <Form.Item
+                          name="verify_tls"
+                          label={t("adminSso.ldap.verifyTls")}
+                          extra={t("adminSso.ldap.verifyTlsHint")}
+                          valuePropName="checked"
+                        >
+                          <Switch />
+                        </Form.Item>
+                      </div>
+                    </section>
+
+                    <section className={SSO_SECTION_CLASS}>
+                      <div className={SSO_SECTION_HEADER_CLASS}>
+                        <h4 className={SSO_SECTION_TITLE_CLASS}>
+                          {t("adminSso.ldap.sectionBind")}
+                        </h4>
+                        <p className={SSO_SECTION_HINT_CLASS}>
+                          {t("adminSso.ldap.sectionBindHint")}
+                        </p>
+                      </div>
+
+                      <Form.Item
+                        name="bind_dn"
+                        label={t("adminSso.ldap.bindDn")}
+                        extra={t("adminSso.ldap.bindDnHint")}
+                      >
+                        <Input
+                          placeholder={t("adminSso.ldap.bindDnPlaceholder")}
+                          autoComplete="off"
+                        />
+                      </Form.Item>
+
+                      <Form.Item
+                        name="bind_password"
+                        label={
+                          <span className={SSO_SECRET_LABEL_CLASS}>
+                            {t("adminSso.ldap.bindPassword")}
+                            {hasBindPassword && (
+                              <Tag className={SSO_SECRET_TAG_CLASS}>
+                                <Lock size={11} />
+                                {t("adminSso.ldap.bindPasswordConfiguredTag")}
+                              </Tag>
+                            )}
+                          </span>
+                        }
+                        extra={
+                          hasBindPassword
+                            ? t("adminSso.ldap.bindPasswordConfigured")
+                            : t("adminSso.ldap.bindPasswordHint")
+                        }
+                      >
+                        <Input.Password
+                          autoComplete="new-password"
+                          placeholder={
+                            hasBindPassword
+                              ? t("adminSso.ldap.bindPasswordPlaceholder")
+                              : undefined
+                          }
+                        />
+                      </Form.Item>
+                    </section>
+
+                    <section className={SSO_SECTION_CLASS}>
+                      <div className={SSO_SECTION_HEADER_CLASS}>
+                        <h4 className={SSO_SECTION_TITLE_CLASS}>
+                          {t("adminSso.ldap.sectionSearch")}
+                        </h4>
+                        <p className={SSO_SECTION_HINT_CLASS}>
+                          {t("adminSso.ldap.sectionSearchHint")}
+                        </p>
+                      </div>
+
+                      <Form.Item
+                        name="user_base_dn"
+                        label={t("adminSso.ldap.userBaseDn")}
+                        rules={[
+                          {
+                            required: true,
+                            message: t("adminSso.ldap.userBaseDnRequired"),
+                          },
+                        ]}
+                      >
+                        <Input
+                          placeholder={t("adminSso.ldap.userBaseDnPlaceholder")}
+                          autoComplete="off"
+                        />
+                      </Form.Item>
+
+                      <Form.Item
+                        name="user_filter"
+                        label={t("adminSso.ldap.userFilter")}
+                        extra={t("adminSso.ldap.userFilterHint")}
+                        rules={[
+                          {
+                            required: true,
+                            message: t("adminSso.ldap.userFilterRequired"),
+                          },
+                          {
+                            validator: async (_, value: string | undefined) => {
+                              const raw = (value ?? "").trim();
+                              if (raw && !raw.includes("{username}")) {
+                                throw new Error(
+                                  t(
+                                    "adminSso.ldap.userFilterPlaceholderRequired",
+                                  ),
+                                );
+                              }
+                            },
+                          },
+                        ]}
+                      >
+                        <Input
+                          placeholder={t("adminSso.ldap.userFilterPlaceholder")}
+                          autoComplete="off"
+                        />
+                      </Form.Item>
+                    </section>
+
+                    <section className={SSO_SECTION_CLASS}>
+                      <div className={SSO_SECTION_HEADER_CLASS}>
+                        <h4 className={SSO_SECTION_TITLE_CLASS}>
+                          {t("adminSso.ldap.sectionAttributes")}
+                        </h4>
+                        <p className={SSO_SECTION_HINT_CLASS}>
+                          {t("adminSso.ldap.sectionAttributesHint")}
+                        </p>
+                      </div>
+
+                      <div className={SSO_FIELD_GRID_CLASS}>
+                        <Form.Item
+                          name="username_attribute"
+                          label={t("adminSso.ldap.usernameAttribute")}
                           rules={[
                             {
                               required: true,
-                              message: t("adminSso.ldap.timeoutRequired"),
+                              message: t(
+                                "adminSso.ldap.usernameAttributeRequired",
+                              ),
                             },
                           ]}
                         >
-                          <InputNumber
-                            min={1}
-                            max={60}
-                            style={{ width: "100%" }}
-                          />
+                          <Input autoComplete="off" />
                         </Form.Item>
-                      ),
-                    },
-                  ]}
-                />
+                        <Form.Item
+                          name="email_attribute"
+                          label={t("adminSso.ldap.emailAttribute")}
+                        >
+                          <Input autoComplete="off" />
+                        </Form.Item>
+                        <Form.Item
+                          name="display_name_attribute"
+                          label={t("adminSso.ldap.displayNameAttribute")}
+                        >
+                          <Input autoComplete="off" />
+                        </Form.Item>
+                        <Form.Item
+                          name="subject_attribute"
+                          label={t("adminSso.ldap.subjectAttribute")}
+                          extra={
+                            !subjectAttribute.trim() && detectedSubjectAttribute
+                              ? t("adminSso.ldap.subjectAttributeDetected", {
+                                  name: detectedSubjectAttribute,
+                                })
+                              : t("adminSso.ldap.subjectAttributeHint")
+                          }
+                        >
+                          <Input autoComplete="off" />
+                        </Form.Item>
+                        <Form.Item
+                          name="group_attribute"
+                          label={t("adminSso.ldap.groupAttribute")}
+                          extra={t("adminSso.ldap.groupAttributeHint")}
+                        >
+                          <Input autoComplete="off" disabled={groupSearch} />
+                        </Form.Item>
+                      </div>
 
-                <div className={SSO_FOOTER_CLASS}>
-                  <div className={SSO_FOOTER_ACTIONS_CLASS}>
-                    <Button
-                      type="primary"
-                      htmlType="submit"
-                      icon={<Save size={15} />}
-                      loading={saving}
-                    >
-                      {t("adminSso.ldap.save")}
-                    </Button>
-                    <Button
-                      icon={<FlaskConical size={15} />}
-                      loading={testing}
-                      disabled={dirty}
-                      onClick={() => void testConnection()}
-                    >
-                      {t("adminSso.ldap.testConnection")}
-                    </Button>
-                    {dirty && (
-                      <Button
-                        type="link"
-                        onClick={() => void loadConfig()}
-                        disabled={saving || loading}
+                      <Form.Item
+                        name="group_search"
+                        label={t("adminSso.ldap.groupSearch")}
+                        extra={t("adminSso.ldap.groupSearchHint")}
+                        valuePropName="checked"
                       >
-                        {t("adminSso.ldap.discard")}
-                      </Button>
-                    )}
+                        <Switch />
+                      </Form.Item>
+
+                      {groupSearch && (
+                        <div className={SSO_FIELD_GRID_CLASS}>
+                          <Form.Item
+                            name="group_search_base"
+                            label={t("adminSso.ldap.groupSearchBase")}
+                            extra={t("adminSso.ldap.groupSearchBaseHint")}
+                          >
+                            <Input autoComplete="off" />
+                          </Form.Item>
+                          <Form.Item
+                            name="group_member_attribute"
+                            label={t("adminSso.ldap.groupMemberAttribute")}
+                            extra={t("adminSso.ldap.groupMemberAttributeHint")}
+                          >
+                            <Input autoComplete="off" />
+                          </Form.Item>
+                        </div>
+                      )}
+                    </section>
+
+                    <section className={SSO_SECTION_CLASS}>
+                      <div className={SSO_SECTION_HEADER_CLASS}>
+                        <h4 className={SSO_SECTION_TITLE_CLASS}>
+                          {t("adminSso.ldap.sectionAccess")}
+                        </h4>
+                        <p className={SSO_SECTION_HINT_CLASS}>
+                          {t("adminSso.ldap.sectionAccessHint")}
+                        </p>
+                      </div>
+
+                      <Form.Item
+                        name="admin_groups"
+                        label={t("adminSso.ldap.adminGroups")}
+                        extra={t("adminSso.ldap.adminGroupsHint")}
+                      >
+                        <Input
+                          placeholder={t(
+                            "adminSso.ldap.adminGroupsPlaceholder",
+                          )}
+                          autoComplete="off"
+                        />
+                      </Form.Item>
+
+                      <Alert
+                        className={SSO_ALERT_CLASS}
+                        type="info"
+                        showIcon
+                        message={t("adminSso.ldap.adminGroupsOnceTitle")}
+                        description={t("adminSso.ldap.adminGroupsOnceBody")}
+                      />
+
+                      <Form.Item
+                        name="allowed_groups"
+                        label={t("adminSso.ldap.allowedGroups")}
+                        extra={t("adminSso.ldap.allowedGroupsHint")}
+                      >
+                        <Input
+                          placeholder={t(
+                            "adminSso.ldap.allowedGroupsPlaceholder",
+                          )}
+                          autoComplete="off"
+                        />
+                      </Form.Item>
+
+                      <Form.Item
+                        name="auto_provision"
+                        label={t("adminSso.ldap.autoProvision")}
+                        extra={t("adminSso.ldap.autoProvisionHint")}
+                        valuePropName="checked"
+                      >
+                        <Switch />
+                      </Form.Item>
+                    </section>
+
+                    <Collapse
+                      ghost
+                      className={SSO_ADVANCED_CLASS}
+                      items={[
+                        {
+                          key: "advanced",
+                          label: t("adminSso.sectionAdvanced"),
+                          children: (
+                            <Form.Item
+                              name="timeout_seconds"
+                              label={t("adminSso.ldap.timeout")}
+                              extra={t("adminSso.ldap.timeoutHint")}
+                              rules={[
+                                {
+                                  required: true,
+                                  message: t("adminSso.ldap.timeoutRequired"),
+                                },
+                              ]}
+                            >
+                              <InputNumber
+                                min={1}
+                                max={60}
+                                style={{ width: "100%" }}
+                              />
+                            </Form.Item>
+                          ),
+                        },
+                      ]}
+                    />
                   </div>
-                  <div className={SSO_FOOTER_META_CLASS}>
-                    {dirty ? (
-                      <span className={SSO_DIRTY_HINT_CLASS}>
-                        {t("adminSso.ldap.unsavedChanges")}
-                      </span>
-                    ) : (
-                      <span className={SSO_TEST_HINT_CLASS}>
-                        {t("adminSso.ldap.testHint")}
-                      </span>
-                    )}
-                  </div>
+                </div>
+              </div>
+
+              <div className={SSO_FOOTER_CLASS}>
+                <div className={SSO_FOOTER_ACTIONS_CLASS}>
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    icon={<Save size={15} />}
+                    loading={saving}
+                  >
+                    {t("adminSso.ldap.save")}
+                  </Button>
+                  <Button
+                    icon={<FlaskConical size={15} />}
+                    loading={testing}
+                    disabled={dirty}
+                    onClick={() => void testConnection()}
+                  >
+                    {t("adminSso.ldap.testConnection")}
+                  </Button>
+                  {dirty && (
+                    <Button
+                      type="link"
+                      onClick={() => void loadConfig()}
+                      disabled={saving || loading}
+                    >
+                      {t("adminSso.ldap.discard")}
+                    </Button>
+                  )}
+                </div>
+                <div className={SSO_FOOTER_META_CLASS}>
+                  {dirty ? (
+                    <span className={SSO_DIRTY_HINT_CLASS}>
+                      {t("adminSso.ldap.unsavedChanges")}
+                    </span>
+                  ) : (
+                    <span className={SSO_TEST_HINT_CLASS}>
+                      {t("adminSso.ldap.testHint")}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

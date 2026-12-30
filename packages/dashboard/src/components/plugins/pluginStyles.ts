@@ -27,10 +27,10 @@ export const PLUGIN_CARD_GRID_CLASS =
 
 export const PLUGIN_CARD_DISABLED_CLASS = "opacity-70";
 
-export const PLUGIN_DRAWER_CONTENT_CLASS = "flex flex-col";
+export const PLUGIN_DRAWER_CONTENT_CLASS = "flex flex-col gap-4";
 
 export const PLUGIN_DRAWER_SECTION_CLASS =
-  "mb-6 flex flex-col gap-2.5 last:mb-0";
+  "flex flex-col gap-3 rounded-[12px] border border-border bg-card p-3.5";
 
 export const PLUGIN_DRAWER_SECTION_TITLE_CLASS =
   "m-0 text-xs font-semibold tracking-[0.4px] text-muted-foreground uppercase";

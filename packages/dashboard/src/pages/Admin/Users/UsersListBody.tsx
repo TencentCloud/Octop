@@ -546,7 +546,7 @@ export function UsersListBody() {
           style={{ width: 520, maxWidth: "100vw" }}
         >
           <SheetHeader className="border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
+            <SheetTitle className="min-w-0 truncate text-base leading-6">
               {agentDrawerUser
                 ? t("adminUsers.agentsDrawerTitle", {
                     username: agentDrawerUser.username,
@@ -554,7 +554,7 @@ export function UsersListBody() {
                 : ""}
             </SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
             <Spin spinning={agentsLoading}>
               {drawerAgents.length === 0 ? (
                 <Empty description={t("adminUsers.noAgents")} />
@@ -563,7 +563,7 @@ export function UsersListBody() {
                   className={CARD_GRID_CLASS}
                   style={{
                     gridTemplateColumns: "1fr",
-                    padding: "8px 0 24px",
+                    padding: "0 0 8px",
                   }}
                 >
                   {drawerAgents.map((agent) => (

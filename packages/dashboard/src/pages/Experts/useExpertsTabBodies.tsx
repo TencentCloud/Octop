@@ -211,11 +211,10 @@ export function useExpertsTabBodies({ kbPage }: { kbPage: ExpertsPageModel }) {
             {visibleExpertAgents.map((agent) => (
               <div
                 key={agent.agent_id}
-                className={
-                  newAgentId === agent.agent_id
-                    ? "octop-agent-card-new"
-                    : undefined
-                }
+                className={cn(
+                  "h-full min-w-0",
+                  newAgentId === agent.agent_id && "octop-agent-card-new",
+                )}
               >
                 <AgentCard
                   agent={agent}
@@ -350,7 +349,7 @@ export function useExpertsTabBodies({ kbPage }: { kbPage: ExpertsPageModel }) {
         ) : (
           <div className={CARD_GRID_CLASS}>
             {visibleTeamAgents.map((agent) => (
-              <div key={agent.agent_id}>
+              <div key={agent.agent_id} className="h-full min-w-0">
                 <TeamCard
                   agent={agent}
                   experts={pickableExperts}
