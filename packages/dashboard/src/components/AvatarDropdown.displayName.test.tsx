@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // One stable ``t`` like real react-i18next. A new function per render changes
 // AccountSecurityDrawer's ``loadStatus`` callback on every render, so its load
@@ -10,12 +10,18 @@ const i18nMock = vi.hoisted(() => ({
   i18n: { language: "zh" },
 }));
 
+const navigateMock = vi.hoisted(() => vi.fn());
+const layoutModeMock = vi.hoisted(() => ({
+  layoutMode: "classic" as "classic" | "project",
+  setLayoutMode: vi.fn(),
+}));
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => i18nMock,
 }));
 
 vi.mock("react-router-dom", () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigateMock,
   useLocation: () => ({ pathname: "/chat" }),
 }));
 
@@ -28,10 +34,7 @@ vi.mock("../hooks/useIsMobile", () => ({
 }));
 
 vi.mock("../context/LayoutModeContext", () => ({
-  useLayoutMode: () => ({
-    layoutMode: "classic",
-    setLayoutMode: vi.fn(),
-  }),
+  useLayoutMode: () => layoutModeMock,
 }));
 
 vi.mock("../api/modules/auth", () => ({
@@ -86,6 +89,40 @@ async function openSettings() {
 }
 
 describe("AvatarDropdown personal settings", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    layoutModeMock.layoutMode = "classic";
+  });
+
+  it("shows layout mode switcher in the account menu and switches to project mode", async () => {
+    const view = userEvent.setup();
+    render(<AvatarDropdown user={user} placement="sidebar" />);
+
+    await view.click(screen.getByRole("button", { name: /Ada/ }));
+
+    const group = await screen.findByRole("radiogroup", {
+      name: "account.layoutMode",
+    });
+    expect(group).toBeInTheDocument();
+
+    const classicBtn = screen.getByRole("radio", {
+      name: "account.layoutClassic",
+    });
+    const minimalBtn = screen.getByRole("radio", {
+      name: "account.layoutProject",
+    });
+    expect(classicBtn).toHaveAttribute("aria-checked", "true");
+    expect(minimalBtn).toHaveAttribute("aria-checked", "false");
+
+    await view.click(classicBtn);
+    expect(layoutModeMock.setLayoutMode).not.toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
+
+    await view.click(minimalBtn);
+    expect(layoutModeMock.setLayoutMode).toHaveBeenCalledWith("project");
+    expect(navigateMock).toHaveBeenCalledWith("/projects");
+  });
+
   it("puts save and cancel in the drawer footer", async () => {
     await openSettings();
 

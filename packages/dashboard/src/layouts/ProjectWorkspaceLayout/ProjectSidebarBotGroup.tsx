@@ -1,5 +1,5 @@
-import { cn } from "@octop/ui";
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { Collapsible, CollapsibleContent, cn } from "@octop/ui";
+import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceThreadItem } from "../../api/modules/workspaces";
 import type { OctopAgent } from "../../context/AgentContext";
@@ -59,22 +59,24 @@ export function ProjectSidebarBotGroup({
   };
 
   return (
-    <div data-testid={`bot-group-${agent.agent_id}`} className="rounded-md">
+    <Collapsible
+      open={isExpanded && threads.length > 0}
+      data-testid={`bot-group-${agent.agent_id}`}
+      className="rounded-md"
+    >
       <div
         className={cn(
-          "group/bot relative flex h-11 items-center gap-2 rounded-md px-1.5 transition-colors",
+          "group/bot relative flex h-11 cursor-pointer items-center gap-2 rounded-md px-1.5 transition-colors",
           active && !activeThreadId
             ? "bg-sidebar-accent/70 text-foreground"
-            : active
-              ? "bg-sidebar-accent/40 text-foreground"
-              : "text-sidebar-foreground/90 hover:bg-sidebar-accent/55 hover:text-foreground",
+            : "text-sidebar-foreground/90 hover:bg-sidebar-accent/55 hover:text-foreground",
         )}
       >
         <button
           type="button"
           onClick={handleRowClick}
           aria-expanded={threads.length > 0 ? isExpanded : undefined}
-          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
+          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left after:absolute after:inset-0 after:rounded-md after:content-['']"
         >
           <div className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-sidebar-accent/75">
             <ExpertIcon
@@ -106,63 +108,53 @@ export function ProjectSidebarBotGroup({
           </div>
         </button>
 
-        <div className="flex h-8 shrink-0 flex-col items-end justify-center gap-0.5">
-          <div className="flex h-4 items-center justify-end">
-            {latestAge && (
-              <span className="text-[11px] leading-none text-muted-foreground/70 tabular-nums group-has-focus-visible/bot:hidden group-hover/bot:hidden">
-                {latestAge}
-              </span>
+        <div className="pointer-events-none relative z-1 flex shrink-0 items-center justify-end">
+          {latestAge && (
+            <span className="text-[11px] leading-none text-muted-foreground/70 tabular-nums group-has-focus-visible/bot:hidden group-hover/bot:hidden">
+              {latestAge}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNewChatWithBot(agent);
+            }}
+            aria-label={`${t("project.sidebar.newChat", "新建对话")} - ${agent.name}`}
+            title={`${t("project.sidebar.newChat", "新建对话")} - ${agent.name}`}
+            className={cn(
+              "pointer-events-auto size-4.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+              latestAge
+                ? "hidden group-has-focus-visible/bot:inline-flex group-hover/bot:inline-flex"
+                : "inline-flex opacity-0 group-has-focus-visible/bot:opacity-100 group-hover/bot:opacity-100",
             )}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onNewChatWithBot(agent);
-              }}
-              aria-label={`${t("project.sidebar.newChat", "新建对话")} - ${agent.name}`}
-              title={`${t("project.sidebar.newChat", "新建对话")} - ${agent.name}`}
-              className={cn(
-                "size-4.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                latestAge
-                  ? "hidden group-has-focus-visible/bot:inline-flex group-hover/bot:inline-flex"
-                  : "inline-flex opacity-0 group-has-focus-visible/bot:opacity-100 group-hover/bot:opacity-100",
-              )}
-            >
-              <Plus className="size-3.5" />
-            </button>
-          </div>
-          <div className="flex h-3.5 items-center justify-end">
-            {threads.length > 0 && (
-              <span className="inline-flex items-center gap-0.5 text-[10px] leading-none text-muted-foreground/70 tabular-nums">
-                <span>{threads.length}</span>
-                {isExpanded ? (
-                  <ChevronDown className="size-3" aria-hidden />
-                ) : (
-                  <ChevronRight className="size-3" aria-hidden />
-                )}
-              </span>
-            )}
-          </div>
+          >
+            <Plus className="size-3.5" />
+          </button>
         </div>
       </div>
 
-      {isExpanded && threads.length > 0 && (
-        <div className="mt-0.5 ml-4 space-y-0.5 border-l border-sidebar-border/45 pl-2.5 dark:border-white/6">
-          {threads.map((thread) => (
-            <ProjectSidebarThreadRow
-              key={thread.thread_id}
-              thread={thread}
-              active={activeThreadId === thread.thread_id}
-              expertName={agent.name}
-              locationLabel={null}
-              onSelectThread={onSelectThread}
-              onRenameThread={onRenameThread}
-              onPinThread={onPinThread}
-              onDeleteThread={onDeleteThread}
-            />
-          ))}
-        </div>
+      {threads.length > 0 && (
+        <CollapsibleContent>
+          <div className="pt-0.5">
+            <div className="ml-4 space-y-0.5 border-l border-sidebar-border/45 pl-2.5 dark:border-white/6">
+              {threads.map((thread) => (
+                <ProjectSidebarThreadRow
+                  key={thread.thread_id}
+                  thread={thread}
+                  active={activeThreadId === thread.thread_id}
+                  expertName={agent.name}
+                  locationLabel={null}
+                  onSelectThread={onSelectThread}
+                  onRenameThread={onRenameThread}
+                  onPinThread={onPinThread}
+                  onDeleteThread={onDeleteThread}
+                />
+              ))}
+            </div>
+          </div>
+        </CollapsibleContent>
       )}
-    </div>
+    </Collapsible>
   );
 }

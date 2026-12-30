@@ -42,7 +42,7 @@ function clampNumber(
 const DEFAULT_PREFS: ProjectUiPrefs = {
   expandedIds: [],
   expandedBotIds: [],
-  botsSectionExpanded: true,
+  botsSectionExpanded: false,
   ungroupedExpanded: false,
   projectsSectionExpanded: true,
   sidebarCollapsed: false,
@@ -76,10 +76,7 @@ function loadUiPrefs(): ProjectUiPrefs {
             (x): x is string => typeof x === "string",
           )
         : [],
-      botsSectionExpanded:
-        typeof parsed.botsSectionExpanded === "boolean"
-          ? parsed.botsSectionExpanded
-          : true,
+      botsSectionExpanded: Boolean(parsed.botsSectionExpanded),
       ungroupedExpanded: Boolean(parsed.ungroupedExpanded),
       projectsSectionExpanded:
         typeof parsed.projectsSectionExpanded === "boolean"
@@ -433,6 +430,7 @@ export function useProjectWorkspaceStore() {
       ...prev,
       projectsSectionExpanded: true,
       expandedIds: allIds,
+      ungroupedExpanded: true,
     }));
   }, [updatePrefs, workspaces]);
 
@@ -440,6 +438,7 @@ export function useProjectWorkspaceStore() {
     updatePrefs((prev) => ({
       ...prev,
       expandedIds: [],
+      ungroupedExpanded: false,
     }));
   }, [updatePrefs]);
 

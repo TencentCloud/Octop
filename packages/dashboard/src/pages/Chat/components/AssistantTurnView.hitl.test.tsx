@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../hooks/useChat";
 import { COLLAPSE_THINKING_TEAM_KEY } from "../hooks/useCollapseThinking";
 import AssistantTurnView from "./AssistantTurnView";
+import TurnOutcomeNotice from "./TurnOutcomeNotice";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -202,5 +203,89 @@ describe("AssistantTurnView elapsed", () => {
       screen.getByRole("button", { name: "耗时 {{seconds}} 秒" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/深度思考/)).not.toBeInTheDocument();
+  });
+});
+
+describe("AssistantTurnView turnNotice", () => {
+  it("renders the stopped notice between the reply body and the action row", () => {
+    const { container } = render(
+      <AssistantTurnView
+        messages={[message({ id: "answer", content: "部分回复内容" })]}
+        onRegenerate={vi.fn()}
+        turnNotice={
+          <TurnOutcomeNotice
+            variant="inline"
+            lastTurn={{
+              id: "t1",
+              status: "aborted",
+              phase: "ended",
+              resume_count: 0,
+            }}
+            canResume={false}
+            isStreaming={false}
+            onResume={vi.fn()}
+          />
+        }
+      />,
+    );
+
+    const body = screen.getByText("部分回复内容");
+    const noticeSlot = container.querySelector(
+      "[data-slot='turn-status-notice']",
+    );
+    const regenBtn = screen.getByRole("button", { name: "重新生成" });
+
+    expect(noticeSlot).not.toBeNull();
+    expect(noticeSlot).toHaveTextContent("chat.turn.aborted");
+    expect(
+      body.compareDocumentPosition(noticeSlot!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      noticeSlot!.compareDocumentPosition(regenBtn) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("still renders the stopped notice when stopped after a HITL segment with no trailing answer", () => {
+    render(
+      <AssistantTurnView
+        messages={[
+          message({ id: "pre-text", content: "准备执行命令" }),
+          message({
+            id: "tool",
+            toolData: { name: "execute", arguments: "{}" },
+          }),
+          message({
+            id: "card",
+            hitlData: {
+              action_requests: [{ name: "execute", args: { command: "ls" } }],
+              status: "rejected",
+            },
+          }),
+        ]}
+        turnNotice={
+          <TurnOutcomeNotice
+            variant="inline"
+            lastTurn={{
+              id: "t2",
+              status: "aborted",
+              phase: "ended",
+              resume_count: 0,
+            }}
+            canResume={false}
+            isStreaming={false}
+            onResume={vi.fn()}
+          />
+        }
+      />,
+    );
+
+    expect(screen.getByText("准备执行命令")).toBeInTheDocument();
+    const notice = screen
+      .getByText("chat.turn.aborted")
+      .closest("[role='status']");
+    expect(notice).not.toBeNull();
+    expect(notice?.className).toContain("turnOutcome_aborted");
   });
 });

@@ -413,12 +413,14 @@ export const ProjectRichPromptEditor = forwardRef<
     ref,
     () => ({
       focus: () => {
-        editorRef.current?.focus();
+        const el = editorRef.current;
+        if (!el || disabled) return;
+        el.focus({ preventScroll: true });
       },
       focusEnd: () => {
         const el = editorRef.current;
-        if (!el) return;
-        el.focus();
+        if (!el || disabled) return;
+        el.focus({ preventScroll: true });
         setCursorOffsetInEditor(el, serializeEditorDom(el).length);
       },
       setCursorOffset: (offset: number) => {
@@ -436,7 +438,7 @@ export const ProjectRichPromptEditor = forwardRef<
       },
       getElement: () => editorRef.current,
     }),
-    [],
+    [disabled],
   );
 
   // Hydrate when value changes externally (menu pick, prefill, clear, draft restore).

@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
 import { GitBranch } from "lucide-react";
 import type { OctopAgent } from "@/context/AgentContext";
+import type { TokenUsage } from "@/api/types";
 import type { WorkspaceRecord } from "@/api/modules/workspaces";
 import {
   countGitChanges,
@@ -10,6 +11,7 @@ import {
 import WorkspacePicker from "./WorkspacePicker";
 import LocalExecutionBar from "./LocalExecutionBar";
 import ContextWindowRing from "./ContextWindowRing";
+import { SessionTokenUsagePopover } from "./SessionTokenUsagePopover";
 
 interface ProjectComposerFooterProps {
   workspaces: WorkspaceRecord[];
@@ -33,6 +35,7 @@ interface ProjectComposerFooterProps {
   compactDisabled?: boolean;
   contextUsedTokens?: number | null;
   contextMaxTokens?: number;
+  sessionUsage?: TokenUsage | null;
 }
 
 export function ProjectComposerFooter({
@@ -57,6 +60,7 @@ export function ProjectComposerFooter({
   compactDisabled = false,
   contextUsedTokens = null,
   contextMaxTokens = 128_000,
+  sessionUsage = null,
 }: ProjectComposerFooterProps) {
   const { t } = useTranslation();
 
@@ -135,21 +139,29 @@ export function ProjectComposerFooter({
         )}
       </div>
 
-      {hasMessages && !managed && (
-        <div className="ml-auto flex shrink-0 items-center">
-          <ContextWindowRing
-            showPercentLabel
-            usedTokens={contextUsedTokens}
-            usageEstimated={contextUsedTokens == null}
-            maxTokens={contextMaxTokens}
-            agentId={resolvedAgentId}
-            threadId={activeThreadId}
-            selectedConnectors={selectedConnectors}
-            isMobile={isMobile}
-            decisionSaved={decisionSaved}
-            onCompact={onCompact}
-            compactDisabled={compactDisabled}
-          />
+      {hasMessages && (sessionUsage || !managed) && (
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {sessionUsage ? (
+            <SessionTokenUsagePopover
+              usage={sessionUsage}
+              isMobile={isMobile}
+            />
+          ) : null}
+          {!managed ? (
+            <ContextWindowRing
+              showPercentLabel
+              usedTokens={contextUsedTokens}
+              usageEstimated={contextUsedTokens == null}
+              maxTokens={contextMaxTokens}
+              agentId={resolvedAgentId}
+              threadId={activeThreadId}
+              selectedConnectors={selectedConnectors}
+              isMobile={isMobile}
+              decisionSaved={decisionSaved}
+              onCompact={onCompact}
+              compactDisabled={compactDisabled}
+            />
+          ) : null}
         </div>
       )}
     </>

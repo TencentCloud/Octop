@@ -1,5 +1,8 @@
 import {
   Badge,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Menu,
   MenuContent,
   MenuItem,
@@ -116,29 +119,29 @@ export function ProjectSidebarWorkspaceGroup({
   ) : null;
 
   return (
-    <div
+    <Collapsible
+      open={isExpanded}
+      onOpenChange={() => onToggleExpand(ws.workspace_id)}
       data-testid={`workspace-group-${ws.workspace_id}`}
       className="rounded-md"
     >
       <div
         className={cn(
-          "group/ws flex h-8 items-center gap-1 rounded-md px-1.5 text-[13px] transition-colors",
-          active
+          "group/ws relative flex h-8 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[13px] transition-colors",
+          active && !activeThreadId
             ? "bg-sidebar-accent/55 text-foreground"
             : "text-sidebar-foreground/90 hover:bg-sidebar-accent/45 hover:text-foreground",
           missing && "opacity-70",
         )}
       >
-        <button
+        <CollapsibleTrigger
           type="button"
-          onClick={() => onToggleExpand(ws.workspace_id)}
-          aria-expanded={isExpanded}
           title={
             missing
               ? `${ws.path} (${t("project.sidebar.missingDir", "目录不存在")})`
               : ws.path
           }
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
+          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left after:absolute after:inset-0 after:rounded-md after:content-['']"
         >
           {missing ? (
             <AlertTriangle
@@ -168,24 +171,24 @@ export function ProjectSidebarWorkspaceGroup({
               aria-hidden
             />
           )}
-        </button>
+        </CollapsibleTrigger>
 
         {missing && (
           <Badge
             variant="outline"
-            className="h-4 shrink-0 border-amber-500/40 px-1 text-[10px] text-amber-600 dark:text-amber-400"
+            className="pointer-events-none h-4 shrink-0 border-amber-500/40 px-1 text-[10px] text-amber-600 dark:text-amber-400"
           >
             {t("project.sidebar.missingDir", "目录不存在")}
           </Badge>
         )}
 
         {collapsedIndicator && (
-          <span className="flex h-6 shrink-0 items-center pr-1 group-hover/ws:hidden group-has-focus-visible/ws:hidden group-has-data-popup-open/ws:hidden">
+          <span className="pointer-events-none flex h-6 shrink-0 items-center pr-1 group-hover/ws:hidden group-has-focus-visible/ws:hidden group-has-data-popup-open/ws:hidden">
             {collapsedIndicator}
           </span>
         )}
 
-        <div className="hidden h-6 shrink-0 items-center gap-0.5 group-hover/ws:flex group-has-focus-visible/ws:flex group-has-data-popup-open/ws:flex">
+        <div className="pointer-events-none relative z-1 hidden h-6 shrink-0 items-center gap-0.5 group-hover/ws:flex group-has-focus-visible/ws:flex group-has-data-popup-open/ws:flex">
           <Tooltip>
             <TooltipTrigger
               render={
@@ -194,7 +197,7 @@ export function ProjectSidebarWorkspaceGroup({
                   disabled={missing}
                   onClick={() => onNewChatInWorkspace(ws)}
                   aria-label={`${t("project.sidebar.newChat", "新建对话")} - ${ws.title}`}
-                  className="inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                  className="pointer-events-auto inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Plus className="size-3.5" />
                 </button>
@@ -218,7 +221,7 @@ export function ProjectSidebarWorkspaceGroup({
                   disabled={missing}
                   onClick={() => onOpenWorkspaceFiles(ws)}
                   aria-label={`${t("project.sidebar.openFiles", "查看文件")} - ${ws.title}`}
-                  className="inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                  className="pointer-events-auto inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <FolderOpen className="size-3.5" />
                 </button>
@@ -240,7 +243,7 @@ export function ProjectSidebarWorkspaceGroup({
                 <button
                   type="button"
                   aria-label={`${t("common.more", "更多")} - ${ws.title}`}
-                  className="inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                  className="pointer-events-auto inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                 >
                   <MoreHorizontal className="size-3.5" />
                 </button>
@@ -302,8 +305,8 @@ export function ProjectSidebarWorkspaceGroup({
         </div>
       </div>
 
-      {isExpanded && (
-        <div className="mt-0.5 space-y-0.5 pl-4">
+      <CollapsibleContent>
+        <div className="space-y-0.5 pt-0.5 pl-4">
           {threads.length === 0 ? (
             <button
               type="button"
@@ -333,7 +336,7 @@ export function ProjectSidebarWorkspaceGroup({
             ))
           )}
         </div>
-      )}
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

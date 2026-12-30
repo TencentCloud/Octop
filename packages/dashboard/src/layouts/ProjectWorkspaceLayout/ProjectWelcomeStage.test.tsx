@@ -1,5 +1,4 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectWelcomeStage } from "./ProjectWelcomeStage";
 
@@ -37,10 +36,7 @@ vi.mock("../../hooks/useServerTimezone", () => ({
 }));
 
 describe("ProjectWelcomeStage", () => {
-  it("renders recent threads list without ambient glow backdrop or toggle", async () => {
-    const user = userEvent.setup();
-    const onSelectThread = vi.fn();
-
+  it("does not render recent threads section or ambient glow backdrop", () => {
     render(
       <ProjectWelcomeStage
         workspaceTitle="Octop"
@@ -59,7 +55,7 @@ describe("ProjectWelcomeStage", () => {
             },
           },
         ]}
-        onSelectThread={onSelectThread}
+        onSelectThread={vi.fn()}
         quickCards={[]}
         onPromptClick={vi.fn()}
         composer={<div data-testid="mock-composer" />}
@@ -72,12 +68,9 @@ describe("ProjectWelcomeStage", () => {
     expect(
       screen.queryByRole("button", { name: "切换背景动效" }),
     ).not.toBeInTheDocument();
-
-    expect(screen.getByTestId("project-welcome-recent")).toBeInTheDocument();
-    await user.click(screen.getByText("Refine project layout"));
-    expect(onSelectThread).toHaveBeenCalledWith(
-      expect.objectContaining({ thread_id: "thr-1" }),
-    );
+    expect(
+      screen.queryByTestId("project-welcome-recent"),
+    ).not.toBeInTheDocument();
   });
 
   it("does not render expert mention badge or welcome suffix for non-team chat", () => {

@@ -7,6 +7,7 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  cn,
   useCommittedRef,
 } from "@octop/ui";
 import { Archive } from "lucide-react";
@@ -17,6 +18,7 @@ import {
 } from "@/api/modules/octopThreads";
 import { isPendingThread } from "../hooks/useSessions";
 import { contextUsedPercent } from "../hooks/useChatContextWindow";
+import { formatCompactTokens } from "../utils/formatTokens";
 
 const LEGEND_ITEM_CLASS =
   "grid grid-cols-[10px_1fr_auto] items-center gap-2 text-[12px] text-muted-foreground";
@@ -41,12 +43,6 @@ const SEGMENT_COLORS: Record<ContextUsageSegmentKey, string> = {
 };
 
 const DECISION_SAVED_COLOR = "#fb923c";
-
-function formatTokenK(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
-  return String(n);
-}
 
 interface ContextWindowRingProps {
   usedTokens: number | null;
@@ -234,8 +230,8 @@ export default function ContextWindowRing({
   }, [ringUsed, ringMax]);
 
   const tooltip = t("chat.contextWindow.tooltip", {
-    used: formatTokenK(ringUsed),
-    max: formatTokenK(ringMax),
+    used: formatCompactTokens(ringUsed),
+    max: formatCompactTokens(ringMax),
     percent: usedPct,
   });
 
@@ -290,14 +286,24 @@ export default function ContextWindowRing({
           </button>
         ) : null}
       </div>
-      <div className="mb-1 text-[12px] text-muted-foreground">
-        {t("chat.contextWindow.breakdownPercent", { percent: displayPct })}
+      <div className="mb-1 flex items-baseline justify-between gap-2 text-[12px] text-muted-foreground">
+        <span>
+          {t("chat.contextWindow.breakdownPercent", { percent: displayPct })}
+        </span>
+        <span className="font-medium tabular-nums text-foreground">
+          ~{formatCompactTokens(displayUsed)} /{" "}
+          {formatCompactTokens(displayMax)}
+        </span>
       </div>
-      <div className="mb-3 text-[11px] leading-[1.4] text-muted-foreground opacity-90">
-        {usageEstimated
-          ? t("chat.contextWindow.estimateHint")
-          : t("chat.contextWindow.breakdownHint")}
-      </div>
+      {!showPercentLabel || usageEstimated ? (
+        <div className="mb-3 text-[11px] leading-[1.4] text-muted-foreground opacity-90">
+          {usageEstimated
+            ? t("chat.contextWindow.estimateHint")
+            : t("chat.contextWindow.breakdownHint")}
+        </div>
+      ) : (
+        <div className="mb-3" />
+      )}
       {loading ? (
         <div className="flex justify-center px-0 py-4">
           <Spin size="small" />
@@ -347,7 +353,7 @@ export default function ContextWindowRing({
                   {t(`chat.contextWindow.segments.${segment.key}`)}
                 </span>
                 <span className="tabular-nums text-muted-foreground">
-                  ~{formatTokenK(segment.tokens)}
+                  ~{formatCompactTokens(segment.tokens)}
                 </span>
               </li>
             ))}
@@ -366,7 +372,7 @@ export default function ContextWindowRing({
                   {t("chat.contextWindow.decisionSaved")}
                 </span>
                 <span className="tabular-nums text-muted-foreground">
-                  ~{formatTokenK(savedTokens)}
+                  ~{formatCompactTokens(savedTokens)}
                 </span>
               </li>
             ) : null}
@@ -444,7 +450,7 @@ export default function ContextWindowRing({
   );
 
   const triggerClass = showPercentLabel
-    ? INLINE_RING_BTN_CLASS
+    ? cn(INLINE_RING_BTN_CLASS, open && "bg-background/80 text-foreground")
     : RING_BTN_CLASS;
 
   const ring = (

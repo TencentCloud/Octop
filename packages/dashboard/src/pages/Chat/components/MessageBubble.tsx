@@ -1,4 +1,12 @@
-import { memo, useMemo, useState, useCallback, useRef, useEffect } from "react";
+import {
+  memo,
+  useMemo,
+  useState,
+  useCallback,
+  useRef,
+  useEffect,
+  type ReactNode,
+} from "react";
 import {
   Tooltip,
   Button,
@@ -79,6 +87,8 @@ interface MessageBubbleProps {
   shellCommandDisabled?: boolean;
   shellCommandDisabledTitle?: string;
   readAloud?: boolean;
+  /** Turn-level outcome (e.g. 「已停止」) shown just above the action row. */
+  statusNotice?: ReactNode;
 }
 
 function MessageBubble({
@@ -100,6 +110,7 @@ function MessageBubble({
   shellCommandDisabled,
   shellCommandDisabledTitle,
   readAloud = true,
+  statusNotice,
 }: MessageBubbleProps) {
   const { t } = useTranslation();
   const serverTimezone = useServerTimezone();
@@ -449,6 +460,11 @@ function MessageBubble({
             )}
           </div>
         )}
+        {statusNotice ? (
+          <div data-slot="turn-status-notice" className="mt-2 min-w-0">
+            {statusNotice}
+          </div>
+        ) : null}
         {showMetaRow && (
           <MessageBubbleMetaRow
             message={message}

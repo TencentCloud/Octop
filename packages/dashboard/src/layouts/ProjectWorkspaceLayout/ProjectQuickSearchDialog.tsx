@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogTitle, Input, cn } from "@octop/ui";
 import { ArrowUpRight, Folder, MessageSquare, Search } from "lucide-react";
@@ -46,9 +46,12 @@ export function ProjectQuickSearchDialog({
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const suppressFinalFocusRef = useRef(false);
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen) {
+    if (nextOpen) {
+      suppressFinalFocusRef.current = false;
+    } else {
       setQuery("");
       setActiveIndex(0);
     }
@@ -196,6 +199,7 @@ export function ProjectQuickSearchDialog({
 
   const activateEntry = (entry: SearchResultEntry) => {
     if (entry.disabled) return;
+    suppressFinalFocusRef.current = true;
     handleOpenChange(false);
     entry.onSelect();
   };
@@ -222,6 +226,13 @@ export function ProjectQuickSearchDialog({
       <DialogContent
         showClose={false}
         className="gap-0 overflow-hidden p-0 sm:max-w-135"
+        finalFocus={() => {
+          if (suppressFinalFocusRef.current) {
+            suppressFinalFocusRef.current = false;
+            return false;
+          }
+          return true;
+        }}
       >
         <DialogTitle className="sr-only">
           {t("project.search.title", "快速搜索")}
