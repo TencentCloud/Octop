@@ -73,6 +73,24 @@ describe("<ConnectorCard />", () => {
     );
   });
 
+  it("renders the connector logo without the outer card icon frame", () => {
+    const { container } = render(
+      <ConnectorCard
+        entry={makeEntry({
+          kind: "openalex",
+          name: "OpenAlex",
+          icon: "openalex",
+        })}
+        onConfigure={() => undefined}
+      />,
+    );
+
+    const iconWrapper = container.querySelector("img")?.parentElement;
+    expect(iconWrapper?.className).toContain("bg-transparent");
+    expect(iconWrapper?.className).toContain("after:hidden");
+    expect(iconWrapper?.className).toContain("dark:bg-transparent");
+  });
+
   it.each(["kdocs", "eastmoney-mxds", "cnb", "wps-knowledgebase", "caldav"])(
     "resolves an official logo asset for %s",
     (kind) => {

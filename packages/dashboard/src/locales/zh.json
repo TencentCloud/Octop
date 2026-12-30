@@ -10226,6 +10226,8 @@
       "newUngroupedChat": "新建对话",
       "ungroupedEmpty": "暂无对话",
       "ungroupedMore": "仅显示最近 50 条对话",
+      "showMoreThreads": "再显示 {{count}} 个",
+      "collapseThreads": "收起",
       "platformNav": "更多页面",
       "newTask": "新建对话",
       "search": "搜索",

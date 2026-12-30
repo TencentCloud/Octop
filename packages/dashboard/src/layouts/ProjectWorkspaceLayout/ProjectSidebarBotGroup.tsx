@@ -6,6 +6,7 @@ import type { OctopAgent } from "../../context/AgentContext";
 import { ExpertIcon } from "../../components/iconForName";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { formatThreadTitle } from "../../pages/Chat/utils/threadTitle";
+import { ProjectSidebarRevealButton } from "./ProjectSidebarRevealButton";
 import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
 import { formatCompactRelativeAge } from "./relativeAge";
 
@@ -15,6 +16,10 @@ interface ProjectSidebarBotGroupProps {
   isExpanded: boolean;
   active: boolean;
   activeThreadId: string | null;
+  revealCollapsible?: boolean;
+  revealExpanded?: boolean;
+  revealHiddenCount?: number;
+  onToggleReveal?: () => void;
   onToggleExpand: (agentId: string) => void;
   onNewChatWithBot: (agent: OctopAgent) => void;
   onSelectThread: (thread: WorkspaceThreadItem) => void;
@@ -29,6 +34,10 @@ export function ProjectSidebarBotGroup({
   isExpanded,
   active,
   activeThreadId,
+  revealCollapsible = false,
+  revealExpanded = false,
+  revealHiddenCount = 0,
+  onToggleReveal,
   onToggleExpand,
   onNewChatWithBot,
   onSelectThread,
@@ -151,6 +160,14 @@ export function ProjectSidebarBotGroup({
                   onDeleteThread={onDeleteThread}
                 />
               ))}
+              {revealCollapsible && onToggleReveal && (
+                <ProjectSidebarRevealButton
+                  expanded={revealExpanded}
+                  hiddenCount={revealHiddenCount}
+                  onToggle={onToggleReveal}
+                  testId={`bot-reveal-${agent.agent_id}`}
+                />
+              )}
             </div>
           </div>
         </CollapsibleContent>

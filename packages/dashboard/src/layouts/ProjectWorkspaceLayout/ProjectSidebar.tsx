@@ -41,6 +41,7 @@ import { isMacPlatform } from "../../utils/railShortcuts";
 import { formatThreadTitle } from "../../pages/Chat/utils/threadTitle";
 import { buildNavSections, type NavSection } from "../sidebarNav";
 import { computeDistinguishingSuffixes } from "./pathSuffix";
+import { useSidebarGroupReveal } from "./useSidebarGroupReveal";
 import { ProjectSidebarActivityList } from "./ProjectSidebarActivityList";
 import { ProjectSidebarBotGroup } from "./ProjectSidebarBotGroup";
 import { ProjectSidebarFooter } from "./ProjectSidebarFooter";
@@ -141,7 +142,7 @@ export default function ProjectSidebar({
   loading = false,
   expandedIds,
   expandedBotIds = [],
-  botsSectionExpanded = false,
+  botsSectionExpanded = true,
   ungroupedExpanded,
   projectsSectionExpanded = true,
   sidebarView = "projects",
@@ -223,6 +224,54 @@ export default function ProjectSidebar({
     () => sortAndFilterThreads(ungroupedThreads, threadSort, onlyActiveThreads),
     [onlyActiveThreads, threadSort, ungroupedThreads],
   );
+
+  const sortedBotThreadsByAgent = useMemo(() => {
+    const map = new Map<string, WorkspaceThreadItem[]>();
+    for (const agent of botAgents) {
+      map.set(
+        agent.agent_id,
+        sortAndFilterThreads(
+          agentThreads[agent.agent_id] ?? [],
+          threadSort,
+          onlyActiveThreads,
+        ),
+      );
+    }
+    return map;
+  }, [agentThreads, botAgents, onlyActiveThreads, threadSort]);
+
+  const sortedWorkspaceThreadsById = useMemo(() => {
+    const map = new Map<string, WorkspaceThreadItem[]>();
+    for (const ws of workspaces) {
+      map.set(
+        ws.workspace_id,
+        sortAndFilterThreads(ws.threads, threadSort, onlyActiveThreads),
+      );
+    }
+    return map;
+  }, [onlyActiveThreads, threadSort, workspaces]);
+
+  const { computeLimit, toggleGroupReveal } = useSidebarGroupReveal({
+    workspaces,
+    botAgents,
+    sortedWorkspaceThreadsById,
+    sortedBotThreadsByAgent,
+    filteredUngrouped,
+    activeThreadId,
+    onlyActiveThreads,
+    expandedIds,
+    expandedBotIds,
+    botsSectionExpanded,
+    ungroupedExpanded,
+    projectsSectionExpanded,
+    onToggleExpand,
+    onToggleBotExpand,
+    onToggleBotsSectionExpand,
+    onToggleUngroupedExpand,
+    onToggleProjectsSectionExpand,
+  });
+
+  const ungroupedLimit = computeLimit("ungrouped", filteredUngrouped);
 
   const allExpanded =
     ungroupedExpanded &&
@@ -353,16 +402,15 @@ export default function ProjectSidebar({
                   </div>
                   <CollapsibleContent className="space-y-0.5">
                     {botAgents.map((agent) => {
-                      const botThreads = sortAndFilterThreads(
-                        agentThreads[agent.agent_id] ?? [],
-                        threadSort,
-                        onlyActiveThreads,
-                      );
+                      const botThreads =
+                        sortedBotThreadsByAgent.get(agent.agent_id) ?? [];
+                      const groupKey = `bot:${agent.agent_id}`;
+                      const botLimit = computeLimit(groupKey, botThreads);
                       return (
                         <ProjectSidebarBotGroup
                           key={agent.agent_id}
                           agent={agent}
-                          threads={botThreads}
+                          threads={botLimit.visibleItems}
                           isExpanded={expandedBotIds.includes(agent.agent_id)}
                           active={
                             !activeThreadId &&
@@ -370,6 +418,15 @@ export default function ProjectSidebar({
                             !activeWorkspaceId
                           }
                           activeThreadId={activeThreadId}
+                          revealCollapsible={botLimit.collapsible}
+                          revealExpanded={botLimit.isExpanded}
+                          revealHiddenCount={botLimit.hiddenCount}
+                          onToggleReveal={() =>
+                            toggleGroupReveal(
+                              groupKey,
+                              botLimit.activeInCollapsibleTail,
+                            )
+                          }
                           onToggleExpand={(id) => onToggleBotExpand?.(id)}
                           onNewChatWithBot={(bot) => onNewChatWithBot?.(bot)}
                           onSelectThread={onSelectThread}
@@ -602,16 +659,15 @@ export default function ProjectSidebar({
                           ? (agentNameById.get(ws.default_agent_id) ??
                             ws.default_agent_id)
                           : null;
-                        const visibleThreads = sortAndFilterThreads(
-                          ws.threads,
-                          threadSort,
-                          onlyActiveThreads,
-                        );
+                        const visibleThreads =
+                          sortedWorkspaceThreadsById.get(ws.workspace_id) ?? [];
+                        const groupKey = `workspace:${ws.workspace_id}`;
+                        const wsLimit = computeLimit(groupKey, visibleThreads);
                         return (
                           <ProjectSidebarWorkspaceGroup
                             key={ws.workspace_id}
                             workspace={ws}
-                            threads={visibleThreads}
+                            threads={wsLimit.visibleItems}
                             isExpanded={expandedIds.includes(ws.workspace_id)}
                             active={
                               !activeThreadId &&
@@ -629,6 +685,15 @@ export default function ProjectSidebar({
                             defaultExpert={defaultExpert}
                             activeThreadId={activeThreadId}
                             agentNameById={agentNameById}
+                            revealCollapsible={wsLimit.collapsible}
+                            revealExpanded={wsLimit.isExpanded}
+                            revealHiddenCount={wsLimit.hiddenCount}
+                            onToggleReveal={() =>
+                              toggleGroupReveal(
+                                groupKey,
+                                wsLimit.activeInCollapsibleTail,
+                              )
+                            }
                             onToggleExpand={onToggleExpand}
                             onEditWorkspace={onEditWorkspace}
                             onRemoveWorkspace={onRemoveWorkspace}
@@ -646,7 +711,7 @@ export default function ProjectSidebar({
                     )}
 
                     <ProjectSidebarUngroupedGroup
-                      threads={filteredUngrouped}
+                      threads={ungroupedLimit.visibleItems}
                       allThreads={ungroupedThreads}
                       total={ungroupedTotal}
                       hasMore={hasMoreUngrouped}
@@ -659,6 +724,15 @@ export default function ProjectSidebar({
                       }
                       activeThreadId={activeThreadId}
                       agentNameById={agentNameById}
+                      revealCollapsible={ungroupedLimit.collapsible}
+                      revealExpanded={ungroupedLimit.isExpanded}
+                      revealHiddenCount={ungroupedLimit.hiddenCount}
+                      onToggleReveal={() =>
+                        toggleGroupReveal(
+                          "ungrouped",
+                          ungroupedLimit.activeInCollapsibleTail,
+                        )
+                      }
                       onToggleExpand={onToggleUngroupedExpand}
                       onNewChat={onNewUngroupedChat}
                       onSelectThread={onSelectThread}

@@ -28,6 +28,8 @@ export {
   consumePendingPrefillAttachments,
   readInputDraft,
   writeInputDraft,
+  listInputDraftKeys,
+  onInputDraftChange,
 } from "./chatStoreFocus";
 
 export type {

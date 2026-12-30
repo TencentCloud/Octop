@@ -1,8 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { WorkspaceTreeItem } from "../../api/modules/workspaces";
+import type {
+  WorkspaceThreadItem,
+  WorkspaceTreeItem,
+} from "../../api/modules/workspaces";
 import type { OctopAgent } from "../../context/AgentContext";
+import { writeInputDraft } from "../../pages/Chat/hooks/chatStoreFocus";
 import ProjectSidebar from "./ProjectSidebar";
 
 vi.mock("react-i18next", () => ({
@@ -985,5 +989,248 @@ describe("ProjectSidebar", () => {
       activityRow.querySelector("button"),
       activityRow.querySelector(":scope > div"),
     );
+  });
+
+  describe("group reveal/collapse (再显示 n 个)", () => {
+    function makeThreads(
+      count: number,
+      workspaceId: string | null,
+      overrides: Record<number, Partial<WorkspaceThreadItem>> = {},
+    ): WorkspaceThreadItem[] {
+      const base = Math.floor(Date.now() / 1000);
+      return Array.from({ length: count }, (_, idx) => ({
+        thread_id: `${workspaceId ?? "ug"}-thr-${idx + 1}`,
+        agent_id: "coder",
+        title: `Thread ${idx + 1}`,
+        channel_type: "dashboard",
+        session_key: `sk-${workspaceId ?? "ug"}-${idx + 1}`,
+        last_active: base - idx * 60,
+        created_at: base - idx * 60,
+        workspace_id: workspaceId,
+        ...overrides[idx],
+      }));
+    }
+
+    it("shows all 6 idle rows without button, folds 7 idle rows to 5 + 再显示 2 个, and toggles independently", async () => {
+      const user = userEvent.setup();
+      const wsSix = makeWorkspace({
+        workspace_id: "ws-six",
+        path: "/repo/six",
+        title: "Six",
+        threads: makeThreads(6, "ws-six"),
+      });
+      const wsSeven = makeWorkspace({
+        workspace_id: "ws-seven",
+        path: "/repo/seven",
+        title: "Seven",
+        threads: makeThreads(7, "ws-seven"),
+      });
+      const wsOther = makeWorkspace({
+        workspace_id: "ws-other",
+        path: "/repo/other",
+        title: "Other",
+        threads: makeThreads(7, "ws-other"),
+      });
+
+      render(
+        <ProjectSidebar
+          workspaces={[wsSix, wsSeven, wsOther]}
+          ungroupedThreads={[]}
+          ungroupedTotal={0}
+          expandedIds={["ws-six", "ws-seven", "ws-other"]}
+          ungroupedExpanded={false}
+          activeWorkspaceId={null}
+          activeThreadId={null}
+          agents={agents}
+          user={null}
+          onToggleExpand={vi.fn()}
+          onToggleUngroupedExpand={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          onEditWorkspace={vi.fn()}
+          onRemoveWorkspace={vi.fn()}
+          onTogglePinWorkspace={vi.fn()}
+          onNewChatInWorkspace={vi.fn()}
+          onOpenWorkspaceFiles={vi.fn()}
+          onSelectThread={vi.fn()}
+        />,
+      );
+
+      // Case 1: 6 idle rows -> no button
+      expect(
+        screen.queryByTestId("workspace-reveal-ws-six"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("thread-row-ws-six-thr-6")).toBeInTheDocument();
+
+      // Case 2: 7 idle rows -> 5 rows + "再显示 2 个"
+      const revealSeven = screen.getByTestId("workspace-reveal-ws-seven");
+      expect(revealSeven).toHaveTextContent("再显示 2 个");
+      expect(
+        screen.queryByTestId("thread-row-ws-seven-thr-6"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("thread-row-ws-seven-thr-7"),
+      ).not.toBeInTheDocument();
+
+      // Case 6: expand ws-seven only -> ws-other stays collapsed
+      await user.click(revealSeven);
+      expect(revealSeven).toHaveTextContent("收起");
+      expect(
+        screen.getByTestId("thread-row-ws-seven-thr-7"),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("workspace-reveal-ws-other")).toHaveTextContent(
+        "再显示 2 个",
+      );
+
+      // Collapse ws-seven back
+      await user.click(revealSeven);
+      expect(revealSeven).toHaveTextContent("再显示 2 个");
+      expect(
+        screen.queryByTestId("thread-row-ws-seven-thr-7"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("keeps running, awaiting, and draft tail rows visible and updates n live", () => {
+      sessionStorage.clear();
+      const wsNine = makeWorkspace({
+        workspace_id: "ws-nine",
+        path: "/repo/nine",
+        title: "Nine",
+        threads: makeThreads(9, "ws-nine", { 7: { turn_active: true } }),
+      });
+
+      render(
+        <ProjectSidebar
+          workspaces={[wsNine]}
+          ungroupedThreads={[]}
+          ungroupedTotal={0}
+          expandedIds={["ws-nine"]}
+          ungroupedExpanded={false}
+          activeWorkspaceId={null}
+          activeThreadId={null}
+          agents={agents}
+          user={null}
+          onToggleExpand={vi.fn()}
+          onToggleUngroupedExpand={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          onEditWorkspace={vi.fn()}
+          onRemoveWorkspace={vi.fn()}
+          onTogglePinWorkspace={vi.fn()}
+          onNewChatInWorkspace={vi.fn()}
+          onOpenWorkspaceFiles={vi.fn()}
+          onSelectThread={vi.fn()}
+        />,
+      );
+
+      // Case 3: 9 rows with 1 running in tail -> 6 visible, n=3
+      expect(
+        screen.getByTestId("thread-row-ws-nine-thr-8"),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("workspace-reveal-ws-nine")).toHaveTextContent(
+        "再显示 3 个",
+      );
+
+      // Writing a draft on a tail row keeps it visible and updates n -> 2
+      act(() => {
+        writeInputDraft("coder", "ws-nine-thr-7", "unsent draft");
+      });
+      expect(
+        screen.getByTestId("thread-row-ws-nine-thr-7"),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("workspace-reveal-ws-nine")).toHaveTextContent(
+        "再显示 2 个",
+      );
+
+      // Clearing the draft restores n -> 3
+      act(() => {
+        writeInputDraft("coder", "ws-nine-thr-7", "");
+      });
+      expect(
+        screen.queryByTestId("thread-row-ws-nine-thr-7"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("workspace-reveal-ws-nine")).toHaveTextContent(
+        "再显示 3 个",
+      );
+    });
+
+    it("hides reveal button when status filter is active and auto-reveals active thread in tail while allowing collapse", async () => {
+      const user = userEvent.setup();
+      const onToggleExpand = vi.fn();
+      const onToggleProjectsSectionExpand = vi.fn();
+      const ws = makeWorkspace({
+        workspace_id: "ws-tail",
+        path: "/repo/tail",
+        title: "Tail",
+        threads: makeThreads(7, "ws-tail"),
+      });
+
+      const { rerender } = render(
+        <ProjectSidebar
+          workspaces={[ws]}
+          ungroupedThreads={[]}
+          ungroupedTotal={0}
+          expandedIds={["ws-tail"]}
+          ungroupedExpanded={false}
+          onlyActiveThreads
+          activeWorkspaceId={null}
+          activeThreadId={null}
+          agents={agents}
+          user={null}
+          onToggleExpand={onToggleExpand}
+          onToggleProjectsSectionExpand={onToggleProjectsSectionExpand}
+          onToggleUngroupedExpand={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          onEditWorkspace={vi.fn()}
+          onRemoveWorkspace={vi.fn()}
+          onTogglePinWorkspace={vi.fn()}
+          onNewChatInWorkspace={vi.fn()}
+          onOpenWorkspaceFiles={vi.fn()}
+          onSelectThread={vi.fn()}
+        />,
+      );
+
+      // Case 5: status filter active -> no reveal button
+      expect(
+        screen.queryByTestId("workspace-reveal-ws-tail"),
+      ).not.toBeInTheDocument();
+
+      // Case 7: jump to active thread in tail with parent collapsed
+      rerender(
+        <ProjectSidebar
+          workspaces={[ws]}
+          ungroupedThreads={[]}
+          ungroupedTotal={0}
+          expandedIds={["ws-tail"]}
+          ungroupedExpanded={false}
+          onlyActiveThreads={false}
+          activeWorkspaceId="ws-tail"
+          activeThreadId="ws-tail-thr-7"
+          agents={agents}
+          user={null}
+          onToggleExpand={onToggleExpand}
+          onToggleProjectsSectionExpand={onToggleProjectsSectionExpand}
+          onToggleUngroupedExpand={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          onEditWorkspace={vi.fn()}
+          onRemoveWorkspace={vi.fn()}
+          onTogglePinWorkspace={vi.fn()}
+          onNewChatInWorkspace={vi.fn()}
+          onOpenWorkspaceFiles={vi.fn()}
+          onSelectThread={vi.fn()}
+        />,
+      );
+
+      expect(
+        screen.getByTestId("thread-row-ws-tail-thr-7"),
+      ).toBeInTheDocument();
+      const btn = screen.getByTestId("workspace-reveal-ws-tail");
+      expect(btn).toHaveTextContent("收起");
+
+      // FR-7: explicit collapse hides the active tail row and shows "再显示 2 个"
+      await user.click(btn);
+      expect(btn).toHaveTextContent("再显示 2 个");
+      expect(
+        screen.queryByTestId("thread-row-ws-tail-thr-7"),
+      ).not.toBeInTheDocument();
+    });
   });
 });

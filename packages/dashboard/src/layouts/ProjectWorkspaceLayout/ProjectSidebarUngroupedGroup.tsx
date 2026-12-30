@@ -10,6 +10,7 @@ import {
 import { Loader2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceThreadItem } from "../../api/modules/workspaces";
+import { ProjectSidebarRevealButton } from "./ProjectSidebarRevealButton";
 import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
 
 const CLOSED_FOLDER_PATH =
@@ -26,6 +27,10 @@ interface ProjectSidebarUngroupedGroupProps {
   active?: boolean;
   activeThreadId: string | null;
   agentNameById: Map<string, string>;
+  revealCollapsible?: boolean;
+  revealExpanded?: boolean;
+  revealHiddenCount?: number;
+  onToggleReveal?: () => void;
   onToggleExpand: () => void;
   onNewChat?: () => void;
   onSelectThread: (thread: WorkspaceThreadItem) => void;
@@ -43,6 +48,10 @@ export function ProjectSidebarUngroupedGroup({
   active = false,
   activeThreadId,
   agentNameById,
+  revealCollapsible = false,
+  revealExpanded = false,
+  revealHiddenCount = 0,
+  onToggleReveal,
   onToggleExpand,
   onNewChat,
   onSelectThread,
@@ -194,6 +203,14 @@ export function ProjectSidebarUngroupedGroup({
                   onDeleteThread={onDeleteThread}
                 />
               ))}
+              {revealCollapsible && onToggleReveal && (
+                <ProjectSidebarRevealButton
+                  expanded={revealExpanded}
+                  hiddenCount={revealHiddenCount}
+                  onToggle={onToggleReveal}
+                  testId="ungrouped-reveal"
+                />
+              )}
               {hasMore && (
                 <div className="px-2 py-1 text-[11px] text-muted-foreground">
                   {t("project.sidebar.ungroupedMore", "仅显示最近 50 条对话")}

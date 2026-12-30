@@ -179,6 +179,39 @@ export function consumePendingPrefillAttachments(): ChatAttachment[] {
 // Survives navigating away from /chat and back; keyed per agent + thread.
 
 const DRAFT_STORAGE_PREFIX = "octop:chat-draft:";
+const draftChangeListeners = new Set<() => void>();
+
+function notifyDraftChange(): void {
+  for (const listener of draftChangeListeners) {
+    listener();
+  }
+}
+
+/** Subscribe to changes in whether any composer draft is non-empty. */
+export function onInputDraftChange(listener: () => void): () => void {
+  draftChangeListeners.add(listener);
+  return () => {
+    draftChangeListeners.delete(listener);
+  };
+}
+
+/** Return the set of `<agentId>:<threadId>` keys with a non-empty draft. */
+export function listInputDraftKeys(): Set<string> {
+  const keys = new Set<string>();
+  try {
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const storageKey = sessionStorage.key(i);
+      if (!storageKey || !storageKey.startsWith(DRAFT_STORAGE_PREFIX)) continue;
+      const value = sessionStorage.getItem(storageKey);
+      if (value && value.trim().length > 0) {
+        keys.add(storageKey.slice(DRAFT_STORAGE_PREFIX.length));
+      }
+    }
+  } catch {
+    // sessionStorage unavailable
+  }
+  return keys;
+}
 
 function draftStorageKey(
   agentId: string,
@@ -209,8 +242,13 @@ export function writeInputDraft(
   if (!agentId) return;
   try {
     const key = draftStorageKey(agentId, threadId);
+    const prevNonEmpty = (sessionStorage.getItem(key) ?? "").trim().length > 0;
+    const nextNonEmpty = text.trim().length > 0;
     if (text) sessionStorage.setItem(key, text);
     else sessionStorage.removeItem(key);
+    if (prevNonEmpty !== nextNonEmpty) {
+      notifyDraftChange();
+    }
   } catch {
     // sessionStorage unavailable or quota exceeded
   }

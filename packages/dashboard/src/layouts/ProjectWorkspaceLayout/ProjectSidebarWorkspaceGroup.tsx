@@ -32,6 +32,7 @@ import type {
   WorkspaceThreadItem,
   WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
+import { ProjectSidebarRevealButton } from "./ProjectSidebarRevealButton";
 import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
 
 interface ProjectSidebarWorkspaceGroupProps {
@@ -45,6 +46,10 @@ interface ProjectSidebarWorkspaceGroupProps {
   defaultExpert: string | null;
   activeThreadId: string | null;
   agentNameById: Map<string, string>;
+  revealCollapsible?: boolean;
+  revealExpanded?: boolean;
+  revealHiddenCount?: number;
+  onToggleReveal?: () => void;
   onToggleExpand: (workspaceId: string) => void;
   onEditWorkspace: (workspace: WorkspaceTreeItem) => void;
   onRemoveWorkspace: (workspace: WorkspaceTreeItem) => void;
@@ -72,6 +77,10 @@ export function ProjectSidebarWorkspaceGroup({
   defaultExpert,
   activeThreadId,
   agentNameById,
+  revealCollapsible = false,
+  revealExpanded = false,
+  revealHiddenCount = 0,
+  onToggleReveal,
   onToggleExpand,
   onEditWorkspace,
   onRemoveWorkspace,
@@ -319,21 +328,31 @@ export function ProjectSidebarWorkspaceGroup({
                 : t("project.sidebar.startFirstChat", "+ 新建对话")}
             </button>
           ) : (
-            threads.map((thread) => (
-              <ProjectSidebarThreadRow
-                key={thread.thread_id}
-                thread={thread}
-                active={activeThreadId === thread.thread_id}
-                locationLabel={thread.cwd || ws.path}
-                expertName={
-                  agentNameById.get(thread.agent_id) || thread.agent_id
-                }
-                onSelectThread={onSelectThread}
-                onRenameThread={onRenameThread}
-                onPinThread={onPinThread}
-                onDeleteThread={onDeleteThread}
-              />
-            ))
+            <>
+              {threads.map((thread) => (
+                <ProjectSidebarThreadRow
+                  key={thread.thread_id}
+                  thread={thread}
+                  active={activeThreadId === thread.thread_id}
+                  locationLabel={thread.cwd || ws.path}
+                  expertName={
+                    agentNameById.get(thread.agent_id) || thread.agent_id
+                  }
+                  onSelectThread={onSelectThread}
+                  onRenameThread={onRenameThread}
+                  onPinThread={onPinThread}
+                  onDeleteThread={onDeleteThread}
+                />
+              ))}
+              {revealCollapsible && onToggleReveal && (
+                <ProjectSidebarRevealButton
+                  expanded={revealExpanded}
+                  hiddenCount={revealHiddenCount}
+                  onToggle={onToggleReveal}
+                  testId={`workspace-reveal-${ws.workspace_id}`}
+                />
+              )}
+            </>
           )}
         </div>
       </CollapsibleContent>

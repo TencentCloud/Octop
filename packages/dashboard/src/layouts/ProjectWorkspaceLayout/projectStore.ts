@@ -42,7 +42,7 @@ function clampNumber(
 const DEFAULT_PREFS: ProjectUiPrefs = {
   expandedIds: [],
   expandedBotIds: [],
-  botsSectionExpanded: false,
+  botsSectionExpanded: true,
   ungroupedExpanded: false,
   projectsSectionExpanded: true,
   sidebarCollapsed: false,
@@ -76,7 +76,10 @@ function loadUiPrefs(): ProjectUiPrefs {
             (x): x is string => typeof x === "string",
           )
         : [],
-      botsSectionExpanded: Boolean(parsed.botsSectionExpanded),
+      botsSectionExpanded:
+        typeof parsed.botsSectionExpanded === "boolean"
+          ? parsed.botsSectionExpanded
+          : true,
       ungroupedExpanded: Boolean(parsed.ungroupedExpanded),
       projectsSectionExpanded:
         typeof parsed.projectsSectionExpanded === "boolean"
@@ -207,6 +210,7 @@ export function useProjectWorkspaceStore() {
   const [prefs, setPrefs] = useState<ProjectUiPrefs>(() => loadUiPrefs());
 
   const requestSeqRef = useRef(0);
+  const didAutoExpandRef = useRef(false);
 
   const updatePrefs = useCallback(
     (updater: (prev: ProjectUiPrefs) => ProjectUiPrefs) => {
@@ -239,16 +243,21 @@ export function useProjectWorkspaceStore() {
       setError(null);
       setLoading(false);
 
-      // Auto-expand the first workspace if the user has never expanded any yet.
+      // Auto-expand all project workspaces on first load when none are saved yet
+      // (each workspace shows its first 5 threads via groupRowLimit).
       setPrefs((prev) => {
-        if (prev.expandedIds.length > 0 || res.workspaces.length === 0) {
+        if (didAutoExpandRef.current || res.workspaces.length === 0) {
           return prev;
         }
-        const firstId = res.workspaces[0].workspace_id;
+        didAutoExpandRef.current = true;
+        if (prev.expandedIds.length > 0) {
+          return prev;
+        }
+        const allIds = res.workspaces.map((w) => w.workspace_id);
         const next: ProjectUiPrefs = {
           ...prev,
-          expandedIds: [firstId],
-          activeWorkspaceId: prev.activeWorkspaceId ?? firstId,
+          expandedIds: allIds,
+          activeWorkspaceId: prev.activeWorkspaceId ?? allIds[0],
         };
         saveUiPrefs(next);
         return next;

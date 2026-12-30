@@ -10226,6 +10226,8 @@
       "newUngroupedChat": "New chat",
       "ungroupedEmpty": "No chats yet",
       "ungroupedMore": "Showing latest 50 chats",
+      "showMoreThreads": "Show {{count}} more",
+      "collapseThreads": "Show less",
       "platformNav": "More pages",
       "newTask": "New chat",
       "search": "Search",
