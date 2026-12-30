@@ -6,14 +6,15 @@ export function isUploadedAvatarUrl(url?: string | null): boolean {
 }
 
 /**
- * Extract a bundled expert/team portrait id from ``/experts/avatars/{id}.svg``.
+ * Extract a bundled expert/team portrait id from
+ * ``/experts/avatars/{id}.svg`` or ``/experts/avatars/{id}.png``.
  * Returns null for empty, uploaded, or non-bundled URLs.
  */
 export function presetIdFromExpertAvatarUrl(
   url?: string | null,
 ): string | null {
   const text = (url || "").trim().split("?")[0];
-  const match = /^\/experts\/avatars\/([^/]+)\.svg$/i.exec(text);
+  const match = /^\/experts\/avatars\/([^/]+)\.(?:svg|png)$/i.exec(text);
   return match?.[1] ?? null;
 }
 
