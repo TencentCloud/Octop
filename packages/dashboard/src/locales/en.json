@@ -2176,7 +2176,16 @@
       "open": "View expert details",
       "title": "Expert details",
       "openTeam": "View team details",
-      "titleTeam": "Team details"
+      "titleTeam": "Team details",
+      "viewAll": "View all",
+      "configHint": "Markdown files that define the expert's persona, behavior, and memory. Click to preview.",
+      "skillsHint": "Skills in the workspace skills/ directory, invoked on demand during chats.",
+      "sections": {
+        "configFiles": "Config files",
+        "skills": "Skills",
+        "subagents": "Subagents",
+        "members": "Team members"
+      }
     },
     "teamProfile": {
       "members": "Members",

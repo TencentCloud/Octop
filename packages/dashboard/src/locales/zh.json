@@ -2176,7 +2176,16 @@
       "open": "查看专家详情",
       "title": "专家详情",
       "openTeam": "查看团队详情",
-      "titleTeam": "团队详情"
+      "titleTeam": "团队详情",
+      "viewAll": "查看全部",
+      "configHint": "定义专家人格、行为与记忆的 Markdown 文件，点击即可预览。",
+      "skillsHint": "工作区 skills/ 目录中的技能，对话时按需调用。",
+      "sections": {
+        "configFiles": "配置文件",
+        "skills": "技能",
+        "subagents": "子智能体",
+        "members": "团队成员"
+      }
     },
     "teamProfile": {
       "members": "团队成员",
