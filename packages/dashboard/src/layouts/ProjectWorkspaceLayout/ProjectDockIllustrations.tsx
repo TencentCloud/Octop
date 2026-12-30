@@ -36,7 +36,7 @@ function Bar({ className }: { className?: string }) {
   );
 }
 
-/** Split session running off the right edge, prompt waiting. */
+/** Split session running off the right edge; follows the UI theme like the real one. */
 export function TerminalIllustration({
   projectName,
 }: {
@@ -44,26 +44,29 @@ export function TerminalIllustration({
 }) {
   return (
     <Stage className="bg-[#e3e6ea] dark:bg-[#25282d]">
-      <div className="absolute top-5 right-0 bottom-0 left-5 flex rounded-tl-lg bg-[#1f2732] font-mono text-[10px] leading-none dark:bg-[#0d1116]">
+      <div
+        className={cn(
+          PAPER,
+          "absolute top-5 right-0 bottom-0 left-5 flex rounded-tl-lg border-r-0 border-b-0 font-mono text-[10px] leading-none dark:bg-[#0d1116]",
+        )}
+      >
         <div className="flex min-w-0 flex-1 flex-col gap-2.5 p-3">
           <span className="flex gap-1.5 text-slate-400">
             <span className="shrink-0">cd</span>
-            {projectName ? (
-              <span className="truncate text-slate-100">{projectName}</span>
-            ) : (
-              <span className="text-slate-100">~</span>
-            )}
+            <span className="truncate text-slate-700 dark:text-slate-100">
+              {projectName || "~"}
+            </span>
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="text-[#7fcdb4]">$</span>
-            <span className="h-3 w-1.25 bg-[#7fcdb4]" />
+            <span className="text-[#3d9574] dark:text-[#7fcdb4]">$</span>
+            <span className="h-3 w-1.25 bg-[#3d9574] dark:bg-[#7fcdb4]" />
           </span>
         </div>
-        <div className="flex w-[30%] flex-col gap-2 border-l border-white/10 px-2.5 py-3.5">
-          <Bar className="w-full bg-white/22 dark:bg-white/22" />
-          <Bar className="w-2/3 bg-white/14 dark:bg-white/14" />
-          <Bar className="w-5/6 bg-white/14 dark:bg-white/14" />
-          <Bar className="w-1/2 bg-[#7fcdb4]/60 dark:bg-[#7fcdb4]/60" />
+        <div className="flex w-[30%] flex-col gap-2 border-l border-black/8 px-2.5 py-3.5 dark:border-white/10">
+          <Bar className="w-full bg-slate-300 dark:bg-white/22" />
+          <Bar className="w-2/3 dark:bg-white/14" />
+          <Bar className="w-5/6 dark:bg-white/14" />
+          <Bar className="w-1/2 bg-[#8cc9b2] dark:bg-[#7fcdb4]/60" />
         </div>
       </div>
     </Stage>
@@ -218,56 +221,70 @@ export function GitIllustration({
   );
 }
 
-/** A picture, a chart and a page: the kinds of things a run leaves behind. */
+/** One finished report, checked off, with its cover sheet behind. */
 export function ArtifactsIllustration() {
   return (
     <Stage className="bg-[#f6e1d6] dark:bg-[#30241e]">
-      <div className="absolute inset-y-0 left-1/2 w-29 -translate-x-1/2">
+      <div className="absolute top-4.5 bottom-0 left-1/2 w-25 -translate-x-1/2">
+        <span className="absolute inset-x-0 top-0 h-28 origin-bottom-left rotate-6 rounded-lg bg-[#e9a98a] dark:bg-[#7d4f3b]" />
         <div
           className={cn(
-            "absolute top-4 right-0 h-12 w-17 rounded-lg p-1",
             PAPER,
+            "absolute inset-x-0 top-0 h-28 rounded-lg px-3 pt-3",
           )}
         >
-          <svg
-            viewBox="0 0 68 44"
-            className="size-full rounded-sm"
-            preserveAspectRatio="xMidYMid slice"
-          >
-            <path
-              d="M0 0H68V44H0Z"
-              className="fill-[#f5d5c4] dark:fill-[#4a352b]"
-            />
-            <circle cx="50" cy="13" r="5" className="fill-[#efae8b]" />
-            <path
-              d="M0 44V32L18 17L36 34L46 26L68 42V44Z"
-              className="fill-[#dc8a62] dark:fill-[#b06c4b]"
-            />
-          </svg>
+          <Bar className="h-1.5 w-1/2 bg-[#5d4a42] dark:bg-[#d9c8bf]" />
+          <Bar className="mt-1.5 w-1/3" />
+          <div className="mt-3 flex items-center gap-2.5">
+            <svg
+              viewBox="0 0 36 36"
+              fill="none"
+              strokeWidth="7"
+              className="size-9 shrink-0 -rotate-90"
+            >
+              <circle
+                cx="18"
+                cy="18"
+                r="14"
+                className="stroke-[#f5d9cb] dark:stroke-[#4d382e]"
+              />
+              <circle
+                cx="18"
+                cy="18"
+                r="14"
+                pathLength="100"
+                strokeDasharray="64 100"
+                className="stroke-[#dc8259] dark:stroke-[#d07a53]"
+              />
+            </svg>
+            <div className="flex min-w-0 flex-1 flex-col gap-1.75">
+              <Bar className="w-full bg-[#dc8259] dark:bg-[#d07a53]" />
+              <Bar className="w-4/5 bg-[#f0cdbb] dark:bg-[#5c4236]" />
+              <Bar className="w-3/5" />
+            </div>
+          </div>
+          <Bar className="mt-3.5 w-full" />
         </div>
-        <div
-          className={cn(
-            "absolute top-8 left-0 flex h-20 w-14.5 flex-col gap-1.5 rounded-lg p-2.25",
-            PAPER,
-          )}
+        <svg
+          viewBox="0 0 22 22"
+          fill="none"
+          className="absolute -top-2 -right-2.5 size-5.5"
         >
-          <Bar className="h-1.5 w-3/5 bg-zinc-500 dark:bg-zinc-300" />
-          <Bar className="w-full" />
-          <Bar className="w-5/6" />
-          <Bar className="w-full" />
-          <Bar className="w-2/3" />
-        </div>
-        <div
-          className={cn(
-            "absolute top-14 right-1.5 flex h-14 w-13 items-end gap-0.75 rounded-lg px-2.25 pb-3.5",
-            PAPER,
-          )}
-        >
-          <span className="h-3 flex-1 rounded-t-[2px] bg-[#f3d0bd] dark:bg-[#5c4236]" />
-          <span className="h-5 flex-1 rounded-t-[2px] bg-[#eab497] dark:bg-[#8a5f49]" />
-          <span className="h-4 flex-1 rounded-t-[2px] bg-[#f3d0bd] dark:bg-[#5c4236]" />
-          <span className="h-7.5 flex-1 rounded-t-[2px] bg-[#d97a4e]" />
-        </div>
+          <circle
+            cx="11"
+            cy="11"
+            r="10"
+            strokeWidth="2"
+            className="fill-[#d97a4e] stroke-[#f6e1d6] dark:stroke-[#30241e]"
+          />
+          <path
+            d="M7.2 11.3L9.9 14L14.9 8.6"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="stroke-white"
+          />
+        </svg>
       </div>
     </Stage>
   );
