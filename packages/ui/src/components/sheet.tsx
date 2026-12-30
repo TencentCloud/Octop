@@ -4,10 +4,51 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { X } from "lucide-react";
 
 import { cn } from "../lib/utils";
+import { useSheetStack, type StackSide } from "./sheet-stack";
 
-const Sheet = SheetPrimitive.Root;
+const SheetOpenContext = React.createContext<boolean | null>(null);
+
+/**
+ * Tracks whether the sheet is open so `SheetContent` can join the global
+ * sheet stack even when Base UI's internal dialog context is unavailable.
+ */
+function Sheet({
+  open: openProp,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: SheetPrimitive.Root.Props) {
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(
+    defaultOpen ?? false,
+  );
+  const open = openProp ?? uncontrolledOpen;
+  const handleOpenChange = React.useCallback(
+    (nextOpen: boolean, details: SheetPrimitive.Root.ChangeEventDetails) => {
+      if (openProp === undefined) setUncontrolledOpen(nextOpen);
+      onOpenChange?.(nextOpen, details);
+    },
+    [onOpenChange, openProp],
+  );
+  return (
+    <SheetOpenContext.Provider value={open}>
+      <SheetPrimitive.Root
+        open={openProp}
+        defaultOpen={defaultOpen}
+        onOpenChange={handleOpenChange}
+        {...props}
+      />
+    </SheetOpenContext.Provider>
+  );
+}
+
 const SheetTrigger = SheetPrimitive.Trigger;
 const SheetClose = SheetPrimitive.Close;
+
+function stackSide(
+  side: "top" | "bottom" | "left" | "right" | null | undefined,
+): StackSide | null {
+  return side === "left" || side === "right" ? side : null;
+}
 
 function SheetBackdrop({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   return (
@@ -55,8 +96,12 @@ function SheetContent({
   keepMounted,
   backdropClassName,
   backdropStyle,
+  style,
   ...props
 }: SheetContentProps) {
+  const open = React.useContext(SheetOpenContext) ?? false;
+  const { ref } = useSheetStack(stackSide(side), open);
+
   return (
     <SheetPrimitive.Portal keepMounted={keepMounted}>
       {showMask ? (
@@ -67,9 +112,11 @@ function SheetContent({
         />
       ) : null}
       <SheetPrimitive.Popup
+        ref={ref}
         data-slot="sheet-content"
         data-side={side}
         className={cn(sheetVariants({ side }), className)}
+        style={style}
         {...props}
       >
         {children}
