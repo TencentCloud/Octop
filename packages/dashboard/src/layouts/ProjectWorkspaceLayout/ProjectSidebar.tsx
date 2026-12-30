@@ -388,7 +388,7 @@ export default function ProjectSidebar({
                   className="mb-2"
                   data-testid="project-bots-section"
                 >
-                  <div className="group/section sticky top-0 z-1 flex h-8 cursor-pointer items-center justify-between bg-sidebar px-1.5">
+                  <div className="group/section sticky top-0 z-2 flex h-8 cursor-pointer items-center justify-between bg-sidebar px-1.5">
                     <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground after:absolute after:inset-0 after:content-[''] hover:text-foreground">
                       <span>{t("project.sidebar.botsSection", "Bot")}</span>
                       <ChevronRight
@@ -452,7 +452,7 @@ export default function ProjectSidebar({
                 onOpenChange={() => onToggleProjectsSectionExpand?.()}
                 data-testid="project-projects-section"
               >
-                <div className="group/section sticky top-0 z-1 flex h-8 cursor-pointer items-center justify-between bg-sidebar px-1.5">
+                <div className="group/section sticky top-0 z-2 flex h-8 cursor-pointer items-center justify-between bg-sidebar px-1.5">
                   <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground after:absolute after:inset-0 after:content-[''] hover:text-foreground">
                     <span>{t("project.sidebar.projectsSection", "项目")}</span>
                     <ChevronRight
@@ -609,27 +609,6 @@ export default function ProjectSidebar({
                         </PopoverContent>
                       </Popover>
                     )}
-
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <button
-                            type="button"
-                            onClick={onAddWorkspace}
-                            aria-label={t(
-                              "project.sidebar.addWorkspace",
-                              "添加项目",
-                            )}
-                            className={iconBtnClass}
-                          >
-                            <FolderPlus className="size-3.5" />
-                          </button>
-                        }
-                      />
-                      <TooltipContent side="top">
-                        {t("project.sidebar.addWorkspace", "添加项目")}
-                      </TooltipContent>
-                    </Tooltip>
                   </div>
                 </div>
 

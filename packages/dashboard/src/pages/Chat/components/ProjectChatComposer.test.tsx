@@ -129,7 +129,7 @@ describe("ProjectChatComposer", () => {
     expect(screen.getByTestId("composer-plus")).toBeInTheDocument();
     const modelTrigger = screen.getByTestId("project-composer-model-trigger");
     expect(modelTrigger).toHaveTextContent("Gemini Neon");
-    expect(modelTrigger).toHaveTextContent("high");
+    expect(modelTrigger).toHaveTextContent("High");
 
     // Selected model must not also appear as a preview chip above the textarea
     expect(screen.getAllByText("Gemini Neon")).toHaveLength(1);

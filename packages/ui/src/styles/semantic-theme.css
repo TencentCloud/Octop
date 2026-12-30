@@ -89,7 +89,7 @@ html[data-theme="dark"],
   --color-text-tertiary: #737373;
   --color-tooltip-background: #333333;
   --color-tooltip-foreground: var(--color-text-primary);
-  --color-tooltip-border: rgba(255, 255, 255, 0.12);
+  --color-tooltip-border: #4b4b4b;
 
   /* ---- Borders & Separators (Dark) ---- */
   --color-separator-border: #262626;

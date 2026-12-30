@@ -414,7 +414,7 @@ export function ProjectComposerPlusMenu({
             </>
           ) : (
             <div
-              className="group/flyout chat-plus-flyout-panel -m-1.5 flex h-fit max-h-[min(480px,calc(100vh-16px))] w-auto min-w-0 flex-col overflow-hidden rounded-[inherit] [&_[data-picker-panel]]:w-full [&_[data-picker-panel]]:max-w-none [&_[data-picker-search]]:px-2 [&_[data-picker-search]]:pt-1.5 [&_[data-picker-search]>svg]:left-3.5 [&_[data-picker-list]]:gap-0 [&_[data-picker-list]]:px-1 [&_[data-picker-footer]]:py-1.5 [&_[data-picker-footer]]:text-xs"
+              className="group/flyout group/fullwidth chat-plus-flyout-panel -m-1.5 flex h-fit max-h-[min(480px,calc(100vh-16px))] w-auto min-w-0 flex-col overflow-hidden rounded-[inherit] [&_[data-picker-panel]]:w-full [&_[data-picker-panel]]:max-w-none [&_[data-picker-search]]:px-2 [&_[data-picker-search]]:pt-1.5 [&_[data-picker-search]>svg]:left-3.5 [&_[data-picker-list]]:gap-0 [&_[data-picker-list]]:px-1 [&_[data-picker-footer]]:py-1.5 [&_[data-picker-footer]]:text-xs"
               data-testid="composer-plus-panel"
             >
               <button

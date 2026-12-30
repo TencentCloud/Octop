@@ -898,6 +898,7 @@ describe("ProjectSidebar", () => {
       .getByTestId("project-bots-section")
       .querySelector(":scope > div")!;
     expectStretchedRow(botsHeader, botsHeader.querySelector("button"));
+    expect(botsHeader.className).toContain("z-2");
 
     const projectsHeader = screen
       .getByTestId("project-projects-section")
@@ -907,6 +908,7 @@ describe("ProjectSidebar", () => {
       projectsHeader.querySelector("button"),
       screen.getByTestId("project-section-actions"),
     );
+    expect(projectsHeader.className).toContain("z-2");
 
     const wsHeader = screen
       .getByTestId("workspace-group-ws-octop")

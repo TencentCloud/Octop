@@ -16,7 +16,7 @@ export function ProjectSidebarPrimaryNav({
   const { t } = useTranslation();
 
   return (
-    <div className="shrink-0 space-y-0.5 px-2 pb-2">
+    <div className="shrink-0 space-y-0.5 px-2">
       <button
         type="button"
         onClick={() => {

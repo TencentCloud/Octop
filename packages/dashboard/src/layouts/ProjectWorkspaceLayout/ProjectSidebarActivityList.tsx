@@ -151,7 +151,7 @@ export function ProjectSidebarActivityList({
     <div data-testid="project-activity-list" className="space-y-3">
       {groups.map((group) => (
         <section key={group.key}>
-          <div className="sticky top-0 z-1 flex h-7 items-center gap-1.5 bg-sidebar px-1.5 text-[11px] font-medium text-muted-foreground">
+          <div className="sticky top-0 z-2 flex h-7 items-center gap-1.5 bg-sidebar px-1.5 text-[11px] font-medium text-muted-foreground">
             <span>{group.label}</span>
             <span className="text-muted-foreground/60 tabular-nums">
               {group.items.length}

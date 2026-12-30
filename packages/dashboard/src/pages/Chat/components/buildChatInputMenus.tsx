@@ -21,15 +21,21 @@ export function buildChatInputMenus(outer: BuildChatInputMenusParams) {
   const modelMenu = buildChatModelMenu(outer);
 
   const shortcutMenu = (
-    <div className="flex w-[min(420px,calc(100vw-32px))] flex-col overflow-hidden rounded-[12px] bg-card">
-      <div className="max-h-75 overflow-y-auto px-2 py-1.5">
+    <div
+      data-picker-panel=""
+      className="flex w-[min(420px,calc(100vw-32px))] flex-col overflow-hidden rounded-[12px] bg-card group-[]/fullwidth:w-full group-[]/fullwidth:max-w-none group-[]/fullwidth:rounded-none group-[]/fullwidth:bg-transparent"
+    >
+      <div
+        data-picker-list=""
+        className="max-h-75 overflow-y-auto px-2 py-1.5 group-[]/fullwidth:max-h-none group-[]/fullwidth:px-2 group-[]/fullwidth:py-1.5"
+      >
         <SlashCommandMenu
           groups={outer.slashPickerGroups}
           flatItems={outer.slashMenuItems}
           activeIndex={-1}
           disabled={outer.isStreaming || outer.disabled}
           variant="popover"
-          itemsGridClassName="grid grid-cols-2 gap-x-1.5 gap-y-[3px] px-0.5 pt-0 pb-1 min-[520px]:grid-cols-3"
+          itemsGridClassName="grid grid-cols-2 gap-x-1.5 gap-y-[3px] px-0.5 pt-0 pb-1 min-[520px]:grid-cols-3 group-[]/fullwidth:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]"
           itemClassName="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left outline-none transition-[background] duration-150 ease-[ease] hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
           activeClassName=""
           categoryClassName="col-span-full px-1 pt-[5px] pb-[3px] text-[10px] font-semibold tracking-[0.04em] text-muted-foreground uppercase [&:not(:first-child)]:mt-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-border [&:not(:first-child)]:pt-1.5"

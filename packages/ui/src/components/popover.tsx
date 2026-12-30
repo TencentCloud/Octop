@@ -1,9 +1,44 @@
+import { useState } from "react";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 
 import { popupMotion } from "../lib/popup-motion";
+import { PopupOpenContext } from "../lib/popup-open-context";
 import { cn } from "../lib/utils";
 
-const Popover = PopoverPrimitive.Root;
+function Popover({
+  open: controlledOpen,
+  defaultOpen = false,
+  onOpenChange,
+  children,
+  ...props
+}: PopoverPrimitive.Root.Props) {
+  const [innerOpen, setInnerOpen] = useState(defaultOpen);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : innerOpen;
+
+  const handleOpenChange: PopoverPrimitive.Root.Props["onOpenChange"] = (
+    nextOpen,
+    eventDetails,
+  ) => {
+    if (!isControlled) {
+      setInnerOpen(nextOpen);
+    }
+    onOpenChange?.(nextOpen, eventDetails);
+  };
+
+  return (
+    <PopupOpenContext.Provider value={open}>
+      <PopoverPrimitive.Root
+        open={open}
+        onOpenChange={handleOpenChange}
+        {...props}
+      >
+        {children}
+      </PopoverPrimitive.Root>
+    </PopupOpenContext.Provider>
+  );
+}
+
 const PopoverTrigger = PopoverPrimitive.Trigger;
 const PopoverClose = PopoverPrimitive.Close;
 
@@ -12,6 +47,7 @@ function PopoverContent({
   align = "center",
   side = "bottom",
   sideOffset = 6,
+  children,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<PopoverPrimitive.Positioner.Props, "align" | "side" | "sideOffset">) {
@@ -31,7 +67,11 @@ function PopoverContent({
             className,
           )}
           {...props}
-        />
+        >
+          <PopupOpenContext.Provider value={false}>
+            {children}
+          </PopupOpenContext.Provider>
+        </PopoverPrimitive.Popup>
       </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>
   );

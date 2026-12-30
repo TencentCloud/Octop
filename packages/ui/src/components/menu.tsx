@@ -1,10 +1,45 @@
+import { useState } from "react";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { ChevronRight } from "lucide-react";
 
 import { popupMotion } from "../lib/popup-motion";
+import { PopupOpenContext } from "../lib/popup-open-context";
 import { cn } from "../lib/utils";
 
-const Menu = MenuPrimitive.Root;
+function Menu({
+  open: controlledOpen,
+  defaultOpen = false,
+  onOpenChange,
+  children,
+  ...props
+}: MenuPrimitive.Root.Props) {
+  const [innerOpen, setInnerOpen] = useState(defaultOpen);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : innerOpen;
+
+  const handleOpenChange: MenuPrimitive.Root.Props["onOpenChange"] = (
+    nextOpen,
+    eventDetails,
+  ) => {
+    if (!isControlled) {
+      setInnerOpen(nextOpen);
+    }
+    onOpenChange?.(nextOpen, eventDetails);
+  };
+
+  return (
+    <PopupOpenContext.Provider value={open}>
+      <MenuPrimitive.Root
+        open={open}
+        onOpenChange={handleOpenChange}
+        {...props}
+      >
+        {children}
+      </MenuPrimitive.Root>
+    </PopupOpenContext.Provider>
+  );
+}
+
 const MenuTrigger = MenuPrimitive.Trigger;
 const MenuSub = MenuPrimitive.SubmenuRoot;
 
@@ -38,7 +73,11 @@ function MenuContent({
             className,
           )}
           {...props}
-        />
+        >
+          <PopupOpenContext.Provider value={false}>
+            {props.children}
+          </PopupOpenContext.Provider>
+        </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
   );
@@ -109,7 +148,11 @@ function MenuSubContent({
             className,
           )}
           {...props}
-        />
+        >
+          <PopupOpenContext.Provider value={false}>
+            {props.children}
+          </PopupOpenContext.Provider>
+        </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
   );

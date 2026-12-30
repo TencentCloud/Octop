@@ -50,6 +50,7 @@ export function ProjectSidebarBotGroup({
 }: ProjectSidebarBotGroupProps) {
   const { t } = useTranslation();
   const timeZone = useServerTimezone();
+  const hasPhoto = Boolean(agent.icon_url?.trim());
 
   const latestThread = threads[0] ?? null;
   const latestTitle = latestThread
@@ -90,11 +91,17 @@ export function ProjectSidebarBotGroup({
           aria-expanded={threads.length > 0 ? isExpanded : undefined}
           className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left after:absolute after:inset-0 after:rounded-md after:content-['']"
         >
-          <div className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-sidebar-accent/75">
+          <div
+            className={cn(
+              "relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg",
+              !hasPhoto && "bg-sidebar-accent/75",
+            )}
+          >
             <ExpertIcon
               iconUrl={agent.icon_url}
               iconName={agent.icon_name}
               size={18}
+              className={hasPhoto ? "size-full" : undefined}
             />
           </div>
           <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
