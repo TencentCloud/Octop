@@ -31,6 +31,7 @@ catalog:
   "@hookform/resolvers": "^7.0.9"
   ahooks: "^3.9.6"
   dayjs: "^1.11.23"
+  es-toolkit: "^1.53.2"
 
   # Tooling (lint, format, types). Versions match ZCode's oxlint / oxfmt.
   oxlint: "1.60.0"

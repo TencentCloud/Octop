@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import React, {
   useCallback,
   useEffect,
@@ -281,8 +282,8 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
           if (el) {
             const w = el.offsetWidth;
             const h = el.offsetHeight;
-            newX = Math.max(0, Math.min(newX, window.innerWidth - w));
-            newY = Math.max(0, Math.min(newY, window.innerHeight - h));
+            newX = clamp(newX, 0, Math.max(0, window.innerWidth - w));
+            newY = clamp(newY, 0, Math.max(0, window.innerHeight - h));
           }
           pendingPosRef.current = { x: newX, y: newY };
           if (panelRef.current) {

@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import {
   memo,
   useEffect,
@@ -182,8 +183,7 @@ function KnowledgeGraphCanvas({
         const below = point.y - hovered.radius < 72;
         const y = point.y + (below ? 1 : -1) * (hovered.radius + 8);
         const style = tooltip.current.style;
-        style.left =
-          Math.min(Math.max(point.x / width, 0.08), 0.92) * 100 + "%";
+        style.left = clamp(point.x / width, 0.08, 0.92) * 100 + "%";
         style.top = (y / height) * 100 + "%";
         style.transform = below ? "translateX(-50%)" : "translate(-50%, -100%)";
       }

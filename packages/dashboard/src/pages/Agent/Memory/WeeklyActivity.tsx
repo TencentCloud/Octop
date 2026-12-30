@@ -1,3 +1,4 @@
+import { sum } from "es-toolkit";
 import SectionIcon from "./shared/SectionIcon";
 import { ChartNoAxesColumn, TrendingUp } from "lucide-react";
 import { useState, type CSSProperties } from "react";
@@ -75,9 +76,7 @@ export default function WeeklyActivity({
             <span>
               {zh ? "合计" : "Total"}{" "}
               <b>
-                {known.length === values.length
-                  ? valueText(known.reduce((a, b) => a + b, 0))
-                  : "—"}
+                {known.length === values.length ? valueText(sum(known)) : "—"}
               </b>{" "}
               {unit(metric)}
             </span>

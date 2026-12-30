@@ -1,3 +1,4 @@
+import { clamp, mean, sum, sumBy } from "es-toolkit";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -32,7 +33,7 @@ function finite(values: (number | undefined)[]): number[] {
 
 function avg(values: number[]): number | null {
   if (!values.length) return null;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
+  return mean(values);
 }
 
 /**
@@ -54,7 +55,7 @@ function ClusterBars({ values }: { values: number[] }) {
       const slice = sorted.slice(from, to);
       if (!slice.length) continue;
       out.push({
-        avg: slice.reduce((sum, value) => sum + value, 0) / slice.length,
+        avg: mean(slice),
         max: Math.max(...slice),
       });
     }
@@ -66,7 +67,7 @@ function ClusterBars({ values }: { values: number[] }) {
   return (
     <div className={NODE_DASH_CLASSES.bars}>
       {bars.map((bar, index) => {
-        const ratio = Math.max(0, Math.min(1, bar.avg / 100));
+        const ratio = clamp(bar.avg / 100, 0, 1);
         return (
           <span
             key={`${index}-${bar.max.toFixed(1)}`}
@@ -104,26 +105,19 @@ export default function ClusterDashboard({
   const diskAvg = avg(diskValues);
   const diskPeak = diskValues.length ? Math.max(...diskValues) : null;
 
-  const totalCores = nodes.reduce((sum, node) => sum + (node.cores || 1), 0);
+  const totalCores = sumBy(nodes, (node) => node.cores || 1);
   const loadedNodes = nodes.filter(
     (node) => typeof node.load === "number" && Number.isFinite(node.load),
   );
   const totalLoad = loadedNodes.length
-    ? loadedNodes.reduce((sum, node) => sum + (node.load ?? 0), 0)
+    ? sumBy(loadedNodes, (node) => node.load ?? 0)
     : null;
-  const loadedCores = loadedNodes.reduce(
-    (sum, node) => sum + (node.cores || 1),
-    0,
-  );
+  const loadedCores = sumBy(loadedNodes, (node) => node.cores || 1);
   const loadPerCore =
     totalLoad !== null && loadedCores > 0 ? totalLoad / loadedCores : null;
 
-  const netInTotal = netInValues.length
-    ? netInValues.reduce((sum, value) => sum + value, 0)
-    : null;
-  const netOutTotal = netOutValues.length
-    ? netOutValues.reduce((sum, value) => sum + value, 0)
-    : null;
+  const netInTotal = netInValues.length ? sum(netInValues) : null;
+  const netOutTotal = netOutValues.length ? sum(netOutValues) : null;
   const netSum = (netInTotal ?? 0) + (netOutTotal ?? 0);
   const inRatio = netSum > 0 ? (netInTotal ?? 0) / netSum : 0;
   const outRatio = netSum > 0 ? (netOutTotal ?? 0) / netSum : 0;

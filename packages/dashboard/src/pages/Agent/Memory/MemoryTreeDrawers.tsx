@@ -1,3 +1,4 @@
+import { uniq } from "es-toolkit";
 import { useEffect, useState } from "react";
 import { Button, Drawer, Skeleton, Space, Tag, Typography } from "@octop/ui";
 import { BookOpen } from "lucide-react";
@@ -21,7 +22,7 @@ export function topicAliases(entity: EntityItem): string[] {
   const names = entity.aliases
     .map((name) => name.trim())
     .filter((name) => name && name !== entity.canonical_name.trim());
-  return Array.from(new Set(names));
+  return uniq(names);
 }
 
 export function AtomDetailDrawer({

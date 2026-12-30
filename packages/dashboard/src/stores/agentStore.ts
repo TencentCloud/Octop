@@ -1,3 +1,4 @@
+import { isEqual } from "es-toolkit";
 import { createStore } from "zustand/vanilla";
 import { retainDisconnectedBridgeAgents } from "../utils/remoteExpert";
 import type { AgentState, FetchAgentsResult } from "./agentData";
@@ -88,9 +89,7 @@ export function createAgentStore(deps: AgentStoreDependencies) {
               const old = previousById.get(agent.agent_id);
               // Agent records are JSON API payloads. Compare the whole record, not
               // a hand-picked field list that could hide config/permission changes.
-              return old && JSON.stringify(old) === JSON.stringify(agent)
-                ? old
-                : agent;
+              return old && isEqual(old, agent) ? old : agent;
             });
         const agents =
           !options?.force &&

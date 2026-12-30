@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import { Button } from "@octop/ui";
 import type { TFunction } from "i18next";
 import {
@@ -98,7 +99,7 @@ export function confirmDeleteConversation(
   const opened = modal.confirm({
     title: t("chat.deleteSessionTitle"),
     icon: null,
-    width: mobile ? Math.min(400, Math.max(280, window.innerWidth - 32)) : 480,
+    width: mobile ? clamp(window.innerWidth - 32, 280, 400) : 480,
     content: (
       <div>
         <p style={{ marginBottom: 8 }}>{t("chat.deleteSessionBody")}</p>

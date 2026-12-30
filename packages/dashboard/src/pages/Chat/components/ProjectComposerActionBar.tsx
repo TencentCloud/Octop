@@ -1,3 +1,4 @@
+import { noop } from "es-toolkit";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -92,8 +93,6 @@ interface ProjectComposerActionBarProps {
   onCancel: () => void;
   onSubmit: () => void;
 }
-
-const noop = () => undefined;
 
 export function ProjectComposerActionBar({
   isMobile,

@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { clamp } from "es-toolkit";
 import { X } from "lucide-react";
 
 import { cn } from "../lib/utils";
@@ -128,7 +129,7 @@ export function Tour({
           window.innerHeight - 240,
           rect.bottom + (gap?.offset ?? 12),
         ),
-        left: Math.max(12, Math.min(window.innerWidth - 332, rect.left)),
+        left: clamp(rect.left, 12, Math.max(12, window.innerWidth - 332)),
       }
     : {
         position: "fixed",

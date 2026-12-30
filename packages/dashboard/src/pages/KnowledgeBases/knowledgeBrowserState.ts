@@ -1,3 +1,4 @@
+import { uniq } from "es-toolkit";
 import { ApiResponseError } from "../../api/responseError";
 import type {
   KnowledgeCapability,
@@ -370,13 +371,7 @@ export function selectPollBatch(
   cursor: number,
   maxBatch: number = KB_STATUS_POLL_BATCH_SIZE,
 ): { batch: string[]; nextCursor: number } {
-  const unique: string[] = [];
-  const seen = new Set<string>();
-  for (const id of candidateIds) {
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    unique.push(id);
-  }
+  const unique = uniq(candidateIds.filter(Boolean));
   if (unique.length === 0) return { batch: [], nextCursor: 0 };
   if (unique.length <= maxBatch) return { batch: unique, nextCursor: 0 };
   const start = ((cursor % unique.length) + unique.length) % unique.length;

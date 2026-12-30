@@ -1,3 +1,4 @@
+import { useEventListener } from "ahooks";
 import {
   useCallback,
   useEffect,
@@ -405,7 +406,7 @@ export default function ProjectWorkspaceLayout({
   const handleGoBack = useCallback(() => navigate(-1), [navigate]);
   const handleGoForward = useCallback(() => navigate(1), [navigate]);
 
-  const onGlobalKeyDown = useEffectEvent((e: KeyboardEvent) => {
+  useEventListener("keydown", (e: KeyboardEvent) => {
     if (e.defaultPrevented || isComposingKeyEvent(e)) return;
     const isMac = isMacPlatform();
     const key = e.key.toLowerCase();
@@ -426,11 +427,6 @@ export default function ProjectWorkspaceLayout({
       handleNewPrimaryChat();
     }
   });
-
-  useEffect(() => {
-    window.addEventListener("keydown", onGlobalKeyDown);
-    return () => window.removeEventListener("keydown", onGlobalKeyDown);
-  }, []);
 
   const handleSidebarResizeStart = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {

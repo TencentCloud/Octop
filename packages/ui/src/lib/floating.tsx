@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
+import { clamp } from "es-toolkit";
 import { createPortal } from "react-dom";
 
 export const canUseDOM = typeof window !== "undefined";
@@ -39,10 +40,6 @@ export interface FloatingOptions {
   /** Keep the surface inside the viewport. */
   flip?: boolean;
   minWidth?: number;
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
 /**
@@ -114,26 +111,20 @@ export function useFloating<Surface extends HTMLElement = HTMLDivElement>(
     let bottom: number | undefined;
     let left: number | undefined;
     let right: number | undefined;
+    const maxTop = Math.max(margin, vh - surfaceHeight - margin);
+    const maxLeft = Math.max(margin, vw - surfaceWidth - margin);
 
     if (side === "top") {
       const bottomEdge = a.top - offset;
       if (bottomEdge - surfaceHeight >= margin && bottomEdge <= vh - margin) {
         bottom = Math.round(vh - bottomEdge);
       } else {
-        top = Math.round(
-          clamp(
-            bottomEdge - surfaceHeight,
-            margin,
-            vh - surfaceHeight - margin,
-          ),
-        );
+        top = Math.round(clamp(bottomEdge - surfaceHeight, margin, maxTop));
       }
     } else if (side === "bottom") {
-      top = Math.round(
-        clamp(a.bottom + offset, margin, vh - surfaceHeight - margin),
-      );
+      top = Math.round(clamp(a.bottom + offset, margin, maxTop));
     } else {
-      top = Math.round(clamp(a.top, margin, vh - surfaceHeight - margin));
+      top = Math.round(clamp(a.top, margin, maxTop));
     }
 
     if (side === "top" || side === "bottom") {
@@ -142,26 +133,20 @@ export function useFloating<Surface extends HTMLElement = HTMLDivElement>(
         if (rightEdge - surfaceWidth >= margin && rightEdge <= vw - margin) {
           right = Math.round(vw - rightEdge);
         } else {
-          left = Math.round(
-            clamp(rightEdge - surfaceWidth, margin, vw - surfaceWidth - margin),
-          );
+          left = Math.round(clamp(rightEdge - surfaceWidth, margin, maxLeft));
         }
       } else {
-        left = Math.round(clamp(a.left, margin, vw - surfaceWidth - margin));
+        left = Math.round(clamp(a.left, margin, maxLeft));
       }
     } else if (side === "left") {
       const rightEdge = a.left - offset;
       if (rightEdge - surfaceWidth >= margin && rightEdge <= vw - margin) {
         right = Math.round(vw - rightEdge);
       } else {
-        left = Math.round(
-          clamp(rightEdge - surfaceWidth, margin, vw - surfaceWidth - margin),
-        );
+        left = Math.round(clamp(rightEdge - surfaceWidth, margin, maxLeft));
       }
     } else {
-      left = Math.round(
-        clamp(a.right + offset, margin, vw - surfaceWidth - margin),
-      );
+      left = Math.round(clamp(a.right + offset, margin, maxLeft));
     }
 
     const transformOrigin =

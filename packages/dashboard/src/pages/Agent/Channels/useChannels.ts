@@ -8,7 +8,8 @@
  * (a list of ``ChannelRow`` per agent, keyed by id, instead of a
  * ``ChannelKind → SingleChannelConfig`` map).
  */
-import { useCallback, useMemo, type SetStateAction, useEffect } from "react";
+import { useInterval } from "ahooks";
+import { useCallback, useMemo, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { request } from "@/api/request";
@@ -264,13 +265,12 @@ export function useChannels(agentId: string | null) {
     (c) => c.managed_connector?.status === "installing_cli",
   );
 
-  useEffect(() => {
-    if (!agentId || !hasInstallingCli) return;
-    const timer = window.setInterval(() => {
+  useInterval(
+    () => {
       void fetchChannels();
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [agentId, hasInstallingCli, fetchChannels]);
+    },
+    agentId && hasInstallingCli ? 3000 : undefined,
+  );
 
   return {
     channels,

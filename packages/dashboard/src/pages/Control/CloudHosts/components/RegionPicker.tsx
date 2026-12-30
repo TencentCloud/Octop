@@ -1,3 +1,4 @@
+import { sumBy } from "es-toolkit";
 import { useCallback, useMemo, useState } from "react";
 import { Popover, cn } from "@octop/ui";
 import { ChevronDown } from "lucide-react";
@@ -139,11 +140,8 @@ export default function RegionPicker({
     () => items.filter((item) => value.includes(item.id)),
     [items, value],
   );
-  const totalCount = useMemo(
-    () => items.reduce((sum, item) => sum + item.count, 0),
-    [items],
-  );
-  const selectedCount = selected.reduce((sum, item) => sum + item.count, 0);
+  const totalCount = useMemo(() => sumBy(items, (item) => item.count), [items]);
+  const selectedCount = sumBy(selected, (item) => item.count);
   const restCount = Math.max(0, totalCount - selectedCount);
 
   const toggle = useCallback(

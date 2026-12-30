@@ -1,3 +1,4 @@
+import { useEventListener } from "ahooks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiResponseError } from "@/api/responseError";
@@ -66,12 +67,13 @@ export function useLiveControlSetup(agentId: string | null, active: boolean) {
 
   // Permissions are granted in another app: look again when the user is back.
   const blocked = need !== null || Boolean(error);
-  useEffect(() => {
-    if (!active || !blocked) return;
-    const onFocus = () => void refresh();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [active, blocked, refresh]);
+  useEventListener(
+    "focus",
+    () => {
+      void refresh();
+    },
+    { enable: active && blocked },
+  );
 
   const fix = useCallback(async () => {
     const seq = seqRef.current;

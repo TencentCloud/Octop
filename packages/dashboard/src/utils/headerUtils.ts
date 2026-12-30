@@ -3,6 +3,8 @@
  * Used to format, parse, and compare headers in provider config.
  */
 
+import { isEqual } from "es-toolkit";
+
 /**
  * Format a header object as multi-line text, one Key: Value pair per line, sorted by key.
  */
@@ -47,14 +49,5 @@ export function isEqualHeaders(
   a?: Record<string, string>,
   b?: Record<string, string>,
 ): boolean {
-  const left = a || {};
-  const right = b || {};
-  const leftKeys = Object.keys(left).sort((a, b) => a.localeCompare(b));
-  const rightKeys = Object.keys(right).sort((a, b) => a.localeCompare(b));
-  if (leftKeys.length !== rightKeys.length) return false;
-  for (let i = 0; i < leftKeys.length; i += 1) {
-    const key = leftKeys[i];
-    if (key !== rightKeys[i] || left[key] !== right[key]) return false;
-  }
-  return true;
+  return isEqual(a ?? {}, b ?? {});
 }

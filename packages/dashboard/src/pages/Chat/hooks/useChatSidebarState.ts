@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { clamp } from "es-toolkit";
 import { create } from "zustand";
 import { beginPointerDragSession } from "@/hooks/usePointerDragSession";
 
@@ -83,7 +84,7 @@ export function useChatSidebarOpen(): [
 }
 
 function clampSidebarWidth(n: number): number {
-  return Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, n));
+  return clamp(n, SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX);
 }
 
 function applySidebarWidth(el: HTMLElement | null, width: number) {

@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import type { ModalFuncProps } from "@octop/ui";
 import { modal } from "./modal";
 
@@ -18,7 +19,7 @@ export function showConfirmModal(
     centered: true,
     ...(isMobile
       ? {
-          width: Math.min(400, Math.max(280, window.innerWidth - 32)),
+          width: clamp(window.innerWidth - 32, 280, 400),
           rootClassName: "octop-confirm-modal--mobile",
         }
       : {}),

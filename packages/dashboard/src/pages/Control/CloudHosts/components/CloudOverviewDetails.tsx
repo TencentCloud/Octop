@@ -1,3 +1,4 @@
+import { mean, sumBy } from "es-toolkit";
 import { Activity, ShieldAlert } from "lucide-react";
 import { cn } from "@octop/ui";
 import { formatServerClock } from "@/utils/formatMessageTime";
@@ -72,8 +73,8 @@ export function computeBoardSummary(visible: BoardNode[]) {
   const critical = visible.filter((node) => node.health === "critical").length;
   const cpuValues = online.map((node) => node.cpu ?? 0);
   const memValues = online.map((node) => node.mem ?? 0);
-  const netIn = online.reduce((sum, node) => sum + (node.netIn ?? 0), 0);
-  const netOut = online.reduce((sum, node) => sum + (node.netOut ?? 0), 0);
+  const netIn = sumBy(online, (node) => node.netIn ?? 0);
+  const netOut = sumBy(online, (node) => node.netOut ?? 0);
 
   return {
     total: visible.length,
@@ -85,17 +86,13 @@ export function computeBoardSummary(visible: BoardNode[]) {
     attention: warning + critical,
     healthyRatio: online.length ? (healthy / online.length) * 100 : 0,
     onlineRatio: visible.length ? (online.length / visible.length) * 100 : 0,
-    cpuAvg: cpuValues.length
-      ? cpuValues.reduce((a, b) => a + b, 0) / cpuValues.length
-      : null,
+    cpuAvg: cpuValues.length ? mean(cpuValues) : null,
     cpuPeak: cpuValues.length ? Math.max(...cpuValues) : null,
-    memAvg: memValues.length
-      ? memValues.reduce((a, b) => a + b, 0) / memValues.length
-      : null,
+    memAvg: memValues.length ? mean(memValues) : null,
     netIn,
     netOut,
     netTotal: netIn + netOut,
-    totalCores: visible.reduce((sum, node) => sum + node.cores, 0),
+    totalCores: sumBy(visible, (node) => node.cores),
   };
 }
 

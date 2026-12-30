@@ -1,3 +1,4 @@
+import { useTimeout } from "ahooks";
 import { useEffect, useState } from "react";
 import { Alert, Button, Input, Select, Tag, Typography } from "@octop/ui";
 import { ArrowRight, Copy, RefreshCw, Terminal } from "lucide-react";
@@ -148,12 +149,12 @@ export default function CodexModelSetup({
     ? acknowledged
     : observed?.mode === desiredMode &&
       (!modeSince || Date.parse(observed.timestamp) >= Date.parse(modeSince));
-  useEffect(() => {
-    if (view !== "model" || !publishedAt || acknowledged || readingStatus)
-      return;
-    const timer = window.setTimeout(() => refreshStatus((n) => n + 1), 5000);
-    return () => window.clearTimeout(timer);
-  }, [view, publishedAt, acknowledged, readingStatus]);
+  useTimeout(
+    () => refreshStatus((n) => n + 1),
+    view === "model" && publishedAt && !acknowledged && !readingStatus
+      ? 5000
+      : undefined,
+  );
   const modeLabel = (mode: string) =>
     mode === "codex"
       ? t("memory.mcp.modeCodex", "Codex 会话复核")

@@ -1,3 +1,5 @@
+import { range, uniqBy } from "es-toolkit";
+
 /**
  * Pure math & formatting helpers for Token Usage Studio charts.
  */
@@ -99,7 +101,7 @@ export function sampleAxisTickIndices(count: number, maxTicks = 7): number[] {
   if (count <= 0) return [];
   if (count === 1) return [0];
   if (count <= maxTicks) {
-    return Array.from({ length: count }, (_, i) => i);
+    return range(count);
   }
   const step = Math.ceil((count - 1) / (maxTicks - 1));
   const indices: number[] = [];
@@ -194,16 +196,7 @@ export function buildSeriesPalette(
     isDark ? "#94a3b8" : "#64748b",
   ];
   // Deduplicate if brandColor matches one of the slots
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const c of base) {
-    const key = c.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(c);
-    }
-  }
-  return out;
+  return uniqBy(base, (c) => c.toLowerCase());
 }
 
 /**

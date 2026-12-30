@@ -11,6 +11,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { clamp } from "es-toolkit";
 import { Button, Empty, Spin, Tooltip, cn, message } from "@octop/ui";
 import {
   ChevronDown,
@@ -56,10 +57,6 @@ const MAX_LIST_HEIGHT_PCT = 72;
 const LAYOUT_PREF_KEY = "octop:git-panel:layout";
 const LIST_WIDTH_KEY = "octop:git-panel:list-width";
 const LIST_HEIGHT_KEY = "octop:git-panel:list-height";
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
 
 function loadLayoutPref(): LayoutPref {
   try {

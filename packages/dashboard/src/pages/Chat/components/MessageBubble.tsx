@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import {
   memo,
   useMemo,
@@ -192,7 +193,7 @@ function MessageBubble({
     const el = editTextareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 120), 360)}px`;
+    el.style.height = `${clamp(el.scrollHeight, 120, 360)}px`;
   }, [isEditing, editText]);
 
   const showTurnUsage = hasTurnUsage(message);

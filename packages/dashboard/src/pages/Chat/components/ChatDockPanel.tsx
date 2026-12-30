@@ -1,3 +1,4 @@
+import { omit } from "es-toolkit";
 import React, {
   lazy,
   Suspense,
@@ -261,9 +262,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
       setFileActionsById((prev) => {
         if (actions == null) {
           if (!(tabId in prev)) return prev;
-          const next = { ...prev };
-          delete next[tabId];
-          return next;
+          return omit(prev, [tabId]);
         }
         if (prev[tabId] === actions) return prev;
         return { ...prev, [tabId]: actions };
@@ -280,9 +279,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
       setKnowledgeActionsById((prev) => {
         if (actions == null) {
           if (!(tabId in prev)) return prev;
-          const next = { ...prev };
-          delete next[tabId];
-          return next;
+          return omit(prev, [tabId]);
         }
         if (prev[tabId] === actions) return prev;
         return { ...prev, [tabId]: actions };

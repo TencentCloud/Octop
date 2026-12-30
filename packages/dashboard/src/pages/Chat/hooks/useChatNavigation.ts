@@ -1,3 +1,4 @@
+import { useEventListener, useInterval } from "ahooks";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { octopThreadsApi } from "@/api/modules/octopThreads";
@@ -102,18 +103,19 @@ export function useChatNavigation({
     markAgentRead();
   }, [resolvedAgentId, agentsLoading, markAgentRead]);
 
-  useEffect(() => {
-    const refreshBadges = () => void refreshAgents({ silent: true });
-    const intervalId = window.setInterval(refreshBadges, 10_000);
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") refreshBadges();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [refreshAgents]);
+  useInterval(() => {
+    void refreshAgents({ silent: true });
+  }, 10_000);
+
+  useEventListener(
+    "visibilitychange",
+    () => {
+      if (document.visibilityState === "visible") {
+        void refreshAgents({ silent: true });
+      }
+    },
+    { target: () => document },
+  );
 
   useEffect(() => {
     return chatStore.onStreamEvent((event) => {

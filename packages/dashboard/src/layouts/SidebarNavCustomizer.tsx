@@ -1,3 +1,4 @@
+import { isEqual } from "es-toolkit";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
   Button,
@@ -125,9 +126,7 @@ export default function SidebarNavCustomizer({
     }
     const baseline = layoutFromEditor(editorFromCatalog(catalog, null));
     const next = layoutFromEditor(draft, preserved);
-    const isDefault =
-      preserved.length === 0 &&
-      JSON.stringify(next) === JSON.stringify(baseline);
+    const isDefault = preserved.length === 0 && isEqual(next, baseline);
     const payload = cleared || isDefault ? null : next;
     setSaving(true);
     try {

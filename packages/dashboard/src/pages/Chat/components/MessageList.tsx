@@ -1,3 +1,4 @@
+import { sumBy } from "es-toolkit";
 import {
   useEffect,
   useEffectEvent,
@@ -331,8 +332,7 @@ function MessageListInner(
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
       if (m.role === "user") break;
-      const blocksLen =
-        m.contentBlocks?.reduce((n, b) => n + b.content.length, 0) ?? 0;
+      const blocksLen = sumBy(m.contentBlocks ?? [], (b) => b.content.length);
       const toolArgs = m.toolData?.arguments?.length ?? 0;
       const toolResult = m.toolData?.output?.length ?? 0;
       token += `|${m.id}:${m.status}:${m.content.length}:${blocksLen}:${toolArgs}:${toolResult}`;
