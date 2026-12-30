@@ -23,6 +23,7 @@ from octop.api.routers.chat.turn import (
     turn_has_content,
 )
 from octop.infra.agents.middleware.live_control import MODEL_CALLS
+from octop.infra.agents.teams import is_team_agent
 from octop.infra.agents.teams.team_manager import subscribe_with_member_catchup
 from octop.infra.bridge.ids import parse_bridge_agent_id
 from octop.infra.errors import ErrorCode, OctopError
@@ -99,13 +100,12 @@ async def dashboard_chat_ws(
         from octop.infra.agents.project_runtime import is_project_runtime_id  # noqa: PLC0415
 
         ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
-        if is_project_runtime_id(agent_id, ws_repo):
+        project = is_project_runtime_id(agent_id, ws_repo)
+        if project:
             require_user_workspace(agent_id, user_id=user.id, server=server)
         else:
             assert_agent_access(server, agent_id, user)
     except OctopError as exc:
-        from octop.infra.errors import ErrorCode  # noqa: PLC0415
-
         code = 4003 if exc.code == ErrorCode.FORBIDDEN else 4404
         await websocket.close(code=code, reason=str(exc.code.value))
         return
@@ -257,12 +257,30 @@ async def dashboard_chat_ws(
             turn = frame.to_turn_body()
             # Resolve thread early so busy routing can run before prepare.
             try:
+                device_meta: dict[str, Any] = {}
+                if frame.device_id:
+                    if (
+                        project
+                        or frame.workspace_id
+                        or frame.expert_id
+                        or frame.target_agent_ids
+                        or frame.surface
+                        or payload.get("local_directory")
+                        or is_team_agent(server.app_runtime.agent_registry.get_row(agent_id))
+                    ):
+                        raise OctopError(ErrorCode.FORBIDDEN, "unsupported device context")
+                    manager = server.app_runtime.bridge_manager
+                    if manager is None:
+                        raise OctopError(ErrorCode.BRIDGE_NOT_CONNECTED, "device offline")
+                    device_meta = manager.devices.turn_metadata(frame.device_id, user.id)
                 prepared_early = await prepare_dashboard_turn(
                     server,
                     agent_id=agent_id,
                     user=user,
                     turn=turn,
                 )
+                if device_meta and (prepared_early.workspace_id or prepared_early.workspace_cwd):
+                    raise OctopError(ErrorCode.FORBIDDEN, "device conflicts with project workspace")
             except OctopError as exc:
                 await send_frame(_prepare_error_frame(exc))
                 await send_frame({"type": "done"})
@@ -326,6 +344,8 @@ async def dashboard_chat_ws(
                 ws_connection_id=connection_id,
                 user_is_admin=bool(getattr(user, "is_admin", False)),
             )
+            if device_meta:
+                inbound.metadata = {**(inbound.metadata or {}), **device_meta}
             if resume_of:
                 inbound.metadata = {**(inbound.metadata or {}), "_resume_of": resume_of}
             channel_manager.enqueue(WS_CHANNEL_ID, inbound)
@@ -589,6 +609,14 @@ async def _bridge_chat_ws(
                 await send_frame({"type": "done"})
                 continue
             turn = frame.to_turn_body()
+            if frame.device_id:
+                await send_frame(
+                    _prepare_error_frame(
+                        OctopError(ErrorCode.FORBIDDEN, "unsupported device context")
+                    )
+                )
+                await send_frame({"type": "done"})
+                continue
             if not turn_has_content(turn):
                 await send_frame({"type": "error", "message": "empty message"})
                 await send_frame({"type": "done"})

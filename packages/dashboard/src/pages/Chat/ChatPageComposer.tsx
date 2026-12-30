@@ -1,3 +1,6 @@
+import { navAllowed } from "@/utils/permissions";
+import { isDesktopShell } from "@/utils/desktopBridge";
+import DevicePicker from "./components/DevicePicker";
 import ChatInput from "./components/ChatInput";
 import { ProjectChatComposer } from "./components/ProjectChatComposer";
 import LocalExecutionBar from "./components/LocalExecutionBar";
@@ -124,8 +127,19 @@ export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
     />
   ) : null;
 
+  const showDevicePicker = Boolean(
+    !outer.isProjectLayout &&
+    outer.resolvedAgentId &&
+    !showBridgeBar &&
+    !outer.isProjectRuntime &&
+    !outer.effectiveWorkspaceId &&
+    !outer.isTeamChat &&
+    !isDesktopShell() &&
+    navAllowed(outer.user, "bridge"),
+  );
   const leading =
-    !outer.isProjectLayout && (showBridgeBar || showWorkspacePicker) ? (
+    !outer.isProjectLayout &&
+    (showBridgeBar || showWorkspacePicker || showDevicePicker) ? (
       <div className="flex flex-wrap items-center gap-2">
         {showWorkspacePicker ? (
           <WorkspacePicker
@@ -141,6 +155,13 @@ export function ChatPageComposer({ outer }: { outer: ChatPageViewProps }) {
           <LocalExecutionBar
             agentId={outer.resolvedAgentId}
             threadId={outer.activeThreadId}
+          />
+        ) : showDevicePicker && outer.resolvedAgentId ? (
+          <DevicePicker
+            key={`${outer.resolvedAgentId}:${outer.activeThreadId ?? ""}`}
+            agentId={outer.resolvedAgentId}
+            threadId={outer.activeThreadId}
+            disabled={outer.isStreaming || outer.membersStillTalking}
           />
         ) : null}
       </div>

@@ -63,8 +63,11 @@ def test_peer_turn_relay_waits_for_turn_ended() -> None:
     assert peer_turn_relay_finished("error") is True
 
 
-def test_user_turn_ws_keys_match_dashboard_frame() -> None:
-    frame_keys = set(UserTurnWsFrame.model_fields) - {"type"}
+def test_user_turn_ws_keys_match_relayable_dashboard_fields() -> None:
+    # The execution device belongs to the initiating account on this server.
+    # Ordinary expert-to-expert bridges must never forward that choice.
+    assert "device_id" not in _bridge_turn_ws_payload({"device_id": "device_" + "a" * 24})
+    frame_keys = set(UserTurnWsFrame.model_fields) - {"type", "device_id"}
     assert frame_keys == USER_TURN_WS_KEYS
 
 

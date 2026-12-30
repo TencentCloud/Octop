@@ -56,6 +56,8 @@ _CONTINUATION_META_KEYS = frozenset(
         "hitl_policy",
         "surface",
         "target_agent_ids",
+        "device_id",
+        "bridge_file_target",
         COMPOSER_CTX_KEY,
     }
 )

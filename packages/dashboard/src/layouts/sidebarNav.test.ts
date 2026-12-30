@@ -16,6 +16,16 @@ const adminUser = {
 } as OctopUser;
 
 describe("sidebarNav", () => {
+  it("uses the short device label for the management page link", () => {
+    const items = buildNavSections(adminUser).flatMap(
+      (section) => section.items,
+    );
+    expect(items.find((item) => item.key === "devices")).toMatchObject({
+      path: "/bridge/devices",
+      labelKey: "devices.nav",
+    });
+  });
+
   it("marks catalog keys as grouped", () => {
     for (const key of SIDEBAR_GROUPED_NAV_KEYS) {
       expect(isGroupedNavKey(key)).toBe(true);

@@ -186,6 +186,18 @@ def register_peer_target(
     return target
 
 
+def release_peer_target(target: PeerFileTarget) -> None:
+    if _TARGETS.get(target.token) is target:
+        _TARGETS.pop(target.token)
+        for tid in [tid for tid, key in _THREADS.items() if key == target.token]:
+            _THREADS.pop(tid)
+
+
+def release_workspace(grant: LocalWorkspaceGrant) -> None:
+    _GRANTS.pop(grant.token, None)
+    _BY_DIR.pop((grant.connection_id, grant.directory), None)
+
+
 def lookup_peer_target(token: str) -> Any | None:
     return _TARGETS.get(token)
 
@@ -245,7 +257,9 @@ def stamp_bridge_file_target(
         return
     token = str(raw.get("token") or "").strip()
     directory = str(raw.get("directory") or "").strip()
-    if not token or not directory or lookup_peer_target(token) is None:
+    # A queued device turn must stay remote even if the socket closed.
+    # The tool middleware will reject a lost target instead of running here.
+    if not token or not directory or (not raw.get("device") and lookup_peer_target(token) is None):
         return
     from octop.infra.agents.middleware.team_dispatch import CONFIG_KEY
     from octop.infra.agents.teams.file_target import (
@@ -256,7 +270,8 @@ def stamp_bridge_file_target(
         stamp_turn_capabilities,
     )
 
-    remember_thread_target(thread_id, token)
+    if not raw.get("device"):
+        remember_thread_target(thread_id, token)
     cfg = request.get("configurable")
     if not isinstance(cfg, dict):
         cfg = {}

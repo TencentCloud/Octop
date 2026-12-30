@@ -2,8 +2,16 @@ import { request, requestUpload } from "../request";
 import type { ResolvedModel } from "../types";
 import type { KnowledgeBase, KnowledgeCapability } from "./knowledgeBases";
 
+export interface DeviceAccess {
+  directory: string;
+  execute: boolean;
+}
+
 export interface BridgeConnection {
   connection_id: string;
+  device_role?: "hub" | "computer";
+  device_directory?: string | null;
+  device_execute?: boolean;
   peer_base_url: string;
   peer_username: string;
   display_name: string;
@@ -67,6 +75,30 @@ export interface BridgeProbeResult {
 }
 
 export const bridgeApi = {
+  inviteDevice: () =>
+    request<{ connection_id: string; code: string; expires_in: number }>(
+      "/bridge/devices/invite",
+      {
+        method: "POST",
+      },
+    ),
+  cancelInvite: (connectionId: string) =>
+    request<void>(
+      `/bridge/devices/invite?connection_id=${encodeURIComponent(connectionId)}`,
+      { method: "DELETE" },
+    ),
+  pairDevice: (
+    body: DeviceAccess & { name: string; server_url: string; code: string },
+  ) =>
+    request<BridgeConnection>("/bridge/devices/pair", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  setDeviceAccess: (id: string, access: DeviceAccess) =>
+    request<void>(`/bridge/devices/${id}/access`, {
+      method: "PUT",
+      body: JSON.stringify(access),
+    }),
   list: (signal?: AbortSignal) =>
     request<BridgeConnection[]>("/bridge/connections", { signal }),
 

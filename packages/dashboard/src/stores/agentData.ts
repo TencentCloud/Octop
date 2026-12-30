@@ -304,7 +304,9 @@ async function fetchBridgeShadowAgents(signal: AbortSignal): Promise<{
   };
   try {
     const { bridgeApi } = await import("../api/modules/bridge");
-    const connections = await bridgeApi.list(signal);
+    const connections = (await bridgeApi.list(signal)).filter(
+      (c) => !c.device_role,
+    );
     const liveConnectionIds = new Set(
       connections.map((c) => c.connection_id).filter(Boolean),
     );

@@ -1,3 +1,4 @@
+import { pinDevice } from "../deviceExecution";
 import { useCallback, useEffect } from "react";
 import type { TFunction } from "i18next";
 import { useNavigate } from "react-router-dom";
@@ -220,6 +221,7 @@ export function useChatSend({
         }
         chatStore.renameSessionKey(PENDING_THREAD_ID, tid);
         pinLocalExecution(agent, tid);
+        pinDevice(agent, tid);
         // Title is filled by the server from an AI summary of this first
         // message. Do not lock the raw question in as the thread name.
         syncSessionComposerSettings(tid, initialComposerSettings);

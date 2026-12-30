@@ -82,6 +82,8 @@ describe("pathPermissionKeys", () => {
   });
 
   it("gates cloud collab behind the bridge permission", () => {
+    expect(NAV_PERMISSIONS.devices).toEqual(PERM.bridge);
+    expect(pathPermissionKeys("/bridge/devices")).toEqual(["bridge"]);
     expect(pathPermissionKeys("/bridge")).toEqual(["bridge"]);
     expect(pathPermissionKeys("/bridge/settings")).toEqual(["bridge"]);
   });

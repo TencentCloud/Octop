@@ -2131,6 +2131,7 @@ class GlobalProcessor:
                     "knowledge_base_ids",
                     "conversation_mode",
                     "session_mode",
+                    "device_id",
                     "surface",
                 )
                 if k in meta
