@@ -1668,6 +1668,130 @@ def reload_harness(manager: AgentManager, monkeypatch: pytest.MonkeyPatch) -> Ma
     return harness
 
 
+def _opensandbox_entry(state: str | int) -> Any:
+    from octop_harness.backends.opensandbox_sandbox import OpenSandbox
+
+    backend = MagicMock(spec=OpenSandbox)
+    backend._sandbox = MagicMock()
+    if isinstance(state, int):
+
+        class LookupFailed(Exception):
+            status_code = state
+
+        backend._sandbox.get_info.side_effect = LookupFailed()
+    else:
+        backend._sandbox.get_info.return_value.status.state = state
+    return SimpleNamespace(agent=SimpleNamespace(backend=backend))
+
+
+def _cache_opensandbox(harness: MagicMock, agent_id: str, state: str | int) -> dict[str, Any]:
+    registry = {agent_id: _opensandbox_entry(state)}
+
+    async def create(*args: Any, **kwargs: Any) -> Any:
+        await asyncio.sleep(0)
+        registry[kwargs["agent_id"]] = _opensandbox_entry("Running")
+        return registry[kwargs["agent_id"]]
+
+    harness.get_agent.side_effect = registry.__getitem__
+    harness.aremove_agent = AsyncMock(side_effect=registry.pop)
+    harness.acreate_agent = AsyncMock(side_effect=create)
+    return registry
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["Running", "Paused", "Unknown", 403, 503])
+async def test_keep_opensandbox_unless_gone(
+    manager: AgentManager, reload_harness: MagicMock, state: str | int
+) -> None:
+    entry = _opensandbox_entry(state)
+    reload_harness.get_agent.return_value = entry
+    await manager.ensure_expert_runtime("busy")
+    entry.agent.backend._sandbox.get_info.assert_called_once()
+    reload_harness.aremove_agent.assert_not_called()
+    reload_harness.acreate_agent.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", [404, 410, "Stopping", "Terminated", "Failed"])
+async def test_concurrent_turns_replace_expired_opensandbox_once(
+    manager: AgentManager,
+    reload_harness: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    state: str | int,
+) -> None:
+    manager._repos.agent_repo.create(
+        agent_id="expert", user_id=None, name="expert", template_name="research"
+    )
+    manager._repos.agent_repo.set_state("expert", "running")
+    registry = _cache_opensandbox(reload_harness, "expert", state)
+    old = registry["expert"]
+    seed = AsyncMock()
+    monkeypatch.setattr(manager, "_seed_expert_template", seed)
+    await asyncio.wait_for(
+        asyncio.gather(*(manager.ensure_expert_runtime("expert") for _ in range(3))), timeout=5
+    )
+    assert registry["expert"] is not old
+    reload_harness.aremove_agent.assert_awaited_once_with("expert")
+    reload_harness.acreate_agent.assert_awaited_once()
+    assert reload_harness.acreate_agent.await_args.kwargs["init_workspace"] is True
+    seed.assert_awaited_once()
+    assert seed.await_args.args[1] == "research"
+    assert manager.get_row("expert").last_state == "running"
+
+
+@pytest.mark.asyncio
+async def test_opensandbox_timeout_keeps_the_workspace(
+    manager: AgentManager, reload_harness: MagicMock
+) -> None:
+    entry = _opensandbox_entry("Running")
+    loop_thread = threading.get_ident()
+    threads: list[int] = []
+
+    def timeout() -> None:
+        threads.append(threading.get_ident())
+        raise TimeoutError
+
+    entry.agent.backend._sandbox.get_info.side_effect = timeout
+    reload_harness.get_agent.return_value = entry
+    await manager.ensure_expert_runtime("busy")
+    assert threads and threads[0] != loop_thread
+    reload_harness.aremove_agent.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_opensandbox_does_not_restart_an_expert_stopped_while_waiting(
+    manager: AgentManager, reload_harness: MagicMock
+) -> None:
+    _cache_opensandbox(reload_harness, "busy", 404)
+    async with manager._lifecycle_lock_for("busy"):
+        stop = asyncio.create_task(manager.stop("busy"))
+        await asyncio.sleep(0)
+        turn = asyncio.create_task(manager.ensure_expert_runtime("busy"))
+        await asyncio.sleep(0)
+    await asyncio.wait_for(asyncio.gather(stop, turn), timeout=5)
+    assert manager.get_row("busy").last_state == "stopped"
+    reload_harness.aremove_agent.assert_awaited_once_with("busy")
+    reload_harness.acreate_agent.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_failed_opensandbox_seed_does_not_leave_a_partial_runtime(
+    manager: AgentManager, reload_harness: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager._repos.agent_repo.create(
+        agent_id="published", user_id=None, name="published", published_expert_id="snapshot"
+    )
+    manager._repos.agent_repo.set_state("published", "running")
+    registry = _cache_opensandbox(reload_harness, "published", 404)
+    push = AsyncMock(side_effect=OSError("upload failed"))
+    monkeypatch.setattr(manager, "_push_host_seed_into_live", push)
+    with pytest.raises(OctopError) as error:
+        await manager.ensure_expert_runtime("published")
+    assert error.value.code == ErrorCode.AGENT_FAILED
+    push.assert_awaited_once()
+    assert not registry
+
+
 @pytest.mark.asyncio
 async def test_reload_coalesces_saves_until_last_stream_finishes(
     manager: AgentManager, reload_harness: MagicMock

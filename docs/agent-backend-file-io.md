@@ -324,6 +324,12 @@ Harness 侧只认调用方传入的 ``workspace_dir``；Docker 默认把它镜�
 - storage backend 浏览 API 支持 docker kind（`previewable` 时）；探测走 test id 沙箱
 - Admin「支持类型」页的 Docker 卡片可配置沙箱镜像；打开配置抽屉后可探测本机 Docker，并提供一键安装 / 复制脚本 / 安装提示词
 
+### OpenSandbox（`kind=opensandbox`）
+
+直接用 OpenSandbox 作为专家工作区时，Octop 会在复用前按 ID 查询沙箱状态。确认旧沙箱已回收或终止后，下一次调用会自动创建新沙箱。同一进程内，同一专家的并发请求只触发一次重建。查询超时会保留原沙箱。
+
+新工作区会重新加载专家模板或发布快照。只保存在旧沙箱里的文件会随沙箱一起回收，需要保留的文件请另存到持久存储。
+
 ### CubeSandbox（`kind=cubesandbox`）
 
 - `bucket`：模板 ID
