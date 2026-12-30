@@ -6,6 +6,7 @@ import asyncio
 import socket
 from pathlib import Path
 
+import pytest
 import uvicorn
 
 from octop.infra.bridge.local_workspace import lookup_peer_target
@@ -15,7 +16,7 @@ from tests.support.fakes import FakeHarnessAgent
 from tests.support.http import chat_ws_path, ws_connect
 
 
-async def test_computer_chat(tmp_octop_home: Path) -> None:
+async def test_computer_chat(tmp_octop_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     device = tmp_octop_home / "device"
     device.mkdir()
     fake = FakeHarnessAgent(chunks=[{"type": "token", "node": "agent", "content": "cloud reply"}])
@@ -76,6 +77,11 @@ async def test_computer_chat(tmp_octop_home: Path) -> None:
                     base = f"/api/bridge/connections/{cid}"
                     assert "device_agents" not in paired.json()
                     assert (await hub.get(f"{base}/agents", headers=owner)).status_code >= 400
+                    # Keep the title model call and its async frame out of the relay test.
+                    monkeypatch.setattr(
+                        "octop.infra.gateway.process.thread_title.should_autotitle",
+                        lambda *_args, **_kwargs: False,
+                    )
                     async with ws_connect(hub_app, chat_ws_path(aid, owner)) as ws:
 
                         async def turn(**options: str) -> dict[str, object]:
