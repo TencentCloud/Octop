@@ -1,7 +1,17 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Tooltip, cn } from "@octop/ui";
-import { Maximize2, Minimize2, PanelRight } from "lucide-react";
+import {
+  Activity,
+  FilePen,
+  FolderOpen,
+  GitBranch,
+  Globe,
+  Maximize2,
+  Minimize2,
+  PanelRight,
+  Terminal,
+} from "lucide-react";
 import {
   DockAddTabButton,
   type ChatDockAddTabHandlers,
@@ -14,10 +24,7 @@ import {
   TerminalIllustration,
   TrajectoryIllustration,
 } from "./ProjectDockIllustrations";
-import {
-  countGitChanges,
-  useWorkspaceGitStatus,
-} from "./useWorkspaceGitStatus";
+import { useWorkspaceGitStatus } from "./useWorkspaceGitStatus";
 import {
   DESKTOP_DRAG_REGION_CLASS,
   DESKTOP_NO_DRAG_CLASS,
@@ -38,11 +45,8 @@ interface ProjectDockLauncherProps {
 interface LauncherCardItem {
   key: string;
   label: string;
+  icon: ReactNode;
   illustration: ReactNode;
-  /** Quiet live detail beside the label; decorative, hidden from the name. */
-  meta?: string;
-  /** Kept visible when `meta` truncates in a narrow dock. */
-  metaCount?: number;
   disabled?: boolean;
   hint?: string;
   onClick: () => void;
@@ -65,7 +69,10 @@ export function ProjectDockLauncher({
     workspaceId,
     Boolean(workspaceId),
   );
-  const changeCount = countGitChanges(gitStatus);
+  const changedFile = gitStatus?.files?.find(
+    (file) => file.status !== "deleted",
+  );
+  const changedFileName = changedFile?.path.split("/").filter(Boolean).pop();
 
   const cards = useMemo<LauncherCardItem[]>(() => {
     const out: LauncherCardItem[] = [];
@@ -75,8 +82,10 @@ export function ProjectDockLauncher({
         key: "terminal",
         label: t("project.dock.terminal", "终端"),
         onClick: addTab.onOpenTerminal,
-        illustration: <TerminalIllustration />,
-        meta: workspaceTitle?.trim() || undefined,
+        icon: <Terminal className="size-3.5" />,
+        illustration: (
+          <TerminalIllustration projectName={workspaceTitle?.trim()} />
+        ),
       });
     }
 
@@ -85,6 +94,7 @@ export function ProjectDockLauncher({
         key: "browser",
         label: t("project.dock.browser", "浏览器"),
         onClick: addTab.onOpenBrowser,
+        icon: <Globe className="size-3.5" />,
         illustration: <BrowserIllustration />,
       });
     }
@@ -96,7 +106,8 @@ export function ProjectDockLauncher({
         disabled: addTab.workspaceDisabled,
         hint: addTab.workspaceDisabledHint,
         onClick: addTab.onOpenWorkspace,
-        illustration: <FilesIllustration />,
+        icon: <FolderOpen className="size-3.5" />,
+        illustration: <FilesIllustration fileName={changedFileName} />,
       });
     }
 
@@ -105,9 +116,14 @@ export function ProjectDockLauncher({
         key: "git",
         label: t("project.dock.git", "Git"),
         onClick: addTab.onOpenGit,
-        illustration: <GitIllustration />,
-        meta: gitStatus?.branch || undefined,
-        metaCount: changeCount,
+        icon: <GitBranch className="size-3.5" />,
+        illustration: (
+          <GitIllustration
+            branch={gitStatus?.branch}
+            added={gitStatus?.added}
+            removed={gitStatus?.removed}
+          />
+        ),
       });
     }
 
@@ -116,6 +132,7 @@ export function ProjectDockLauncher({
         key: "files",
         label: t("project.dock.artifacts", "制品"),
         onClick: addTab.onOpenFiles,
+        icon: <FilePen className="size-3.5" />,
         illustration: <ArtifactsIllustration />,
       });
     }
@@ -127,12 +144,21 @@ export function ProjectDockLauncher({
         disabled: addTab.trajectoryDisabled,
         hint: addTab.trajectoryDisabledHint,
         onClick: addTab.onOpenTrajectory,
+        icon: <Activity className="size-3.5" />,
         illustration: <TrajectoryIllustration />,
       });
     }
 
     return out;
-  }, [addTab, changeCount, gitStatus?.branch, t, workspaceTitle]);
+  }, [
+    addTab,
+    changedFileName,
+    gitStatus?.added,
+    gitStatus?.branch,
+    gitStatus?.removed,
+    t,
+    workspaceTitle,
+  ]);
 
   return (
     <div
@@ -235,31 +261,21 @@ export function ProjectDockLauncher({
                 disabled={item.disabled}
                 title={item.disabled ? item.hint : undefined}
                 onClick={item.onClick}
-                className="group flex cursor-pointer flex-col rounded-xl border border-border/45 bg-card/60 text-left transition-colors hover:enabled:border-border hover:enabled:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/6 dark:hover:enabled:border-white/12"
+                className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/60 bg-card text-left transition-colors hover:enabled:border-border-strong hover:enabled:bg-accent/40 disabled:cursor-not-allowed dark:border-white/8"
               >
                 <div
                   aria-hidden="true"
-                  className="flex w-full items-center justify-center pt-5 pb-3 transition-transform duration-200 group-enabled:group-hover:-translate-y-0.5 motion-reduce:transition-none"
+                  className="w-full group-disabled:opacity-55 group-disabled:grayscale"
                 >
                   {item.illustration}
                 </div>
-                <div className="flex w-full items-baseline gap-2 px-3.5 pb-3">
-                  <span className="shrink-0 text-xs font-medium text-foreground">
+                <div className="flex h-10 w-full items-center gap-2 px-3">
+                  <span className="shrink-0 text-muted-foreground transition-colors group-enabled:group-hover:text-foreground">
+                    {item.icon}
+                  </span>
+                  <span className="shrink-0 text-xs font-medium text-foreground group-disabled:text-muted-foreground">
                     {item.label}
                   </span>
-                  {item.meta ? (
-                    <span
-                      aria-hidden="true"
-                      className="flex min-w-0 flex-1 justify-end gap-1 text-[11px] text-muted-foreground"
-                    >
-                      <span className="truncate">{item.meta}</span>
-                      {item.metaCount ? (
-                        <span className="shrink-0 tabular-nums">
-                          · {item.metaCount}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : null}
                   {item.disabled && item.hint ? (
                     <span className="min-w-0 flex-1 truncate text-right text-[11px] text-muted-foreground">
                       {item.hint}
