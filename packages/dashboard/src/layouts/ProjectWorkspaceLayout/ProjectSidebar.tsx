@@ -385,7 +385,6 @@ export default function ProjectSidebar({
                 <Collapsible
                   open={botsSectionExpanded}
                   onOpenChange={() => onToggleBotsSectionExpand?.()}
-                  className="mb-2"
                   data-testid="project-bots-section"
                 >
                   <div className="group/section sticky top-0 z-2 flex h-8 cursor-pointer items-center justify-between bg-sidebar px-1.5">
@@ -400,47 +399,49 @@ export default function ProjectSidebar({
                       />
                     </CollapsibleTrigger>
                   </div>
-                  <CollapsibleContent className="space-y-0.5">
-                    {botAgents.map((agent) => {
-                      const botThreads =
-                        sortedBotThreadsByAgent.get(agent.agent_id) ?? [];
-                      const groupKey = `bot:${agent.agent_id}`;
-                      const botLimit = computeLimit(groupKey, botThreads);
-                      return (
-                        <ProjectSidebarBotGroup
-                          key={agent.agent_id}
-                          agent={agent}
-                          threads={
-                            botLimit.collapsible
-                              ? botThreads
-                              : botLimit.visibleItems
-                          }
-                          isExpanded={expandedBotIds.includes(agent.agent_id)}
-                          active={
-                            !activeThreadId &&
-                            activeAgentId === agent.agent_id &&
-                            !activeWorkspaceId
-                          }
-                          activeThreadId={activeThreadId}
-                          revealCollapsible={botLimit.collapsible}
-                          revealExpanded={botLimit.isExpanded}
-                          revealHiddenCount={botLimit.hiddenCount}
-                          revealHiddenIds={botLimit.hiddenIds}
-                          onToggleReveal={() =>
-                            toggleGroupReveal(
-                              groupKey,
-                              botLimit.activeInCollapsibleTail,
-                            )
-                          }
-                          onToggleExpand={(id) => onToggleBotExpand?.(id)}
-                          onNewChatWithBot={(bot) => onNewChatWithBot?.(bot)}
-                          onSelectThread={onSelectThread}
-                          onRenameThread={onRenameThread}
-                          onPinThread={onPinThread}
-                          onDeleteThread={onDeleteThread}
-                        />
-                      );
-                    })}
+                  <CollapsibleContent>
+                    <div className="space-y-0.5 pb-2">
+                      {botAgents.map((agent) => {
+                        const botThreads =
+                          sortedBotThreadsByAgent.get(agent.agent_id) ?? [];
+                        const groupKey = `bot:${agent.agent_id}`;
+                        const botLimit = computeLimit(groupKey, botThreads);
+                        return (
+                          <ProjectSidebarBotGroup
+                            key={agent.agent_id}
+                            agent={agent}
+                            threads={
+                              botLimit.collapsible
+                                ? botThreads
+                                : botLimit.visibleItems
+                            }
+                            isExpanded={expandedBotIds.includes(agent.agent_id)}
+                            active={
+                              !activeThreadId &&
+                              activeAgentId === agent.agent_id &&
+                              !activeWorkspaceId
+                            }
+                            activeThreadId={activeThreadId}
+                            revealCollapsible={botLimit.collapsible}
+                            revealExpanded={botLimit.isExpanded}
+                            revealHiddenCount={botLimit.hiddenCount}
+                            revealHiddenIds={botLimit.hiddenIds}
+                            onToggleReveal={() =>
+                              toggleGroupReveal(
+                                groupKey,
+                                botLimit.activeInCollapsibleTail,
+                              )
+                            }
+                            onToggleExpand={(id) => onToggleBotExpand?.(id)}
+                            onNewChatWithBot={(bot) => onNewChatWithBot?.(bot)}
+                            onSelectThread={onSelectThread}
+                            onRenameThread={onRenameThread}
+                            onPinThread={onPinThread}
+                            onDeleteThread={onDeleteThread}
+                          />
+                        );
+                      })}
+                    </div>
                   </CollapsibleContent>
                 </Collapsible>
               )}

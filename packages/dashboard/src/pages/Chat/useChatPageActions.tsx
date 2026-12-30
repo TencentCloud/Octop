@@ -538,6 +538,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
         forkDisabledHint,
         onAcpPermissionSelect: handleAcpPermissionSelect,
         onHitlDecision: handleHitlDecision,
+        onAskDismiss: handleAskDismiss,
       };
   return {
     activeSession,

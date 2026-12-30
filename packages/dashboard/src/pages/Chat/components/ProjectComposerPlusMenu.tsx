@@ -12,7 +12,6 @@ import {
   Plus,
   Sparkles,
   Terminal,
-  Zap,
 } from "lucide-react";
 import {
   Menu,
@@ -95,7 +94,6 @@ export function ProjectComposerPlusMenu({
   isMobile,
   disabled,
   uploading,
-  managed,
   lockThreadSettings,
   settingsLockedHint,
   plusOpen,
@@ -220,12 +218,6 @@ export function ProjectComposerPlusMenu({
       label: t("chat.subagentPicker"),
       count: mentionedSubagentCount,
       countClassName: "bg-[#0d9488]",
-    },
-    {
-      key: "shortcut",
-      show: !managed,
-      icon: <Zap size={16} />,
-      label: t("shortcut.title", "快捷指令"),
     },
   ];
 

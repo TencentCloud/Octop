@@ -2385,6 +2385,13 @@
       "answered": "Answered",
       "answeredSummary": "Answered {{count}} question(s)",
       "dismissedSummary": "Closed {{count}} question(s)",
+      "waiting": "Awaiting answer",
+      "progress": "Question {{current}} of {{total}}",
+      "hint": "Pick one, or write your own answer",
+      "skipAction": "Skip",
+      "submitShort": "Submit",
+      "skipped": "Skipped",
+      "answeredCount": "Answered {{count}}/{{total}}",
       "expand": "View",
       "useCardForAttachments": "Attachments can't be sent while answering questions — use the card above, or answer with text."
     },

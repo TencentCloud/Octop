@@ -66,11 +66,35 @@ export function ChatMainColumn({
       outer.activeThreadId,
     );
   };
+  const isAbortedTurn =
+    turnOutcomeShown && outer.lastTurn?.status === "aborted";
+  const isFailedTurn = turnOutcomeShown && outer.lastTurn?.status === "failed";
+  const lastTurnHasErrorBubble = useMemo(() => {
+    if (!isFailedTurn) return false;
+    let lastUserIdx = -1;
+    for (let i = outer.messages.length - 1; i >= 0; i -= 1) {
+      if (outer.messages[i]?.role === "user") {
+        lastUserIdx = i;
+        break;
+      }
+    }
+    for (let i = lastUserIdx + 1; i < outer.messages.length; i += 1) {
+      const msg = outer.messages[i];
+      if (msg?.role === "assistant" && msg.status === "error") return true;
+    }
+    return false;
+  }, [isFailedTurn, outer.messages]);
+  const failedTurnHasResume = Boolean(
+    canResumeTurn && outer.lastTurn?.can_resume,
+  );
   // 「已停止」belongs to the reply itself: it renders inside the last bubble,
-  // right above the copy / regenerate row. Everything else keeps the footer
-  // notice because it can carry an action (resume / retry).
+  // right above the copy / regenerate row. A failed turn that already shows an
+  // error card doesn't repeat a 「执行失败」 pill below the action row; only keep
+  // an inline notice above the actions when a resume button is available.
   const turnNotice =
-    turnOutcomeShown && outer.lastTurn?.status === "aborted" ? (
+    outer.lastTurn &&
+    (isAbortedTurn ||
+      (isFailedTurn && lastTurnHasErrorBubble && failedTurnHasResume)) ? (
       <TurnOutcomeNotice
         variant="inline"
         lastTurn={outer.lastTurn}
@@ -80,7 +104,9 @@ export function ChatMainColumn({
       />
     ) : undefined;
   const showTurnStatusNotice =
-    turnOutcomeShown && outer.lastTurn?.status !== "aborted";
+    turnOutcomeShown &&
+    outer.lastTurn?.status !== "aborted" &&
+    !(isFailedTurn && lastTurnHasErrorBubble);
 
   const [columnDragOver, setColumnDragOver] = useState(false);
   const dropHandlerRef = useRef<((e: DragEvent) => void) | null>(null);

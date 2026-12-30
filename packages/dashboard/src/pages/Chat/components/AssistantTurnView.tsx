@@ -50,6 +50,7 @@ interface AssistantTurnViewProps {
   forkDisabledHint?: string;
   onAcpPermissionSelect?: (message: string) => void;
   onHitlDecision?: HitlDecisionHandler;
+  onAskDismiss?: (actions: unknown[], pendingId?: string) => void;
   onOpenBrowser?: () => void;
   onEditFile?: () => void;
   onRunShellCommand?: (code: string) => void;
@@ -152,6 +153,7 @@ export default function AssistantTurnView({
   forkDisabledHint,
   onAcpPermissionSelect,
   onHitlDecision,
+  onAskDismiss,
   onOpenBrowser,
   onEditFile,
   onRunShellCommand,
@@ -291,7 +293,7 @@ export default function AssistantTurnView({
           <TurnProcessBlocks
             split={trailingSplit}
             isStreaming={turnStreaming && !hasPendingHitl}
-            durationMs={finishedDurationMs}
+            durationMs={firstSummaryIdx < 0 ? finishedDurationMs : undefined}
             onAcpPermissionSelect={onAcpPermissionSelect}
             hideToolMedia={hasToolMedia}
             agentId={speakerAgentId}
@@ -420,7 +422,9 @@ export default function AssistantTurnView({
                 <TurnProcessBlocks
                   split={split}
                   isStreaming={processStreaming}
-                  durationMs={finishedDurationMs}
+                  durationMs={
+                    idx === firstSummaryIdx ? finishedDurationMs : undefined
+                  }
                   onAcpPermissionSelect={onAcpPermissionSelect}
                   hideToolMedia={hasToolMedia}
                   agentId={speakerAgentId}
@@ -467,6 +471,7 @@ export default function AssistantTurnView({
               message={hitl}
               agentId={agentId}
               onHitlDecision={onHitlDecision}
+              onAskDismiss={onAskDismiss}
               groupPosition="only"
               readAloud={readAloud}
             />

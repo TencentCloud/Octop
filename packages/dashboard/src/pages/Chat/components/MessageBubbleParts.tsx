@@ -52,7 +52,7 @@ const TOOL_UI_RENDERER_WRAP_CLASS =
   "group/tool-wrap relative box-border block w-full min-w-0 max-w-full";
 
 export const ERROR_RETRY_BTN_CLASS =
-  "h-7 gap-1.5 border-primary/35 text-xs text-primary hover:bg-primary/10 hover:text-primary";
+  "h-7 gap-1.5 border-border/70 bg-background/50 text-xs text-foreground hover:bg-accent hover:text-foreground";
 
 export const ASSISTANT_MSG_ACTION_BTN_CLASS =
   "size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 [&_svg]:size-[13px]!";

@@ -2385,6 +2385,13 @@
       "answered": "已回答",
       "answeredSummary": "已回答 {{count}} 个问题",
       "dismissedSummary": "已关闭 {{count}} 个问题",
+      "waiting": "等你回答",
+      "progress": "第 {{current}} 个问题，共 {{total}} 个",
+      "hint": "选一项，或写下你自己的回答",
+      "skipAction": "跳过",
+      "submitShort": "提交",
+      "skipped": "已跳过",
+      "answeredCount": "已回答 {{count}}/{{total}}",
       "expand": "查看",
       "useCardForAttachments": "回答提问时不能发送附件，请使用上方卡片，或用文字作答。"
     },

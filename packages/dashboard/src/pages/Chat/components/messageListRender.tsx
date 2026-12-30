@@ -102,6 +102,7 @@ export interface MessageListProps {
   forkDisabledHint?: string;
   onAcpPermissionSelect?: (message: string) => void;
   onHitlDecision?: HitlDecisionHandler;
+  onAskDismiss?: (actions: unknown[], pendingId?: string) => void;
   onOpenBrowser?: () => void;
   onEditFile?: () => void;
   onRunShellCommand?: (code: string) => void;
@@ -138,6 +139,7 @@ export interface GroupRenderContext {
   forkDisabledHint?: string;
   onAcpPermissionSelect?: (message: string) => void;
   onHitlDecision?: HitlDecisionHandler;
+  onAskDismiss?: (actions: unknown[], pendingId?: string) => void;
   onOpenBrowser?: () => void;
   onEditFile?: () => void;
   onRunShellCommand?: (code: string) => void;
@@ -198,6 +200,7 @@ export function renderMessageGroup(
             forkDisabledHint={ctx.forkDisabledHint}
             onAcpPermissionSelect={ctx.onAcpPermissionSelect}
             onHitlDecision={ctx.onHitlDecision}
+            onAskDismiss={ctx.onAskDismiss}
             onOpenBrowser={openBrowserHandler}
             onEditFile={ctx.onEditFile}
             onRunShellCommand={ctx.onRunShellCommand}
@@ -288,6 +291,7 @@ export function renderMessageGroup(
         forkDisabledHint={ctx.forkDisabledHint}
         onAcpPermissionSelect={ctx.onAcpPermissionSelect}
         onHitlDecision={ctx.onHitlDecision}
+        onAskDismiss={ctx.onAskDismiss}
         onOpenBrowser={openBrowserHandler}
         onEditFile={ctx.onEditFile}
         onRunShellCommand={ctx.onRunShellCommand}

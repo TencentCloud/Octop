@@ -47,6 +47,7 @@ export interface HitlRequestData {
   status?: "pending" | "approved" | "rejected";
   resolution?: HitlRequestResolution;
   pending_id?: string;
+  answer?: string;
 }
 
 export type ChatAttachmentKind =

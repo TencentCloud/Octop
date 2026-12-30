@@ -204,6 +204,40 @@ describe("AssistantTurnView elapsed", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/深度思考/)).not.toBeInTheDocument();
   });
+
+  it("shows the duration only once across a HITL segment and trailing process", () => {
+    render(
+      <AssistantTurnView
+        messages={[
+          message({
+            id: "pre-thinking",
+            durationMs: 15_000,
+            contentBlocks: [{ type: "thinking", content: "先分析问题" }],
+          }),
+          message({
+            id: "card",
+            hitlData: {
+              action_requests: [{ name: "ask_user", args: { q: "哪一类？" } }],
+              status: "rejected",
+            },
+          }),
+          message({
+            id: "post-thinking",
+            durationMs: 15_000,
+            contentBlocks: [{ type: "thinking", content: "继续处理" }],
+          }),
+          message({
+            id: "post-err",
+            status: "error",
+            content: "模型调用失败",
+          }),
+        ]}
+      />,
+    );
+    expect(
+      screen.getAllByRole("button", { name: "耗时 {{seconds}} 秒" }),
+    ).toHaveLength(1);
+  });
 });
 
 describe("AssistantTurnView turnNotice", () => {
