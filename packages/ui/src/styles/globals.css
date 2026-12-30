@@ -612,112 +612,11 @@ html[data-theme="dark"],
   animation: octop-listen-pulse 1.2s ease-in-out infinite;
 }
 
-/* Side sheets travel their own size, like an Ant Design drawer. Enter and
-   exit are keyframes on `translate` so a sheet that was `hidden` (kept
-   mounted) still runs: a transform transition started in that same frame
-   stays stuck at the off-screen keyframe. The parent push lives on
-   `transform` (`--octop-sheet-offset`) and uses the same 360ms, so the two
-   slabs move together. The panel stays opaque; the mask fades. */
-@keyframes octop-sheet-mask-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes octop-sheet-mask-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes octop-sheet-in-right {
-  from {
-    translate: 100% 0;
-  }
-  to {
-    translate: 0 0;
-  }
-}
-
-@keyframes octop-sheet-out-right {
-  from {
-    translate: 0 0;
-  }
-  to {
-    translate: 100% 0;
-  }
-}
-
-@keyframes octop-sheet-in-left {
-  from {
-    translate: -100% 0;
-  }
-  to {
-    translate: 0 0;
-  }
-}
-
-@keyframes octop-sheet-out-left {
-  from {
-    translate: 0 0;
-  }
-  to {
-    translate: -100% 0;
-  }
-}
-
-@keyframes octop-sheet-in-top {
-  from {
-    translate: 0 -100%;
-  }
-  to {
-    translate: 0 0;
-  }
-}
-
-@keyframes octop-sheet-out-top {
-  from {
-    translate: 0 0;
-  }
-  to {
-    translate: 0 -100%;
-  }
-}
-
-@keyframes octop-sheet-in-bottom {
-  from {
-    translate: 0 100%;
-  }
-  to {
-    translate: 0 0;
-  }
-}
-
-@keyframes octop-sheet-out-bottom {
-  from {
-    translate: 0 0;
-  }
-  to {
-    translate: 0 100%;
-  }
-}
-
-[data-slot="sheet-backdrop"][data-open] {
-  animation: octop-sheet-mask-in 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-backdrop"][data-ending-style] {
-  animation: octop-sheet-mask-out 360ms var(--octop-ease) both;
-}
-
+/* Side sheets slide smoothly via `motion/react` (`transform`), while nested
+   sheet stacking writes `--octop-sheet-offset` on the independent `translate`
+   property so enter/exit motion and stacked push compose without fighting. */
 [data-slot="sheet-content"] {
-  transition: transform 360ms var(--octop-ease);
+  transition: translate 360ms var(--octop-ease);
 }
 
 /* A stacked sheet stops short of the strips kept for the sheets underneath.
@@ -734,17 +633,17 @@ html[data-theme="dark"],
 
 /* Nested sheets: `sheet-stack.ts` writes --octop-sheet-offset so every sheet
    underneath slides out by just enough to keep a strip of itself visible
-   beside the sheet opened on top of it. `transform` (not `translate`) so the
-   enter/exit keyframes, which own `translate`, still play at full width. */
+   beside the sheet opened on top of it. `translate` (not `transform`) so
+   motion/react enter/exit transforms still play at full width. */
 [data-slot="sheet-content"][data-side="right"] {
-  transform: translate3d(var(--octop-sheet-offset, 0px), 0, 0);
+  translate: var(--octop-sheet-offset, 0px) 0;
   box-shadow:
     -18px 0 44px -14px rgba(10, 10, 10, 0.16),
     -6px 0 16px -8px rgba(10, 10, 10, 0.08);
 }
 
 [data-slot="sheet-content"][data-side="left"] {
-  transform: translate3d(var(--octop-sheet-offset, 0px), 0, 0);
+  translate: var(--octop-sheet-offset, 0px) 0;
   box-shadow:
     18px 0 44px -14px rgba(10, 10, 10, 0.16),
     6px 0 16px -8px rgba(10, 10, 10, 0.08);
@@ -760,38 +659,6 @@ html[data-theme="dark"],
   box-shadow:
     0 -18px 44px -14px rgba(10, 10, 10, 0.16),
     0 -6px 16px -8px rgba(10, 10, 10, 0.08);
-}
-
-[data-slot="sheet-content"][data-side="right"][data-open] {
-  animation: octop-sheet-in-right 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="left"][data-open] {
-  animation: octop-sheet-in-left 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="top"][data-open] {
-  animation: octop-sheet-in-top 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="bottom"][data-open] {
-  animation: octop-sheet-in-bottom 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="right"][data-ending-style] {
-  animation: octop-sheet-out-right 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="left"][data-ending-style] {
-  animation: octop-sheet-out-left 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="top"][data-ending-style] {
-  animation: octop-sheet-out-top 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="bottom"][data-ending-style] {
-  animation: octop-sheet-out-bottom 360ms var(--octop-ease) both;
 }
 
 html[data-theme="dark"] [data-slot="sheet-content"][data-side="right"] {
@@ -840,21 +707,8 @@ html[data-theme="dark"] [data-slot="sheet-content"][data-side="bottom"] {
   }
 
   [data-slot="sheet-content"],
-  [data-slot="sheet-content"][data-open],
-  [data-slot="sheet-content"][data-ending-style],
-  [data-slot="sheet-backdrop"],
-  [data-slot="sheet-backdrop"][data-open],
-  [data-slot="sheet-backdrop"][data-ending-style] {
-    animation: none;
-    translate: none;
-    transition: opacity 160ms ease;
+  [data-slot="sheet-backdrop"] {
+    transition: none;
     will-change: auto;
-  }
-
-  [data-slot="sheet-content"][data-starting-style],
-  [data-slot="sheet-content"][data-ending-style],
-  [data-slot="sheet-backdrop"][data-starting-style],
-  [data-slot="sheet-backdrop"][data-ending-style] {
-    opacity: 0;
   }
 }

@@ -1,8 +1,14 @@
-import { act, render as rtlRender } from "@testing-library/react";
+import { act, render as rtlRender, waitFor } from "@testing-library/react";
 import type React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Drawer } from "./drawer";
 import { Sheet, SheetContent, SheetTitle } from "./sheet";
 import { relayoutSheetStack, resetSheetStackForTests } from "./sheet-stack";
+
+const originalGetAnimations = Object.getOwnPropertyDescriptor(
+  Element.prototype,
+  "getAnimations",
+);
 
 const render = (ui: React.ReactElement) => rtlRender(ui);
 
@@ -39,6 +45,15 @@ function stubWidth(el: HTMLElement, width: number) {
 
 afterEach(() => {
   resetSheetStackForTests();
+  if (originalGetAnimations) {
+    Object.defineProperty(
+      Element.prototype,
+      "getAnimations",
+      originalGetAnimations,
+    );
+  } else {
+    delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+  }
   vi.restoreAllMocks();
 });
 
@@ -152,5 +167,174 @@ describe("stacked sheets", () => {
       "calc(100vw - 64px)",
     );
     expect(popup("C").style.getPropertyValue("--octop-sheet-cap")).toBe("");
+  });
+});
+
+describe("Sheet and Drawer exit motion", () => {
+  it("keeps controlled Sheet visible during exit animation and unmounts after completion", async () => {
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      writable: true,
+      value: () => [],
+    });
+
+    const { rerender } = render(renderSheet(true, "AnimatedSheet"));
+    expect(popup("AnimatedSheet")).toBeInTheDocument();
+
+    rerender(renderSheet(false, "AnimatedSheet"));
+
+    const backdrop = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-backdrop"]',
+    );
+    const content = popup("AnimatedSheet");
+    expect(backdrop).toBeInTheDocument();
+    expect(content).toBeInTheDocument();
+    expect(backdrop).not.toHaveAttribute("hidden");
+    expect(content).not.toHaveAttribute("hidden");
+    expect(content).toHaveAttribute("data-closed");
+
+    await waitFor(
+      () => {
+        expect(
+          document.querySelector('[data-slot="sheet-backdrop"]'),
+        ).toBeNull();
+        expect(
+          document.querySelector('[data-slot="sheet-content"]'),
+        ).toBeNull();
+      },
+      { timeout: 1000 },
+    );
+  });
+
+  it("keeps Drawer visible during exit animation and unmounts after completion", async () => {
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      writable: true,
+      value: () => [],
+    });
+
+    const { rerender } = render(
+      <Drawer open title="AnimatedDrawer" onClose={() => {}}>
+        Drawer body
+      </Drawer>,
+    );
+    expect(
+      document.querySelector('[data-slot="sheet-content"]'),
+    ).toBeInTheDocument();
+
+    rerender(
+      <Drawer open={false} title="AnimatedDrawer" onClose={() => {}}>
+        Drawer body
+      </Drawer>,
+    );
+
+    const backdrop = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-backdrop"]',
+    );
+    const content = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-content"]',
+    );
+    expect(backdrop).toBeInTheDocument();
+    expect(content).toBeInTheDocument();
+    expect(backdrop).not.toHaveAttribute("hidden");
+    expect(content).not.toHaveAttribute("hidden");
+    expect(content).toHaveAttribute("data-closed");
+
+    await waitFor(
+      () => {
+        expect(
+          document.querySelector('[data-slot="sheet-backdrop"]'),
+        ).toBeNull();
+        expect(
+          document.querySelector('[data-slot="sheet-content"]'),
+        ).toBeNull();
+      },
+      { timeout: 1000 },
+    );
+  });
+
+  it("keeps keepMounted Sheet hidden synchronously without getAnimations", () => {
+    const { rerender } = render(
+      <Sheet open={false} onOpenChange={() => {}}>
+        <SheetContent keepMounted>
+          <SheetTitle>Persistent</SheetTitle>
+        </SheetContent>
+      </Sheet>,
+    );
+
+    const backdrop = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-backdrop"]',
+    );
+    const content = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-content"]',
+    );
+    expect(backdrop).toHaveAttribute("hidden");
+    expect(content).toHaveAttribute("hidden");
+
+    rerender(
+      <Sheet open onOpenChange={() => {}}>
+        <SheetContent keepMounted>
+          <SheetTitle>Persistent</SheetTitle>
+        </SheetContent>
+      </Sheet>,
+    );
+
+    expect(backdrop).not.toHaveAttribute("hidden");
+    expect(content).not.toHaveAttribute("hidden");
+
+    rerender(
+      <Sheet open={false} onOpenChange={() => {}}>
+        <SheetContent keepMounted>
+          <SheetTitle>Persistent</SheetTitle>
+        </SheetContent>
+      </Sheet>,
+    );
+
+    expect(backdrop).toHaveAttribute("hidden");
+    expect(content).toHaveAttribute("hidden");
+  });
+
+  it("keeps keepMounted Sheet visible during exit animation until completion", async () => {
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      writable: true,
+      value: () => [],
+    });
+
+    const { rerender } = render(
+      <Sheet open onOpenChange={() => {}}>
+        <SheetContent keepMounted>
+          <SheetTitle>PersistentAnimated</SheetTitle>
+        </SheetContent>
+      </Sheet>,
+    );
+
+    const backdrop = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-backdrop"]',
+    );
+    const content = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-content"]',
+    );
+    expect(content).not.toHaveAttribute("hidden");
+
+    rerender(
+      <Sheet open={false} onOpenChange={() => {}}>
+        <SheetContent keepMounted>
+          <SheetTitle>PersistentAnimated</SheetTitle>
+        </SheetContent>
+      </Sheet>,
+    );
+
+    expect(backdrop).not.toHaveAttribute("hidden");
+    expect(content).not.toHaveAttribute("hidden");
+    expect(content).toHaveAttribute("data-closed");
+
+    await waitFor(
+      () => {
+        expect(backdrop).toHaveAttribute("hidden");
+        expect(content).toHaveAttribute("hidden");
+      },
+      { timeout: 1000 },
+    );
   });
 });

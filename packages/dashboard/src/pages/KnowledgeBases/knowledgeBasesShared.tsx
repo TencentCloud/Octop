@@ -328,10 +328,10 @@ export function KnowledgeMemoryTab() {
           <Empty description={t("memory.noAgentSelected")} />
         )}
       </div>
-      {agentId && selectedAtom && (
+      {agentId && (
         <Suspense fallback={<Spin />}>
           <AtomDetailDrawer
-            open
+            open={Boolean(selectedAtom)}
             atom={selectedAtom}
             agentId={agentId}
             onClose={() => setSelectedAtom(null)}

@@ -92,7 +92,9 @@ export function ClassicChatPageView({ outer }: { outer: ChatPageViewProps }) {
         active={outer.dockSplitActive}
         orientation={outer.dockSplitOrientation}
         dockSize={outer.dockSplitSize}
-        dockMounted={outer.openTabs.length > 0}
+        dockMounted={
+          outer.openTabs.length > 0 || outer.dockSplitMotion.isClosing
+        }
         motion={outer.dockSplitMotion}
         overflowVisible={outer.rightDockSplit || outer.dockPopup}
         isMobile={outer.isMobile}

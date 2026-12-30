@@ -334,24 +334,22 @@ export default function Overview({
         series={state.growth?.series ?? []}
         loading={state.firstLoading}
       />
-      {selected && (
-        <AtomDetailDrawer
-          open
-          readOnly={readOnly}
-          agentId={agentId}
-          atom={selected}
-          isActive={gate.isActive}
-          onClose={() => setSelected(null)}
-          onDeprecated={() => {
-            setSelected(null);
-            refresh();
-          }}
-          onReplaced={(next) => {
-            setSelected(next);
-            refresh();
-          }}
-        />
-      )}
+      <AtomDetailDrawer
+        open={Boolean(selected)}
+        readOnly={readOnly}
+        agentId={agentId}
+        atom={selected}
+        isActive={gate.isActive}
+        onClose={() => setSelected(null)}
+        onDeprecated={() => {
+          setSelected(null);
+          refresh();
+        }}
+        onReplaced={(next) => {
+          setSelected(next);
+          refresh();
+        }}
+      />
     </div>
   );
 }
