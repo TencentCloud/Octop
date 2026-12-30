@@ -224,7 +224,7 @@ export function GitIllustration({
 /** One finished report, checked off, with its cover sheet behind. */
 export function ArtifactsIllustration() {
   return (
-    <Stage className="bg-[#f6e1d6] dark:bg-[#30241e]">
+    <Stage className="bg-[#f5dfe5] dark:bg-[#33222a]">
       <div className="absolute top-4.5 bottom-0 left-1/2 w-25 -translate-x-1/2">
         <span className="absolute inset-x-0 top-0 h-28 origin-bottom-left rotate-6 rounded-lg bg-[#e9a98a] dark:bg-[#7d4f3b]" />
         <div
@@ -275,7 +275,7 @@ export function ArtifactsIllustration() {
             cy="11"
             r="10"
             strokeWidth="2"
-            className="fill-[#d97a4e] stroke-[#f6e1d6] dark:stroke-[#30241e]"
+            className="fill-[#d97a4e] stroke-[#f5dfe5] dark:stroke-[#33222a]"
           />
           <path
             d="M7.2 11.3L9.9 14L14.9 8.6"
