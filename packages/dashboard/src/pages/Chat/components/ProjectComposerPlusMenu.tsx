@@ -17,9 +17,6 @@ import {
   MenuContent,
   MenuItem,
   MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
   MenuTrigger,
   Popover,
   Tooltip,
@@ -27,7 +24,7 @@ import {
 } from "@octop/ui";
 import { acpSessionModeText, type AcpSessionMode } from "@/api/modules/acp";
 import type { TFunction } from "i18next";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   MOBILE_OVERFLOW_ITEM_CLASS,
   MOBILE_OVERFLOW_ITEM_MAIN_CLASS,
@@ -40,6 +37,9 @@ import {
 
 const PLUS_BTN_CLASS =
   "relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2";
+
+const FULL_ROW_CLASS =
+  "flex min-h-8 w-full max-w-none cursor-pointer items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-[13px] leading-5 text-foreground";
 
 interface ProjectComposerPlusMenuProps {
   t: TFunction;
@@ -116,19 +116,17 @@ export function ProjectComposerPlusMenu({
   onFileSelect,
   onFolderSelect,
 }: ProjectComposerPlusMenuProps) {
-  const renderDesktopSubContent = (key: CompactPickerKey) => (
-    <MenuSubContent
-      className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(400px,calc(100vh-16px))] w-max min-w-0 max-w-[calc(100vw-48px)] flex-col overflow-hidden"
-      data-testid="composer-plus-panel"
-    >
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden *:min-h-0 *:flex-1">
-        {renderPickerBody(key)}
-      </div>
-    </MenuSubContent>
-  );
+  const plusButtonRef = useRef<HTMLButtonElement>(null);
+  const getComposerAnchor = () => {
+    const el = plusButtonRef.current;
+    return (
+      el?.closest<HTMLElement>('[data-testid="project-chat-composer"]') ?? el
+    );
+  };
 
   const plusButton = (
     <button
+      ref={plusButtonRef}
       type="button"
       disabled={disabled && !showModePicker}
       aria-label={t("chat.composerMore", "更多工具")}
@@ -260,52 +258,79 @@ export function ProjectComposerPlusMenu({
         <MenuContent
           side="top"
           align="start"
-          sideOffset={6}
-          className="flex w-max min-w-60 max-w-[min(320px,calc(100vw-32px))] flex-col gap-0.5 p-1.5"
+          sideOffset={8}
+          anchor={getComposerAnchor}
+          data-testid="composer-plus-fullwidth"
+          className="flex w-(--anchor-width) max-w-none min-w-0 flex-col gap-0 rounded-2xl p-1.5"
         >
-          {uploadActions.map((action) => (
-            <MenuItem
-              key={action.key}
-              disabled={uploading}
-              data-testid={action.testId}
-              className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-[13px] text-foreground"
-              onClick={() => {
-                setPlusOpen(false);
-                closeCompactPicker();
-                action.onClick();
-              }}
-            >
-              {action.icon}
-              <span>{action.label}</span>
-            </MenuItem>
-          ))}
-          <MenuSeparator className="my-1" />
-          {visibleItems.map((item) => (
-            <MenuSub key={item.key}>
-              <MenuSubTrigger
-                className={PLUS_MENU_SUBTRIGGER_CLASS}
-                disabled={item.itemDisabled}
-                title={item.title}
-              >
-                <span className={PLUS_MENU_SUBTRIGGER_MAIN_CLASS}>
-                  {item.icon}
-                  <span>{item.label}</span>
+          {!compactPicker ? (
+            <>
+              <div className="px-2 pt-0.5 pb-0.5 text-xs text-muted-foreground">
+                {t("chat.plusMenu.add", "添加")}
+              </div>
+              {uploadActions.map((action) => (
+                <MenuItem
+                  key={action.key}
+                  disabled={uploading}
+                  data-testid={action.testId}
+                  className={FULL_ROW_CLASS}
+                  onClick={() => {
+                    setPlusOpen(false);
+                    closeCompactPicker();
+                    action.onClick();
+                  }}
+                >
+                  <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4">
+                    {action.icon}
+                  </span>
+                  <span className="font-medium">{action.label}</span>
+                </MenuItem>
+              ))}
+              {visibleItems.map((item) => (
+                <MenuItem
+                  key={item.key}
+                  closeOnClick={false}
+                  disabled={item.itemDisabled}
+                  title={item.title}
+                  className={FULL_ROW_CLASS}
+                  onClick={() => openCompactPicker(item.key)}
+                >
+                  <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4">
+                    {item.icon}
+                  </span>
+                  <span className="font-medium">{item.label}</span>
                   {item.count ? (
                     <PlusMenuCount
                       count={item.count}
                       className={item.countClassName}
                     />
                   ) : null}
-                </span>
-                {item.meta ? (
-                  <span className="max-w-22 shrink-0 overflow-hidden text-right text-xs text-ellipsis whitespace-nowrap text-muted-foreground">
-                    {item.meta}
-                  </span>
-                ) : null}
-              </MenuSubTrigger>
-              {renderDesktopSubContent(item.key)}
-            </MenuSub>
-          ))}
+                  {item.meta ? (
+                    <span className="min-w-0 truncate text-muted-foreground">
+                      {item.meta}
+                    </span>
+                  ) : null}
+                </MenuItem>
+              ))}
+            </>
+          ) : (
+            <div
+              className="group/flyout chat-plus-flyout-panel -m-1.5 flex h-fit max-h-[min(480px,calc(100vh-16px))] w-auto min-w-0 flex-col overflow-hidden rounded-[inherit] [&_[data-picker-panel]]:w-full [&_[data-picker-panel]]:max-w-none [&_[data-picker-search]]:px-2 [&_[data-picker-search]]:pt-1.5 [&_[data-picker-search]>svg]:left-3.5 [&_[data-picker-list]]:gap-0 [&_[data-picker-list]]:px-1 [&_[data-picker-footer]]:py-1.5 [&_[data-picker-footer]]:text-xs"
+              data-testid="composer-plus-panel"
+            >
+              <button
+                type="button"
+                className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 border-0 border-b border-border bg-transparent px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                onClick={closeCompactPicker}
+              >
+                <ChevronLeft size={16} />
+                <span>{compactPickerTitle[compactPicker]}</span>
+              </button>
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden *:min-h-0 *:flex-1">
+                {renderPickerBody(compactPicker)}
+              </div>
+            </div>
+          )}
         </MenuContent>
       </Menu>
     );
@@ -378,7 +403,7 @@ export function ProjectComposerPlusMenu({
             >
               <button
                 type="button"
-                className="flex min-h-10 w-full cursor-pointer items-center gap-2 border-0 border-b border-border bg-transparent px-3 py-2 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 border-0 border-b border-border bg-transparent px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
                 onClick={closeCompactPicker}
               >
                 <ChevronLeft size={16} />

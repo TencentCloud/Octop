@@ -291,7 +291,9 @@ export function Tree({
               dropTargetKey === node.key &&
                 "ring-2 ring-primary/60 bg-accent/60",
               blockNode && "w-full",
-              node.disabled && "opacity-50",
+              node.disabled
+                ? "cursor-not-allowed opacity-50"
+                : "cursor-pointer",
             )}
             draggable={isNodeDraggable(node) || undefined}
             onDragStart={(event) => {
@@ -350,7 +352,7 @@ export function Tree({
                   event.stopPropagation();
                   toggleExpand(node);
                 }}
-                className="flex size-4 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+                className="flex size-4 shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground"
               >
                 <ChevronRight
                   className={cn(

@@ -29,7 +29,7 @@ const FILE_CHANGE_ROW_STATS_CLASS =
 const FILE_CHANGE_ADD_CLASS = "text-success";
 const FILE_CHANGE_DEL_CLASS = "text-destructive";
 const TURN_CHANGE_ACTION_CLASS =
-  "cursor-pointer rounded-[6px] border border-border bg-background px-3 py-0.75 text-[12px] leading-normal text-foreground hover:border-primary hover:text-primary";
+  "pointer-events-auto cursor-pointer rounded-[6px] border border-border bg-background px-3 py-0.75 text-[12px] leading-normal text-foreground hover:border-primary hover:text-primary";
 const TURN_REWIND_HINT_CLASS =
   "mt-0 mr-0 mb-1 ml-0 text-[12px] text-muted-foreground";
 const TURN_REWIND_ROW_CLASS =
@@ -512,7 +512,7 @@ export default function TurnFileChangeCard({
               >
                 <div
                   className={cn(
-                    "flex w-full items-center gap-2 rounded-none border-0 bg-transparent px-3.5 py-1.75 hover:bg-accent hover:shadow-none",
+                    "relative flex w-full cursor-pointer items-center gap-2 rounded-none border-0 bg-transparent px-3.5 py-1.75 hover:bg-accent hover:shadow-none",
                     streaming &&
                       file.pending &&
                       OPEN_BROWSER_PROMPT_ACTIVE_CLASS,
@@ -521,7 +521,7 @@ export default function TurnFileChangeCard({
                 >
                   <button
                     type="button"
-                    className="group/row-main flex flex-1 min-w-0 cursor-pointer items-center gap-2 overflow-hidden border-0 bg-transparent p-0 text-left font-[inherit] text-[13px] leading-[1.4] text-inherit *:shrink-0"
+                    className="group/row-main flex flex-1 min-w-0 cursor-pointer items-center gap-2 overflow-hidden border-0 bg-transparent p-0 text-left font-[inherit] text-[13px] leading-[1.4] text-inherit after:absolute after:inset-0 after:content-[''] *:shrink-0"
                     title={file.displayPath}
                     onClick={() => void openTurnDiff(file)}
                   >
@@ -558,7 +558,7 @@ export default function TurnFileChangeCard({
                       </span>
                     ) : null}
                   </button>
-                  <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 pl-2">
+                  <span className="pointer-events-none relative z-1 ml-auto inline-flex shrink-0 items-center gap-1.5 pl-2">
                     {canReviewTurn ? (
                       <button
                         type="button"

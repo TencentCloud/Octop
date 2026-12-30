@@ -377,25 +377,28 @@ function AssistantProcessSummary({
           const isFirst = idx === 0;
           const isLast = idx === split.processSteps.length - 1;
           const dotY = step.kind === "thinking" ? 12.5 : 16;
+          const dotClearance = 5.5;
           const rail = (
             <>
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute left-[7.5px] w-px bg-border/80"
-                style={{
-                  top: isFirst ? -8 : 0,
-                  height: dotY + (isFirst ? 8 : 0),
-                }}
-              />
+              {!isFirst ? (
+                <span
+                  aria-hidden="true"
+                  data-slot="process-rail-top"
+                  className="pointer-events-none absolute top-0 left-[7.5px] w-px bg-border/80"
+                  style={{ height: Math.max(0, dotY - dotClearance) }}
+                />
+              ) : null}
               {!isLast ? (
                 <span
                   aria-hidden="true"
+                  data-slot="process-rail-bottom"
                   className="pointer-events-none absolute -bottom-1.5 left-[7.5px] w-px bg-border/80"
-                  style={{ top: dotY }}
+                  style={{ top: dotY + dotClearance }}
                 />
               ) : null}
               <span
                 aria-hidden="true"
+                data-slot="process-rail-dot"
                 className="pointer-events-none absolute left-[5.5px] z-1 size-[5px] -translate-y-1/2 rounded-full bg-muted-foreground/50 ring-[3px] ring-background"
                 style={{ top: dotY }}
               />

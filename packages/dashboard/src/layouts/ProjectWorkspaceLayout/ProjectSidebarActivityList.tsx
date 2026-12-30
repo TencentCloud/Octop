@@ -174,7 +174,7 @@ export function ProjectSidebarActivityList({
                 <div
                   key={thread.thread_id}
                   className={cn(
-                    "group/activity flex items-start gap-2 rounded-lg px-2 py-1.5 transition-colors",
+                    "group/activity relative flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 transition-colors",
                     active
                       ? "bg-sidebar-accent text-foreground"
                       : "text-sidebar-foreground/90 hover:bg-sidebar-accent/60 hover:text-foreground",
@@ -183,7 +183,7 @@ export function ProjectSidebarActivityList({
                   <button
                     type="button"
                     onClick={() => onSelectThread(thread)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 border-0 bg-transparent p-0 text-left text-inherit"
+                    className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 border-0 bg-transparent p-0 text-left text-inherit after:absolute after:inset-0 after:rounded-lg after:content-['']"
                   >
                     <span className="mt-0.5 flex size-3.5 shrink-0 items-center justify-center">
                       {thread.turn_active ? (
@@ -229,7 +229,7 @@ export function ProjectSidebarActivityList({
                     </span>
                   </button>
 
-                  <div className="mt-0.5 flex shrink-0 items-center">
+                  <div className="pointer-events-none relative z-1 mt-0.5 flex shrink-0 items-center">
                     {ageLabel && (
                       <span
                         className={cn(
@@ -255,7 +255,7 @@ export function ProjectSidebarActivityList({
                               e.stopPropagation();
                               onPinThread(thread, !thread.pinned);
                             }}
-                            className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                            className="pointer-events-auto inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                           >
                             {thread.pinned ? (
                               <PinOff className="size-3.5" />
@@ -271,7 +271,7 @@ export function ProjectSidebarActivityList({
                                 type="button"
                                 aria-label={t("common.more", "更多")}
                                 onClick={(e) => e.stopPropagation()}
-                                className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                                className="pointer-events-auto inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                               >
                                 <MoreHorizontal className="size-3.5" />
                               </button>

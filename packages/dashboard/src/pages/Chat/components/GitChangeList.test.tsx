@@ -92,4 +92,24 @@ describe("GitChangeList", () => {
     expect(screen.getByTestId("git-empty")).toBeInTheDocument();
     expect(screen.getByText("没有未提交的更改")).toBeInTheDocument();
   });
+
+  it("omits zero removed counts", () => {
+    renderList();
+    expect(screen.queryByText("−0")).not.toBeInTheDocument();
+    expect(screen.getByText("+3")).toBeInTheDocument();
+    expect(screen.getByText("−1")).toBeInTheDocument();
+  });
+
+  it("collapses and expands a group when clicking its header", () => {
+    renderList();
+    expect(screen.getByText("demo.md")).toBeInTheDocument();
+    const toggle = screen.getByTestId("git-group-toggle-untracked");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("demo.md")).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("demo.md")).toBeInTheDocument();
+  });
 });

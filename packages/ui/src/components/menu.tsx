@@ -13,11 +13,13 @@ function MenuContent({
   side = "bottom",
   sideOffset = 6,
   align = "end",
+  anchor,
   ...props
 }: MenuPrimitive.Popup.Props & {
   side?: "top" | "bottom" | "left" | "right";
   sideOffset?: number;
   align?: "start" | "center" | "end";
+  anchor?: MenuPrimitive.Positioner.Props["anchor"];
 }) {
   return (
     <MenuPrimitive.Portal>
@@ -25,6 +27,7 @@ function MenuContent({
         side={side}
         sideOffset={sideOffset}
         align={align}
+        anchor={anchor}
         className="z-(--octop-popup-z-index,60) outline-none"
       >
         <MenuPrimitive.Popup
