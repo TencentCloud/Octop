@@ -152,7 +152,7 @@ const InputInner = forwardRef<InputRef, InputProps>(function InputInner(
         underlined &&
           "rounded-none border-0 border-b border-input bg-transparent px-0 shadow-none dark:bg-transparent",
         !borderless &&
-          "focus-within:border-(--border-strong) focus-within:ring-1 focus-within:ring-black/18 dark:focus-within:ring-white/22",
+          "focus-within:border-(--border-strong) focus-within:ring-2 focus-within:ring-black/8 dark:focus-within:ring-white/12",
         statusClass(status),
         disabled && "cursor-not-allowed opacity-50",
         !addonBefore && !addonAfter && rootClassName,

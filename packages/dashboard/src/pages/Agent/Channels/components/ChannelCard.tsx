@@ -70,7 +70,7 @@ export function ChannelCard({
     if (testLoading) {
       return (
         <OctopCardState>
-          <Loader2 size={12} />
+          <Loader2 size={12} className="animate-spin" />
           {t("channels.checking")}
         </OctopCardState>
       );
@@ -149,13 +149,13 @@ export function ChannelCard({
 
   return (
     <OctopCard
-      className="min-h-35 rounded-[12px] dark:border-white/8"
+      className="min-h-35 dark:border-white/8"
       clickable
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      <OctopCardHeader centered className="px-4 pt-4">
+      <OctopCardHeader centered>
         <OctopCardIcon className="bg-transparent after:hidden dark:bg-transparent">
           {icon ? (
             <img
@@ -195,12 +195,12 @@ export function ChannelCard({
         </OctopCardHeaderActions>
       </OctopCardHeader>
 
-      <OctopCardDesc className="mx-4 mt-2 mb-2.5 h-auto min-h-5.5 max-md:mx-3.5">
+      <OctopCardDesc compact>
         {CHANNEL_DESCRIPTIONS[channelKey] ||
           t(`channels.intro_${channelKey}`, label)}
       </OctopCardDesc>
 
-      <OctopCardFooter className="h-auto min-h-11 bg-transparent px-4 py-2 max-md:min-h-11 max-md:px-3.5">
+      <OctopCardFooter className="bg-transparent">
         <OctopCardFooterStart>
           <OctopCardHint
             title={

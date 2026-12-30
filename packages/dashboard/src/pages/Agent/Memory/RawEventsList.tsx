@@ -151,7 +151,6 @@ export default function RawEventsList({
       <label>
         <span>{t("memory.raw.typeFilter", "类型")}</span>
         <Select
-          virtual={false}
           aria-label={t("memory.raw.typeFilter", "类型")}
           value={eventType}
           onChange={(v) => {

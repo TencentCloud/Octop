@@ -3,7 +3,7 @@
  *
  * Drives octop's ``/agents/{aid}/channels`` CRUD + ``/test`` endpoints with
  * finnie-style state management (loading flag, in-place optimistic updates,
- * antd ``message`` toasts). Drop-in replacement for finnie's flat-config
+ * ``message`` toasts). Drop-in replacement for finnie's flat-config
  * ``useChannels`` — the page-level component need only swap the data shape
  * (a list of ``ChannelRow`` per agent, keyed by id, instead of a
  * ``ChannelKind → SingleChannelConfig`` map).

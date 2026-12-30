@@ -125,7 +125,6 @@ function ListMeta({
   description?: ReactNode;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   return (
     <div className={cn("flex items-start gap-3", className)} style={style}>
@@ -153,13 +152,12 @@ function ListItem({
   className,
   style,
   ...rest
-}: {
+}: React.HTMLAttributes<HTMLDivElement> & {
   children?: ReactNode;
   actions?: ReactNode[];
   extra?: ReactNode;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   return (
     <div
@@ -216,7 +214,6 @@ export function Steps({
   className?: string;
   style?: CSSProperties;
   progressDot?: boolean;
-  [key: string]: any;
 }) {
   return (
     <div
@@ -252,7 +249,7 @@ export function Steps({
                   disabled={item.disabled}
                   onClick={() => !item.disabled && onChange(index)}
                   className={cn(
-                    "flex shrink-0 items-center justify-center rounded-full border text-xs transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+                    "flex shrink-0 items-center justify-center rounded-full border text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 disabled:cursor-not-allowed disabled:opacity-50",
                     size === "small" ? "size-5" : "size-6",
                     state === "finish" &&
                       "border-primary bg-primary text-primary-foreground",
@@ -371,8 +368,10 @@ export function Image({
   className?: string;
   wrapperClassName?: string;
   onError?: () => void;
-  [key: string]: any;
-}) {
+} & Omit<
+  React.ImgHTMLAttributes<HTMLImageElement>,
+  "src" | "alt" | "width" | "height" | "style" | "className" | "onError"
+>) {
   const [failed, setFailed] = useState(false);
   const [visible, setVisible] = useState(false);
   const previewEnabled = preview !== false;
@@ -409,7 +408,7 @@ export function Image({
           type="button"
           onClick={() => setOpen(true)}
           aria-label={alt || uiText("预览图片", "Preview image")}
-          className="block border-0 bg-transparent p-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 rounded-md"
+          className="block border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 rounded-md"
         >
           {imgElement}
         </button>
@@ -441,7 +440,6 @@ Image.PreviewGroup = function ImagePreviewGroup({
 }: {
   children?: ReactNode;
   preview?: boolean | Record<string, unknown>;
-  [key: string]: any;
 }) {
   void preview;
   return <>{children}</>;
@@ -456,12 +454,7 @@ export function Layout({
   className,
   style,
   ...rest
-}: {
-  children?: ReactNode;
-  className?: string;
-  style?: CSSProperties;
-  [key: string]: any;
-}) {
+}: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn("flex min-h-0 w-full", className)}
@@ -478,12 +471,7 @@ Layout.Header = function LayoutHeader({
   className,
   style,
   ...rest
-}: {
-  children?: ReactNode;
-  className?: string;
-  style?: CSSProperties;
-  [key: string]: any;
-}) {
+}: React.HTMLAttributes<HTMLElement>) {
   return (
     <header
       className={cn(
@@ -503,12 +491,7 @@ Layout.Content = function LayoutContent({
   className,
   style,
   ...rest
-}: {
-  children?: ReactNode;
-  className?: string;
-  style?: CSSProperties;
-  [key: string]: any;
-}) {
+}: React.HTMLAttributes<HTMLElement>) {
   return (
     <main
       className={cn("min-h-0 min-w-0 flex-1", className)}
@@ -525,12 +508,7 @@ Layout.Footer = function LayoutFooter({
   className,
   style,
   ...rest
-}: {
-  children?: ReactNode;
-  className?: string;
-  style?: CSSProperties;
-  [key: string]: any;
-}) {
+}: React.HTMLAttributes<HTMLElement>) {
   return (
     <footer
       className={cn("shrink-0 border-t border-border px-4 py-3", className)}
@@ -551,15 +529,11 @@ Layout.Sider = function LayoutSider({
   style,
   theme,
   ...rest
-}: {
-  children?: ReactNode;
+}: React.HTMLAttributes<HTMLElement> & {
   width?: number;
   collapsedWidth?: number;
   collapsed?: boolean;
-  className?: string;
-  style?: CSSProperties;
   theme?: "light" | "dark";
-  [key: string]: any;
 }) {
   void theme;
   return (

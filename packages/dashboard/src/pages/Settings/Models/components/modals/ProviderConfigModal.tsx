@@ -109,7 +109,7 @@ export function ProviderConfigModal({
           href={docsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-xs whitespace-nowrap text-primary no-underline transition-opacity duration-150 ease-in-out hover:underline hover:opacity-80"
+          className="text-xs whitespace-nowrap text-primary no-underline transition-opacity duration-150 ease-in-out hover:opacity-75"
         >
           <Key size={12} style={{ marginRight: 4 }} />
           {t("models.getApiKey")}

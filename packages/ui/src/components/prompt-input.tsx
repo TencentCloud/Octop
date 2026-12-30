@@ -12,7 +12,7 @@ const PromptInput = React.forwardRef<
     ref={ref}
     data-slot="ai-prompt-input"
     className={cn(
-      "flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-(--shadow-surface) transition-[border-color,box-shadow,background-color] duration-150 ease-(--octop-ease) focus-within:border-(--border-strong) focus-within:ring-[3px] focus-within:ring-[color-mix(in_srgb,var(--focus-accent)_14%,transparent)] dark:bg-card",
+      "flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-(--shadow-surface) transition-[border-color,box-shadow,background-color] duration-150 ease-(--octop-ease) focus-within:border-(--border-strong) focus-within:ring-2 focus-within:ring-black/8 dark:focus-within:ring-white/12 dark:bg-card",
       className,
     )}
     {...props}

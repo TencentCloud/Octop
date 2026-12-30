@@ -48,7 +48,6 @@ export interface TourProps {
     onBack: () => void;
     onClose: () => void;
   }) => ReactNode;
-  [key: string]: any;
 }
 
 function resolveTarget(target: TourStepProps["target"]): HTMLElement | null {
@@ -182,7 +181,7 @@ export function Tour({
               type="button"
               aria-label={uiText("关闭引导", "Close tour")}
               onClick={() => onClose?.()}
-              className="flex size-5 items-center justify-center rounded text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="flex size-5 items-center justify-center rounded text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12"
             >
               <X className="size-3.5" />
             </button>

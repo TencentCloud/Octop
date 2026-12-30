@@ -32,8 +32,8 @@ interface ErrorFallbackProps {
  * whose tab lost a chunk was greeted by "Failed to fetch dynamically imported
  * module".
  *
- * The buttons are plain ones rather than antd's: this component renders *above*
- * the ConfigProvider, so an antd Button here inherits none of the app's theme
+ * The buttons are plain ones rather than `@octop/ui`'s: this component renders *above*
+ * the ConfigProvider, so a themed Button here inherits none of the app's theme
  * and arrives in stock blue with the stock prefix. A crash page is the last
  * place that should look like a different product — and the last place worth
  * depending on the theme layer, which may itself be what broke.

@@ -89,7 +89,6 @@ export type SwitchProps = Omit<
     onChange?: (checked: boolean, event: React.MouseEvent) => void;
     onClick?: (checked: boolean, event: React.MouseEvent) => void;
     style?: CSSProperties;
-    [key: string]: any;
   };
 
 function Switch({

@@ -167,7 +167,7 @@ export default function ProfileOverview({
                     size="small"
                     icon={
                       refreshing ? (
-                        <Loader2 size={14} />
+                        <Loader2 size={14} className="animate-spin" />
                       ) : (
                         <RefreshCw size={14} />
                       )

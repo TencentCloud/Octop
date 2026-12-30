@@ -36,6 +36,7 @@ export interface ModalProps {
   onOk?: (event?: unknown) => void | Promise<unknown>;
   onCancel?: (event?: unknown) => void;
   afterClose?: () => void;
+  afterOpenChange?: (open: boolean) => void;
   confirmLoading?: boolean;
   okButtonProps?: ButtonProps;
   cancelButtonProps?: ButtonProps;
@@ -67,8 +68,6 @@ export interface ModalProps {
     mask?: string;
   };
   loading?: boolean;
-  getContainer?: unknown;
-  [key: string]: any;
 }
 
 function ModalComponent({
@@ -82,6 +81,7 @@ function ModalComponent({
   onOk,
   onCancel,
   afterClose,
+  afterOpenChange,
   confirmLoading,
   okButtonProps,
   cancelButtonProps,
@@ -101,13 +101,12 @@ function ModalComponent({
   styles,
   classNames,
   loading,
-  getContainer: _getContainer,
   ...rest
 }: ModalProps) {
   const isOpen = open ?? visible ?? false;
   const [busy, setBusy] = useState(false);
-  void destroyOnClose;
-  void destroyOnHidden;
+  const shouldDestroy = destroyOnHidden ?? destroyOnClose;
+  const keepMounted = Boolean(forceRender || shouldDestroy === false);
 
   const handleOk = async () => {
     const result = onOk?.();
@@ -151,13 +150,14 @@ function ModalComponent({
         }
       }}
       onOpenChangeComplete={(nextOpen) => {
+        afterOpenChange?.(nextOpen);
         if (!nextOpen) afterClose?.();
       }}
     >
       <DialogContent
         showClose={closable}
         showMask={mask}
-        keepMounted={forceRender}
+        keepMounted={keepMounted}
         centered={centered}
         backdropClassName={cn(classNames?.mask)}
         backdropStyle={{

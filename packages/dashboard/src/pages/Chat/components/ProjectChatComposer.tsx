@@ -406,7 +406,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
           className={cn(
             "relative mx-auto my-0 w-full max-w-(--chat-column-max,960px) min-w-0 rounded-2xl border border-border/40 bg-muted/45 transition-[border-color,box-shadow,transform] duration-200 ease-(--octop-ease) dark:border-white/5 dark:bg-zinc-950/75",
             submit.showDrop &&
-              "scale-[1.005] border-(--focus-accent) ring-[3px] ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)]",
+              "scale-[1.005] border-(--border-strong) ring-2 ring-black/8 dark:ring-white/12",
           )}
         >
           {submit.showDrop && (

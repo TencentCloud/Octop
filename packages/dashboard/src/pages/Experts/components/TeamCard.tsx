@@ -323,7 +323,7 @@ export const TeamCard = memo(function TeamCard({
             owned={isOwner}
             ownerName={agent.owner_username}
           >
-            <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-muted/70 leading-none text-primary after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-black/[0.08] after:content-[''] dark:bg-white/[0.10] dark:after:border-white/[0.16] has-[[data-avatar-frame]]:bg-transparent! has-[[data-avatar-frame]]:after:hidden [&_img]:block [&_img]:size-full [&_img]:object-cover [&_svg]:block [&_svg]:size-5.5 [&_svg]:shrink-0">
+            <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] leading-none text-primary [&_img]:block [&_img]:size-full [&_img]:object-cover [&_svg]:block [&_svg]:size-5.5 [&_svg]:shrink-0">
               <ExpertIcon
                 iconUrl={teamPortraitUrl(agent.icon_url)}
                 iconName={TEAM_ICON_NAME}

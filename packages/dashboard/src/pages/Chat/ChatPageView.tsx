@@ -35,7 +35,6 @@ import TurnOutcomeNotice, {
 import MemoryMaintenanceBanner from "./components/MemoryMaintenanceBanner";
 import HistoryMigrationBanner from "./components/HistoryMigrationBanner";
 import { ChatMobileHeader } from "./components/ChatMobileHeader";
-import { ChatFloatingRail } from "./components/ChatFloatingRail";
 import { ChatComposerDocks } from "./components/ChatComposerDocks";
 import { ChatPageComposer } from "./ChatPageComposer";
 import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
@@ -58,9 +57,6 @@ export type ChatPageViewProps = ChatPageSession &
   ChatPageActions & {
     DOCK_BAR_CLASS: string;
     DOCK_BAR_INNER_CLASS: string;
-    FLOAT_BTN_BASE_CLASS: string;
-    FLOAT_WRAP_CLASS: string;
-    FLOAT_WRAP_NARROW_HIDE_CLASS: string;
     MOBILE_MENU_BTN_CLASS: string;
   };
 
@@ -587,11 +583,6 @@ export function ChatPageView(outer: ChatPageViewProps) {
       <div className="chat-content relative z-1 flex min-h-0 flex-1 flex-col bg-background">
         {messageOrStateBody}
       </div>
-
-      {!isFramedProject &&
-        !outer.isMobile &&
-        !outer.dockOpen &&
-        !outer.agentProfileOpen && <ChatFloatingRail outer={outer} />}
 
       {projectFramedDesktop && projectShell && !useCenteredWelcome && (
         <ProjectColumnWidthResizer

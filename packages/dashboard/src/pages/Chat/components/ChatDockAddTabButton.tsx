@@ -241,7 +241,6 @@ export const DockAddTabButton: React.FC<{
       menu={{ items, onClick }}
       trigger={["click"]}
       placement="bottomLeft"
-      getPopupContainer={() => document.body}
       open={menuOpen}
       onOpenChange={onMenuOpenChange}
       overlayStyle={

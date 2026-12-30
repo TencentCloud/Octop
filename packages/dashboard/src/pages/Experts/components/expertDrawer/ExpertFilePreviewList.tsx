@@ -39,7 +39,7 @@ function PreviewLabelText({
 /**
  * Inline file preview list shared by the create / managed / team drawers
  * (decision: keep inline previews, only compress nesting and unify font
- * sizes). One level of antd Collapse (size="small"); every row offers an
+ * sizes). One level of Collapse (size="small"); every row offers an
  * inline "edit" action via `onEdit`.
  */
 export default function ExpertFilePreviewList({

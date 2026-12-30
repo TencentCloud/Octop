@@ -40,7 +40,7 @@ export function Segmented<T extends string | number = string | number>({
   className,
   style,
   ...rest
-}: {
+}: Omit<React.HTMLAttributes<HTMLDivElement>, "onChange" | "defaultValue"> & {
   options?: Array<SegmentedOption | string | number>;
   value?: T;
   defaultValue?: T;
@@ -50,7 +50,6 @@ export function Segmented<T extends string | number = string | number>({
   disabled?: boolean;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   const normalized: SegmentedOption[] = options.map((option) =>
     typeof option === "object" && option !== null
@@ -110,12 +109,11 @@ export function Segmented<T extends string | number = string | number>({
   const hasPill = Boolean(pill && pill.w > 0);
   const segmentedHeightClass =
     size === "small"
-      ? "h-8 rounded-[9px]"
+      ? "h-8 rounded-[8px]"
       : size === "large"
-        ? "h-10 rounded-[10px]"
-        : "h-9 rounded-[10px]";
-  const segmentedItemRadiusClass =
-    size === "small" ? "rounded-[7px]" : "rounded-[8px]";
+        ? "h-10 rounded-[8px]"
+        : "h-9 rounded-[8px]";
+  const segmentedItemRadiusClass = "rounded-[6px]";
 
   return (
     <div
@@ -250,7 +248,7 @@ export function Collapse({
   className,
   style,
   ...rest
-}: {
+}: Omit<React.HTMLAttributes<HTMLDivElement>, "onChange" | "defaultValue"> & {
   items?: CollapseItem[];
   activeKey?: string | string[];
   defaultActiveKey?: string | string[];
@@ -263,7 +261,6 @@ export function Collapse({
   expandIcon?: (panelProps: { isActive: boolean }) => ReactNode;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   const normalize = (key?: string | string[]) =>
     key === undefined ? [] : Array.isArray(key) ? key : [key];

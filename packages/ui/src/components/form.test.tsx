@@ -105,4 +105,36 @@ describe("Form.Item shouldUpdate", () => {
     fireEvent.click(screen.getByRole("switch"));
     expect(screen.getByLabelText("Amount")).toBeInTheDocument();
   });
+
+  it("displays field validation errors after validateFields on untouched fields", async () => {
+    function Harness() {
+      const [form] = Form.useForm<{ name: string }>();
+      return (
+        <>
+          <Form form={form}>
+            <Form.Item
+              name="name"
+              label="Name"
+              rules={[{ required: true, message: "Please enter a name" }]}
+            >
+              <Input />
+            </Form.Item>
+          </Form>
+          <button
+            type="button"
+            onClick={() => void form.validateFields().catch(() => undefined)}
+          >
+            Create
+          </button>
+        </>
+      );
+    }
+
+    render(<Harness />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Please enter a name");
+  });
 });

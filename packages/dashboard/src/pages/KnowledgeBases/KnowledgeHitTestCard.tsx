@@ -67,7 +67,7 @@ export function KnowledgeHitTestCard({
           {onInspectDocument ? (
             <button
               type="button"
-              className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 truncate border-0 bg-transparent p-0 text-left text-[13px] font-medium text-foreground hover:text-primary hover:underline"
+              className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 truncate border-0 bg-transparent p-0 text-left text-[13px] font-medium text-foreground transition-colors duration-150 hover:text-primary"
               onClick={() => onInspectDocument(hit.doc_id, hit.filename)}
               title={t("knowledgeBases.hitTestOpenDocument")}
             >
@@ -141,7 +141,7 @@ export function KnowledgeHitTestCard({
       {longText ? (
         <button
           type="button"
-          className="mt-1.5 inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-xs font-medium text-primary hover:underline"
+          className="mt-1.5 inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-xs font-medium text-primary transition-opacity duration-150 hover:opacity-75"
           onClick={() => setExpanded((prev) => !prev)}
         >
           {expanded ? (

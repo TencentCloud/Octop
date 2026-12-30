@@ -108,6 +108,28 @@
           if (systemDark()) mode = "dark";
         }
         document.documentElement.setAttribute("data-theme", mode);
+        var rootStyle = document.documentElement.style;
+        function randRange(min, max) {
+          return (min + Math.random() * (max - min)).toFixed(1);
+        }
+        rootStyle.setProperty("--octop-glow-1-x", randRange(42, 58) + "%");
+        rootStyle.setProperty("--octop-glow-1-y", randRange(-4, 8) + "%");
+        rootStyle.setProperty(
+          "--octop-glow-1-delay",
+          "-" + randRange(0, 14) + "s",
+        );
+        rootStyle.setProperty("--octop-glow-2-x", randRange(30, 46) + "%");
+        rootStyle.setProperty("--octop-glow-2-y", randRange(4, 18) + "%");
+        rootStyle.setProperty(
+          "--octop-glow-2-delay",
+          "-" + randRange(0, 18) + "s",
+        );
+        rootStyle.setProperty("--octop-glow-3-x", randRange(54, 70) + "%");
+        rootStyle.setProperty("--octop-glow-3-y", randRange(6, 20) + "%");
+        rootStyle.setProperty(
+          "--octop-glow-3-delay",
+          "-" + randRange(0, 16) + "s",
+        );
         var themeColor = mode === "dark" ? "#161616" : "#ffffff";
         var metas = document.querySelectorAll('meta[name="theme-color"]');
         for (var i = 0; i < metas.length; i++) {
@@ -146,15 +168,9 @@
           max(24px, env(safe-area-inset-bottom, 0px))
           max(24px, env(safe-area-inset-left, 0px));
         margin: 0;
-        /* Center sits on the top edge and the ellipse is wider than the
-           page, so the wash meets the top instead of leaving a flat band. */
-        background:
-          radial-gradient(
-            ellipse 360% 420px at 50% 0,
-            rgba(232, 93, 117, 0.11),
-            transparent 72%
-          ),
-          #ffffff;
+        /* Organic circular ambient orbs rendered by .octop-boot-glow */
+        background: #ffffff;
+        overflow: hidden;
         font-family:
           -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC",
           sans-serif;
@@ -167,16 +183,102 @@
         background: #151517;
       }
       html[data-theme="dark"] #octop-boot {
-        background:
-          radial-gradient(
-            ellipse 360% 420px at 50% 0,
-            rgba(240, 139, 154, 0.1),
-            transparent 72%
-          ),
-          #151517;
+        background: #151517;
         color: rgba(255, 255, 255, 0.6);
       }
+      .octop-boot-glow {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      .octop-boot-orb {
+        position: absolute;
+        border-radius: 9999px;
+        pointer-events: none;
+        will-change: transform;
+      }
+      .octop-boot-orb-1 {
+        left: var(--octop-glow-1-x, 50%);
+        top: var(--octop-glow-1-y, 2%);
+        width: clamp(320px, 44vw, 540px);
+        height: clamp(320px, 44vw, 540px);
+        background: rgba(232, 93, 117, 0.09);
+        filter: blur(96px);
+        animation: octop-boot-drift-a 16s ease-in-out
+          var(--octop-glow-1-delay, -3s) infinite alternate;
+      }
+      .octop-boot-orb-2 {
+        left: var(--octop-glow-2-x, 38%);
+        top: var(--octop-glow-2-y, 10%);
+        width: clamp(240px, 32vw, 400px);
+        height: clamp(240px, 32vw, 400px);
+        background: rgba(242, 118, 98, 0.07);
+        filter: blur(92px);
+        animation: octop-boot-drift-b 21s ease-in-out
+          var(--octop-glow-2-delay, -9s) infinite alternate;
+      }
+      .octop-boot-orb-3 {
+        left: var(--octop-glow-3-x, 62%);
+        top: var(--octop-glow-3-y, 12%);
+        width: clamp(220px, 28vw, 360px);
+        height: clamp(220px, 28vw, 360px);
+        background: rgba(212, 96, 158, 0.06);
+        filter: blur(88px);
+        animation: octop-boot-drift-c 19s ease-in-out
+          var(--octop-glow-3-delay, -5s) infinite alternate;
+      }
+      html[data-theme="dark"] .octop-boot-orb-1 {
+        background: rgba(240, 139, 154, 0.08);
+      }
+      html[data-theme="dark"] .octop-boot-orb-2 {
+        background: rgba(245, 148, 122, 0.065);
+      }
+      html[data-theme="dark"] .octop-boot-orb-3 {
+        background: rgba(216, 120, 178, 0.055);
+      }
+      @keyframes octop-boot-drift-a {
+        0% {
+          transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
+        }
+        50% {
+          transform: translate(-50%, -50%) translate3d(28px, 18px, 0)
+            scale(1.08);
+        }
+        100% {
+          transform: translate(-50%, -50%) translate3d(-20px, 26px, 0)
+            scale(0.94);
+        }
+      }
+      @keyframes octop-boot-drift-b {
+        0% {
+          transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
+        }
+        50% {
+          transform: translate(-50%, -50%) translate3d(-30px, -16px, 0)
+            scale(1.1);
+        }
+        100% {
+          transform: translate(-50%, -50%) translate3d(22px, -24px, 0)
+            scale(0.92);
+        }
+      }
+      @keyframes octop-boot-drift-c {
+        0% {
+          transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
+        }
+        50% {
+          transform: translate(-50%, -50%) translate3d(18px, -22px, 0)
+            scale(0.95);
+        }
+        100% {
+          transform: translate(-50%, -50%) translate3d(-26px, 14px, 0)
+            scale(1.07);
+        }
+      }
       .octop-boot-stack {
+        position: relative;
+        z-index: 1;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -276,8 +378,12 @@
       }
       @media (prefers-reduced-motion: reduce) {
         .octop-boot-stack,
-        .octop-boot-spinner-ring {
+        .octop-boot-spinner-ring,
+        .octop-boot-orb {
           animation: none;
+        }
+        .octop-boot-orb {
+          transform: translate(-50%, -50%);
         }
       }
     </style>
@@ -386,6 +492,11 @@
     <div id="octop-stage">
       <div id="root">
         <div id="octop-boot" role="status" aria-live="polite">
+          <div class="octop-boot-glow" aria-hidden="true">
+            <span class="octop-boot-orb octop-boot-orb-1"></span>
+            <span class="octop-boot-orb octop-boot-orb-2"></span>
+            <span class="octop-boot-orb octop-boot-orb-3"></span>
+          </div>
           <div class="octop-boot-stack">
             <img
               class="octop-boot-logo octop-boot-logo-light"

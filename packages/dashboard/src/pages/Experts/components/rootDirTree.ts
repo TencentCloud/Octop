@@ -98,7 +98,7 @@ export function sanitizeTree(
   const rootKeys = normalizeTreeRoots(treeRoots).map(compareKey);
 
   // Ant Design TreeSelect virtual scroll renders duplicate rows when the same
-  // value appears more than once anywhere in treeData (antd#37228). The set is
+  // value appears more than once anywhere in treeData. The set is
   // shared across roots: every drive root is a distinct path, so global
   // uniqueness is still the correct rule.
   const seen = new Set<string>();

@@ -30,7 +30,6 @@ export interface PaginationProps {
     type: "page" | "prev" | "next" | "jump-prev" | "jump-next",
     original: ReactNode,
   ) => ReactNode;
-  [key: string]: any;
 }
 
 function pageList(
@@ -98,7 +97,7 @@ export function Pagination({
   };
 
   const buttonClass = cn(
-    "inline-flex cursor-pointer items-center justify-center rounded-md border border-transparent text-sm font-medium tabular-nums transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+    "inline-flex cursor-pointer items-center justify-center rounded-md border border-transparent text-sm font-medium tabular-nums transition-colors outline-none focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12",
     "hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50",
     size === "small" ? "size-8" : "size-9",
   );
@@ -223,7 +222,7 @@ export function Pagination({
               const value = Number((event.target as HTMLInputElement).value);
               if (!Number.isNaN(value)) goto(value);
             }}
-            className="h-8 w-12 rounded-md border border-input bg-transparent px-2 text-center text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="h-8 w-12 rounded-md border border-input bg-transparent px-2 text-center text-sm shadow-xs outline-none focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12"
           />
         </label>
       ) : null}

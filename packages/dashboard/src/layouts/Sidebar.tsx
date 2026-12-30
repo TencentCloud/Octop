@@ -481,7 +481,7 @@ export default function Sidebar({
       className={cn(
         "absolute top-1/2 left-1/2 z-1 inline-flex size-7 -translate-x-1/2 -translate-y-1/2 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-sidebar p-0 text-muted-foreground opacity-0 transition-[opacity,color,background-color] duration-150",
         "hover:bg-sidebar-accent hover:text-foreground",
-        "focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12",
         "group-hover/brand:opacity-100 group-focus-within/brand:opacity-100",
         "[@media(hover:none)]:opacity-100",
       )}
@@ -496,7 +496,7 @@ export default function Sidebar({
   ) : (
     <button
       type="button"
-      className="ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12"
       onClick={onNavFold ?? onToggle}
       aria-expanded={!collapsed}
       aria-label={navFoldLabel}

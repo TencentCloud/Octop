@@ -1,7 +1,7 @@
 /**
  * Vitest jsdom setup.
  *
- * Antd's components rely on a few browser APIs jsdom doesn't ship:
+ * UI components rely on a few browser APIs jsdom doesn't ship:
  *   - ``window.matchMedia`` (used by Grid responsive breakpoints)
  *   - ``ResizeObserver`` (used by Card/Drawer/Modal portals)
  *   - ``IntersectionObserver`` (used by virtual lists)
