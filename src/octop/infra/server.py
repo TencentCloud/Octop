@@ -750,6 +750,7 @@ class OctopServer:
             serve_background=self._serve_background,
             register_im_channels=not lean,
         )
+        registry.set_gateway(gateway)
 
         from octop import __version__  # noqa: PLC0415
 
