@@ -33,6 +33,7 @@ import type {
   WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import { ProjectSidebarRevealButton } from "./ProjectSidebarRevealButton";
+import { ProjectSidebarThreadList } from "./ProjectSidebarThreadList";
 import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
 
 interface ProjectSidebarWorkspaceGroupProps {
@@ -49,6 +50,7 @@ interface ProjectSidebarWorkspaceGroupProps {
   revealCollapsible?: boolean;
   revealExpanded?: boolean;
   revealHiddenCount?: number;
+  revealHiddenIds?: Set<string>;
   onToggleReveal?: () => void;
   onToggleExpand: (workspaceId: string) => void;
   onEditWorkspace: (workspace: WorkspaceTreeItem) => void;
@@ -80,6 +82,7 @@ export function ProjectSidebarWorkspaceGroup({
   revealCollapsible = false,
   revealExpanded = false,
   revealHiddenCount = 0,
+  revealHiddenIds,
   onToggleReveal,
   onToggleExpand,
   onEditWorkspace,
@@ -198,54 +201,6 @@ export function ProjectSidebarWorkspaceGroup({
         )}
 
         <div className="pointer-events-none relative z-1 hidden h-6 shrink-0 items-center gap-0.5 group-hover/ws:flex group-has-focus-visible/ws:flex group-has-data-popup-open/ws:flex">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  disabled={missing}
-                  onClick={() => onNewChatInWorkspace(ws)}
-                  aria-label={`${t("project.sidebar.newChat", "新建对话")} - ${ws.title}`}
-                  className="pointer-events-auto inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              }
-            />
-            <TooltipContent side="top">
-              {missing
-                ? t(
-                    "project.sidebar.missingDirNewChatHint",
-                    "目录不存在，无法新建对话",
-                  )
-                : t("project.sidebar.newChat", "新建对话")}
-            </TooltipContent>
-          </Tooltip>
-
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  disabled={missing}
-                  onClick={() => onOpenWorkspaceFiles(ws)}
-                  aria-label={`${t("project.sidebar.openFiles", "查看文件")} - ${ws.title}`}
-                  className="pointer-events-auto inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <FolderOpen className="size-3.5" />
-                </button>
-              }
-            />
-            <TooltipContent side="top">
-              {missing
-                ? t(
-                    "project.sidebar.missingDirFilesHint",
-                    "目录不存在，无法浏览文件",
-                  )
-                : t("project.sidebar.openFiles", "查看文件")}
-            </TooltipContent>
-          </Tooltip>
-
           <Menu>
             <MenuTrigger
               render={
@@ -268,6 +223,21 @@ export function ProjectSidebarWorkspaceGroup({
                   <MenuSeparator />
                 </>
               )}
+              <MenuItem
+                disabled={missing}
+                title={
+                  missing
+                    ? t(
+                        "project.sidebar.missingDirFilesHint",
+                        "目录不存在，无法浏览文件",
+                      )
+                    : undefined
+                }
+                onClick={() => onOpenWorkspaceFiles(ws)}
+              >
+                <FolderOpen className="mr-2 size-3.5" />
+                {t("project.sidebar.openFiles", "查看文件")}
+              </MenuItem>
               <MenuItem onClick={() => onEditWorkspace(ws)}>
                 <Pencil className="mr-2 size-3.5" />
                 {t("project.sidebar.editWorkspace", "编辑项目")}
@@ -311,51 +281,75 @@ export function ProjectSidebarWorkspaceGroup({
               </MenuItem>
             </MenuContent>
           </Menu>
+
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  disabled={missing}
+                  onClick={() => onNewChatInWorkspace(ws)}
+                  aria-label={`${t("project.sidebar.newChat", "新建对话")} - ${ws.title}`}
+                  className="pointer-events-auto inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              }
+            />
+            <TooltipContent side="top">
+              {missing
+                ? t(
+                    "project.sidebar.missingDirNewChatHint",
+                    "目录不存在，无法新建对话",
+                  )
+                : t("project.sidebar.newChat", "新建对话")}
+            </TooltipContent>
+          </Tooltip>
         </div>
       </div>
 
-      <CollapsibleContent>
-        <div className="space-y-0.5 pt-0.5 pl-4">
-          {threads.length === 0 ? (
-            <button
-              type="button"
-              disabled={missing}
-              onClick={() => onNewChatInWorkspace(ws)}
-              className="w-full cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-left text-xs text-muted-foreground hover:bg-sidebar-accent/40 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {missing
-                ? t("project.sidebar.missingDirEmpty", "目录不存在，请重新绑定")
-                : t("project.sidebar.startFirstChat", "+ 新建对话")}
-            </button>
-          ) : (
-            <>
-              {threads.map((thread) => (
-                <ProjectSidebarThreadRow
-                  key={thread.thread_id}
-                  thread={thread}
-                  active={activeThreadId === thread.thread_id}
-                  locationLabel={thread.cwd || ws.path}
-                  expertName={
-                    agentNameById.get(thread.agent_id) || thread.agent_id
-                  }
-                  onSelectThread={onSelectThread}
-                  onRenameThread={onRenameThread}
-                  onPinThread={onPinThread}
-                  onDeleteThread={onDeleteThread}
+      {(threads.length > 0 || missing) && (
+        <CollapsibleContent>
+          <div className="space-y-0.5 pt-0.5 pl-4">
+            {threads.length === 0 ? (
+              <div className="px-2 py-1 text-xs text-muted-foreground/80">
+                {t("project.sidebar.missingDirEmpty", "目录不存在，请重新绑定")}
+              </div>
+            ) : (
+              <>
+                <ProjectSidebarThreadList
+                  threads={threads}
+                  revealExpanded={revealExpanded}
+                  hiddenThreadIds={revealHiddenIds}
+                  renderThread={(thread) => (
+                    <ProjectSidebarThreadRow
+                      key={thread.thread_id}
+                      thread={thread}
+                      active={activeThreadId === thread.thread_id}
+                      locationLabel={thread.cwd || ws.path}
+                      expertName={
+                        agentNameById.get(thread.agent_id) || thread.agent_id
+                      }
+                      onSelectThread={onSelectThread}
+                      onRenameThread={onRenameThread}
+                      onPinThread={onPinThread}
+                      onDeleteThread={onDeleteThread}
+                    />
+                  )}
                 />
-              ))}
-              {revealCollapsible && onToggleReveal && (
-                <ProjectSidebarRevealButton
-                  expanded={revealExpanded}
-                  hiddenCount={revealHiddenCount}
-                  onToggle={onToggleReveal}
-                  testId={`workspace-reveal-${ws.workspace_id}`}
-                />
-              )}
-            </>
-          )}
-        </div>
-      </CollapsibleContent>
+                {revealCollapsible && onToggleReveal && (
+                  <ProjectSidebarRevealButton
+                    expanded={revealExpanded}
+                    hiddenCount={revealHiddenCount}
+                    onToggle={onToggleReveal}
+                    testId={`workspace-reveal-${ws.workspace_id}`}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        </CollapsibleContent>
+      )}
     </Collapsible>
   );
 }

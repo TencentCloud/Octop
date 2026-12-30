@@ -11,6 +11,7 @@ import { Loader2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceThreadItem } from "../../api/modules/workspaces";
 import { ProjectSidebarRevealButton } from "./ProjectSidebarRevealButton";
+import { ProjectSidebarThreadList } from "./ProjectSidebarThreadList";
 import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
 
 const CLOSED_FOLDER_PATH =
@@ -30,6 +31,7 @@ interface ProjectSidebarUngroupedGroupProps {
   revealCollapsible?: boolean;
   revealExpanded?: boolean;
   revealHiddenCount?: number;
+  revealHiddenIds?: Set<string>;
   onToggleReveal?: () => void;
   onToggleExpand: () => void;
   onNewChat?: () => void;
@@ -51,6 +53,7 @@ export function ProjectSidebarUngroupedGroup({
   revealCollapsible = false,
   revealExpanded = false,
   revealHiddenCount = 0,
+  revealHiddenIds,
   onToggleReveal,
   onToggleExpand,
   onNewChat,
@@ -171,55 +174,52 @@ export function ProjectSidebarUngroupedGroup({
         )}
       </div>
 
-      <CollapsibleContent>
-        <div className="space-y-0.5 pt-0.5 pl-4">
-          {threads.length === 0 ? (
-            onNewChat ? (
-              <button
-                type="button"
-                onClick={onNewChat}
-                className="w-full cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-left text-xs text-muted-foreground hover:bg-sidebar-accent/40 hover:text-foreground"
-              >
-                {t("project.sidebar.startFirstChat", "+ 新建对话")}
-              </button>
-            ) : (
+      {(threads.length > 0 || !onNewChat) && (
+        <CollapsibleContent>
+          <div className="space-y-0.5 pt-0.5 pl-4">
+            {threads.length === 0 ? (
               <div className="px-2 py-1 text-xs text-muted-foreground/80">
                 {t("project.sidebar.ungroupedEmpty", "暂无对话")}
               </div>
-            )
-          ) : (
-            <>
-              {threads.map((thread) => (
-                <ProjectSidebarThreadRow
-                  key={thread.thread_id}
-                  thread={thread}
-                  active={activeThreadId === thread.thread_id}
-                  expertName={
-                    agentNameById.get(thread.agent_id) || thread.agent_id
-                  }
-                  onSelectThread={onSelectThread}
-                  onRenameThread={onRenameThread}
-                  onPinThread={onPinThread}
-                  onDeleteThread={onDeleteThread}
+            ) : (
+              <>
+                <ProjectSidebarThreadList
+                  threads={threads}
+                  revealExpanded={revealExpanded}
+                  hiddenThreadIds={revealHiddenIds}
+                  renderThread={(thread) => (
+                    <ProjectSidebarThreadRow
+                      key={thread.thread_id}
+                      thread={thread}
+                      active={activeThreadId === thread.thread_id}
+                      expertName={
+                        agentNameById.get(thread.agent_id) || thread.agent_id
+                      }
+                      onSelectThread={onSelectThread}
+                      onRenameThread={onRenameThread}
+                      onPinThread={onPinThread}
+                      onDeleteThread={onDeleteThread}
+                    />
+                  )}
                 />
-              ))}
-              {revealCollapsible && onToggleReveal && (
-                <ProjectSidebarRevealButton
-                  expanded={revealExpanded}
-                  hiddenCount={revealHiddenCount}
-                  onToggle={onToggleReveal}
-                  testId="ungrouped-reveal"
-                />
-              )}
-              {hasMore && (
-                <div className="px-2 py-1 text-[11px] text-muted-foreground">
-                  {t("project.sidebar.ungroupedMore", "仅显示最近 50 条对话")}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </CollapsibleContent>
+                {revealCollapsible && onToggleReveal && (
+                  <ProjectSidebarRevealButton
+                    expanded={revealExpanded}
+                    hiddenCount={revealHiddenCount}
+                    onToggle={onToggleReveal}
+                    testId="ungrouped-reveal"
+                  />
+                )}
+                {hasMore && (
+                  <div className="px-2 py-1 text-[11px] text-muted-foreground">
+                    {t("project.sidebar.ungroupedMore", "仅显示最近 50 条对话")}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </CollapsibleContent>
+      )}
     </Collapsible>
   );
 }

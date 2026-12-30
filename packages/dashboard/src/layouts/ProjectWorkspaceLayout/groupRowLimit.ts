@@ -42,6 +42,11 @@ export interface GroupRowLimitResult<T> {
    * would be hidden when collapsed without the ephemeral keep rule.
    */
   activeInCollapsibleTail: boolean;
+  /**
+   * IDs of rows that belong to the collapsible tail (animated in/out when
+   * toggling "再显示 n 个" / "收起"). Empty when `collapsible` is false.
+   */
+  hiddenIds: Set<string>;
 }
 
 function selectVisibleRows<T>(
@@ -113,6 +118,7 @@ export function computeGroupRowLimit<T>(
       collapsible: false,
       isExpanded: expanded,
       activeInCollapsibleTail: false,
+      hiddenIds: new Set<string>(),
     };
   }
 
@@ -136,12 +142,21 @@ export function computeGroupRowLimit<T>(
   // thread is in the tail.
   if (expanded) {
     const collapsible = persistentHiddenCount >= minHidden;
+    const persistentVisibleIds = new Set(persistentVisible.map(options.getId));
+    const hiddenIds = collapsible
+      ? new Set(
+          items
+            .map(options.getId)
+            .filter((id) => !persistentVisibleIds.has(id)),
+        )
+      : new Set<string>();
     return {
       visibleItems: items.slice(),
       hiddenCount: collapsible ? persistentHiddenCount : 0,
       collapsible,
       isExpanded: collapsible,
       activeInCollapsibleTail,
+      hiddenIds,
     };
   }
 
@@ -161,8 +176,14 @@ export function computeGroupRowLimit<T>(
       collapsible: false,
       isExpanded: false,
       activeInCollapsibleTail,
+      hiddenIds: new Set<string>(),
     };
   }
+
+  const collapsedVisibleIds = new Set(collapsedVisible.map(options.getId));
+  const hiddenIds = new Set(
+    items.map(options.getId).filter((id) => !collapsedVisibleIds.has(id)),
+  );
 
   return {
     visibleItems: collapsedVisible,
@@ -170,5 +191,6 @@ export function computeGroupRowLimit<T>(
     collapsible: true,
     isExpanded: false,
     activeInCollapsibleTail,
+    hiddenIds,
   };
 }

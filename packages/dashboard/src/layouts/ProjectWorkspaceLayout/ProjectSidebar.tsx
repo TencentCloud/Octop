@@ -410,7 +410,11 @@ export default function ProjectSidebar({
                         <ProjectSidebarBotGroup
                           key={agent.agent_id}
                           agent={agent}
-                          threads={botLimit.visibleItems}
+                          threads={
+                            botLimit.collapsible
+                              ? botThreads
+                              : botLimit.visibleItems
+                          }
                           isExpanded={expandedBotIds.includes(agent.agent_id)}
                           active={
                             !activeThreadId &&
@@ -421,6 +425,7 @@ export default function ProjectSidebar({
                           revealCollapsible={botLimit.collapsible}
                           revealExpanded={botLimit.isExpanded}
                           revealHiddenCount={botLimit.hiddenCount}
+                          revealHiddenIds={botLimit.hiddenIds}
                           onToggleReveal={() =>
                             toggleGroupReveal(
                               groupKey,
@@ -667,7 +672,11 @@ export default function ProjectSidebar({
                           <ProjectSidebarWorkspaceGroup
                             key={ws.workspace_id}
                             workspace={ws}
-                            threads={wsLimit.visibleItems}
+                            threads={
+                              wsLimit.collapsible
+                                ? visibleThreads
+                                : wsLimit.visibleItems
+                            }
                             isExpanded={expandedIds.includes(ws.workspace_id)}
                             active={
                               !activeThreadId &&
@@ -688,6 +697,7 @@ export default function ProjectSidebar({
                             revealCollapsible={wsLimit.collapsible}
                             revealExpanded={wsLimit.isExpanded}
                             revealHiddenCount={wsLimit.hiddenCount}
+                            revealHiddenIds={wsLimit.hiddenIds}
                             onToggleReveal={() =>
                               toggleGroupReveal(
                                 groupKey,
@@ -711,7 +721,11 @@ export default function ProjectSidebar({
                     )}
 
                     <ProjectSidebarUngroupedGroup
-                      threads={ungroupedLimit.visibleItems}
+                      threads={
+                        ungroupedLimit.collapsible
+                          ? filteredUngrouped
+                          : ungroupedLimit.visibleItems
+                      }
                       allThreads={ungroupedThreads}
                       total={ungroupedTotal}
                       hasMore={hasMoreUngrouped}
@@ -727,6 +741,7 @@ export default function ProjectSidebar({
                       revealCollapsible={ungroupedLimit.collapsible}
                       revealExpanded={ungroupedLimit.isExpanded}
                       revealHiddenCount={ungroupedLimit.hiddenCount}
+                      revealHiddenIds={ungroupedLimit.hiddenIds}
                       onToggleReveal={() =>
                         toggleGroupReveal(
                           "ungrouped",

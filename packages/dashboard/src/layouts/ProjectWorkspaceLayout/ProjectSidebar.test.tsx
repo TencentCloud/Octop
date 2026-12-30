@@ -1233,4 +1233,74 @@ describe("ProjectSidebar", () => {
       ).not.toBeInTheDocument();
     });
   });
+
+  it("orders workspace actions as more then plus and moves view files into the more menu", async () => {
+    const user = userEvent.setup();
+    const onOpenWorkspaceFiles = vi.fn();
+
+    const workspaces: WorkspaceTreeItem[] = [
+      makeWorkspace({
+        workspace_id: "ws-octop",
+        path: "/repo/octop",
+        title: "Octop",
+      }),
+      makeWorkspace({
+        workspace_id: "ws-missing",
+        path: "/repo/missing",
+        title: "Missing",
+        path_status: "missing_dir",
+      }),
+    ];
+
+    render(
+      <ProjectSidebar
+        workspaces={workspaces}
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={[]}
+        ungroupedExpanded={false}
+        activeWorkspaceId={null}
+        activeThreadId={null}
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={onOpenWorkspaceFiles}
+        onSelectThread={vi.fn()}
+      />,
+    );
+
+    const moreBtn = screen.getByRole("button", { name: "更多 - Octop" });
+    const newChatBtn = screen.getByRole("button", { name: "新建对话 - Octop" });
+
+    // `...` comes before `+`
+    expect(
+      moreBtn.compareDocumentPosition(newChatBtn) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // No standalone "查看文件" button in the row action bar
+    expect(
+      screen.queryByRole("button", { name: "查看文件 - Octop" }),
+    ).not.toBeInTheDocument();
+
+    // "查看文件" lives inside the `...` menu and triggers onOpenWorkspaceFiles
+    await user.click(moreBtn);
+    await user.click(screen.getByRole("menuitem", { name: "查看文件" }));
+    expect(onOpenWorkspaceFiles).toHaveBeenCalledWith(
+      expect.objectContaining({ workspace_id: "ws-octop" }),
+    );
+
+    // Wait for menu unmount/transition to settle before opening the second menu
+    await user.click(screen.getByRole("button", { name: "更多 - Missing" }));
+    const disabledItem = await screen.findByRole("menuitem", {
+      name: "查看文件",
+    });
+    expect(disabledItem).toHaveAttribute("aria-disabled", "true");
+  });
 });

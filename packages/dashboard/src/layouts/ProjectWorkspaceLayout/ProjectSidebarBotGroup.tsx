@@ -7,6 +7,7 @@ import { ExpertIcon } from "../../components/iconForName";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { formatThreadTitle } from "../../pages/Chat/utils/threadTitle";
 import { ProjectSidebarRevealButton } from "./ProjectSidebarRevealButton";
+import { ProjectSidebarThreadList } from "./ProjectSidebarThreadList";
 import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
 import { formatCompactRelativeAge } from "./relativeAge";
 
@@ -19,6 +20,7 @@ interface ProjectSidebarBotGroupProps {
   revealCollapsible?: boolean;
   revealExpanded?: boolean;
   revealHiddenCount?: number;
+  revealHiddenIds?: Set<string>;
   onToggleReveal?: () => void;
   onToggleExpand: (agentId: string) => void;
   onNewChatWithBot: (agent: OctopAgent) => void;
@@ -37,6 +39,7 @@ export function ProjectSidebarBotGroup({
   revealCollapsible = false,
   revealExpanded = false,
   revealHiddenCount = 0,
+  revealHiddenIds,
   onToggleReveal,
   onToggleExpand,
   onNewChatWithBot,
@@ -146,20 +149,25 @@ export function ProjectSidebarBotGroup({
       {threads.length > 0 && (
         <CollapsibleContent>
           <div className="pt-0.5">
-            <div className="ml-4 space-y-0.5 border-l border-sidebar-border/45 pl-2.5 dark:border-white/6">
-              {threads.map((thread) => (
-                <ProjectSidebarThreadRow
-                  key={thread.thread_id}
-                  thread={thread}
-                  active={activeThreadId === thread.thread_id}
-                  expertName={agent.name}
-                  locationLabel={null}
-                  onSelectThread={onSelectThread}
-                  onRenameThread={onRenameThread}
-                  onPinThread={onPinThread}
-                  onDeleteThread={onDeleteThread}
-                />
-              ))}
+            <div className="ml-4 space-y-0.5 pl-2.5">
+              <ProjectSidebarThreadList
+                threads={threads}
+                revealExpanded={revealExpanded}
+                hiddenThreadIds={revealHiddenIds}
+                renderThread={(thread) => (
+                  <ProjectSidebarThreadRow
+                    key={thread.thread_id}
+                    thread={thread}
+                    active={activeThreadId === thread.thread_id}
+                    expertName={agent.name}
+                    locationLabel={null}
+                    onSelectThread={onSelectThread}
+                    onRenameThread={onRenameThread}
+                    onPinThread={onPinThread}
+                    onDeleteThread={onDeleteThread}
+                  />
+                )}
+              />
               {revealCollapsible && onToggleReveal && (
                 <ProjectSidebarRevealButton
                   expanded={revealExpanded}
