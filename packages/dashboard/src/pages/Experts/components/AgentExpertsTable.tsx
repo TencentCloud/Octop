@@ -419,7 +419,7 @@ export default function AgentExpertsTable({
                 {isAgentModelConfigError(row.last_error) && (
                   <button
                     type="button"
-                    className="block cursor-pointer border-0 bg-transparent p-0 text-left text-[11px] font-medium text-primary hover:underline"
+                    className="block cursor-pointer border-0 bg-transparent p-0 text-left text-[11px] font-medium text-primary transition-opacity duration-150 hover:opacity-75"
                     onClick={() => navigate("/admin/models")}
                   >
                     {t("modelConfig.configureButton")}

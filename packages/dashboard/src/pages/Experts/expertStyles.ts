@@ -105,7 +105,7 @@ export const AGENT_CARD_ERROR_TEXT_CLASS =
   "min-w-0 flex-1 truncate leading-[1.45]";
 
 export const AGENT_CARD_ERROR_ACTION_CLASS =
-  "mt-1.5 block w-full cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-medium text-primary hover:underline";
+  "mt-1.5 block w-full cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-medium text-primary transition-opacity duration-150 hover:opacity-75";
 
 export const EXPERT_TEMPLATE_CARD_CLASS =
   "group/template relative flex h-full min-h-35 min-w-0 cursor-pointer flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150 ease-[ease] hover:border-(--border-strong) hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)]";

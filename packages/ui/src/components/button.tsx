@@ -19,7 +19,7 @@ export const buttonVariants = cva(
           "bg-background-secondary-default text-foreground hover:bg-background-secondary-hover",
         ghost:
           "text-muted-foreground hover:bg-background-secondary-default hover:text-foreground",
-        link: "text-[var(--fn-text-brand,var(--primary))] underline-offset-4 hover:underline",
+        link: "text-[var(--fn-text-brand,var(--primary))] hover:opacity-75",
       },
       size: {
         default: "h-9 px-3.5 py-2",

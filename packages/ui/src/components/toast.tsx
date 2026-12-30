@@ -70,7 +70,7 @@ function ToastList({ position }: { position: ToastPosition }) {
           style={data.style}
           data-slot="toast"
           className={cn(
-            "group pointer-events-auto absolute top-0 left-0 right-0 mx-auto w-max max-w-full origin-top select-none rounded-[min(32px,var(--radius-3xl,24px))] bg-popover text-popover-foreground shadow-(--shadow-float) ring-1 ring-border/60",
+            "group pointer-events-auto absolute top-0 left-0 right-0 mx-auto w-max max-w-full origin-top select-none rounded-[12px] bg-popover text-popover-foreground shadow-(--shadow-float) ring-1 ring-border/60",
             "transition-[transform,opacity,height] duration-350 ease-(--octop-ease) motion-reduce:transition-none",
             "z-[calc(1000-var(--toast-index))]",
             "h-(--toast-frontmost-height,var(--toast-height)) data-expanded:h-(--toast-height)",
@@ -93,7 +93,7 @@ function ToastList({ position }: { position: ToastPosition }) {
           <ToastPrimitive.Content
             data-slot="toast-content"
             className={cn(
-              "grid items-start justify-start gap-y-2 px-4 py-3 text-sm leading-5 transition-opacity duration-200 sm:gap-y-0",
+              "grid items-start justify-start gap-y-2 px-3 py-2 text-sm leading-5 transition-opacity duration-200 sm:gap-y-0",
               icon
                 ? "grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
                 : "grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto]",
@@ -171,8 +171,7 @@ function ToastList({ position }: { position: ToastPosition }) {
         style={data.style}
         data-slot="toast"
         className={cn(
-          "group pointer-events-auto absolute right-0 bottom-0 w-full origin-bottom select-none border-0 bg-popover text-popover-foreground shadow-(--shadow-float)",
-          isRich ? "rounded-[14px]" : "rounded-full",
+          "group pointer-events-auto absolute right-0 bottom-0 w-full origin-bottom select-none rounded-[12px] border-0 bg-popover text-popover-foreground shadow-(--shadow-float)",
           "transition-[transform,opacity,height] duration-340 ease-(--octop-ease) motion-reduce:transition-none",
           "z-[calc(1000-var(--toast-index))]",
           "h-(--toast-height)",
@@ -196,7 +195,7 @@ function ToastList({ position }: { position: ToastPosition }) {
           data-slot="toast-content"
           className={cn(
             "flex gap-2 text-sm leading-5 transition-opacity duration-200",
-            isRich ? "items-start px-4 py-3" : "items-center px-3.5 py-2",
+            isRich ? "items-start px-3 py-2" : "items-center px-3 py-1.5",
             "data-behind:pointer-events-none data-behind:opacity-0",
             "data-expanded:pointer-events-auto data-expanded:opacity-100",
           )}

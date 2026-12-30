@@ -248,7 +248,7 @@ export function PresetGroupCard({
         <div className="flex justify-end px-0.5">
           <button
             type="button"
-            className="cursor-pointer border-none bg-transparent p-0 text-xs text-primary hover:underline"
+            className="cursor-pointer border-none bg-transparent p-0 text-xs text-primary transition-opacity duration-150 hover:opacity-75"
             onClick={() => setVariantPickerOpen(true)}
           >
             {t("models.addSiteVariant")}
