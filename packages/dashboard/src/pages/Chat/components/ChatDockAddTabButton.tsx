@@ -107,16 +107,6 @@ export const DockAddTabButton: React.FC<{
 
     if (projectFramed) {
       const topGroup: AddTabMenuEntry[] = [];
-      if (addTab.onOpenTerminal) {
-        topGroup.push({
-          type: "item",
-          key: "terminal",
-          label: t("chat.dockTerminalTitle", "终端"),
-          icon: <Terminal size={14} />,
-          extra: extraFor("terminal"),
-          onSelect: addTab.onOpenTerminal,
-        });
-      }
       if (addTab.onOpenBrowser) {
         topGroup.push({
           type: "item",
@@ -127,10 +117,8 @@ export const DockAddTabButton: React.FC<{
           onSelect: addTab.onOpenBrowser,
         });
       }
-
-      const bottomGroup: AddTabMenuEntry[] = [];
       if (addTab.onOpenWorkspace) {
-        bottomGroup.push({
+        topGroup.push({
           type: "item",
           key: "workspace",
           label: t("project.dock.files", "文件"),
@@ -148,7 +136,7 @@ export const DockAddTabButton: React.FC<{
         });
       }
       if (addTab.onOpenGit) {
-        bottomGroup.push({
+        topGroup.push({
           type: "item",
           key: "git",
           label: t("project.dock.git", "Git"),
@@ -157,6 +145,18 @@ export const DockAddTabButton: React.FC<{
           onSelect: addTab.onOpenGit,
         });
       }
+      if (addTab.onOpenTerminal) {
+        topGroup.push({
+          type: "item",
+          key: "terminal",
+          label: t("chat.dockTerminalTitle", "终端"),
+          icon: <Terminal size={14} />,
+          extra: extraFor("terminal"),
+          onSelect: addTab.onOpenTerminal,
+        });
+      }
+
+      const bottomGroup: AddTabMenuEntry[] = [];
       if (addTab.onOpenFiles) {
         bottomGroup.push({
           type: "item",

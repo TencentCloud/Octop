@@ -76,18 +76,6 @@ export function ProjectDockLauncher({
   const cards = useMemo<LauncherCardItem[]>(() => {
     const out: LauncherCardItem[] = [];
 
-    if (addTab?.onOpenTerminal) {
-      out.push({
-        key: "terminal",
-        label: t("project.dock.terminal", "终端"),
-        onClick: addTab.onOpenTerminal,
-        icon: <Terminal className="size-3.5" />,
-        illustration: (
-          <TerminalIllustration projectName={workspaceTitle?.trim()} />
-        ),
-      });
-    }
-
     if (addTab?.onOpenBrowser) {
       out.push({
         key: "browser",
@@ -122,6 +110,18 @@ export function ProjectDockLauncher({
             added={gitStatus?.added}
             removed={gitStatus?.removed}
           />
+        ),
+      });
+    }
+
+    if (addTab?.onOpenTerminal) {
+      out.push({
+        key: "terminal",
+        label: t("project.dock.terminal", "终端"),
+        onClick: addTab.onOpenTerminal,
+        icon: <Terminal className="size-3.5" />,
+        illustration: (
+          <TerminalIllustration projectName={workspaceTitle?.trim()} />
         ),
       });
     }
