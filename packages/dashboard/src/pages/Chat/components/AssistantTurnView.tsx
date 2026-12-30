@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { ChevronRight, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
@@ -58,6 +58,8 @@ interface AssistantTurnViewProps {
   compactProcess?: boolean;
   /** Public transcripts hide read-aloud. It calls the signed-in voice API. */
   readAloud?: boolean;
+  /** Turn outcome line (「已停止」etc.) placed above the action row. */
+  turnNotice?: ReactNode;
 }
 
 function hasProcessContent(
@@ -157,6 +159,7 @@ export default function AssistantTurnView({
   shellCommandDisabledTitle,
   compactProcess = false,
   readAloud = true,
+  turnNotice,
 }: AssistantTurnViewProps) {
   const { t } = useTranslation();
   const { activeAgentId } = useAgent((state) => ({
@@ -270,10 +273,16 @@ export default function AssistantTurnView({
     hasToolMedia ||
     knowledgeCitations.length > 0 ||
     showOpenBrowser ||
-    editFileVisible;
+    editFileVisible ||
+    Boolean(turnNotice);
   // A decision-only placeholder has no row yet. Rendering an empty turn
   // would shift the layout before the avatar and the first status settle.
   if (!hasVisibleTurn) return null;
+
+  // The notice rides inside the trailing answer bubble. Turns stopped before
+  // any trailing answer text exists (including after a HITL segment) still
+  // need the line, so it falls back to its own row above turn action buttons.
+  const noticeInAnswerBubble = Boolean(trailingSplit.answerMessage);
 
   const trailingBody = (
     <>
@@ -304,6 +313,7 @@ export default function AssistantTurnView({
         <div className={ASSISTANT_TURN_ANSWER_CLASS}>
           <MessageBubble
             message={toAnswerOnlyMessage(trailingSplit.answerMessage)}
+            statusNotice={turnNotice}
             agentId={agentId}
             showAvatar={firstSummaryIdx < 0 && !trailingHasSummary}
             onRegenerate={onRegenerate}
@@ -342,6 +352,11 @@ export default function AssistantTurnView({
       {knowledgeCitations.length > 0 ? (
         <div data-slot="turn-inset" className={TURN_INSET_CLASS}>
           <KnowledgeCitationsStrip citations={knowledgeCitations} />
+        </div>
+      ) : null}
+      {turnNotice && !noticeInAnswerBubble ? (
+        <div data-slot="turn-inset" className={TURN_INSET_CLASS}>
+          <div className="mt-1.5">{turnNotice}</div>
         </div>
       ) : null}
       {showOpenBrowser && (

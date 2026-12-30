@@ -172,6 +172,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
         focusComposer: () => {
           editorRef.current?.focusEnd();
         },
+        getInputElement: () => editorRef.current?.getElement() ?? null,
       }),
       [],
     );

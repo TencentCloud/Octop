@@ -33,6 +33,7 @@ export interface ProjectShellContextValue {
   onOpenWorkspaceFiles: (workspaceId: string) => void;
   onOpenWorkspaceGit: (workspaceId: string) => void;
   onOpenWorkspaceGitHistory: (workspaceId: string) => void;
+  onSetActiveWorkspaceId?: (workspaceId: string | null) => void;
 }
 
 const ProjectShellContext = createContext<ProjectShellContextValue | null>(

@@ -39,6 +39,7 @@ export interface ChatInputHandle {
   setPrefillText: (text: string) => void;
   setPrefillComposer: (text: string, attachments?: ChatAttachment[]) => void;
   focusComposer: () => void;
+  getInputElement?: () => HTMLElement | null;
 }
 
 export interface ChatInputProps {
@@ -214,10 +215,11 @@ export function useChatInputLifecycle({
       },
       focusComposer: () => {
         const el = textareaRef.current;
-        if (!el) return;
-        el.focus();
+        if (!el || el.disabled) return;
+        el.focus({ preventScroll: true });
         el.setSelectionRange(el.value.length, el.value.length);
       },
+      getInputElement: () => textareaRef.current,
     }),
     [
       clearAttachments,

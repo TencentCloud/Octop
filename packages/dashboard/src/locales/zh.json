@@ -2230,7 +2230,7 @@
     "composerContextLabel": "消息附加上下文",
     "contextWindow": {
       "tooltip": "上下文占用 {{used}} / {{max}} · {{percent}}%（最近一次模型请求）",
-      "breakdownTitle": "上下文使用",
+      "breakdownTitle": "上下文",
       "breakdownPercent": "已用 {{percent}}%",
       "breakdownHint": "显示当前上下文窗口占用，不是本轮计费合计。",
       "decisionSaved": "决策节省",
@@ -2735,6 +2735,7 @@
   "chatUsage": {
     "latestRun": "最近一次请求",
     "sessionTotal": "本会话累计",
+    "tokenUsageTitle": "Token 用量",
     "elapsed": "{{seconds}} 秒",
     "turnDetails": "本轮用量",
     "tokenUnit": "tok",
@@ -2937,6 +2938,13 @@
         "missingKey": "缺少签名密钥",
         "unsigned": "未签名"
       }
+    },
+    "layout": {
+      "horizontal": "切换左右分栏",
+      "vertical": "切换上下分栏",
+      "collapseFiles": "收起文件列表",
+      "expandFiles": "展开文件列表",
+      "resizeFiles": "调整文件列表大小"
     }
   },
   "backup": {
@@ -5778,9 +5786,11 @@
     "langZh": "中文",
     "langEn": "English",
     "layoutMode": "页面布局",
-    "layoutModeHint": "经典模式为双栏布局；项目模式按项目目录组织对话。",
+    "layoutModeHint": "经典模式为双栏布局；极简模式按项目目录组织对话。",
     "layoutClassic": "经典模式",
-    "layoutProject": "项目模式",
+    "layoutClassicShort": "经典",
+    "layoutProject": "极简模式",
+    "layoutProjectShort": "极简",
     "ssoTitle": "单点登录",
     "ssoHint": "将多个登录方式绑定到当前账号，任意一种均可登录。",
     "ssoLinked": "已绑定（{{name}}）",

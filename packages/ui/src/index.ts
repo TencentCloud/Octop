@@ -62,6 +62,12 @@ export {
 } from "./components/card";
 export { Checkbox, type CheckboxProps } from "./components/checkbox";
 export {
+  CodeBlock,
+  type CodeBlockProps,
+  type CodeBlockStyledLine,
+  type CodeBlockStyledToken,
+} from "./components/code-block";
+export {
   Collapsible,
   CollapsibleTrigger,
   CollapsibleContent,

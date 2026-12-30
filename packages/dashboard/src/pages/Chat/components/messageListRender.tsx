@@ -114,6 +114,11 @@ export interface MessageListProps {
   onTurnRailVisibilityChange?: (visible: boolean) => void;
   /** Optional inline turn status notice rendered below the last message. */
   turnStatusNotice?: ReactNode;
+  /**
+   * Turn outcome (「已停止」etc.) rendered inside the last assistant bubble,
+   * directly above its action row — reads as part of the turn, not the footer.
+   */
+  turnNotice?: ReactNode;
 }
 
 export interface GroupRenderContext {
@@ -142,6 +147,7 @@ export interface GroupRenderContext {
   projectStyle?: boolean;
   registerBubbleRef: (messageId: string, el: HTMLDivElement | null) => void;
   targetAnchorKey?: string | null;
+  turnNotice?: ReactNode;
 }
 
 export function renderMessageGroup(
@@ -198,6 +204,11 @@ export function renderMessageGroup(
             shellCommandDisabled={ctx.shellCommandDisabled}
             shellCommandDisabledTitle={ctx.shellCommandDisabledTitle}
             compactProcess={ctx.compactProcess}
+            turnNotice={
+              groupIndex === ctx.lastAssistantGroupIndex && afterLatestUser
+                ? ctx.turnNotice
+                : undefined
+            }
           />
         </div>
       );
@@ -283,6 +294,11 @@ export function renderMessageGroup(
         shellCommandDisabled={ctx.shellCommandDisabled}
         shellCommandDisabledTitle={ctx.shellCommandDisabledTitle}
         compactProcess={ctx.compactProcess}
+        turnNotice={
+          groupIndex === ctx.lastAssistantGroupIndex && afterLatestUser
+            ? ctx.turnNotice
+            : undefined
+        }
       />
     </div>
   );

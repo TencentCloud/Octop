@@ -9,6 +9,7 @@ import {
   cn,
 } from "@octop/ui";
 import { ArrowLeft, ArrowRight, PanelLeftOpen, SquarePen } from "lucide-react";
+import { ExpertIcon } from "../../components/iconForName";
 import {
   DESKTOP_DRAG_REGION_CLASS,
   DESKTOP_NO_DRAG_CLASS,
@@ -31,6 +32,62 @@ interface ProjectStageHeaderProps {
   rightContent?: ReactNode;
 }
 
+export function ProjectStageBotIdentity({
+  name,
+  iconUrl,
+  iconName,
+  asBreadcrumb = false,
+}: {
+  name: string;
+  iconUrl?: string | null;
+  iconName?: string | null;
+  asBreadcrumb?: boolean;
+}) {
+  const hasPhoto = Boolean(iconUrl?.trim());
+  return (
+    <span
+      data-slot="project-stage-bot"
+      className={cn(
+        "inline-flex min-w-0 items-center gap-1.5 ps-1",
+        asBreadcrumb && "hidden shrink-0 sm:inline-flex",
+      )}
+    >
+      <span
+        className={cn(
+          "flex size-5 shrink-0 items-center justify-center overflow-hidden",
+          hasPhoto
+            ? "rounded-full"
+            : "rounded-md bg-muted/70 text-muted-foreground",
+        )}
+      >
+        <ExpertIcon
+          iconUrl={iconUrl}
+          iconName={iconName}
+          size={13}
+          className={hasPhoto ? "size-full" : undefined}
+        />
+      </span>
+      <span
+        className={cn(
+          "truncate text-[13px] leading-[1.3] font-medium",
+          asBreadcrumb ? "max-w-45 text-muted-foreground" : "text-foreground",
+        )}
+        title={name}
+      >
+        {name}
+      </span>
+      {asBreadcrumb && (
+        <span
+          aria-hidden
+          className="mx-0.5 text-[13px] leading-none text-muted-foreground/45"
+        >
+          /
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function ProjectStageHeader({
   sidebarCollapsed,
   isMobile,
@@ -51,18 +108,19 @@ export function ProjectStageHeader({
   return (
     <header
       className={cn(
-        "flex h-11 shrink-0 items-center gap-2 bg-background px-3",
+        "flex h-11 shrink-0 items-center gap-2",
+        isMobile ? "bg-background px-3" : "bg-transparent px-1",
         showDivider && "border-b border-border/40 dark:border-white/6",
         !isMobile && DESKTOP_DRAG_REGION_CLASS,
       )}
       style={{
         paddingInlineStart:
           !isMobile && reserveTrafficLightBand && sidebarCollapsed
-            ? chromeStartPadValue(12)
+            ? chromeStartPadValue(4)
             : undefined,
         paddingInlineEnd:
           !isMobile && rightEdgeTouchesWindow
-            ? chromeEndPadValue(12)
+            ? chromeEndPadValue(4)
             : undefined,
       }}
     >
@@ -150,7 +208,10 @@ export function ProjectStageHeader({
                       aria-label={t("project.sidebar.newTask", "新建对话")}
                       className="size-7 rounded-md text-muted-foreground hover:text-foreground"
                     >
-                      <SquarePen className="size-3.5" />
+                      <SquarePen
+                        data-project-icon-keep=""
+                        className="size-3.5"
+                      />
                     </Button>
                   }
                 />

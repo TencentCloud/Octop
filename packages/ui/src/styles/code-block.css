@@ -1,0 +1,374 @@
+/* ===================================================================
+   Octop Design System — Code Block (card-in-tray layout)
+   All colors bridge to semantic tokens in globals.css so light/dark
+   themes and custom palettes apply automatically.
+   =================================================================== */
+
+@layer components {
+  .octop-code {
+    --octop-code-tray: var(--tray, #f5f5f5);
+    --octop-code-bg: var(--code, #ffffff);
+    --octop-code-line: var(--border, #e5e5e5);
+    --octop-code-ink: var(--code-foreground, var(--foreground, #111827));
+    --octop-code-muted: var(--muted-foreground, #525252);
+    --octop-code-faint: var(--faint, #a3a3a3);
+    --octop-code-icon: var(--muted-foreground, #525252);
+    --octop-code-wash: var(--accent, rgba(10, 10, 10, 0.05));
+    --octop-code-mark: color-mix(in srgb, var(--info, #3b82f6) 8%, transparent);
+    --octop-code-mark-edge: color-mix(
+      in srgb,
+      var(--info, #3b82f6) 55%,
+      transparent
+    );
+    --octop-code-focus: color-mix(
+      in srgb,
+      var(--ring, #111827) 65%,
+      transparent
+    );
+    --octop-code-ease: var(--octop-ease, cubic-bezier(0.22, 1, 0.36, 1));
+    --octop-code-font: var(
+      --font-inter,
+      "Inter",
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      sans-serif
+    );
+    --octop-code-mono: var(
+      --fn-font-mono,
+      ui-monospace,
+      "SF Mono",
+      SFMono-Regular,
+      Menlo,
+      Consolas,
+      monospace
+    );
+    --octop-code-r: var(--radius-panel, 12px);
+    --octop-code-pad: 3px;
+    /* Built-in tokenizer palette (light) */
+    --octop-code-com: #9a9a9a;
+    --octop-code-str: #0b8576;
+    --octop-code-kw: #8a35d6;
+    --octop-code-num: #b25e00;
+    --octop-code-lit: #b25e00;
+    --octop-code-fn: #1f63c9;
+    --octop-code-key: var(--octop-code-ink);
+    --octop-code-var: #1f63c9;
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    padding: var(--octop-code-pad);
+    border-radius: var(--octop-code-r);
+    background: var(--octop-code-tray);
+    color: var(--octop-code-ink);
+    font-family: var(--octop-code-font);
+    font-size: 13.5px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .octop-code__head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 3px 0 13px;
+  }
+
+  .octop-code__label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 12.5px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--octop-code-muted);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .octop-code__actions {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .octop-code__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .octop-code__copy {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--octop-code-r) - 5px);
+    background: transparent;
+    color: var(--octop-code-icon);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color 160ms ease,
+      color 160ms ease;
+  }
+
+  .octop-code__copy svg {
+    position: absolute;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition:
+      opacity 200ms ease,
+      transform 320ms var(--octop-code-ease),
+      filter 200ms ease;
+  }
+
+  .octop-code__copy-icon rect {
+    fill: none;
+    stroke: currentColor;
+  }
+
+  .octop-code__copy .octop-code__copy-done {
+    opacity: 0;
+    transform: scale(0.6);
+    filter: blur(2px);
+    stroke-width: 1.7;
+  }
+
+  .octop-code__copy[data-copied] {
+    color: var(--octop-code-ink);
+  }
+
+  .octop-code__copy[data-copied] .octop-code__copy-icon {
+    opacity: 0;
+    transform: scale(0.6);
+    filter: blur(2px);
+  }
+
+  .octop-code__copy[data-copied] .octop-code__copy-done {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+
+  .octop-code__copy:focus-visible {
+    outline: 2px solid var(--octop-code-focus);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .octop-code__copy:hover {
+      background: var(--octop-code-wash);
+      color: var(--octop-code-ink);
+    }
+  }
+
+  .octop-code__scroll {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior-x: contain;
+    border-radius: calc(var(--octop-code-r) - var(--octop-code-pad));
+    background: var(--octop-code-bg);
+    box-shadow:
+      0 0 0 1px var(--octop-code-line),
+      0 1px 2px rgba(0, 0, 0, 0.04);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+  }
+
+  .octop-code__scroll:focus-visible {
+    outline: 2px solid var(--octop-code-focus);
+    outline-offset: -2px;
+  }
+
+  .octop-code__pre {
+    margin: 0;
+    padding: 12px 0;
+    font-family: var(--octop-code-mono);
+    font-size: 12.5px;
+    line-height: 20px;
+    color: var(--octop-code-ink);
+    tab-size: 2;
+    text-align: left;
+    word-break: normal;
+    overflow-wrap: normal;
+  }
+
+  .octop-code__code {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    padding: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+  }
+
+  .octop-code[data-wrap] .octop-code__code {
+    width: auto;
+  }
+
+  .octop-code__line {
+    display: flex;
+    min-height: 20px;
+    padding: 0 16px;
+  }
+
+  .octop-code__text {
+    flex: 1 0 auto;
+    white-space: pre;
+  }
+
+  .octop-code[data-wrap] .octop-code__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .octop-code__line[data-marked] {
+    background: var(--octop-code-mark);
+    box-shadow: inset 2px 0 0 var(--octop-code-mark-edge);
+  }
+
+  .octop-code[data-numbers] .octop-code__line {
+    padding-left: 0;
+  }
+
+  .octop-code__ln {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    flex: none;
+    min-width: calc(var(--octop-code-digits, 2) * 1ch + 32px);
+    padding: 0 14px 0 18px;
+    background: var(--octop-code-bg);
+    color: var(--octop-code-faint);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .octop-code__line[data-marked] .octop-code__ln {
+    background:
+      linear-gradient(var(--octop-code-mark), var(--octop-code-mark)),
+      var(--octop-code-bg);
+    box-shadow: inset 2px 0 0 var(--octop-code-mark-edge);
+    color: var(--octop-code-muted);
+  }
+
+  .octop-code__t-com {
+    color: var(--octop-code-com);
+  }
+
+  .octop-code__t-str {
+    color: var(--octop-code-str);
+  }
+
+  .octop-code__t-kw {
+    color: var(--octop-code-kw);
+  }
+
+  .octop-code__t-num {
+    color: var(--octop-code-num);
+  }
+
+  .octop-code__t-lit {
+    color: var(--octop-code-lit);
+  }
+
+  .octop-code__t-fn {
+    color: var(--octop-code-fn);
+  }
+
+  .octop-code__t-key {
+    color: var(--octop-code-key);
+  }
+
+  .octop-code__t-var {
+    color: var(--octop-code-var);
+  }
+
+  @media (pointer: coarse) {
+    .octop-code__copy::after {
+      content: "";
+      position: absolute;
+      inset: -5px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .octop-code__copy,
+    .octop-code__copy svg {
+      transition: none;
+    }
+  }
+
+  :where(html[data-theme="dark"], .dark) .octop-code {
+    --octop-code-tray: color-mix(
+      in srgb,
+      var(--tray, #171717) 88%,
+      var(--foreground, #fafafa) 4%
+    );
+    --octop-code-bg: var(--code, #141414);
+    --octop-code-line: var(--border, #262626);
+    --octop-code-ink: var(--code-foreground, var(--foreground, #fafafa));
+    --octop-code-muted: var(--muted-foreground, #a3a3a3);
+    --octop-code-faint: #55555b;
+    --octop-code-icon: var(--muted-foreground, #a3a3a3);
+    --octop-code-wash: var(--accent, rgba(255, 255, 255, 0.07));
+    --octop-code-mark: color-mix(
+      in srgb,
+      var(--info, #60a5fa) 12%,
+      transparent
+    );
+    --octop-code-mark-edge: color-mix(
+      in srgb,
+      var(--info, #60a5fa) 65%,
+      transparent
+    );
+    --octop-code-focus: color-mix(
+      in srgb,
+      var(--ring, #fafafa) 70%,
+      transparent
+    );
+    /* Built-in tokenizer palette (dark) */
+    --octop-code-com: #6e6e75;
+    --octop-code-str: #4fc3b4;
+    --octop-code-kw: #cfaef5;
+    --octop-code-num: #f2a15c;
+    --octop-code-lit: #f2a15c;
+    --octop-code-fn: #7cb4ff;
+    --octop-code-key: var(--octop-code-ink);
+    --octop-code-var: #7cb4ff;
+  }
+
+  :where(html[data-theme="dark"], .dark) .octop-code__scroll {
+    box-shadow: 0 0 0 1px var(--octop-code-line);
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+}

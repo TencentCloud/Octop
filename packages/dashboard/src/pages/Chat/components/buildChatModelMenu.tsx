@@ -129,7 +129,7 @@ export function buildChatModelMenu(outer: BuildChatInputMenusParams) {
               aria-hidden
             />
           </div>
-          <div className="mt-1.5 flex max-h-70 w-full min-w-0 flex-col gap-0.5 overflow-y-auto pb-0.5 group-[]/flyout:min-h-0 group-[]/flyout:max-h-none group-[]/flyout:flex-1">
+          <div className="mt-1.5 box-border flex max-h-70 w-full min-w-0 flex-col gap-0.5 overflow-y-auto px-1.5 pb-0.5 group-[]/flyout:min-h-0 group-[]/flyout:max-h-none group-[]/flyout:flex-1">
             {outer.showAutoModel ? (
               <button
                 type="button"

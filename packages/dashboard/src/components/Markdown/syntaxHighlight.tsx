@@ -1,4 +1,5 @@
-import { memo, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { CodeBlock } from "@octop/ui";
 import {
   disposeHighlightStream,
   getCachedHighlight,
@@ -11,59 +12,12 @@ import {
   type ShikiTokenLine,
 } from "./shikiProtocol";
 
-// Shiki FontStyle bitmask values (matches @shikijs/types FontStyle).
-const FONT_STYLE_ITALIC = 1;
-const FONT_STYLE_BOLD = 2;
-const FONT_STYLE_UNDERLINE = 4;
-
-interface HighlightedState {
+export interface HighlightedState {
   lines: readonly ShikiTokenLine[];
   fg: string | null;
 }
 
-const TokenLine = memo(function TokenLine({
-  tokens,
-}: {
-  tokens: ShikiTokenLine;
-}) {
-  if (tokens.length === 0) {
-    return <span className="octop-code-line">{"\n"}</span>;
-  }
-  return (
-    <span className="octop-code-line">
-      {tokens.map((token, idx) => {
-        const [text, color, fontStyle] = token;
-        const hasStyle = color !== undefined || (fontStyle ?? 0) > 0;
-        if (!hasStyle) {
-          return <span key={idx}>{text}</span>;
-        }
-        return (
-          <span
-            key={idx}
-            style={{
-              color: color || undefined,
-              fontStyle:
-                fontStyle && fontStyle & FONT_STYLE_ITALIC
-                  ? "italic"
-                  : undefined,
-              fontWeight:
-                fontStyle && fontStyle & FONT_STYLE_BOLD ? 600 : undefined,
-              textDecoration:
-                fontStyle && fontStyle & FONT_STYLE_UNDERLINE
-                  ? "underline"
-                  : undefined,
-            }}
-          >
-            {text}
-          </span>
-        );
-      })}
-      {"\n"}
-    </span>
-  );
-});
-
-export interface HighlightedCodeProps {
+export interface UseShikiHighlightOptions {
   language: string;
   code: string;
   isDark: boolean;
@@ -73,13 +27,13 @@ export interface HighlightedCodeProps {
   streamKey?: string;
 }
 
-export function HighlightedCode({
+export function useShikiHighlight({
   language,
   code,
   isDark,
   isStreaming = false,
   streamKey,
-}: HighlightedCodeProps) {
+}: UseShikiHighlightOptions): HighlightedState | null {
   const fallbackId = useId();
   const effectiveKey = streamKey ?? `code:${fallbackId}`;
   const theme: ShikiThemeName = isDark ? "github-dark" : "github-light";
@@ -160,24 +114,36 @@ export function HighlightedCode({
     };
   }, [effectiveKey]);
 
-  if (isPlain || !state || state.lines.length === 0) {
-    return (
-      <pre className="octop-shiki-pre">
-        <code>{code}</code>
-      </pre>
-    );
-  }
+  return isPlain ? null : state;
+}
+
+export interface HighlightedCodeProps extends UseShikiHighlightOptions {
+  className?: string;
+}
+
+export function HighlightedCode({
+  language,
+  code,
+  isDark,
+  isStreaming = false,
+  streamKey,
+  className,
+}: HighlightedCodeProps) {
+  const highlighted = useShikiHighlight({
+    language,
+    code,
+    isDark,
+    isStreaming,
+    streamKey,
+  });
 
   return (
-    <pre
-      className="octop-shiki-pre"
-      style={state.fg ? { color: state.fg } : undefined}
-    >
-      <code>
-        {state.lines.map((line, index) => (
-          <TokenLine key={index} tokens={line} />
-        ))}
-      </code>
-    </pre>
+    <CodeBlock
+      className={className}
+      code={code}
+      language={language || undefined}
+      styledLines={highlighted?.lines ?? null}
+      foregroundColor={highlighted?.fg ?? null}
+    />
   );
 }

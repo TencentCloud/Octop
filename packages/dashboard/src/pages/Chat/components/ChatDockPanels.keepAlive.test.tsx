@@ -55,4 +55,59 @@ describe("ChatDockPanels keep-alive", () => {
     );
     expect(screen.queryByTestId("chat-dock-panel")).toBeNull();
   });
+
+  it("keeps emptyContent mounted while closing when allowEmptyOpen is true", () => {
+    const { rerender } = render(
+      <ChatDockPanels
+        {...baseProps}
+        dockOpen={true}
+        closing={false}
+        openTabs={[]}
+        activeTabId={null}
+        allowEmptyOpen
+        emptyContent={<div data-testid="empty-dock">empty</div>}
+      />,
+    );
+    expect(screen.getByTestId("empty-dock")).toBeTruthy();
+
+    rerender(
+      <ChatDockPanels
+        {...baseProps}
+        dockOpen={false}
+        closing={true}
+        openTabs={[]}
+        activeTabId={null}
+        allowEmptyOpen
+        emptyContent={<div data-testid="empty-dock">empty</div>}
+      />,
+    );
+    expect(screen.getByTestId("empty-dock")).toBeTruthy();
+
+    rerender(
+      <ChatDockPanels
+        {...baseProps}
+        dockOpen={false}
+        closing={false}
+        openTabs={[]}
+        activeTabId={null}
+        allowEmptyOpen
+        emptyContent={<div data-testid="empty-dock">empty</div>}
+      />,
+    );
+    expect(screen.queryByTestId("empty-dock")).toBeNull();
+  });
+
+  it("keeps open-tab panel visible during closing animation and hides it after settling", () => {
+    const { rerender } = render(
+      <ChatDockPanels {...baseProps} dockOpen={false} closing={true} />,
+    );
+    const panelWrapper = screen.getByTestId("chat-dock-panel").parentElement;
+    expect(panelWrapper?.style.display).not.toBe("none");
+
+    rerender(
+      <ChatDockPanels {...baseProps} dockOpen={false} closing={false} />,
+    );
+    const settledWrapper = screen.getByTestId("chat-dock-panel").parentElement;
+    expect(settledWrapper?.style.display).toBe("none");
+  });
 });

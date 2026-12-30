@@ -16,6 +16,9 @@ describe("OctopCard", () => {
 
     const card = screen.getByRole("button", { name: /Card body/ });
     expect(card).toHaveAttribute("tabindex", "0");
+    expect(card.className).toContain("cursor-pointer");
+    expect(card.className).toContain("group/card");
+    expect(card.className).not.toContain("active:scale");
 
     fireEvent.keyDown(card, { key: "Enter" });
     fireEvent.keyDown(card, { key: " " });

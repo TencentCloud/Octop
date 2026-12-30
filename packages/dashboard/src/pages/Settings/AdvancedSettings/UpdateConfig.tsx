@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Collapse, Switch, cn, Modal } from "@octop/ui";
+import { CodeBlock, Collapse, Switch, cn, Modal } from "@octop/ui";
+import { copyText } from "@/utils/copyText";
 import {
   BookOpen,
   CheckCircle,
@@ -188,9 +189,15 @@ function UpgradeGuide() {
                 {t(`advancedSettings.update.guide.${key}.body`)}
               </p>
               {code && (
-                <pre className="mt-0.5 mb-0 overflow-x-auto rounded-lg border border-border bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] px-3 py-2.5 font-mono text-[11.5px] leading-[1.55] whitespace-pre-wrap text-foreground">
-                  {code}
-                </pre>
+                <CodeBlock
+                  className="mt-0.5"
+                  language="bash"
+                  code={code}
+                  wrap
+                  copyText={copyText}
+                  copyLabel={t("common.copy")}
+                  copiedLabel={t("common.copied")}
+                />
               )}
             </div>
           );

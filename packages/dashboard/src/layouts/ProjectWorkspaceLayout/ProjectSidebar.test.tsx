@@ -459,4 +459,531 @@ describe("ProjectSidebar", () => {
       expect.objectContaining({ agent_id: "coder" }),
     );
   });
+
+  it("does not highlight parent workspace or bot row when a thread is selected", () => {
+    const workspaces: WorkspaceTreeItem[] = [
+      makeWorkspace({
+        workspace_id: "ws-work",
+        path: "/Users/ada/work/api",
+        title: "api",
+        threads: [
+          {
+            thread_id: "thr-1",
+            agent_id: "coder",
+            title: "Refactor auth",
+            channel_type: "dashboard",
+            session_key: "sk1",
+            last_active: Math.floor(Date.now() / 1000) - 300,
+            created_at: 100,
+            workspace_id: "ws-work",
+          },
+        ],
+      }),
+    ];
+    const agentThreads = {
+      coder: [
+        {
+          thread_id: "thr-bot-1",
+          agent_id: "coder",
+          title: "Fix CI workflow",
+          channel_type: "dashboard",
+          session_key: "sk-bot-1",
+          last_active: Math.floor(Date.now() / 1000) - 60,
+          created_at: 100,
+          workspace_id: null,
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <ProjectSidebar
+        workspaces={workspaces}
+        agentThreads={agentThreads}
+        expandedBotIds={["coder"]}
+        botsSectionExpanded
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={["ws-work"]}
+        ungroupedExpanded={false}
+        activeWorkspaceId="ws-work"
+        activeThreadId="thr-1"
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+      />,
+    );
+
+    const wsHeader = screen
+      .getByTestId("workspace-group-ws-work")
+      .querySelector(":scope > div")!;
+    expect(screen.getByTestId("thread-row-thr-1").className).toContain(
+      "bg-sidebar-accent",
+    );
+    expect(wsHeader.className).not.toContain("bg-sidebar-accent/55");
+
+    rerender(
+      <ProjectSidebar
+        workspaces={workspaces}
+        agentThreads={agentThreads}
+        expandedBotIds={["coder"]}
+        botsSectionExpanded
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={["ws-work"]}
+        ungroupedExpanded={false}
+        activeWorkspaceId={null}
+        activeAgentId="coder"
+        activeThreadId="thr-bot-1"
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+      />,
+    );
+
+    const botHeader = screen
+      .getByTestId("bot-group-coder")
+      .querySelector(":scope > div")!;
+    expect(screen.getByTestId("thread-row-thr-bot-1").className).toContain(
+      "bg-sidebar-accent",
+    );
+    expect(botHeader.className).not.toContain("bg-sidebar-accent/40");
+    expect(botHeader.className).not.toContain("bg-sidebar-accent/70");
+
+    rerender(
+      <ProjectSidebar
+        workspaces={workspaces}
+        agentThreads={agentThreads}
+        expandedBotIds={["coder"]}
+        botsSectionExpanded
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={["ws-work"]}
+        ungroupedExpanded={false}
+        activeWorkspaceId="ws-work"
+        activeThreadId={null}
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen
+        .getByTestId("workspace-group-ws-work")
+        .querySelector(":scope > div")!.className,
+    ).toContain("bg-sidebar-accent/55");
+
+    rerender(
+      <ProjectSidebar
+        workspaces={workspaces}
+        agentThreads={agentThreads}
+        expandedBotIds={["coder"]}
+        botsSectionExpanded
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={["ws-work"]}
+        ungroupedExpanded={false}
+        activeWorkspaceId={null}
+        activeAgentId="coder"
+        activeThreadId={null}
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByTestId("bot-group-coder").querySelector(":scope > div")!
+        .className,
+    ).toContain("bg-sidebar-accent/70");
+  });
+
+  it("renders ungrouped bucket as a direct peer of workspace groups inside the Projects section", () => {
+    const workspace = makeWorkspace({
+      workspace_id: "ws-octop",
+      path: "/repo/octop",
+      title: "Octop",
+      threads: [],
+    });
+
+    const { rerender } = render(
+      <ProjectSidebar
+        workspaces={[workspace]}
+        ungroupedThreads={[
+          {
+            thread_id: "thr-u-1",
+            agent_id: "coder",
+            title: "Quick scratch",
+            channel_type: "dashboard",
+            session_key: "sk-u-1",
+            last_active: Math.floor(Date.now() / 1000) - 10,
+            created_at: 100,
+            workspace_id: null,
+          },
+        ]}
+        ungroupedTotal={1}
+        expandedIds={["ws-octop"]}
+        ungroupedExpanded
+        projectsSectionExpanded
+        activeWorkspaceId={null}
+        activeThreadId={null}
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+      />,
+    );
+
+    const projectsSection = screen.getByTestId("project-projects-section");
+    const wsGroup = screen.getByTestId("workspace-group-ws-octop");
+    const ungrouped = screen.getByTestId("project-ungrouped-bucket");
+
+    expect(projectsSection).toContainElement(wsGroup);
+    expect(projectsSection).toContainElement(ungrouped);
+    expect(ungrouped.parentElement).toBe(wsGroup.parentElement);
+
+    const ungroupedHeader = ungrouped.querySelector(":scope > div")!;
+    expect(ungroupedHeader.className).toContain("text-[13px]");
+    expect(
+      screen.getByTestId("project-ungrouped-folder-icon").getAttribute("class"),
+    ).toContain("size-4");
+    expect(ungroupedHeader.querySelector(".lucide-chevron-right")).toBeNull();
+    expect(
+      screen.getByTestId("thread-row-thr-u-1").parentElement?.className,
+    ).toContain("pl-4");
+
+    // Collapsing the Projects section hides both workspaces and ungrouped bucket.
+    rerender(
+      <ProjectSidebar
+        workspaces={[workspace]}
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={["ws-octop"]}
+        ungroupedExpanded
+        projectsSectionExpanded={false}
+        activeWorkspaceId={null}
+        activeThreadId={null}
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.queryByTestId("workspace-group-ws-octop"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("project-ungrouped-bucket"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("surfaces running indicator when collapsed and only highlights header on ungrouped new chat", () => {
+    const runningThread = {
+      thread_id: "thr-u-run",
+      agent_id: "coder",
+      title: "Background scratch",
+      channel_type: "dashboard",
+      session_key: "sk-u-run",
+      last_active: Math.floor(Date.now() / 1000) - 10,
+      created_at: 100,
+      workspace_id: null,
+      turn_active: true,
+    };
+
+    const { rerender } = render(
+      <ProjectSidebar
+        workspaces={[]}
+        ungroupedThreads={[runningThread]}
+        ungroupedTotal={1}
+        expandedIds={[]}
+        ungroupedExpanded={false}
+        isNewChatRoute
+        activeWorkspaceId={null}
+        activeAgentId={null}
+        activeThreadId={null}
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTitle("1 个对话运行中")).toBeInTheDocument();
+    expect(
+      screen
+        .getByTestId("project-ungrouped-bucket")
+        .querySelector(":scope > div")!.className,
+    ).toContain("bg-sidebar-accent/55");
+
+    rerender(
+      <ProjectSidebar
+        workspaces={[]}
+        ungroupedThreads={[runningThread]}
+        ungroupedTotal={1}
+        expandedIds={[]}
+        ungroupedExpanded
+        isNewChatRoute={false}
+        activeWorkspaceId={null}
+        activeAgentId={null}
+        activeThreadId="thr-u-run"
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen
+        .getByTestId("project-ungrouped-bucket")
+        .querySelector(":scope > div")!.className,
+    ).not.toContain("bg-sidebar-accent/55");
+    expect(screen.getByTestId("thread-row-thr-u-run").className).toContain(
+      "bg-sidebar-accent",
+    );
+  });
+
+  it("stretches primary triggers across full hover boxes with cursor-pointer and layers secondary actions at z-1", async () => {
+    const user = userEvent.setup();
+    const onNewChatInWorkspace = vi.fn();
+    const onNewUngroupedChat = vi.fn();
+    const onNewChatWithBot = vi.fn();
+    const onPinThread = vi.fn();
+
+    const workspace = makeWorkspace({
+      workspace_id: "ws-octop",
+      path: "/repo/octop",
+      title: "Octop",
+      threads: [
+        {
+          thread_id: "thr-ws-1",
+          agent_id: "coder",
+          title: "Fix sidebar",
+          channel_type: "dashboard",
+          session_key: "sk-ws-1",
+          last_active: Math.floor(Date.now() / 1000) - 60,
+          created_at: 100,
+          workspace_id: "ws-octop",
+        },
+      ],
+    });
+
+    const { rerender } = render(
+      <ProjectSidebar
+        workspaces={[workspace]}
+        agentThreads={{
+          coder: [
+            {
+              thread_id: "thr-bot-1",
+              agent_id: "coder",
+              title: "Bot task",
+              channel_type: "dashboard",
+              session_key: "sk-bot-1",
+              last_active: Math.floor(Date.now() / 1000) - 30,
+              created_at: 100,
+              workspace_id: null,
+            },
+          ],
+        }}
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={["ws-octop"]}
+        expandedBotIds={["coder"]}
+        botsSectionExpanded
+        ungroupedExpanded
+        projectsSectionExpanded
+        activeWorkspaceId={null}
+        activeThreadId={null}
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleBotExpand={vi.fn()}
+        onToggleBotsSectionExpand={vi.fn()}
+        onNewChatWithBot={onNewChatWithBot}
+        onToggleUngroupedExpand={vi.fn()}
+        onToggleProjectsSectionExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={onNewChatInWorkspace}
+        onNewUngroupedChat={onNewUngroupedChat}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+        onPinThread={onPinThread}
+      />,
+    );
+
+    const expectStretchedRow = (
+      header: Element,
+      trigger: Element | null,
+      actionsContainer?: Element | null,
+    ) => {
+      expect(header.className).toContain("cursor-pointer");
+      expect(header.className).toMatch(/\b(relative|sticky)\b/);
+      expect(trigger?.className).toContain("after:inset-0");
+      if (actionsContainer) {
+        expect(actionsContainer.className).toContain("relative");
+        expect(actionsContainer.className).toContain("z-1");
+        expect(actionsContainer.className).toContain("pointer-events-none");
+      }
+    };
+
+    const botsHeader = screen
+      .getByTestId("project-bots-section")
+      .querySelector(":scope > div")!;
+    expectStretchedRow(botsHeader, botsHeader.querySelector("button"));
+
+    const projectsHeader = screen
+      .getByTestId("project-projects-section")
+      .querySelector(":scope > div")!;
+    expectStretchedRow(
+      projectsHeader,
+      projectsHeader.querySelector("button"),
+      screen.getByTestId("project-section-actions"),
+    );
+
+    const wsHeader = screen
+      .getByTestId("workspace-group-ws-octop")
+      .querySelector(":scope > div")!;
+    expectStretchedRow(
+      wsHeader,
+      wsHeader.querySelector("button"),
+      wsHeader.querySelector(":scope > div"),
+    );
+
+    const ungroupedHeader = screen
+      .getByTestId("project-ungrouped-bucket")
+      .querySelector(":scope > div")!;
+    expectStretchedRow(
+      ungroupedHeader,
+      ungroupedHeader.querySelector("button"),
+      ungroupedHeader.querySelector(":scope > div"),
+    );
+
+    const botHeader = screen
+      .getByTestId("bot-group-coder")
+      .querySelector(":scope > div")!;
+    expectStretchedRow(
+      botHeader,
+      botHeader.querySelector("button"),
+      botHeader.querySelector(":scope > div"),
+    );
+
+    const threadRow = screen.getByTestId("thread-row-thr-ws-1");
+    expectStretchedRow(
+      threadRow,
+      threadRow.querySelector("button"),
+      threadRow.querySelector(":scope > div"),
+    );
+
+    // Secondary actions remain clickable above the stretched trigger.
+    await user.click(screen.getByRole("button", { name: "新建对话 - Octop" }));
+    expect(onNewChatInWorkspace).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "新建对话 - Coder" }));
+    expect(onNewChatWithBot).toHaveBeenCalledTimes(1);
+
+    await user.click(threadRow.querySelector('button[aria-label="置顶对话"]')!);
+    expect(onPinThread).toHaveBeenCalledWith(
+      expect.objectContaining({ thread_id: "thr-ws-1" }),
+      true,
+    );
+
+    // Activity view rows share the same stretched-trigger pattern.
+    rerender(
+      <ProjectSidebar
+        workspaces={[workspace]}
+        ungroupedThreads={[]}
+        ungroupedTotal={0}
+        expandedIds={["ws-octop"]}
+        ungroupedExpanded={false}
+        sidebarView="activity"
+        activeWorkspaceId={null}
+        activeThreadId={null}
+        agents={agents}
+        user={null}
+        onToggleExpand={vi.fn()}
+        onToggleUngroupedExpand={vi.fn()}
+        onAddWorkspace={vi.fn()}
+        onEditWorkspace={vi.fn()}
+        onRemoveWorkspace={vi.fn()}
+        onTogglePinWorkspace={vi.fn()}
+        onNewChatInWorkspace={vi.fn()}
+        onOpenWorkspaceFiles={vi.fn()}
+        onSelectThread={vi.fn()}
+        onPinThread={onPinThread}
+      />,
+    );
+
+    const activityRow = screen
+      .getByTestId("project-activity-list")
+      .querySelector(".group\\/activity")!;
+    expectStretchedRow(
+      activityRow,
+      activityRow.querySelector("button"),
+      activityRow.querySelector(":scope > div"),
+    );
+  });
 });

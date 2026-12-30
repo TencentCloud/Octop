@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { message as antMessage } from "@/utils/message";
 import * as chatStore from "./hooks/chatStore";
 import { formatRunUsage } from "./utils/chatMessages";
+import { aggregateSessionUsage } from "./utils/formatTokens";
 import { useChatSend, type ChatSendOverrides } from "./hooks/useChatSend";
 import {
   useChatMessageQueue,
@@ -14,7 +15,6 @@ import { useChatSessionActions } from "./hooks/useChatSessionActions";
 import { useChatComposerResources } from "./hooks/useChatComposerResources";
 import { useChatContextWindow } from "./hooks/useChatContextWindow";
 import { useSkillRecordingWorkflow } from "./hooks/useSkillRecordingWorkflow";
-import type { TokenUsage } from "@/api/types";
 import type { ChatAttachment } from "./hooks/useChat";
 import {
   selectEnabledExperts,
@@ -123,38 +123,10 @@ export function useChatPageComposer(session: ChatPageSession) {
     activeAgent,
   );
 
-  const sessionUsage = useMemo(() => {
-    const acc: TokenUsage = {};
-    for (const msg of messages) {
-      const u = msg.usage;
-      if (!u) continue;
-      if (typeof u.input_tokens === "number") {
-        acc.input_tokens = (acc.input_tokens || 0) + u.input_tokens;
-      }
-      if (typeof u.cache_read_tokens === "number") {
-        acc.cache_read_tokens =
-          (acc.cache_read_tokens || 0) + u.cache_read_tokens;
-      }
-      if (typeof u.output_tokens === "number") {
-        acc.output_tokens = (acc.output_tokens || 0) + u.output_tokens;
-      }
-      if (typeof u.total_tokens === "number") {
-        acc.total_tokens = (acc.total_tokens || 0) + u.total_tokens;
-      }
-      if (typeof u.decision_saved === "number") {
-        acc.decision_saved = (acc.decision_saved || 0) + u.decision_saved;
-      }
-    }
-    if (
-      !acc.input_tokens &&
-      !acc.output_tokens &&
-      !acc.total_tokens &&
-      !acc.decision_saved
-    ) {
-      return null;
-    }
-    return acc;
-  }, [messages]);
+  const sessionUsage = useMemo(
+    () => aggregateSessionUsage(messages),
+    [messages],
+  );
   const decisionSaved =
     (sessionUsage?.decision_saved ?? 0) +
     (isStreaming ? (runUsage?.decision_saved ?? 0) : 0);
@@ -571,6 +543,7 @@ export function useChatPageComposer(session: ChatPageSession) {
     selectedModel,
     sessionMode,
     sessionModes,
+    sessionUsage,
     sessionUsageLabel,
     setSelectedModel,
     startNewChat,

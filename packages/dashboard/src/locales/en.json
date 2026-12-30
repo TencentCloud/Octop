@@ -2230,7 +2230,7 @@
     "composerContextLabel": "Message context",
     "contextWindow": {
       "tooltip": "Context {{used}} / {{max}} · {{percent}}% (last model request)",
-      "breakdownTitle": "Context Usage",
+      "breakdownTitle": "Context",
       "breakdownPercent": "{{percent}}% Full",
       "breakdownHint": "Shows current context-window occupancy, not this turn’s billed total.",
       "decisionSaved": "Decision saved",
@@ -2735,6 +2735,7 @@
   "chatUsage": {
     "latestRun": "Latest run",
     "sessionTotal": "Session total",
+    "tokenUsageTitle": "Token Usage",
     "elapsed": "{{seconds}}s",
     "turnDetails": "Turn usage",
     "tokenUnit": "tok",
@@ -2937,6 +2938,13 @@
         "missingKey": "Signing key missing",
         "unsigned": "Unsigned"
       }
+    },
+    "layout": {
+      "horizontal": "Switch to side-by-side split",
+      "vertical": "Switch to top-bottom split",
+      "collapseFiles": "Collapse file list",
+      "expandFiles": "Expand file list",
+      "resizeFiles": "Resize file list"
     }
   },
   "backup": {
@@ -5778,9 +5786,11 @@
     "langZh": "中文",
     "langEn": "English",
     "layoutMode": "Layout",
-    "layoutModeHint": "Classic uses dual rails; Project organizes chats by project folder.",
+    "layoutModeHint": "Classic uses dual rails; Minimal organizes chats by project folder.",
     "layoutClassic": "Classic",
-    "layoutProject": "Project",
+    "layoutClassicShort": "Classic",
+    "layoutProject": "Minimal",
+    "layoutProjectShort": "Minimal",
     "ssoTitle": "Single sign-on",
     "ssoHint": "Link providers to this account so you can sign in with any of them.",
     "ssoLinked": "Linked ({{name}})",

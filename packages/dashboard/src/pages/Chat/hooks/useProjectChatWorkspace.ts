@@ -9,6 +9,7 @@ import {
   type WorkspaceRecord,
 } from "@/api/modules/workspaces";
 import { WORKSPACE_CHANGED_EVENT } from "@/layouts/ProjectWorkspaceLayout/types";
+import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
 import { isDraftExecutionThread } from "../localExecution";
 import type { Session } from "./sessionModel";
 
@@ -41,6 +42,8 @@ export function useProjectChatWorkspace({
   setSearchParams,
   t,
 }: UseProjectChatWorkspaceOptions) {
+  const projectShell = useProjectShell();
+  const setShellActiveWorkspaceId = projectShell?.onSetActiveWorkspaceId;
   const [projectWorkspaces, setProjectWorkspaces] = useState<WorkspaceRecord[]>(
     [],
   );
@@ -132,6 +135,7 @@ export function useProjectChatWorkspace({
   const handleSelectWorkspace = useCallback(
     (nextWorkspaceId: string | null) => {
       setDraftWorkspaceId(nextWorkspaceId);
+      setShellActiveWorkspaceId?.(nextWorkspaceId);
       if (nextWorkspaceId) {
         if (isProjectLayout && !activeThreadId && navigate) {
           navigate(`${chatBasePath}/${encodeURIComponent(nextWorkspaceId)}`, {
@@ -166,7 +170,14 @@ export function useProjectChatWorkspace({
         );
       }
     },
-    [activeThreadId, chatBasePath, isProjectLayout, navigate, setSearchParams],
+    [
+      activeThreadId,
+      chatBasePath,
+      isProjectLayout,
+      navigate,
+      setSearchParams,
+      setShellActiveWorkspaceId,
+    ],
   );
 
   return {

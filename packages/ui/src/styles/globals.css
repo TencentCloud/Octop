@@ -12,6 +12,7 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "./semantic-theme.css";
 @import "./typography.css";
+@import "./code-block.css";
 
 @source "../";
 

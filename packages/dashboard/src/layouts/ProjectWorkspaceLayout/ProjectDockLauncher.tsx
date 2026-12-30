@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Tooltip, cn } from "@octop/ui";
 import {
@@ -63,7 +63,6 @@ export function ProjectDockLauncher({
   onClose,
 }: ProjectDockLauncherProps) {
   const { t } = useTranslation();
-  const [addMenuOpen, setAddMenuOpen] = useState(false);
 
   const { data: gitStatus } = useWorkspaceGitStatus(
     workspaceId,
@@ -189,8 +188,8 @@ export function ProjectDockLauncher({
               mode="right"
               addTab={addTab}
               openTabs={[]}
-              menuOpen={addMenuOpen}
-              onMenuOpenChange={setAddMenuOpen}
+              menuOpen={false}
+              onMenuOpenChange={() => undefined}
               projectFramed={projectFramed}
             />
           ) : null}

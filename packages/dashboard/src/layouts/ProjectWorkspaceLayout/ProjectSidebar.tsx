@@ -21,7 +21,6 @@ import {
   ChevronsUpDown,
   FolderPlus,
   PanelLeftClose,
-  Plus,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -46,7 +45,7 @@ import { ProjectSidebarActivityList } from "./ProjectSidebarActivityList";
 import { ProjectSidebarBotGroup } from "./ProjectSidebarBotGroup";
 import { ProjectSidebarFooter } from "./ProjectSidebarFooter";
 import { ProjectSidebarPrimaryNav } from "./ProjectSidebarPrimaryNav";
-import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
+import { ProjectSidebarUngroupedGroup } from "./ProjectSidebarUngroupedGroup";
 import { ProjectSidebarWorkspaceGroup } from "./ProjectSidebarWorkspaceGroup";
 import type { ProjectSidebarView, ProjectThreadSort } from "./types";
 
@@ -142,7 +141,7 @@ export default function ProjectSidebar({
   loading = false,
   expandedIds,
   expandedBotIds = [],
-  botsSectionExpanded = true,
+  botsSectionExpanded = false,
   ungroupedExpanded,
   projectsSectionExpanded = true,
   sidebarView = "projects",
@@ -226,12 +225,12 @@ export default function ProjectSidebar({
   );
 
   const allExpanded =
-    workspaces.length > 0 &&
+    ungroupedExpanded &&
     workspaces.every((ws) => expandedIds.includes(ws.workspace_id));
 
   const searchShortcut = isMac ? "⌘ K" : "Ctrl K";
   const iconBtnClass =
-    "inline-flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground";
+    "pointer-events-auto inline-flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground";
 
   return (
     <TooltipProvider delay={200}>
@@ -340,12 +339,9 @@ export default function ProjectSidebar({
                   className="mb-2"
                   data-testid="project-bots-section"
                 >
-                  <div className="group/section sticky top-0 z-1 flex h-8 items-center justify-between bg-sidebar px-1.5">
-                    <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground">
+                  <div className="group/section sticky top-0 z-1 flex h-8 cursor-pointer items-center justify-between bg-sidebar px-1.5">
+                    <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground after:absolute after:inset-0 after:content-[''] hover:text-foreground">
                       <span>{t("project.sidebar.botsSection", "Bot")}</span>
-                      <span className="text-muted-foreground/60 tabular-nums">
-                        {botAgents.length}
-                      </span>
                       <ChevronRight
                         aria-hidden
                         className={cn(
@@ -369,6 +365,7 @@ export default function ProjectSidebar({
                           threads={botThreads}
                           isExpanded={expandedBotIds.includes(agent.agent_id)}
                           active={
+                            !activeThreadId &&
                             activeAgentId === agent.agent_id &&
                             !activeWorkspaceId
                           }
@@ -391,15 +388,11 @@ export default function ProjectSidebar({
               <Collapsible
                 open={projectsSectionExpanded}
                 onOpenChange={() => onToggleProjectsSectionExpand?.()}
+                data-testid="project-projects-section"
               >
-                <div className="group/section sticky top-0 z-1 flex h-8 items-center justify-between bg-sidebar px-1.5">
-                  <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground">
+                <div className="group/section sticky top-0 z-1 flex h-8 cursor-pointer items-center justify-between bg-sidebar px-1.5">
+                  <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground after:absolute after:inset-0 after:content-[''] hover:text-foreground">
                     <span>{t("project.sidebar.projectsSection", "项目")}</span>
-                    {workspaces.length > 0 && (
-                      <span className="text-muted-foreground/60 tabular-nums">
-                        {workspaces.length}
-                      </span>
-                    )}
                     <ChevronRight
                       aria-hidden
                       className={cn(
@@ -411,49 +404,45 @@ export default function ProjectSidebar({
                   <div
                     data-testid="project-section-actions"
                     className={cn(
-                      "flex items-center gap-0.5 transition-opacity",
+                      "pointer-events-none relative z-1 flex items-center gap-0.5 transition-opacity",
                       !isMobile &&
                         !filterPopoverOpen &&
                         "opacity-0 group-hover/section:opacity-100 group-focus-within/section:opacity-100",
                     )}
                   >
-                    {(onExpandAll || onCollapseAll) &&
-                      workspaces.length > 0 && (
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  allExpanded
-                                    ? onCollapseAll?.()
-                                    : onExpandAll?.()
-                                }
-                                aria-label={
-                                  allExpanded
-                                    ? t(
-                                        "project.sidebar.collapseAll",
-                                        "收起全部",
-                                      )
-                                    : t("project.sidebar.expandAll", "展开全部")
-                                }
-                                className={iconBtnClass}
-                              >
-                                {allExpanded ? (
-                                  <ChevronsDownUp className="size-3.5" />
-                                ) : (
-                                  <ChevronsUpDown className="size-3.5" />
-                                )}
-                              </button>
-                            }
-                          />
-                          <TooltipContent side="top">
-                            {allExpanded
-                              ? t("project.sidebar.collapseAll", "收起全部")
-                              : t("project.sidebar.expandAll", "展开全部")}
-                          </TooltipContent>
-                        </Tooltip>
-                      )}
+                    {(onExpandAll || onCollapseAll) && (
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <button
+                              type="button"
+                              onClick={() =>
+                                allExpanded
+                                  ? onCollapseAll?.()
+                                  : onExpandAll?.()
+                              }
+                              aria-label={
+                                allExpanded
+                                  ? t("project.sidebar.collapseAll", "收起全部")
+                                  : t("project.sidebar.expandAll", "展开全部")
+                              }
+                              className={iconBtnClass}
+                            >
+                              {allExpanded ? (
+                                <ChevronsDownUp className="size-3.5" />
+                              ) : (
+                                <ChevronsUpDown className="size-3.5" />
+                              )}
+                            </button>
+                          }
+                        />
+                        <TooltipContent side="top">
+                          {allExpanded
+                            ? t("project.sidebar.collapseAll", "收起全部")
+                            : t("project.sidebar.expandAll", "展开全部")}
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
 
                     {(onThreadSortChange ||
                       onToggleOnlyActive ||
@@ -583,32 +572,32 @@ export default function ProjectSidebar({
                 </div>
 
                 <CollapsibleContent>
-                  {loading && workspaces.length === 0 ? (
-                    <div className="px-2 py-4 text-xs text-muted-foreground">
-                      {t("common.loading", "加载中…")}
-                    </div>
-                  ) : workspaces.length === 0 ? (
-                    <button
-                      type="button"
-                      onClick={onAddWorkspace}
-                      className="group/empty flex w-full cursor-pointer items-start gap-2.5 rounded-lg border border-dashed border-border/45 bg-transparent px-2.5 py-2 text-left transition-colors hover:border-border/60 hover:bg-sidebar-accent/50 dark:border-white/7 dark:hover:border-white/12"
-                    >
-                      <FolderPlus className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover/empty:text-foreground" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[13px] text-sidebar-foreground/90 group-hover/empty:text-foreground">
-                          {t("project.sidebar.addFolder", "打开项目文件夹")}
+                  <div className="space-y-0.5">
+                    {loading && workspaces.length === 0 ? (
+                      <div className="px-2 py-4 text-xs text-muted-foreground">
+                        {t("common.loading", "加载中…")}
+                      </div>
+                    ) : workspaces.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={onAddWorkspace}
+                        className="group/empty flex w-full cursor-pointer items-start gap-2.5 rounded-lg border border-dashed border-border/45 bg-transparent px-2.5 py-2 text-left transition-colors hover:border-border/60 hover:bg-sidebar-accent/50 dark:border-white/7 dark:hover:border-white/12"
+                      >
+                        <FolderPlus className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover/empty:text-foreground" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] text-sidebar-foreground/90 group-hover/empty:text-foreground">
+                            {t("project.sidebar.addFolder", "打开项目文件夹")}
+                          </span>
+                          <span className="mt-0.5 block text-[11px] leading-4 text-muted-foreground">
+                            {t(
+                              "project.sidebar.emptyHint",
+                              "暂无项目，添加一个文件夹开始。",
+                            )}
+                          </span>
                         </span>
-                        <span className="mt-0.5 block text-[11px] leading-4 text-muted-foreground">
-                          {t(
-                            "project.sidebar.emptyHint",
-                            "暂无项目，添加一个文件夹开始。",
-                          )}
-                        </span>
-                      </span>
-                    </button>
-                  ) : (
-                    <div className="space-y-0.5">
-                      {workspaces.map((ws, index) => {
+                      </button>
+                    ) : (
+                      workspaces.map((ws, index) => {
                         const defaultExpert = ws.default_agent_id
                           ? (agentNameById.get(ws.default_agent_id) ??
                             ws.default_agent_id)
@@ -624,7 +613,10 @@ export default function ProjectSidebar({
                             workspace={ws}
                             threads={visibleThreads}
                             isExpanded={expandedIds.includes(ws.workspace_id)}
-                            active={ws.workspace_id === activeWorkspaceId}
+                            active={
+                              !activeThreadId &&
+                              ws.workspace_id === activeWorkspaceId
+                            }
                             suffix={suffixes.get(ws.path) ?? ""}
                             prevSamePin={
                               index > 0 &&
@@ -650,99 +642,31 @@ export default function ProjectSidebar({
                             onDeleteThread={onDeleteThread}
                           />
                         );
-                      })}
-                    </div>
-                  )}
-                </CollapsibleContent>
-              </Collapsible>
-
-              {/* Ungrouped / Sandbox Section */}
-              <Collapsible
-                open={ungroupedExpanded}
-                onOpenChange={onToggleUngroupedExpand}
-                className="mt-2"
-                data-testid="project-ungrouped-bucket"
-              >
-                <div className="group/section flex h-8 items-center justify-between px-1.5">
-                  <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden
-                      data-testid="project-ungrouped-folder-icon"
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                    >
-                      <path
-                        d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
-                        strokeDasharray="3 2.2"
-                      />
-                    </svg>
-                    <span className="truncate">
-                      {t("project.sidebar.ungroupedTitle", "无项目")}
-                    </span>
-                    {ungroupedTotal > 0 && (
-                      <span className="shrink-0 text-muted-foreground/60 tabular-nums">
-                        {ungroupedTotal}
-                      </span>
+                      })
                     )}
-                    <ChevronRight
-                      aria-hidden
-                      className={cn(
-                        "size-3 shrink-0 opacity-0 transition-[opacity,transform] group-hover/section:opacity-100",
-                        ungroupedExpanded && "rotate-90",
-                      )}
+
+                    <ProjectSidebarUngroupedGroup
+                      threads={filteredUngrouped}
+                      allThreads={ungroupedThreads}
+                      total={ungroupedTotal}
+                      hasMore={hasMoreUngrouped}
+                      isExpanded={ungroupedExpanded}
+                      active={
+                        !activeThreadId &&
+                        isNewChatRoute &&
+                        !activeWorkspaceId &&
+                        !activeAgentId
+                      }
+                      activeThreadId={activeThreadId}
+                      agentNameById={agentNameById}
+                      onToggleExpand={onToggleUngroupedExpand}
+                      onNewChat={onNewUngroupedChat}
+                      onSelectThread={onSelectThread}
+                      onRenameThread={onRenameThread}
+                      onPinThread={onPinThread}
+                      onDeleteThread={onDeleteThread}
                     />
-                  </CollapsibleTrigger>
-                  {onNewUngroupedChat && (
-                    <button
-                      type="button"
-                      onClick={onNewUngroupedChat}
-                      aria-label={t(
-                        "project.sidebar.newUngroupedChat",
-                        "新建对话",
-                      )}
-                      className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-                    >
-                      <Plus className="size-3.5" />
-                    </button>
-                  )}
-                </div>
-                <CollapsibleContent className="mt-0.5 space-y-0.5">
-                  {filteredUngrouped.length === 0 ? (
-                    <div className="px-2 py-1 text-xs text-muted-foreground/80">
-                      {t("project.sidebar.ungroupedEmpty", "暂无对话")}
-                    </div>
-                  ) : (
-                    <>
-                      {filteredUngrouped.map((thread) => (
-                        <ProjectSidebarThreadRow
-                          key={thread.thread_id}
-                          thread={thread}
-                          active={activeThreadId === thread.thread_id}
-                          expertName={
-                            agentNameById.get(thread.agent_id) ||
-                            thread.agent_id
-                          }
-                          onSelectThread={onSelectThread}
-                          onRenameThread={onRenameThread}
-                          onPinThread={onPinThread}
-                          onDeleteThread={onDeleteThread}
-                        />
-                      ))}
-                      {hasMoreUngrouped && (
-                        <div className="px-2 py-1 text-[11px] text-muted-foreground">
-                          {t(
-                            "project.sidebar.ungroupedMore",
-                            "仅显示最近 50 条对话",
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
+                  </div>
                 </CollapsibleContent>
               </Collapsible>
             </>

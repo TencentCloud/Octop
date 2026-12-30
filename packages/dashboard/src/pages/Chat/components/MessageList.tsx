@@ -108,6 +108,7 @@ function MessageListInner(
     projectStyle,
     onTurnRailVisibilityChange,
     turnStatusNotice,
+    turnNotice,
   } = props;
 
   const { t } = useTranslation();
@@ -613,6 +614,15 @@ function MessageListInner(
     scrollToBottom(true, true);
   }, [isStreaming, messages, scrollToBottom]);
 
+  const attachTurnNoticeToLastAssistant = Boolean(
+    turnNotice && lastAssistantGroupIndex > lastUserGroupIndex,
+  );
+  const inlineTurnNotice = attachTurnNoticeToLastAssistant
+    ? turnNotice
+    : undefined;
+  const fallbackTurnNotice =
+    turnNotice && !attachTurnNoticeToLastAssistant ? turnNotice : undefined;
+
   const groupContext = useMemo<GroupRenderContext>(
     () => ({
       agentId,
@@ -640,6 +650,7 @@ function MessageListInner(
       projectStyle,
       registerBubbleRef,
       targetAnchorKey,
+      turnNotice: inlineTurnNotice,
     }),
     [
       agentId,
@@ -667,6 +678,7 @@ function MessageListInner(
       projectStyle,
       registerBubbleRef,
       targetAnchorKey,
+      inlineTurnNotice,
     ],
   );
 
@@ -702,6 +714,11 @@ function MessageListInner(
             />
           </div>
         )}
+        {fallbackTurnNotice ? (
+          <div className={cn(TURN_INSET_CLASS, "-mt-1")}>
+            <div className="min-w-0 pb-3">{fallbackTurnNotice}</div>
+          </div>
+        ) : null}
         {turnStatusNotice}
         {refreshFooter}
       </>
@@ -714,6 +731,7 @@ function MessageListInner(
       generatingMembersOnly,
       liveSpeakerNames,
       agentId,
+      fallbackTurnNotice,
       turnStatusNotice,
       refreshFooter,
     ],
@@ -721,6 +739,7 @@ function MessageListInner(
 
   const hasFooter =
     showGenerating ||
+    Boolean(fallbackTurnNotice) ||
     Boolean(turnStatusNotice) ||
     Boolean(refreshFooter) ||
     Boolean(historyHasNewer);
