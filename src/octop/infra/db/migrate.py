@@ -3381,6 +3381,7 @@ def _ensure_project_workspaces_schema(db: DatabasePool) -> None:
         _ensure_column(db, "threads", "turn_lease_owner", "TEXT")
         _ensure_column(db, "threads", "turn_lease_token", "TEXT")
         _ensure_column(db, "threads", "turn_lease_until", stamp)
+        _ensure_column(db, "threads", "archived_at", stamp)
         if db.dialect == "postgresql":
             _drop_agent_fk_pg(db, "threads")
         else:
@@ -3389,6 +3390,10 @@ def _ensure_project_workspaces_schema(db: DatabasePool) -> None:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_threads_user_workspace "
                 "ON threads(user_id, workspace_id, last_active DESC)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_threads_user_archived "
+                "ON threads(user_id, archived_at, last_active DESC)"
             )
     if _table_exists(db, "sessions"):
         if db.dialect == "postgresql":

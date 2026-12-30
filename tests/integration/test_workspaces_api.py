@@ -471,3 +471,174 @@ async def test_workspace_mention_index_lists_files_and_skips_ignored_dirs(
     assert all(
         not p.startswith(".git/") and not p.startswith("node_modules/") for p in body["paths"]
     )
+
+
+async def test_archive_bot_and_project_threads_and_auto_unarchive(
+    env_with_agent: Any,
+    tmp_path: Path,
+) -> None:
+    client, srv, auth, aid = env_with_agent
+    proj = tmp_path / "archive-proj"
+    proj.mkdir()
+
+    r_ws = await client.post("/api/workspaces", json={"path": str(proj)}, headers=auth)
+    assert r_ws.status_code == 200, r_ws.text
+    ws_id = r_ws.json()["workspace"]["workspace_id"]
+
+    # Create a bot thread and a decoupled project thread.
+    r_bot = await client.post(f"/api/agents/{aid}/threads", headers=auth)
+    assert r_bot.status_code == 201, r_bot.text
+    bot_tid = r_bot.json()["thread_id"]
+    srv.services.thread_repo.set_title_if_null(bot_tid, "Bot archive test")
+    srv.services.thread_repo.touch_last_active(bot_tid)
+    srv.services.thread_repo.set_pinned(bot_tid, True)
+    srv.services.session_repo.increment_unread(r_bot.json()["session_key"], delta=2)
+    srv.services.thread_message_repo.append_if_ready(
+        bot_tid,
+        [
+            ThreadMessageInput(
+                message_id="mb1",
+                role="user",
+                message_json='{"role":"user","content":"hello"}',
+                created_at=1,
+            )
+        ],
+    )
+
+    r_proj = await client.post(f"/api/workspaces/{ws_id}/threads", headers=auth)
+    assert r_proj.status_code == 201, r_proj.text
+    proj_tid = r_proj.json()["thread_id"]
+    srv.services.thread_repo.set_title_if_null(proj_tid, "Project archive test")
+    srv.services.thread_repo.touch_last_active(proj_tid)
+    srv.services.thread_message_repo.append_if_ready(
+        proj_tid,
+        [
+            ThreadMessageInput(
+                message_id="mp1",
+                role="user",
+                message_json='{"role":"user","content":"world"}',
+                created_at=2,
+            )
+        ],
+    )
+
+    # Archive bot thread while passing pinned=True -> archive wins and clears pin.
+    r_arch_bot = await client.patch(
+        f"/api/agents/{aid}/threads/{bot_tid}",
+        json={"archived": True, "pinned": True},
+        headers=auth,
+    )
+    assert r_arch_bot.status_code == 200, r_arch_bot.text
+    arch_bot_body = r_arch_bot.json()
+    assert arch_bot_body["archived"] is True
+    assert isinstance(arch_bot_body["archived_at"], int)
+    assert arch_bot_body["pinned"] is False
+    # Virtual dashboard session unbound & unread cleared.
+    assert srv.services.session_repo.get(r_bot.json()["session_key"]) is None
+
+    # Pinning an already-archived thread without unarchiving is rejected.
+    r_pin_archived = await client.patch(
+        f"/api/agents/{aid}/threads/{bot_tid}",
+        json={"pinned": True},
+        headers=auth,
+    )
+    assert r_pin_archived.status_code == 400
+    assert r_pin_archived.json()["error"]["code"] == "WORKSPACE_OP_UNSUPPORTED"
+
+    # Active turn blocks archiving.
+    hub = srv.app_runtime.gateway.ws_hub
+    orig_is_active = hub.is_turn_active
+    hub.is_turn_active = lambda tid: tid == proj_tid  # type: ignore[method-assign]
+    try:
+        r_busy = await client.patch(
+            f"/api/workspaces/{ws_id}/threads/{proj_tid}",
+            json={"archived": True},
+            headers=auth,
+        )
+        assert r_busy.status_code == 409, r_busy.text
+        assert r_busy.json()["error"]["code"] == "THREAD_TURN_ACTIVE"
+    finally:
+        hub.is_turn_active = orig_is_active  # type: ignore[method-assign]
+
+    # Archive project thread via symmetric /workspaces route.
+    r_arch_proj = await client.patch(
+        f"/api/workspaces/{ws_id}/threads/{proj_tid}",
+        json={"archived": True},
+        headers=auth,
+    )
+    assert r_arch_proj.status_code == 200, r_arch_proj.text
+    assert r_arch_proj.json()["archived"] is True
+
+    # /workspaces/tree hides archived threads by default and exposes accurate counts.
+    r_tree = await client.get("/api/workspaces/tree", headers=auth)
+    assert r_tree.status_code == 200, r_tree.text
+    tree = r_tree.json()
+    assert tree["archived_total"] == 2
+    assert tree["agent_archived_counts"][aid] == 1
+    ws_entry = next(w for w in tree["workspaces"] if w["workspace_id"] == ws_id)
+    assert ws_entry["archived_thread_count"] == 1
+    assert ws_entry["threads"] == []
+    assert all(th["thread_id"] != bot_tid for th in tree["agent_threads"].get(aid, []))
+
+    # ?archived=archived shows them in /tree.
+    r_tree_arch = await client.get("/api/workspaces/tree?archived=archived", headers=auth)
+    assert r_tree_arch.status_code == 200
+    tree_arch = r_tree_arch.json()
+    ws_entry_arch = next(w for w in tree_arch["workspaces"] if w["workspace_id"] == ws_id)
+    assert [th["thread_id"] for th in ws_entry_arch["threads"]] == [proj_tid]
+    assert [th["thread_id"] for th in tree_arch["agent_threads"][aid]] == [bot_tid]
+
+    # /threads/archived supports scope and keyword filtering.
+    r_list_all = await client.get("/api/threads/archived", headers=auth)
+    assert r_list_all.status_code == 200, r_list_all.text
+    assert r_list_all.json()["total"] == 2
+
+    r_list_ws = await client.get(
+        f"/api/threads/archived?scope=workspace&workspace_id={ws_id}", headers=auth
+    )
+    assert r_list_ws.status_code == 200
+    assert [it["thread_id"] for it in r_list_ws.json()["items"]] == [proj_tid]
+
+    r_list_bot = await client.get(
+        f"/api/threads/archived?scope=bot&agent_id={aid}&q=archive", headers=auth
+    )
+    assert r_list_bot.status_code == 200
+    assert [it["thread_id"] for it in r_list_bot.json()["items"]] == [bot_tid]
+
+    # Viewing history returns archived metadata and does NOT unarchive.
+    r_hist = await client.get(f"/api/workspaces/{ws_id}/threads/{proj_tid}/history", headers=auth)
+    assert r_hist.status_code == 200, r_hist.text
+    assert r_hist.json()["archived"] is True
+    assert isinstance(r_hist.json()["archived_at"], int)
+    assert srv.services.thread_repo.get(proj_tid).archived is True
+
+    # Sending without thread_id creates a new thread instead of reviving the archived bot thread.
+    user_obj = srv.services.user_repo.get(1)
+    prepared_new = await prepare_dashboard_turn(
+        srv,
+        agent_id=aid,
+        user=user_obj,
+        turn=ChatTurnBody(text="fresh chat"),
+    )
+    assert prepared_new.thread_id != bot_tid
+    assert srv.services.thread_repo.get(bot_tid).archived is True
+
+    # Sending explicitly to the archived project thread auto-unarchives it.
+    prepared_revive = await prepare_dashboard_turn(
+        srv,
+        agent_id=ws_id,
+        user=user_obj,
+        turn=ChatTurnBody(thread_id=proj_tid, text="continue"),
+    )
+    assert prepared_revive.thread_id == proj_tid
+    assert srv.services.thread_repo.get(proj_tid).archived is False
+
+    # Explicit unarchive on bot thread restores it.
+    r_unarch = await client.patch(
+        f"/api/agents/{aid}/threads/{bot_tid}",
+        json={"archived": False},
+        headers=auth,
+    )
+    assert r_unarch.status_code == 200, r_unarch.text
+    assert r_unarch.json()["archived"] is False
+    assert r_unarch.json()["archived_at"] is None

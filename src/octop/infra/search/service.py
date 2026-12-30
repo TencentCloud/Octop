@@ -144,6 +144,7 @@ class GlobalSearchService:
                 thread_id=None,
                 after=None,
                 limit=page_limit,
+                include_archived=False,
             )
             agent_names = agent_names_from_snapshot(conn, [t.agent_id for t in threads])
             projections = projections_from_snapshot(conn, [t.thread_id for t in threads])
@@ -160,6 +161,8 @@ class GlobalSearchService:
                 generation=projections.get(t.thread_id, ("pending", 1))[1],
                 role="title",
                 agent_name=agent_names.get(t.agent_id),
+                archived=t.archived,
+                archived_at=t.archived_at,
             )
             for t in threads
         )
@@ -578,6 +581,8 @@ class GlobalSearchService:
                 generation=_as_int(cand.get("generation")) or generation,
                 role="title",
                 agent_name=agent_names.get(thread.agent_id),
+                archived=thread.archived,
+                archived_at=thread.archived_at,
             )
         parsed_generation = _as_int(cand.get("generation") or 1)
         seq = _as_int(cand.get("msg_seq"))
@@ -617,6 +622,8 @@ class GlobalSearchService:
             generation=generation,
             role=role,
             agent_name=agent_names.get(thread.agent_id),
+            archived=thread.archived,
+            archived_at=thread.archived_at,
         )
 
 

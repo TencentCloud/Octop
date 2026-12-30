@@ -127,6 +127,8 @@ class ConversationHitItem:
     generation: int
     role: ConversationHitRole = "title"
     agent_name: str | None = None
+    archived: bool = False
+    archived_at: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -141,6 +143,8 @@ class ConversationHitItem:
             "generation": self.generation,
             "role": self.role,
             "agent_name": self.agent_name,
+            "archived": self.archived,
+            "archived_at": self.archived_at,
         }
 
 
