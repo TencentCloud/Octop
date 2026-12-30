@@ -1,135 +1,293 @@
 import type { ReactNode } from "react";
+import { cn } from "@octop/ui";
 
 /**
- * Line illustrations for the project dock launcher cards.
+ * Miniature scenes for the project dock launcher cards.
  *
- * One shared grammar keeps the set calm and consistent: a 120x72 canvas drawn
- * 1:1, 1.5px neutral outlines, faint neutral details, and exactly one accent
- * (`currentColor`, set per illustration) marking what the tool is about.
+ * Shared grammar: a flat pastel stage, paper-like objects cropped by the
+ * stage's bottom edge, one hue family per tool, and real workspace data where
+ * we have it. Placeholder bars stand in when we don't; never invent names.
  */
-const OUTLINE = "fill-background stroke-foreground/30";
-const DETAIL = "stroke-foreground/18";
+const PAPER =
+  "border border-black/8 bg-white shadow-[0_1px_4px_rgb(0_0_0/0.05)] dark:border-white/10 dark:bg-zinc-900";
 
-function Illustration({
-  accentClass,
+function Stage({
+  className,
   children,
 }: {
-  accentClass: string;
+  className: string;
   children: ReactNode;
 }) {
   return (
-    <svg
-      viewBox="0 0 120 72"
-      width="120"
-      height="72"
-      fill="none"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={accentClass}
-    >
+    <div className={cn("relative h-26 w-full overflow-hidden", className)}>
       {children}
-    </svg>
+    </div>
   );
 }
 
-/** Prompt with a waiting cursor. */
-export function TerminalIllustration() {
+function Bar({ className }: { className?: string }) {
   return (
-    <Illustration accentClass="text-emerald-500 dark:text-emerald-400">
-      <rect x="22" y="10" width="76" height="52" rx="9" className={OUTLINE} />
-      <path d="M36 28L44 36L36 44" className="stroke-foreground/55" />
-      <path d="M52 44H64" stroke="currentColor" strokeWidth="2.5" />
-    </Illustration>
+    <span
+      className={cn(
+        "block h-1 rounded-full bg-zinc-200 dark:bg-zinc-700",
+        className,
+      )}
+    />
   );
 }
 
-/** Page frame with a pointer. */
+/** Split session running off the right edge, prompt waiting. */
+export function TerminalIllustration({
+  projectName,
+}: {
+  projectName?: string | null;
+}) {
+  return (
+    <Stage className="bg-[#e3e6ea] dark:bg-[#25282d]">
+      <div className="absolute top-5 right-0 bottom-0 left-5 flex rounded-tl-lg bg-[#1f2732] font-mono text-[10px] leading-none dark:bg-[#0d1116]">
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5 p-3">
+          <span className="flex gap-1.5 text-slate-400">
+            <span className="shrink-0">cd</span>
+            {projectName ? (
+              <span className="truncate text-slate-100">{projectName}</span>
+            ) : (
+              <span className="text-slate-100">~</span>
+            )}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="text-[#7fcdb4]">$</span>
+            <span className="h-3 w-1.25 bg-[#7fcdb4]" />
+          </span>
+        </div>
+        <div className="flex w-[30%] flex-col gap-2 border-l border-white/10 px-2.5 py-3.5">
+          <Bar className="w-full bg-white/22 dark:bg-white/22" />
+          <Bar className="w-2/3 bg-white/14 dark:bg-white/14" />
+          <Bar className="w-5/6 bg-white/14 dark:bg-white/14" />
+          <Bar className="w-1/2 bg-[#7fcdb4]/60 dark:bg-[#7fcdb4]/60" />
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
+/** Tabbed window open on a landing page. */
 export function BrowserIllustration() {
   return (
-    <Illustration accentClass="text-sky-500 dark:text-sky-400">
-      <rect x="22" y="10" width="76" height="52" rx="9" className={OUTLINE} />
-      <path d="M22 25H98" className={DETAIL} />
-      <path d="M32 17.5H33M39 17.5H40" className="stroke-foreground/30" />
-      <path d="M50 17.5H78" className={DETAIL} />
-      <path
-        d="M56 34L73 40.5L65.5 43.5L62.5 51Z"
-        fill="currentColor"
-        stroke="currentColor"
-      />
-    </Illustration>
+    <Stage className="bg-[#dbe6f4] dark:bg-[#1d2835]">
+      <div className="absolute inset-x-5 top-4 bottom-0">
+        <div className="flex h-3.5 items-end gap-1 pl-2">
+          <span className="flex h-full w-12 items-center gap-1 rounded-t-md bg-white px-1.5 dark:bg-zinc-900">
+            <span className="size-1.5 shrink-0 rounded-full bg-[#5b8fd0]" />
+            <Bar className="w-full" />
+          </span>
+          <span className="h-2.5 w-8 rounded-t-md bg-white/55 dark:bg-white/8" />
+        </div>
+        <div className="flex h-full flex-col rounded-t-lg bg-white shadow-[0_1px_4px_rgb(0_0_0/0.05)] dark:bg-zinc-900">
+          <div className="px-2.5 pt-2">
+            <span className="block h-2 rounded-full bg-[#eef2f8] dark:bg-white/7" />
+          </div>
+          <div className="flex items-start gap-3 px-3 pt-3.5">
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <Bar className="h-1.5 w-full bg-[#4a5566] dark:bg-zinc-400" />
+              <Bar className="h-1.5 w-3/5 bg-[#4a5566] dark:bg-zinc-400" />
+              <span className="mt-1.5 h-3 w-8 rounded-full bg-[#5b8fd0]" />
+            </div>
+            <span className="relative h-14 w-[42%] shrink-0 overflow-hidden rounded-md bg-[#cfdff2] dark:bg-[#2a3d54]">
+              <span className="absolute top-4 left-1/2 size-14 -translate-x-1/3 rounded-full bg-[#8db3e0] dark:bg-[#4a73a3]" />
+              <span className="absolute top-2 left-2 size-3.5 rounded-full bg-[#f0c978]" />
+            </span>
+          </div>
+        </div>
+      </div>
+    </Stage>
   );
 }
 
-/** Folder with a sheet peeking out. */
-export function FilesIllustration() {
+/** Open folder holding the most recent changed file, when there is one. */
+export function FilesIllustration({ fileName }: { fileName?: string | null }) {
   return (
-    <Illustration accentClass="text-amber-500 dark:text-amber-400">
-      <path
-        d="M28 39V19C28 15.7 30.7 13 34 13H47C49 13 50.8 13.9 52 15.5L54.5 19H86C89.3 19 92 21.7 92 25V39"
-        className={OUTLINE}
-      />
-      <path
-        d="M38 39V29C38 27.3 39.3 26 41 26H79C80.7 26 82 27.3 82 29V39"
-        className={OUTLINE}
-      />
-      <path d="M46 32H62" stroke="currentColor" strokeWidth="2.5" />
-      <path
-        d="M28 39H92V55C92 58.9 88.9 62 85 62H35C31.1 62 28 58.9 28 55Z"
-        className={OUTLINE}
-      />
-    </Illustration>
+    <Stage className="bg-[#f5ecd3] dark:bg-[#2c271b]">
+      <div className="absolute inset-x-6 top-5 bottom-0">
+        <span className="absolute top-0 left-0 h-5 w-2/5 rounded-t-lg bg-[#dcb766] dark:bg-[#6f5828]" />
+        <span className="absolute inset-x-0 top-2.5 bottom-0 rounded-tr-lg bg-[#dcb766] dark:bg-[#6f5828]" />
+        <span
+          className={cn(
+            "absolute inset-x-4 top-5 h-12 rotate-2 rounded-md",
+            PAPER,
+          )}
+        />
+        <div
+          className={cn(
+            "absolute inset-x-2.5 top-6.5 flex h-12 flex-col gap-1.5 rounded-md px-2 pt-1.75",
+            PAPER,
+          )}
+        >
+          {fileName ? (
+            <span className="truncate font-mono text-[9px] leading-tight text-zinc-600 dark:text-zinc-300">
+              {fileName}
+            </span>
+          ) : (
+            <Bar className="mt-1 w-3/5" />
+          )}
+        </div>
+        <span className="absolute -inset-x-1 top-12 bottom-0 rounded-t-lg bg-[#ecce8c] dark:bg-[#93763a]" />
+        <span className="absolute top-15 left-2 h-1 w-6 rounded-full bg-[#a57f2f]/35 dark:bg-black/25" />
+      </div>
+    </Stage>
   );
 }
 
-/** Main line with one branch in flight. */
-export function GitIllustration() {
+/** Commit graph with the current branch at its tip. */
+export function GitIllustration({
+  branch,
+  added = 0,
+  removed = 0,
+}: {
+  branch?: string | null;
+  added?: number;
+  removed?: number;
+}) {
+  const hasDiff = added > 0 || removed > 0;
   return (
-    <Illustration accentClass="text-violet-500 dark:text-violet-400">
-      <path d="M22 50H98" className="stroke-foreground/30" />
-      <path
-        d="M36 50C50 50 46 22 62 22H78"
-        stroke="currentColor"
-        className="opacity-60"
-      />
-      <circle cx="36" cy="50" r="5" className={OUTLINE} />
-      <circle cx="78" cy="50" r="5" className={OUTLINE} />
-      <circle cx="82" cy="22" r="5" fill="currentColor" stroke="none" />
-    </Illustration>
+    <Stage className="bg-[#e5e0f2] dark:bg-[#272335]">
+      <div
+        className={cn(
+          PAPER,
+          "absolute top-5 right-5 bottom-0 left-5 rounded-t-lg border-b-0",
+        )}
+      >
+        <svg
+          viewBox="0 0 32 84"
+          width="32"
+          height="84"
+          fill="none"
+          strokeWidth="1.5"
+          className="absolute top-0 left-1"
+        >
+          <path
+            d="M11 40V84"
+            className="stroke-zinc-300 dark:stroke-zinc-600"
+          />
+          <path d="M22 17V32C22 46 11 44 11 60" className="stroke-[#a08cd4]" />
+          <circle
+            cx="11"
+            cy="38"
+            r="3"
+            className="fill-white stroke-zinc-300 dark:fill-zinc-900 dark:stroke-zinc-600"
+          />
+          <circle
+            cx="11"
+            cy="60"
+            r="3"
+            className="fill-white stroke-zinc-300 dark:fill-zinc-900 dark:stroke-zinc-600"
+          />
+          <circle cx="22" cy="17" r="6" className="fill-[#7d63c2]/18" />
+          <circle
+            cx="22"
+            cy="17"
+            r="3.25"
+            className="fill-[#7d63c2] dark:fill-[#a08cd4]"
+          />
+        </svg>
+        <div className="absolute top-2.75 right-3 left-10 flex h-3 items-center">
+          {branch ? (
+            <span className="truncate font-mono text-[10px] leading-tight text-[#5f479f] dark:text-[#bfb0e8]">
+              {branch}
+            </span>
+          ) : (
+            <Bar className="w-3/5 bg-[#c9bee6] dark:bg-[#5d5085]" />
+          )}
+        </div>
+        <div className="absolute top-8 right-3 left-10 flex h-3 items-center">
+          {hasDiff ? (
+            <span className="flex gap-1.5 font-mono text-[9px] leading-none tabular-nums">
+              <span className="text-[#3d8a62] dark:text-[#74bf99]">
+                +{added}
+              </span>
+              <span className="text-[#c25b62] dark:text-[#dd8a8f]">
+                −{removed}
+              </span>
+            </span>
+          ) : (
+            <Bar className="w-1/2" />
+          )}
+        </div>
+        <Bar className="absolute top-14.5 left-10 w-2/5" />
+      </div>
+    </Stage>
   );
 }
 
-/** Finished document on top of an earlier one. */
+/** A picture, a chart and a page: the kinds of things a run leaves behind. */
 export function ArtifactsIllustration() {
   return (
-    <Illustration accentClass="text-orange-500 dark:text-orange-400">
-      <rect x="50" y="8" width="36" height="46" rx="6" className={OUTLINE} />
-      <path
-        d="M34 24C34 20.7 36.7 18 40 18H60L72 30V58C72 61.3 69.3 64 66 64H40C36.7 64 34 61.3 34 58Z"
-        className={OUTLINE}
-      />
-      <path
-        d="M60 18V26C60 28.2 61.8 30 64 30H72"
-        className="stroke-foreground/30"
-      />
-      <path d="M43 42H57" stroke="currentColor" strokeWidth="2.5" />
-      <path d="M43 51H63" className={DETAIL} />
-    </Illustration>
+    <Stage className="bg-[#f6e1d6] dark:bg-[#30241e]">
+      <div className="absolute inset-y-0 left-1/2 w-29 -translate-x-1/2">
+        <div
+          className={cn(
+            "absolute top-4 right-0 h-12 w-17 rounded-lg p-1",
+            PAPER,
+          )}
+        >
+          <svg
+            viewBox="0 0 68 44"
+            className="size-full rounded-sm"
+            preserveAspectRatio="xMidYMid slice"
+          >
+            <path
+              d="M0 0H68V44H0Z"
+              className="fill-[#f5d5c4] dark:fill-[#4a352b]"
+            />
+            <circle cx="50" cy="13" r="5" className="fill-[#efae8b]" />
+            <path
+              d="M0 44V32L18 17L36 34L46 26L68 42V44Z"
+              className="fill-[#dc8a62] dark:fill-[#b06c4b]"
+            />
+          </svg>
+        </div>
+        <div
+          className={cn(
+            "absolute top-8 left-0 flex h-20 w-14.5 flex-col gap-1.5 rounded-lg p-2.25",
+            PAPER,
+          )}
+        >
+          <Bar className="h-1.5 w-3/5 bg-zinc-500 dark:bg-zinc-300" />
+          <Bar className="w-full" />
+          <Bar className="w-5/6" />
+          <Bar className="w-full" />
+          <Bar className="w-2/3" />
+        </div>
+        <div
+          className={cn(
+            "absolute top-14 right-1.5 flex h-14 w-13 items-end gap-0.75 rounded-lg px-2.25 pb-3.5",
+            PAPER,
+          )}
+        >
+          <span className="h-3 flex-1 rounded-t-[2px] bg-[#f3d0bd] dark:bg-[#5c4236]" />
+          <span className="h-5 flex-1 rounded-t-[2px] bg-[#eab497] dark:bg-[#8a5f49]" />
+          <span className="h-4 flex-1 rounded-t-[2px] bg-[#f3d0bd] dark:bg-[#5c4236]" />
+          <span className="h-7.5 flex-1 rounded-t-[2px] bg-[#d97a4e]" />
+        </div>
+      </div>
+    </Stage>
   );
 }
 
-/** Steps leading to the current one. */
+/** Step waterfall, latest step still running. */
 export function TrajectoryIllustration() {
   return (
-    <Illustration accentClass="text-teal-500 dark:text-teal-400">
-      <path
-        d="M28 52H40C46 52 46 36 52 36H66C72 36 72 20 78 20H88"
-        className="stroke-foreground/30"
-      />
-      <circle cx="28" cy="52" r="5" className={OUTLINE} />
-      <circle cx="59" cy="36" r="5" className={OUTLINE} />
-      <circle cx="92" cy="20" r="5" fill="currentColor" stroke="none" />
-    </Illustration>
+    <Stage className="bg-[#dbebe1] dark:bg-[#1d2b24]">
+      <div
+        className={cn(
+          PAPER,
+          "absolute inset-x-5 top-5 bottom-0 flex flex-col gap-2.5 rounded-t-lg border-b-0 px-3 pt-3.5",
+        )}
+      >
+        <span className="h-2 w-[34%] rounded-full bg-[#c4e0d0] dark:bg-[#2f4a3d]" />
+        <span className="ml-[22%] h-2 w-[42%] rounded-full bg-[#96c9ae] dark:bg-[#46705b]" />
+        <span className="ml-[50%] h-2 w-[24%] rounded-full bg-[#c4e0d0] dark:bg-[#2f4a3d]" />
+        <span className="ml-[62%] h-2 w-[38%] rounded-full bg-[#4d9f76]" />
+      </div>
+    </Stage>
   );
 }
