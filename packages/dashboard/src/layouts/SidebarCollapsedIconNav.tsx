@@ -98,7 +98,7 @@ export default function SidebarCollapsedIconNav({
                   className={cn(
                     "pointer-events-none absolute top-1/2 left-1/2 z-1 inline-flex size-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-0 bg-sidebar p-0 text-muted-foreground opacity-0 transition-[opacity,color,background-color] duration-150",
                     "hover:bg-sidebar-accent hover:text-foreground",
-                    "focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                    "focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12",
                     "group-hover/chat:pointer-events-auto group-hover/chat:opacity-100",
                   )}
                   onClick={(event) => {

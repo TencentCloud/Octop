@@ -430,7 +430,6 @@ export function StorageBackendDrawer({
             {/* Advanced JSON */}
             <Collapse
               ghost
-              destroyOnHidden
               className="mb-4 [&_[data-slot=accordion-item]]:border-0 [&_[data-slot=collapse-header]]:px-0 [&_[data-slot=collapse-header]]:py-1.5 [&_[data-slot=accordion-content]>div]:px-0 [&_[data-slot=accordion-content]>div]:pt-2 [&_[data-slot=accordion-content]>div]:pb-0"
               items={[
                 {

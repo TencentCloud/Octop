@@ -58,7 +58,6 @@ export function AtlasToolbar({
         <Dropdown
           trigger={["click"]}
           placement="bottomLeft"
-          autoFocus
           open={viewsOpen}
           onOpenChange={setViewsOpen}
           menu={{

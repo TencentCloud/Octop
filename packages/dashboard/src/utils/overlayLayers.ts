@@ -17,7 +17,7 @@ export function chromeSlot(): HTMLElement {
 }
 
 /**
- * Lower flex slot, under the caption menu. antd popups and toasts mount here
+ * Lower flex slot, under the caption menu. Popups and toasts mount here
  * so they fill the page and cannot cover the menu.
  */
 export function popupLayer(): HTMLElement {

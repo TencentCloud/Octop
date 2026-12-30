@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { isSensitiveKey } from "../utils";
 
 const INPUT_GROUP_CLASS =
-  "group flex h-10 min-w-45 flex-1 basis-0 items-center overflow-hidden rounded-md border border-input bg-background transition-all duration-150 has-[input:disabled]:bg-background focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 max-md:w-full max-md:min-w-0 max-md:flex-none";
+  "group flex h-10 min-w-45 flex-1 basis-0 items-center overflow-hidden rounded-md border border-input bg-background transition-all duration-150 has-[input:disabled]:bg-background focus-within:border-(--border-strong) focus-within:ring-2 focus-within:ring-black/8 dark:focus-within:ring-white/12 max-md:w-full max-md:min-w-0 max-md:flex-none";
 const INPUT_LABEL_CLASS =
   "min-w-15 shrink-0 select-none border-r border-border bg-background px-3.5 text-center text-[13px] font-medium leading-10 whitespace-nowrap text-muted-foreground transition-all duration-150 group-focus-within:bg-primary/10 group-focus-within:text-primary max-md:min-w-12 max-md:px-2.5 max-md:text-[13px]";
 const INPUT_FIELD_CLASS =

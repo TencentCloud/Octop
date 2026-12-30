@@ -44,7 +44,7 @@ export function ChatInputBody(outer: ChatInputBodyProps) {
         className={cn(
           "chat-input-wrapper relative mx-auto my-0 min-h-0 w-full max-w-(--chat-column-max,960px) min-w-70 rounded-2xl border border-border bg-white px-3 pt-2 pb-2 shadow-(--shadow-surface) transition-[border-color,box-shadow,transform] duration-200 ease-(--octop-ease) hover:border-(--border-strong) focus-within:border-(--border-strong) focus-within:bg-white focus-within:ring-0 dark:bg-card dark:focus-within:bg-card max-md:min-h-0 max-md:px-3 max-md:py-2.5",
           outer.showDrop &&
-            "scale-[1.005] border-(--focus-accent) bg-accent ring-[3px] ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)]",
+            "scale-[1.005] border-(--border-strong) bg-accent ring-2 ring-black/8 dark:ring-white/12",
         )}
       >
         {outer.showDrop && (

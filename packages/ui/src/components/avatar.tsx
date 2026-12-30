@@ -15,7 +15,6 @@ export interface AvatarProps extends AvatarPrimitive.Root.Props {
   size?: number | "small" | "default" | "large";
   shape?: "circle" | "square";
   onError?: () => void;
-  [key: string]: any;
 }
 
 function AvatarImage({ className, ...props }: AvatarImageProps) {

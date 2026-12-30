@@ -157,7 +157,7 @@ export function MarkdownCopy({
             value={editable ? editContent : content}
             onChange={handleContentChange}
             {...defaultTextareaProps}
-            className="flex-1 font-mono text-[13px] resize-none min-h-75 max-h-75 p-3 border border-input rounded-md bg-background text-foreground transition-[border-color] duration-150 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20"
+            className="flex-1 font-mono text-[13px] resize-none min-h-75 max-h-75 p-3 border border-input rounded-md bg-background text-foreground transition-[border-color] duration-150 focus:border-(--border-strong) focus:outline-none focus:ring-2 focus:ring-black/8 dark:focus:ring-white/12"
             readOnly={!editable || textareaProps.disabled}
           />
         </div>

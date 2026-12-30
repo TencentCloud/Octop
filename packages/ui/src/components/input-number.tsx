@@ -88,13 +88,13 @@ export const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(
         style={style}
       >
         {addonBefore ? (
-          <span className="flex items-center rounded-l-md border border-r-0 border-input bg-muted px-3 text-sm text-muted-foreground">
+          <span className="flex items-center rounded-l-[8px] border border-r-0 border-input bg-muted px-3 text-sm text-muted-foreground">
             {addonBefore}
           </span>
         ) : null}
         <div
           className={cn(
-            "flex w-full items-center gap-1 rounded-md border border-input bg-transparent shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30",
+            "flex w-full items-center gap-1 rounded-[8px] border border-input bg-background-primary-default shadow-(--shadow-surface) transition-[color,border-color,box-shadow,background-color] duration-150 hover:border-border-button-hover focus-within:border-(--border-strong) focus-within:ring-2 focus-within:ring-black/8 dark:focus-within:ring-white/12",
             controls ? "py-0.5 pr-0.5 pl-3" : "px-3",
             sizeHeight[size] ?? sizeHeight.middle,
             statusClass(status),

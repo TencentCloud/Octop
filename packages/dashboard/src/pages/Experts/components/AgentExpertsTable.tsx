@@ -328,7 +328,7 @@ export default function AgentExpertsTable({
               }
             >
               <span
-                className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-muted/70 after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-black/[0.08] after:content-[''] dark:bg-white/[0.10] dark:after:border-white/[0.16] has-[[data-avatar-frame]]:!bg-transparent has-[[data-avatar-frame]]:after:hidden"
+                className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-[8px]"
                 style={{
                   color: row.color || "#6366f1",
                 }}

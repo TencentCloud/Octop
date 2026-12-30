@@ -119,7 +119,6 @@ export function JobDetailDrawer({
           {/* Basic information */}
           <Divider
             orientation="left"
-            orientationMargin={0}
             style={{ fontSize: 13, fontWeight: 600, marginTop: 0 }}
           >
             {t("cronJobs.form.sectionBasic")}
@@ -165,11 +164,7 @@ export function JobDetailDrawer({
           </Descriptions>
 
           {/* Schedule settings */}
-          <Divider
-            orientation="left"
-            orientationMargin={0}
-            style={{ fontSize: 13, fontWeight: 600 }}
-          >
+          <Divider orientation="left" style={{ fontSize: 13, fontWeight: 600 }}>
             {t("cronJobs.form.sectionSchedule")}
           </Divider>
           <Descriptions
@@ -218,11 +213,7 @@ export function JobDetailDrawer({
             )}
           </Descriptions>
 
-          <Divider
-            orientation="left"
-            orientationMargin={0}
-            style={{ fontSize: 13, fontWeight: 600 }}
-          >
+          <Divider orientation="left" style={{ fontSize: 13, fontWeight: 600 }}>
             {t("cronJobs.form.sectionTask")}
           </Divider>
           <Descriptions
@@ -268,11 +259,7 @@ export function JobDetailDrawer({
             </Descriptions.Item>
           </Descriptions>
 
-          <Divider
-            orientation="left"
-            orientationMargin={0}
-            style={{ fontSize: 13, fontWeight: 600 }}
-          >
+          <Divider orientation="left" style={{ fontSize: 13, fontWeight: 600 }}>
             {t("cronJobs.form.sectionRouting")}
           </Divider>
           <Descriptions

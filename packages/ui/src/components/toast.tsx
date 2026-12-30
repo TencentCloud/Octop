@@ -421,7 +421,6 @@ export interface NotificationConfig extends MessageConfig {
   pauseOnHover?: boolean;
   closeIcon?: ReactNode;
   role?: string;
-  [key: string]: any;
 }
 
 const activeNoticeLocations = new Map<string, "top" | "corner">();

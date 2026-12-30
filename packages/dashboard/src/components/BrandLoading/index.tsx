@@ -28,13 +28,23 @@ export default function BrandLoading({ label, viewport }: BrandLoadingProps) {
       className={cn(
         "box-border flex w-full items-center justify-center bg-background px-6 py-8 dark:bg-[#151517]",
         viewport
-          ? "fixed inset-0 z-30 min-h-dvh bg-[radial-gradient(ellipse_360%_420px_at_50%_0,color-mix(in_srgb,var(--primary)_11%,transparent),transparent_72%)]"
+          ? "fixed inset-0 z-30 min-h-dvh overflow-hidden"
           : "absolute inset-0",
       )}
       role="status"
       aria-live="polite"
     >
-      <div className="flex flex-col items-center animate-[octop-brand-loading-in_420ms_ease-out_both] motion-reduce:animate-none">
+      {viewport && (
+        <div
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+          aria-hidden="true"
+        >
+          <span className="octop-loading-orb octop-loading-orb-1" />
+          <span className="octop-loading-orb octop-loading-orb-2" />
+          <span className="octop-loading-orb octop-loading-orb-3" />
+        </div>
+      )}
+      <div className="relative z-10 flex flex-col items-center animate-[octop-brand-loading-in_420ms_ease-out_both] motion-reduce:animate-none">
         <img
           className="block h-18 w-auto max-w-[min(260px,75vw)] object-contain"
           src={logoSrc}

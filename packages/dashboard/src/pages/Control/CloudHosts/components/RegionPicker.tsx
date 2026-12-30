@@ -7,7 +7,7 @@ const SECTION_TITLE_CLASS = "mb-4 text-sm font-semibold text-foreground";
 const ITEM_CLASS =
   "inline-flex max-w-full cursor-pointer items-baseline self-start rounded-[6px] border-0 bg-transparent px-2.5 py-1.25 text-left text-sm leading-5.5 text-foreground transition-[background,color] duration-120 ease-in-out hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 const TRIGGER_CLASS =
-  "inline-flex h-8 max-w-90 min-w-60 flex-none cursor-pointer items-center gap-1.5 rounded-[8px] border border-input bg-background px-2.5 text-sm text-foreground transition-[border-color,box-shadow] duration-150 ease-in-out hover:enabled:border-(--border-strong) focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none";
+  "inline-flex h-8 max-w-90 min-w-60 flex-none cursor-pointer items-center gap-1.5 rounded-[8px] border border-input bg-background px-2.5 text-sm text-foreground transition-[border-color,box-shadow] duration-150 ease-in-out hover:enabled:border-(--border-strong) focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 focus-visible:outline-none";
 
 export type CloudRegion = { id: string; name: string };
 

@@ -238,11 +238,7 @@ function ExpertIconImage({
   return (
     <span
       data-avatar-frame={reveal ? "" : undefined}
-      className={cn(
-        "relative block flex-none overflow-hidden rounded-[inherit]",
-        reveal &&
-          "bg-muted/75 after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-black/[0.08] after:content-[''] dark:bg-white/[0.12] dark:after:border-white/[0.18]",
-      )}
+      className="relative block flex-none overflow-hidden rounded-[inherit]"
       style={
         fillSlot
           ? { width: "100%", height: "100%" }

@@ -279,13 +279,7 @@ export default function SetupPage() {
               onChange={handleLanguageChange}
             />
           </div>
-          <Steps
-            className="w-full"
-            current={stepIndex}
-            labelPlacement="vertical"
-            responsive={false}
-            items={stepItems}
-          />
+          <Steps className="w-full" current={stepIndex} items={stepItems} />
         </div>
 
         <div

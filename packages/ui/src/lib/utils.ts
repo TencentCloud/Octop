@@ -36,7 +36,7 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export const controlBase =
-  "flex h-9 w-full items-center rounded-md border border-input bg-transparent px-3 text-sm text-foreground shadow-xs transition-[color,box-shadow,border-color] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
+  "flex h-9 w-full items-center rounded-md border border-input bg-transparent px-3 text-sm text-foreground shadow-xs transition-[color,box-shadow,border-color] outline-none placeholder:text-muted-foreground focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function toCssSize(size: number | string | undefined, fallback = 14) {
   if (size === undefined) return fallback;

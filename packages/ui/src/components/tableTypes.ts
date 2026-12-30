@@ -104,7 +104,10 @@ export interface ExpandableConfig<T> {
   defaultExpandAllRows?: boolean;
 }
 
-export interface TableProps<T = any> {
+export interface TableProps<T = any> extends Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "onChange" | "title" | "onScroll"
+> {
   dataSource?: T[];
   columns?: AntColumnType<T>[];
   rowKey?: string | ((record: T, index: number) => Key);
@@ -152,5 +155,4 @@ export interface TableProps<T = any> {
     header?: { cell?: unknown; row?: unknown; wrapper?: unknown };
     body?: { cell?: unknown; row?: unknown; wrapper?: unknown };
   };
-  [key: string]: any;
 }

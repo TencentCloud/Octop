@@ -5,7 +5,7 @@ import { CircleHelp } from "lucide-react";
 
 /**
  * Field-group label row for list sections inside the expert drawers:
- * primary text on the left (matches the antd field-label rule), quiet
+ * primary text on the left (matches the field-label rule), quiet
  * 12px action link on the right (tertiary, brand on hover). Replaces the
  * previous pattern of reusing the runner-field label style, whose large
  * brand-colored link fought the form-label hierarchy.

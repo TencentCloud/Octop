@@ -215,7 +215,7 @@ export default function RootDirSelect({
   const loadDirChildrenRef = useCommittedRef(loadDirChildren);
 
   // Prefetch ancestors shallow→deep from the API, then expand. Expanding before
-  // parents exist makes antd loadData miss child merges; no synthetic path chain.
+  // parents exist makes TreeSelect loadData miss child merges; no synthetic path chain.
   useEffect(() => {
     if (!value) return;
     const ancestors = ancestorDirPaths(value, normalizedRoots);

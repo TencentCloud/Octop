@@ -11,7 +11,7 @@ export const MONO_CLASS =
 export const DOT_CLASS =
   "inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-current";
 export const IP_COPY_CLASS = cn(
-  "inline-flex cursor-pointer items-center gap-1.25 rounded-sm border-0 bg-transparent p-0 text-[11px] text-muted-foreground outline-none hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50",
+  "inline-flex cursor-pointer items-center gap-1.25 rounded-sm border-0 bg-transparent p-0 text-[11px] text-muted-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12",
   MONO_CLASS,
 );
 export const SPEC_CHIP_CLASS =
@@ -19,7 +19,7 @@ export const SPEC_CHIP_CLASS =
 export const SEGMENTED_CLASS =
   "inline-flex gap-0.5 rounded-[7px] border border-border bg-muted p-0.75 whitespace-nowrap";
 export const SEG_BTN_CLASS =
-  "cursor-pointer rounded-[5px] border-0 bg-transparent px-2.5 py-1 text-[11px] leading-[1.65] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50";
+  "cursor-pointer rounded-[5px] border-0 bg-transparent px-2.5 py-1 text-[11px] leading-[1.65] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12";
 export const SEG_ACTIVE_CLASS =
   "bg-background! font-semibold text-foreground! shadow-xs";
 export const KPI_CARD_CLASS =

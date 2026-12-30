@@ -259,7 +259,7 @@ export function useKnowledgeFeatureActions(
       }),
       okText: t("knowledgeBases.downloadModel"),
       cancelText: t("common.cancel"),
-      // Return void so antd closes this confirm immediately. An async onOk
+      // Return void so the modal closes this confirm immediately. An async onOk
       // stays open (OK button loading) until downloadOnnx settles, and
       // Modal.confirm is pinned at z-index 2000, above the progress dialog.
       onOk: () => {

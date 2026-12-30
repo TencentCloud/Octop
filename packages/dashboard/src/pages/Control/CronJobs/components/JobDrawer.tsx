@@ -80,7 +80,6 @@ function SectionHeader({
     <div className="mb-2">
       <Divider
         orientation="left"
-        orientationMargin={0}
         style={{
           marginTop: first ? 0 : undefined,
           marginBottom: 4,
@@ -405,6 +404,8 @@ export function JobDrawer({
                 dependencies={["enabled"]}
                 rules={[
                   {
+                    required: true,
+                    message: t("cronJobs.form.pleaseSelectOnceTime"),
                     validator: (_, value: Dayjs | undefined) => {
                       if (!value || !dayjs.isDayjs(value)) {
                         return Promise.reject(

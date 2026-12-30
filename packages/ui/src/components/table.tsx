@@ -78,7 +78,7 @@ function renderCellValue(value: unknown): ReactNode {
  * `flexRender` treats a function column def as a *component*, so a fresh
  * closure per render is a brand-new component type: React then unmounts and
  * remounts every cell on each parent render, which loses focus in editors,
- * restarts animations and detaches DOM nodes mid-test. Reading the antd
+ * restarts animations and detaches DOM nodes mid-test. Reading the table
  * column off `meta` keeps the identity stable while `columns` changes.
  */
 function AntCellRenderer<T>(context: {
@@ -443,7 +443,7 @@ export function Table<T extends object = any>({
                     const canSort = Boolean(column?.sorter);
                     const order = sorterOrderFor(header.column.id);
                     // Caller-supplied header cell (e.g. ResizableTable) and the
-                    // per-column `onHeaderCell` props antd merges onto <th>.
+                    // per-column `onHeaderCell` props merged onto <th>.
                     const HeaderCell = (components?.header?.cell ??
                       "th") as ElementType;
                     const cellProps = (column?.onHeaderCell?.() ??
@@ -492,8 +492,9 @@ export function Table<T extends object = any>({
                     return (
                       <HeaderCell
                         key={header.id}
-                        column={column}
-                        colIndex={header.index}
+                        {...(components?.header?.cell
+                          ? { column, colIndex: header.index }
+                          : undefined)}
                         aria-sort={ariaSort}
                         {...cellProps}
                         className={cn(
@@ -516,7 +517,7 @@ export function Table<T extends object = any>({
                           <button
                             type="button"
                             onClick={handleSort}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12"
                           >
                             {flexRender(
                               header.column.columnDef.header,

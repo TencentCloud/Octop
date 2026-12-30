@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
  *
  * Extracts pagination, drawer container, loading/empty switches, and toolbar
  * layout so feature files only provide fetch logic, item rendering, and drawer content.
- * Keeps the antd Drawer pattern instead of an embedded detail column.
+ * Keeps the Drawer pattern instead of an embedded detail column.
  */
 
 import type { ReactNode } from "react";

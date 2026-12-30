@@ -123,8 +123,6 @@ export interface CardProps extends Omit<
   headStyle?: React.CSSProperties;
   styles?: { body?: React.CSSProperties; header?: React.CSSProperties };
   classNames?: { body?: string; header?: string };
-  variant?: string;
-  [key: string]: any;
 }
 
 function Card({
@@ -144,7 +142,6 @@ function Card({
   styles,
   classNames,
   onClick,
-  variant: _variant,
   ...rest
 }: CardProps) {
   const hasShorthand = Boolean(

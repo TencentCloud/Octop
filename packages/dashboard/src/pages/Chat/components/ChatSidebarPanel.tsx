@@ -124,7 +124,7 @@ export default function ChatSidebarPanel({
         isMobile ? (
           <SheetClose
             aria-label={t("common.close", "关闭")}
-            className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-xs text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-xs text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12"
           >
             <X className="size-4" />
           </SheetClose>

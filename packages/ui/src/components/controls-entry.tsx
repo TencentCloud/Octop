@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type HTMLAttributes,
   type ReactNode,
 } from "react";
 
@@ -35,7 +36,7 @@ export function Upload({
   className,
   style,
   ...rest
-}: {
+}: Omit<HTMLAttributes<HTMLDivElement>, "onChange"> & {
   children?: ReactNode;
   accept?: string;
   multiple?: boolean;
@@ -51,7 +52,6 @@ export function Upload({
   onRemove?: (file: UploadFile) => void;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [innerList, setInnerList] = useState<UploadFile[]>([]);
@@ -145,7 +145,10 @@ export function AutoComplete({
   className,
   style,
   ...rest
-}: {
+}: Omit<
+  HTMLAttributes<HTMLInputElement>,
+  "onChange" | "onSelect" | "defaultValue"
+> & {
   value?: string;
   defaultValue?: string;
   onChange?: (value: string) => void;
@@ -164,7 +167,6 @@ export function AutoComplete({
   notFoundContent?: ReactNode;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   const [inner, setInner] = useState(defaultValue ?? "");
   const current = value ?? inner;
@@ -210,7 +212,7 @@ export function AutoComplete({
             update(event.target.value);
             setOpen(true);
           }}
-          className="h-9 w-full rounded-md border border-input bg-transparent px-3 pr-8 text-sm text-foreground shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30"
+          className="h-9 w-full rounded-[8px] border border-input bg-background-primary-default px-3 pr-8 text-sm text-foreground shadow-(--shadow-surface) outline-none transition-[color,border-color,box-shadow,background-color] duration-150 placeholder:text-(--faint) hover:border-border-button-hover focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 disabled:opacity-50 dark:focus-visible:ring-white/12"
           {...rest}
         />
         {allowClear && current ? (

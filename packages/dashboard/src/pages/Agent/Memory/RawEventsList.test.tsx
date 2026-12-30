@@ -76,7 +76,7 @@ describe("<RawEventsList />", () => {
     render(<RawEventsList agentId="ZYWZTD" />);
     await waitFor(() => expect(api.listRawEvents).toHaveBeenCalledTimes(1));
 
-    // Open the antd Select and pick "AI 回复".
+    // Open the Select and pick "AI 回复".
     await user.click(screen.getByRole("combobox"));
     const option = await screen.findByText("AI 回复");
     await user.click(option);
