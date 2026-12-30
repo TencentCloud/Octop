@@ -336,6 +336,55 @@ export function applySessionPage(
   });
 }
 
+export interface DeleteSessionsResult {
+  deletedIds: string[];
+  failedIds: string[];
+}
+
+/** Use the existing authorized delete path, then publish one consistent list update. */
+export async function deleteSessions(
+  agentId: string,
+  ids: string[],
+): Promise<DeleteSessionsResult> {
+  const deletedIds: string[] = [];
+  const failedIds: string[] = [];
+  for (const id of new Set(ids)) {
+    if (!agentId || !id || isPendingThread(id)) {
+      failedIds.push(id);
+      continue;
+    }
+    try {
+      // Bound concurrency: a large selection must not flood the agent/checkpointer.
+      // Delete only: idle maintenance compacts once instead of pausing the expert per item.
+      await octopThreadsApi.delete(agentId, id, false);
+      deletedIds.push(id);
+    } catch {
+      failedIds.push(id);
+    }
+  }
+  if (readStoreAgentId() === agentId && deletedIds.length > 0) {
+    const deleted = new Set(deletedIds);
+    const keep = (sessions: Session[]) =>
+      sessions.filter((s) => !deleted.has(s.id));
+    const remaining = keep(readStoreSessions());
+    let next: Partial<SessionStoreState> = { sessions: remaining };
+    if (remaining.length === 0 && readStoreHasMore()) {
+      try {
+        const page = await fetchSessionsPage(agentId, getLoadedLimit(agentId));
+        next = { sessions: keep(page.sessions), hasMore: page.hasMore };
+      } catch {
+        // Keep "Show more" available so a failed refill can be retried.
+      }
+    }
+    if (readStoreAgentId() === agentId) useSessionStore.setState(next);
+  }
+  for (const sessionId of deletedIds) {
+    chatStore.removeSession(sessionId);
+    chatStore.emitSessionEvent({ kind: "sessionDeleted", sessionId, agentId });
+  }
+  return { deletedIds, failedIds };
+}
+
 export function setModuleLoadingMore(value: boolean) {
   useSessionStore.setState({ loadingMore: value });
 }

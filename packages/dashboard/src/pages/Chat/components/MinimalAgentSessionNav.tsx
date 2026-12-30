@@ -53,6 +53,9 @@ import ExpertNameLabel from "./ExpertNameLabel";
 import ExpertNavActions, { ExpertPinMark } from "./ExpertNavActions";
 import { canEditExpertFromChat } from "./canEditExpertFromChat";
 import { PreviewSessionRow } from "./PreviewSessionRow";
+import SessionBatchSelection, {
+  type BatchDeleteSessions,
+} from "./SessionBatchSelection";
 
 const ChatEditExpertDrawer = lazy(() => import("./ChatEditExpertDrawer"));
 
@@ -119,6 +122,7 @@ interface MinimalAgentSessionNavProps {
     id: string,
     compact: boolean,
   ) => void | Promise<boolean | null | void>;
+  onBatchDelete: BatchDeleteSessions;
   onRenameActive: (id: string, name: string) => void;
   onPinActive: (id: string, pinned: boolean) => void;
   onFork: (id: string, agentId?: string | null) => void;
@@ -138,6 +142,7 @@ export default function MinimalAgentSessionNav({
   onAgentSelect,
   onNewChat,
   onDeleteActive,
+  onBatchDelete,
   onRenameActive,
   onPinActive,
   onFork,
@@ -531,6 +536,21 @@ export default function MinimalAgentSessionNav({
     [activeAgentId, onRenameActive, patchLocal],
   );
 
+  const handleBatchDelete = useCallback(
+    async (agentId: string, ids: string[]) => {
+      const result = await onBatchDelete(agentId, ids);
+      if (result.deletedIds.length > 0) {
+        const deleted = new Set(result.deletedIds);
+        patchLocal(agentId, (prev) =>
+          prev.filter((session) => !deleted.has(session.id)),
+        );
+        await refreshAgentPreview(agentId);
+      }
+      return result;
+    },
+    [onBatchDelete, patchLocal, refreshAgentPreview],
+  );
+
   const handlePin = useCallback(
     (agentId: string, sessionId: string, pinned: boolean) => {
       if (agentId === activeAgentId) {
@@ -731,47 +751,56 @@ export default function MinimalAgentSessionNav({
                   </div>
                 ) : (
                   <>
-                    {list.map((session) => (
-                      <PreviewSessionRow
-                        key={session.id}
-                        session={session}
-                        isActive={session.id === activeId}
-                        workStatus={resolveSessionWorkStatus(
-                          session,
-                          liveWorkingIds,
-                        )}
-                        onSelect={(id) => onSelect(id, agent.agent_id)}
-                        onDelete={(id, compact) =>
-                          handleDelete(agent.agent_id, id, compact)
-                        }
-                        onRename={(id, name) =>
-                          handleRename(agent.agent_id, id, name)
-                        }
-                        onPin={(id, pinned) =>
-                          handlePin(agent.agent_id, id, pinned)
-                        }
-                        onContribute={(id, contributed) =>
-                          handleContribute(agent.agent_id, id, contributed)
-                        }
-                        shareable={Boolean(agent.is_shared)}
-                        onShare={
-                          onShare
-                            ? (id) => onShare(id, agent.agent_id)
-                            : undefined
-                        }
-                        onFork={(id) => onFork(id, agent.agent_id)}
-                        forkDisabled={
-                          session.id === activeId
-                            ? activeForkDisabled
-                            : undefined
-                        }
-                        forkDisabledHint={
-                          session.id === activeId
-                            ? activeForkDisabledHint
-                            : undefined
-                        }
-                      />
-                    ))}
+                    <SessionBatchSelection
+                      agentId={agent.agent_id}
+                      sessions={list}
+                      onDelete={handleBatchDelete}
+                    >
+                      {(selection) =>
+                        list.map((session) => (
+                          <PreviewSessionRow
+                            key={session.id}
+                            session={session}
+                            selection={selection}
+                            isActive={session.id === activeId}
+                            workStatus={resolveSessionWorkStatus(
+                              session,
+                              liveWorkingIds,
+                            )}
+                            onSelect={(id) => onSelect(id, agent.agent_id)}
+                            onDelete={(id, compact) =>
+                              handleDelete(agent.agent_id, id, compact)
+                            }
+                            onRename={(id, name) =>
+                              handleRename(agent.agent_id, id, name)
+                            }
+                            onPin={(id, pinned) =>
+                              handlePin(agent.agent_id, id, pinned)
+                            }
+                            onContribute={(id, contributed) =>
+                              handleContribute(agent.agent_id, id, contributed)
+                            }
+                            shareable={Boolean(agent.is_shared)}
+                            onShare={
+                              onShare
+                                ? (id) => onShare(id, agent.agent_id)
+                                : undefined
+                            }
+                            onFork={(id) => onFork(id, agent.agent_id)}
+                            forkDisabled={
+                              session.id === activeId
+                                ? activeForkDisabled
+                                : undefined
+                            }
+                            forkDisabledHint={
+                              session.id === activeId
+                                ? activeForkDisabledHint
+                                : undefined
+                            }
+                          />
+                        ))
+                      }
+                    </SessionBatchSelection>
                     {!searching && hasMoreByAgent[agent.agent_id] ? (
                       <button
                         type="button"

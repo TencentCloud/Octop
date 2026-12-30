@@ -42,6 +42,7 @@ import ExpertSortMenu from "./ExpertSortMenu";
 import SessionRefreshButton from "./SessionRefreshButton";
 import { canEditExpertFromChat } from "./canEditExpertFromChat";
 import { openAgentUnread } from "../utils/openUnreadSession";
+import type { BatchDeleteSessions } from "./SessionBatchSelection";
 import {
   ActiveAgentCard,
   InactiveAgentRow,
@@ -74,6 +75,7 @@ interface SessionListProps {
     id: string,
     compact: boolean,
   ) => void | Promise<boolean | null | void>;
+  onBatchDelete: BatchDeleteSessions;
   onRename: (id: string, name: string) => void;
   onPin: (id: string, pinned: boolean) => void;
   onFork: (id: string, agentId?: string | null) => void;
@@ -99,6 +101,7 @@ export default function SessionList({
   onAgentSelect,
   onNewChat,
   onDelete,
+  onBatchDelete,
   onRename,
   onPin,
   onFork,
@@ -205,6 +208,20 @@ export default function SessionList({
     });
   }, [hiddenAgents, listedAgents, searchQuery, searching, showingHidden]);
 
+  const handleBatchDelete = useCallback(
+    async (agentId: string, ids: string[]) => {
+      const result = await onBatchDelete(agentId, ids);
+      if (result.deletedIds.length > 0) {
+        const deleted = new Set(result.deletedIds);
+        catalog.patch(agentId, (prev) =>
+          prev.filter((session) => !deleted.has(session.id)),
+        );
+      }
+      return result;
+    },
+    [onBatchDelete, catalog],
+  );
+
   const deleteOther = useCallback(
     async (agentId: string, id: string, compact: boolean) => {
       const deleted = await deleteConversation(agentId, id, compact, t);
@@ -296,6 +313,7 @@ export default function SessionList({
               ? onDelete
               : (id, compact) => deleteOther(agent.agent_id, id, compact)
           }
+          onBatchDelete={handleBatchDelete}
           onRename={
             isActive
               ? onRename

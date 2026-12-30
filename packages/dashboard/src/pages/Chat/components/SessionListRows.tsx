@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Dropdown, cn, type MenuProps } from "@octop/ui";
+import { Checkbox, Dropdown, cn, type MenuProps } from "@octop/ui";
 import {
   GitFork,
   Link2,
@@ -21,6 +21,10 @@ import {
   ManagedAvatarMark,
   managedRunnerId,
 } from "../../Experts/components/ManagedAvatarMark";
+import SessionBatchSelection, {
+  type BatchDeleteSessions,
+  type SessionSelection,
+} from "./SessionBatchSelection";
 import SessionChannelIcon from "./SessionChannelIcon";
 import SessionShareMark from "./SessionShareMark";
 import SessionWorkStatusIcon from "./SessionWorkStatusIcon";
@@ -74,6 +78,7 @@ interface SessionItemProps {
   shareable: boolean;
   forkDisabled?: boolean;
   forkDisabledHint?: string;
+  selection?: SessionSelection;
 }
 
 const SessionItem = memo(function SessionItem({
@@ -90,6 +95,7 @@ const SessionItem = memo(function SessionItem({
   shareable,
   forkDisabled,
   forkDisabledHint,
+  selection,
 }: SessionItemProps) {
   const { t } = useTranslation();
   const [isEditing, setIsEditing] = useState(false);
@@ -207,14 +213,27 @@ const SessionItem = memo(function SessionItem({
     <div
       className={cn(SESSION_ROW_CLASS, isActive && SESSION_ROW_ACTIVE_CLASS)}
       onClick={() => {
-        if (!isEditing) onSelect(session.id);
+        if (selection) selection.toggle(session.id);
+        else if (!isEditing) onSelect(session.id);
       }}
-      role="button"
-      tabIndex={0}
+      role={selection ? undefined : "button"}
+      tabIndex={selection ? undefined : 0}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && !isEditing) onSelect(session.id);
+        if (e.key === "Enter" && !isEditing && !selection) onSelect(session.id);
       }}
     >
+      {selection ? (
+        <Checkbox
+          className="data-disabled:cursor-not-allowed data-disabled:opacity-40"
+          aria-label={t("chat.selectSession", { name: session.name })}
+          checked={selection.selectedIds.has(session.id)}
+          disabled={
+            selection.disabled || !selection.selectableIds.has(session.id)
+          }
+          onClick={(e) => e.stopPropagation()}
+          onChange={() => selection.toggle(session.id)}
+        />
+      ) : null}
       <span className="inline-flex size-3 shrink-0 items-center justify-center">
         {workStatus !== "idle" ? (
           <SessionWorkStatusIcon status={workStatus} />
@@ -229,7 +248,7 @@ const SessionItem = memo(function SessionItem({
           />
         )}
       </span>
-      {isEditing ? (
+      {isEditing && !selection ? (
         <input
           ref={inputRef}
           className={SESSION_NAME_INPUT_CLASS}
@@ -272,7 +291,7 @@ const SessionItem = memo(function SessionItem({
               <Pin size={12} strokeWidth={2} />
             </span>
           ) : null}
-          {menuItems && menuItems.length > 0 ? (
+          {!selection && menuItems && menuItems.length > 0 ? (
             <Dropdown
               menu={{ items: menuItems }}
               trigger={["click"]}
@@ -312,6 +331,7 @@ interface AgentCardProps {
     id: string,
     compact: boolean,
   ) => void | Promise<boolean | null | void>;
+  onBatchDelete: BatchDeleteSessions;
   onRename: (id: string, name: string) => void;
   onPin: (id: string, pinned: boolean) => void;
   onFork: (id: string, agentId?: string | null) => void;
@@ -339,6 +359,7 @@ export function ActiveAgentCard({
   onSelect,
   onNewChat,
   onDelete,
+  onBatchDelete,
   onRename,
   onPin,
   onFork,
@@ -458,45 +479,52 @@ export function ActiveAgentCard({
               {t("chat.noSearchResults", "没有匹配的会话")}
             </div>
           ) : (
-            <>
-              {filteredSessions.map((s) => (
-                <SessionItem
-                  key={s.id}
-                  session={s}
-                  isActive={activeId === s.id}
-                  workStatus={resolveSessionWorkStatus(s, liveWorkingIds)}
-                  onSelect={(id) => onSelect(id, agent.agent_id)}
-                  onDelete={onDelete}
-                  onRename={onRename}
-                  onPin={onPin}
-                  onContribute={onContribute}
-                  shareable={Boolean(agent.is_shared)}
-                  onShare={
-                    onShare ? (id) => onShare(id, agent.agent_id) : undefined
-                  }
-                  onFork={(id) => onFork(id, agent.agent_id)}
-                  forkDisabled={
-                    activeId === s.id ? activeForkDisabled : undefined
-                  }
-                  forkDisabledHint={
-                    activeId === s.id ? activeForkDisabledHint : undefined
-                  }
-                />
-              ))}
-              {showExpandMore ? (
-                <button
-                  type="button"
-                  className={SESSION_LOAD_MORE_CLASS}
-                  onClick={onLoadMore}
-                  disabled={loadingMore}
-                >
-                  {loadingMore
-                    ? t("common.loading")
-                    : t("chat.expandMore", "展开更多")}
-                </button>
-              ) : null}
-            </>
+            <SessionBatchSelection
+              agentId={agent.agent_id}
+              sessions={filteredSessions}
+              onDelete={onBatchDelete}
+            >
+              {(selection) =>
+                filteredSessions.map((s) => (
+                  <SessionItem
+                    key={s.id}
+                    session={s}
+                    selection={selection}
+                    isActive={activeId === s.id}
+                    workStatus={resolveSessionWorkStatus(s, liveWorkingIds)}
+                    onSelect={(id) => onSelect(id, agent.agent_id)}
+                    onDelete={onDelete}
+                    onRename={onRename}
+                    onPin={onPin}
+                    onContribute={onContribute}
+                    shareable={Boolean(agent.is_shared)}
+                    onShare={
+                      onShare ? (id) => onShare(id, agent.agent_id) : undefined
+                    }
+                    onFork={(id) => onFork(id, agent.agent_id)}
+                    forkDisabled={
+                      activeId === s.id ? activeForkDisabled : undefined
+                    }
+                    forkDisabledHint={
+                      activeId === s.id ? activeForkDisabledHint : undefined
+                    }
+                  />
+                ))
+              }
+            </SessionBatchSelection>
           )}
+          {sessionsEnabled && showExpandMore ? (
+            <button
+              type="button"
+              className={SESSION_LOAD_MORE_CLASS}
+              onClick={onLoadMore}
+              disabled={loadingMore}
+            >
+              {loadingMore
+                ? t("common.loading")
+                : t("chat.expandMore", "展开更多")}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

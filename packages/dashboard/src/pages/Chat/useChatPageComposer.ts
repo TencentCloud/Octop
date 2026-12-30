@@ -465,6 +465,7 @@ export function useChatPageComposer(outer: Record<string, any>) {
     handleSelectSession,
     navigateToAgent,
     handleDeleteSession,
+    handleBatchDeleteSessions,
   } = useChatSessionActions({
     resolvedAgentId: outer.resolvedAgentId,
     activeThreadId: outer.activeThreadId,
@@ -496,6 +497,7 @@ export function useChatPageComposer(outer: Record<string, any>) {
     enqueueUnlessSharedBusy,
     handleConnectorsChange,
     handleConversationModeChange,
+    handleBatchDeleteSessions,
     handleDeleteSession,
     handleHitlPolicyChange,
     handleKnowledgeBaseIdsChange,

@@ -436,6 +436,7 @@ export function useChatPageActions(outer: Record<string, any>) {
         outer.handleNewChatWithAgent(agentId);
       }}
       onDeleteSession={outer.handleDeleteSession}
+      onBatchDeleteSessions={outer.handleBatchDeleteSessions}
       onRenameSession={outer.renameSession}
       onPinSession={outer.pinSession}
       onForkSession={handleForkSession}

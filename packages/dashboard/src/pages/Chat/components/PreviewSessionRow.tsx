@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Dropdown, cn, type MenuProps } from "@octop/ui";
+import { Checkbox, Dropdown, cn, type MenuProps } from "@octop/ui";
 import {
   GitFork,
   Link2,
@@ -15,6 +15,7 @@ import { confirmDeleteConversation } from "../utils/deleteConversation";
 import { isImeComposing } from "@/utils/ime";
 import { type Session } from "../hooks/useSessions";
 import { type SessionWorkStatus } from "../utils/sessionWorkStatus";
+import type { SessionSelection } from "./SessionBatchSelection";
 import SessionShareMark from "./SessionShareMark";
 import SessionWorkStatusIcon from "./SessionWorkStatusIcon";
 
@@ -38,6 +39,7 @@ export const PreviewSessionRow = memo(function PreviewSessionRow({
   shareable,
   forkDisabled,
   forkDisabledHint,
+  selection,
 }: {
   session: Session;
   isActive: boolean;
@@ -55,6 +57,7 @@ export const PreviewSessionRow = memo(function PreviewSessionRow({
   shareable: boolean;
   forkDisabled?: boolean;
   forkDisabledHint?: string;
+  selection?: SessionSelection;
 }) {
   const { t } = useTranslation();
   const [isEditing, setIsEditing] = useState(false);
@@ -172,15 +175,28 @@ export const PreviewSessionRow = memo(function PreviewSessionRow({
     <div
       className={cn(MINIMAL_ROW_CLASS, isActive && MINIMAL_ROW_ACTIVE_CLASS)}
       onClick={() => {
-        if (!isEditing) onSelect(session.id);
+        if (selection) selection.toggle(session.id);
+        else if (!isEditing) onSelect(session.id);
       }}
-      role="button"
-      tabIndex={0}
+      role={selection ? undefined : "button"}
+      tabIndex={selection ? undefined : 0}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && !isEditing) onSelect(session.id);
+        if (e.key === "Enter" && !isEditing && !selection) onSelect(session.id);
       }}
     >
-      {isEditing ? (
+      {selection ? (
+        <Checkbox
+          className="data-disabled:cursor-not-allowed data-disabled:opacity-40"
+          aria-label={t("chat.selectSession", { name: session.name })}
+          checked={selection.selectedIds.has(session.id)}
+          disabled={
+            selection.disabled || !selection.selectableIds.has(session.id)
+          }
+          onClick={(e) => e.stopPropagation()}
+          onChange={() => selection.toggle(session.id)}
+        />
+      ) : null}
+      {isEditing && !selection ? (
         <input
           ref={inputRef}
           className="m-0 min-w-0 flex-1 border-0 border-b border-primary bg-transparent px-0.5 py-0 text-[13px] leading-[1.3] font-medium text-foreground outline-none selection:bg-[color-mix(in_srgb,var(--primary)_20%,transparent)]"
@@ -224,7 +240,7 @@ export const PreviewSessionRow = memo(function PreviewSessionRow({
               <Pin size={12} strokeWidth={2} />
             </span>
           ) : null}
-          {menuItems && menuItems.length > 0 ? (
+          {!selection && menuItems && menuItems.length > 0 ? (
             <Dropdown
               menu={{ items: menuItems }}
               trigger={["click"]}
