@@ -2796,7 +2796,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "octop-browser", specifier = ">=1.0.1" },
     { name = "octop-gateway", specifier = ">=1.0.8" },
-    { name = "octop-harness", extras = ["acp", "cubesandbox-native", "desktop", "docker", "e2b-compat", "object-storage", "observability", "remote-backends", "web-search-all"], specifier = ">=1.0.18" },
+    { name = "octop-harness", extras = ["acp", "cubesandbox-native", "desktop", "docker", "e2b-compat", "object-storage", "observability", "remote-backends", "web-search-all"], specifier = ">=1.0.19" },
     { name = "octop-memory", specifier = ">=1.0.10" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
     { name = "openpyxl", specifier = ">=3.1" },
@@ -2893,7 +2893,7 @@ wheels = [
 
 [[package]]
 name = "octop-harness"
-version = "1.0.18"
+version = "1.0.19"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "deepagents" },
@@ -2912,9 +2912,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "tzdata" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/89/21/5a6301d858b935a5194b9ea09fe609fa9f889e7761ebb15e372c5f3ec15a/octop_harness-1.0.18.tar.gz", hash = "sha256:4ec0363b0b8de078464136418579940a9dccf394e0e7433d5f13204ac9ade4f2", size = 1173953, upload-time = "2026-12-31T02:50:25.584Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cb/9d/9d4eeb9e4f5998a0f9370a7bc51f18da5e6b8a0c25612307d48a55561493/octop_harness-1.0.19.tar.gz", hash = "sha256:987a81df92d2006805df64e11c6df414d9c4c0ef0d468553c6053eaa314c0363", size = 1174748, upload-time = "2026-12-31T03:24:28.223Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/56/b4/0272ffa8ba708cc562e9847dd57c438aeb320a7a55a6cacf1231e23a1d4f/octop_harness-1.0.18-py3-none-any.whl", hash = "sha256:18e555752862a43965eeb33d12d09f49bff88f53fc7470551d75b4e432e702ac", size = 1372418, upload-time = "2026-12-31T02:50:24.265Z" },
+    { url = "https://files.pythonhosted.org/packages/63/e7/aaf972baffe9ca2641edec89f30f46765fd0060f24cc87cddbf57d2ee3cf/octop_harness-1.0.19-py3-none-any.whl", hash = "sha256:7ab1646d2e875a9ce902d4173646b7a72e0dd6f4513d462bd82d5435898bba9f", size = 1372955, upload-time = "2026-12-31T03:24:26.737Z" },
 ]
 
 [package.optional-dependencies]
