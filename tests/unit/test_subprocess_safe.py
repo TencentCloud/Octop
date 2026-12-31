@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import stat
 import subprocess
 import sys
 import time
@@ -62,16 +61,12 @@ def test_run_subprocess_safe_captures_output_and_isolates_stdin() -> None:
 @posix_only
 def test_run_subprocess_safe_reaps_grandchild_holding_pipe(tmp_path: Path) -> None:
     pidfile = tmp_path / "grandchild.pid"
-    script = tmp_path / "spawn_orphan.sh"
-    script.write_text(
-        f'#!/bin/sh\nsleep 30 &\necho $! > "{pidfile}"\nexit 0\n',
-        encoding="utf-8",
-    )
-    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    # A freshly written executable can take longer to start on macOS than the timeout.
+    cmd = ["/bin/sh", "-c", 'sleep 30 & echo $! > "$1"', "sh", str(pidfile)]
 
     started = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
-        subprocess_safe.run_subprocess_safe([str(script)], timeout=0.4)
+        subprocess_safe.run_subprocess_safe(cmd, timeout=0.4)
     elapsed = time.monotonic() - started
     assert elapsed < 3.0
 
