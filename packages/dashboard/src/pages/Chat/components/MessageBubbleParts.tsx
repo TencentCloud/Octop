@@ -476,6 +476,7 @@ function toolUiDockLabel(
 export function ToolDetailsInline({
   toolData,
   isStreaming,
+  durationMs,
   onAcpPermissionSelect,
   hideMediaPreview = false,
   agentId = null,
@@ -483,6 +484,7 @@ export function ToolDetailsInline({
 }: {
   toolData: NonNullable<ChatMessage["toolData"]>;
   isStreaming: boolean;
+  durationMs?: number;
   onAcpPermissionSelect?: (message: string) => void;
   hideMediaPreview?: boolean;
   agentId?: string | null;
@@ -548,6 +550,7 @@ export function ToolDetailsInline({
         ? createPluginUiHost(registration.pluginId)
         : builtinPluginHost,
     output: toolData.output,
+    durationMs,
     isStreaming,
     hideMediaPreview,
     onAcpPermissionSelect,

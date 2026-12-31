@@ -298,7 +298,7 @@ describe("ProjectBotInspectorPanel", () => {
     // Memory tab
     await user.click(screen.getByRole("tab", { name: /记忆/ }));
     expect(await screen.findByText("还没有记忆")).toBeInTheDocument();
-    expect(screen.getByText("所有对话共用")).toBeInTheDocument();
+    expect(screen.getByText("本专家下对话共用")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "记下第一条" }));
     await user.type(

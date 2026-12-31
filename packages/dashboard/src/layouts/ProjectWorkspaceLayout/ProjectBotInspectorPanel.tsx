@@ -595,7 +595,7 @@ export function ProjectBotInspectorPanel({
               {effectiveTab === "memory" ? (
                 <>
                   <span className="truncate">
-                    {t("project.bot.memoryShared", "所有对话共用")}
+                    {t("project.bot.memoryShared", "本专家下对话共用")}
                   </span>
                   <button
                     type="button"

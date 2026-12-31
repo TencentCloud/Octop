@@ -165,9 +165,17 @@ function MessageListInner(
     useVirtualLocked || messageGroups.length >= VIRTUALIZE_THRESHOLD;
 
   const lastMsg = messages[messages.length - 1];
-  const hasLiveSpeakers = liveSpeakers.length > 0;
   const hostId = (agentId || "").trim();
-  const membersLive = liveSpeakers.some((id) => {
+  const effectiveLiveSpeakers = useMemo(
+    () =>
+      liveSpeakers.filter((id) => {
+        const key = id.trim();
+        return !isProjectRuntimeId(key);
+      }),
+    [liveSpeakers],
+  );
+  const hasLiveSpeakers = effectiveLiveSpeakers.length > 0;
+  const membersLive = effectiveLiveSpeakers.some((id) => {
     const key = id.trim();
     return Boolean(key) && key !== hostId;
   });
@@ -176,7 +184,7 @@ function MessageListInner(
     [messages],
   );
   const {
-    showFooter: showGenerating,
+    showFooter: rawShowGenerating,
     showElapsed: isAwaitingAssistantReply,
     membersOnly: generatingMembersOnly,
   } = chatGeneratingPhase({
@@ -191,11 +199,11 @@ function MessageListInner(
     () =>
       resolveLiveSpeakerNames(
         membersLive
-          ? liveSpeakers.filter((id) => {
+          ? effectiveLiveSpeakers.filter((id) => {
               const key = id.trim();
               return Boolean(key) && key !== hostId;
             })
-          : liveSpeakers,
+          : effectiveLiveSpeakers,
         [
           ...agents,
           ...(activeAgent?.members ?? [])
@@ -215,7 +223,7 @@ function MessageListInner(
         },
       ),
     [
-      liveSpeakers,
+      effectiveLiveSpeakers,
       membersLive,
       hostId,
       agents,
@@ -224,6 +232,9 @@ function MessageListInner(
       activeAgent?.members,
     ],
   );
+  const showGenerating =
+    rawShowGenerating &&
+    !(projectStyle && (generatingMembersOnly || liveSpeakerNames.length > 0));
 
   const requestOlderMessages = useCallback(
     (limit?: number) => {

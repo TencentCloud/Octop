@@ -134,7 +134,7 @@ function ToolContent({
   return (
     <CollapsiblePrimitive.Panel
       data-slot="ai-tool-content"
-      className="h-(--collapsible-panel-height) overflow-clip border-t border-border bg-background/60 transition-[height,opacity] duration-320 ease-(--octop-ease) data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none"
+      className="h-(--collapsible-panel-height) overflow-clip border-t border-border bg-background/60 transition-[height,opacity] duration-180 ease-out data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none"
       {...props}
     >
       <div

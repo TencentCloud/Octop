@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, LoaderCircle, Scale } from "lucide-react";
+import { Brain, ChevronRight, LoaderCircle, Scale } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import {
   Badge,
   cn,
+  CollapsibleTrigger,
   Reasoning,
   ReasoningContent,
   ReasoningTrigger,
@@ -15,14 +16,18 @@ import {
 } from "@octop/ui";
 import Markdown from "@/components/Markdown/LazyMarkdown";
 import type { DecisionNotice } from "../hooks/useChat";
-import type { AssistantTurnSplit } from "../utils/messageContent";
+import type {
+  AssistantTurnSplit,
+  ThinkingProcessItem,
+} from "../utils/messageContent";
 import { countProcessStats } from "../utils/messageContent";
 import { formatElapsedSeconds } from "../utils/formatElapsedSeconds";
+import { formatDurationMs } from "../utils/trajectoryModel";
 import { ToolDetailsInline } from "./MessageBubble";
 import { useCollapseThinking } from "../hooks/useCollapseThinking";
 
 const INLINE_TOOL_SECTION_CLASS = "flex flex-col gap-1";
-const SCROLL_HOLD_MS = 360;
+const SCROLL_HOLD_MS = 280;
 
 /** Keep the clicked row still while its disclosure height animates. */
 function holdMessageListScroll(anchor: HTMLElement | null) {
@@ -124,6 +129,10 @@ export function DecisionToolRow({ notice }: { notice: DecisionNotice }) {
     <Tool open={expanded} onOpenChange={setExpanded}>
       <ToolHeader
         title={title}
+        className={cn(
+          expanded &&
+            "sticky top-(--chat-process-avatar-size,36px) z-10 bg-card/95 backdrop-blur-xs",
+        )}
         icon={
           <Scale
             className="size-3.5 shrink-0 text-muted-foreground"
@@ -169,6 +178,112 @@ export function DecisionToolRow({ notice }: { notice: DecisionNotice }) {
             </div>
           ))
         )}
+      </ToolContent>
+    </Tool>
+  );
+}
+
+function extractThinkingPreview(content: string): string {
+  for (const rawLine of content.split(/\r?\n/)) {
+    const cleaned = rawLine
+      .replace(/^\s*(?:>+|#+|[-*+]|\d+\.)\s+/, "")
+      .replace(/\*\*/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (cleaned) return cleaned;
+  }
+  return "";
+}
+
+function ThinkingStepRow({
+  item,
+  isStreaming,
+  streamId,
+}: {
+  item: ThinkingProcessItem;
+  isStreaming: boolean;
+  streamId: string;
+}) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const desc = useMemo(
+    () => extractThinkingPreview(item.content),
+    [item.content],
+  );
+  const stepStreaming = Boolean(item.isStreaming && isStreaming);
+  const durationLabel =
+    !stepStreaming && item.durationMs != null
+      ? formatDurationMs(item.durationMs)
+      : null;
+
+  return (
+    <Tool
+      open={expanded}
+      onOpenChange={(open) => {
+        const anchor = document.activeElement;
+        if (anchor instanceof HTMLElement) holdMessageListScroll(anchor);
+        setExpanded(open);
+      }}
+      data-thinking-step="1"
+      className="rounded-lg border border-transparent bg-transparent shadow-none"
+    >
+      <CollapsibleTrigger
+        render={
+          <button
+            type="button"
+            data-slot="ai-tool-header"
+            onPointerDown={(event) =>
+              holdMessageListScroll(event.currentTarget)
+            }
+            className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-1.5 py-1 text-left text-[13px] leading-normal font-normal text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+          >
+            <Brain
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="shrink-0 font-medium text-foreground">
+              {t("chat.thinkingStepTitle", { defaultValue: "思考" })}
+            </span>
+            {desc ? (
+              <span
+                data-slot="ai-thinking-desc"
+                className="min-w-0 flex-1 truncate text-[12px] font-normal text-muted-foreground/75"
+              >
+                {desc}
+              </span>
+            ) : null}
+            {stepStreaming ? (
+              <LoaderCircle
+                className="ml-auto size-3.5 shrink-0 animate-spin text-muted-foreground"
+                aria-hidden
+              />
+            ) : durationLabel ? (
+              <span
+                data-slot="ai-thinking-duration"
+                className="ml-auto shrink-0 text-[12px] tabular-nums text-muted-foreground"
+              >
+                {durationLabel}
+              </span>
+            ) : null}
+            <ChevronRight
+              size={14}
+              aria-hidden
+              className={cn(
+                "shrink-0 text-muted-foreground transition-transform duration-200",
+                !stepStreaming && !durationLabel && "ml-auto",
+                expanded && "rotate-90",
+              )}
+            />
+          </button>
+        }
+      />
+      <ToolContent className="px-2.5 py-2">
+        <Markdown
+          content={item.content}
+          isStreaming={stepStreaming}
+          streamId={streamId}
+          className="!text-[13px] !leading-[1.6] !text-muted-foreground"
+        />
       </ToolContent>
     </Tool>
   );
@@ -345,6 +460,8 @@ function AssistantProcessSummary({
         className={cn(
           "h-(--chat-process-avatar-size,36px) items-center gap-1 px-0 py-0 font-normal hover:bg-transparent",
           liveHint && "text-foreground hover:text-foreground",
+          expanded &&
+            "sticky top-0 z-20 w-full bg-background/95 backdrop-blur-xs",
         )}
         aria-busy={liveHint ? true : undefined}
       >
@@ -378,11 +495,11 @@ function AssistantProcessSummary({
           className="size-4 shrink-0 transition-transform group-data-open/reasoning:rotate-90"
         />
       </ReasoningTrigger>
-      <ReasoningContent className="flex flex-col gap-1.5">
+      <ReasoningContent className="flex flex-col gap-0.5">
         {split.processSteps.map((step, idx) => {
           const isFirst = idx === 0;
           const isLast = idx === split.processSteps.length - 1;
-          const dotY = step.kind === "thinking" ? 12.5 : 16;
+          const dotY = 17;
           const dotClearance = 5.5;
           const rail = (
             <>
@@ -398,7 +515,7 @@ function AssistantProcessSummary({
                 <span
                   aria-hidden="true"
                   data-slot="process-rail-bottom"
-                  className="pointer-events-none absolute -bottom-1.5 left-[7.5px] w-px bg-border/80"
+                  className="pointer-events-none absolute -bottom-0.5 left-[7.5px] w-px bg-border/80"
                   style={{ top: dotY + dotClearance }}
                 />
               ) : null}
@@ -422,14 +539,13 @@ function AssistantProcessSummary({
             return (
               <div
                 key={`${step.item.messageId}-thinking-${idx}`}
-                className="relative min-w-0 max-w-full py-0.5 pl-6 text-[13px] leading-[1.6] text-muted-foreground break-words [overflow-wrap:break-word]"
+                className="relative min-w-0 max-w-full pl-6"
               >
                 {rail}
-                <Markdown
-                  content={step.item.content}
-                  isStreaming={!!step.item.isStreaming && isStreaming}
+                <ThinkingStepRow
+                  item={step.item}
+                  isStreaming={isStreaming}
                   streamId={`${step.item.messageId}:thinking:${idx}`}
-                  className="!text-[13px] !leading-[1.6] !text-muted-foreground"
                 />
               </div>
             );
@@ -443,6 +559,7 @@ function AssistantProcessSummary({
                   isStreaming={
                     step.message.status === "streaming" && isStreaming
                   }
+                  durationMs={step.message.durationMs}
                   onAcpPermissionSelect={onAcpPermissionSelect}
                   hideMediaPreview={hideToolMedia}
                   agentId={agentId}

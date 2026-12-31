@@ -59,6 +59,7 @@ export interface ThinkingProcessItem {
   messageId: string;
   content: string;
   isStreaming?: boolean;
+  durationMs?: number;
 }
 
 export type ProcessStep =
@@ -136,10 +137,26 @@ export function splitAssistantTurn(
     const { thinkingParts, textContent } = deriveMessageContent(msg);
     const thinkingContent = thinkingParts.join("").trim();
     if (thinkingContent) {
+      const thinkingDurationMs =
+        msg.contentBlocks && msg.contentBlocks.length > 0
+          ? msg.contentBlocks
+              .filter(
+                (block) =>
+                  block.type === "thinking" &&
+                  typeof block.durationMs === "number",
+              )
+              .reduce((sum, block) => sum + (block.durationMs ?? 0), 0) ||
+            undefined
+          : msg.type === "reasoning"
+            ? msg.durationMs
+            : undefined;
       const item: ThinkingProcessItem = {
         messageId: msg.id,
         content: thinkingContent,
         isStreaming: msg.status === "streaming" && !textContent.trim(),
+        ...(thinkingDurationMs != null
+          ? { durationMs: thinkingDurationMs }
+          : {}),
       };
       thinkings.push(item);
       processSteps.push({ kind: "thinking", item });

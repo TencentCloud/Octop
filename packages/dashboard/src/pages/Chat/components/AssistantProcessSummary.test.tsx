@@ -402,7 +402,56 @@ describe("thinking display preference", () => {
     expect(dots).toHaveLength(2);
     expect(tops).toHaveLength(1);
     expect(bottoms).toHaveLength(1);
-    expect(bottoms[0]).toHaveStyle({ top: "18px" });
-    expect(tops[0]).toHaveStyle({ height: "10.5px" });
+    expect(bottoms[0]).toHaveStyle({ top: "22.5px" });
+    expect(tops[0]).toHaveStyle({ height: "11.5px" });
+  });
+
+  it("renders thinking steps collapsed to one line by default with title, desc, duration, and non-sticky header while top trigger is sticky", () => {
+    const split: AssistantTurnSplit = {
+      tools: [],
+      thinkings: [
+        {
+          messageId: "m1",
+          content: "First line thought\nSecond line details",
+          durationMs: 1400,
+        },
+      ],
+      processSteps: [
+        {
+          kind: "thinking",
+          item: {
+            messageId: "m1",
+            content: "First line thought\nSecond line details",
+            durationMs: 1400,
+          },
+        },
+      ],
+      answerMessage: null,
+    };
+
+    const { container } = render(
+      <AssistantProcessSummary split={split} isStreaming />,
+    );
+
+    const topTrigger = container.querySelector(
+      '[data-slot="ai-reasoning-trigger"]',
+    ) as HTMLElement;
+    expect(topTrigger.className).toContain("sticky");
+    expect(topTrigger.className).toContain("top-0");
+
+    const thinkingHeader = container.querySelector(
+      '[data-thinking-step="1"] [data-slot="ai-tool-header"]',
+    ) as HTMLElement;
+    expect(thinkingHeader).toHaveAttribute("aria-expanded", "false");
+    expect(thinkingHeader.className).not.toContain("sticky");
+    expect(thinkingHeader).toHaveTextContent("思考");
+    expect(thinkingHeader).toHaveTextContent("First line thought");
+    expect(thinkingHeader).toHaveTextContent("1.4s");
+    expect(screen.queryByText(/Second line details/)).not.toBeInTheDocument();
+
+    fireEvent.click(thinkingHeader);
+    expect(thinkingHeader).toHaveAttribute("aria-expanded", "true");
+    expect(thinkingHeader.className).not.toContain("sticky");
+    expect(screen.getByText(/Second line details/)).toBeInTheDocument();
   });
 });
