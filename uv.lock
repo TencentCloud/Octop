@@ -2795,7 +2795,7 @@ requires-dist = [
     { name = "mss", marker = "extra == 'desktop'", specifier = ">=9.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "octop-browser", specifier = ">=1.0.1" },
-    { name = "octop-gateway", specifier = ">=1.0.8" },
+    { name = "octop-gateway", specifier = ">=1.0.9" },
     { name = "octop-harness", extras = ["acp", "cubesandbox-native", "desktop", "docker", "e2b-compat", "object-storage", "observability", "remote-backends", "web-search-all"], specifier = ">=1.0.19" },
     { name = "octop-memory", specifier = ">=1.0.10" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
@@ -2868,7 +2868,7 @@ wheels = [
 
 [[package]]
 name = "octop-gateway"
-version = "1.0.8"
+version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -2886,9 +2886,9 @@ dependencies = [
     { name = "websockets" },
     { name = "wecom-aibot-sdk" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/dd/dc/3b27d6dce19928186d2d7a0d16bd212b81cb2b69f48d46eb099b436b4092/octop_gateway-1.0.8.tar.gz", hash = "sha256:9f760f31d5c64e7030d1019e2229905e64b0d91ff905fe0075ff97d56f74af11", size = 787984, upload-time = "2026-12-18T08:24:44.559Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/48/e6/87c746fabe43181c43c121cb5bbfdcd5f812c212ba3330a982dc21561df1/octop_gateway-1.0.9.tar.gz", hash = "sha256:b3f3d348fd7035dffa96fbe9f7e9e95993b17069bfcd4be1d60c0336f27686b3", size = 790566, upload-time = "2026-12-31T04:16:12.522Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ba/b0/2d887db59a736d1eb85dbf3be35dbaa9d24b4518f4a134b2a2c6105b131a/octop_gateway-1.0.8-py3-none-any.whl", hash = "sha256:bb7c3bc9a4124322f4bfe37dfb42f95b9a67433df0689db399300dae045e8924", size = 259868, upload-time = "2026-12-18T08:24:43.308Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/bd/fa44a32abcfa27ed8f001eac41288c910349ddfacd29089683773ab473ed/octop_gateway-1.0.9-py3-none-any.whl", hash = "sha256:36d6b03dd857843378d2a68a2f6f4a25dc57399d1cbe69baab78b939aa2c51c2", size = 260112, upload-time = "2026-12-31T04:16:10.984Z" },
 ]
 
 [[package]]
