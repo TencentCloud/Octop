@@ -17,6 +17,8 @@ from octop.infra.gateway.process.stream_project import project_resume_stream, pr
     "block",
     [
         '```a2ui\n{"createSurface":{}}\n```',
+        "```A2UI\n{}\n```",
+        "~~~Octop-Artifact Example\n<p>42</p>\n~~~",
         "   ~~~octop-artifact Budget\r\n<script>run()</script>\r\n~~~~",
         '<octop-artifact title="Budget" type="text/html">\n<p>42</p></octop-artifact>',
         "<octop-artifact><p>42</p></octop-artifact>",
@@ -49,6 +51,15 @@ def test_channel_preserves_ordinary_markdown(source: str) -> None:
     assert "".join(answer.feed(char) for char in source) + answer.finish() == source
 
 
+@pytest.mark.parametrize("line_break", ["", "\n"])
+def test_keep_summary_after_tag(line_break: str) -> None:
+    source = f"<octop-artifact>hidden{line_break}</octop-artifact> 以上为汇总\n下周继续。"
+    answer = ChannelAnswer("zh")
+    assert "".join(answer.feed(c) for c in source) + answer.finish() == (
+        tr("channel.interactive_answer", "zh") + "\n以上为汇总\n下周继续。"
+    )
+
+
 def test_incomplete_view_never_flushes_source() -> None:
     answer = ChannelAnswer("en")
     assert answer.feed("Revenue rose") == "Revenue rose"
@@ -59,7 +70,7 @@ def test_incomplete_view_never_flushes_source() -> None:
 
 
 @pytest.mark.parametrize("resume", [False, True])
-@pytest.mark.parametrize("channel", ["telegram", "dashboard"])
+@pytest.mark.parametrize("channel", ["telegram", "cli", "mcp", "dashboard"])
 async def test_projected_view_preserves_history(channel: str, resume: bool) -> None:
     manager = MagicMock()
     history = MagicMock()

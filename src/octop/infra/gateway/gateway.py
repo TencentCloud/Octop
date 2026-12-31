@@ -946,7 +946,7 @@ class Gateway:
             show_thinking=show_thinking,
             thinking_template=thinking_template,
         )
-        if not ThreadRegistry.is_virtual_channel(channel_type):
+        if channel_type != ThreadRegistry.CHANNEL_DASHBOARD:
             answer = ChannelAnswer(
                 resolve_locale(channel_type=channel_type, metadata=subject.metadata)
             )

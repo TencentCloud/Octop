@@ -150,7 +150,7 @@ async def _project_chunks(
     loc = normalize_locale(str(locale))
     answer = (
         None
-        if hitl_ctx and ThreadRegistry.is_virtual_channel(hitl_ctx.channel_type)
+        if hitl_ctx and hitl_ctx.channel_type == ThreadRegistry.CHANNEL_DASHBOARD
         else ChannelAnswer(loc)
     )
     tool_state = _ToolProjectionState()

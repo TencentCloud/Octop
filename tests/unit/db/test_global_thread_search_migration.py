@@ -119,6 +119,9 @@ def test_existing_v36_reconciles_private_library(tmp_path: Path) -> None:
         conn.execute("DROP TABLE ui_artifacts")
     run_migrations(db)
     assert "ui_artifacts" in _tables(db)
+    with db.transaction() as conn:
+        conn.execute("DROP INDEX idx_ui_artifacts_owner")
+    run_migrations(db)
     with db.connect() as conn:
         assert conn.execute(
             "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_ui_artifacts_owner'"

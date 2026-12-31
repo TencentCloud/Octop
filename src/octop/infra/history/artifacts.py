@@ -7,6 +7,10 @@ from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.threads import ThreadRegistry
 
 
+def list_owned(services: SharedServices, user_id: int) -> list[dict[str, Any]]:
+    return services.artifact_repo.list_owned(user_id)
+
+
 def owned(services: SharedServices, user_id: int, key: str) -> dict[str, Any]:
     item = services.artifact_repo.get(user_id, key)
     if not item:

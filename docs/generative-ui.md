@@ -57,7 +57,7 @@ Plugins can use the existing [tool result envelope](plugin-package.md) without s
 
 ## Messaging channels
 
-For a messaging channel, lead with a short summary that makes sense on its own. Octop replaces top-level A2UI and HTML artifact blocks in the outgoing answer with one localized prompt to open the conversation in Octop on the web. The stored conversation retains the view. A recipient needs access to the conversation in Octop. The prompt contains no private link or session identifier.
+Lead with a short summary that makes sense on its own. In messaging channels, CLI chat and the text response of an MCP expert call, Octop replaces top-level A2UI and HTML artifact blocks with one localized prompt to open the conversation in Octop on the web. The stored conversation retains the view. A recipient needs access to the conversation in Octop. The prompt contains no private link or session identifier. MCP approval and usage fields are unchanged.
 
 If the expert supplies only a view, the channel shows the prompt alone. Ordinary code examples remain visible. Interactive controls are available in the dashboard.
 

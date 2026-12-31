@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -108,7 +109,13 @@ async def test_run_agent(tmp_octop_home: Path, monkeypatch: pytest.MonkeyPatch) 
         response_spec = schema["paths"]["/api/agents/{agent_id}/ag-ui"]["post"]["responses"]["200"]
         assert "text/event-stream" in response_spec["content"]
         store = _server.app_runtime.gateway.processor.hitl_coordinator.store
-        monkeypatch.setattr(store, "resolve_pending_for_thread", lambda *_args, **_kwargs: object())
+        loop_thread = threading.get_ident()
+
+        def pending(*_args: Any, **_kwargs: Any) -> object:
+            assert threading.get_ident() != loop_thread
+            return object()
+
+        monkeypatch.setattr(store, "resolve_pending_for_thread", pending)
         blocked = await c.post(url, json={**body, "runId": "run-2"}, headers=auth)
         assert "APPROVAL_PENDING" in blocked.text
         assert "TEXT_MESSAGE_CONTENT" not in blocked.text

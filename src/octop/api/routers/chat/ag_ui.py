@@ -180,16 +180,20 @@ async def run_agent(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> StreamingResponse:
-    assert_agent_access(server, agent_id, user)
     gateway = server.app_runtime.gateway
-    row = gateway.thread_registry.get_thread(body.threadId)
-    if (
-        not row
-        or row.user_id != user.id
-        or row.agent_id != agent_id
-        or row.channel_type != ThreadRegistry.CHANNEL_DASHBOARD
-    ):
-        raise OctopError(ErrorCode.NOT_FOUND, "Thread not found")
+
+    def check_access() -> None:
+        assert_agent_access(server, agent_id, user)
+        row = gateway.thread_registry.get_thread(body.threadId)
+        if (
+            not row
+            or row.user_id != user.id
+            or row.agent_id != agent_id
+            or row.channel_type != ThreadRegistry.CHANNEL_DASHBOARD
+        ):
+            raise OctopError(ErrorCode.NOT_FOUND, "Thread not found")
+
+    await asyncio.to_thread(check_access)
     turn = ChatTurnBody(text=str(body.messages[-1].content), thread_id=body.threadId)
     prepared = await prepare_dashboard_turn(server, agent_id=agent_id, user=user, turn=turn)
     inbound = build_dashboard_inbound(
@@ -205,12 +209,13 @@ async def run_agent(
         queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue(maxsize=32)
 
         async def produce() -> None:
-            if (
-                gateway.processor.hitl_coordinator.store.resolve_pending_for_thread(
-                    body.threadId, agent_id=agent_id, user_id=user.id
-                )
-                is not None
-            ):
+            pending = await asyncio.to_thread(
+                gateway.processor.hitl_coordinator.store.resolve_pending_for_thread,
+                body.threadId,
+                agent_id=agent_id,
+                user_id=user.id,
+            )
+            if pending is not None:
                 await queue.put({"type": "error", "message": "APPROVAL_PENDING"})
                 return
             async with aclosing(gateway.processor.iter_turn_chunks(inbound)) as chunks:

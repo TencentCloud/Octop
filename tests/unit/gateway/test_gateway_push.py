@@ -101,7 +101,7 @@ async def test_rebind_repairs_stale_session_agent_id(gateway: Gateway) -> None:
     assert row.agent_id == "a1"
 
 
-@pytest.mark.parametrize("channel", ["feishu", "dashboard"])
+@pytest.mark.parametrize("channel", ["feishu", "cli", "mcp", "dashboard"])
 async def test_push_text_keeps_views_in_dashboard_only(gateway: Gateway, channel: str) -> None:
     subject = ChannelSubject(subject_id="ou_1", chat_type="dm", metadata={"locale": "en"})
     source = "Total 42\n```a2ui\n{}\n```"

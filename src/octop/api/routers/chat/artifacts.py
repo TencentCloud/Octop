@@ -50,16 +50,16 @@ class SavedArtifact(ArtifactSummary):
 
 
 @router.get("", summary="List my saved interactive answers")
-async def list_artifacts(
+def list_artifacts(
     user: Any = Depends(current_user), server: Any = Depends(get_server)
 ) -> list[ArtifactSummary]:
     return [
-        ArtifactSummary.model_validate(r) for r in server.services.artifact_repo.list_owned(user.id)
+        ArtifactSummary.model_validate(r) for r in artifacts.list_owned(server.services, user.id)
     ]
 
 
 @router.post("", summary="Save a private copy of an interactive answer", status_code=201)
-async def create_artifact(
+def create_artifact(
     body: ArtifactCreate, user: Any = Depends(current_user), server: Any = Depends(get_server)
 ) -> SavedArtifact:
     assert_agent_access(server, body.agent_id, user)
@@ -77,14 +77,14 @@ async def create_artifact(
 
 
 @router.get("/{key}", summary="Read a private artifact with its versions")
-async def get_artifact(
+def get_artifact(
     key: str, user: Any = Depends(current_user), server: Any = Depends(get_server)
 ) -> SavedArtifact:
     return SavedArtifact.model_validate(artifacts.owned(server.services, user.id, key))
 
 
 @router.patch("/{key}", summary="Revise, rename, favorite or archive my artifact")
-async def patch_artifact(
+def patch_artifact(
     key: str,
     body: ArtifactEdit,
     user: Any = Depends(current_user),
@@ -105,7 +105,7 @@ async def patch_artifact(
 
 
 @router.delete("/{key}", summary="Delete my saved artifact and all its versions", status_code=204)
-async def delete_artifact(
+def delete_artifact(
     key: str,
     revision: int = Query(ge=1),
     user: Any = Depends(current_user),

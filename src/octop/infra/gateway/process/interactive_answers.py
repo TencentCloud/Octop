@@ -1,11 +1,14 @@
-"""Keep the text around dashboard views when delivering an answer over IM."""
+"""Keep the text around dashboard views for text-only consumers."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import AsyncIterator
+from typing import Any
 
 from octop.i18n import tr
 from octop.infra.utils.locale import Locale
+from octop.infra.utils.stream_close import close_event_stream
 
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _MAY_OPEN = re.compile(r"^ {0,3}(?:[`~<]|$)")
@@ -59,15 +62,20 @@ class ChannelAnswer:
         self._marker = ""
         return tail
 
+    def _tag_body(self, line: str, newline: str) -> str:
+        _, end, after = line.partition(_END_TAG)
+        if not end:
+            return ""
+        self._marker = ""
+        self._hidden = False
+        return after.lstrip() + newline if after.strip() else ""
+
     def _line(self, newline: str) -> str:
         line = "".join(self._pending)
         self._pending.clear()
         original = line + newline
         if self._marker == _END_TAG:
-            if line.rstrip().endswith(_END_TAG):
-                self._marker = ""
-                self._hidden = False
-            return ""
+            return self._tag_body(line, newline)
 
         fence = _FENCE.match(line)
         if self._marker:
@@ -77,10 +85,11 @@ class ChannelAnswer:
                 self._hidden = False
             return original if visible else ""
 
+        after = ""
         if fence:
             self._marker = fence[1]
             info = fence[2].split(maxsplit=1)
-            if not info or info[0] not in ("a2ui", "octop-artifact"):
+            if not info or info[0].lower() not in ("a2ui", "octop-artifact"):
                 return original
         elif tag := _TAG.match(line):
             if any(
@@ -88,13 +97,39 @@ class ChannelAnswer:
                 for key, value in _ATTRIBUTE.findall(tag[1])
             ):
                 return original
-            if not line.rstrip().endswith(_END_TAG):
-                self._marker = _END_TAG
+            self._marker = _END_TAG
+            after = self._tag_body(line[tag.end() :], newline)
         else:
             return original
 
         self._hidden = bool(self._marker)
         if self._notified:
-            return ""
+            return after
         self._notified = True
-        return tr("channel.interactive_answer", self._locale) + newline
+        return tr("channel.interactive_answer", self._locale) + ("\n" if after else newline) + after
+
+
+async def text_channel_chunks(
+    chunks: AsyncIterator[dict[str, Any]], locale: Locale
+) -> AsyncIterator[dict[str, Any]]:
+    """CLI and MCP consume turn chunks directly, bypassing IM event projection."""
+    answer = ChannelAnswer(locale)
+    try:
+        async for chunk in chunks:
+            if not isinstance(chunk, dict):
+                continue
+            kind = chunk.get("type")
+            if kind in ("token", "delta"):
+                key = "content" if "content" in chunk else "text"
+                if text := answer.feed(str(chunk.get(key) or "")):
+                    yield {**chunk, key: text}
+                continue
+            if kind in ("done", "error", "hitl_required", "tool_call_chunk") and (
+                tail := answer.finish()
+            ):
+                yield {"type": "token", "content": tail}
+            yield chunk
+        if tail := answer.finish():
+            yield {"type": "token", "content": tail}
+    finally:
+        await close_event_stream(chunks)
