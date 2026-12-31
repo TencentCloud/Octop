@@ -20,7 +20,9 @@ from octop.infra.gateway.media.tool_media import (
     select_turn_tool_results,
 )
 from octop.infra.gateway.process.agent_resolve import harness_workspace_for_agent
+from octop.infra.gateway.process.interactive_answers import ChannelAnswer
 from octop.infra.gateway.process.usage_record import UsageTracker
+from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.history.projection import TurnHistoryTracker
 from octop.infra.utils.locale import DEFAULT_LOCALE, Locale, normalize_locale
 from octop.infra.utils.stream_close import close_event_stream
@@ -146,6 +148,11 @@ async def _project_chunks(
     chunk_observer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> AsyncIterator[MessageEvent]:
     loc = normalize_locale(str(locale))
+    answer = (
+        None
+        if hitl_ctx and ThreadRegistry.is_virtual_channel(hitl_ctx.channel_type)
+        else ChannelAnswer(loc)
+    )
     tool_state = _ToolProjectionState()
     # stream() / resume_hitl() load a cold expert before the first chunk, so
     # the workspace is resolved on the first tool result rather than up front.
@@ -181,11 +188,22 @@ async def _project_chunks(
         ctype: str = chunk.get("type", "")
         node: str | None = chunk.get("node")
 
+        # A new model message can start with a view even if the pre-tool
+        # message ended mid-line. Drain buffered text before any flush.
+        node_changed = tool_state.current_node is not None and node != tool_state.current_node
+        message_ended = ctype in ("tool_call_chunk", "hitl_required") or (
+            node_changed and ctype in ("token", "state_update")
+        )
+        if message_ended and answer is not None and (tail := answer.finish()):
+            yield MessageEvent.delta(tail)
+
         if ctype == "token":
-            if tool_state.current_node is not None and node != tool_state.current_node:
+            if node_changed:
                 yield MessageEvent.flush()
             tool_state.current_node = node
             content = chunk.get("content") or ""
+            if answer is not None:
+                content = answer.feed(content)
             if content:
                 yield MessageEvent.delta(content)
 
@@ -270,9 +288,12 @@ async def _project_chunks(
             return
 
         elif ctype == "state_update":
-            if tool_state.current_node is not None and node != tool_state.current_node:
+            if node_changed:
                 yield MessageEvent.flush()
             tool_state.current_node = node
+
+    if answer is not None and (tail := answer.finish()):
+        yield MessageEvent.delta(tail)
 
 
 def _with_session_auto_approve(

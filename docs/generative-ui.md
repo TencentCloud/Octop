@@ -55,6 +55,12 @@ Plugins can use the existing [tool result envelope](plugin-package.md) without s
 }
 ```
 
+## Messaging channels
+
+For a messaging channel, lead with a short summary that makes sense on its own. Octop replaces top-level A2UI and HTML artifact blocks in the outgoing answer with one localized prompt to open the conversation in Octop on the web. The stored conversation retains the view. A recipient needs access to the conversation in Octop. The prompt contains no private link or session identifier.
+
+If the expert supplies only a view, the channel shows the prompt alone. Ordinary code examples remain visible. Interactive controls are available in the dashboard.
+
 ## External clients
 
 The [AG-UI run endpoint](api.md#ag-ui-expert-runs) is optional. The built-in dashboard continues to use chat WebSockets. External clients render assistant text, including its labelled fences, according to their own capabilities and trust policies.

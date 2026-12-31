@@ -874,6 +874,7 @@
     "docker-management": "Docker Management"
   },
   "channel": {
+    "interactive_answer": "Open this conversation in Octop on the web to see the interactive view.",
     "tool_hint_start": "🔧 Calling tool: {tool_name}",
     "tool_hint_end": "✅ {tool_name} done",
     "delivery_unbound": "This channel is unbound, so the message cannot be delivered to this direct chat.",

@@ -13,7 +13,7 @@ metadata:
 
 # Interactive answers in Octop
 
-Use when the user asks for a visual or interactive result. Prefer normal prose for simple answers. Always include a short text summary with the useful facts outside the fence so clients without a renderer can read it. Use one of the following labelled fences at the top level of an assistant reply. Do not call a shell, install packages or write workspace files just to display a view.
+Use when the user asks for a visual or interactive result. Prefer normal prose for simple answers. Start with a short, self-contained summary in the user's language before the view. Include the main finding and key figures for a report, or what the user needs to decide for a form. Messaging channels show this summary and add their own prompt to open Octop on the web. Do not add links or repeat the prompt. Use one of the following labelled fences at the top level of an assistant reply. Do not call a shell, install packages or write workspace files just to display a view.
 
 ## Native view
 
