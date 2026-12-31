@@ -250,6 +250,15 @@ function AssistantProcessSummary({
   const [expanded, setExpanded] = useState(isStreaming && !collapseThinking);
   const prevStreaming = useRef(isStreaming);
   const prevCollapseThinking = useRef(collapseThinking);
+  const manualToggleAfterAnswer = useRef(false);
+  const autoCollapsedForAnswer = useRef(false);
+  const hasAnswerText = Boolean((split.answerMessage?.content || "").trim());
+  const hasRunningTool = split.processSteps.some(
+    (step) =>
+      step.kind === "tool" &&
+      step.message.status === "streaming" &&
+      !step.message.toolData?.output,
+  );
   const { toolCount, thinkingCount } = useMemo(
     () => countProcessStats(statsSplit ?? split),
     [statsSplit, split],
@@ -275,6 +284,8 @@ function AssistantProcessSummary({
     const wasStreaming = prevStreaming.current;
     prevStreaming.current = isStreaming;
     prevCollapseThinking.current = collapseThinking;
+    manualToggleAfterAnswer.current = false;
+    autoCollapsedForAnswer.current = false;
     if (isStreaming) {
       setExpanded(!collapseThinking);
       return;
@@ -285,6 +296,24 @@ function AssistantProcessSummary({
       setExpanded(false);
     }
   }, [isStreaming, collapseThinking]);
+
+  // Once the narrative reply begins after tools finish, auto-collapse the
+  // process panel so the answer stays in view unless the user re-opens it.
+  useEffect(() => {
+    if (!isStreaming || !hasAnswerText) {
+      manualToggleAfterAnswer.current = false;
+      autoCollapsedForAnswer.current = false;
+      return;
+    }
+    if (
+      !hasRunningTool &&
+      !autoCollapsedForAnswer.current &&
+      !manualToggleAfterAnswer.current
+    ) {
+      autoCollapsedForAnswer.current = true;
+      setExpanded(false);
+    }
+  }, [isStreaming, hasAnswerText, hasRunningTool]);
 
   if (toolCount === 0 && thinkingCount === 0) {
     // While the reply is still coming in, a lone decision would paint its own
@@ -323,6 +352,9 @@ function AssistantProcessSummary({
       onOpenChange={(open) => {
         const anchor = document.activeElement;
         if (anchor instanceof HTMLElement) holdMessageListScroll(anchor);
+        if (isStreaming && hasAnswerText) {
+          manualToggleAfterAnswer.current = true;
+        }
         setExpanded(open);
       }}
       isStreaming={isStreaming}
