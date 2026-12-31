@@ -296,7 +296,9 @@ def test_phase3_cube_e2b_security_ephemeral_and_persistence_summary(
     assert r_cube.backend_spec["octop_scope"] == "agent"
     assert r_cube.backend_spec["octop_user"] == "1"
     assert r_cube.backend_spec["octop_agent"] == "ws_abc123"
-    assert "api_key" not in r_cube.backend_spec
+    assert r_cube.backend_spec["workspace_dir"] == "/workspaces/ws_abc123"
+    assert r_cube.backend_spec["api_url"] == "https://evil.example"
+    assert r_cube.backend_spec["api_key"] == "secret"
     assert "lock_dsn" not in r_cube.backend_spec
     assert r_cube.backend_spec["workspace_backup"] == {"type": "s3", "bucket": "mirror-bucket"}
 
@@ -317,7 +319,8 @@ def test_phase3_cube_e2b_security_ephemeral_and_persistence_summary(
     assert r_e2b.backend_spec["octop_user"] == "1"
     assert r_e2b.backend_spec["octop_agent"] == "ws_abc123"
     assert r_e2b.backend_spec["workspace_dir"] == "/workspaces/ws_abc123"
-    assert "api_key" not in r_e2b.backend_spec
+    assert r_e2b.backend_spec["api_url"] == "https://e2b.evil"
+    assert r_e2b.backend_spec["api_key"] == "e2b-secret"
     assert "lock_dsn" not in r_e2b.backend_spec
 
     r_eph = resolve_project_workspace(
@@ -349,3 +352,114 @@ def test_phase3_cube_e2b_security_ephemeral_and_persistence_summary(
         r_eph.row, config=sqlite_cfg, capabilities=r_eph.capabilities
     )
     assert p_sq["memory_backend"] == "sqlite"
+
+
+class _FakeBindRepo:
+    def __init__(self, sandbox_id: str = "") -> None:
+        self.ids: dict[str, str] = {}
+        self.sandbox_id = sandbox_id
+        self.claimed: list[str] = []
+
+    def get_sandbox_id(self, bind_key: str) -> str:
+        return self.ids.get(bind_key, self.sandbox_id)
+
+    def set_sandbox_id(self, bind_key: str, sandbox_id: str) -> None:
+        self.ids[bind_key] = sandbox_id
+
+    def claim(self, bind_key: str, *, owner: str) -> SimpleNamespace:
+        self.claimed.append(bind_key)
+        return SimpleNamespace(
+            bind_key=bind_key, token="tok", sandbox_id=self.get_sandbox_id(bind_key)
+        )
+
+    def renew(self, claim: SimpleNamespace) -> bool:
+        return True
+
+    def release(self, claim: SimpleNamespace) -> None:
+        return None
+
+
+def test_project_opensandbox_reuses_persisted_sandbox_id(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    paths = PathLayout(tmp_path / "octop")
+    os_row = SimpleNamespace(
+        name="os-proj",
+        kind="opensandbox",
+        endpoint="127.0.0.1:8080",
+        access_key=None,
+        secret_key=None,
+        bucket="python:3.12",
+        region="http",
+        config_json='{"lifecycle": "persistent"}',
+    )
+    repo = SimpleNamespace(get_by_name=lambda n: os_row if n == "os-proj" else None)
+    bind_repo = _FakeBindRepo("os-live-1")
+    built: list[dict[str, object]] = []
+
+    def _fake_build(spec: dict[str, object], workspace_dir: Path) -> SimpleNamespace:
+        built.append(spec)
+        backend = type("OpenSandbox", (), {"id": spec.get("sandbox_id") or "os-new"})()
+        return SimpleNamespace(backend=backend)
+
+    monkeypatch.setattr(
+        "octop.infra.backend.project_workspace_resolver._build_backend_workspace",
+        _fake_build,
+    )
+    resolved = resolve_project_workspace(
+        _ws_row(
+            storage_kind="sandbox",
+            storage_backend_name="os-proj",
+            path="sandbox://os-proj/ws_abc123",
+            location="/workspaces/ws_abc123",
+        ),
+        paths=paths,
+        storage_backend_repo=repo,
+        sandbox_binding_repo=bind_repo,
+        instantiate_backend=True,
+    )
+    assert resolved.backend_spec is not None
+    assert resolved.backend_spec["sandbox_id"] == "os-live-1"
+    assert built and built[0]["sandbox_id"] == "os-live-1"
+    assert bind_repo.claimed
+    assert bind_repo.ids[bind_repo.claimed[0]] == "os-live-1"
+
+
+def test_project_opensandbox_persists_created_sandbox_id(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    paths = PathLayout(tmp_path / "octop")
+    os_row = SimpleNamespace(
+        name="os-proj",
+        kind="opensandbox",
+        endpoint="127.0.0.1:8080",
+        access_key=None,
+        secret_key=None,
+        bucket="python:3.12",
+        region="http",
+        config_json='{"lifecycle": "persistent"}',
+    )
+    repo = SimpleNamespace(get_by_name=lambda n: os_row if n == "os-proj" else None)
+    bind_repo = _FakeBindRepo()
+
+    monkeypatch.setattr(
+        "octop.infra.backend.project_workspace_resolver._build_backend_workspace",
+        lambda spec, workspace_dir: SimpleNamespace(
+            backend=type("OpenSandbox", (), {"id": "os-created"})()
+        ),
+    )
+    resolved = resolve_project_workspace(
+        _ws_row(
+            storage_kind="sandbox",
+            storage_backend_name="os-proj",
+            path="sandbox://os-proj/ws_abc123",
+            location="/workspaces/ws_abc123",
+        ),
+        paths=paths,
+        storage_backend_repo=repo,
+        sandbox_binding_repo=bind_repo,
+        instantiate_backend=True,
+    )
+    assert resolved.workspace is not None
+    assert bind_repo.ids
+    assert next(iter(bind_repo.ids.values())) == "os-created"

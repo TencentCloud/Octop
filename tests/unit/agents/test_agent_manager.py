@@ -1674,6 +1674,14 @@ def reload_harness(manager: AgentManager, monkeypatch: pytest.MonkeyPatch) -> Ma
     return harness
 
 
+async def _wait_for_rebuilds(harness: MagicMock, count: int) -> None:
+    async def _poll() -> None:
+        while harness.arebuild_agent.await_count < count:
+            await asyncio.sleep(0.01)
+
+    await asyncio.wait_for(_poll(), timeout=2)
+
+
 @pytest.mark.asyncio
 async def test_reload_coalesces_saves_until_last_stream_finishes(
     manager: AgentManager, reload_harness: MagicMock
@@ -1698,7 +1706,7 @@ async def test_reload_coalesces_saves_until_last_stream_finishes(
     finally:
         finish.set()
         assert await task == ["last message"]
-    await asyncio.sleep(0)
+    await _wait_for_rebuilds(reload_harness, 1)
     reload_harness.arebuild_agent.assert_awaited_once_with(
         "busy", "Latest save", metadata={}, tags=[]
     )
@@ -1713,7 +1721,7 @@ async def test_reload_all_rebuilds_idle_agents_without_waiting_for_busy_agent(
     async with manager._track_invocation("busy"):
         await asyncio.wait_for(manager.reload_all(), timeout=2)
         assert [call.args[0] for call in reload_harness.arebuild_agent.await_args_list] == ["idle"]
-    await asyncio.sleep(0)
+    await _wait_for_rebuilds(reload_harness, 2)
     assert [call.args[0] for call in reload_harness.arebuild_agent.await_args_list] == [
         "idle",
         "busy",
@@ -1733,7 +1741,7 @@ async def test_reload_waits_for_backfill_and_does_not_strand_cancelled_waiters(
     waiter.cancel()
     with pytest.raises(asyncio.CancelledError):
         await waiter
-    await asyncio.sleep(0)
+    await _wait_for_rebuilds(reload_harness, 1)
     reload_harness.arebuild_agent.assert_awaited_once()
 
 
@@ -1751,7 +1759,7 @@ async def test_deferred_reload_keeps_connector_user_until_rebuild_only(
         await manager.update("busy", name="Changed")
         reload_harness.arebuild_agent.assert_not_awaited()
         assert not manager._connector_user_override
-    await asyncio.sleep(0)
+    await _wait_for_rebuilds(reload_harness, 1)
     reload_harness.arebuild_agent.assert_awaited_once_with("busy", 37, metadata={}, tags=[])
     assert not manager._connector_user_override
 
@@ -1770,7 +1778,7 @@ async def test_connector_change_during_rebuild_keeps_the_second_users_identity(
 
     reload_harness.arebuild_agent.side_effect = rebuild
     await manager.reload_connectors("busy", connector_user_id=37)
-    await asyncio.sleep(0)
+    await _wait_for_rebuilds(reload_harness, 2)
     assert seen == [37, 42]
     assert not manager._connector_user_override
 
@@ -2059,9 +2067,51 @@ def test_cube_spec_uses_persisted_owner_and_host_connection_settings(manager: Ag
         "octop_agent": "cube-agent",
     }
     user_scoped = {**spec, "sandbox_scope": "user", "octop_scope": "agent"}
-    assert manager._prepare_cube_backend(user_scoped, row)["octop_scope"] == "user"
+    prepared_user = manager._prepare_cube_backend(user_scoped, row)
+    assert prepared_user["octop_scope"] == "user"
+    assert "workspace_dir" not in prepared_user
     fixed = {**spec, "octop_scope": "fixed"}
     assert manager._prepare_cube_backend(fixed, row)["octop_scope"] == "agent"
+
+
+def test_cube_spec_injects_named_backend_connection(
+    manager: AgentManager, monkeypatch: Any, tmp_path: Path
+) -> None:
+    cert = tmp_path / "rootCA.pem"
+    cert.write_text("dummy-ca\n", encoding="utf-8")
+    monkeypatch.setenv("SSL_CERT_FILE", "/tmp/octop-ssl-cert-placeholder")
+    manager._repos.storage_backend_repo.create(
+        name="cube-local",
+        kind="cubesandbox",
+        endpoint="http://127.0.0.1:3000",
+        secret_key="e2b_000000",
+        bucket="tpl-ready",
+        config_json=json.dumps(
+            {
+                "sandbox_scope": "agent",
+                "ssl_cert_file": str(cert),
+                "lock_dsn": "postgresql://cube-lock",
+            }
+        ),
+    )
+    row = _row(
+        agent_id="cube-agent",
+        config_json=json.dumps({"backend": {"type": "named", "name": "cube-local"}}),
+    )
+    prepared = manager._prepare_cube_backend(
+        {
+            "type": "cubesandbox",
+            "template": "tpl-ready",
+            "api_url": "https://untrusted.example",
+            "api_key": "untrusted",
+        },
+        row,
+    )
+    assert prepared["api_url"] == "http://127.0.0.1:3000"
+    assert prepared["api_key"] == "e2b_000000"
+    assert "lock_dsn" not in prepared
+    assert "ssl_cert_file" not in prepared
+    assert os.environ.get("SSL_CERT_FILE") == str(cert)
 
 
 def test_cube_runtime_keeps_workspace_backup_configuration(
@@ -3896,8 +3946,8 @@ async def test_delete_destroys_named_e2b_compat_sandbox_only_for_persistent_agen
 
     assert bool(created and created[0].get("destroyed")) is destroyed
     if destroyed:
-        assert "api_url" not in created[0]
-        assert "api_key" not in created[0]
+        assert created[0]["api_url"] == "https://api.example.com"
+        assert created[0]["api_key"] == "e2b-key"
         assert created[0]["octop_agent"] == agent_id
         assert created[0]["octop_scope"] == "agent"
         assert created[0]["octop_backend"] == "e2b-custom"
@@ -3998,6 +4048,35 @@ def test_e2b_compat_spec_strips_connection_fields_and_binds_owner(manager: Agent
         "lifecycle": "ephemeral",
         "template": "base",
     }
+    user_scoped = {**spec, "sandbox_scope": "user"}
+    prepared_user = manager._prepare_e2b_compat_backend(user_scoped, row)
+    assert prepared_user["octop_scope"] == "user"
+    assert "workspace_dir" not in prepared_user
+
+
+def test_opensandbox_user_scope_injects_per_expert_workspace(manager: AgentManager) -> None:
+    row = _row(agent_id="osb-agent")
+    prepared = manager._prepare_opensandbox_backend(
+        {
+            "type": "opensandbox",
+            "lifecycle": "persistent",
+            "sandbox_scope": "user",
+            "domain": "127.0.0.1:8080",
+        },
+        row,
+        inject_sandbox_id=False,
+    )
+    assert prepared["octop_scope"] == "user"
+    assert prepared["octop_user"] == "1"
+    assert prepared["octop_agent"] == "osb-agent"
+    assert "workspace_dir" not in prepared
+    agent_scoped = manager._prepare_opensandbox_backend(
+        {"type": "opensandbox", "lifecycle": "persistent", "domain": "127.0.0.1:8080"},
+        row,
+        inject_sandbox_id=False,
+    )
+    assert agent_scoped["octop_scope"] == "agent"
+    assert "workspace_dir" not in agent_scoped
 
 
 def test_build_harness_config_reuses_e2b_compat_backend_instance(
@@ -4058,6 +4137,7 @@ def test_build_harness_config_reuses_e2b_compat_backend_instance(
     cfg = manager._build_harness_config(row)
     assert len(instantiated) == 1
     assert isinstance(cfg.backend, _FakeLiveSandbox)
+    assert instantiated[0]["workspace_dir"] == str(manager.resolve_workspace_dir("AGT_E2B_LIVE"))
 
 
 @pytest.mark.asyncio

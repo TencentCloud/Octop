@@ -19,6 +19,7 @@ def _backend() -> tuple[object, list[str]]:
 
     seen: list[str] = []
     backend = OpenSandbox.__new__(OpenSandbox)
+    backend._workspace_dir = None
     backend.execute = lambda command: seen.append(command) or _Result()  # type: ignore[method-assign]
     return backend, seen
 
@@ -46,6 +47,7 @@ def test_nonzero_exit_raises() -> None:
     from octop_harness.backends.opensandbox_sandbox import OpenSandbox
 
     backend = OpenSandbox.__new__(OpenSandbox)
+    backend._workspace_dir = None
     backend.execute = lambda _command: _Result(exit_code=1, output="denied")  # type: ignore[method-assign]
     with pytest.raises(OSError, match="denied"):
         backend.mkdir_path("/workspace/skills")  # type: ignore[attr-defined]
