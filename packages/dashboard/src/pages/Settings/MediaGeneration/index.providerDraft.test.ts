@@ -7,6 +7,11 @@ import {
   validateMediaBaseUrl,
   type MediaProviderDraft,
 } from "./index";
+import { draftSettings, normalizeProviderPreset } from "./mediaProviderDraft";
+import type {
+  MediaGenerationSettings,
+  MediaProviderPreset,
+} from "@/api/modules/mediaGeneration";
 
 function provider(
   overrides: Partial<MediaProviderDraft> = {},
@@ -233,5 +238,70 @@ describe("buildProviderDraft", () => {
     expect(draft.image_enabled).toBe(false);
     expect(draft.video_enabled).toBe(true);
     expect(draft.video_model).toBe("wan2.2-t2v");
+  });
+});
+
+describe("normalizeProviderPreset", () => {
+  it("defaults missing model arrays from legacy server responses", () => {
+    const legacyPreset = {
+      provider: "volcengine",
+      display_name: "Volcengine",
+      base_url: "https://ark.example.test/api/v3",
+      image_models: ["doubao-seedream-3-0-t2i"],
+      video_models: ["doubao-seedance-1-0-pro"],
+    } as unknown as MediaProviderPreset;
+
+    expect(normalizeProviderPreset(legacyPreset)).toEqual({
+      ...legacyPreset,
+      three_d_models: [],
+    });
+  });
+
+  it("handles presets where all model arrays are missing", () => {
+    const partialPreset = {
+      provider: "minimax",
+      display_name: "MiniMax",
+      base_url: "https://api.minimaxi.com/v1",
+    } as unknown as MediaProviderPreset;
+
+    expect(normalizeProviderPreset(partialPreset)).toEqual({
+      ...partialPreset,
+      image_models: [],
+      video_models: [],
+      three_d_models: [],
+    });
+  });
+});
+
+describe("draftSettings", () => {
+  it("normalizes legacy settings missing 3D fields", () => {
+    const legacySettings = {
+      enabled: true,
+      providers: [
+        {
+          id: "volcengine-default",
+          provider: "volcengine",
+          display_name: "Volcengine",
+          enabled: true,
+          base_url: "https://ark.example.test/api/v3",
+          image_enabled: true,
+          video_enabled: true,
+          image_model: "doubao-seedream-3-0-t2i",
+          video_model: "doubao-seedance-1-0-pro",
+          api_key_set: true,
+          configured: true,
+        },
+      ],
+      default_image_provider: "volcengine-default",
+      default_video_provider: "volcengine-default",
+      configured: true,
+    } as unknown as MediaGenerationSettings;
+
+    const draft = draftSettings(legacySettings);
+
+    expect(draft.default_three_d_provider).toBeNull();
+    expect(draft.providers[0].three_d_enabled).toBe(false);
+    expect(draft.providers[0].three_d_model).toBe("");
+    expect(draft.providers[0].api_key).toBe("");
   });
 });
