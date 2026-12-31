@@ -3,7 +3,40 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { octopThreadsApi } from "@/api/modules/octopThreads";
 import { octopAgentsApi } from "@/api/modules/octopAgents";
-import { isProjectRuntimeId } from "@/api/modules/workspaces";
+import {
+  CLASSIC_CHAT_BASE_PATH,
+  SESSION_BASE_PATH,
+  expertChatPath,
+  projectPath,
+  sessionPath,
+} from "@/layouts/chatHistoryRail";
+import {
+  isProjectRuntimeId,
+  isUngroupedRuntimeId,
+} from "@/api/modules/workspaces";
+
+function emptyChatPathForAgent(
+  agentId: string | null | undefined,
+  basePath: string,
+): string {
+  if (!agentId) return basePath;
+  if (basePath === CLASSIC_CHAT_BASE_PATH) {
+    return `${CLASSIC_CHAT_BASE_PATH}/${agentId}`;
+  }
+  if (isUngroupedRuntimeId(agentId)) return SESSION_BASE_PATH;
+  if (isProjectRuntimeId(agentId)) return projectPath(agentId);
+  return expertChatPath(agentId);
+}
+
+function sessionPathForAgent(
+  agentId: string,
+  tid: string,
+  basePath: string,
+): string {
+  return basePath === CLASSIC_CHAT_BASE_PATH
+    ? `${CLASSIC_CHAT_BASE_PATH}/${agentId}/${tid}`
+    : sessionPath(tid);
+}
 import * as chatStore from "./chatStore";
 import {
   pickPreferredSession,
@@ -36,7 +69,7 @@ interface UseChatNavigationParams {
 }
 
 export function useChatNavigation({
-  chatBasePath = "/chat",
+  chatBasePath = CLASSIC_CHAT_BASE_PATH,
   routeAgentId,
   threadId,
   resolvedAgentId,
@@ -169,7 +202,9 @@ export function useChatNavigation({
       threadId === prev.threadId
     ) {
       initialNavDone.current = null;
-      navigate(`${chatBasePath}/${routeAgentId}`, { replace: true });
+      navigate(emptyChatPathForAgent(routeAgentId, chatBasePath), {
+        replace: true,
+      });
       clearMessages();
     }
     chatUrlStateRef.current = { agentId: routeAgentId, threadId };
@@ -188,7 +223,7 @@ export function useChatNavigation({
     if (preferEmptyChatRef.current) {
       preferEmptyChatRef.current = false;
       if (!routeAgentId && isProjectRuntimeId(agent)) {
-        navigate(`${chatBasePath}/${encodeURIComponent(agent)}`, {
+        navigate(emptyChatPathForAgent(agent, chatBasePath), {
           replace: true,
         });
       }
@@ -198,10 +233,12 @@ export function useChatNavigation({
       const preferred = pickPreferredSession(sessions);
       if (preferred) {
         void octopThreadsApi.rebind(agent, preferred.id).catch(() => {});
-        navigate(`${chatBasePath}/${agent}/${preferred.id}`, { replace: true });
+        navigate(sessionPathForAgent(agent, preferred.id, chatBasePath), {
+          replace: true,
+        });
       }
     } else if (!routeAgentId) {
-      navigate(`${chatBasePath}/${agent}`, { replace: true });
+      navigate(emptyChatPathForAgent(agent, chatBasePath), { replace: true });
     }
   }, [
     chatBasePath,
@@ -248,11 +285,16 @@ export function useChatNavigation({
         void octopThreadsApi
           .rebind(resolvedAgentId, preferred.id)
           .catch(() => {});
-        navigate(`${chatBasePath}/${resolvedAgentId}/${preferred.id}`, {
+        navigate(
+          sessionPathForAgent(resolvedAgentId, preferred.id, chatBasePath),
+          {
+            replace: true,
+          },
+        );
+      } else {
+        navigate(emptyChatPathForAgent(resolvedAgentId, chatBasePath), {
           replace: true,
         });
-      } else {
-        navigate(`${chatBasePath}/${resolvedAgentId}`, { replace: true });
       }
     });
   }, [

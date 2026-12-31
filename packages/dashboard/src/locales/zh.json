@@ -2046,6 +2046,24 @@
     },
     "errorOccurred": "出现错误",
     "imageLoadFailed": "图片加载失败",
+    "imagePreview": {
+      "title": "图片预览",
+      "numbered": "图片 {{number}}",
+      "copy": "复制图片",
+      "save": "另存为…",
+      "previous": "上一张",
+      "next": "下一张",
+      "zoomOut": "缩小",
+      "zoomIn": "放大",
+      "actualSize": "实际大小",
+      "fit": "缩放至适合",
+      "copied": "已复制到剪贴板",
+      "copyFailed": "无法复制图片",
+      "saveFailed": "无法保存图片",
+      "retry": "重试",
+      "add": "添加到输入框",
+      "remove": "移除 {{name}}"
+    },
     "mediaLoadFailed": "无法加载媒体",
     "downloadFailed": "下载失败，请重试",
     "hideThinking": "隐藏思维过程",
@@ -10387,7 +10405,7 @@
       "collapseThreads": "收起",
       "platformNav": "更多页面",
       "newTask": "新建对话",
-      "search": "搜索",
+      "draft": "草稿",
       "projectsSection": "项目",
       "expandAll": "展开全部",
       "collapseAll": "收起全部",
@@ -10503,14 +10521,6 @@
       "backendIncompatible": "所选专家不支持设为项目默认专家，请换选其他专家或留空。",
       "outsideAgentRoot": "该目录超出所选专家的访问范围。",
       "forbidden": "当前账号无权访问该目录。"
-    },
-    "search": {
-      "title": "快速搜索",
-      "placeholder": "搜索项目、对话或页面…",
-      "empty": "无匹配结果",
-      "workspaces": "项目",
-      "threads": "对话",
-      "pages": "页面"
     },
     "dock": {
       "openTabTitle": "工具面板",

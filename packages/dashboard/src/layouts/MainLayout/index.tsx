@@ -29,10 +29,11 @@ import {
 } from "@/routes";
 import {
   CHAT_HISTORY_RAIL_ID,
+  CLASSIC_CHAT_BASE_PATH,
   TOGGLE_PROJECT_SIDEBAR_EVENT,
   isChatPath,
   isClassicChatPath,
-  isProjectPath,
+  isMinimalChatPath,
   resolveProjectLayoutMode,
 } from "../chatHistoryRail";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -98,18 +99,19 @@ export default function MainLayout() {
   useDashboardPushToast();
   useLiveControlNavigation();
   useKeyboardOffset();
-  const onProjectRoute = isProjectPath(currentPath);
+  const onMinimalRoute = isMinimalChatPath(currentPath);
   const onClassicChatRoute = isClassicChatPath(currentPath);
   const isProjectLayout = resolveProjectLayoutMode(currentPath, layoutMode);
 
   useEffect(() => {
-    if (onProjectRoute) {
+    if (onMinimalRoute) {
       setLayoutMode?.("project");
     } else if (onClassicChatRoute) {
       setLayoutMode?.("classic");
     }
-  }, [onProjectRoute, onClassicChatRoute, setLayoutMode]);
+  }, [onMinimalRoute, onClassicChatRoute, setLayoutMode]);
   const isFullscreen =
+    isChatPath(currentPath) ||
     FULLSCREEN_PATHS.has(currentPath) ||
     [...FULLSCREEN_PATHS].some((p) => currentPath.startsWith(p + "/")) ||
     (isMobile && MOBILE_FULLSCREEN_PATHS.has(currentPath));
@@ -291,7 +293,7 @@ export default function MainLayout() {
       return;
     }
     window.dispatchEvent(new Event(EXPAND_CHAT_RAIL_EVENT));
-    navigate("/chat");
+    navigate(CLASSIC_CHAT_BASE_PATH);
   }, [
     chatSidebarOpen,
     currentPath,
@@ -359,7 +361,7 @@ export default function MainLayout() {
   );
 
   const handleRouteErrorHome = useCallback(() => {
-    navigate(isProjectLayout ? "/projects" : "/chat");
+    navigate(isProjectLayout ? "/session" : "/chat");
   }, [isProjectLayout, navigate]);
 
   const routes = (
@@ -401,7 +403,7 @@ export default function MainLayout() {
   const stageBody = (
     <>
       <PwaAutoPrompt />
-      <GlobalSearchHost />
+      <GlobalSearchHost isProjectLayout={isProjectLayout} />
 
       {workbenchMounted && (
         <div

@@ -67,6 +67,7 @@ export interface ProjectSidebarProps {
   projectsSectionExpanded?: boolean;
   sidebarView?: ProjectSidebarView;
   isNewChatRoute?: boolean;
+  newChatDraftScopeId?: string | null;
   threadSort?: ProjectThreadSort;
   onlyActiveThreads?: boolean;
   isMobile?: boolean;
@@ -153,6 +154,7 @@ export default function ProjectSidebar({
   projectsSectionExpanded = true,
   sidebarView = "projects",
   isNewChatRoute = false,
+  newChatDraftScopeId,
   threadSort = "recent",
   onlyActiveThreads = false,
   isMobile = false,
@@ -217,9 +219,7 @@ export default function ProjectSidebar({
       buildNavSections(user, { mobileEnabled }).map((section) => ({
         ...section,
         items: section.items.map((item) =>
-          item.key === "chat"
-            ? { ...item, key: "projects", path: "/projects" }
-            : item,
+          item.key === "chat" ? { ...item, path: "/session" } : item,
         ),
       })),
     [user, mobileEnabled],
@@ -261,7 +261,7 @@ export default function ProjectSidebar({
     return map;
   }, [onlyActiveThreads, threadSort, workspaces]);
 
-  const { computeLimit, toggleGroupReveal } = useSidebarGroupReveal({
+  const { computeLimit, toggleGroupReveal, draftKeys } = useSidebarGroupReveal({
     workspaces,
     botAgents,
     sortedWorkspaceThreadsById,
@@ -355,7 +355,10 @@ export default function ProjectSidebar({
                       variant="ghost"
                       size="icon"
                       onClick={onOpenSearch}
-                      aria-label={t("project.sidebar.search", "搜索")}
+                      aria-label={t(
+                        "chat.globalSearch.trigger",
+                        "搜索会话或文件",
+                      )}
                       className="size-7 rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                     >
                       <Search className="size-3.5" />
@@ -363,7 +366,7 @@ export default function ProjectSidebar({
                   }
                 />
                 <TooltipContent side="bottom">
-                  {t("project.sidebar.search", "搜索")}
+                  {t("chat.globalSearch.trigger", "搜索会话或文件")}
                   {!isMobile && (
                     <span className="ml-1.5 opacity-60">{searchShortcut}</span>
                   )}
@@ -390,6 +393,10 @@ export default function ProjectSidebar({
         {/* Primary Quick Actions */}
         <ProjectSidebarPrimaryNav
           isNewChatRoute={isNewChatRoute}
+          hasDraft={Boolean(
+            newChatDraftScopeId &&
+            draftKeys.has(`${newChatDraftScopeId}:__new__`),
+          )}
           onNewPrimaryChat={onNewPrimaryChat}
           onNewUngroupedChat={onNewUngroupedChat}
         />
@@ -720,6 +727,14 @@ export default function ProjectSidebar({
                             onTogglePinWorkspace={onTogglePinWorkspace}
                             onMoveWorkspaceOrder={onMoveWorkspaceOrder}
                             onNewChatInWorkspace={onNewChatInWorkspace}
+                            hasDraft={
+                              draftKeys.has(`${ws.workspace_id}:__new__`) ||
+                              ws.threads.some((thread) =>
+                                draftKeys.has(
+                                  `${thread.agent_id}:${thread.thread_id}`,
+                                ),
+                              )
+                            }
                             onOpenWorkspaceFiles={onOpenWorkspaceFiles}
                             onSelectThread={onSelectThread}
                             onRenameThread={onRenameThread}

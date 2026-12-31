@@ -59,8 +59,9 @@ export function MessageBubbleMetaRow({
   return (
     <div
       className={cn(
-        "mt-1.5 flex w-full max-w-full min-w-0 flex-wrap items-center gap-2 px-0 py-0 text-xs font-medium text-muted-foreground opacity-[0.72] transition-[opacity,color] duration-200 group-hover/msg-bubble:opacity-95 group-focus-within/msg-bubble:opacity-95",
-        isUser && "flex-nowrap justify-end",
+        "mt-1.5 flex w-full max-w-full min-w-0 flex-wrap items-center gap-2 px-0 py-0 text-xs font-medium text-muted-foreground",
+        isUser &&
+          "flex-nowrap justify-end opacity-[0.72] transition-opacity duration-200 group-hover/msg-bubble:opacity-95 group-focus-within/msg-bubble:opacity-95",
       )}
     >
       {isUser && message.timestamp > 0 && (
@@ -101,12 +102,11 @@ export function MessageBubbleMetaRow({
           </MessageActions>
         )}
       {!isUser && message.timestamp > 0 && (
-        <div className="mt-0 flex max-w-full min-w-0 items-center gap-0.5 px-0 text-xs font-medium text-muted-foreground select-none">
+        <div className="mt-0 flex max-w-full min-w-0 items-center gap-1 px-0 text-xs font-medium text-muted-foreground select-none">
           {!isStreaming && textContent && (
             <CopyButton
               text={textContent}
               className={ASSISTANT_MSG_ACTION_BTN_CLASS}
-              iconClassName="size-3.5"
             />
           )}
           {!isStreaming && readAloud && speechText && (
@@ -122,7 +122,7 @@ export function MessageBubbleMetaRow({
               }}
               tooltip={t("voice.readAloud", "朗读")}
             >
-              <Volume2 className="size-3.5" />
+              <Volume2 />
             </MessageAction>
           )}
           {!isStreaming && onRegenerate && (
@@ -131,7 +131,7 @@ export function MessageBubbleMetaRow({
               onClick={() => onRegenerate(message.id)}
               tooltip={t("chat.regenerate", "重新生成")}
             >
-              <RotateCcw className="size-3.5" />
+              <RotateCcw />
             </MessageAction>
           )}
           {!isStreaming && onForkAssistantMessage && (
@@ -146,7 +146,7 @@ export function MessageBubbleMetaRow({
               }
               label={t("chat.forkFromHere")}
             >
-              <GitFork className="size-3.5" />
+              <GitFork />
             </MessageAction>
           )}
           {showTurnUsage && <TurnUsageInfo message={message} />}

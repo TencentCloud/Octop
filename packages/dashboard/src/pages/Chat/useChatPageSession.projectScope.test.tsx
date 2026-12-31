@@ -1,7 +1,13 @@
-import { renderHook } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
+import {
+  peekPendingSearchJump,
+  setPendingSearchJump,
+  takePendingSearchJump,
+} from "@/components/GlobalSearch/globalSearchSession";
 import type { WorkspaceTreeItem } from "@/api/modules/workspaces";
 import type { ProjectShellContextValue } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
 import { ProjectShellProvider } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
@@ -20,6 +26,7 @@ const mocks = vi.hoisted(() => ({
     },
   ],
   activeAgentId: "coder",
+  openAnchorWindow: vi.fn().mockResolvedValue(undefined),
   shell: {
     workspacesLoading: false,
     activeWorkspace: null as WorkspaceTreeItem | null,
@@ -95,7 +102,7 @@ vi.mock("./hooks/useChat", () => ({
     retryHistory: vi.fn().mockResolvedValue(undefined),
     clearMessages: vi.fn(),
     resumeHitl: vi.fn(),
-    openAnchorWindow: vi.fn().mockResolvedValue(undefined),
+    openAnchorWindow: mocks.openAnchorWindow,
     exitAnchorWindow: vi.fn().mockResolvedValue(undefined),
     resetAnchorWindow: vi.fn(),
     anchorWindowActive: false,
@@ -265,6 +272,7 @@ function createWrapper(initialEntry: string) {
             <Route path="/projects" element={children} />
             <Route path="/projects/:agentId" element={children} />
             <Route path="/chat" element={children} />
+            <Route path="/session/:threadId" element={children} />
           </Routes>
         </ProjectShellProvider>
       </MemoryRouter>
@@ -319,6 +327,48 @@ describe("useChatPageSession minimal mode scope resolution", () => {
     expect(result.current.resolvedAgentId).toBe("ws_ungrouped_1");
     expect(result.current.effectiveWorkspaceId).toBeNull();
     expect(result.current.isProjectRuntime).toBe(true);
+  });
+
+  it("waits for the owner of a flat search result before opening its message anchor", async () => {
+    const owner = vi.spyOn(octopThreadsApi, "get").mockResolvedValue({
+      thread_id: "found",
+      agent_id: "coder",
+      workspace_id: null,
+      expert_id: "coder",
+      title: "Found",
+      pinned: false,
+      archived: false,
+      created_at: 1,
+      last_active: 1,
+    });
+    mocks.openAnchorWindow.mockClear();
+    const jump = {
+      kind: "conversation",
+      agentId: "coder",
+      threadId: "found",
+      anchorKey: "msg:42",
+    } as const;
+    setPendingSearchJump(jump);
+
+    try {
+      const { result } = renderHook(() => useChatPageSession(), {
+        wrapper: createWrapper("/session/found"),
+      });
+      expect(result.current.resolvedAgentId).toBeNull();
+      expect(peekPendingSearchJump()).toEqual(jump);
+      expect(mocks.openAnchorWindow).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(result.current.resolvedAgentId).toBe("coder");
+        expect(mocks.openAnchorWindow).toHaveBeenCalledExactlyOnceWith(
+          "found",
+          "msg:42",
+        );
+      });
+      expect(peekPendingSearchJump()).toBeNull();
+    } finally {
+      owner.mockRestore();
+      takePendingSearchJump();
+    }
   });
 
   it("preserves activeAgentId fallback in classic mode", () => {

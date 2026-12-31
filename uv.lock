@@ -2723,7 +2723,7 @@ wheels = [
 
 [[package]]
 name = "octop"
-version = "1.0.3"
+version = "1.0.4b1"
 source = { editable = "." }
 dependencies = [
     { name = "acme" },
@@ -2885,7 +2885,7 @@ requires-dist = [
     { name = "shapely", marker = "extra == 'knowledge-ocr'", specifier = ">=2.2.0" },
     { name = "tencentcloud-sdk-python", specifier = ">=3.1.166" },
     { name = "tos", marker = "extra == 'tos'", specifier = ">=2.9,<3" },
-    { name = "tqdm", marker = "extra == 'dev'", specifier = ">=4.66" },
+    { name = "tqdm", marker = "extra == 'dev'", specifier = ">=4" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.27" },
     { name = "webauthn", specifier = ">=3.0.1" },
     { name = "websockets", specifier = ">=13.0" },
@@ -2905,7 +2905,7 @@ dev = [
     { name = "pytest-testmon", specifier = ">=2.0" },
     { name = "pytest-xdist", specifier = ">=3.6" },
     { name = "ruff", specifier = ">=0.4" },
-    { name = "tqdm", specifier = ">=4.66" },
+    { name = "tqdm", specifier = ">=4" },
     { name = "xlwt", specifier = ">=1.3" },
 ]
 

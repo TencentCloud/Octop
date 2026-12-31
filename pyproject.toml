@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "octop"
-version = "1.0.3"
+version = "1.0.4b1"
 description = "Smarter self-hosted AI assistant for multiple users and agents, built on octop-harness"
 readme = "README.md"
 license = { text = "MIT" }
@@ -80,7 +80,7 @@ dev = [
     "mypy>=1.10",
     "build>=1.0",
     "xlwt>=1.3",
-    "tqdm>=4.66",
+    "tqdm>=4",
 ]
 # Kept for backward compatibility; playwright is now a core dependency.
 browser = [
@@ -113,7 +113,7 @@ dev = [
     "mypy>=1.10",
     "build>=1.0",
     "xlwt>=1.3",
-    "tqdm>=4.66",
+    "tqdm>=4",
 ]
 
 [project.scripts]

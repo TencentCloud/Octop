@@ -1,3 +1,5 @@
+import { MessageImageGallery } from "@/components/ImagePreview/MessageImageGallery";
+import { useImagePreview } from "@/components/ImagePreview/ImagePreviewContext";
 import { useMemo, useState, useCallback, useRef } from "react";
 import { Image, Popover, Tooltip, Button, MessageAction, cn } from "@octop/ui";
 import { message as antMessage } from "@/utils/message";
@@ -55,7 +57,7 @@ export const ERROR_RETRY_BTN_CLASS =
   "h-7 gap-1.5 border-border/70 bg-background/50 text-xs text-foreground hover:bg-accent hover:text-foreground";
 
 export const ASSISTANT_MSG_ACTION_BTN_CLASS =
-  "size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 [&_svg]:size-[13px]!";
+  "size-7 rounded-md text-foreground/75 hover:bg-accent hover:text-foreground max-md:size-8 [&_svg]:size-4!";
 
 export const USER_MSG_ACTION_BTN_CLASS =
   "ml-0 size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 disabled:opacity-35 [&_svg]:size-[13px]!";
@@ -108,6 +110,25 @@ export function formatErrorDebugTags(
   return parts;
 }
 
+function resolveAttachmentImage(
+  {
+    url,
+    workspacePath,
+    mediaType,
+  }: { url: string; workspacePath?: string; mediaType?: string },
+  agentId?: string | null,
+) {
+  if (url && !url.startsWith("workspace://")) return url;
+  const path =
+    workspacePath ||
+    (url.startsWith("workspace://")
+      ? url.slice("workspace://".length).replace(/^\/+/, "")
+      : workspacePathFromAccessUrl(url));
+  return path && agentId
+    ? agentAttachmentAccessUrl(agentId, path, mediaType)
+    : url;
+}
+
 /**
  * A single image that:
  * - For authenticated API URLs: fetches with auth header and converts to blob URL.
@@ -130,19 +151,10 @@ function RefreshableImage({
   agentId?: string | null;
 }) {
   const { t } = useTranslation();
-  const resolvedUrl = useMemo(() => {
-    if (url && !url.startsWith("workspace://")) return url;
-    const path =
-      workspacePath ||
-      (url.startsWith("workspace://")
-        ? url.slice("workspace://".length).replace(/^\/+/, "")
-        : "") ||
-      workspacePathFromAccessUrl(url);
-    if (path && agentId) {
-      return agentAttachmentAccessUrl(agentId, path, mediaType);
-    }
-    return url;
-  }, [url, workspacePath, agentId, mediaType]);
+  const resolvedUrl = useMemo(
+    () => resolveAttachmentImage({ url, workspacePath, mediaType }, agentId),
+    [url, workspacePath, mediaType, agentId],
+  );
   const { src, loadState, setSrc } = useAuthImageSrc(resolvedUrl, filename);
   const retried = useRef(false);
 
@@ -236,10 +248,24 @@ export function ImageGallery({
     filename?: string;
     workspacePath?: string;
     mediaType?: string;
+    size?: number;
   }>;
   agentId?: string | null;
 }) {
-  if (!images || images.length === 0) return null;
+  const preview = useImagePreview();
+  if (!images?.length) return null;
+
+  if (preview) {
+    return (
+      <MessageImageGallery
+        sent
+        images={images.map((image) => {
+          const src = resolveAttachmentImage(image, agentId);
+          return { ...image, src };
+        })}
+      />
+    );
+  }
 
   return (
     <div className="mb-2 flex flex-wrap gap-2">

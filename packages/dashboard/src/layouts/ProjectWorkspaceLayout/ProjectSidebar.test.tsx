@@ -17,7 +17,10 @@ import {
   useBrandingStore,
   wordmark,
 } from "../../context/branding";
-import { writeInputDraft } from "../../pages/Chat/hooks/chatStoreFocus";
+import {
+  writeInputDraft,
+  writeInputDraftAttachments,
+} from "../../pages/Chat/hooks/chatStoreFocus";
 import { useThemeStore } from "../../stores/themeStore";
 import { chromeStartPadValue } from "../../utils/desktopChrome";
 import ProjectSidebar from "./ProjectSidebar";
@@ -210,7 +213,7 @@ describe("ProjectSidebar", () => {
     expect(screen.queryByText("定时任务")).not.toBeInTheDocument();
     expect(screen.queryByText("技能包")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "搜索" }));
+    await user.click(screen.getByRole("button", { name: "搜索会话或文件" }));
     expect(onOpenSearch).toHaveBeenCalledTimes(1);
 
     // A collapsed folder still surfaces a running thread instead of hiding it
@@ -1128,6 +1131,7 @@ describe("ProjectSidebar", () => {
           ungroupedExpanded={false}
           activeWorkspaceId={null}
           activeThreadId={null}
+          newChatDraftScopeId="ws-nine"
           agents={agents}
           user={null}
           onToggleExpand={vi.fn()}
@@ -1171,6 +1175,20 @@ describe("ProjectSidebar", () => {
       expect(screen.getByTestId("workspace-reveal-ws-nine")).toHaveTextContent(
         "再显示 3 个",
       );
+      // An image alone marks the new conversation and workspace as a draft.
+      act(() => {
+        writeInputDraftAttachments("ws-nine", null, [
+          { kind: "image", url: "/preview.png", status: "ready" },
+        ]);
+      });
+      expect(
+        screen.getByRole("button", { name: "新建对话 草稿" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("workspace-group-ws-nine")).toHaveTextContent(
+        "草稿",
+      );
+      act(() => writeInputDraftAttachments("ws-nine", null, []));
+      expect(screen.queryByText("草稿")).not.toBeInTheDocument();
     });
 
     it("hides reveal button when status filter is active and auto-reveals active thread in tail while allowing collapse", async () => {

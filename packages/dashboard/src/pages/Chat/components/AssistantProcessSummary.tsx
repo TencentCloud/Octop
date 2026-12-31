@@ -473,13 +473,13 @@ function AssistantProcessSummary({
         <span
           data-slot="trace-line"
           data-status={liveHint ? "running" : undefined}
-          className="flex w-fit max-w-full min-w-0 items-center gap-2 text-sm"
+          className="flex w-fit max-w-full min-w-0 items-center gap-1 text-sm leading-5"
         >
           {liveHint ? (
             <span
               data-slot="trace-icon"
               aria-hidden="true"
-              className="flex size-4 shrink-0 items-center justify-center"
+              className="me-1 flex size-4 shrink-0 items-center justify-center"
             >
               <LoaderCircle className="size-4 animate-spin" />
             </span>
@@ -497,12 +497,12 @@ function AssistantProcessSummary({
               summaryText
             )}
           </span>
+          <ChevronRight
+            size={16}
+            aria-hidden
+            className="size-4 shrink-0 transition-transform group-data-open/reasoning:rotate-90"
+          />
         </span>
-        <ChevronRight
-          size={16}
-          aria-hidden
-          className="size-4 shrink-0 transition-transform group-data-open/reasoning:rotate-90"
-        />
       </ReasoningTrigger>
       <ReasoningContent className="flex flex-col gap-0.5">
         {split.processSteps.map((step, idx) => {

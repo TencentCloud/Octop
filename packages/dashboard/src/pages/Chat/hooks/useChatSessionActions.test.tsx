@@ -130,11 +130,11 @@ describe("navigateToAgent", () => {
     expect(getSnapshot(EMPTY_CHAT_SESSION_KEY).messages).toHaveLength(0);
   });
 
-  it("navigates under chatBasePath when provided", async () => {
+  it("opens the project landing by its public key when starting a new chat", async () => {
     const { result } = renderHook(
       () =>
         useChatSessionActions({
-          chatBasePath: "/projects",
+          chatBasePath: "/session",
           resolvedAgentId: "ws_1",
           activeThreadId: THREAD,
           sessions: [],
@@ -154,14 +154,14 @@ describe("navigateToAgent", () => {
     await act(async () => {
       result.current.handleNewChat();
     });
-    expect(navigateMock).toHaveBeenCalledWith("/projects/ws_1");
+    expect(navigateMock).toHaveBeenCalledWith("/projects/1");
   });
 
   it("uses newChatAgentId for /new on a legacy expert thread inside a workspace", async () => {
     const { result } = renderHook(
       () =>
         useChatSessionActions({
-          chatBasePath: "/projects",
+          chatBasePath: "/session",
           resolvedAgentId: "coder",
           newChatAgentId: "ws_1",
           activeThreadId: THREAD,
@@ -182,6 +182,6 @@ describe("navigateToAgent", () => {
     await act(async () => {
       result.current.handleNewChat();
     });
-    expect(navigateMock).toHaveBeenCalledWith("/projects/ws_1");
+    expect(navigateMock).toHaveBeenCalledWith("/projects/1");
   });
 });

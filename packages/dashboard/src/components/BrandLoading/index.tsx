@@ -14,7 +14,7 @@ interface BrandLoadingProps {
 
 /**
  * Full-page wait: the horizontal lockup above the shared arc and a status
- * line. The top wash is only on the viewport cover (auth / first paint).
+ * line. The overhead lights only appear on the viewport cover.
  * Route fallbacks sit inside the shell tabs and stay flat.
  */
 export default function BrandLoading({ label, viewport }: BrandLoadingProps) {
@@ -35,13 +35,12 @@ export default function BrandLoading({ label, viewport }: BrandLoadingProps) {
       aria-live="polite"
     >
       {viewport && (
-        <div
-          className="pointer-events-none absolute inset-0 overflow-hidden"
-          aria-hidden="true"
-        >
-          <span className="octop-loading-orb octop-loading-orb-1" />
-          <span className="octop-loading-orb octop-loading-orb-2" />
-          <span className="octop-loading-orb octop-loading-orb-3" />
+        <div className="octop-loading-lights" aria-hidden="true">
+          <span className="octop-loading-light" />
+          <span className="octop-loading-light" />
+          <span className="octop-loading-light" />
+          <span className="octop-loading-light" />
+          <span className="octop-loading-light" />
         </div>
       )}
       <div className="relative z-10 flex flex-col items-center animate-[octop-brand-loading-in_420ms_ease-out_both] motion-reduce:animate-none">

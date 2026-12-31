@@ -6,15 +6,15 @@ import json
 import sqlite3
 
 import httpx
+import httpx2
 import pytest
-from langchain_openai._compat import httpx as sdk_http
 
 from tests.support.app import octop_client
 from tests.support.auth import auth_header, bootstrap_admin, create_agent, seed_openai_provider
 from tests.support.http import chat_ws_path, ws_connect
 
 
-class ModelStream(sdk_http.AsyncByteStream):
+class ModelStream(httpx2.AsyncByteStream):
     def __init__(self, call, paths, partial=False):
         self.call = call
         self.paths = paths
@@ -35,7 +35,7 @@ class ModelStream(sdk_http.AsyncByteStream):
 
         if self.partial:
             yield event({"role": "assistant", "content": "unfinished "})
-            raise sdk_http.ReadTimeout("stream_chunk_timeout")
+            raise httpx2.ReadTimeout("stream_chunk_timeout")
         if self.paths:
             yield event(
                 {
@@ -95,7 +95,7 @@ async def test_resume_model_after_write(tmp_octop_home, tmp_path, monkeypatch, m
 
     async def intercept(self, request):
         if request.url.host != "api.openai.com":
-            return sdk_http.Response(404, json={"message": "offline"})
+            return httpx2.Response(404, json={"message": "offline"})
         body = json.loads(request.content)
         stream = ModelStream("other", [])
         if body.get("stream") and body.get("tools"):
@@ -114,15 +114,15 @@ async def test_resume_model_after_write(tmp_octop_home, tmp_path, monkeypatch, m
             elif mode == "partial":
                 stream = ModelStream(len(calls), [], partial=True)
             else:
-                return sdk_http.Response(
+                return httpx2.Response(
                     503 if mode == "503" else 524,
                     json={"error": {"message": "upstream fault", "type": "server_error"}},
                 )
         if body.get("stream"):
-            return sdk_http.Response(
+            return httpx2.Response(
                 200, headers={"content-type": "text/event-stream"}, stream=stream
             )
-        return sdk_http.Response(
+        return httpx2.Response(
             200,
             json={
                 "id": "note",
@@ -139,19 +139,21 @@ async def test_resume_model_after_write(tmp_octop_home, tmp_path, monkeypatch, m
             },
         )
 
-    # The SDK may use httpx2 while the rest of Octop still uses httpx.
-    # Keep both offline and serve model streams through the selected SDK transport.
     async def offline(self, request):
         return httpx.Response(404, json={"message": "offline"})
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", offline)
-    monkeypatch.setattr(sdk_http.AsyncHTTPTransport, "handle_async_request", intercept)
-    for transport in {httpx, sdk_http}:
-        monkeypatch.setattr(
-            transport.HTTPTransport,
-            "handle_request",
-            lambda self, req, client=transport: client.Response(404, json={"message": "offline"}),
-        )
+    monkeypatch.setattr(
+        httpx.HTTPTransport,
+        "handle_request",
+        lambda self, req: httpx.Response(404, json={"message": "offline"}),
+    )
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", intercept)
+    monkeypatch.setattr(
+        httpx2.HTTPTransport,
+        "handle_request",
+        lambda self, req: httpx2.Response(404, json={"message": "offline"}),
+    )
     monkeypatch.setattr(
         "openai._base_client.BaseClient._calculate_retry_timeout", lambda *a, **k: 0.005
     )
