@@ -42,6 +42,7 @@ interface ProjectSidebarWorkspaceGroupProps {
   threads: WorkspaceThreadItem[];
   isExpanded: boolean;
   active: boolean;
+  hasDraft?: boolean;
   suffix: string;
   prevSamePin: boolean;
   nextSamePin: boolean;
@@ -74,6 +75,7 @@ export function ProjectSidebarWorkspaceGroup({
   threads,
   isExpanded,
   active,
+  hasDraft = false,
   suffix,
   prevSamePin,
   nextSamePin,
@@ -192,6 +194,15 @@ export function ProjectSidebarWorkspaceGroup({
             className="pointer-events-none h-4 shrink-0 border-amber-500/40 px-1 text-[10px] text-amber-600 dark:text-amber-400"
           >
             {t("project.sidebar.missingDir", "目录不存在")}
+          </Badge>
+        )}
+
+        {hasDraft && (
+          <Badge
+            variant="secondary"
+            className="pointer-events-none h-4 shrink-0 px-1.5 text-[10px]"
+          >
+            {t("project.sidebar.draft", "草稿")}
           </Badge>
         )}
 

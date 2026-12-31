@@ -41,6 +41,7 @@ import {
 import { resolveSelectedKey } from "../../routes";
 import {
   isProjectRuntimeId,
+  ungroupedRuntimeIdForUser,
   type WorkspaceThreadItem,
   type WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
@@ -499,6 +500,12 @@ export default function ProjectWorkspaceLayout({
     projectsSectionExpanded: store.prefs.projectsSectionExpanded,
     sidebarView: store.prefs.sidebarView,
     isNewChatRoute: onChatRoute && !activeThreadId,
+    newChatDraftScopeId:
+      activeScope.kind === "bot"
+        ? activeScope.agentId
+        : activeWorkspace && activeWorkspace.path_status !== "missing_dir"
+          ? activeWorkspace.workspace_id
+          : ungroupedRuntimeIdForUser(user?.id),
     threadSort: store.prefs.threadSort,
     onlyActiveThreads: store.prefs.onlyActiveThreads,
     isMobile,

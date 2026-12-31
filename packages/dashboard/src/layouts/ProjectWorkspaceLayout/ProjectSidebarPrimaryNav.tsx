@@ -1,15 +1,17 @@
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
+import { Badge, cn } from "@octop/ui";
 import { SquarePen } from "lucide-react";
 
 interface ProjectSidebarPrimaryNavProps {
   isNewChatRoute?: boolean;
+  hasDraft?: boolean;
   onNewPrimaryChat?: () => void;
   onNewUngroupedChat?: () => void;
 }
 
 export function ProjectSidebarPrimaryNav({
   isNewChatRoute = false,
+  hasDraft = false,
   onNewPrimaryChat,
   onNewUngroupedChat,
 }: ProjectSidebarPrimaryNavProps) {
@@ -43,6 +45,11 @@ export function ProjectSidebarPrimaryNav({
         <span className="min-w-0 flex-1 truncate">
           {t("project.sidebar.newTask", "新建对话")}
         </span>
+        {hasDraft && (
+          <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+            {t("project.sidebar.draft", "草稿")}
+          </Badge>
+        )}
       </button>
     </div>
   );

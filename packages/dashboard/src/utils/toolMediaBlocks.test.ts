@@ -258,6 +258,18 @@ describe("parseStructuredToolOutput", () => {
 });
 
 describe("agentAttachmentAccessUrl", () => {
+  it("uses authenticated project chat media for saved inbound uploads", () => {
+    const url = agentAttachmentAccessUrl("ws_project", "/inbound/a b.png");
+    expect(url).toBe(
+      "/api/workspaces/ws_project/chat/media?path=inbound%2Fa%20b.png",
+    );
+    expect(needsAuthBlobFetch(url)).toBe(true);
+    expect(needsAuthBlobFetch("https://octop.example" + url)).toBe(true);
+    expect(
+      agentAttachmentAccessUrl("ws_project", "outbound/chart.png", "image/png"),
+    ).toContain("/api/agents/ws_project/media/preview?");
+  });
+
   it("uses media preview for images, video, and audio", () => {
     expect(
       agentAttachmentAccessUrl("a1", "inbound/x.png", "image/png"),

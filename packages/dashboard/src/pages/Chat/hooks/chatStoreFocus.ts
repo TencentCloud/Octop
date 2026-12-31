@@ -179,6 +179,7 @@ export function consumePendingPrefillAttachments(): ChatAttachment[] {
 // Survives navigating away from /chat and back; keyed per agent + thread.
 
 const DRAFT_STORAGE_PREFIX = "octop:chat-draft:";
+const DRAFT_ATTACHMENTS_PREFIX = "octop:chat-draft-attachments:";
 const draftChangeListeners = new Set<() => void>();
 
 function notifyDraftChange(): void {
@@ -201,7 +202,14 @@ export function listInputDraftKeys(): Set<string> {
   try {
     for (let i = 0; i < sessionStorage.length; i++) {
       const storageKey = sessionStorage.key(i);
-      if (!storageKey || !storageKey.startsWith(DRAFT_STORAGE_PREFIX)) continue;
+      if (!storageKey) continue;
+      if (storageKey.startsWith(DRAFT_ATTACHMENTS_PREFIX)) {
+        const raw = sessionStorage.getItem(storageKey);
+        if (raw && raw !== "[]")
+          keys.add(storageKey.slice(DRAFT_ATTACHMENTS_PREFIX.length));
+        continue;
+      }
+      if (!storageKey.startsWith(DRAFT_STORAGE_PREFIX)) continue;
       const value = sessionStorage.getItem(storageKey);
       if (value && value.trim().length > 0) {
         keys.add(storageKey.slice(DRAFT_STORAGE_PREFIX.length));
@@ -254,8 +262,6 @@ export function writeInputDraft(
   }
 }
 
-const DRAFT_ATTACHMENTS_PREFIX = "octop:chat-draft-attachments:";
-
 function draftAttachmentsStorageKey(
   agentId: string,
   threadId: string | null | undefined,
@@ -293,11 +299,13 @@ export function writeInputDraftAttachments(
     const persistable = attachments
       .filter((att) => att.status !== "loading")
       .map(({ localPreviewUrl: _drop, ...rest }) => rest);
+    const hadAttachments = Boolean(sessionStorage.getItem(key));
     if (persistable.length > 0) {
       sessionStorage.setItem(key, JSON.stringify(persistable));
     } else {
       sessionStorage.removeItem(key);
     }
+    if (hadAttachments !== persistable.length > 0) notifyDraftChange();
   } catch {
     // sessionStorage unavailable or quota exceeded
   }
