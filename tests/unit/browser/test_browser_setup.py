@@ -460,3 +460,121 @@ def test_under_root_home_exempts_octop_home(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert browser_setup._under_root_home(Path("/root/.octop/browser-profiles/default")) is False
     assert browser_setup._under_root_home(Path("/root/.harness-browser/profiles/default")) is True
+
+
+@pytest.mark.asyncio
+async def test_prepare_harness_profile_skips_teardown_on_port_read_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    from octop.infra.control.browser import setup as browser_setup
+    from octop.infra.utils import browser_media as media
+
+    profile_dir = tmp_path / "profiles" / "default"
+    profile_dir.mkdir(parents=True)
+    killed: list[Path] = []
+    cleared: list[Path] = []
+    recovered: list[Path] = []
+
+    monkeypatch.setattr(browser_setup, "ensure_chrome_runtime_env", lambda: None)
+    monkeypatch.setattr(browser_setup, "resolve_browser_display", lambda: None)
+    monkeypatch.setattr(
+        media, "configure_browser_profiles_dir", lambda _root=None: profile_dir.parent
+    )
+    monkeypatch.setattr(browser_setup, "_profile_data_dir", lambda _name: profile_dir)
+    monkeypatch.setattr(browser_setup, "ensure_profile_writable", lambda p: p)
+
+    def _corrupt(_name: str) -> int | None:
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+    monkeypatch.setattr(browser_setup, "_profile_port", _corrupt)
+    monkeypatch.setattr(browser_setup, "pkill_chrome_profile", lambda p: killed.append(p) or True)
+    monkeypatch.setattr(browser_setup, "clear_profile_locks", lambda p: cleared.append(p) or [])
+    monkeypatch.setattr(browser_setup, "recover_stale_profile", lambda p: recovered.append(p))
+
+    with caplog.at_level(logging.WARNING, logger=browser_setup.__name__):
+        got = await browser_setup.prepare_harness_profile_for_launch("default")
+
+    assert got == profile_dir
+    assert killed == []
+    assert cleared == []
+    assert recovered == []
+    assert "skipping Chrome teardown" in caplog.text
+
+
+def test_profile_port_returns_none_only_when_octop_browser_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import builtins
+
+    from octop.infra.control.browser import setup as browser_setup
+
+    real_import = builtins.__import__
+
+    def _missing_octop_browser(name: str, *args: object, **kwargs: object) -> object:
+        if name == "octop_browser.profile":
+            raise ImportError("no octop_browser")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _missing_octop_browser)
+    assert browser_setup._profile_port("default") is None
+
+
+def test_profile_port_propagates_registry_decode_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import types
+
+    from octop.infra.control.browser import setup as browser_setup
+
+    class _BadManager:
+        def get_or_create(self, _name: str) -> object:
+            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad byte")
+
+    fake_mod = types.ModuleType("octop_browser.profile")
+    fake_mod.ProfileManager = _BadManager  # type: ignore[attr-defined]
+    monkeypatch.setitem(__import__("sys").modules, "octop_browser.profile", fake_mod)
+
+    with pytest.raises(UnicodeDecodeError):
+        browser_setup._profile_port("default")
+
+
+@pytest.mark.asyncio
+async def test_prepare_harness_profile_live_vs_dead_cdp_port(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.infra.control.browser import setup as browser_setup
+    from octop.infra.utils import browser_media as media
+
+    profile_dir = tmp_path / "profiles" / "default"
+    profile_dir.mkdir(parents=True)
+    killed: list[Path] = []
+
+    monkeypatch.setattr(browser_setup, "ensure_chrome_runtime_env", lambda: None)
+    monkeypatch.setattr(browser_setup, "resolve_browser_display", lambda: None)
+    monkeypatch.setattr(
+        media, "configure_browser_profiles_dir", lambda _root=None: profile_dir.parent
+    )
+    monkeypatch.setattr(browser_setup, "_profile_data_dir", lambda _name: profile_dir)
+    monkeypatch.setattr(browser_setup, "ensure_profile_writable", lambda p: p)
+    monkeypatch.setattr(browser_setup, "_profile_port", lambda _name: 9222)
+    monkeypatch.setattr(browser_setup, "pkill_chrome_profile", lambda p: killed.append(p) or False)
+    monkeypatch.setattr(browser_setup, "clear_profile_locks", lambda _p: [])
+
+    async def _alive(_port: int) -> bool:
+        return True
+
+    async def _dead(_port: int) -> bool:
+        return False
+
+    monkeypatch.setattr(browser_setup, "_cdp_port_listening", _alive)
+    assert await browser_setup.prepare_harness_profile_for_launch("default") == profile_dir
+    assert killed == []
+
+    monkeypatch.setattr(browser_setup, "_cdp_port_listening", _dead)
+    assert await browser_setup.prepare_harness_profile_for_launch("default") == profile_dir
+    assert killed == [profile_dir]
