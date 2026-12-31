@@ -1,10 +1,5 @@
-import {
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useEffectEvent, useMemo, useRef } from "react";
+import { useStore } from "zustand";
 import { useCommittedRef } from "@octop/ui";
 import { useNavigate } from "react-router-dom";
 import { useAgent } from "../../context/AgentContext";
@@ -21,13 +16,13 @@ import GlobalSearchModal from "./GlobalSearchModal";
 import {
   clearGlobalSearchSnapshot,
   closeGlobalSearch,
+  globalSearchStore,
   isGlobalSearchOpen,
   openGlobalSearch,
   readGlobalSearchSnapshot,
   saveGlobalSearchSnapshot,
   setPendingSearchJump,
   shouldRestoreGlobalSearch,
-  subscribeGlobalSearch,
 } from "./globalSearchSession";
 
 export default function GlobalSearchHost({
@@ -45,11 +40,7 @@ export default function GlobalSearchHost({
   const identity = { userId: user?.id ?? null };
   const identityKey = searchIdentityKey(identity);
   const identityKeyRef = useRef(identityKey);
-  const open = useSyncExternalStore(
-    subscribeGlobalSearch,
-    isGlobalSearchOpen,
-    () => false,
-  );
+  const open = useStore(globalSearchStore, (s) => s.open);
   const search = useGlobalThreadSearch({
     open,
     identity,

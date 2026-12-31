@@ -1,3 +1,4 @@
+import { createStore } from "zustand/vanilla";
 import type { GlobalSearchSnapshot } from "../../hooks/useGlobalThreadSearch";
 
 export interface SearchJumpTarget {
@@ -10,43 +11,32 @@ export interface SearchJumpTarget {
   filename?: string;
 }
 
-type Listener = () => void;
+/** Reactive open state; React reads it with ``useStore(globalSearchStore, …)``. */
+export const globalSearchStore = createStore<{
+  open: boolean;
+  restoreOnOpen: boolean;
+}>()(() => ({ open: false, restoreOnOpen: false }));
 
-let open = false;
-let restoreOnOpen = false;
 let snapshot: GlobalSearchSnapshot | null = null;
 let pendingJump: SearchJumpTarget | null = null;
-const listeners = new Set<Listener>();
-
-function emit() {
-  for (const listener of listeners) listener();
-}
-
-export function subscribeGlobalSearch(listener: Listener): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
 
 export function isGlobalSearchOpen(): boolean {
-  return open;
+  return globalSearchStore.getState().open;
 }
 
 export function shouldRestoreGlobalSearch(): boolean {
-  return restoreOnOpen;
+  return globalSearchStore.getState().restoreOnOpen;
 }
 
 export function openGlobalSearch(options?: { restore?: boolean }) {
-  restoreOnOpen = Boolean(options?.restore && snapshot);
-  open = true;
-  emit();
+  globalSearchStore.setState({
+    open: true,
+    restoreOnOpen: Boolean(options?.restore && snapshot),
+  });
 }
 
 export function closeGlobalSearch() {
-  open = false;
-  restoreOnOpen = false;
-  emit();
+  globalSearchStore.setState({ open: false, restoreOnOpen: false });
 }
 
 export function saveGlobalSearchSnapshot(next: GlobalSearchSnapshot) {
