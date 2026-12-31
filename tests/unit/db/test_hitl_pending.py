@@ -84,3 +84,18 @@ def test_same_slot_replaces_the_previous_card(tmp_path: Path) -> None:
     pending = second.list_pending_for_session("wecom:1", agent_id="host")
     assert [row.pending_id for row in pending] == [replacement.pending_id]
     pool.close()
+
+
+def test_only_one_dashboard_can_claim_a_loaded_card(tmp_path: Path) -> None:
+    pool = SqlitePool(tmp_path / "octop.db")
+    try:
+        run_migrations(pool)
+        first = HitlPendingStore(repo=HitlPendingRepo(pool))
+        second = HitlPendingStore(repo=HitlPendingRepo(pool))
+        record = _register(first)
+        assert second.get(record.pending_id).status == "pending"
+        assert first.claim(record.pending_id, "approved")
+        assert not second.claim(record.pending_id, "rejected")
+        assert second.get(record.pending_id).status == "approved"
+    finally:
+        pool.close()

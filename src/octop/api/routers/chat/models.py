@@ -66,6 +66,10 @@ class ChatTurnBody(BaseModel):
         default=None,
         description="Thread-scoped tool-approval bypass for this turn (does not change global HITL).",
     )
+    surface: Literal["live_control"] | None = Field(
+        default=None,
+        description="Where the turn was sent from, when that surface has its own working rules.",
+    )
     target_agent_ids: list[str] | None = Field(
         default=None,
         description="Optional agent ids to involve via @mention (same user only).",
@@ -86,6 +90,15 @@ class ChatTurnBody(BaseModel):
     expected_turn_id: str | None = Field(
         default=None,
         description="Active turn_id from turn.started / turn.resumed (required while busy).",
+    )
+    workspace_id: str | None = Field(
+        default=None,
+        description="Optional project workspace id for new threads in project mode.",
+    )
+    expert_id: str | None = Field(
+        default=None,
+        max_length=128,
+        description="Optional portable expert id to overlay on a project thread.",
     )
 
     @classmethod
@@ -128,6 +141,7 @@ class ChatTurnBody(BaseModel):
             hitl_policy=payload.get("hitl_policy")
             if isinstance(payload.get("hitl_policy"), dict)
             else None,
+            surface="live_control" if payload.get("surface") == "live_control" else None,
             target_agent_ids=(
                 [str(x) for x in payload["target_agent_ids"]]
                 if isinstance(payload.get("target_agent_ids"), list)
@@ -144,6 +158,12 @@ class ChatTurnBody(BaseModel):
             expected_turn_id=str(payload["expected_turn_id"]).strip()
             if isinstance(payload.get("expected_turn_id"), str)
             and str(payload["expected_turn_id"]).strip()
+            else None,
+            workspace_id=str(payload["workspace_id"]).strip()
+            if isinstance(payload.get("workspace_id"), str) and str(payload["workspace_id"]).strip()
+            else None,
+            expert_id=str(payload["expert_id"]).strip()
+            if isinstance(payload.get("expert_id"), str) and str(payload["expert_id"]).strip()
             else None,
         )
 
@@ -162,6 +182,7 @@ class UserTurnWsFrame(BaseModel):
     conversation_mode: Literal["ask", "plan", "craft"] | None = None
     session_mode: str | None = None
     hitl_policy: HitlSessionPolicyBody | None = None
+    surface: Literal["live_control"] | None = None
     mcp_servers: list[str] | None = None
     knowledge_base_ids: list[str] | None = None
     skills: list[str] | None = None
@@ -170,6 +191,8 @@ class UserTurnWsFrame(BaseModel):
     delivery: Literal["auto", "steer", "follow_up"] | None = None
     client_pending_id: str | None = None
     expected_turn_id: str | None = None
+    workspace_id: str | None = None
+    expert_id: str | None = None
 
     def to_turn_body(self) -> ChatTurnBody:
         return ChatTurnBody.from_ws_payload(self.model_dump(exclude_none=True))
@@ -182,6 +205,14 @@ class PolishBody(BaseModel):
 
 class RebindSessionBody(BaseModel):
     thread_id: str
+
+
+class SetThreadExpertBody(BaseModel):
+    expert_id: str | None = Field(
+        default=None,
+        max_length=128,
+        description="Portable expert id to attach to this project thread, or null to detach.",
+    )
 
 
 class ForkThreadBody(BaseModel):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -261,3 +262,76 @@ async def test_first_private_message_carries_the_introduction(
     again = await welcome_reply_for_inbound(gw, message)
     assert again is None
     assert calls["n"] == 1
+
+
+@pytest.mark.asyncio
+async def test_crash_after_push_does_not_repeat_welcome(
+    gateway: tuple[Gateway, dict[str, int], int],
+) -> None:
+    gw, calls, user_id = gateway
+    row = _row(user_id, kind="telegram", config={"allowed_user_ids": ["42"]})
+    gw._repos.channel_repo.get.return_value = row
+    key = welcome_setting_key(row.channel_id)
+    settings = gw._repos.settings_repo
+
+    async def accepted_then_cancelled(*_args: object, **_kwargs: object) -> None:
+        raise asyncio.CancelledError
+
+    gw._channel_manager.push_text.side_effect = accepted_then_cancelled
+    with pytest.raises(asyncio.CancelledError):
+        await run_install_welcome(gw, row)
+
+    # A restart clears in-process locks but cannot determine whether the recipient got it.
+    gw._channel_manager.push_text.side_effect = None
+    assert await run_install_welcome(gw, row) is None
+    assert settings.get(key).startswith("sending:")
+    assert calls["n"] == 1
+    gw._channel_manager.push_text.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["sent", "sending:thr_1", "ready:thr_1"])
+async def test_registration_does_not_schedule_another_push_after_attempt(
+    gateway: tuple[Gateway, dict[str, int], int], state: str
+) -> None:
+    gw, _calls, user_id = gateway
+    row = _row(user_id, kind="feishu", config={"open_id": "ou_owner"})
+    gw._repos.settings_repo.set(welcome_setting_key(row.channel_id), state)
+    gw._schedule_install_welcome(row)
+    assert not gw._welcome_tasks
+
+
+@pytest.mark.asyncio
+async def test_another_replica_claims_welcome_while_answer_is_generated(
+    gateway: tuple[Gateway, dict[str, int], int],
+) -> None:
+    gw, _calls, user_id = gateway
+    row = _row(user_id, kind="telegram", config={"allowed_user_ids": ["42"]})
+    gw._repos.channel_repo.get.return_value = row
+    key = welcome_setting_key(row.channel_id)
+
+    async def stream(*_args: object):
+        gw._repos.settings_repo.set(key, "sending:other")
+        yield {"type": "token", "content": "second answer"}
+
+    gw._agent_manager.stream = stream
+    assert await run_install_welcome(gw, row) is None
+    assert gw._repos.settings_repo.get(key) == "sending:other"
+    gw._channel_manager.push_text.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_failed_welcome_cannot_be_replayed_to_another_chat(
+    gateway: tuple[Gateway, dict[str, int], int],
+) -> None:
+    gw, calls, user_id = gateway
+    row = _row(user_id, kind="telegram", config={"allowed_user_ids": ["42"]})
+    gw._repos.channel_repo.get.return_value = row
+    gw._channel_manager.push_text.side_effect = RuntimeError("push failed")
+    assert await run_install_welcome(gw, row) is None
+    gw._channel_manager.push_text.side_effect = None
+    changed = _row(user_id, kind="telegram", config={"allowed_user_ids": ["43"]})
+    gw._repos.channel_repo.get.return_value = changed
+    assert await run_install_welcome(gw, changed) is None
+    assert calls["n"] == 1
+    gw._channel_manager.push_text.assert_awaited_once()

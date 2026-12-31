@@ -51,7 +51,7 @@ def test_windows_layout(tmp_path: Path) -> None:
     assert entry.read_bytes() == b"MZ-fake"
     alias = (tmp_path / "tools" / "bin" / "ocu.cmd").read_bytes()
     assert alias == b'@"%~dp0open-computer-use.exe" %*\r\n'
-    assert (tmp_path / "tools" / "open-computer-use.LICENSE").read_text().startswith("MIT License")
+    assert not (tmp_path / "tools" / "open-computer-use.LICENSE").exists()
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX exec bits")

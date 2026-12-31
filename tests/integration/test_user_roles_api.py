@@ -715,3 +715,57 @@ async def test_patch_stripping_backend_cannot_bypass_workspace_root_dir(env, tmp
         )
         assert cleared.status_code == 400, f"payload={config_payload} resp={cleared.text}"
         assert cleared.json()["error"]["code"] == "WORKSPACE_ROOT_RESTRICTED"
+
+
+async def test_create_role_with_daily_quota_via_policy_item(env):
+    c, _srv, auth = env
+    resp = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "Daily Quota Role",
+            "permissions": ["browser"],
+            "policies": [{"name": "token_quota", "value": "1000000:daily"}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    role = resp.json()
+    assert role["token_quota"] == 1000000
+    assert role["token_period"] == "daily"
+    assert {"name": "token_quota", "value": "1000000:daily"} in role["policies"]
+
+
+async def test_role_rejects_invalid_token_quota_policy(env):
+    c, _srv, auth = env
+    resp = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "Bad Quota Role",
+            "permissions": ["browser"],
+            "policies": [{"name": "token_quota", "value": "1000:weekly"}],
+        },
+    )
+    assert resp.status_code == 400, resp.text
+
+
+async def test_role_patch_keeps_period_when_other_fields_change(env):
+    c, _srv, auth = env
+    created = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "Period Role",
+            "permissions": ["browser"],
+            "policies": [{"name": "token_quota", "value": "2000:monthly"}],
+        },
+    )
+    role_id = created.json()["user_role_id"]
+    patched = await c.patch(
+        f"/api/users/roles/{role_id}",
+        headers=auth,
+        json={"user_role_name": "Period Role Renamed"},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["token_quota"] == 2000
+    assert patched.json()["token_period"] == "monthly"

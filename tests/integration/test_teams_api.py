@@ -225,3 +225,70 @@ async def test_share_team_with_everyone_and_a_group(env):
     assert team_id in _team_ids((await c.get("/api/agents", headers=peer_auth)).json())
     assert team_id not in _team_ids((await c.get("/api/agents", headers=outsider_auth)).json())
     assert (await c.get(f"/api/teams/{team_id}", headers=outsider_auth)).status_code == 403
+
+
+async def test_patch_team_default_model_preserves_omitted_and_clears_null_to_auto(env):
+    c, _, auth = env
+    alpha = await _expert(c, auth, "alpha")
+    beta = await _expert(c, auth, "beta")
+    created = await c.post(
+        "/api/teams",
+        headers=auth,
+        json={
+            "name": "model-squad",
+            "member_ids": [alpha, beta],
+            "default_model": "openai/gpt-4o-mini",
+        },
+    )
+    assert created.status_code == 200, created.text
+    team_id = created.json()["agent_id"]
+    assert created.json()["default_model"] == "openai/gpt-4o-mini"
+
+    renamed = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"name": "model-squad-renamed"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["default_model"] == "openai/gpt-4o-mini"
+
+    updated = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"default_model": "openai/gpt-4.1"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["default_model"] == "openai/gpt-4.1"
+
+    cleared = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"default_model": None},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["default_model"] is None
+
+    fetched = await c.get(f"/api/teams/{team_id}", headers=auth)
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["default_model"] is None
+
+    listed = await c.get("/api/agents", headers=auth)
+    assert listed.status_code == 200, listed.text
+    row = next(item for item in listed.json() if item["agent_id"] == team_id)
+    assert row["default_model"] is None
+
+    restored = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"default_model": "openai/gpt-4o-mini"},
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["default_model"] == "openai/gpt-4o-mini"
+
+    blank = await c.patch(
+        f"/api/teams/{team_id}",
+        headers=auth,
+        json={"default_model": "   "},
+    )
+    assert blank.status_code == 200, blank.text
+    assert blank.json()["default_model"] is None

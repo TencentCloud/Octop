@@ -108,3 +108,13 @@ def test_denies_management_and_auth_paths() -> None:
     assert not is_tunnel_path_allowed("GET", "/api/admin/audit")
     assert not is_tunnel_path_allowed("POST", "/api/settings")
     assert not is_tunnel_path_allowed("DELETE", "/api/setup/password")
+
+
+def test_live_control_reads_the_owners_desktop_only() -> None:
+    for path in ("/api/computer-use/status", "/api/computer-use/screen"):
+        assert is_tunnel_path_allowed("GET", path)
+        # The peer runs the hop as the link owner, whose desktop this is.
+        assert not shared_viewer_may_tunnel("GET", path)
+    assert not is_tunnel_path_allowed("PUT", "/api/computer-use/target")
+    assert not is_tunnel_path_allowed("POST", "/api/computer-use/permissions/request")
+    assert not is_tunnel_path_allowed("GET", "/api/desktop/status")

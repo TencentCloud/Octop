@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from zipfile import ZipFile
 
 from octop.infra.knowledge.ocr import OCR_IMAGE_SUFFIXES
 
@@ -31,6 +32,8 @@ _PLAIN_TEXT_SUFFIXES = {
 _DOCX_FALLBACK_TAG = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 _DOCX_HTML_TYPES = {"application/xhtml+xml", "text/html"}
 _DOCX_MAIN_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+_MAX_OOXML_BYTES = 150 * 1024 * 1024
+_MAX_ALT_CHUNK_DEPTH = 4
 _PDF_GLYPH_GARBAGE_RE = re.compile(r"(?:/G[0-9A-Fa-f]{2,}){2,}|\(cid:\d+\)")
 _PDF_GARBLED_CHAR_RE = re.compile(r"[\ufffd\ue000-\uf8ff]")
 
@@ -127,8 +130,14 @@ def parse_document(
         return _parse_delimited(path, delimiter="\t")
     if suffix == ".pdf":
         return _parse_pdf(path, ocr=ocr, pdf_parse_mode=pdf_parse_mode)
-    if suffix == ".docx":
-        return _parse_docx(path)
+    if suffix in {".docx", ".pptx", ".xlsx", ".xlsm"}:
+        budget = _OoxmlBudget()
+        budget.check(path)
+        if suffix == ".docx":
+            return _parse_docx(path, budget)
+        if suffix == ".pptx":
+            return _parse_pptx(path)
+        return _parse_xlsx(path)
     if suffix in {".wps", ".doc"}:
         from octop.infra.utils.anydoc_convert import extract_markdown_file
 
@@ -136,17 +145,6 @@ def parse_document(
         if not text.strip():
             raise ValueError(f"failed to extract text from {suffix} document")
         return text
-    if suffix == ".pptx":
-        from pptx import Presentation
-
-        return "\n".join(
-            shape.text
-            for slide in Presentation(str(path)).slides
-            for shape in slide.shapes
-            if hasattr(shape, "text") and shape.text
-        )
-    if suffix in {".xlsx", ".xlsm"}:
-        return _parse_xlsx(path)
     if suffix == ".xls":
         return _parse_xls(path)
     raise ValueError(f"unsupported knowledge document extension: {suffix or '(none)'}")
@@ -181,14 +179,52 @@ def _parse_json(path: Path) -> str:
     return json.dumps(parsed, ensure_ascii=False, indent=2)
 
 
-def _parse_docx(path: Path) -> str:
+class _OoxmlBudget:
+    """Check uncompressed ZIP sizes before opening each package, including embedded Word files."""
+
+    def __init__(self) -> None:
+        self.remaining = _MAX_OOXML_BYTES
+
+    def check(self, source: Path | io.BytesIO) -> None:
+        with ZipFile(source) as archive:
+            self.remaining -= sum(entry.file_size for entry in archive.infolist())
+        if self.remaining < 0:
+            raise ValueError("OOXML uncompressed size exceeds the document limit")
+
+
+def _parse_pptx(path: Path) -> str:
+    from pptx import Presentation
+    from pptx.shapes.group import GroupShape
+
+    def shape_texts(shapes: Iterable[Any]) -> Iterable[str]:
+        for shape in shapes:
+            if isinstance(shape, GroupShape):
+                yield from shape_texts(shape.shapes)
+            elif shape.has_table:
+                for row in shape.table.rows:
+                    if line := "\t".join(cell.text for cell in row.cells).strip():
+                        yield line
+            elif text := getattr(shape, "text", ""):
+                yield text
+
+    lines: list[str] = []
+    for slide in Presentation(str(path)).slides:
+        lines.extend(shape_texts(slide.shapes))
+        if slide.has_notes_slide:
+            notes = slide.notes_slide.notes_text_frame
+            if notes is not None and notes.text:
+                lines.append(notes.text)
+    return "\n".join(lines)
+
+
+def _parse_docx(path: Path, budget: _OoxmlBudget) -> str:
     from docx import Document
 
     document = Document(str(path))
-    return _docx_body_text(document.element.body, document.part)
+    return _docx_body_text(document.element.body, document.part, budget, depth=0)
 
 
-def _docx_body_text(body: Any, part: Any) -> str:
+def _docx_body_text(body: Any, part: Any, budget: _OoxmlBudget, depth: int) -> str:
     """Collect every ``w:p`` and ``w:altChunk`` in a body, in document order.
 
     ``Document.paragraphs`` only lists ``w:p`` children of ``w:body``, so text inside
@@ -204,13 +240,13 @@ def _docx_body_text(body: Any, part: Any) -> str:
         if next(element.iterancestors(_DOCX_FALLBACK_TAG), None) is not None:
             continue
         if element.tag == alt_chunk_tag:
-            lines.append(_docx_alt_chunk_text(element, part))
+            lines.append(_docx_alt_chunk_text(element, part, budget, depth))
         else:
             lines.append(element.text)
     return "\n".join(lines)
 
 
-def _docx_alt_chunk_text(element: Any, part: Any) -> str:
+def _docx_alt_chunk_text(element: Any, part: Any, budget: _OoxmlBudget, depth: int) -> str:
     """Expand a ``w:altChunk`` reference the way Word does when opening the file.
 
     Converters keep the bulk of the text in an embedded HTML or Word part and leave
@@ -230,8 +266,12 @@ def _docx_alt_chunk_text(element: Any, part: Any) -> str:
     if content_type == _DOCX_MAIN_TYPE:
         from docx import Document
 
-        nested = Document(io.BytesIO(blob))
-        return _docx_body_text(nested.element.body, nested.part)
+        if depth >= _MAX_ALT_CHUNK_DEPTH:
+            raise ValueError("DOCX altChunk nesting exceeds the depth limit")
+        source = io.BytesIO(blob)
+        budget.check(source)
+        nested = Document(source)
+        return _docx_body_text(nested.element.body, nested.part, budget, depth + 1)
     return ""
 
 
@@ -333,7 +373,7 @@ def _sheet_text(title: str, rows: Iterable[Iterable[object]]) -> str:
 
 
 def _parse_delimited(path: Path, *, delimiter: str) -> str:
-    reader = csv.reader(_read_text(path).splitlines(), delimiter=delimiter)
+    reader = csv.reader(io.StringIO(_read_text(path), newline=""), delimiter=delimiter)
     return _sheet_text(path.stem, reader)
 
 

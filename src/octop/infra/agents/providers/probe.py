@@ -5,13 +5,17 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import time
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
 import httpx
 
+from octop.i18n import tr
 from octop.infra.agents.providers import KIND_TO_PROTOCOL
+from octop.infra.agents.providers.embeddings import EmbeddingEndpoint
 from octop.infra.agents.providers.headers import assemble_provider_headers
 from octop.infra.agents.providers.model_discovery import (
     ModelDiscoveryContext,
@@ -24,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 _FETCH_MODELS_TIMEOUT_S = 30.0
-_EMBEDDING_PROBE_TEXT = "ping"
+_PROBE_TEXT = "ping"
 
 
 def parse_provider_extra(row: Any) -> dict[str, Any]:
@@ -130,6 +134,7 @@ def make_probe_provider_row(
     api_fallback: str = "none",
     extra_json: str | None = None,
     embedding: bool = False,
+    rerank: bool = False,
 ) -> Any:
     """Build a ProviderRow-like object for connectivity probes."""
     model: dict[str, Any] = {
@@ -138,7 +143,9 @@ def make_probe_provider_row(
         "api_mode": api_mode,
         "api_fallback": api_fallback,
     }
-    if embedding:
+    if rerank:
+        model["task"] = "rerank"
+    elif embedding:
         model["embedding"] = True
         model["task"] = "embedding"
     return SimpleNamespace(
@@ -191,15 +198,10 @@ def _should_probe_embedding(row: Any, *, model_id: str, embedding: bool | None) 
     from octop.infra.agents.providers.model_flags import is_embedding_model
 
     return is_embedding_model(
-        _probe_model_entry(row, model_id),
+        _probe_model_entry(row, model_id) or {"id": model_id},
         provider_name=getattr(row, "name", None),
         provider_api_key=getattr(row, "api_key", None),
     )
-
-
-def _embeddings_url(base_url: str | None) -> str:
-    root = (base_url or "").strip().rstrip("/") or _DEFAULT_OPENAI_BASE_URL
-    return f"{root}/embeddings"
 
 
 def _friendly_probe_error(exc: BaseException | str, *, locale: str) -> str:
@@ -210,12 +212,39 @@ def _friendly_probe_error(exc: BaseException | str, *, locale: str) -> str:
     return stream_error_message(raw, locale) or raw
 
 
-async def _probe_embedding_endpoint(
-    row: Any, *, model_id: str, locale: str = "en"
+def _has_rerank_score(payload: Any) -> bool:
+    # Match the result formats supported by knowledge reranking. A probe sends
+    # exactly one document, so we require a usable score for index zero.
+    results = payload
+    if isinstance(payload, dict):
+        output = payload.get("output")
+        results = payload.get("results") or (
+            output.get("results") if isinstance(output, dict) else None
+        )
+    if not isinstance(results, list) or not results:
+        return False
+    first = results[0]
+    if not isinstance(first, dict):
+        return False
+    index = first.get("index")
+    score = first.get("relevance_score", first.get("score"))
+    return (
+        type(index) is int
+        and index == 0
+        and (type(score) is int or (type(score) is float and math.isfinite(score)))
+    )
+
+
+async def _probe_http_endpoint(
+    row: Any,
+    *,
+    url: str,
+    body: dict[str, Any],
+    validates: Callable[[Any], bool],
+    expected: str,
+    locale: str,
 ) -> dict[str, Any]:
-    """POST OpenAI-compatible ``{base}/embeddings`` and time the round-trip."""
     started = time.perf_counter()
-    url = _embeddings_url(getattr(row, "base_url", None))
     headers: dict[str, str] = {"Authorization": f"Bearer {getattr(row, 'api_key', None) or ''}"}
     extra = assemble_provider_headers(
         getattr(row, "name", None),
@@ -230,7 +259,7 @@ async def _probe_embedding_endpoint(
             response = await client.post(
                 url,
                 headers=headers,
-                json={"model": model_id, "input": [_EMBEDDING_PROBE_TEXT]},
+                json=body,
             )
     except Exception as exc:
         logger.info(
@@ -255,17 +284,11 @@ async def _probe_embedding_endpoint(
     except Exception:
         return {
             "ok": False,
-            "error": "response is not valid JSON (expected OpenAI-compatible /embeddings)",
+            "error": f"response is not valid JSON (expected /{url.rsplit('/', 1)[-1]})",
         }
 
-    data = payload.get("data") if isinstance(payload, dict) else None
-    first = data[0] if isinstance(data, list) and data else None
-    vector = first.get("embedding") if isinstance(first, dict) else None
-    if not isinstance(vector, list) or not vector:
-        return {
-            "ok": False,
-            "error": "response is not OpenAI-compatible (expected {data: [{embedding, …}]})",
-        }
+    if not validates(payload):
+        return {"ok": False, "error": expected}
     latency_ms = int((time.perf_counter() - started) * 1000)
     return {"ok": True, "latency_ms": latency_ms}
 
@@ -277,10 +300,11 @@ async def probe_provider_row(
     api_mode: str | None = None,
     api_fallback: str | None = None,
     embedding: bool | None = None,
+    rerank: bool | None = None,
     locale: str = "en",
 ) -> dict[str, Any]:
-    """Probe a provider: chat models get a one-token ping; embedding models POST /embeddings."""
-    from octop.infra.agents.providers.model_flags import is_onnx_local_provider
+    """Probe the provider using the selected model's capability."""
+    from octop.infra.agents.providers.model_flags import is_onnx_local_provider, is_rerank_model
 
     if is_onnx_local_provider(
         getattr(row, "name", None), provider_api_key=getattr(row, "api_key", None)
@@ -297,8 +321,33 @@ async def probe_provider_row(
         return result
 
     mid = _probe_model_id(row, model_id)
+    base = (getattr(row, "base_url", None) or "").strip().rstrip("/") or _DEFAULT_OPENAI_BASE_URL
+    entry = _probe_model_entry(row, mid)
+    # Respect saved task metadata, but also recognize conventional model IDs
+    # when testing a draft or a model not yet in the provider catalog.
+    if rerank is True or is_rerank_model(entry or {"id": mid}):
+        return await _probe_http_endpoint(
+            row,
+            url=f"{base}/rerank",
+            body={"model": mid, "query": _PROBE_TEXT, "documents": [_PROBE_TEXT], "top_n": 1},
+            validates=_has_rerank_score,
+            expected="response has no valid /rerank relevance score for the probe document",
+            locale=locale,
+        )
     if _should_probe_embedding(row, model_id=mid, embedding=embedding):
-        return await _probe_embedding_endpoint(row, model_id=mid, locale=locale)
+        endpoint = EmbeddingEndpoint(base, mid)
+        return await _probe_http_endpoint(
+            row,
+            url=endpoint.url,
+            body=endpoint.body([_PROBE_TEXT]),
+            validates=endpoint.has_embedding,
+            expected=tr(
+                "knowledge.invalid_embedding_response",
+                locale,
+                field="data.embedding" if endpoint.multimodal else "data[0].embedding",
+            ),
+            locale=locale,
+        )
     started = time.perf_counter()
     try:
         chat = build_probe_chat_model(
@@ -326,7 +375,6 @@ async def probe_provider_row(
     fallback_used = bool(
         isinstance(metadata, dict) and metadata.get("api_fallback") == "chat_completions"
     )
-    entry = _probe_model_entry(row, mid)
     selected_mode = api_mode or str(entry.get("api_mode") or "chat_completions")
     return {
         "ok": True,

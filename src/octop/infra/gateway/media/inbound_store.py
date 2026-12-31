@@ -284,8 +284,8 @@ def _backend_mount(workspace: BackendWorkspace) -> tuple[str | None, bool]:
 def _remote_facing_root(workspace: BackendWorkspace) -> str | None:
     """Virtual folder remote/sandbox backends use, or ``None`` for a local mount.
 
-    CubeSandbox stores the workspace at ``sandbox_workspace_dir`` (typically
-    ``/workspace``). Postgres/S3/COS store the workspace at
+    Sandbox backends store expert files at ``sandbox_workspace_dir``, which
+    mirrors the expert ``workspace_dir``. Postgres/S3/COS store the workspace at
     ``/.octop/workspaces/<id>``. The on-disk ``workspace_dir`` is not a path
     ``read_file`` can open.
     """

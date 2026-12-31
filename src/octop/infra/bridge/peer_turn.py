@@ -17,6 +17,7 @@ USER_TURN_WS_KEYS = frozenset(
         "reasoning_effort",
         "conversation_mode",
         "session_mode",
+        "surface",
         "hitl_policy",
         "mcp_servers",
         "knowledge_base_ids",
@@ -26,6 +27,8 @@ USER_TURN_WS_KEYS = frozenset(
         "delivery",
         "client_pending_id",
         "expected_turn_id",
+        "workspace_id",
+        "expert_id",
     }
 )
 

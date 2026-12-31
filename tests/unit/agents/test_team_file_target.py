@@ -473,6 +473,9 @@ async def test_bind_stamps_the_host_directory_unless_the_user_opts_out() -> None
             assert agent_id == "host"
             return host
 
+        async def ensure_expert_runtime(self, agent_id: str) -> None:
+            return None
+
     team = SimpleNamespace(
         _thread_registry=_Registry(),
         _agent_manager=_Agents(),
@@ -576,6 +579,9 @@ async def test_bind_uses_the_bridge_directory_for_a_cloud_local_room() -> None:
 
         def get_agent(self, agent_id: str) -> Any:
             raise AssertionError("bridge target must not open the host workspace")
+
+        async def ensure_expert_runtime(self, agent_id: str) -> None:
+            return None
 
     team = SimpleNamespace(
         _thread_registry=_Registry(),
@@ -999,6 +1005,9 @@ async def test_bind_stamps_member_deepagents_directories() -> None:
 
         def get_agent(self, agent_id: str) -> Any:
             return host if agent_id == "host" else child
+
+        async def ensure_expert_runtime(self, agent_id: str) -> None:
+            return None
 
     team = SimpleNamespace(
         _thread_registry=_Registry(),

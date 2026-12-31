@@ -90,6 +90,24 @@ _PROACTIVE_SCHEDULER_TESTS = "tests/unit/proactive/test_scheduler.py"
 
 
 @pytest.fixture(autouse=True)
+def _restore_ssl_cert_file() -> Iterator[None]:
+    """Cube helpers write process-wide ``SSL_CERT_FILE``; keep later tests isolated."""
+    previous = os.environ.get("SSL_CERT_FILE")
+    if previous and not os.path.isfile(previous):
+        os.environ.pop("SSL_CERT_FILE", None)
+        previous = None
+    yield
+    current = os.environ.get("SSL_CERT_FILE")
+    if current and not os.path.isfile(current):
+        os.environ.pop("SSL_CERT_FILE", None)
+        current = None
+    if previous is None:
+        os.environ.pop("SSL_CERT_FILE", None)
+    else:
+        os.environ["SSL_CERT_FILE"] = previous
+
+
+@pytest.fixture(autouse=True)
 def _suspend_proactive_care_loops(
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
