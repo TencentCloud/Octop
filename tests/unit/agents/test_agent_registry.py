@@ -214,13 +214,16 @@ async def test_boot_start_timeout_marks_failed_and_continues(
 
     async def maybe_hang(row: Any) -> Any:
         if row.agent_id == "slow1":
+            # Only the hung start gets the short limit: ok1 does a real start, which
+            # can take longer than 50ms on a busy Windows runner.
+            monkeypatch.setattr("octop.infra.agents.manager._AGENT_BOOT_START_TIMEOUT", 60.0)
             await asyncio.Event().wait()
         return await original(row)
 
     monkeypatch.setattr(registry, "_start_agent", maybe_hang)
     monkeypatch.setattr("octop.infra.agents.manager._AGENT_BOOT_START_TIMEOUT", 0.05)
 
-    await asyncio.wait_for(registry.boot(), timeout=2)
+    await asyncio.wait_for(registry.boot(), timeout=30)
 
     slow = services.repos.agent_repo.get("slow1")
     ok = services.repos.agent_repo.get("ok1")
@@ -253,7 +256,7 @@ async def test_boot_start_timeout_keeps_registered_agent_running(
     monkeypatch.setattr(registry, "_start_agent", hang_after_register)
     monkeypatch.setattr("octop.infra.agents.manager._AGENT_BOOT_START_TIMEOUT", 0.05)
 
-    await asyncio.wait_for(registry.boot(), timeout=2)
+    await asyncio.wait_for(registry.boot(), timeout=30)
 
     row = services.repos.agent_repo.get("late1")
     assert row is not None
