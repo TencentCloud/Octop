@@ -489,6 +489,10 @@ export function useChatPageComposer(session: ChatPageSession) {
   } = useChatSessionActions({
     chatBasePath,
     resolvedAgentId: resolvedAgentId,
+    newChatAgentId:
+      session.isProjectLayout && effectiveWorkspaceId
+        ? effectiveWorkspaceId
+        : undefined,
     activeThreadId: activeThreadId,
     sessions: sessions,
     isMobile: isMobile,

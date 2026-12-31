@@ -121,7 +121,21 @@ vi.mock("./ProjectQuickSearchDialog", () => ({
 }));
 
 vi.mock("./WorkspaceEditorDialog", () => ({
-  default: () => null,
+  default: ({
+    open,
+    onCreate,
+  }: {
+    open: boolean;
+    onCreate: (body: { path: string }) => Promise<WorkspaceTreeItem>;
+  }) =>
+    open ? (
+      <button
+        type="button"
+        onClick={() => void onCreate({ path: "/repo/ws_new" })}
+      >
+        mock-create-workspace
+      </button>
+    ) : null,
 }));
 
 function makeAgent(
@@ -305,7 +319,7 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
     expect(mocks.store.expandWorkspace).toHaveBeenCalledWith("ws_1");
   });
 
-  it("keeps Ungrouped scope when starting a new chat from an ungrouped thread", async () => {
+  it("keeps Ungrouped scope on neutral runtime without selecting an expert", async () => {
     const user = userEvent.setup();
     mocks.activeAgentId = "ws_1";
     const { getLocation } = renderAt("/projects/ws_deleted/thr-u1");
@@ -313,24 +327,46 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
     await user.click(screen.getByText("新建对话"));
 
     expect(getLocation()).toEqual({
-      pathname: "/projects",
+      pathname: "/projects/ws_ungrouped_1",
       state: { newChat: true },
     });
     expect(mocks.store.setActiveWorkspaceId).toHaveBeenCalledWith(null);
-    expect(mocks.setActiveAgent).toHaveBeenCalledWith("coder");
+    expect(mocks.setActiveAgent).not.toHaveBeenCalled();
   });
 
-  it("falls back to Ungrouped when the active project directory is missing", async () => {
+  it("falls back to neutral Ungrouped runtime when the active project directory is missing", async () => {
     const user = userEvent.setup();
     const { getLocation } = renderAt("/projects/ws_missing/thr-m1");
 
     await user.click(screen.getByText("新建对话"));
 
     expect(getLocation()).toEqual({
-      pathname: "/projects",
+      pathname: "/projects/ws_ungrouped_1",
       state: { newChat: true },
     });
     expect(mocks.store.setActiveWorkspaceId).toHaveBeenCalledWith(null);
+    expect(mocks.setActiveAgent).not.toHaveBeenCalled();
+  });
+
+  it("navigates directly to the new workspace runtime after creating a workspace", async () => {
+    const user = userEvent.setup();
+    mocks.store.workspaces = [];
+    mocks.store.prefs.activeWorkspaceId = null;
+    mocks.store.createWorkspace.mockResolvedValue({
+      workspace: makeWorkspace("ws_new"),
+    });
+    const { getLocation } = renderAt("/projects/coder");
+
+    await user.click(screen.getByText("打开项目文件夹"));
+    await user.click(await screen.findByText("mock-create-workspace"));
+
+    expect(mocks.store.createWorkspace).toHaveBeenCalledWith({
+      path: "/repo/ws_new",
+    });
+    expect(getLocation()).toEqual({
+      pathname: "/projects/ws_new",
+      state: { newChat: true },
+    });
   });
 });
 

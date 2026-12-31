@@ -1867,10 +1867,16 @@ class GlobalProcessor:
             if agent_row is None and hasattr(self._agent_manager, "get_workspace_row")
             else None
         )
+        from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+            parse_ungrouped_runtime_user_id,
+        )
+
         owner_id = (
             agent_row.user_id
             if agent_row is not None
-            else (ws_row.user_id if ws_row is not None else None)
+            else (
+                ws_row.user_id if ws_row is not None else parse_ungrouped_runtime_user_id(agent_id)
+            )
         )
         team_host = is_team_agent(agent_row)
         user_id = resolve_user_id_for_message(

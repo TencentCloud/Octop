@@ -232,7 +232,7 @@ export default function WorkspaceEditorDialog({
             {isEdit
               ? t(
                   "project.editor.editDesc",
-                  "修改项目名称、备注或默认专家，不会影响本地文件。",
+                  "修改项目名称或备注，不会影响本地文件。",
                 )
               : t(
                   "project.editor.createDesc",

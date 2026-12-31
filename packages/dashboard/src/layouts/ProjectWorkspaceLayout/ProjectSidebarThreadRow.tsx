@@ -28,7 +28,7 @@ import { formatCompactRelativeAge } from "./relativeAge";
 interface ProjectSidebarThreadRowProps {
   thread: WorkspaceThreadItem;
   active: boolean;
-  expertName: string;
+  expertName?: string | null;
   /** Project folder shown in the hover card (falls back to thread.cwd). */
   locationLabel?: string | null;
   onSelectThread: (thread: WorkspaceThreadItem) => void;
@@ -56,6 +56,7 @@ export function ProjectSidebarThreadRow({
   const ageLabel = formatCompactRelativeAge(thread.last_active, t, timeZone);
   const hasMenu = Boolean(onRenameThread || onPinThread || onDeleteThread);
   const location = locationLabel || thread.cwd || null;
+  const cleanExpertName = expertName?.trim() || "";
   const statusLabel = thread.turn_active
     ? t("project.thread.statusRunning", "运行中")
     : thread.awaiting_user
@@ -172,10 +173,14 @@ export function ProjectSidebarThreadRow({
                       }
                     />
                     <MenuContent align="end" className="w-40">
-                      <div className="px-2 py-1 text-[10px] text-muted-foreground">
-                        {expertName}
-                      </div>
-                      <MenuSeparator />
+                      {cleanExpertName && (
+                        <>
+                          <div className="px-2 py-1 text-[10px] text-muted-foreground">
+                            {cleanExpertName}
+                          </div>
+                          <MenuSeparator />
+                        </>
+                      )}
                       {onRenameThread && (
                         <MenuItem
                           onClick={() => {
@@ -241,11 +246,13 @@ export function ProjectSidebarThreadRow({
             {location}
           </span>
         )}
-        <span className="flex items-center gap-1.5 text-[11px] opacity-70">
-          {ageLabel && <span>{ageLabel}</span>}
-          {ageLabel && <span aria-hidden>·</span>}
-          <span>{expertName}</span>
-        </span>
+        {(ageLabel || cleanExpertName) && (
+          <span className="flex items-center gap-1.5 text-[11px] opacity-70">
+            {ageLabel && <span>{ageLabel}</span>}
+            {ageLabel && cleanExpertName && <span aria-hidden>·</span>}
+            {cleanExpertName && <span>{cleanExpertName}</span>}
+          </span>
+        )}
         <span className="flex items-center gap-1.5 text-[11px] opacity-80">
           <span
             className={cn("size-1.5 rounded-full", statusDotClass)}

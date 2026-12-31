@@ -49,7 +49,10 @@ export function ProjectChatPageView({
   );
 
   const projectFramedDesktop = !outer.isMobile;
-  const isBotRoute = Boolean(!outer.isProjectRuntime && outer.activeAgent);
+  const activeWs = projectShell.activeWorkspace ?? null;
+  const isBotRoute = Boolean(
+    !outer.isProjectRuntime && !activeWs && outer.activeAgent,
+  );
   const dockMaximizedActive = Boolean(
     projectFramedDesktop && outer.rightDockSplit && dockMaximized,
   );
@@ -99,7 +102,6 @@ export function ProjectChatPageView({
   const hasActiveThreadHeader = Boolean(
     outer.activeSession && outer.activeSessionTitle,
   );
-  const activeWs = projectShell.activeWorkspace ?? null;
   const activeWsMissing = activeWs?.path_status === "missing_dir";
   const terminalWorkspaceId =
     outer.effectiveWorkspaceId ?? activeWs?.workspace_id ?? null;

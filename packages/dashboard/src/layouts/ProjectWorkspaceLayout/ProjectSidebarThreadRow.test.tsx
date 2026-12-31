@@ -83,4 +83,29 @@ describe("ProjectSidebarThreadRow", () => {
       true,
     );
   });
+
+  it("hides expert name from tooltip and menu when expertName is null", async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider delay={0}>
+        <ProjectSidebarThreadRow
+          thread={makeThread({ agent_id: "ws_1" })}
+          active={false}
+          expertName={null}
+          locationLabel="/Users/ada/work/api"
+          onSelectThread={vi.fn()}
+          onRenameThread={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+
+    await user.hover(screen.getByText("Refactor auth"));
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("/Users/ada/work/api");
+    expect(tooltip).not.toHaveTextContent("ws_1");
+
+    await user.click(screen.getByRole("button", { name: "更多" }));
+    expect(await screen.findByText("重命名")).toBeInTheDocument();
+    expect(screen.queryByText("ws_1")).not.toBeInTheDocument();
+  });
 });

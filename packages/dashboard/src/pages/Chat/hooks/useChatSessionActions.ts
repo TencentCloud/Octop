@@ -8,6 +8,7 @@ import { pickPreferredSession, toSession, type Session } from "./useSessions";
 interface UseChatSessionActionsParams {
   chatBasePath?: string;
   resolvedAgentId: string | null | undefined;
+  newChatAgentId?: string | null;
   activeThreadId: string | null;
   sessions: Session[];
   isMobile: boolean;
@@ -24,6 +25,7 @@ interface UseChatSessionActionsParams {
 export function useChatSessionActions({
   chatBasePath = "/chat",
   resolvedAgentId,
+  newChatAgentId,
   activeThreadId,
   sessions,
   isMobile,
@@ -41,12 +43,13 @@ export function useChatSessionActions({
   const handleNewChat = useCallback(() => {
     setSelectedModel(null);
     setHasBrowserTool(false);
-    const agent = resolvedAgentId;
+    const agent = newChatAgentId ?? resolvedAgentId;
     if (!agent) return;
     navigate(`${chatBasePath}/${agent}`);
   }, [
     chatBasePath,
     navigate,
+    newChatAgentId,
     resolvedAgentId,
     setSelectedModel,
     setHasBrowserTool,

@@ -145,6 +145,20 @@ export interface ProjectUploadResult {
   filename: string;
 }
 
+export const UNGROUPED_RUNTIME_PREFIX = "ws_ungrouped_";
+
+export function ungroupedRuntimeIdForUser(
+  userId: number | null | undefined,
+): string | null {
+  return typeof userId === "number" && userId > 0
+    ? `${UNGROUPED_RUNTIME_PREFIX}${userId}`
+    : null;
+}
+
+export function isUngroupedRuntimeId(id: string | null | undefined): boolean {
+  return Boolean(id && /^ws_ungrouped_[1-9]\d*$/.test(id));
+}
+
 export function isProjectRuntimeId(id: string | null | undefined): boolean {
   return Boolean(id && id.startsWith("ws_"));
 }

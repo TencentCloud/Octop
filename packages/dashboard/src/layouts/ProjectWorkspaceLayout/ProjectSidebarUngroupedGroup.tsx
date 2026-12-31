@@ -9,7 +9,10 @@ import {
 } from "@octop/ui";
 import { Loader2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { WorkspaceThreadItem } from "../../api/modules/workspaces";
+import {
+  isProjectRuntimeId,
+  type WorkspaceThreadItem,
+} from "../../api/modules/workspaces";
 import { ProjectSidebarRevealButton } from "./ProjectSidebarRevealButton";
 import { ProjectSidebarThreadList } from "./ProjectSidebarThreadList";
 import { ProjectSidebarThreadRow } from "./ProjectSidebarThreadRow";
@@ -193,7 +196,10 @@ export function ProjectSidebarUngroupedGroup({
                       thread={thread}
                       active={activeThreadId === thread.thread_id}
                       expertName={
-                        agentNameById.get(thread.agent_id) || thread.agent_id
+                        isProjectRuntimeId(thread.agent_id)
+                          ? null
+                          : agentNameById.get(thread.agent_id) ||
+                            thread.agent_id
                       }
                       onSelectThread={onSelectThread}
                       onRenameThread={onRenameThread}

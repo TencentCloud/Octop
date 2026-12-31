@@ -10321,7 +10321,7 @@
       "createTitle": "Add project",
       "editTitle": "Edit project",
       "createDesc": "Choose a project folder for conversations and file operations.",
-      "editDesc": "Update the project name, notes, or default expert. Local files are not modified.",
+      "editDesc": "Update the project name or notes. Local files are not modified.",
       "folderLabel": "Project folder",
       "browsePlaceholder": "Choose folder…",
       "pathRequired": "Please choose or enter a project folder path.",

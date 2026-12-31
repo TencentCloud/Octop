@@ -10321,7 +10321,7 @@
       "createTitle": "添加项目",
       "editTitle": "编辑项目",
       "createDesc": "选择项目目录，新建对话将在此目录下进行。",
-      "editDesc": "修改项目名称、备注或默认专家，不会影响本地文件。",
+      "editDesc": "修改项目名称或备注，不会影响本地文件。",
       "folderLabel": "项目目录",
       "browsePlaceholder": "选择文件夹…",
       "pathRequired": "请选择或输入项目目录路径。",

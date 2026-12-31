@@ -89,23 +89,3 @@ export function resolveActiveChatScope({
 
   return { kind: "none" };
 }
-
-export function pickFallbackUngroupedAgentId(
-  activeAgentId: string | null,
-  agents: OctopAgent[],
-): string | null {
-  const botAgents = agents.filter((a) => !isProjectRuntimeId(a.agent_id));
-  if (
-    activeAgentId &&
-    !isProjectRuntimeId(activeAgentId) &&
-    (botAgents.length === 0 ||
-      botAgents.some((a) => a.agent_id === activeAgentId))
-  ) {
-    return activeAgentId;
-  }
-  return (
-    botAgents.find((a) => a.state === "running")?.agent_id ??
-    botAgents[0]?.agent_id ??
-    null
-  );
-}

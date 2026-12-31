@@ -1,5 +1,8 @@
 import { request } from "@/api/request";
-import { isProjectRuntimeId } from "@/api/modules/workspaces";
+import {
+  isProjectRuntimeId,
+  isUngroupedRuntimeId,
+} from "@/api/modules/workspaces";
 import { withFromWorkspace } from "@/utils/fromWorkspace";
 
 export const WORKSPACE_MENTION_LIMIT = 20;
@@ -189,6 +192,9 @@ export async function loadWorkspaceMentionIndex(
   agentId: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceMentionIndex> {
+  if (isUngroupedRuntimeId(agentId)) {
+    return { paths: [], truncated: false };
+  }
   const cached = cachedWorkspaceMentionIndex(agentId);
   if (cached) return cached;
   const url = isProjectRuntimeId(agentId)
@@ -214,7 +220,11 @@ export async function searchWorkspaceMentionFiles(
   query: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceMentionEntry[]> {
-  if (!shouldSearchWorkspaceMentions(query) || !isPathLikeMentionQuery(query)) {
+  if (
+    isUngroupedRuntimeId(agentId) ||
+    !shouldSearchWorkspaceMentions(query) ||
+    !isPathLikeMentionQuery(query)
+  ) {
     return [];
   }
   const pattern = workspaceGlobPattern(query);

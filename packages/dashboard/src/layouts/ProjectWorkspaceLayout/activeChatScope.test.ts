@@ -4,10 +4,7 @@ import type {
   WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import type { OctopAgent } from "../../context/AgentContext";
-import {
-  pickFallbackUngroupedAgentId,
-  resolveActiveChatScope,
-} from "./activeChatScope";
+import { resolveActiveChatScope } from "./activeChatScope";
 
 function makeAgent(
   agent_id: string,
@@ -171,6 +168,16 @@ describe("resolveActiveChatScope", () => {
     ).toEqual({ kind: "ungrouped" });
   });
 
+  it("resolves ws_ungrouped_<uid> route to ungrouped", () => {
+    expect(
+      resolveActiveChatScope({
+        ...baseInput,
+        routeScopeId: "ws_ungrouped_1",
+        activeThreadId: null,
+      }),
+    ).toEqual({ kind: "ungrouped" });
+  });
+
   it("gives explicit ?workspace= query precedence over route and prefs", () => {
     expect(
       resolveActiveChatScope({
@@ -190,35 +197,5 @@ describe("resolveActiveChatScope", () => {
     expect(
       resolveActiveChatScope({ ...baseInput, preferredWorkspaceId: null }),
     ).toEqual({ kind: "none" });
-  });
-});
-
-describe("pickFallbackUngroupedAgentId", () => {
-  it("ignores project runtime activeAgentId and prefers a running bot", () => {
-    const agents = [
-      makeAgent("ws_1", "running"),
-      makeAgent("writer", "stopped"),
-      makeAgent("coder", "running"),
-    ];
-    expect(pickFallbackUngroupedAgentId("ws_1", agents)).toBe("coder");
-  });
-
-  it("keeps a valid non-project activeAgentId", () => {
-    const agents = [
-      makeAgent("writer", "stopped"),
-      makeAgent("coder", "running"),
-    ];
-    expect(pickFallbackUngroupedAgentId("writer", agents)).toBe("writer");
-  });
-
-  it("falls back to first bot when none are running", () => {
-    const agents = [makeAgent("writer", "stopped")];
-    expect(pickFallbackUngroupedAgentId("ws_deleted", agents)).toBe("writer");
-  });
-
-  it("returns null when only project runtime agents exist", () => {
-    expect(
-      pickFallbackUngroupedAgentId("ws_1", [makeAgent("ws_1")]),
-    ).toBeNull();
   });
 });

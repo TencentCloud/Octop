@@ -640,10 +640,6 @@ export default function ProjectSidebar({
                       </button>
                     ) : (
                       workspaces.map((ws, index) => {
-                        const defaultExpert = ws.default_agent_id
-                          ? (agentNameById.get(ws.default_agent_id) ??
-                            ws.default_agent_id)
-                          : null;
                         const visibleThreads =
                           sortedWorkspaceThreadsById.get(ws.workspace_id) ?? [];
                         const groupKey = `workspace:${ws.workspace_id}`;
@@ -671,7 +667,6 @@ export default function ProjectSidebar({
                               index < workspaces.length - 1 &&
                               workspaces[index + 1].pinned === ws.pinned
                             }
-                            defaultExpert={defaultExpert}
                             activeThreadId={activeThreadId}
                             agentNameById={agentNameById}
                             revealCollapsible={wsLimit.collapsible}

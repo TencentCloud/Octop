@@ -34,6 +34,8 @@ import { buildNavSections } from "../sidebarNav";
 import { resolveSelectedKey } from "../../routes";
 import {
   isProjectRuntimeId,
+  isUngroupedRuntimeId,
+  ungroupedRuntimeIdForUser,
   type WorkspaceThreadItem,
   type WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
@@ -41,10 +43,7 @@ import ProjectSidebar from "./ProjectSidebar";
 import { ProjectQuickSearchDialog } from "./ProjectQuickSearchDialog";
 import { ProjectStageHeader } from "./ProjectStageHeader";
 import WorkspaceEditorDialog from "./WorkspaceEditorDialog";
-import {
-  pickFallbackUngroupedAgentId,
-  resolveActiveChatScope,
-} from "./activeChatScope";
+import { resolveActiveChatScope } from "./activeChatScope";
 import { computeDistinguishingSuffixes } from "./pathSuffix";
 import { ProjectShellProvider } from "./projectShellContext";
 import {
@@ -82,7 +81,7 @@ export default function ProjectWorkspaceLayout({
   const user = useCurrentUser();
   const setUser = useSetCurrentUser();
   const { mobileEnabled } = useServerCapabilities();
-  const { agents, activeAgentId, setActiveAgent } = useAgent();
+  const { agents, setActiveAgent } = useAgent();
 
   const store = useProjectWorkspaceStore();
 
@@ -249,14 +248,16 @@ export default function ProjectWorkspaceLayout({
 
   const handleNewUngroupedChat = useCallback(() => {
     store.setActiveWorkspaceId(null);
-    const targetAgent = pickFallbackUngroupedAgentId(activeAgentId, agents);
-    if (targetAgent && targetAgent !== activeAgentId) {
-      setActiveAgent(targetAgent);
-    }
-    navigate(PROJECT_BASE_PATH, { state: { newChat: true } });
+    const ungroupedId = ungroupedRuntimeIdForUser(user?.id);
+    navigate(
+      ungroupedId
+        ? `${PROJECT_BASE_PATH}/${encodeURIComponent(ungroupedId)}`
+        : PROJECT_BASE_PATH,
+      { state: { newChat: true } },
+    );
     if (isMobile) setMobileSheetOpen(false);
     dispatchFocusChatComposer();
-  }, [activeAgentId, agents, isMobile, navigate, setActiveAgent, store]);
+  }, [isMobile, navigate, store, user?.id]);
 
   const handleNewChatWithBotId = useCallback(
     (agentId: string) => {
@@ -328,9 +329,6 @@ export default function ProjectWorkspaceLayout({
           ? thread.workspace_id
           : null;
       store.setActiveWorkspaceId(ownedWorkspaceId);
-      if (ownedWorkspaceId) {
-        store.recordLastAgent(ownedWorkspaceId, thread.agent_id);
-      }
       navigate(
         `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.agent_id)}/${encodeURIComponent(
           thread.thread_id,
@@ -381,18 +379,32 @@ export default function ProjectWorkspaceLayout({
       );
       if (deleted === null) return;
       if (activeThreadId === thread.thread_id) {
-        const nextScope = thread.workspace_id
-          ? isProjectRuntimeId(thread.agent_id)
-            ? thread.agent_id
-            : thread.workspace_id
-          : thread.agent_id;
-        navigate(`${PROJECT_BASE_PATH}/${encodeURIComponent(nextScope)}`, {
-          state: { newChat: true },
-        });
+        if (thread.workspace_id) {
+          navigate(
+            `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.workspace_id)}`,
+            { state: { newChat: true } },
+          );
+        } else if (
+          isProjectRuntimeId(thread.agent_id) &&
+          !isUngroupedRuntimeId(thread.agent_id)
+        ) {
+          const ungroupedId = ungroupedRuntimeIdForUser(user?.id);
+          navigate(
+            ungroupedId
+              ? `${PROJECT_BASE_PATH}/${encodeURIComponent(ungroupedId)}`
+              : PROJECT_BASE_PATH,
+            { state: { newChat: true } },
+          );
+        } else {
+          navigate(
+            `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.agent_id)}`,
+            { state: { newChat: true } },
+          );
+        }
       }
       notifyWorkspacesChanged();
     },
-    [activeThreadId, navigate, t],
+    [activeThreadId, navigate, t, user?.id],
   );
 
   const handleNavigate = useCallback(
@@ -536,6 +548,7 @@ export default function ProjectWorkspaceLayout({
       isMobile,
       reserveTrafficLightBand,
       workspaces: store.workspaces,
+      workspacesLoading: store.loading,
       agentThreads: store.agentThreads,
       ungroupedThreads: store.ungroupedThreads,
       activeWorkspace,
@@ -727,6 +740,12 @@ export default function ProjectWorkspaceLayout({
           agents={agents}
           onCreate={async (body) => {
             const res = await store.createWorkspace(body);
+            navigate(
+              `${PROJECT_BASE_PATH}/${encodeURIComponent(res.workspace.workspace_id)}`,
+              { state: { newChat: true } },
+            );
+            if (isMobile) setMobileSheetOpen(false);
+            dispatchFocusChatComposer();
             return res.workspace;
           }}
           onUpdate={(id, body) => store.updateWorkspace(id, body)}

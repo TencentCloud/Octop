@@ -208,6 +208,15 @@ def _require_runtime_access(
     user: Any,
     as_user: int | None,
 ) -> Any:
+    from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+        is_ungrouped_runtime_id,
+        require_ungrouped_runtime_access,
+    )
+
+    if is_ungrouped_runtime_id(agent_id):
+        effective_uid = as_user if as_user is not None else user.id
+        require_ungrouped_runtime_access(agent_id, user_id=effective_uid)
+        return None
     if _is_project_runtime(server, agent_id):
         from octop.api.common.project_workspace import require_user_workspace  # noqa: PLC0415
 
@@ -218,6 +227,10 @@ def _require_runtime_access(
 
 def _agent_facing_workspace_dir(server: Any, agent_id: str) -> Path:
     """Agent-visible workspace_dir for artifact path joins (not host root_dir map)."""
+    from octop.infra.agents.project_runtime import is_ungrouped_runtime_id  # noqa: PLC0415
+
+    if is_ungrouped_runtime_id(agent_id):
+        return Path(server.services.paths.project_data_dir(agent_id))
     if _is_project_runtime(server, agent_id):
         ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
         ws_row = ws_repo.get(agent_id) if ws_repo is not None else None
@@ -465,12 +478,17 @@ async def create_thread(
     ``rebind=false`` inserts a thread without moving the agent's current
     dashboard session, so an embedded panel can keep its own conversation.
     """
+    from octop.infra.agents.project_runtime import is_ungrouped_runtime_id  # noqa: PLC0415
+
+    is_ungrouped_rt = is_ungrouped_runtime_id(agent_id)
     is_project_rt = _is_project_runtime(server, agent_id)
     _require_runtime_access(server, agent_id, user, as_user)
     effective_uid = as_user if as_user is not None else user.id
     clean_ws_id: str | None = None
     pinned_cwd: str | None = None
-    target_ws_id = (workspace_id or "").strip() or (agent_id if is_project_rt else "")
+    target_ws_id = (workspace_id or "").strip() or (
+        agent_id if (is_project_rt and not is_ungrouped_rt) else ""
+    )
     if target_ws_id:
         from octop.api.common.project_workspace import (
             require_live_workspace_dir,
@@ -584,7 +602,7 @@ async def get_thread_history_around(
     Each row carries a stable ``anchor_key``. A rebuilt generation marks the
     previous ``seq`` anchor as ``anchor_stale``.
     """
-    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    _require_runtime_access(server, agent_id, user, as_user)
     runtime = getattr(server, "app_runtime", None)
     service = getattr(runtime, "search_service", None) if runtime is not None else None
     if service is None:

@@ -175,6 +175,8 @@ def _serialize_workspace(
 
 
 def _agent_facing_workspace_dir(server: Any, agent_id: str) -> Path:
+    if is_project_runtime_id(agent_id):
+        return Path(server.services.paths.project_data_dir(agent_id))
     registry = getattr(getattr(server, "app_runtime", None), "agent_registry", None)
     if registry is not None and hasattr(registry, "get_config"):
         facing = agent_facing_workspace_dir_from_config(registry.get_config(agent_id))

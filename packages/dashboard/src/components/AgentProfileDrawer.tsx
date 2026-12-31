@@ -319,8 +319,8 @@ export default function AgentProfileDrawer({
               </SheetHeader>
               <div
                 className={cn(
-                  "min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm",
-                  !viewingFile && "bg-muted/40",
+                  "min-h-0 flex-1 overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm",
+                  viewingFile && "px-4 pt-3",
                 )}
               >
                 {viewingFile ? renderFileContent() : <AgentProfileBody />}
@@ -374,7 +374,7 @@ export default function AgentProfileDrawer({
                 {profileTitle}
               </SheetTitle>
             </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto bg-muted/40 p-4 text-sm">
+            <div className="min-h-0 flex-1 overflow-y-auto pb-4 text-sm">
               <AgentProfileBody />
             </div>
           </SheetContent>

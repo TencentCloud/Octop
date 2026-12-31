@@ -17,9 +17,10 @@ import {
   PinOff,
   Trash2,
 } from "lucide-react";
-import type {
-  WorkspaceThreadItem,
-  WorkspaceTreeItem,
+import {
+  isProjectRuntimeId,
+  type WorkspaceThreadItem,
+  type WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { formatThreadTitle } from "../../pages/Chat/utils/threadTitle";
@@ -167,8 +168,9 @@ export function ProjectSidebarActivityList({
                 t,
                 timeZone,
               );
-              const expertName =
-                agentNameById.get(thread.agent_id) || thread.agent_id;
+              const expertName = isProjectRuntimeId(thread.agent_id)
+                ? null
+                : agentNameById.get(thread.agent_id) || thread.agent_id;
 
               return (
                 <div
@@ -278,10 +280,14 @@ export function ProjectSidebarActivityList({
                             }
                           />
                           <MenuContent align="end" className="w-40">
-                            <div className="px-2 py-1 text-[10px] text-muted-foreground">
-                              {expertName}
-                            </div>
-                            <MenuSeparator />
+                            {expertName && (
+                              <>
+                                <div className="px-2 py-1 text-[10px] text-muted-foreground">
+                                  {expertName}
+                                </div>
+                                <MenuSeparator />
+                              </>
+                            )}
                             {onRenameThread && (
                               <MenuItem
                                 onClick={() => {

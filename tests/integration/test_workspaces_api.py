@@ -642,3 +642,124 @@ async def test_archive_bot_and_project_threads_and_auto_unarchive(
     assert r_unarch.status_code == 200, r_unarch.text
     assert r_unarch.json()["archived"] is False
     assert r_unarch.json()["archived_at"] is None
+
+
+async def test_ungrouped_neutral_runtime_decoupled_and_user_isolated(
+    env_with_agent: Any,
+) -> None:
+    """``ws_ungrouped_<uid>`` supports decoupled ungrouped chats isolated per user."""
+    from octop.infra.agents.project_runtime import ungrouped_runtime_id
+    from octop.infra.errors import ErrorCode, OctopError
+
+    client, srv, auth, _aid = env_with_agent
+    runtime_id = ungrouped_runtime_id(1)
+
+    # Create a second user to verify owner isolation.
+    r_bob = await client.post(
+        "/api/users",
+        headers=auth,
+        json={"username": "bob_ungrouped", "password": "TestPass12", "role": "user"},
+    )
+    assert r_bob.status_code in (200, 201), r_bob.text
+    bob_tok = (
+        await client.post(
+            "/api/auth/login",
+            json={"username": "bob_ungrouped", "password": "TestPass12"},
+        )
+    ).json()["access_token"]
+    bob_auth = {"Authorization": f"Bearer {bob_tok}"}
+
+    # 1. Create a thread on ws_ungrouped_<uid> -> workspace_id=None, cwd=None.
+    r_t = await client.post(f"/api/agents/{runtime_id}/threads", headers=auth)
+    assert r_t.status_code == 201, r_t.text
+    body = r_t.json()
+    tid = body["thread_id"]
+    assert body["workspace_id"] is None
+    assert body["cwd"] is None
+
+    # Record a message so /tree includes the thread.
+    srv.services.thread_repo.set_title_if_null(tid, "Ungrouped note")
+    srv.services.thread_repo.touch_last_active(tid)
+    srv.services.thread_message_repo.append_if_ready(
+        tid,
+        [
+            ThreadMessageInput(
+                message_id="m-ungrouped-1",
+                role="user",
+                message_json='{"role":"user","content":"hi"}',
+                created_at=10,
+            )
+        ],
+    )
+
+    # 2. /tree places it under ungrouped_threads (never agent_threads).
+    r_tree = await client.get("/api/workspaces/tree", headers=auth)
+    assert r_tree.status_code == 200, r_tree.text
+    tree = r_tree.json()
+    assert any(th["thread_id"] == tid for th in tree["ungrouped_threads"])
+    assert all(th["thread_id"] != tid for items in tree["agent_threads"].values() for th in items)
+
+    # 3. prepare_dashboard_turn allows expert_id=None and rejects non-empty expert_id.
+    user_obj = srv.services.user_repo.get(1)
+    prepared = await prepare_dashboard_turn(
+        srv,
+        agent_id=runtime_id,
+        user=user_obj,
+        turn=ChatTurnBody(thread_id=tid, text="hello neutral"),
+    )
+    assert prepared.thread_id == tid
+    assert prepared.workspace_id is None
+    assert prepared.workspace_cwd is None
+    assert prepared.expert_id is None
+
+    with pytest.raises(OctopError) as exc_info:
+        await prepare_dashboard_turn(
+            srv,
+            agent_id=runtime_id,
+            user=user_obj,
+            turn=ChatTurnBody(thread_id=tid, text="hello", expert_id="general-assistant"),
+        )
+    assert exc_info.value.code == ErrorCode.WORKSPACE_OP_UNSUPPORTED
+
+    # 4. Upload and media succeed for owner and reject another user (403).
+    payload = b"ungrouped neutral attachment"
+    r_up = await client.post(
+        f"/api/workspaces/{runtime_id}/chat/upload",
+        files={"file": ("u.txt", payload, "text/plain")},
+        headers=auth,
+    )
+    assert r_up.status_code == 200, r_up.text
+    rel_path = r_up.json()["workspace_path"]
+    assert rel_path.startswith("inbound/")
+
+    r_media = await client.get(
+        f"/api/workspaces/{runtime_id}/chat/media",
+        params={"path": rel_path},
+        headers=auth,
+    )
+    assert r_media.status_code == 200, r_media.text
+    assert r_media.content == payload
+
+    r_up_forbidden = await client.post(
+        f"/api/workspaces/{runtime_id}/chat/upload",
+        files={"file": ("bad.txt", b"x", "text/plain")},
+        headers=bob_auth,
+    )
+    assert r_up_forbidden.status_code == 403
+
+    r_media_forbidden = await client.get(
+        f"/api/workspaces/{runtime_id}/chat/media",
+        params={"path": rel_path},
+        headers=bob_auth,
+    )
+    assert r_media_forbidden.status_code == 403
+
+    # 5. workspace_for_agent and resolve_workspace_dir point under project-data/<runtime_id>.
+    registry = srv.app_runtime.agent_registry
+    expected_dir = srv.services.paths.project_data_dir(runtime_id).resolve()
+    resolved_dir = registry.resolve_workspace_dir(runtime_id, persist_if_missing=False).resolve()
+    assert resolved_dir == expected_dir
+    assert "agents" not in resolved_dir.relative_to(srv.services.paths.root.resolve()).parts
+    ws = registry.workspace_for_agent(runtime_id)
+    assert ws is not None
+    assert Path(ws.workspace_dir).resolve() == expected_dir

@@ -272,4 +272,42 @@ describe("AgentProfileDrawer sections", () => {
     expect(screen.queryByText("Demo skill")).not.toBeInTheDocument();
     expect(screen.queryByText("Demo subagent")).not.toBeInTheDocument();
   });
+
+  it("uses divider-separated flat sections instead of bordered cards", async () => {
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <AgentProfileDrawer open agent={agent} onClose={vi.fn()} />
+      </I18nextProvider>,
+    );
+
+    await screen.findByText("Demo subagent");
+    const body = container.ownerDocument.querySelector(
+      '[data-slot="profile-body"]',
+    ) as HTMLElement;
+    const hero = container.ownerDocument.querySelector(
+      '[data-slot="profile-hero"]',
+    ) as HTMLElement;
+    const stats = container.ownerDocument.querySelector(
+      '[data-slot="profile-stats"]',
+    ) as HTMLElement;
+    const configSection = sectionHeader(
+      "chat.agentProfile.sections.configFiles",
+    ).closest("section") as HTMLElement;
+
+    expect(body).not.toBeNull();
+    expect(body.className).toContain("divide-y");
+    expect(body.className).toContain("divide-border");
+
+    expect(hero.className).not.toContain("rounded-xl");
+    expect(hero.className).not.toContain("border-border");
+
+    expect(stats.className).toContain("divide-x");
+    for (const button of within(stats).getAllByRole("button")) {
+      expect(button.className).not.toContain("rounded-xl");
+      expect(button.className).not.toContain("border-border");
+    }
+
+    expect(configSection.className).not.toContain("rounded-xl");
+    expect(configSection.className).not.toContain("border-border");
+  });
 });

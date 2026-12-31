@@ -26,7 +26,11 @@ from octop.api.common.validators import validate_chat_mcp_servers, validate_chat
 from octop.api.routers.chat.models import ChatTurnBody
 from octop.infra.agents.middleware.expert_overlay import EXPERT_ID_KEY
 from octop.infra.agents.middleware.project_workspace import WORKSPACE_CWD_KEY, WORKSPACE_ID_KEY
-from octop.infra.agents.project_runtime import is_project_runtime_id
+from octop.infra.agents.project_runtime import (
+    is_project_runtime_id,
+    is_ungrouped_runtime_id,
+    require_ungrouped_runtime_access,
+)
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.attachment_hints import (
     inbound_attachments_from_parts,
@@ -117,7 +121,9 @@ async def _resolve_turn_workspace_binding(
                 thread_repo.set_expert(thread_id, expert_id)
         return row.workspace_id, str(live_dir)
 
-    target_ws_id = requested_workspace_id or (agent_id if is_project_rt else None)
+    target_ws_id = requested_workspace_id or (
+        agent_id if (is_project_rt and not is_ungrouped_runtime_id(agent_id)) else None
+    )
     if target_ws_id:
         if is_project_rt:
             from octop.api.common.project_workspace import resolve_user_project_workspace
@@ -484,11 +490,19 @@ async def prepare_dashboard_turn(
 ) -> PreparedDashboardTurn:
     """Validate MCP/skills, resolve thread, return data for gateway enqueue."""
     ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
+    is_ungrouped_rt = is_ungrouped_runtime_id(agent_id)
     is_project_rt = is_project_runtime_id(agent_id, ws_repo)
     row = None
     default_model: str | None = None
     requested_expert_id = (turn.expert_id or "").strip() or None
-    if is_project_rt:
+    if is_ungrouped_rt:
+        require_ungrouped_runtime_access(agent_id, user_id=user.id)
+        if requested_expert_id:
+            raise OctopError(
+                ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+                "Experts cannot be associated with project workspace sessions.",
+            )
+    elif is_project_rt:
         from octop.api.common.project_workspace import resolve_user_project_workspace
 
         resolve_user_project_workspace(
@@ -541,7 +555,9 @@ async def prepare_dashboard_turn(
                 servers=", ".join(failed),
             )
 
-    requested_ws_id = (turn.workspace_id or "").strip() or (agent_id if is_project_rt else None)
+    requested_ws_id = (turn.workspace_id or "").strip() or (
+        agent_id if (is_project_rt and not is_ungrouped_rt) else None
+    )
     if requested_ws_id and not turn.thread_id and not is_project_rt:
         # Validate workspace and compatibility before creating/rebinding any thread.
         _ws, live_dir = require_live_workspace_dir(requested_ws_id, user_id=user.id, server=server)

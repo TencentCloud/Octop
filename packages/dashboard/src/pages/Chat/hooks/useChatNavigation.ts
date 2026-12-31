@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { octopThreadsApi } from "@/api/modules/octopThreads";
 import { octopAgentsApi } from "@/api/modules/octopAgents";
+import { isProjectRuntimeId } from "@/api/modules/workspaces";
 import * as chatStore from "./chatStore";
 import {
   pickPreferredSession,
@@ -87,7 +88,7 @@ export function useChatNavigation({
 
   const markedAgentReadRef = useRef<string | null>(null);
   const markAgentRead = useCallback(() => {
-    if (!resolvedAgentId) return;
+    if (!resolvedAgentId || isProjectRuntimeId(resolvedAgentId)) return;
     void octopAgentsApi
       .markRead(resolvedAgentId)
       .then(() => refreshAgents({ silent: true, force: true }))
@@ -186,6 +187,11 @@ export function useChatNavigation({
     initialNavDone.current = agent;
     if (preferEmptyChatRef.current) {
       preferEmptyChatRef.current = false;
+      if (!routeAgentId && isProjectRuntimeId(agent)) {
+        navigate(`${chatBasePath}/${encodeURIComponent(agent)}`, {
+          replace: true,
+        });
+      }
       return;
     }
     if (sessions.length > 0) {

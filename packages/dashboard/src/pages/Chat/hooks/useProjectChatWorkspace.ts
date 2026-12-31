@@ -5,9 +5,11 @@ import { message as antMessage } from "@/utils/message";
 import type { OctopAgent } from "@/context/AgentContext";
 import {
   resolveWorkspaceCapability,
+  ungroupedRuntimeIdForUser,
   workspacesApi,
   type WorkspaceRecord,
 } from "@/api/modules/workspaces";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { WORKSPACE_CHANGED_EVENT } from "@/layouts/ProjectWorkspaceLayout/types";
 import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
 import { isDraftExecutionThread } from "../localExecution";
@@ -42,6 +44,7 @@ export function useProjectChatWorkspace({
   setSearchParams,
   t,
 }: UseProjectChatWorkspaceOptions) {
+  const user = useCurrentUser();
   const projectShell = useProjectShell();
   const setShellActiveWorkspaceId = projectShell?.onSetActiveWorkspaceId;
   const [projectWorkspaces, setProjectWorkspaces] = useState<WorkspaceRecord[]>(
@@ -154,10 +157,16 @@ export function useProjectChatWorkspace({
         );
       } else {
         if (isProjectLayout && !activeThreadId && navigate) {
-          navigate(chatBasePath, {
-            replace: true,
-            state: { newChat: true },
-          });
+          const ungroupedId = ungroupedRuntimeIdForUser(user?.id);
+          navigate(
+            ungroupedId
+              ? `${chatBasePath}/${encodeURIComponent(ungroupedId)}`
+              : chatBasePath,
+            {
+              replace: true,
+              state: { newChat: true },
+            },
+          );
           return;
         }
         setSearchParams(
@@ -177,6 +186,7 @@ export function useProjectChatWorkspace({
       navigate,
       setSearchParams,
       setShellActiveWorkspaceId,
+      user?.id,
     ],
   );
 

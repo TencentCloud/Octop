@@ -9,6 +9,7 @@ export interface ProjectShellContextValue {
   isMobile: boolean;
   reserveTrafficLightBand: boolean;
   workspaces: WorkspaceTreeItem[];
+  workspacesLoading?: boolean;
   agentThreads: Record<string, WorkspaceThreadItem[]>;
   ungroupedThreads: WorkspaceThreadItem[];
   activeWorkspace: WorkspaceTreeItem | null;

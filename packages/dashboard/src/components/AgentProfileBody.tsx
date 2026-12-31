@@ -197,11 +197,8 @@ function ProfileSection({
 }) {
   const bodyId = `${id}-body`;
   return (
-    <section
-      id={id}
-      className="scroll-mt-3 overflow-hidden rounded-xl border border-border bg-card"
-    >
-      <div className="flex items-center gap-2 px-3 py-2.5">
+    <section id={id} className="scroll-mt-3 py-3.5">
+      <div className="flex items-center gap-2 px-4">
         <button
           type="button"
           data-slot="profile-section-header"
@@ -233,9 +230,9 @@ function ProfileSection({
         {action}
       </div>
       {open ? (
-        <div id={bodyId} className="border-t border-border px-1.5 py-1.5">
+        <div id={bodyId} className="mt-1.5 px-2">
           {hint ? (
-            <p className="m-0 px-2 pt-1 pb-1.5 text-xs leading-normal text-muted-foreground">
+            <p className="m-0 px-2 pb-1.5 text-xs leading-normal text-muted-foreground">
               {hint}
             </p>
           ) : null}
@@ -278,9 +275,7 @@ function SectionAction({
 
 function EmptyRow({ children }: { children: ReactNode }) {
   return (
-    <div className="m-1 rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-      {children}
-    </div>
+    <div className="px-2 py-2.5 text-xs text-muted-foreground">{children}</div>
   );
 }
 
@@ -289,26 +284,32 @@ function ProfileSkeleton() {
     <div
       role="status"
       aria-busy="true"
-      className="flex animate-pulse flex-col gap-3"
+      className="flex animate-pulse flex-col divide-y divide-border"
     >
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div>
         <div className="h-16 bg-muted" />
-        <div className="flex flex-col gap-3 px-4 pt-2 pb-4">
-          <div className="size-14 rounded-xl bg-muted" />
+        <div className="-mt-8 flex flex-col gap-3 px-4 pb-4">
+          <div className="w-fit rounded-[14px] bg-card p-1">
+            <div className="size-14 rounded-[10px] bg-muted" />
+          </div>
           <div className="h-5 w-2/5 rounded bg-muted" />
           <div className="h-3 w-3/5 rounded bg-muted" />
           <div className="h-3 w-4/5 rounded bg-muted" />
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 divide-x divide-border">
         {[0, 1, 2].map((i) => (
-          <div
-            key={i}
-            className="h-15 rounded-xl border border-border bg-card"
-          />
+          <div key={i} className="flex flex-col gap-1.5 px-4 py-3">
+            <div className="h-5 w-8 rounded bg-muted" />
+            <div className="h-3 w-12 rounded bg-muted" />
+          </div>
         ))}
       </div>
-      <div className="h-28 rounded-xl border border-border bg-card" />
+      <div className="flex flex-col gap-2.5 px-4 py-3.5">
+        <div className="h-4 w-24 rounded bg-muted" />
+        <div className="h-11 rounded-lg bg-muted" />
+        <div className="h-11 rounded-lg bg-muted" />
+      </div>
     </div>
   );
 }
@@ -404,12 +405,12 @@ export function AgentProfileBody() {
       ];
 
   return (
-    <div className="flex flex-col gap-3">
+    <div
+      data-slot="profile-body"
+      className="flex flex-col divide-y divide-border"
+    >
       {/* Identity */}
-      <section
-        data-slot="profile-hero"
-        className="overflow-hidden rounded-xl border border-border bg-card"
-      >
+      <section data-slot="profile-hero">
         <div
           aria-hidden
           className="h-16"
@@ -462,7 +463,7 @@ export function AgentProfileBody() {
               <span>{t("chat.teamProfile.hostNote")}</span>
             </div>
           ) : (
-            <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-xs">
+            <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-t border-border/60 pt-3 text-xs">
               <dt className="text-muted-foreground">
                 {t("experts.table.persona")}
               </dt>
@@ -487,14 +488,17 @@ export function AgentProfileBody() {
       {/* At a glance */}
       <div
         data-slot="profile-stats"
-        className={cn("grid gap-2", isTeam ? "grid-cols-2" : "grid-cols-3")}
+        className={cn(
+          "grid divide-x divide-border",
+          isTeam ? "grid-cols-2" : "grid-cols-3",
+        )}
       >
         {stats.map((stat) => (
           <button
             key={stat.key}
             type="button"
             onClick={() => jumpTo(stat.key)}
-            className="flex min-w-0 cursor-pointer flex-col items-start gap-0.5 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-[border-color,box-shadow] duration-150 hover:border-[color-mix(in_srgb,var(--primary)_35%,var(--border))] hover:shadow-sm"
+            className="flex min-w-0 cursor-pointer flex-col items-start gap-0.5 border-0 bg-transparent px-4 py-3 text-left transition-colors duration-150 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
           >
             <span className="text-lg leading-6 font-semibold text-foreground tabular-nums">
               {stat.value ?? "–"}
@@ -584,7 +588,7 @@ export function AgentProfileBody() {
         }
       >
         {filesLoading ? (
-          <div className="flex flex-col gap-1 p-1" aria-busy="true">
+          <div className="flex flex-col gap-1.5 px-2 py-1" aria-busy="true">
             {[0, 1].map((i) => (
               <div key={i} className="h-11 animate-pulse rounded-lg bg-muted" />
             ))}

@@ -28,9 +28,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type {
-  WorkspaceThreadItem,
-  WorkspaceTreeItem,
+import {
+  isProjectRuntimeId,
+  type WorkspaceThreadItem,
+  type WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import { ProjectSidebarRevealButton } from "./ProjectSidebarRevealButton";
 import { ProjectSidebarThreadList } from "./ProjectSidebarThreadList";
@@ -44,7 +45,6 @@ interface ProjectSidebarWorkspaceGroupProps {
   suffix: string;
   prevSamePin: boolean;
   nextSamePin: boolean;
-  defaultExpert: string | null;
   activeThreadId: string | null;
   agentNameById: Map<string, string>;
   revealCollapsible?: boolean;
@@ -76,7 +76,6 @@ export function ProjectSidebarWorkspaceGroup({
   suffix,
   prevSamePin,
   nextSamePin,
-  defaultExpert,
   activeThreadId,
   agentNameById,
   revealCollapsible = false,
@@ -214,15 +213,6 @@ export function ProjectSidebarWorkspaceGroup({
               }
             />
             <MenuContent align="end" className="w-48">
-              {defaultExpert && (
-                <>
-                  <div className="truncate px-2 py-1 text-[11px] text-muted-foreground">
-                    {t("project.sidebar.defaultExpert", "默认专家")}:{" "}
-                    {defaultExpert}
-                  </div>
-                  <MenuSeparator />
-                </>
-              )}
               <MenuItem
                 disabled={missing}
                 title={
@@ -328,7 +318,10 @@ export function ProjectSidebarWorkspaceGroup({
                       active={activeThreadId === thread.thread_id}
                       locationLabel={thread.cwd || ws.path}
                       expertName={
-                        agentNameById.get(thread.agent_id) || thread.agent_id
+                        isProjectRuntimeId(thread.agent_id)
+                          ? null
+                          : agentNameById.get(thread.agent_id) ||
+                            thread.agent_id
                       }
                       onSelectThread={onSelectThread}
                       onRenameThread={onRenameThread}
