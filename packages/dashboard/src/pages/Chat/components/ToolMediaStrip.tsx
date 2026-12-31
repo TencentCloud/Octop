@@ -1,3 +1,5 @@
+import { MessageImageGallery } from "@/components/ImagePreview/MessageImageGallery";
+import { useImagePreview } from "@/components/ImagePreview/ImagePreviewContext";
 import { useLayoutEffect, useState } from "react";
 import { Image } from "@octop/ui";
 import { useTranslation } from "react-i18next";
@@ -114,6 +116,7 @@ export function ToolMediaStrip({
   files?: Array<{ url: string; filename?: string }>;
   agentId?: string | null;
 }) {
+  const preview = useImagePreview();
   if (images.length === 0 && videos.length === 0 && files.length === 0) {
     return null;
   }
@@ -122,16 +125,25 @@ export function ToolMediaStrip({
     <div className="mt-2 mb-3 flex flex-col gap-2.5">
       {images.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">
-          <Image.PreviewGroup>
-            {images.map((img, idx) => (
-              <RefreshableImage
-                key={`${img.url}-${idx}`}
-                url={img.url}
-                filename={img.filename}
-                idx={idx}
-              />
-            ))}
-          </Image.PreviewGroup>
+          {preview ? (
+            <MessageImageGallery
+              images={images.map(({ url, filename }) => ({
+                src: url,
+                filename,
+              }))}
+            />
+          ) : (
+            <Image.PreviewGroup>
+              {images.map((img, idx) => (
+                <RefreshableImage
+                  key={`${img.url}-${idx}`}
+                  url={img.url}
+                  filename={img.filename}
+                  idx={idx}
+                />
+              ))}
+            </Image.PreviewGroup>
+          )}
         </div>
       )}
       {videos.map((video, idx) => (

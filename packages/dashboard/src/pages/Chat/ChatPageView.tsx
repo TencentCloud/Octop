@@ -1,3 +1,8 @@
+import { useCallback } from "react";
+import {
+  ImagePreviewProvider,
+  type PreviewImage,
+} from "@/components/ImagePreview/ImagePreviewContext";
 import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
 import { ClassicChatPageView } from "./ClassicChatPageView";
 import { ProjectChatPageView } from "./ProjectChatPageView";
@@ -15,8 +20,26 @@ export type ChatPageViewProps = ChatPageSession &
 
 export function ChatPageView(outer: ChatPageViewProps) {
   const projectShell = useProjectShell();
+  const { chatInputRef } = outer;
+  const addImage = useCallback(
+    (image: PreviewImage) => {
+      chatInputRef.current?.addImage?.(image);
+    },
+    [chatInputRef],
+  );
   if (outer.isProjectLayout && projectShell) {
-    return <ProjectChatPageView outer={outer} projectShell={projectShell} />;
+    return (
+      <ImagePreviewProvider
+        scope={JSON.stringify([
+          outer.resolvedAgentId,
+          outer.activeThreadId,
+          outer.effectiveWorkspaceId,
+        ])}
+        addToComposer={addImage}
+      >
+        <ProjectChatPageView outer={outer} projectShell={projectShell} />
+      </ImagePreviewProvider>
+    );
   }
   return <ClassicChatPageView outer={outer} />;
 }

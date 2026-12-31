@@ -120,7 +120,7 @@ describe("AvatarDropdown personal settings", () => {
 
     await view.click(minimalBtn);
     expect(layoutModeMock.setLayoutMode).toHaveBeenCalledWith("project");
-    expect(navigateMock).toHaveBeenCalledWith("/projects");
+    expect(navigateMock).toHaveBeenCalledWith("/session");
   });
 
   it("puts save and cancel in the drawer footer", async () => {

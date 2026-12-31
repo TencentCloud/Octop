@@ -1045,6 +1045,32 @@ async def list_archived_threads(
     }
 
 
+@router.get("/threads/{thread_id}", summary="Get thread metadata by id")
+async def get_thread_metadata(
+    thread_id: str,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return ownership and scope metadata for a single thread id."""
+    registry = server.app_runtime.gateway.thread_registry
+    row = registry.get_thread(thread_id)
+    if row is None:
+        raise OctopError(ErrorCode.NOT_FOUND, f"thread {thread_id!r} not found")
+    if row.user_id != user.id and not getattr(user, "is_admin", False):
+        raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
+    return {
+        "thread_id": row.thread_id,
+        "agent_id": row.agent_id,
+        "workspace_id": row.workspace_id,
+        "expert_id": row.expert_id,
+        "title": row.title,
+        "pinned": bool(row.pinned),
+        "archived": bool(row.archived),
+        "created_at": row.created_at,
+        "last_active": row.last_active,
+    }
+
+
 @router.patch("/threads/{thread_id}/expert", summary="Set optional expert on a project thread")
 async def set_thread_expert(
     thread_id: str,

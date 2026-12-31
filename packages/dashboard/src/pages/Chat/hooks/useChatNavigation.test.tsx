@@ -265,7 +265,7 @@ describe("useChatNavigation stale thread", () => {
     );
 
     await waitFor(() => {
-      expect(navigateMock).toHaveBeenCalledWith("/projects/ws_123", {
+      expect(navigateMock).toHaveBeenCalledWith("/projects/123", {
         replace: true,
       });
     });

@@ -1,3 +1,4 @@
+import type { PreviewImage } from "@/components/ImagePreview/ImagePreviewContext";
 import {
   useEffect,
   useImperativeHandle,
@@ -42,6 +43,7 @@ export interface ChatInputHandle {
   setPrefillText: (text: string) => void;
   setPrefillComposer: (text: string, attachments?: ChatAttachment[]) => void;
   focusComposer: () => void;
+  addImage?: (image: PreviewImage) => void;
   getInputElement?: () => HTMLElement | null;
 }
 
