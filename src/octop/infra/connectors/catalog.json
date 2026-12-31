@@ -501,8 +501,8 @@
       "kind": "feishu-cli",
       "name": { "en": "Feishu CLI", "zh": "飞书 CLI" },
       "description": {
-        "en": "Use the official lark-cli for docs, Bitable, calendar, and messages (host CLI required)",
-        "zh": "通过官方 lark-cli 操作文档、多维表格、日历与消息（需主机安装 CLI）"
+        "en": "Use the official lark-cli for docs, blank spreadsheets, Bitable, calendar, and messages (host CLI required)",
+        "zh": "通过官方 lark-cli 操作文档、多维表格、日历与消息，并创建普通电子表格（需主机安装 CLI）"
       },
       "auth_kind": "api_key",
       "doc_url": "https://github.com/larksuite/cli",
