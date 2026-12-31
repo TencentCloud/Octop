@@ -21,9 +21,10 @@ from pydantic import BaseModel, Field
 from octop.api.common.agent import require_agent_owner_row
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.common.content_disposition import content_disposition
-from octop.api.common.memory_client import memory_db_path_for_cfg, memory_namespace
+from octop.api.common.memory_client import memory_db_path_for_cfg
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.memory.backend import open_memory_kwargs
+from octop.infra.agents.memory.thread_cleanup import runtime_memory_namespace_for
 from octop.infra.errors import ErrorCode, OctopError
 
 logger = logging.getLogger(__name__)
@@ -139,7 +140,10 @@ async def pack_agent_memory(
         # Resolve the agent's db path and namespace
         workspace = resolve_agent_workspace_dir(server, agent_id)
         db_path = memory_db_path_for_cfg(workspace, _agent_config_dict(server, agent_id))
-        ns = memory_namespace(agent_id)
+        ns = runtime_memory_namespace_for(
+            agent_id,
+            server.services.agent_repo.list_all(include_disabled=True),
+        )
 
         # Build SourceInfo
         sources = _probe_db(db_path, "agent")

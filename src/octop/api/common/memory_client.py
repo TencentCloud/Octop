@@ -15,6 +15,7 @@ from typing import Any
 
 from octop.api.common.agent import require_agent_owner_row
 from octop.infra.agents.memory.backend import open_memory_kwargs
+from octop.infra.agents.memory.thread_cleanup import runtime_memory_namespace_for
 from octop.infra.agents.workspace.dir import host_system_dir
 from octop.infra.errors import ErrorCode, OctopError
 
@@ -66,6 +67,7 @@ class _MemoryCache:
         self,
         agent_id: str,
         *,
+        namespace: str,
         backend: str,
         backend_config: dict[str, Any] | None,
         fingerprint: str,
@@ -79,9 +81,8 @@ class _MemoryCache:
                 self._entries.move_to_end(agent_id)
                 return cached[0], cached[1]
 
-            ns = memory_namespace(agent_id)
             memory = Memory(
-                namespace=ns,
+                namespace=namespace,
                 backend=backend,
                 backend_config=backend_config,
             )
@@ -119,11 +120,15 @@ def _open_memory_for_agent(server: Any, agent_id: str) -> tuple[Any, Any]:
         except json.JSONDecodeError:
             cfg = {}
 
-    ns, backend, backend_config = open_memory_kwargs(
+    _raw_ns, backend, backend_config = open_memory_kwargs(
         agent_id=agent_id,
         cfg=cfg,
         octop_config=server.services.config,
         workspace_dir=workspace,
+    )
+    ns = runtime_memory_namespace_for(
+        agent_id,
+        server.services.agent_repo.list_all(include_disabled=True),
     )
     fingerprint = f"{ns}:{backend}:{backend_config}"
     runtime = getattr(server, "app_runtime", None)
@@ -142,6 +147,7 @@ def _open_memory_for_agent(server: Any, agent_id: str) -> tuple[Any, Any]:
             )
     return _CACHE.get_or_open(
         agent_id,
+        namespace=ns,
         backend=backend,
         backend_config=backend_config,
         fingerprint=fingerprint,
