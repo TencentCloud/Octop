@@ -1,9 +1,10 @@
 import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@octop/ui";
 import { Maximize2, Minimize2, X, Download } from "lucide-react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { queryKeys } from "@/query/queryKeys";
 import { library, type SavedArtifact } from "@/api/modules/uiArtifacts";
 import { GenerativeContext, type Draft } from "./Context";
 import { Preview } from "./Artifact";
@@ -11,6 +12,7 @@ import { exportSource } from "./artifactSource";
 import { decodeSurface, maxSource } from "./surface";
 import { SurfaceView } from "./SurfaceView";
 import { splitViews } from "./blocks";
+import { confirmDiscard } from "./confirmDiscard";
 import type { Message } from "./Workspace";
 
 type Props = {
@@ -28,14 +30,18 @@ export default function Panel(props: Props) {
   const { t } = useTranslation();
   const user = useCurrentUser();
   const query = useQuery({
-    queryKey: ["ui-artifact", user?.id, props.id],
+    queryKey: queryKeys.artifacts.detail(user?.id, props.id),
     queryFn: () => library.get(props.id!),
     enabled: !!props.id,
-    gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
   });
-  if (!props.draft && !query.data)
+  // The editor takes its initial draft once. Wait for a stale entry to refresh
+  // on reopen, but never replace a draft during a background refresh.
+  if (
+    !props.draft &&
+    (!query.data || (query.isFetching && !query.isFetchedAfterMount))
+  )
     return (
       <div role="status" className="p-4">
         {t(query.isError ? "genui.loadError" : "genui.building")}
@@ -77,6 +83,8 @@ function Editor({
 }: Props & { initial?: SavedArtifact }) {
   const { t } = useTranslation();
   const host = useContext(GenerativeContext);
+  const user = useCurrentUser();
+  const queryClient = useQueryClient();
   const [saved, update] = useState(initial);
   const [base, setBase] = useState<Draft>(
     () =>
@@ -91,8 +99,6 @@ function Editor({
   const [form, fill] = useState<string>();
   const [mode, show] = useState<"preview" | "source" | "compare">("preview");
   const [run, activate] = useState(false);
-  const [busy, wait] = useState(false);
-  const [error, fail] = useState("");
   const [instruction, ask] = useState("");
   const [request, setRequest] = useState<string>();
   const [before, track] = useState<string[]>();
@@ -113,15 +119,57 @@ function Editor({
           (m) =>
             m.role === "assistant" &&
             !before.includes(m.id) &&
-            m.content.includes(
-              base.kind === "artifact" ? "octop-artifact" : "a2ui",
-            ),
+            m.content
+              .toLowerCase()
+              .includes(base.kind === "artifact" ? "octop-artifact" : "a2ui"),
         )
       : undefined;
   const proposed = response
     ? splitViews(response.content, false).find((b) => b.kind === base.kind)
         ?.source
     : undefined;
+  const {
+    mutate,
+    isPending: busy,
+    error,
+  } = useMutation({
+    mutationFn: ({
+      copy,
+      agentId,
+      threadId,
+    }: {
+      copy: boolean;
+      agentId: string;
+      threadId: string;
+    }) =>
+      saved && !copy
+        ? library.edit(saved, { source: current, title })
+        : library.save({
+            agent_id: agentId,
+            thread_id: threadId,
+            title: copy
+              ? t("genui.copyName", { title: title.slice(0, 100) })
+              : title,
+            kind: base.kind,
+            source: current,
+          }),
+    onSuccess: (result) => {
+      queryClient.setQueryData(
+        queryKeys.artifacts.detail(user?.id, result.artifact_id),
+        result,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.artifacts.list(user?.id),
+      });
+    },
+    onError: (_, { copy }) => {
+      if (!saved || copy) return;
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.artifacts.detail(user?.id, saved.artifact_id),
+        refetchType: "none",
+      });
+    },
+  });
   useEffect(() => {
     mark(dirty || busy);
   }, [mark, dirty, busy]);
@@ -131,6 +179,7 @@ function Editor({
         !busy &&
         e.key === "Escape" &&
         !e.defaultPrevented &&
+        !document.querySelector('[role="dialog"][aria-modal="true"]') &&
         !e.isComposing
       ) {
         if (full) maximize(false);
@@ -160,35 +209,22 @@ function Editor({
     activate(false);
     show(next);
   }
-  async function save(copy: boolean) {
+  function save(copy: boolean) {
     if (!thread || !agent || !valid || busy) return;
-    wait(true);
-    fail("");
-    const operation =
-      saved && !copy
-        ? library.edit(saved, { source: current, title })
-        : library.save({
-            agent_id: agent,
-            thread_id: thread,
-            title: copy
-              ? t("genui.copyName", { title: title.slice(0, 100) })
-              : title,
-            kind: base.kind,
-            source: current,
-          });
-    try {
-      const result = await operation;
-      update(result);
-      remember(result.artifact_id);
-      const value = result.versions.at(-1)!;
-      setBase({ kind: result.kind, title: result.title, source: value });
-      rename(result.title);
-      replace(value);
-      show("preview");
-    } catch (e) {
-      fail(e instanceof Error ? e.message : t("genui.loadError"));
-    }
-    wait(false);
+    mutate(
+      { copy, agentId: agent, threadId: thread },
+      {
+        onSuccess: (result) => {
+          update(result);
+          remember(result.artifact_id);
+          const value = result.versions.at(-1)!;
+          setBase({ kind: result.kind, title: result.title, source: value });
+          rename(result.title);
+          replace(value);
+          show("preview");
+        },
+      },
+    );
   }
   return (
     <div className="flex h-full min-h-0 flex-col text-sm text-foreground">
@@ -247,10 +283,11 @@ function Editor({
               value={versions.lastIndexOf(current)}
               aria-label={t("genui.version")}
               onChange={(e) => {
-                if (!dirty || window.confirm(t("genui.leave"))) {
-                  replace(versions[Number(e.target.value)]);
+                const selected = versions[Number(e.target.value)];
+                confirmDiscard(dirty, t, () => {
+                  replace(selected);
                   show("compare");
-                }
+                });
               }}
             >
               <option disabled value="-1">
@@ -344,7 +381,7 @@ function Editor({
         <div className="space-y-2 border-t p-3">
           {error && (
             <p role="alert" className="text-destructive">
-              {error}
+              {error.message || t("genui.loadError")}
             </p>
           )}
           {proposed ? (
@@ -352,10 +389,11 @@ function Editor({
               <Button
                 size="sm"
                 onClick={() => {
-                  if (dirty && !window.confirm(t("genui.leave"))) return;
-                  replace(proposed);
-                  show("compare");
-                  track(undefined);
+                  confirmDiscard(dirty, t, () => {
+                    replace(proposed);
+                    show("compare");
+                    track(undefined);
+                  });
                 }}
               >
                 {t("genui.proposal")}

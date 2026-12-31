@@ -41,10 +41,7 @@ function Waiting() {
 }
 
 export function AssistantContent(props: MarkdownProps) {
-  if (
-    !props.content.includes("octop-artifact") &&
-    !props.content.includes("a2ui")
-  )
+  if (!/octop-artifact|a2ui/i.test(props.content))
     return <Markdown {...props} />;
   const blocks = splitViews(props.content, !!props.isStreaming);
   return (

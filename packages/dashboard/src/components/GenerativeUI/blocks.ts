@@ -44,7 +44,7 @@ export function splitViews(content: string, streaming: boolean): Block[] {
       if (open) continue;
       const title = taggedTitle(line[3]);
       if (title === undefined) continue;
-      const close = /<\/octop-artifact>[ \t]*$/gm;
+      const close = /<\/octop-artifact>/g;
       close.lastIndex = lines.lastIndex;
       const end = close.exec(content);
       if (!end) {
@@ -70,7 +70,8 @@ export function splitViews(content: string, streaming: boolean): Block[] {
     }
     const info = line[2].trim();
     if (!open) {
-      const [lang, ...title] = info.split(/\s+/);
+      const [language, ...title] = info.split(/\s+/);
+      const lang = language.toLowerCase();
       const kind =
         lang === "octop-artifact"
           ? "artifact"

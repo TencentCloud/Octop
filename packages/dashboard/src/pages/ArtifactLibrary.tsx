@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
@@ -11,27 +11,52 @@ import {
   FileCode2,
   MessageSquareText,
 } from "lucide-react";
-import { Button } from "@octop/ui";
+import { Button, Modal } from "@octop/ui";
+import TabBar from "@/components/TabLabel/TabBar";
+import { queryKeys } from "@/query/queryKeys";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { library } from "@/api/modules/uiArtifacts";
+import { library, type ArtifactSummary } from "@/api/modules/uiArtifacts";
 import Panel from "@/components/GenerativeUI/Panel";
+import { confirmDiscard } from "@/components/GenerativeUI/confirmDiscard";
+
+const tabs = [
+  { key: "all", labelKey: "genui.all" },
+  { key: "favorites", labelKey: "genui.favorites" },
+  { key: "archived", labelKey: "genui.archived" },
+] as const;
 
 export default function ArtifactLibrary() {
   const { t } = useTranslation();
   const user = useCurrentUser();
-  const [filter, select] = useState("all");
-  const [search, query] = useState("");
-  const [id, open] = useState("");
-  const [dirty, mark] = useState(false);
-  const [full, maximize] = useState(false);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [filter, setFilter] = useState<(typeof tabs)[number]["key"]>("all");
+  const [search, setSearch] = useState("");
+  const [id, setId] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [full, setFull] = useState(false);
+  const listKey = queryKeys.artifacts.list(user?.id);
   const list = useQuery({
-    queryKey: ["ui-artifacts", user?.id],
+    queryKey: listKey,
     queryFn: library.list,
-    gcTime: 0,
   });
   const mutation = useMutation({
-    mutationFn: (action: () => Promise<unknown>) => action(),
-    onSuccess: () => list.refetch(),
+    mutationFn: async ({
+      entry,
+      action,
+    }: {
+      entry: ArtifactSummary;
+      action: "favorite" | "archived" | "delete";
+    }) =>
+      action === "delete"
+        ? library.remove(entry)
+        : library.edit(entry, { [action]: !entry[action] }),
+    onSuccess: (result, { entry }) => {
+      const key = queryKeys.artifacts.detail(user?.id, entry.artifact_id);
+      if (result) queryClient.setQueryData(key, result);
+      else queryClient.removeQueries({ queryKey: key });
+      return queryClient.invalidateQueries({ queryKey: listKey });
+    },
   });
   const entries =
     list.data?.filter(
@@ -41,39 +66,26 @@ export default function ArtifactLibrary() {
         e.title.toLowerCase().includes(search.trim().toLowerCase()),
     ) ?? [];
   function change(key: string) {
-    if (dirty && !window.confirm(t("genui.leave"))) return;
-    mark(false);
-    open(key);
-    maximize(false);
-    void list.refetch();
+    if (id === key) return;
+    confirmDiscard(dirty, t, () => {
+      setDirty(false);
+      setId(key);
+      setFull(false);
+    });
   }
   return (
     <div className="flex h-full min-h-0">
       <div className="min-w-0 flex-1 space-y-5 overflow-auto p-5">
         <h1 className="text-xl font-semibold">{t("genui.library")}</h1>
-        <div className="flex flex-wrap items-center gap-3 border-b pb-3">
-          {["all", "favorites", "archived"].map((key) => (
-            <button
-              type="button"
-              key={key}
-              className={
-                key === filter
-                  ? "font-semibold text-primary"
-                  : "text-muted-foreground"
-              }
-              aria-pressed={filter === key}
-              onClick={() => select(key)}
-            >
-              {t("genui." + key)}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-3">
+          <TabBar plain tabs={tabs} activeKey={filter} onChange={setFilter} />
           <input
             type="search"
             className="ml-auto min-w-0 rounded-lg border bg-background px-3 py-2 text-sm"
             value={search}
             aria-label={t("genui.search")}
             placeholder={t("genui.search")}
-            onChange={(e) => query(e.target.value)}
+            onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         {list.isLoading ? (
@@ -105,6 +117,11 @@ export default function ArtifactLibrary() {
         <div className="divide-y rounded-xl border bg-card empty:hidden">
           {entries.map((e) => {
             const Icon = e.kind === "artifact" ? FileCode2 : Layers;
+            const chatPath =
+              "/chat/" +
+              encodeURIComponent(e.agent_id) +
+              "/" +
+              encodeURIComponent(e.thread_id);
             return (
               <div
                 key={e.artifact_id}
@@ -129,17 +146,21 @@ export default function ArtifactLibrary() {
                 </button>
                 <Link
                   className="rounded-md p-2 hover:bg-muted"
-                  to={
-                    "/chat/" +
-                    encodeURIComponent(e.agent_id) +
-                    "/" +
-                    encodeURIComponent(e.thread_id)
-                  }
+                  to={chatPath}
                   aria-label={t("genui.chat")}
                   title={t("genui.chat")}
                   onClick={(event) => {
-                    if (dirty && !window.confirm(t("genui.leave")))
-                      event.preventDefault();
+                    if (
+                      !dirty ||
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey ||
+                      event.button !== 0
+                    )
+                      return;
+                    event.preventDefault();
+                    confirmDiscard(dirty, t, () => void navigate(chatPath));
                   }}
                 >
                   <MessageSquareText size={16} />
@@ -154,9 +175,7 @@ export default function ArtifactLibrary() {
                     aria-pressed={e.favorite}
                     aria-label={t("genui.star")}
                     onClick={() =>
-                      mutation.mutate(() =>
-                        library.edit(e, { favorite: !e.favorite }),
-                      )
+                      mutation.mutate({ entry: e, action: "favorite" })
                     }
                   >
                     <Star
@@ -170,9 +189,7 @@ export default function ArtifactLibrary() {
                       e.archived ? "genui.restore" : "genui.archive",
                     )}
                     onClick={() =>
-                      mutation.mutate(() =>
-                        library.edit(e, { archived: !e.archived }),
-                      )
+                      mutation.mutate({ entry: e, action: "archived" })
                     }
                   >
                     {e.archived ? <ArchiveRestore /> : <Archive />}
@@ -183,12 +200,14 @@ export default function ArtifactLibrary() {
                       variant="ghost"
                       aria-label={t("genui.delete")}
                       onClick={() => {
-                        if (
-                          window.confirm(
-                            t("genui.confirmDelete", { title: e.title }),
-                          )
-                        )
-                          mutation.mutate(() => library.remove(e));
+                        Modal.confirm({
+                          title: t("genui.confirmDelete", { title: e.title }),
+                          okText: t("genui.delete"),
+                          cancelText: t("genui.cancel"),
+                          okType: "danger",
+                          onOk: () =>
+                            mutation.mutate({ entry: e, action: "delete" }),
+                        });
                       }}
                     >
                       <Trash2 />
@@ -212,13 +231,10 @@ export default function ArtifactLibrary() {
             key={id}
             id={id}
             full={full}
-            maximize={maximize}
+            maximize={setFull}
             close={() => change("")}
-            mark={mark}
-            remember={(key) => {
-              open(key);
-              void list.refetch();
-            }}
+            mark={setDirty}
+            remember={setId}
           />
         </aside>
       )}

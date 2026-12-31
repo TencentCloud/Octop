@@ -89,6 +89,13 @@ describe("Assistant output", () => {
     const tagged =
       "<octop-artifact title='Budget' type='text/html'><p>Ok</p></octop-artifact>";
     const fenced = fence + "octop-artifact Forecast\n<p>Next</p>\n" + fence;
+    expect(splitViews(tagged + " Summary\nNext", false)).toEqual([
+      { kind: "artifact", title: "Budget", source: "<p>Ok</p>" },
+      { kind: "markdown", source: " Summary\nNext" },
+    ]);
+    expect(
+      splitViews(fenced.replace("octop-artifact", "OCTOP-Artifact"), false),
+    ).toEqual([{ kind: "artifact", title: "Forecast", source: "<p>Next</p>" }]);
     expect(splitViews(tagged + "\n" + fenced, false)).toEqual([
       { kind: "artifact", title: "Budget", source: "<p>Ok</p>" },
       { kind: "markdown", source: "\n" },

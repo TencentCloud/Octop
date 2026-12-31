@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, useContext, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { OpenWorkspace, GenerativeContext, type Draft } from "./Context";
+import { confirmDiscard } from "./confirmDiscard";
 
 const Panel = lazy(() => import("./Panel"));
 export type Message = { role: string; content: string; id: string };
@@ -64,11 +65,12 @@ export function Workspace({
     store("octop.panel.width", String(pct));
   }
   function replace(draft?: Draft) {
-    if (opened && dirty && !window.confirm(t("genui.leave"))) return;
-    mark(false);
-    store(key, "");
-    setPanel({ key, draft, serial: active.serial + 1 });
-    if (!draft) maximize(false);
+    confirmDiscard(opened && dirty, t, () => {
+      mark(false);
+      store(key, "");
+      setPanel({ key, draft, serial: active.serial + 1 });
+      if (!draft) maximize(false);
+    });
   }
   return (
     <OpenWorkspace.Provider value={replace}>
