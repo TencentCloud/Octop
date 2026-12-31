@@ -72,6 +72,8 @@ export default function CloudAiPanel({
     loadMoreHistory,
     booting,
     bootError,
+    creatingThread,
+    createThreadError,
     threads,
     startNewThread,
     selectThread,
@@ -165,15 +167,15 @@ export default function CloudAiPanel({
     ].join("\n");
   }, [instance]);
 
+  const waitingForThread = booting || creatingThread || !threadId;
   const submit = () => {
     const text = draft.trim();
-    if (!text || isStreaming) return;
-    send(contextLine ? `${contextLine}\n\n${text}` : text);
-    setDraft("");
+    if (!text || isStreaming || waitingForThread) return;
+    if (send(contextLine ? `${contextLine}\n\n${text}` : text)) setDraft("");
   };
 
   const ask = (prompt: string) => {
-    if (isStreaming || pendingPause || !agentId) return;
+    if (isStreaming || pendingPause || waitingForThread) return;
     send(contextLine ? `${contextLine}\n\n${prompt}` : prompt);
   };
 
@@ -201,10 +203,11 @@ export default function CloudAiPanel({
             title="新建对话"
             aria-label="新建对话"
             icon={<Plus size={14} />}
-            disabled={!agentId || booting}
+            disabled={!agentId || booting || creatingThread}
             onClick={() => void startNewThread()}
           />
           <Dropdown
+            disabled={creatingThread}
             trigger={["click"]}
             menu={{
               items: historyThreads.length
@@ -224,7 +227,7 @@ export default function CloudAiPanel({
               title="历史对话"
               aria-label="历史对话"
               icon={<History size={14} />}
-              disabled={!agentId}
+              disabled={!agentId || creatingThread}
             />
           </Dropdown>
         </>
@@ -238,11 +241,17 @@ export default function CloudAiPanel({
       ) : null}
 
       {/* 启动/加载失败以前是静默的：面板会停在一个空会话上，只能看到「没有历史」 */}
-      {bootError ? (
+      {bootError || createThreadError ? (
         <div className={EXPERT_ERROR_CLASS} role="alert">
-          <span className="font-semibold text-[#df5665]">会话加载失败</span>
-          <span className="opacity-72">{bootError}</span>
-          <Button size="small" type="link" onClick={reload}>
+          <span className="font-semibold text-[#df5665]">
+            {createThreadError ? "创建会话失败" : "会话加载失败"}
+          </span>
+          <span className="opacity-72">{createThreadError ?? bootError}</span>
+          <Button
+            size="small"
+            type="link"
+            onClick={createThreadError ? () => void startNewThread() : reload}
+          >
             重试
           </Button>
         </div>
@@ -303,10 +312,10 @@ export default function CloudAiPanel({
         className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-0.5"
         ref={listRef}
       >
-        {booting ? (
+        {booting || creatingThread ? (
           <div className="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
             <Spin size="small" />
-            <span>正在载入会话…</span>
+            <span>{creatingThread ? "正在创建会话…" : "正在载入会话…"}</span>
           </div>
         ) : messages.length ? (
           groupTurns(messages).map((item) => {
@@ -523,7 +532,7 @@ export default function CloudAiPanel({
               key={item.label}
               type="button"
               className="h-6.5 cursor-pointer rounded-full border border-border bg-background px-2.5 py-0 text-xs leading-6 whitespace-nowrap text-muted-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:enabled:border-[#0052d9] hover:enabled:text-[#0052d9] disabled:cursor-not-allowed disabled:opacity-45"
-              disabled={isStreaming || pendingPause || !agentId}
+              disabled={isStreaming || pendingPause || waitingForThread}
               onClick={() => ask(item.prompt)}
             >
               {item.label}
@@ -580,7 +589,7 @@ export default function CloudAiPanel({
               size="small"
               type="primary"
               icon={<Send size={13} />}
-              disabled={!draft.trim() || !agentId}
+              disabled={!draft.trim() || waitingForThread}
               onClick={submit}
             >
               发送
