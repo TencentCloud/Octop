@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   threadSearchApi,
@@ -133,11 +133,16 @@ function mockIntersection() {
   return () => intersect();
 }
 
-function renderHost() {
+function CurrentPath() {
+  return <output data-testid="current-path">{useLocation().pathname}</output>;
+}
+
+function renderHost(isProjectLayout = false) {
   return render(
     <CurrentUserProvider user={{ id: 1 } as never} setUser={() => undefined}>
-      <MemoryRouter>
-        <GlobalSearchHost onOpenFilePreview={() => undefined} />
+      <MemoryRouter initialEntries={[isProjectLayout ? "/session" : "/chat"]}>
+        <GlobalSearchHost isProjectLayout={isProjectLayout} />
+        <CurrentPath />
       </MemoryRouter>
     </CurrentUserProvider>,
   );
@@ -233,7 +238,7 @@ describe("GlobalSearchHost restore", () => {
         items: params.cursor ? items.slice(20) : items.slice(0, 20),
         next_cursor: params.cursor ? null : "c20",
       }));
-      renderHost();
+      renderHost(true);
       await act(async () => {
         openGlobalSearch();
       });
@@ -259,6 +264,9 @@ describe("GlobalSearchHost restore", () => {
         ["conversations", "c20"],
       ]);
       await user.click(target);
+      expect(screen.getByTestId("current-path")).toHaveTextContent(
+        /^\/session\/middle$/,
+      );
       expect(takePendingSearchJump()).toEqual({
         kind: "conversation",
         agentId: "lumen",
@@ -299,6 +307,9 @@ describe("GlobalSearchHost restore", () => {
     expect(await screen.findByText("最近会话")).toBeInTheDocument();
     expect(screen.getByText("星图专家")).toBeInTheDocument();
     await user.keyboard("{Enter}");
+    expect(screen.getByTestId("current-path")).toHaveTextContent(
+      /^\/chat\/lumen\/recent$/,
+    );
     expect(search).not.toHaveBeenCalled();
     expect(takePendingSearchJump()).toEqual({
       kind: "conversation",
@@ -341,7 +352,7 @@ describe("GlobalSearchHost restore", () => {
 
   it("searches a new keyword after reopening search from a file preview", async () => {
     const user = userEvent.setup();
-    renderHost();
+    renderHost(true);
     await act(async () => {
       openGlobalSearch();
     });
@@ -356,6 +367,17 @@ describe("GlobalSearchHost restore", () => {
     expect(input).toHaveValue("星图方案");
     await screen.findByText("星图方案.md");
     await user.click(screen.getByRole("button", { name: "打开文件" }));
+    expect(screen.getByTestId("current-path")).toHaveTextContent(
+      /^\/session\/filethread$/,
+    );
+    expect(takePendingSearchJump()).toEqual({
+      kind: "file",
+      agentId: "atlas",
+      threadId: "filethread",
+      producerAgentId: "lumen",
+      relativePath: "notes/星图方案.md",
+      filename: "星图方案.md",
+    });
     await user.keyboard("{Meta>}k{/Meta}");
     const restored = await screen.findByPlaceholderText("搜索会话或文件名");
     expect(restored).toHaveValue("星图方案");

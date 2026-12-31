@@ -10299,7 +10299,6 @@
       "collapseThreads": "Show less",
       "platformNav": "More pages",
       "newTask": "New chat",
-      "search": "Search",
       "projectsSection": "Projects",
       "expandAll": "Expand all",
       "collapseAll": "Collapse all",
@@ -10415,14 +10414,6 @@
       "backendIncompatible": "The selected expert cannot be set as the default for this project.",
       "outsideAgentRoot": "This folder is outside the selected expert's allowed directory.",
       "forbidden": "You do not have permission to access this folder."
-    },
-    "search": {
-      "title": "Quick search",
-      "placeholder": "Search projects, chats, or pages…",
-      "empty": "No matches",
-      "workspaces": "Projects",
-      "threads": "Chats",
-      "pages": "Pages"
     },
     "dock": {
       "openTabTitle": "Tools",

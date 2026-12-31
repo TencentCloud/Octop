@@ -403,7 +403,7 @@ export default function MainLayout() {
   const stageBody = (
     <>
       <PwaAutoPrompt />
-      <GlobalSearchHost />
+      <GlobalSearchHost isProjectLayout={isProjectLayout} />
 
       {workbenchMounted && (
         <div

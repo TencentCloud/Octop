@@ -210,7 +210,7 @@ describe("ProjectSidebar", () => {
     expect(screen.queryByText("定时任务")).not.toBeInTheDocument();
     expect(screen.queryByText("技能包")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "搜索" }));
+    await user.click(screen.getByRole("button", { name: "搜索会话或文件" }));
     expect(onOpenSearch).toHaveBeenCalledTimes(1);
 
     // A collapsed folder still surfaces a running thread instead of hiding it

@@ -7,6 +7,10 @@ import type {
   WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import type { OctopAgent } from "../../context/AgentContext";
+import {
+  closeGlobalSearch,
+  isGlobalSearchOpen,
+} from "../../components/GlobalSearch/globalSearchSession";
 import { chromeStartPadValue } from "../../utils/desktopChrome";
 import ProjectWorkspaceLayout from "./index";
 
@@ -121,10 +125,6 @@ vi.mock("./projectStore", () => ({
 
 vi.mock("../../components/AvatarDropdown", () => ({
   default: () => <div data-testid="avatar-dropdown" />,
-}));
-
-vi.mock("./ProjectQuickSearchDialog", () => ({
-  ProjectQuickSearchDialog: () => null,
 }));
 
 vi.mock("./WorkspaceEditorDialog", () => ({
@@ -377,6 +377,24 @@ describe("ProjectWorkspaceLayout left sidebar slide motion", () => {
     mocks.store.ungroupedTotal = 0;
     mocks.store.prefs.activeWorkspaceId = null;
     mocks.store.prefs.sidebarCollapsed = false;
+  });
+
+  it("opens global search from the minimal sidebar", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/session"]}>
+        <ProjectWorkspaceLayout>
+          <div>main</div>
+        </ProjectWorkspaceLayout>
+      </MemoryRouter>,
+    );
+
+    try {
+      await user.click(screen.getByRole("button", { name: "搜索会话或文件" }));
+      expect(isGlobalSearchOpen()).toBe(true);
+    } finally {
+      closeGlobalSearch();
+    }
   });
 
   it("animates collapse with transform overlay and animates reopen without width transition", () => {

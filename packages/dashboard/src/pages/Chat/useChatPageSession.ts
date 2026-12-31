@@ -513,9 +513,7 @@ export function useChatPageSession() {
         setSearchJumpHold(false);
         return;
       }
-      if (jump.agentId && resolvedAgentId && jump.agentId !== resolvedAgentId) {
-        return;
-      }
+      if (!resolvedAgentId || jump.agentId !== resolvedAgentId) return;
       if (jump.threadId && jump.threadId !== activeThreadId) return;
       takePendingSearchJump();
       if (jump.kind === "conversation" && jump.threadId && jump.anchorKey) {

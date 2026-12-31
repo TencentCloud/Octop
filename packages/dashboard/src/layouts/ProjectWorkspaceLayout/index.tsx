@@ -13,6 +13,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Button, Sheet, SheetContent, SheetTitle, cn } from "@octop/ui";
 import { ArrowLeft } from "lucide-react";
+import { openGlobalSearch } from "../../components/GlobalSearch/globalSearchSession";
 import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser, useSetCurrentUser } from "../../hooks/useCurrentUser";
 import { useDesktopChromeStyle } from "../../hooks/useDesktopChrome";
@@ -37,7 +38,6 @@ import {
   sessionPath,
   workspaceIdFromProjectKey,
 } from "../chatHistoryRail";
-import { buildNavSections } from "../sidebarNav";
 import { resolveSelectedKey } from "../../routes";
 import {
   isProjectRuntimeId,
@@ -46,7 +46,6 @@ import {
 } from "../../api/modules/workspaces";
 import ProjectSidebar from "./ProjectSidebar";
 import { ProjectArchivedThreadsDialog } from "./ProjectArchivedThreadsDialog";
-import { ProjectQuickSearchDialog } from "./ProjectQuickSearchDialog";
 import { ProjectStageHeader } from "./ProjectStageHeader";
 import WorkspaceEditorDialog from "./WorkspaceEditorDialog";
 import { resolveActiveChatScope } from "./activeChatScope";
@@ -93,7 +92,6 @@ export default function ProjectWorkspaceLayout({
   const store = useProjectWorkspaceStore();
 
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingWorkspace, setEditingWorkspace] =
@@ -108,17 +106,6 @@ export default function ProjectWorkspaceLayout({
 
   const onChatRoute = isMinimalChatPath(location.pathname);
   const selectedNavKey = resolveSelectedKey(location.pathname);
-
-  const navSections = useMemo(
-    () =>
-      buildNavSections(user, { mobileEnabled }).map((section) => ({
-        ...section,
-        items: section.items.map((item) =>
-          item.key === "chat" ? { ...item, path: SESSION_BASE_PATH } : item,
-        ),
-      })),
-    [user, mobileEnabled],
-  );
 
   // Extract scope from `/projects/:projectKey` or `/experts/:agentId`, and thread from `/session/:threadId`.
   const routeScopeId = useMemo(() => {
@@ -438,6 +425,11 @@ export default function ProjectWorkspaceLayout({
     [isMobile, navigate],
   );
 
+  const handleOpenSearch = useCallback(() => {
+    setMobileSheetOpen(false);
+    openGlobalSearch();
+  }, []);
+
   const handleGoBack = useCallback(() => navigate(-1), [navigate]);
   const handleGoForward = useCallback(() => navigate(1), [navigate]);
 
@@ -445,12 +437,6 @@ export default function ProjectWorkspaceLayout({
     if (e.defaultPrevented || isComposingKeyEvent(e)) return;
     const isMac = isMacPlatform();
     const key = e.key.toLowerCase();
-
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && key === "k") {
-      e.preventDefault();
-      setSearchOpen((prev) => !prev);
-      return;
-    }
 
     const triggerNew = isMac
       ? e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && key === "n"
@@ -539,7 +525,7 @@ export default function ProjectWorkspaceLayout({
     onToggleCollapse: store.toggleSidebarCollapsed,
     onGoBack: handleGoBack,
     onGoForward: handleGoForward,
-    onOpenSearch: () => setSearchOpen(true),
+    onOpenSearch: handleOpenSearch,
     onNewPrimaryChat: handleNewPrimaryChat,
     onRefresh: () => void store.refresh(),
     onEditWorkspace: handleOpenEdit,
@@ -589,7 +575,7 @@ export default function ProjectWorkspaceLayout({
       onGoBack: handleGoBack,
       onGoForward: handleGoForward,
       onNewChat: handleNewPrimaryChat,
-      onOpenSearch: () => setSearchOpen(true),
+      onOpenSearch: handleOpenSearch,
       onSetOverviewOpen: store.setOverviewOpen,
       onToggleOverview: store.toggleOverviewOpen,
       onChatColumnMaxWidthChange: store.setChatColumnMaxWidth,
@@ -611,6 +597,7 @@ export default function ProjectWorkspaceLayout({
       handleGoBack,
       handleGoForward,
       handleNewPrimaryChat,
+      handleOpenSearch,
       handleOpenWorkspaceDock,
       handleSelectThread,
       isMobile,
@@ -744,19 +731,6 @@ export default function ProjectWorkspaceLayout({
             </div>
           )}
         </div>
-
-        <ProjectQuickSearchDialog
-          open={searchOpen}
-          onOpenChange={setSearchOpen}
-          workspaces={store.workspaces}
-          agentThreads={store.agentThreads}
-          agentNameById={agentNameById}
-          ungroupedThreads={store.ungroupedThreads}
-          navSections={navSections}
-          onSelectWorkspace={handleNewChatInWorkspace}
-          onSelectThread={handleSelectThread}
-          onNavigate={handleNavigate}
-        />
 
         <ProjectArchivedThreadsDialog
           open={archivedOpen}
