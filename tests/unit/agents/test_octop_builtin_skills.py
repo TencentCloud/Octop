@@ -45,6 +45,11 @@ async def test_sync_seeds_manager_and_retires_old_installer(tmp_path: Path) -> N
         "---\nname: install-skill\ndescription: old\n---\n",
         force=True,
     )
+    await agent.workspace.awrite_text(
+        "_builtin_skills/open-computer-use/SKILL.md",
+        "---\nname: open-computer-use\ndescription: retired\n---\n",
+        force=True,
+    )
 
     synced = await sync_octop_builtin_skills(agent.workspace)
 
@@ -52,6 +57,7 @@ async def test_sync_seeds_manager_and_retires_old_installer(tmp_path: Path) -> N
     office = await agent.workspace.aread_text("_builtin_skills/office-documents/SKILL.md")
     assert office is not None and "{{OCTOP_BUILTIN_SKILLS}}" not in office
     assert await agent.workspace.aexists("_builtin_skills/office-documents/scripts/render.py")
+    assert await agent.workspace.aread_text("_builtin_skills/open-computer-use/SKILL.md") is None
     assert await agent.workspace.aexists("skills")
     assert await agent.workspace.aread_text("_builtin_skills/install-skill/SKILL.md") is None
     manager = await agent.workspace.aread_text("_builtin_skills/skill-manager/SKILL.md")

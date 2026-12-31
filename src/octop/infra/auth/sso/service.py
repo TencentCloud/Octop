@@ -86,6 +86,26 @@ class SsoService:
             )
         return {"providers": providers}
 
+    def providers_overview(self) -> list[dict[str, Any]]:
+        """Admin overview for each OAuth/OIDC provider including configured state."""
+        rows = {row.kind: row for row in self._services.sso_repo.list()}
+        users_exist = self._user_manager.count() > 0
+        out: list[dict[str, Any]] = []
+        for kind in SSO_KINDS:
+            adapter = self._adapters[kind]
+            row = rows.get(kind)
+            configured = bool(row is not None and adapter.is_configured(row))
+            enabled = bool(row is not None and row.enabled and configured and users_exist)
+            out.append(
+                {
+                    "kind": kind,
+                    "display_name": row.display_name if row is not None else "",
+                    "configured": configured,
+                    "enabled": enabled,
+                }
+            )
+        return out
+
     def get_config_for_admin(self, *, public_base: str) -> dict[str, Any]:
         config = self.get_config_for_kind("oidc", public_base=public_base)
         config.pop("kind", None)

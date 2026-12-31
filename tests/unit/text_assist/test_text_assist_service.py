@@ -70,6 +70,22 @@ async def test_generate_from_name_uses_auto_model() -> None:
 
 
 @pytest.mark.asyncio
+async def test_generate_welcome_message_from_empty_draft() -> None:
+    models = _models("你好，我是托管专家，随时为你效劳。")
+
+    out = await run_text_assist(
+        models=models,
+        kind="expert.welcome_message",
+        text="",
+        context={"name": "托管专家"},
+        locale="zh",
+    )
+    assert out == "你好，我是托管专家，随时为你效劳。"
+    prompt = models.get.return_value.ainvoke_text.await_args.args[0]
+    assert "托管专家" in prompt
+
+
+@pytest.mark.asyncio
 async def test_explicit_model_forwarded() -> None:
     models = _models()
 

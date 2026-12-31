@@ -10,12 +10,23 @@ from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from octop.api.common.client_ip import resolve_client_ip
-from octop.api.deps import ACCESS_TOKEN_RESPONSE_HEADER, current_user, get_server
+from octop.api.deps import (
+    ACCESS_TOKEN_RESPONSE_HEADER,
+    current_user,
+    get_server,
+    require_any_permission,
+    require_permission,
+)
 from octop.infra.auth.captcha import current_env, ensure_captcha, load_effective, public_config
+from octop.infra.auth.login_settings import (
+    get_login_settings_view,
+    local_login_enabled,
+    set_local_login_enabled,
+)
 from octop.infra.auth.mfa import MfaService
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.email import normalize_email
-from octop.infra.users.permissions import effective_permissions
+from octop.infra.users.permissions import effective_permissions, user_has_permission
 from octop.infra.utils.locale import normalize_locale
 
 logger = logging.getLogger(__name__)
@@ -194,10 +205,22 @@ async def login(
     legitimately own. Any account holding its own password stops at the local
     check, so a mistyped local password is never forwarded to the directory nor
     counted against the directory's lockout policy.
+
+    A missing account and a wrong password both return ``INVALID_CREDENTIALS``
+    with the same message, so the response does not reveal whether the username
+    exists. Captcha failures stay on ``CAPTCHA_FAILED``.
     """
     if server.user_manager.count() == 0:
         raise OctopError(ErrorCode.SETUP_REQUIRED, "initial admin not created")
-    server.user_manager.raise_if_login_locked(body.username)
+    is_local_allowed = local_login_enabled(server.services.settings_repo)
+    ldap_enabled = server.ldap_service.is_enabled()
+    if not is_local_allowed and not ldap_enabled:
+        raise OctopError(
+            ErrorCode.LOCAL_LOGIN_DISABLED,
+            "built-in user login is disabled; sign in with another configured method",
+        )
+    if is_local_allowed:
+        server.user_manager.raise_if_login_locked(body.username)
     effective = load_effective(
         server.services.settings_repo,
         server.services.secret_repo,
@@ -206,15 +229,25 @@ async def login(
     client_ip = _client_ip(request)
     await ensure_captcha(effective, body.captcha_token, client_ip)
     amr: Literal["password", "ldap"] = "password"
-    user = await server.user_manager.authenticate(body.username, body.password)
+    user = (
+        await server.user_manager.authenticate(body.username, body.password)
+        if is_local_allowed
+        else None
+    )
     if user is None:
         local_row = _local_row(server, body.username)
         if _directory_may_own(local_row):
             user = await _authenticate_ldap(server, body.username, body.password, client_ip)
             if user is not None:
                 amr = "ldap"
+        elif not is_local_allowed:
+            raise OctopError(
+                ErrorCode.LOCAL_LOGIN_DISABLED,
+                "built-in user login is disabled; sign in with another configured method",
+            )
     if user is None:
-        raise OctopError(ErrorCode.AUTH_FAILED, "invalid credentials")
+        # Same code for an unknown account and a wrong password.
+        raise OctopError(ErrorCode.INVALID_CREDENTIALS, "invalid credentials")
     mfa = MfaService(server.services)
     if mfa.has_verified_factor(user.id):
         return mfa.issue_mfa_challenge(user, amr=amr)
@@ -257,6 +290,7 @@ async def change_password(
     token, _ttl = MfaService(server.services).mint_access_token(user)
     response = Response(status_code=204)
     response.headers[ACCESS_TOKEN_RESPONSE_HEADER] = token
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -313,6 +347,50 @@ async def upload_my_avatar(
             f"/api/users/{user.id}/avatar",
         )
     }
+
+
+class LoginSettingsPutBody(BaseModel):
+    local_login_enabled: bool
+
+
+@router.get("/login-settings", summary="Get global login settings")
+async def get_login_settings(
+    user: Any = Depends(
+        require_any_permission(
+            "users",
+            "sso_feishu",
+            "sso_wecom",
+            "sso_dingtalk",
+            "sso_oidc",
+            "sso_ldap",
+            "sso_tencent_cloud",
+        )
+    ),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return built-in login switch, active alternative methods, and unified method overview."""
+    view = get_login_settings_view(server, user=user)
+    view["can_manage_local_login"] = user_has_permission(user, "users")
+    view["can_manage_tencent_cloud"] = user_has_permission(user, "sso_tencent_cloud")
+    return view
+
+
+@router.put("/login-settings", summary="Update global login settings")
+async def put_login_settings(
+    body: LoginSettingsPutBody,
+    user: Any = Depends(require_permission("users")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Enable or disable built-in user password login with lockout protection."""
+    view = set_local_login_enabled(
+        server,
+        body.local_login_enabled,
+        actor=user.username,
+        user=user,
+    )
+    view["can_manage_local_login"] = user_has_permission(user, "users")
+    view["can_manage_tencent_cloud"] = user_has_permission(user, "sso_tencent_cloud")
+    return view
 
 
 @router.delete("/me/avatar", status_code=204, summary="Remove the current user's portrait")

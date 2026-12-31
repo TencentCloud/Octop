@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
+import threading
+import time
+from collections import OrderedDict
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextvars import copy_context
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -13,11 +20,13 @@ from octop.infra.db.repos.agents import AgentRow
 from octop.infra.db.services import RepoBundle
 from octop.infra.errors import ErrorCode, OctopError
 
+logger = logging.getLogger(__name__)
+
 TEAM_KIND = "team"
 EXPERT_KIND = "expert"
 TEAM_TEMPLATE_NAME = "team-host"
 TEAM_MIN_MEMBERS = 2
-TEAM_AVATAR_URL = "/experts/avatars/team-host.svg"
+TEAM_AVATAR_URL = "/experts/avatars/team-1.svg"
 
 
 def _member_runner(member: AgentRow) -> str | None:
@@ -77,6 +86,14 @@ def is_team_agent(row: AgentRow | None) -> bool:
 _LEGACY_TEAM_AVATARS = frozenset(
     {
         "/experts/avatars/multi-agent-orchestrator.svg",
+        "/experts/avatars/team-host.svg",
+        "/experts/avatars/team-lead.svg",
+        "/experts/avatars/team-standup.svg",
+        "/experts/avatars/team-pair.svg",
+        "/experts/avatars/team-circle.svg",
+        "/experts/avatars/team-brainstorm.svg",
+        "/experts/avatars/team-remote.svg",
+        "/experts/avatars/team-crew.svg",
     }
 )
 
@@ -114,7 +131,7 @@ def _normalize_member_ids(raw: Any) -> list[str]:
 
 
 def _member_ids_from_manifest(data: dict[str, Any]) -> list[str]:
-    return _normalize_member_ids(data.get("members") or data.get("member"))
+    return _normalize_member_ids(data.get("members", data.get("member")))
 
 
 async def _read_workspace_manifest(workspace: Any) -> dict[str, Any]:
@@ -134,6 +151,23 @@ async def _read_workspace_manifest(workspace: Any) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+# Never queue work behind the list requests waiting on its result. Keep the
+# number of outstanding reads bounded even with thousands of cold teams.
+_ROSTER_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="display-roster")
+_ROSTER_SLOTS = threading.BoundedSemaphore(64)
+
+
+@dataclass
+class _DisplayRoster:
+    version: tuple[int, int, int]
+    read: Future[tuple[list[str] | None, float]]
+
+    def expired(self) -> bool:
+        return self.read.done() and (
+            self.read.exception() is not None or self.read.result()[1] <= time.monotonic()
+        )
+
+
 class TeamService:
     def __init__(
         self,
@@ -144,6 +178,61 @@ class TeamService:
         self._repos = repos
         self.jobs = jobs or TeamJobTracker()
         self._workspace_for = workspace_for
+        self._display: OrderedDict[str, _DisplayRoster] = OrderedDict()
+        self._display_lock = threading.Lock()
+
+    def clear_display_rosters(self) -> None:
+        """Forget snapshots from the previous database after a live restore."""
+        with self._display_lock:
+            self._display.clear()
+
+    def _read_roster(self, team_id: str) -> list[str] | None:
+        try:
+            data = self._read_manifest(team_id)
+        except Exception:
+            # A backend SDK can fail during construction, before read_text.
+            # Keep unrelated agents visible and never cache this as an empty team.
+            logger.warning("Team roster unavailable for %s", team_id, exc_info=True)
+            return None
+        if not isinstance(data.get("members", data.get("member")), list):
+            return None
+        return _member_ids_from_manifest(data)
+
+    def _load_snapshot(self, key: str) -> tuple[list[str] | None, float]:
+        ids = self._read_roster(key)
+        return ids, time.monotonic() + 15 if ids is not None else 0
+
+    def _display_ids(self, row: AgentRow, deadline: float) -> list[str] | None:
+        """Share one read per team across concurrent dashboard lists.
+
+        Cache ordered IDs only. All detail, authorization and mutation paths
+        bypass this snapshot. Never hold the map lock across workspace I/O.
+        """
+        key = row.agent_id
+        version = (row.id, row.updated_at, hash(row.config_json))
+        with self._display_lock:
+            entry = self._display.get(key)
+            if entry is None or entry.version != version or entry.expired():
+                slots = _ROSTER_SLOTS
+                if not slots.acquire(blocking=False):
+                    return None
+                try:
+                    future = _ROSTER_POOL.submit(copy_context().run, self._load_snapshot, key)
+                except BaseException:
+                    slots.release()
+                    raise
+                future.add_done_callback(lambda _: slots.release())
+                entry = _DisplayRoster(version, future)
+                self._display[key] = entry
+                if len(self._display) > 1024:
+                    self._display.popitem(last=False)
+            self._display.move_to_end(key)
+        # One deadline per list, independent of the number of teams. A pending
+        # read can serve the next poll, unless a write/restore evicted it.
+        try:
+            return entry.read.result(timeout=max(0.0, deadline - time.monotonic()))[0]
+        except TimeoutError:
+            return None
 
     def _workspace(self, team_agent_id: str) -> Any | None:
         if self._workspace_for is None:
@@ -172,7 +261,9 @@ class TeamService:
             return {}
         return data if isinstance(data, dict) else {}
 
-    def _write_manifest(self, team_agent_id: str, member_ids: list[str]) -> None:
+    def _write_manifest(
+        self, team_agent_id: str, member_ids: list[str], manifest: dict[str, Any]
+    ) -> None:
         workspace = self._workspace(team_agent_id)
         writer = getattr(workspace, "write_text", None) if workspace is not None else None
         if workspace is None or writer is None:
@@ -181,7 +272,7 @@ class TeamService:
                 f"workspace missing for team {team_agent_id!r}",
                 details={"team_agent_id": team_agent_id},
             )
-        data = dict(self._read_manifest(team_agent_id))
+        data = dict(manifest)
         data["kind"] = TEAM_KIND
         data["members"] = list(member_ids)
         content = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
@@ -189,19 +280,19 @@ class TeamService:
             writer(TEAM_MANIFEST_WORKSPACE, content, force=True)
         except TypeError:
             writer(TEAM_MANIFEST_WORKSPACE, content)
+        with self._display_lock:
+            self._display.pop(team_agent_id, None)
 
     def member_ids(self, team_agent_id: str) -> list[str]:
         return _member_ids_from_manifest(self._read_manifest(team_agent_id))
 
     def visible_member_ids(self, team_agent_id: str) -> list[str]:
         """Persisted roster minus deleted / team-host ids. Does not rewrite disk."""
-        out: list[str] = []
-        for member_id in self.member_ids(team_agent_id):
-            row = self._repos.agent_repo.get(member_id)
-            if row is None or is_team_agent(row):
-                continue
-            out.append(member_id)
-        return out
+        return [row.agent_id for row in self._visible_members(self.member_ids(team_agent_id))]
+
+    def _visible_members(self, ids: list[str]) -> list[AgentRow]:
+        rows = self._repos.agent_repo.get_many(ids)
+        return [rows[mid] for mid in ids if mid in rows and not is_team_agent(rows[mid])]
 
     def validate_member_ids(self, user: Any, member_ids: list[str]) -> list[str]:
         """Treat *member_ids* as the complete next roster, not incremental adds.
@@ -240,8 +331,16 @@ class TeamService:
         self,
         team_agent_id: str,
         next_member_ids: list[str],
-    ) -> None:
-        current = set(self.member_ids(team_agent_id))
+    ) -> dict[str, Any]:
+        # A failed read must not bypass the busy-member check or overwrite
+        # fields in a manifest we could not load. Creation uses seed_team_template.
+        manifest = self._read_manifest(team_agent_id)
+        if not isinstance(manifest.get("members", manifest.get("member")), list):
+            raise OctopError(
+                ErrorCode.TEAM_ROSTER_UNAVAILABLE,
+                "Cannot read the current team roster.",
+            )
+        current = set(_member_ids_from_manifest(manifest))
         removed = current - set(next_member_ids)
         busy = self.jobs.busy_member_ids(team_agent_id)
         blocked = sorted(removed & busy)
@@ -251,6 +350,7 @@ class TeamService:
                 "cannot remove a member with an in-flight team job",
                 details={"member_agent_ids": blocked},
             )
+        return manifest
 
     def assert_can_delete_agent(self, agent_id: str) -> None:
         row = self._repos.agent_repo.get(agent_id)
@@ -273,7 +373,8 @@ class TeamService:
             )
 
     def replace_members(self, team_agent_id: str, member_ids: list[str]) -> None:
-        self._write_manifest(team_agent_id, list(member_ids))
+        manifest = self.assert_roster_writable(team_agent_id, member_ids)
+        self._write_manifest(team_agent_id, member_ids, manifest)
 
     def drop_member(self, member_id: str) -> list[str]:
         """Remove an expert from every team roster. Returns changed team ids."""
@@ -291,11 +392,16 @@ class TeamService:
             changed.append(row.agent_id)
         return changed
 
-    def member_summaries(self, team_agent_id: str) -> list[dict[str, Any]]:
-        """Display rows for the roster, including experts the viewer cannot open."""
-        ids = self.visible_member_ids(team_agent_id)
-        member_rows = [self._repos.agent_repo.get(member_id) for member_id in ids]
-        return [
+    def roster_payload(
+        self, row: AgentRow, *, display_deadline: float | None = None
+    ) -> dict[str, Any]:
+        """Display rows including summaries of experts the viewer cannot open."""
+        ids = (
+            self._display_ids(row, display_deadline)
+            if display_deadline is not None
+            else self._read_roster(row.agent_id)
+        )
+        members = [
             {
                 "agent_id": member.agent_id,
                 "name": member.name,
@@ -308,14 +414,17 @@ class TeamService:
                 "kind": getattr(member, "kind", None) or "expert",
                 "managed_runner": _member_runner(member),
             }
-            for member in member_rows
-            if member is not None
+            for member in self._visible_members(ids or [])
         ]
+        return {
+            "roster_state": "unknown" if ids is None else "ready",
+            "member_ids": [member["agent_id"] for member in members],
+            "members": members,
+        }
 
     def team_payload(self, row: AgentRow, *, viewer_user_id: int | None = None) -> dict[str, Any]:
         from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess  # noqa: PLC0415
 
-        ids = self.visible_member_ids(row.agent_id)
         shared = int(getattr(row, "is_shared", 0) or 0) == 1
         payload: dict[str, Any] = {
             "team_id": row.agent_id,
@@ -331,8 +440,7 @@ class TeamService:
             "state": row.last_state or "unknown",
             "kind": TEAM_KIND,
             "is_shared": shared,
-            "member_ids": ids,
-            "members": self.member_summaries(row.agent_id),
+            **self.roster_payload(row),
         }
         if viewer_user_id is not None:
             payload["is_owner"] = row.user_id is not None and int(row.user_id) == int(

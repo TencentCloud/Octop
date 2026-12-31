@@ -17,9 +17,9 @@ def test_catalog_localizes_name_description_and_fields() -> None:
     zh = catalog_entry_to_dict(entry, locale="zh")
     en = catalog_entry_to_dict(entry, locale="en")
     assert zh["name"] == "WeKnora"
-    assert zh["description"] == "连接 WeKnora 私有知识库，提供只读检索与文档阅读"
+    assert zh["description"] == "连接 WeKnora 私有知识库，可检索、阅读，并把文本归档入库"
     assert en["description"] == (
-        "Connect a private WeKnora knowledge base for read-only search and document reading"
+        "Connect a private WeKnora knowledge base to search, read, and archive text"
     )
     zh_fields = {item["key"]: item for item in zh["credential_fields"]}
     en_fields = {item["key"]: item for item in en["credential_fields"]}

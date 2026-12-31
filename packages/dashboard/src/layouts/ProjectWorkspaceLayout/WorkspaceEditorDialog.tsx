@@ -1,0 +1,412 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Label,
+} from "@octop/ui";
+import { AlertTriangle, Folder } from "lucide-react";
+import type { OctopAgent } from "../../context/AgentContext";
+import {
+  workspacesApi,
+  type WorkspaceCreateBody,
+  type WorkspacePatchBody,
+  type WorkspacePolicyResponse,
+  type WorkspaceRecord,
+} from "../../api/modules/workspaces";
+import RootDirSelect from "../../pages/Experts/components/RootDirSelect";
+import { fetchFilesystemDefaults } from "@/utils/agentBackendForm";
+import { parseApiError } from "../../utils/apiError";
+import { pathBasename } from "./pathSuffix";
+
+interface WorkspaceEditorDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  editingWorkspace?: WorkspaceRecord | null;
+  agents?: OctopAgent[];
+  onCreate: (body: WorkspaceCreateBody) => Promise<WorkspaceRecord>;
+  onUpdate: (
+    workspaceId: string,
+    body: WorkspacePatchBody,
+  ) => Promise<WorkspaceRecord>;
+}
+
+export default function WorkspaceEditorDialog({
+  open,
+  onOpenChange,
+  editingWorkspace = null,
+  onCreate,
+  onUpdate,
+}: WorkspaceEditorDialogProps) {
+  const { t } = useTranslation();
+  const isEdit = Boolean(editingWorkspace);
+
+  const [path, setPath] = useState("");
+  const [storageKind, setStorageKind] = useState<string>("host_dir");
+  const [storageBackendName, setStorageBackendName] = useState<string>("");
+  const [policyResp, setPolicyResp] = useState<WorkspacePolicyResponse | null>(
+    null,
+  );
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [pinned, setPinned] = useState(false);
+  const [treeRoots, setTreeRoots] = useState<string[] | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setErrorMsg(null);
+    if (editingWorkspace) {
+      setPath(editingWorkspace.path);
+      setStorageKind(editingWorkspace.storage_kind ?? "host_dir");
+      setStorageBackendName(editingWorkspace.storage_backend_name ?? "");
+      setTitle(editingWorkspace.title);
+      setDescription(editingWorkspace.description ?? "");
+      setPinned(Boolean(editingWorkspace.pinned));
+    } else {
+      setPath("");
+      setStorageKind("host_dir");
+      setStorageBackendName("");
+      setTitle("");
+      setDescription("");
+      setPinned(false);
+    }
+  }, [editingWorkspace, open]);
+
+  useEffect(() => {
+    if (!open || isEdit) return;
+    let cancelled = false;
+    void workspacesApi
+      .getPolicy()
+      .then((res) => {
+        if (cancelled) return;
+        setPolicyResp(res);
+        setStorageKind(res.policy.default_storage_kind || "host_dir");
+        const firstForDefault = res.storage_backends.find(
+          (b) => b.category === res.policy.default_storage_kind,
+        );
+        if (firstForDefault) {
+          setStorageBackendName(firstForDefault.name);
+        }
+      })
+      .catch(() => {
+        /* fallback to default single-node host_dir */
+      });
+    void fetchFilesystemDefaults()
+      .then((defaults) => {
+        if (cancelled) return;
+        const roots = defaults.browse_roots?.filter((r) => Boolean(r?.trim()));
+        if (roots && roots.length > 0) {
+          setTreeRoots(roots);
+        } else if (defaults.tree_root) {
+          setTreeRoots([defaults.tree_root]);
+        } else if (defaults.default_root_dir) {
+          setTreeRoots([defaults.default_root_dir]);
+        }
+      })
+      .catch(() => {
+        /* fallback to RootDirSelect default tree */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, open]);
+
+  const formatSubmitError = (err: unknown): string => {
+    const parsed = parseApiError(err);
+    switch (parsed?.code) {
+      case "WORKSPACE_DIR_MISSING":
+        return t(
+          "project.errors.dirMissing",
+          "所选目录不存在或无法访问，请检查路径。",
+        );
+      case "WORKSPACE_BACKEND_INCOMPATIBLE":
+        return t(
+          "project.errors.backendIncompatible",
+          "所选专家不支持设为项目默认专家，请换选其他专家或留空。",
+        );
+      case "WORKSPACE_OUTSIDE_AGENT_ROOT":
+        return t(
+          "project.errors.outsideAgentRoot",
+          "该目录超出所选专家的访问范围。",
+        );
+      case "FORBIDDEN":
+        return (
+          parsed.message ||
+          t("project.errors.forbidden", "当前账号无权访问该目录。")
+        );
+      default:
+        return (
+          parsed?.message || (err instanceof Error ? err.message : String(err))
+        );
+    }
+  };
+
+  const allowedKinds = useMemo(
+    () =>
+      policyResp?.policy.allowed_storage_kinds ?? [
+        "host_dir",
+        "managed_local",
+        "sandbox",
+        "remote_storage",
+      ],
+    [policyResp],
+  );
+  const backendChoices = useMemo(
+    () =>
+      (policyResp?.storage_backends ?? []).filter(
+        (b) => b.category === storageKind,
+      ),
+    [policyResp, storageKind],
+  );
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleanPath = path.trim();
+    if (!isEdit && storageKind === "host_dir" && !cleanPath) {
+      setErrorMsg(
+        t("project.editor.pathRequired", "请选择或输入项目目录路径。"),
+      );
+      return;
+    }
+    if (
+      !isEdit &&
+      (storageKind === "sandbox" || storageKind === "remote_storage") &&
+      !storageBackendName
+    ) {
+      setErrorMsg(
+        t("project.editor.backendRequired", "请选择对应的存储或沙箱后端。"),
+      );
+      return;
+    }
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      if (editingWorkspace) {
+        await onUpdate(editingWorkspace.workspace_id, {
+          title: title.trim() || pathBasename(editingWorkspace.path),
+          description: description.trim(),
+          pinned,
+        });
+      } else {
+        await onCreate({
+          path: storageKind === "host_dir" ? cleanPath : undefined,
+          storage_kind: storageKind,
+          storage_backend_name:
+            storageKind === "sandbox" || storageKind === "remote_storage"
+              ? storageBackendName
+              : undefined,
+          title: title.trim() || undefined,
+          description: description.trim(),
+          pinned,
+        });
+      }
+      onOpenChange(false);
+    } catch (err) {
+      setErrorMsg(formatSubmitError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-130">
+        <DialogHeader>
+          <DialogTitle>
+            {isEdit
+              ? t("project.editor.editTitle", "编辑项目")
+              : t("project.editor.createTitle", "添加项目")}
+          </DialogTitle>
+          <DialogDescription>
+            {isEdit
+              ? t(
+                  "project.editor.editDesc",
+                  "修改项目名称、备注或默认专家，不会影响本地文件。",
+                )
+              : t(
+                  "project.editor.createDesc",
+                  "选择项目目录，新建对话将在此目录下进行。",
+                )}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {!isEdit && policyResp?.policy.deployment_mode === "cluster" && (
+            <Alert>
+              <AlertDescription className="text-xs">
+                {t(
+                  "project.editor.clusterHint",
+                  "当前环境将把项目文件保存在共享存储或沙箱中。",
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+          {!isEdit && allowedKinds.length > 1 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="workspace-storage-kind">
+                {t("project.editor.storageKindLabel", "存储方式")}
+              </Label>
+              <select
+                id="workspace-storage-kind"
+                value={storageKind}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setStorageKind(next);
+                  const first = (policyResp?.storage_backends ?? []).find(
+                    (b) => b.category === next,
+                  );
+                  setStorageBackendName(first?.name ?? "");
+                }}
+                className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                {allowedKinds.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {t(`project.editor.storageKinds.${kind}`, kind)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {!isEdit &&
+            (storageKind === "sandbox" || storageKind === "remote_storage") && (
+              <div className="space-y-1.5">
+                <Label htmlFor="workspace-backend-name">
+                  {t("project.editor.backendLabel", "存储后端")}
+                </Label>
+                <select
+                  id="workspace-backend-name"
+                  value={storageBackendName}
+                  onChange={(e) => setStorageBackendName(e.target.value)}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <option value="">
+                    {t("project.editor.selectBackend", "请选择后端…")}
+                  </option>
+                  {backendChoices.map((b) => (
+                    <option key={b.name} value={b.name}>
+                      {b.name} ({b.kind})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+          {(isEdit || storageKind === "host_dir") && (
+            <div className="space-y-2">
+              <Label htmlFor="workspace-path-input">
+                {t("project.editor.folderLabel", "项目目录")}
+              </Label>
+              {!isEdit && (
+                <RootDirSelect
+                  value={path || undefined}
+                  onChange={(nextPath) => {
+                    setPath(nextPath);
+                    if (!title.trim() && nextPath) {
+                      setTitle(pathBasename(nextPath));
+                    }
+                  }}
+                  treeRoots={treeRoots}
+                  manage
+                  placeholder={t(
+                    "project.editor.browsePlaceholder",
+                    "选择文件夹…",
+                  )}
+                />
+              )}
+              <div className="relative flex items-center">
+                <Folder
+                  className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+                  aria-hidden
+                />
+                <Input
+                  id="workspace-path-input"
+                  value={path}
+                  onChange={(e) => setPath(e.target.value)}
+                  disabled={isEdit}
+                  placeholder="/Users/you/repo/my-project"
+                  className="pl-8 font-mono text-xs"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <Label htmlFor="workspace-title-input">
+              {t("project.editor.titleLabel", "名称（可选）")}
+            </Label>
+            <Input
+              id="workspace-title-input"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={
+                path.trim()
+                  ? pathBasename(path.trim())
+                  : t("project.editor.titlePlaceholder", "默认使用文件夹名称")
+              }
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="workspace-desc-input">
+              {t("project.editor.descriptionLabel", "备注（可选）")}
+            </Label>
+            <Input
+              id="workspace-desc-input"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={t(
+                "project.editor.descriptionPlaceholder",
+                "简短备注",
+              )}
+            />
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+            <Checkbox
+              checked={pinned}
+              onCheckedChange={(checked) => setPinned(Boolean(checked))}
+            />
+            <span>{t("project.editor.pinWorkspace", "置顶此项目")}</span>
+          </label>
+
+          {errorMsg && (
+            <Alert variant="destructive">
+              <AlertTriangle className="size-4" />
+              <AlertDescription>{errorMsg}</AlertDescription>
+            </Alert>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={saving}
+            >
+              {t("common.cancel", "取消")}
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving
+                ? t("common.saving", "保存中…")
+                : isEdit
+                  ? t("common.save", "保存")
+                  : t("project.editor.submitCreate", "添加")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -8,7 +8,7 @@ import pytest
 import octop.infra.market.http as market_http
 from octop.infra.agents.plugins.bundled import default_bundled_plugins_root
 from octop.infra.agents.plugins.manager import PluginManager
-from octop.infra.agents.plugins.seed import seed_bundled_plugins
+from octop.infra.agents.plugins.seed import BUILTIN_INFRA_PLUGIN_IDS, seed_bundled_plugins
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.market import PortalMarketError, clear_market_cache
 
@@ -24,11 +24,14 @@ def _catalog_ids() -> set[str]:
     return found
 
 
-def test_in_tree_plugin_catalog_is_empty() -> None:
-    assert _catalog_ids() == set()
+def test_in_tree_catalog_holds_only_builtin_infra_plugins() -> None:
+    """Product plugins come from the market; only allow-listed infra plugins ship in-tree."""
+    assert _catalog_ids() == set(BUILTIN_INFRA_PLUGIN_IDS)
 
 
-def test_seed_does_not_auto_install_real_catalog(tmp_path: Path) -> None:
+def test_seed_installs_only_builtin_infra_plugins_and_leaves_them_disabled(
+    tmp_path: Path,
+) -> None:
     plugins_dir = tmp_path / "plugins"
     config_path = tmp_path / "config.json"
     copied = seed_bundled_plugins(
@@ -36,8 +39,10 @@ def test_seed_does_not_auto_install_real_catalog(tmp_path: Path) -> None:
         plugins_dir=plugins_dir,
         config_path=config_path,
     )
-    assert copied == []
-    assert list(plugins_dir.iterdir()) == [] if plugins_dir.exists() else True
+    assert set(copied) == set(BUILTIN_INFRA_PLUGIN_IDS)
+    assert {child.name for child in plugins_dir.iterdir()} == set(BUILTIN_INFRA_PLUGIN_IDS)
+    flags = json.loads(config_path.read_text(encoding="utf-8"))["plugins"]
+    assert flags == {plugin_id: {"enabled": False} for plugin_id in BUILTIN_INFRA_PLUGIN_IDS}
 
 
 def test_install_path_copies_fixture_plugin(tmp_path: Path) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,43 @@ from typing import Any
 import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
+
+# Git exports these to hooks and ``rebase --exec`` commands. When the suite runs
+# there (the pre-commit hook runs it), every ``git`` a test starts in its own
+# temporary repository would act on the outer repository instead: in a linked
+# worktree GIT_DIR and GIT_INDEX_FILE are absolute, so test commits land on the
+# branch being committed and ``git config`` writes the outer .git/config.
+# The first list is ``git rev-parse --local-env-vars``; the identity variables
+# would also override the identity test repositories configure.
+_OUTER_GIT_ENV = (
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_GRAFT_FILE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX",
+    "GIT_SHALLOW_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_AUTHOR_NAME",
+    "GIT_AUTHOR_EMAIL",
+    "GIT_AUTHOR_DATE",
+    "GIT_COMMITTER_NAME",
+    "GIT_COMMITTER_EMAIL",
+    "GIT_COMMITTER_DATE",
+)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    for name in _OUTER_GIT_ENV:
+        os.environ.pop(name, None)
+
 
 # Modules whose tests boot OctopServer, real harness, browser tooling, or bwrap.
 # Tagged ``slow`` so ``make test-fast`` can skip them during local iteration.

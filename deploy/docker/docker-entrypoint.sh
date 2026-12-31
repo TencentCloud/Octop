@@ -159,10 +159,16 @@ octop_run_init() {
 # 只提示，不阻止 Octop 本身启动。conf_dir 默认 /etc/octop-desktop，测试可传入临时目录。
 octop_warn_small_shm() {
     local conf_dir="${1:-/etc/octop-desktop}"
-    local bytes
+    local bytes="${OCTOP_SHM_BYTES:-}"
     [ -d "$conf_dir" ] || return 0
-    bytes="$(df -B1 --output=size /dev/shm 2>/dev/null | awk 'NR==2 {print $1}')"
-    [ -n "${bytes:-}" ] || return 0
+    # Tests pass OCTOP_SHM_BYTES. A shell-function df piped into awk deadlocks
+    # under Git Bash on Windows, so the probe must be skippable.
+    if [ -z "$bytes" ]; then
+        bytes="$(df -B1 --output=size /dev/shm 2>/dev/null | awk 'NR==2 {print $1}')" || true
+    fi
+    case "$bytes" in
+        ''|*[!0-9]*) return 0 ;;
+    esac
     if [ "$bytes" -lt 536870912 ]; then
         echo "[entrypoint] /dev/shm 只有 $((bytes / 1024 / 1024))MB。启用远程桌面需要约 1GB，请使用 docker run --shm-size=1g，或在 compose 中设置 shm_size: 1gb。" >&2
     fi

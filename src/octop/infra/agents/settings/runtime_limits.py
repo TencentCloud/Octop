@@ -36,6 +36,7 @@ AGENT_RUNTIME_CONFIG_KEYS = (
     "tool_call_limit_enabled",
     "tool_call_run_limit",
     "model_retry_enabled",
+    "turn_resume_max_attempts",
     "model_retry_max_retries",
     "model_retry_initial_delay",
     "model_retry_max_delay",

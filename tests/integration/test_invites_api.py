@@ -194,3 +194,69 @@ async def test_expired_invite_rejects_validate_and_registration(env) -> None:
         json={"code": created["code"], "username": "expired_user", "password": "InvitePass12"},
     )
     assert redeem.json()["error"]["code"] == "INVITE_EXPIRED"
+
+
+async def test_invite_expert_template_forwarded_on_redeem(env, monkeypatch) -> None:
+    c, _srv, auth = env
+    calls: list[dict[str, object]] = []
+
+    async def fake_bootstrap(
+        server: object,
+        *,
+        user_id: int,
+        locale: str = "zh",
+        agent_id: str | None = None,
+        expert_id: str | None = None,
+    ) -> None:
+        calls.append({"user_id": user_id, "locale": locale, "expert_id": expert_id})
+
+    monkeypatch.setattr(
+        "octop.infra.agents.experts.default_agent.try_bootstrap_default_agent",
+        fake_bootstrap,
+    )
+
+    pub_invite = await c.post(
+        "/api/users/invites",
+        headers=auth,
+        json={
+            "create_default_expert": True,
+            "expert_template_id": "published:pub-123",
+        },
+    )
+    assert pub_invite.status_code == 201, pub_invite.text
+    pub_body = pub_invite.json()
+    assert pub_body["create_default_expert"] is True
+    assert pub_body["expert_template_id"] == "published:pub-123"
+
+    redeemed = await c.post(
+        "/api/auth/invite/redeem",
+        json={
+            "code": pub_body["code"],
+            "username": "pub_invited",
+            "password": "InvitePass12",
+        },
+    )
+    assert redeemed.status_code == 200, redeemed.text
+    assert len(calls) == 1
+    assert calls[0]["expert_id"] == "published:pub-123"
+
+    no_expert_invite = await c.post(
+        "/api/users/invites",
+        headers=auth,
+        json={"create_default_expert": False},
+    )
+    assert no_expert_invite.status_code == 201, no_expert_invite.text
+    no_body = no_expert_invite.json()
+    assert no_body["create_default_expert"] is False
+    assert no_body["expert_template_id"] is None
+
+    redeemed2 = await c.post(
+        "/api/auth/invite/redeem",
+        json={
+            "code": no_body["code"],
+            "username": "no_expert_invited",
+            "password": "InvitePass12",
+        },
+    )
+    assert redeemed2.status_code == 200, redeemed2.text
+    assert len(calls) == 1

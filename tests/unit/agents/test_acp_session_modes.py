@@ -31,6 +31,17 @@ def test_qwen_code_modes_match_advertised_ids() -> None:
     assert yolo_session_mode_id("qwen_code") == "yolo"
 
 
+def test_antigravity_modes_match_advertised_ids() -> None:
+    assert [mode.id for mode in session_modes("antigravity")] == [
+        "default",
+        "accept-edits",
+        "auto",
+        "plan",
+    ]
+    # ``auto`` still asks before irreversible actions, so no mode is unattended.
+    assert yolo_session_mode_id("antigravity") == ""
+
+
 def test_explicit_plan_beats_a_yolo_expert_default() -> None:
     config = {
         "managed_runner": "codebuddy",

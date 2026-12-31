@@ -15,6 +15,8 @@ from mcp.shared.version import SUPPORTED_PROTOCOL_VERSIONS
 from octop.api.deps import get_server
 from octop.infra.connectors.gateway.protocol import handle_mcp_request
 from octop.infra.connectors.service import ConnectorService
+from octop.infra.control import computer_use_session
+from octop.infra.control.computer_use import COMPUTER_USE_CONNECTOR_KIND
 from octop.infra.errors import ErrorCode, OctopError
 
 logger = logging.getLogger(__name__)
@@ -81,6 +83,9 @@ async def internal_mcp_post(
 
     if kind == "qcc":
         resp = await svc.handle_qcc_request(instance_id, body)
+    elif kind == COMPUTER_USE_CONNECTOR_KIND:
+        # One live runtime per instance: element indexes survive across calls.
+        resp = await computer_use_session.handle_mcp_request(instance_id, body)
     else:
         resp = await asyncio.to_thread(handle_mcp_request, kind=kind, creds=creds, body=body)
     if not resp:
@@ -501,7 +506,11 @@ async def files_mcp_post(
     workspace = await asyncio.to_thread(registry.workspace_for_agent, scope.agent_id)
     if workspace is None:
         raise OctopError(ErrorCode.NOT_FOUND, "expert workspace is not available")
-    resp = await handle_files_mcp(body, workspace=workspace)
+    resp = await handle_files_mcp(
+        body,
+        workspace=workspace,
+        restrict_shared_assets=scope.restrict_shared_assets,
+    )
     return _mcp_json(request, body, resp, session_id=session_id)
 
 
@@ -535,16 +544,16 @@ async def files_mcp_delete(token: str = Query(...)) -> Response:
     return Response(status_code=204)
 
 
-async def _team_member_workspace(registry: Any, member_agent_id: str) -> tuple[Any, Any]:
-    """Member workspace for read-only deepagents mounts, or ``(None, None)``."""
+async def _team_member_workspace(registry: Any, member_agent_id: str) -> Any:
+    """Member workspace for read-only deepagents mounts, or ``None``."""
     if not member_agent_id.strip():
-        return None, None
+        return None
     try:
         agent = await asyncio.to_thread(registry.get_agent, member_agent_id.strip())
     except Exception:
         logger.debug("team workspace mount member %s is not running", member_agent_id)
-        return None, None
-    return getattr(agent, "workspace", None), getattr(agent, "backend", None)
+        return None
+    return getattr(agent, "workspace", None)
 
 
 @router.post("/internal/mcp/team-workspace")
@@ -576,7 +585,7 @@ async def team_workspace_mcp_post(
     if method == "initialize":
         session_id = secrets.token_urlsafe(16)
     registry = server.app_runtime.agent_registry
-    member_workspace, member_backend = await _team_member_workspace(registry, scope.member_agent_id)
+    member_workspace = await _team_member_workspace(registry, scope.member_agent_id)
     if scope.bridge_target_id:
         from octop.infra.bridge.local_workspace import lookup_peer_target
 
@@ -589,7 +598,6 @@ async def team_workspace_mcp_post(
             workspace=target,
             backend=target,
             member_workspace=member_workspace,
-            member_backend=member_backend,
         )
     else:
         try:
@@ -600,9 +608,7 @@ async def team_workspace_mcp_post(
             body,
             scope=scope,
             workspace=agent.workspace,
-            backend=agent.backend,
             member_workspace=member_workspace,
-            member_backend=member_backend,
         )
     return _mcp_json(request, body, resp, session_id=session_id)
 

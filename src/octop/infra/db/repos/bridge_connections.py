@@ -379,12 +379,13 @@ class BridgeConnectionRepo:
                 peer_client_host=host,
             )
         with self._db.transaction() as conn:
-            # Keep the owner's chosen display_name / notes on reverse reconnect.
+            # Manager already applied sticky name/notes defaults; persist them so
+            # legacy IP labels and empty descriptions refresh on reconnect.
             # Reverse rows cannot dial out — never enable auto-reconnect.
-            # Refresh the observed client address; do not touch the local name.
             conn.execute(
                 "UPDATE bridge_connections SET "
                 "owner_user_id = ?, peer_base_url = ?, peer_username = ?, "
+                "display_name = ?, notes = ?, "
                 "status = ?, last_error = NULL, last_seen_at = ?, updated_at = ?, "
                 "auto_reconnect = 0, peer_client_host = COALESCE(?, peer_client_host) "
                 "WHERE connection_id = ?",
@@ -392,6 +393,8 @@ class BridgeConnectionRepo:
                     owner_user_id,
                     peer_base_url,
                     peer_username,
+                    display_name,
+                    (notes or "").strip() or None,
                     status,
                     ts,
                     ts,

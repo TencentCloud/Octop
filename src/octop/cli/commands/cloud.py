@@ -45,9 +45,26 @@ def _first_admin_id() -> int | None:
 def _one_line(credential: Any) -> str:
     import time
 
+    if not credential.has_expiry():
+        return f"认证方式={credential.auth_mode}（长期有效）"
     remaining = int(credential.expires_at - time.time())
     hours, minutes = max(0, remaining // 3600), max(0, (remaining % 3600) // 60)
     return f"有效 {hours}小时{minutes}分钟（STS 到期 {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(credential.expires_at))}）"
+
+
+def _resolve_uid(as_user: str | None) -> int:
+    from octop.cli.support.acting import resolve_cli_acting_user_id
+
+    try:
+        acting = resolve_cli_acting_user_id(None, as_user)
+    except OctopError as exc:
+        if as_user is not None:
+            raise SystemExit(f"error: {exc}") from exc
+        fallback = _first_admin_id()
+        if fallback is None:
+            raise SystemExit(f"error: {exc}") from exc
+        return fallback
+    return acting
 
 
 @cloud.command("import-tccli")
@@ -128,11 +145,14 @@ def import_tccli(profile: str | None, as_user: str | None, as_json: bool, quiet:
 
     paths = PathLayout.from_env()
     with open_cli_services() as services:
-        store = open_cloud_credential_store(
-            paths.root,
-            services.config,
-            services.repos.secret_repo,
-        )
+        try:
+            store = open_cloud_credential_store(
+                paths.root,
+                services.config,
+                services.repos.secret_repo,
+            )
+        except OctopError as exc:
+            raise click.ClickException(exc.message) from exc
         store.save(uid, credential)
         owner_row = services.user_repo.get(uid)
         services.audit_repo.user_event(
@@ -145,9 +165,12 @@ def import_tccli(profile: str | None, as_user: str | None, as_json: bool, quiet:
     payload = {
         "user_id": uid,
         "profile": profile,
+        "auth_mode": credential.auth_mode,
         "refreshed": refreshed,
-        "expires_at": credential.expires_at,
-        "remaining_seconds": int(credential.expires_at - time.time()),
+        "expires_at": credential.expires_at if credential.has_expiry() else None,
+        "remaining_seconds": (
+            int(credential.expires_at - time.time()) if credential.has_expiry() else None
+        ),
         "can_refresh": credential.can_refresh(),
     }
     if as_json:
@@ -156,3 +179,61 @@ def import_tccli(profile: str | None, as_user: str | None, as_json: bool, quiet:
         click.echo(f"✅ 已导入 user={uid} profile={profile}，{_one_line(credential)}")
         if refreshed:
             click.echo("   （导入前已自动续期一次）")
+
+
+@cloud.command("status")
+@click.option("--user", "as_user", default=None, help="Inspect another user (admin only).")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Print JSON output.")
+def cloud_status(as_user: str | None, as_json: bool) -> None:
+    """Show the acting user's Tencent Cloud / CAM credential status."""
+    from octop.cli.support.db import open_cli_services
+    from octop.infra.cloud.auth import open_cloud_credential_store, status_payload_for
+    from octop.infra.utils.paths import PathLayout
+
+    uid = _resolve_uid(as_user)
+    paths = PathLayout.from_env()
+    with open_cli_services() as services:
+        store = open_cloud_credential_store(
+            paths.root,
+            services.config,
+            services.repos.secret_repo,
+        )
+        cred = store.load(uid)
+    payload = {"user_id": uid, **status_payload_for(cred)}
+    if as_json:
+        click.echo(json.dumps(payload, ensure_ascii=False))
+        return
+    if cred is None:
+        click.echo(f"user={uid}: 尚未绑定腾讯云或 CAM 凭证")
+        return
+    uin = cred.identity.account_id if cred.identity is not None else "-"
+    id_type = cred.identity.identity_type if cred.identity is not None else "-"
+    click.echo(f"user={uid} mode={cred.auth_mode} uin={uin} type={id_type} {_one_line(cred)}")
+
+
+@cloud.command("logout")
+@click.option("--user", "as_user", default=None, help="Clear for another user (admin only).")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Print JSON output.")
+def cloud_logout(as_user: str | None, as_json: bool) -> None:
+    """Clear the acting user's stored Tencent Cloud / CAM credential and tccli mirror."""
+    from octop.cli.support.db import open_cli_services
+    from octop.infra.cloud.auth import open_cloud_credential_store, remove_tccli_mirror
+    from octop.infra.utils.paths import PathLayout
+
+    uid = _resolve_uid(as_user)
+    paths = PathLayout.from_env()
+    with open_cli_services() as services:
+        store = open_cloud_credential_store(
+            paths.root,
+            services.config,
+            services.repos.secret_repo,
+        )
+        cleared = store.clear(uid)
+    removed_tccli = remove_tccli_mirror(uid=uid)
+    payload = {"user_id": uid, "cleared": cleared, "tccli_removed": removed_tccli}
+    if as_json:
+        click.echo(json.dumps(payload, ensure_ascii=False))
+    else:
+        click.echo(
+            f"已清理 user={uid} 腾讯云凭证 (cleared={cleared}, tccli_removed={removed_tccli})"
+        )

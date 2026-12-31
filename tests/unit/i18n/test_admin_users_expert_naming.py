@@ -8,8 +8,8 @@ from pathlib import Path
 
 def test_admin_users_agent_column_uses_expert_terminology() -> None:
     repo = Path(__file__).resolve().parents[3]
-    zh = json.loads((repo / "dashboard/src/locales/zh.json").read_text(encoding="utf-8"))
-    en = json.loads((repo / "dashboard/src/locales/en.json").read_text(encoding="utf-8"))
+    zh = json.loads((repo / "packages/dashboard/src/locales/zh.json").read_text(encoding="utf-8"))
+    en = json.loads((repo / "packages/dashboard/src/locales/en.json").read_text(encoding="utf-8"))
     assert zh["adminUsers"]["colAgents"] == "专家"
     assert zh["adminUsers"]["agentsDrawerTitle"] == "{{username}} 的专家"
     assert zh["adminUsers"]["noAgents"] == "该用户暂无专家"

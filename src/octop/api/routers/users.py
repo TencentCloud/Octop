@@ -24,6 +24,7 @@ from octop.infra.users.resource_policy import (
     normalize_allowed_backend_types,
     normalize_default_backend_type,
     normalize_max_agents,
+    normalize_token_period,
     normalize_token_quota,
     normalize_workspace_root_dir,
     public_policy_fields,
@@ -56,6 +57,10 @@ class UserCreateBody(BaseModel):
     role_name: str | None = Field(default=None, max_length=64)
     workspace_root_dir: str | None = None
     token_quota: int | None = Field(default=None, ge=0)
+    token_period: str | None = Field(
+        default=None,
+        description="Token quota window: 'daily', 'monthly', or null for lifetime.",
+    )
     max_agents: int | None = Field(default=None, ge=0)
     allowed_backend_types: list[str] | None = Field(
         default=None,
@@ -89,6 +94,10 @@ class UserPatchBody(BaseModel):
     avatar_icon: str | None = Field(default=None, max_length=32)
     workspace_root_dir: str | None = None
     token_quota: int | None = Field(default=None, ge=0)
+    token_period: str | None = Field(
+        default=None,
+        description="Token quota window: 'daily', 'monthly', or null for lifetime.",
+    )
     max_agents: int | None = Field(default=None, ge=0)
     allowed_backend_types: list[str] | None = Field(
         default=None,
@@ -111,6 +120,10 @@ class UserBatchBody(BaseModel):
         default=None,
         ge=0,
         description="Used by set_token_quota. null clears the limit (unlimited).",
+    )
+    token_period: str | None = Field(
+        default=None,
+        description="Used by set_token_quota. 'daily', 'monthly', or null for lifetime. Omit to keep the current period.",
     )
     max_agents: int | None = Field(
         default=None,
@@ -208,7 +221,7 @@ def _resolve_role_template(
 ) -> tuple[str, str, list[str], list[tuple[str, str]]]:
     """Return ``(role_id, role_name, permissions, policies)`` for a template id."""
     from octop.infra.db.repos.user_roles import UserRoleRepo
-    from octop.infra.users.permissions import PERMISSIONS
+    from octop.infra.users.permissions import PERMISSIONS, is_plugin_app_permission
 
     cleaned = (role_id or "").strip()
     if not cleaned:
@@ -218,38 +231,17 @@ def _resolve_role_template(
         raise OctopError(ErrorCode.NOT_FOUND, "role not found")
     if role.is_admin:
         return role.user_role_id, role.user_role_name, [], []
-    permissions = [key for key in role.permissions if key in PERMISSIONS]
+    permissions = [
+        key for key in role.permissions if key in PERMISSIONS or is_plugin_app_permission(key)
+    ]
     return role.user_role_id, role.user_role_name, permissions, list(role.policies)
 
 
 def _policy_kwargs_replace_from_pairs(pairs: list[tuple[str, str]]) -> dict[str, Any]:
-    """Full replace: every known policy is set or cleared.
+    """Full replace: every known policy is set or cleared."""
+    from octop.infra.users.resource_policy import policy_kwargs_replace_from_pairs
 
-    Used when applying a role template so limits from a previous role cannot
-    linger after a switch (including to admin, which has no resource limits).
-    """
-    from octop.infra.users.resource_policy import (
-        POLICY_ALLOWED_BACKEND_TYPES,
-        POLICY_DEFAULT_BACKEND_TYPE,
-        POLICY_MAX_AGENTS,
-        POLICY_TOKEN_QUOTA,
-        POLICY_WORKSPACE_ROOT_DIR,
-        allowed_backend_types_of,
-        default_backend_type_of,
-        max_agents_of,
-        token_quota_of,
-    )
-
-    by_name = dict(pairs)
-    return {
-        "workspace_root_dir": by_name.get(POLICY_WORKSPACE_ROOT_DIR),
-        "token_quota": token_quota_of(by_name.get(POLICY_TOKEN_QUOTA)),
-        "max_agents": max_agents_of(by_name.get(POLICY_MAX_AGENTS)),
-        "allowed_backend_types": allowed_backend_types_of(
-            by_name.get(POLICY_ALLOWED_BACKEND_TYPES)
-        ),
-        "default_backend_type": default_backend_type_of(by_name.get(POLICY_DEFAULT_BACKEND_TYPE)),
-    }
+    return policy_kwargs_replace_from_pairs(pairs)
 
 
 def _clean_role_name(raw: str | None) -> str | None:
@@ -269,6 +261,8 @@ def _policy_kwargs_from_body(body: UserCreateBody | UserPatchBody) -> dict[str, 
         policy_kwargs["workspace_root_dir"] = body.workspace_root_dir
     if "token_quota" in body.model_fields_set:
         policy_kwargs["token_quota"] = body.token_quota
+    if "token_period" in body.model_fields_set:
+        policy_kwargs["token_period"] = body.token_period
     if "max_agents" in body.model_fields_set:
         policy_kwargs["max_agents"] = body.max_agents
     if "allowed_backend_types" in body.model_fields_set:
@@ -311,6 +305,7 @@ def _assert_not_last_user_manager(
 @router.get("/permissions", summary="List assignable permission catalog")
 async def list_permission_catalog(
     request: Request,
+    server: Any = Depends(get_server),
     _: User = Depends(current_user),
 ) -> list[dict[str, str]]:
     """Return all permissions, localized by Accept-Language, for the UI picker."""
@@ -331,6 +326,18 @@ async def list_permission_catalog(
                     "page_label": (p.page_zh if zh else p.page_en) if p.page else "",
                 }
             )
+    plugin_mgr = getattr(server, "plugin_manager", None)
+    if plugin_mgr is not None:
+        for app in plugin_mgr.list_enabled_apps():
+            items.append(
+                {
+                    "key": app.permission_key,
+                    "category": "apps",
+                    "label": app.localized_name(locale),
+                    "page": "",
+                    "page_label": "",
+                }
+            )
     return items
 
 
@@ -347,10 +354,10 @@ async def list_users(
 
 
 def _expert_template_id(body: UserCreateBody) -> str | None:
-    """Market template id to bootstrap, or ``None`` when the caller opted out.
+    """Expert template id (market slug or ``published:<id>``), or ``None`` when opted out.
 
-    The id is not checked against the local catalog. Creation pulls it from
-    the expert market and still succeeds when that pull fails.
+    Market slugs are pulled on demand and published ids are installed from
+    ``published_experts``; bootstrap failures never block user creation.
     """
     if not body.create_default_expert:
         return None
@@ -385,6 +392,8 @@ async def create_user(
         normalize_workspace_root_dir(policy_kwargs["workspace_root_dir"])
     if "token_quota" in policy_kwargs:
         normalize_token_quota(policy_kwargs["token_quota"])
+    if "token_period" in policy_kwargs:
+        normalize_token_period(policy_kwargs["token_period"])
     if "max_agents" in policy_kwargs:
         normalize_max_agents(policy_kwargs["max_agents"])
     if "allowed_backend_types" in policy_kwargs:
@@ -457,6 +466,8 @@ async def _batch_apply_one(
     user_id: int,
     action: UserBatchAction,
     token_quota: int | None,
+    token_period: str | None,
+    token_period_set: bool,
     max_agents: int | None,
 ) -> UserBatchItemResult:
     if action in ("disable", "delete") and user_id == actor.id:
@@ -481,10 +492,10 @@ async def _batch_apply_one(
             registry = getattr(getattr(server, "app_runtime", None), "agent_registry", None)
             await server.user_manager.remove(row.username, agent_manager=registry)
         elif action == "set_token_quota":
-            await server.user_manager.set_resource_policy(
-                row.username,
-                token_quota=token_quota,
-            )
+            policy_kwargs: dict[str, Any] = {"token_quota": token_quota}
+            if token_period_set:
+                policy_kwargs["token_period"] = token_period
+            await server.user_manager.set_resource_policy(row.username, **policy_kwargs)
         elif action == "set_max_agents":
             await server.user_manager.set_resource_policy(
                 row.username,
@@ -522,6 +533,8 @@ async def batch_users(
 ) -> UserBatchResponse:
     if body.action == "set_token_quota":
         normalize_token_quota(body.token_quota)
+        if "token_period" in body.model_fields_set:
+            normalize_token_period(body.token_period)
     if body.action == "set_max_agents":
         normalize_max_agents(body.max_agents)
 
@@ -543,6 +556,8 @@ async def batch_users(
                 user_id=user_id,
                 action=body.action,
                 token_quota=body.token_quota,
+                token_period=body.token_period,
+                token_period_set="token_period" in body.model_fields_set,
                 max_agents=body.max_agents,
             )
         )

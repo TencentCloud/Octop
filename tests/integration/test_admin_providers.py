@@ -46,7 +46,7 @@ async def test_admin_delete(env):
     r = await c.post(
         "/api/admin/providers",
         headers=auth,
-        json={"name": "to-delete", "kind": "openai"},
+        json={"name": "to-delete", "kind": "openai", "api_key": "sk-to-delete"},
     )
     assert r.status_code == 201
     pid = r.json()["id"]

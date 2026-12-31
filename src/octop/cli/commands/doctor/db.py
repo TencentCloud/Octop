@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
 
@@ -15,6 +16,7 @@ from octop.infra.db.sqlite_doctor import (
     inspect_sqlite_file,
     recover_sqlite_file,
 )
+from octop.infra.db.sqlite_handles import inspect_sqlite_handles
 from octop.infra.utils.paths import PathLayout
 
 
@@ -31,6 +33,11 @@ def _print_report(report: SqliteCheckReport) -> None:
 
 
 @click.command(name="db")
+@click.option(
+    "--pid",
+    type=click.IntRange(min=1),
+    help="Linux only. Compare the server's open SQLite handles with disk without opening SQLite.",
+)
 @click.option(
     "--full",
     is_flag=True,
@@ -63,14 +70,51 @@ def _print_report(report: SqliteCheckReport) -> None:
     default=False,
     help="Skip the interactive confirmation prompt when fixing databases.",
 )
-def database(full: bool, target_path: Path | None, fix: bool, reset: bool, yes: bool) -> None:
+def database(
+    full: bool, target_path: Path | None, fix: bool, reset: bool, yes: bool, pid: int | None
+) -> None:
     """Inspect local SQLite databases under OCTOP_HOME."""
+    if pid is not None:
+        if full or fix or reset or yes:
+            raise click.UsageError("--pid cannot be used with --full, --fix, --reset or --yes.")
+        _check_handles(pid, target_path)
+        return
     if not fix:
         if reset or yes:
             raise click.UsageError("--reset and --yes require --fix.")
         _check_databases(full, target_path)
         return
     _fix_databases(target_path, reset, yes)
+
+
+def _check_handles(pid: int, target_path: Path | None) -> None:
+    try:
+        report = inspect_sqlite_handles(PathLayout.from_env().root, pid, target_path=target_path)
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
+    ok = report.status == "ok"
+    if json_output_enabled():
+        click.echo(json.dumps({"ok": ok, **asdict(report)}))
+    else:
+        for item in report.files:
+            click.echo(
+                f"Database #{item.database} {item.component.upper()} "
+                f"handles={item.handles} deleted={item.deleted} stale={item.stale} "
+                f"generations={item.generations} path_exists={item.path_exists}"
+            )
+        click.echo(
+            {
+                "ok": "All matched handles refer to the current files.",
+                "stale": "Stale handles found. Preserve evidence and stop all writers before maintenance. "
+                "Do not remove WAL/SHM files or infer corruption from this snapshot.",
+                "unsupported": "Process inspection requires Linux procfs.",
+                "unavailable": "Cannot inspect the instance or process. Check PID and permissions.",
+                "incomplete": "Inspection incomplete. Check permissions and retry.",
+                "no_match": "No matching open SQLite handles. Check PID, OCTOP_HOME and mount namespace.",
+            }[report.status]
+        )
+    if not ok:
+        raise click.exceptions.Exit(1)
 
 
 def _check_databases(full: bool, target_path: Path | None) -> None:

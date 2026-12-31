@@ -31,7 +31,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "python3 -c \"import json,urllib.request; r=json.load(urllib.request.urlopen('http://127.0.0.1:8088/api/health', timeout=3)); raise SystemExit(0 if r.get('users_loaded', 0) >= 1 else 1)\"",
+          "python3 -c \"import json,urllib.request; r=json.load(urllib.request.urlopen('http://127.0.0.1:8088/api/health', timeout=3)); raise SystemExit(0 if r.get('ok') is True and r.get('db') is True else 1)\"",
         ]
       interval: 10s
       timeout: 5s
