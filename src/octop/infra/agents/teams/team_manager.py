@@ -17,6 +17,7 @@ import inspect
 import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import fields, replace
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -78,6 +79,8 @@ if TYPE_CHECKING:
     from octop.infra.agents.manager import AgentManager
     from octop.infra.db.repos.sessions import SessionRow
     from octop.infra.db.repos.users import UserRepo
+    from octop.infra.gateway.process.processor import _TrajectoryTurn
+    from octop.infra.gateway.process.usage_record import UsageTracker
     from octop.infra.gateway.threads import ThreadRegistry
 
 logger = logging.getLogger(__name__)
@@ -168,6 +171,11 @@ class TeamManager:
         usage_repo: Any | None = None,
         gateway: Any | None = None,
         hitl_coordinator: Any | None = None,
+        member_trajectory_turn: Callable[
+            [str, str, dict[str, Any], UsageTracker, str],
+            AbstractAsyncContextManager[_TrajectoryTurn],
+        ]
+        | None = None,
     ) -> None:
         self._agent_manager = agent_manager
         self._thread_registry = thread_registry
@@ -176,6 +184,7 @@ class TeamManager:
         self._usage_repo = usage_repo
         self._gateway = gateway
         self._hitl = hitl_coordinator
+        self._member_trajectory_turn = member_trajectory_turn
         self._hitl_waiters: dict[str, asyncio.Future[list[dict[str, Any]]]] = {}
         self._peer_prompts: dict[tuple[str, str], tuple[str, str]] = {}
         self._live_host_replies: set[str] = set()
@@ -517,95 +526,126 @@ class TeamManager:
             if hold_room and self._host_turn_busy(host_id, room_thread_id):
                 room_open = await self._wait_host_dispatch_idle(host_id, room_thread_id)
             await self._prepare_member_request(speaker_id, payload)
-            agen = self._member_hitl_stream(
-                self._agent_manager.stream(speaker_id, payload),
-                speaker_id=speaker_id,
-                member_thread_id=member_tid,
-            )
-            while True:
-                pause: dict[str, Any] | None = None
-                async for chunk in agen:
-                    if not isinstance(chunk, dict):
-                        continue
-                    usage_tracker.observe(chunk)
-                    kind = str(chunk.get("type") or "")
-                    if kind == "tool_call_chunk":
-                        saw_tool_call = True
-                        note_live_tool_call(chunk, live_tool_call_ids)
-                    elif kind == "tool_result":
-                        log_failed_tool_results(
-                            chunk,
-                            agent_id=speaker_id,
-                            thread_id=member_tid or room_thread_id,
-                            seen=emitted_tool_error_ids,
-                            live=saw_tool_call,
+            async with AsyncExitStack() as turn_stack:
+                trajectory = None
+                # Host wrap-up also uses this stream, but it is not a separate member turn.
+                if (
+                    member_tid
+                    and self._member_trajectory_turn
+                    and not (extra_stamp or {}).get("team_wrapup")
+                ):
+                    messages = payload.get("messages")
+                    if isinstance(messages, str):
+                        user_content = messages
+                    elif isinstance(messages, list):
+                        user_content = next(
+                            (
+                                _assistant_text(msg)
+                                for msg in reversed(messages)
+                                if _message_role(msg) in {"human", "user"}
+                            ),
+                            "",
                         )
-                        preview_ids: set[str] = set()
-                        selected = select_turn_tool_results(chunk, live_tool_call_ids, preview_ids)
-                        if selected is not None:
-                            deliveries.extend(history_attachments_from_chunk(selected))
-                        await self._push_turn_tool_media(
-                            chunk,
-                            speaker_id=speaker_id,
-                            room_thread_id=room_thread_id,
-                            live_tool_call_ids=live_tool_call_ids,
-                            emitted_media_ids=emitted_media_ids,
+                    else:
+                        user_content = ""
+                    trajectory = await turn_stack.enter_async_context(
+                        self._member_trajectory_turn(
+                            speaker_id, member_tid, payload, usage_tracker, user_content
                         )
-                    if kind == "token":
-                        piece = str(chunk.get("content") or "")
-                        if piece:
-                            text_parts.append(piece)
-                    elif kind == "reasoning":
-                        piece = str(chunk.get("content") or "")
-                        if piece:
-                            reasoning_parts.append(piece)
-                    if kind == "hitl_required":
-                        pause = chunk
+                    )
+                agen = self._member_hitl_stream(
+                    self._agent_manager.stream(speaker_id, payload),
+                    speaker_id=speaker_id,
+                    member_thread_id=member_tid,
+                )
+                while True:
+                    pause: dict[str, Any] | None = None
+                    async for chunk in agen:
+                        if not isinstance(chunk, dict):
+                            continue
+                        usage_tracker.observe(chunk)
+                        if trajectory is not None:
+                            await trajectory.observe(chunk)
+                        kind = str(chunk.get("type") or "")
+                        if kind == "tool_call_chunk":
+                            saw_tool_call = True
+                            note_live_tool_call(chunk, live_tool_call_ids)
+                        elif kind == "tool_result":
+                            log_failed_tool_results(
+                                chunk,
+                                agent_id=speaker_id,
+                                thread_id=member_tid or room_thread_id,
+                                seen=emitted_tool_error_ids,
+                                live=saw_tool_call,
+                            )
+                            preview_ids: set[str] = set()
+                            selected = select_turn_tool_results(
+                                chunk, live_tool_call_ids, preview_ids
+                            )
+                            if selected is not None:
+                                deliveries.extend(history_attachments_from_chunk(selected))
+                            await self._push_turn_tool_media(
+                                chunk,
+                                speaker_id=speaker_id,
+                                room_thread_id=room_thread_id,
+                                live_tool_call_ids=live_tool_call_ids,
+                                emitted_media_ids=emitted_media_ids,
+                            )
+                        if kind == "token":
+                            piece = str(chunk.get("content") or "")
+                            if piece:
+                                text_parts.append(piece)
+                        elif kind == "reasoning":
+                            piece = str(chunk.get("content") or "")
+                            if piece:
+                                reasoning_parts.append(piece)
+                        if kind == "hitl_required":
+                            pause = chunk
+                            resume_pending = None
+                            break
+                        # Host wrap-up runs the decision model. Member streams stay
+                        # off the room wall, including their custom events.
+                        decision_custom = (
+                            kind == "custom" and _is_decision_custom(chunk) and not hold_room
+                        )
+                        if decision_custom:
+                            data = chunk.get("data")
+                            if isinstance(data, dict):
+                                decision_payload = dict(data)
+                        if kind in _RELAY_CHUNK_TYPES or decision_custom:
+                            relay = chunk
+                            if extra_stamp and (kind in {"token", "reasoning"} or decision_custom):
+                                relay = {**chunk, **extra_stamp}
+                            await emit(relay)
+                    if pause is None:
                         resume_pending = None
                         break
-                    # Host wrap-up runs the decision model. Member streams stay
-                    # off the room wall, including their custom events.
-                    decision_custom = (
-                        kind == "custom" and _is_decision_custom(chunk) and not hold_room
+                    relay, pending_id = await self._open_member_hitl(
+                        pause,
+                        speaker_id=speaker_id,
+                        member_thread_id=member_tid,
+                        room_thread_id=room_thread_id,
+                        payload=payload,
                     )
-                    if decision_custom:
-                        data = chunk.get("data")
-                        if isinstance(data, dict):
-                            decision_payload = dict(data)
-                    if kind in _RELAY_CHUNK_TYPES or decision_custom:
-                        relay = chunk
-                        if extra_stamp and (kind in {"token", "reasoning"} or decision_custom):
-                            relay = {**chunk, **extra_stamp}
+                    decisions: list[dict[str, Any]] = []
+                    answered = False
+                    try:
                         await emit(relay)
-                if pause is None:
-                    resume_pending = None
-                    break
-                relay, pending_id = await self._open_member_hitl(
-                    pause,
-                    speaker_id=speaker_id,
-                    member_thread_id=member_tid,
-                    room_thread_id=room_thread_id,
-                    payload=payload,
-                )
-                decisions: list[dict[str, Any]] = []
-                answered = False
-                try:
-                    await emit(relay)
-                    await release_held_room()
-                    decisions = await self._wait_member_hitl(pending_id)
-                    answered = True
-                finally:
-                    if not answered:
-                        fut = self._hitl_waiters.pop(pending_id, None)
-                        if fut is not None and not fut.done():
-                            fut.cancel()
-                        self._expire_hitl(pending_id)
-                resume_pending = pending_id
-                agen = self._member_hitl_stream(
-                    self._agent_manager.resume_hitl(speaker_id, member_tid, decisions),
-                    speaker_id=speaker_id,
-                    member_thread_id=member_tid,
-                )
+                        await release_held_room()
+                        decisions = await self._wait_member_hitl(pending_id)
+                        answered = True
+                    finally:
+                        if not answered:
+                            fut = self._hitl_waiters.pop(pending_id, None)
+                            if fut is not None and not fut.done():
+                                fut.cancel()
+                            self._expire_hitl(pending_id)
+                    resume_pending = pending_id
+                    agen = self._member_hitl_stream(
+                        self._agent_manager.resume_hitl(speaker_id, member_tid, decisions),
+                        speaker_id=speaker_id,
+                        member_thread_id=member_tid,
+                    )
             completed = True
         except Exception:
             if resume_pending:
