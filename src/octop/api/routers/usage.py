@@ -34,6 +34,7 @@ from octop.infra.usage.analytics import (
     build_usage_overview,
     build_usage_sessions,
 )
+from octop.infra.users.groups import expert_visible_to
 from octop.infra.utils.locale import normalize_locale, resolve_request_locale
 
 router = APIRouter()
@@ -99,11 +100,22 @@ def _summary_or_raise(
         raise OctopError(ErrorCode.INTERNAL_ERROR, str(exc), status=400) from exc
 
 
-def _assert_agent_exists(server: Any, agent_id: str | None) -> None:
+def _assert_agent_exists(server: Any, agent_id: str | None, *, user_id: int) -> None:
     if agent_id is None:
         return
     assert server.app_runtime is not None
-    if server.app_runtime.agent_registry.get_row(agent_id) is None:
+    row = server.app_runtime.agent_registry.get_row(agent_id)
+    if row is not None and (
+        row.user_id == user_id
+        or (
+            row.enabled
+            and expert_visible_to(server.services.repos, row, user_id=user_id, is_admin=False)
+        )
+    ):
+        return
+    # Retained usage is scoped to the effective account, including admin as_user.
+    # Test existence independently of the selected date, source and model.
+    if not server.services.usage_repo.has_agent_usage(user_id=user_id, agent_id=agent_id):
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
 
 
@@ -322,7 +334,7 @@ async def user_summary(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     user_id = _resolve_user_scope(user=user, as_user=as_user, server=server)
-    _assert_agent_exists(server, agent_id)
+    _assert_agent_exists(server, agent_id, user_id=user_id)
     return _present_summary(
         server,
         _summary_or_raise(
@@ -350,7 +362,7 @@ async def user_overview(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     user_id = _resolve_user_scope(user=user, as_user=as_user, server=server)
-    _assert_agent_exists(server, agent_id)
+    _assert_agent_exists(server, agent_id, user_id=user_id)
     return _call_analytics(
         build_usage_overview,
         server=server,
@@ -378,7 +390,7 @@ async def user_ledger(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     user_id = _resolve_user_scope(user=user, as_user=as_user, server=server)
-    _assert_agent_exists(server, agent_id)
+    _assert_agent_exists(server, agent_id, user_id=user_id)
     return _call_analytics(
         build_usage_ledger,
         server=server,
@@ -408,7 +420,7 @@ async def user_sessions(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     user_id = _resolve_user_scope(user=user, as_user=as_user, server=server)
-    _assert_agent_exists(server, agent_id)
+    _assert_agent_exists(server, agent_id, user_id=user_id)
     return _call_analytics(
         build_usage_sessions,
         server=server,
@@ -433,7 +445,7 @@ async def user_context(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     user_id = _resolve_user_scope(user=user, as_user=as_user, server=server)
-    _assert_agent_exists(server, agent_id)
+    _assert_agent_exists(server, agent_id, user_id=user_id)
     return _call_analytics(
         build_usage_context,
         server=server,
@@ -460,7 +472,7 @@ async def user_export(
     server: Any = Depends(get_server),
 ) -> StreamingResponse:
     user_id = _resolve_user_scope(user=user, as_user=as_user, server=server)
-    _assert_agent_exists(server, agent_id)
+    _assert_agent_exists(server, agent_id, user_id=user_id)
     return _export_response(
         request=request,
         server=server,

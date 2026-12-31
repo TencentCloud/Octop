@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from octop.api.deps import get_server, require_permission
-from octop.infra.agents.settings.cls_observability import ClsObservabilitySettings
+from octop.infra.agents.settings.cls_observability import ClsMetadata, ClsObservabilitySettings
 from octop.infra.utils.locale import resolve_request_locale
 
 router = APIRouter()
@@ -66,6 +66,7 @@ class ClsConfigResponse(BaseModel):
     access_type: str
     use_internal_endpoint: bool
     mask_content: bool
+    metadata: ClsMetadata = Field(default_factory=dict)
     secret_id_masked: str
     secret_id_set: bool
     secret_key_set: bool
@@ -106,6 +107,10 @@ class ClsConfigBody(BaseModel):
     )
     use_internal_endpoint: bool = False
     mask_content: bool = False
+    metadata: ClsMetadata | None = Field(
+        default=None,
+        description="Flat custom trace attributes. Omit to keep them on the same topic, or send {} to clear.",
+    )
     api_key: str | None = Field(
         default=None,
         description="Tencent Cloud CLS API Key (cls_ik_...). Omit to keep the existing API Key unchanged.",
@@ -300,6 +305,7 @@ async def put_cls_config(
         access_type=body.access_type,
         use_internal_endpoint=body.use_internal_endpoint,
         mask_content=body.mask_content,
+        metadata=body.metadata,
         api_key=body.api_key,
         secret_id=body.secret_id,
         secret_key=body.secret_key,

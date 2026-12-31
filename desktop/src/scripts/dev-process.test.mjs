@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { trackTree } from "./dev-process.mjs";
+import { runPs, trackTree } from "./dev-process.mjs";
 
 const execFileAsync = promisify(execFile);
 const supervisorUrl = new URL("./dev-process.mjs", import.meta.url).href;
@@ -459,4 +459,50 @@ test("trackTree 能找回首次快照前退出的根所遗留同组进程，不�
   assert.deepEqual([...trackTree([orphan], 10, new Map(), null)], [[11, "original-child"]]);
   const replacementRoot = { pid: 10, ppid: 1, pgid: 10, state: "S", started: "replacement-root" };
   assert.equal(trackTree([replacementRoot, orphan], 10, new Map(), null).size, 0);
+});
+
+function scriptedPs(steps) {
+  let index = 0;
+  return () => {
+    const step = steps[index];
+    index += 1;
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    queueMicrotask(() => {
+      if (step.stdout) child.stdout.emit("data", Buffer.from(step.stdout));
+      if (step.stderr) child.stderr.emit("data", Buffer.from(step.stderr));
+      child.emit("exit", step.code ?? null, step.signal ?? null);
+    });
+    return child;
+  };
+}
+
+test("ps 被终端信号打断后会重试，并采用随后成功的快照", async () => {
+  let calls = 0;
+  const launch = scriptedPs([
+    { signal: "SIGINT" },
+    { signal: "SIGTERM" },
+    { code: 0, stdout: "1 1 1 S Thu Jan 1 00:00:00 2026\n" },
+  ]);
+  const text = await runPs(["-A"], () => {
+    calls += 1;
+    return launch();
+  });
+  assert.equal(calls, 3);
+  assert.match(text, /^1 1 1 /);
+});
+
+test("ps 非信号失败不会重试", async () => {
+  let calls = 0;
+  const launch = scriptedPs([{ code: 2, stderr: "boom\n" }]);
+  await assert.rejects(
+    () => runPs(["-A"], () => {
+      calls += 1;
+      return launch();
+    }),
+    /ps exited 2: boom/,
+  );
+  assert.equal(calls, 1);
 });

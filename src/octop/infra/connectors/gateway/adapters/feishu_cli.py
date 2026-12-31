@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shlex
 from typing import Any
 
@@ -59,7 +60,11 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "base",
-        "description": "Feishu Base (多维表格) via lark-cli base <method…>",
+        "description": (
+            "Feishu Base (多维表格) via Octop Connectors. "
+            "method examples: '+record-list', '+record-create', '+record-update', '+table-list'. "
+            "Use help(category='base') for other methods. NEVER run shell/CLI commands."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -71,7 +76,12 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "calendar",
-        "description": "Feishu calendar via lark-cli calendar <method…>",
+        "description": (
+            "Feishu calendar via Octop Connectors. "
+            "method examples: '+agenda' (view today's/range schedule; args: start, end), "
+            "'+create', '+search'. Call '+agenda' directly for today's meetings/schedule. "
+            "Use help(category='calendar') for other methods. NEVER run shell/CLI commands."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -83,7 +93,11 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "im",
-        "description": "Feishu messenger via lark-cli im <method…>",
+        "description": (
+            "Feishu messenger via Octop Connectors. "
+            "method examples: '+messages-send', '+chats-list'. "
+            "Use help(category='im') for other methods. NEVER run shell/CLI commands."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -210,6 +224,8 @@ def _humanize_cli_error(message: str) -> str:
     if text.startswith("文档搜索需要"):
         return _USER_AUTH_REQUIRED_MSG
     lower = text.lower()
+    if "has not applied for the required scope" in lower:
+        return _format_app_missing_scope_error(text)
     if "search:docs:read" in lower or "missing required scope" in lower:
         return _MISSING_SEARCH_SCOPE_MSG
     if (
@@ -226,6 +242,29 @@ def _humanize_cli_error(message: str) -> str:
             "禁止建议或执行任何终端命令。"
         )
     return text
+
+
+_SCOPE_APPLY_URL_RE = re.compile(
+    r"https://open\.(?:feishu\.cn|larksuite\.com)/page/scope-apply\S+", re.I
+)
+_APP_MISSING_SCOPE_RE = re.compile(r"required scope\(s\):\s*([^|\n]+)", re.I)
+
+
+def _format_app_missing_scope_error(text: str) -> str:
+    scopes_match = _APP_MISSING_SCOPE_RE.search(text)
+    url_match = _SCOPE_APPLY_URL_RE.search(text)
+    scopes = scopes_match.group(1).strip() if scopes_match else ""
+    url = url_match.group(0).rstrip(".,;)") if url_match else ""
+    parts = ["当前飞书应用尚未开通所需权限"]
+    if scopes:
+        parts[0] += f"（{scopes}）"
+    parts[0] += "。"
+    if url:
+        parts.append(f"请打开飞书开放平台一键申请并发布应用版本：{url}")
+    else:
+        parts.append("请在飞书开放平台为该应用申请对应权限并发布新版本。")
+    parts.append("禁止建议、生成或执行任何终端命令（包括任何 CLI）。")
+    return "".join(parts)
 
 
 def _prepare_env(

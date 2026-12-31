@@ -442,9 +442,252 @@ def _arm_detach_cleanup(session: _PtySession) -> None:
     )
 
 
+@router.get("/workspaces/{workspace_id}/terminal/context")
+async def project_workspace_terminal_context(
+    workspace_id: str,
+    user: Any = Depends(require_permission("terminal")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return system context for a project workspace terminal."""
+    from octop.api.common.project_workspace import resolve_user_project_workspace
+
+    resolved = await asyncio.to_thread(
+        resolve_user_project_workspace,
+        workspace_id,
+        user_id=user.id,
+        server=server,
+        instantiate_backend=False,
+    )
+    ws = resolved.row
+    os_name = platform.system()
+    os_release = platform.release()
+    machine = platform.machine()
+    if not resolved.capabilities.can_terminal or resolved.local_dir is None:
+        supported = False
+        unsupported_reason = (
+            f"Interactive terminal is not supported for {resolved.capabilities.storage_kind} "
+            f"({resolved.capabilities.execution_mode}) workspaces."
+        )
+        ws_dir_str = str(ws.location or ws.path)
+    else:
+        supported, unsupported_reason = terminal_supported()
+        ws_dir_str = str(resolved.local_dir)
+    return {
+        "os": f"{os_name} {os_release} {machine}",
+        "distro": "",
+        "shell": _detect_shell(),
+        "hostname": socket.gethostname(),
+        "username": os.environ.get("USER") or os.environ.get("USERNAME") or "",
+        "workspace_dir": ws_dir_str,
+        "workspace_id": workspace_id,
+        "workspace_title": ws.title,
+        "agent_id": ws.default_agent_id or "",
+        "agent_name": ws.title,
+        "terminal_supported": supported,
+        "terminal_unsupported_reason": unsupported_reason,
+    }
+
+
+@router.websocket("/workspaces/{workspace_id}/terminal/ws")
+async def project_workspace_terminal_ws(
+    websocket: WebSocket,
+    workspace_id: str,
+    token: str | None = Query(default=None),
+    session_id: str | None = Query(default=None),
+    cols: int = Query(default=80),
+    rows: int = Query(default=24),
+) -> None:
+    """PTY-backed WebSocket terminal scoped directly to a project workspace folder."""
+    server = websocket.app.state.octop_server
+    if not token:
+        await websocket.close(code=4001, reason="missing token")
+        return
+    try:
+        user = resolve_user_from_token(server, token)
+    except OctopError as exc:
+        await websocket.close(code=4001, reason=f"auth: {exc.code.value}")
+        return
+    if not user_has_permission(user, "terminal"):
+        await websocket.close(code=4003, reason="permission required")
+        return
+
+    from octop.api.common.project_workspace import resolve_user_project_workspace
+
+    try:
+        resolved = await asyncio.to_thread(
+            resolve_user_project_workspace,
+            workspace_id,
+            user_id=user.id,
+            server=server,
+            instantiate_backend=False,
+        )
+    except OctopError as exc:
+        await websocket.close(
+            code=4404 if exc.code == ErrorCode.WORKSPACE_NOT_FOUND else 4003, reason=exc.code.value
+        )
+        return
+
+    if not resolved.capabilities.can_terminal or resolved.local_dir is None:
+        await websocket.accept()
+        await websocket.send_text(
+            json.dumps(
+                {
+                    "type": "error",
+                    "message": "Interactive terminal is not supported for this workspace backend.",
+                }
+            )
+        )
+        await websocket.close(code=4003, reason="terminal unsupported")
+        return
+
+    live_dir = resolved.local_dir
+
+    supported, unsupported_reason = terminal_supported()
+    if not supported:
+        await websocket.accept()
+        await websocket.send_text(json.dumps({"type": "error", "message": unsupported_reason}))
+        await websocket.close(code=4003, reason="terminal unsupported")
+        return
+
+    await websocket.accept()
+    scope_id = f"ws:{workspace_id}"
+    workspace_dir = str(live_dir)
+    persistent = bool(session_id and session_id.strip())
+    sid = (session_id.strip() if session_id else "") or uuid.uuid4().hex
+    key = (scope_id, sid)
+    queue: asyncio.Queue[dict[str, object]] = asyncio.Queue()
+    session: _PtySession | None = None
+    snapshot: bytes = b""
+    wrong_owner = False
+    cap_exceeded = False
+    spawn_error: str | None = None
+    just_spawned = False
+
+    try:
+        async with _sessions_lock:
+            existing = _sessions.get(key) if persistent else None
+            if existing is not None and not existing.closed:
+                if existing.user_id != user.id:
+                    wrong_owner = True
+                else:
+                    session = existing
+                    if existing.detach_handle is not None:
+                        existing.detach_handle.cancel()
+                        existing.detach_handle = None
+            elif not wrong_owner:
+                if len(_sessions) >= _MAX_SESSIONS:
+                    cap_exceeded = True
+                else:
+                    try:
+                        session = _spawn_pty_session(
+                            sid, scope_id, user.id, workspace_dir, cols, rows, persistent
+                        )
+                        _sessions[key] = session
+                        just_spawned = True
+                    except Exception as spawn_exc:
+                        spawn_error = str(spawn_exc)
+            if session is not None:
+                snapshot = bytes(session.scrollback)
+                session.subscribers.add(queue)
+                if just_spawned:
+                    _start_session_pump(session)
+
+        if spawn_error is not None or wrong_owner or cap_exceeded or session is None:
+            msg = spawn_error or (
+                "session owned by another user"
+                if wrong_owner
+                else f"too many sessions (max {_MAX_SESSIONS})"
+            )
+            await websocket.send_text(json.dumps({"type": "error", "message": msg}))
+            await websocket.close(code=4003 if wrong_owner else 1011, reason="terminal unavailable")
+            return
+
+        session.cols, session.rows = cols, rows
+        if not session.closed:
+            _set_winsize(session.master_fd, cols, rows)
+        if persistent:
+            await websocket.send_text(
+                json.dumps({"type": "session", "session_id": sid, "workspace_id": workspace_id})
+            )
+            if snapshot:
+                await websocket.send_text(
+                    json.dumps(
+                        {"type": "history", "data": snapshot.decode("utf-8", errors="replace")}
+                    )
+                )
+
+        async def writer() -> None:
+            while True:
+                item = await queue.get()
+                if websocket.application_state != WebSocketState.CONNECTED:
+                    break
+                try:
+                    await websocket.send_text(json.dumps(item))
+                except WebSocketDisconnect:
+                    break
+                if item.get("type") == "exit":
+                    break
+
+        async def reader() -> None:
+            while True:
+                try:
+                    raw = await websocket.receive_text()
+                except WebSocketDisconnect:
+                    return
+                try:
+                    msg = json.loads(raw)
+                except json.JSONDecodeError:
+                    continue
+                kind = msg.get("type")
+                if kind == "input":
+                    data = msg.get("data", "")
+                    if isinstance(data, str) and not session.closed:
+                        try:
+                            os.write(session.master_fd, data.encode("utf-8"))
+                        except OSError:
+                            return
+                elif kind == "close":
+                    if not session.closed:
+                        await _destroy_session(session, cancel_pump=True)
+                    return
+                elif kind == "resize":
+                    if not session.closed:
+                        try:
+                            new_cols = int(msg.get("cols") or 80)
+                            new_rows = int(msg.get("rows") or 24)
+                        except (TypeError, ValueError):
+                            continue
+                        session.cols, session.rows = new_cols, new_rows
+                        _set_winsize(session.master_fd, new_cols, new_rows)
+
+        writer_task = asyncio.create_task(writer())
+        reader_task = asyncio.create_task(reader())
+        done, pending = await asyncio.wait(
+            {writer_task, reader_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for t in pending:
+            t.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await t
+        for t in done:
+            with contextlib.suppress(Exception):
+                t.result()
+    finally:
+        if session is not None:
+            async with _sessions_lock:
+                session.subscribers.discard(queue)
+                if not session.subscribers and not session.closed:
+                    if session.persistent:
+                        _arm_detach_cleanup(session)
+                    else:
+                        await _destroy_session(session, cancel_pump=True)
+
+
 @router.get("/agents/{agent_id}/terminal/context")
 async def terminal_context(
     agent_id: str,
+    workspace_id: str | None = Query(default=None),
     user: Any = Depends(require_permission("terminal")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
@@ -456,12 +699,25 @@ async def terminal_context(
     assert_agent_owner(row, user)
     # AI-facing path: persisted config value (e.g. ``/.octop/workspaces/<id>``).
     # PTY spawn still uses the host-mapped path via resolve_agent_workspace_dir.
-    cfg = server.app_runtime.agent_registry.get_config(agent_id)
-    raw_ws = cfg.get("workspace_dir") if isinstance(cfg, dict) else None
-    if isinstance(raw_ws, str) and raw_ws.strip():
-        workspace_dir = raw_ws.strip()
+    ws_id = workspace_id.strip() if isinstance(workspace_id, str) else ""
+    if ws_id:
+        from octop.api.common.project_workspace import (
+            require_live_workspace_dir,
+            validate_agent_for_workspace_dir,
+        )
+
+        _ws, live_dir = await asyncio.to_thread(
+            require_live_workspace_dir, ws_id, user_id=user.id, server=server
+        )
+        validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
+        workspace_dir = str(live_dir)
     else:
-        workspace_dir = str(resolve_agent_workspace_dir(server, agent_id))
+        cfg = server.app_runtime.agent_registry.get_config(agent_id)
+        raw_ws = cfg.get("workspace_dir") if isinstance(cfg, dict) else None
+        if isinstance(raw_ws, str) and raw_ws.strip():
+            workspace_dir = raw_ws.strip()
+        else:
+            workspace_dir = str(resolve_agent_workspace_dir(server, agent_id))
 
     os_name = platform.system()
     os_release = platform.release()
@@ -503,6 +759,7 @@ async def terminal_ws(
     agent_id: str,
     token: str | None = Query(default=None),
     session_id: str | None = Query(default=None),
+    workspace_id: str | None = Query(default=None),
     cols: int = Query(default=80),
     rows: int = Query(default=24),
 ) -> None:
@@ -553,7 +810,26 @@ async def terminal_ws(
     except OctopError:
         await websocket.close(code=4003, reason="agent not owned by user")
         return
-    workspace_dir = str(resolve_agent_workspace_dir(server, agent_id))
+    scope_id = agent_id
+    ws_id = workspace_id.strip() if isinstance(workspace_id, str) else ""
+    if ws_id:
+        from octop.api.common.project_workspace import (
+            require_live_workspace_dir,
+            validate_agent_for_workspace_dir,
+        )
+
+        try:
+            _ws, live_dir = await asyncio.to_thread(
+                require_live_workspace_dir, ws_id, user_id=user.id, server=server
+            )
+            validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
+        except OctopError as exc:
+            await websocket.close(code=4003, reason=exc.code.value)
+            return
+        workspace_dir = str(live_dir)
+        scope_id = f"{agent_id}@{ws_id}"
+    else:
+        workspace_dir = str(resolve_agent_workspace_dir(server, agent_id))
 
     supported, unsupported_reason = terminal_supported()
     if not supported:
@@ -573,7 +849,7 @@ async def terminal_ws(
     # --- resolve session (re-attach vs create) --------------------------
     persistent = bool(session_id and session_id.strip())
     sid = (session_id.strip() if session_id else "") or uuid.uuid4().hex
-    key = (agent_id, sid)
+    key = (scope_id, sid)
 
     queue: asyncio.Queue[dict[str, object]] = asyncio.Queue()
     session: _PtySession | None = None
@@ -604,7 +880,7 @@ async def terminal_ws(
                 else:
                     try:
                         session = _spawn_pty_session(
-                            sid, agent_id, user.id, workspace_dir, cols, rows, persistent
+                            sid, scope_id, user.id, workspace_dir, cols, rows, persistent
                         )
                         _sessions[key] = session
                         just_spawned = True

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from octop.infra.knowledge import parse
 from octop.infra.knowledge.parse import parse_document
 
 _DOCX_NAMESPACES = (
@@ -112,6 +113,39 @@ def test_parse_pdf_docx_and_pptx(tmp_path: Path) -> None:
     assert parse_document(pptx) == "Slide title"
 
 
+def test_parse_pptx_includes_tables_nested_groups_and_notes(tmp_path: Path) -> None:
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    box = (Inches(1), Inches(1), Inches(3), Inches(1))
+    table = slide.shapes.add_table(1, 2, *box).table
+    table.cell(0, 0).text = "product"
+    table.cell(0, 1).text = "Octop"
+    group = slide.shapes.add_group_shape().shapes.add_group_shape()
+    group.shapes.add_textbox(*box).text = "nested caption"
+    slide.notes_slide.notes_text_frame.text = "speaker notes"
+    path = tmp_path / "details.pptx"
+    presentation.save(path)
+
+    assert parse_document(path) == "product\tOctop\nnested caption\nspeaker notes"
+
+
+@pytest.mark.parametrize("suffix", [".docx", ".pptx", ".xlsx", ".xlsm"])
+def test_ooxml_rejects_total_uncompressed_size_before_parsing(
+    tmp_path, monkeypatch, suffix
+) -> None:
+    monkeypatch.setattr(parse, "_MAX_OOXML_BYTES", 1024)
+    path = tmp_path / f"large{suffix}"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("one.xml", b"x" * 600)
+        archive.writestr("two.xml", b"y" * 600)
+    assert path.stat().st_size < 1024
+    with pytest.raises(ValueError, match="uncompressed size"):
+        parse_document(path)
+
+
 def test_parse_docx_reads_tables_content_controls_and_revisions(tmp_path: Path) -> None:
     body = (
         _docx_paragraph("发布说明")
@@ -159,6 +193,40 @@ def test_parse_docx_expands_word_alt_chunk(tmp_path: Path) -> None:
     )
 
     assert parse_document(path) == "发布说明\n嵌套正文"
+
+
+def test_docx_alt_chunks_share_the_outer_byte_budget(tmp_path, monkeypatch) -> None:
+    nested = _docx_with_body(tmp_path / "nested.docx", _docx_paragraph("inner"))
+    outer = _docx_with_body(
+        tmp_path / "outer.docx",
+        '<w:altChunk r:id="rId99"/>',
+        alt_chunk=("chunk.docx", _DOCX_MAIN_TYPE, nested.read_bytes()),
+    )
+    with zipfile.ZipFile(outer) as archive:
+        monkeypatch.setattr(parse, "_MAX_OOXML_BYTES", sum(i.file_size for i in archive.infolist()))
+    with pytest.raises(ValueError, match="uncompressed size"):
+        parse_document(outer)
+
+
+def test_docx_alt_chunk_depth_is_bounded(tmp_path: Path) -> None:
+    path = _docx_with_body(tmp_path / "leaf.docx", _docx_paragraph("inner"))
+    for level in range(5):
+        path = _docx_with_body(
+            tmp_path / f"level{level}.docx",
+            '<w:altChunk r:id="rId99"/>',
+            alt_chunk=("chunk.docx", _DOCX_MAIN_TYPE, path.read_bytes()),
+        )
+        if level == 3:
+            assert parse_document(path) == "inner"
+    with pytest.raises(ValueError, match="altChunk.*depth"):
+        parse_document(path)
+
+
+@pytest.mark.parametrize(("suffix", "delimiter"), [(".csv", ","), (".tsv", "\t")])
+def test_parse_delimited_preserves_quoted_line_breaks(tmp_path, suffix, delimiter) -> None:
+    path = tmp_path / f"notes{suffix}"
+    path.write_bytes(f'1{delimiter}"line one\r\nline two"{delimiter}end\r\n'.encode())
+    assert parse_document(path) == "# notes\n1\tline one line two\tend"
 
 
 def test_parse_csv_xlsx_and_xls(tmp_path: Path) -> None:

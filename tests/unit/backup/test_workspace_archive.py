@@ -5,9 +5,11 @@ from __future__ import annotations
 import io
 import sqlite3
 import zipfile
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from deepagents.backends.local_shell import LocalShellBackend
@@ -15,11 +17,13 @@ from octop_harness.backends import resolve_backend
 from octop_harness.backends.workspace import BackendWorkspace
 
 from octop.i18n import tr
+from octop.infra.backup import workspace_archive
 from octop.infra.backup.workspace_archive import (
     WorkspaceImportMode,
     export_workspace_zip,
     import_workspace_zip,
 )
+from octop.infra.errors import ErrorCode, OctopError
 
 
 @pytest.mark.asyncio
@@ -288,6 +292,117 @@ def _workspace(root: Path, system_files_path: str = "") -> BackendWorkspace:
         root,
         system_files_path=system_files_path,
     )
+
+
+@pytest.mark.parametrize("limit", ["entries", "size", "total_size"])
+async def test_import_rejects_over_budget_before_opening_members(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limit: str
+) -> None:
+    (tmp_path / "old.txt").write_bytes(b"keep")
+    monkeypatch.setattr(workspace_archive, "_MAX_ZIP_ENTRIES", 2)
+    monkeypatch.setattr(workspace_archive, "_MAX_ZIP_UNCOMPRESSED_BYTES", 1024)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        if limit == "entries":
+            for name in ("a/", "b/", "c/"):
+                zf.writestr(name, b"")
+        elif limit == "size":
+            zf.writestr("new.txt", b"x" * 8192)
+        else:
+            zf.writestr("first.txt", b"x" * 600)
+            zf.writestr("last.txt", b"x" * 600)
+    opened = MagicMock(side_effect=AssertionError("must reject before decompressing"))
+    monkeypatch.setattr(zipfile.ZipFile, "open", opened)
+
+    with pytest.raises(OctopError) as exc_info:
+        await import_workspace_zip(
+            _workspace(tmp_path), buf.getvalue(), mode="replace", local_workspace_dir=tmp_path
+        )
+
+    assert exc_info.value.code is ErrorCode.SLASH_BAD_ARGS
+    assert exc_info.value.status == 400
+    opened.assert_not_called()
+    assert (tmp_path / "old.txt").read_bytes() == b"keep"
+    assert list(tmp_path.iterdir()) == [tmp_path / "old.txt"]
+
+
+@pytest.mark.parametrize("declared_sizes", [(100, 100), (600, 424)])
+async def test_import_caps_actual_reads_before_replacing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, declared_sizes: tuple[int, int]
+) -> None:
+    (tmp_path / "old.txt").write_bytes(b"keep")
+    data = _zip_bytes({"first.txt": b"x" * 600, "last.txt": b"x" * 8192})
+    original_infolist = zipfile.ZipFile.infolist
+    monkeypatch.setattr(workspace_archive, "_MAX_ZIP_UNCOMPRESSED_BYTES", 1024)
+    monkeypatch.setattr(workspace_archive, "_ZIP_READ_CHUNK", 128)
+    streams: list[io.BytesIO] = []
+
+    def forged_infolist(zf: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
+        infos = original_infolist(zf)
+        for info, size in zip(infos, declared_sizes, strict=True):
+            info.file_size = size
+        return infos
+
+    def open_member(_zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> nullcontext[io.BytesIO]:
+        # Model a decoder yielding more than the declared header size.
+        stream = io.BytesIO(b"x" * (600 if info.filename == "first.txt" else 8192))
+        streams.append(stream)
+        return nullcontext(stream)
+
+    monkeypatch.setattr(zipfile.ZipFile, "infolist", forged_infolist)
+    monkeypatch.setattr(zipfile.ZipFile, "open", open_member)
+    with pytest.raises(OctopError) as exc_info:
+        await import_workspace_zip(
+            _workspace(tmp_path), data, mode="replace", local_workspace_dir=tmp_path
+        )
+
+    assert exc_info.value.code is ErrorCode.SLASH_BAD_ARGS
+    assert sum(stream.tell() for stream in streams) == sum(declared_sizes[: len(streams)]) + 1
+    assert (tmp_path / "old.txt").read_bytes() == b"keep"
+    assert not (tmp_path / "first.txt").exists()
+
+
+@pytest.mark.parametrize("invalid", ["not_zip", "truncated", "forged_size"])
+async def test_import_invalid_zip_preserves_workspace(tmp_path: Path, invalid: str) -> None:
+    (tmp_path / "old.txt").write_bytes(b"keep")
+    data = b"not a zip"
+    if invalid == "truncated":
+        data = b"PK\x03\x04truncated"
+    elif invalid == "forged_size":
+        forged = bytearray(_zip_bytes({"new.txt": b"x" * 8192}))
+        size_offset = forged.index(b"PK\x01\x02") + 24
+        forged[size_offset : size_offset + 4] = (1).to_bytes(4, "little")
+        data = bytes(forged)
+
+    with pytest.raises(OctopError) as exc_info:
+        await import_workspace_zip(
+            _workspace(tmp_path), data, mode="replace", local_workspace_dir=tmp_path
+        )
+
+    assert exc_info.value.code is ErrorCode.SLASH_BAD_ARGS
+    assert exc_info.value.status == 400
+    assert isinstance(exc_info.value.__cause__, zipfile.BadZipFile)
+    assert (tmp_path / "old.txt").read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize("mode", ["merge", "replace"])
+@pytest.mark.parametrize("empty", [False, True])
+async def test_import_accepts_budget_boundary_and_empty_zip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: WorkspaceImportMode, empty: bool
+) -> None:
+    monkeypatch.setattr(workspace_archive, "_MAX_ZIP_ENTRIES", 2)
+    monkeypatch.setattr(workspace_archive, "_MAX_ZIP_UNCOMPRESSED_BYTES", 1024)
+    entries = {} if empty else {"first.txt": b"x" * 600, "last.txt": b"x" * 424}
+    (tmp_path / "old.txt").write_bytes(b"keep")
+
+    result = await import_workspace_zip(
+        _workspace(tmp_path), _zip_bytes(entries), mode=mode, local_workspace_dir=tmp_path
+    )
+
+    assert result == {"mode": mode, "imported": len(entries), "warnings": []}
+    assert (tmp_path / "old.txt").exists() == (mode == "merge")
+    for name, content in entries.items():
+        assert (tmp_path / name).read_bytes() == content
 
 
 @pytest.mark.asyncio

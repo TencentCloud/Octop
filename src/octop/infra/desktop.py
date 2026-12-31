@@ -6,7 +6,7 @@ desktop-hosted sidecar" and is intentionally distinct from ``OCTOP_DESKTOP`` /
 ``OCTOP_GREEN_PACKAGES``: a standalone green portable install may set those
 without being shell-owned, and it must keep its self-upgrade ability.
 
-``octop.config`` must stay free of ``infra`` imports (AGENTS.md §5), so this
+``octop.config`` must stay free of ``infra`` imports (docs/dev/backend-architecture.md), so this
 module lives in ``octop.infra`` and is only imported by ``infra`` / ``cli`` /
 ``api`` code paths that are allowed to depend on it.
 """

@@ -204,10 +204,12 @@ def _safe_python_search(
     *,
     max_count: int | None = None,
     timeout: int = DEFAULT_GREP_TIMEOUT,
+    ignore_case: bool = False,
 ) -> tuple[dict[str, list[tuple[int, str]]], bool, str | None]:
     """Octop replacement for ``FilesystemBackend._python_search``."""
     deadline = time.monotonic() + timeout
     glob_matcher = compile_grep_include_glob(include_glob) if include_glob else None
+    needle = pattern.casefold() if ignore_case else pattern
     total = 0
     results: dict[str, list[tuple[int, str]]] = {}
     file_errors: list[str] = []
@@ -262,7 +264,7 @@ def _safe_python_search(
                     for line_num, line in _iter_capped_lines(
                         fp, max_file_bytes=max_file_bytes, deadline=deadline, status=status
                     ):
-                        if pattern not in line:
+                        if needle not in (line.casefold() if ignore_case else line):
                             continue
                         if max_count is not None and total >= max_count:
                             return results, True, _file_errors_msg()

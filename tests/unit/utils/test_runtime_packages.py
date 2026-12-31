@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import time
 
 import pytest
 from packaging.requirements import Requirement
@@ -144,3 +145,63 @@ def test_install_failed_message_hides_shell_commands() -> None:
     msg = mod._install_failed_message("No module named pip")
     assert "pip install" not in msg
     assert "uv sync" not in msg
+
+
+async def test_async_install_streams_both_outputs_before_exit(monkeypatch, tmp_path) -> None:
+    monkeypatch.delattr(mod.os, "set_blocking", raising=False)
+    ack = tmp_path / "ack"
+    script = (
+        "import pathlib, sys, time\n"
+        "print('Collecting example', flush=True)\n"
+        "while not pathlib.Path(sys.argv[1]).exists(): time.sleep(0.01)\n"
+        "sys.stderr.write('Prepared 1 package\\rInstalled 1 package')\n"
+    )
+    cmd = [sys.executable, "-c", script, str(ack)]
+    monkeypatch.setattr(mod, "build_install_commands", lambda _: [cmd])
+    lines = []
+
+    def progress(line):
+        lines.append(line)
+        ack.touch()
+
+    assert (
+        await mod.install_packages_async(["example"], timeout=5, on_progress=progress)
+        == "installed"
+    )
+    assert lines == ["Collecting example", "Prepared 1 package", "Installed 1 package"]
+
+
+def test_install_progress_keeps_draining_after_callback_error() -> None:
+    cmd = [
+        sys.executable,
+        "-c",
+        "import sys; print('Collecting'); print('x' * 131072); sys.stdout.write('Installed')",
+    ]
+    lines = []
+
+    def progress(line: str) -> None:
+        if line in {"Collecting", "Installed"}:
+            lines.append(line)
+            raise RuntimeError("progress listener unavailable")
+
+    assert mod._run_install_command(cmd, timeout=5, on_progress=progress) == (True, "")
+    assert lines == ["Collecting", "Installed"]
+
+
+def test_install_progress_preserves_bounded_error_tail() -> None:
+    cmd = [
+        sys.executable,
+        "-c",
+        "import sys; print('x' * 5000, flush=True); sys.exit('No module named pip')",
+    ]
+    ok, detail = mod._run_install_command(cmd, timeout=5, on_progress=lambda _: None)
+    assert not ok and len(detail) == 800
+    assert mod._pip_missing_output(detail)
+
+
+def test_install_progress_deadline_includes_partial_and_silent_output() -> None:
+    cmd = [sys.executable, "-u", "-c", "import time; print('partial', end=''); time.sleep(30)"]
+    started = time.monotonic()
+    result = mod._run_install_command(cmd, timeout=1, on_progress=lambda _: None)
+    assert result == (False, "timed out")
+    assert time.monotonic() - started < 5

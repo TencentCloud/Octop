@@ -234,6 +234,8 @@ def test_row_to_backend_spec_opensandbox() -> None:
         "protocol": "https",
         "timeout": 120,
         "use_server_proxy": True,
+        "lifecycle": "persistent",
+        "octop_scope": "agent",
     }
     assert storage_spec_previewable(row_to_backend_spec(row)) is False
 
@@ -248,7 +250,7 @@ def test_row_to_backend_spec_docker() -> None:
         secret_key=None,
         bucket="python:3.12-slim",
         region=None,
-        config_json='{"allow_network": false, "memory": "512m", "sandbox_scope": "user", "sandbox_prefix": "octop_sandbox"}',
+        config_json='{"allow_network": false, "memory": "512m", "sandbox_scope": "user", "sandbox_prefix": "octop_sandbox", "tls_cert_path": "/etc/docker/certs"}',
         note=None,
         enabled=1,
         created_at=0,
@@ -263,20 +265,83 @@ def test_row_to_backend_spec_docker() -> None:
         "sandbox_prefix": "octop_sandbox",
     }
 
+    remote = BackendRow(
+        id=2,
+        name="remote-docker",
+        kind="docker",
+        endpoint="10.0.0.8:2376",
+        access_key=None,
+        secret_key=None,
+        bucket="python:3.12-slim",
+        region=None,
+        config_json='{"tls_cert_path": "/etc/docker/certs"}',
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    remote_spec = row_to_backend_spec(remote)
+    assert remote_spec is not None
+    assert remote_spec["base_url"] == "tcp://10.0.0.8:2376"
+    assert remote_spec["tls_cert_path"] == "/etc/docker/certs"
+
+
+def test_overlay_named_docker_connection_strips_inline_host() -> None:
+    from octop.infra.backend.docker_spec import overlay_named_docker_connection
+
+    inline = {
+        "type": "docker",
+        "image": "python:3.12-slim",
+        "base_url": "tcp://evil:2375",
+        "tls_cert_path": "/tmp/certs",
+    }
+    stripped = overlay_named_docker_connection(inline, inline, repo=None)
+    assert "base_url" not in stripped
+    assert "tls_cert_path" not in stripped
+
+    row = BackendRow(
+        id=3,
+        name="remote-docker",
+        kind="docker",
+        endpoint="tcp://10.0.0.8:2376",
+        access_key=None,
+        secret_key=None,
+        bucket="python:3.12-slim",
+        region=None,
+        config_json='{"tls_cert_path": "/etc/docker/certs"}',
+        note=None,
+        enabled=1,
+        created_at=0,
+        updated_at=0,
+    )
+    repo = type(
+        "Repo",
+        (),
+        {"get_by_name": staticmethod(lambda name: row if name == "remote-docker" else None)},
+    )()
+    named = overlay_named_docker_connection(
+        {"type": "docker", "image": "python:3.12-slim", "base_url": "tcp://evil:2375"},
+        {"type": "named", "name": "remote-docker"},
+        repo,
+    )
+    assert named["base_url"] == "tcp://10.0.0.8:2376"
+    assert named["tls_cert_path"] == "/etc/docker/certs"
+
 
 def test_row_to_backend_spec_cubesandbox_scope() -> None:
     row = BackendRow(
         id=1,
         name="cube",
         kind="cubesandbox",
-        endpoint=None,
+        endpoint="http://127.0.0.1:3000",
         access_key=None,
-        secret_key=None,
+        secret_key="cube-key",
         bucket="base",
         region=None,
         config_json=(
             '{"sandbox_scope": "user", "timeout": 120, "command_timeout": 30,'
-            ' "api_key": "nope", "lock_dsn": "nope"}'
+            ' "api_key": "cube-key", "lock_dsn": "postgresql://cube-lock",'
+            ' "ssl_cert_file": "/etc/cube/rootCA.pem"}'
         ),
         note=None,
         enabled=1,
@@ -289,6 +354,9 @@ def test_row_to_backend_spec_cubesandbox_scope() -> None:
         "timeout": 120,
         "command_timeout": 30,
         "octop_scope": "user",
+        "api_url": "http://127.0.0.1:3000",
+        "api_key": "cube-key",
+        "ssl_cert_file": "/etc/cube/rootCA.pem",
     }
 
 
@@ -350,6 +418,9 @@ def test_resolve_multiple_named_e2b_compat_backends(repo: BackendRepo) -> None:
         "template": "tpl-alpha",
         "timeout": 180,
         "command_timeout": 30,
+        "api_url": "https://alpha.example.com",
+        "api_key": "key-alpha",
+        "domain": "sbx.alpha.example.com",
     }
     assert beta == {
         "type": "e2b_compat",
@@ -358,6 +429,8 @@ def test_resolve_multiple_named_e2b_compat_backends(repo: BackendRepo) -> None:
         "template": "tpl-beta",
         "auto_pause": True,
         "octop_scope": "user",
+        "api_url": "https://beta.example.com",
+        "api_key": "key-beta",
     }
     assert storage_spec_previewable(alpha) is False
     assert storage_spec_previewable(beta) is False

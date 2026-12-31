@@ -76,6 +76,7 @@ async def test_change_password(client):
         json={"old_password": "OldPass12", "new_password": "NewPass12"},
     )
     assert r.status_code == 204
+    assert r.headers["cache-control"] == "no-store"
     renewed = r.headers.get("X-Octop-Access-Token")
     assert renewed
     assert renewed != tok
@@ -106,6 +107,29 @@ async def test_health_no_auth_required(client):
     body = r.json()
     assert body["ok"] is True
     assert isinstance(body.get("started_at"), int)
+
+
+async def test_public_readiness_failure_and_draining_leave_liveness_alone(client, monkeypatch):
+    c, srv, home = client
+    await bootstrap_admin(c, home, username="alice", password="TestPass12")
+    assert (await c.get("/api/health/ready")).status_code == 200
+    checks = 0
+
+    def unavailable():
+        nonlocal checks
+        checks += 1
+        raise RuntimeError("private database details")
+
+    monkeypatch.setattr(srv.services.db, "check_ready", unavailable)
+    failed = await c.get("/api/health/ready")
+    assert failed.status_code == 503
+    assert failed.json() == {"status": "unready"}
+    assert failed.headers["cache-control"] == "no-store"
+    srv.draining = True
+    assert (await c.get("/api/health/ready/")).status_code == 503
+    live = await c.get("/api/health")
+    assert live.status_code == 200 and live.json()["db"] is True
+    assert checks == 1
 
 
 async def test_captcha_public_is_setup_locked_then_slider(client):

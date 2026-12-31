@@ -64,8 +64,17 @@ def test_register_feishu_app_maps_sdk_result(monkeypatch: pytest.MonkeyPatch) ->
     assert captured["source"] == "octop"
     assert "name" not in captured["app_preset"]
     assert "avatar" not in captured["app_preset"]
-    # No addons: the scan page skips the extra scope-confirmation step.
-    assert "addons" not in captured
+    # Pre-requests calendar/docs/bitable scopes on top of the default IM bot preset
+    # so channel-derived Feishu CLI tools work out of the box.
+    addons = captured["addons"]
+    assert addons["preset"] is True
+    assert "calendar:calendar:readonly" in addons["scopes"]["tenant"]
+    assert "search:docs:read" in addons["scopes"]["user"]
+    # Verify SDK validator accepts DEFAULT_TOOL_ADDONS without error.
+    from lark_oapi.scene.registration import _normalize_addons
+
+    normalized = _normalize_addons(addons)
+    assert normalized["preset"] is True
 
 
 def test_cmd_create_denied(
