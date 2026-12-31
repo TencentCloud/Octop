@@ -6,6 +6,7 @@ import { EMPTY_CHAT_SESSION_KEY } from "../constants";
 import { pickPreferredSession, toSession, type Session } from "./useSessions";
 
 interface UseChatSessionActionsParams {
+  chatBasePath?: string;
   resolvedAgentId: string | null | undefined;
   activeThreadId: string | null;
   sessions: Session[];
@@ -21,6 +22,7 @@ interface UseChatSessionActionsParams {
 }
 
 export function useChatSessionActions({
+  chatBasePath = "/chat",
   resolvedAgentId,
   activeThreadId,
   sessions,
@@ -41,8 +43,14 @@ export function useChatSessionActions({
     setHasBrowserTool(false);
     const agent = resolvedAgentId;
     if (!agent) return;
-    navigate(`/chat/${agent}`);
-  }, [navigate, resolvedAgentId, setSelectedModel, setHasBrowserTool]);
+    navigate(`${chatBasePath}/${agent}`);
+  }, [
+    chatBasePath,
+    navigate,
+    resolvedAgentId,
+    setSelectedModel,
+    setHasBrowserTool,
+  ]);
 
   /**
    * New chat with an arbitrary expert. Unlike {@link navigateToAgent} this stays
@@ -58,11 +66,12 @@ export function useChatSessionActions({
         setActiveAgent(agentId);
       }
       markInitialNavDone(agentId);
-      navigate(`/chat/${agentId}`);
+      navigate(`${chatBasePath}/${agentId}`);
       chatStore.clearMessages(EMPTY_CHAT_SESSION_KEY);
       if (isMobile) setSidebarOpen(false);
     },
     [
+      chatBasePath,
       navigate,
       resolvedAgentId,
       isMobile,
@@ -82,10 +91,11 @@ export function useChatSessionActions({
       if (id === activeThreadId) return;
       setSelectedModel(null);
       void octopThreadsApi.rebind(agent, id).catch(() => {});
-      navigate(`/chat/${agent}/${id}`);
+      navigate(`${chatBasePath}/${agent}/${id}`);
       if (isMobile) setSidebarOpen(false);
     },
     [
+      chatBasePath,
       activeThreadId,
       navigate,
       isMobile,
@@ -99,7 +109,7 @@ export function useChatSessionActions({
     (agentId: string) => {
       if (!agentId) return;
       resetNavForAgentSwitch();
-      navigate(`/chat/${agentId}`, { replace: true });
+      navigate(`${chatBasePath}/${agentId}`, { replace: true });
       setActiveAgent(agentId);
       // We land on the new-chat view, so only that session is stale here.
       // Clearing the thread we are leaving would drop an in-flight turn.
@@ -113,7 +123,9 @@ export function useChatSessionActions({
           if (preferred) {
             markInitialNavDone(agentId);
             void octopThreadsApi.rebind(agentId, preferred.id).catch(() => {});
-            navigate(`/chat/${agentId}/${preferred.id}`, { replace: true });
+            navigate(`${chatBasePath}/${agentId}/${preferred.id}`, {
+              replace: true,
+            });
           } else {
             markInitialNavDone(agentId);
           }
@@ -123,6 +135,7 @@ export function useChatSessionActions({
       })();
     },
     [
+      chatBasePath,
       setActiveAgent,
       navigate,
       isMobile,
@@ -141,15 +154,18 @@ export function useChatSessionActions({
         const remaining = sessions.filter((s) => s.id !== id);
         const preferred = pickPreferredSession(remaining);
         if (preferred) {
-          navigate(`/chat/${agent}/${preferred.id}`, { replace: true });
+          navigate(`${chatBasePath}/${agent}/${preferred.id}`, {
+            replace: true,
+          });
         } else {
-          navigate(`/chat/${agent}`, { replace: true });
+          navigate(`${chatBasePath}/${agent}`, { replace: true });
           clearMessages();
         }
       }
       return true;
     },
     [
+      chatBasePath,
       activeThreadId,
       sessions,
       deleteSession,

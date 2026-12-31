@@ -256,7 +256,7 @@ html[data-octop-desktop-chrome] [role="combobox"],
 html[data-octop-desktop-chrome] [role="menu"],
 html[data-octop-desktop-chrome] [role="dialog"],
 html[data-octop-desktop-chrome] [role="alertdialog"],
-/* Antd drawers keep their fixed inset:0 wrapper (tabindex="-1",
+/* Drawers keep their fixed inset:0 wrapper (tabindex="-1",
    pointer-events:none) mounted after closing; Blink ignores pointer-events
    when collecting app-region rects, so tagging the wrapper no-drag would
    permanently wipe out the macOS top drag strip. Mask + [role="dialog"]

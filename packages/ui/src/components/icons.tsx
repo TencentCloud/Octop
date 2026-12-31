@@ -14,8 +14,15 @@ import {
   X,
 } from "lucide-react";
 
+import { cn } from "../lib/utils";
+
 export function LoadingIcon({ className }: { className?: string }) {
-  return <Loader2 className={className ?? "size-4"} strokeWidth={2.2} />;
+  return (
+    <Loader2
+      className={cn("size-4 animate-spin", className)}
+      strokeWidth={2.2}
+    />
+  );
 }
 
 export {

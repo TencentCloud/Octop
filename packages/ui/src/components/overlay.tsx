@@ -130,7 +130,6 @@ export interface TooltipProps {
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   className?: string;
-  [key: string]: any;
 }
 
 export function Tooltip({
@@ -244,9 +243,9 @@ export interface PopoverProps {
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   mouseEnterDelay?: number;
+  mouseLeaveDelay?: number;
   children?: ReactNode;
   className?: string;
-  [key: string]: any;
 }
 
 export function Popover({
@@ -262,6 +261,8 @@ export function Popover({
   defaultOpen,
   onOpenChange,
   disabled,
+  mouseEnterDelay,
+  mouseLeaveDelay,
   children,
   className,
 }: PopoverProps) {
@@ -298,6 +299,15 @@ export function Popover({
       ? (nodes[0] as ReactElement<any>)
       : null;
 
+  const hoverDelay =
+    mouseEnterDelay !== undefined
+      ? Math.round(mouseEnterDelay * 1000)
+      : undefined;
+  const hoverCloseDelay =
+    mouseLeaveDelay !== undefined
+      ? Math.round(mouseLeaveDelay * 1000)
+      : undefined;
+
   return (
     <ShadcnPopover
       open={disabled ? false : controlledOpen}
@@ -310,6 +320,8 @@ export function Popover({
       {singleButton ? (
         <ShadcnPopoverTrigger
           openOnHover={openOnHover}
+          delay={hoverDelay}
+          closeDelay={hoverCloseDelay}
           disabled={disabled}
           render={singleButton}
           className={cn(singleButton.props.className, className)}
@@ -317,6 +329,8 @@ export function Popover({
       ) : (
         <ShadcnPopoverTrigger
           openOnHover={openOnHover}
+          delay={hoverDelay}
+          closeDelay={hoverCloseDelay}
           disabled={disabled}
           // Children are often already a <button> (or a tooltip around one).
           // The trigger itself is only a layout span, so it must not claim
@@ -376,7 +390,6 @@ export interface PopconfirmProps {
   overlayStyle?: CSSProperties;
   showCancel?: boolean;
   className?: string;
-  [key: string]: any;
 }
 
 export function Popconfirm({
@@ -532,7 +545,6 @@ export interface MenuProps {
   style?: CSSProperties;
   mode?: string;
   selectable?: boolean;
-  [key: string]: any;
 }
 
 export interface DropdownProps {
@@ -550,7 +562,6 @@ export interface DropdownProps {
   arrow?: boolean;
   destroyOnHidden?: boolean;
   className?: string;
-  [key: string]: any;
 }
 
 export function Dropdown({

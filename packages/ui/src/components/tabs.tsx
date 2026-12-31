@@ -149,7 +149,6 @@ export interface TabItem {
   disabled?: boolean;
   closable?: boolean;
   forceRender?: boolean;
-  [key: string]: any;
 }
 
 export type TabsProps = Omit<TabsPrimitive.Root.Props, "onChange"> & {
@@ -158,7 +157,6 @@ export type TabsProps = Omit<TabsPrimitive.Root.Props, "onChange"> & {
   defaultActiveKey?: string;
   onChange?: (activeKey: string) => void;
   onTabClick?: (key: string, event: React.MouseEvent) => void;
-  type?: "line" | "card" | "editable-card";
   variant?: "pill" | "line";
   size?: "small" | "middle" | "large";
   tabBarExtraContent?: React.ReactNode;
@@ -167,9 +165,6 @@ export type TabsProps = Omit<TabsPrimitive.Root.Props, "onChange"> & {
   destroyOnHidden?: boolean;
   centered?: boolean;
   tabPosition?: "top" | "bottom" | "left" | "right";
-  hideAdd?: boolean;
-  onEdit?: (...args: any[]) => void;
-  [key: string]: any;
 };
 
 function Tabs({
@@ -178,7 +173,6 @@ function Tabs({
   defaultActiveKey,
   onChange,
   onTabClick,
-  type: _type = "line",
   variant = "line",
   size = "middle",
   tabBarExtraContent,
@@ -189,8 +183,6 @@ function Tabs({
   tabPosition = "top",
   className,
   style,
-  hideAdd,
-  onEdit,
   children,
   ...rest
 }: TabsProps) {
@@ -215,8 +207,6 @@ function Tabs({
   const current = activeKey ?? innerKey;
   const destroy = destroyInactiveTabPane ?? destroyOnHidden ?? false;
   const hasPanels = items.some((item) => item.children !== undefined);
-  void hideAdd;
-  void onEdit;
 
   const activate = (key: string, event?: React.MouseEvent) => {
     if (activeKey === undefined) setInnerKey(key);

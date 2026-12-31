@@ -1,8 +1,16 @@
+import { Profiler } from "react";
 import { App } from "@octop/ui";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
+import KnowledgeGraphCanvas from "./KnowledgeGraphCanvas";
 import KnowledgeGraphModal from "./KnowledgeGraphModal";
 
 // The shared mock hands out a new `t` on every render; the entity panel loads
@@ -86,9 +94,36 @@ const renderModal = () =>
 
 const node = (name: string) => screen.findByRole("button", { name });
 
+const context = {
+  setTransform: vi.fn(),
+  clearRect: vi.fn(),
+  beginPath: vi.fn(),
+  moveTo: vi.fn(),
+  lineTo: vi.fn(),
+  arc: vi.fn(),
+  stroke: vi.fn(),
+  fill: vi.fn(),
+  fillText: vi.fn(),
+  strokeText: vi.fn(),
+};
+
 describe("KnowledgeGraphModal canvas", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      function (this: HTMLCanvasElement) {
+        return {
+          ...context,
+          canvas: this,
+        } as unknown as CanvasRenderingContext2D;
+      },
+    );
     // Reduced motion: nodes and the camera land at once instead of animating,
     // which also keeps the zoom assertions independent of frame timing.
     vi.spyOn(window, "matchMedia").mockImplementation(
@@ -132,12 +167,12 @@ describe("KnowledgeGraphModal canvas", () => {
   it("follows a relation to the other entity", async () => {
     renderModal();
     fireEvent.click(await node("Alice"));
-    const link = await screen.findByRole("button", { name: "Acme" });
-    // The relation list and the canvas both offer Acme; the list one is a <button>.
+    await screen.findByText("knowledgeBases.graphMentions");
+    // The canvas also offers an accessible button. Click the relation itself.
     fireEvent.click(
       screen
         .getAllByRole("button", { name: "Acme" })
-        .find((element) => element.tagName === "BUTTON") ?? link,
+        .find((element) => !element.hasAttribute("aria-pressed"))!,
     );
 
     await waitFor(() =>
@@ -196,4 +231,111 @@ describe("KnowledgeGraphModal canvas", () => {
       }),
     );
   });
+
+  it("draws at device resolution and hit-tests hover, drag, pan, zoom and selection", async () => {
+    vi.stubGlobal("devicePixelRatio", 2);
+    api.getGraph.mockResolvedValue({
+      ...graph,
+      nodes: graph.nodes.slice(0, 1),
+      edges: [],
+    });
+    renderModal();
+    await node("Alice");
+    const canvas = document.querySelector("canvas")!;
+    expect(canvas.width).toBe(1520);
+    await waitFor(() =>
+      expect(context.fillText).toHaveBeenCalledWith("Alice", 380, 289),
+    );
+    fireEvent.pointerMove(canvas, { clientX: 380, clientY: 260 });
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Alice");
+    const drag = (x: number, y: number, dx: number, dy: number) => {
+      const from = { clientX: x, clientY: y };
+      const to = { clientX: x + dx, clientY: y + dy };
+      fireEvent.pointerDown(canvas, from);
+      fireEvent.pointerMove(canvas, to);
+      fireEvent.pointerUp(canvas, to);
+      fireEvent.click(canvas, to);
+    };
+    drag(380, 260, 60, 30);
+    expect(
+      screen.getByRole("button", { name: "knowledgeBases.graphResetLayout" }),
+    ).toBeInTheDocument();
+    drag(20, 20, 40, 10);
+    expect(api.getGraphEntity).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(context.fillText).toHaveBeenCalledWith("Alice", 480, 329),
+    );
+    fireEvent.wheel(canvas, { clientX: 480, clientY: 300, deltaY: -120 });
+    await screen.findByText("120%");
+    fireEvent.click(canvas, { clientX: 480, clientY: 300 });
+    await screen.findByText("knowledgeBases.graphMentions");
+    expect(api.getGraphEntity).toHaveBeenCalledWith("kb1", "alice");
+    expect(await node("Alice")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(canvas, { clientX: 5, clientY: 5 });
+    await screen.findByText("knowledgeBases.graphSelectHint");
+  });
+
+  it("paints the entrance animation and camera glide without React frame commits", () => {
+    vi.useFakeTimers();
+    vi.mocked(window.matchMedia).mockReturnValue({
+      matches: false,
+    } as MediaQueryList);
+    const commits = vi.fn();
+    const { container } = render(
+      <Profiler id="canvas" onRender={commits}>
+        <KnowledgeGraphCanvas
+          nodes={graph.nodes}
+          edges={graph.edges}
+          layout={
+            new Map(
+              graph.nodes.map(({ id }, i) => [id, { x: 100 * (1 + i), y: 80 }]),
+            )
+          }
+          layoutKey="graph"
+          width={600}
+          height={400}
+          label="Graph"
+          selectedId={null}
+          peekId={null}
+          hiddenTypes={new Set()}
+          locate={null}
+          typeClass={() => ""}
+          typeLabel={(type) => type}
+          onSelect={vi.fn()}
+        />
+      </Profiler>,
+    );
+    const canvas = container.querySelector("canvas")!;
+    const initial = commits.mock.calls.length;
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(context.clearRect.mock.calls.length).toBeGreaterThan(30);
+    expect(context.lineTo).toHaveBeenCalledWith(200, 80);
+    expect(commits).toHaveBeenCalledTimes(initial);
+    fireEvent.keyDown(canvas, { key: "+" });
+    const beforeGlide = commits.mock.calls.length;
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByText("140%")).toBeInTheDocument();
+    expect(commits).toHaveBeenCalledTimes(beforeGlide);
+  });
+
+  it.each([
+    [true, "graphEmpty"],
+    [false, "graphNotBuilt"],
+  ] as const)(
+    "shows the %s built state without an interactive canvas",
+    async (built, key) => {
+      api.getGraph.mockResolvedValue({
+        stats: { ...graph.stats, built, entities: 0, relations: 0 },
+        nodes: [],
+        edges: [],
+      });
+      renderModal();
+      await screen.findByText("knowledgeBases." + key);
+      expect(document.querySelector("canvas")).toBeNull();
+    },
+  );
 });

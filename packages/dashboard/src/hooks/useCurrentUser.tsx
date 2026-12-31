@@ -47,18 +47,22 @@ export function CurrentUserProvider({
   );
 }
 
+export function useCurrentUserStore(): CurrentUserStoreApi {
+  return useContext(CurrentUserStoreContext) ?? currentUserStore;
+}
+
 /**
  * Current authenticated user from AuthGuard's ``/auth/me`` result.
  * ``null`` while loading or when the provider is not mounted.
  */
 export function useCurrentUser(): OctopUser | null {
-  const store = useContext(CurrentUserStoreContext) ?? currentUserStore;
+  const store = useCurrentUserStore();
   return useStore(store, (s) => s.user);
 }
 
 export function useSetCurrentUser(): Dispatch<
   SetStateAction<OctopUser | null>
 > {
-  const store = useContext(CurrentUserStoreContext) ?? currentUserStore;
+  const store = useCurrentUserStore();
   return useStore(store, (s) => s.setUser);
 }

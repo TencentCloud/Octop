@@ -5,7 +5,7 @@
  * Mirrors finnie's ActiveModelPool component.
  */
 import { useMemo, useState } from "react";
-import { Brain, Check, Info, Star, X, Zap } from "lucide-react";
+import { Brain, Info, Star, Zap } from "lucide-react";
 import {
   Button,
   Empty,
@@ -84,9 +84,6 @@ export function ActiveModelPool({
   const { t } = useTranslation();
   const [setting, setSetting] = useState<string | null>(null);
   const [testingKey, setTestingKey] = useState<string | null>(null);
-  const [testResults, setTestResults] = useState<
-    Map<string, "success" | "failure">
-  >(new Map());
 
   const providerHasKey = useMemo(() => {
     const map = new Map<number, boolean>();
@@ -164,12 +161,10 @@ export function ActiveModelPool({
             time: result.latency_ms ?? 0,
           }),
         );
-        setTestResults((prev) => new Map(prev).set(key, "success"));
       } else {
         message.error(
           t("models.testFailed", { error: result.error ?? "unknown" }),
         );
-        setTestResults((prev) => new Map(prev).set(key, "failure"));
       }
     } catch (err) {
       message.error(
@@ -177,16 +172,8 @@ export function ActiveModelPool({
           error: err instanceof Error ? err.message : String(err),
         }),
       );
-      setTestResults((prev) => new Map(prev).set(key, "failure"));
     } finally {
       setTestingKey(null);
-      setTimeout(() => {
-        setTestResults((prev) => {
-          const next = new Map(prev);
-          next.delete(key);
-          return next;
-        });
-      }, 2000);
     }
   };
 
@@ -356,7 +343,6 @@ export function ActiveModelPool({
                 const isTesting = testingKey === key;
                 const canTest = providerHasKey.get(m.provider_id) ?? false;
                 const capTags = renderCapabilityTags(m);
-                const testState = testResults.get(key);
 
                 return (
                   <div
@@ -414,16 +400,12 @@ export function ActiveModelPool({
                       <div className={POOL_MODEL_ACTIONS_CLASS}>
                         {isTesting ? (
                           <Button type="text" size="small" loading />
-                        ) : testState === "success" ? (
-                          <Check size={14} style={{ color: "#52c41a" }} />
-                        ) : testState === "failure" ? (
-                          <X size={14} style={{ color: "#ff4d4f" }} />
                         ) : (
                           <Tooltip title={t("models.testConnection")}>
                             <Button
                               type="text"
                               size="small"
-                              icon={<Zap size={14} />}
+                              icon={<Zap size={16} />}
                               onClick={() => void handleTestModel(m)}
                             />
                           </Tooltip>

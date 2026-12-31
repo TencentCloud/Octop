@@ -3,6 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -11,6 +12,7 @@ import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
+  useCommittedRef,
   usePanelRef,
   cn,
 } from "@octop/ui";
@@ -30,6 +32,10 @@ interface ChatDockSplitProps {
   dockMounted: boolean;
   /** Let card shadows and the floating popup paint outside the track. */
   overflowVisible: boolean;
+  /** Render a transparent gutter handle between framed rounded panes (Project Mode). */
+  projectFramed?: boolean;
+  /** Temporarily expand the dock across the full split without remounting either pane. */
+  maximized?: boolean;
   isMobile: boolean;
   onCommitSize: (axis: SplitAxis, size: number) => void;
   dock: ReactNode;
@@ -62,6 +68,8 @@ export default function ChatDockSplit({
   dockSize,
   dockMounted,
   overflowVisible,
+  projectFramed = false,
+  maximized = false,
   isMobile,
   onCommitSize,
   dock,
@@ -70,19 +78,17 @@ export default function ChatDockSplit({
   const { t } = useTranslation();
   const dockPanelRef = usePanelRef();
   const groupElRef = useRef<HTMLDivElement | null>(null);
-  const dockSizeRef = useRef(dockSize);
-  dockSizeRef.current = dockSize;
-  const activeRef = useRef(active);
-  activeRef.current = active;
-  const orientationRef = useRef(orientation);
-  orientationRef.current = orientation;
-  const onCommitSizeRef = useRef(onCommitSize);
-  onCommitSizeRef.current = onCommitSize;
+  const dockSizeRef = useCommittedRef(dockSize);
+  const activeRef = useCommittedRef(active);
+  const orientationRef = useCommittedRef(orientation);
+  const onCommitSizeRef = useCommittedRef(onCommitSize);
   // Capture the initial size on first mount; changing defaultSize later would
   // re-register the panel.
-  const defaultDockSize = useRef<number | null>(null);
-  if (dockMounted && defaultDockSize.current == null) {
-    defaultDockSize.current = active ? dockSize : 0;
+  const [defaultDockSize, setDefaultDockSize] = useState<number | null>(() =>
+    dockMounted ? (active ? dockSize : 0) : null,
+  );
+  if (dockMounted && defaultDockSize === null) {
+    setDefaultDockSize(active ? dockSize : 0);
   }
 
   // Changing `active` or `orientation` updates panel constraints / separator
@@ -124,7 +130,7 @@ export default function ChatDockSplit({
       return;
     }
     pendingResizeRef.current = active ? dockSizeRef.current : 0;
-  }, [active, dockMounted, dockSize, orientation]);
+  }, [active, dockMounted, dockSize, dockSizeRef, orientation]);
 
   useEffect(() => {
     if (!dockMounted) return;
@@ -149,6 +155,14 @@ export default function ChatDockSplit({
     return () => setDockResizing(root, false);
   }, []);
 
+  useEffect(() => {
+    if (!active || !dockMounted) return;
+    const raf = window.requestAnimationFrame(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [active, dockMounted, maximized]);
+
   const onHandlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     setDockResizing(groupElRef.current, true);
@@ -166,6 +180,7 @@ export default function ChatDockSplit({
   // group. An open bottom dock stays inside the shared frame and can clip.
   const chatOverflow = !active || overflowVisible ? "visible" : "hidden";
   const horizontal = orientation === "horizontal";
+  const dockMaximized = Boolean(maximized && active && dockMounted);
 
   return (
     <ResizablePanelGroup
@@ -200,8 +215,12 @@ export default function ChatDockSplit({
       <ResizablePanel
         id="chat-main"
         minSize={horizontal && !isMobile ? CHAT_MIN_PX : 0}
-        className="h-full min-h-0 w-full min-w-0"
-        style={{ overflow: chatOverflow }}
+        className={cn(
+          "h-full min-h-0 w-full min-w-0",
+          dockMaximized &&
+            "pointer-events-none max-w-0! flex-[0_0_0px]! overflow-hidden! opacity-0",
+        )}
+        style={{ overflow: dockMaximized ? "hidden" : chatOverflow }}
       >
         {children}
       </ResizablePanel>
@@ -215,10 +234,18 @@ export default function ChatDockSplit({
               : t("chat.resizeDockHeight", "调整底部面板高度")
           }
           className={cn(
-            "group/resizer z-10 bg-border",
-            horizontal
-              ? "w-px after:w-2"
-              : "h-px w-full after:inset-x-0 after:inset-y-auto after:top-1/2 after:left-0 after:h-2 after:w-full after:translate-x-0 after:-translate-y-1/2",
+            "group/resizer z-10",
+            dockMaximized && "hidden!",
+            projectFramed && horizontal
+              ? "w-2 bg-transparent after:hidden"
+              : "bg-border",
+            !projectFramed &&
+              (horizontal
+                ? "w-px after:w-2"
+                : "h-px w-full after:inset-x-0 after:inset-y-auto after:top-1/2 after:left-0 after:h-2 after:w-full after:translate-x-0 after:-translate-y-1/2"),
+            projectFramed &&
+              !horizontal &&
+              "h-2 w-full bg-transparent after:hidden",
           )}
           onPointerDown={onHandlePointerDown}
         >
@@ -226,9 +253,13 @@ export default function ChatDockSplit({
             aria-hidden
             className={cn(
               "octop-resize-bar pointer-events-none absolute opacity-0 transition-opacity duration-150 group-hover/resizer:opacity-100 group-data-[separator=active]/resizer:opacity-100",
-              horizontal
-                ? "inset-y-0 left-1/2 w-0.5 -translate-x-1/2"
-                : "inset-x-0 top-1/2 h-0.5 -translate-y-1/2",
+              projectFramed
+                ? horizontal
+                  ? "top-1/2 left-1/2 h-10 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border"
+                  : "top-1/2 left-1/2 h-0.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border"
+                : horizontal
+                  ? "inset-y-0 left-1/2 w-0.5 -translate-x-1/2"
+                  : "inset-x-0 top-1/2 h-0.5 -translate-y-1/2",
             )}
           />
         </ResizableHandle>
@@ -237,11 +268,14 @@ export default function ChatDockSplit({
         <ResizablePanel
           id="chat-dock"
           panelRef={dockPanelRef}
-          defaultSize={defaultDockSize.current ?? 0}
+          defaultSize={defaultDockSize ?? 0}
           minSize={active ? DOCK_MIN_PX : 0}
           maxSize={active ? (horizontal ? "70%" : "75%") : 0}
           groupResizeBehavior="preserve-pixel-size"
-          className="h-full min-h-0 w-full min-w-0"
+          className={cn(
+            "h-full min-h-0 w-full min-w-0",
+            dockMaximized && "max-w-full! flex-[1_1_100%]!",
+          )}
           style={{ overflow: splitOverflow }}
         >
           {dock}

@@ -56,6 +56,7 @@ export const PERM = {
     "sso_dingtalk",
     "sso_oidc",
     "sso_ldap",
+    "sso_tencent_cloud",
   ],
   modelsPage: [
     "providers",
@@ -141,11 +142,15 @@ export const USERS_TAB_PERMISSIONS = {
   local: "users",
   roles: "user_roles",
   groups: "user_groups",
-  feishu: "sso_feishu",
-  wecom: "sso_wecom",
-  dingtalk: "sso_dingtalk",
-  oidc: "sso_oidc",
-  ldap: "sso_ldap",
+  login: [
+    "users",
+    "sso_feishu",
+    "sso_wecom",
+    "sso_dingtalk",
+    "sso_oidc",
+    "sso_ldap",
+    "sso_tencent_cloud",
+  ],
 } as const;
 
 export const ADVANCED_TAB_PERMISSIONS = {

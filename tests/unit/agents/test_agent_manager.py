@@ -864,10 +864,12 @@ def test_memory_extract_settings_skips_aux_call_options_on_legacy_harness() -> N
 
 def test_memory_extract_budget_reaches_actual_extractor(tmp_path: Path) -> None:
     from dataclasses import fields
+    from datetime import UTC, datetime
 
     from octop_harness.config import HarnessAgentConfig
     from octop_harness.memory.runtime import MemoryRuntime
     from octop_memory.pipeline.extractor import CandidateExtractor
+    from octop_memory.types import RawEvent
 
     settings = _memory_extract_settings(
         {"memory": {"extract_max_tokens": 1024, "extract_light_timeout_s": 45}},
@@ -894,13 +896,17 @@ def test_memory_extract_budget_reaches_actual_extractor(tmp_path: Path) -> None:
         extractor = CandidateExtractor(
             llm=runtime._llm_client, max_tokens=service._runtime._extraction_cfg()["max_tokens"]
         )
-        result = extractor._call_with_retry(
-            prompt="test",
-            chars=len("test"),
-            depth=0,
+        event = RawEvent(
+            id="event-1",
+            host="octop",
             session_id="test",
-            raw_event_ids=set(),
+            thread_id="thread-1",
+            user="user-1",
+            timestamp=datetime.now(UTC),
+            event_type="user_message",
+            content="I prefer Python for backend services.",
         )
+        result = extractor.extract([event])
         assert result.failure_reason is None
         assert model.bind.call_args.kwargs["max_tokens"] == 1024
         assert model.bind.call_args.kwargs["timeout"] == 45

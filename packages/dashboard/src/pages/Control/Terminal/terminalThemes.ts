@@ -11,6 +11,76 @@ export interface TerminalThemeDefinition {
   theme: ITheme;
 }
 
+// ─── Seamless Adaptive Themes ─────────────────────────────────────────────────
+
+export const SEAMLESS_THEME_KEY = "auto";
+
+const seamlessDark: TerminalThemeDefinition = {
+  key: SEAMLESS_THEME_KEY,
+  labelKey: "terminal.themes.auto",
+  isDark: true,
+  theme: {
+    background: "rgba(0, 0, 0, 0)",
+    foreground: "#e4e4e7",
+    cursor: "#e4e4e7",
+    cursorAccent: "#141416",
+    selectionBackground: "rgba(255, 255, 255, 0.16)",
+    selectionInactiveBackground: "rgba(255, 255, 255, 0.08)",
+    black: "#27272a",
+    red: "#f48b83",
+    green: "#84d4aa",
+    yellow: "#ffd576",
+    blue: "#9cc2ff",
+    magenta: "#d4a6ff",
+    cyan: "#9be2f1",
+    white: "#e4e4e7",
+    brightBlack: "#71717a",
+    brightRed: "#fca5a5",
+    brightGreen: "#a7f3d0",
+    brightYellow: "#fde68a",
+    brightBlue: "#b6dbff",
+    brightMagenta: "#e9d5ff",
+    brightCyan: "#bae6fd",
+    brightWhite: "#fafafa",
+  },
+};
+
+const seamlessLight: TerminalThemeDefinition = {
+  key: SEAMLESS_THEME_KEY,
+  labelKey: "terminal.themes.auto",
+  isDark: false,
+  theme: {
+    background: "rgba(0, 0, 0, 0)",
+    foreground: "#18181b",
+    cursor: "#18181b",
+    cursorAccent: "#ffffff",
+    selectionBackground: "rgba(24, 24, 27, 0.14)",
+    selectionInactiveBackground: "rgba(24, 24, 27, 0.07)",
+    black: "#18181b",
+    red: "#dc4c46",
+    green: "#168053",
+    yellow: "#a16207",
+    blue: "#2563eb",
+    magenta: "#9333ea",
+    cyan: "#0e7490",
+    white: "#71717a",
+    brightBlack: "#52525b",
+    brightRed: "#ef4444",
+    brightGreen: "#10b981",
+    brightYellow: "#ca8a04",
+    brightBlue: "#3b82f6",
+    brightMagenta: "#a855f7",
+    brightCyan: "#06b6d4",
+    brightWhite: "#18181b",
+  },
+};
+
+export function getSeamlessTerminalTheme(
+  isDark: boolean,
+): TerminalThemeDefinition {
+  return isDark ? seamlessDark : seamlessLight;
+}
+
 // ─── Dark Themes ──────────────────────────────────────────────────────────────
 
 const vscodeDark: TerminalThemeDefinition = {
@@ -271,10 +341,9 @@ export const DEFAULT_LIGHT_THEME = "vscode-light";
 
 /**
  * The default theme for users who have never chosen one.
- * Terminal is dark-by-default regardless of system appearance — this matches
- * the convention of professional terminal emulators and SSH clients.
+ * Follows the app surface seamlessly in both dark and light modes.
  */
-export const DEFAULT_THEME = DEFAULT_DARK_THEME;
+export const DEFAULT_THEME = SEAMLESS_THEME_KEY;
 
 /** localStorage key for persisting terminal theme preference */
 export const TERMINAL_THEME_STORAGE_KEY = "terminal-theme";
@@ -282,17 +351,16 @@ export const TERMINAL_THEME_STORAGE_KEY = "terminal-theme";
 /**
  * Get the appropriate theme definition.
  *
- * If the user has explicitly selected a theme (stored in localStorage), that
- * choice is always honoured. Otherwise, we default to a dark theme to provide
- * a professional terminal experience similar to SSH clients.
+ * If the user has explicitly selected an opaque theme (stored in localStorage),
+ * that choice is honoured. Otherwise (or when set to "auto"), the terminal
+ * melts seamlessly into the host surface palette.
  */
 export function getTerminalTheme(
   themeKey: string | null,
   isDark: boolean,
 ): TerminalThemeDefinition {
-  if (themeKey && TERMINAL_THEME_MAP[themeKey]) {
-    return TERMINAL_THEME_MAP[themeKey];
+  if (!themeKey || themeKey === SEAMLESS_THEME_KEY) {
+    return getSeamlessTerminalTheme(isDark);
   }
-  // Dark-by-default for first-time users; once they pick a theme it persists.
-  return TERMINAL_THEME_MAP[isDark ? DEFAULT_DARK_THEME : DEFAULT_LIGHT_THEME];
+  return TERMINAL_THEME_MAP[themeKey] ?? getSeamlessTerminalTheme(isDark);
 }

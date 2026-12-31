@@ -92,4 +92,6 @@ export {
   sendSteerWhileBusy,
   withdrawCommittedSteer,
   getActiveTurnId,
+  setSessionExpertId,
+  getSessionExpertId,
 } from "./chatStoreSteer";

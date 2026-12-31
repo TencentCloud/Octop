@@ -38,6 +38,8 @@ export type AiPanelMode = "assist" | "autopilot";
 export interface AiPanelProps {
   /** 运维工程师。终端进程和这段对话都用它。 */
   agent: OctopAgent | null;
+  /** Optional project workspace id for context lookup. */
+  workspaceId?: string | null;
   ensuring?: boolean;
   ensureError?: string | null;
   onEnsureRetry?: () => void;
@@ -149,6 +151,7 @@ function GateView({
 
 export default function AiPanel({
   agent,
+  workspaceId = null,
   ensuring = false,
   ensureError = null,
   onEnsureRetry,
@@ -199,14 +202,17 @@ export default function AiPanel({
   });
   const modelBlocked = needsModel || isAgentModelConfigError(bootError);
 
+  const agentId = agent?.agent_id ?? null;
   useEffect(() => {
-    if (!agent) {
+    if (!agentId && !workspaceId) {
       setTerminalCtx(null);
       return;
     }
     let cancelled = false;
-    terminalAiApi
-      .getContext(agent.agent_id)
+    const req = workspaceId
+      ? terminalAiApi.getWorkspaceContext(workspaceId)
+      : terminalAiApi.getContext(agentId!);
+    req
       .then((data) => {
         if (!cancelled) setTerminalCtx(data);
       })
@@ -216,7 +222,7 @@ export default function AiPanel({
     return () => {
       cancelled = true;
     };
-  }, [agent?.agent_id]);
+  }, [agentId, workspaceId]);
 
   useEffect(() => {
     if (!agent) {

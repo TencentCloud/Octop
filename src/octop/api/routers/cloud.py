@@ -4,33 +4,27 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any
+from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from octop.api.deps import current_user, get_server, require_permission
+from octop.infra.auth.tencent_cloud.service import TencentCloudAuthService
+from octop.infra.cloud.sts_cam import DEFAULT_ROLE_DURATION_S
 from octop.infra.cloud.tencent import (
-    CRED_REFRESH_SAFE_S,
-    CloudCredential,
     CloudCredentialStore,
     CloudError,
-    build_authorization,
-    credential_from_tccli,
-    credential_from_ticket,
-    decode_ticket,
     instance_action,
     list_instances,
     list_regions,
-    mirror_to_tccli,
     open_cloud_credential_store,
     query_cluster_trend,
     query_latest_metrics,
     query_metrics,
-    refresh_credential,
     require_credential,
-    tccli_credential_path_for_user,
 )
+from octop.infra.errors import ErrorCode, OctopError
 
 # Same gate as the workbench cloud tab. Admin bypasses inside ``user_has_permission``.
 router = APIRouter(dependencies=[Depends(require_permission("cloud"))])
@@ -39,6 +33,19 @@ router = APIRouter(dependencies=[Depends(require_permission("cloud"))])
 class CallbackBody(BaseModel):
     code: str = Field(min_length=1)
     state: str | None = None
+
+
+class CamBindBody(BaseModel):
+    mode: Literal["cam_aksk", "cam_sts", "cam_role"] = "cam_aksk"
+    secret_id: str = Field(min_length=1, max_length=256)
+    secret_key: str = Field(min_length=1, max_length=256)
+    token: str = Field(default="", max_length=8192)
+    expires_at: float = 0.0
+    role_arn: str = Field(default="", max_length=256)
+    external_id: str = Field(default="", max_length=256)
+    role_session_name: str = Field(default="", max_length=64)
+    duration_seconds: int = Field(default=DEFAULT_ROLE_DURATION_S, ge=900, le=43200)
+    mirror_tccli: bool = False
 
 
 class ActionBody(BaseModel):
@@ -70,25 +77,8 @@ def _uid(user: Any) -> int:
     return int(user.id)
 
 
-def _status_payload(credential: CloudCredential | None) -> dict[str, Any]:
-    if credential is None:
-        return {"authorized": False, "state": "missing", "can_refresh": False}
-    remaining = int(credential.expires_at - time.time())
-    if remaining > CRED_REFRESH_SAFE_S:
-        return {
-            "authorized": True,
-            "state": "valid",
-            "expires_at": credential.expires_at,
-            "remaining_seconds": remaining,
-            "can_refresh": credential.can_refresh(),
-        }
-    return {
-        "authorized": False,
-        "state": "expired",
-        "expires_at": credential.expires_at,
-        "remaining_seconds": remaining,
-        "can_refresh": credential.can_refresh(),
-    }
+def _auth_service(server: Any) -> TencentCloudAuthService:
+    return cast(TencentCloudAuthService, server.tencent_cloud_auth_service)
 
 
 @router.get("/status")
@@ -96,32 +86,7 @@ async def status(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    store = _store(server)
-    uid = _uid(user)
-    credential = store.load(uid)
-    mirror_state: str | None = None
-    # STS tickets live ~2h, but a stored refresh_token can mint a new one. Renew
-    # silently instead of forcing the user through the QR flow again.
-    if (
-        credential is not None
-        and credential.remaining() <= CRED_REFRESH_SAFE_S
-        and credential.can_refresh()
-    ):
-        try:
-            credential = await asyncio.to_thread(refresh_credential, credential)
-        except CloudError:
-            pass
-        else:
-            store.save(uid, credential)
-            mirror_state = await asyncio.to_thread(mirror_to_tccli, credential, uid=uid)
-    elif credential is not None and store.shared:
-        # Another instance may have stored the login. Seed this machine's tccli
-        # so the ops expert on the node that served the page can use it.
-        mirror_state = await asyncio.to_thread(mirror_to_tccli, credential, uid=uid)
-    payload = _status_payload(credential)
-    if mirror_state is not None:
-        payload["tccli_mirror"] = mirror_state
-    return payload
+    return await _auth_service(server).get_user_status(_uid(user), auto_refresh=True)
 
 
 @router.post("/authorize")
@@ -129,9 +94,7 @@ async def authorize(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    store = _store(server)
-    state = store.new_state(_uid(user))
-    return {"auth_url": build_authorization(state), "state": state, "expires_in": 600}
+    return _auth_service(server).start_oauth_bind(_uid(user))
 
 
 @router.post("/callback")
@@ -140,29 +103,44 @@ async def callback(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    uid = _uid(user)
     try:
-        ticket = decode_ticket(body.code)
-    except CloudError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await _auth_service(server).complete_oauth_bind(
+            _uid(user),
+            code=body.code,
+            state=body.state,
+            verify_identity=True,
+            link_login=True,
+        )
+    except OctopError as exc:
+        if exc.code is ErrorCode.TENCENT_CLOUD_BAD_REQUEST:
+            status_code = 409 if "失效" in exc.message else 422
+            raise HTTPException(status_code=status_code, detail=exc.message) from exc
+        if exc.code is ErrorCode.TENCENT_CLOUD_AUTH_FAILED:
+            raise HTTPException(status_code=502, detail=exc.message) from exc
+        raise
 
-    store = _store(server)
-    verified = store.consume_state(uid, body.state or str(ticket.get("state") or ""))
-    if verified is False:
-        raise HTTPException(status_code=409, detail="授权链接已失效，请重新发起授权")
 
-    try:
-        credential = await asyncio.to_thread(credential_from_ticket, ticket)
-    except CloudError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-
-    store.save(uid, credential)
-    # 对话里的运维专家用 tccli 读 ~/.tccli/<profile>.credential：工作台授权后顺手镜像，
-    # 否则会出现「刚在工作台授权完，对话里仍提示凭据失效」。
-    mirror_state = await asyncio.to_thread(mirror_to_tccli, credential, uid=uid)
-    payload = _status_payload(credential)
-    payload["tccli_mirror"] = mirror_state
-    return payload
+@router.post("/cam")
+async def bind_cam(
+    body: CamBindBody,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Bind Tencent Cloud CAM credentials (AK/SK, STS, or AssumeRole) from the Workbench."""
+    return await _auth_service(server).bind_cam(
+        _uid(user),
+        mode=body.mode,
+        secret_id=body.secret_id,
+        secret_key=body.secret_key,
+        token=body.token,
+        expires_at=body.expires_at,
+        role_arn=body.role_arn,
+        external_id=body.external_id,
+        role_session_name=body.role_session_name,
+        duration_seconds=body.duration_seconds,
+        mirror_tccli=body.mirror_tccli,
+        link_login=True,
+    )
 
 
 @router.post("/refresh")
@@ -170,33 +148,16 @@ async def refresh(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    uid = _uid(user)
-    store = _store(server)
-    credential = store.load(uid)
-    if credential is None:
-        return {"authorized": False, "state": "missing", "can_refresh": False}
-    try:
-        renewed = await asyncio.to_thread(refresh_credential, credential)
-    except CloudError as exc:
-        return {
-            "authorized": False,
-            "state": "expired",
-            "can_refresh": False,
-            "error": str(exc),
-        }
-    store.save(uid, renewed)
-    mirror_state = await asyncio.to_thread(mirror_to_tccli, renewed, uid=uid)
-    payload = _status_payload(renewed)
-    payload["tccli_mirror"] = mirror_state
-    return payload
+    return await _auth_service(server).refresh_user_credential(_uid(user))
 
 
 @router.delete("")
 async def logout(
+    unlink_login: bool = Query(default=False),
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    return {"cleared": _store(server).clear(_uid(user))}
+    return await _auth_service(server).unbind_user_cloud(_uid(user), unlink_login=unlink_login)
 
 
 @router.get("/regions")
@@ -355,27 +316,14 @@ async def import_from_tccli(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Import this user's tccli OAuth profile (``octop-<uid>``)."""
-    uid = _uid(user)
-    path = tccli_credential_path_for_user(uid)
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="本机没有 tccli 凭证，请使用一键授权")
+    """Import this user's tccli OAuth or SecretId profile (``octop-<uid>``)."""
     try:
-        credential = credential_from_tccli(path)
-    except CloudError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    try:
-        if credential.remaining() <= CRED_REFRESH_SAFE_S:
-            credential = await asyncio.to_thread(refresh_credential, credential)
-    except CloudError as exc:
-        raise HTTPException(status_code=409, detail=f"本机凭证已失效: {exc}") from exc
-
-    _store(server).save(uid, credential)
-    server.services.audit_repo.user_event(
-        str(getattr(user, "username", None) or uid),
-        "cloud.import_tccli",
-        target=f"user:{uid}",
-        payload=path.name,
-    )
-    return _status_payload(credential)
+        return await _auth_service(server).import_from_tccli(_uid(user), verify_identity=False)
+    except OctopError as exc:
+        if exc.code is ErrorCode.NOT_FOUND:
+            raise HTTPException(status_code=404, detail=exc.message) from exc
+        if exc.code is ErrorCode.TENCENT_CLOUD_BAD_REQUEST:
+            raise HTTPException(status_code=422, detail=exc.message) from exc
+        if exc.code is ErrorCode.TENCENT_CLOUD_AUTH_FAILED:
+            raise HTTPException(status_code=409, detail=exc.message) from exc
+        raise

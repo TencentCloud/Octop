@@ -146,7 +146,7 @@ export function KnowledgeFeatureSettings({
         title={t("knowledgeBases.settingsTitle")}
         placement="right"
         width={isMobile ? "100%" : 520}
-        // Below antd's default dialog layer (1000) so confirm/progress modals
+        // Below default dialog layer (1000) so confirm/progress modals
         // opened from inside this drawer always stack above it.
         zIndex={990}
         open={featureModalOpen}

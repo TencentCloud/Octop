@@ -7,6 +7,7 @@
  * Selection is now persisted per expert (chatStorage) and restored on switch.
  */
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -81,6 +82,8 @@ vi.mock("@/context/AgentContext", () => ({
   }),
 }));
 
+import { ApiResponseError } from "@/api/responseError";
+import { useKnowledgeCatalog } from "@/hooks/useKnowledgeCatalog";
 import { connectorsApi } from "@/api/modules/connectors";
 import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
 import { preferencesApi } from "@/api/modules/preferences";
@@ -139,6 +142,81 @@ beforeEach(() => {
   vi.mocked(providerApi.listResolvedModels).mockResolvedValue(
     ["expert", "preferred", "sticky", "peer", "local"].map(model),
   );
+});
+
+describe("useChatComposerResources — knowledge queries", () => {
+  it("starts the list before capability resolves, and reuses both for other local experts", async () => {
+    let release!: (capability: { usable: boolean }) => void;
+    vi.mocked(knowledgeBasesApi.getCapability).mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }) as never,
+    );
+    const { result, rerender } = renderHook(
+      ({ agentId, thread }: { agentId: string; thread: string | null }) =>
+        useChatComposerResources(agentId, thread),
+      {
+        initialProps: {
+          agentId: "expertA",
+          thread: "existing" as string | null,
+        },
+      },
+    );
+    expect(knowledgeBasesApi.getCapability).toHaveBeenCalledTimes(1);
+    expect(knowledgeBasesApi.list).toHaveBeenCalledTimes(1);
+    expect(result.current.chatKnowledgeBases).toBeUndefined();
+    await act(async () => release({ usable: true }));
+    await waitFor(() =>
+      expect(result.current.selectedKnowledgeBaseIds).toEqual(["k1"]),
+    );
+    await act(async () => rerender({ agentId: "expertB", thread: null }));
+    expect(result.current.selectedKnowledgeBaseIds).toEqual(["k3"]);
+    expect(knowledgeBasesApi.getCapability).toHaveBeenCalledTimes(1);
+    expect(knowledgeBasesApi.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses the page catalog, isolates bridge data and ignores a forbidden peer list", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const page = renderHook(() => useKnowledgeCatalog(7), { wrapper });
+    await waitFor(() => expect(page.result.current.bases.data).toHaveLength(4));
+    page.unmount();
+    const { result, rerender } = renderHook(
+      (agentId: string) => useChatComposerResources(agentId, null),
+      { initialProps: "expertA", wrapper },
+    );
+    expect(result.current.chatKnowledgeBases).toHaveLength(4);
+    expect(knowledgeBasesApi.list).toHaveBeenCalledTimes(1);
+    expect(knowledgeBasesApi.getCapability).toHaveBeenCalledTimes(1);
+    vi.mocked(knowledgeBasesApi.list).mockRejectedValueOnce(
+      new ApiResponseError(403, null, null),
+    );
+    rerender("bridge:cid:peer");
+    expect(knowledgeBasesApi.list).toHaveBeenLastCalledWith("bridge:cid:peer");
+    expect(knowledgeBasesApi.getCapability).toHaveBeenLastCalledWith(
+      "bridge:cid:peer",
+    );
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(result.current.chatKnowledgeBases).toBeUndefined();
+    expect(result.current.selectedKnowledgeBaseIds).toEqual([]);
+  });
+
+  it("does not expose a successful list when knowledge is disabled", async () => {
+    vi.mocked(knowledgeBasesApi.getCapability).mockResolvedValueOnce({
+      usable: false,
+    } as never);
+    const { result } = renderHook(() =>
+      useChatComposerResources("expertA", null),
+    );
+    await waitFor(() => expect(result.current.connectorsReady).toBe(true));
+    expect(knowledgeBasesApi.list).toHaveBeenCalledTimes(1);
+    expect(result.current.chatKnowledgeBases).toBeUndefined();
+    expect(result.current.selectedKnowledgeBaseIds).toEqual([]);
+  });
 });
 
 describe("useChatComposerResources — per-expert KB selection", () => {

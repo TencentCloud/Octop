@@ -623,6 +623,7 @@ export function InstalledPluginsPanel() {
         }}
       >
         <Tabs
+          className="-mt-1"
           activeKey={installTab}
           onChange={(key) => setInstallTab(key as "url" | "zip")}
           items={[

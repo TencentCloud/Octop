@@ -305,11 +305,11 @@ export default function AgentProfileDrawer({
               style={{ width: "100%", height: "82vh", maxWidth: "100vw" }}
             >
               <SheetHeader className="shrink-0 border-b border-border pr-12">
-                <SheetTitle className="min-w-0 truncate text-base leading-none">
+                <SheetTitle className="min-w-0 truncate text-base leading-6">
                   {mobileTitle}
                 </SheetTitle>
               </SheetHeader>
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm">
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm">
                 {viewingFile ? renderFileContent() : <AgentProfileBody />}
               </div>
             </SheetContent>
@@ -357,11 +357,11 @@ export default function AgentProfileDrawer({
             style={{ width: 520, maxWidth: "100vw" }}
           >
             <SheetHeader className="shrink-0 border-b border-border pr-12">
-              <SheetTitle className="min-w-0 truncate text-base leading-none">
+              <SheetTitle className="min-w-0 truncate text-base leading-6">
                 {profileTitle}
               </SheetTitle>
             </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
               {<AgentProfileBody />}
             </div>
           </SheetContent>
@@ -379,11 +379,11 @@ export default function AgentProfileDrawer({
             style={{ width: 520, maxWidth: "100vw" }}
           >
             <SheetHeader className="shrink-0 border-b border-border pr-12">
-              <SheetTitle className="min-w-0 truncate text-base leading-none">
+              <SheetTitle className="min-w-0 truncate text-base leading-6">
                 {viewingFile ? displayName(viewingFile) : ""}
               </SheetTitle>
             </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
               {renderFileContent()}
             </div>
           </SheetContent>

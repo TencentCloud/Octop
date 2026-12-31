@@ -20,7 +20,7 @@ const DEFAULT_MIN_WIDTH = 48;
 interface ResizableHeaderCellProps extends ThHTMLAttributes<HTMLTableCellElement> {
   onResize?: (width: number) => void;
   width?: number;
-  // antd injects the column config and index into the header cell; they are
+  // Table injects the column config and index into the header cell; they are
   // not valid DOM attributes, so we drop them before spreading onto <th>.
   column?: unknown;
   colIndex?: number;

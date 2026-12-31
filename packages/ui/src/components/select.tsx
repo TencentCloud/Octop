@@ -41,6 +41,7 @@ export interface SelectProps {
   value?: unknown;
   defaultValue?: unknown;
   onChange?: (value: any, option?: SelectOption | SelectOption[]) => void;
+  onSelect?: (value: any, option: SelectOption) => void;
   options?: SelectOption[];
   children?: ReactNode;
   placeholder?: ReactNode;
@@ -92,7 +93,6 @@ export interface SelectProps {
   maxCount?: number;
   classNamePrefix?: string;
   "aria-label"?: string;
-  [key: string]: any;
 }
 
 type Primitive = string | number;
@@ -159,6 +159,7 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
     value,
     defaultValue,
     onChange,
+    onSelect,
     options,
     children,
     placeholder = uiText("请选择", "Please select"),
@@ -309,10 +310,12 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
   const commit = (option: SelectOption) => {
     if (option.disabled) return;
     if (multiple) {
-      const next = selectedValues.includes(option.value as Primitive)
+      const exists = selectedValues.includes(option.value as Primitive);
+      const next = exists
         ? selectedValues.filter((item) => item !== option.value)
         : [...selectedValues, option.value as Primitive];
       if (value === undefined) setInnerValue(next);
+      if (!exists) onSelect?.(option.value, option);
       onChange?.(
         next,
         next.map(
@@ -325,6 +328,7 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
       inputRef.current?.focus();
     } else {
       if (value === undefined) setInnerValue(option.value);
+      onSelect?.(option.value, option);
       onChange?.(option.value, option);
       setOpen(false);
     }
@@ -451,7 +455,7 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
         id={`${listboxId}-opt-${index}`}
         role="option"
         aria-selected={isSelected}
-        // antd exposes the option text as a native tooltip; tests and users
+        // Expose the option text as a native tooltip; tests and users
         // both rely on hovering/finding a row by its full label.
         title={
           typeof option.title === "string"
@@ -530,7 +534,7 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
         data-slot="select-trigger"
         // The combobox node is the inner input (see below): `<label for>` and
         // assistive tech only name labelable elements, and a wrapper div is not.
-        // Open on press like antd, and let the following click be a no-op so a
+        // Open on press, and let the following click be a no-op so a
         // single press does not toggle twice.
         onMouseDown={() => {
           if (disabled || open) return;
@@ -560,18 +564,19 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
           }
         }}
         className={cn(
-          "relative flex w-full cursor-pointer flex-wrap items-center gap-1 px-3 py-1 pr-9 transition-[color,border-color,box-shadow,background-color] duration-150",
-          size === "small" ? "rounded-[9px]" : "rounded-[10px]",
+          "relative flex w-full cursor-pointer flex-wrap items-center gap-1 rounded-[8px] px-3 py-1 pr-9 transition-[color,border-color,box-shadow,background-color] duration-150",
           sizeClass[size] ?? sizeClass.middle,
           !borderless &&
             variant !== "filled" &&
-            "border border-input bg-card shadow-(--shadow-surface) dark:bg-card dark:hover:bg-(--chip)",
+            "border border-input bg-background-primary-default shadow-(--shadow-surface) hover:border-border-button-hover dark:hover:bg-(--chip)",
           borderless && "border border-transparent bg-transparent shadow-none",
           variant === "filled" &&
             "border border-transparent bg-muted shadow-none",
+          !borderless &&
+            "focus-within:border-(--border-strong) focus-within:ring-2 focus-within:ring-black/8 dark:focus-within:ring-white/12",
           open &&
             !borderless &&
-            "border-(--border-strong) ring-1 ring-black/18 dark:ring-white/22",
+            "border-(--border-strong) ring-2 ring-black/8 dark:ring-white/12",
           status === "error" && "border-destructive ring-destructive/20",
           status === "warning" && "border-warning ring-warning/20",
           disabled && "cursor-not-allowed opacity-50",
@@ -599,7 +604,7 @@ const SelectBase = forwardRef<HTMLDivElement, SelectProps>(function Select(
             {singleLabel === null ? placeholder : displaySingle}
           </span>
         )}
-        {/* Always rendered, like antd: this input anchors the combobox role,
+        {/* Always rendered: this input anchors the combobox role,
             the `<label for>` association and keyboard focus. */}
         <input
           ref={inputRef}

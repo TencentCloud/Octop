@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { getAuthToken } from "../api/request";
 import { resolveWsUrl } from "../utils/desktopWsUrl";
 
@@ -56,210 +56,213 @@ function closeSocket(ws: WebSocket): Promise<void> {
   });
 }
 
-export function useDesktopStream() {
-  const wsRef = useRef<WebSocket | null>(null);
-  const callbacksRef = useRef<DesktopStreamCallbacks | null>(null);
-  const optionsRef = useRef<DesktopStreamOptions>({ quality: 80, maxFps: 10 });
-  const statusRef = useRef<DesktopStreamState>("idle");
-  const connectGenRef = useRef(0);
-  const reconnectAttemptsRef = useRef(0);
-  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const manualStopRef = useRef(false);
-  const [status, setStatus] = useState<DesktopStreamState>("idle");
+function createDesktopStreamController(
+  onStatusChange: (status: DesktopStreamState) => void,
+) {
+  let ws: WebSocket | null = null;
+  let callbacks: DesktopStreamCallbacks | null = null;
+  let options: DesktopStreamOptions = { quality: 80, maxFps: 10 };
+  let status: DesktopStreamState = "idle";
+  let connectGen = 0;
+  let reconnectAttempts = 0;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let manualStop = false;
 
-  const clearReconnectTimer = useCallback(() => {
-    if (reconnectTimerRef.current !== null) {
-      clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
+  const clearReconnectTimer = () => {
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
     }
-  }, []);
+  };
 
-  const updateStatus = useCallback((s: DesktopStreamState) => {
-    statusRef.current = s;
-    setStatus(s);
-    callbacksRef.current?.onStatusChange?.(s);
-  }, []);
+  const updateStatus = (s: DesktopStreamState) => {
+    status = s;
+    onStatusChange(s);
+    callbacks?.onStatusChange?.(s);
+  };
 
-  const scheduleReconnect = useCallback(() => {
-    if (manualStopRef.current || !callbacksRef.current) return;
-    if (reconnectAttemptsRef.current >= MAX_RECONNECT_ATTEMPTS) {
+  const scheduleReconnect = () => {
+    if (manualStop || !callbacks) return;
+    if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
       updateStatus("error");
       return;
     }
-    const attempt = reconnectAttemptsRef.current;
-    reconnectAttemptsRef.current += 1;
+    const attempt = reconnectAttempts;
+    reconnectAttempts += 1;
     updateStatus("reconnecting");
     clearReconnectTimer();
-    reconnectTimerRef.current = setTimeout(
+    reconnectTimer = setTimeout(
       () => {
-        reconnectTimerRef.current = null;
-        openConnectionRef.current(true);
+        reconnectTimer = null;
+        openConnection(true);
       },
       RECONNECT_BASE_MS * 2 ** attempt,
     );
-  }, [clearReconnectTimer, updateStatus]);
+  };
 
-  const openConnectionRef = useRef<(isReconnect: boolean) => void>(() => {});
+  const openConnection = (isReconnect: boolean) => {
+    if (!isReconnect) {
+      manualStop = false;
+      reconnectAttempts = 0;
+      clearReconnectTimer();
+    }
+    updateStatus(isReconnect ? "reconnecting" : "connecting");
 
-  const openConnection = useCallback(
-    (isReconnect: boolean) => {
-      if (!isReconnect) {
-        manualStopRef.current = false;
-        reconnectAttemptsRef.current = 0;
-        clearReconnectTimer();
+    const gen = ++connectGen;
+    const opts = options;
+
+    void (async () => {
+      const prev = ws;
+      if (prev) {
+        await closeSocket(prev);
+        if (gen !== connectGen) return;
       }
-      updateStatus(isReconnect ? "reconnecting" : "connecting");
 
-      const gen = ++connectGenRef.current;
-      const opts = optionsRef.current;
+      const socket = new WebSocket(buildWsUrl());
+      ws = socket;
 
-      void (async () => {
-        const prev = wsRef.current;
-        if (prev) {
-          await closeSocket(prev);
-          if (gen !== connectGenRef.current) return;
-        }
-
-        const ws = new WebSocket(buildWsUrl());
-        wsRef.current = ws;
-
-        ws.onopen = () => {
-          if (gen !== connectGenRef.current) return;
-          ws.send(
-            JSON.stringify({
-              type: "start",
-              token: getAuthToken(),
-              monitor: opts.monitor ?? 0,
-              quality: opts.quality ?? 80,
-              max_fps: opts.maxFps ?? 10,
-            }),
-          );
-        };
-
-        ws.onmessage = (ev) => {
-          if (gen !== connectGenRef.current) return;
-          try {
-            const msg = JSON.parse(ev.data as string) as {
-              type: string;
-              data?: string;
-              message?: string;
-              code?: string;
-              details?: Record<string, unknown>;
-              width?: number;
-              height?: number;
-              action?: string;
-              ok?: boolean;
-            };
-            if (msg.type === "frame" && msg.data) {
-              reconnectAttemptsRef.current = 0;
-              callbacksRef.current?.onFrame(
-                msg.data,
-                msg.width ?? 0,
-                msg.height ?? 0,
-              );
-              if (statusRef.current !== "streaming") {
-                updateStatus("streaming");
-              }
-            } else if (msg.type === "action_result" && msg.action) {
-              callbacksRef.current?.onActionResult?.({
-                action: msg.action,
-                ok: Boolean(msg.ok),
-              });
-            } else if (msg.type === "error") {
-              const err = {
-                code: msg.code,
-                message: msg.message ?? "Unknown error",
-                details: msg.details,
-              };
-              if (reconnectAttemptsRef.current + 1 >= MAX_RECONNECT_ATTEMPTS) {
-                callbacksRef.current?.onError?.(err);
-                updateStatus("error");
-              } else {
-                scheduleReconnect();
-              }
-            }
-          } catch {
-            // ignore
-          }
-        };
-
-        ws.onerror = () => {
-          if (gen !== connectGenRef.current) return;
-          if (reconnectAttemptsRef.current + 1 >= MAX_RECONNECT_ATTEMPTS) {
-            updateStatus("error");
-          } else {
-            scheduleReconnect();
-          }
-        };
-
-        ws.onclose = () => {
-          if (gen !== connectGenRef.current) return;
-          if (manualStopRef.current) return;
-          if (statusRef.current === "error") return;
-          if (statusRef.current !== "stopped" && statusRef.current !== "idle") {
-            updateStatus("stopped");
-            scheduleReconnect();
-          }
-        };
-      })();
-    },
-    [clearReconnectTimer, scheduleReconnect, updateStatus],
-  );
-
-  openConnectionRef.current = openConnection;
-
-  const connect = useCallback(
-    (callbacks: DesktopStreamCallbacks, options: DesktopStreamOptions = {}) => {
-      callbacksRef.current = callbacks;
-      optionsRef.current = {
-        monitor: options.monitor ?? optionsRef.current.monitor ?? 0,
-        quality: options.quality ?? optionsRef.current.quality ?? 80,
-        maxFps: options.maxFps ?? optionsRef.current.maxFps ?? 10,
+      socket.onopen = () => {
+        if (gen !== connectGen) return;
+        socket.send(
+          JSON.stringify({
+            type: "start",
+            token: getAuthToken(),
+            monitor: opts.monitor ?? 0,
+            quality: opts.quality ?? 80,
+            max_fps: opts.maxFps ?? 10,
+          }),
+        );
       };
-      openConnection(false);
-    },
-    [openConnection],
-  );
 
-  const reconnect = useCallback(() => {
-    if (!callbacksRef.current) return;
-    manualStopRef.current = false;
-    reconnectAttemptsRef.current = 0;
+      socket.onmessage = (ev) => {
+        if (gen !== connectGen) return;
+        try {
+          const msg = JSON.parse(ev.data as string) as {
+            type: string;
+            data?: string;
+            message?: string;
+            code?: string;
+            details?: Record<string, unknown>;
+            width?: number;
+            height?: number;
+            action?: string;
+            ok?: boolean;
+          };
+          if (msg.type === "frame" && msg.data) {
+            reconnectAttempts = 0;
+            callbacks?.onFrame(msg.data, msg.width ?? 0, msg.height ?? 0);
+            if (status !== "streaming") {
+              updateStatus("streaming");
+            }
+          } else if (msg.type === "action_result" && msg.action) {
+            callbacks?.onActionResult?.({
+              action: msg.action,
+              ok: Boolean(msg.ok),
+            });
+          } else if (msg.type === "error") {
+            const err = {
+              code: msg.code,
+              message: msg.message ?? "Unknown error",
+              details: msg.details,
+            };
+            if (reconnectAttempts + 1 >= MAX_RECONNECT_ATTEMPTS) {
+              callbacks?.onError?.(err);
+              updateStatus("error");
+            } else {
+              scheduleReconnect();
+            }
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      socket.onerror = () => {
+        if (gen !== connectGen) return;
+        if (reconnectAttempts + 1 >= MAX_RECONNECT_ATTEMPTS) {
+          updateStatus("error");
+        } else {
+          scheduleReconnect();
+        }
+      };
+
+      socket.onclose = () => {
+        if (gen !== connectGen) return;
+        if (manualStop) return;
+        if (status === "error") return;
+        if (status !== "stopped" && status !== "idle") {
+          updateStatus("stopped");
+          scheduleReconnect();
+        }
+      };
+    })();
+  };
+
+  const connect = (
+    nextCallbacks: DesktopStreamCallbacks,
+    nextOptions: DesktopStreamOptions = {},
+  ) => {
+    callbacks = nextCallbacks;
+    options = {
+      monitor: nextOptions.monitor ?? options.monitor ?? 0,
+      quality: nextOptions.quality ?? options.quality ?? 80,
+      maxFps: nextOptions.maxFps ?? options.maxFps ?? 10,
+    };
     openConnection(false);
-  }, [openConnection]);
+  };
 
-  const sendEvent = useCallback((event: Record<string, unknown>): boolean => {
-    if (wsRef.current?.readyState !== WebSocket.OPEN) return false;
-    wsRef.current.send(JSON.stringify(event));
+  const reconnect = () => {
+    if (!callbacks) return;
+    manualStop = false;
+    reconnectAttempts = 0;
+    openConnection(false);
+  };
+
+  const sendEvent = (event: Record<string, unknown>): boolean => {
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(event));
     return true;
-  }, []);
+  };
 
-  const stop = useCallback(() => {
-    manualStopRef.current = true;
+  const stop = () => {
+    manualStop = true;
     clearReconnectTimer();
     sendEvent({ type: "stop" });
     updateStatus("stopped");
-  }, [clearReconnectTimer, sendEvent, updateStatus]);
+  };
 
-  const disconnect = useCallback(() => {
-    manualStopRef.current = true;
+  const disconnect = () => {
+    manualStop = true;
     clearReconnectTimer();
-    connectGenRef.current += 1;
-    const ws = wsRef.current;
-    wsRef.current = null;
-    ws?.close();
+    connectGen += 1;
+    const socket = ws;
+    ws = null;
+    socket?.close();
     updateStatus("idle");
-  }, [clearReconnectTimer, updateStatus]);
+  };
 
-  useEffect(
-    () => () => {
-      manualStopRef.current = true;
-      clearReconnectTimer();
-      connectGenRef.current += 1;
-      wsRef.current?.close();
-    },
-    [clearReconnectTimer],
-  );
+  const dispose = () => {
+    manualStop = true;
+    clearReconnectTimer();
+    connectGen += 1;
+    ws?.close();
+  };
 
-  return { status, connect, reconnect, sendEvent, stop, disconnect };
+  return { connect, reconnect, sendEvent, stop, disconnect, dispose };
+}
+
+export function useDesktopStream() {
+  const [status, setStatus] = useState<DesktopStreamState>("idle");
+  const [controller] = useState(() => createDesktopStreamController(setStatus));
+
+  useEffect(() => () => controller.dispose(), [controller]);
+
+  return {
+    status,
+    connect: controller.connect,
+    reconnect: controller.reconnect,
+    sendEvent: controller.sendEvent,
+    stop: controller.stop,
+    disconnect: controller.disconnect,
+  };
 }

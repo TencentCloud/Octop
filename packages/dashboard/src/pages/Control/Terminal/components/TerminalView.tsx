@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useEffectEvent, useRef, useCallback } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -39,14 +39,11 @@ export default function TerminalView({
   const containerRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
-  const onReadyRef = useRef(onReady);
-  onReadyRef.current = onReady;
-  // Keep refs to latest callbacks so the xterm listeners (registered once on
-  // mount) always invoke the current version without needing to re-register.
-  const onDataRef = useRef(onData);
-  onDataRef.current = onData;
-  const onResizeRef = useRef(onResize);
-  onResizeRef.current = onResize;
+  const emitReady = useEffectEvent(() => onReady?.());
+  const emitData = useEffectEvent((data: string) => onData(data));
+  const emitResize = useEffectEvent((cols: number, rows: number) =>
+    onResize?.(cols, rows),
+  );
 
   // Expose imperative API
   const writeToTerminal = useCallback((data: string) => {
@@ -65,12 +62,12 @@ export default function TerminalView({
     try {
       fitAddonRef.current?.fit();
       if (xtermRef.current) {
-        onResizeRef.current?.(xtermRef.current.cols, xtermRef.current.rows);
+        onResize?.(xtermRef.current.cols, xtermRef.current.rows);
       }
     } catch {
       // Ignore fit errors during unmount
     }
-  }, []);
+  }, [onResize]);
 
   useEffect(() => {
     if (terminalRef) {
@@ -89,12 +86,17 @@ export default function TerminalView({
 
     const term = new Terminal({
       fontFamily:
-        '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", "Courier New", monospace',
-      fontSize: 14,
-      lineHeight: 1.4,
+        '"SF Mono", "JetBrains Mono", ui-monospace, Menlo, "Fira Code", "Cascadia Code", Consolas, monospace',
+      fontSize: 13,
+      lineHeight: 1.48,
+      letterSpacing: 0,
+      fontWeight: "400",
+      fontWeightBold: "600",
       cursorBlink: true,
-      cursorStyle: "block",
-      allowTransparency: false,
+      cursorStyle: "bar",
+      cursorWidth: 2,
+      allowTransparency: true,
+      customGlyphs: true,
       scrollback: 5000,
       // PTY output often uses LF-only newlines; treat them like CRLF so the
       // cursor returns to column 0 and zsh prompt redraw does not leave a
@@ -116,7 +118,7 @@ export default function TerminalView({
 
     // Send initial size so the backend PTY matches the frontend cols/rows
     // from the very first keystroke — prevents long-command wrapping issues.
-    onResizeRef.current?.(term.cols, term.rows);
+    emitResize(term.cols, term.rows);
 
     // Prevent the browser from intercepting keys that must reach the terminal.
     // Without this, keys like Ctrl+W close the tab, F5 refreshes the page, etc.
@@ -134,20 +136,19 @@ export default function TerminalView({
       return true; // still pass the event to xterm's own handler
     });
 
-    // Forward keystrokes to parent via ref — always calls the latest onData
     const dataDisposable = term.onData((data) => {
-      onDataRef.current(data);
+      emitData(data);
     });
 
-    // Handle resize via ref
+    // Handle resize via effect event
     const resizeDisposable = term.onResize(({ cols, rows }) => {
-      onResizeRef.current?.(cols, rows);
+      emitResize(cols, rows);
     });
 
     // Notify parent that xterm is ready — safe to call write() now.
     // Must be called after onData is registered so the WS connect path
     // that might immediately write output finds a fully wired-up terminal.
-    onReadyRef.current?.();
+    emitReady();
 
     // ResizeObserver to auto-fit when container size changes.
     // Guard against zero-dimension callbacks that fire when the parent
@@ -161,7 +162,7 @@ export default function TerminalView({
       try {
         fitAddon.fit();
         // Sync the updated cols/rows to the backend PTY
-        onResizeRef.current?.(term.cols, term.rows);
+        emitResize(term.cols, term.rows);
       } catch {
         // Ignore fit errors during unmount
       }
@@ -192,6 +193,7 @@ export default function TerminalView({
   return (
     <div
       ref={containerRef}
+      className="antialiased"
       style={{
         width: "100%",
         height: "100%",

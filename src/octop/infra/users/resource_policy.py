@@ -17,6 +17,7 @@ from octop.infra.utils.host_dirs import (
     assert_safe_host_path,
     host_path_text,
     is_host_filesystem_root,
+    is_multi_tenant_container,
     iter_local_backend_root_dirs,
     running_in_container,
 )
@@ -210,8 +211,8 @@ def workspace_root_dir_of(raw: Any) -> str | None:
 
 
 def effective_workspace_root_dir(raw: Any) -> str | None:
-    """Stored workspace-root policy, ignored when Octop runs in a container."""
-    if running_in_container():
+    """Stored workspace-root policy, ignored only in single-tenant containers."""
+    if running_in_container() and not is_multi_tenant_container():
         return None
     return workspace_root_dir_of(raw)
 
@@ -267,7 +268,7 @@ def normalize_workspace_root_dir(raw: str | None) -> str | None:
     """
     if raw is None or not str(raw).strip():
         return None
-    if running_in_container():
+    if running_in_container() and not is_multi_tenant_container():
         raise OctopError(
             ErrorCode.WORKSPACE_ROOT_CONTAINER_UNSUPPORTED,
             "workspace root policy is unavailable in container deployments",

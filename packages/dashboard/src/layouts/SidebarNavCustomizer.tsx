@@ -154,14 +154,14 @@ export default function SidebarNavCustomizer({
         style={{ width: 520, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 flex-row items-center justify-between gap-3 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {t("nav.customizeTitle")}
           </SheetTitle>
           <Button icon={<Plus size={14} />} onClick={addGroup}>
             {t("nav.newGroup")}
           </Button>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           <section className="mb-4">
             <div className="mb-1.5 text-xs font-semibold tracking-[0.04em] text-muted-foreground">
               {t("nav.ungrouped")}

@@ -1,24 +1,22 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { octopSettingsApi } from "../api/modules/settings";
+import { useAppQueryClient } from "../query/queryClient";
+import { queryKeys } from "../query/queryKeys";
 
 /** Whether tool-approval UI should show (HITL or command-guard require_approval). */
 export function useHitlEnabled(agentId?: string | null): boolean {
-  const [enabled, setEnabled] = useState(false);
+  const qc = useAppQueryClient();
+  const query = useQuery(
+    {
+      queryKey: queryKeys.agents.hitlEnabled(agentId),
+      queryFn: () =>
+        octopSettingsApi
+          .hitl(agentId)
+          .then((data) => Boolean(data.show_approval_ui))
+          .catch(() => false),
+    },
+    qc,
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-    void octopSettingsApi
-      .hitl(agentId)
-      .then((data) => {
-        if (!cancelled) setEnabled(Boolean(data.show_approval_ui));
-      })
-      .catch(() => {
-        if (!cancelled) setEnabled(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [agentId]);
-
-  return enabled;
+  return query.data ?? false;
 }

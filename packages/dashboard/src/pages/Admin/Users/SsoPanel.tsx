@@ -46,7 +46,7 @@ import {
   SSO_FOOTER_ACTIONS_CLASS,
   SSO_FOOTER_CLASS,
   SSO_FOOTER_META_CLASS,
-  SSO_FORM_CLASS,
+  SSO_SCROLL_FORM_CLASS as SSO_FORM_CLASS,
   SSO_GUIDE_CLASS,
   SSO_GUIDE_CURRENT_CLASS,
   SSO_GUIDE_DONE_CLASS,
@@ -58,7 +58,7 @@ import {
   SSO_PREVIEW_BTN_CLASS,
   SSO_PREVIEW_BTN_MUTED_CLASS,
   SSO_PREVIEW_HINT_CLASS,
-  SSO_PROVIDERS_CLASS,
+  SSO_SCROLL_PROVIDERS_CLASS as SSO_PROVIDERS_CLASS,
   SSO_REDIRECT_CARD_CLASS,
   SSO_REDIRECT_DOCS_CLASS,
   SSO_REDIRECT_HEADER_CLASS,
@@ -70,7 +70,7 @@ import {
   SSO_SECTION_HEADER_CLASS,
   SSO_SECTION_HINT_CLASS,
   SSO_SECTION_TITLE_CLASS,
-  SSO_STANDALONE_CLASS,
+  SSO_SCROLL_STANDALONE_CLASS as SSO_STANDALONE_CLASS,
   SSO_STANDALONE_META_CLASS,
   SSO_STANDALONE_TOOLBAR_CLASS,
   SSO_STATUS_DOT_OFF_CLASS,
@@ -353,7 +353,10 @@ export default function SsoPanel() {
 
   return (
     <div className={SSO_PROVIDERS_CLASS}>
-      <Spin spinning={loading}>
+      <Spin
+        spinning={loading}
+        className="flex min-h-0 flex-1 flex-col max-md:block [&>div]:flex [&>div]:min-h-0 [&>div]:flex-1 [&>div]:flex-col max-md:[&>div]:block"
+      >
         <Form<SsoFormValues>
           form={form}
           layout="vertical"
@@ -406,330 +409,347 @@ export default function SsoPanel() {
                 />
               </Form.Item>
             </div>
-            <div className={SSO_LAYOUT_CLASS}>
-              <aside className={SSO_ASIDE_CLASS}>
-                <div className={SSO_GUIDE_CLASS}>
-                  <div className={SSO_ASIDE_TITLE_CLASS}>
-                    {t("adminSso.guideTitle")}
-                  </div>
-                  <ol className={SSO_GUIDE_LIST_CLASS}>
-                    {GUIDE_STEPS.map((key, index) => {
-                      const done = guideStep > index;
-                      const current = guideStep === index;
-                      return (
-                        <li
-                          key={key}
-                          data-guide-state={
-                            done ? "done" : current ? "current" : undefined
-                          }
-                          className={cn(
-                            SSO_GUIDE_ITEM_CLASS,
-                            done && SSO_GUIDE_DONE_CLASS,
-                            current && SSO_GUIDE_CURRENT_CLASS,
-                          )}
-                        >
-                          <span className={SSO_GUIDE_INDEX_CLASS} aria-hidden>
-                            {done ? <Check size={12} /> : index + 1}
-                          </span>
-                          <span>{t(key)}</span>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </div>
-
-                <div className={SSO_ASIDE_CARD_CLASS}>
-                  <div className={SSO_ASIDE_TITLE_CLASS}>
-                    {t("adminSso.loginPreview")}
-                  </div>
-                  <div
-                    className={cn(
-                      SSO_PREVIEW_BTN_CLASS,
-                      !enabled && SSO_PREVIEW_BTN_MUTED_CLASS,
-                    )}
-                  >
-                    {t("login.oidcWith", {
-                      name: displayName.trim() || t("adminSso.statusUnnamed"),
-                    })}
-                  </div>
-                  {!enabled && (
-                    <p className={SSO_PREVIEW_HINT_CLASS}>
-                      {t("adminSso.loginPreviewDisabled")}
-                    </p>
-                  )}
-                </div>
-
-                <section className={SSO_REDIRECT_CARD_CLASS}>
-                  <div className={SSO_REDIRECT_HEADER_CLASS}>
-                    <h4 className={SSO_SECTION_TITLE_CLASS}>
-                      {t("adminSso.redirectUri")}
-                    </h4>
-                    <p className={SSO_SECTION_HINT_CLASS}>
-                      {t("adminSso.redirectUriHint")}
-                    </p>
-                  </div>
-                  <Space.Compact className={SSO_REDIRECT_ROW_CLASS}>
-                    <Tooltip title={redirectUri || undefined}>
-                      <Input
-                        readOnly
-                        value={redirectUri}
-                        className={SSO_REDIRECT_INPUT_CLASS}
-                        placeholder={t("adminSso.redirectUriEmpty")}
-                      />
-                    </Tooltip>
-                    <Button
-                      type="primary"
-                      icon={copied ? <Check size={15} /> : <Copy size={15} />}
-                      onClick={() => void copyRedirectUri()}
-                      disabled={!redirectUri}
-                      aria-label={t("adminSso.copyRedirectUri")}
-                    >
-                      {copied ? t("adminSso.copied") : t("adminSso.copy")}
-                    </Button>
-                  </Space.Compact>
-                  <Typography.Paragraph
-                    type="secondary"
-                    className={SSO_REDIRECT_DOCS_CLASS}
-                  >
-                    {t("adminSso.redirectUriDocs")}
-                  </Typography.Paragraph>
-                </section>
-
-                {testResult && (
-                  <Alert
-                    className={SSO_ALERT_CLASS}
-                    type={testResult.ok ? "success" : "error"}
-                    showIcon
-                    icon={
-                      testResult.ok ? (
-                        <CheckCircle2 size={16} />
-                      ) : (
-                        <XCircle size={16} />
-                      )
-                    }
-                    message={
-                      testResult.ok
-                        ? t("adminSso.testSuccess")
-                        : t("adminSso.testFailed")
-                    }
-                    description={testResult.detail}
-                    closable
-                    onClose={() => setTestResult(null)}
-                  />
-                )}
-              </aside>
-
-              <div>
-                <section className={SSO_SECTION_CLASS}>
-                  <div className={SSO_SECTION_HEADER_CLASS}>
-                    <h4 className={SSO_SECTION_TITLE_CLASS}>
-                      {t("adminSso.sectionProvider")}
-                    </h4>
-                    <p className={SSO_SECTION_HINT_CLASS}>
-                      {t("adminSso.sectionProviderHint")}
-                    </p>
-                  </div>
-
-                  <div className="mb-3.5 flex flex-col gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      {t("adminSso.presetsLabel")}
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      {IDP_PRESETS.map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          className={cn(
-                            PRESET_CHIP_CLASS,
-                            activePreset === preset.id &&
-                              PRESET_CHIP_ACTIVE_CLASS,
-                          )}
-                          onClick={() => applyPreset(preset)}
-                        >
-                          {t(preset.labelKey)}
-                        </button>
-                      ))}
+            <div className="flex min-h-0 flex-1 flex-col max-md:block">
+              <div className="min-h-0 flex-1 overflow-y-auto pr-2 scrollbar-gutter-stable max-md:flex-none max-md:overflow-visible max-md:pr-0 max-md:scrollbar-gutter-auto">
+                <div className={SSO_LAYOUT_CLASS}>
+                  <aside className={SSO_ASIDE_CLASS}>
+                    <div className={SSO_GUIDE_CLASS}>
+                      <div className={SSO_ASIDE_TITLE_CLASS}>
+                        {t("adminSso.guideTitle")}
+                      </div>
+                      <ol className={SSO_GUIDE_LIST_CLASS}>
+                        {GUIDE_STEPS.map((key, index) => {
+                          const done = guideStep > index;
+                          const current = guideStep === index;
+                          return (
+                            <li
+                              key={key}
+                              data-guide-state={
+                                done ? "done" : current ? "current" : undefined
+                              }
+                              className={cn(
+                                SSO_GUIDE_ITEM_CLASS,
+                                done && SSO_GUIDE_DONE_CLASS,
+                                current && SSO_GUIDE_CURRENT_CLASS,
+                              )}
+                            >
+                              <span
+                                className={SSO_GUIDE_INDEX_CLASS}
+                                aria-hidden
+                              >
+                                {done ? <Check size={12} /> : index + 1}
+                              </span>
+                              <span>{t(key)}</span>
+                            </li>
+                          );
+                        })}
+                      </ol>
                     </div>
-                  </div>
 
-                  <Form.Item
-                    name="display_name"
-                    label={t("adminSso.displayName")}
-                    rules={[
-                      {
-                        required: true,
-                        message: t("adminSso.displayNameRequired"),
-                      },
-                    ]}
-                  >
-                    <Input placeholder={t("adminSso.displayNamePlaceholder")} />
-                  </Form.Item>
-                  <Form.Item
-                    name="issuer"
-                    label={t("adminSso.issuer")}
-                    extra={t("adminSso.issuerHint")}
-                    rules={[
-                      {
-                        required: true,
-                        type: "url",
-                        message: t("adminSso.issuerRequired"),
-                      },
-                    ]}
-                    getValueFromEvent={(e: ChangeEvent<HTMLInputElement>) =>
-                      e.target.value
-                    }
-                  >
-                    <Input
-                      placeholder={issuerPlaceholder}
-                      onBlur={(e) => {
-                        const next = normalizeIssuer(e.target.value);
-                        if (next !== e.target.value) {
-                          form.setFieldValue("issuer", next);
-                          if (!hydratingRef.current) setDirty(true);
-                        }
-                      }}
-                    />
-                  </Form.Item>
-                </section>
+                    <div className={SSO_ASIDE_CARD_CLASS}>
+                      <div className={SSO_ASIDE_TITLE_CLASS}>
+                        {t("adminSso.loginPreview")}
+                      </div>
+                      <div
+                        className={cn(
+                          SSO_PREVIEW_BTN_CLASS,
+                          !enabled && SSO_PREVIEW_BTN_MUTED_CLASS,
+                        )}
+                      >
+                        {t("login.oidcWith", {
+                          name:
+                            displayName.trim() || t("adminSso.statusUnnamed"),
+                        })}
+                      </div>
+                      {!enabled && (
+                        <p className={SSO_PREVIEW_HINT_CLASS}>
+                          {t("adminSso.loginPreviewDisabled")}
+                        </p>
+                      )}
+                    </div>
 
-                <section className={SSO_SECTION_CLASS}>
-                  <div className={SSO_SECTION_HEADER_CLASS}>
-                    <h4 className={SSO_SECTION_TITLE_CLASS}>
-                      {t("adminSso.sectionCredentials")}
-                    </h4>
-                    <p className={SSO_SECTION_HINT_CLASS}>
-                      {t("adminSso.sectionCredentialsHint")}
-                    </p>
-                  </div>
-                  <div className={SSO_FIELD_GRID_CLASS}>
-                    <Form.Item
-                      name="client_id"
-                      label={t("adminSso.clientId")}
-                      rules={[
-                        {
-                          required: true,
-                          message: t("adminSso.clientIdRequired"),
-                        },
-                      ]}
-                    >
-                      <Input autoComplete="off" />
-                    </Form.Item>
-                    <Form.Item
-                      name="client_secret"
-                      label={
-                        <span className={SSO_SECRET_LABEL_CLASS}>
-                          {t("adminSso.clientSecret")}
-                          {hasClientSecret && (
-                            <Tag className={SSO_SECRET_TAG_CLASS}>
-                              <Lock size={11} />
-                              {t("adminSso.clientSecretConfiguredTag")}
-                            </Tag>
-                          )}
-                        </span>
-                      }
-                      extra={
-                        hasClientSecret
-                          ? t("adminSso.clientSecretConfigured")
-                          : t("adminSso.clientSecretHint")
-                      }
-                    >
-                      <Input.Password
-                        autoComplete="new-password"
-                        placeholder={
-                          hasClientSecret
-                            ? t("adminSso.clientSecretPlaceholder")
-                            : undefined
-                        }
-                      />
-                    </Form.Item>
-                  </div>
-                  <Form.Item
-                    name="scopes"
-                    label={t("adminSso.scopes")}
-                    rules={[
-                      {
-                        validator: async (_, value: string[] | undefined) => {
-                          if (!value || value.length === 0) {
-                            throw new Error(t("adminSso.scopesRequired"));
+                    <section className={SSO_REDIRECT_CARD_CLASS}>
+                      <div className={SSO_REDIRECT_HEADER_CLASS}>
+                        <h4 className={SSO_SECTION_TITLE_CLASS}>
+                          {t("adminSso.redirectUri")}
+                        </h4>
+                        <p className={SSO_SECTION_HINT_CLASS}>
+                          {t("adminSso.redirectUriHint")}
+                        </p>
+                      </div>
+                      <Space.Compact className={SSO_REDIRECT_ROW_CLASS}>
+                        <Tooltip title={redirectUri || undefined}>
+                          <Input
+                            readOnly
+                            value={redirectUri}
+                            className={SSO_REDIRECT_INPUT_CLASS}
+                            placeholder={t("adminSso.redirectUriEmpty")}
+                          />
+                        </Tooltip>
+                        <Button
+                          type="primary"
+                          icon={
+                            copied ? <Check size={15} /> : <Copy size={15} />
                           }
-                        },
-                      },
-                    ]}
-                  >
-                    <Select
-                      mode="tags"
-                      tokenSeparators={[",", " "]}
-                      options={SCOPE_OPTIONS}
-                      placeholder={t("adminSso.scopesPlaceholder")}
-                    />
-                  </Form.Item>
-                </section>
+                          onClick={() => void copyRedirectUri()}
+                          disabled={!redirectUri}
+                          aria-label={t("adminSso.copyRedirectUri")}
+                        >
+                          {copied ? t("adminSso.copied") : t("adminSso.copy")}
+                        </Button>
+                      </Space.Compact>
+                      <Typography.Paragraph
+                        type="secondary"
+                        className={SSO_REDIRECT_DOCS_CLASS}
+                      >
+                        {t("adminSso.redirectUriDocs")}
+                      </Typography.Paragraph>
+                    </section>
 
-                <Collapse
-                  ghost
-                  className={SSO_ADVANCED_CLASS}
-                  items={[
-                    {
-                      key: "advanced",
-                      label: t("adminSso.sectionAdvanced"),
-                      children: (
+                    {testResult && (
+                      <Alert
+                        className={SSO_ALERT_CLASS}
+                        type={testResult.ok ? "success" : "error"}
+                        showIcon
+                        icon={
+                          testResult.ok ? (
+                            <CheckCircle2 size={16} />
+                          ) : (
+                            <XCircle size={16} />
+                          )
+                        }
+                        message={
+                          testResult.ok
+                            ? t("adminSso.testSuccess")
+                            : t("adminSso.testFailed")
+                        }
+                        description={testResult.detail}
+                        closable
+                        onClose={() => setTestResult(null)}
+                      />
+                    )}
+                  </aside>
+
+                  <div>
+                    <section className={SSO_SECTION_CLASS}>
+                      <div className={SSO_SECTION_HEADER_CLASS}>
+                        <h4 className={SSO_SECTION_TITLE_CLASS}>
+                          {t("adminSso.sectionProvider")}
+                        </h4>
+                        <p className={SSO_SECTION_HINT_CLASS}>
+                          {t("adminSso.sectionProviderHint")}
+                        </p>
+                      </div>
+
+                      <div className="mb-3.5 flex flex-col gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {t("adminSso.presetsLabel")}
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {IDP_PRESETS.map((preset) => (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              className={cn(
+                                PRESET_CHIP_CLASS,
+                                activePreset === preset.id &&
+                                  PRESET_CHIP_ACTIVE_CLASS,
+                              )}
+                              onClick={() => applyPreset(preset)}
+                            >
+                              {t(preset.labelKey)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <Form.Item
+                        name="display_name"
+                        label={t("adminSso.displayName")}
+                        rules={[
+                          {
+                            required: true,
+                            message: t("adminSso.displayNameRequired"),
+                          },
+                        ]}
+                      >
+                        <Input
+                          placeholder={t("adminSso.displayNamePlaceholder")}
+                        />
+                      </Form.Item>
+                      <Form.Item
+                        name="issuer"
+                        label={t("adminSso.issuer")}
+                        extra={t("adminSso.issuerHint")}
+                        rules={[
+                          {
+                            required: true,
+                            type: "url",
+                            message: t("adminSso.issuerRequired"),
+                          },
+                        ]}
+                        getValueFromEvent={(e: ChangeEvent<HTMLInputElement>) =>
+                          e.target.value
+                        }
+                      >
+                        <Input
+                          placeholder={issuerPlaceholder}
+                          onBlur={(e) => {
+                            const next = normalizeIssuer(e.target.value);
+                            if (next !== e.target.value) {
+                              form.setFieldValue("issuer", next);
+                              if (!hydratingRef.current) setDirty(true);
+                            }
+                          }}
+                        />
+                      </Form.Item>
+                    </section>
+
+                    <section className={SSO_SECTION_CLASS}>
+                      <div className={SSO_SECTION_HEADER_CLASS}>
+                        <h4 className={SSO_SECTION_TITLE_CLASS}>
+                          {t("adminSso.sectionCredentials")}
+                        </h4>
+                        <p className={SSO_SECTION_HINT_CLASS}>
+                          {t("adminSso.sectionCredentialsHint")}
+                        </p>
+                      </div>
+                      <div className={SSO_FIELD_GRID_CLASS}>
                         <Form.Item
-                          name="dashboard_origin"
-                          label={t("adminSso.dashboardOrigin")}
-                          extra={t("adminSso.dashboardOriginHint")}
+                          name="client_id"
+                          label={t("adminSso.clientId")}
                           rules={[
                             {
-                              type: "url",
-                              message: t("adminSso.dashboardOriginInvalid"),
+                              required: true,
+                              message: t("adminSso.clientIdRequired"),
                             },
                           ]}
                         >
-                          <Input placeholder="https://octop.example.com" />
+                          <Input autoComplete="off" />
                         </Form.Item>
-                      ),
-                    },
-                  ]}
-                />
-
-                <div className={SSO_FOOTER_CLASS}>
-                  <div className={SSO_FOOTER_ACTIONS_CLASS}>
-                    <Button
-                      type="primary"
-                      htmlType="submit"
-                      icon={<Save size={15} />}
-                      loading={saving}
-                    >
-                      {t("adminSso.save")}
-                    </Button>
-                    <Button
-                      icon={<FlaskConical size={15} />}
-                      loading={testing}
-                      disabled={dirty}
-                      onClick={() => void testConnection()}
-                    >
-                      {t("adminSso.testConnection")}
-                    </Button>
-                    {dirty && (
-                      <Button
-                        type="link"
-                        onClick={() => void loadConfig()}
-                        disabled={saving || loading}
+                        <Form.Item
+                          name="client_secret"
+                          label={
+                            <span className={SSO_SECRET_LABEL_CLASS}>
+                              {t("adminSso.clientSecret")}
+                              {hasClientSecret && (
+                                <Tag className={SSO_SECRET_TAG_CLASS}>
+                                  <Lock size={11} />
+                                  {t("adminSso.clientSecretConfiguredTag")}
+                                </Tag>
+                              )}
+                            </span>
+                          }
+                          extra={
+                            hasClientSecret
+                              ? t("adminSso.clientSecretConfigured")
+                              : t("adminSso.clientSecretHint")
+                          }
+                        >
+                          <Input.Password
+                            autoComplete="new-password"
+                            placeholder={
+                              hasClientSecret
+                                ? t("adminSso.clientSecretPlaceholder")
+                                : undefined
+                            }
+                          />
+                        </Form.Item>
+                      </div>
+                      <Form.Item
+                        name="scopes"
+                        label={t("adminSso.scopes")}
+                        rules={[
+                          {
+                            required: true,
+                            message: t("adminSso.scopesRequired"),
+                            validator: async (
+                              _,
+                              value: string[] | undefined,
+                            ) => {
+                              if (!value || value.length === 0) {
+                                throw new Error(t("adminSso.scopesRequired"));
+                              }
+                            },
+                          },
+                        ]}
                       >
-                        {t("adminSso.discard")}
-                      </Button>
-                    )}
+                        <Select
+                          mode="tags"
+                          tokenSeparators={[",", " "]}
+                          options={SCOPE_OPTIONS}
+                          placeholder={t("adminSso.scopesPlaceholder")}
+                        />
+                      </Form.Item>
+                    </section>
+
+                    <Collapse
+                      ghost
+                      className={SSO_ADVANCED_CLASS}
+                      items={[
+                        {
+                          key: "advanced",
+                          label: t("adminSso.sectionAdvanced"),
+                          children: (
+                            <Form.Item
+                              name="dashboard_origin"
+                              label={t("adminSso.dashboardOrigin")}
+                              extra={t("adminSso.dashboardOriginHint")}
+                              rules={[
+                                {
+                                  type: "url",
+                                  message: t("adminSso.dashboardOriginInvalid"),
+                                },
+                              ]}
+                            >
+                              <Input placeholder="https://octop.example.com" />
+                            </Form.Item>
+                          ),
+                        },
+                      ]}
+                    />
                   </div>
-                  <div className={SSO_FOOTER_META_CLASS}>
-                    {dirty ? (
-                      <span className={SSO_DIRTY_HINT_CLASS}>
-                        {t("adminSso.unsavedChanges")}
-                      </span>
-                    ) : (
-                      <span className={SSO_TEST_HINT_CLASS}>
-                        {t("adminSso.testHint")}
-                      </span>
-                    )}
-                  </div>
+                </div>
+              </div>
+
+              <div className={SSO_FOOTER_CLASS}>
+                <div className={SSO_FOOTER_ACTIONS_CLASS}>
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    icon={<Save size={15} />}
+                    loading={saving}
+                  >
+                    {t("adminSso.save")}
+                  </Button>
+                  <Button
+                    icon={<FlaskConical size={15} />}
+                    loading={testing}
+                    disabled={dirty}
+                    onClick={() => void testConnection()}
+                  >
+                    {t("adminSso.testConnection")}
+                  </Button>
+                  {dirty && (
+                    <Button
+                      type="link"
+                      onClick={() => void loadConfig()}
+                      disabled={saving || loading}
+                    >
+                      {t("adminSso.discard")}
+                    </Button>
+                  )}
+                </div>
+                <div className={SSO_FOOTER_META_CLASS}>
+                  {dirty ? (
+                    <span className={SSO_DIRTY_HINT_CLASS}>
+                      {t("adminSso.unsavedChanges")}
+                    </span>
+                  ) : (
+                    <span className={SSO_TEST_HINT_CLASS}>
+                      {t("adminSso.testHint")}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

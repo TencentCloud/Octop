@@ -177,7 +177,7 @@ def _transfer(source: sqlite3.Connection, conn: psycopg.Connection[Any]) -> dict
         row[0]
         for row in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     }
-    # PostgreSQL keeps search docs and v35 knowledge bytes in PG-only tables.
+    # PostgreSQL keeps search docs and v36 knowledge bytes in PG-only tables.
     if (
         target_tables - tables != {"thread_search_docs", "knowledge_blobs"}
         or tables - target_tables

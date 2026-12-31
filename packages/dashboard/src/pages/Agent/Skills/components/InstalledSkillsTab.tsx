@@ -368,25 +368,44 @@ export default function InstalledSkillsTab({
                 onClick={() =>
                   void exportSkills(selectedSkills.map((skill) => skill.slug))
                 }
+                data-responsive-icon-btn="true"
+                title={t("skills.exportSelected", {
+                  count: selectedSkills.length,
+                })}
+                aria-label={t("skills.exportSelected", {
+                  count: selectedSkills.length,
+                })}
               >
                 <FileDown size={14} />
-                {t("skills.exportSelected", { count: selectedSkills.length })}
+                <span className="octop-btn-label">
+                  {t("skills.exportSelected", { count: selectedSkills.length })}
+                </span>
               </button>
               <button
                 type="button"
                 className={TOOLBAR_BTN_CLASS}
+                data-responsive-icon-btn="true"
+                title={t("skills.importSkills")}
+                aria-label={t("skills.importSkills")}
                 onClick={() => setImportModalOpen(true)}
               >
                 <Download size={14} />
-                {t("skills.importSkills")}
+                <span className="octop-btn-label">
+                  {t("skills.importSkills")}
+                </span>
               </button>
               <button
                 type="button"
                 className={TOOLBAR_BTN_PRIMARY_CLASS}
+                data-responsive-icon-btn="true"
+                title={t("skills.createSkill")}
+                aria-label={t("skills.createSkill")}
                 onClick={handleCreate}
               >
                 <Plus size={14} />
-                {t("skills.createSkill")}
+                <span className="octop-btn-label">
+                  {t("skills.createSkill")}
+                </span>
               </button>
             </>
           ) : null}

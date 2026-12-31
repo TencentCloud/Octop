@@ -5,6 +5,8 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type HTMLAttributes,
+  type InputHTMLAttributes,
 } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import { CalendarIcon, ChevronLeft, ChevronRight } from "lucide-react";
@@ -56,7 +58,7 @@ function CalendarPanel({
           type="button"
           aria-label={uiText("上个月", "Previous month")}
           onClick={() => setView(view.subtract(1, "month"))}
-          className="flex size-7 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="flex size-7 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12"
         >
           <ChevronLeft className="size-4" />
         </button>
@@ -67,7 +69,7 @@ function CalendarPanel({
           type="button"
           aria-label={uiText("下个月", "Next month")}
           onClick={() => setView(view.add(1, "month"))}
-          className="flex size-7 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="flex size-7 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12"
         >
           <ChevronRight className="size-4" />
         </button>
@@ -110,7 +112,7 @@ function CalendarPanel({
           <button
             type="button"
             onClick={onClear}
-            className="text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 rounded-sm"
+            className="text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 rounded-sm"
           >
             {uiText("清除", "Clear")}
           </button>
@@ -129,14 +131,13 @@ export function DatePicker({
   placeholder = uiText("选择日期", "Select date"),
   disabled,
   allowClear = true,
-  picker: _picker,
   disabledDate,
   size = "middle",
   status,
   className,
   style,
   ...rest
-}: {
+}: Omit<HTMLAttributes<HTMLDivElement>, "onChange" | "defaultValue"> & {
   value?: unknown;
   defaultValue?: unknown;
   onChange?: (date: Dayjs | null, dateString: string) => void;
@@ -145,13 +146,11 @@ export function DatePicker({
   placeholder?: string;
   disabled?: boolean;
   allowClear?: boolean;
-  picker?: string;
   disabledDate?: (date: Dayjs) => boolean;
   size?: "small" | "middle" | "large";
   status?: "error" | "warning";
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   const [inner, setInner] = useState<Dayjs | null>(() => toDayjs(defaultValue));
   const current = value !== undefined ? toDayjs(value) : inner;
@@ -178,9 +177,10 @@ export function DatePicker({
         ref={anchorRef}
         onClick={() => !disabled && setOpen(!open)}
         className={cn(
-          "flex w-full cursor-pointer items-center gap-2 rounded-md border border-input bg-transparent px-3 shadow-xs transition-[color,box-shadow] dark:bg-input/30 dark:hover:bg-input/50",
+          "flex w-full cursor-pointer items-center gap-2 rounded-[8px] border border-input bg-background-primary-default px-3 shadow-(--shadow-surface) transition-[color,border-color,box-shadow,background-color] duration-150 hover:border-border-button-hover dark:hover:bg-(--chip)",
           size === "small" ? "h-8 text-xs" : size === "large" ? "h-10" : "h-9",
-          open && "border-ring ring-[3px] ring-ring/50",
+          open &&
+            "border-(--border-strong) ring-2 ring-black/8 dark:ring-white/12",
           status === "error" && "border-destructive",
           disabled && "cursor-not-allowed opacity-50",
         )}
@@ -249,7 +249,7 @@ function RangePicker({
   className,
   style,
   ...rest
-}: {
+}: Omit<HTMLAttributes<HTMLDivElement>, "onChange" | "defaultValue"> & {
   value?: unknown;
   defaultValue?: unknown;
   onChange?: (
@@ -265,7 +265,6 @@ function RangePicker({
   status?: "error" | "warning";
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   const readPair = (input: unknown): [Dayjs | null, Dayjs | null] => {
     if (!Array.isArray(input) || input.length === 0) return [null, null];
@@ -300,12 +299,12 @@ function RangePicker({
   return (
     <div
       className={cn(
-        "flex w-full items-center gap-1.5 rounded-md border bg-transparent px-3 shadow-xs transition-[color,box-shadow] dark:bg-input/30",
+        "flex w-full items-center gap-1.5 rounded-[8px] border bg-background-primary-default px-3 shadow-(--shadow-surface) transition-[color,border-color,box-shadow,background-color] duration-150 hover:border-border-button-hover",
         height,
         status === "error" && "border-destructive",
         status === "warning" && "border-warning",
         !status &&
-          "border-input focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
+          "border-input focus-within:border-(--border-strong) focus-within:ring-2 focus-within:ring-black/8 dark:focus-within:ring-white/12",
         disabled && "cursor-not-allowed opacity-50",
         className,
       )}
@@ -376,7 +375,10 @@ export function TimePicker({
   className,
   style,
   ...rest
-}: {
+}: Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "value" | "defaultValue" | "onChange" | "type"
+> & {
   value?: unknown;
   defaultValue?: unknown;
   onChange?: (time: Dayjs | null, timeString: string) => void;
@@ -385,7 +387,6 @@ export function TimePicker({
   disabled?: boolean;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   const [inner, setInner] = useState<Dayjs | null>(() => toDayjs(defaultValue));
   const current = value !== undefined ? toDayjs(value) : inner;
@@ -404,7 +405,7 @@ export function TimePicker({
         onChange?.(next, next ? next.format(format) : "");
       }}
       className={cn(
-        "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm text-foreground shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30",
+        "h-9 w-full rounded-[8px] border border-input bg-background-primary-default px-3 text-sm text-foreground shadow-(--shadow-surface) outline-none transition-[color,border-color,box-shadow,background-color] duration-150 hover:border-border-button-hover focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 disabled:opacity-50 dark:focus-visible:ring-white/12",
         className,
       )}
       style={style}

@@ -111,11 +111,12 @@ export function ChatNavScopeEmpty({
       </p>
       <Button
         type="button"
-        variant="link"
+        variant="outline"
         size="sm"
-        className="cursor-pointer border-0 bg-transparent p-0 text-left text-[13px] font-medium text-primary hover:underline"
+        className="mt-1 inline-flex h-7.5 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-input bg-card px-3 text-xs leading-none font-medium text-foreground shadow-none transition-[background-color,border-color,color] duration-150 hover:border-(--border-strong) hover:bg-muted focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-1"
         onClick={onCreate}
       >
+        <Plus size={13} strokeWidth={2} aria-hidden />
         {scope === "experts" ? t(action.key) : t(action.key, action.fallback)}
       </Button>
     </div>

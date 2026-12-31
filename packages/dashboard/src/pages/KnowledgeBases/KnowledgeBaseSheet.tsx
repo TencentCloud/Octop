@@ -10,6 +10,7 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  message,
 } from "@octop/ui";
 import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
 import {
@@ -52,7 +53,6 @@ export function KnowledgeBaseSheet({
     iconName,
     iconUrl,
     isMobile,
-    message,
     pendingAvatarFile,
     saveBase,
     setAvatarBusy,
@@ -77,12 +77,17 @@ export function KnowledgeBaseSheet({
         style={{ width: isMobile ? "100%" : 520, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {t(editingBaseId ? "knowledgeBases.edit" : "knowledgeBases.create")}
           </SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
-          <Form form={baseForm} layout="vertical" requiredMark={false}>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
+          <Form
+            form={baseForm}
+            layout="vertical"
+            requiredMark={false}
+            className="flex flex-col gap-3"
+          >
             <Form.Item name="icon_name" hidden>
               <Input />
             </Form.Item>
@@ -273,13 +278,15 @@ export function KnowledgeBaseSheet({
                 </ResourceVisibilityGate>
               )}
             </div>
-            <KnowledgeBaseConfigFields
-              key={`${editingBaseId ?? "create"}-${baseDrawerOpen ? "open" : "closed"}`}
-              value={baseConfig}
-              globalDefaults={capability ?? undefined}
-              isEditing={Boolean(editingBaseId)}
-              onChange={setBaseConfig}
-            />
+            <div className="border-t border-border pt-3">
+              <KnowledgeBaseConfigFields
+                key={`${editingBaseId ?? "create"}-${baseDrawerOpen ? "open" : "closed"}`}
+                value={baseConfig}
+                globalDefaults={capability ?? undefined}
+                isEditing={Boolean(editingBaseId)}
+                onChange={setBaseConfig}
+              />
+            </div>
           </Form>
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">

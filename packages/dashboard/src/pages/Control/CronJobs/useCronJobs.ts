@@ -1,9 +1,16 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useLayoutEffect,
+} from "react";
 import type { Dayjs } from "dayjs";
 import { useTranslation } from "react-i18next";
+import { useCommittedRef } from "@octop/ui";
 import { octopCronApi } from "@/api/modules/cronjob";
 import { octopThreadsApi } from "@/api/modules/octopThreads";
-import { useAgent } from "@/context/AgentContext";
+import { useAgent, useAgentStore } from "@/context/AgentContext";
 import type { CronJobSpecOutput, OctopCronRow } from "@/api/types";
 import {
   LATEST_SESSION_TARGET,
@@ -275,6 +282,7 @@ function toOctopPatchBody(values: CronJobFormValues) {
 
 export function useCronJobs() {
   const { t } = useTranslation();
+  const agentStore = useAgentStore();
   const { activeAgentId, activeAgent } = useAgent((state) => ({
     activeAgentId: state.activeAgentId,
     activeAgent: state.activeAgent,
@@ -292,14 +300,11 @@ export function useCronJobs() {
   const [refreshing, setRefreshing] = useState(false);
   const [cronTimezone, setCronTimezone] = useState("UTC");
   const fetchGenRef = useRef(0);
-  const timezoneRef = useRef(cronTimezone);
-  timezoneRef.current = cronTimezone;
-  const activeAgentRef = useRef(activeAgentId);
-  activeAgentRef.current = activeAgentId;
-  const canManageRef = useRef(canManageJobs);
-  canManageRef.current = canManageJobs;
-  const jobsOwnerRef = useRef<string | null>(null);
-  jobsOwnerRef.current = jobsOwnerId;
+  const timezoneRef = useCommittedRef(cronTimezone);
+  const jobsOwnerRef = useRef<string | null>(jobsOwnerId);
+  useLayoutEffect(() => {
+    jobsOwnerRef.current = jobsOwnerId;
+  });
   /** Per-agent list cache — instant paint when hopping back to an expert. */
   const jobsCacheRef = useRef(new Map<string, CronJob[]>());
   const threadChannelsRef = useRef(new Map<string, string>());
@@ -329,22 +334,25 @@ export function useCronJobs() {
     [],
   );
 
-  const writeJobs = useCallback((agentId: string, next: CronJob[]) => {
-    jobsCacheRef.current.set(agentId, next);
-    if (activeAgentRef.current === agentId) {
-      setJobs(next);
-      setJobsOwnerId(agentId);
-      jobsOwnerRef.current = agentId;
-    }
-  }, []);
+  const writeJobs = useCallback(
+    (agentId: string, next: CronJob[]) => {
+      jobsCacheRef.current.set(agentId, next);
+      if (agentStore.getState().activeAgentId === agentId) {
+        setJobs(next);
+        setJobsOwnerId(agentId);
+        jobsOwnerRef.current = agentId;
+      }
+    },
+    [agentStore],
+  );
 
   const patchJobs = useCallback(
     (agentId: string, updater: (prev: CronJob[]) => CronJob[]) => {
-      const prev =
-        activeAgentRef.current === agentId
-          ? undefined
-          : (jobsCacheRef.current.get(agentId) ?? []);
-      if (activeAgentRef.current === agentId) {
+      const isActive = agentStore.getState().activeAgentId === agentId;
+      const prev = isActive
+        ? undefined
+        : (jobsCacheRef.current.get(agentId) ?? []);
+      if (isActive) {
         setJobs((live) => {
           const next = updater(live);
           jobsCacheRef.current.set(agentId, next);
@@ -356,7 +364,7 @@ export function useCronJobs() {
         jobsCacheRef.current.set(agentId, updater(prev ?? []));
       }
     },
-    [],
+    [agentStore],
   );
 
   useEffect(() => {
@@ -376,7 +384,7 @@ export function useCronJobs() {
 
   // Timezone is display-only — remap without APIs or loading toggles.
   useEffect(() => {
-    const agentId = activeAgentRef.current;
+    const agentId = agentStore.getState().activeAgentId;
     setJobs((prev) => {
       if (prev.length === 0) return prev;
       let changed = false;
@@ -393,12 +401,13 @@ export function useCronJobs() {
       }
       return changed ? next : prev;
     });
-  }, [cronTimezone]);
+  }, [agentStore, cronTimezone]);
 
   const fetchJobs = useCallback(
     async (opts?: { soft?: boolean }) => {
-      const agentId = activeAgentRef.current;
-      if (!agentId || !canManageRef.current) {
+      const { activeAgentId: agentId, activeAgent: currentAgent } =
+        agentStore.getState();
+      if (!agentId || currentAgent?.is_owner !== true) {
         setJobs([]);
         setJobsOwnerId(null);
         jobsOwnerRef.current = null;
@@ -460,7 +469,7 @@ export function useCronJobs() {
         }
       }
     },
-    [resolveThreadChannels, t, writeJobs],
+    [agentStore, resolveThreadChannels, t, timezoneRef, writeJobs],
   );
 
   // Expert switch: paint cache immediately, revalidate in background.

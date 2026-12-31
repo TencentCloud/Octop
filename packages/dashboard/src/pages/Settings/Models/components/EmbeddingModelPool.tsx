@@ -2,7 +2,7 @@
  * EmbeddingModelPool — list all enabled embedding models (no preferred/default).
  */
 import { useMemo, useState } from "react";
-import { Check, Info, X, Zap } from "lucide-react";
+import { Info, Zap } from "lucide-react";
 import { Button, Empty, Space, Tag, Tooltip, cn } from "@octop/ui";
 import { Link } from "react-router-dom";
 import { message } from "@/utils/message";
@@ -66,9 +66,6 @@ export function EmbeddingModelPool({
 }: EmbeddingModelPoolProps) {
   const { t } = useTranslation();
   const [testingKey, setTestingKey] = useState<string | null>(null);
-  const [testResults, setTestResults] = useState<
-    Map<string, "success" | "failure">
-  >(new Map());
 
   const entries = useMemo(() => {
     const out: PoolEntry[] = [];
@@ -133,20 +130,10 @@ export function EmbeddingModelPool({
             time: result.latency_ms ?? 0,
           }),
         );
-        setTestResults((prev) => new Map(prev).set(key, "success"));
-        window.setTimeout(() => {
-          setTestResults((prev) => {
-            const next = new Map(prev);
-            next.delete(key);
-            return next;
-          });
-        }, 2500);
       } else {
         message.error(
           t("models.testFailed", { error: result.error ?? "unknown" }),
         );
-        setTestResults((prev) => new Map(prev).set(key, "failure"));
-        // Keep failure icon until the next test attempt.
       }
     } catch (err) {
       message.error(
@@ -154,7 +141,6 @@ export function EmbeddingModelPool({
           error: err instanceof Error ? err.message : String(err),
         }),
       );
-      setTestResults((prev) => new Map(prev).set(key, "failure"));
     } finally {
       setTestingKey(null);
     }
@@ -241,7 +227,6 @@ export function EmbeddingModelPool({
               {group.models.map((model) => {
                 const key = `${group.providerName}/${model.id}`;
                 const isTesting = testingKey === key;
-                const testState = testResults.get(key);
                 return (
                   <div key={key} className={POOL_MODEL_ROW_CLASS}>
                     <div className={POOL_MODEL_INFO_CLASS}>
@@ -260,34 +245,12 @@ export function EmbeddingModelPool({
                     <div className={POOL_MODEL_ACTIONS_CLASS}>
                       {isTesting ? (
                         <Button type="text" size="small" loading />
-                      ) : testState === "success" ? (
-                        <Tooltip title={t("models.testConnection")}>
-                          <Check size={14} style={{ color: "#52c41a" }} />
-                        </Tooltip>
-                      ) : testState === "failure" ? (
-                        <Tooltip title={t("models.embeddingPoolRetest")}>
-                          <Button
-                            type="text"
-                            size="small"
-                            danger
-                            icon={<X size={14} />}
-                            onClick={() =>
-                              void handleTest({
-                                providerId: group.providerId,
-                                providerName: group.providerName,
-                                providerDisplayName: group.providerDisplayName,
-                                providerKind: group.providerKind,
-                                model,
-                              })
-                            }
-                          />
-                        </Tooltip>
                       ) : (
                         <Tooltip title={t("models.testConnection")}>
                           <Button
                             type="text"
                             size="small"
-                            icon={<Zap size={14} />}
+                            icon={<Zap size={16} />}
                             onClick={() =>
                               void handleTest({
                                 providerId: group.providerId,

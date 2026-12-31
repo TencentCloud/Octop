@@ -8,7 +8,7 @@
  *     with local model list, download, and delete UI
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { App, Form } from "@octop/ui";
+import { Form, message, Modal } from "@octop/ui";
 
 import { useTranslation } from "react-i18next";
 import { request } from "@/api/request";
@@ -82,7 +82,6 @@ type LocalRuntimeArgs = {
 
 export function useProviderLocalModels(args: LocalRuntimeArgs) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const {
     apiPrefix,
     downloadProgressModel,
@@ -165,7 +164,17 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
         );
       }
     },
-    [apiPrefix, draftModels, form, isOnnx, onSaved, provider.id, t],
+    [
+      apiPrefix,
+      draftModels,
+      form,
+      isOnnx,
+      onSaved,
+      provider.id,
+      setDraftModels,
+      setFormDirty,
+      t,
+    ],
   );
 
   const stopOllamaPolling = useCallback(() => {
@@ -198,7 +207,7 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
     } finally {
       setLoadingOllama(false);
     }
-  }, []);
+  }, [setDownloadedIds]);
 
   const pollOllamaDownloads = useCallback(async () => {
     try {
@@ -339,7 +348,7 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
   };
 
   const handleOllamaDelete = (model: OllamaModelResponse) => {
-    modal.confirm({
+    Modal.confirm({
       title: t("models.localDeleteModel"),
       content: t("models.localDeleteConfirm", { name: model.name }),
       okText: t("common.delete"),
@@ -363,7 +372,7 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
   };
 
   const handleCancelOllamaDownload = (task: OllamaDownloadTaskResponse) => {
-    modal.confirm({
+    Modal.confirm({
       title: t("models.localCancelDownload"),
       content: t("models.localCancelDownloadConfirm", { repo: task.name }),
       okText: t("models.localCancelDownload"),
@@ -417,7 +426,7 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
         setDownloadedIds([]);
       }
     }
-  }, [isOllama, isOnnx, onOnnxDepsChange]);
+  }, [isOllama, isOnnx, onOnnxDepsChange, setDownloadedIds]);
 
   const formatSizeGb = useCallback(
     (sizeGb?: number | null) => {
@@ -443,14 +452,20 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
         message.error(error || t("models.onnxDownloadFailed"));
       }
     },
-    [enableModelAfterDownload, refreshDownloadedIds, t],
+    [
+      enableModelAfterDownload,
+      refreshDownloadedIds,
+      setDownloadProgressOpen,
+      setDownloadingIds,
+      t,
+    ],
   );
 
   const dismissDownloadProgressToBackground = useCallback(() => {
     setDownloadProgressOpen(false);
     setOnnxDownloadProgressHandler(undefined);
     message.info(t("models.localDownloadBackground"));
-  }, [t]);
+  }, [setDownloadProgressOpen, t]);
 
   const runOnnxDownloadWithProgress = useCallback(
     async (modelId: string) => {
@@ -492,7 +507,15 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
         );
       }
     },
-    [handleOnnxDownloadTerminal, t],
+    [
+      handleOnnxDownloadTerminal,
+      setDownloadProgress,
+      setDownloadProgressLabel,
+      setDownloadProgressModel,
+      setDownloadProgressOpen,
+      setDownloadingIds,
+      t,
+    ],
   );
 
   // If progress UI remounts / reopens while a watch is running, re-attach handler.
@@ -516,7 +539,13 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
       }
     });
     return () => setOnnxDownloadProgressHandler(undefined);
-  }, [downloadProgressOpen, downloadProgressModel, t]);
+  }, [
+    downloadProgressOpen,
+    downloadProgressModel,
+    setDownloadProgress,
+    setDownloadProgressLabel,
+    t,
+  ]);
 
   // Keep backend watch alive across config-modal close; only stop if still idle.
   useEffect(() => {
@@ -530,7 +559,7 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
   const handleLocalModelDownload = useCallback(
     async (modelId: string) => {
       if (isOllama) {
-        modal.confirm({
+        Modal.confirm({
           title: t("models.localDownloadConfirmTitle"),
           content: t("models.localDownloadConfirmOllama", { name: modelId }),
           okText: t("models.localDownloadModel"),
@@ -573,7 +602,7 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
         /* use cached / unknown */
       }
 
-      modal.confirm({
+      Modal.confirm({
         title: t("models.localDownloadConfirmTitle"),
         content: t("models.localDownloadConfirmOnnx", {
           name: modelId,
@@ -592,6 +621,8 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
       isOnnx,
       onnxSizeById,
       runOnnxDownloadWithProgress,
+      setDownloadingIds,
+      setOnnxSizeById,
       startOllamaPolling,
       t,
     ],
@@ -614,7 +645,7 @@ export function useProviderLocalModels(args: LocalRuntimeArgs) {
         })
         .catch(() => {});
     }
-  }, [open, isOllama, isOnnx, refreshDownloadedIds]);
+  }, [open, isOllama, isOnnx, refreshDownloadedIds, setOnnxSizeById]);
   return {
     dismissDownloadProgressToBackground,
     downloadForm,

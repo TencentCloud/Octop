@@ -55,9 +55,8 @@ export function useLiveControlSetup(agentId: string | null, active: boolean) {
           err.apiError?.code === "BRIDGE_REMOTE_UNSUPPORTED",
       );
       setError(err instanceof Error ? err.message : t("liveControl.loadError"));
-    } finally {
-      if (seq === seqRef.current) setLoading(false);
     }
+    if (seq === seqRef.current) setLoading(false);
   }, [agentId, t]);
 
   useEffect(() => {
@@ -83,8 +82,11 @@ export function useLiveControlSetup(agentId: string | null, active: boolean) {
         const result = await connectorsApi.installCli(COMPUTER_USE_KIND);
         if (!result.installed) {
           if (seq === seqRef.current) {
-            setError(result.error || t("liveControl.setup.runtimeFailed"));
+            let message = t("liveControl.setup.runtimeFailed");
+            if (result.error) message = result.error;
+            setError(message);
           }
+          setBusy(false);
           return;
         }
       } else if (need === "macPermissions") {
@@ -103,9 +105,8 @@ export function useLiveControlSetup(agentId: string | null, active: boolean) {
           err instanceof Error ? err.message : t("liveControl.loadError"),
         );
       }
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }, [need, refresh, t]);
 
   const connectors = useMemo(() => turnConnectors(instances), [instances]);

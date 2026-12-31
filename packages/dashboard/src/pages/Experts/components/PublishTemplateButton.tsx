@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { App, Dropdown, Tooltip } from "@octop/ui";
+import { Dropdown, Tooltip, message, Modal } from "@octop/ui";
 import { Upload } from "lucide-react";
 import {
   publishedExpertsApi,
@@ -26,7 +26,6 @@ export default function PublishTemplateButton({
   buttonClassName = AGENT_CARD2_NAME_ACTION_BTN_CLASS,
 }: PublishTemplateButtonProps) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const [loading, setLoading] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"publish" | "refresh">(
@@ -45,7 +44,7 @@ export default function PublishTemplateButton({
 
   const confirmUnpublish = () => {
     if (!published) return;
-    modal.confirm({
+    Modal.confirm({
       title: t("experts.published.unpublishConfirm"),
       okText: t("experts.published.unpublish"),
       cancelText: t("common.cancel"),

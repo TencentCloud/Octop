@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, Cloud } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
+import { cn, useCommittedRef } from "@octop/ui";
 import { computerUseApi } from "@/api/modules/computerUse";
 
 const FOLDED_KEY = "octop:live-control-screen-folded";
@@ -33,8 +33,7 @@ export default function LiveControlScreen({
 
   // `busy` only changes how soon the next picture is asked for; it must not
   // abort the request already in flight every time a task starts or ends.
-  const busyRef = useRef(busy);
-  busyRef.current = busy;
+  const busyRef = useCommittedRef(busy);
 
   useEffect(() => {
     if (!active || folded) return;
@@ -46,15 +45,15 @@ export default function LiveControlScreen({
       let retry = false;
       try {
         const blob = await computerUseApi.screen(agentId, controller.signal);
+        window.clearTimeout(stale);
         if (controller.signal.aborted) return;
         setSrc(URL.createObjectURL(blob));
         setFailed(false);
       } catch {
+        window.clearTimeout(stale);
         if (controller.signal.aborted) return;
         setFailed(true);
         retry = true;
-      } finally {
-        window.clearTimeout(stale);
       }
       const wait = retry ? RETRY_MS : busyRef.current ? BUSY_MS : IDLE_MS;
       timer = window.setTimeout(() => void load(), wait);
@@ -65,7 +64,7 @@ export default function LiveControlScreen({
       window.clearTimeout(timer);
       window.clearTimeout(stale);
     };
-  }, [active, agentId, folded]);
+  }, [active, agentId, busyRef, folded]);
 
   useEffect(() => () => URL.revokeObjectURL(src), [src]);
 

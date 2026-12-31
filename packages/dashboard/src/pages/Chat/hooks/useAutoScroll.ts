@@ -15,11 +15,13 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import type { VirtuosoHandle } from "react-virtuoso";
+import { useCommittedRef } from "@octop/ui";
 import { shouldEnterFreeModeOnScrollUp } from "./scrollFreeMode";
 
 // ─── constants ────────────────────────────────────────────────────────────────
@@ -63,7 +65,8 @@ export interface VirtualScrollConfig {
 }
 
 export interface UseAutoScrollOptions {
-  deps?: readonly unknown[];
+  /** Primitive signal whose change triggers follow-mode scroll pinning. */
+  followSignal?: string | number | boolean | null;
   smooth?: boolean;
   containerRef?: React.RefObject<HTMLElement | null>;
   endRef?: React.RefObject<HTMLElement | null>;
@@ -106,7 +109,7 @@ export interface UseAutoScrollReturn {
 // ─── hook ─────────────────────────────────────────────────────────────────────
 
 export function useAutoScroll({
-  deps = [],
+  followSignal,
   smooth = true,
   containerRef: externalContainerRef,
   endRef: externalEndRef,
@@ -141,7 +144,9 @@ export function useAutoScroll({
   const [isFollowMode, setIsFollowMode] = useState(true);
 
   const virtualRef = useRef(virtual);
-  virtualRef.current = virtual;
+  useLayoutEffect(() => {
+    virtualRef.current = virtual;
+  });
 
   const getScroller = useCallback((): HTMLElement | null => {
     if (virtualRef.current?.scrollerRef.current) {
@@ -216,8 +221,7 @@ export function useAutoScroll({
     [armProgrammaticGuard],
   );
 
-  const pauseFollowRef = useRef(pauseFollow);
-  pauseFollowRef.current = pauseFollow;
+  const pauseFollowRef = useCommittedRef(pauseFollow);
   const prevPauseFollowRef = useRef(pauseFollow);
 
   const scrollToBottomInFollowMode = useCallback(
@@ -281,7 +285,14 @@ export function useAutoScroll({
         run();
       });
     },
-    [smooth, armProgrammaticGuard, pinScrollerToBottom, endRef, getScroller],
+    [
+      smooth,
+      armProgrammaticGuard,
+      pinScrollerToBottom,
+      endRef,
+      getScroller,
+      pauseFollowRef,
+    ],
   );
 
   const scrollToBottom = useCallback(
@@ -303,7 +314,7 @@ export function useAutoScroll({
 
   // Layout-phase follow: pin before paint so growing bubbles never sit below
   // the fold for a frame. One trailing rAF re-pins after Virtuoso/tool measure.
-  useLayoutEffect(() => {
+  const followOnSignal = useEffectEvent(() => {
     const wasPaused = prevPauseFollowRef.current;
     prevPauseFollowRef.current = pauseFollow;
     if (pauseFollow) {
@@ -328,16 +339,19 @@ export function useAutoScroll({
         scrollToBottomInFollowMode(true, true);
       }
     });
-  }, [
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- caller supplies dynamic dependency list
-    ...deps,
-    pauseFollow,
-    enterFollowMode,
-    enterFreeMode,
-    scrollToBottomInFollowMode,
-    skipNextDepsScrollRef,
-    getScroller,
-  ]);
+  });
+
+  useLayoutEffect(() => {
+    followOnSignal();
+  }, [followSignal, pauseFollow]);
+
+  const callOnNearTop = useEffectEvent(() => onNearTop?.());
+  const callOnOverscrollBottom = useEffectEvent(() => onOverscrollBottom?.());
+  const checkOverrideAtTop = useEffectEvent((container: HTMLElement) =>
+    isAtTop ? isAtTop() : container.scrollTop <= nearTopThreshold,
+  );
+  const hasNearTop = Boolean(onNearTop);
+  const hasOverscrollBottom = Boolean(onOverscrollBottom);
 
   useEffect(() => {
     const container = getScroller();
@@ -345,10 +359,7 @@ export function useAutoScroll({
 
     prevScrollTopRef.current = container.scrollTop;
 
-    const checkAtTop = (): boolean => {
-      if (isAtTop) return isAtTop();
-      return container.scrollTop <= nearTopThreshold;
-    };
+    const checkAtTop = (): boolean => checkOverrideAtTop(container);
 
     // Disarmed after one refresh; only re-armed once the user genuinely
     // leaves the bottom and returns, so a single flick's momentum can't fire
@@ -360,7 +371,11 @@ export function useAutoScroll({
     };
 
     const accumulateOverscroll = (delta: number) => {
-      if (!onOverscrollBottom || !overscrollArmedRef.current || !isAtBottom()) {
+      if (
+        !hasOverscrollBottom ||
+        !overscrollArmedRef.current ||
+        !isAtBottom()
+      ) {
         return;
       }
       if (delta <= 0) {
@@ -376,7 +391,7 @@ export function useAutoScroll({
         overscrollAccumRef.current = 0;
         overscrollArmedRef.current = false;
         bottomOverscrollIntentRef.current = false;
-        onOverscrollBottom();
+        callOnOverscrollBottom();
       }
     };
 
@@ -418,11 +433,11 @@ export function useAutoScroll({
 
       // Load earlier messages whenever we're near the top.
       if (
-        onNearTop &&
+        hasNearTop &&
         checkAtTop() &&
         (scrollModeRef.current === "free" || !isProgrammaticRef.current)
       ) {
-        onNearTop();
+        callOnNearTop();
       }
 
       if (isProgrammaticRef.current) return;
@@ -455,8 +470,8 @@ export function useAutoScroll({
         resetOverscroll();
         enterFreeMode();
         // Already at top: scrollTop will not move — still load earlier.
-        if (onNearTop && checkAtTop()) {
-          onNearTop();
+        if (hasNearTop && checkAtTop()) {
+          callOnNearTop();
         }
         return;
       }
@@ -489,8 +504,8 @@ export function useAutoScroll({
         resetOverscroll();
         enterFreeMode();
         // Finger pulls down at top → load earlier (scrollTop may already be 0).
-        if (onNearTop && checkAtTop()) {
-          onNearTop();
+        if (hasNearTop && checkAtTop()) {
+          callOnNearTop();
         }
         return;
       }
@@ -583,12 +598,12 @@ export function useAutoScroll({
     isAtBottom,
     enterFollowMode,
     enterFreeMode,
-    onNearTop,
+    hasNearTop,
+    hasOverscrollBottom,
     nearTopThreshold,
-    isAtTop,
-    onOverscrollBottom,
     overscrollBottomThreshold,
     scrollerMountKey,
+    pauseFollowRef,
   ]);
 
   return {

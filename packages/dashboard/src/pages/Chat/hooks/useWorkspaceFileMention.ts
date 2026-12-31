@@ -23,12 +23,14 @@ export function useWorkspaceFileMention(
   agentId: string | null | undefined,
   mentionMenuOpen: boolean,
   mentionQuery: string,
+  options?: { minChars?: number },
 ): {
   files: WorkspaceMentionFile[];
   loading: boolean;
   error: "need_agent" | "failed" | null;
   truncated: boolean;
 } {
+  const minChars = options?.minChars ?? 2;
   const [index, setIndex] = useState<{
     agentId: string;
     paths: WorkspaceMentionEntry[];
@@ -86,12 +88,13 @@ export function useWorkspaceFileMention(
 
   const ready = index && agentId && index.agentId === agentId ? index : null;
   const truncated = Boolean(ready?.truncated);
+  const searching = shouldSearchWorkspaceMentions(mentionQuery, minChars);
   const supplement =
     mentionMenuOpen &&
     Boolean(agentId) &&
     truncated &&
     isPathLikeMentionQuery(mentionQuery) &&
-    shouldSearchWorkspaceMentions(mentionQuery);
+    searching;
 
   useEffect(() => {
     if (!supplement || !agentId) {
@@ -126,16 +129,15 @@ export function useWorkspaceFileMention(
 
   useEffect(() => {
     if (!mentionMenuOpen || agentId) return;
-    setError(shouldSearchWorkspaceMentions(mentionQuery) ? "need_agent" : null);
-  }, [mentionMenuOpen, agentId, mentionQuery]);
+    setError(searching ? "need_agent" : null);
+  }, [mentionMenuOpen, agentId, searching]);
 
   const files = useMemo(() => {
-    if (!ready || !shouldSearchWorkspaceMentions(mentionQuery)) return [];
+    if (!ready || !searching) return [];
     const entries = supplement ? [...ready.paths, ...globEntries] : ready.paths;
     return rankWorkspaceMentionFiles(entries, mentionQuery);
-  }, [ready, mentionQuery, supplement, globEntries]);
+  }, [ready, searching, mentionQuery, supplement, globEntries]);
 
-  const searching = shouldSearchWorkspaceMentions(mentionQuery);
   const waiting =
     (loading || (supplement && globLoading)) && files.length === 0;
   return {

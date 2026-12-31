@@ -15,10 +15,10 @@ export function AcpSectionToggle({
   children: ReactNode;
 }) {
   return (
-    <div className="mt-1">
+    <div className="mt-0.5 border-t border-border pt-2">
       <button
         type="button"
-        className="m-0 flex w-full cursor-pointer justify-center border-0 bg-transparent pt-2 pb-1 text-[13px] leading-[1.4] text-muted-foreground hover:text-muted-foreground"
+        className="m-0 flex w-full cursor-pointer items-center justify-center rounded-md border-0 bg-transparent py-1 text-xs leading-5 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         aria-expanded={open}
         onClick={onToggle}
       >

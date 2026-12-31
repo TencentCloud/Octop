@@ -111,26 +111,44 @@ def enrich_docker_backend_spec(
     *,
     agent_id: str,
     username: str | None = None,
+    project_id: str | None = None,
 ) -> dict[str, Any]:
     """Inject Octop defaults into a docker harness spec (does not overwrite set keys).
 
     - ``sandbox_prefix`` defaults to ``octop_sandbox``
-    - ``sandbox_scope`` defaults to ``agent``
+    - ``sandbox_scope`` defaults to ``agent`` (or ``project`` when *project_id* is set
+      and the spec did not explicitly pin another scope)
+    - ``project`` scope: maps onto harness ``sandbox_scope='fixed'`` with deterministic
+      ``sandbox_id = f"{prefix}_project_{project_id}"`` and default ``workspace_path``
+      ``/workspaces/{project_id}``.
     - ``agent`` scope: set ``agent_id`` when missing
-    - ``user`` scope: set ``username`` from the agent owner when missing
+    - ``user`` scope: set ``username`` from the owner when missing (and when *project_id*
+      is provided, default ``workspace_path`` to ``/workspaces/{project_id}``).
     """
     if str(spec.get("type") or "").lower() != "docker":
         return spec
     out = cast(dict[str, Any], omit_docker_volumes(spec))
     if out is spec:
         out = dict(spec)
-    out.setdefault("sandbox_prefix", DEFAULT_SANDBOX_PREFIX)
-    scope = str(out.get("sandbox_scope") or "agent").strip().lower() or "agent"
-    out.setdefault("sandbox_scope", scope)
+    prefix = (
+        str(out.get("sandbox_prefix") or DEFAULT_SANDBOX_PREFIX).strip() or DEFAULT_SANDBOX_PREFIX
+    )
+    out["sandbox_prefix"] = prefix
+    default_scope = "project" if project_id else "agent"
+    scope = str(out.get("sandbox_scope") or default_scope).strip().lower() or default_scope
+    if scope == "project" and project_id:
+        out["sandbox_scope"] = "fixed"
+        out.setdefault("sandbox_id", f"{prefix}_project_{project_id}")
+        out.setdefault("workspace_path", f"/workspaces/{project_id}")
+        return out
+    out["sandbox_scope"] = scope
     if scope == "agent":
         out.setdefault("agent_id", agent_id)
-    elif scope == "user" and username and not out.get("username"):
-        out["username"] = username
+    elif scope == "user":
+        if username and not out.get("username"):
+            out["username"] = username
+        if project_id:
+            out.setdefault("workspace_path", f"/workspaces/{project_id}")
     return out
 
 

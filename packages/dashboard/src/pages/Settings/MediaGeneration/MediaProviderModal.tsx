@@ -276,6 +276,8 @@ export function MediaProviderModal({
           }
           rules={[
             {
+              required: modalRequiresApiKey && !editingProvider?.api_key_set,
+              message: t("mediaGeneration.apiKeyRequired"),
               validator: async (_, value: string) => {
                 if (
                   !modalRequiresApiKey ||

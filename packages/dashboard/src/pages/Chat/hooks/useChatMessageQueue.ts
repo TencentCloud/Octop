@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useCommittedRef } from "@octop/ui";
 import { generateId } from "@/utils/messageParser";
 import type { ChatAttachment, UserComposerContext } from "./sseHelpers";
 import * as chatStore from "./chatStore";
@@ -118,13 +125,12 @@ export function useChatMessageQueue({
   const items = queues[key] ?? [];
 
   const queuesRef = useRef(queues);
-  queuesRef.current = queues;
-  const onFlushRef = useRef(onFlush);
-  onFlushRef.current = onFlush;
-  const shouldDeferFlushRef = useRef(shouldDeferFlush);
-  shouldDeferFlushRef.current = shouldDeferFlush;
-  const isThreadStreamingRef = useRef(isThreadStreaming);
-  isThreadStreamingRef.current = isThreadStreaming;
+  useLayoutEffect(() => {
+    queuesRef.current = queues;
+  });
+  const onFlushRef = useCommittedRef(onFlush);
+  const shouldDeferFlushRef = useCommittedRef(shouldDeferFlush);
+  const isThreadStreamingRef = useCommittedRef(isThreadStreaming);
   const flushTimerRef = useRef<number | null>(null);
   /** Streaming edge is tracked per queue key so thread switches never mis-flush. */
   const streamStateRef = useRef<{ key: string; streaming: boolean }>({
@@ -273,7 +279,14 @@ export function useChatMessageQueue({
         }
       }, 0);
     },
-    [cancelScheduledFlush, dequeueHead, requeueFront],
+    [
+      cancelScheduledFlush,
+      dequeueHead,
+      isThreadStreamingRef,
+      onFlushRef,
+      requeueFront,
+      shouldDeferFlushRef,
+    ],
   );
 
   useEffect(() => {

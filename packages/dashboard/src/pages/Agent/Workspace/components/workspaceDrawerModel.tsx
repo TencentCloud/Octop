@@ -263,6 +263,8 @@ export function gitTreeBadge(
 
 export interface WorkspaceDrawerProps {
   agentId: string;
+  /** Optional project workspace id (browses host project folder instead of agent home). */
+  projectWorkspaceId?: string | null;
   /** Optional explicit agent record (e.g. admin viewing another user's agent not in useAgent().agents). */
   agent?: OctopAgent | null;
   open: boolean;

@@ -4,7 +4,7 @@
  * All providers are admin-managed. Local runtimes cannot be deleted.
  */
 import { useEffect, useState } from "react";
-import { App, Button, Card, Switch, Tooltip, cn } from "@octop/ui";
+import { Button, Card, Switch, Tooltip, cn, message, Modal } from "@octop/ui";
 
 import { Pencil, Trash2, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -76,6 +76,8 @@ interface ProviderCardProps {
   apiPrefix?: string;
   /** Expert-style catalog card. Chat models keep the existing card. */
   catalog?: boolean;
+  /** Explicit preset logo id (preferred over fuzzy lookup by provider.name). */
+  logoId?: string;
 }
 
 export function ProviderCard({
@@ -86,9 +88,9 @@ export function ProviderCard({
   onMouseLeave,
   apiPrefix = "/admin/providers",
   catalog = false,
+  logoId,
 }: ProviderCardProps) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const [modalOpen, setModalOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const [toggling, setToggling] = useState(false);
@@ -164,7 +166,7 @@ export function ProviderCard({
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
     const label = providerDisplayName(provider);
-    modal.confirm({
+    Modal.confirm({
       title: t("models.deleteProviderTitle"),
       content: t("models.deleteProviderConfirmSimple", { name: label }),
       okText: t("common.delete"),
@@ -179,7 +181,7 @@ export function ProviderCard({
           const parsed = parseApiError(err);
           const references = parsed?.details?.references;
           if (Array.isArray(references) && references.length > 0) {
-            modal.error({
+            Modal.error({
               title: t("models.deleteProviderBlockedTitle"),
               content: (
                 <div>
@@ -238,10 +240,11 @@ export function ProviderCard({
     return provider.api_key_set ? "••••••••" : null;
   })();
 
-  // Try lookup by name, lowercase name, then fall back to custom logo.
+  // Prefer explicit preset logoId, then lookup by name/slug, then fall back to custom logo.
   // Provider names like "DeepSeek" → "deepseek", "Tencent Cloud Coding Plan" → try both.
   const nameSlug = provider.name.toLowerCase().replace(/\s+/g, "-");
   const logo =
+    (logoId ? getProviderLogo(logoId) : undefined) ??
     getProviderLogo(isCodexOAuth ? "openai" : provider.name) ??
     getProviderLogo(provider.name.toLowerCase()) ??
     getProviderLogo(nameSlug) ??

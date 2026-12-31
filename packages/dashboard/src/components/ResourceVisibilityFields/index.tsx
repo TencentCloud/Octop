@@ -217,7 +217,6 @@ export function ResourceVisibilityFields({
           value={groupIds}
           placeholder={t("resourceVisibility.groupPlaceholder")}
           options={options}
-          optionLabelProp="label"
           optionFilterProp="value"
           filterOption={(input, option) => {
             const group = byId.get(String(option?.value ?? ""));

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { App } from "@octop/ui";
+import { message } from "@octop/ui";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OctopUser } from "../../../api/modules/auth";
@@ -228,13 +228,7 @@ describe("KnowledgeCitationPanelContent", () => {
     previewDocumentMock.mockReset();
     fetchDocumentFileMock.mockReset();
     messageErrorMock.mockReset();
-    vi.spyOn(App, "useApp").mockReturnValue({
-      message: { error: messageErrorMock } as unknown as ReturnType<
-        typeof App.useApp
-      >["message"],
-      notification: {} as ReturnType<typeof App.useApp>["notification"],
-      modal: {} as ReturnType<typeof App.useApp>["modal"],
-    });
+    vi.spyOn(message, "error").mockImplementation(messageErrorMock);
   });
 
   it("renders markdown for a deep non-first-page target in a 262-doc mock KB with zero full-list requests, downloads, and navigates with resolved path", async () => {

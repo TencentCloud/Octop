@@ -90,7 +90,6 @@ export interface EmptyProps extends React.ComponentProps<"div"> {
   image?: React.ReactNode;
   description?: React.ReactNode;
   styles?: { image?: React.CSSProperties; description?: React.CSSProperties };
-  [key: string]: any;
 }
 
 function Empty({
