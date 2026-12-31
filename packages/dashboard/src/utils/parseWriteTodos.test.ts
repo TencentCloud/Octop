@@ -159,7 +159,36 @@ describe("latestTodoPlan", () => {
         { id: "2", content: "Step 2", status: "in_progress" },
       ],
       inLatestTurn: true,
+      interrupted: false,
     });
+  });
+
+  it("only reads interruption evidence from the turn owning the plan", () => {
+    const plan = {
+      role: "assistant",
+      toolData: { name: "write_todos", arguments: todos(["1", "pending"]) },
+    };
+    expect(
+      latestTodoPlan([plan, { role: "assistant", status: "error" }])
+        ?.interrupted,
+    ).toBe(true);
+    expect(
+      latestTodoPlan([
+        plan,
+        { role: "user" },
+        { role: "assistant", status: "error" },
+      ])?.interrupted,
+    ).toBe(false);
+    expect(
+      latestTodoPlan([plan, { ...plan, status: "error" }])?.interrupted,
+    ).toBe(false);
+    expect(
+      latestTodoPlan([
+        plan,
+        { role: "assistant", status: "error" },
+        { role: "assistant", status: "done", content: "Completed" },
+      ])?.interrupted,
+    ).toBe(false);
   });
 
   it("marks a plan followed by a new user message as not latest", () => {

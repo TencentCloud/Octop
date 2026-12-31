@@ -43,6 +43,27 @@ describe("TodoListView", () => {
     expect(steps[1].querySelector(".animate-spin")).toBeNull();
   });
 
+  it("本轮正常结束未回写时只显示中性状态，不修改进度", () => {
+    const { container } = render(<TodoListView items={sampleItems} />);
+    expect(screen.getByText("Progress not updated")).toBeInTheDocument();
+    expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
+    expect(screen.getByText("1/4")).toBeInTheDocument();
+    expect(container.querySelector("[data-tone=alert]")).toBeNull();
+    expect(container.querySelector("[data-running]")).toBeNull();
+  });
+
+  it("本轮确实中断且有未完成步骤时显示已停止", () => {
+    const { container } = render(
+      <TodoListView items={sampleItems} interrupted />,
+    );
+    expect(screen.getByText("Stopped")).toBeInTheDocument();
+    expect(container.querySelector("section")).toHaveAttribute(
+      "data-tone",
+      "alert",
+    );
+    expect(container.querySelectorAll("li")).toHaveLength(4);
+  });
+
   it("全部完成或取消时展示对应完成计数与删除线样式", () => {
     const done: TodoListItem[] = [
       { id: "1", content: "收集需求", status: "completed" },
