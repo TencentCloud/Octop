@@ -88,10 +88,15 @@ export function AgentProvider({ children }: { children: ReactNode }) {
 
 const identity = (state: AgentState) => state;
 
+/** Access the scoped agent store directly for imperative `store.getState()` reads. */
+export function useAgentStore() {
+  return useContext(AgentContext) ?? emptyStore;
+}
+
 /** Subscribe only to the fields a component reads. Object picks are shallow-compared. */
 export function useAgent<T = AgentState>(
   selector: (state: AgentState) => T = identity as (state: AgentState) => T,
 ): T {
-  const store = useContext(AgentContext) ?? emptyStore;
+  const store = useAgentStore();
   return useStore(store, useShallow(selector));
 }

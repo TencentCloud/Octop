@@ -21,7 +21,6 @@ export interface ProgressProps extends Omit<
   strokeWidth?: number;
   steps?: number;
   style?: React.CSSProperties;
-  [key: string]: any;
 }
 
 function ProgressBar({

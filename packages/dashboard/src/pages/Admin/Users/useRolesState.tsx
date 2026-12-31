@@ -1,9 +1,9 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { Form } from "@octop/ui";
@@ -306,16 +306,14 @@ export function useRolesState() {
         };
   const formKey =
     editor === "new" ? "new" : editor ? editor.user_role_id : "closed";
-  const editorRef = useRef(editor);
-  const formValuesRef = useRef(formInitialValues);
-  editorRef.current = editor;
-  formValuesRef.current = formInitialValues;
+  const syncFormValues = useEffectEvent(() => {
+    if (!editor) return;
+    form.setFieldsValue(formInitialValues);
+  });
 
   useLayoutEffect(() => {
-    const current = editorRef.current;
-    if (!current) return;
-    form.setFieldsValue(formValuesRef.current);
-  }, [form, formKey]);
+    syncFormValues();
+  }, [formKey]);
 
   const closeEditor = () => {
     setEditor(null);
@@ -428,8 +426,6 @@ export function useRolesState() {
     openEdit,
     formInitialValues,
     formKey,
-    editorRef,
-    formValuesRef,
     closeEditor,
     onSubmit,
     onDelete,

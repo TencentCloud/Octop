@@ -152,36 +152,6 @@ export default function TrajectoryDrawer({
     "chat.trajectoryToolCallOnly",
     "(tool call only)",
   );
-  const formatCallSummary = (count: number, names: readonly string[]) => {
-    const namesJoined = names.join(", ");
-    if (count === 1) {
-      return t(
-        "chat.trajectoryCollapsedToolCallOne",
-        "{{count}} tool call · {{names}}",
-        {
-          count,
-          names: namesJoined,
-        },
-      );
-    }
-    return t(
-      "chat.trajectoryCollapsedToolCallMany",
-      "{{count}} tool calls · {{names}}",
-      {
-        count,
-        names: namesJoined,
-      },
-    );
-  };
-  const formatTurnSummary = (steps: number, toolCalls: number) =>
-    t(
-      "chat.trajectoryCollapsedTurn",
-      "{{steps}} steps · {{toolCalls}} tool calls",
-      {
-        steps,
-        toolCalls,
-      },
-    );
 
   const displayEvents = useMemo(
     () => ensureToolCallParents(events, toolCallOnlyLabel),
@@ -196,12 +166,42 @@ export default function TrajectoryDrawer({
     assistantIdsWithTools.every((id) => collapsedAssistants.has(id));
 
   const ledgerEvents = useMemo(() => {
+    const callSummary = (count: number, names: readonly string[]) => {
+      const namesJoined = names.join(", ");
+      if (count === 1) {
+        return t(
+          "chat.trajectoryCollapsedToolCallOne",
+          "{{count}} tool call · {{names}}",
+          {
+            count,
+            names: namesJoined,
+          },
+        );
+      }
+      return t(
+        "chat.trajectoryCollapsedToolCallMany",
+        "{{count}} tool calls · {{names}}",
+        {
+          count,
+          names: namesJoined,
+        },
+      );
+    };
+    const turnSummary = (steps: number, toolCalls: number) =>
+      t(
+        "chat.trajectoryCollapsedTurn",
+        "{{steps}} steps · {{toolCalls}} tool calls",
+        {
+          steps,
+          toolCalls,
+        },
+      );
     let rows = displayEvents;
     if (collapseTurn) {
-      rows = collapseTurnRows(rows, formatTurnSummary);
+      rows = collapseTurnRows(rows, turnSummary);
     }
     if (collapsedAssistants.size > 0) {
-      rows = collapseCallRows(rows, formatCallSummary, collapsedAssistants);
+      rows = collapseCallRows(rows, callSummary, collapsedAssistants);
     }
     return rows;
   }, [displayEvents, collapseTurn, collapsedAssistants, t]);
@@ -311,7 +311,7 @@ export default function TrajectoryDrawer({
         </p>
         <button
           type="button"
-          className="cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[13px] text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+          className="cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[13px] text-primary transition-opacity duration-150 hover:opacity-75 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
           onClick={retry}
         >
           {t("chat.retry", "Retry")}
@@ -473,7 +473,7 @@ export default function TrajectoryDrawer({
         style={{ width: isMobile ? "100%" : "80vw", maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 flex-row items-center justify-between gap-3 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {t("chat.trajectoryTitle", "Trajectory")}
           </SheetTitle>
           {titleActions}

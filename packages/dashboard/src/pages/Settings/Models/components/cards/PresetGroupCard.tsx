@@ -105,11 +105,11 @@ function VariantPickerDrawer({
         style={{ width: 520, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {t("models.selectVariant", { name: group.groupName })}
           </SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           <div className="flex flex-col gap-2">
             {group.presets.map((preset) => {
               const configured = findConfiguredProvider(preset, providers);
@@ -238,6 +238,7 @@ export function PresetGroupCard({
         <ProviderCard
           catalog={catalog}
           provider={activeEntry.provider}
+          logoId={presetLogoId(activeEntry.preset)}
           onSaved={onSaved}
           isHover={isHover}
           onMouseEnter={onMouseEnter}
@@ -247,7 +248,7 @@ export function PresetGroupCard({
         <div className="flex justify-end px-0.5">
           <button
             type="button"
-            className="cursor-pointer border-none bg-transparent p-0 text-xs text-primary hover:underline"
+            className="cursor-pointer border-none bg-transparent p-0 text-xs text-primary transition-opacity duration-150 hover:opacity-75"
             onClick={() => setVariantPickerOpen(true)}
           >
             {t("models.addSiteVariant")}

@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from octop.infra.auth.ldap.service import LdapAuthService
     from octop.infra.auth.ldap.throttle import LdapBindThrottle
     from octop.infra.auth.sso.service import SsoService
+    from octop.infra.auth.tencent_cloud.service import TencentCloudAuthService
     from octop.infra.db.services import SharedServices
     from octop.infra.history.trajectory.service import TrajectoryService
     from octop.infra.tailscale import TailscaleManager
@@ -431,6 +432,7 @@ class OctopServer:
         self._theme_sync_task: asyncio.Task[None] | None = None
         self._sso_service: SsoService | None = None
         self._ldap_service: LdapAuthService | None = None
+        self._tencent_cloud_auth_service: TencentCloudAuthService | None = None
         self._ldap_bind_throttle: LdapBindThrottle | None = None
         self._ldap_bind_throttle_services: SharedServices | None = None
 
@@ -476,6 +478,31 @@ class OctopServer:
         ):
             self._ldap_service = LdapAuthServiceCls(self.services, self.user_manager)
         return self._ldap_service
+
+    @property
+    def tencent_cloud_auth_service(self) -> TencentCloudAuthService:
+        """Process-level unified Tencent Cloud & CAM auth/credential service."""
+        from octop.infra.auth.tencent_cloud.service import (
+            TencentCloudAuthService as TencentCloudAuthServiceCls,  # noqa: PLC0415
+        )
+
+        if self.services is None or self.user_manager is None:
+            raise RuntimeError(
+                "Tencent Cloud auth service requires a started server with user manager"
+            )
+        if (
+            self._tencent_cloud_auth_service is None
+            or getattr(self._tencent_cloud_auth_service, "_services", None) is not self.services
+            or getattr(self._tencent_cloud_auth_service, "_user_manager", None)
+            is not self.user_manager
+        ):
+            self._tencent_cloud_auth_service = TencentCloudAuthServiceCls(
+                self.services,
+                self.user_manager,
+                root=self.paths.root,
+                config=self.config,
+            )
+        return self._tencent_cloud_auth_service
 
     @property
     def ldap_bind_throttle(self) -> LdapBindThrottle:

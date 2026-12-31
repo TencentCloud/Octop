@@ -28,7 +28,6 @@ export interface CheckboxProps extends Omit<
   children?: ReactNode;
   style?: CSSProperties;
   value?: string | number;
-  [key: string]: any;
 }
 
 export function Checkbox({
@@ -68,7 +67,7 @@ export function Checkbox({
         } as unknown as React.ChangeEvent<HTMLInputElement>);
       }}
       className={cn(
-        "peer inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-border-checkbox-default bg-background-primary-default shadow-(--shadow-surface) transition-[border-color,background-color,box-shadow] duration-150 outline-none hover:border-border-button-hover focus-visible:border-border-focus-ring focus-visible:ring-[3px] focus-visible:ring-[color-mix(in_srgb,var(--color-border-focus-ring)_22%,transparent)] disabled:cursor-not-allowed disabled:opacity-50 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground data-checked:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)] data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground data-indeterminate:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]",
+        "peer inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-border-checkbox-default bg-background-primary-default shadow-(--shadow-surface) transition-[border-color,background-color,box-shadow] duration-150 outline-none hover:border-border-button-hover focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 disabled:cursor-not-allowed disabled:opacity-50 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground data-checked:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)] data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground data-indeterminate:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]",
         children === undefined && className,
       )}
       style={children === undefined ? style : undefined}
@@ -131,7 +130,6 @@ Checkbox.Group = function CheckboxGroup({
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
-  [key: string]: any;
 }) {
   const [inner, setInner] = useState<Array<string | number>>(
     defaultValue ?? [],

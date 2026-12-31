@@ -37,9 +37,13 @@ import {
   SlidersHorizontal,
   Compass,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { authApi } from "../api/modules/auth";
+import {
+  tencentCloudAuthApi,
+  type TencentCloudAccountStatus,
+} from "../api/modules/tencentCloudAuth";
 import { preferencesApi } from "../api/modules/preferences";
 import { holdDesktopLocalAutoLogin } from "../api/desktopSession";
 import { clearAuthToken } from "../api/request";
@@ -51,10 +55,13 @@ import { useUserRole } from "../hooks/useUserRole";
 import { useIsMobile } from "../hooks/useIsMobile";
 import AppVersionBadge from "./AppVersionBadge";
 import { AvatarDropdownSettings } from "./AvatarDropdownSettings";
+import TencentCloudAuthModal from "./TencentCloudAuthModal";
 import ThemeSwitcher from "./ThemeSwitcher";
 
 import type { OctopUser } from "../api/modules/auth";
 import { useLayoutMode } from "../context/LayoutModeContext";
+import type { LayoutMode } from "../layouts/layoutModeStorage";
+import { isClassicChatPath, isProjectPath } from "../layouts/chatHistoryRail";
 import { userCan } from "../utils/permissions";
 import { ProfileAvatar } from "../pages/Admin/Users/ProfileAvatar";
 import { GITHUB_URL } from "../utils/projectUrl";
@@ -73,6 +80,8 @@ interface AvatarDropdownProps {
   placement?: "default" | "sidebar";
   /** When placement is sidebar and true, show avatar only (collapsed rail). */
   compact?: boolean;
+  /** Compact vertical sizing for the project sidebar footer. */
+  dense?: boolean;
   /** Called before opening settings or account security (e.g. close mobile nav drawer). */
   onBeforeOpenSettings?: () => void;
   /** Opens the sidebar layout editor. Omitted when that editor is unavailable. */
@@ -86,20 +95,28 @@ export default function AvatarDropdown({
   onUserChange,
   placement = "default",
   compact = false,
+  dense = false,
   onBeforeOpenSettings,
   onCustomizeNav,
   onOpenOnboarding,
 }: AvatarDropdownProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const role = useUserRole();
   const isMobile = useIsMobile();
-  const {
-    layoutMode,
-    setLayoutMode,
-    minimalNewUiPreview,
-    setMinimalNewUiPreview,
-  } = useLayoutMode();
+  const { layoutMode, setLayoutMode } = useLayoutMode();
+  const handleLayoutModeChange = useCallback(
+    (nextMode: LayoutMode) => {
+      setLayoutMode(nextMode);
+      if (nextMode === "project" && isClassicChatPath(location.pathname)) {
+        navigate("/projects");
+      } else if (nextMode === "classic" && isProjectPath(location.pathname)) {
+        navigate("/chat");
+      }
+    },
+    [location.pathname, navigate, setLayoutMode],
+  );
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
@@ -109,6 +126,9 @@ export default function AvatarDropdown({
     { kind: string; display_name: string; enabled: boolean }[]
   >([]);
   const [ssoBindingKind, setSsoBindingKind] = useState<string | null>(null);
+  const [tencentAccount, setTencentAccount] =
+    useState<TencentCloudAccountStatus | null>(null);
+  const [tencentModalOpen, setTencentModalOpen] = useState(false);
   const [profileForm] = Form.useForm<{ display_name: string }>();
 
   const handleLogout = useCallback(async () => {
@@ -182,7 +202,10 @@ export default function AvatarDropdown({
     const popup = openSsoPopup();
     setSsoBindingKind(kind);
     try {
-      const { authorization_url } = await authApi.startOauthBind(kind, "/chat");
+      const { authorization_url } = await authApi.startOauthBind(
+        kind,
+        isProjectPath(location.pathname) ? "/projects" : "/chat",
+      );
       if (popup && !popup.closed) {
         popup.location.href = authorization_url;
         const timer = window.setInterval(() => {
@@ -257,6 +280,13 @@ export default function AvatarDropdown({
 
   const closeSettings = () => setSettingsOpen(false);
 
+  const refreshTencentAccount = useCallback(() => {
+    void tencentCloudAuthApi
+      .getAccount(false)
+      .then((next) => setTencentAccount(next))
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     if (!settingsOpen) return;
     void authApi
@@ -269,7 +299,8 @@ export default function AvatarDropdown({
         setSsoProviders(status.providers.filter((item) => item.enabled)),
       )
       .catch(() => undefined);
-  }, [onUserChange, settingsOpen]);
+    refreshTencentAccount();
+  }, [onUserChange, refreshTencentAccount, settingsOpen]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -302,7 +333,12 @@ export default function AvatarDropdown({
       url={user?.avatar_url}
       icon={user?.avatar_icon}
       kind="user"
-      className="inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg [&_img]:block [&_img]:size-full [&_img]:object-contain [&_svg]:block [&_svg]:size-4.5"
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center overflow-hidden [&_img]:block [&_img]:size-full [&_img]:object-contain [&_svg]:block",
+        dense
+          ? "size-6 rounded-md [&_svg]:size-3.5"
+          : "size-8 rounded-lg [&_svg]:size-4.5",
+      )}
     />
   );
 
@@ -444,14 +480,24 @@ export default function AvatarDropdown({
     placement === "sidebar" && !compact ? (
       <button
         type="button"
-        className="flex h-12 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left text-sidebar-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        className={cn(
+          "flex w-full cursor-pointer items-center border-0 bg-transparent text-left text-sidebar-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+          dense
+            ? "h-8 gap-2 rounded-md px-2 py-1"
+            : "h-12 gap-2.5 rounded-lg px-2.5 py-2",
+        )}
       >
         {avatar}
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium group-has-data-update-badge/account:pr-3.5">
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate font-medium group-has-data-update-badge/account:pr-3.5",
+            dense ? "text-xs" : "text-[13px]",
+          )}
+        >
           {displayName}
         </span>
         <ChevronDown
-          size={14}
+          size={dense ? 13 : 14}
           strokeWidth={1.75}
           className="shrink-0 text-muted-foreground opacity-50"
         />
@@ -478,9 +524,7 @@ export default function AvatarDropdown({
       profileForm={profileForm}
       handleSaveProfile={handleSaveProfile}
       layoutMode={layoutMode}
-      setLayoutMode={setLayoutMode}
-      minimalNewUiPreview={minimalNewUiPreview}
-      setMinimalNewUiPreview={setMinimalNewUiPreview}
+      setLayoutMode={handleLayoutModeChange}
       currentLang={currentLang}
       handleLocaleChange={handleLocaleChange}
       settingsOpen={settingsOpen}
@@ -491,6 +535,8 @@ export default function AvatarDropdown({
       canUnbindKind={canUnbindKind}
       handleUnbindOauth={handleUnbindOauth}
       handleBindOauth={handleBindOauth}
+      tencentAccount={tencentAccount}
+      onOpenTencentModal={() => setTencentModalOpen(true)}
     />
   );
 
@@ -518,7 +564,8 @@ export default function AvatarDropdown({
         {placement === "sidebar" ? (
           <div
             className={cn(
-              "absolute top-1/2 right-7 z-1 flex -translate-y-1/2",
+              "absolute top-1/2 z-1 flex -translate-y-1/2",
+              dense ? "right-6" : "right-7",
               compact && "top-auto -right-0.5 -bottom-0.5 translate-y-0",
             )}
             onClick={stopUpgradeEvent}
@@ -542,11 +589,11 @@ export default function AvatarDropdown({
           style={{ width: isMobile ? "100%" : 520, maxWidth: "100vw" }}
         >
           <SheetHeader className="shrink-0 border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
+            <SheetTitle className="min-w-0 truncate text-base leading-6">
               {t("account.settings")}
             </SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
             {settingsBody}
           </div>
           <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
@@ -570,6 +617,28 @@ export default function AvatarDropdown({
           />
         </Suspense>
       ) : null}
+
+      <TencentCloudAuthModal
+        open={tencentModalOpen}
+        mode="bind"
+        status={tencentAccount}
+        oauthFlow={tencentAccount?.oauth_flow ?? "tccli"}
+        onClose={() => setTencentModalOpen(false)}
+        onBindSuccess={(next) => {
+          setTencentAccount(next);
+          void authApi
+            .me()
+            .then((u) => onUserChange?.(u))
+            .catch(() => undefined);
+        }}
+        onUnbindSuccess={() => {
+          refreshTencentAccount();
+          void authApi
+            .me()
+            .then((u) => onUserChange?.(u))
+            .catch(() => undefined);
+        }}
+      />
     </>
   );
 }

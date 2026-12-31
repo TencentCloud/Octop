@@ -1,72 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
-import {
-  Button,
-  Input,
-  Result,
-  Spin,
-  Tag,
-  Tooltip,
-  cn,
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@octop/ui";
+import { Button, Input, Result, Spin, cn } from "@octop/ui";
 import { message } from "@/utils/message";
 
-import {
-  Bookmark,
-  CheckCircle,
-  Download,
-  Layers,
-  RefreshCw,
-  Search,
-  Zap,
-} from "lucide-react";
-import type { TFunction } from "i18next";
+import { Layers, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import PillScroller from "@/components/PillScroller";
-import {
-  expertMarketApi,
-  type ExpertMarketQuickPrompt,
-  type MarketExpert,
-} from "@/api/modules/expertMarket";
+import { expertMarketApi, type MarketExpert } from "@/api/modules/expertMarket";
 import type { PublishedExpert } from "@/api/modules/publishedExperts";
 import { PublishedExpertCard } from "./PublishedExpertCard";
 import { OctopEmptyMascot } from "@/components/EmptyState";
 import { CardSkeleton } from "@/components/Skeleton";
-import Markdown from "@/components/Markdown/LazyMarkdown";
 import { apiErrorMessage } from "@/utils/apiError";
 import { isCatalogNetworkError } from "@/utils/networkError";
-import { pickLocale } from "@/utils/localizedText";
-import { pastelIconBackground } from "@/utils/pastelIconBackground";
 import {
   parseWorkflowFrontmatterMeta,
   splitMarkdownFrontmatter,
 } from "@/utils/markdown";
-import { ExpertIcon, iconForName } from "@/components/iconForName";
 import { MARKET_SCENE_FEATURED, visibleMarketExperts } from "./marketFeatured";
-import { interactiveDivProps } from "@/utils/a11y";
+import { ExpertMarketCard, marketSceneLabel } from "./ExpertMarketCard";
+import { ExpertMarketDetailSheet } from "./ExpertMarketDetailSheet";
 import {
-  AGENT_CARD2_CHIPS_CLASS,
-  AGENT_CARD2_DESC_CLASS,
-  AGENT_CARD2_FOOTER_CLASS,
-  AGENT_CARD2_HEADER_CENTERED_CLASS,
-  AGENT_CARD2_HEADER_CLASS,
-  AGENT_CARD2_ICON_CLASS,
-  AGENT_CARD2_ICON_FILL_CLASS,
-  AGENT_CARD2_NAME_CLASS,
-  AGENT_CARD2_NAME_ROW_CLASS,
-  AGENT_CARD2_TITLE_BLOCK_CLASS,
   CARD_GRID_CLASS,
-  EXPERT_INSTALLED_LABEL_CLASS,
-  EXPERT_TEMPLATE_CARD_CLASS,
   GRID_TOOLBAR_CLASS,
   GRID_TOOLBAR_RIGHT_CLASS,
-  MARKET_CREATE_BTN_CLASS,
-  MARKET_META_CLASS,
   SPINNING_CLASS,
   TOOLBAR_ICON_BTN_CLASS,
 } from "../expertStyles";
@@ -81,12 +37,6 @@ const EMPTY_STATE_CLASS =
   "flex flex-col items-center justify-center gap-2.5 px-5 py-15 text-center text-muted-foreground";
 const EMPTY_HINT_CLASS =
   "max-w-[320px] text-[13px] leading-[1.6] text-muted-foreground";
-const MARKET_SECTION_TITLE_CLASS =
-  "mb-2 text-[11px] font-semibold tracking-[0.06em] uppercase text-muted-foreground";
-const MARKET_WORKFLOW_PREVIEW_CLASS =
-  "max-h-90 min-h-30 overflow-auto rounded-md border border-border bg-muted px-4 py-3.5 text-foreground";
-const MARKET_WORKFLOW_EMPTY_CLASS =
-  "text-[13px] leading-[1.6] text-muted-foreground";
 
 interface ExpertMarketTabProps {
   lang: "zh" | "en";
@@ -101,36 +51,6 @@ interface ExpertMarketTabProps {
 const SCENE_ALL = "";
 const SOURCE_REMOTE = "remote";
 const SOURCE_PUBLISHED = "published";
-
-function descOf(expert: MarketExpert, lang: "zh" | "en"): string {
-  return pickLocale(expert.description, lang) || "";
-}
-
-function labelOf(expert: MarketExpert, lang: "zh" | "en"): string {
-  return pickLocale(expert.label, lang) || expert.slug;
-}
-
-function sceneLabel(scene: string, t: TFunction): string {
-  if (!scene) return t("experts.sceneAll", "全部");
-  return t(`experts.scenes.${scene}`, { defaultValue: scene });
-}
-
-function promptText(
-  prompt: ExpertMarketQuickPrompt,
-  lang: "zh" | "en",
-  field: "title" | "description",
-): string {
-  return pickLocale(prompt[field], lang) || "";
-}
-
-function taskExampleTexts(expert: MarketExpert, lang: "zh" | "en"): string[] {
-  const raw = expert.task_examples;
-  if (!raw) return [];
-  const primary = lang === "zh" ? raw.zh : raw.en;
-  const fallback = lang === "zh" ? raw.en : raw.zh;
-  const picked = primary?.length ? primary : fallback;
-  return (picked ?? []).map((item) => item.trim()).filter(Boolean);
-}
 
 export default function ExpertMarketTab({
   lang,
@@ -241,8 +161,6 @@ export default function ExpertMarketTab({
     [onRequestCreate],
   );
 
-  const selectedTaskExamples = selected ? taskExampleTexts(selected, lang) : [];
-
   const visibleItems = useMemo(() => {
     const queryText = keyword.trim();
     const searching = Boolean(queryText) && listQuery === queryText;
@@ -255,10 +173,10 @@ export default function ExpertMarketTab({
         value: MARKET_SCENE_FEATURED,
         label: t("experts.sceneFeatured", "精选"),
       },
-      { value: SCENE_ALL, label: sceneLabel(SCENE_ALL, t) },
+      { value: SCENE_ALL, label: marketSceneLabel(SCENE_ALL, t) },
       ...scenes.map((scene) => ({
         value: scene,
-        label: sceneLabel(scene, t),
+        label: marketSceneLabel(scene, t),
       })),
     ],
     [scenes, t],
@@ -464,290 +382,30 @@ export default function ExpertMarketTab({
             </div>
           ) : (
             <div className={CARD_GRID_CLASS}>
-              {visibleItems.map((expert) => {
-                const installed = installedExpertIds.has(expert.id);
-                const label = labelOf(expert, lang);
-                const desc = descOf(expert, lang);
-                const accent = expert.color || "#6366f1";
-                const featured = expert.featured === true;
-                return (
-                  <div
-                    key={expert.id}
-                    className={EXPERT_TEMPLATE_CARD_CLASS}
-                    {...interactiveDivProps(() => void openDetail(expert))}
-                    style={
-                      {
-                        "--expert-accent": accent,
-                      } as CSSProperties
-                    }
-                  >
-                    {featured ? (
-                      <Tooltip title={t("experts.featuredHint")}>
-                        <span
-                          className="absolute top-2.5 right-3.5 z-1 inline-flex cursor-default leading-none text-(--expert-accent,var(--primary))"
-                          aria-label={t("experts.sceneFeatured", "精选")}
-                        >
-                          <Bookmark
-                            size={16}
-                            fill="currentColor"
-                            strokeWidth={1.75}
-                            aria-hidden
-                          />
-                        </span>
-                      </Tooltip>
-                    ) : null}
-                    <div
-                      className={cn(
-                        AGENT_CARD2_HEADER_CLASS,
-                        AGENT_CARD2_HEADER_CENTERED_CLASS,
-                        featured && "pr-9",
-                      )}
-                    >
-                      <div
-                        className={AGENT_CARD2_ICON_CLASS}
-                        style={{ color: accent }}
-                      >
-                        <ExpertIcon
-                          iconUrl={expert.icon_url}
-                          iconName={expert.icon_name || "zap"}
-                          size={expert.icon_url ? 44 : 26}
-                          className={
-                            expert.icon_url
-                              ? AGENT_CARD2_ICON_FILL_CLASS
-                              : undefined
-                          }
-                        />
-                      </div>
-                      <div className={AGENT_CARD2_TITLE_BLOCK_CLASS}>
-                        <div className={AGENT_CARD2_NAME_ROW_CLASS}>
-                          <div className={AGENT_CARD2_NAME_CLASS}>{label}</div>
-                        </div>
-                      </div>
-                    </div>
-                    <div className={AGENT_CARD2_DESC_CLASS}>
-                      {desc || t("experts.noMarketDescription")}
-                    </div>
-                    <div className={AGENT_CARD2_FOOTER_CLASS}>
-                      <div className={AGENT_CARD2_CHIPS_CLASS}>
-                        <span className={MARKET_META_CLASS}>
-                          <Zap size={13} />
-                          {t("experts.marketSkillCount", {
-                            count:
-                              expert.skill_count ??
-                              expert.skill_slugs?.length ??
-                              0,
-                          })}
-                        </span>
-                        {installed ? (
-                          <div className={EXPERT_INSTALLED_LABEL_CLASS}>
-                            <CheckCircle size={12} />
-                            {t("experts.installedBadge")}
-                          </div>
-                        ) : null}
-                      </div>
-                      <Button
-                        size="small"
-                        type="default"
-                        className={MARKET_CREATE_BTN_CLASS}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openCreate(expert);
-                        }}
-                      >
-                        {installed
-                          ? t("experts.createAgainFromMarket")
-                          : t("experts.createFromMarket")}
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
+              {visibleItems.map((expert) => (
+                <ExpertMarketCard
+                  key={expert.id}
+                  expert={expert}
+                  lang={lang}
+                  installed={installedExpertIds.has(expert.id)}
+                  onOpenDetail={(item) => void openDetail(item)}
+                  onOpenCreate={openCreate}
+                />
+              ))}
             </div>
           )}
         </>
       )}
 
-      <Sheet
-        open={!!selected}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setSelected(null);
-        }}
-      >
-        <SheetContent
-          side="right"
-          className="sm:max-w-none"
-          style={{ width: 560, maxWidth: "100vw" }}
-        >
-          <SheetHeader className="shrink-0 border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
-              {selected ? labelOf(selected, lang) : ""}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
-            {selected && (
-              <div className="flex min-w-0 flex-col gap-4.5">
-                <p className="m-0 text-sm leading-[1.7] wrap-break-word text-muted-foreground">
-                  {descOf(selected, lang) || t("experts.noMarketDescription")}
-                </p>
-                <div>
-                  <div className={MARKET_SECTION_TITLE_CLASS}>
-                    {t("experts.marketQuickPrompts")}
-                  </div>
-                  {detailLoading ? (
-                    <Spin size="small" />
-                  ) : selected.quick_prompts &&
-                    selected.quick_prompts.length > 0 ? (
-                    <div className="flex flex-col gap-2">
-                      {selected.quick_prompts.map((card, idx) => (
-                        <div
-                          key={`${promptText(card, lang, "title")}-${idx}`}
-                          className="flex min-w-0 items-start gap-2.5 rounded-md border border-border bg-muted px-3 py-2.5"
-                        >
-                          <div
-                            className="flex size-7 shrink-0 items-center justify-center rounded-[8px] text-[rgba(15,23,42,0.62)] dark:text-[rgba(15,23,42,0.72)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"
-                            style={{
-                              background: pastelIconBackground(card.color, idx),
-                            }}
-                          >
-                            {iconForName(card.icon_name || "zap", 16)}
-                          </div>
-                          <div>
-                            <div className="truncate text-[13px] leading-[1.4] font-semibold text-foreground">
-                              {promptText(card, lang, "title")}
-                            </div>
-                            <div className="mt-0.5 line-clamp-2 overflow-hidden text-xs leading-[1.45] wrap-break-word text-muted-foreground">
-                              {promptText(card, lang, "description")}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className={MARKET_WORKFLOW_PREVIEW_CLASS}>
-                      {t("experts.marketQuickPromptsEmpty")}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <div className={MARKET_SECTION_TITLE_CLASS}>
-                    {t("experts.marketTaskExamples")}
-                  </div>
-                  {detailLoading ? (
-                    <Spin size="small" />
-                  ) : selectedTaskExamples.length > 0 ? (
-                    <div className="flex flex-col gap-2">
-                      {selectedTaskExamples.map((text, idx) => (
-                        <div
-                          key={`${text}-${idx}`}
-                          className="line-clamp-2 overflow-hidden rounded-md border border-border bg-muted px-3 py-2.5 text-left text-xs leading-[1.45] text-muted-foreground"
-                          title={text}
-                        >
-                          {text}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className={MARKET_WORKFLOW_EMPTY_CLASS}>
-                      {t("experts.marketTaskExamplesEmpty")}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <div className={MARKET_SECTION_TITLE_CLASS}>
-                    {t("experts.marketWorkflowPrompt")}
-                  </div>
-                  {detailLoading ? (
-                    <div className={MARKET_WORKFLOW_PREVIEW_CLASS}>
-                      <Spin size="small" />
-                    </div>
-                  ) : workflowDoc.body ||
-                    workflowDoc.meta.version ||
-                    workflowDoc.meta.children.length > 0 ? (
-                    <div className="flex min-w-0 flex-col gap-2.5">
-                      {(workflowDoc.meta.displayName ||
-                        workflowDoc.meta.version ||
-                        workflowDoc.meta.packageType ||
-                        workflowDoc.meta.children.length > 0) && (
-                        <div className="rounded-md border border-border bg-muted px-3.5 py-3">
-                          <div className="mb-2 text-[11px] font-semibold tracking-[0.04em] text-muted-foreground">
-                            {t("experts.marketWorkflowMeta")}
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {workflowDoc.meta.displayName && (
-                              <Tag bordered={false}>
-                                {workflowDoc.meta.displayName}
-                              </Tag>
-                            )}
-                            {workflowDoc.meta.version && (
-                              <Tag bordered={false}>
-                                {t("experts.marketWorkflowVersion", {
-                                  version: workflowDoc.meta.version,
-                                })}
-                              </Tag>
-                            )}
-                            {workflowDoc.meta.packageType && (
-                              <Tag bordered={false}>
-                                {workflowDoc.meta.packageType}
-                              </Tag>
-                            )}
-                          </div>
-                          {workflowDoc.meta.children.length > 0 && (
-                            <div className="mt-2.5">
-                              <div className="mb-1.5 text-xs text-muted-foreground">
-                                {t("experts.marketWorkflowChildren")}
-                              </div>
-                              <div className="flex flex-wrap gap-2">
-                                {workflowDoc.meta.children.map((slug) => (
-                                  <Tag key={slug}>{slug}</Tag>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      {workflowDoc.body ? (
-                        <div className={MARKET_WORKFLOW_PREVIEW_CLASS}>
-                          <Markdown
-                            content={workflowDoc.body}
-                            className="octop-expert-workflow-markdown"
-                          />
-                        </div>
-                      ) : (
-                        <div className={MARKET_WORKFLOW_PREVIEW_CLASS}>
-                          <span className={MARKET_WORKFLOW_EMPTY_CLASS}>
-                            {t("experts.marketWorkflowEmpty")}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className={MARKET_WORKFLOW_PREVIEW_CLASS}>
-                      <span className={MARKET_WORKFLOW_EMPTY_CLASS}>
-                        {t("experts.marketWorkflowEmpty")}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-          {selected ? (
-            <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
-              <Button
-                type="primary"
-                size="large"
-                block
-                icon={<Download size={14} />}
-                onClick={() => openCreate(selected)}
-              >
-                {installedExpertIds.has(selected.id)
-                  ? t("experts.createAgainFromMarket")
-                  : t("experts.createFromMarket")}
-              </Button>
-            </SheetFooter>
-          ) : null}
-        </SheetContent>
-      </Sheet>
+      <ExpertMarketDetailSheet
+        selected={selected}
+        lang={lang}
+        detailLoading={detailLoading}
+        installed={selected ? installedExpertIds.has(selected.id) : false}
+        workflowDoc={workflowDoc}
+        onClose={() => setSelected(null)}
+        onOpenCreate={openCreate}
+      />
     </div>
   );
 }

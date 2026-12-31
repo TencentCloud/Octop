@@ -17,6 +17,7 @@ export function WorkspaceDrawerTitle({
   const {
     embedded,
     isMobile,
+    isProjectMode,
     refreshRoot,
     archiveExporting,
     exportArchive,
@@ -24,6 +25,9 @@ export function WorkspaceDrawerTitle({
     setArchiveImportOpen,
     upload,
   } = model;
+  const uploadLabel = isProjectMode
+    ? t("workspace.uploadToCurrentDir", "上传到当前目录")
+    : t("common.upload");
   const drawerTitle = (
     <div
       className={cn(
@@ -59,44 +63,48 @@ export function WorkspaceDrawerTitle({
             {isMobile ? null : t("common.refresh")}
           </Button>
         </Tooltip>
-        <Tooltip title={t("workspace.exportArchive")}>
-          <Button
-            size="small"
-            icon={<Download size={12} />}
-            loading={archiveExporting}
-            onClick={() => void exportArchive()}
-            aria-label={t("workspace.exportArchive")}
-          >
-            {isMobile ? null : t("workspace.exportArchive")}
-          </Button>
-        </Tooltip>
-        <Upload
-          accept=".zip,application/zip"
-          showUploadList={false}
-          beforeUpload={(file) => {
-            setPendingArchive(file);
-            setArchiveImportOpen(true);
-            return false;
-          }}
-        >
-          <Tooltip title={t("workspace.importArchive")}>
-            <Button
-              size="small"
-              icon={<Archive size={12} />}
-              aria-label={t("workspace.importArchive")}
+        {!isProjectMode && (
+          <>
+            <Tooltip title={t("workspace.exportArchive")}>
+              <Button
+                size="small"
+                icon={<Download size={12} />}
+                loading={archiveExporting}
+                onClick={() => void exportArchive()}
+                aria-label={t("workspace.exportArchive")}
+              >
+                {isMobile ? null : t("workspace.exportArchive")}
+              </Button>
+            </Tooltip>
+            <Upload
+              accept=".zip,application/zip"
+              showUploadList={false}
+              beforeUpload={(file) => {
+                setPendingArchive(file);
+                setArchiveImportOpen(true);
+                return false;
+              }}
             >
-              {isMobile ? null : t("workspace.importArchive")}
-            </Button>
-          </Tooltip>
-        </Upload>
+              <Tooltip title={t("workspace.importArchive")}>
+                <Button
+                  size="small"
+                  icon={<Archive size={12} />}
+                  aria-label={t("workspace.importArchive")}
+                >
+                  {isMobile ? null : t("workspace.importArchive")}
+                </Button>
+              </Tooltip>
+            </Upload>
+          </>
+        )}
         <Upload showUploadList={false} beforeUpload={upload} multiple={false}>
-          <Tooltip title={t("common.upload")}>
+          <Tooltip title={uploadLabel}>
             <Button
               size="small"
               icon={<UploadIcon size={12} />}
-              aria-label={t("common.upload")}
+              aria-label={uploadLabel}
             >
-              {isMobile ? null : t("common.upload")}
+              {isMobile ? null : uploadLabel}
             </Button>
           </Tooltip>
         </Upload>

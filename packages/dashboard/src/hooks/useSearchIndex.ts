@@ -53,13 +53,23 @@ export function useSearchIndex(
 
       async function check(warmup: boolean) {
         try {
-          const next = await (warmup
-            ? threadSearchApi.warmup({ ...params, retry_failed: retryFailed })
-            : threadSearchApi.status(params));
+          let next;
+          if (warmup) {
+            next = await threadSearchApi.warmup({
+              ...params,
+              retry_failed: retryFailed,
+            });
+          } else {
+            next = await threadSearchApi.status(params);
+          }
           if (signal.aborted) return;
           setStatus(next);
           setWarmupError(null);
-          notifyStatus(next, !warmup && next.ready_threads > ready);
+          let advanced = false;
+          if (!warmup) {
+            advanced = next.ready_threads > ready;
+          }
+          notifyStatus(next, advanced);
           ready = next.ready_threads;
           if (!next.running) return;
         } catch (error) {

@@ -4,9 +4,10 @@
  */
 
 export const GRID_TOOLBAR_CLASS =
-  "mb-2 flex min-h-8 flex-wrap items-center justify-between gap-3 p-0";
+  "octop-responsive-actions mb-2 flex min-h-8 flex-wrap items-center justify-between gap-3 p-0";
 
-export const GRID_TOOLBAR_RIGHT_CLASS = "flex flex-wrap items-center gap-2.5";
+export const GRID_TOOLBAR_RIGHT_CLASS =
+  "octop-responsive-actions flex flex-wrap items-center gap-2.5";
 
 export const GRID_COUNT_CLASS = "text-[13px] text-muted-foreground";
 

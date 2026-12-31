@@ -48,7 +48,7 @@ export default function CatalogDrawer({
         style={{ width: isMobile ? "100%" : width, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {title}
           </SheetTitle>
         </SheetHeader>

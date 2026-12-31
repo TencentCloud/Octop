@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { knowledgeQueryKeys } from "@/lib/queryClient";
-import { App as AntdApp } from "@octop/ui";
+import { App as UiApp } from "@octop/ui";
 import { MemoryRouter } from "react-router-dom";
 import { VirtuosoGridMockContext } from "react-virtuoso";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -257,7 +257,7 @@ function makeDoc(
 function renderPage(initialEntry = "/knowledge-bases", client?: QueryClient) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
-      <AntdApp>
+      <UiApp>
         <VirtuosoGridMockContext.Provider
           value={{
             viewportHeight: 800,
@@ -274,7 +274,7 @@ function renderPage(initialEntry = "/knowledge-bases", client?: QueryClient) {
             <KnowledgeBasesPage />
           )}
         </VirtuosoGridMockContext.Provider>
-      </AntdApp>
+      </UiApp>
     </MemoryRouter>,
   );
 }

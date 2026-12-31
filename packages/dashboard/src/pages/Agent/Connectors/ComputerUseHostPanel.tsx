@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { App, Button, Tooltip } from "@octop/ui";
+import { Button, Tooltip, message } from "@octop/ui";
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -42,7 +42,6 @@ export default function ComputerUseHostPanel({
 }: ComputerUseHostPanelProps) {
   const cliInstalled = cliInfo?.installed === true;
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const navigate = useNavigate();
   const [status, setStatus] = useState<ComputerUseStatus | null>(null);
   const [checking, setChecking] = useState(false);

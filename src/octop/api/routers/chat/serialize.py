@@ -33,6 +33,7 @@ from octop.infra.gateway.process.message_keys import (
     STREAM_ERROR_FLAG,
     parse_checkpoint_ts_ms,
 )
+from octop.infra.history.checkpoint import read_checkpoint_messages
 from octop.infra.history.projection import _repair_surrogates
 from octop.infra.utils.llm_text import strip_thinking as _strip_thinking
 from octop.infra.utils.locale import normalize_locale
@@ -502,11 +503,8 @@ def _isolated_sqlite_checkpoint_messages(
         # from this connection's same snapshot, never the live saver/cache.
         isolated.is_setup = True
         conn.execute("BEGIN")
-        config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
-        for checkpoint_tuple in isolated.list(config, limit=1):
-            messages = checkpoint_tuple.checkpoint.get("channel_values", {}).get("messages", [])
-            return list(messages) if isinstance(messages, list) else []
-        return []
+        config: RunnableConfig = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+        return read_checkpoint_messages(isolated, config) or []
     finally:
         conn.close()
 
@@ -545,6 +543,9 @@ def _load_projected_thread_messages(
             # Escaped surrogate halves can survive storage in otherwise valid JSON.
             if "\\ud" in row.message_json or "\\uD" in row.message_json:
                 entry = _sanitize_surrogate_values(entry)
+            turn_user_message_id = getattr(row, "turn_user_message_id", None)
+            if turn_user_message_id and entry["role"] != "user":
+                entry["turn_user_message_id"] = turn_user_message_id
             out.append(entry)
         except _HISTORY_DATA_ERRORS as exc:
             page.warn(stage, type(exc), seq=row.seq, page_index=page_index)

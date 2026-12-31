@@ -380,7 +380,7 @@ export function ActiveAgentCard({
   return (
     <div
       data-active-agent-card="true"
-      className="m-0 rounded-[8px] border-0 bg-foreground/4 px-1 py-3 shadow-none"
+      className="m-0 rounded-[8px] border-0 bg-foreground/4 px-1 py-2 shadow-none"
     >
       <div className="group/agent-profile group/agent-row flex items-start gap-2 px-2">
         <SharedExpertHint agent={agent}>
@@ -530,7 +530,7 @@ export function InactiveAgentRow({
 
   return (
     <div
-      className="group/agent-profile group/agent-row flex min-w-0 flex-none cursor-pointer items-start gap-2 rounded-[8px] border-0 bg-transparent px-3 py-3 text-left transition-colors duration-150 hover:bg-foreground/4 focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-1"
+      className="group/agent-profile group/agent-row flex min-w-0 flex-none cursor-pointer items-start gap-2 rounded-[8px] border-0 bg-transparent px-3 py-2 text-left transition-colors duration-150 hover:bg-foreground/4 focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-1"
       onClick={onSelect}
       role="button"
       tabIndex={0}

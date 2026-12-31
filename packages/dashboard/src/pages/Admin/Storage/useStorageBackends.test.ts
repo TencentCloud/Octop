@@ -18,7 +18,12 @@ describe("useStorageBackends custom sandbox type card", () => {
   it("exposes e2b_compat in lookup, sandbox group, and agent-resolvable kinds", () => {
     const def = findStorageTypeDef("e2b_compat");
     expect(def?.kind).toBe("e2b_compat");
-    expect(def?.fields.map((f) => f.key)).toEqual(["bucket"]);
+    expect(def?.fields.map((f) => f.key)).toEqual([
+      "endpoint",
+      "secret_key",
+      "bucket",
+      "region",
+    ]);
     expect(isAgentResolvableStorageKind("e2b_compat")).toBe(true);
     expect(storageKindGroup("e2b_compat")?.id).toBe("sandbox");
   });

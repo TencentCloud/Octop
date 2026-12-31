@@ -27,6 +27,12 @@ interface Selection {
 
 const emptyPosition = { current: 0, total: 0, missingText: false };
 
+function loadConversationCounter() {
+  return import("../utils/conversationFindText").then((mod) =>
+    mod.createConversationCounter(),
+  );
+}
+
 export function useConversationMatches(
   query: string,
   { groups, wrapperRef, virtuosoRef, stopFollowing }: FindViewport,
@@ -44,9 +50,9 @@ export function useConversationMatches(
     if (!open && countGroup === null) setCountGroup(undefined);
     if (!open || countGroup !== undefined) return;
     let active = true;
-    void import("../utils/conversationFindText").then(
-      ({ createConversationCounter }) => {
-        if (active) setCountGroup(() => createConversationCounter());
+    void loadConversationCounter().then(
+      (counter) => {
+        if (active) setCountGroup(() => counter);
       },
       () => {
         if (active) setCountGroup(null);
@@ -100,7 +106,7 @@ export function useConversationMatches(
       let deadline = 0;
       const shouldYield = () => {
         const now = performance.now();
-        deadline ||= now + 8;
+        if (!deadline) deadline = now + 8;
         return now >= deadline;
       };
       let missingText = false;

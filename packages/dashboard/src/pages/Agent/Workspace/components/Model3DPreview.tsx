@@ -5,7 +5,7 @@
  */
 
 import { Suspense, lazy, useCallback } from "react";
-import { App } from "@octop/ui";
+import { message } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import DocumentPreviewLoading from "@/components/DocumentPreviewLoading";
 import { requestBlob } from "@/api/request";
@@ -46,7 +46,6 @@ export default function Model3DPreview({
   fetchUrl,
 }: Model3DPreviewProps) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const apiPath =
     fetchUrl || modelDownloadUrl(agentId ?? "", path, fromWorkspace);
   const filename = path.split("/").filter(Boolean).pop() || path;
@@ -66,7 +65,7 @@ export default function Model3DPreview({
     } catch (error) {
       message.error(apiErrorMessage(error, t("workspace.downloadFailed"), t));
     }
-  }, [apiPath, filename, message, t]);
+  }, [apiPath, filename, t]);
 
   return (
     <div className="relative flex min-h-0 w-full flex-1 overflow-hidden">

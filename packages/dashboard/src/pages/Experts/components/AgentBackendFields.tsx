@@ -251,7 +251,27 @@ export default function AgentBackendFields({
   }, [filteredBackends, filteredBuiltins, t]);
 
   const backendSelectOptions = useMemo(() => {
-    const builtinOptions = retainSelected(
+    const retain = (
+      options: { value: string; label: string }[],
+      selected: string | undefined,
+    ) => {
+      if (!selected || options.some((option) => option.value === selected)) {
+        return options;
+      }
+      const keep = selected === LEGACY_STATE_BACKEND || rootDirMode === "edit";
+      if (!keep) return options;
+      return [
+        ...options,
+        {
+          value: selected,
+          label:
+            selected === LEGACY_STATE_BACKEND
+              ? builtinLabel(selected, t)
+              : selected,
+        },
+      ];
+    };
+    const builtinOptions = retain(
       [
         ...filteredBuiltins.map((mode) => ({
           value: mode,
@@ -264,7 +284,7 @@ export default function AgentBackendFields({
       ],
       backendChoice.startsWith("named:") ? undefined : backendChoice,
     );
-    const configuredOptions = retainSelected(
+    const configuredOptions = retain(
       filteredBackends.map((b) => ({
         value: `named:${b.name}`,
         label: `${b.name} (${b.kind})`,

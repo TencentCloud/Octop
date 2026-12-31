@@ -39,10 +39,15 @@ it("renders the plugin description and exact icon, then falls back to the label 
   replacePluginChannelKinds([entry]);
   const { rerender } = render(<ChannelCard {...props} />);
   expect(screen.getByText(entry.description)).toBeInTheDocument();
-  expect(screen.getByRole("img", { name: "Acme" })).toHaveAttribute(
-    "src",
-    entry.icon,
+  const iconImg = screen.getByRole("img", { name: "Acme" });
+  expect(iconImg).toHaveAttribute("src", entry.icon);
+  const iconSlot = iconImg.parentElement;
+  expect(iconSlot).toHaveClass(
+    "bg-transparent",
+    "dark:bg-transparent",
+    "after:hidden",
   );
+  expect(iconSlot).not.toHaveClass("bg-muted/70", "dark:bg-white/[0.10]");
   replacePluginChannelKinds([{ ...entry, description: "" }]);
   rerender(<ChannelCard {...props} />);
   expect(screen.queryByText(entry.description)).not.toBeInTheDocument();

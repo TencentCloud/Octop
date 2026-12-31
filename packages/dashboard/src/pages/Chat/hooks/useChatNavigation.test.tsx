@@ -210,6 +210,37 @@ describe("useChatNavigation stale thread", () => {
       });
     });
   });
+
+  it("uses chatBasePath when rewriting routes in project mode", async () => {
+    const ensureThreadInList = vi.fn().mockResolvedValue("missing");
+    const prefillInputRef = { current: "" };
+
+    renderHook(
+      () =>
+        useChatNavigation({
+          chatBasePath: "/projects",
+          routeAgentId: "ws_123",
+          threadId: "thr_gone",
+          resolvedAgentId: "ws_123",
+          activeThreadId: "thr_gone",
+          sessions: [],
+          sessionsLoading: false,
+          prefillInputRef,
+          loadHistory: vi.fn().mockResolvedValue(undefined),
+          clearMessages: vi.fn(),
+          ensureThreadInList,
+          fetchSessions: vi.fn().mockResolvedValue([]),
+          refreshAgents: vi.fn().mockResolvedValue(undefined),
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith("/projects/ws_123", {
+        replace: true,
+      });
+    });
+  });
 });
 
 describe("useChatNavigation proactive session events", () => {

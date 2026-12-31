@@ -419,6 +419,7 @@ function AssistantProcessSummary({
                 <Markdown
                   content={step.item.content}
                   isStreaming={!!step.item.isStreaming && isStreaming}
+                  streamId={`${step.item.messageId}:thinking:${idx}`}
                   className="!text-[13px] !leading-[1.6] !text-muted-foreground"
                 />
               </div>

@@ -72,13 +72,14 @@ export function ManagedConnectorAlert({
                       message.success(t("channels.retryInstallCliSuccess"));
                       onRefresh();
                     } else {
-                      message.error(
-                        res.error || t("channels.managedToolsFailed"),
-                      );
+                      let errorMessage = t("channels.managedToolsFailed");
+                      if (res.error) errorMessage = res.error;
+                      message.error(errorMessage);
                     }
-                  } finally {
-                    setRetryingCli(false);
+                  } catch {
+                    message.error(t("channels.managedToolsFailed"));
                   }
+                  setRetryingCli(false);
                 }}
               >
                 {t("channels.retryInstallCli")}

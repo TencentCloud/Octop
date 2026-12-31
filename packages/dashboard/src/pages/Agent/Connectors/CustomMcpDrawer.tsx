@@ -557,11 +557,11 @@ export function CustomMcpDrawer({
         style={{ width: isMobile ? "100%" : 520, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {title}
           </SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           {loading ? (
             <div className={LOADING_STATE_CLASS}>
               <Spin />
@@ -621,10 +621,10 @@ export function CustomMcpDrawer({
             />
           )}
           {!loading ? (
-            <div className="mt-1">
+            <div className="mt-3 border-t border-border pt-2.5">
               <button
                 type="button"
-                className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent px-0 py-1 text-[13px] font-medium text-muted-foreground hover:text-foreground"
+                className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent px-0 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                 aria-expanded={jsonOpen}
                 onClick={() => {
                   setJsonOpen((opened) => {

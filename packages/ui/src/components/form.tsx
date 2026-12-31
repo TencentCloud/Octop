@@ -51,7 +51,10 @@ export { FormItem, type FormItemProps } from "./form-item";
 /*                                    Form                                    */
 /* -------------------------------------------------------------------------- */
 
-export interface FormProps<Values = any> {
+export interface FormProps<Values = any> extends Omit<
+  React.FormHTMLAttributes<HTMLFormElement>,
+  "children"
+> {
   form?: FormInstance<Values>;
   initialValues?: Partial<Values>;
   onFinish?: (values: Values) => void;
@@ -75,7 +78,6 @@ export interface FormProps<Values = any> {
   children?: ReactNode;
   name?: string;
   validateTrigger?: string | string[];
-  [key: string]: any;
 }
 
 function FormComponent<Values extends FieldValues = Record<string, unknown>>({
@@ -106,7 +108,7 @@ function FormComponent<Values extends FieldValues = Record<string, unknown>>({
 
   const instance = useMemo(() => createFormInstance(rhf), [rhf]);
 
-  // antd seeds the form from `initialValues` on first render. When the caller
+  // Seed the form from `initialValues` on first render. When the caller
   // owns the instance (the usual `const [form] = Form.useForm()` pattern) the
   // hook created it without defaults, so apply them once here. Preserve dirty
   // values so portal-mounted forms (e.g. inside `<Sheet>`) do not wipe values
@@ -175,7 +177,7 @@ function FormComponent<Values extends FieldValues = Record<string, unknown>>({
           onSubmit={(event) => {
             // React bubbles events through the React tree, so a form rendered
             // inside a portal (Modal/Drawer content) still reaches an outer
-            // Form's onSubmit. antd stops propagation here for exactly that
+            // Form's onSubmit. Stop propagation here for exactly that
             // reason: only the form whose own element fired may submit.
             event.stopPropagation();
             if (event.target !== event.currentTarget) return;
@@ -290,7 +292,7 @@ export function useFormWatch<T = any>(
 ): T {
   const context = useContext(KitFormContext);
   const control = form?.getInternalForm?.()?.control ?? context?.form.control;
-  // antd treats `useWatch([])` as "watch every field". react-hook-form reads
+  // Treat `useWatch([])` as "watch every field". react-hook-form reads
   // `name: []` as an (invalid) empty path and always returns undefined, so the
   // whole-form form has to drop `name` instead.
   const isEmptyPath = Array.isArray(name) && name.length === 0;

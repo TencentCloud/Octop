@@ -70,6 +70,8 @@ interface UseSlashMentionInputParams {
   enterToSend?: boolean;
   /** Managed experts keep typed slash text, but do not open the shortcut menu. */
   slashMenuEnabled?: boolean;
+  /** Minimum characters after `@` before showing workspace files. Classic default is 2. */
+  fileMentionMinChars?: number;
 }
 
 export function useSlashMentionInput({
@@ -93,6 +95,7 @@ export function useSlashMentionInput({
   onSubmitRef,
   enterToSend = true,
   slashMenuEnabled = true,
+  fileMentionMinChars = 2,
 }: UseSlashMentionInputParams) {
   const skillDisplayName = useSkillDisplayName();
   const skillTokenRefs = useMemo(
@@ -121,26 +124,43 @@ export function useSlashMentionInput({
     loading: filesLoading,
     error: filesError,
     truncated: filesTruncated,
-  } = useWorkspaceFileMention(agentId, mentionMenuOpen, mentionQuery);
+  } = useWorkspaceFileMention(agentId, mentionMenuOpen, mentionQuery, {
+    minChars: fileMentionMinChars,
+  });
 
-  const mentionItems = useMemo(
-    () =>
-      buildMentionItems(
-        mentionQuery,
-        availableConnectors ?? [],
-        mentionAgents,
-        availableSubagents,
-        mentionFiles,
-        { filesFirst: isPathLikeMentionQuery(mentionQuery) },
-      ),
-    [
+  const mentionItems = useMemo(() => {
+    const base = buildMentionItems(
       mentionQuery,
-      availableConnectors,
+      availableConnectors ?? [],
       mentionAgents,
       availableSubagents,
       mentionFiles,
-    ],
-  );
+      { filesFirst: isPathLikeMentionQuery(mentionQuery) },
+    );
+    if (
+      fileMentionMinChars === 0 &&
+      !mentionQuery.trim() &&
+      mentionFiles.length > 0 &&
+      !base.some((item) => item.kind === "file")
+    ) {
+      return [
+        ...base,
+        ...mentionFiles.map((file) => ({
+          kind: "file" as const,
+          path: file.path,
+          label: file.label,
+        })),
+      ];
+    }
+    return base;
+  }, [
+    mentionQuery,
+    availableConnectors,
+    mentionAgents,
+    availableSubagents,
+    mentionFiles,
+    fileMentionMinChars,
+  ]);
 
   useEffect(() => {
     setMentionMenuIndex((index) => {
@@ -365,9 +385,13 @@ export function useSlashMentionInput({
     [slashMenuItems, runSlashCommand],
   );
 
-  const handleTextChange = useCallback(
-    (val: string) => {
+  const handleTextChangeWithCursor = useCallback(
+    (val: string, cursorOffset?: number) => {
       setText(val);
+      const detectSource =
+        cursorOffset !== undefined && cursorOffset >= 0
+          ? val.slice(0, cursorOffset)
+          : val;
       if (isSlashNamePrefix(val)) {
         if (slashMenuEnabled) {
           setSlashMenuOpen(true);
@@ -378,7 +402,7 @@ export function useSlashMentionInput({
         setMentionMenuOpen(false);
       } else {
         setSlashMenuOpen(false);
-        const mention = getMentionAtCursor(val);
+        const mention = getMentionAtCursor(detectSource);
         if (
           mention &&
           (availableConnectors ||
@@ -403,6 +427,13 @@ export function useSlashMentionInput({
       agentId,
       slashMenuEnabled,
     ],
+  );
+
+  const handleTextChange = useCallback(
+    (val: string) => {
+      handleTextChangeWithCursor(val);
+    },
+    [handleTextChangeWithCursor],
   );
 
   useEffect(() => {
@@ -546,6 +577,7 @@ export function useSlashMentionInput({
     handleMentionSelect,
     handleSlashSelect,
     handleTextChange,
+    handleTextChangeWithCursor,
     handleKeyDown,
     closeShortcutPicker,
   };

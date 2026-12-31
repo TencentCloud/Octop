@@ -40,7 +40,7 @@ export default function SearchTriggerButton({
         className={cn(
           "box-border flex w-full min-w-0 items-center justify-between gap-2 text-[13px] leading-none transition-[border-color,box-shadow] duration-150",
           isMinimal
-            ? "h-8 rounded-[9px] border border-input bg-card pr-2.5 pl-8 shadow-(--shadow-surface) group-hover:border-(--border-strong) group-focus-visible:border-(--border-strong) group-focus-visible:ring-[3px] group-focus-visible:ring-[color-mix(in_srgb,var(--focus-accent)_18%,transparent)]"
+            ? "h-8 rounded-[9px] border border-input bg-card pr-2.5 pl-8 shadow-(--shadow-surface) group-hover:border-(--border-strong) group-focus-visible:border-(--border-strong) group-focus-visible:ring-2 group-focus-visible:ring-black/8 dark:group-focus-visible:ring-white/12"
             : "h-9 rounded-[10px] border border-foreground/8 bg-background pr-2.5 pl-8.5 shadow-none group-hover:border-(--border-strong) group-focus-visible:border-(--border-strong) group-focus-visible:ring-2 group-focus-visible:ring-[color-mix(in_srgb,var(--focus-accent)_14%,transparent)]",
           hasTrailing && "pr-9",
         )}

@@ -61,7 +61,7 @@ export const PALETTE_HEX_ALIASES: Record<string, ThemePalette> = {
   "#f59e0b": "slate", // removed amber → nearest remaining swatch
 };
 
-type AntdBrandTokens = {
+type BrandTokens = {
   colorPrimary: string;
   colorPrimaryHover: string;
   colorPrimaryActive: string;
@@ -76,9 +76,9 @@ type AntdBrandTokens = {
 };
 
 /** Ant Design primary tokens per curated palette × mode ("custom" derives at runtime). */
-export const ANTD_BRAND_TOKENS: Record<
+export const BRAND_TOKENS: Record<
   Exclude<ThemePalette, "custom">,
-  { light: AntdBrandTokens; dark: AntdBrandTokens }
+  { light: BrandTokens; dark: BrandTokens }
 > = {
   rose: {
     light: {
@@ -359,8 +359,8 @@ export function deriveCustomBrandColors(hex: string): CustomBrandColors {
 
 /** Ant Design brand tokens for the custom palette, derived from one hex. */
 export function customBrandTokens(hex: string): {
-  light: AntdBrandTokens;
-  dark: AntdBrandTokens;
+  light: BrandTokens;
+  dark: BrandTokens;
 } {
   const { solid, onDark } = deriveCustomBrandColors(hex);
   const solidHover = mixHex(solid, "#000000", 0.1);
@@ -399,13 +399,13 @@ export function brandTokensFor(
   palette: ThemePalette,
   isDark: boolean,
   customColor?: string | null,
-): AntdBrandTokens {
+): BrandTokens {
   if (palette === "custom") {
     return customBrandTokens(customColor || DEFAULT_CUSTOM_COLOR)[
       isDark ? "dark" : "light"
     ];
   }
-  return ANTD_BRAND_TOKENS[palette][isDark ? "dark" : "light"];
+  return BRAND_TOKENS[palette][isDark ? "dark" : "light"];
 }
 
 /**

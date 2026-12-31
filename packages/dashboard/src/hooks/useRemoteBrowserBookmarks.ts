@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { message } from "@octop/ui";
 
 import {
   preferencesApi,
   type RemoteBrowserBookmark,
 } from "../api/modules/preferences";
+import { useAppQueryClient } from "../query/queryClient";
+import { queryKeys } from "../query/queryKeys";
 import { normalizeUrl } from "../utils/normalizeUrl";
 import { showApiError } from "../utils/showApiToast";
 
-import { message } from "@/utils/message";
-
 const MAX_BOOKMARKS = 12;
+const EMPTY_BOOKMARKS: RemoteBrowserBookmark[] = [];
 
 function bookmarkTitle(url: string, title: string): string {
   const trimmed = title.trim();
@@ -24,46 +27,47 @@ function bookmarkTitle(url: string, title: string): string {
 
 export function useRemoteBrowserBookmarks() {
   const { t } = useTranslation();
-  const [bookmarks, setBookmarks] = useState<RemoteBrowserBookmark[]>([]);
-  const [loading, setLoading] = useState(true);
+  const qc = useAppQueryClient();
 
-  useEffect(() => {
-    let cancelled = false;
-    void preferencesApi
-      .get()
-      .then((prefs) => {
-        if (!cancelled) {
-          setBookmarks(prefs.remote_browser_bookmarks ?? []);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
+  const query = useQuery(
+    {
+      queryKey: queryKeys.browser.bookmarks(),
+      queryFn: async () => {
+        try {
+          const prefs = await preferencesApi.get();
+          return prefs.remote_browser_bookmarks ?? EMPTY_BOOKMARKS;
+        } catch (err) {
           showApiError(err, t("remoteBrowser.bookmarkLoadFailed"));
+          throw err;
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [t]);
+      },
+    },
+    qc,
+  );
+
+  const bookmarks = query.data ?? EMPTY_BOOKMARKS;
 
   const persist = useCallback(
     async (next: RemoteBrowserBookmark[]) => {
-      const prev = bookmarks;
-      setBookmarks(next);
+      const prev =
+        qc.getQueryData<RemoteBrowserBookmark[]>(
+          queryKeys.browser.bookmarks(),
+        ) ?? EMPTY_BOOKMARKS;
+      qc.setQueryData(queryKeys.browser.bookmarks(), next);
       try {
         const res = await preferencesApi.patch({
           remote_browser_bookmarks: next,
         });
-        setBookmarks(res.remote_browser_bookmarks ?? next);
+        qc.setQueryData(
+          queryKeys.browser.bookmarks(),
+          res.remote_browser_bookmarks ?? next,
+        );
       } catch (err) {
-        setBookmarks(prev);
+        qc.setQueryData(queryKeys.browser.bookmarks(), prev);
         showApiError(err, t("remoteBrowser.bookmarkSaveFailed"));
       }
     },
-    [bookmarks, t],
+    [qc, t],
   );
 
   const isBookmarked = useCallback(
@@ -111,5 +115,5 @@ export function useRemoteBrowserBookmarks() {
     [bookmarks, persist],
   );
 
-  return { bookmarks, loading, isBookmarked, toggle, remove };
+  return { bookmarks, loading: query.isLoading, isBookmarked, toggle, remove };
 }

@@ -64,7 +64,7 @@ const BODY_TEXTAREA_CLASS =
 const CONTENT_VIEW_BLOCK_CLASS = "mt-1 flex flex-col gap-3";
 const CONTENT_VIEW_HEADER_CLASS = "flex items-center justify-between gap-3";
 const CONTENT_VIEW_LABEL_CLASS = "text-sm font-medium text-foreground";
-const VIEW_SCROLL_CLASS = "h-full min-h-0 overflow-y-auto px-6 py-5";
+const VIEW_SCROLL_CLASS = "h-full min-h-0 overflow-y-auto p-4";
 const SIBLING_EMPTY_CLASS = "min-h-50 p-3 text-[13px] text-muted-foreground";
 
 type ViewTab = "preview" | "source";
@@ -474,17 +474,15 @@ export function SkillDrawer({
   );
 
   const editorModeToggle = (
-    <div className="flex shrink-0 justify-end">
-      <Segmented
-        size="small"
-        value={editorTab}
-        onChange={(value) => handleEditorTabChange(value as EditorTab)}
-        options={[
-          { value: "form", label: t("skills.editorForm") },
-          { value: "source", label: t("skills.editorSource") },
-        ]}
-      />
-    </div>
+    <Segmented
+      size="small"
+      value={editorTab}
+      onChange={(value) => handleEditorTabChange(value as EditorTab)}
+      options={[
+        { value: "form", label: t("skills.editorForm") },
+        { value: "source", label: t("skills.editorSource") },
+      ]}
+    />
   );
 
   const siblingFileName =
@@ -560,8 +558,7 @@ export function SkillDrawer({
     >
       {viewingSkillMd ? (
         isCreate || isEdit ? (
-          <div className="flex h-full min-h-0 flex-col gap-4 overflow-x-hidden overflow-y-auto p-6">
-            {editorModeToggle}
+          <div className="flex h-full min-h-0 flex-col gap-3 overflow-x-hidden overflow-y-auto p-4">
             {editorTab === "form" ? (
               <>
                 <div className="min-w-0 shrink-0">
@@ -627,10 +624,13 @@ export function SkillDrawer({
           maxWidth: "100vw",
         }}
       >
-        <SheetHeader className="shrink-0 border-b border-border px-6 py-3.5 pr-12">
+        <SheetHeader className="shrink-0 flex-row items-center justify-between gap-3 border-b border-border p-4 pr-12">
           <SheetTitle className="min-w-0 truncate text-[15px] leading-snug font-semibold">
             {drawerTitle}
           </SheetTitle>
+          {viewingSkillMd && (isCreate || isEdit) ? (
+            <div className="shrink-0">{editorModeToggle}</div>
+          ) : null}
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-0 text-sm">
           <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto]">

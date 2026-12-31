@@ -104,7 +104,7 @@ export const MEMORY_SETTINGS_DESC_CLASS =
   "mt-0.5 text-xs leading-[1.5] text-muted-foreground";
 
 export const MEMORY_MORE_LINK_CLASS =
-  "inline-flex cursor-pointer items-center gap-1.25 border-0 bg-transparent px-0 py-1 font-[inherit] text-[13px] text-(--mem-accent) hover:underline";
+  "inline-flex cursor-pointer items-center gap-1.25 border-0 bg-transparent px-0 py-1 font-[inherit] text-[13px] text-(--mem-accent) transition-opacity duration-150 hover:opacity-75";
 
 export const MEMORY_DIGEST_ROW_CLASS =
   "mx-(--digest-pad) grid grid-cols-[minmax(108px,15%)_minmax(0,1fr)] items-start gap-x-4 gap-y-2.5 border-t border-border/80 py-3.5 data-[section='profile']:border-t-0 @max-[621px]/memory:grid-cols-[minmax(0,1fr)] @max-[621px]/memory:gap-1.5 @max-[621px]/memory:py-3 [&>h3]:m-0 [&>h3]:inline-flex [&>h3]:items-center [&>h3]:gap-2 [&>h3]:py-1 [&>h3]:text-[13px] [&>h3]:leading-[1.5] [&>h3]:font-medium [&>h3]:text-muted-foreground @max-[621px]/memory:[&>h3]:gap-1.5 @max-[621px]/memory:[&>h3]:py-0.5 [&>h3_svg]:box-content [&>h3_svg]:flex-none [&>h3_svg]:rounded-lg [&>h3_svg]:bg-secondary [&>h3_svg]:p-1.25 [&>h3_svg]:[stroke-width:1.75] [&>h3_svg]:text-muted-foreground @max-[621px]/memory:[&>h3_svg]:w-3.75 data-[section='profile']:[&>h3_svg]:bg-(--mem-wash) data-[section='profile']:[&>h3_svg]:text-(--mem-accent) [&_p]:my-1 [&_p]:text-[13px] [&_p]:text-muted-foreground [&_ul]:m-0 [&_ul]:list-none [&_ul]:p-0 [&_ol]:m-0 [&_ol]:list-none [&_ol]:p-0";

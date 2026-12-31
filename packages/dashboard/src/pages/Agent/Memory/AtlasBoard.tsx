@@ -6,13 +6,10 @@ import {
   useMemo,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Dropdown } from "@octop/ui";
-import { ChevronDown, Maximize2, Minimize2, Pause, Play } from "lucide-react";
 import { useAtlasDetails } from "./useAtlasDetails";
 import { useAtlasSearch } from "./useAtlasSearch";
 import { placeTopicLabels } from "./atlasTopicLabels";
@@ -22,24 +19,20 @@ import type {
   CandidateItem,
 } from "@/api/modules/memoryDashboard";
 import {
-  CARD,
   layoutAtlas,
   openingAtlasCamera,
   isCandidate,
   recordId,
   type AtlasLens,
   type AtlasScope,
-  type Point,
 } from "./memoryAtlasLayout";
 import { CandidateDetailDrawer } from "./CandidatesReview";
 import { AtlasRecordPeek, toneOf } from "./AtlasRecordInfo";
 import type { AtlasRecord } from "./memoryAtlasLayout";
 import { memoryAtlasStyles as styles } from "./memoryAtlasStyles";
-import { AtlasFoot, AtlasLandmarks, AtlasMinimap } from "./AtlasCanvasDecor";
-import { Island } from "./AtlasIsland";
+import { AtlasFoot, AtlasMinimap } from "./AtlasCanvasDecor";
 import {
   about,
-  cardKey,
   frame,
   groupBounds,
   groupKey,
@@ -49,6 +42,18 @@ import {
   type Data,
   type Offsets,
 } from "./atlasGeometry";
+import { AtlasToolbar } from "./AtlasToolbar";
+import {
+  computeAtlasBounds,
+  computeVisibleAtlasGroups,
+  computeWheelCamera,
+  createAtlasPointerHandlers,
+  createAtlasStageEvents,
+  readMotionPaused,
+  writeMotionPaused,
+  type AtlasGesture,
+} from "./atlasCanvasGestures";
+import { AtlasStage, atlasToolButton } from "./AtlasEmptyState";
 
 export type AtlasPageProps = {
   agentId: string;
@@ -62,14 +67,6 @@ export type AtlasPageProps = {
   onFocusTopic?: (topic: { id: string; name: string } | null) => void;
 };
 
-type Gesture = {
-  kind: "pan" | "card" | "topic";
-  id: string;
-  start: Point;
-  camera: Camera;
-  offset: Point;
-  moved: boolean;
-};
 export function AtlasBoard({
   agentId,
   data,
@@ -122,20 +119,14 @@ export function AtlasBoard({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [selected, setSelected] = useState("");
   const [offsets, setOffsets] = useState<Offsets>({});
-  const [paused, setPaused] = useState(() => {
-    try {
-      return sessionStorage.getItem("memory-tree-motion") === "paused";
-    } catch {
-      return false;
-    }
-  });
+  const [paused, setPaused] = useState(readMotionPaused);
   const [drag, setDrag] = useState(false);
   const hint = useId();
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, k: 1 });
   const live = useRef(camera);
   const raf = useRef(0);
-  const pointers = useRef(new Map<number, Point>());
-  const gesture = useRef<Gesture | undefined>(undefined);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<AtlasGesture | undefined>(undefined);
   const skipClick = useRef(false);
   const aspect = size.h ? Math.max(0.45, Math.min(3.5, size.w / size.h)) : 1.65;
   const visibleCandidates = scope === "memory" ? noCandidates : candidates;
@@ -173,20 +164,10 @@ export function AtlasBoard({
     () => atlas.groups.map((g) => groupBounds(g, offsets)),
     [atlas, offsets],
   );
-  const bounds = useMemo(() => {
-    if (!atlas.groups.length) return { x: 0, y: 0, w: 1, h: 1 };
-    let x = Infinity,
-      y = Infinity,
-      right = -Infinity,
-      bottom = -Infinity;
-    for (const b of boxes) {
-      x = Math.min(x, b.x);
-      y = Math.min(y, b.y);
-      right = Math.max(right, b.x + b.w);
-      bottom = Math.max(bottom, b.y + b.h);
-    }
-    return { x, y, w: right - x, h: bottom - y };
-  }, [atlas, boxes]);
+  const bounds = useMemo(
+    () => computeAtlasBounds(atlas.groups.length, boxes),
+    [atlas, boxes],
+  );
   const fitted = frame(
     bounds,
     Math.max(100, size.w),
@@ -302,29 +283,7 @@ export function AtlasBoard({
     if (!viewport) return;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      const rect = viewport.getBoundingClientRect(),
-        c = live.current;
-      const delta =
-        e.deltaY *
-        (e.deltaMode === 1
-          ? 16
-          : e.deltaMode === 2
-            ? viewport.clientHeight
-            : 1);
-      fly(
-        about(
-          c,
-          { x: e.clientX - rect.left, y: e.clientY - rect.top },
-          Math.max(
-            minZoom,
-            Math.min(
-              3.25,
-              c.k * Math.exp(-Math.max(-160, Math.min(160, delta)) * 0.003),
-            ),
-          ),
-        ),
-        false,
-      );
+      fly(computeWheelCamera(e, viewport, live.current, minZoom), false);
     };
     viewport.addEventListener("wheel", wheel, { passive: false });
     return () => viewport.removeEventListener("wheel", wheel);
@@ -338,150 +297,45 @@ export function AtlasBoard({
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
   }, [full, viewsOpen]);
-  function local(e: ReactPointerEvent) {
-    const b = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - b.left, y: e.clientY - b.top };
-  }
-  function down(e: ReactPointerEvent<HTMLDivElement>) {
-    // Dropdown menus render in a portal and bubble through the React tree.
-    if (e.button !== 0 || !e.currentTarget.contains(e.target as Node)) return;
-    cancelAnimationFrame(raf.current);
-    const pos = local(e);
-    pointers.current.set(e.pointerId, pos);
-    const target =
-      (e.target as Element).closest<HTMLButtonElement>("button") ??
-      e.currentTarget;
-    target.setPointerCapture(e.pointerId);
-    if (pointers.current.size > 1) {
-      skipClick.current = true;
-      gesture.current = undefined;
-      setDrag(true);
-      return;
-    }
-    skipClick.current = false;
-    const card = target.dataset.atlasCard,
-      topic = target.dataset.atlasTopic;
-    const id = card ? cardKey(card) : topic ? groupKey(topic) : "";
-    gesture.current = {
-      kind: card ? "card" : topic ? "topic" : "pan",
-      id,
-      start: pos,
-      offset: offsets[id] ?? zero,
-      camera: live.current,
-      moved: false,
-    };
-  }
-  function move(e: ReactPointerEvent<HTMLDivElement>) {
-    const active = pointers.current;
-    if (!active.has(e.pointerId)) return;
-    const old = active.get(e.pointerId)!,
-      pos = local(e);
-    active.set(e.pointerId, pos);
-    if (active.size === 2) {
-      const other = Array.from(active).find(([id]) => id !== e.pointerId)![1],
-        c = live.current;
-      const dist = (p: Point) => Math.hypot(p.x - other.x, p.y - other.y);
-      const mid = { x: (old.x + other.x) / 2, y: (old.y + other.y) / 2 };
-      const next = about(
-        c,
-        mid,
-        Math.max(
-          minZoom,
-          Math.min(3.25, (c.k * dist(pos)) / Math.max(1, dist(old))),
-        ),
-      );
-      apply({
-        ...next,
-        x: next.x + (pos.x - old.x) / 2,
-        y: next.y + (pos.y - old.y) / 2,
-      });
-      return;
-    }
-    const g = gesture.current;
-    if (!g) return;
-    const dx = pos.x - g.start.x,
-      dy = pos.y - g.start.y;
-    if (!g.moved && Math.hypot(dx, dy) < 5) return;
-    g.moved = true;
-    skipClick.current = true;
-    setDrag(true);
-    if (g.kind === "pan") {
-      apply({ ...g.camera, x: g.camera.x + dx, y: g.camera.y + dy });
-    } else
-      setOffsets((previous) => ({
-        ...previous,
-        [g.id]: {
-          x: g.offset.x + dx / g.camera.k,
-          y: g.offset.y + dy / g.camera.k,
-        },
-      }));
-  }
-  function up(e: ReactPointerEvent<HTMLDivElement>) {
-    pointers.current.delete(e.pointerId);
-    gesture.current = undefined;
-    if (pointers.current.size === 1) {
-      const pos = Array.from(pointers.current.values())[0];
-      gesture.current = {
-        kind: "pan",
-        id: "",
-        start: pos,
-        camera: live.current,
-        offset: zero,
-        moved: true,
-      };
-    } else if (!pointers.current.size) setDrag(false);
-  }
+  const { down, move, up } = createAtlasPointerHandlers({
+    pointers,
+    gesture,
+    skipClick,
+    raf,
+    live,
+    offsets,
+    minZoom,
+    apply,
+    setDrag,
+    setOffsets,
+  });
+  const stageEvents = createAtlasStageEvents({
+    skipClick,
+    live,
+    zoom,
+    reset,
+    fly,
+  });
   function toggleMotion() {
     const next = !paused;
     setPaused(next);
-    try {
-      sessionStorage.setItem("memory-tree-motion", next ? "paused" : "playing");
-    } catch {
-      /* optional */
-    }
+    writeMotionPaused(next);
   }
   const label = (key: string, fallback: string) =>
     t("memory.atlas." + key, fallback);
   const focused = atlas.groups.find((g) => g.id === selected);
-  const tool = (name: string, action: () => void, icon: React.ReactNode) => (
-    <button type="button" title={name} aria-label={name} onClick={action}>
-      {icon}
-    </button>
-  );
+  const tool = atlasToolButton;
   const dense = atlas.count > 400;
   const level =
     camera.k < 0.36 ? "topics" : camera.k < 0.68 ? "marks" : "cards";
-  const margin = 32;
-  const left = (-camera.x - margin) / camera.k,
-    top = (-camera.y - margin) / camera.k;
-  const right = (size.w - camera.x + margin) / camera.k,
-    bottom = (size.h - camera.y + margin) / camera.k;
-  const visibleGroups = atlas.groups.filter((_, i) => {
-    const b = boxes[i];
-    return (
-      b.x + b.w >= left && b.x <= right && b.y + b.h >= top && b.y <= bottom
-    );
-  });
-  const islands = visibleGroups.map((group) => {
-    const offset = offsets[groupKey(group.id)] ?? zero;
-    const gx = group.x + offset.x,
-      gy = group.y + offset.y;
-    const cards =
-      level === "topics"
-        ? []
-        : group.cards.filter((card) => {
-            const shift = offsets[cardKey(recordId(card.record))] ?? zero;
-            const x = gx + card.x + shift.x,
-              y = gy + card.y + shift.y;
-            return (
-              x + CARD.w / 2 >= left &&
-              x - CARD.w / 2 <= right &&
-              y + CARD.h / 2 >= top &&
-              y - CARD.h / 2 <= bottom
-            );
-          });
-    return { group, cards };
-  });
+  const { visibleGroups, islands } = computeVisibleAtlasGroups(
+    atlas,
+    boxes,
+    camera,
+    size,
+    offsets,
+    level,
+  );
   const wanted =
     level === "cards" && size.w && size.h
       ? islands.flatMap(({ cards }) =>
@@ -504,14 +358,6 @@ export function AtlasBoard({
           size.h,
         )
       : [];
-  const scopeNames: Record<AtlasScope, string> = {
-    memory: t("memory.tabs.library", "记忆树"),
-    candidate: t("memory.atlas.layersMap.candidate", "记忆草稿"),
-    conflict: t("memory.atlas.layersMap.conflict", "可能冲突"),
-    all: label("combined", "记忆与草稿"),
-    history: t("memory.atlas.filters.history", "记忆与全部草稿（含已处理）"),
-  };
-  const moreViews = label("moreViews", "更多视图");
   const board = (
     <div
       className={`group/board ${styles.board}`}
@@ -520,224 +366,61 @@ export function AtlasBoard({
       data-compact={!!compact}
       data-paused={paused}
     >
-      <div className={styles.bar}>
-        <div
-          className={styles.layers}
-          role="group"
-          aria-label={label("layers", "信息图层")}
-        >
-          <Dropdown
-            trigger={["click"]}
-            placement="bottomLeft"
-            autoFocus
-            open={viewsOpen}
-            onOpenChange={setViewsOpen}
-            menu={{
-              selectable: true,
-              selectedKeys: [scope],
-              items: (
-                ["memory", "candidate", "conflict", "all", "history"] as const
-              ).map((key) => ({
-                key,
-                label: (
-                  <span className={styles.viewOption}>
-                    <span>{scopeNames[key]}</span>
-                    {(key === "memory" ||
-                      key === "candidate" ||
-                      key === "conflict") && (
-                      <small>
-                        {key !== "memory" && candidatesLoading
-                          ? "…"
-                          : totals[key]}
-                      </small>
-                    )}
-                  </span>
-                ),
-              })),
-              onClick: ({ key }) => {
-                setScope(key as AtlasScope);
-                setViewsOpen(false);
-              },
-            }}
-          >
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={viewsOpen}
-              aria-label={
-                scope === "memory"
-                  ? moreViews
-                  : moreViews + " · " + scopeNames[scope]
-              }
-            >
-              {scope === "memory" ? moreViews : scopeNames[scope]}
-              <ChevronDown size={13} aria-hidden />
-            </button>
-          </Dropdown>
-          {topicFilter}
-          <select
-            aria-label={label("lens", "筛选线索")}
-            value={lens}
-            onChange={(e) => setLens(e.target.value as AtlasLens)}
-          >
-            <option value="">{label("lens", "筛选线索")}</option>
-            {(["important", "uncertain"] as const).map((k) => (
-              <option key={k} value={k}>
-                {t("memory.atlas.filters." + k)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className={styles.tools}>
-          {tool(
-            paused ? label("play", "播放动效") : label("pause", "暂停动效"),
-            toggleMotion,
-            paused ? <Play size={15} /> : <Pause size={15} />,
-          )}
-          {tool(
-            full ? label("exit", "退出大图") : label("expand", "展开大图"),
-            () => setFull(!full),
-            full ? <Minimize2 size={16} /> : <Maximize2 size={16} />,
-          )}
-        </div>
-      </div>
-      <div
-        className={styles.stage}
-        ref={setViewport}
-        role="region"
-        tabIndex={0}
-        aria-label={label("title", "记忆全景画布")}
-        aria-describedby={hint}
-        data-detail={level}
-        data-drag={drag}
-        data-labels={landmarks.length > 0}
-        data-zoom={camera.k.toFixed(3)}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
-        onClickCapture={(e) => {
-          if (!e.currentTarget.contains(e.target as Node)) return;
-          if (skipClick.current && e.detail !== 0) {
-            e.stopPropagation();
-            e.preventDefault();
-            skipClick.current = false;
-          }
+      <AtlasToolbar
+        scope={scope}
+        setScope={setScope}
+        viewsOpen={viewsOpen}
+        setViewsOpen={setViewsOpen}
+        lens={lens}
+        setLens={setLens}
+        topicFilter={topicFilter}
+        candidatesLoading={candidatesLoading}
+        totals={totals}
+        paused={paused}
+        toggleMotion={toggleMotion}
+        full={full}
+        setFull={setFull}
+        tool={tool}
+        label={label}
+      />
+      <AtlasStage
+        viewport={viewport}
+        setViewport={setViewport}
+        label={label}
+        hint={hint}
+        level={level}
+        drag={drag}
+        camera={camera}
+        size={size}
+        hasGroups={atlas.groups.length > 0}
+        islands={islands}
+        landmarks={landmarks}
+        offsets={offsets}
+        selected={selected}
+        details={details}
+        retryDetail={retryDetail}
+        select={select}
+        openRecord={openRecord}
+        inspect={inspect}
+        skipClick={skipClick}
+        down={down}
+        move={move}
+        up={up}
+        onClickCapture={stageEvents.onClickCapture}
+        onDoubleClick={stageEvents.onDoubleClick}
+        onKeyDown={stageEvents.onKeyDown}
+        emptyProps={{
+          searchFailed: search.failed,
+          onRetrySearch: search.retry,
+          searchLoading: search.loading,
+          scope,
+          candidatesLoading,
+          hasFilter: Boolean(query.trim() || type || lens),
+          atomsCount: data.atoms.length,
+          candidateCount: totals.candidate,
+          label,
         }}
-        onDoubleClick={(e) => {
-          if (!e.currentTarget.contains(e.target as Node)) return;
-          if (!(e.target as Element).closest("button")) reset();
-        }}
-        onKeyDown={(e) => {
-          if (!e.currentTarget.contains(e.target as Node)) return;
-          const c = live.current;
-          let next: Camera | undefined;
-          switch (e.key) {
-            case "+":
-            case "=":
-              zoom(1.4);
-              break;
-            case "-":
-              zoom(1 / 1.4);
-              break;
-            case "Home":
-              reset();
-              break;
-            case "ArrowLeft":
-              next = { ...c, x: c.x + 70 };
-              break;
-            case "ArrowRight":
-              next = { ...c, x: c.x - 70 };
-              break;
-            case "ArrowUp":
-              next = { ...c, y: c.y + 70 };
-              break;
-            case "ArrowDown":
-              next = { ...c, y: c.y - 70 };
-              break;
-            default:
-              return;
-          }
-          e.preventDefault();
-          if (next) fly(next, false);
-        }}
-      >
-        <div
-          className={styles.grain}
-          style={{
-            backgroundPosition: `${camera.x % 22}px ${camera.y % 22}px`,
-          }}
-        />
-        {atlas.groups.length === 0 ? (
-          <div className={styles.empty} role="status">
-            {search.failed ? (
-              <button onClick={search.retry}>
-                {t("common.retry", "重试")}
-              </button>
-            ) : search.loading || (scope !== "memory" && candidatesLoading) ? (
-              t("common.loading", "加载中…")
-            ) : query.trim() || type || lens ? (
-              label("noMatches", "当前筛选下没有匹配的卡片。")
-            ) : scope === "memory" ? (
-              label("noFormed", "记忆树里暂时没有记忆。")
-            ) : scope === "candidate" ? (
-              label("noCandidates", "当前没有待处理的记忆草稿。")
-            ) : scope === "conflict" ? (
-              label("noConflicts", "当前没有可能冲突的草稿。")
-            ) : (
-              label("empty", "有了记忆，这里就会出现第一张卡片。")
-            )}
-            {scope === "memory" &&
-              !data.atoms.length &&
-              totals.candidate > 0 &&
-              !query.trim() &&
-              !type &&
-              !lens && (
-                <span>
-                  {t(
-                    "memory.atlas.draftsInMore",
-                    "{{n}} 条记忆草稿可在「更多视图」中查看。",
-                    {
-                      n: totals.candidate,
-                    },
-                  )}
-                </span>
-              )}
-          </div>
-        ) : (
-          size.w > 0 && (
-            <div
-              className={styles.world}
-              style={{
-                transform: `translate(${camera.x}px,${camera.y}px) scale(${camera.k})`,
-              }}
-            >
-              {islands.map(({ group: g, cards }) => (
-                <Island
-                  key={g.id}
-                  group={g}
-                  offsets={offsets}
-                  selected={selected === g.id}
-                  muted={!!selected && selected !== g.id}
-                  level={level}
-                  cards={cards}
-                  details={details}
-                  onRetry={retryDetail}
-                  onSelect={select}
-                  onOpen={openRecord}
-                  onPeek={inspect}
-                />
-              ))}
-            </div>
-          )
-        )}
-        <AtlasLandmarks
-          landmarks={landmarks}
-          skipClick={skipClick}
-          select={select}
-          viewport={viewport}
-        />
-      </div>
+      />
       {peek &&
         !drag &&
         level === "cards" &&

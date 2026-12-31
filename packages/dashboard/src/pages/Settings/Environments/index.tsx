@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from "react";
-import { App, Button } from "@octop/ui";
+import { Button, message, Modal } from "@octop/ui";
 
 import { useTranslation } from "react-i18next";
 
@@ -42,7 +42,6 @@ function shiftIndices(prev: Set<number>, removedIdx: number): Set<number> {
 
 function EnvironmentsPage() {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const isMobile = useIsMobile();
   const { envVars, loading, error, fetchAll } = useEnvVars();
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -141,7 +140,7 @@ function EnvironmentsPage() {
         return;
       }
 
-      modal.confirm({
+      Modal.confirm({
         title: t("environments.deleteVariable"),
         content: t("environments.deleteConfirm", { name: row.key }),
         okText: t("common.delete"),
@@ -175,7 +174,7 @@ function EnvironmentsPage() {
         ? names.map((n) => `"${n}"`).join(", ")
         : `${names.length} variables`;
 
-    modal.confirm({
+    Modal.confirm({
       title: t("environments.deleteSelected"),
       content: t("environments.deleteSelectedConfirm", { label }),
       okText: t("common.delete"),

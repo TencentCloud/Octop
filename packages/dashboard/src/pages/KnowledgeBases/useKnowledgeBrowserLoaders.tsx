@@ -1,3 +1,4 @@
+import { message } from "@octop/ui";
 import { useCallback, useEffect, useMemo } from "react";
 import { Folder } from "lucide-react";
 import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
@@ -44,7 +45,6 @@ export function useKnowledgeBrowserLoaders(
     folderGenRef,
     folderPages,
     getDocEpoch,
-    message,
     selected,
     selectedIdRef,
     setExcerptLoadingIds,
@@ -194,7 +194,6 @@ export function useKnowledgeBrowserLoaders(
       folderAbortRef,
       folderGenRef,
       handleBaseForbidden,
-      message,
       selectedIdRef,
       setFolderPages,
       t,
@@ -347,7 +346,14 @@ export function useKnowledgeBrowserLoaders(
         }
       }
     },
-    [handleBaseForbidden],
+    [
+      browsingGenRef,
+      handleBaseForbidden,
+      selectedIdRef,
+      setTreeFolderPages,
+      treeAbortRef,
+      treeGenRef,
+    ],
   );
 
   const v2DocTreeData = useMemo<DocTreeNode[] | null>(() => {
@@ -456,7 +462,14 @@ export function useKnowledgeBrowserLoaders(
         children: buildNodes(""),
       },
     ];
-  }, [browsingMode, folderPages, loadTreeFolderPage, t, treeFolderPages]);
+  }, [
+    browsingMode,
+    folderPages,
+    loadTreeFolderPage,
+    selectedIdRef,
+    t,
+    treeFolderPages,
+  ]);
 
   const handleLoadMoreCurrentFolder = useCallback(() => {
     const baseId = selectedIdRef.current;
@@ -485,7 +498,7 @@ export function useKnowledgeBrowserLoaders(
           : range,
       );
     },
-    [],
+    [setVisibleRange],
   );
 
   // Lazy excerpt fetch for visible ready card entries in v2 mode.
@@ -599,12 +612,18 @@ export function useKnowledgeBrowserLoaders(
       });
   }, [
     baseView,
+    browsingGenRef,
     browsingMode,
+    excerptCacheRef,
+    excerptInflightRef,
     excerptSyncTick,
     folderEntries,
     getDocEpoch,
     handleBaseForbidden,
     selected?.id,
+    selectedIdRef,
+    setExcerptLoadingIds,
+    setExcerptsById,
     showDocsCards,
     visibleRange.endIndex,
     visibleRange.startIndex,

@@ -94,8 +94,14 @@ export const SSO_PROVIDERS_CLASS = "flex flex-col gap-3";
 export const SSO_STANDALONE_CLASS =
   "flex flex-col gap-4 rounded-[12px] border border-border bg-card p-4";
 
+export const SSO_SCROLL_PROVIDERS_CLASS =
+  "flex min-h-0 flex-1 flex-col gap-3 max-md:flex-none";
+
+export const SSO_SCROLL_STANDALONE_CLASS =
+  "flex min-h-0 flex-1 flex-col gap-4 rounded-[12px] border border-border bg-card p-4 max-md:flex-none";
+
 export const SSO_STANDALONE_TOOLBAR_CLASS =
-  "flex flex-wrap items-center justify-between gap-3";
+  "flex shrink-0 flex-wrap items-center justify-between gap-3";
 
 export const SSO_STANDALONE_META_CLASS =
   "flex min-w-0 flex-wrap items-center gap-2.5";
@@ -112,6 +118,9 @@ export const SSO_ASIDE_CLASS =
 export const SSO_FORM_CLASS =
   "min-w-0 min-[1100px]:col-start-1 min-[1100px]:row-start-1";
 
+export const SSO_SCROLL_FORM_CLASS =
+  "flex min-h-0 min-w-0 flex-1 flex-col max-md:flex-none";
+
 export const SSO_ASIDE_TITLE_CLASS =
   "m-0 mb-2.5 text-[13px] font-semibold text-foreground";
 
@@ -119,7 +128,7 @@ export const SSO_ASIDE_CARD_CLASS =
   "rounded-lg border border-border bg-background px-4 py-3.5";
 
 export const SSO_FIELD_GRID_CLASS =
-  "grid grid-cols-1 gap-x-4 gap-y-0 min-[720px]:grid-cols-2";
+  "grid grid-cols-1 gap-x-4 gap-y-3 min-[720px]:grid-cols-2";
 
 export const SSO_STATUS_TAG_ON_CLASS =
   "m-0! inline-flex! items-center gap-1.5 rounded-full! border! border-primary/30! bg-primary/10! px-2.5! py-0.5! text-xs! leading-normal! font-medium! text-(--primary)!";
@@ -151,9 +160,9 @@ export const SSO_GUIDE_INDEX_CLASS =
 export const SSO_ALERT_CLASS = "m-0";
 
 export const SSO_SECTION_CLASS =
-  "mb-4 rounded-lg border border-border bg-background px-4.5 py-4 in-data-sso-collapse:mb-4 in-data-sso-collapse:rounded-none in-data-sso-collapse:border-0 in-data-sso-collapse:bg-transparent in-data-sso-collapse:px-0 in-data-sso-collapse:pt-0 in-data-sso-collapse:pb-4 in-data-sso-collapse:shadow-none";
+  "mb-4 flex flex-col gap-3.5 rounded-lg border border-border bg-background px-4.5 py-4 last:mb-0 in-data-sso-collapse:mb-4 in-data-sso-collapse:rounded-none in-data-sso-collapse:border-0 in-data-sso-collapse:bg-transparent in-data-sso-collapse:px-0 in-data-sso-collapse:pt-0 in-data-sso-collapse:pb-4 in-data-sso-collapse:shadow-none";
 
-export const SSO_SECTION_HEADER_CLASS = "mb-3.5";
+export const SSO_SECTION_HEADER_CLASS = "mb-0";
 
 export const SSO_SECTION_TITLE_CLASS =
   "m-0 text-sm leading-[1.4] font-semibold text-foreground";
@@ -191,7 +200,7 @@ export const SSO_REDIRECT_INPUT_CLASS =
 export const SSO_REDIRECT_DOCS_CLASS = "m-0! text-xs! leading-[1.5]";
 
 export const SSO_FOOTER_CLASS =
-  "sticky bottom-0 z-2 mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-t border-border bg-[linear-gradient(to_top,var(--background)_70%,color-mix(in_srgb,var(--background)_80%,transparent))] pt-3.5 pb-1 max-sm:static max-sm:flex-col max-sm:items-stretch in-data-sso-collapse:static in-data-sso-collapse:mt-1 in-data-sso-collapse:bg-none in-data-sso-collapse:px-0 in-data-sso-collapse:pt-4 in-data-sso-collapse:pb-0";
+  "mt-0 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-t border-border bg-card pt-3.5 pb-0.5 max-sm:flex-col max-sm:items-stretch in-data-sso-collapse:mt-1 in-data-sso-collapse:bg-transparent in-data-sso-collapse:px-0 in-data-sso-collapse:pt-4 in-data-sso-collapse:pb-0";
 
 export const SSO_FOOTER_ACTIONS_CLASS = "flex flex-wrap items-center gap-2";
 

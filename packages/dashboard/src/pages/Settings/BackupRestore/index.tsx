@@ -1,31 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  App,
-  Button,
-  Checkbox,
-  Divider,
-  Empty,
-  Input,
-  InputNumber,
-  Progress,
-  Select,
-  Spin,
-  Switch,
-  Table,
-  Upload,
-  type ColumnsType,
-} from "@octop/ui";
+import { Divider, Empty, Spin, Table, message, Modal } from "@octop/ui";
 
-import {
-  Archive,
-  CalendarClock,
-  Download,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  Trash2,
-  Upload as UploadIcon,
-} from "lucide-react";
+import { Archive } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -40,41 +16,23 @@ import { useServiceRestartContext } from "@/context/ServiceRestartContext";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { apiErrorMessage } from "@/utils/apiError";
-import { formatServerIsoDateTime } from "@/utils/formatMessageTime";
 import { PANEL_BODY_CLASS } from "@/layouts/tabPanelLayout";
 import { TabPanelHeader } from "../AdvancedSettings/TabPanelHeader";
-import { MirrorStatusTag, RemoteBackupSection } from "./RemoteBackupSection";
-import {
-  BackupContentsTags,
-  BackupFileCard,
-  formatSize,
-  parseIntervalSeconds,
-  triggerDownload,
-} from "./backupFiles";
+import { RemoteBackupSection } from "./RemoteBackupSection";
+import { BackupFileCard, triggerDownload } from "./backupFiles";
 import { BackupDialogs } from "./BackupDialogs";
+import {
+  BackupAutoScheduleSection,
+  BackupStoredToolbar,
+  PRESET_SCHEDULES,
+  SCHEDULE_DAILY,
+  buildBackupColumns,
+} from "./BackupAutoScheduleSection";
 
 const SECTION_CLASS = "mb-3";
-const PROGRESS_LABEL_CLASS = "mb-1.5 text-[13px] text-muted-foreground";
-const AUTO_ROW_CLASS =
-  "m-0 grid grid-cols-[minmax(130px,160px)_minmax(0,1fr)] items-center gap-3 text-[13px] text-foreground max-md:grid-cols-1 max-md:gap-2";
-const AUTO_CONTROL_CLASS = "w-full max-w-[320px]";
-const AUTO_HINT_CLASS = "text-xs leading-[1.4] text-muted-foreground";
-const ACTIONS_CLASS =
-  "flex flex-wrap items-center gap-3 max-md:mb-4 max-md:flex-col max-md:items-stretch max-md:gap-4 max-md:[&_.octop-btn]:w-full max-md:[&_.octop-upload]:block max-md:[&_.octop-upload]:w-full";
-
-const SCHEDULE_DAILY = "cron:0 4 * * *";
-const SCHEDULE_WEEKLY = "cron:0 4 * * 0";
-const SCHEDULE_12H = "interval:43200";
-
-const PRESET_SCHEDULES = new Set([
-  SCHEDULE_DAILY,
-  SCHEDULE_WEEKLY,
-  SCHEDULE_12H,
-]);
 
 export default function BackupRestorePanel() {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const isMobile = useIsMobile();
   const serverTimezone = useServerTimezone();
   const { isRestarting } = useServiceRestartContext();
@@ -140,8 +98,6 @@ export default function BackupRestorePanel() {
   const backingUp = creating || autoRunning || kind === "export";
   const restoringThisName = restoring ? restoreTarget : null;
 
-  const customIntervalSeconds = parseIntervalSeconds(autoSchedule);
-
   const applyAutoSettings = useCallback((data: AutoBackupSettings) => {
     setAutoEnabled(data.auto_enabled);
     setAutoSchedule(data.schedule);
@@ -174,7 +130,7 @@ export default function BackupRestorePanel() {
     } finally {
       setLoading(false);
     }
-  }, [message, t]);
+  }, [t]);
 
   const refreshAuto = useCallback(async () => {
     setAutoLoading(true);
@@ -186,7 +142,7 @@ export default function BackupRestorePanel() {
     } finally {
       setAutoLoading(false);
     }
-  }, [applyAutoSettings, message, t]);
+  }, [applyAutoSettings, t]);
 
   useEffect(() => {
     void refresh();
@@ -287,7 +243,7 @@ export default function BackupRestorePanel() {
 
   const onDelete = (row: BackupFileItem) => {
     if (busy) return;
-    modal.confirm({
+    Modal.confirm({
       title: t("backup.deleteConfirmTitle"),
       content: t("backup.deleteConfirmBody", { name: row.name }),
       okText: t("common.delete"),
@@ -340,109 +296,21 @@ export default function BackupRestorePanel() {
     }
   };
 
-  const columns: ColumnsType<BackupFileItem> = [
-    {
-      title: t("backup.colName"),
-      dataIndex: "name",
-      key: "name",
-      width: 220,
-      ellipsis: true,
+  const columns = buildBackupColumns({
+    t,
+    serverTimezone,
+    cloudDestination,
+    downloading,
+    restoringThisName,
+    busy,
+    onDownload: (row) => void onDownload(row),
+    onOpenRestore: (row) => {
+      setPendingRestore(row);
+      setRestoreConfig(row.includes_config !== false);
+      setRestoreOpen(true);
     },
-    {
-      title: t("backup.colSize"),
-      dataIndex: "size",
-      key: "size",
-      width: 100,
-      render: (size: number) => formatSize(size),
-    },
-    {
-      title: t("backup.colCreated"),
-      dataIndex: "created_at",
-      key: "created_at",
-      width: 200,
-      render: (v: string) => (
-        <span className="text-xs whitespace-nowrap tabular-nums text-muted-foreground">
-          {formatServerIsoDateTime(v, serverTimezone)}
-        </span>
-      ),
-    },
-    {
-      title: t("backup.colModified"),
-      dataIndex: "modified_at",
-      key: "modified_at",
-      width: 200,
-      render: (v: string) => (
-        <span className="text-xs whitespace-nowrap tabular-nums text-muted-foreground">
-          {formatServerIsoDateTime(v, serverTimezone)}
-        </span>
-      ),
-    },
-    ...(cloudDestination
-      ? []
-      : [
-          {
-            title: t("backup.colRemote"),
-            key: "remote_status",
-            width: 110,
-            render: (_: unknown, row: BackupFileItem) => (
-              <MirrorStatusTag status={row.remote_status} />
-            ),
-          } as ColumnsType<BackupFileItem>[number],
-        ]),
-    {
-      title: t("backup.colContents"),
-      key: "contents",
-      width: 260,
-      render: (_: unknown, row: BackupFileItem) => (
-        <BackupContentsTags row={row} inTable />
-      ),
-    },
-    {
-      title: t("backup.colActions"),
-      key: "actions",
-      width: 225,
-      render: (_: unknown, row) => (
-        <div className="flex flex-nowrap gap-1 whitespace-nowrap">
-          <Button
-            type="link"
-            size="small"
-            icon={<Download size={14} />}
-            loading={downloading === row.name}
-            disabled={busy}
-            onClick={() => void onDownload(row)}
-          >
-            {t("common.download")}
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<RotateCcw size={14} />}
-            loading={restoringThisName === row.name}
-            disabled={busy}
-            onClick={() => {
-              setPendingRestore(row);
-              setRestoreConfig(row.includes_config !== false);
-              setRestoreOpen(true);
-            }}
-          >
-            {restoringThisName === row.name
-              ? t("backup.restoring")
-              : t("backup.restoreAction")}
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
-            icon={<Trash2 size={14} />}
-            disabled={busy}
-            onClick={() => onDelete(row)}
-          >
-            {t("common.delete")}
-          </Button>
-        </div>
-      ),
-    },
-  ];
+    onDelete,
+  });
 
   return (
     <div className={PANEL_BODY_CLASS}>
@@ -481,63 +349,16 @@ export default function BackupRestorePanel() {
         }
       />
       <section className={SECTION_CLASS}>
-        <div className={ACTIONS_CLASS}>
-          <Button
-            type="primary"
-            icon={<Plus size={14} />}
-            loading={creating}
-            disabled={busy && !creating}
-            onClick={() => setCreateOpen(true)}
-          >
-            {creating ? t("backup.creating") : t("backup.createButton")}
-          </Button>
-          <Upload
-            accept=".tar.gz,.tgz,application/gzip,application/x-gzip"
-            showUploadList={false}
-            disabled={busy}
-            beforeUpload={(file) => {
-              void uploadBackup(file);
-              return false;
-            }}
-          >
-            <Button icon={<UploadIcon size={14} />} disabled={busy}>
-              {t("backup.uploadButton")}
-            </Button>
-          </Upload>
-          <Button
-            icon={<RefreshCw size={14} />}
-            disabled={busy}
-            onClick={() => void refresh()}
-          >
-            {t("common.refresh")}
-          </Button>
-        </div>
-        {(uploadPercent !== null || restoring || backingUp) && (
-          <div className="mt-3 max-w-120">
-            {uploadPercent !== null ? (
-              <>
-                <div className={PROGRESS_LABEL_CLASS}>
-                  {t("backup.uploading", { percent: uploadPercent })}
-                </div>
-                <Progress percent={uploadPercent} status="active" />
-              </>
-            ) : restoring ? (
-              <>
-                <div className={PROGRESS_LABEL_CLASS}>
-                  {t("backup.restoring")}
-                </div>
-                <Progress percent={100} status="active" showInfo={false} />
-              </>
-            ) : (
-              <>
-                <div className={PROGRESS_LABEL_CLASS}>
-                  {t("backup.creating")}
-                </div>
-                <Progress percent={100} status="active" showInfo={false} />
-              </>
-            )}
-          </div>
-        )}
+        <BackupStoredToolbar
+          creating={creating}
+          busy={busy}
+          uploadPercent={uploadPercent}
+          restoring={restoring}
+          backingUp={backingUp}
+          onOpenCreate={() => setCreateOpen(true)}
+          onUpload={(file) => void uploadBackup(file)}
+          onRefresh={() => void refresh()}
+        />
         {isMobile ? (
           loading && items.length === 0 ? (
             <div className="mt-4 flex justify-center py-12 max-md:mt-0">
@@ -596,169 +417,35 @@ export default function BackupRestorePanel() {
 
       <Divider className="my-3.5" />
 
-      <TabPanelHeader
-        icon={<CalendarClock size={22} />}
-        title={t("backup.autoTitle")}
-        description={t("backup.autoDesc")}
+      <BackupAutoScheduleSection
+        autoLoading={autoLoading}
+        autoEnabled={autoEnabled}
+        setAutoEnabled={setAutoEnabled}
+        schedulePreset={schedulePreset}
+        setSchedulePreset={setSchedulePreset}
+        autoSchedule={autoSchedule}
+        setAutoSchedule={setAutoSchedule}
+        autoRetention={autoRetention}
+        setAutoRetention={setAutoRetention}
+        autoIncludeConfig={autoIncludeConfig}
+        setAutoIncludeConfig={setAutoIncludeConfig}
+        autoIncludeWorkspaces={autoIncludeWorkspaces}
+        setAutoIncludeWorkspaces={setAutoIncludeWorkspaces}
+        autoIncludeSkillPackages={autoIncludeSkillPackages}
+        setAutoIncludeSkillPackages={setAutoIncludeSkillPackages}
+        autoIncludePlugins={autoIncludePlugins}
+        setAutoIncludePlugins={setAutoIncludePlugins}
+        autoIncludeKnowledge={autoIncludeKnowledge}
+        setAutoIncludeKnowledge={setAutoIncludeKnowledge}
+        autoIncludeChats={autoIncludeChats}
+        setAutoIncludeChats={setAutoIncludeChats}
+        autoScheduled={autoScheduled}
+        autoSaving={autoSaving}
+        autoRunning={autoRunning}
+        busy={busy}
+        onSaveAuto={() => void onSaveAuto()}
+        onRunAuto={() => void onRunAuto()}
       />
-      <section className={SECTION_CLASS}>
-        <Spin spinning={autoLoading}>
-          <div className="flex max-w-180 flex-col gap-2.5">
-            <label className={AUTO_ROW_CLASS}>
-              <span>{t("backup.autoEnabled")}</span>
-              <Switch
-                className="justify-self-start"
-                checked={autoEnabled}
-                disabled={busy}
-                onChange={setAutoEnabled}
-              />
-            </label>
-            <label className={AUTO_ROW_CLASS}>
-              <span>{t("backup.autoSchedule")}</span>
-              <Select
-                className={AUTO_CONTROL_CLASS}
-                value={schedulePreset}
-                disabled={busy}
-                options={[
-                  {
-                    value: SCHEDULE_DAILY,
-                    label: t("backup.autoScheduleDaily"),
-                  },
-                  {
-                    value: SCHEDULE_WEEKLY,
-                    label: t("backup.autoScheduleWeekly"),
-                  },
-                  {
-                    value: SCHEDULE_12H,
-                    label: t("backup.autoSchedule12h"),
-                  },
-                  {
-                    value: "custom",
-                    label: t("backup.autoScheduleCustom"),
-                  },
-                ]}
-                onChange={(value) => {
-                  setSchedulePreset(value);
-                  if (value !== "custom") {
-                    setAutoSchedule(value);
-                  }
-                }}
-              />
-            </label>
-            {schedulePreset === "custom" ? (
-              <label className={AUTO_ROW_CLASS}>
-                <span />
-                <div className="flex w-full max-w-[320px] flex-col gap-1.5">
-                  <Input
-                    value={autoSchedule}
-                    disabled={busy}
-                    onChange={(e) => setAutoSchedule(e.target.value)}
-                    placeholder={SCHEDULE_DAILY}
-                  />
-                  <span className={AUTO_HINT_CLASS}>
-                    {t("backup.autoScheduleHint")}
-                  </span>
-                  {customIntervalSeconds !== null ? (
-                    <span className={AUTO_HINT_CLASS}>
-                      {t("backup.autoIntervalPreview", {
-                        seconds: customIntervalSeconds,
-                        hours: (customIntervalSeconds / 3600).toFixed(1),
-                      })}
-                    </span>
-                  ) : null}
-                </div>
-              </label>
-            ) : null}
-            <label className={AUTO_ROW_CLASS}>
-              <span>{t("backup.autoRetention")}</span>
-              <InputNumber
-                className={AUTO_CONTROL_CLASS}
-                min={1}
-                max={365}
-                value={autoRetention}
-                disabled={busy}
-                onChange={(v) =>
-                  setAutoRetention(typeof v === "number" ? v : 7)
-                }
-              />
-            </label>
-            <div className={AUTO_ROW_CLASS}>
-              <span>{t("backup.autoContent")}</span>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(175px,1fr))] items-center gap-x-3 gap-y-1.5">
-                <Checkbox checked disabled>
-                  {t("backup.includeDatabase")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludeConfig}
-                  disabled={busy}
-                  onChange={(e) => setAutoIncludeConfig(e.target.checked)}
-                >
-                  {t("backup.includeConfig")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludeWorkspaces}
-                  disabled={busy}
-                  onChange={(e) => setAutoIncludeWorkspaces(e.target.checked)}
-                >
-                  {t("backup.includeWorkspaces")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludeSkillPackages}
-                  disabled={busy}
-                  onChange={(e) =>
-                    setAutoIncludeSkillPackages(e.target.checked)
-                  }
-                >
-                  {t("backup.includeSkillPackages")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludePlugins}
-                  disabled={busy}
-                  onChange={(e) => setAutoIncludePlugins(e.target.checked)}
-                >
-                  {t("backup.includePlugins")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludeKnowledge}
-                  disabled={busy}
-                  onChange={(e) => setAutoIncludeKnowledge(e.target.checked)}
-                >
-                  {t("backup.includeKnowledge")}
-                </Checkbox>
-                <Checkbox
-                  checked={autoIncludeChats}
-                  disabled={busy}
-                  onChange={(e) => setAutoIncludeChats(e.target.checked)}
-                >
-                  {t("backup.includeChats")}
-                </Checkbox>
-              </div>
-            </div>
-            <div className="text-xs text-muted-foreground">
-              {autoScheduled
-                ? t("backup.autoScheduled")
-                : t("backup.autoNotScheduled")}
-            </div>
-            <div className={ACTIONS_CLASS}>
-              <Button
-                type="primary"
-                loading={autoSaving}
-                disabled={busy && !autoSaving}
-                onClick={() => void onSaveAuto()}
-              >
-                {t("backup.autoSave")}
-              </Button>
-              <Button
-                loading={autoRunning}
-                disabled={busy && !autoRunning}
-                onClick={() => void onRunAuto()}
-              >
-                {autoRunning ? t("backup.creating") : t("backup.autoRunNow")}
-              </Button>
-            </div>
-          </div>
-        </Spin>
-      </section>
 
       <BackupDialogs
         creating={creating}

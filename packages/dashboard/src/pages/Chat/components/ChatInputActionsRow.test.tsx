@@ -534,6 +534,9 @@ describe("ChatInputActionsRow plus menu", () => {
     const accountGroup = await screen.findByRole("group", {
       name: "DeepSeek 账号",
     });
+    expect(
+      within(accountGroup).getByText("DeepSeek 账号").parentElement,
+    ).toHaveClass("sticky", "top-0", "z-10", "bg-popover");
     const apiGroup = screen.getByRole("group", { name: "DeepSeek API" });
     expect(
       within(accountGroup).getByText("DeepSeek-V4.1-Flash"),

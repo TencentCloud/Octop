@@ -143,7 +143,7 @@ export function getOrCreate(sessionId: string): SessionStreamState {
  * fragment and starve in-flight fetches (expert profile, context usage).
  * The snapshot stays current immediately; listeners flush on this interval.
  */
-const STREAM_PAINT_MS = 50;
+const STREAM_PAINT_MS = 32;
 
 const streamPaintTimers = new Map<
   SessionStreamState,

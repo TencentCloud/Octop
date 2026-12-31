@@ -22,7 +22,7 @@ export const PANEL_TITLE_CLASS =
   "m-0 text-[13px] font-[650] tracking-[-0.1px] text-foreground";
 export const PANEL_SUB_CLASS = "mt-0.75 mb-0 text-xs text-muted-foreground";
 export const SEG_BTN_CLASS =
-  "cursor-pointer rounded-[4px] border-0 bg-transparent px-2.5 py-1 text-xs leading-[1.3] whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50";
+  "cursor-pointer rounded-[4px] border-0 bg-transparent px-2.5 py-1 text-xs leading-[1.3] whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12";
 export const SEG_ACTIVE_CLASS =
   "bg-background font-semibold text-foreground shadow-xs";
 export const METRIC_NUMBER_CLASS =

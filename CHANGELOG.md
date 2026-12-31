@@ -7,6 +7,10 @@
 ## [Unreleased]
 
 ### 新增
+- Admin 存储后端支持 CubeSandbox、E2B 兼容和 OpenSandbox 的表单配置、本机探测与安装引导。Docker 可连接远端 API；本机 `from_env` 模式保持不变。持久沙箱把 ID 和创建锁写入 `sandbox_bindings`，不再使用独立的 lock DSN。
+- CubeSandbox、E2B 兼容和 OpenSandbox 的访客工作区与 Docker 一样使用专家自己的 `workspace_dir`。`user` 作用域可以共用沙箱实例，但各专家工作区路径互不重叠。sessions、memory、checkpoints 仍写在宿主机。
+- 项目沙箱与专家一样复用 `sandbox_bindings` 的创建锁和持久 ID。命名 Cube / E2B 后端上的连接字段会注入项目运行时，不再只依赖进程环境。
+- 升级 `octop-harness` 至 1.0.18，以使用沙箱访客工作区、持久化绑定和 Docker 远端探测接口。
 - `octop acp` 会把本地已启用专家列为 ACP 会话选项，客户端可以在不重启的情况下切换专家。默认专家在启动时拉起，其他专家在首次选用时启动。服务同时支持 ACP 协议 v1 和 v2：v1 仍用 `session/load` 回放历史，v2 用 `session/resume` 的 `replayFrom`。启动时跳过 IM 通道、定时任务、插件依赖安装、空闲回收扫描和主题同步，握手不必等这些后台服务就绪。
 - `octop acp` 的 v2 连接在每次模型调用后发送 `usage_update`，`session/new` 和 `session/resume` 返回 `availableCommands: []`，握手完成后重复的 `initialize` 返回 `-32600`（依赖支持这些行为的 octop-harness 版本）。
 - `octop acp` 的 v2 连接在每段文本结束时发送整条 `agent_message` / `agent_thought`，`task` 子智能体调用以 `subagent_update` 上报为子会话，对话压缩时发送 `compaction_update`。
@@ -14,9 +18,12 @@
 - `octop acp` 会话以 IDE 传入的 `cwd` 作为专家的工作目录，shell 命令和相对路径都从该目录开始，包括与专家文件同名的相对路径。专家自己的文件仍留在专家工作区，用绝对路径访问。目录不存在，或专家无法访问该目录（沙箱、远程存储、受限本地根目录、托管专家）时，拒绝建立会话。
 
 ### 修复
-- `octop models active` 在只提供 `--provider` 或 `--model`、或值为空时返回用法错误，不再忽略输入并显示旧模型。
 - `octop acp` 并发首次选用同一专家时只启动一次，后到的请求复用已经拉起的实例。
 - **专家热重载**：保存配置时等当前回合结束后再重建运行实例，合并期间的重复保存，避免正在生成的消息丢失。
+- `octop models active` 在只提供 `--provider` 或 `--model`、或值为空时返回用法错误，不再忽略输入并显示旧模型。
+- Restore SQLite delta checkpoint history from its parent messages when the latest checkpoint has no full snapshot.
+- 重新打开历史时，回复和工具消息按原回合显示。
+- 云主机对话在新会话创建完成前不会把消息发到旧会话。
 
 ## [1.0.3] - 2026-12-25
 

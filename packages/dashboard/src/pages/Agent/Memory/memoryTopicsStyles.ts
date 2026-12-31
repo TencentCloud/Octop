@@ -19,7 +19,7 @@ export const memoryTopicsStyles = {
     "inline-flex shrink-0 flex-wrap items-center gap-1 @max-[411px]/topics:pt-0 @max-[411px]/topics:pr-0 @max-[411px]/topics:pb-2 @max-[411px]/topics:pl-[43px] pointer-coarse:[&_button]:min-h-10",
   atomActions:
     "inline-flex shrink-0 flex-wrap items-center gap-1 pointer-coarse:[&_button]:min-h-10 pointer-coarse:[&_button]:min-w-[34px]",
-  link: `${plainButton} inline-flex items-center gap-1 px-0.5 py-1.5 text-xs font-semibold text-[var(--mem-accent)] hover:underline hover:underline-offset-[3px]`,
+  link: `${plainButton} inline-flex items-center gap-1 px-0.5 py-1.5 text-xs font-semibold text-[var(--mem-accent)] transition-opacity duration-150 hover:opacity-75`,
   disclosure: `${plainButton} flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1.5 py-2.5 hover:bg-[var(--fn-bg-hover)] @max-[411px]/topics:basis-full`,
   atomButton: `${plainButton} grid min-w-0 flex-1 gap-[3px] rounded-md p-[7px] hover:bg-[var(--fn-bg-hover)] @max-[286px]/topics:basis-full`,
   note: "m-0 py-2 text-xs text-[var(--mem-muted)] [&_button]:cursor-pointer [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-xs [&_button]:font-semibold [&_button]:text-[var(--mem-accent)]",

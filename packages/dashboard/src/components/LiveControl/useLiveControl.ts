@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useAgent } from "@/context/AgentContext";
 import { useAgentThreadChat } from "@/hooks/useAgentThreadChat";
@@ -212,7 +219,9 @@ export function useLiveControl(active: boolean, cloud = false) {
     if (!active && recording) void stopVoice();
   }, [active, recording, stopVoice]);
   const stopVoiceRef = useRef(stopVoice);
-  stopVoiceRef.current = stopVoice;
+  useLayoutEffect(() => {
+    stopVoiceRef.current = stopVoice;
+  });
   useEffect(() => () => void stopVoiceRef.current(), []);
 
   const stop = useCallback(() => {

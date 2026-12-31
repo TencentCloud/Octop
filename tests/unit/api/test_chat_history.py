@@ -110,6 +110,31 @@ def test_isolated_sqlite_history_supports_pypi_memory_0_9_7(tmp_path: Path) -> N
     assert [message.id for message in messages] == ["u1", "a1"]
 
 
+def test_isolated_history_replays_delta_after_seed(tmp_path: Path) -> None:
+    from langchain_core.messages import AIMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    path = tmp_path / "delta.sqlite"
+    with SqliteSaver.from_conn_string(str(path)) as saver:
+        seed = empty_checkpoint()
+        seed["channel_values"]["messages"] = [HumanMessage(id="user", content="question")]
+        seed["channel_versions"]["messages"] = 1
+        parent = saver.put({"configurable": {"thread_id": "t", "checkpoint_ns": ""}}, seed, {}, {})
+        saver.put_writes(parent, [("messages", [AIMessage(id="reply", content="answer")])], "task")
+        child = empty_checkpoint()
+        child["channel_versions"]["messages"] = 2
+        saver.put(parent, child, {}, {})
+        assert "messages" not in child["channel_values"]
+    harness = SimpleNamespace(
+        _checkpointer_instance=SimpleNamespace(_backend=SimpleNamespace(_db_path=path))
+    )
+    messages = _isolated_sqlite_checkpoint_messages(harness, "t")
+    assert messages is not None
+    assert [msg.id for msg in messages] == ["user", "reply"]
+    assert _isolated_sqlite_checkpoint_messages(harness, "different-thread") == []
+
+
 @pytest.mark.parametrize("warm_cache", [False, True])
 def test_isolated_history_reads_compact_checkpoint_with_closed_live_connection(
     tmp_path: Path, warm_cache: bool

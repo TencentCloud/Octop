@@ -5,6 +5,7 @@ import {
   useId,
   useMemo,
   useState,
+  type ComponentProps,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -28,7 +29,10 @@ interface RadioGroupCtx {
 
 const RadioCtx = createContext<RadioGroupCtx | null>(null);
 
-export interface RadioProps {
+export interface RadioProps extends Omit<
+  ComponentProps<typeof UiRadioGroupItem>,
+  "value" | "onChange" | "onClick" | "defaultChecked" | "style"
+> {
   checked?: boolean;
   defaultChecked?: boolean;
   onChange?: (event: React.ChangeEvent<HTMLInputElement>) => void;
@@ -38,7 +42,6 @@ export interface RadioProps {
   value?: string | number;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }
 
 export function Radio({
@@ -129,7 +132,9 @@ Radio.Group = function RadioGroup({
   buttonStyle = "outline",
   variant = "primary",
   orientation = "horizontal",
+  size = "middle",
   name,
+  "aria-label": ariaLabel,
   className,
   style,
   children,
@@ -147,11 +152,12 @@ Radio.Group = function RadioGroup({
   buttonStyle?: "outline" | "solid";
   variant?: "primary" | "secondary";
   orientation?: "horizontal" | "vertical";
+  size?: "small" | "middle" | "large";
   name?: string;
+  "aria-label"?: string;
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
-  [key: string]: any;
 }) {
   const [inner, setInner] = useState(defaultValue);
   const current = value ?? inner;
@@ -210,8 +216,15 @@ Radio.Group = function RadioGroup({
     <RadioCtx.Provider value={ctx}>
       {optionType === "button" ? (
         <div
+          role="radiogroup"
+          aria-label={ariaLabel}
           className={cn(
-            "inline-flex h-9 items-center gap-1 rounded-lg bg-muted p-0.75 text-muted-foreground",
+            "inline-flex items-center gap-1 rounded-lg bg-muted p-0.75 text-muted-foreground",
+            size === "small"
+              ? "h-8 text-xs"
+              : size === "large"
+                ? "h-10"
+                : "h-9",
             className,
           )}
           style={style}
@@ -221,6 +234,7 @@ Radio.Group = function RadioGroup({
       ) : (
         <UiRadioGroup
           name={name}
+          aria-label={ariaLabel}
           disabled={disabled}
           variant={variant}
           orientation={orientation}
@@ -252,7 +266,6 @@ Radio.Button = function RadioButton({
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   const ctx = useContext(RadioCtx);
   const active = ctx ? ctx.value === ownValue : false;
@@ -268,7 +281,7 @@ Radio.Button = function RadioButton({
         if (ownValue !== undefined) ctx?.select(ownValue);
       }}
       className={cn(
-        "inline-flex h-[calc(100%-1px)] cursor-pointer items-center justify-center rounded-md border border-transparent px-2.5 py-1 text-sm font-medium transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "inline-flex h-[calc(100%-1px)] cursor-pointer items-center justify-center rounded-md border border-transparent px-2.5 py-1 text-sm font-medium transition-[color,box-shadow] outline-none focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12",
         active
           ? solid
             ? "bg-primary text-primary-foreground shadow-xs"

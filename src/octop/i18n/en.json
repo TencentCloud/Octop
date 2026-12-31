@@ -609,6 +609,12 @@
     "LDAP_USER_NOT_PROVISIONED": "This directory account has no Octop account yet. Ask an administrator to create one or enable automatic provisioning.",
     "LDAP_GROUP_NOT_ALLOWED": "This directory account is not in a group allowed to sign in. Ask an administrator to add you to an allowed group.",
     "LDAP_NOT_CONFIGURED": "Save LDAP settings before creating a directory account.",
+    "TENCENT_CLOUD_BAD_REQUEST": "Invalid Tencent Cloud sign-in request: {detail}",
+    "TENCENT_CLOUD_AUTH_FAILED": "Tencent Cloud authentication failed: {detail}",
+    "TENCENT_CLOUD_USER_NOT_PROVISIONED": "This Tencent Cloud account is not linked to an Octop user yet. Sign in locally to link it first, or ask an administrator to enable automatic provisioning.",
+    "TENCENT_CLOUD_ACCOUNT_NOT_ALLOWED": "This Tencent Cloud account is not in the administrator's allowed account list.",
+    "LOCAL_LOGIN_DISABLED": "Built-in user password login is disabled by the administrator. Sign in with another configured method.",
+    "LOCAL_LOGIN_REQUIRES_ALTERNATIVE": "At least one other sign-in method must stay enabled while built-in user login is turned off.",
     "EXPERT_MARKET_FAILED": "Expert market is temporarily unavailable. Please try again later.",
     "NETWORK_ERROR": "Network error. Check your connection and try again.",
     "SKILLHUB_SSL_FAILED": "SkillHub request failed: Python SSL error detected — on macOS try `brew reinstall openssl@3`, or check your system CA certificates.",
@@ -663,6 +669,10 @@
     "INVITE_RATE_LIMITED": "Too many invite attempts. Try again later.",
     "WORKSPACE_ROOT_RESTRICTED": "The selected storage root is outside the allowed directory for this account.",
     "WORKSPACE_ROOT_CONTAINER_UNSUPPORTED": "Allowed storage root cannot be set while Octop is running in a container.",
+    "WORKSPACE_NOT_FOUND": "Workspace not found.",
+    "WORKSPACE_DIR_MISSING": "The workspace directory no longer exists or is inaccessible.",
+    "WORKSPACE_BACKEND_INCOMPATIBLE": "This expert uses an isolated sandbox or remote storage backend and cannot bind to a host directory.",
+    "WORKSPACE_OUTSIDE_AGENT_ROOT": "The workspace directory is outside this expert's allowed storage root.",
     "TOKEN_QUOTA_EXCEEDED": "This account has reached its token quota. Please contact an administrator to raise the limit ({used}/{quota}).",
     "AGENT_QUOTA_EXCEEDED": "This account has reached its expert limit. Please contact an administrator to raise the limit ({used}/{quota}).",
     "BACKEND_TYPE_NOT_ALLOWED": "This account cannot use backend type {types}.",
@@ -1356,6 +1366,13 @@
           "system": "You write short admin notes for a Bridge (cloud collaboration) connection so operators can recognize the peer.\nHard rules:\n- Output ONLY the notes text in the target language of this prompt.\n- Keep it to 1–2 concise sentences.\n- No markdown, labels, quotes, greetings, or meta commentary.\n- Do not invent URLs, accounts, or environment details that were not mentioned.",
           "user_polish": "Connection display name: {name}\nPolish the following Bridge notes. Keep the same language as the draft when possible; otherwise use the language of this instruction.\n\n---\n{text}\n---",
           "user_generate": "Connection display name: {name}\nWrite one short note for this Bridge connection based only on the display name."
+        }
+      },
+      "storage_backend": {
+        "note": {
+          "system": "You write short admin notes for a storage or sandbox backend so operators can recognize its purpose.\nHard rules:\n- Output ONLY the notes text in the target language of this prompt.\n- Keep it to 1–2 concise sentences.\n- No markdown, labels, quotes, greetings, or meta commentary.\n- Do not invent secrets, addresses, bucket names, or environment details that were not mentioned.",
+          "user_polish": "Storage backend name: {name}\nPolish the following storage backend notes. Keep the same language as the draft when possible; otherwise use the language of this instruction.\n\n---\n{text}\n---",
+          "user_generate": "Storage backend name: {name}\nWrite one short note for this storage backend based only on the name."
         }
       },
       "user_group": {

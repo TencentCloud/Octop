@@ -1,31 +1,39 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { CHAT_HISTORY_RAIL_ID } from "@/layouts/chatHistoryRail";
+import {
+  CHAT_HISTORY_RAIL_ID,
+  resolveProjectLayoutMode,
+} from "@/layouts/chatHistoryRail";
 import { useLayoutMode } from "@/context/LayoutModeContext";
 
-/** DOM mount for the session-history rail (classic sibling rail or minimal nav pane). */
+/** DOM mount for the session-history rail (classic sibling rail). */
 export function useChatHistoryRail(): HTMLElement | null {
-  const { layoutMode, minimalPane } = useLayoutMode();
+  const { layoutMode } = useLayoutMode();
   const { pathname } = useLocation();
+  const isProjectLayout = resolveProjectLayoutMode(pathname, layoutMode);
   const [rail, setRail] = useState<HTMLElement | null>(() =>
-    typeof document !== "undefined"
+    typeof document !== "undefined" && !isProjectLayout
       ? document.getElementById(CHAT_HISTORY_RAIL_ID)
       : null,
   );
 
   useEffect(() => {
+    if (isProjectLayout) {
+      setRail(null);
+      return;
+    }
     const sync = () => {
       setRail(document.getElementById(CHAT_HISTORY_RAIL_ID));
     };
     sync();
-    // Layout mode / pane / route swaps remount or clear the rail after paint.
+    // Layout mode / route swaps remount or clear the rail after paint.
     const raf = window.requestAnimationFrame(sync);
     const t = window.setTimeout(sync, 0);
     return () => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(t);
     };
-  }, [layoutMode, minimalPane, pathname]);
+  }, [isProjectLayout, pathname]);
 
   return rail;
 }

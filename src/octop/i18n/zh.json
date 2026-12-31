@@ -609,6 +609,12 @@
     "LDAP_USER_NOT_PROVISIONED": "该目录账号尚未创建 Octop 账号。请联系管理员创建，或开启自动创建账号。",
     "LDAP_GROUP_NOT_ALLOWED": "该目录账号不属于允许登录的用户组。请联系管理员将你加入允许登录的组。",
     "LDAP_NOT_CONFIGURED": "请先保存 LDAP 配置，再创建目录账号。",
+    "TENCENT_CLOUD_BAD_REQUEST": "腾讯云登录请求无效：{detail}",
+    "TENCENT_CLOUD_AUTH_FAILED": "腾讯云身份认证失败：{detail}",
+    "TENCENT_CLOUD_USER_NOT_PROVISIONED": "该腾讯云账号尚未关联 Octop 用户。请先使用本地账号登录后在账号设置中绑定，或联系管理员开启自动创建账号。",
+    "TENCENT_CLOUD_ACCOUNT_NOT_ALLOWED": "该腾讯云主账号不在管理员允许登录的白名单中。",
+    "LOCAL_LOGIN_DISABLED": "管理员已关闭内置用户账号密码登录，请使用其他已开启的登录方式。",
+    "LOCAL_LOGIN_REQUIRES_ALTERNATIVE": "关闭内置用户登录前至少需要开启一种其他登录方式，且在关闭状态下不能停用最后一种可用登录方式。",
     "EXPERT_MARKET_FAILED": "专家市场暂时不可用，请稍后重试。",
     "NETWORK_ERROR": "网络异常，请检查网络连接后重试。",
     "SKILLHUB_SSL_FAILED": "SkillHub 请求失败：检测到 Python SSL 错误。macOS 可尝试 `brew reinstall openssl@3`，或检查系统 CA 证书。",
@@ -663,6 +669,10 @@
     "INVITE_RATE_LIMITED": "邀请尝试次数过多，请稍后再试。",
     "WORKSPACE_ROOT_RESTRICTED": "所选存储根目录超出了该账号允许的范围。",
     "WORKSPACE_ROOT_CONTAINER_UNSUPPORTED": "容器环境下不能设置「允许的存储根目录」。",
+    "WORKSPACE_NOT_FOUND": "未找到该工作区。",
+    "WORKSPACE_DIR_MISSING": "工作区目录不存在或无法访问。",
+    "WORKSPACE_BACKEND_INCOMPATIBLE": "该专家使用隔离沙箱或远端存储后端，不支持绑定本地宿主目录。",
+    "WORKSPACE_OUTSIDE_AGENT_ROOT": "工作区目录超出了该专家允许的存储根目录范围。",
     "TOKEN_QUOTA_EXCEEDED": "该账号已达到 token 配额上限，请联系管理员提升额度（{used}/{quota}）。",
     "AGENT_QUOTA_EXCEEDED": "该账号已达到专家数量上限，请联系管理员提升额度（{used}/{quota}）。",
     "BACKEND_TYPE_NOT_ALLOWED": "该账号不能使用这些后端类型：{types}。",
@@ -1356,6 +1366,13 @@
           "system": "你为云端协同连接撰写简短备注，帮助管理员识别这对端点。\n硬性规则：\n- 只输出备注正文，使用本提示词的目标语言（中文）。\n- 控制在 1–2 句。\n- 不要使用 markdown、标签、引号、问候或元评论。\n- 不要编造地址、账号或未提及的环境信息。",
           "user_polish": "连接显示名：{name}\n请润色以下云端协同备注。尽量保持与草稿相同的语言；否则使用本指令的语言。\n\n---\n{text}\n---",
           "user_generate": "连接显示名：{name}\n请仅根据显示名，为该云端协同连接写一句简短备注。"
+        }
+      },
+      "storage_backend": {
+        "note": {
+          "system": "你为存储或沙箱后端撰写简短备注，帮助管理员识别这个后端的用途。\n硬性规则：\n- 只输出备注正文，使用本提示词的目标语言（中文）。\n- 控制在 1–2 句。\n- 不要使用 markdown、标签、引号、问候或元评论。\n- 不要编造密钥、地址、桶名或未提及的环境信息。",
+          "user_polish": "存储后端名称：{name}\n请润色以下存储后端备注。尽量保持与草稿相同的语言；否则使用本指令的语言。\n\n---\n{text}\n---",
+          "user_generate": "存储后端名称：{name}\n请仅根据名称，为该存储后端写一句简短备注。"
         }
       },
       "user_group": {

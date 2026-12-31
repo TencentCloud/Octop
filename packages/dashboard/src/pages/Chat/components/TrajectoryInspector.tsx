@@ -194,7 +194,7 @@ function SummaryPane({
               {canJump ? (
                 <button
                   type="button"
-                  className="m-0 inline-flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 [font:inherit] text-[13px] text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+                  className="m-0 inline-flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 [font:inherit] text-[13px] text-primary transition-opacity duration-150 hover:opacity-75 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
                   data-testid="trajectory-source-jump"
                   onClick={() => onSelectEvent(sourceId)}
                 >

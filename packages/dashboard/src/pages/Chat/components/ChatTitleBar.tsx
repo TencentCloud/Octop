@@ -50,6 +50,8 @@ interface ChatTitleBarProps {
   } | null;
   /** Top-right control, usually the side-panel toggle. */
   sideSlot?: ReactNode;
+  /** Render only the inline title + actions cluster without outer bar chrome. */
+  inline?: boolean;
 }
 
 export function ChatSidePanelToggle({
@@ -107,6 +109,7 @@ export default function ChatTitleBar({
   isTeam = false,
   agent = null,
   sideSlot = null,
+  inline = false,
 }: ChatTitleBarProps) {
   const { t } = useTranslation();
   const [collapseThinking, setCollapseThinking] = useCollapseThinking(isTeam);
@@ -231,112 +234,123 @@ export default function ChatTitleBar({
     ],
   );
 
-  return (
+  const titleLeft = (
     <div
-      data-slot="chat-title-bar"
-      className="chat-title-bar relative z-2 box-border flex h-13 max-h-13 min-h-13 flex-[0_0_52px] items-center gap-2 overflow-visible border-b-0 bg-background px-3 py-0 text-foreground after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:content-['']"
+      data-slot="chat-title-left"
+      className={cn(
+        "group/title-left box-border flex min-w-0 flex-1 items-center justify-start gap-2",
+        !inline && "pe-15",
+      )}
     >
-      <div
-        data-slot="chat-title-left"
-        className="group/title-left box-border flex min-w-0 flex-1 items-center justify-start gap-2 pe-15"
+      <span
+        data-slot="chat-title-channel"
+        className="inline-flex size-7 shrink-0 items-center justify-center text-muted-foreground"
       >
-        <span
-          data-slot="chat-title-channel"
-          className="inline-flex size-7 shrink-0 items-center justify-center text-muted-foreground"
-        >
-          <SessionChannelIcon
-            channelType={session.channelType}
-            size={16}
-            className="size-4 shrink-0 stroke-2"
+        <SessionChannelIcon
+          channelType={session.channelType}
+          size={16}
+          className="size-4 shrink-0 stroke-2"
+        />
+      </span>
+      <div
+        data-slot="chat-title-cluster"
+        className="relative flex min-w-0 max-w-full flex-[0_1_auto] items-center"
+      >
+        {isEditing ? (
+          <input
+            ref={inputRef}
+            className="h-7.5 w-[min(420px,100%)] min-w-0 rounded-[6px] border border-input bg-background px-2.5 py-0 text-left text-[14px] font-medium text-foreground outline-none focus:border-ring focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--ring)_25%,transparent)]"
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            onBlur={commitEdit}
+            onKeyDown={(e) => {
+              if (isImeComposing(e)) return;
+              if (e.key === "Enter") commitEdit();
+              if (e.key === "Escape") {
+                setEditValue(title);
+                setIsEditing(false);
+              }
+            }}
           />
-        </span>
-        <div
-          data-slot="chat-title-cluster"
-          className="relative flex min-w-0 max-w-full flex-[0_1_auto] items-center"
-        >
-          {isEditing ? (
-            <input
-              ref={inputRef}
-              className="h-7.5 w-[min(420px,100%)] min-w-0 rounded-[6px] border border-input bg-background px-2.5 py-0 text-left text-[14px] font-medium text-foreground outline-none focus:border-ring focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--ring)_25%,transparent)]"
-              value={editValue}
-              onChange={(e) => setEditValue(e.target.value)}
-              onBlur={commitEdit}
-              onKeyDown={(e) => {
-                if (isImeComposing(e)) return;
-                if (e.key === "Enter") commitEdit();
-                if (e.key === "Escape") {
-                  setEditValue(title);
-                  setIsEditing(false);
-                }
-              }}
+        ) : (
+          <div className="flex min-w-0 max-w-full flex-[0_1_auto] items-center gap-1 overflow-hidden">
+            <h1
+              className="m-0 min-w-0 flex-[0_1_auto] overflow-hidden text-left text-[14px] leading-[1.3] font-medium tracking-normal text-ellipsis whitespace-nowrap text-foreground"
+              title={title}
+            >
+              {title}
+            </h1>
+            <SessionShareMark
+              contributed={session.contributed}
+              owned={session.owned}
             />
-          ) : (
-            <div className="flex min-w-0 max-w-full flex-[0_1_auto] items-center gap-1 overflow-hidden">
-              <h1
-                className="m-0 min-w-0 flex-[0_1_auto] overflow-hidden text-left text-[14px] leading-[1.3] font-medium tracking-normal text-ellipsis whitespace-nowrap text-foreground"
-                title={title}
-              >
-                {title}
-              </h1>
-              <SessionShareMark
-                contributed={session.contributed}
-                owned={session.owned}
+            <TeamChatBadge show={isTeam} />
+            <RemoteExpertHint agent={agent} />
+            {session.pinned ? (
+              <Pin
+                size={13}
+                strokeWidth={2}
+                className="shrink-0 text-muted-foreground"
+                aria-hidden
               />
-              <TeamChatBadge show={isTeam} />
-              <RemoteExpertHint agent={agent} />
-              {session.pinned ? (
-                <Pin
-                  size={13}
-                  strokeWidth={2}
-                  className="shrink-0 text-muted-foreground"
-                  aria-hidden
-                />
-              ) : null}
-            </div>
+            ) : null}
+          </div>
+        )}
+        <div
+          data-slot="chat-title-actions"
+          className={cn(
+            "pointer-events-none absolute inset-s-full top-1/2 flex shrink-0 -translate-y-1/2 items-center gap-1 ps-1 opacity-0 transition-opacity duration-150 ease-[ease] group-hover/title-left:pointer-events-auto group-hover/title-left:opacity-100 group-focus-within/title-left:pointer-events-auto group-focus-within/title-left:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+            (isEditing || moreOpen) && "pointer-events-auto opacity-100",
           )}
-          <div
-            data-slot="chat-title-actions"
-            className={cn(
-              "pointer-events-none absolute inset-s-full top-1/2 flex shrink-0 -translate-y-1/2 items-center gap-1 ps-1 opacity-0 transition-opacity duration-150 ease-[ease] group-hover/title-left:pointer-events-auto group-hover/title-left:opacity-100 group-focus-within/title-left:pointer-events-auto group-focus-within/title-left:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
-              (isEditing || moreOpen) && "pointer-events-auto opacity-100",
-            )}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={TITLE_ACTION_BTN_CLASS}
+            onClick={() => setIsEditing(true)}
+            onPointerDown={(event) => {
+              // 避免失焦解除禁用后，同一次点击又重新打开编辑。
+              if (isEditing) event.preventDefault();
+            }}
+            disabled={isEditing}
+            aria-label={t("common.edit")}
+            title={t("common.edit")}
+          >
+            <Pencil className="size-4 stroke-2" aria-hidden />
+          </Button>
+          <Dropdown
+            menu={{ items: menuItems }}
+            trigger={["click"]}
+            placement="bottomRight"
+            open={moreOpen}
+            onOpenChange={setMoreOpen}
           >
             <Button
               type="button"
               variant="ghost"
               size="icon"
               className={TITLE_ACTION_BTN_CLASS}
-              onClick={() => setIsEditing(true)}
-              onPointerDown={(event) => {
-                // 避免失焦解除禁用后，同一次点击又重新打开编辑。
-                if (isEditing) event.preventDefault();
-              }}
-              disabled={isEditing}
-              aria-label={t("common.edit")}
-              title={t("common.edit")}
+              aria-label={t("common.more", "更多")}
             >
-              <Pencil className="size-4 stroke-2" aria-hidden />
+              <MoreVertical className="size-4 stroke-2" aria-hidden />
             </Button>
-            <Dropdown
-              menu={{ items: menuItems }}
-              trigger={["click"]}
-              placement="bottomRight"
-              open={moreOpen}
-              onOpenChange={setMoreOpen}
-            >
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className={TITLE_ACTION_BTN_CLASS}
-                aria-label={t("common.more", "更多")}
-              >
-                <MoreVertical className="size-4 stroke-2" aria-hidden />
-              </Button>
-            </Dropdown>
-          </div>
+          </Dropdown>
         </div>
       </div>
+    </div>
+  );
+
+  if (inline) {
+    return titleLeft;
+  }
+
+  return (
+    <div
+      data-slot="chat-title-bar"
+      className="chat-title-bar relative z-2 box-border flex h-13 max-h-13 min-h-13 flex-[0_0_52px] items-center gap-2 overflow-visible border-b-0 bg-background px-3 py-0 text-foreground after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:content-['']"
+    >
+      {titleLeft}
       {sideSlot}
     </div>
   );

@@ -3,8 +3,16 @@
  * Fetching stays silent: non-repo workspaces produce no UI at all.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
+import { useCommittedRef } from "@octop/ui";
 import { gitApi, type GitStatus } from "@/api/modules/git";
+import { workspacesApi } from "@/api/modules/workspaces";
 import { apiErrorMessage } from "@/utils/apiError";
 
 export interface UseWorkspaceGitResult {
@@ -17,19 +25,28 @@ export interface UseWorkspaceGitResult {
 
 export function useWorkspaceGit(
   agentId: string | null | undefined,
-  opts: { enabled: boolean; streaming?: boolean; onMutated?: () => void },
+  opts: {
+    enabled: boolean;
+    streaming?: boolean;
+    onMutated?: () => void;
+    workspaceId?: string | null;
+  },
 ): UseWorkspaceGitResult {
   const [status, setStatus] = useState<GitStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const onMutatedRef = useRef(opts.onMutated);
-  onMutatedRef.current = opts.onMutated;
+  const onMutatedRef = useCommittedRef(opts.onMutated);
+  const workspaceId = opts.workspaceId ?? null;
 
   const refresh = useCallback(async () => {
-    if (!agentId || !opts.enabled) return;
+    if (!opts.enabled || (!workspaceId && !agentId)) return;
     setLoading(true);
     try {
-      setStatus(await gitApi.status(agentId));
+      setStatus(
+        workspaceId
+          ? await workspacesApi.gitStatus(workspaceId)
+          : await gitApi.status(agentId!),
+      );
       setError(null);
     } catch (err: unknown) {
       setError(
@@ -41,7 +58,11 @@ export function useWorkspaceGit(
     } finally {
       setLoading(false);
     }
-  }, [agentId, opts.enabled]);
+  }, [agentId, opts.enabled, workspaceId]);
+
+  const runRefresh = useEffectEvent(() => {
+    void refresh();
+  });
 
   useEffect(() => {
     if (!opts.enabled) {
@@ -49,25 +70,24 @@ export function useWorkspaceGit(
       setError(null);
       return;
     }
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentId, opts.enabled]);
+    runRefresh();
+  }, [agentId, workspaceId, opts.enabled]);
 
-  const prevStreaming = useRef(opts.streaming);
+  const prevStreamingRef = useRef(opts.streaming);
   useEffect(() => {
-    const was = prevStreaming.current;
-    prevStreaming.current = opts.streaming;
+    const was = prevStreamingRef.current;
+    prevStreamingRef.current = opts.streaming;
     if (was && !opts.streaming && opts.enabled) {
-      void refresh();
+      runRefresh();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opts.streaming]);
+  }, [opts.streaming, opts.enabled]);
 
   const act = useCallback(
     async (op: (agentId: string) => Promise<unknown>) => {
-      if (!agentId) return false;
+      const targetId = workspaceId || agentId;
+      if (!targetId) return false;
       try {
-        await op(agentId);
+        await op(targetId);
         await refresh();
         onMutatedRef.current?.();
         return true;
@@ -75,7 +95,7 @@ export function useWorkspaceGit(
         return false;
       }
     },
-    [agentId, refresh],
+    [agentId, onMutatedRef, refresh, workspaceId],
   );
 
   return { status, loading, error, refresh, act };

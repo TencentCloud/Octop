@@ -1,6 +1,7 @@
 import {
   memo,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -238,10 +239,11 @@ function KnowledgeGraphCanvas({
       ),
     );
   };
+  const locateNode = useEffectEvent((id: string) => {
+    centerNode(id);
+  });
   useEffect(() => {
-    if (locate) centerNode(locate.id);
-    // Only a new locate request moves the camera.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (locate) locateNode(locate.id);
   }, [locate]);
 
   // Wheel events must be non-passive so a zoom does not scroll the page.

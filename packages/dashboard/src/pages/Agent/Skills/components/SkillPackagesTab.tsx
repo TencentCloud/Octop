@@ -472,11 +472,11 @@ export default function SkillPackagesTab({
           style={{ width: 520, maxWidth: "100vw" }}
         >
           <SheetHeader className="shrink-0 border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
+            <SheetTitle className="min-w-0 truncate text-base leading-6">
               {detailPackage?.name ?? t("skills.skillPackages")}
             </SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
             {detailLoading ? (
               <Spin className={SKILL_PACKAGES_LOADING_CLASS} />
             ) : !detailPackage ? null : (

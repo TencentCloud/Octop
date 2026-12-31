@@ -1,10 +1,24 @@
-import { useEffect } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAppQueryClient } from "@/query/queryClient";
+import { queryKeys } from "@/query/queryKeys";
 import { connectorsApi } from "@/api/modules/connectors";
 import { providerApi } from "@/api/modules/provider";
-import { preferencesApi } from "@/api/modules/preferences";
+import {
+  preferencesApi,
+  type UserPreferences,
+} from "@/api/modules/preferences";
 import { useKnowledgeCatalog } from "@/hooks/useKnowledgeCatalog";
 import { isBridgeAgentId } from "@/utils/remoteExpert";
 import { ApiResponseError } from "@/api/responseError";
+import { type KnowledgeBase } from "@/api/modules/knowledgeBases";
+import type { ResolvedModel } from "@/api/types";
 import { CONNECTORS_CHANGED_EVENT } from "../../Agent/Connectors/customMcpUtils";
 import { activeModelToRef } from "./useChatContextWindow";
 import {
@@ -21,65 +35,133 @@ import {
 import { withDefaultOpenKnowledgeBases } from "../utils/withDefaultOpenKnowledgeBases";
 import type { ChatConnectorOption } from "./useChatComposerResources";
 
-export function useComposerResourceEffects(outer: Record<string, any>) {
-  useEffect(() => {
-    if (outer.agentsLoading) return;
-    if (outer.teamHost) {
-      outer.connectorCatalogRef.current = null;
-      outer.setSelectedConnectors([]);
-      outer.setChatConnectors([]);
-      return;
-    }
-    let cancelled = false;
-    const agentKey = outer.resolvedAgentId ?? null;
-    const applyConnectorOptions = (options: ChatConnectorOption[]) => {
-      outer.connectorCatalogRef.current = { agentId: agentKey, options };
-      outer.setConnectorCatalog((current: any) =>
+export interface UseComposerResourceEffectsParams {
+  agentsLoading: boolean;
+  composerTouchedRef: MutableRefObject<boolean>;
+  connectorCatalogRef: MutableRefObject<{
+    agentId: string | null;
+    options: ChatConnectorOption[];
+  } | null>;
+  currentUserId: number | null;
+  expertKbKey: string;
+  expertKnowledgeBaseIds: string[] | undefined;
+  expertMcpKey: string;
+  expertMcpServers: string[] | undefined;
+  isNewSession: boolean;
+  remoteBridge: boolean;
+  resolvedAgentId: string | null | undefined;
+  sameIds: (left: string[], right: string[]) => boolean;
+  sessionSourceRef: MutableRefObject<{
+    agentId: string | null | undefined;
+    isNew: boolean;
+    promotedThreadId: string | null;
+  }>;
+  setActiveModelRef: Dispatch<SetStateAction<string | null>>;
+  setChatConnectors: Dispatch<SetStateAction<ChatConnectorOption[]>>;
+  setChatKnowledgeBases: Dispatch<SetStateAction<KnowledgeBase[] | undefined>>;
+  setConnectorCatalog: Dispatch<
+    SetStateAction<{
+      agentId: string | null | undefined;
+      ready: boolean;
+    } | null>
+  >;
+  setModelCatalog: Dispatch<
+    SetStateAction<{
+      agentId: string | null | undefined;
+      models: ResolvedModel[];
+    } | null>
+  >;
+  setModelReasoning: Dispatch<
+    SetStateAction<NonNullable<UserPreferences["model_reasoning"]>>
+  >;
+  setPreferredModel: Dispatch<SetStateAction<string | null>>;
+  setSelectedConnectors: Dispatch<SetStateAction<string[]>>;
+  setSelectedKnowledgeBaseIds: Dispatch<SetStateAction<string[]>>;
+  teamHost: boolean;
+}
+
+export function useComposerResourceEffects({
+  agentsLoading,
+  composerTouchedRef,
+  connectorCatalogRef,
+  currentUserId,
+  expertKbKey,
+  expertKnowledgeBaseIds,
+  expertMcpKey,
+  expertMcpServers,
+  isNewSession,
+  remoteBridge,
+  resolvedAgentId,
+  sameIds,
+  sessionSourceRef,
+  setActiveModelRef,
+  setChatConnectors,
+  setChatKnowledgeBases,
+  setConnectorCatalog,
+  setModelCatalog,
+  setModelReasoning,
+  setPreferredModel,
+  setSelectedConnectors,
+  setSelectedKnowledgeBaseIds,
+  teamHost,
+}: UseComposerResourceEffectsParams) {
+  const applyConnectorOptions = useEffectEvent(
+    (options: ChatConnectorOption[]) => {
+      const agentKey = resolvedAgentId ?? null;
+      connectorCatalogRef.current = { agentId: agentKey, options };
+      setConnectorCatalog((current) =>
         current && current.agentId === agentKey && current.ready
           ? current
           : { agentId: agentKey, ready: true },
       );
-      outer.setChatConnectors((current: any) =>
-        current === options ? current : options,
-      );
+      setChatConnectors((current) => (current === options ? current : options));
       const allowed = new Set(options.map((o) => o.mcp_server_name));
       const defaults = withDefaultOpenKnowledgeBases(
         options.filter((o) => o.default_open).map((o) => o.mcp_server_name),
-        outer.expertMcpServers ?? [],
+        expertMcpServers ?? [],
       );
       const ignoreSaved =
-        outer.isNewSession ||
-        outer.sessionSourceRef.current.promotedThreadId !== null;
-      outer.setSelectedConnectors((prev: any) => {
+        isNewSession || sessionSourceRef.current.promotedThreadId !== null;
+      setSelectedConnectors((prev) => {
         const next = resolveInitialConnectors({
           prev,
-          saved: outer.resolvedAgentId
-            ? loadSavedConnectors(outer.resolvedAgentId)
-            : [],
-          hasSaved: outer.resolvedAgentId
-            ? hasSavedConnectors(outer.resolvedAgentId)
+          saved: resolvedAgentId ? loadSavedConnectors(resolvedAgentId) : [],
+          hasSaved: resolvedAgentId
+            ? hasSavedConnectors(resolvedAgentId)
             : false,
           defaults,
           allowed,
           // Untouched selection is not a user choice. A refresh resolves
           // once before the expert row exists; that partial result must
           // not block expert / default-open picks when they arrive.
-          ignorePrev: !outer.composerTouchedRef.current,
+          ignorePrev: !composerTouchedRef.current,
           ignoreSaved,
-          preferPrev: outer.composerTouchedRef.current,
+          preferPrev: composerTouchedRef.current,
         });
-        return outer.sameIds(prev, next) ? prev : next;
+        return sameIds(prev, next) ? prev : next;
       });
-    };
+    },
+  );
+
+  useEffect(() => {
+    if (agentsLoading) return;
+    if (teamHost) {
+      connectorCatalogRef.current = null;
+      setSelectedConnectors([]);
+      setChatConnectors([]);
+      return;
+    }
+    let cancelled = false;
+    const agentKey = resolvedAgentId ?? null;
     // Keep the chips that are already on screen. A new chat or a later
     // expert default updates the selection in place while the list refreshes.
-    const cachedConnectors = outer.connectorCatalogRef.current;
+    const cachedConnectors = connectorCatalogRef.current;
     if (cachedConnectors && cachedConnectors.agentId === agentKey) {
       applyConnectorOptions(cachedConnectors.options);
     }
     const loadConnectors = () => {
       void connectorsApi
-        .listInstances(outer.remoteBridge ? outer.resolvedAgentId : undefined)
+        .listInstances(remoteBridge ? resolvedAgentId : undefined)
         .then((instances) => {
           if (cancelled) return;
           const options = (instances ?? [])
@@ -92,9 +174,9 @@ export function useComposerResourceEffects(outer: Record<string, any>) {
             .map((i) => ({
               mcp_server_name: i.mcp_server_name,
               label:
-                !outer.remoteBridge &&
-                outer.currentUserId !== null &&
-                i.owner_user_id !== outer.currentUserId
+                !remoteBridge &&
+                currentUserId !== null &&
+                i.owner_user_id !== currentUserId
                   ? `${i.display_name} · ${
                       i.owner_display_name ||
                       i.owner_username ||
@@ -104,10 +186,9 @@ export function useComposerResourceEffects(outer: Record<string, any>) {
               kind: i.kind,
               avatar_icon: i.avatar_icon,
               avatar_url: i.avatar_url,
-              default_open: outer.remoteBridge
+              default_open: remoteBridge
                 ? i.default_open === true
-                : i.default_open === true &&
-                  i.owner_user_id === outer.currentUserId,
+                : i.default_open === true && i.owner_user_id === currentUserId,
             }));
           applyConnectorOptions(options);
         })
@@ -126,108 +207,116 @@ export function useComposerResourceEffects(outer: Record<string, any>) {
       window.removeEventListener(CONNECTORS_CHANGED_EVENT, loadConnectors);
     };
   }, [
-    outer.resolvedAgentId,
-    outer.currentUserId,
-    outer.isNewSession,
-    outer.expertMcpKey,
-    outer.teamHost,
-    outer.remoteBridge,
-    outer.agentsLoading,
+    agentsLoading,
+    connectorCatalogRef,
+    currentUserId,
+    expertMcpKey,
+    isNewSession,
+    remoteBridge,
+    resolvedAgentId,
+    setChatConnectors,
+    setSelectedConnectors,
+    teamHost,
   ]);
 
   // Local experts share the same catalog as the knowledge page. Only a
   // bridge hop targets another server and needs its own cache and header.
   const { capability, bases: catalog } = useKnowledgeCatalog(
-    outer.currentUserId,
-    outer.remoteBridge || isBridgeAgentId(outer.resolvedAgentId)
-      ? outer.resolvedAgentId
+    currentUserId,
+    remoteBridge || isBridgeAgentId(resolvedAgentId)
+      ? (resolvedAgentId ?? undefined)
       : undefined,
-    !outer.agentsLoading && !outer.teamHost,
+    !agentsLoading && !teamHost,
   );
   const forbidden = [capability.error, catalog.error].some(
     (error) => error instanceof ApiResponseError && error.status === 403,
   );
-  useEffect(() => {
-    if (outer.agentsLoading) return;
-    if (outer.teamHost || forbidden || capability.data?.usable === false) {
-      if (!outer.teamHost) consumePendingAttachKnowledgeBaseId();
-      outer.setSelectedKnowledgeBaseIds([]);
-      outer.setChatKnowledgeBases(undefined);
-      return;
-    }
-    const bases = catalog.data;
-    if (!capability.data?.usable || !bases) return;
+  const applyKnowledgeBases = useEffectEvent((bases: KnowledgeBase[]) => {
     const pendingId = peekPendingAttachKnowledgeBaseId();
-    outer.setChatKnowledgeBases(bases);
+    setChatKnowledgeBases((current) => (current === bases ? current : bases));
     const ownedDefaults = bases
       .filter(
         (base) =>
           base.default_open &&
-          outer.currentUserId != null &&
-          base.owner_user_id === outer.currentUserId,
+          currentUserId != null &&
+          base.owner_user_id === currentUserId,
       )
       .map((base) => base.id);
     const allowed = new Set(bases.map((base) => base.id));
     // Peer owner_user_id rarely matches local user id — for remote
     // experts, treat default_open flags on the peer list as usable.
-    const bridgeDefaults = outer.remoteBridge
+    const bridgeDefaults = remoteBridge
       ? bases.filter((base) => base.default_open).map((base) => base.id)
       : ownedDefaults;
     const defaults = withDefaultOpenKnowledgeBases(
       bridgeDefaults,
-      (outer.expertKnowledgeBaseIds ?? []).filter((id: any) => allowed.has(id)),
+      (expertKnowledgeBaseIds ?? []).filter((id) => allowed.has(id)),
     );
     const ignoreSaved =
-      outer.isNewSession ||
-      outer.sessionSourceRef.current.promotedThreadId !== null;
-    outer.setSelectedKnowledgeBaseIds((previous: any) => {
+      isNewSession || sessionSourceRef.current.promotedThreadId !== null;
+    setSelectedKnowledgeBaseIds((previous) => {
       const base = resolveInitialConnectors({
         // resolver is selection-generic (string ids)
         prev: previous,
-        saved: outer.resolvedAgentId
-          ? loadSavedKnowledgeBaseIds(outer.resolvedAgentId)
+        saved: resolvedAgentId
+          ? loadSavedKnowledgeBaseIds(resolvedAgentId)
           : [],
-        hasSaved: outer.resolvedAgentId
-          ? hasSavedKnowledgeBaseIds(outer.resolvedAgentId)
+        hasSaved: resolvedAgentId
+          ? hasSavedKnowledgeBaseIds(resolvedAgentId)
           : false,
         defaults,
         allowed,
-        ignorePrev: !outer.composerTouchedRef.current,
+        ignorePrev: !composerTouchedRef.current,
         ignoreSaved,
-        preferPrev: outer.composerTouchedRef.current,
+        preferPrev: composerTouchedRef.current,
       });
       const next =
         pendingId && allowed.has(pendingId) && !base.includes(pendingId)
           ? [...base, pendingId]
           : base;
-      return outer.sameIds(previous, next) ? previous : next;
+      return sameIds(previous, next) ? previous : next;
     });
     if (pendingId) consumePendingAttachKnowledgeBaseId();
+  });
+
+  useEffect(() => {
+    if (agentsLoading) return;
+    if (teamHost || forbidden || capability.data?.usable === false) {
+      if (!teamHost) consumePendingAttachKnowledgeBaseId();
+      setSelectedKnowledgeBaseIds([]);
+      setChatKnowledgeBases(undefined);
+      return;
+    }
+    const bases = catalog.data;
+    if (!capability.data?.usable || !bases) return;
+    applyKnowledgeBases(bases);
   }, [
+    agentsLoading,
     capability.data?.usable,
     catalog.data,
+    currentUserId,
+    expertKbKey,
     forbidden,
-    outer.resolvedAgentId,
-    outer.currentUserId,
-    outer.isNewSession,
-    outer.expertKbKey,
-    outer.teamHost,
-    outer.remoteBridge,
-    outer.agentsLoading,
+    isNewSession,
+    remoteBridge,
+    resolvedAgentId,
+    setChatKnowledgeBases,
+    setSelectedKnowledgeBaseIds,
+    teamHost,
   ]);
 
   useEffect(() => {
     let cancelled = false;
     let latestRequest = 0;
-    outer.setModelCatalog(null);
+    setModelCatalog(null);
     const loadModels = () => {
       const request = ++latestRequest;
       void providerApi
-        .listResolvedModels(outer.resolvedAgentId)
+        .listResolvedModels(resolvedAgentId)
         .then((data) => {
           if (!cancelled && request === latestRequest) {
-            outer.setModelCatalog({
-              agentId: outer.resolvedAgentId,
+            setModelCatalog({
+              agentId: resolvedAgentId,
               models: data,
             });
           }
@@ -242,33 +331,33 @@ export function useComposerResourceEffects(outer: Record<string, any>) {
       cancelled = true;
       window.removeEventListener("focus", onFocus);
     };
-  }, [outer.resolvedAgentId]);
+  }, [resolvedAgentId, setModelCatalog]);
 
+  const qc = useAppQueryClient();
+  const preferencesQuery = useQuery(
+    {
+      queryKey: queryKeys.preferences.current(),
+      queryFn: () => preferencesApi.get(),
+    },
+    qc,
+  );
   useEffect(() => {
-    let cancelled = false;
-    void preferencesApi
-      .get()
-      .then((preferences) => {
-        if (cancelled) return;
-        outer.setPreferredModel(preferences.preferred_model || null);
-        outer.setModelReasoning(preferences.model_reasoning || {});
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const preferences = preferencesQuery.data;
+    if (!preferences) return;
+    setPreferredModel(preferences.preferred_model || null);
+    setModelReasoning(preferences.model_reasoning || {});
+  }, [preferencesQuery.data, setModelReasoning, setPreferredModel]);
 
   useEffect(() => {
     let cancelled = false;
     const loadActiveModel = () => {
       void providerApi
-        .getActiveModel(outer.resolvedAgentId)
+        .getActiveModel(resolvedAgentId)
         .then((active) => {
-          if (!cancelled) outer.setActiveModelRef(activeModelToRef(active));
+          if (!cancelled) setActiveModelRef(activeModelToRef(active));
         })
         .catch(() => {
-          if (!cancelled) outer.setActiveModelRef(null);
+          if (!cancelled) setActiveModelRef(null);
         });
     };
     loadActiveModel();
@@ -278,5 +367,5 @@ export function useComposerResourceEffects(outer: Record<string, any>) {
       cancelled = true;
       window.removeEventListener("focus", onFocus);
     };
-  }, [outer.resolvedAgentId]);
+  }, [resolvedAgentId, setActiveModelRef]);
 }

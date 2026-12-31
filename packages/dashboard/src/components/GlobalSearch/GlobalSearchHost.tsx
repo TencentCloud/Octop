@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+import { useCommittedRef } from "@octop/ui";
 import { useNavigate } from "react-router-dom";
 import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
@@ -47,8 +54,7 @@ export default function GlobalSearchHost({
     open,
     identity,
   });
-  const takeSnapshotRef = useRef(search.takeSnapshot);
-  takeSnapshotRef.current = search.takeSnapshot;
+  const takeSnapshotRef = useCommittedRef(search.takeSnapshot);
 
   useEffect(() => {
     return () => closeGlobalSearch();
@@ -91,10 +97,9 @@ export default function GlobalSearchHost({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [identityKey]);
+  }, [identityKey, takeSnapshotRef]);
 
-  useEffect(() => {
-    if (!open) return;
+  const restoreOnOpen = useEffectEvent(() => {
     if (shouldRestoreGlobalSearch()) {
       const snapshot = readGlobalSearchSnapshot();
       if (snapshot && snapshot.identityKey === identityKey) {
@@ -103,8 +108,11 @@ export default function GlobalSearchHost({
         clearGlobalSearchSnapshot();
       }
     }
-    // Restore once per open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    restoreOnOpen();
   }, [open]);
 
   const rememberAndClose = () => {

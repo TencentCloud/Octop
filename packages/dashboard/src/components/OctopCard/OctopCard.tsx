@@ -194,7 +194,7 @@ export function OctopCardDesc({
         "line-clamp-2 overflow-hidden text-[13px] leading-5.5 wrap-break-word text-muted-foreground",
         compact
           ? "mx-4.5 mt-1.5 mb-2.5 h-auto min-h-0 max-md:mx-3.5"
-          : "mx-4.5 mt-2 mb-2.5 min-h-[22px] max-md:mx-3.5",
+          : "mx-4.5 mt-2 mb-2.5 min-h-11 max-md:mx-3.5",
         className,
       )}
       {...rest}
@@ -301,7 +301,7 @@ export function OctopCardChip({
     <button
       type="button"
       className={cn(
-        "inline-flex h-[26px] shrink-0 cursor-pointer items-center gap-1 rounded-md border border-transparent bg-secondary px-2 text-xs leading-none font-medium whitespace-nowrap text-muted-foreground transition-[background-color,color,box-shadow] duration-150 outline-none hover:enabled:bg-[var(--color-background-secondary-hover)] hover:enabled:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:shrink-0",
+        "inline-flex h-[26px] shrink-0 cursor-pointer items-center gap-1 rounded-md border border-transparent bg-secondary px-2 text-xs leading-none font-medium whitespace-nowrap text-muted-foreground transition-[background-color,color,box-shadow] duration-150 outline-none hover:enabled:bg-[var(--color-background-secondary-hover)] hover:enabled:text-foreground focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:shrink-0",
         className,
       )}
       {...rest}
@@ -321,7 +321,7 @@ export const OctopCardOutlineBtn = forwardRef<
       ref={ref}
       type={type}
       className={cn(
-        "inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-[5px] rounded-md border border-input bg-card px-3 text-[13px] leading-none font-medium whitespace-nowrap transition-[background-color,color,border-color,box-shadow] duration-150 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:enabled:bg-input/50 max-md:px-2.5 max-md:text-[12.5px]",
+        "inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-[5px] rounded-md border border-input bg-card px-3 text-[13px] leading-none font-medium whitespace-nowrap transition-[background-color,color,border-color,box-shadow] duration-150 outline-none focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:enabled:bg-input/50 max-md:px-2.5 max-md:text-[12.5px]",
         danger
           ? "text-muted-foreground hover:enabled:border-destructive/35 hover:enabled:bg-destructive/10 hover:enabled:text-destructive hover:enabled:shadow-none dark:hover:enabled:bg-destructive/15"
           : "text-foreground hover:enabled:border-[var(--border-strong)] hover:enabled:bg-muted hover:enabled:text-foreground hover:enabled:shadow-xs",
@@ -341,7 +341,7 @@ export function OctopCardIconBtn({
     <button
       type="button"
       className={cn(
-        "inline-flex size-[30px] cursor-pointer items-center justify-center rounded-md border border-input bg-card p-0 text-muted-foreground transition-[background-color,color,border-color,box-shadow] duration-150 outline-none hover:enabled:border-[var(--border-strong)] hover:enabled:bg-muted hover:enabled:text-foreground hover:enabled:shadow-xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:enabled:bg-input/50",
+        "inline-flex size-[30px] cursor-pointer items-center justify-center rounded-md border border-input bg-card p-0 text-muted-foreground transition-[background-color,color,border-color,box-shadow] duration-150 outline-none hover:enabled:border-[var(--border-strong)] hover:enabled:bg-muted hover:enabled:text-foreground hover:enabled:shadow-xs focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:enabled:bg-input/50",
         danger &&
           "hover:enabled:border-destructive/35 hover:enabled:bg-destructive/10 hover:enabled:text-destructive hover:enabled:shadow-none dark:hover:enabled:bg-destructive/15",
         className,
@@ -359,7 +359,7 @@ export function OctopCardMoreBtn({
     <button
       type="button"
       className={cn(
-        "inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors duration-150 outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors duration-150 outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12",
         className,
       )}
       {...rest}
@@ -418,7 +418,7 @@ export function OctopCardId({
       <Tooltip title={resolvedCopyTitle}>
         <button
           type="button"
-          className="group flex min-w-0 flex-[0_1_auto] cursor-pointer items-center gap-1 overflow-hidden rounded-sm border-0 bg-transparent p-0 text-left text-muted-foreground transition-colors duration-150 outline-none hover:text-foreground/80 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="group flex min-w-0 flex-[0_1_auto] cursor-pointer items-center gap-1 overflow-hidden rounded-sm border-0 bg-transparent p-0 text-left text-muted-foreground transition-colors duration-150 outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12"
           onClick={(event) => void copy(event)}
         >
           <span className="shrink-0 text-[11px] font-medium tracking-[0.03em] uppercase opacity-80">

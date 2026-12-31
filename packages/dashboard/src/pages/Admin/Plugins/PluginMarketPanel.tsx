@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Button,
   Empty,
@@ -9,6 +9,7 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  useCommittedRef,
   cn,
 } from "@octop/ui";
 import { message } from "@/utils/message";
@@ -94,12 +95,11 @@ export function PluginMarketPanel() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [networkFailure, setNetworkFailure] = useState(false);
-  const itemsRef = useRef(items);
+  const itemsRef = useCommittedRef(items);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [detail, setDetail] = useState<MarketPlugin | null>(null);
   const [activeGroup, setActiveGroup] = useState<string>(GROUP_ALL);
   const [keyword, setKeyword] = useState("");
-  itemsRef.current = items;
 
   const fetchMarket = useCallback(
     async (force = false) => {
@@ -129,7 +129,7 @@ export function PluginMarketPanel() {
         setRefreshing(false);
       }
     },
-    [t],
+    [itemsRef, t],
   );
 
   useEffect(() => {
@@ -389,11 +389,11 @@ export function PluginMarketPanel() {
           style={{ width: 520, maxWidth: "100vw" }}
         >
           <SheetHeader className="border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
+            <SheetTitle className="min-w-0 truncate text-base leading-6">
               {t("plugins.detailTitle")}
             </SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
             {detail ? (
               <div className={PLUGIN_DRAWER_CONTENT_CLASS}>
                 <PluginDetailIdentity
