@@ -5,10 +5,17 @@ from __future__ import annotations
 import asyncio
 import os
 import shlex
+import sys
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from octop.infra.git.binary import GitBinary
+from octop.infra.utils.subprocess_safe import (
+    attach_windows_process_job,
+    kill_process_tree,
+    windows_no_window_flags,
+)
 
 
 @runtime_checkable
@@ -48,20 +55,35 @@ class HostGitTarget:
             raise FileNotFoundError("git is not installed")
         env = dict(os.environ)
         env["GIT_TERMINAL_PROMPT"] = "0"
+        extra_kwargs: dict[str, Any] = {}
+        if sys.platform == "win32":
+            extra_kwargs["creationflags"] = windows_no_window_flags()
+        elif os.name == "posix":
+            extra_kwargs["start_new_session"] = True
         proc = await asyncio.create_subprocess_exec(
             self._binary.path,
             *args,
             cwd=str(self._ws_dir),
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env=env,
+            **extra_kwargs,
         )
+        job = attach_windows_process_job(proc.pid)
         try:
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-        except TimeoutError:
-            proc.kill()
-            await proc.wait()
-            raise
+            try:
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+            except (TimeoutError, asyncio.CancelledError):
+                kill_process_tree(proc.pid, job=job)
+                with suppress(ProcessLookupError, OSError):
+                    proc.kill()
+                with suppress(TimeoutError, OSError):
+                    await asyncio.wait_for(proc.wait(), timeout=2.0)
+                raise
+        finally:
+            if job is not None:
+                job.close()
         return proc.returncode or 0, stdout[:max_bytes], stderr[:max_bytes]
 
     def exists(self, rel: str) -> bool:

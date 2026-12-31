@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from octop.api.common.content_disposition import content_disposition
@@ -68,6 +68,18 @@ class StorageBackendPatchBody(BaseModel):
     group_ids: list[str] | None = None
 
 
+class CubeTemplatesBody(BaseModel):
+    api_url: str | None = Field(
+        None, description="Cube API URL; blank uses the stored backend or the local default"
+    )
+    api_key: Annotated[str | None, Secret()] = Field(
+        None, description="Cube API key; blank reuses the stored backend secret"
+    )
+    backend_id: int | None = Field(
+        None, description="Existing Cube backend whose stored key may be reused"
+    )
+
+
 class StorageBackendProbeBody(BaseModel):
     kind: str
     endpoint: str | None = None
@@ -125,6 +137,121 @@ def _apply_storage_visibility(
     # Drop the legacy feature-wide grant if present.
     access.clear(RESOURCE_STORAGE_BACKEND, STORAGE_FEATURE_KEY)
     access.set_visibility(RESOURCE_STORAGE_BACKEND, backend_name, visibility, group_ids)
+
+
+@admin_router.get(
+    "/cube-status",
+    summary="Detect whether CubeSandbox is reachable",
+)
+async def get_cube_status(
+    _: Any = Depends(require_permission("storage_backends")),
+) -> dict[str, Any]:
+    """Probe the local CubeSandbox API without attempting installation.
+
+    Returns ``status`` plus ``install_script`` / ``agent_prompt`` for the UI.
+    """
+    from octop.infra.utils.cube_env import cube_status
+
+    return await run_in_threadpool(cube_status, attempt_install=False)
+
+
+@admin_router.get(
+    "/opensandbox-status",
+    summary="Detect whether OpenSandbox is reachable",
+)
+async def get_opensandbox_status(
+    _: Any = Depends(require_permission("storage_backends")),
+) -> dict[str, Any]:
+    """Probe the local OpenSandbox health endpoint without starting the server."""
+    from octop.infra.utils.opensandbox_env import opensandbox_status
+
+    return await run_in_threadpool(opensandbox_status, attempt_install=False)
+
+
+@admin_router.post(
+    "/ensure-opensandbox",
+    summary="Best-effort ensure OpenSandbox for sandbox backends",
+)
+async def post_ensure_opensandbox(
+    _: Any = Depends(require_permission("storage_backends")),
+) -> dict[str, Any]:
+    """Detect OpenSandbox; if Docker and uv are present, try to start the local server."""
+    from octop.infra.utils.opensandbox_env import ensure_opensandbox
+
+    return await run_in_threadpool(ensure_opensandbox)
+
+
+@admin_router.post(
+    "/ensure-cube",
+    summary="Best-effort ensure CubeSandbox for sandbox backends",
+)
+async def post_ensure_cube(
+    _: Any = Depends(require_permission("storage_backends")),
+) -> dict[str, Any]:
+    """Detect CubeSandbox; on Linux with KVM and passwordless sudo, try one-click install.
+
+    Never fails the HTTP call for a missing service — returns guidance fields
+    (``install_script``, ``agent_prompt``, ``docs_url``) for the dashboard.
+    """
+    from octop.infra.utils.cube_env import ensure_cube
+
+    return await run_in_threadpool(ensure_cube)
+
+
+@admin_router.get(
+    "/cube-cert-files",
+    summary="Browse host CA certificate files for CubeSandbox",
+)
+async def get_cube_cert_files(
+    path: str = Query("", description="Host directory to list; blank opens the default CA folder"),
+    _: Any = Depends(require_permission("storage_backends")),
+) -> dict[str, Any]:
+    """Single-level listing of directories and ``.pem`` / ``.crt`` files.
+
+    Used by the Cube backend drawer so admins pick ``SSL_CERT_FILE`` on the
+    Octop host instead of typing a path. Kernel mounts stay blocked.
+    """
+    from octop.infra.backend.cube_admin import cube_cert_start_path, list_cube_cert_entries
+
+    target = path.strip() or cube_cert_start_path()
+    try:
+        return await run_in_threadpool(list_cube_cert_entries, target)
+    except ValueError as exc:
+        raise OctopError(ErrorCode.WORKSPACE_OP_UNSUPPORTED, str(exc)) from exc
+
+
+@admin_router.post(
+    "/cube-templates",
+    summary="List CubeSandbox templates for the backend form",
+)
+async def post_cube_templates(
+    body: CubeTemplatesBody,
+    _: Any = Depends(require_permission("storage_backends")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Fetch ``GET /templates`` from the Cube API named in the form.
+
+    Blank ``api_key`` reuses the stored backend secret and is never returned.
+    A down API yields ``ok: false`` so the drawer can fall back to manual ID entry.
+    """
+    from octop.infra.backend.cube_admin import list_cube_templates
+    from octop.infra.backend.cube_spec import DEFAULT_CUBE_API_KEY, DEFAULT_CUBE_API_URL
+
+    api_url = (body.api_url or "").strip()
+    api_key = persisted_secret(body, "api_key") or ""
+    if body.backend_id is not None:
+        row = server.services.storage_backend_repo.get(body.backend_id)
+        if row is None:
+            raise OctopError(ErrorCode.NOT_FOUND, "storage backend not found")
+        if not api_url:
+            api_url = str(row.endpoint or "").strip()
+        if not api_key:
+            api_key = str(row.secret_key or "").strip()
+    if not api_url:
+        api_url = DEFAULT_CUBE_API_URL
+    if not api_key:
+        api_key = DEFAULT_CUBE_API_KEY
+    return await run_in_threadpool(list_cube_templates, api_url=api_url, api_key=api_key)
 
 
 @admin_router.get("")

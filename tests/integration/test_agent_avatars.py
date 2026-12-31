@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+
 import pytest
+
+from octop.api.deps import sign_token
+from octop.infra.auth.tokens import PURPOSE_ACCESS
+from tests.support.auth import bearer
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 
@@ -34,9 +40,38 @@ async def test_upload_get_delete_avatar(env):
     assert got.headers["content-type"].startswith("image/png")
     assert got.headers["cache-control"] == "private, no-cache"
     etag = got.headers["etag"]
+    legacy_etag = f'"{hashlib.sha256(PNG).hexdigest()}"'
+    legacy_cached = await c.get(icon_url, headers={**auth, "If-None-Match": legacy_etag})
+    assert legacy_cached.status_code == 200
+    assert legacy_cached.headers["etag"] != legacy_etag
     cached = await c.get(icon_url, headers={**auth, "If-None-Match": etag})
     assert cached.status_code == 304
     assert cached.headers["etag"] == etag
+
+    assert srv.user_manager is not None
+    assert srv.services is not None
+    user = srv.user_manager.get("admin")
+    assert user is not None
+    secret = srv.services.secret_repo.get("jwt")
+    assert secret is not None
+    near_expiry = sign_token(
+        secret,
+        sub=user.id,
+        uname=user.username,
+        role=user.role,
+        purpose=PURPOSE_ACCESS,
+        ttl_seconds=60,
+    )
+    renewed_window = await c.get(icon_url, headers=bearer(near_expiry))
+    assert renewed_window.status_code == 200
+    assert "X-Octop-Access-Token" not in renewed_window.headers
+    renewed_window_etag = renewed_window.headers["etag"]
+    renewed_window_cached = await c.get(
+        icon_url,
+        headers={**bearer(near_expiry), "If-None-Match": renewed_window_etag},
+    )
+    assert renewed_window_cached.status_code == 304
+    assert "X-Octop-Access-Token" not in renewed_window_cached.headers
 
     workspace = srv.app_runtime.agent_registry.workspace_for_agent(agent_id)
     assert workspace is not None

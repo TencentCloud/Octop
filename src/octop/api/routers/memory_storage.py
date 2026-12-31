@@ -200,6 +200,7 @@ async def restore(
 
     row = require_agent_owner_row(agent_id, user=user, as_user=None, server=server)
     try:
+        await server.app_runtime.agent_registry.ensure_expert_runtime(agent_id)
         result = server.app_runtime.agent_registry.memory_slim.start_restore(
             agent_id, row.user_id or 0, body.backup_id, locale=resolve_request_locale(request)
         )
@@ -258,6 +259,7 @@ async def start_maintenance(
 ) -> Any:
     row = require_agent_owner_row(agent_id, user=user, as_user=None, server=server)
     try:
+        await server.app_runtime.agent_registry.ensure_expert_runtime(agent_id)
         return server.app_runtime.agent_registry.memory_slim.start_current(
             agent_id, row.user_id or 0, locale=resolve_request_locale(request)
         )

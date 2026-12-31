@@ -9,6 +9,7 @@ import logging
 from collections.abc import Callable
 from contextlib import ExitStack
 from contextvars import copy_context
+from pathlib import Path
 from typing import Any, NamedTuple
 from weakref import WeakValueDictionary
 
@@ -17,7 +18,7 @@ from octop.infra.knowledge.chunk import units
 from octop.infra.knowledge.embed import embed_knowledge_texts
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import enqueue_document_graph, mark_document_reindexed
-from octop.infra.knowledge.ocr import optional_ocr_extractor
+from octop.infra.knowledge.ocr import OCR_IMAGE_SUFFIXES, load_ocr_config, optional_ocr_extractor
 from octop.infra.knowledge.params import resolve_kb_config
 from octop.infra.knowledge.parse import parse_document
 from octop.infra.knowledge.plane import open_knowledge_index
@@ -25,9 +26,10 @@ from octop.infra.knowledge.segments import group_metadata
 
 logger = logging.getLogger(__name__)
 
-# Parsing/OCR also consumes memory; only one document should be in flight.
+# Isolate memory-heavy local inference from remote provider I/O.
 INDEX_CONCURRENCY = 1
-_index_slots: WeakValueDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+REMOTE_INDEX_CONCURRENCY = 3
+_index_slots: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, bool], asyncio.Semaphore] = (
     WeakValueDictionary()
 )
 _document_locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, str, str], asyncio.Lock] = (
@@ -36,23 +38,50 @@ _document_locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, str, str],
 
 
 def reset_index_semaphore_for_tests() -> None:
-    """Drop the cached semaphore so tests can change INDEX_CONCURRENCY."""
+    """Drop cached semaphores so tests can override either concurrency limit."""
     _index_slots.clear()
     _document_locks.clear()
 
 
-def index_slot() -> asyncio.Semaphore:
-    return _index_slots.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(INDEX_CONCURRENCY))
+def index_slot(*, remote: bool = False) -> asyncio.Semaphore:
+    limit = REMOTE_INDEX_CONCURRENCY if remote else INDEX_CONCURRENCY
+    return _index_slots.setdefault((asyncio.get_running_loop(), remote), asyncio.Semaphore(limit))
 
 
-async def run_index_job[T](kb_id: str, doc_id: str, work: Callable[[], T]) -> T:
+def _remote_indexing(services: Any, kb_id: str, doc_id: str) -> bool:
+    get = services.settings_repo.get
+    if (get("knowledge_embedding_backend") or "").strip().lower() != "remote":
+        return False
+    ocr = load_ocr_config(get)
+    if not ocr.enabled or ocr.backend != "onnx":
+        return True
+    # Enabling OCR globally does not make a plain text upload use it.
+    repo = services.knowledge_repo
+    document = repo.get_document(doc_id)
+    if document is None:
+        return False
+    suffix = Path(document.filename).suffix.lower()
+    if suffix == ".pdf":
+        base = repo.get_base(kb_id)
+        return (
+            resolve_kb_config(get, getattr(base, "config_json", None)).pdf_parse_mode == "text_only"
+        )
+    return suffix not in OCR_IMAGE_SUFFIXES
+
+
+async def run_index_job[T](
+    kb_id: str, doc_id: str, work: Callable[[], T], *, services: Any = None
+) -> T:
     """Serialize writes to one document without reserving a slot for waiting duplicates."""
     loop = asyncio.get_running_loop()
     lock = _document_locks.setdefault((loop, kb_id, doc_id), asyncio.Lock())
     with ExitStack() as stack:
         await lock.acquire()
         stack.callback(lock.release)
-        slot = index_slot()
+        remote = False
+        if getattr(services, "settings_repo", None) is not None:
+            remote = await loop.run_in_executor(None, _remote_indexing, services, kb_id, doc_id)
+        slot = index_slot(remote=remote)
         await slot.acquire()
         stack.callback(slot.release)
         future = loop.run_in_executor(None, copy_context().run, work)
@@ -153,7 +182,9 @@ def enqueue_index_document(services: Any, kb_id: str, doc_id: str) -> asyncio.Ta
     """Schedule CPU- and I/O-bound indexing outside the event loop."""
 
     async def _run() -> None:
-        await run_index_job(kb_id, doc_id, lambda: process_document(services, kb_id, doc_id))
+        await run_index_job(
+            kb_id, doc_id, lambda: process_document(services, kb_id, doc_id), services=services
+        )
         await refresh_document_graph(services, kb_id, doc_id)
 
     return asyncio.create_task(_run())

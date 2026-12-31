@@ -7,19 +7,18 @@ from importlib.resources.abc import Traversable
 from typing import Any
 
 OCTOP_BUILTIN_SKILLS_ROOT = "_builtin_skills"
-RETIRED_BUILTIN_SKILLS = ("install-skill",)
+RETIRED_BUILTIN_SKILLS = ("install-skill", "open-computer-use")
 _WORKSPACE_TOKEN = b"{{OCTOP_WORKSPACE}}"
 _SKILLS_TOKEN = b"{{OCTOP_SKILLS}}"
 _BUILTIN_TOKEN = b"{{OCTOP_BUILTIN_SKILLS}}"
 _PACKAGE = "octop.infra.agents.builtin_skills"
 
 # Built-ins that depend on software an execution environment may lack (for
-# office-documents: python-docx/openpyxl/python-pptx, LibreOffice, Poppler;
-# for open-computer-use: the Open Computer Use runtime and a logged-in desktop
-# session it may operate). They are seeded into every workspace like the others
-# but stay off until the owner enables them for an expert, which records the
-# slug in ``skills_enabled``.
-OPT_IN_BUILTIN_SKILLS: frozenset[str] = frozenset({"office-documents", "open-computer-use"})
+# office-documents: python-docx/openpyxl/python-pptx, LibreOffice, Poppler).
+# They are seeded into every workspace like the others but stay off until the
+# owner enables them for an expert, which records the slug in
+# ``skills_enabled``.
+OPT_IN_BUILTIN_SKILLS: frozenset[str] = frozenset({"office-documents"})
 
 
 def _str_set(raw: object) -> set[str]:

@@ -119,6 +119,9 @@ async def cmd_memory(d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink:
         return
     coordinator = ctx.agent_manager.memory_slim
     try:
+        ensure = getattr(ctx.agent_manager, "ensure_expert_runtime", None)
+        if callable(ensure):
+            await ensure(ctx.agent_id)
         if args[0] == "slim":
             all_agents = "--all" in flags
             if "--confirm" not in flags:

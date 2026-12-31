@@ -18,6 +18,14 @@
     "probe": "Test the connection before saving?"
   },
   "cls_cli": {
+    "metadata": "Custom trace fields",
+    "no_test_span": "Langfuse did not produce a single test span. Check whether tracing is enabled.",
+    "test_span_rejected": "CLS rejected the test span.",
+    "trace_id": "Trace ID",
+    "test_trace_local": "Run send-test-trace locally without --server-url. It uses the saved database configuration.",
+    "invalid_metadata": "Expected a flat JSON object with simple field names (letters, digits, _, . or -) and strings up to 200 characters, numbers or booleans.",
+    "metadata_unbound": "Configure a database-backed CLS topic first or include --metadata when binding a topic.",
+    "metadata_unsupported": "This Octop server does not support CLS metadata. Update the server before saving.",
     "environment_incomplete": "Check the region, Trace Topic ID, access type and Tencent Cloud credentials in the Octop server environment.",
     "saved_incomplete": "Complete the saved CLS settings with octop cls config before testing.",
     "token_required": "Set OCTOP_ACCESS_TOKEN to an Octop access token with observability permission.",
@@ -518,6 +526,7 @@
     "THREAD_TURN_ACTIVE": "A reply is still in progress. Stop it, then delete this conversation.",
     "THREAD_CONTRIBUTE_REQUIRES_SHARE": "Only a shared expert can share a conversation with other users.",
     "AGENT_FAILED": "Agent failed to start.",
+    "WORKSPACE_BUSY": "Too many workspace reads. Please try again shortly.",
     "AGENT_BUSY": "Agent is busy.",
     "AGENT_NAME_TAKEN": "This name is already in use. Please choose another.",
     "AGENT_ID_INVALID": "Invalid custom id: use 3-64 letters/digits/underscores/hyphens, starting and ending with a letter or digit.",
@@ -600,6 +609,12 @@
     "LDAP_USER_NOT_PROVISIONED": "This directory account has no Octop account yet. Ask an administrator to create one or enable automatic provisioning.",
     "LDAP_GROUP_NOT_ALLOWED": "This directory account is not in a group allowed to sign in. Ask an administrator to add you to an allowed group.",
     "LDAP_NOT_CONFIGURED": "Save LDAP settings before creating a directory account.",
+    "TENCENT_CLOUD_BAD_REQUEST": "Invalid Tencent Cloud sign-in request: {detail}",
+    "TENCENT_CLOUD_AUTH_FAILED": "Tencent Cloud authentication failed: {detail}",
+    "TENCENT_CLOUD_USER_NOT_PROVISIONED": "This Tencent Cloud account is not linked to an Octop user yet. Sign in locally to link it first, or ask an administrator to enable automatic provisioning.",
+    "TENCENT_CLOUD_ACCOUNT_NOT_ALLOWED": "This Tencent Cloud account is not in the administrator's allowed account list.",
+    "LOCAL_LOGIN_DISABLED": "Built-in user password login is disabled by the administrator. Sign in with another configured method.",
+    "LOCAL_LOGIN_REQUIRES_ALTERNATIVE": "At least one other sign-in method must stay enabled while built-in user login is turned off.",
     "EXPERT_MARKET_FAILED": "Expert market is temporarily unavailable. Please try again later.",
     "NETWORK_ERROR": "Network error. Check your connection and try again.",
     "SKILLHUB_SSL_FAILED": "SkillHub request failed: Python SSL error detected — on macOS try `brew reinstall openssl@3`, or check your system CA certificates.",
@@ -654,6 +669,10 @@
     "INVITE_RATE_LIMITED": "Too many invite attempts. Try again later.",
     "WORKSPACE_ROOT_RESTRICTED": "The selected storage root is outside the allowed directory for this account.",
     "WORKSPACE_ROOT_CONTAINER_UNSUPPORTED": "Allowed storage root cannot be set while Octop is running in a container.",
+    "WORKSPACE_NOT_FOUND": "Workspace not found.",
+    "WORKSPACE_DIR_MISSING": "The workspace directory no longer exists or is inaccessible.",
+    "WORKSPACE_BACKEND_INCOMPATIBLE": "This expert uses an isolated sandbox or remote storage backend and cannot bind to a host directory.",
+    "WORKSPACE_OUTSIDE_AGENT_ROOT": "The workspace directory is outside this expert's allowed storage root.",
     "TOKEN_QUOTA_EXCEEDED": "This account has reached its token quota. Please contact an administrator to raise the limit ({used}/{quota}).",
     "AGENT_QUOTA_EXCEEDED": "This account has reached its expert limit. Please contact an administrator to raise the limit ({used}/{quota}).",
     "BACKEND_TYPE_NOT_ALLOWED": "This account cannot use backend type {types}.",
@@ -666,6 +685,7 @@
     "TEAM_MEMBERS_TOO_FEW": "A team needs at least two members.",
     "TEAM_MEMBER_INVALID": "Those experts cannot join a team on this instance. Peer experts, other teams, and deleted experts are not allowed.",
     "TEAM_MEMBER_BUSY": "This expert has an in-flight team job. Wait until it finishes.",
+    "TEAM_ROSTER_UNAVAILABLE": "The team roster could not be loaded. Refresh it before editing members.",
     "TEAM_NOT_SHAREABLE": "Teams cannot be shared in this version.",
     "LOCAL_DOWNLOAD_UNAVAILABLE": "Saving to the host Downloads folder is only available when Octop is opened on this computer.",
     "SKILL_PACKAGE_COPY_DENIED": "The creator of this skill package has disabled copying its skills.",
@@ -748,6 +768,10 @@
       }
     },
     "preflight_failed_summary": "One or more preflight checks failed"
+  },
+  "tokenQuota": {
+    "exceeded_daily": "This account has reached today's token quota ({used}/{quota}). The limit resets at midnight ({timezone}). Contact an administrator to adjust it.",
+    "exceeded_monthly": "This account has reached this month's token quota ({used}/{quota}). The limit resets on the 1st of next month ({timezone}). Contact an administrator to adjust it."
   },
   "tools": {
     "unknown": "Unknown tool",
@@ -853,6 +877,12 @@
     "tool_hint_end": "✅ {tool_name} done",
     "delivery_unbound": "This channel is unbound, so the message cannot be delivered to this direct chat.",
     "install_welcome_prompt": "Introduce yourself in a few sentences. Say what you can help with, and give a few example questions I can copy and ask you.",
+    "platform": {
+      "wecom": "WeCom",
+      "feishu": "Feishu",
+      "dingtalk": "DingTalk"
+    },
+    "managed_connector_name": "{agent_name} · {platform}",
     "runtime": {
       "disabled": "Channel disabled",
       "unregistered": "Not registered",
@@ -980,11 +1010,15 @@
     "extracted_header": "[Attachment text: {filename}]",
     "empty_message": "[empty message]",
     "empty_image": "User sent an image.",
+    "media_unavailable": "[Attachment] Could not save the attachment to the agent workspace. Please send it again later.",
     "image_unavailable": "[Attachment] Image could not be loaded for the model.",
     "image_rejected": "[Image could not be processed and was omitted]"
   },
   "knowledge": {
+    "invalid_embedding_response": "Expected a nonempty numeric vector in {field} from the embedding model.",
+    "cursor_invalid": "This folder changed while loading more items. Refresh the folder and try again.",
     "invalid_advanced_settings": "Check the allowed ranges for chunking and retrieval settings. Chunk overlap must be smaller than chunk size.",
+    "invalid_list_params": "Pagination parameters require an explicit prefix, and after_id requires limit.",
     "retrieval": {
       "citation": "[Knowledge base: {name} | Source: {filename} | Chunk: {ordinal}]\n",
       "graph_preamble": "Relations between entities, extracted automatically from the same knowledge bases. Use them to connect the passages above; they are not sources to cite.",
@@ -1333,6 +1367,13 @@
           "user_generate": "Connection display name: {name}\nWrite one short note for this Bridge connection based only on the display name."
         }
       },
+      "storage_backend": {
+        "note": {
+          "system": "You write short admin notes for a storage or sandbox backend so operators can recognize its purpose.\nHard rules:\n- Output ONLY the notes text in the target language of this prompt.\n- Keep it to 1–2 concise sentences.\n- No markdown, labels, quotes, greetings, or meta commentary.\n- Do not invent secrets, addresses, bucket names, or environment details that were not mentioned.",
+          "user_polish": "Storage backend name: {name}\nPolish the following storage backend notes. Keep the same language as the draft when possible; otherwise use the language of this instruction.\n\n---\n{text}\n---",
+          "user_generate": "Storage backend name: {name}\nWrite one short note for this storage backend based only on the name."
+        }
+      },
       "user_group": {
         "description": {
           "system": "You write short admin copy for a user group that controls who can see shared resources.\nHard rules:\n- Output ONLY the description text in the target language of this prompt.\n- Keep it to 1–2 concise sentences.\n- No markdown, labels, quotes, greetings, or meta commentary.\n- Do not invent permissions or edit rights the group does not have.",
@@ -1394,6 +1435,25 @@
     "body_required": "Comment text must not be empty.",
     "unknown_tool": "Unknown Gitea tool: {name}"
   },
+  "caldav": {
+    "invalid_url": "CalDAV URL must not contain credentials, a query string, or a fragment.",
+    "username_required": "A CalDAV username is required.",
+    "password_required": "A CalDAV password is required.",
+    "http_error": "CalDAV request failed: HTTP {status}. {reason}",
+    "network_error": "Unable to reach the CalDAV server. Check the URL and network connection.",
+    "invalid_response": "The CalDAV server returned an invalid response.",
+    "auth_error": "CalDAV login failed. Check the username and password.",
+    "no_calendars": "No calendars were found for this account.",
+    "calendar_required": "calendar_url is required when the account has more than one calendar.",
+    "unknown_calendar": "calendar_url is not one of the calendars on this account.",
+    "unknown_event": "event_url is not inside a calendar on this account.",
+    "invalid_time": "A valid {field} time is required.",
+    "range_required": "start and end are required.",
+    "summary_required": "summary is required.",
+    "event_required": "event_url is required.",
+    "untrusted_url": "The CalDAV server points to {host}, which is not the configured server, so the password was not sent there. If you trust it, set it as the CalDAV URL.",
+    "unknown_tool": "Unknown CalDAV tool: {name}"
+  },
   "cnb": {
     "invalid_base_url": "CNB API URL must not contain credentials, a query string, or a fragment.",
     "token_required": "A valid CNB Personal Access Token is required.",
@@ -1436,6 +1496,18 @@
     "unknown_tool": "Unknown Eastmoney Miaoxiang tool: {name}"
   },
   "migrate": {
+    "database": {
+      "dsn": "Set OCTOP_MIGRATE_DATABASE_URL to the connection string for a new PostgreSQL database.",
+      "integrity": "The SQLite integrity check failed. Check the source database before retrying.",
+      "schema": "The database schema does not match this Octop version. Upgrade SQLite with this version of Octop first.",
+      "content": "The source has knowledge bases or global skill packages. Their local files and indexes require a separate migration. Keep using SQLite.",
+      "target": "Use a new PostgreSQL database with an empty public schema and no custom schemas.",
+      "copy": "Could not copy {table} ({reason}). The import was rolled back.",
+      "count": "The row count for {table} differs. The import was rolled back.",
+      "failed": "Migration failed ({reason}). Check the source SQLite file, target connection and database privileges.",
+      "checked": "Verified {rows} rows across {tables} tables and rolled back the PostgreSQL transaction. No configuration changed.",
+      "done": "Copied {rows} rows across {tables} tables. Verify the target before switching database settings. Keep local workspaces and memory files."
+    },
     "not_found": "No {source} installation was found. Pass its directory with --from.",
     "nothing": "Nothing to migrate was found in {home}.",
     "title": "{source} ({home}) → expert {agent}",

@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from octop.infra.db.migrate import run_migrations
@@ -55,6 +56,62 @@ def test_enqueue_index_document_limits_concurrency(monkeypatch: pytest.MonkeyPat
 
     asyncio.run(run())
     assert peak == 1
+
+
+@pytest.mark.asyncio
+async def test_remote_slots_run_alongside_ocr_but_share_document_lock(monkeypatch) -> None:
+    jobs.reset_index_semaphore_for_tests()
+    settings = {
+        "knowledge_embedding_backend": "remote",
+        "knowledge_ocr_enabled": "true",
+        "knowledge_ocr_backend": "onnx",
+    }
+    services = SimpleNamespace(
+        settings_repo=settings,
+        knowledge_repo=SimpleNamespace(
+            get_document=lambda doc: SimpleNamespace(filename=doc),
+            get_base=lambda _: SimpleNamespace(config_json=None),
+        ),
+    )
+    remote = SimpleNamespace(settings_repo={"knowledge_embedding_backend": "remote"})
+    local_started = threading.Event()
+    remote_started = threading.Event()
+    release = threading.Event()
+    duplicate = threading.Event()
+    started = set()
+    lock = threading.Lock()
+
+    def work(source, _kb, doc):
+        if source is remote:
+            duplicate.set()
+            return
+        if doc == "scan.pdf":
+            local_started.set()
+        else:
+            with lock:
+                started.add(doc)
+                if len(started) == 3:
+                    remote_started.set()
+        assert release.wait(10)
+
+    monkeypatch.setattr(jobs, "process_document", work)
+    monkeypatch.setattr(jobs, "mark_document_reindexed", lambda *_: False)
+    tasks = [jobs.enqueue_index_document(services, "kb", "scan.pdf")]
+    try:
+        assert await asyncio.to_thread(local_started.wait, 5)
+        assert jobs.index_slot().locked()
+        # A duplicate from a different backend still waits before taking a slot.
+        tasks.append(jobs.enqueue_index_document(remote, "kb", "scan.pdf"))
+        tasks.extend(jobs.enqueue_index_document(services, "kb", f"{i}.txt") for i in range(4))
+        assert await asyncio.to_thread(remote_started.wait, 5)
+        assert jobs.index_slot(remote=True).locked()
+        assert len(started) == 3
+        assert not duplicate.is_set()
+    finally:
+        release.set()
+        await asyncio.wait_for(asyncio.gather(*tasks), 5)
+    assert duplicate.is_set()
+    assert len(started) == 4
 
 
 @pytest.mark.asyncio
@@ -464,3 +521,61 @@ def test_index_search_and_preview_share_parents_without_embedding_them(
         {"ordinal": 2, "text": "2. 完成。", "members": [2], "reason": "item", "section": None},
     ]
     assert calls == [["1. 打开通道。", "添加定时任务。", "2. 完成。"]]
+
+
+def test_ark_embedding_indexes_and_retrieves_text(tmp_path: Path, monkeypatch) -> None:
+    from octop.infra.knowledge.retrieve import retrieve_diagnostics_sync
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "home"))
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    repo = KnowledgeRepo(pool)
+    owner = UserRepo(pool).create(username="owner", password_hash="h", role="user")
+    model = "doubao-embedding-vision-251215"
+    base = "https://ark.cn-beijing.volces.com/api/v3"
+    provider = SimpleNamespace(
+        enabled=True,
+        name="ark",
+        base_url=base,
+        api_key="secret",
+        extra_json='{"headers": {"X-Custom": "1"}}',
+        get_models=lambda: [{"id": model}],
+    )
+    services = SimpleNamespace(
+        knowledge_repo=repo,
+        provider_repo={7: provider},
+        settings_repo={
+            "knowledge_bases_enabled": "true",
+            "knowledge_embedding_backend": "remote",
+            "knowledge_embedding_provider_id": "7",
+            "knowledge_embedding_model": model,
+        },
+    )
+    kb = repo.create_base(owner_user_id=owner, name="Docs", embedding_model=model)
+    body = "1. apple\n2. orange"
+    doc = repo.create_document(
+        kb_id=kb.id, filename="fruit.md", content_type="text/markdown", byte_size=len(body)
+    )
+    write_document(kb.id, doc.id, doc.filename, body.encode())
+
+    def post(self, url, *, headers, json):
+        assert url == f"{base}/embeddings/multimodal"
+        assert headers["Authorization"] == "Bearer secret"
+        assert headers["X-Custom"] == "1"
+        (item,) = json["input"]
+        vector = [1.0, 0.0] if "apple" in item["text"] else [0.0, 1.0]
+        return httpx.Response(
+            200, json={"data": {"embedding": vector}}, request=httpx.Request("POST", url)
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", post)
+    jobs.process_document(services, kb.id, doc.id)
+    result = retrieve_diagnostics_sync(
+        services,
+        user_id=owner,
+        is_admin=False,
+        query="citrus",
+        knowledge_base_ids=[kb.id],
+        k=1,
+    )
+    assert result.hits[0].text == "2. orange"

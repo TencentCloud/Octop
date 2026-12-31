@@ -233,6 +233,7 @@ class ProactiveCareService:
             await self._bind_latest_thread(session_key)
             session = self._gateway.require_session(agent_id, session_key)
             message_id = f"care:{new_ulid()}:assistant"
+            await self._agent_manager.ensure_expert_runtime(agent_id)
             harness = self._agent_manager.get_agent(agent_id)
             appended = await harness.aappend_messages(
                 session.thread_id,
@@ -299,6 +300,7 @@ class ProactiveCareService:
 
         # 1. Get the Memory instance
         try:
+            await self._agent_manager.ensure_expert_runtime(agent_id)
             agent = self._agent_manager.get_agent(agent_id)
             memory = agent.memory
             if memory is None:
@@ -321,8 +323,12 @@ class ProactiveCareService:
             logger.warning("ProactiveCareService: list_episodes failed agent=%s: %s", agent_id, exc)
             return
 
+        # Older captures stored peer assignments as user speech. Harness
+        # appends ~<callee> to the caller's thread on each delegation hop.
+        peer_suffix = f"~{agent_id}"
+        episodes = [ep for ep in episodes if not (ep.session_id or "").endswith(peer_suffix)]
         logger.info(
-            "ProactiveCareService: read %d episodes agent=%s",
+            "ProactiveCareService: read %d non-peer episodes agent=%s",
             len(episodes),
             agent_id,
         )

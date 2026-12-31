@@ -13,12 +13,29 @@ const DEFAULTS: ClientSettings = {
   closeBehavior: "tray",
   themeBackground: "system",
   stableOnly: true,
+  // Free on all three platforms. Ctrl+Space switches Chinese input methods,
+  // Alt+Space opens the Windows window menu, Ctrl+Shift+Space is taken in IDEs.
+  liveControlShortcut: "Alt+Shift+Space",
 };
 
 const SETTING_KEYS = new Set(Object.keys(DEFAULTS));
 
+const MODIFIER = "(?:Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Super|Meta)";
+/** A system-wide shortcut without a modifier would swallow ordinary typing. */
+const ACCELERATOR = new RegExp(
+  `^(?:(?:Shift\\+)?${MODIFIER}\\+(?:(?:Shift|${MODIFIER})\\+)*[A-Za-z0-9]+|(?:Shift\\+)?F(?:[1-9]|1\\d|2[0-4]))$`,
+);
+
+function isShortcut(value: unknown): value is string {
+  return value === "" || (typeof value === "string" && value.length <= 64 && ACCELERATOR.test(value));
+}
+
 export class ClientSettingsStore {
-  constructor(private readonly filePath: string) {}
+  private readonly filePath: string;
+
+  constructor(filePath: string) {
+    this.filePath = filePath;
+  }
 
   load(): ClientSettings {
     if (!existsSync(this.filePath)) return { ...DEFAULTS };
@@ -31,6 +48,8 @@ export class ClientSettingsStore {
         // Basic shape validation: only accept known scalar values.
         if (key === "stableOnly" || key === "launchAtLogin") {
           if (typeof value === "boolean") (out as Record<string, unknown>)[key] = value;
+        } else if (key === "liveControlShortcut") {
+          if (isShortcut(value)) out.liveControlShortcut = value;
         } else if (typeof value === "string") {
           (out as Record<string, unknown>)[key] = value;
         }
@@ -54,6 +73,8 @@ export class ClientSettingsStore {
         sanitized[key] = ["system", "light", "dark"].includes(String(value))
           ? value
           : "system";
+      } else if (key === "liveControlShortcut") {
+        sanitized[key] = isShortcut(value) ? value : DEFAULTS[key];
       }
     }
     mkdirSync(dirname(this.filePath), { recursive: true });

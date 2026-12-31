@@ -120,3 +120,30 @@ def rotate_jwt_secret() -> None:
     run_migrations(db)
     SecretRepo(db).rotate("jwt", os.urandom(32))
     click.echo("jwt secret rotated. Restart octop-server for new sessions.")
+
+
+@admin.command("enable-local-login")
+def enable_local_login() -> None:
+    """Re-enable built-in username/password login directly via the local DB."""
+    from octop.config import load_config
+    from octop.infra.auth.login_settings import set_local_login_enabled_offline
+    from octop.infra.db.factory import open_database
+    from octop.infra.db.migrate import run_migrations
+    from octop.infra.db.repos.audit import AuditRepo
+    from octop.infra.db.repos.settings import SettingsRepo
+    from octop.infra.utils.env_file import apply_env_file, env_file_path
+    from octop.infra.utils.paths import PathLayout
+
+    paths = PathLayout.from_env()
+    paths.ensure_root()
+    apply_env_file(env_file_path(paths.root))
+    config = load_config(paths.config)
+    db = open_database(config, paths)
+    run_migrations(db)
+    set_local_login_enabled_offline(SettingsRepo(db), True)
+    AuditRepo(db).write(
+        actor="cli",
+        action="auth.login_settings.update",
+        target="local_login_enabled=true",
+    )
+    click.echo("Built-in user login re-enabled.")
