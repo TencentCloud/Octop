@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import * as React from "react";
 import { Progress as ProgressPrimitive } from "@base-ui/react/progress";
+import { clamp } from "es-toolkit";
 
 import { cn } from "../lib/utils";
 
@@ -90,7 +91,7 @@ function Progress({
   }
 
   const pct = percent ?? 0;
-  const value = Math.min(100, Math.max(0, pct));
+  const value = clamp(pct, 0, 100);
   const fillClass =
     status === "exception"
       ? "bg-destructive"

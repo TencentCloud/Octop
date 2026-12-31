@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useKeyPress, useTimeout } from "ahooks";
+import { useMemo, useState } from "react";
 import markUrl from "./assets/octop-mark.svg";
 import { decodeShellError } from "../../shared/shell-error";
 import { Button } from "./components/ui/button";
@@ -70,20 +71,16 @@ function ErrorPage() {
   /** Absent when the page is opened outside the shell (no preload bridge). */
   const canRetry = typeof window.octopShell?.restart === "function";
 
-  useEffect(() => {
-    if (copyState === "idle") return;
-    const timer = window.setTimeout(() => setCopyState("idle"), COPY_FEEDBACK_MS);
-    return () => window.clearTimeout(timer);
-  }, [copyState]);
+  useTimeout(
+    () => setCopyState("idle"),
+    copyState === "idle" ? undefined : COPY_FEEDBACK_MS,
+  );
 
   // Linux draws its own caption buttons. Esc still closes this page.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") window.close();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  useKeyPress(
+    (event) => event.key === "Escape",
+    () => window.close(),
+  );
 
   const title = payload.title ?? "Octop 无法启动";
   const { message, detail, version } = payload;

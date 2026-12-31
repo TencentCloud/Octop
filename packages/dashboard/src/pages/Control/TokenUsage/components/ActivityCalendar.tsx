@@ -1,3 +1,4 @@
+import { chunk } from "es-toolkit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
@@ -124,13 +125,8 @@ export function ActivityCalendar({
       ...Array<null>(startPad).fill(null),
       ...days,
     ];
-    const cols: (UsageCalendarDay | null)[][] = [];
-    for (let i = 0; i < padded.length; i += 7) {
-      const col = padded.slice(i, i + 7);
-      while (col.length < 7) col.push(null);
-      cols.push(col);
-    }
-    return cols;
+    while (padded.length % 7 !== 0) padded.push(null);
+    return chunk(padded, 7);
   }, [calendar.days]);
 
   const maxDayTokens = useMemo(

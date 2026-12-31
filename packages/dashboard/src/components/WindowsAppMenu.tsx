@@ -1,3 +1,4 @@
+import { useClickAway, useEventListener } from "ahooks";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -83,27 +84,18 @@ export default function WindowsAppMenu() {
     return () => window.removeEventListener("resize", place);
   }, [open]);
 
-  useEffect(() => {
-    if (open === null) return;
-    const closeOnOutside = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (
-        barRef.current?.contains(target) ||
-        popupRef.current?.contains(target)
-      )
-        return;
-      setOpen(null);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
+  useClickAway(() => setOpen(null), [barRef, popupRef], {
+    eventName: "pointerdown",
+    enabled: open !== null && popupBox !== null,
+  });
+
+  useEventListener(
+    "keydown",
+    (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(null);
-    };
-    document.addEventListener("pointerdown", closeOnOutside);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutside);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
+    },
+    { target: () => document, enable: open !== null },
+  );
 
   if (!showRow) return null;
 

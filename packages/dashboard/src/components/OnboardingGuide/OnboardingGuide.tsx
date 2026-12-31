@@ -1,3 +1,4 @@
+import { useEventListener } from "ahooks";
 import { brandMark, useBranding } from "../../context/branding";
 import {
   useCallback,
@@ -140,9 +141,9 @@ export default function OnboardingGuide({
     return () => el?.removeAttribute(ACTIVE_ATTR);
   }, [touring, step, navigate, isMobile]);
 
-  useEffect(() => {
-    if (!touring) return;
-    const onKey = (e: KeyboardEvent) => {
+  useEventListener(
+    "keydown",
+    (e: KeyboardEvent) => {
       const el = e.target instanceof Element ? e.target : null;
       if (el?.closest("input, textarea, [contenteditable=true]")) return;
       if (e.key === "ArrowRight") goNext();
@@ -150,10 +151,9 @@ export default function OnboardingGuide({
       else if (e.key === "Escape") finish();
       else return;
       e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [touring, goNext, goBack, finish]);
+    },
+    { enable: touring },
+  );
 
   const tourSteps: TourStepProps[] = steps.map((s, i) => {
     const Icon = STEP_ICONS[s.key];

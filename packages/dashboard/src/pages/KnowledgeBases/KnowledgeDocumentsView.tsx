@@ -1,10 +1,10 @@
+import { useSize } from "ahooks";
 import {
   forwardRef,
   useCallback,
   useEffect,
   useMemo,
   useRef,
-  useState,
   type ReactNode,
   type UIEvent,
 } from "react";
@@ -170,7 +170,6 @@ export function KnowledgeDocumentsView({
 }: KnowledgeDocumentsViewProps) {
   const { t } = useTranslation();
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const lastReportedRangeRef = useRef<{
     startIndex: number;
     endIndex: number;
@@ -211,24 +210,11 @@ export function KnowledgeDocumentsView({
     lastReportedRangeRef.current = null;
   }, [viewMode]);
 
-  useEffect(() => {
-    const el = viewportRef.current;
-    if (!el) return;
-    const update = () => {
-      const nextWidth = Math.floor(el.clientWidth);
-      const nextHeight = Math.floor(el.clientHeight);
-      setViewportSize((prev) =>
-        prev.width === nextWidth && prev.height === nextHeight
-          ? prev
-          : { width: nextWidth, height: nextHeight },
-      );
-    };
-    update();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [viewMode]);
+  const measuredViewport = useSize(viewportRef);
+  const viewportSize = {
+    width: Math.floor(measuredViewport?.width ?? 0),
+    height: Math.floor(measuredViewport?.height ?? 0),
+  };
 
   const columnsCount = useMemo(
     () =>

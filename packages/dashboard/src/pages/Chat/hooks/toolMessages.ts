@@ -117,9 +117,18 @@ function mergeResult(
     feedback?.code ||
     data.errorCode ||
     (feedback?.isError ? "tool_error" : undefined);
+  const durationMs =
+    result?.durationMs != null
+      ? result.durationMs
+      : current.durationMs != null
+        ? current.durationMs
+        : !result && current.timestamp
+          ? Math.max(0, Date.now() - current.timestamp)
+          : undefined;
   return {
     ...current,
     role: "assistant",
+    durationMs,
     attachments:
       result === current
         ? current.attachments

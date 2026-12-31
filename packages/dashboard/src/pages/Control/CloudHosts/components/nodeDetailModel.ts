@@ -1,3 +1,4 @@
+import { mean } from "es-toolkit";
 import { cn } from "@octop/ui";
 import {
   formatServerClock,
@@ -259,7 +260,7 @@ export function statsOf(points: Point[] | undefined) {
   }
   return {
     latest: values[values.length - 1],
-    avg: values.reduce((sum, value) => sum + value, 0) / values.length,
+    avg: mean(values),
     peak: Math.max(...values),
     min: Math.min(...values),
     count: values.length,

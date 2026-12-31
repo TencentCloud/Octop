@@ -1,4 +1,5 @@
 // dashboard/src/pages/Agent/Skills/components/SkillHubTab.tsx
+import { useDebounceFn } from "ahooks";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Button, Input, Spin } from "@octop/ui";
 import PillScroller from "@/components/PillScroller";
@@ -143,7 +144,6 @@ export default function SkillHubTab({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [installingSlug, setInstallingSlug] = useState<string | null>(null);
   const [installedSlugs, setInstalledSlugs] = useState<Set<string>>(new Set());
-  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const agentId = target?.type === "agent" ? target.agentId : undefined;
@@ -247,19 +247,24 @@ export default function SkillHubTab({
     [browseTarget],
   );
 
+  const { run: scheduleHubSearch, cancel: cancelHubSearch } = useDebounceFn(
+    (keyword: string) => {
+      void fetchHubSkills(keyword);
+    },
+    { wait: 350 },
+  );
+
   useEffect(() => {
-    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    cancelHubSearch();
     if (!searchKeyword) {
       void fetchRankings();
       return;
     }
-    debounceTimer.current = setTimeout(() => {
-      void fetchHubSkills(searchKeyword.trim());
-    }, 350);
+    scheduleHubSearch(searchKeyword.trim());
     return () => {
-      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      cancelHubSearch();
     };
-  }, [searchKeyword, fetchRankings, fetchHubSkills]);
+  }, [searchKeyword, fetchRankings, scheduleHubSearch, cancelHubSearch]);
 
   useEffect(() => {
     if (!installTarget) {

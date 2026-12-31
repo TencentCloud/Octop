@@ -133,7 +133,9 @@ export function ChatInputActionsBar(outer: ChatInputActionsBarProps) {
             arrow={false}
             open={outer.overflowPopoverOpen}
             overlayPadding="none"
-            overlayClassName="overflow-hidden"
+            overlayClassName={
+              outer.compactPicker ? "overflow-hidden" : undefined
+            }
             content={
               <div className="relative w-max min-w-65 max-w-[min(440px,calc(100vw-32px))]">
                 {!outer.compactPicker ? (
@@ -142,12 +144,12 @@ export function ChatInputActionsBar(outer: ChatInputActionsBarProps) {
                   </div>
                 ) : (
                   <div
-                    className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(72vh,560px)] w-full min-w-0 max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[inherit]"
+                    className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(72vh,560px,var(--available-height,calc(100vh-16px)))] w-full min-w-0 max-w-[min(calc(100vw-32px),var(--available-width,calc(100vw-32px)))] flex-col overflow-hidden rounded-[inherit]"
                     data-testid="composer-plus-panel"
                   >
                     <button
                       type="button"
-                      className="flex min-h-10 w-full cursor-pointer items-center gap-2 border-0 border-b border-border bg-transparent px-3 py-2 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                      className="flex min-h-10 w-full shrink-0 cursor-pointer items-center gap-2 border-0 border-b border-border bg-transparent px-3 py-2 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
                       onClick={outer.closeCompactPicker}
                     >
                       <ChevronLeft size={16} />

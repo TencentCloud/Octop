@@ -1,3 +1,5 @@
+import { clamp } from "es-toolkit";
+
 /**
  * Shared full-area loading state for document previews (PDF / Office / Markdown).
  * Prefer Spin + short tip over blank white canvases while bytes parse or pages paint.
@@ -50,7 +52,7 @@ export default function DocumentPreviewLoading({
       </p>
       {showPercent ? (
         <Progress
-          percent={Math.max(0, Math.min(100, Math.round(percent)))}
+          percent={clamp(Math.round(percent), 0, 100)}
           size="small"
           className="m-0 w-[min(240px,70%)]"
           aria-label={tip}

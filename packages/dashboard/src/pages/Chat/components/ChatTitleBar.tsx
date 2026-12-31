@@ -25,6 +25,8 @@ import { useCollapseThinking } from "../hooks/useCollapseThinking";
 
 const TITLE_ACTION_BTN_CLASS =
   "static size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";
+const INLINE_TITLE_ACTION_BTN_CLASS =
+  "static size-6 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";
 
 interface ChatTitleBarProps {
   session: Session;
@@ -234,22 +236,29 @@ export default function ChatTitleBar({
     ],
   );
 
+  const actionBtnClass = inline
+    ? INLINE_TITLE_ACTION_BTN_CLASS
+    : TITLE_ACTION_BTN_CLASS;
+
   const titleLeft = (
     <div
       data-slot="chat-title-left"
       className={cn(
-        "group/title-left box-border flex min-w-0 flex-1 items-center justify-start gap-2",
-        !inline && "pe-15",
+        "group/title-left box-border flex min-w-0 flex-1 items-center justify-start",
+        inline ? "gap-1.5 pe-13" : "gap-2 pe-15",
       )}
     >
       <span
         data-slot="chat-title-channel"
-        className="inline-flex size-7 shrink-0 items-center justify-center text-muted-foreground"
+        className={cn(
+          "inline-flex shrink-0 items-center justify-center text-muted-foreground",
+          inline ? "size-3.5" : "size-7",
+        )}
       >
         <SessionChannelIcon
           channelType={session.channelType}
-          size={16}
-          className="size-4 shrink-0 stroke-2"
+          size={inline ? 14 : 16}
+          className={cn("shrink-0", inline ? "size-3.5" : "size-4 stroke-2")}
         />
       </span>
       <div
@@ -259,7 +268,10 @@ export default function ChatTitleBar({
         {isEditing ? (
           <input
             ref={inputRef}
-            className="h-7.5 w-[min(420px,100%)] min-w-0 rounded-[6px] border border-input bg-background px-2.5 py-0 text-left text-[14px] font-medium text-foreground outline-none focus:border-ring focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--ring)_25%,transparent)]"
+            className={cn(
+              "w-[min(420px,100%)] min-w-0 rounded-[6px] border border-input bg-background py-0 text-left font-medium text-foreground outline-none focus:border-ring focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--ring)_25%,transparent)]",
+              inline ? "h-7 px-2 text-[13px]" : "h-7.5 px-2.5 text-[14px]",
+            )}
             value={editValue}
             onChange={(e) => setEditValue(e.target.value)}
             onBlur={commitEdit}
@@ -275,7 +287,10 @@ export default function ChatTitleBar({
         ) : (
           <div className="flex min-w-0 max-w-full flex-[0_1_auto] items-center gap-1 overflow-hidden">
             <h1
-              className="m-0 min-w-0 flex-[0_1_auto] overflow-hidden text-left text-[14px] leading-[1.3] font-medium tracking-normal text-ellipsis whitespace-nowrap text-foreground"
+              className={cn(
+                "m-0 min-w-0 flex-[0_1_auto] overflow-hidden text-left leading-[1.3] font-medium tracking-normal text-ellipsis whitespace-nowrap text-foreground",
+                inline ? "text-[13px]" : "text-[14px]",
+              )}
               title={title}
             >
               {title}
@@ -299,7 +314,8 @@ export default function ChatTitleBar({
         <div
           data-slot="chat-title-actions"
           className={cn(
-            "pointer-events-none absolute inset-s-full top-1/2 flex shrink-0 -translate-y-1/2 items-center gap-1 ps-1 opacity-0 transition-opacity duration-150 ease-[ease] group-hover/title-left:pointer-events-auto group-hover/title-left:opacity-100 group-focus-within/title-left:pointer-events-auto group-focus-within/title-left:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+            "pointer-events-none absolute inset-s-full top-1/2 flex shrink-0 -translate-y-1/2 items-center opacity-0 transition-opacity duration-150 ease-[ease] group-hover/title-left:pointer-events-auto group-hover/title-left:opacity-100 group-focus-within/title-left:pointer-events-auto group-focus-within/title-left:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+            inline ? "gap-0.5 ps-0.5" : "gap-1 ps-1",
             (isEditing || moreOpen) && "pointer-events-auto opacity-100",
           )}
         >
@@ -307,7 +323,7 @@ export default function ChatTitleBar({
             type="button"
             variant="ghost"
             size="icon"
-            className={TITLE_ACTION_BTN_CLASS}
+            className={actionBtnClass}
             onClick={() => setIsEditing(true)}
             onPointerDown={(event) => {
               // 避免失焦解除禁用后，同一次点击又重新打开编辑。
@@ -317,7 +333,10 @@ export default function ChatTitleBar({
             aria-label={t("common.edit")}
             title={t("common.edit")}
           >
-            <Pencil className="size-4 stroke-2" aria-hidden />
+            <Pencil
+              className={inline ? "size-3.5" : "size-4 stroke-2"}
+              aria-hidden
+            />
           </Button>
           <Dropdown
             menu={{ items: menuItems }}
@@ -330,10 +349,13 @@ export default function ChatTitleBar({
               type="button"
               variant="ghost"
               size="icon"
-              className={TITLE_ACTION_BTN_CLASS}
+              className={actionBtnClass}
               aria-label={t("common.more", "更多")}
             >
-              <MoreVertical className="size-4 stroke-2" aria-hidden />
+              <MoreVertical
+                className={inline ? "size-3.5" : "size-4 stroke-2"}
+                aria-hidden
+              />
             </Button>
           </Dropdown>
         </div>

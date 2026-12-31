@@ -1,3 +1,4 @@
+import { noop } from "es-toolkit";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, FileText, GraduationCap, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -42,9 +43,8 @@ interface ProjectUserMessageBubbleProps {
   onEditUserMessage?: (messageId: string, newText: string) => void;
   onWithdrawSteer?: (messageId: string) => void;
   compact?: boolean;
+  hideAvatar?: boolean;
 }
-
-const noop = () => undefined;
 
 function ProjectInlineChip({
   segment,
@@ -115,6 +115,7 @@ function ProjectUserMessageBubble({
   onEditUserMessage,
   onWithdrawSteer,
   compact,
+  hideAvatar = false,
 }: ProjectUserMessageBubbleProps) {
   const { t } = useTranslation();
   const skillDisplayName = useSkillDisplayName();
@@ -312,27 +313,29 @@ function ProjectUserMessageBubble({
         ) : null}
       </MessageContent>
 
-      <div
-        data-slot="avatar-col"
-        className={cn(
-          "col-start-3 flex min-w-0 justify-center justify-self-center max-md:col-start-2",
-          Boolean(railContext) && "row-start-2",
-        )}
-      >
-        <Tooltip title={userName || undefined} mouseEnterDelay={0.35}>
-          <MessageSender
-            name={userName}
-            avatar={
-              <ProfileAvatar
-                url={userAvatarUrl}
-                icon={userAvatarIcon}
-                kind="user"
-                className="inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full select-none [&_img]:size-full [&_img]:object-cover [&_svg]:size-4.5"
-              />
-            }
-          />
-        </Tooltip>
-      </div>
+      {!hideAvatar ? (
+        <div
+          data-slot="avatar-col"
+          className={cn(
+            "col-start-3 flex min-w-0 justify-center justify-self-center max-md:col-start-2",
+            Boolean(railContext) && "row-start-2",
+          )}
+        >
+          <Tooltip title={userName || undefined} mouseEnterDelay={0.35}>
+            <MessageSender
+              name={userName}
+              avatar={
+                <ProfileAvatar
+                  url={userAvatarUrl}
+                  icon={userAvatarIcon}
+                  kind="user"
+                  className="inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full select-none [&_img]:size-full [&_img]:object-cover [&_svg]:size-4.5"
+                />
+              }
+            />
+          </Tooltip>
+        </div>
+      ) : null}
     </Message>
   );
 }

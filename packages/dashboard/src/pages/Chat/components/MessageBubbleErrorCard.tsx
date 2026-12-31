@@ -1,5 +1,5 @@
-import { Badge, Button } from "@octop/ui";
-import { RotateCcw, Settings } from "lucide-react";
+import { Button } from "@octop/ui";
+import { AlertTriangle, RotateCcw, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import type { chatStreamErrorAction } from "@/utils/chatStreamError";
@@ -20,7 +20,6 @@ interface MessageBubbleErrorCardProps {
 export function MessageBubbleErrorCard({
   message,
   errorBodyText,
-  errorDebugTags,
   errorAction,
   connectorAuthError,
   onRegenerate,
@@ -30,33 +29,23 @@ export function MessageBubbleErrorCard({
   const navigate = useNavigate();
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-primary/35 bg-primary/5 px-3.5 py-3">
-      <div className="flex items-center gap-1.5">
-        <span className="text-sm text-primary">⚠</span>
-        <span className="text-sm font-semibold text-primary">
+    <div className="flex flex-col gap-2 rounded-xl border border-border/60 bg-muted/40 px-4 py-3">
+      <div className="flex items-center gap-2">
+        <AlertTriangle
+          className="size-4 shrink-0 text-amber-500 dark:text-amber-400"
+          aria-hidden
+        />
+        <span className="text-sm font-medium text-foreground">
           {t("chat.errorOccurred", "出现错误")}
         </span>
       </div>
       {errorBodyText && (
-        <div className="text-sm leading-relaxed wrap-break-word whitespace-pre-wrap text-foreground">
+        <div className="text-[13px] leading-relaxed wrap-break-word whitespace-pre-wrap text-muted-foreground">
           {errorBodyText}
         </div>
       )}
-      {errorDebugTags.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-1.5">
-          {errorDebugTags.map((tag) => (
-            <Badge
-              key={tag}
-              variant="outline"
-              className="rounded-full text-[10px] text-destructive select-text"
-            >
-              {tag}
-            </Badge>
-          ))}
-        </div>
-      )}
       {(errorAction || onRegenerate || connectorAuthError) && (
-        <div className="flex flex-wrap gap-2 self-start">
+        <div className="mt-0.5 flex flex-wrap gap-2 self-start">
           {connectorAuthError ? (
             <ConnectorAuthAction
               details={message.errorInfo?.details}

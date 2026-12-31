@@ -15,6 +15,7 @@ catalog:
   class-variance-authority: "^0.7.1"
   clsx: "^2.1.1"
   lucide-react: "^0.562.0"
+  motion: "^14.9.0"
   react-resizable-panels: "^4.27.2"
   tailwind-merge: "^3.3.1"
   tailwindcss: "^4.1.11"
@@ -30,6 +31,7 @@ catalog:
   "@hookform/resolvers": "^7.0.9"
   ahooks: "^3.9.6"
   dayjs: "^1.11.23"
+  es-toolkit: "^1.53.2"
 
   # Tooling (lint, format, types). Versions match ZCode's oxlint / oxfmt.
   oxlint: "1.60.0"

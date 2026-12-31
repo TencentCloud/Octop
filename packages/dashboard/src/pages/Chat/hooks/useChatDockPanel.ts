@@ -442,22 +442,19 @@ export function useChatDockPanel(
     toggleDockTab({ id: "trajectory", kind: "trajectory" });
   }, [toggleDockTab]);
 
-  const closeTab = useCallback(
-    (id: DockTabId) => {
-      setOpenTabs((prev) => {
-        const next = prev.filter((t) => t.id !== id);
-        setActiveTabId((current) => {
-          const nextActive = fallbackActiveId(next, id, current);
-          if (next.length === 0 && !allowEmptyOpen) {
-            setDockOpen(false);
-          }
-          return nextActive;
-        });
-        return next;
+  const closeTab = useCallback((id: DockTabId) => {
+    setOpenTabs((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      setActiveTabId((current) => {
+        const nextActive = fallbackActiveId(next, id, current);
+        if (next.length === 0) {
+          setDockOpen(false);
+        }
+        return nextActive;
       });
-    },
-    [allowEmptyOpen],
-  );
+      return next;
+    });
+  }, []);
 
   const setActiveTab = useCallback((id: DockTabId) => {
     setActiveTabId(id);

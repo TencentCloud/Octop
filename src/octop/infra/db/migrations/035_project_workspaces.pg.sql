@@ -32,9 +32,13 @@ ALTER TABLE threads ADD COLUMN IF NOT EXISTS workspace_snapshot_json TEXT;
 ALTER TABLE threads ADD COLUMN IF NOT EXISTS turn_lease_owner TEXT;
 ALTER TABLE threads ADD COLUMN IF NOT EXISTS turn_lease_token TEXT;
 ALTER TABLE threads ADD COLUMN IF NOT EXISTS turn_lease_until BIGINT;
+ALTER TABLE threads ADD COLUMN IF NOT EXISTS archived_at BIGINT;
 
 ALTER TABLE threads DROP CONSTRAINT IF EXISTS threads_agent_id_fkey;
 ALTER TABLE sessions DROP CONSTRAINT IF EXISTS sessions_agent_id_fkey;
 
 CREATE INDEX IF NOT EXISTS idx_threads_user_workspace
     ON threads(user_id, workspace_id, last_active DESC);
+
+CREATE INDEX IF NOT EXISTS idx_threads_user_archived
+    ON threads(user_id, archived_at, last_active DESC);

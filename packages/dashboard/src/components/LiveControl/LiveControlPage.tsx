@@ -1,3 +1,4 @@
+import { useKeyPress } from "ahooks";
 import {
   useCallback,
   useEffect,
@@ -93,13 +94,7 @@ function Capsule({ onClose }: { onClose: () => void }) {
 /** The tray and the shortcut open the window for every signed-in user. */
 function NoPermission({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  useKeyPress((event) => event.key === "Escape", onClose);
   return (
     <section
       role="alert"

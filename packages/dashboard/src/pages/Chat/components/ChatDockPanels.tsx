@@ -7,6 +7,7 @@ import ChatDockPanel, { type ChatDockAddTabHandlers } from "./ChatDockPanel";
 interface ChatDockPanelsProps {
   isMobile: boolean;
   dockOpen: boolean;
+  closing?: boolean;
   dockMode: PanelMode;
   agentId: string;
   projectWorkspaceId?: string | null;
@@ -46,6 +47,7 @@ interface ChatDockPanelsProps {
 export default function ChatDockPanels({
   isMobile,
   dockOpen,
+  closing = false,
   dockMode,
   agentId,
   projectWorkspaceId = null,
@@ -72,10 +74,11 @@ export default function ChatDockPanels({
   onMoveTerminalToBottom,
 }: ChatDockPanelsProps) {
   const hasTabs = openTabs.length > 0;
+  const openOrClosing = dockOpen || closing;
   const showEmpty =
-    !hasTabs && allowEmptyOpen && dockOpen && Boolean(emptyContent);
+    !hasTabs && allowEmptyOpen && openOrClosing && Boolean(emptyContent);
   const keepAlive = hasTabs || showEmpty;
-  const visible = dockOpen && keepAlive;
+  const visible = openOrClosing && keepAlive;
   const effectiveMode: PanelMode =
     dockMode === "right" && isMobile ? "popup" : dockMode;
 

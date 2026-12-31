@@ -1,3 +1,4 @@
+import { clamp, round } from "es-toolkit";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import {
@@ -390,7 +391,7 @@ export function usePdfDocumentPreview({
         Math.max(MIN_ZOOM, availableH / pageHAtFitWidth),
       );
       setZoom((prev) =>
-        Math.abs(prev - next) < 0.001 ? prev : Math.round(next * 100) / 100,
+        Math.abs(prev - next) < 0.001 ? prev : round(next, 2),
       );
     },
     [currentPageRef, pageWidth, pageRatios],
@@ -422,13 +423,13 @@ export function usePdfDocumentPreview({
       setPageInput(String(currentPage));
       return;
     }
-    const clamped = Math.min(numPages, Math.max(1, parsed));
+    const clamped = clamp(parsed, 1, numPages);
     scrollToPage(clamped);
   }, [pageInput, numPages, currentPage, scrollToPage]);
 
   const bumpZoom = useCallback((next: number) => {
     setFitMode("manual");
-    setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next)));
+    setZoom(clamp(next, MIN_ZOOM, MAX_ZOOM));
   }, []);
 
   const handleRetry = useCallback(() => {

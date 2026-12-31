@@ -31,14 +31,18 @@ import {
   consumePendingPrefillAttachments,
   onSteerRestore,
   readInputDraft,
+  readInputDraftAttachments,
   writeInputDraft,
+  writeInputDraftAttachments,
 } from "../hooks/chatStore";
+import type { SessionArtifactItem } from "./ComposerArtifactPicker";
 
 /** Imperative handle exposed via ref for programmatic text injection. */
 export interface ChatInputHandle {
   setPrefillText: (text: string) => void;
   setPrefillComposer: (text: string, attachments?: ChatAttachment[]) => void;
   focusComposer: () => void;
+  getInputElement?: () => HTMLElement | null;
 }
 
 export interface ChatInputProps {
@@ -47,6 +51,8 @@ export interface ChatInputProps {
   queuedItems?: QueuedChatItem[];
   onRemoveQueued?: (id: string) => void;
   onReclaimQueued?: (id: string) => QueuedChatItem | null;
+  onReorderQueued?: (fromIndex: number, toIndex: number) => void;
+  onSteer?: (text: string, attachments?: ChatAttachment[]) => void;
   onSteerQueued?: (id: string) => void;
   onCancel: () => void;
   onNewChat: () => void;
@@ -107,6 +113,8 @@ export interface ChatInputProps {
   contextMaxTokens?: number;
   decisionSaved?: number;
   managed?: boolean;
+  sessionArtifacts?: SessionArtifactItem[];
+  isRemoteOffline?: boolean;
   placeholder?: string;
   leading?: ReactNode;
   taskDock?: ReactNode;
@@ -214,10 +222,11 @@ export function useChatInputLifecycle({
       },
       focusComposer: () => {
         const el = textareaRef.current;
-        if (!el) return;
-        el.focus();
+        if (!el || el.disabled) return;
+        el.focus({ preventScroll: true });
         el.setSelectionRange(el.value.length, el.value.length);
       },
+      getInputElement: () => textareaRef.current,
     }),
     [
       clearAttachments,
@@ -281,7 +290,15 @@ export function useChatInputLifecycle({
     if (pendingAttachments.length > 0) {
       restoreAttachments(pendingAttachments);
     } else {
-      clearAttachments();
+      const savedDraftAttachments = readInputDraftAttachments(
+        agentId,
+        threadId,
+      );
+      if (savedDraftAttachments.length > 0) {
+        restoreAttachments(savedDraftAttachments);
+      } else {
+        clearAttachments();
+      }
     }
   }, [
     agentId,
@@ -367,6 +384,14 @@ export function useChatInputLifecycle({
     }, 250);
     return () => window.clearTimeout(timer);
   }, [text, agentId, threadId]);
+
+  useEffect(() => {
+    if (!agentId) return;
+    const timer = window.setTimeout(() => {
+      writeInputDraftAttachments(agentId, threadId, attachments);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [attachments, agentId, threadId]);
 
   return { nativeDropActive };
 }

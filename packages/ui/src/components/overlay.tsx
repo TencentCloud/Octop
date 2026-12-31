@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import {
   Popover as ShadcnPopover,
   PopoverContent as ShadcnPopoverContent,
@@ -25,6 +26,7 @@ import {
 import { cn } from "../lib/utils";
 import { uiText } from "../lib/locale";
 import { popupMotion } from "../lib/popup-motion";
+import { PopupOpenContext } from "../lib/popup-open-context";
 import {
   Portal,
   useDismiss,
@@ -240,7 +242,11 @@ export interface PopoverProps {
   trigger?: "hover" | "click" | "focus" | Array<"hover" | "click" | "focus">;
   open?: boolean;
   defaultOpen?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  modal?: boolean;
+  onOpenChange?: (
+    open: boolean,
+    eventDetails?: PopoverPrimitive.Root.ChangeEventDetails,
+  ) => void;
   disabled?: boolean;
   mouseEnterDelay?: number;
   mouseLeaveDelay?: number;
@@ -259,6 +265,7 @@ export function Popover({
   trigger = "hover",
   open: controlledOpen,
   defaultOpen,
+  modal,
   onOpenChange,
   disabled,
   mouseEnterDelay,
@@ -281,9 +288,10 @@ export function Popover({
       <ShadcnPopover
         open={disabled ? false : controlledOpen}
         defaultOpen={defaultOpen}
-        onOpenChange={(next) => {
+        modal={modal}
+        onOpenChange={(next, eventDetails) => {
           if (disabled) return;
-          onOpenChange?.(next);
+          onOpenChange?.(next, eventDetails);
         }}
       >
         {children}
@@ -312,9 +320,10 @@ export function Popover({
     <ShadcnPopover
       open={disabled ? false : controlledOpen}
       defaultOpen={defaultOpen}
-      onOpenChange={(next) => {
+      modal={modal}
+      onOpenChange={(next, eventDetails) => {
         if (disabled) return;
-        onOpenChange?.(next);
+        onOpenChange?.(next, eventDetails);
       }}
     >
       {singleButton ? (
@@ -445,7 +454,7 @@ export function Popconfirm({
   };
 
   return (
-    <>
+    <PopupOpenContext.Provider value={open}>
       <span
         ref={anchorRef}
         className={cn("inline-flex max-w-full", className)}
@@ -458,58 +467,60 @@ export function Popconfirm({
       </span>
       {open ? (
         <Portal>
-          <div
-            ref={surfaceRef}
-            role="alertdialog"
-            style={{ ...style, ...overlayStyle }}
-            className={cn(
-              "w-[min(300px,calc(100vw-24px))] rounded-md border border-border bg-popover p-4 text-popover-foreground shadow-md outline-none animate-in",
-              overlayClassName,
-            )}
-          >
-            <div className="flex gap-2">
-              {icon ?? (
-                <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" />
+          <PopupOpenContext.Provider value={false}>
+            <div
+              ref={surfaceRef}
+              role="alertdialog"
+              style={{ ...style, ...overlayStyle }}
+              className={cn(
+                "w-[min(300px,calc(100vw-24px))] rounded-md border border-border bg-popover p-4 text-popover-foreground shadow-md outline-none animate-in",
+                overlayClassName,
               )}
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium leading-5 text-foreground">
-                  {title}
-                </div>
-                {description ? (
-                  <div className="mt-1 text-xs leading-4.5 text-muted-foreground">
-                    {description}
+            >
+              <div className="flex gap-2">
+                {icon ?? (
+                  <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium leading-5 text-foreground">
+                    {title}
                   </div>
-                ) : null}
+                  {description ? (
+                    <div className="mt-1 text-xs leading-4.5 text-muted-foreground">
+                      {description}
+                    </div>
+                  ) : null}
+                </div>
               </div>
-            </div>
-            <div className="mt-3 flex justify-end gap-2">
-              {showCancel ? (
+              <div className="mt-3 flex justify-end gap-2">
+                {showCancel ? (
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      onCancel?.();
+                      setOpen(false);
+                    }}
+                    {...cancelButtonProps}
+                  >
+                    {cancelText}
+                  </Button>
+                ) : null}
                 <Button
                   size="small"
-                  onClick={() => {
-                    onCancel?.();
-                    setOpen(false);
-                  }}
-                  {...cancelButtonProps}
+                  type={okType === "danger" ? "primary" : okType}
+                  danger={okType === "danger"}
+                  loading={busy}
+                  onClick={() => void handleConfirm()}
+                  {...okButtonProps}
                 >
-                  {cancelText}
+                  {okText}
                 </Button>
-              ) : null}
-              <Button
-                size="small"
-                type={okType === "danger" ? "primary" : okType}
-                danger={okType === "danger"}
-                loading={busy}
-                onClick={() => void handleConfirm()}
-                {...okButtonProps}
-              >
-                {okText}
-              </Button>
+              </div>
             </div>
-          </div>
+          </PopupOpenContext.Provider>
         </Portal>
       ) : null}
-    </>
+    </PopupOpenContext.Provider>
   );
 }
 
@@ -578,6 +589,9 @@ export function Dropdown({
   disabled,
   className,
 }: DropdownProps) {
+  const [innerOpen, setInnerOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = disabled ? false : isControlled ? controlledOpen : innerOpen;
   const nodes = Children.toArray(children);
   const singleButton =
     nodes.length === 1 && isValidElement(nodes[0]) && nodes[0].type === "button"
@@ -683,63 +697,69 @@ export function Dropdown({
   const menuNode = overlay ?? (menu?.items ? renderItems(menu.items) : null);
 
   return (
-    <MenuPrimitive.Root
-      open={disabled ? false : controlledOpen}
-      onOpenChange={(next) => {
-        if (disabled) return;
-        onOpenChange?.(next);
-      }}
-      modal={false}
-    >
-      {singleButton ? (
-        <MenuPrimitive.Trigger
-          openOnHover={openOnHover}
-          disabled={disabled}
-          render={singleButton}
-          className={cn(singleButton.props.className, className)}
-        />
-      ) : (
-        <MenuPrimitive.Trigger
-          openOnHover={openOnHover}
-          disabled={disabled}
-          nativeButton={false}
-          render={
-            <span
-              data-slot="dropdown-trigger"
-              className={cn("inline-flex max-w-full", className)}
-            />
-          }
-        >
-          {children}
-        </MenuPrimitive.Trigger>
-      )}
-      <MenuPrimitive.Portal>
-        <MenuPrimitive.Positioner
-          side={side}
-          sideOffset={6}
-          align={align}
-          style={
-            positionerZIndex !== undefined
-              ? { zIndex: positionerZIndex }
-              : undefined
-          }
-          className="z-(--octop-popup-z-index,1200) outline-none"
-        >
-          <MenuPrimitive.Popup
-            data-slot="menu-content"
-            style={popupStyle}
-            className={cn(
-              "min-w-44 rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
-              popupMotion,
-              menu?.className,
-              overlayClassName,
-            )}
+    <PopupOpenContext.Provider value={open}>
+      <MenuPrimitive.Root
+        open={open}
+        onOpenChange={(next) => {
+          if (disabled) return;
+          if (!isControlled) setInnerOpen(next);
+          onOpenChange?.(next);
+        }}
+        modal={false}
+      >
+        {singleButton ? (
+          <MenuPrimitive.Trigger
+            openOnHover={openOnHover}
+            disabled={disabled}
+            render={singleButton}
+            className={cn(singleButton.props.className, className)}
+          />
+        ) : (
+          <MenuPrimitive.Trigger
+            openOnHover={openOnHover}
+            disabled={disabled}
+            nativeButton={false}
+            render={
+              <span
+                data-slot="dropdown-trigger"
+                className={cn("inline-flex max-w-full", className)}
+              />
+            }
           >
-            {dropdownRender ? dropdownRender(menuNode) : menuNode}
-          </MenuPrimitive.Popup>
-        </MenuPrimitive.Positioner>
-      </MenuPrimitive.Portal>
-    </MenuPrimitive.Root>
+            {children}
+          </MenuPrimitive.Trigger>
+        )}
+        <MenuPrimitive.Portal>
+          <MenuPrimitive.Positioner
+            side={side}
+            sideOffset={6}
+            align={align}
+            collisionPadding={8}
+            style={
+              positionerZIndex !== undefined
+                ? { zIndex: positionerZIndex }
+                : undefined
+            }
+            className="z-(--octop-popup-z-index,1200) outline-none"
+          >
+            <MenuPrimitive.Popup
+              data-slot="menu-content"
+              style={popupStyle}
+              className={cn(
+                "min-w-44 max-h-(--available-height) max-w-(--available-width) overflow-x-hidden overflow-y-auto rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
+                popupMotion,
+                menu?.className,
+                overlayClassName,
+              )}
+            >
+              <PopupOpenContext.Provider value={false}>
+                {dropdownRender ? dropdownRender(menuNode) : menuNode}
+              </PopupOpenContext.Provider>
+            </MenuPrimitive.Popup>
+          </MenuPrimitive.Positioner>
+        </MenuPrimitive.Portal>
+      </MenuPrimitive.Root>
+    </PopupOpenContext.Provider>
   );
 }
 

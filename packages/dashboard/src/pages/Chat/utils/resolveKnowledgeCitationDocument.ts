@@ -1,3 +1,4 @@
+import { isPlainObject } from "es-toolkit";
 import { getApiUrl } from "../../../api/config";
 import {
   knowledgeBasesApi,
@@ -79,7 +80,7 @@ export function hasDocumentBrowsingV2(capability: unknown): boolean {
 }
 
 function isCapabilityObject(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+  return isPlainObject(value);
 }
 
 function isMatchingCitationDocument(

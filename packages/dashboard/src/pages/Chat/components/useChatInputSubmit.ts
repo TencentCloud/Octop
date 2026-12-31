@@ -6,10 +6,15 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
+import { clamp } from "es-toolkit";
 import { message, Modal } from "@octop/ui";
 import type { TFunction } from "i18next";
 import { textAssistApi } from "@/api/modules/textAssist";
 import type { UserPreferences } from "@/api/modules/preferences";
+import {
+  estimateInlinePayloadBytes,
+  MAX_INLINE_PAYLOAD_BYTES,
+} from "../utils/attachmentRules";
 import { stripThinkingTags } from "../utils/chatAttachments";
 import { ensureExpertMentions } from "../utils/expertMention";
 import {
@@ -57,6 +62,7 @@ export interface UseChatInputSubmitParams {
   ) => void;
   onReclaimQueued?: (id: string) => QueuedChatItem | null;
   onSend: (text: string, attachments?: ChatAttachment[]) => void;
+  onSteer?: (text: string, attachments?: ChatAttachment[]) => void;
   onUserInput?: () => void;
   polishing: boolean;
   prevInitialTextRef: MutableRefObject<string | undefined>;
@@ -77,6 +83,7 @@ export interface UseChatInputSubmitParams {
   threadId?: string | null;
   userHasEditedRef: MutableRefObject<boolean>;
   modelReasoning?: UserPreferences["model_reasoning"];
+  visionSupported?: boolean;
 }
 
 export function useChatInputSubmit<
@@ -105,6 +112,7 @@ export function useChatInputSubmit<
   onReasoningChange,
   onReclaimQueued,
   onSend,
+  onSteer,
   onUserInput,
   polishing,
   prevInitialTextRef,
@@ -124,6 +132,7 @@ export function useChatInputSubmit<
   textareaRef,
   threadId,
   userHasEditedRef,
+  visionSupported = true,
 }: Omit<UseChatInputSubmitParams, "matchSlashCommand" | "runSlashCommand"> & {
   matchSlashCommand: (text: string) => TSlashItem | null | undefined;
   runSlashCommand: (item: TSlashItem) => void;
@@ -166,19 +175,75 @@ export function useChatInputSubmit<
     ],
   );
 
-  const submitMessage = useCallback(() => {
+  const prepareValidatedSubmission = useCallback(() => {
     const trimmed = text.trim();
-    if ((!trimmed && attachments.length === 0) || disabled) return;
+    if ((!trimmed && attachments.length === 0) || disabled) return null;
     const wireText = materializeSkillSlashes(trimmed, skillTokenRefs).trim();
+
+    if (/^\/btw(?:\s|$)/i.test(wireText) && attachments.length > 0) {
+      message.warning(
+        t("upload.btwNoAttachments", "/btw 只带文字，附件请到侧聊里加"),
+      );
+      return null;
+    }
+
+    if (attachments.some((att) => att.status === "error")) {
+      message.error(
+        t("upload.removeFailedBeforeSend", "请先移除未能添加的附件"),
+      );
+      return null;
+    }
+
+    if (attachments.some((att) => att.status === "loading")) {
+      message.info(t("upload.waitForUpload", "附件正在读取，请稍候再发送"));
+      return null;
+    }
+
+    if (attachments.length > 0) {
+      const inlineBytes = estimateInlinePayloadBytes(
+        wireText,
+        attachments,
+        visionSupported,
+      );
+      if (inlineBytes > MAX_INLINE_PAYLOAD_BYTES) {
+        message.error(
+          t(
+            "upload.inlinePayloadExceeded",
+            "单条消息内联总容量超过 20 MB，请移除部分附件后再发送",
+          ),
+        );
+        return null;
+      }
+    }
+
     const slashItem = matchSlashCommand(wireText);
     if (slashItem && slashItem.spec.client_action !== "none") {
       // Slash actions are never queued — run immediately or leave input alone.
-      if (isStreaming || holdSend) return;
+      if (isStreaming || holdSend) return null;
       runSlashCommand(slashItem);
-      return;
+      return null;
     }
     const ta = textareaRef.current;
     const prevHeight = ta ? ta.getBoundingClientRect().height : 0;
+    return { trimmed, wireText, prevHeight };
+  }, [
+    text,
+    attachments,
+    disabled,
+    skillTokenRefs,
+    matchSlashCommand,
+    isStreaming,
+    holdSend,
+    runSlashCommand,
+    textareaRef,
+    t,
+    visionSupported,
+  ]);
+
+  const submitMessage = useCallback(() => {
+    const prepared = prepareValidatedSubmission();
+    if (!prepared) return;
+    const { trimmed, wireText, prevHeight } = prepared;
 
     if ((isStreaming && !isTeam) || holdSend) {
       if (!onQueue) return;
@@ -207,17 +272,12 @@ export function useChatInputSubmit<
     onSend(wireText, attachments.length > 0 ? attachments : undefined);
     resetComposerAfterSubmit(prevHeight, trimmed);
   }, [
-    text,
-    attachments,
-    disabled,
-    skillTokenRefs,
-    matchSlashCommand,
+    prepareValidatedSubmission,
     isStreaming,
-    holdSend,
-    runSlashCommand,
-    textareaRef,
     isTeam,
+    holdSend,
     onQueue,
+    attachments,
     selectedSkillSlugs,
     selectedConnectors,
     selectedKnowledgeBaseIds,
@@ -227,6 +287,36 @@ export function useChatInputSubmit<
     defaultModel,
     t,
     resetComposerAfterSubmit,
+    onSend,
+  ]);
+
+  const steerMessage = useCallback(() => {
+    const prepared = prepareValidatedSubmission();
+    if (!prepared) return;
+    const { trimmed, wireText, prevHeight } = prepared;
+    const nextAttachments = attachments.length > 0 ? attachments : undefined;
+
+    if ((isStreaming && !isTeam) || holdSend) {
+      if (onSteer) {
+        onSteer(wireText, nextAttachments);
+        resetComposerAfterSubmit(prevHeight, trimmed);
+        return;
+      }
+      submitMessage();
+      return;
+    }
+
+    onSend(wireText, nextAttachments);
+    resetComposerAfterSubmit(prevHeight, trimmed);
+  }, [
+    prepareValidatedSubmission,
+    attachments,
+    isStreaming,
+    isTeam,
+    holdSend,
+    onSteer,
+    resetComposerAfterSubmit,
+    submitMessage,
     onSend,
   ]);
 
@@ -331,7 +421,7 @@ export function useChatInputSubmit<
       document.body.appendChild(clone);
       const h = clone.scrollHeight;
       document.body.removeChild(clone);
-      return Math.max(Math.min(h, 160), MIN_TEXTAREA_HEIGHT);
+      return clamp(h, MIN_TEXTAREA_HEIGHT, 160);
     })();
     const current = ta.getBoundingClientRect().height;
     if (Math.abs(target - current) < 0.5) return; // height unchanged
@@ -405,6 +495,7 @@ export function useChatInputSubmit<
     handlePolish,
     handleReclaimQueued,
     showDrop,
+    steerMessage,
     submitMessage,
   };
 }

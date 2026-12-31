@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../hooks/useChat";
 import { groupConsecutiveAssistantMessages } from "./messageGrouping";
 import {
+  TURN_TIMELINE_HOVER_OPEN_DELAY_S,
   buildTurnTimelineItems,
   mergeTurnPositions,
   readElementDirection,
@@ -96,9 +97,14 @@ describe("resolveActiveTurnId", () => {
 });
 
 describe("buildTurnTimelineItems", () => {
-  it("indexes user turns with assistant previews", () => {
+  it("uses zero hover open delay", () => {
+    expect(TURN_TIMELINE_HOVER_OPEN_DELAY_S).toBe(0);
+  });
+
+  it("indexes user turns with assistant previews and timestamps", () => {
+    const t1 = Date.UTC(2026, 11, 31, 3, 54);
     const messages = [
-      msg("user", "u1", { content: "hello" }),
+      msg("user", "u1", { content: "hello", timestamp: t1 }),
       msg("assistant", "a1", { content: "world" }),
       msg("user", "u2", { content: "again" }),
       msg("assistant", "a2", { content: "ok", status: "streaming" }),
@@ -114,6 +120,7 @@ describe("buildTurnTimelineItems", () => {
       assistantPreview: "world",
       assistantPreviewKind: "text",
       isRunning: false,
+      timestamp: t1,
     });
     expect(items[1]).toMatchObject({
       messageId: "u2",

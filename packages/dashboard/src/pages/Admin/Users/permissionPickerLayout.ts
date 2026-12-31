@@ -1,3 +1,4 @@
+import { uniqBy } from "es-toolkit";
 import type { SidebarNavLayout } from "@/layouts/sidebarNavLayout";
 import { builtinNavGroupLabelKey } from "@/layouts/sidebarNav";
 
@@ -336,19 +337,13 @@ export function buildPermissionPickerGroups<T extends { key: string }>(
     });
   }
 
-  const seen = new Set<string>();
-  const orderedGroupIds: { id: string; name?: string | null }[] = [];
-  if (layout) {
-    for (const group of layout.groups) {
-      if (seen.has(group.id)) continue;
-      seen.add(group.id);
-      orderedGroupIds.push(group);
-    }
-  }
-  for (const group of DEFAULT_GROUPS) {
-    if (seen.has(group.id)) continue;
-    orderedGroupIds.push({ id: group.id });
-  }
+  const orderedGroupIds: { id: string; name?: string | null }[] = uniqBy(
+    [
+      ...(layout?.groups ?? []),
+      ...DEFAULT_GROUPS.map((group) => ({ id: group.id })),
+    ],
+    (group) => group.id,
+  );
   for (const group of orderedGroupIds) {
     const blocks = blocksFor(byGroup.get(group.id) ?? []);
     if (blocks.length === 0) continue;

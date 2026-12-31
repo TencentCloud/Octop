@@ -1,3 +1,4 @@
+import { omitBy } from "es-toolkit";
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Input, Switch, Tooltip } from "@octop/ui";
 import { Crop, RotateCcw, Upload } from "lucide-react";
@@ -101,11 +102,7 @@ export default function BrandingSection() {
 
   function undo(slot: LogoSlot) {
     setError(undefined);
-    setChanges((prev) => {
-      const next = { ...prev };
-      delete next[slot];
-      return next;
-    });
+    setChanges((prev) => omitBy(prev, (_value, key) => key === slot));
   }
 
   function clearImage(slot: LogoSlot) {

@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
 } from "react";
+import { clamp } from "es-toolkit";
 import { useStore } from "zustand";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import type { HitlSessionPolicy } from "@/api/types/hitl";
@@ -291,10 +292,7 @@ export function useChat(
         ) {
           projectionAttempts += 1;
           await new Promise((resolve) =>
-            window.setTimeout(
-              resolve,
-              Math.max(500, Math.min(loaded.retryAfterMs, 5000)),
-            ),
+            window.setTimeout(resolve, clamp(loaded.retryAfterMs, 500, 5000)),
           );
           if (
             loadGenRef.current !== gen ||

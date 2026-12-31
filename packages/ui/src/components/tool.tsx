@@ -6,12 +6,9 @@ import {
   WrenchIcon,
   XCircleIcon,
 } from "lucide-react";
+import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible";
 import { Badge } from "./badge";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "./collapsible";
+import { Collapsible, CollapsibleTrigger } from "./collapsible";
 import { cn } from "../lib/utils";
 
 export type ToolState =
@@ -29,7 +26,7 @@ function Tool({
     <Collapsible
       data-slot="ai-tool"
       className={cn(
-        "group/tool octop-blur-in w-full overflow-hidden rounded-[12px] border border-border bg-card text-card-foreground shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150",
+        "group/tool octop-blur-in w-full overflow-clip rounded-[12px] border border-border bg-card text-card-foreground shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150",
         className,
       )}
       {...props}
@@ -133,18 +130,20 @@ function ToolContent({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof CollapsibleContent>) {
+}: React.ComponentProps<typeof CollapsiblePrimitive.Panel>) {
   return (
-    <CollapsibleContent
+    <CollapsiblePrimitive.Panel
       data-slot="ai-tool-content"
-      className={cn(
-        "space-y-3 border-t border-border bg-background/60 p-3 text-xs duration-300 ease-(--octop-ease)",
-        className,
-      )}
+      className="h-(--collapsible-panel-height) overflow-clip border-t border-border bg-background/60 transition-[height,opacity] duration-180 ease-out data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none"
       {...props}
     >
-      {children}
-    </CollapsibleContent>
+      <div
+        data-slot="ai-tool-content-inner"
+        className={cn("space-y-3 p-3 text-xs", className)}
+      >
+        {children}
+      </div>
+    </CollapsiblePrimitive.Panel>
   );
 }
 

@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import { type CSSProperties } from "react";
 import { Activity, Clock, Copy, HardDrive, Info, Sparkles } from "lucide-react";
 
@@ -501,7 +502,7 @@ export function NodeDetailMetrics() {
             <div className="mt-2 h-0.75 overflow-hidden rounded-[4px] bg-[#e7edf3] [&>span]:block [&>span]:h-full [&>span]:rounded-[4px] [&>span]:bg-[#4a86d8]">
               <span
                 style={{
-                  width: `${perCore === null ? 0 : Math.min(100, Math.max(0, perCore * 100))}%`,
+                  width: `${perCore === null ? 0 : clamp(perCore * 100, 0, 100)}%`,
                   background: loadTone.stroke,
                 }}
               />

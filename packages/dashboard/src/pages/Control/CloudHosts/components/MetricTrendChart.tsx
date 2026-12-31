@@ -1,3 +1,4 @@
+import { round } from "es-toolkit";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
@@ -113,7 +114,7 @@ function compactTick(value: number, kind: MetricKind): string {
       ? `${(value / 1000).toFixed(1)}G`
       : `${Math.round(value)}`;
   }
-  return `${Math.round(value * 10) / 10}`;
+  return `${round(value, 1)}`;
 }
 
 function formatTick(

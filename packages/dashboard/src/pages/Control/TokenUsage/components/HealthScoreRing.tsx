@@ -1,3 +1,5 @@
+import { clamp } from "es-toolkit";
+
 interface HealthScoreRingProps {
   score: number;
   grade: "excellent" | "good" | "attention";
@@ -9,7 +11,7 @@ export function HealthScoreRing({
   grade,
   size = 50,
 }: HealthScoreRingProps) {
-  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const clamped = clamp(Math.round(score), 0, 100);
   const stroke = 3.8;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;

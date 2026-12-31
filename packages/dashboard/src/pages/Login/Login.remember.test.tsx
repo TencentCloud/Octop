@@ -50,4 +50,17 @@ describe("Login remember-me checkbox", () => {
       ),
     ).not.toBeInTheDocument();
   });
+
+  it("always renders the white wordmark on the dark login screen even in light mode", () => {
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByAltText("Octop")).toHaveAttribute(
+      "src",
+      expect.stringContaining("logo_horizontal_white.png"),
+    );
+  });
 });

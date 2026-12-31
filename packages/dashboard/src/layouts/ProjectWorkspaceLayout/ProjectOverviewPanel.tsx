@@ -120,7 +120,7 @@ export function ProjectOverviewPanel({
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+      <div className="scroll-fade-y min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {/* Card 1: Workspace Identity & Context */}
         <section className="rounded-xl border border-border/40 bg-card/50 p-3 dark:border-white/6">
           <div className="flex items-start justify-between gap-2">

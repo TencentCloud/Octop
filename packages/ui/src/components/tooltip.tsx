@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
+import { usePopupOpen } from "../lib/popup-open-context";
 import { cn } from "../lib/utils";
 
 function TooltipProvider({
@@ -14,8 +16,44 @@ function TooltipProvider({
   );
 }
 
-function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
+function Tooltip({
+  open: controlledOpen,
+  defaultOpen = false,
+  onOpenChange,
+  ...props
+}: TooltipPrimitive.Root.Props) {
+  const popupOpen = usePopupOpen();
+  const [innerOpen, setInnerOpen] = useState(defaultOpen);
+  const isControlled = controlledOpen !== undefined;
+  const tipOpen = isControlled ? controlledOpen : innerOpen;
+
+  useEffect(() => {
+    if (popupOpen && innerOpen) {
+      setInnerOpen(false);
+    }
+  }, [popupOpen, innerOpen]);
+
+  const handleOpenChange: TooltipPrimitive.Root.Props["onOpenChange"] = (
+    nextOpen,
+    eventDetails,
+  ) => {
+    if (popupOpen && nextOpen) {
+      return;
+    }
+    if (!isControlled) {
+      setInnerOpen(nextOpen);
+    }
+    onOpenChange?.(nextOpen, eventDetails);
+  };
+
+  return (
+    <TooltipPrimitive.Root
+      data-slot="tooltip"
+      open={tipOpen && !popupOpen}
+      onOpenChange={handleOpenChange}
+      {...props}
+    />
+  );
 }
 
 function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {

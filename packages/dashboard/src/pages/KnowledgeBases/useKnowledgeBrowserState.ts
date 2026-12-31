@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useDebounce } from "ahooks";
+import { useCallback, useRef, useState } from "react";
 import type {
   KnowledgeCapability,
   KnowledgeDocument,
@@ -22,23 +23,15 @@ export function useKnowledgeBrowserState(
 ) {
   const browsingMode = resolveBrowsingMode(capability, capabilityStatus);
   const [documentQuery, setDocumentQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const trimmedQuery = documentQuery.trim();
+  const debouncedRaw = useDebounce(trimmedQuery, { wait: 300 });
+  const debouncedQuery = trimmedQuery ? debouncedRaw : "";
   const [documentStatus, setDocumentStatus] = useState<
     KnowledgeDocument["status"] | undefined
   >();
-  useEffect(() => {
-    const query = documentQuery.trim();
-    if (!query) {
-      setDebouncedQuery("");
-      return;
-    }
-    const timer = window.setTimeout(() => setDebouncedQuery(query), 300);
-    return () => window.clearTimeout(timer);
-  }, [documentQuery]);
 
   const clearDocumentFilters = useCallback(() => {
     setDocumentQuery("");
-    setDebouncedQuery("");
     setDocumentStatus(undefined);
   }, []);
 

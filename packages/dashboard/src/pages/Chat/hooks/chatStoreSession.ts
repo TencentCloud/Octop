@@ -1,3 +1,4 @@
+import { differenceBy, omit } from "es-toolkit";
 import { getApiUrl } from "@/api/config";
 import { getAuthToken } from "@/api/request";
 import { generateId } from "@/utils/messageParser";
@@ -39,9 +40,7 @@ function dropSnapshotKey(sessionId: string): void {
   if (!(sessionId in chatSnapshotsStore.getState().snapshots)) return;
   chatSnapshotsStore.setState((prev) => {
     if (!(sessionId in prev.snapshots)) return prev;
-    const next = { ...prev.snapshots };
-    delete next[sessionId];
-    return { snapshots: next };
+    return { snapshots: omit(prev.snapshots, [sessionId]) };
   });
 }
 
@@ -178,8 +177,7 @@ function dedupePrependMessages(
   existing: ChatMessage[],
 ): ChatMessage[] {
   if (older.length === 0) return older;
-  const seen = new Set(existing.map((message) => message.id));
-  return older.filter((message) => !seen.has(message.id));
+  return differenceBy(older, existing, (message) => message.id);
 }
 
 /** Prepend older messages when the user scrolls up. */

@@ -1,3 +1,5 @@
+import { useInterval } from "ahooks";
+import { clamp } from "es-toolkit";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshCw } from "lucide-react";
@@ -137,10 +139,7 @@ export function CredentialBadge({
   const [now, setNow] = useState(() => Date.now() / 1000);
   const fired = useRef(false);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now() / 1000), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+  useInterval(() => setNow(Date.now() / 1000), 1000);
 
   const expiresAt = status?.expires_at;
   const remaining =
@@ -197,7 +196,7 @@ export function MiniBar({ value }: { value: number | null | undefined }) {
   if (value == null) {
     return <span className={MINI_VALUE_CLASS}>—</span>;
   }
-  const clamped = Math.max(0, Math.min(100, value));
+  const clamped = clamp(value, 0, 100);
   const color = levelTone(clamped).stroke;
   return (
     <div className="flex items-center gap-2">

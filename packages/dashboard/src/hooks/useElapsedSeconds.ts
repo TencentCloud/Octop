@@ -1,19 +1,17 @@
+import { useInterval } from "ahooks";
 import { useEffect, useState } from "react";
 
 /** Elapsed whole seconds since ``startedAt`` (unix ms). */
 export function useElapsedSince(startedAt: number): number {
-  const [elapsed, setElapsed] = useState(() =>
-    Math.max(0, Math.floor((Date.now() - startedAt) / 1000)),
-  );
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    const tick = () => {
-      setElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
-    };
-    tick();
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
+    setNow(Date.now());
   }, [startedAt]);
 
-  return elapsed;
+  useInterval(() => {
+    setNow(Date.now());
+  }, 1000);
+
+  return Math.max(0, Math.floor((now - startedAt) / 1000));
 }

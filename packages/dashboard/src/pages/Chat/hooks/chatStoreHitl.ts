@@ -107,6 +107,7 @@ export function resolveHitlPending(
   status: "approved" | "rejected",
   policy?: { mode: string; tools?: string[] },
   pendingId?: string,
+  answer?: string,
 ): void {
   const resolution =
     status === "rejected"
@@ -121,7 +122,15 @@ export function resolveHitlPending(
     const hitl = m.hitlData;
     if (!hitl || (hitl.status ?? "pending") !== "pending") return m;
     if (targetId && hitl.pending_id !== targetId) return m;
-    return { ...m, hitlData: { ...hitl, status, resolution } };
+    return {
+      ...m,
+      hitlData: {
+        ...hitl,
+        status,
+        resolution,
+        ...(answer !== undefined ? { answer } : {}),
+      },
+    };
   });
 }
 

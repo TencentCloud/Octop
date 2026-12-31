@@ -213,6 +213,20 @@ describe("useChatDockPanel tabs", () => {
     expect(result.current.dockOpen).toBe(false);
   });
 
+  it("closeTab closes dock when closing the last tab even with allowEmptyOpen", () => {
+    const { result } = renderHook(() =>
+      useChatDockPanel(false, undefined, { allowEmptyOpen: true }),
+    );
+    act(() => {
+      result.current.openBrowserTab();
+    });
+    act(() => {
+      result.current.closeTab("browser");
+    });
+    expect(result.current.openTabs).toEqual([]);
+    expect(result.current.dockOpen).toBe(false);
+  });
+
   it("openToolUiTab dedupes by callId and focuses the tool tab", () => {
     const { result } = renderHook(() => useChatDockPanel(false));
     act(() => {

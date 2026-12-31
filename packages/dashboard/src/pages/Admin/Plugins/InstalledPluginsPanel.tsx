@@ -9,6 +9,7 @@ import {
   Alert,
   Button,
   Checkbox,
+  CodeBlock,
   Collapse,
   Empty,
   Input,
@@ -24,6 +25,7 @@ import {
 } from "@octop/ui";
 import { message } from "@/utils/message";
 import { modal } from "@/utils/modal";
+import { copyText } from "@/utils/copyText";
 
 import {
   BookOpen,
@@ -413,9 +415,14 @@ export function InstalledPluginsPanel() {
                 </div>
                 <div className={GUIDE_SECTION_CLASS}>
                   <Text strong>{t("plugins.guideExampleTitle")}</Text>
-                  <pre className="mt-1 mb-0 overflow-x-auto rounded-md border border-border bg-muted px-3.5 py-3 font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-xs leading-[1.55] whitespace-pre-wrap text-foreground">
-                    {t("plugins.guideExampleYaml")}
-                  </pre>
+                  <CodeBlock
+                    className="mt-1"
+                    language="yaml"
+                    code={t("plugins.guideExampleYaml")}
+                    copyText={copyText}
+                    copyLabel={t("common.copy")}
+                    copiedLabel={t("common.copied")}
+                  />
                 </div>
               </div>
             ),

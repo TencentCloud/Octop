@@ -4,11 +4,11 @@ import "./styles/components.css";
 import "./styles/layout.css";
 import "./styles/pages.css";
 
+import { useTitle } from "ahooks";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./query/queryClient";
 import dayjs from "dayjs";
 import "dayjs/locale/zh-cn";
-import { useEffect } from "react";
 import {
   DesktopChromeProvider,
   useDesktopChrome,
@@ -52,9 +52,7 @@ function ThemedApp() {
   const bare = useLocation().pathname === LIVE_CONTROL_PATH;
 
   const pageTitle = useBranding().page_title || t("app.pageTitle");
-  useEffect(() => {
-    document.title = pageTitle;
-  }, [pageTitle]);
+  useTitle(pageTitle);
 
   return (
     <UiAppProvider>

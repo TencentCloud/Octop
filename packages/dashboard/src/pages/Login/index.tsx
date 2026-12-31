@@ -34,7 +34,6 @@ import {
 import TencentCloudAuthModal from "@/components/TencentCloudAuthModal";
 import { apiErrorMessage } from "@/utils/apiError";
 import { useBranding, wordmark } from "@/context/branding";
-import { useTheme } from "@/context/ThemeContext";
 import { refreshServerLabels } from "@/i18n";
 import { applyUserLocale, applyGuestLocale } from "@/utils/locale";
 import {
@@ -87,7 +86,6 @@ function defaultMfaMode(methods: MfaMethod[]): MfaStepMode {
 
 export default function LoginPage() {
   const { t } = useTranslation();
-  const { isDark } = useTheme();
   const branding = useBranding();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -550,9 +548,10 @@ export default function LoginPage() {
     return null;
   }
 
+  // .login-screen always renders on a dark surface, so always use the white wordmark.
   const logo = (
     <img
-      src={wordmark(branding, isDark)}
+      src={wordmark(branding, true)}
       alt="Octop"
       className="mx-auto block h-12 w-auto max-w-65 object-contain"
     />

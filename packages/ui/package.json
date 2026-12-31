@@ -22,8 +22,10 @@
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "dayjs": "catalog:",
+    "es-toolkit": "catalog:",
     "i18next": "^25.8.4",
     "lucide-react": "catalog:",
+    "motion": "catalog:",
     "react-hook-form": "catalog:",
     "react-resizable-panels": "catalog:",
     "tailwind-merge": "catalog:"

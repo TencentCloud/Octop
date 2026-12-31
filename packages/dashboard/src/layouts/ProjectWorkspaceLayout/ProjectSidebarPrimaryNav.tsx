@@ -16,10 +16,16 @@ export function ProjectSidebarPrimaryNav({
   const { t } = useTranslation();
 
   return (
-    <div className="shrink-0 space-y-0.5 px-2 pb-2">
+    <div className="shrink-0 space-y-0.5 px-2">
       <button
         type="button"
-        onClick={() => onNewPrimaryChat?.() ?? onNewUngroupedChat?.()}
+        onClick={() => {
+          if (onNewPrimaryChat) {
+            onNewPrimaryChat();
+          } else {
+            onNewUngroupedChat?.();
+          }
+        }}
         className={cn(
           "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md border-0 px-2 text-left text-[13px] transition-colors",
           isNewChatRoute
@@ -28,6 +34,7 @@ export function ProjectSidebarPrimaryNav({
         )}
       >
         <SquarePen
+          data-project-icon-keep=""
           className={cn(
             "size-4 shrink-0",
             isNewChatRoute ? "text-foreground" : "text-muted-foreground",

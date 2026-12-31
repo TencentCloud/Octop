@@ -179,6 +179,39 @@ export function consumePendingPrefillAttachments(): ChatAttachment[] {
 // Survives navigating away from /chat and back; keyed per agent + thread.
 
 const DRAFT_STORAGE_PREFIX = "octop:chat-draft:";
+const draftChangeListeners = new Set<() => void>();
+
+function notifyDraftChange(): void {
+  for (const listener of draftChangeListeners) {
+    listener();
+  }
+}
+
+/** Subscribe to changes in whether any composer draft is non-empty. */
+export function onInputDraftChange(listener: () => void): () => void {
+  draftChangeListeners.add(listener);
+  return () => {
+    draftChangeListeners.delete(listener);
+  };
+}
+
+/** Return the set of `<agentId>:<threadId>` keys with a non-empty draft. */
+export function listInputDraftKeys(): Set<string> {
+  const keys = new Set<string>();
+  try {
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const storageKey = sessionStorage.key(i);
+      if (!storageKey || !storageKey.startsWith(DRAFT_STORAGE_PREFIX)) continue;
+      const value = sessionStorage.getItem(storageKey);
+      if (value && value.trim().length > 0) {
+        keys.add(storageKey.slice(DRAFT_STORAGE_PREFIX.length));
+      }
+    }
+  } catch {
+    // sessionStorage unavailable
+  }
+  return keys;
+}
 
 function draftStorageKey(
   agentId: string,
@@ -209,8 +242,62 @@ export function writeInputDraft(
   if (!agentId) return;
   try {
     const key = draftStorageKey(agentId, threadId);
+    const prevNonEmpty = (sessionStorage.getItem(key) ?? "").trim().length > 0;
+    const nextNonEmpty = text.trim().length > 0;
     if (text) sessionStorage.setItem(key, text);
     else sessionStorage.removeItem(key);
+    if (prevNonEmpty !== nextNonEmpty) {
+      notifyDraftChange();
+    }
+  } catch {
+    // sessionStorage unavailable or quota exceeded
+  }
+}
+
+const DRAFT_ATTACHMENTS_PREFIX = "octop:chat-draft-attachments:";
+
+function draftAttachmentsStorageKey(
+  agentId: string,
+  threadId: string | null | undefined,
+): string {
+  return `${DRAFT_ATTACHMENTS_PREFIX}${agentId}:${threadId ?? "__new__"}`;
+}
+
+/** Read saved composer draft attachments for *(agentId, threadId)*. */
+export function readInputDraftAttachments(
+  agentId: string | null | undefined,
+  threadId: string | null | undefined,
+): ChatAttachment[] {
+  if (!agentId) return [];
+  try {
+    const raw = sessionStorage.getItem(
+      draftAttachmentsStorageKey(agentId, threadId),
+    );
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as ChatAttachment[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Persist or clear composer draft attachments for *(agentId, threadId)*. */
+export function writeInputDraftAttachments(
+  agentId: string | null | undefined,
+  threadId: string | null | undefined,
+  attachments: ChatAttachment[],
+): void {
+  if (!agentId) return;
+  try {
+    const key = draftAttachmentsStorageKey(agentId, threadId);
+    const persistable = attachments
+      .filter((att) => att.status !== "loading")
+      .map(({ localPreviewUrl: _drop, ...rest }) => rest);
+    if (persistable.length > 0) {
+      sessionStorage.setItem(key, JSON.stringify(persistable));
+    } else {
+      sessionStorage.removeItem(key);
+    }
   } catch {
     // sessionStorage unavailable or quota exceeded
   }
