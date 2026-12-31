@@ -25,6 +25,7 @@ export interface SwarmTask extends SwarmStep {
   answer: string;
 }
 export interface SwarmBoard {
+  thread_id?: string | null;
   run_id: string;
   request: SwarmRequest;
   members: { agent_id: string; name: string }[];
@@ -59,6 +60,8 @@ export interface SwarmBoard {
     | "network"
     | "context"
     | "access"
+    | "interrupted"
+    | "delivery"
     | null;
 }
 
@@ -71,11 +74,20 @@ export const swarmApi = {
       method: "PATCH",
       body: JSON.stringify({ step, worker }),
     }),
-  start: (team: string, body: SwarmRequest) =>
-    request<SwarmBoard>(path(team), {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
+  run: (team: string, threadId: string, run: string, signal: AbortSignal) =>
+    request<SwarmBoard>(
+      `${path(team)}/${encodeURIComponent(run)}?thread_id=${encodeURIComponent(threadId)}`,
+      { signal },
+    ),
+  start: (team: string, body: SwarmRequest, threadId?: string) =>
+    request<SwarmBoard>(
+      path(team) +
+        (threadId ? `?thread_id=${encodeURIComponent(threadId)}` : ""),
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
   stop: (team: string, run: string) =>
     request<SwarmBoard>(`${path(team)}/${encodeURIComponent(run)}/stop`, {
       method: "POST",

@@ -287,6 +287,8 @@ function MessageBubble({
   }
 
   const isUser = message.role === "user";
+  const swarmReply =
+    message.role === "assistant" && message.id.startsWith("swarm:");
   const showUserComposerTags =
     isUser && !isEditing && hasUserComposerTags(message.composerContext);
   const isStreaming = message.status === "streaming";
@@ -480,7 +482,10 @@ function MessageBubble({
               agentId={agentId}
             />
             {textContent && (
-              <MessageResponse data-find-content>
+              <MessageResponse
+                data-find-content
+                className={swarmReply ? "[&_p]:whitespace-pre-line" : undefined}
+              >
                 <Markdown
                   content={textContent}
                   isStreaming={isStreaming}
@@ -519,7 +524,7 @@ function MessageBubble({
             }}
             onWithdrawSteer={onWithdrawSteer}
             onSpeak={speak}
-            onRegenerate={onRegenerate}
+            onRegenerate={swarmReply ? undefined : onRegenerate}
             onForkAssistantMessage={onForkAssistantMessage}
           />
         )}

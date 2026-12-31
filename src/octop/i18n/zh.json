@@ -941,6 +941,11 @@
     "fork_title_suffix": "（分叉）",
     "fork_default_title": "分叉对话"
   },
+  "swarm": {
+    "cancelled": "已停止蜂群协作。已完成的步骤可在协作详情中查看。",
+    "failed": "蜂群协作未完成。请查看协作详情后重试。",
+    "limited": "蜂群协作已达到运行上限。请调整限制后重试。"
+  },
   "cron": {
     "missing_target_session": "此定时任务的会话已不可用，请在任务设置中重新选择投递目标。",
     "session": {

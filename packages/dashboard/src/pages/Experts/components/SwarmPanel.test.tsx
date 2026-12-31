@@ -113,6 +113,53 @@ describe("SwarmPanel", () => {
     expect(await screen.findByText("swarm.reason.member")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
+  it("reuses only the generated plan and reconnects dependencies when removing a middle step", async () => {
+    const task = {
+      ...board.tasks[0],
+      state: "done" as const,
+      worker: 1,
+      answer: "Private result",
+    };
+    const original = {
+      ...board,
+      phase: "completed" as const,
+      tasks: [
+        { ...task, title: "Count" },
+        { ...task, title: "Double", depends_on: [1] },
+        { ...task, title: "Price", depends_on: [2] },
+        { ...task, title: "Join", depends_on: [1, 2, 3] },
+      ],
+    };
+    vi.mocked(swarmApi.current).mockResolvedValue(original);
+    vi.mocked(swarmApi.start).mockResolvedValue(board);
+    mount();
+    fireEvent.click(await screen.findByText("swarm.again"));
+    fireEvent.click(await screen.findByText("swarm.editPlan"));
+    expect(screen.getByDisplayValue("Double")).toBeVisible();
+    fireEvent.click(screen.getAllByRole("button", { name: "swarm.remove" })[1]);
+    expect(screen.queryByDisplayValue("Double")).toBeNull();
+    fireEvent.change(screen.getByDisplayValue("Price"), {
+      target: { value: "Reprice" },
+    });
+    fireEvent.click(screen.getByText("swarm.auto"));
+    fireEvent.click(screen.getByText("swarm.workflow"));
+    expect(screen.getByDisplayValue("Reprice")).toBeVisible();
+    expect(swarmApi.start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("swarm.start"));
+    await waitFor(() =>
+      expect(swarmApi.start).toHaveBeenCalledWith("team", {
+        ...board.request,
+        workflow: {
+          steps: [
+            { title: "Count", depends_on: [] },
+            { title: "Reprice", depends_on: [1] },
+            { title: "Join", depends_on: [1, 2] },
+          ],
+        },
+      }),
+    );
+    expect(original.tasks[2].depends_on).toEqual([2]);
+  });
   it("estimates the minimum budget and can raise the limit before retrying", async () => {
     vi.mocked(swarmApi.current).mockResolvedValue({
       ...board,

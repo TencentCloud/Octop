@@ -316,3 +316,118 @@ async def test_swarm_rejects_a_repeated_handoff(swarm, monkeypatch):
     result = (await c.get(path, headers=auth)).json()
     assert result["phase"] == "failed" and result["reason"] == "handoff"
     assert result["tasks"][0]["state"] == "failed" and result["calls"] == 4
+
+
+async def test_swarm_chat_writes_to_origin_and_survives_rerun(swarm, monkeypatch):
+    c, auth, manager, team, _, path, _ = swarm
+    threads = f"/api/agents/{team}/threads"
+    tid = (await c.post(threads, headers=auth)).json()["thread_id"]
+    other = (await c.post(threads, headers=auth)).json()["thread_id"]
+    params = {"thread_id": tid}
+    blocked = asyncio.Event()
+
+    async def work(_agent, req):
+        await blocked.wait()
+        prompt = req["messages"]
+        if "Choose the tasks" in prompt:
+            return reply(prompt, "[1]")
+        if "Independently audit" in prompt:
+            return reply(prompt, "Checked total 136")
+        return reply(prompt, "Private scratch work")
+
+    monkeypatch.setattr(manager, "call", work)
+    body = {"goal": "Check sales", "workflow": {"steps": [{"title": "Count"}]}}
+    started = await c.post(path, headers=auth, params=params, json=body)
+    assert started.status_code == 202, started.text
+    first = started.json()["run_id"]
+
+    async def history(thread):
+        return (await c.get(f"{threads}/{thread}/history", headers=auth)).json()["messages"]
+
+    assert [m["id"] for m in await history(tid)] == [f"swarm:{first}:human"]
+    blocked.set()
+    await next(iter(manager.swarms.runs.values())).job
+    result = await history(tid)
+    assert [m["role"] for m in result] == ["user", "assistant"]
+    assert "Checked total 136" in json.dumps(result) and "Private scratch" not in json.dumps(result)
+    assert result[1]["swarm"] == {"phase": "completed", "done": 1, "total": 1}
+    assert not await history(other)
+    host_messages = await manager.get_agent(team).aget_history(tid)
+    assert [m.content for m in host_messages] == ["Check sales", "Checked total 136"]
+    rerun = await c.post(path, headers=auth, params=params, json={**body, "review": False})
+    assert rerun.status_code == 202
+    await next(iter(manager.swarms.runs.values())).job
+    second = rerun.json()["run_id"]
+    manager.swarms.reset()
+    assert [m["id"] for m in await history(tid)] == [
+        f"swarm:{run}:{role}" for run in (first, second) for role in ("human", "assistant")
+    ]
+    detail = f"{path}/{first}"
+    assert (await c.get(detail, headers=auth, params=params)).json()[
+        "result"
+    ] == "Checked total 136"
+    assert (await c.get(detail, headers=auth, params={"thread_id": other})).status_code == 404
+    assert (
+        "Private scratch"
+        in (await c.get(f"{path}/{second}", headers=auth, params=params)).json()["result"]
+    )
+    peer = await create_user(c, auth, username="team_peer")
+    assert (await c.get(detail, headers=peer, params=params)).status_code == 403
+    foreign = (await c.post(threads, headers=peer)).json()["thread_id"]
+    assert (
+        await c.post(path, headers=auth, params={"thread_id": foreign}, json=body)
+    ).status_code == 404
+
+
+async def test_swarm_chat_stop_failure_and_interrupted_snapshot(swarm, monkeypatch):
+    c, auth, manager, team, _, path, _ = swarm
+    threads = f"/api/agents/{team}/threads"
+    tid = (await c.post(threads, headers=auth)).json()["thread_id"]
+    params = {"thread_id": tid}
+    body = {"goal": "Reconcile expenses", "workflow": {"steps": [{"title": "Check invoices"}]}}
+    repo = manager._repos.thread_repo
+    await asyncio.to_thread(repo.set_contributed, tid, True)
+    assert (await c.post(path, headers=auth, params=params, json=body)).status_code == 403
+    await asyncio.to_thread(repo.set_contributed, tid, False)
+    active = asyncio.Event()
+
+    async def hang(*args):
+        active.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(manager, "call", hang)
+    first = (await c.post(path, headers=auth, params=params, json=body)).json()["run_id"]
+    await asyncio.wait_for(active.wait(), 5)
+    before = await asyncio.to_thread(repo.get_swarm, tid, first)
+    assert json.loads(before)["phase"] == "claiming"
+    stop = f"{path}/{first}/stop"
+    for _ in range(2):
+        assert (await c.post(stop, headers=auth)).json()["phase"] == "cancelled"
+    manager.swarms.reset()
+    assert (await c.get(f"{path}/{first}", headers=auth, params=params)).json()[
+        "phase"
+    ] == "cancelled"
+
+    async def fail(*args):
+        raise ConnectionError("private provider details")
+
+    monkeypatch.setattr(manager, "call", fail)
+    second = (await c.post(path, headers=auth, params=params, json=body)).json()["run_id"]
+    await next(iter(manager.swarms.runs.values())).job
+    manager.swarms.reset()
+    failed = (await c.get(f"{path}/{second}", headers=auth, params=params)).json()
+    assert failed["phase"] == "failed" and failed["reason"] == "network"
+    messages = (await c.get(f"{threads}/{tid}/history", headers=auth)).json()["messages"]
+    assert len(messages) == 4 and "private provider details" not in json.dumps(messages)
+    # Reopen a snapshot taken before a worker disappeared without a final write.
+    await asyncio.to_thread(repo.save_swarm, tid, first, before)
+    interrupted = (await c.get(f"{path}/{first}", headers=auth, params=params)).json()
+    assert (
+        interrupted["reason"] == "interrupted" and interrupted["tasks"][0]["state"] == "cancelled"
+    )
+    last = await c.post(path, headers=auth, params=params, json=body)
+    await next(iter(manager.swarms.runs.values())).job
+    assert last.status_code == 202
+    await asyncio.to_thread(repo.delete, tid)
+    assert (await c.get(path, headers=auth)).json() is None
+    assert await asyncio.to_thread(repo.get_swarm, tid, first) is None

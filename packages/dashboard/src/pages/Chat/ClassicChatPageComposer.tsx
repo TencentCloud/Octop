@@ -1,4 +1,5 @@
 import ChatInput from "./components/ChatInput";
+import TeamComposer from "./components/TeamComposer";
 import LocalExecutionBar from "./components/LocalExecutionBar";
 import WorkspacePicker from "./components/WorkspacePicker";
 import WorkspaceEditorDialog from "@/layouts/ProjectWorkspaceLayout/WorkspaceEditorDialog";
@@ -39,7 +40,9 @@ export function ClassicChatPageComposer({
 
   return (
     <>
-      <ChatInput {...sharedComposerProps} leading={leading} />
+      <TeamComposer outer={outer}>
+        <ChatInput {...sharedComposerProps} leading={leading} />
+      </TeamComposer>
       {showWorkspacePicker && outer.workspaceEditorOpen ? (
         <WorkspaceEditorDialog
           open={outer.workspaceEditorOpen}

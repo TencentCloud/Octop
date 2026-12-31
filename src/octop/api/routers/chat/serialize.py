@@ -1231,6 +1231,14 @@ def _serialize_history_message(
         entry["agent_id"] = speaker.strip()
     if additional_kwargs.get("team_wrapup"):
         entry["team_wrapup"] = True
+    swarm = additional_kwargs.get("octop_swarm")
+    if (
+        role == "assistant"
+        and isinstance(mid, str)
+        and mid.startswith("swarm:")
+        and isinstance(swarm, dict)
+    ):
+        entry["swarm"] = {key: swarm.get(key) for key in ("phase", "done", "total")}
     decision = additional_kwargs.get("octop_decision")
     if role == "assistant" and isinstance(decision, dict) and decision.get("kind") == "decision":
         entry["decision"] = decision

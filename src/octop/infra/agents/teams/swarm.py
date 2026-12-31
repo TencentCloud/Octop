@@ -1,6 +1,6 @@
 """Run a bounded board of private, text-only team assignments.
 
-The board belongs to the current server process. Each assignment is a fresh
+The scheduler belongs to the current server process. Chat runs also save snapshots. Each assignment is a fresh
 harness turn. Only completed work and explicit handoff notes cross turns.
 """
 
@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from octop.infra.agents.providers.health import classify_model_failure, provider_status
 from octop.infra.agents.teams.service import EXPERT_KIND, TEAM_MIN_MEMBERS, is_team_agent
+from octop.infra.agents.teams.swarm_chat import SwarmChat
 from octop.infra.agents.workspace.reads import run_workspace_read
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.process.usage_record import record_turn_usage, turn_usage_from_messages
@@ -97,11 +98,14 @@ Failure = Literal[
     "rate",
     "network",
     "context",
+    "interrupted",
+    "delivery",
 ]
 
 
 class Board(BaseModel):
     run_id: str = Field(default_factory=lambda: uuid4().hex)
+    thread_id: str | None = None
     request: SwarmRequest
     members: list[Member]
     phase: Literal[
@@ -186,7 +190,11 @@ def _json(text: str) -> Any:
 class SwarmRun:
     """One event-loop owner arbitrates claims and reserves the turn budget."""
 
-    def __init__(self, manager: Any, team_id: str, user_id: int, board: Board):
+    def __init__(
+        self, manager: Any, team_id: str, user_id: int, board: Board, chat: SwarmChat | None = None
+    ):
+        self.chat = chat
+        self.finishing = False
         self.manager = manager
         self.team_id = team_id
         self.user_id = user_id
@@ -196,6 +204,8 @@ class SwarmRun:
 
     def _resolve_model(self, agent_id: str) -> str:
         manager = self.manager
+        if self.chat:
+            self.chat.require_thread()
         team = manager.get_row(self.team_id)
         member = manager.get_row(agent_id)
         user = manager._repos.user_repo.get(self.user_id)
@@ -378,6 +388,8 @@ class SwarmRun:
         plan = await self._plan()
         board.tasks = [Assignment(**step.model_dump()) for step in plan.steps]
         board.phase = "claiming"
+        if self.chat:
+            await self.chat.save(board)
         members = range(1, len(board.members) + 1)
         bids = {i: asyncio.create_task(self._bid(i)) for i in members}
         running: dict[int, asyncio.Task[None]] = {}
@@ -411,6 +423,8 @@ class SwarmRun:
                     task.worker, task.state = worker, "running"
                     load[worker] += 1
                     running[worker] = asyncio.create_task(self._work(task, worker))
+                if self.chat:
+                    await self.chat.save(board)
                 done, _ = await asyncio.wait(running.values(), return_when=asyncio.FIRST_COMPLETED)
                 for worker, job in list(running.items()):
                     if job in done:
@@ -426,20 +440,26 @@ class SwarmRun:
             board.reviewer = min(
                 (i for i in members if i != board.tasks[-1].worker), key=lambda i: load[i]
             )
+            if self.chat:
+                await self.chat.save(board)
             board.result = await self.invoke(
                 board.reviewer,
-                "Independently audit the completed work against the goal. Recalculate key numbers, "
-                "show the key calculations using the original inputs and check units and totals. "
-                "Give the conclusion first. Correct only documented errors. Skip hypothetical alternatives. "
-                "Flag missing or truncated evidence instead of guessing. "
-                "Each note is a step, and a member can own several steps. If needed, cite #1, #2, etc. "
-                "Omit internal labels, process commentary and claims of unanimity.",
+                "Independently audit the completed work against the goal. Recalculate numbers "
+                "from the original inputs and verify units and totals privately. "
+                "Return the user-facing deliverable itself, in the language, format and length "
+                "requested in goal. Honor explicit constraints such as a line count or table. "
+                "Unless the goal says otherwise, lead with the conclusion and concise evidence. "
+                "Correct documented errors. Flag missing or truncated evidence instead of guessing. "
+                "Do not narrate the audit, mention internal steps or append a separate summary.",
                 self._memory(),
             )
+        elif self.chat:
+            answers = "\n\n".join(f"### {task.title}\n\n{task.answer}" for task in board.tasks)
+            board.result = self._clip(answers, 12000)
         board.phase = "completed"
 
     def cancel(self) -> None:
-        if self.job and not self.job.done():
+        if self.job and not self.job.done() and not self.finishing and not self.job.cancelling():
             self.board.phase = "cancelled"
             self.job.cancel()
 
@@ -459,9 +479,24 @@ class SwarmRun:
             board.reason = "timeout" if deadline.expired() else _failure(exc)
             logger.warning("Swarm run %s stopped (%s)", board.run_id, type(exc).__name__)
         finally:
+            self.finishing = True
             for task in board.tasks:
                 if task.state in ("running", "pending"):
                     task.state = "cancelled"
+            if self.chat:
+                try:
+                    await self.chat.publish(board, goal=False)
+                except Exception as exc:
+                    board.phase, board.reason = "failed", "delivery"
+                    logger.warning(
+                        "Swarm %s delivery failed (%s)", board.run_id, type(exc).__name__
+                    )
+                try:
+                    await self.chat.save(board)
+                except Exception as exc:
+                    logger.warning(
+                        "Swarm %s snapshot failed (%s)", board.run_id, type(exc).__name__
+                    )
 
 
 class SwarmService:
@@ -469,6 +504,7 @@ class SwarmService:
 
     def __init__(self, manager: Any):
         self.manager = manager
+        self.starting: set[int] = set()
         self.runs: OrderedDict[tuple[int, str], SwarmRun] = OrderedDict()
 
     def _roster(self, team_id: str, user_id: int) -> list[Member]:
@@ -489,6 +525,17 @@ class SwarmService:
         run = self.runs.get((user_id, team_id))
         return run.board if run else None
 
+    async def latest(self, team_id: str, user_id: int) -> Board | None:
+        run = self.runs.get((user_id, team_id))
+        if not run or not run.chat:
+            return run.board if run else None
+        try:
+            return await self.read_chat(run.chat, run.board.run_id)
+        except OctopError as exc:
+            if exc.code == ErrorCode.NOT_FOUND:
+                return None
+            raise
+
     def assign(self, team_id: str, user_id: int, run_id: str, claim: Claim) -> Board:
         board = self.current(team_id, user_id)
         if not board or board.run_id != run_id or claim.step > len(board.tasks):
@@ -501,15 +548,51 @@ class SwarmService:
         task.worker = claim.worker
         return board
 
-    async def start(self, team_id: str, user_id: int, request: SwarmRequest) -> Board:
+    async def read_chat(self, chat: SwarmChat, run_id: str) -> Board:
+        await asyncio.to_thread(chat.require_thread)
+        run = self.runs.get((chat.user_id, chat.team_id))
+        if run and run.board.run_id == run_id and run.board.thread_id == chat.thread_id:
+            if (run.finishing or run.board.phase == "cancelled") and run.job:
+                # Do not advertise completion before the assistant reply is readable.
+                await asyncio.gather(asyncio.shield(run.job), return_exceptions=True)
+            return run.board
+        raw = await asyncio.to_thread(chat.repos.thread_repo.get_swarm, chat.thread_id, run_id)
+        if not raw:
+            raise OctopError(ErrorCode.NOT_FOUND, "No such collaboration in this conversation")
+        board = Board.model_validate_json(raw)
+        if board.phase in ("planning", "claiming", "working", "reviewing"):
+            # The process that owned these temporary member turns no longer has them.
+            board.phase, board.reason = "failed", "interrupted"
+            for task in board.tasks:
+                if task.state in ("pending", "running"):
+                    task.state = "cancelled"
+        return board
+
+    async def start(
+        self, team_id: str, user_id: int, request: SwarmRequest, *, chat: SwarmChat | None = None
+    ) -> Board:
         members = await run_workspace_read(self._roster, team_id, user_id)
         active = [key for key, run in self.runs.items() if run.job and not run.job.done()]
-        if any(uid == user_id for uid, _ in active) or len(active) >= 8:
+        if (
+            user_id in self.starting
+            or any(uid == user_id for uid, _ in active)
+            or len(active) + len(self.starting) >= 8
+        ):
             raise OctopError(ErrorCode.AGENT_BUSY, "A swarm is already running")
+        board = Board(request=request, members=members, thread_id=chat.thread_id if chat else None)
+        if chat:
+            self.starting.add(user_id)
+            try:
+                await asyncio.to_thread(chat.require_thread, write=True)
+                await chat.save(board)
+                await chat.publish(board, goal=True)
+            finally:
+                self.starting.discard(user_id)
         while len(self.runs) >= 64:
-            del self.runs[next(key for key in self.runs if key not in active)]
-        board = Board(request=request, members=members)
-        run = SwarmRun(self.manager, team_id, user_id, board)
+            del self.runs[
+                next(key for key, value in self.runs.items() if not value.job or value.job.done())
+            ]
+        run = SwarmRun(self.manager, team_id, user_id, board, chat)
         self.runs[(user_id, team_id)] = run
         self.runs.move_to_end((user_id, team_id))
         tracker = self.manager.teams.jobs
@@ -528,6 +611,8 @@ class SwarmService:
         run = self.runs.get((user_id, team_id))
         if not run or run.board.run_id != run_id:
             raise OctopError(ErrorCode.NOT_FOUND, "Run not found")
+        if run.chat:
+            await asyncio.to_thread(run.chat.require_thread)
         if run.job and not run.job.done():
             run.cancel()
             await asyncio.gather(run.job, return_exceptions=True)

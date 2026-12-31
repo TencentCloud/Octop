@@ -424,6 +424,7 @@ describe("ProjectChatComposer", () => {
           <button type="button">outside</button>
           <ProjectChatComposer
             agentId="ws_demo123"
+            threadId="slash-dismissal"
             onSend={vi.fn()}
             onCancel={vi.fn()}
             onNewChat={vi.fn()}

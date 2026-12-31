@@ -227,8 +227,9 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
         },
         addImage,
         getInputElement: () => editorRef.current?.getElement() ?? null,
+        getDraftText: () => text,
       }),
-      [addImage],
+      [addImage, text],
     );
 
     const submitRef = useRef<() => void>(() => {});

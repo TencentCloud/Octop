@@ -1,4 +1,5 @@
 import { ProjectChatComposer } from "./components/ProjectChatComposer";
+import TeamComposer from "./components/TeamComposer";
 import { ProjectComposerFooter } from "./components/ProjectComposerFooter";
 import WorkspaceEditorDialog from "@/layouts/ProjectWorkspaceLayout/WorkspaceEditorDialog";
 import { workspacesApi } from "@/api/modules/workspaces";
@@ -49,14 +50,16 @@ export function ProjectChatPageComposer({
 
   return (
     <>
-      <ProjectChatComposer
-        {...sharedComposerProps}
-        attachedFooter={attachedFooter}
-        placeholder={outer.t(
-          "project.composer.placeholder",
-          "输入问题或任务，@ 添加上下文，/ 调用技能与指令",
-        )}
-      />
+      <TeamComposer outer={outer}>
+        <ProjectChatComposer
+          {...sharedComposerProps}
+          attachedFooter={attachedFooter}
+          placeholder={outer.t(
+            "project.composer.placeholder",
+            "输入问题或任务，@ 添加上下文，/ 调用技能与指令",
+          )}
+        />
+      </TeamComposer>
       {showWorkspacePicker && outer.workspaceEditorOpen ? (
         <WorkspaceEditorDialog
           open={outer.workspaceEditorOpen}

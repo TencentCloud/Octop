@@ -597,7 +597,12 @@ function MessageListInner(
   // paint. A deferred smooth scroll left a frame where the message was below
   // the fold, then animated the list upward.
   useLayoutEffect(() => {
-    if (!isStreaming) {
+    // A swarm goal arrives via persisted history, without a chat stream.
+    const swarmSent =
+      !pauseAutoScroll &&
+      lastMsg?.role === "user" &&
+      lastMsg.id.startsWith("swarm:");
+    if (!isStreaming && !swarmSent) {
       lastSmoothScrolledUserIdRef.current = null;
       return;
     }
@@ -609,7 +614,7 @@ function MessageListInner(
 
     skipNextDepsScrollRef.current = true;
     scrollToBottom(true, true);
-  }, [isStreaming, messages, scrollToBottom]);
+  }, [isStreaming, lastMsg, messages, pauseAutoScroll, scrollToBottom]);
 
   const attachTurnNoticeToLastAssistant = Boolean(
     turnNotice && lastAssistantGroupIndex > lastUserGroupIndex,

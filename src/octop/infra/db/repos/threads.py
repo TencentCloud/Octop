@@ -340,6 +340,23 @@ class ThreadRepo:
             r = conn.execute("SELECT * FROM threads WHERE thread_id = ?", (thread_id,)).fetchone()
         return ThreadRow.from_row(r) if r else None
 
+    def save_swarm(self, thread_id: str, run_id: str, board: str) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO thread_swarm_runs(thread_id, run_id, board_json) VALUES (?, ?, ?) "
+                "ON CONFLICT(run_id) DO UPDATE SET board_json = excluded.board_json "
+                "WHERE thread_swarm_runs.thread_id = excluded.thread_id",
+                (thread_id, run_id, board),
+            )
+
+    def get_swarm(self, thread_id: str, run_id: str) -> str | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT board_json FROM thread_swarm_runs WHERE thread_id = ? AND run_id = ?",
+                (thread_id, run_id),
+            ).fetchone()
+        return str(row["board_json"]) if row else None
+
     def save_turn(self, thread_id: str, turn_id: str, data: str, expected: str | None) -> bool:
         """Only the current owner may advance an existing turn or resume it."""
         with self._db.transaction() as conn:

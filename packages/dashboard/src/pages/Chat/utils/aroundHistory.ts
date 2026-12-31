@@ -43,6 +43,7 @@ function asHistoryRow(item: AroundMessageItem) {
     agent_id:
       typeof payload.agent_id === "string" ? payload.agent_id : undefined,
     team_wrapup: payload.team_wrapup === true,
+    swarm: payload.swarm,
     edited_files: Array.isArray(payload.edited_files)
       ? payload.edited_files.filter(
           (path): path is string => typeof path === "string",

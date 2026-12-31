@@ -45,6 +45,7 @@ export interface ChatInputHandle {
   focusComposer: () => void;
   addImage?: (image: PreviewImage) => void;
   getInputElement?: () => HTMLElement | null;
+  getDraftText?: () => string;
 }
 
 export interface ChatInputProps {
@@ -229,6 +230,7 @@ export function useChatInputLifecycle({
         el.setSelectionRange(el.value.length, el.value.length);
       },
       getInputElement: () => textareaRef.current,
+      getDraftText: () => text,
     }),
     [
       clearAttachments,
@@ -236,6 +238,7 @@ export function useChatInputLifecycle({
       prevInitialTextRef,
       restoreAttachments,
       setText,
+      text,
       textareaRef,
       userHasEditedRef,
     ],

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { OctopAgent } from "@/context/AgentContext";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import CatalogDrawer from "./CatalogDrawer";
+import { ownsSwarmTeam } from "./useSwarmBoard";
 
 const SwarmPanel = lazy(() => import("./SwarmPanel"));
 
@@ -17,13 +18,7 @@ export default function SwarmEntry({
   const { t } = useTranslation();
   const user = useCurrentUser();
   const [open, setOpen] = useState(false);
-  if (
-    !user ||
-    agent.bridge ||
-    agent.is_owner === false ||
-    agent.user_id !== user.id
-  )
-    return null;
+  if (!user || !ownsSwarmTeam(agent, user.id)) return null;
   return (
     <>
       <button className={className} onClick={() => setOpen(true)} type="button">
