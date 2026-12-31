@@ -64,6 +64,7 @@ dependencies = [
     "tencentcloud-sdk-python>=3.1.166",
     "pyotp>=2.10.0",
     "webauthn>=3.0.1",
+    "textual>=6",
 ]
 
 [project.optional-dependencies]
@@ -116,6 +117,7 @@ dev = [
 
 [project.scripts]
 octop = "octop.cli.main:cli"
+octopcode = "octop.code.command:octopcode"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/octop"]

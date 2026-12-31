@@ -964,6 +964,13 @@ exec "$REAL_BIN" "$@"
 WRAPPER
 
 chmod +x "$OCTOP_BIN/octop"
+
+cat > "$OCTOP_BIN/octopcode" << 'WRAPPER'
+#!/usr/bin/env bash
+# Short for `octop code`.
+exec "${OCTOP_HOME:-$HOME/.octop}/bin/octop" code "$@"
+WRAPPER
+chmod +x "$OCTOP_BIN/octopcode"
 info "Wrapper script created: $OCTOP_BIN/octop"
 
 # ── Step 5: make octop available immediately (no source) ─────────────────────
@@ -985,11 +992,17 @@ _try_symlink() {
     mkdir -p "$target_dir" 2>/dev/null || true
 
     if _can_write_dir "$target_dir"; then
-        ln -sfn "$src" "$link_path" && return 0
+        if ln -sfn "$src" "$link_path"; then
+            ln -sfn "$OCTOP_BIN/octopcode" "$target_dir/octopcode" || warn "Could not link octopcode. Use octop code."
+            return 0
+        fi
     fi
     if _sudo_nopass; then
         sudo mkdir -p "$target_dir" 2>/dev/null || true
-        sudo ln -sfn "$src" "$link_path" && return 0
+        if sudo ln -sfn "$src" "$link_path"; then
+            sudo ln -sfn "$OCTOP_BIN/octopcode" "$target_dir/octopcode" || warn "Could not link octopcode. Use octop code."
+            return 0
+        fi
     fi
     return 1
 }

@@ -21,6 +21,7 @@ Dependencies flow **inward**:
 ```
 packages/dashboard/ ──HTTP──► api/ ──► infra/ ──► infra/utils/, octop.config
 cli/ ──► launch.py ──► api/ + infra/
+cli/ ──register──► code/ ──► infra/ + octop.config + octop.i18n
 ```
 
 - `infra/` never imports `api/`, `cli/`, or `launch.py`; `api/` never imports `cli/` or `launch.py`; `cli/` never imports `api/`.

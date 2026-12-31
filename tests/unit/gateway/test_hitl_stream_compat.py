@@ -43,6 +43,7 @@ def test_hitl_events_from_interrupt_dicts() -> None:
             }
         ]
     )
+    assert events[0]["interrupt_id"] == "abc"
     assert events[0]["request"]["action_requests"][0]["args"]["command"] == "ls"
 
 

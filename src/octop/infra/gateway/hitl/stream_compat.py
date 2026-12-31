@@ -8,7 +8,9 @@ Octop and the dashboard leaves ``ask_user_question`` spinning.
 
 from __future__ import annotations
 
-from typing import Any
+import inspect
+from collections.abc import Callable
+from typing import Any, cast
 
 from octop.infra.gateway.hitl.format import normalize_hitl_request
 
@@ -31,7 +33,13 @@ def hitl_events_from_interrupts(interrupts: Any) -> list[dict[str, Any]]:
         request = normalize_hitl_request(value)
         if not request.get("action_requests"):
             continue
-        out.append({"type": "hitl_required", "request": request})
+        event: dict[str, Any] = {"type": "hitl_required", "request": request}
+        # A values snapshot may repeat interrupts already seen on subgraphs.
+        # Preserve identity so consumers can distinguish replays from siblings.
+        identity = item.get("id") if isinstance(item, dict) else getattr(item, "id", None)
+        if isinstance(identity, str) and identity:
+            event["interrupt_id"] = identity
+        out.append(event)
     return out
 
 
@@ -68,9 +76,18 @@ def install_harness_hitl_compat() -> None:
     from octop_harness.protocols.langgraph import LangGraphProtocol
 
     original = LangGraphProtocol._project_chunk
+    # Local harness records parallel interrupt order from this argument.
+    # Published 1.0.16 still calls the three-argument form.
+    takes_thread = "thread_id" in inspect.signature(original).parameters
 
-    def _project_chunk(self: Any, chunk: Any, splitter: Any) -> list[dict[str, Any]]:
-        events = original(self, chunk, splitter)
+    def _project_chunk(
+        self: Any, chunk: Any, splitter: Any, thread_id: str = ""
+    ) -> list[dict[str, Any]]:
+        if takes_thread:
+            project = cast(Callable[..., list[dict[str, Any]]], original)
+            events = project(self, chunk, splitter, thread_id)
+        else:
+            events = original(self, chunk, splitter)
         if isinstance(chunk, dict):
             events = merge_hitl_projection(events, chunk.get("interrupts"))
         return events

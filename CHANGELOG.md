@@ -7,6 +7,7 @@
 ## [Unreleased]
 
 ### 新增
+- `octop code`（简写 `octopcode`）提供终端编码助手。支持按项目查看会话、切换专家、后台并行任务、工具审批和按 ID 恢复历史。
 - Admin 存储后端支持 CubeSandbox、E2B 兼容和 OpenSandbox 的表单配置、本机探测与安装引导。Docker 可连接远端 API；本机 `from_env` 模式保持不变。持久沙箱把 ID 和创建锁写入 `sandbox_bindings`，不再使用独立的 lock DSN。
 - CubeSandbox、E2B 兼容和 OpenSandbox 的访客工作区与 Docker 一样使用专家自己的 `workspace_dir`。`user` 作用域可以共用沙箱实例，但各专家工作区路径互不重叠。sessions、memory、checkpoints 仍写在宿主机。
 - 项目沙箱与专家一样复用 `sandbox_bindings` 的创建锁和持久 ID。命名 Cube / E2B 后端上的连接字段会注入项目运行时，不再只依赖进程环境。

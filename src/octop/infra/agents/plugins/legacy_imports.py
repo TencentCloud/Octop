@@ -31,10 +31,14 @@ class _LegacyAliasLoader(importlib.abc.Loader):
 
     def create_module(self, spec: importlib.machinery.ModuleSpec) -> ModuleType:
         del spec
-        return importlib.import_module(self._real_name)
+        module = importlib.import_module(self._real_name)
+        self._real_spec = module.__spec__
+        return module
 
     def exec_module(self, module: ModuleType) -> None:
-        del module
+        # importlib assigns the alias spec to the shared module before this
+        # hook runs. Keep the real loader for importlib.resources.files().
+        module.__spec__ = self._real_spec
 
 
 class _LegacyHarnessAgentFinder:

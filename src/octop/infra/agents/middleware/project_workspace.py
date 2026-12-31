@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -18,24 +18,22 @@ _MAX_PROJECT_DOC_BYTES = 16 * 1024
 _PROJECT_INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md")
 
 
-def _read_project_instructions(cwd: str) -> tuple[str, str] | None:
-    """Read the first non-empty project instruction file (AGENTS.md / CLAUDE.md) up to 16 KiB."""
-    root = Path(cwd)
-    if not root.is_dir():
-        return None
+def iter_project_instructions(
+    root: Path, *, max_bytes: int = _MAX_PROJECT_DOC_BYTES
+) -> Iterator[tuple[str, str]]:
+    """Read bounded project guides in priority order without following linked files."""
     for filename in _PROJECT_INSTRUCTION_FILES:
         candidate = root / filename
         try:
-            if not candidate.is_file():
+            if candidate.is_symlink() or not candidate.is_file():
                 continue
             with candidate.open("rb") as fh:
-                raw = fh.read(_MAX_PROJECT_DOC_BYTES)
+                raw = fh.read(max_bytes)
             text = raw.decode("utf-8", errors="replace").strip()
             if text:
-                return filename, text
+                yield filename, text
         except OSError:
             continue
-    return None
 
 
 def _turn_workspace_from_config() -> tuple[str | None, str | None]:
@@ -99,7 +97,7 @@ class ProjectWorkspaceMiddleware(AgentMiddleware[Any, Any]):
             lines.append(
                 f"Chat attachments uploaded by the user are stored in {storage_label} (`{inbound_root}`), not inside the project repository; read attachments by their full absolute path unless the user asks to copy them into the project."
             )
-        instructions = _read_project_instructions(cwd)
+        instructions = next(iter_project_instructions(Path(cwd)), None)
         if instructions is not None:
             filename, text = instructions
             lines.append(f"\n### Project Instructions (`{filename}`)\n{text}")
@@ -131,4 +129,5 @@ __all__ = [
     "ProjectWorkspaceMiddleware",
     "WORKSPACE_CWD_KEY",
     "WORKSPACE_ID_KEY",
+    "iter_project_instructions",
 ]

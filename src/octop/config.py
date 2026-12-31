@@ -641,7 +641,7 @@ def _warn_retired_history_config() -> None:
     logger.warning("history_v2_enabled and OCTOP_HISTORY_V2_ENABLED are retired and ignored")
 
 
-def load_config(path: Path) -> OctopConfig:
+def load_config(path: Path, *, warn_retired_history: bool = True) -> OctopConfig:
     """Load ``config.json``; write defaults if absent. Apply env overrides.
 
     A corrupt file raises with the path and parser position named, and is never
@@ -671,7 +671,9 @@ def load_config(path: Path) -> OctopConfig:
         raw = {}
         database_in_file = False
 
-    if "history_v2_enabled" in raw or "OCTOP_HISTORY_V2_ENABLED" in os.environ:
+    if warn_retired_history and (
+        "history_v2_enabled" in raw or "OCTOP_HISTORY_V2_ENABLED" in os.environ
+    ):
         _warn_retired_history_config()
     merged = {**file_defaults, **raw}
     # Legacy key: prefer default_timezone when both are present in the file.
