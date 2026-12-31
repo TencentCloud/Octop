@@ -111,8 +111,12 @@ async def test_two_logins_to_same_account_stay_separate(tmp_path: Path) -> None:
 
     rows = {row.connection_id: row for row in repo.list_for_owner(uid)}
     assert set(rows) == {"CIDAAA", "CIDBBB"}
-    assert rows["CIDAAA"].display_name == "203.0.113.8"
-    assert rows["CIDBBB"].display_name == "198.51.100.7"
+    assert rows["CIDAAA"].display_name == "jubaoliang 的 Octop"
+    assert rows["CIDBBB"].display_name == "jubaoliang 的 Octop (2)"
+    assert rows["CIDAAA"].notes == (
+        "由对端发起。本侧只能改显示名、图标和描述。对话记录在专家所在侧。"
+    )
+    assert rows["CIDBBB"].notes == rows["CIDAAA"].notes
     assert rows["CIDAAA"].peer_client_host == "203.0.113.8"
     assert rows["CIDBBB"].peer_username == "jubaoliang"
 
@@ -129,7 +133,7 @@ async def test_two_logins_to_same_account_stay_separate(tmp_path: Path) -> None:
     assert kept.display_name == "家里的机器"
     assert kept.status == "connected"
     other = repo.get("CIDBBB")
-    assert other is not None and other.display_name == "198.51.100.7"
+    assert other is not None and other.display_name == "jubaoliang 的 Octop (2)"
     live_a = mgr._sessions.get("CIDAAA")
     live_b = mgr._sessions.get("CIDBBB")
     assert live_a is not None and not live_a.closed

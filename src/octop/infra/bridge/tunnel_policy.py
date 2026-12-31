@@ -50,6 +50,11 @@ _ACP_GLOBAL = re.compile(r"^/api/acp(?:/[^/]+)?$")
 _CRON_SETTINGS = re.compile(r"^/api/cron/settings$")
 _CONNECTOR_INSTANCES_LIST = re.compile(r"^/api/connector-instances$")
 
+# Live Control on the peer's desktop: what it still needs, and what it shows now.
+# The routes ask for the ``desktop`` permission of the connection owner. Setting
+# the desktop up stays on the peer.
+_COMPUTER_USE_GET = re.compile(r"^/api/computer-use/(?:status|screen)$")
+
 # Shared-link viewers may chat. Expert management (edit, start/stop, reload,
 # delete, workspace, skills, …) stays with the connection owner. The peer
 # executes the tunnel as that owner, so the hub must reject these writes.
@@ -72,8 +77,11 @@ def _normalize_path(path: str) -> str:
 def shared_viewer_may_tunnel(method: str, path: str) -> bool:
     """Whether a non-owner of a shared cloud-collab link may send this hop.
 
-    Reads are allowed. Writes are limited to the conversation surface.
+    Reads are allowed, except the owner's desktop. Writes are limited to the
+    conversation surface.
     """
+    if _COMPUTER_USE_GET.fullmatch(_normalize_path(path)):
+        return False
     verb = (method or "GET").upper()
     if verb in {"GET", "HEAD", "OPTIONS"}:
         return True
@@ -96,6 +104,9 @@ def is_tunnel_path_allowed(method: str, path: str) -> bool:
 
     if _BROWSER_HANDOFF.fullmatch(raw):
         return verb == "POST"
+
+    if _COMPUTER_USE_GET.fullmatch(raw):
+        return verb == "GET"
 
     if _AGENT_RESOURCE.fullmatch(raw):
         return verb in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"}

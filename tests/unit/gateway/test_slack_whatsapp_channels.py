@@ -63,8 +63,10 @@ async def test_quote_context_injected_for_new_and_enhanced_channels(channel_type
 async def test_slack_and_whatsapp_gateway_registration_and_webhooks(tmp_path, monkeypatch) -> None:
     from octop_gateway.channels.slack import SlackChannel, SlackConfig
     from octop_gateway.channels.whatsapp import WhatsAppChannel, WhatsAppConfig
-    from octop_gateway.manager import ChannelManager
     from octop_gateway.media import FileSystemMediaBackend
+    from octop_gateway.models import ImageContent
+
+    from octop.infra.gateway.media.staging import StagingChannelManager
 
     async def processor(msg):
         yield MessageEvent.completed()
@@ -75,7 +77,7 @@ async def test_slack_and_whatsapp_gateway_registration_and_webhooks(tmp_path, mo
     monkeypatch.setattr(WhatsAppChannel, "stop", AsyncMock())
 
     gateway = _make_gateway(tmp_path)
-    manager = ChannelManager(
+    manager = StagingChannelManager(
         processor=processor, media_backend=FileSystemMediaBackend(str(tmp_path))
     )
     gateway._channel_manager = manager
@@ -125,6 +127,12 @@ async def test_slack_and_whatsapp_gateway_registration_and_webhooks(tmp_path, mo
         assert isinstance(wa_ch._config, WhatsAppConfig)
         assert isinstance(waha_ch, WhatsAppChannel)
         assert waha_ch.provider == "waha"
+        # The SDK also generates names for outgoing photos without a filename.
+        # These should never expose an inbound staging key.
+        photo = ImageContent(url="https://example.org/photo.png", mime_type="image/png")
+        for channel in (slack_ch, wa_ch, waha_ch):
+            expected = type(channel)._resolve_media_filename(photo, 0, 123)
+            assert channel._resolve_media_filename(photo, 0, 123) == expected
         assert ChannelCreateSpec("slack1", "agent1", 1, ChannelKind.SLACK, "Slack").kind == "slack"
         assert (
             ChannelCreateSpec("wa1", "agent1", 1, ChannelKind.WHATSAPP, "WhatsApp").kind

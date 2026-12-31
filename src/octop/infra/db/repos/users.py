@@ -4,10 +4,21 @@ from __future__ import annotations
 
 import builtins
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from itertools import batched
+from typing import Any
 
 from octop.infra.db.pool import DatabasePool
-from octop.infra.db.repos._base import DbRow, bool_int, insert_returning_id, map_rows, now_ts
+from octop.infra.db.repos._base import (
+    DbRow,
+    bool_int,
+    insert_returning_id,
+    map_rows,
+    now_ts,
+    sql_in_placeholders,
+)
+from octop.infra.db.repos.search_outbox import SearchOutboxRepo
 
 
 def _parse_permissions(raw: object) -> builtins.list[str]:
@@ -106,8 +117,11 @@ class UserRow:
 
 
 class UserRepo:
-    def __init__(self, db: DatabasePool) -> None:
+    def __init__(
+        self, db: DatabasePool, search_outbox_repo: SearchOutboxRepo | None = None
+    ) -> None:
         self._db = db
+        self._search = search_outbox_repo or SearchOutboxRepo(db)
 
     def create(
         self,
@@ -150,6 +164,20 @@ class UserRepo:
         with self._db.connect() as conn:
             r = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return UserRow.from_row(r) if r else None
+
+    def get_names_many(self, user_ids: Iterable[int]) -> dict[int, tuple[str, str | None]]:
+        """Return only the public name fields needed by resource catalogs."""
+        names: dict[int, tuple[str, str | None]] = {}
+        with self._db.connect() as conn:
+            for batch in batched(dict.fromkeys(user_ids), 900):
+                placeholders = sql_in_placeholders(len(batch))
+                rows = conn.execute(
+                    f"SELECT id, username, display_name FROM users WHERE id IN ({placeholders})",
+                    batch,
+                ).fetchall()
+                for row in rows:
+                    names[int(row["id"])] = (row["username"], row["display_name"])
+        return names
 
     def get_by_username(self, username: str) -> UserRow | None:
         with self._db.connect() as conn:
@@ -302,13 +330,21 @@ class UserRepo:
         with self._db.transaction() as conn:
             conn.execute(f"UPDATE users SET {', '.join(fields)} WHERE id = ?", params)
 
-    def list(self, *, include_disabled: bool = False) -> builtins.list[UserRow]:
+    def list(
+        self,
+        *,
+        include_disabled: bool = False,
+        conn: Any | None = None,
+    ) -> builtins.list[UserRow]:
         sql = "SELECT * FROM users"
         if not include_disabled:
             sql += " WHERE disabled = 0"
         sql += " ORDER BY username"
-        with self._db.connect() as conn:
+        if conn is not None:
             rows = conn.execute(sql).fetchall()
+            return map_rows(rows, UserRow)
+        with self._db.connect() as local_conn:
+            rows = local_conn.execute(sql).fetchall()
         return map_rows(rows, UserRow)
 
     def set_disabled(self, user_id: int, disabled: bool) -> None:
@@ -353,9 +389,21 @@ class UserRepo:
                 (preferences_json, user_id),
             )
 
-    def set_role_name(self, user_id: int, role_name: str | None) -> None:
-        with self._db.transaction() as conn:
+    def set_role_name(
+        self,
+        user_id: int,
+        role_name: str | None,
+        *,
+        conn: Any | None = None,
+    ) -> None:
+        if conn is not None:
             conn.execute(
+                "UPDATE users SET role_name = ? WHERE id = ?",
+                (role_name, user_id),
+            )
+            return
+        with self._db.transaction() as local_conn:
+            local_conn.execute(
                 "UPDATE users SET role_name = ? WHERE id = ?",
                 (role_name, user_id),
             )
@@ -367,16 +415,37 @@ class UserRepo:
                 (avatar_icon, user_id),
             )
 
-    def set_permissions(self, user_id: int, permissions: builtins.list[str]) -> None:
+    def set_permissions(
+        self,
+        user_id: int,
+        permissions: builtins.list[str],
+        *,
+        conn: Any | None = None,
+    ) -> None:
         payload = json.dumps(permissions, ensure_ascii=False)
-        with self._db.transaction() as conn:
+        if conn is not None:
             conn.execute(
+                "UPDATE users SET permissions = ? WHERE id = ?",
+                (payload, user_id),
+            )
+            return
+        with self._db.transaction() as local_conn:
+            local_conn.execute(
                 "UPDATE users SET permissions = ? WHERE id = ?",
                 (payload, user_id),
             )
 
     def delete(self, user_id: int) -> None:
         with self._db.transaction() as conn:
+            agent_rows = conn.execute(
+                "SELECT agent_id FROM agents WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+            for row in agent_rows:
+                self._search.enqueue_if_activated_in_tx(
+                    conn, "delete_agent", agent_id=str(row["agent_id"])
+                )
+            self._search.enqueue_if_activated_in_tx(conn, "delete_user", user_id=user_id)
             conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
     def count(self) -> int:
@@ -442,8 +511,9 @@ class UserRepo:
         """
         ts = now if now is not None else now_ts()
         with self._db.transaction() as conn:
+            lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
             row = conn.execute(
-                "SELECT mfa_failed_count, mfa_locked_until FROM users WHERE id = ?",
+                "SELECT mfa_failed_count, mfa_locked_until FROM users WHERE id = ?" + lock,
                 (user_id,),
             ).fetchone()
             if row is None:
@@ -487,8 +557,9 @@ class UserRepo:
         """Increment failure count; lock when threshold reached. Returns retry_after seconds if locked."""
         ts = now if now is not None else now_ts()
         with self._db.transaction() as conn:
+            lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
             row = conn.execute(
-                "SELECT login_failed_count, login_locked_until FROM users WHERE id = ?",
+                "SELECT login_failed_count, login_locked_until FROM users WHERE id = ?" + lock,
                 (user_id,),
             ).fetchone()
             if row is None:

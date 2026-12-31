@@ -222,8 +222,8 @@ def test_install_script_is_pinned_and_carries_no_token(monkeypatch: pytest.Monke
 
     assert parsed_src.scheme == "https"
     assert parsed_src.hostname == "raw.githubusercontent.com"
-    assert parsed_src.path == "/TencentCloud/octop-memory/v1.0.7/plugins/harness/install.sh"
-    assert "OCTOP_MEMORY_REF:-v1.0.7" in body
+    assert parsed_src.path == "/TencentCloud/octop-memory/v1.0.8/plugins/harness/install.sh"
+    assert "OCTOP_MEMORY_REF:-v1.0.8" in body
     assert "getpass.getpass" in body
     assert "/main/" not in body
     assert "http://memory.internal:8790/mcp/" in body

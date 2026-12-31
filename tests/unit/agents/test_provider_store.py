@@ -276,6 +276,52 @@ def test_kind_to_protocol_maps_openai_compatible_kinds() -> None:
     assert KIND_TO_PROTOCOL["anthropic"] == "anthropic"
 
 
+def test_build_harness_configs_maps_chatgpt_oauth(store: ProviderStore) -> None:
+    store._provider_repo.create(
+        name="openai-codex",
+        kind="openai",
+        base_url="https://api.openai.com/v1",
+        api_key="oauth-token",
+        extra_json=json.dumps({"auth_mode": "chatgpt_plan"}),
+        models_json=json.dumps([{"id": "gpt-5.5", "name": "GPT", "enabled": True}]),
+    )
+    store._provider_repo.create(
+        name="legacy-flag",
+        kind="openai",
+        base_url="https://api.openai.com/v1",
+        api_key="oauth-token",
+        extra_json=json.dumps({"chatgpt_plan": True}),
+        models_json=json.dumps([{"id": "gpt-5.5", "name": "GPT", "enabled": True}]),
+    )
+    store._provider_repo.create(
+        name="legacy-url",
+        kind="openai",
+        base_url="https://chatgpt.com/backend-api/codex",
+        api_key="oauth-token",
+        models_json=json.dumps([{"id": "gpt-5.5", "name": "GPT", "enabled": True}]),
+    )
+    store._provider_repo.create(
+        name="openai",
+        kind="openai",
+        base_url="https://api.openai.com/v1",
+        api_key="sk-test",
+        models_json=json.dumps([{"id": "gpt-4o", "name": "GPT", "enabled": True}]),
+    )
+
+    configs = {item.id: item for item in store.build_harness_configs()}
+    fields = type(configs["openai-codex"]).__dataclass_fields__
+    for key in ("openai-codex", "legacy-flag", "legacy-url"):
+        cfg = configs[key]
+        if "stateless_responses" in fields:
+            assert cfg.stateless_responses is True
+            assert "temperature" in cfg.unsupported_params
+        else:
+            assert not hasattr(cfg, "auth_mode")
+    if "stateless_responses" in fields:
+        assert configs["openai"].stateless_responses is False
+        assert configs["openai"].unsupported_params == ()
+
+
 def test_build_harness_configs_skips_disabled(store: ProviderStore) -> None:
     pid = store._provider_repo.create(
         name="disabled",

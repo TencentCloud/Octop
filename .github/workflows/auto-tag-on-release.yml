@@ -1,23 +1,32 @@
 name: Auto Tag On Release Merge
 
+# Use standard `pull_request` (same-repo release/hotfix PRs merged into main)
+# instead of `pull_request_target`, which GitHub blocks by default in public
+# repositories with `startup_failure`.
 on:
-  pull_request_target:
+  pull_request:
+    branches:
+      - main
     types:
       - closed
+  workflow_dispatch:
 
-permissions:
-  contents: write
-  actions: write
+permissions: {}
 
 jobs:
   tag:
     name: Tag merged release PR
+    permissions:
+      contents: write
+      actions: write
     if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
       github.event.pull_request.merged == true &&
       github.event.pull_request.base.ref == 'main' &&
       (startsWith(github.event.pull_request.head.ref, 'release/') ||
       startsWith(github.event.pull_request.head.ref, 'hotfix/')) &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout merged main tip

@@ -15,12 +15,30 @@ export interface ClientSettings {
   themeBackground: "system" | "light" | "dark";
   /** Whether the shell update check should follow the stable channel only. */
   stableOnly: boolean;
+  /** System-wide shortcut for the Live Control capsule; empty turns it off. */
+  liveControlShortcut: string;
+}
+
+export interface LiveControlShortcut {
+  /** Electron accelerator; empty when the shortcut is turned off. */
+  accelerator: string;
+  /** False when another app already owns the combination. */
+  registered: boolean;
 }
 
 export interface PlatformInfo {
   platform: "darwin" | "win32" | "linux";
   arch: string;
   isDesktop: true;
+}
+
+export type ShellUpdatePhase = "downloading" | "stopping" | "installing" | "error";
+
+/** Progress for the settings page. The taskbar still mirrors the download. */
+export interface ShellUpdateProgress {
+  phase: ShellUpdatePhase;
+  /** 0–100 while a phase is moving; null when the phase has no quantity. */
+  percent: number | null;
 }
 
 export interface UpdateCheckResult {
@@ -55,11 +73,20 @@ export interface WindowChromeTheme {
   scheme?: "system" | "light" | "dark";
 }
 
+export type StarProbe =
+  | { kind: "already_starred" }
+  | { kind: "can_star"; login: string; ticket: string }
+  | { kind: "web" };
+export type StarResult = "starred" | "account_changed" | "unknown";
+
 export const IPC_CHANNELS = {
+  githubStarCheck: "octop:github-star:check",
+  githubStarSubmit: "octop:github-star:submit",
   getPlatformInfo: "octop:get-platform-info",
   openDirectoryPicker: "octop:open-directory-picker",
   openFilePicker: "octop:open-file-picker",
   onBackendReady: "octop:backend-ready",
+  updateProgress: "octop:update-progress",
   windowChromeTheme: "octop:window-chrome-theme",
   windowChromeFullscreen: "octop:window-chrome-fullscreen",
   clientSettingsGet: "octop:client-settings:get",
@@ -79,4 +106,15 @@ export const IPC_CHANNELS = {
   sessionRegister: "octop:session:register",
   sessionRenew: "octop:session:renew",
   sessionRevoke: "octop:session:revoke",
+  liveControlToggle: "octop:live-control:toggle",
+  liveControlHide: "octop:live-control:hide",
+  /** Page height in CSS pixels. The first one also shows the window. */
+  liveControlResize: "octop:live-control:resize",
+  liveControlReleaseFocus: "octop:live-control:release-focus",
+  /** Capsule asks for a Dashboard path; the shell forwards it to the main window. */
+  liveControlOpenInApp: "octop:live-control:open-in-app",
+  liveControlShown: "octop:live-control:shown",
+  liveControlHidden: "octop:live-control:hidden",
+  liveControlShortcutGet: "octop:live-control:shortcut-get",
+  liveControlShortcutSet: "octop:live-control:shortcut-set",
 } as const;

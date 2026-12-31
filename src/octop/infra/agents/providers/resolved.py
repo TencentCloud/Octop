@@ -10,6 +10,7 @@ from octop.infra.agents.providers.model_flags import (
     is_embedding_provider,
 )
 from octop.infra.agents.providers.reasoning import reasoning_capability
+from octop.infra.agents.providers.store import resolve_provider_display_name
 
 
 def _provider_extra(provider: Any) -> dict[str, Any] | None:
@@ -36,11 +37,13 @@ def list_resolved_models(providers: list[Any]) -> list[dict[str, Any]]:
             continue
         provider_name = str(getattr(provider, "name", "") or "")
         provider_api_key = str(getattr(provider, "api_key", "") or "") or None
+        extra = _provider_extra(provider)
+        provider_display_name = resolve_provider_display_name(extra)
         models = provider.get_models()
         if is_embedding_provider(
             provider_name=provider_name,
             provider_api_key=provider_api_key,
-            extra=_provider_extra(provider),
+            extra=extra,
             models=models,
         ):
             continue
@@ -58,6 +61,7 @@ def list_resolved_models(providers: list[Any]) -> list[dict[str, Any]]:
                 {
                     "provider_id": provider.id,
                     "provider_name": provider.name,
+                    "provider_display_name": provider_display_name,
                     "provider_kind": provider.kind,
                     "model": m["id"],
                     "name": m.get("name") or m["id"],

@@ -5,7 +5,9 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import secrets
 import shutil
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -102,11 +104,88 @@ def octop_browser_profiles_dir(paths: PathLayout | None = None) -> Path:
     return dest
 
 
+def _default_screenshot_filename(directory: Path) -> Path:
+    """Generate a unique timestamped screenshot filename inside *directory*."""
+    ts_ms = int(time.time() * 1000)
+    candidate = directory / f"octop-{ts_ms}.png"
+    if candidate.exists():
+        return directory / f"octop-{ts_ms}-{secrets.token_hex(3)}.png"
+    return candidate
+
+
+def resolve_agent_screenshot_path(
+    workspace_dir: Path,
+    raw_path: str | Path | None = None,
+) -> Path:
+    """Resolve a browser screenshot output path strictly within *workspace_dir*."""
+    ws = Path(workspace_dir).resolve()
+    shots_dir = agent_outbound_screenshots_dir(ws).resolve()
+
+    cleaned = "" if raw_path is None else str(raw_path).strip()
+    if "\x00" in cleaned:
+        raise ValueError("screenshot path must not contain null bytes")
+    if not cleaned:
+        return _default_screenshot_filename(shots_dir)
+
+    slash_norm = cleaned.replace("\\", "/")
+    if ".." in Path(slash_norm).parts:
+        raise ValueError("screenshot path must not contain '..'")
+
+    if slash_norm.startswith(("~", "/")) or Path(cleaned).is_absolute():
+        expanded = Path(cleaned).expanduser()
+        resolved_expanded = expanded.resolve()
+        if resolved_expanded.is_relative_to(ws):
+            candidate = resolved_expanded
+            if candidate in (ws, shots_dir) or candidate.is_dir():
+                target_dir = candidate if candidate.is_relative_to(shots_dir) else shots_dir
+                candidate = _default_screenshot_filename(target_dir)
+        else:
+            name = Path(slash_norm.rstrip("/")).name
+            if not name or name in {".", ".."} or slash_norm.endswith("/"):
+                candidate = _default_screenshot_filename(shots_dir)
+            else:
+                candidate = shots_dir / name
+    else:
+        rel = slash_norm
+        while rel.startswith("./"):
+            rel = rel[2:]
+        if rel in {"", ".", OUTBOUND_SCREENSHOTS_REL, f"{OUTBOUND_SCREENSHOTS_REL}/"}:
+            candidate = _default_screenshot_filename(shots_dir)
+        elif rel.startswith(f"{OUTBOUND_SCREENSHOTS_REL}/"):
+            sub = rel[len(OUTBOUND_SCREENSHOTS_REL) + 1 :]
+            if sub.endswith("/") or not sub:
+                target_dir = (shots_dir / sub.rstrip("/")) if sub.rstrip("/") else shots_dir
+                candidate = _default_screenshot_filename(target_dir)
+            else:
+                candidate = shots_dir / sub
+        elif rel.startswith("outbound/"):
+            if rel.endswith("/"):
+                candidate = _default_screenshot_filename(ws / rel.rstrip("/"))
+            else:
+                candidate = ws / rel
+        elif rel.endswith("/"):
+            candidate = _default_screenshot_filename(shots_dir / rel.rstrip("/"))
+        else:
+            candidate = shots_dir / rel
+
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(ws) or resolved in (ws, shots_dir):
+        raise ValueError("screenshot path must stay within the agent workspace")
+    if not resolved.parent.resolve().is_relative_to(ws):
+        raise ValueError("screenshot path must stay within the agent workspace")
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
 def configure_browser_screenshots_dir(screenshots_dir: Path) -> None:
     """Point octop-browser screenshot actions at an agent workspace directory."""
     resolved = screenshots_dir.resolve()
     resolved.mkdir(parents=True, exist_ok=True)
     os.environ["BROWSER_USE_SCREENSHOTS_DIR"] = str(resolved)
+    with contextlib.suppress(Exception):
+        from octop_browser.settings import settings as hb_settings  # noqa: PLC0415
+
+        hb_settings.screenshots_dir = resolved
     logger.debug("BROWSER_USE_SCREENSHOTS_DIR=%s", resolved)
 
 

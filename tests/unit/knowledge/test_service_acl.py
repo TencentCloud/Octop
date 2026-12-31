@@ -237,6 +237,35 @@ def test_rename_rejects_name_with_separator(service: KnowledgeService) -> None:
         service.rename_document(kb.id, folder.id, actor_user_id=owner, new_name="b/c")
 
 
+@pytest.mark.parametrize("new_name", [".", " . ", "..", " .. "])
+def test_rename_rejects_dot_names(service: KnowledgeService, new_name: str) -> None:
+    # #1609: "." normalized away and collapsed the folder into the root; ".." escaped it.
+    users = service._services.user_repo
+    owner = users.create(username="owner", password_hash="h", role="user")
+    kb = service.create_base(owner_user_id=owner, name="Docs")
+    folder = service.create_folder(kb.id, actor_user_id=owner, path="notes/sub")
+    root = service._services.knowledge_repo.get_document_by_path(kb.id, "notes")
+    assert root is not None
+    before = sorted(row.path for row in service._services.knowledge_repo.list_documents(kb.id))
+
+    for doc in (root, folder):
+        with pytest.raises(ValueError, match="invalid knowledge document name"):
+            service.rename_document(kb.id, doc.id, actor_user_id=owner, new_name=new_name)
+
+    after = sorted(row.path for row in service._services.knowledge_repo.list_documents(kb.id))
+    assert after == before == ["notes", "notes/sub"]
+
+
+def test_rename_allows_hidden_name(service: KnowledgeService) -> None:
+    users = service._services.user_repo
+    owner = users.create(username="owner", password_hash="h", role="user")
+    kb = service.create_base(owner_user_id=owner, name="Docs")
+    folder = service.create_folder(kb.id, actor_user_id=owner, path="notes")
+
+    renamed = service.rename_document(kb.id, folder.id, actor_user_id=owner, new_name=".notes")
+    assert renamed.path == ".notes"
+
+
 def test_rename_same_name_is_idempotent(service: KnowledgeService) -> None:
     users = service._services.user_repo
     owner = users.create(username="owner", password_hash="h", role="user")
@@ -416,8 +445,9 @@ def _two_bases(service: KnowledgeService) -> tuple[int, str, str]:
         if not row.is_dir:
             KnowledgeIndex(kb_id).replace_doc_chunks(row.id, [f"text of {row.path}"], [[1.0, 0.0]])
             repo.update_document(row.id, status="ready", chunk_count=1)
-    repo.update_base(kb_id, embedding_dim=2)
+    repo.update_base(kb_id, embedding_model="model", embedding_dim=2)
     target = service.create_base(owner_user_id=owner, name="Target")
+    repo.update_base(target.id, embedding_model="model", embedding_dim=2)
     service.create_folder(target.id, actor_user_id=owner, path="inbox")
     return owner, kb_id, target.id
 
@@ -469,10 +499,23 @@ def test_move_folder_to_another_base_takes_its_subtree(service: KnowledgeService
     assert (repo.get_base(kb_id).doc_count, repo.get_base(target_id).doc_count) == (0, 2)
 
 
-def test_move_to_a_base_with_another_model_indexes_again(service: KnowledgeService) -> None:
+@pytest.mark.parametrize(
+    ("source_model", "source_dim", "target_model", "target_dim"),
+    [
+        ("model", 2, "other-model", 2),
+        ("", 2, "", 2),
+        ("model", 2, "model", 3),
+        ("model", 2, "model", 0),
+        ("model", 0, "model", 0),
+    ],
+)
+def test_move_without_matching_known_embeddings_indexes_again(
+    service: KnowledgeService, source_model, source_dim, target_model, target_dim
+) -> None:
     owner, kb_id, target_id = _two_bases(service)
     repo = service._services.knowledge_repo
-    repo.update_base(target_id, embedding_model="other-model")
+    repo.update_base(kb_id, embedding_model=source_model, embedding_dim=source_dim)
+    repo.update_base(target_id, embedding_model=target_model, embedding_dim=target_dim)
     doc = repo.get_document_by_path(kb_id, "notes/readme.md")
 
     moved = service.move_document(

@@ -104,6 +104,9 @@ async def test_deferred_verify_password_then_bind(tmp_octop_home: Path) -> None:
         health = await client.get("/api/health")
         assert health.status_code == 200
         assert health.json()["db"] is False
+        readiness = await client.get("/api/health/ready")
+        assert readiness.status_code == 503
+        assert readiness.json() == {"status": "unready"}
 
         pw = read_password(tmp_octop_home)
         assert pw is not None
@@ -128,6 +131,9 @@ async def test_deferred_verify_password_then_bind(tmp_octop_home: Path) -> None:
         assert applied.status_code == 200, applied.text
         assert srv.database_bound is True
         assert (tmp_octop_home / "octop.db").is_file()
+        readiness = await client.get("/api/health/ready")
+        assert readiness.status_code == 200
+        assert readiness.json() == {"status": "ready"}
 
         status2 = await client.get("/api/setup/status")
         assert status2.json()["database_bound"] is True
@@ -139,6 +145,24 @@ async def test_deferred_verify_password_then_bind(tmp_octop_home: Path) -> None:
             headers={"Authorization": f"Bearer {tok}"},
         )
         assert created.status_code == 201, created.text
+
+        # Another Octop can use this one right away, without a restart.
+        user = srv.services.user_repo.get(created.json()["id"])
+        connection = srv.services.bridge_connection_repo.upsert_reverse(
+            connection_id="LINK01",
+            owner_user_id=user.id,
+            peer_base_url="http://peer.test",
+            peer_username="peer",
+            display_name="peer",
+            notes=None,
+            status="connected",
+            peer_client_host=None,
+        )
+        assert connection is not None
+        answer = await srv.app_runtime.bridge_manager._handle_inbound_tunnel(
+            "LINK01", {"method": "GET", "path": "/api/agents"}
+        )
+        assert answer["status"] == 200, answer
 
 
 @pytest.mark.asyncio

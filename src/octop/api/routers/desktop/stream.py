@@ -14,6 +14,7 @@ from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 
 from octop.api.deps import resolve_user_from_token
+from octop.infra.control.computer_use import picked_remote_display
 from octop.infra.control.desktop.input import canvas_to_screen, run_desktop_action
 from octop.infra.control.desktop.session import (
     DesktopSession,
@@ -52,11 +53,24 @@ def _clamp_stream_params(quality: int, max_fps: float) -> tuple[int, float]:
 
 
 async def _send_json(ws: WebSocket, payload: dict[str, Any]) -> None:
-    if ws.application_state == WebSocketState.CONNECTED:
-        await ws.send_text(json.dumps(payload))
+    if ws.application_state != WebSocketState.CONNECTED:
+        return
+    # JPEG frames are large. Dumping them on the loop stalls dashboard page loads.
+    if payload.get("type") == "frame":
+        text = await asyncio.to_thread(json.dumps, payload)
+    else:
+        text = json.dumps(payload)
+    if ws.application_state != WebSocketState.CONNECTED:
+        return
+    await ws.send_text(text)
 
 
 def _resolve_display() -> str | None:
+    # Computer use was pointed at the virtual remote desktop: show that one, so
+    # the user watches the desktop the expert operates.
+    picked = picked_remote_display()
+    if picked:
+        return picked
     status = desktop_status()
     if status.display:
         return status.display

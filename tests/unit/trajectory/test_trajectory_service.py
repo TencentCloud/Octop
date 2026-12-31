@@ -315,6 +315,43 @@ def test_observe_assigns_turn_id_and_wall_clock_ts(tmp_path: Path) -> None:
     assert events[1].ts > 0
 
 
+def test_synthesized_turn_seq_resumes_after_restart(tmp_path: Path) -> None:
+    service, _bus = _service(tmp_path)
+    service.observe_chunk("A1", "T1", {"type": "user", "content": "first"})
+    service.observe_chunk(
+        "A1",
+        "T1",
+        {"type": "token", "node": "agent", "content": "hello"},
+    )
+    service.observe_chunk("A1", "T1", {"type": "user", "content": "second"})
+
+    db = SqlitePool(tmp_path / "octop.db")
+    restarted = TrajectoryService(TrajectoryStore(TrajectoryEventRepo(db)), TrajectoryLiveBus())
+    restarted.observe_chunk("A1", "T1", {"type": "user", "content": "third"})
+
+    events = restarted.list_events("T1", before_seq=None, limit=20, kinds=None)
+    assert [event.turn_id for event in events if event.kind == "user"] == [
+        "T1:turn:1",
+        "T1:turn:2",
+        "T1:turn:3",
+    ]
+
+
+def test_replace_store_resumes_turn_seq(tmp_path: Path) -> None:
+    service, _bus = _service(tmp_path)
+    service.observe_chunk("A1", "T1", {"type": "user", "content": "first"})
+
+    db = SqlitePool(tmp_path / "octop.db")
+    service.replace_store(TrajectoryStore(TrajectoryEventRepo(db)))
+    service.observe_chunk("A1", "T1", {"type": "user", "content": "second"})
+
+    events = service.list_events("T1", before_seq=None, limit=10, kinds=None)
+    assert [event.turn_id for event in events if event.kind == "user"] == [
+        "T1:turn:1",
+        "T1:turn:2",
+    ]
+
+
 def test_observe_tool_result_records_tool_duration_ms(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

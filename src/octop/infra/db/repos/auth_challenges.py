@@ -141,8 +141,9 @@ class AuthChallengeRepo:
         """Bump attempts; burn (consume) when ``max_attempts`` is reached."""
         ts = now if now is not None else now_ts()
         with self._db.transaction() as conn:
+            lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
             r = conn.execute(
-                "SELECT * FROM auth_challenges WHERE id = ? AND consumed_at IS NULL",
+                "SELECT * FROM auth_challenges WHERE id = ? AND consumed_at IS NULL" + lock,
                 (challenge_id,),
             ).fetchone()
             if r is None:

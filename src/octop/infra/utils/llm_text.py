@@ -7,6 +7,7 @@ manifest generation so text extraction and invoke timing stay consistent.
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from typing import Any
 
@@ -109,6 +110,21 @@ def llm_text_content(result: Any) -> str:
     return strip_thinking(str(content or ""))
 
 
+async def ainvoke_text_with_message(
+    llm: Any,
+    messages: list[Any],
+    *,
+    timeout: float | None = 30.0,
+) -> tuple[str, Any]:
+    """Invoke *llm* with *messages* and return ``(stripped_text, raw_message)``."""
+    coro = llm.ainvoke(messages)
+    if timeout is None:
+        result = await coro
+    else:
+        result = await asyncio.wait_for(coro, timeout=timeout)
+    return llm_text_content(result), result
+
+
 async def ainvoke_text(
     llm: Any,
     messages: list[Any],
@@ -120,9 +136,102 @@ async def ainvoke_text(
     When *timeout* is set, wraps ``ainvoke`` in ``asyncio.wait_for``
     (same pattern as chat polish). Pass ``timeout=None`` to wait unbound.
     """
-    coro = llm.ainvoke(messages)
-    if timeout is None:
-        result = await coro
-    else:
-        result = await asyncio.wait_for(coro, timeout=timeout)
-    return llm_text_content(result)
+    text, _raw = await ainvoke_text_with_message(llm, messages, timeout=timeout)
+    return text
+
+
+def _next_non_space(text: str, start: int) -> int:
+    idx = start
+    n = len(text)
+    while idx < n and text[idx].isspace():
+        idx += 1
+    return idx
+
+
+def _is_likely_json_value_start(ch: str | None) -> bool:
+    return ch is not None and len(ch) > 0 and (ch in '"[]{}tfn-' or ch.isdigit())
+
+
+def repair_unescaped_json_quotes(text: str) -> str:
+    """Escape unescaped inner double quotes inside JSON string values."""
+    stack: list[str] = []
+    in_string = False
+    is_key_string = False
+    expecting_key = False
+    out: list[str] = []
+    i = 0
+    n = len(text)
+
+    while i < n:
+        ch = text[i]
+        if in_string:
+            if ch == "\\":
+                out.append(ch)
+                if i + 1 < n:
+                    out.append(text[i + 1])
+                    i += 2
+                    continue
+                i += 1
+                continue
+            if ch == '"':
+                next_idx = _next_non_space(text, i + 1)
+                next_ch = text[next_idx] if next_idx < n else None
+                if is_key_string:
+                    closes = next_ch == ":"
+                elif next_ch is None or next_ch in "}]":
+                    closes = True
+                elif next_ch == ",":
+                    after_comma = _next_non_space(text, next_idx + 1)
+                    closes = _is_likely_json_value_start(
+                        text[after_comma] if after_comma < n else None
+                    )
+                else:
+                    closes = False
+                if closes:
+                    in_string = False
+                    out.append('"')
+                else:
+                    out.append('\\"')
+                i += 1
+                continue
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == '"':
+            in_string = True
+            is_key_string = bool(stack and stack[-1] == "{" and expecting_key)
+            out.append(ch)
+        elif ch == "{":
+            stack.append("{")
+            expecting_key = True
+            out.append(ch)
+        elif ch == "[":
+            stack.append("[")
+            expecting_key = False
+            out.append(ch)
+        elif ch in "}]":
+            if stack:
+                stack.pop()
+            expecting_key = False
+            out.append(ch)
+        elif ch == ":":
+            expecting_key = False
+            out.append(ch)
+        elif ch == ",":
+            expecting_key = bool(stack and stack[-1] == "{")
+            out.append(ch)
+        else:
+            out.append(ch)
+        i += 1
+
+    return "".join(out)
+
+
+def loads_llm_json(raw: str) -> Any:
+    """Parse JSON from model tool args, repairing unescaped inner quotes if needed."""
+    text = raw.strip()
+    try:
+        return json.loads(text)
+    except ValueError:
+        return json.loads(repair_unescaped_json_quotes(text))

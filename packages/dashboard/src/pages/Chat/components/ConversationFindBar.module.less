@@ -1,0 +1,113 @@
+.bar {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 338px;
+  max-width: 100%;
+  min-width: 0;
+  gap: 1px;
+  padding: 3px 4px 3px 11px;
+  color: var(--fn-text-secondary);
+  background: var(--fn-bg-primary);
+  border: 1px solid var(--fn-border-strong);
+  border-radius: 11px;
+  box-shadow: var(--fn-shadow-xs);
+
+  &:focus-within {
+    border-color: var(--fn-text-tertiary);
+    box-shadow: 0 0 0 2px var(--fn-bg-selected);
+  }
+
+  > svg {
+    flex: none;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 2px 0;
+    margin-inline: 7px 6px;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--fn-text-primary);
+    background: transparent;
+    border: none;
+    outline: none;
+  }
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+
+    &:enabled:hover {
+      color: var(--fn-text-primary);
+      background: var(--fn-bg-selected);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--fn-border-focus);
+      outline-offset: -1px;
+    }
+
+    &:disabled {
+      opacity: 0.38;
+      cursor: default;
+    }
+  }
+}
+
+.status {
+  flex: none;
+  max-width: 44%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+
+  &:not(:empty) {
+    border-inline-end: 1px solid var(--fn-border-primary);
+    padding-inline: 2px 9px;
+    margin-inline-end: 3px;
+  }
+}
+
+@container chat-main (max-width: 535px) {
+  .bar {
+    width: 100%;
+    padding-inline-start: 8px;
+  }
+}
+
+@container chat-main (max-width: 335px) {
+  .bar > svg {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .bar {
+    padding-block: 0;
+
+    input {
+      font-size: 16px;
+    }
+
+    button {
+      width: 36px;
+      height: 40px;
+    }
+  }
+}

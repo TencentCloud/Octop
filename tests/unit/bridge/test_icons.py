@@ -8,11 +8,11 @@ from octop.infra.bridge.icons import bridge_avatar_api_path, rewrite_remote_icon
 def test_keeps_bundled_expert_avatars() -> None:
     assert (
         rewrite_remote_icon_url(
-            "/experts/avatars/scene-healthcare.svg",
+            "/experts/avatars/cvm-ai-doctor.svg",
             remote_agent_id="01REMOTE",
             bridge_agent_id="bridge:CID:01REMOTE",
         )
-        == "/experts/avatars/scene-healthcare.svg"
+        == "/experts/avatars/cvm-ai-doctor.svg"
     )
 
 

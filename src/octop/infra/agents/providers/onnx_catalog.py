@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from octop.infra.agents.providers.onnx_windows import windows_embedding_probe
+
 # Finnie Memory page defaults (recommended).
 ONNX_PRESET_MODEL_IDS: tuple[str, ...] = (
     "BAAI/bge-small-zh-v1.5",
@@ -79,14 +81,18 @@ def _model_entry(
 
 
 def _fastembed_meta_map() -> dict[str, dict[str, Any]]:
-    try:
-        from fastembed import TextEmbedding
-    except ImportError:
-        return {}
-    try:
-        raw = TextEmbedding.list_supported_models()
-    except Exception:
-        return {}
+    probe = windows_embedding_probe()
+    if probe is not None:
+        raw = probe.models
+    else:
+        try:
+            from fastembed import TextEmbedding
+        except ImportError:
+            return {}
+        try:
+            raw = TextEmbedding.list_supported_models()
+        except Exception:
+            return {}
     out: dict[str, dict[str, Any]] = {}
     for item in raw or []:
         if not isinstance(item, dict):

@@ -17,7 +17,7 @@ from octop.infra.backend.tos_backend import tos_backend_from_spec
 
 
 def materialize_octop_specs(spec: Any) -> Any:
-    """Replace ``type=tos`` nodes with live backends. Other specs pass through."""
+    """Replace Octop-owned spec nodes with live backends. Other specs pass through."""
     if not isinstance(spec, dict):
         return spec
     kind = str(spec.get("type") or "").lower()

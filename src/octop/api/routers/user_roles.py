@@ -36,12 +36,16 @@ from octop.infra.users.resource_policy import (
     allowed_backend_types_of,
     assert_default_backend_allowed,
     default_backend_type_of,
+    format_token_quota,
     max_agents_of,
     normalize_allowed_backend_types,
     normalize_default_backend_type,
     normalize_max_agents,
+    normalize_token_period,
     normalize_token_quota,
     normalize_workspace_root_dir,
+    parse_token_quota_strict,
+    token_period_of,
     token_quota_of,
     workspace_root_dir_of,
 )
@@ -143,6 +147,7 @@ def _policies_from_fields(
     *,
     workspace_root_dir: str | None,
     token_quota: int | None,
+    token_period: Any = None,
     max_agents: int | None,
     allowed_backend_types: Any,
     default_backend_type: Any = None,
@@ -153,7 +158,8 @@ def _policies_from_fields(
         items.append((POLICY_WORKSPACE_ROOT_DIR, root))
     quota = normalize_token_quota(token_quota)
     if quota is not None:
-        items.append((POLICY_TOKEN_QUOTA, str(quota)))
+        period = normalize_token_period(token_period)
+        items.append((POLICY_TOKEN_QUOTA, format_token_quota(quota, period) or str(quota)))
     agents = normalize_max_agents(max_agents)
     if agents is not None:
         items.append((POLICY_MAX_AGENTS, str(agents)))
@@ -176,9 +182,17 @@ def _policies_from_items(items: list[PolicyItem]) -> list[tuple[str, str]]:
             status=400,
         )
     by_name = {item.name: item.value for item in items}
+    raw_quota = by_name.get(POLICY_TOKEN_QUOTA)
+    quota = None
+    period = None
+    if raw_quota is not None:
+        rule = parse_token_quota_strict(raw_quota)
+        quota = rule.limit
+        period = rule.period
     return _policies_from_fields(
         workspace_root_dir=by_name.get(POLICY_WORKSPACE_ROOT_DIR),
-        token_quota=token_quota_of(by_name.get(POLICY_TOKEN_QUOTA)),
+        token_quota=quota,
+        token_period=period,
         max_agents=max_agents_of(by_name.get(POLICY_MAX_AGENTS)),
         allowed_backend_types=by_name.get(POLICY_ALLOWED_BACKEND_TYPES),
         default_backend_type=by_name.get(POLICY_DEFAULT_BACKEND_TYPE),
@@ -204,6 +218,7 @@ def public_role(row: UserRoleRow, *, avatar_url: str | None = None) -> dict[str,
         policies: list[dict[str, str]] = []
         workspace_root_dir = None
         token_quota = None
+        token_period = None
         max_agents = None
         allowed_backend_types = None
         default_backend_type = None
@@ -213,6 +228,7 @@ def public_role(row: UserRoleRow, *, avatar_url: str | None = None) -> dict[str,
         policies = [{"name": name, "value": value} for name, value in row.policies]
         workspace_root_dir = workspace_root_dir_of(row.policy_value(POLICY_WORKSPACE_ROOT_DIR))
         token_quota = token_quota_of(row.policy_value(POLICY_TOKEN_QUOTA))
+        token_period = token_period_of(row.policy_value(POLICY_TOKEN_QUOTA))
         max_agents = max_agents_of(row.policy_value(POLICY_MAX_AGENTS))
         allowed_backend_types = allowed_backend_types_of(
             row.policy_value(POLICY_ALLOWED_BACKEND_TYPES)
@@ -231,6 +247,7 @@ def public_role(row: UserRoleRow, *, avatar_url: str | None = None) -> dict[str,
         "immutable": row.is_admin,
         "workspace_root_dir": workspace_root_dir,
         "token_quota": token_quota,
+        "token_period": token_period,
         "max_agents": max_agents,
         "allowed_backend_types": allowed_backend_types,
         "default_backend_type": default_backend_type,
@@ -305,17 +322,18 @@ async def patch_user_role(
     if "description" in body.model_fields_set:
         description = _clean_description(body.description)
     avatar_icon: str | None | object = ...
-    if "avatar_icon" in body.model_fields_set:
-        from octop.infra.users.profile_avatar import clean_avatar_icon, delete_profile_avatar
+    avatar_icon_updated = "avatar_icon" in body.model_fields_set
+    if avatar_icon_updated:
+        from octop.infra.users.profile_avatar import clean_avatar_icon
 
         avatar_icon = clean_avatar_icon(body.avatar_icon)
-        delete_profile_avatar(server.services.avatars("role"), user_role_id)
     if current.is_admin:
         if name is None and description is ... and avatar_icon is ...:
             return _public(server, current)
         try:
-            updated = _repo(server).update(
+            updated = await server.user_manager.update_role_template_and_sync(
                 user_role_id,
+                actor=actor.username,
                 user_role_name=name,
                 description=description,
                 avatar_icon=avatar_icon,
@@ -323,7 +341,10 @@ async def patch_user_role(
         except ValueError as exc:
             _name_taken(exc)
             raise
-        assert updated is not None
+        if avatar_icon_updated:
+            from octop.infra.users.profile_avatar import delete_profile_avatar
+
+            delete_profile_avatar(server.services.avatars("role"), user_role_id)
         server.services.audit_repo.write(
             actor=actor.username,
             action="user_role.update",
@@ -338,19 +359,24 @@ async def patch_user_role(
         except ValueError as exc:
             raise OctopError(ErrorCode.FORBIDDEN, str(exc), status=400) from exc
         assert_can_assign_permissions(actor, permissions)
+    policies = _policies_for_write(body)
     try:
-        updated = _repo(server).update(
+        updated = await server.user_manager.update_role_template_and_sync(
             user_role_id,
+            actor=actor.username,
             user_role_name=name,
             description=description,
             permissions=permissions,
-            policies=_policies_for_write(body),
+            policies=policies,
             avatar_icon=avatar_icon,
         )
     except ValueError as exc:
         _name_taken(exc)
         raise
-    assert updated is not None
+    if avatar_icon_updated:
+        from octop.infra.users.profile_avatar import delete_profile_avatar
+
+        delete_profile_avatar(server.services.avatars("role"), user_role_id)
     server.services.audit_repo.write(
         actor=actor.username,
         action="user_role.update",

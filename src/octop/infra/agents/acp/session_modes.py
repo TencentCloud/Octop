@@ -185,6 +185,37 @@ _CATALOG: dict[str, tuple[AcpSessionMode, ...]] = {
             "Skips all approval prompts.",
         ),
     ),
+    # Ids advertised by ``agy acp`` session/new.
+    "antigravity": (
+        _mode(
+            "default",
+            "默认",
+            "Default",
+            "改文件和运行命令前先询问，遵循你的权限设置。",
+            "Asks before edits and commands, per your permission settings.",
+        ),
+        _mode(
+            "accept-edits",
+            "接受编辑",
+            "Accept edits",
+            "工作区里的文件修改不再询问。",
+            "Approves file edits in the workspace without asking.",
+        ),
+        _mode(
+            "auto",
+            "自动",
+            "Auto",
+            "自动批准文件修改和安全命令，不可逆操作仍会询问。",
+            "Approves edits and safe commands. Asks before irreversible actions.",
+        ),
+        _mode(
+            "plan",
+            "规划",
+            "Plan",
+            "执行任务前先仔细规划。",
+            "Plans carefully before executing a task.",
+        ),
+    ),
 }
 
 

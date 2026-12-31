@@ -22,6 +22,8 @@ from octop.infra.db.repos.channels import ChannelRepo
 from octop.infra.db.repos.connectors import ConnectorRepo
 from octop.infra.db.repos.control_files import ControlFileRepo
 from octop.infra.db.repos.cron import CronJobRepo
+from octop.infra.db.repos.cron_runs import CronRunRepo
+from octop.infra.db.repos.hitl_pending import HitlPendingRepo
 from octop.infra.db.repos.invites import InviteRepo
 from octop.infra.db.repos.knowledge import KnowledgeRepo
 from octop.infra.db.repos.proactive_care_config import ProactiveCareConfigRepo
@@ -29,6 +31,7 @@ from octop.infra.db.repos.profile_avatars import ProfileAvatarRepo
 from octop.infra.db.repos.providers import ProviderRepo
 from octop.infra.db.repos.published_experts import PublishedExpertRepo
 from octop.infra.db.repos.resource_group_grants import ResourceGroupGrantRepo
+from octop.infra.db.repos.search_outbox import SearchOutboxRepo
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.db.repos.sessions import SessionRepo
 from octop.infra.db.repos.settings import SettingsRepo
@@ -47,6 +50,7 @@ from octop.infra.db.repos.user_totp import UserTotpRepo
 from octop.infra.db.repos.user_webauthn import UserWebauthnRepo
 from octop.infra.db.repos.users import UserRepo
 from octop.infra.db.repos.voice_providers import VoiceProviderRepo
+from octop.infra.db.repos.workspaces import WorkspaceRepo
 from octop.infra.utils.paths import PathLayout
 
 
@@ -61,9 +65,12 @@ class RepoBundle:
     provider_repo: SealedProviderRepo
     channel_repo: ChannelRepo
     cron_repo: CronJobRepo
+    cron_run_repo: CronRunRepo
+    hitl_pending_repo: HitlPendingRepo
     session_repo: SessionRepo
     thread_repo: ThreadRepo
     thread_message_repo: ThreadMessageRepo
+    search_outbox_repo: SearchOutboxRepo
     thread_share_repo: ThreadShareRepo
     trajectory_event_repo: TrajectoryEventRepo
     secret_repo: SecretRepo
@@ -89,22 +96,27 @@ class RepoBundle:
     auth_challenge_repo: AuthChallengeRepo
     profile_avatar_repo: ProfileAvatarRepo
     control_file_repo: ControlFileRepo
+    workspace_repo: WorkspaceRepo | None = None
 
     @classmethod
     def from_pool(cls, db: DatabasePool) -> RepoBundle:
         secret_repo = SecretRepo(db)
+        search_outbox_repo = SearchOutboxRepo(db)
         return cls(
             db=db,
-            user_repo=UserRepo(db),
+            user_repo=UserRepo(db, search_outbox_repo),
             user_policy_repo=UserPolicyRepo(db),
             invite_repo=InviteRepo(db),
-            agent_repo=AgentRepo(db),
+            agent_repo=AgentRepo(db, search_outbox_repo),
             provider_repo=SealedProviderRepo(ProviderRepo(db), secret_repo),
             channel_repo=ChannelRepo(db),
             cron_repo=CronJobRepo(db),
+            cron_run_repo=CronRunRepo(db),
+            hitl_pending_repo=HitlPendingRepo(db),
             session_repo=SessionRepo(db),
-            thread_repo=ThreadRepo(db),
-            thread_message_repo=ThreadMessageRepo(db),
+            thread_repo=ThreadRepo(db, search_outbox_repo),
+            thread_message_repo=ThreadMessageRepo(db, search_outbox_repo),
+            search_outbox_repo=search_outbox_repo,
             thread_share_repo=ThreadShareRepo(db),
             trajectory_event_repo=TrajectoryEventRepo(db),
             secret_repo=secret_repo,
@@ -130,6 +142,7 @@ class RepoBundle:
             auth_challenge_repo=AuthChallengeRepo(db),
             profile_avatar_repo=ProfileAvatarRepo(db),
             control_file_repo=ControlFileRepo(db),
+            workspace_repo=WorkspaceRepo(db),
         )
 
 
@@ -172,6 +185,14 @@ class SharedServices:
         return self.repos.cron_repo
 
     @property
+    def cron_run_repo(self) -> CronRunRepo:
+        return self.repos.cron_run_repo
+
+    @property
+    def hitl_pending_repo(self) -> HitlPendingRepo:
+        return self.repos.hitl_pending_repo
+
+    @property
     def session_repo(self) -> SessionRepo:
         return self.repos.session_repo
 
@@ -182,6 +203,10 @@ class SharedServices:
     @property
     def thread_message_repo(self) -> ThreadMessageRepo:
         return self.repos.thread_message_repo
+
+    @property
+    def search_outbox_repo(self) -> SearchOutboxRepo:
+        return self.repos.search_outbox_repo
 
     @property
     def thread_share_repo(self) -> ThreadShareRepo:
@@ -270,6 +295,13 @@ class SharedServices:
     @property
     def control_file_repo(self) -> ControlFileRepo:
         return self.repos.control_file_repo
+
+    @property
+    def workspace_repo(self) -> WorkspaceRepo:
+        repo = self.repos.workspace_repo
+        if repo is None:
+            return WorkspaceRepo(self.repos.db)
+        return repo
 
     def avatars(self, kind: str) -> Any:
         from octop.infra.users.profile_avatar import AvatarNamespace

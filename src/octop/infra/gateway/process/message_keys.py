@@ -13,6 +13,8 @@ from octop.infra.utils.weixin_context import with_weixin_send_token
 
 # Persisted on HumanMessage.additional_kwargs for dashboard history UI.
 COMPOSER_CTX_KEY = "octop_composer_context"
+# A drained correction is still part of the preceding user turn.
+STEER_CONTINUATION_KEY = "octop_steer_continuation"
 INBOUND_ATTACHMENTS_KEY = "octop_inbound_attachments"
 # Who sent this user turn. Shared conversations render a different portrait per person.
 AUTHOR_USER_ID_KEY = "octop_author_user_id"
@@ -137,6 +139,26 @@ def resolve_user_id_for_message(
     if agent_owner_id is not None and agent_owner_id > 0:
         return agent_owner_id
     return 0
+
+
+def conversation_api_user_id(msg: InboundMessage) -> int | None:
+    """Octop user who may call ``octop_api`` for this message, or ``None``.
+
+    Dashboard, CLI, and MCP put the Octop user id in ``subject_id``. External IM
+    subjects are a different identity space, so a numeric id there is not an
+    Octop user and must not inherit the agent owner's API permissions.
+    """
+    if msg.channel_type not in (
+        ThreadRegistry.CHANNEL_DASHBOARD,
+        ThreadRegistry.CHANNEL_CLI,
+        ThreadRegistry.CHANNEL_MCP,
+    ):
+        return None
+    try:
+        user_id = int(subject_id_from_message(msg))
+    except (ValueError, TypeError):
+        return None
+    return user_id if user_id > 0 else None
 
 
 def subject_id_from_message(msg: InboundMessage) -> str:

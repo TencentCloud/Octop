@@ -10,7 +10,7 @@ import re
 import shutil
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from logging.handlers import TimedRotatingFileHandler
@@ -29,6 +29,7 @@ from octop.infra.control.mobile.config_probe import ensure_mobile_capabilities_p
 from octop.infra.cron.manager import CronManager
 from octop.infra.db.factory import open_database, should_defer_control_plane_db
 from octop.infra.db.migrate import run_migrations
+from octop.infra.db.pool import ReadinessProbe
 from octop.infra.db.services import SharedServices, build_shared_services
 from octop.infra.gateway.gateway import Gateway
 from octop.infra.proactive.scheduler import ProactiveCareScheduler
@@ -43,14 +44,59 @@ if TYPE_CHECKING:
     from octop.infra.auth.ldap.service import LdapAuthService
     from octop.infra.auth.ldap.throttle import LdapBindThrottle
     from octop.infra.auth.sso.service import SsoService
+    from octop.infra.auth.tencent_cloud.service import TencentCloudAuthService
     from octop.infra.db.services import SharedServices
     from octop.infra.history.trajectory.service import TrajectoryService
+    from octop.infra.tailscale import TailscaleManager
 
 logger = logging.getLogger(__name__)
+
+
+def _project_search_legacy(registry: Any, worker: Any, agent_id: str, thread_id: str) -> Any:
+    from octop.infra.search.worker import project_legacy_thread
+
+    bind_id = worker._bind_id
+    services = worker.services
+    db = services.db
+    token = worker._lease_token
+
+    def _guard() -> bool:
+        return (
+            worker._bind_id == bind_id
+            and worker.services is services
+            and services.db is db
+            and worker._lease_token == token
+            and worker._lease_alive()
+        )
+
+    def _publish(*args: Any, **kwargs: Any) -> Any:
+        worker._begin_write()
+        try:
+            return services.thread_message_repo.replace_all(*args, **kwargs)
+        finally:
+            worker._end_write()
+
+    return project_legacy_thread(
+        registry, services, agent_id, thread_id, guard=_guard, publish=_publish
+    )
+
+
+def _maybe_build_search_service(services: SharedServices, worker: Any) -> Any | None:
+    """Mount GlobalSearchService when PR 3 is present; ignore only a missing module."""
+    try:
+        from octop.infra.search.service import GlobalSearchService
+    except ModuleNotFoundError as exc:
+        missing = exc.name or ""
+        if missing in {"octop.infra.search.service", "octop.infra.search"}:
+            return None
+        raise
+    return GlobalSearchService(services=services, worker=worker)
+
 
 # Default 100 MiB per active log file before size-triggered rollover (in addition to daily).
 DEFAULT_LOG_MAX_BYTES = 100 * 1024 * 1024
 DEFAULT_LOG_RETENTION_DAYS = 14
+_READINESS_TIMEOUT_SECONDS = 2.0
 
 
 class SizeTimedRotatingFileHandler(TimedRotatingFileHandler):
@@ -272,6 +318,42 @@ def _purge_stale_logs(log_dir: Path, retention_days: int) -> None:
                 entry.unlink()
 
 
+_SENSITIVE_QUERY_RE = re.compile(
+    r"(?i)([?&](?:token|access_token|refresh_token|api_key|apikey|secret|corpsecret|client_secret|password)=)([^&\s\"'<>#]+)"
+)
+_BEARER_TOKEN_RE = re.compile(r"(?i)(Bearer\s+)([A-Za-z0-9\-._~+/]+=*)")
+
+
+def redact_log_secrets(text: str) -> str:
+    """Mask query-string tokens/secrets and Bearer credentials in log text."""
+    redacted = _SENSITIVE_QUERY_RE.sub(r"\1[REDACTED]", text)
+    return _BEARER_TOKEN_RE.sub(r"\1[REDACTED]", redacted)
+
+
+class _SensitiveLogRedactionFilter(logging.Filter):
+    """Redact credential query parameters and Bearer tokens from log records."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact_log_secrets(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                redact_log_secrets(arg) if isinstance(arg, str) else arg for arg in record.args
+            )
+        elif isinstance(record.args, dict):
+            record.args = {
+                k: redact_log_secrets(v) if isinstance(v, str) else v
+                for k, v in record.args.items()
+            }
+        return True
+
+
+def _attach_redaction_filter(target: logging.Logger | logging.Handler) -> None:
+    """Attach the log-redaction filter to ``target`` at most once."""
+    if not any(isinstance(f, _SensitiveLogRedactionFilter) for f in target.filters):
+        target.addFilter(_SensitiveLogRedactionFilter())
+
+
 def _attach_log_handler(target: logging.Logger, handler: TimedRotatingFileHandler) -> None:
     """Add ``handler`` to ``target`` only if an equivalent one is not present yet."""
     if not any(
@@ -292,6 +374,8 @@ class AppRuntime:
     proactive_scheduler: ProactiveCareScheduler
     trajectory_service: TrajectoryService | None = None
     bridge_manager: Any | None = None
+    search_worker: Any | None = None
+    search_service: Any | None = None
 
     def replace_services(self, services: SharedServices, config: OctopConfig) -> None:
         """Retarget all runtime singletons onto a new SharedServices / config.
@@ -313,6 +397,14 @@ class AppRuntime:
             from octop.infra.history.trajectory.store import TrajectoryStore  # noqa: PLC0415
 
             self.trajectory_service.replace_store(TrajectoryStore(services.trajectory_event_repo))
+        if self.search_worker is not None:
+            self.search_worker.rebind(services)
+        if self.search_service is not None:
+            rebind = getattr(self.search_service, "rebind", None)
+            if callable(rebind):
+                rebind(services, worker=self.search_worker)
+            else:
+                self.search_service = _maybe_build_search_service(services, self.search_worker)
 
 
 class OctopServer:
@@ -325,16 +417,30 @@ class OctopServer:
         self.expert_catalog: ExpertCatalog | None = None
         self.subagent_catalog: SubagentCatalog | None = None
         self.plugin_manager: PluginManager | None = None
+        self.tailscale_manager: TailscaleManager | None = None
         self.wizard_tokens = WizardTokenStore(ttl_seconds=300)
         self._started = False
         self._started_at: int | None = None
+        self.draining = False
+        self._readiness_check: asyncio.Task[bool] | None = None
         self.instance_id = uuid.uuid4().hex
         self._serve_background = True
+        self._boot_agent_ids: frozenset[str] | None = None
         self._started_extensions: tuple[str, ...] = ()
+        self._bridge_binder: Callable[[Any], None] | None = None
+        self.cluster_active_theme: str | None = None
+        self._theme_sync_task: asyncio.Task[None] | None = None
         self._sso_service: SsoService | None = None
         self._ldap_service: LdapAuthService | None = None
+        self._tencent_cloud_auth_service: TencentCloudAuthService | None = None
         self._ldap_bind_throttle: LdapBindThrottle | None = None
         self._ldap_bind_throttle_services: SharedServices | None = None
+
+    def on_bridge_manager(self, bind: Callable[[Any], None]) -> None:
+        """Run *bind* on the current Bridge manager and on every later one."""
+        self._bridge_binder = bind
+        if self.app_runtime is not None and self.app_runtime.bridge_manager is not None:
+            bind(self.app_runtime.bridge_manager)
 
     # Backward compat: expose user_manager directly
     @property
@@ -374,6 +480,31 @@ class OctopServer:
         return self._ldap_service
 
     @property
+    def tencent_cloud_auth_service(self) -> TencentCloudAuthService:
+        """Process-level unified Tencent Cloud & CAM auth/credential service."""
+        from octop.infra.auth.tencent_cloud.service import (
+            TencentCloudAuthService as TencentCloudAuthServiceCls,  # noqa: PLC0415
+        )
+
+        if self.services is None or self.user_manager is None:
+            raise RuntimeError(
+                "Tencent Cloud auth service requires a started server with user manager"
+            )
+        if (
+            self._tencent_cloud_auth_service is None
+            or getattr(self._tencent_cloud_auth_service, "_services", None) is not self.services
+            or getattr(self._tencent_cloud_auth_service, "_user_manager", None)
+            is not self.user_manager
+        ):
+            self._tencent_cloud_auth_service = TencentCloudAuthServiceCls(
+                self.services,
+                self.user_manager,
+                root=self.paths.root,
+                config=self.config,
+            )
+        return self._tencent_cloud_auth_service
+
+    @property
     def ldap_bind_throttle(self) -> LdapBindThrottle:
         """Process-level brute-force backoff for directory binds."""
         from octop.infra.auth.ldap.throttle import LdapBindThrottle as ThrottleCls  # noqa: PLC0415
@@ -397,10 +528,52 @@ class OctopServer:
     def database_bound(self) -> bool:
         return self.services is not None and self.app_runtime is not None
 
-    async def start(self, *, serve_background: bool = True) -> None:
+    async def is_ready(self) -> bool:
+        """Accept traffic only while the active control-plane pool responds."""
+        if not self._started or self.draining or not self.database_bound:
+            return False
+        # A caller timing out cannot stop a blocking driver call. Share one
+        # worker until it finishes, even when every HTTP waiter has left.
+        if self._readiness_check is None or self._readiness_check.done():
+            assert self.services is not None
+            self._readiness_check = asyncio.create_task(self._probe_database(self.services))
+        try:
+            ready = await asyncio.wait_for(
+                asyncio.shield(self._readiness_check), timeout=_READINESS_TIMEOUT_SECONDS
+            )
+        except TimeoutError:
+            return False
+        return ready and self._started and not self.draining and self.database_bound
+
+    async def _probe_database(self, services: SharedServices) -> bool:
+        try:
+            db = services.db
+            if not isinstance(db, ReadinessProbe):
+                return False
+            ready = await asyncio.to_thread(db.check_ready)
+        except Exception:
+            return False
+        return ready and self.services is services
+
+    async def start(
+        self,
+        *,
+        serve_background: bool = True,
+        boot_agent_ids: frozenset[str] | None = None,
+    ) -> None:
+        """Boot the control plane and agents.
+
+        ``boot_agent_ids`` limits which agents start. ``octop acp`` uses this
+        so an IDE handshake is not blocked while every local agent boots, and
+        skips plugin dependency installs and other background services.
+        """
+
         if self._started:
             return
+        self.draining = False
         self._serve_background = serve_background
+        self._boot_agent_ids = boot_agent_ids
+        lean = boot_agent_ids is not None
         self.paths.ensure_root()
         # fnOS/容器内非 root 用户场景：把用户级 npm 全局 bin 目录（~/.npm-global）
         # 纳入进程 PATH，保证连接器 CLI（wecom-cli / lark-cli）可被检测与调用。
@@ -433,8 +606,9 @@ class OctopServer:
             config_path=self.paths.config,
         )
         self.plugin_manager.seed_bundled()
-        self.plugin_manager.load_installed(install_deps=True)
+        self.plugin_manager.load_installed(install_deps=not lean)
         self._apply_plugin_channels()
+        self._init_tailscale_manager()
 
         import time  # noqa: PLC0415
 
@@ -480,9 +654,11 @@ class OctopServer:
         try:
             run_migrations(db)
             self.services = build_shared_services(db=db, paths=self.paths, config=config)
+            from octop.infra.agents.settings.search import sync_search_settings_env  # noqa: PLC0415
             from octop.infra.auth.captcha import boot_from_services  # noqa: PLC0415
 
             boot_from_services(self.services.settings_repo, self.services.secret_repo)
+            sync_search_settings_env(self.services.settings_repo)
             self._ensure_jwt_secret()
             await self._boot_runtime(config)
         except Exception:
@@ -525,8 +701,12 @@ class OctopServer:
             self.services.control_file_repo,
             self.services.settings_repo,
         )
+        lean = self._boot_agent_ids is not None
         self.plugin_manager.seed_bundled()
-        self.plugin_manager.load_installed(install_deps=True)
+        self.plugin_manager.load_installed(install_deps=not lean)
+        if self.tailscale_manager is not None:
+            self.tailscale_manager.set_settings_repo(self.services.settings_repo)
+            self.tailscale_manager.attach_plugin_manager(self.plugin_manager)
 
         from octop.infra.utils.browser_media import (  # noqa: PLC0415
             configure_browser_idle_timeout,
@@ -566,7 +746,10 @@ class OctopServer:
             trajectory_service=trajectory_service,
             instance_id=self.instance_id,
         )
-        await gateway.boot(serve_background=self._serve_background)
+        await gateway.boot(
+            serve_background=self._serve_background,
+            register_im_channels=not lean,
+        )
 
         from octop import __version__  # noqa: PLC0415
 
@@ -592,7 +775,7 @@ class OctopServer:
             timezone=config.default_timezone,
             instance_id=self.instance_id,
         )
-        await cron_mgr.boot(serve_background=self._serve_background)
+        await cron_mgr.boot(serve_background=self._serve_background and not lean)
 
         if self._serve_background:
             from octop.infra.setup.tls.renewal import install_auto_renewal_job
@@ -604,6 +787,7 @@ class OctopServer:
             install_auto_backup_job(cron_mgr, server=self)
 
         registry.set_cron_manager(cron_mgr)
+        registry.set_on_agent_started(gateway.retry_install_welcomes)
         registry.set_team_processor(gateway.processor.teams)
         hitl_session_store = gateway.processor.hitl_coordinator.session_policies
         hitl_session_store.replace_repo(self.services.repos.thread_repo)
@@ -614,6 +798,7 @@ class OctopServer:
             care_push_repo=self.services.repos.care_push_repo,
             agent_manager=registry,
             thread_message_repo=self.services.repos.thread_message_repo,
+            usage_repo=self.services.repos.usage_repo,
             timezone=config.default_timezone,
         )
         proactive_scheduler = ProactiveCareScheduler(
@@ -631,13 +816,16 @@ class OctopServer:
         )
         registry.set_proactive_scheduler(proactive_scheduler)
 
-        await registry.boot()
-        registry.schedule_idle_reclaim_sweep()
-        await gateway.refresh_media_backends()
+        await registry.boot(agent_ids=self._boot_agent_ids)
+        if not lean:
+            registry.schedule_idle_reclaim_sweep()
+        if not lean:
+            await gateway.refresh_media_backends()
 
         user_mgr = UserManager(self.services)
         await user_mgr.boot()
-        await proactive_scheduler.start_all()
+        if not lean:
+            await proactive_scheduler.start_all()
 
         from octop.infra.auth.mfa import MfaService
 
@@ -677,6 +865,23 @@ class OctopServer:
             advertise_base_url=advertise,
             token_signer=_sign_user_token,
         )
+        if self._bridge_binder is not None:
+            self._bridge_binder(bridge_mgr)
+
+        from octop.infra.search.worker import SearchIndexWorker
+
+        search_worker = SearchIndexWorker(
+            services,
+            serve_background=self._serve_background,
+            instance_id=self.instance_id,
+            is_agent_active=registry.is_agent_active,
+            history_backfill_jobs=lambda: gateway.history_backfill.active_jobs,
+            project_legacy=lambda agent_id, thread_id: _project_search_legacy(
+                registry, search_worker, agent_id, thread_id
+            ),
+        )
+        search_service = _maybe_build_search_service(services, search_worker)
+        await search_worker.start()
 
         self.app_runtime = AppRuntime(
             agent_registry=registry,
@@ -686,6 +891,8 @@ class OctopServer:
             proactive_scheduler=proactive_scheduler,
             trajectory_service=trajectory_service,
             bridge_manager=bridge_mgr,
+            search_worker=search_worker,
+            search_service=search_service,
         )
         from octop.infra.knowledge.gate import (  # noqa: PLC0415
             warn_if_local_embedding_deps_missing,
@@ -694,23 +901,24 @@ class OctopServer:
         from octop.infra.knowledge.jobs import resume_pending_index_jobs  # noqa: PLC0415
         from octop.infra.knowledge.ocr import warn_if_local_ocr_deps_missing  # noqa: PLC0415
 
-        warn_if_local_embedding_deps_missing(
-            self.services.settings_repo.get,
-            self.services.provider_repo,
-        )
-        warn_if_local_ocr_deps_missing(
-            self.services.settings_repo.get,
-            self.services.provider_repo,
-        )
-        resume_pending_index_jobs(self.services)
-        resume_pending_graph_jobs(self.services)
+        if not lean:
+            warn_if_local_embedding_deps_missing(
+                self.services.settings_repo.get,
+                self.services.provider_repo,
+            )
+            warn_if_local_ocr_deps_missing(
+                self.services.settings_repo.get,
+                self.services.provider_repo,
+            )
+            resume_pending_index_jobs(self.services)
+            resume_pending_graph_jobs(self.services)
 
-        # Resume Bridge links that opted into auto-reconnect (best-effort).
-        async def _resume_bridges() -> None:
-            with suppress(Exception):
-                await bridge_mgr.resume_auto_connections()
+            # Resume Bridge links that opted into auto-reconnect (best-effort).
+            async def _resume_bridges() -> None:
+                with suppress(Exception):
+                    await bridge_mgr.resume_auto_connections()
 
-        asyncio.create_task(_resume_bridges(), name="bridge-auto-resume")
+            asyncio.create_task(_resume_bridges(), name="bridge-auto-resume")
 
         from octop.infra.setup.completion import seal_setup_wizard_if_installed  # noqa: PLC0415
 
@@ -719,6 +927,56 @@ class OctopServer:
         from octop.infra.extensions import run_startup_hooks  # noqa: PLC0415
 
         self._started_extensions = await run_startup_hooks(self)
+        from octop.infra.examples_seed import seed_examples_once  # noqa: PLC0415
+
+        with suppress(Exception):
+            seed_examples_once(self)
+        if not lean:
+            self._start_theme_sync_loop()
+            await self._resume_tailscale()
+
+    def _start_theme_sync_loop(self) -> None:
+        from octop.infra.theme_sync import (  # noqa: PLC0415
+            SYNC_INTERVAL_SECONDS,
+            is_cluster_theme_sync_enabled,
+            sync_themes_from_db,
+        )
+
+        if not is_cluster_theme_sync_enabled(self) or self.services is None:
+            return
+        services = self.services
+        with suppress(Exception):
+            synced = sync_themes_from_db(
+                services.repos.control_file_repo,
+                services.settings_repo,
+                self.paths.themes_dir,
+                self.paths.config,
+            )
+            if synced is not None:
+                self.cluster_active_theme = synced
+        if not self._serve_background:
+            return
+
+        async def _loop() -> None:
+            while True:
+                await asyncio.sleep(SYNC_INTERVAL_SECONDS)
+                if self.services is None:
+                    return
+                with suppress(Exception):
+                    synced = await asyncio.to_thread(
+                        sync_themes_from_db,
+                        self.services.repos.control_file_repo,
+                        self.services.settings_repo,
+                        self.paths.themes_dir,
+                        self.paths.config,
+                    )
+                    if synced is not None:
+                        self.cluster_active_theme = synced
+
+        prev = getattr(self, "_theme_sync_task", None)
+        if prev is not None and not prev.done():
+            prev.cancel()
+        self._theme_sync_task = asyncio.create_task(_loop(), name="cluster-theme-sync")
 
     async def refresh_plugin_channels(self) -> None:
         """Reconcile only changed kinds and report registration failures to callers."""
@@ -742,6 +1000,22 @@ class OctopServer:
                 "plugin channel registration failed",
                 details={"registration_errors": errors},
             )
+
+    def _init_tailscale_manager(self) -> None:
+        """Create the instance Tailscale manager (daemon starts only when opted in)."""
+        from octop.infra.tailscale import TailscaleManager  # noqa: PLC0415
+
+        self.tailscale_manager = TailscaleManager(
+            paths=self.paths,
+            settings_repo=self.services.settings_repo if self.services is not None else None,
+            plugin_manager=self.plugin_manager,
+        )
+
+    async def _resume_tailscale(self) -> None:
+        if self.tailscale_manager is None:
+            return
+        # NeedsLogin can wait up to AuthURL timeout; do not block control-plane boot.
+        self.tailscale_manager.schedule_resume()
 
     def _apply_plugin_channels(self) -> None:
         """Register plugin-contributed channel kinds with the gateway.
@@ -807,6 +1081,7 @@ class OctopServer:
             )
 
     async def stop(self) -> None:
+        self.draining = True
         if not self._started:
             return
         try:
@@ -818,6 +1093,10 @@ class OctopServer:
     async def _teardown_runtime(self) -> None:
         """Stop extensions and the runtime, close the DB, and clear both handles."""
         try:
+            theme_task = getattr(self, "_theme_sync_task", None)
+            if theme_task is not None and not theme_task.done():
+                theme_task.cancel()
+            self._theme_sync_task = None
             started, self._started_extensions = self._started_extensions, ()
             if started:
                 from octop.infra.extensions import run_shutdown_hooks  # noqa: PLC0415
@@ -828,14 +1107,22 @@ class OctopServer:
             await agently_auth.close()
             if self.app_runtime is not None:
                 rt = self.app_runtime
+                if rt.search_worker is not None:
+                    await rt.search_worker.shutdown()
                 await rt.proactive_scheduler.shutdown()
                 await rt.cron_manager.shutdown()
                 await rt.gateway.shutdown()
                 await rt.agent_registry.shutdown()
                 await rt.user_manager.shutdown_all()
+            if self.tailscale_manager is not None:
+                with suppress(Exception):
+                    await self.tailscale_manager.shutdown()
             from octop.infra.backend.browse import dispose_all_browse_sessions
 
             dispose_all_browse_sessions()
+            from octop.infra.control import computer_use_session  # noqa: PLC0415
+
+            await computer_use_session.close_all()
         finally:
             if self.services is not None:
                 self.services.db.close()
@@ -869,11 +1156,17 @@ class OctopServer:
         # Catch up: gzip older plains, leave the newest rotated file plain (delaycompress).
         delaycompress_rotated_logs(log_dir, enabled=compress_rotated)
 
+        _attach_redaction_filter(handler)
+
         root = logging.getLogger()
         _attach_log_handler(root, handler)
-        # Persist framework (uvicorn) request/error logs into the same file too.
+        _attach_redaction_filter(root)
+        # Persist framework (uvicorn) request/error logs into the same file too,
+        # and filter query-string tokens (e.g. WS ?token=...) before console or file output.
         for name in ("uvicorn", "uvicorn.access", "uvicorn.error"):
-            _attach_log_handler(logging.getLogger(name), handler)
+            uv_logger = logging.getLogger(name)
+            _attach_log_handler(uv_logger, handler)
+            _attach_redaction_filter(uv_logger)
 
         level = os.environ.get("OCTOP_LOG_LEVEL", "info").upper()
         root.setLevel(getattr(logging, level, logging.INFO))

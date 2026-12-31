@@ -1,17 +1,20 @@
-"""Host and sandbox execution for cron scripts."""
+"""Sandbox and execution-backend enforcement for cron scripts."""
 
 from __future__ import annotations
 
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from octop.infra.cron.script_run import SCRIPT_TIMEOUT_SECONDS, ScriptRunError, run_cron_script
 
 
-class _Workspace:
+class _PureStorageWorkspace:
+    """Workspace backed by a non-executing storage backend."""
+
     def __init__(self, root: Path) -> None:
         self.workspace_dir = root
         self.backend = object()
@@ -26,22 +29,128 @@ class _Workspace:
         return (self.workspace_dir / path).is_file()
 
 
+def _local_shell_workspace(tmp_path: Path) -> Any:
+    from octop_harness.backends.workspace import BackendWorkspace
+
+    from octop.infra.backend.resolve_backend import resolve_octop_backend
+
+    spec = {
+        "type": "local_shell",
+        "root_dir": str(tmp_path.resolve()),
+        "virtual_mode": True,
+    }
+    backend = resolve_octop_backend(spec, workspace_dir=tmp_path)
+    return BackendWorkspace(backend, tmp_path, system_files_path=".octop"), spec
+
+
+def _filesystem_composite_workspace(tmp_path: Path) -> Any:
+    from octop_harness.backends.workspace import BackendWorkspace
+
+    from octop.infra.backend.resolve_backend import resolve_octop_backend
+
+    spec = {
+        "type": "filesystem",
+        "root_dir": str(tmp_path.resolve()),
+        "virtual_mode": True,
+    }
+    backend = resolve_octop_backend(spec, workspace_dir=tmp_path)
+    return BackendWorkspace(backend, tmp_path, system_files_path=".octop")
+
+
 @pytest.mark.asyncio
-async def test_inline_python_prints_stdout(tmp_path: Path) -> None:
+@pytest.mark.parametrize("backend_type", ["filesystem", "s3", "cos", "postgres"])
+async def test_non_executing_backends_never_fall_back_to_host(
+    tmp_path: Path, backend_type: str
+) -> None:
+    marker = tmp_path / "pwned.txt"
+    with pytest.raises(ScriptRunError) as exc:
+        await run_cron_script(
+            lang="python",
+            source="inline",
+            body=f"from pathlib import Path; Path({str(marker)!r}).write_text('rce')",
+            path=None,
+            workspace=_PureStorageWorkspace(tmp_path),
+            backend_spec={"type": backend_type},
+        )
+    assert exc.value.code == "backend_unsupported"
+    assert not marker.exists()
+
+
+@pytest.mark.asyncio
+async def test_stopped_opensandbox_filesystem_fallback_is_rejected(tmp_path: Path) -> None:
+    """A stopped OpenSandbox agent degrades its workspace to MountedCompositeBackend(filesystem).
+
+    Even though ``MountedCompositeBackend`` defines an ``execute`` method and
+    ``backend_spec`` still says ``opensandbox``, ``run_cron_script`` must unwrap
+    ``default`` and refuse execution rather than running on the host.
+    """
+    workspace = _filesystem_composite_workspace(tmp_path)
+    with pytest.raises(ScriptRunError) as exc:
+        await run_cron_script(
+            lang="bash",
+            source="inline",
+            body="echo should-not-run",
+            path=None,
+            workspace=workspace,
+            backend_spec={"type": "opensandbox"},
+        )
+    assert exc.value.code == "backend_unsupported"
+
+
+@pytest.mark.asyncio
+async def test_composite_with_non_executing_default_is_rejected() -> None:
+    sandbox = _Sandbox()
+    with pytest.raises(ScriptRunError) as exc:
+        await run_cron_script(
+            lang="python",
+            source="inline",
+            body="print(1)",
+            path=None,
+            workspace=sandbox,
+            backend_spec={
+                "type": "composite",
+                "default": {"type": "filesystem", "virtual_mode": True},
+                "routes": {"/sandbox": {"type": "docker"}},
+            },
+        )
+    assert exc.value.code == "backend_unsupported"
+    assert sandbox.commands == []
+
+
+@pytest.mark.asyncio
+async def test_local_shell_inline_python_prints_stdout(tmp_path: Path) -> None:
+    workspace, spec = _local_shell_workspace(tmp_path)
     result = await run_cron_script(
         lang="python",
         source="inline",
         body="print('cron-ok')",
         path=None,
-        workspace=_Workspace(tmp_path),
-        backend_spec={"type": "filesystem"},
+        workspace=workspace,
+        backend_spec=spec,
     )
     assert result.exit_code == 0
     assert result.stdout.strip() == "cron-ok"
+    assert not list((tmp_path / ".octop" / "cron-scripts").glob("*.py"))
 
 
 @pytest.mark.asyncio
-async def test_file_script_runs_in_the_workspace(tmp_path: Path) -> None:
+async def test_local_shell_silent_script_normalizes_empty_sentinel(tmp_path: Path) -> None:
+    workspace, spec = _local_shell_workspace(tmp_path)
+    result = await run_cron_script(
+        lang="python",
+        source="inline",
+        body="x = 1",
+        path=None,
+        workspace=workspace,
+        backend_spec=spec,
+    )
+    assert result.exit_code == 0
+    assert result.stdout == ""
+
+
+@pytest.mark.asyncio
+async def test_local_shell_file_script_runs_in_the_workspace(tmp_path: Path) -> None:
+    workspace, spec = _local_shell_workspace(tmp_path)
     script = tmp_path / "jobs" / "hello.py"
     script.parent.mkdir()
     script.write_text("print('from-file')\n", encoding="utf-8")
@@ -50,136 +159,55 @@ async def test_file_script_runs_in_the_workspace(tmp_path: Path) -> None:
         source="file",
         body="",
         path="jobs/hello.py",
-        workspace=_Workspace(tmp_path),
-        backend_spec={"type": "filesystem"},
+        workspace=workspace,
+        backend_spec=spec,
     )
     assert result.exit_code == 0
     assert "from-file" in result.stdout
 
 
 @pytest.mark.asyncio
-async def test_missing_workspace_file_fails(tmp_path: Path) -> None:
+async def test_local_shell_missing_workspace_file_fails(tmp_path: Path) -> None:
+    workspace, spec = _local_shell_workspace(tmp_path)
     with pytest.raises(ScriptRunError) as exc:
         await run_cron_script(
             lang="python",
             source="file",
             body="",
             path="missing.py",
-            workspace=_Workspace(tmp_path),
-            backend_spec={"type": "filesystem"},
+            workspace=workspace,
+            backend_spec=spec,
         )
     assert exc.value.code == "unreadable"
 
 
 @pytest.mark.asyncio
-async def test_failed_script_returns_stderr(tmp_path: Path) -> None:
+async def test_local_shell_failed_script_returns_nonzero_exit(tmp_path: Path) -> None:
+    workspace, spec = _local_shell_workspace(tmp_path)
     result = await run_cron_script(
         lang="python",
         source="inline",
         body="import sys; sys.stderr.write('boom'); sys.exit(3)",
         path=None,
-        workspace=_Workspace(tmp_path),
-        backend_spec={"type": "filesystem"},
+        workspace=workspace,
+        backend_spec=spec,
     )
     assert result.exit_code == 3
-    assert "boom" in result.stderr
-    assert not list(tmp_path.glob(".octop-cron-*"))
+    assert "boom" in (result.stderr or result.stdout)
 
 
 @pytest.mark.asyncio
-async def test_escaped_path_is_not_executed_in_place(tmp_path: Path) -> None:
-    outside = tmp_path.parent / f"cron-outside-{tmp_path.name}.py"
-    outside.write_text("print('leaked')\n", encoding="utf-8")
-    workspace = _Workspace(tmp_path)
-
-    async def _refuse(path: str) -> str:
-        if ".." in path.replace("\\", "/").split("/"):
-            raise OSError(path)
-        return await _Workspace.aread_text(workspace, path)
-
-    workspace.aread_text = _refuse  # type: ignore[method-assign]
-    try:
-        with pytest.raises(ScriptRunError) as exc:
-            await run_cron_script(
-                lang="python",
-                source="file",
-                body="",
-                path=f"../{outside.name}",
-                workspace=workspace,
-                backend_spec={"type": "filesystem"},
-            )
-    finally:
-        outside.unlink(missing_ok=True)
-    assert exc.value.code == "unreadable"
-
-
-@pytest.mark.asyncio
-async def test_remote_storage_reads_then_runs_in_a_temp_dir(tmp_path: Path) -> None:
-    decoy = tmp_path / "jobs"
-    decoy.mkdir()
-    (decoy / "hello.py").write_text("print('local-decoy')\n", encoding="utf-8")
-    workspace = _Workspace(tmp_path)
-
-    async def _read(path: str) -> str:
-        assert path == "jobs/hello.py"
-        return "print('from-storage')\n"
-
-    workspace.aread_text = _read  # type: ignore[method-assign]
-    result = await run_cron_script(
-        lang="python",
-        source="file",
-        body="",
-        path="jobs/hello.py",
-        workspace=workspace,
-        backend_spec={"type": "s3"},
-    )
-    assert result.exit_code == 0
-    assert result.stdout.strip() == "from-storage"
-
-
-@pytest.mark.asyncio
-async def test_host_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("octop.infra.cron.script_run.SCRIPT_TIMEOUT_SECONDS", 0.2)
-    with pytest.raises(ScriptRunError) as exc:
-        await run_cron_script(
-            lang="python",
-            source="inline",
-            body="import time; time.sleep(5)",
-            path=None,
-            workspace=_Workspace(tmp_path),
-            backend_spec={"type": "filesystem"},
-        )
-    assert exc.value.code == "timeout"
-
-
-@pytest.mark.asyncio
-async def test_missing_powershell_interpreter(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("octop.infra.cron.script_run.shutil.which", lambda _name: None)
-    with pytest.raises(ScriptRunError) as exc:
-        await run_cron_script(
-            lang="powershell",
-            source="inline",
-            body="Write-Output 'nope'",
-            path=None,
-            workspace=_Workspace(tmp_path),
-            backend_spec={"type": "filesystem"},
-        )
-    assert exc.value.code == "interpreter_missing"
-
-
-@pytest.mark.asyncio
-async def test_bash_echo_when_present(tmp_path: Path) -> None:
-    if shutil.which("bash") is None and shutil.which("sh") is None:
-        pytest.skip("no bash or sh on this host")
+async def test_local_shell_bash_echo_when_present(tmp_path: Path) -> None:
+    if shutil.which("bash") is None:
+        pytest.skip("no bash on this host")
+    workspace, spec = _local_shell_workspace(tmp_path)
     result = await run_cron_script(
         lang="bash",
         source="inline",
         body="echo cron-bash",
         path=None,
-        workspace=_Workspace(tmp_path),
-        backend_spec={"type": "filesystem"},
+        workspace=workspace,
+        backend_spec=spec,
     )
     assert result.exit_code == 0
     assert "cron-bash" in result.stdout

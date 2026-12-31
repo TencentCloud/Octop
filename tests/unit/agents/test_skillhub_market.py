@@ -49,7 +49,7 @@ def test_skillhub_manifest_welcome_summarizes_capability() -> None:
     assert "…" not in manifest["welcome_message"]["zh"]
     assert manifest["welcome_message"]["en"] == ("Expand ideas into serialization-ready outlines")
     assert "Pick a card" not in manifest["welcome_message"]["en"]
-    assert manifest["icon_url"] == "/experts/avatars/scene-media.svg"
+    assert manifest["icon_url"] == "/experts/avatars/news-trend.svg"
 
 
 def test_skillhub_portrait_prefers_upstream_icon_url() -> None:
@@ -82,7 +82,7 @@ def test_skillhub_portrait_prefers_upstream_icon_url() -> None:
         summary_en="Draft nursing plans",
         scene="healthcare",
     )
-    assert skillhub_portrait_url(no_icon) == "/experts/avatars/scene-healthcare.svg"
+    assert skillhub_portrait_url(no_icon) == "/experts/avatars/cvm-ai-doctor.svg"
 
 
 def test_skillhub_manifest_welcome_keeps_chinese_when_summary_is_english() -> None:

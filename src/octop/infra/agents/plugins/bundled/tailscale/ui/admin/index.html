@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tailscale</title>
+    <style>
+      :root {
+        --bg: #f7f8fa;
+        --surface: #ffffff;
+        --surface-subtle: #f8f9fb;
+        --border: #e8eaee;
+        --text: #111827;
+        --text-secondary: #4b5563;
+        --text-muted: #9ca3af;
+        --primary: #111827;
+        --primary-text: #ffffff;
+        --ok: #16a34a;
+        --ok-bg: #ecfdf5;
+        --warn: #d97706;
+        --warn-bg: #fffbeb;
+        --danger: #dc2626;
+        --danger-bg: #fef2f2;
+        --off: #6b7280;
+        --off-bg: #f3f4f6;
+        --radius: 12px;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+      [data-theme="dark"] {
+        --bg: #0c0d10;
+        --surface: #14161b;
+        --surface-subtle: #1a1d24;
+        --border: rgba(255, 255, 255, 0.08);
+        --text: #f3f4f6;
+        --text-secondary: #9ca3af;
+        --text-muted: #6b7280;
+        --primary: #f3f4f6;
+        --primary-text: #111827;
+        --ok: #22c55e;
+        --ok-bg: rgba(34, 197, 94, 0.12);
+        --warn: #f59e0b;
+        --warn-bg: rgba(245, 158, 11, 0.12);
+        --danger: #f87171;
+        --danger-bg: rgba(239, 68, 68, 0.12);
+        --off: #9ca3af;
+        --off-bg: rgba(156, 163, 175, 0.12);
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        color: var(--text);
+        background: var(--bg);
+        -webkit-font-smoothing: antialiased;
+      }
+      .page {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 22px 24px 40px;
+      }
+      .header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      .title-block { min-width: 0; flex: 1; }
+      .title-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        line-height: 1.25;
+      }
+      .subtitle {
+        margin: 6px 0 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--text-secondary);
+        max-width: 540px;
+      }
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .btn {
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+      }
+      .btn:hover:not(:disabled) { border-color: #c9ced6; }
+      .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+      .btn.primary {
+        background: var(--primary);
+        color: var(--primary-text);
+        border-color: transparent;
+      }
+      .btn.danger {
+        background: transparent;
+        color: var(--danger);
+        border-color: rgba(220, 38, 38, 0.28);
+      }
+      .btn.danger:hover:not(:disabled) {
+        background: var(--danger-bg);
+        border-color: transparent;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .pill::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .pill.ok { background: var(--ok-bg); color: var(--ok); }
+      .pill.warn { background: var(--warn-bg); color: var(--warn); }
+      .pill.off { background: var(--off-bg); color: var(--off); }
+      .pill.sm {
+        height: 20px;
+        padding: 0 7px;
+        font-size: 11px;
+        gap: 5px;
+      }
+      .pill.sm::before { width: 5px; height: 5px; }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        margin-bottom: 12px;
+        overflow: hidden;
+      }
+      .card-hd {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px 10px;
+      }
+      .card-title {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text);
+        letter-spacing: -0.01em;
+      }
+      .card-meta {
+        font-size: 12px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .card-ft {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 16px 10px;
+        border-top: 1px solid var(--border);
+        background: var(--surface-subtle);
+        font-size: 11.5px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 14px 18px;
+        padding: 4px 16px 16px;
+      }
+      .fact-label {
+        font-size: 11px;
+        color: var(--text-muted);
+        margin-bottom: 3px;
+        letter-spacing: 0.01em;
+      }
+      .fact-value {
+        font-size: 13px;
+        font-weight: 550;
+        word-break: break-word;
+        line-height: 1.35;
+      }
+      .fact-value.mono {
+        font-family: var(--mono);
+        font-size: 12px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      .auth-box {
+        margin: 0 16px 14px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: var(--warn-bg);
+        border: 1px solid rgba(217, 119, 6, 0.18);
+      }
+      .auth-box p {
+        margin: 0 0 8px;
+        font-size: 13px;
+        color: var(--text-secondary);
+        line-height: 1.45;
+      }
+      .auth-box a {
+        color: var(--text);
+        font-family: var(--mono);
+        font-size: 12px;
+        word-break: break-all;
+      }
+      .err {
+        margin: 0 16px 14px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: var(--danger-bg);
+        color: var(--danger);
+        font-size: 12.5px;
+        white-space: pre-wrap;
+      }
+      .hint {
+        margin: 0 16px 14px;
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.45;
+      }
+      .table-wrap { overflow-x: auto; }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      col.c-status { width: 88px; }
+      col.c-name { width: auto; }
+      col.c-os { width: 88px; }
+      col.c-ip { width: 132px; }
+      col.c-relay { width: 64px; }
+      col.c-seen { width: 96px; }
+      th, td {
+        padding: 9px 12px;
+        text-align: left;
+        border-top: 1px solid var(--border);
+        vertical-align: middle;
+      }
+      th {
+        padding: 8px 12px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-muted);
+        letter-spacing: 0.02em;
+        background: var(--surface-subtle);
+        border-top: 1px solid var(--border);
+        white-space: nowrap;
+      }
+      tbody tr:hover td { background: rgba(0, 0, 0, 0.015); }
+      [data-theme="dark"] tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
+      tr.is-self td { background: rgba(22, 163, 74, 0.04); }
+      [data-theme="dark"] tr.is-self td { background: rgba(34, 197, 94, 0.06); }
+      tr.is-offline td { color: var(--text-secondary); }
+      tr.is-offline .name-main { color: var(--text-secondary); font-weight: 500; }
+      td.mono {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--text-secondary);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      td.seen {
+        font-size: 12px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      td.os {
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        text-transform: lowercase;
+        white-space: nowrap;
+      }
+      td.name {
+        max-width: 280px;
+      }
+      .name-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .name-main {
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        letter-spacing: -0.01em;
+      }
+      .tag {
+        flex: 0 0 auto;
+        height: 18px;
+        padding: 0 6px;
+        border-radius: 5px;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 18px;
+        background: var(--ok-bg);
+        color: var(--ok);
+      }
+      .dns {
+        display: block;
+        margin-top: 2px;
+        font-size: 11.5px;
+        font-weight: 400;
+        color: var(--text-muted);
+        font-family: var(--mono);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .empty {
+        padding: 28px 16px;
+        text-align: center;
+        color: var(--text-muted);
+        font-size: 13px;
+      }
+      #auth[hidden], #err[hidden], #footer-hint[hidden],
+      #peers-card[hidden], #peers-empty[hidden], #peers-ft[hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="header">
+        <div class="title-block">
+          <div class="title-row">
+            <h1 id="title">Tailscale</h1>
+            <span class="pill off" id="state-pill">…</span>
+          </div>
+          <p class="subtitle" id="subtitle"></p>
+        </div>
+        <div class="header-actions">
+          <button class="btn primary" id="btn-connect"></button>
+          <button class="btn danger" id="btn-disconnect"></button>
+          <button class="btn" id="btn-refresh"></button>
+        </div>
+      </header>
+
+      <section class="card" id="overview-card">
+        <div class="card-hd"><h2 class="card-title" id="overview-title"></h2></div>
+        <div class="facts" id="overview-facts"></div>
+        <div class="auth-box" id="auth" hidden>
+          <p id="auth-hint"></p>
+          <a id="auth-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+        </div>
+        <div class="err" id="err" hidden></div>
+        <p class="hint" id="footer-hint"></p>
+      </section>
+
+      <section class="card" id="peers-card" hidden>
+        <div class="card-hd">
+          <h2 class="card-title" id="peers-title"></h2>
+          <span class="card-meta" id="peers-count"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <colgroup>
+              <col class="c-status" />
+              <col class="c-name" />
+              <col class="c-os" />
+              <col class="c-ip" />
+              <col class="c-relay" />
+              <col class="c-seen" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th id="th-status"></th>
+                <th id="th-name"></th>
+                <th id="th-os"></th>
+                <th id="th-ip"></th>
+                <th id="th-relay"></th>
+                <th id="th-seen"></th>
+              </tr>
+            </thead>
+            <tbody id="peers-body"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="peers-empty" hidden></div>
+        <div class="card-ft" id="peers-ft" hidden>
+          <span id="peers-version"></span>
+          <span id="peers-online-summary"></span>
+        </div>
+      </section>
+    </div>
+    <script>
+      const I18N = {
+        en: {
+          title: "Tailscale",
+          subtitle:
+            "Join this whole Octop instance to your personal tailnet. Admin only.",
+          subtitleOnline: "This instance is on your tailnet. Experts inherit reachability.",
+          connect: "Connect",
+          connecting: "Connecting…",
+          disconnect: "Disconnect",
+          refresh: "Refresh",
+          overview: "Overview",
+          machines: "Machines",
+          machinesCount: (n) => `${n} device${n === 1 ? "" : "s"}`,
+          onlineSummary: (on, total) => `${on}/${total} online`,
+          noPeers: "No machines reported yet.",
+          authHint: "Open this URL to authenticate (same flow as tailscale up):",
+          footerHint:
+            "v1: Docker / Linux, userspace networking. Disconnect leaves the tailnet and stops the daemon; binaries stay cached.",
+          plugin: "Plugin",
+          daemon: "Daemon",
+          tailnet: "Tailnet",
+          magicDns: "MagicDNS",
+          node: "This node",
+          ips: "IPs",
+          version: "Version",
+          enabled: "enabled",
+          disabled: "disabled — enable in Admin → Plugins",
+          running: "running",
+          stopped: "stopped",
+          unsupported: "unsupported",
+          online: "Online",
+          offline: "Offline",
+          selfTag: "self",
+          status: "Status",
+          name: "Name",
+          os: "OS",
+          ip: "IP",
+          relay: "Relay",
+          lastSeen: "Last seen",
+          now: "now",
+          never: "—",
+          noAuthUrl: "Connect finished but no AuthURL was returned. Check server logs.",
+          health: "Health",
+        },
+        zh: {
+          title: "Tailscale",
+          subtitle: "将整台 Octop 实例加入你的个人 Tailscale 网络。仅管理员可操作。",
+          subtitleOnline: "本实例已加入你的 tailnet，所有专家共享可达性。",
+          connect: "连接",
+          connecting: "连接中…",
+          disconnect: "断开",
+          refresh: "刷新",
+          overview: "概览",
+          machines: "网络设备",
+          machinesCount: (n) => `${n} 台设备`,
+          onlineSummary: (on, total) => `${on}/${total} 在线`,
+          noPeers: "暂无设备信息。",
+          authHint: "打开以下链接完成认证（与 tailscale up 相同）：",
+          footerHint:
+            "v1：Docker / Linux、userspace 组网。断开会离开网络并停止守护进程，二进制会保留。",
+          plugin: "插件",
+          daemon: "守护进程",
+          tailnet: "网络",
+          magicDns: "MagicDNS",
+          node: "本机",
+          ips: "IP",
+          version: "版本",
+          enabled: "已启用",
+          disabled: "未启用 — 请在 管理 → 插件与主题 中开启",
+          running: "运行中",
+          stopped: "已停止",
+          unsupported: "不支持",
+          online: "在线",
+          offline: "离线",
+          selfTag: "本机",
+          status: "状态",
+          name: "名称",
+          os: "系统",
+          ip: "IP",
+          relay: "中继",
+          lastSeen: "最近可见",
+          now: "刚刚",
+          never: "—",
+          noAuthUrl: "连接已完成但未返回认证链接，请查看服务端日志。",
+          health: "健康",
+        },
+      };
+
+      const pending = new Map();
+      let pollTimer = null;
+      let pollIntervalMs = 0;
+      let locale = "en";
+
+      function L() {
+        return locale.startsWith("zh") ? I18N.zh : I18N.en;
+      }
+
+      function esc(s) {
+        return String(s ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function formatSeen(iso, online) {
+        const t = L();
+        if (online) return t.now;
+        if (!iso) return t.never;
+        const ms = Date.parse(iso);
+        if (!Number.isFinite(ms)) return t.never;
+        const diff = Math.max(0, Date.now() - ms);
+        const m = Math.floor(diff / 60000);
+        if (m < 1) return t.now;
+        if (m < 60) return locale.startsWith("zh") ? `${m} 分钟前` : `${m}m ago`;
+        const h = Math.floor(m / 60);
+        if (h < 48) return locale.startsWith("zh") ? `${h} 小时前` : `${h}h ago`;
+        const d = Math.floor(h / 24);
+        return locale.startsWith("zh") ? `${d} 天前` : `${d}d ago`;
+      }
+
+      function primaryIp(ips) {
+        if (!Array.isArray(ips) || !ips.length) return "—";
+        const v4 = ips.find((ip) => !String(ip).includes(":"));
+        return v4 || ips[0];
+      }
+
+      function shortDns(dns, suffix) {
+        if (!dns) return "";
+        const s = String(dns).replace(/\.$/, "");
+        if (suffix && s.endsWith("." + suffix)) return s.slice(0, -(suffix.length + 1));
+        return s;
+      }
+
+      function setPill(el, text, kind) {
+        el.className = `pill ${kind}`;
+        el.textContent = text;
+      }
+
+      function fact(label, value, mono) {
+        return `<div><div class="fact-label">${esc(label)}</div><div class="fact-value${mono ? " mono" : ""}">${value}</div></div>`;
+      }
+
+      function statusChip(online) {
+        const t = L();
+        return `<span class="pill sm ${online ? "ok" : "off"}">${online ? t.online : t.offline}</span>`;
+      }
+
+      function applyStaticLabels() {
+        const t = L();
+        document.documentElement.lang = locale.startsWith("zh") ? "zh" : "en";
+        document.title = t.title;
+        document.getElementById("title").textContent = t.title;
+        document.getElementById("overview-title").textContent = t.overview;
+        document.getElementById("peers-title").textContent = t.machines;
+        document.getElementById("btn-disconnect").textContent = t.disconnect;
+        document.getElementById("btn-refresh").textContent = t.refresh;
+        document.getElementById("auth-hint").textContent = t.authHint;
+        document.getElementById("footer-hint").textContent = t.footerHint;
+        document.getElementById("th-status").textContent = t.status;
+        document.getElementById("th-name").textContent = t.name;
+        document.getElementById("th-os").textContent = t.os;
+        document.getElementById("th-ip").textContent = t.ip;
+        document.getElementById("th-relay").textContent = t.relay;
+        document.getElementById("th-seen").textContent = t.lastSeen;
+        document.getElementById("peers-empty").textContent = t.noPeers;
+        const busy = Boolean(window.__tsBusy);
+        document.getElementById("btn-connect").textContent = busy
+          ? t.connecting
+          : t.connect;
+        if (window.__tsLastStatus) {
+          document.getElementById("subtitle").textContent = window.__tsLastStatus.online
+            ? t.subtitleOnline
+            : t.subtitle;
+        } else {
+          document.getElementById("subtitle").textContent = t.subtitle;
+        }
+      }
+
+      function apiRequest(path, method = "GET", body) {
+        const requestId = crypto.randomUUID();
+        return new Promise((resolve, reject) => {
+          pending.set(requestId, { resolve, reject });
+          window.parent.postMessage(
+            {
+              type: "octop:api-request",
+              requestId,
+              path,
+              method,
+              body: body === undefined ? undefined : body,
+            },
+            "*",
+          );
+        });
+      }
+
+      window.addEventListener("message", (event) => {
+        const data = event.data;
+        if (!data || typeof data !== "object") return;
+        if (data.type === "octop:host-context") {
+          if (data.theme) {
+            document.documentElement.setAttribute("data-theme", data.theme);
+          }
+          if (typeof data.locale === "string" && data.locale) {
+            locale = data.locale;
+            applyStaticLabels();
+            if (window.__tsLastStatus) render(window.__tsLastStatus);
+          }
+          return;
+        }
+        if (data.type !== "octop:api-response") return;
+        const entry = pending.get(data.requestId);
+        if (!entry) return;
+        pending.delete(data.requestId);
+        if (data.ok) entry.resolve(data.data);
+        else entry.reject(new Error(data.error || `HTTP ${data.status}`));
+      });
+
+      function renderNodeRow(p, { isSelf, suffix }) {
+        const t = L();
+        const on = Boolean(p.online);
+        const name = p.hostname || p.dns_name || "—";
+        const dnsShort = shortDns(p.dns_name, suffix);
+        const showDns = dnsShort && dnsShort !== name;
+        const classes = [
+          isSelf ? "is-self" : "",
+          on ? "" : "is-offline",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return `<tr class="${classes}">
+          <td>${statusChip(on)}</td>
+          <td class="name">
+            <div class="name-row">
+              <span class="name-main" title="${esc(name)}">${esc(name)}</span>
+              ${isSelf ? `<span class="tag">${esc(t.selfTag)}</span>` : ""}
+            </div>
+            ${showDns ? `<span class="dns" title="${esc(p.dns_name || "")}">${esc(dnsShort)}</span>` : ""}
+          </td>
+          <td class="os">${esc(p.os || "—")}</td>
+          <td class="mono">${esc(primaryIp(p.ips))}</td>
+          <td class="mono">${esc(p.relay || "—")}</td>
+          <td class="seen">${esc(formatSeen(p.last_seen, on))}</td>
+        </tr>`;
+      }
+
+      function render(status) {
+        window.__tsLastStatus = status;
+        const t = L();
+        const online = Boolean(status.online);
+        const pill = document.getElementById("state-pill");
+        document.getElementById("subtitle").textContent = online
+          ? t.subtitleOnline
+          : t.subtitle;
+
+        if (!status.supported) {
+          setPill(pill, status.unsupported_reason || t.unsupported, "off");
+        } else if (online) {
+          setPill(pill, status.backend_state || "Running", "ok");
+        } else if (status.auth_url || status.backend_state === "Connecting") {
+          setPill(pill, status.backend_state || "NeedsLogin", "warn");
+        } else {
+          setPill(pill, status.backend_state || "Stopped", "off");
+        }
+
+        const overview = [];
+        if (online) {
+          const selfNode = status.self || {};
+          overview.push(
+            fact(t.node, esc(selfNode.hostname || status.dns_name || "—")),
+            fact(t.ips, esc(primaryIp(selfNode.ips || status.ips)), true),
+          );
+          if (status.tailnet_name) overview.push(fact(t.tailnet, esc(status.tailnet_name)));
+          if (status.magic_dns_suffix) {
+            overview.push(fact(t.magicDns, esc(status.magic_dns_suffix), true));
+          }
+        } else {
+          overview.push(
+            fact(t.plugin, esc(status.plugin_enabled ? t.enabled : t.disabled)),
+            fact(t.daemon, esc(status.daemon_running ? t.running : t.stopped)),
+          );
+        }
+        if (Array.isArray(status.health) && status.health.length) {
+          overview.push(fact(t.health, esc(status.health.join("; "))));
+        }
+        document.getElementById("overview-facts").innerHTML = overview.join("");
+
+        const auth = document.getElementById("auth");
+        const link = document.getElementById("auth-link");
+        if (status.auth_url && String(status.auth_url).startsWith("https://")) {
+          auth.hidden = false;
+          link.href = status.auth_url;
+          link.textContent = status.auth_url;
+        } else {
+          auth.hidden = true;
+          link.removeAttribute("href");
+          link.textContent = status.auth_url && !String(status.auth_url).startsWith("https://")
+            ? String(status.auth_url)
+            : "";
+        }
+
+        document.getElementById("footer-hint").hidden = online;
+
+        const peersCard = document.getElementById("peers-card");
+        const peers = Array.isArray(status.peers) ? status.peers : [];
+        const selfNode = status.self || null;
+        const suffix = status.magic_dns_suffix || "";
+        if (online) {
+          peersCard.hidden = false;
+          const rows = [];
+          if (selfNode) rows.push({ node: selfNode, isSelf: true });
+          for (const p of peers) rows.push({ node: p, isSelf: false });
+          const total = rows.length;
+          const onCount = rows.filter((r) => r.node.online).length;
+          document.getElementById("peers-count").textContent = t.machinesCount(total);
+
+          const body = document.getElementById("peers-body");
+          const empty = document.getElementById("peers-empty");
+          const ft = document.getElementById("peers-ft");
+          if (!total) {
+            body.innerHTML = "";
+            empty.hidden = false;
+            ft.hidden = true;
+          } else {
+            empty.hidden = true;
+            body.innerHTML = rows
+              .map((r) => renderNodeRow(r.node, { isSelf: r.isSelf, suffix }))
+              .join("");
+            ft.hidden = false;
+            document.getElementById("peers-version").textContent = status.version
+              ? `${t.version} ${status.version}`
+              : "";
+            document.getElementById("peers-online-summary").textContent =
+              t.onlineSummary(onCount, total);
+          }
+        } else {
+          peersCard.hidden = true;
+        }
+
+        const busy = Boolean(window.__tsBusy);
+        document.getElementById("btn-connect").disabled =
+          busy || !status.supported || !status.plugin_enabled || online;
+        document.getElementById("btn-disconnect").disabled =
+          busy ||
+          (!status.daemon_running && !status.desired && !status.auth_url);
+        document.getElementById("btn-connect").textContent = busy
+          ? t.connecting
+          : t.connect;
+      }
+
+      function showErr(err) {
+        const el = document.getElementById("err");
+        if (!err) {
+          el.hidden = true;
+          el.textContent = "";
+          return;
+        }
+        el.hidden = false;
+        el.textContent = err instanceof Error ? err.message : String(err);
+      }
+
+      async function refresh() {
+        const status = await apiRequest("/tailscale/status");
+        render(status);
+        if (status.auth_url && !status.online) startPoll(2500);
+        else if (status.online) startPoll(20000);
+        else stopPoll();
+        return status;
+      }
+
+      function startPoll(intervalMs) {
+        if (pollTimer && pollIntervalMs === intervalMs) return;
+        stopPoll();
+        pollIntervalMs = intervalMs;
+        pollTimer = setInterval(() => {
+          refresh().catch(() => {});
+        }, intervalMs);
+      }
+      function stopPoll() {
+        if (!pollTimer) return;
+        clearInterval(pollTimer);
+        pollTimer = null;
+        pollIntervalMs = 0;
+      }
+
+      document.getElementById("btn-refresh").onclick = () => {
+        showErr(null);
+        refresh().catch(showErr);
+      };
+      document.getElementById("btn-connect").onclick = async () => {
+        showErr(null);
+        window.__tsBusy = true;
+        const t = L();
+        const prev = window.__tsLastStatus || {
+          supported: true,
+          plugin_enabled: true,
+          daemon_running: true,
+          desired: true,
+          online: false,
+          ips: [],
+          peers: [],
+        };
+        render({
+          ...prev,
+          backend_state: "Connecting",
+          auth_url: prev.auth_url || null,
+        });
+        try {
+          const status = await apiRequest("/tailscale/connect", "POST");
+          window.__tsBusy = false;
+          render(status);
+          if (
+            status.auth_url &&
+            !status.online &&
+            String(status.auth_url).startsWith("https://")
+          ) {
+            startPoll(2500);
+            try {
+              window.open(status.auth_url, "_blank", "noopener,noreferrer");
+            } catch (_) {}
+          } else if (!status.online && !status.auth_url) {
+            showErr(t.noAuthUrl);
+          }
+        } catch (err) {
+          window.__tsBusy = false;
+          showErr(err);
+          refresh().catch(() => {});
+        }
+      };
+      document.getElementById("btn-disconnect").onclick = async () => {
+        showErr(null);
+        stopPoll();
+        window.__tsBusy = true;
+        applyStaticLabels();
+        try {
+          const status = await apiRequest("/tailscale/disconnect", "POST");
+          window.__tsBusy = false;
+          render(status);
+        } catch (err) {
+          window.__tsBusy = false;
+          showErr(err);
+        }
+      };
+
+      applyStaticLabels();
+      window.parent.postMessage({ type: "octop:ready" }, "*");
+      refresh().catch(showErr);
+    </script>
+  </body>
+</html>

@@ -19,6 +19,10 @@ async def test_acp_config_round_trip(env) -> None:
     assert body["tool_enabled"] is False
     assert "opencode" in body["runners"]
     assert "qwen_code" in body["runners"]
+    assert body["runners"]["antigravity"]["command"] == "agy"
+    assert body["runners"]["antigravity"]["args"] == ["acp"]
+    assert body["runners"]["deepseek_harness"]["command"] == "dsh"
+    assert body["runners"]["deepseek_harness"]["args"] == ["acp"]
 
     payload = {
         "tool_enabled": True,
@@ -72,6 +76,10 @@ async def test_acp_builtin_runner_cannot_delete(env) -> None:
     r = await c.delete(f"/api/agents/{agent_id}/acp/opencode", headers=auth)
     assert r.status_code == 403
     r = await c.delete(f"/api/agents/{agent_id}/acp/qwen_code", headers=auth)
+    assert r.status_code == 403
+    r = await c.delete(f"/api/agents/{agent_id}/acp/antigravity", headers=auth)
+    assert r.status_code == 403
+    r = await c.delete(f"/api/agents/{agent_id}/acp/deepseek_harness", headers=auth)
     assert r.status_code == 403
 
 

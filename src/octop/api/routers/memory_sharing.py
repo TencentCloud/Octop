@@ -211,7 +211,7 @@ def disconnect(
 # （token 一律由面板通过 POST 单独签发，见 R7 —— GET 不产生副作用）。
 # ---------------------------------------------------------------------------
 
-_INSTALLER_REF = "v1.0.7"
+_INSTALLER_REF = "v1.0.8"
 _INSTALLER_TEMPLATE = (
     "https://raw.githubusercontent.com/TencentCloud/octop-memory/{ref}/plugins/harness/install.sh"
 )

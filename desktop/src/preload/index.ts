@@ -3,7 +3,11 @@ import {
   IPC_CHANNELS,
   type ClientSettings,
   type IssuedSession,
+  type LiveControlShortcut,
   type PlatformInfo,
+  type ShellUpdateProgress,
+  type StarProbe,
+  type StarResult,
   type UpdateCheckResult,
   type WindowChromeTheme,
   type WsRelayEndpoint,
@@ -27,7 +31,29 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
  */
 let wsEndpointCache: WsRelayEndpoint | null | undefined;
 
+// Transient user activation alone may come from an unrelated click in chat.
+// Gate the bridge on the native click (including keyboard activation) of
+// the dedicated Star button in this isolated preload world.
+let starClick = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("click", (event) => {
+    starClick = event.isTrusted && event.target instanceof Element &&
+      Boolean(event.target.closest('button[data-octop-star-action="submit"]'));
+    if (starClick) setTimeout(() => { starClick = false; }, 0);
+  }, true);
+}
+
 const bridge = {
+  githubStar: {
+    check(): Promise<StarProbe> {
+      return ipcRenderer.invoke(IPC_CHANNELS.githubStarCheck);
+    },
+    star(ticket: string): Promise<StarResult> {
+      if (!starClick || !navigator.userActivation?.isActive) return Promise.resolve("unknown");
+      starClick = false;
+      return ipcRenderer.invoke(IPC_CHANNELS.githubStarSubmit, ticket);
+    },
+  },
   getPlatformInfo(): Promise<PlatformInfo> {
     return ipcRenderer.invoke(IPC_CHANNELS.getPlatformInfo);
   },
@@ -114,6 +140,43 @@ const bridge = {
   },
   installUpdate(): Promise<void> {
     return ipcRenderer.invoke(IPC_CHANNELS.installUpdate);
+  },
+  /** Download, service-exit, and handoff progress for the settings page. */
+  onUpdateProgress(callback: (progress: ShellUpdateProgress) => void): () => void {
+    return subscribe(IPC_CHANNELS.updateProgress, callback);
+  },
+  /** The Live Control capsule window. ``toggle`` works from any page. */
+  liveControl: {
+    toggle(): void {
+      ipcRenderer.send(IPC_CHANNELS.liveControlToggle);
+    },
+    hide(): void {
+      ipcRenderer.send(IPC_CHANNELS.liveControlHide);
+    },
+    resize(height: number): void {
+      ipcRenderer.send(IPC_CHANNELS.liveControlResize, height);
+    },
+    releaseFocus(): void {
+      ipcRenderer.send(IPC_CHANNELS.liveControlReleaseFocus);
+    },
+    openInApp(path: string): void {
+      ipcRenderer.send(IPC_CHANNELS.liveControlOpenInApp, path);
+    },
+    onShown(callback: () => void): () => void {
+      return subscribe(IPC_CHANNELS.liveControlShown, callback);
+    },
+    onHidden(callback: () => void): () => void {
+      return subscribe(IPC_CHANNELS.liveControlHidden, callback);
+    },
+    onOpenInApp(callback: (path: string) => void): () => void {
+      return subscribe(IPC_CHANNELS.liveControlOpenInApp, callback);
+    },
+    shortcut(): Promise<LiveControlShortcut> {
+      return ipcRenderer.invoke(IPC_CHANNELS.liveControlShortcutGet);
+    },
+    setShortcut(accelerator: string): Promise<LiveControlShortcut> {
+      return ipcRenderer.invoke(IPC_CHANNELS.liveControlShortcutSet, accelerator);
+    },
   },
   /**
    * Device session (§7 accounts). The renderer can ask for a JWT, but the
