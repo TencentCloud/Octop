@@ -1005,10 +1005,12 @@ def _load_offline_checkpoint_history(
     if cfg.get("acp") or cfg.get("bridge"):
         return None
 
+    from langchain_core.runnables import RunnableConfig  # noqa: PLC0415
+
     from octop.infra.agents.memory.backend import open_memory_kwargs  # noqa: PLC0415
     from octop.infra.agents.memory.thread_cleanup import workspace_for_agent_row  # noqa: PLC0415
     from octop.infra.agents.workspace.dir import host_system_dir  # noqa: PLC0415
-    from octop.infra.history.retire_v2 import _checkpoint_messages  # noqa: PLC0415
+    from octop.infra.history.checkpoint import read_checkpoint_messages  # noqa: PLC0415
 
     workspace = workspace_for_agent_row(row, paths=paths)
     _, backend, options = open_memory_kwargs(
@@ -1017,7 +1019,7 @@ def _load_offline_checkpoint_history(
         octop_config=octop_config,
         workspace_dir=workspace,
     )
-    config: dict[str, Any] = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+    config: RunnableConfig = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
     memory = cfg.get("memory")
     memory_enabled = not isinstance(memory, dict) or memory.get("memory_enabled") is not False
 
@@ -1032,7 +1034,7 @@ def _load_offline_checkpoint_history(
             ) as conn:
                 conn.execute("SET default_transaction_read_only=on")
                 conn.execute("SET search_path TO octop_memory, public")
-                messages = _checkpoint_messages(PostgresSaver(conn), config)
+                messages = read_checkpoint_messages(PostgresSaver(conn), config)
                 if messages is not None:
                     return messages
         except Exception as exc:
@@ -1060,7 +1062,7 @@ def _load_offline_checkpoint_history(
                     continue
                 saver = CompactSqliteSaver(conn)
                 saver.is_setup = True
-                messages = _checkpoint_messages(saver, config)
+                messages = read_checkpoint_messages(saver, config)
                 if messages is not None:
                     return messages
         except Exception as exc:

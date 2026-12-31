@@ -1,5 +1,7 @@
 import type { ITheme } from "@xterm/xterm";
 
+import { keyBy } from "es-toolkit";
+
 export interface TerminalThemeDefinition {
   /** Unique key stored in localStorage */
   key: string;
@@ -333,7 +335,7 @@ export const TERMINAL_THEMES: TerminalThemeDefinition[] = [
 
 /** Quick lookup by theme key */
 export const TERMINAL_THEME_MAP: Record<string, TerminalThemeDefinition> =
-  Object.fromEntries(TERMINAL_THEMES.map((t) => [t.key, t]));
+  keyBy(TERMINAL_THEMES, (t) => t.key);
 
 /** Default theme keys per system appearance */
 export const DEFAULT_DARK_THEME = "dracula";

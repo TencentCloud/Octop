@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import { useEffect, useMemo, useState } from "react";
 import { Empty, Input, Pagination, cn } from "@octop/ui";
 import { Search, Wrench } from "lucide-react";
@@ -474,7 +475,7 @@ export function SessionsView({
                     <div
                       className={RANK_BAR_FILL_CLASS}
                       style={{
-                        width: `${Math.min(100, Math.max(tool.share_percent, 2))}%`,
+                        width: `${clamp(tool.share_percent, 2, 100)}%`,
                         backgroundColor: brandColor,
                       }}
                     />

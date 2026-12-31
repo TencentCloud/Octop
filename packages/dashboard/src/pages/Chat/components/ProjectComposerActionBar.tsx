@@ -1,8 +1,17 @@
+import { noop } from "es-toolkit";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { ArrowUp, ChevronDown, Sparkles, Square } from "lucide-react";
-import { Popover, Tooltip, cn } from "@octop/ui";
+import {
+  Kbd,
+  Popover,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+  cn,
+} from "@octop/ui";
 import type { AcpSessionMode } from "@/api/modules/acp";
 import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import type { UserPreferences } from "@/api/modules/preferences";
@@ -21,6 +30,7 @@ import { parseSkillSlugsInText } from "../utils/skillSlash";
 import { buildChatInputMenus } from "./buildChatInputMenus";
 import type { ChatAgentOption } from "./ExpertAgentAvatar";
 import { ProjectComposerPlusMenu } from "./ProjectComposerPlusMenu";
+import type { SessionArtifactItem } from "./ComposerArtifactPicker";
 import { useChatModelPicker } from "./useChatModelPicker";
 import {
   MOBILE_OVERFLOW_ITEM_ACTIVE_CLASS,
@@ -86,14 +96,17 @@ interface ProjectComposerActionBarProps {
   slashMenuItems: SlashMenuItem[];
   onSlashShortcutSelect: (command: string) => void;
   managed?: boolean;
+  sessionArtifacts?: SessionArtifactItem[];
+  isRemoteOffline?: boolean;
   onImageSelect: () => void;
   onFileSelect: () => void;
   onFolderSelect: () => void;
+  onSelectArtifact?: (path: string, filename: string, isDir?: boolean) => void;
+  onTriggerMentionFile?: () => void;
+  onTriggerCommand?: () => void;
   onCancel: () => void;
   onSubmit: () => void;
 }
-
-const noop = () => undefined;
 
 export function ProjectComposerActionBar({
   isMobile,
@@ -134,9 +147,14 @@ export function ProjectComposerActionBar({
   slashMenuItems,
   onSlashShortcutSelect,
   managed = false,
+  sessionArtifacts,
+  isRemoteOffline = false,
   onImageSelect,
   onFileSelect,
   onFolderSelect,
+  onSelectArtifact,
+  onTriggerMentionFile,
+  onTriggerCommand,
   onCancel,
   onSubmit,
 }: ProjectComposerActionBarProps) {
@@ -236,10 +254,14 @@ export function ProjectComposerActionBar({
     [availableModels, selectedModel],
   );
 
-  const activeReasoningLabel =
-    activeModel && activeModel.reasoning_config
-      ? modelPicker.reasoningSummary(activeModel, true)
-      : null;
+  const activeReasoningEffortLabel = useMemo(() => {
+    if (!activeModel?.reasoning_config) return null;
+    if (activeModel.reasoning_config.adapter === "status_only") return null;
+    if (reasoningMode === "disabled") return null;
+    const trimmed = reasoningEffort?.trim();
+    if (!trimmed) return null;
+    return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  }, [activeModel, reasoningEffort, reasoningMode]);
 
   const resetModelPicker = () => {
     modelPicker.setReasoningModelRef(null);
@@ -253,6 +275,7 @@ export function ProjectComposerActionBar({
 
   const closePlusMenu = () => {
     setPlusOpen(false);
+    setModelOpen(false);
     closeCompactPicker();
   };
 
@@ -362,9 +385,32 @@ export function ProjectComposerActionBar({
     subagent: t("chat.subagentPicker"),
     shortcut: t("shortcut.title", "快捷指令"),
     upload: t("upload.action", "Upload"),
+    artifact: t("upload.addArtifact", "添加产物…"),
   };
 
   const isStopButton = isStreaming && !canSend;
+  const sendDisabled = !isStopButton && !canSend;
+  const hideSendTooltip = sendDisabled || (!isStopButton && !isStreaming);
+  const sendTooltipTitle = hideSendTooltip ? null : isStopButton ? (
+    isTeam ? (
+      t("chat.stopTeamHint", {
+        defaultValue: "停止本轮生成；已开始的成员回复可能仍会继续推送",
+      })
+    ) : (
+      t("chat.stop", "Stop")
+    )
+  ) : (
+    <div className="flex flex-col gap-1 text-xs">
+      <span className="inline-flex items-center gap-1.5">
+        <Kbd keys="enter" />
+        {t("chat.queue.enterTooltip", "可排队发送")}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <Kbd keys={["mod", "enter"]} />
+        {t("chat.steer.enterTooltip", "可立即发送")}
+      </span>
+    </div>
+  );
 
   return (
     <div className="mt-2 flex items-center justify-between gap-2">
@@ -388,9 +434,12 @@ export function ProjectComposerActionBar({
           ModeIcon={menus.ModeIcon}
           showModePicker={showModePicker}
           showManagedModes={showManagedModes}
+          sessionModes={sessionModes}
           activeSessionMode={activeSessionMode}
           sessionMode={sessionMode}
           conversationMode={conversationMode}
+          onConversationModeChange={modeChange}
+          onSessionModeChange={onSessionModeChange}
           showConnectorPicker={showConnectorPicker}
           selectedConnectorCount={selectedConnectors.length}
           showKnowledgePicker={showKnowledgePicker}
@@ -402,9 +451,15 @@ export function ProjectComposerActionBar({
           showSubagentPicker={showSubagentPicker}
           mentionedSubagentCount={mentionedSubagents.length}
           badgeCount={badgeCount}
+          agentId={agentId}
+          sessionArtifacts={sessionArtifacts}
+          isRemoteOffline={isRemoteOffline}
           onImageSelect={onImageSelect}
           onFileSelect={onFileSelect}
           onFolderSelect={onFolderSelect}
+          onSelectArtifact={onSelectArtifact}
+          onTriggerMentionFile={onTriggerMentionFile}
+          onTriggerCommand={onTriggerCommand}
         />
       </div>
 
@@ -422,7 +477,7 @@ export function ProjectComposerActionBar({
               if (!open) resetModelPicker();
             }}
             content={
-              <div className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(400px,calc(100vh-16px))] w-max min-w-0 max-w-[calc(100vw-32px)] flex-col overflow-hidden">
+              <div className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(400px,var(--available-height,calc(100vh-16px)))] w-max min-w-0 max-w-[min(calc(100vw-32px),var(--available-width,calc(100vw-32px)))] flex-col overflow-hidden">
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden *:min-h-0 *:flex-1">
                   {menus.renderPickerBody("model")}
                 </div>
@@ -443,64 +498,65 @@ export function ProjectComposerActionBar({
                   className="size-4 shrink-0 rounded-xs object-contain"
                 />
               ) : (
-                <Sparkles className="size-3.5 shrink-0 text-primary" />
+                <Sparkles size={14} className="shrink-0 text-primary" />
               )}
-              <span className="truncate text-[13px] font-medium text-foreground">
-                {modelPicker.selectedModelTriggerLabel}
-              </span>
-              {activeReasoningLabel && (
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {activeReasoningLabel}
+              <span className="flex min-w-0 items-center text-[13px]">
+                <span className="truncate font-medium text-foreground">
+                  {modelPicker.selectedModelTriggerLabel}
                 </span>
-              )}
+                {activeReasoningEffortLabel && (
+                  <span className="shrink-0 whitespace-pre font-normal text-muted-foreground">
+                    {` · ${activeReasoningEffortLabel}`}
+                  </span>
+                )}
+              </span>
               <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
             </button>
           </Popover>
         )}
 
-        <Tooltip
-          title={
-            isStopButton
-              ? isTeam
-                ? t("chat.stopTeamHint", {
-                    defaultValue:
-                      "停止本轮生成；已开始的成员回复可能仍会继续推送",
-                  })
-                : t("chat.stop", "Stop")
-              : isStreaming
-                ? t("chat.queue.action")
-                : t("chat.send", "Send")
-          }
-          mouseEnterDelay={0.4}
-        >
-          <button
-            type="button"
-            data-testid="project-composer-send"
-            disabled={!isStopButton && !canSend}
-            onClick={isStopButton ? onCancel : onSubmit}
-            aria-label={
-              isStopButton
-                ? t("chat.stop", "Stop")
-                : isStreaming
-                  ? t("chat.queue.action")
-                  : t("chat.send", "Send")
-            }
-            className={cn(
-              "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-[background-color,border-color,color,transform,opacity] duration-150 outline-none active:enabled:scale-95 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2",
-              isStopButton
-                ? "border-foreground/15 bg-foreground text-background hover:opacity-90 dark:border-white/12"
-                : canSend
-                  ? "border-foreground/15 bg-foreground text-background hover:opacity-90 dark:border-white/14 dark:bg-zinc-100 dark:text-zinc-950"
-                  : "border-border/50 bg-muted/70 text-muted-foreground/70 dark:border-white/8 dark:bg-white/6 dark:text-zinc-400",
-            )}
-          >
-            {isStopButton ? (
-              <Square size={12} fill="currentColor" />
-            ) : (
-              <ArrowUp size={16} strokeWidth={2} />
-            )}
-          </button>
-        </Tooltip>
+        <TooltipProvider delay={400}>
+          <Tooltip open={hideSendTooltip ? false : undefined}>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  data-testid="project-composer-send"
+                  disabled={sendDisabled}
+                  onClick={isStopButton ? onCancel : onSubmit}
+                  aria-label={
+                    isStopButton
+                      ? t("chat.stop", "Stop")
+                      : isStreaming
+                        ? t("chat.queue.action")
+                        : t("chat.send", "Send")
+                  }
+                  className={cn(
+                    "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-[background-color,color,transform] duration-200 ease-out outline-none active:enabled:scale-95 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2",
+                    isStopButton
+                      ? "border-transparent bg-black text-white hover:bg-black/80 hover:text-white dark:bg-white dark:text-black dark:hover:bg-white/85 dark:hover:text-black"
+                      : canSend
+                        ? "border-transparent bg-black text-white hover:bg-black/80 hover:text-white dark:bg-white dark:text-black dark:hover:bg-white/85 dark:hover:text-black"
+                        : "border-transparent bg-[#cccccc] text-white dark:bg-white/15 dark:text-white/50",
+                  )}
+                >
+                  {isStopButton ? (
+                    <Square
+                      size={12}
+                      fill="currentColor"
+                      data-project-icon-keep
+                    />
+                  ) : (
+                    <ArrowUp size={16} strokeWidth={2} data-project-icon-keep />
+                  )}
+                </button>
+              }
+            />
+            <TooltipContent side="top" sideOffset={6}>
+              {sendTooltipTitle}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </div>
     </div>
   );

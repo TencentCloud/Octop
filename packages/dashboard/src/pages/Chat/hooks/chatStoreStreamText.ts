@@ -75,6 +75,12 @@ function appendToTextBubble(
         content: lastBlock.content + content,
       };
     } else {
+      if (lastBlock.type === "thinking" && lastBlock.startedAt != null) {
+        blocks[blocks.length - 1] = {
+          ...lastBlock,
+          durationMs: Math.max(0, Date.now() - lastBlock.startedAt),
+        };
+      }
       blocks.push({ type: "text", content });
     }
     state.messages = [
@@ -371,15 +377,16 @@ export function appendStreamingReasoning(
     sealPriorStreamingAssistants(state, speaker);
     const id = generateId();
     state.streamId = id;
+    const now = Date.now();
     state.messages = [
       ...state.messages,
       {
         id,
         role: "assistant",
         content: "",
-        contentBlocks: [{ type: "thinking", content }],
+        contentBlocks: [{ type: "thinking", content, startedAt: now }],
         status: "streaming",
-        timestamp: Date.now(),
+        timestamp: now,
         speakerAgentId: speaker,
         ...(turnId ? { turnId } : {}),
       },
@@ -389,11 +396,16 @@ export function appendStreamingReasoning(
   if (last && turnId && !last.turnId) last.turnId = turnId;
   if (last && last.role === "assistant" && !last.toolData) {
     const blocks = last.contentBlocks ? [...last.contentBlocks] : [];
+    const now = Date.now();
     if (blocks.length > 0 && blocks[blocks.length - 1].type === "thinking") {
       const tail = blocks[blocks.length - 1];
-      blocks[blocks.length - 1] = { ...tail, content: tail.content + content };
+      blocks[blocks.length - 1] = {
+        ...tail,
+        content: tail.content + content,
+        durationMs: Math.max(0, now - (tail.startedAt ?? last.timestamp)),
+      };
     } else {
-      blocks.push({ type: "thinking", content });
+      blocks.push({ type: "thinking", content, startedAt: now });
     }
     const nextStatus = last.status === "done" ? "streaming" : last.status;
     state.messages = [
@@ -411,15 +423,16 @@ export function appendStreamingReasoning(
   sealPriorStreamingAssistants(state, speaker);
   const id = generateId();
   state.streamId = id;
+  const now = Date.now();
   state.messages = [
     ...state.messages,
     {
       id,
       role: "assistant",
       content: "",
-      contentBlocks: [{ type: "thinking", content }],
+      contentBlocks: [{ type: "thinking", content, startedAt: now }],
       status: "streaming",
-      timestamp: Date.now(),
+      timestamp: now,
       speakerAgentId: speaker,
       ...(turnId ? { turnId } : {}),
     },

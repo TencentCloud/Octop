@@ -32,6 +32,10 @@ ALTER TABLE threads ADD COLUMN workspace_snapshot_json TEXT;
 ALTER TABLE threads ADD COLUMN turn_lease_owner TEXT;
 ALTER TABLE threads ADD COLUMN turn_lease_token TEXT;
 ALTER TABLE threads ADD COLUMN turn_lease_until INTEGER;
+ALTER TABLE threads ADD COLUMN archived_at INTEGER;
 
 CREATE INDEX IF NOT EXISTS idx_threads_user_workspace
     ON threads(user_id, workspace_id, last_active DESC);
+
+CREATE INDEX IF NOT EXISTS idx_threads_user_archived
+    ON threads(user_id, archived_at, last_active DESC);

@@ -616,3 +616,137 @@ html[data-theme="dark"]
   > .slider.active {
   background: rgba(255, 255, 255, 0.24) !important;
 }
+
+/* Project workspace mode: unify non-primary icons to a thinner stroke and
+   softer tone across header, sidebar, right dock, and stage chrome. */
+[data-project-workspace] svg.lucide:not([data-project-icon-keep]) {
+  stroke-width: 1.7;
+  opacity: 0.72;
+  transition: opacity 150ms ease;
+}
+
+[data-project-workspace]
+  :is(button, a, [role="button"], [role="tab"]):is(
+    :hover,
+    :focus-visible,
+    [aria-selected="true"],
+    [aria-pressed="true"],
+    [data-state="active"]
+  )
+  svg.lucide:not([data-project-icon-keep]) {
+  opacity: 1;
+}
+
+/* ---- GPU-composited side/bottom panel slide animations (no width transition) ---- */
+@keyframes octop-panel-slide-in-left {
+  from {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0.35;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes octop-panel-slide-out-left {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes octop-panel-slide-in-right {
+  from {
+    transform: translate3d(100%, 0, 0);
+    opacity: 0.35;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes octop-panel-slide-out-right {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(100%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes octop-panel-slide-in-bottom {
+  from {
+    transform: translate3d(0, 100%, 0);
+    opacity: 0.35;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes octop-panel-slide-out-bottom {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(0, 100%, 0);
+    opacity: 0;
+  }
+}
+
+.octop-panel-enter-left {
+  animation: octop-panel-slide-in-left 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.octop-panel-exit-left {
+  animation: octop-panel-slide-out-left 400ms cubic-bezier(0.22, 1, 0.36, 1)
+    both;
+  will-change: transform, opacity;
+}
+
+.octop-panel-enter-right {
+  animation: octop-panel-slide-in-right 480ms cubic-bezier(0.22, 1, 0.36, 1)
+    both;
+  will-change: transform, opacity;
+}
+
+.octop-panel-exit-right {
+  animation: octop-panel-slide-out-right 400ms cubic-bezier(0.22, 1, 0.36, 1)
+    both;
+  will-change: transform, opacity;
+}
+
+.octop-panel-enter-bottom {
+  animation: octop-panel-slide-in-bottom 480ms cubic-bezier(0.22, 1, 0.36, 1)
+    both;
+  will-change: transform, opacity;
+}
+
+.octop-panel-exit-bottom {
+  animation: octop-panel-slide-out-bottom 400ms cubic-bezier(0.22, 1, 0.36, 1)
+    both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .octop-panel-enter-left,
+  .octop-panel-exit-left,
+  .octop-panel-enter-right,
+  .octop-panel-exit-right,
+  .octop-panel-enter-bottom,
+  .octop-panel-exit-bottom {
+    animation: none;
+    will-change: auto;
+  }
+}

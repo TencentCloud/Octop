@@ -135,9 +135,13 @@ export type CompactPickerKey =
   | "expert"
   | "subagent"
   | "shortcut"
-  | "upload";
+  | "upload"
+  | "artifact";
 
-export type ToolbarPickerKey = Exclude<CompactPickerKey, "shortcut" | "upload">;
+export type ToolbarPickerKey = Exclude<
+  CompactPickerKey,
+  "shortcut" | "upload" | "artifact"
+>;
 
 export function resolveModelLogo(model: {
   provider_name: string;

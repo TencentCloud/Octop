@@ -1,3 +1,4 @@
+import { isPlainObject } from "es-toolkit";
 import {
   DEFAULT_CHANNEL_DISPLAY_CONFIG,
   applyQqChannelSaveConfig,
@@ -169,7 +170,7 @@ export function buildChannelConfigFromForm(
     if (trimmed) {
       try {
         const parsed = JSON.parse(trimmed);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        if (isPlainObject(parsed)) {
           config = parsed as Record<string, unknown>;
         }
       } catch {

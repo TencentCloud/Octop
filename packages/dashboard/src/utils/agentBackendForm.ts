@@ -1,3 +1,4 @@
+import { isPlainObject } from "es-toolkit";
 import { request } from "@/api/request";
 
 export const BUILTIN_BACKENDS = ["local_shell", "filesystem"] as const;
@@ -595,7 +596,7 @@ export function parseBackendSpec(spec: unknown): {
       : DEFAULT_BACKEND;
   const routes = obj.routes;
   const pathMappings: PathMapping[] = [];
-  if (routes && typeof routes === "object" && !Array.isArray(routes)) {
+  if (isPlainObject(routes)) {
     for (const [path, routeSpec] of Object.entries(routes)) {
       if (
         routeSpec &&

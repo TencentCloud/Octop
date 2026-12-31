@@ -10,21 +10,31 @@ import { Alert, cn } from "@octop/ui";
 const DIFF_ROW_KIND_CLASS: Record<DiffRow["kind"], string> = {
   add: "[--git-diff-tint-color:rgb(46,160,67)] [--git-diff-tint-pct:14%] bg-[color-mix(in_srgb,rgb(46,160,67)_14%,transparent)]",
   del: "[--git-diff-tint-color:rgb(248,81,73)] [--git-diff-tint-pct:14%] bg-[color-mix(in_srgb,rgb(248,81,73)_14%,transparent)]",
-  hunk: "[--git-diff-tint-color:rgb(9,105,218)] [--git-diff-tint-pct:8%] bg-[color-mix(in_srgb,rgb(9,105,218)_8%,transparent)] text-muted-foreground",
-  meta: "text-muted-foreground",
+  hunk: "[--git-diff-tint-color:rgb(9,105,218)] [--git-diff-tint-pct:8%] border-y border-border/40 bg-[color-mix(in_srgb,rgb(9,105,218)_8%,transparent)] py-0.5 text-[11px] text-muted-foreground",
+  meta: "py-0.5 text-[11px] italic text-muted-foreground",
   ctx: "",
 };
 
 const DIFF_TEXT_KIND_CLASS: Record<DiffRow["kind"], string> = {
-  add: "text-[#1a7f37]",
-  del: "text-[#cf222e]",
-  ctx: "text-muted-foreground",
+  add: "text-[#1a7f37] dark:text-[#3fb950]",
+  del: "text-[#cf222e] dark:text-[#f85149]",
+  ctx: "text-foreground/80",
   hunk: "",
   meta: "",
 };
 
 const DIFF_GUTTER_BASE_CLASS =
-  "sticky z-1 w-11.5 shrink-0 overflow-hidden pr-2 text-right select-none text-muted-foreground bg-[color-mix(in_srgb,var(--git-diff-tint-color,transparent)_var(--git-diff-tint-pct,0%),var(--git-diff-surface,var(--background)))]";
+  "sticky z-1 w-9 shrink-0 overflow-hidden pr-1.5 text-right text-[11px] tabular-nums select-none text-muted-foreground/75 bg-[color-mix(in_srgb,var(--git-diff-tint-color,transparent)_var(--git-diff-tint-pct,0%),var(--git-diff-surface,var(--background)))]";
+
+function isBoilerplateDiffHeader(row: DiffRow): boolean {
+  if (row.kind !== "meta") return false;
+  return (
+    row.text.startsWith("diff --git ") ||
+    row.text.startsWith("index ") ||
+    row.text.startsWith("--- ") ||
+    row.text.startsWith("+++ ")
+  );
+}
 
 export interface DiffRow {
   kind: "meta" | "hunk" | "add" | "del" | "ctx";
@@ -89,7 +99,10 @@ interface GitDiffViewProps {
 
 export default function GitDiffView({ diff, truncated }: GitDiffViewProps) {
   const { t } = useTranslation();
-  const rows = useMemo(() => parseUnifiedDiff(diff), [diff]);
+  const visibleRows = useMemo(
+    () => parseUnifiedDiff(diff).filter((r) => !isBoilerplateDiffHeader(r)),
+    [diff],
+  );
 
   if (!diff.trim()) {
     return (
@@ -109,9 +122,9 @@ export default function GitDiffView({ diff, truncated }: GitDiffViewProps) {
           className="mx-2.5 mt-2 mb-0 shrink-0"
         />
       )}
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-(--git-diff-surface,var(--background)) font-mono text-xs leading-normal">
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-(--git-diff-surface,var(--background)) font-mono text-[12px] leading-[1.55]">
         <div className="flex w-max min-w-full flex-col">
-          {rows.map((row, i) => (
+          {visibleRows.map((row, i) => (
             <div
               key={i}
               className={cn(
@@ -122,12 +135,17 @@ export default function GitDiffView({ diff, truncated }: GitDiffViewProps) {
               <span className={cn(DIFF_GUTTER_BASE_CLASS, "left-0")}>
                 {row.oldNo ?? ""}
               </span>
-              <span className={cn(DIFF_GUTTER_BASE_CLASS, "left-11.5")}>
+              <span
+                className={cn(
+                  DIFF_GUTTER_BASE_CLASS,
+                  "left-9 border-r border-border/50",
+                )}
+              >
                 {row.newNo ?? ""}
               </span>
               <span
                 className={cn(
-                  "flex-1 pr-2.5 whitespace-pre",
+                  "flex-1 pr-3 pl-2 whitespace-pre",
                   DIFF_TEXT_KIND_CLASS[row.kind],
                 )}
               >

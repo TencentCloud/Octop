@@ -132,6 +132,42 @@ def test_turn_tracker_keeps_streamed_tokens_and_error() -> None:
     assert STREAM_ERROR_FLAG in error.message_json
 
 
+def test_turn_tracker_does_not_duplicate_reasoning_only_stream() -> None:
+    tracker = TurnHistoryTracker.from_request(
+        {"messages": [{"role": "user", "content": "写点代码", "id": "u1"}]}
+    )
+    tracker.observe({"type": "reasoning", "content": "需求有点宽泛，先问清楚。"})
+    tracker.observe(
+        {
+            "type": "state_snapshot",
+            "data": {
+                "messages": [
+                    {"role": "user", "content": "写点代码", "id": "u1"},
+                    {
+                        "role": "assistant",
+                        "content": "",
+                        "additional_kwargs": {"reasoning_content": "需求有点宽泛，先问清楚。"},
+                        "id": "a1",
+                    },
+                ]
+            },
+        }
+    )
+    tracker.observe(
+        {
+            "type": "error",
+            "message": "模型调用失败",
+            "error_code": "stream_error",
+        }
+    )
+    roles = [item.role for item in tracker.inputs]
+    assert roles == ["human", "ai", "ai"]
+    ids = [item.message_id for item in tracker.inputs]
+    assert ids[0] == "u1"
+    assert ids[1] == "a1"
+    assert STREAM_ERROR_FLAG in tracker.inputs[2].message_json
+
+
 def test_turn_tracker_does_not_duplicate_split_assistant_stream() -> None:
     tracker = TurnHistoryTracker.from_request(
         {"messages": [{"role": "user", "content": "写一篇", "id": "u1"}]}

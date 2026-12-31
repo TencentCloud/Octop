@@ -234,6 +234,10 @@ class ForkThreadBody(BaseModel):
 class RenameThreadBody(BaseModel):
     title: str | None = None
     pinned: bool | None = None
+    archived: bool | None = Field(
+        default=None,
+        description="Archive (true) or unarchive (false) this conversation thread.",
+    )
     contributed: bool | None = Field(
         default=None,
         description="Share this conversation with other users of the expert.",

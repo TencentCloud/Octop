@@ -16,9 +16,8 @@ import {
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@octop/ui";
+import { CodeBlock, cn } from "@octop/ui";
 import {
   AuthFileDownloadLink,
   isAuthDownloadHref,
@@ -27,17 +26,13 @@ import { useTheme } from "@/context/ThemeContext";
 import { isShellLanguage } from "@/utils/shellCodeBlock";
 import { copyText } from "@/utils/copyText";
 import { loadMermaid } from "./mermaidLoader";
-import { HighlightedCode } from "./syntaxHighlight";
+import { useShikiHighlight } from "./syntaxHighlight";
 import { useMathPlugins } from "./mathPlugins";
 import { splitMarkdownBlocks } from "./splitMarkdownBlocks";
 import { stabilizeStreamingMarkdown } from "./stabilizeStreamingMarkdown";
 
-const CODE_BLOCK_WRAPPER_CLASS =
-  "octop-markdown-codeblock-wrapper my-[0.75em] rounded-lg overflow-hidden border border-border";
-const CODE_BLOCK_HEADER_CLASS =
-  "relative flex items-center justify-between py-1 pr-0 pl-3 bg-muted/70 border-b border-border text-xs";
-const CODE_BLOCK_LANG_CLASS = "text-muted-foreground font-mono lowercase";
-const CODE_BLOCK_ACTIONS_CLASS = "inline-flex items-center gap-1";
+const MARKDOWN_CODE_BLOCK_CLASS =
+  "octop-markdown-codeblock-wrapper my-[0.75em]";
 
 // Tracks streamed reply IDs so thread switches / virtualized remounts never replay enter fades.
 const MAX_SEEN_STREAM_IDS = 500;
@@ -57,26 +52,51 @@ function rememberStreamId(id: string): void {
 // without rebuilding ReactMarkdown's `components` map or remounting trees.
 const MarkdownThemeContext = createContext<boolean>(false);
 
-function ThemeAwareHighlightedCode(props: {
+function MarkdownCodeBlock({
+  language,
+  code,
+  isStreaming,
+  streamKey,
+  actions,
+}: {
   language: string;
   code: string;
   isStreaming: boolean;
   streamKey?: string;
+  actions?: ReactNode;
 }) {
   const isDark = useContext(MarkdownThemeContext);
+  const { t } = useTranslation();
+  const normalizedCode = useMemo(
+    () => code.replace(/\r\n?/g, "\n").replace(/\n$/, ""),
+    [code],
+  );
+  const highlighted = useShikiHighlight({
+    language,
+    code: normalizedCode,
+    isDark,
+    isStreaming,
+    streamKey,
+  });
+
   return (
-    <HighlightedCode
-      language={props.language}
-      code={props.code}
-      isDark={isDark}
-      isStreaming={props.isStreaming}
-      streamKey={props.streamKey}
+    <CodeBlock
+      className={MARKDOWN_CODE_BLOCK_CLASS}
+      code={code}
+      language={language || undefined}
+      styledLines={highlighted?.lines ?? null}
+      foregroundColor={highlighted?.fg ?? null}
+      actions={actions}
+      copyText={copyText}
+      copyLabel={t("common.copy")}
+      copiedLabel={t("common.copied")}
     />
   );
 }
 
 /* ---- Mermaid block component ---- */
 function MermaidBlock({ code }: { code: string }) {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState(false);
@@ -132,9 +152,14 @@ function MermaidBlock({ code }: { code: string }) {
 
   if (error) {
     return (
-      <pre className="octop-markdown-codeblock">
-        <code>{code}</code>
-      </pre>
+      <CodeBlock
+        className={MARKDOWN_CODE_BLOCK_CLASS}
+        code={code}
+        language="mermaid"
+        copyText={copyText}
+        copyLabel={t("common.copy")}
+        copiedLabel={t("common.copied")}
+      />
     );
   }
 
@@ -234,7 +259,7 @@ function ShellRunButton({
   return (
     <button
       type="button"
-      className="inline-flex items-center border-0 bg-transparent text-primary cursor-pointer text-[11px] py-0.5 px-1.5 rounded whitespace-nowrap hover:enabled:bg-muted disabled:text-muted-foreground/60 disabled:cursor-not-allowed"
+      className="inline-flex h-6 items-center rounded-[6px] border-0 bg-transparent px-2 text-[11.5px] font-medium whitespace-nowrap text-primary cursor-pointer transition-colors hover:enabled:bg-(--octop-code-wash) disabled:cursor-not-allowed disabled:text-muted-foreground/60"
       onClick={() => onRun(code)}
       disabled={disabled}
       title={disabled ? disabledTitle : label}
@@ -244,30 +269,42 @@ function ShellRunButton({
   );
 }
 
-function CodeCopyButton({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
+interface HastNodeLike {
+  type?: string;
+  tagName?: string;
+  value?: string;
+  properties?: { className?: unknown };
+  children?: readonly HastNodeLike[];
+}
 
-  const handleCopy = async () => {
-    const ok = await copyText(code);
-    if (!ok) return;
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+function readHastText(node: HastNodeLike): string {
+  if (node.type === "text" && typeof node.value === "string") {
+    return node.value;
+  }
+  if (!Array.isArray(node.children)) return "";
+  return node.children.map(readHastText).join("");
+}
 
-  return (
-    <button
-      type="button"
-      className="inline-flex items-center justify-center border-0 bg-transparent text-muted-foreground cursor-pointer py-0.5 px-1.5 rounded transition-colors duration-150 hover:bg-muted hover:text-foreground"
-      onClick={handleCopy}
-      title="Copy"
-    >
-      {copied ? (
-        <Check size={12} strokeWidth={2} aria-hidden />
-      ) : (
-        <Copy size={12} strokeWidth={2} aria-hidden />
-      )}
-    </button>
-  );
+function extractFencedCode(node: unknown): {
+  code: string;
+  language: string;
+} | null {
+  if (!node || typeof node !== "object") return null;
+  const children = (node as HastNodeLike).children;
+  if (!Array.isArray(children) || children.length !== 1) return null;
+  const codeNode = children[0];
+  if (!codeNode || codeNode.type !== "element" || codeNode.tagName !== "code") {
+    return null;
+  }
+  const rawClasses = codeNode.properties?.className;
+  const classNames = Array.isArray(rawClasses)
+    ? rawClasses.join(" ")
+    : typeof rawClasses === "string"
+      ? rawClasses
+      : "";
+  const match = /language-([\w+-]+)/.exec(classNames);
+  const code = readHastText(codeNode).replace(/\n$/, "");
+  return { code, language: match?.[1] ?? "" };
 }
 
 interface MarkdownBlockProps {
@@ -302,78 +339,46 @@ const MarkdownBlock = memo(function MarkdownBlock({
 
   const components = useMemo<Components>(
     () => ({
-      code({ className: codeClassName, children, ...props }) {
-        const match = /language-([\w+-]+)/.exec(codeClassName || "");
-        const codeString = String(children).replace(/\n$/, "");
-
-        if (match && match[1] === "mermaid") {
+      pre({ node, children, ...props }) {
+        const fenced = extractFencedCode(node);
+        if (!fenced) {
+          return <pre {...props}>{children}</pre>;
+        }
+        const { code: codeString, language: lang } = fenced;
+        if (lang === "mermaid") {
           if (isBlockStreaming) {
             return (
-              <div className={CODE_BLOCK_WRAPPER_CLASS}>
-                <div className={CODE_BLOCK_HEADER_CLASS}>
-                  <span className={CODE_BLOCK_LANG_CLASS}>mermaid</span>
-                  <CodeCopyButton code={codeString} />
-                </div>
-                <ThemeAwareHighlightedCode
-                  language="text"
-                  code={codeString}
-                  isStreaming
-                />
-              </div>
+              <MarkdownCodeBlock
+                language="mermaid"
+                code={codeString}
+                isStreaming
+              />
             );
           }
           return <MermaidBlock code={codeString} />;
         }
+        const shellLang = lang ? isShellLanguage(lang) : false;
+        return (
+          <MarkdownCodeBlock
+            language={lang}
+            code={codeString}
+            isStreaming={isBlockStreaming}
+            actions={
+              shellLang ? (
+                <ShellRunButton
+                  code={codeString}
+                  onRun={onRunShellCommand}
+                  disabled={shellCommandDisabled}
+                  disabledTitle={shellCommandDisabledTitle}
+                  label={runLabel}
+                />
+              ) : undefined
+            }
+          />
+        );
+      },
 
-        if (match) {
-          const lang = match[1] ?? "text";
-          const shellLang = isShellLanguage(lang);
-          return (
-            <div className={CODE_BLOCK_WRAPPER_CLASS}>
-              <div className={CODE_BLOCK_HEADER_CLASS}>
-                <span className={CODE_BLOCK_LANG_CLASS}>{lang}</span>
-                <div className={CODE_BLOCK_ACTIONS_CLASS}>
-                  {shellLang && (
-                    <ShellRunButton
-                      code={codeString}
-                      onRun={onRunShellCommand}
-                      disabled={shellCommandDisabled}
-                      disabledTitle={shellCommandDisabledTitle}
-                      label={runLabel}
-                    />
-                  )}
-                  <CodeCopyButton code={codeString} />
-                </div>
-              </div>
-              <ThemeAwareHighlightedCode
-                language={lang}
-                code={codeString}
-                isStreaming={isBlockStreaming}
-              />
-            </div>
-          );
-        }
-
-        if (
-          "node" in props &&
-          (props as Record<string, unknown>).node &&
-          codeString.includes("\n")
-        ) {
-          return (
-            <div className={CODE_BLOCK_WRAPPER_CLASS}>
-              <div className={CODE_BLOCK_HEADER_CLASS}>
-                <span className={CODE_BLOCK_LANG_CLASS}>text</span>
-                <CodeCopyButton code={codeString} />
-              </div>
-              <ThemeAwareHighlightedCode
-                language="text"
-                code={codeString}
-                isStreaming={isBlockStreaming}
-              />
-            </div>
-          );
-        }
-
+      code({ children, ...props }) {
         return (
           <code
             className="py-0.5 px-1.5 rounded bg-muted font-mono text-[0.9em] text-muted-foreground whitespace-pre-wrap wrap-break-word"

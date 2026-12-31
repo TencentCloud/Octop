@@ -152,16 +152,6 @@ export default function WorkspaceEditorDialog({
     }
   };
 
-  const allowedKinds = useMemo(
-    () =>
-      policyResp?.policy.allowed_storage_kinds ?? [
-        "host_dir",
-        "managed_local",
-        "sandbox",
-        "remote_storage",
-      ],
-    [policyResp],
-  );
   const backendChoices = useMemo(
     () =>
       (policyResp?.storage_backends ?? []).filter(
@@ -232,7 +222,7 @@ export default function WorkspaceEditorDialog({
             {isEdit
               ? t(
                   "project.editor.editDesc",
-                  "修改项目名称、备注或默认专家，不会影响本地文件。",
+                  "修改项目名称或备注，不会影响本地文件。",
                 )
               : t(
                   "project.editor.createDesc",
@@ -252,33 +242,6 @@ export default function WorkspaceEditorDialog({
               </AlertDescription>
             </Alert>
           )}
-          {!isEdit && allowedKinds.length > 1 && (
-            <div className="space-y-1.5">
-              <Label htmlFor="workspace-storage-kind">
-                {t("project.editor.storageKindLabel", "存储方式")}
-              </Label>
-              <select
-                id="workspace-storage-kind"
-                value={storageKind}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setStorageKind(next);
-                  const first = (policyResp?.storage_backends ?? []).find(
-                    (b) => b.category === next,
-                  );
-                  setStorageBackendName(first?.name ?? "");
-                }}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                {allowedKinds.map((kind) => (
-                  <option key={kind} value={kind}>
-                    {t(`project.editor.storageKinds.${kind}`, kind)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
           {!isEdit &&
             (storageKind === "sandbox" || storageKind === "remote_storage") && (
               <div className="space-y-1.5">

@@ -1,3 +1,4 @@
+import { uniqBy } from "es-toolkit";
 import type { ProviderModel } from "./useProviders";
 
 export const MAGPIE_PRESET_ID = "magpie";
@@ -162,14 +163,12 @@ export function magpieRefreshLeavesDirty(
 export function initialMagpieModels(
   fetched: MagpieCatalogModel[],
 ): ProviderModel[] | null {
-  const models: ProviderModel[] = [];
-  const seen = new Set<string>();
-  for (const item of fetched) {
-    const id = item.id?.trim();
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    models.push(magpieModelFromCatalog({ ...item, id }, true));
-  }
+  const models = uniqBy(
+    fetched
+      .map((item) => ({ ...item, id: item.id?.trim() ?? "" }))
+      .filter((item) => item.id.length > 0),
+    (item) => item.id,
+  ).map((item) => magpieModelFromCatalog(item, true));
   return models.length > 0 ? models : null;
 }
 

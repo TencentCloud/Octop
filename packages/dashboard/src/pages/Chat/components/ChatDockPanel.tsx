@@ -1,3 +1,4 @@
+import { omit } from "es-toolkit";
 import React, {
   lazy,
   Suspense,
@@ -261,9 +262,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
       setFileActionsById((prev) => {
         if (actions == null) {
           if (!(tabId in prev)) return prev;
-          const next = { ...prev };
-          delete next[tabId];
-          return next;
+          return omit(prev, [tabId]);
         }
         if (prev[tabId] === actions) return prev;
         return { ...prev, [tabId]: actions };
@@ -280,9 +279,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
       setKnowledgeActionsById((prev) => {
         if (actions == null) {
           if (!(tabId in prev)) return prev;
-          const next = { ...prev };
-          delete next[tabId];
-          return next;
+          return omit(prev, [tabId]);
         }
         if (prev[tabId] === actions) return prev;
         return { ...prev, [tabId]: actions };
@@ -449,11 +446,11 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
               key={tab.id}
               className={cn(
                 projectFramed
-                  ? "group/tab inline-flex h-7.5 min-w-12 max-w-44 shrink items-center gap-1 overflow-hidden rounded-lg px-2 text-muted-foreground transition-colors [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit"
-                  : "inline-flex h-7 min-w-14 max-w-45 shrink items-center gap-0.5 overflow-hidden rounded-[6px] pr-1 pl-2 text-muted-foreground [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit",
+                  ? "group/tab relative inline-flex h-7.5 min-w-12 max-w-44 shrink cursor-pointer items-center gap-1 overflow-hidden rounded-lg px-2 text-muted-foreground transition-colors [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit"
+                  : "relative inline-flex h-7 min-w-14 max-w-45 shrink cursor-pointer items-center gap-0.5 overflow-hidden rounded-[6px] pr-1 pl-2 text-muted-foreground [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit",
                 projectFramed
                   ? selected
-                    ? "border border-border/45 bg-background/95 text-foreground shadow-xs dark:border-white/7 dark:bg-white/8"
+                    ? "border border-border/45 bg-background/95 text-foreground dark:border-white/7 dark:bg-white/8"
                     : "border border-transparent hover:bg-muted/50 hover:text-foreground"
                   : selected && "bg-muted text-foreground",
               )}
@@ -463,7 +460,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
               <button
                 type="button"
                 className={cn(
-                  "inline-flex h-full min-w-0 shrink cursor-pointer items-center gap-1.5 overflow-hidden border-0 bg-transparent p-0 text-[13px] leading-[1.3] text-inherit [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:text-inherit",
+                  "inline-flex h-full min-w-0 shrink cursor-pointer items-center gap-1.5 overflow-hidden border-0 bg-transparent p-0 text-[13px] leading-[1.3] text-inherit after:absolute after:inset-0 after:content-[''] [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:text-inherit",
                   selected ? "font-medium" : "font-normal",
                 )}
                 onClick={() => onSelectTab(tab.id)}
@@ -473,7 +470,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
               <button
                 type="button"
                 className={cn(
-                  "inline-flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 leading-none text-muted-foreground hover:bg-accent hover:text-foreground",
+                  "relative z-1 inline-flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 leading-none text-muted-foreground hover:bg-accent hover:text-foreground",
                   projectFramed &&
                     !selected &&
                     "opacity-0 transition-opacity group-focus-within/tab:opacity-100 group-hover/tab:opacity-100",

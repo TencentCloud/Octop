@@ -84,11 +84,13 @@ export function findTextRanges(root: HTMLElement, query: string) {
       !parent ||
       !node.nodeValue ||
       parent.closest(
-        'button,script,style,[hidden],[aria-hidden="true"],.octop-markdown-codeblock-wrapper > :first-child',
+        'button,script,style,[hidden],[aria-hidden="true"],[data-slot="code-block-header"],[data-slot="code-block-status"],.octop-markdown-codeblock-wrapper > :first-child',
       )
     )
       continue;
-    const next = parent.closest("p,li,pre,td,th,h1,h2,h3,h4,h5,h6,div");
+    const next = parent.closest(
+      'p,li,pre,td,th,h1,h2,h3,h4,h5,h6,div,[data-slot="code-block-line"]',
+    );
     if (next !== block && text) text += "\n";
     block = next;
     runs.push({ node, start: text.length });

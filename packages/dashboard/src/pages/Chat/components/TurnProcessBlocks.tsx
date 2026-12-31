@@ -144,6 +144,7 @@ export function TurnProcessBlocks({
                   <ToolDetailsInline
                     toolData={message.toolData}
                     isStreaming={message.status === "streaming" && isStreaming}
+                    durationMs={message.durationMs}
                     onAcpPermissionSelect={onAcpPermissionSelect}
                     hideMediaPreview={hideToolMedia}
                     agentId={agentId}

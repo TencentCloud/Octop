@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import { useMemo } from "react";
 import { monotoneAreaPath, monotoneCubicPath } from "../utils/chartMath";
 
@@ -26,7 +27,7 @@ export function ContextSparkline({
   const coords = useMemo(() => {
     if (points.length === 0) return [];
     if (points.length === 1) {
-      const y = baseY - (Math.min(100, Math.max(0, points[0])) / 100) * plotH;
+      const y = baseY - (clamp(points[0], 0, 100) / 100) * plotH;
       return [
         { x: padX, y },
         { x: padX + plotW, y },
@@ -34,7 +35,7 @@ export function ContextSparkline({
     }
     return points.map((pct, i) => ({
       x: padX + (i / (points.length - 1)) * plotW,
-      y: baseY - (Math.min(100, Math.max(0, pct)) / 100) * plotH,
+      y: baseY - (clamp(pct, 0, 100) / 100) * plotH,
     }));
   }, [points, baseY, plotH, plotW]);
 

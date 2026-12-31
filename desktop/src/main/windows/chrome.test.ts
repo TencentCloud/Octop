@@ -29,15 +29,15 @@ function onPlatform(platform: NodeJS.Platform, run: () => void): void {
   }
 }
 
-test("macOS 交通灯用系统常规尺寸，不拉高到页面顶栏", () => {
+test("macOS 交通灯用系统常规尺寸，与极简模式顶栏垂直居中", () => {
   assert.equal(chrome.TRAFFIC_LIGHT_BUTTON, 12);
-  assert.equal(chrome.TRAFFIC_LIGHT_ROW_HEIGHT, 28);
+  assert.equal(chrome.TRAFFIC_LIGHT_ROW_HEIGHT, 44);
   assert.ok(chrome.TRAFFIC_LIGHT_ROW_HEIGHT < chrome.CHROME_ROW_HEIGHT);
-  assert.deepEqual(chrome.TRAFFIC_LIGHT_POSITION, { x: 12, y: 8 });
+  assert.deepEqual(chrome.TRAFFIC_LIGHT_POSITION, { x: 12, y: 14 });
   onPlatform("darwin", () => {
     assert.deepEqual(chrome.windowChrome("light"), {
       titleBarStyle: "hidden",
-      trafficLightPosition: { x: 12, y: 8 },
+      trafficLightPosition: { x: 12, y: 14 },
     });
   });
 });

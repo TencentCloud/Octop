@@ -1,3 +1,4 @@
+import { useInterval } from "ahooks";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bridgeApi } from "@/api/modules/bridge";
@@ -20,13 +21,14 @@ export function useCloudLink(
 
   useEffect(() => {
     setError("");
-    if (!connectionId || !active) return;
-    const timer = window.setInterval(
-      () => void refreshAgents({ silent: true }),
-      CHECK_MS,
-    );
-    return () => window.clearInterval(timer);
-  }, [active, connectionId, refreshAgents]);
+  }, [active, connectionId]);
+
+  useInterval(
+    () => {
+      void refreshAgents({ silent: true });
+    },
+    connectionId && active ? CHECK_MS : undefined,
+  );
 
   const reconnect = useCallback(async () => {
     if (!connectionId) return;

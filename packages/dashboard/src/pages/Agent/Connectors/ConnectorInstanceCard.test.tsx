@@ -79,4 +79,15 @@ describe("<ConnectorInstanceCard />", () => {
     expect(title.getAttribute("title")).toBe(LONG_TITLE);
     expect(title.className).toContain("truncate");
   });
+
+  it("renders the connector logo without the outer card icon frame", () => {
+    const { container } = renderCard(
+      makeInstance({ kind: "openalex", shared: false }),
+    );
+
+    const iconWrapper = container.querySelector("img")?.parentElement;
+    expect(iconWrapper?.className).toContain("bg-transparent");
+    expect(iconWrapper?.className).toContain("after:hidden");
+    expect(iconWrapper?.className).toContain("dark:bg-transparent");
+  });
 });

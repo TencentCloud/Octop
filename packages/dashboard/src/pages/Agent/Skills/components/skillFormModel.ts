@@ -1,3 +1,4 @@
+import { isPlainObject } from "es-toolkit";
 import type { FormInstance } from "@octop/ui";
 
 import { splitMarkdownFrontmatter } from "@/utils/markdown";
@@ -87,7 +88,7 @@ function metadataToYamlLines(
   const pad = "  ".repeat(indent);
   const lines: string[] = [];
   for (const [key, value] of Object.entries(meta)) {
-    if (value && typeof value === "object" && !Array.isArray(value)) {
+    if (isPlainObject(value)) {
       lines.push(`${pad}${key}:`);
       lines.push(
         ...metadataToYamlLines(value as Record<string, unknown>, indent + 1),
@@ -185,7 +186,7 @@ function flattenMetadata(obj: unknown, prefix = ""): MetadataEntry[] {
   const out: MetadataEntry[] = [];
   for (const [key, value] of Object.entries(obj)) {
     const path = prefix ? `${prefix}.${key}` : key;
-    if (value && typeof value === "object" && !Array.isArray(value)) {
+    if (isPlainObject(value)) {
       out.push(...flattenMetadata(value, path));
     } else {
       out.push({ key: path, value: String(value ?? "") });

@@ -211,6 +211,35 @@ describe("useChatNavigation stale thread", () => {
     });
   });
 
+  it("skips octopAgentsApi.markRead for project and ungrouped neutral runtimes", async () => {
+    const prefillInputRef = { current: "" };
+    markReadMock.mockClear();
+
+    const { rerender } = renderHook(
+      ({ id }: { id: string }) =>
+        useChatNavigation({
+          chatBasePath: "/projects",
+          routeAgentId: id,
+          threadId: undefined,
+          resolvedAgentId: id,
+          activeThreadId: null,
+          sessions: [],
+          sessionsLoading: false,
+          prefillInputRef,
+          loadHistory: vi.fn().mockResolvedValue(undefined),
+          clearMessages: vi.fn(),
+          ensureThreadInList: vi.fn().mockResolvedValue("missing"),
+          fetchSessions: vi.fn().mockResolvedValue([]),
+          refreshAgents: vi.fn().mockResolvedValue(undefined),
+        }),
+      { wrapper, initialProps: { id: "ws_123" } },
+    );
+
+    rerender({ id: "ws_ungrouped_1" });
+    await Promise.resolve();
+    expect(markReadMock).not.toHaveBeenCalled();
+  });
+
   it("uses chatBasePath when rewriting routes in project mode", async () => {
     const ensureThreadInList = vi.fn().mockResolvedValue("missing");
     const prefillInputRef = { current: "" };
@@ -236,7 +265,7 @@ describe("useChatNavigation stale thread", () => {
     );
 
     await waitFor(() => {
-      expect(navigateMock).toHaveBeenCalledWith("/projects/ws_123", {
+      expect(navigateMock).toHaveBeenCalledWith("/projects/123", {
         replace: true,
       });
     });

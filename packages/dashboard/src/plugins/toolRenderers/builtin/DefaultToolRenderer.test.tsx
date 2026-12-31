@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { builtinPluginHost } from "../host";
 import { DefaultToolRenderer } from "./DefaultToolRenderer";
@@ -107,6 +107,60 @@ describe("DefaultToolRenderer streaming chrome", () => {
     expect(
       name.parentElement?.querySelector('[data-slot="ai-tool-live-dots"]'),
     ).toBeNull();
+  });
+
+  it("renders a muted single-line description from args and formatted duration when done", () => {
+    render(
+      <DefaultToolRenderer
+        {...base}
+        toolName="run_command"
+        displayName="运行了"
+        status="done"
+        isStreaming={false}
+        durationMs={51}
+        args={{ command: "pwd &&\n git status --short" }}
+        output="ok"
+      />,
+    );
+
+    const desc = document.querySelector('[data-slot="ai-tool-desc"]');
+    expect(desc).toHaveTextContent("pwd && git status --short");
+    expect(desc).toHaveClass("truncate", "text-muted-foreground/75");
+    expect(screen.getByText("51ms")).toHaveAttribute(
+      "data-slot",
+      "ai-tool-status",
+    );
+  });
+
+  it("formats second-scale durations without trailing .0 and sticks header when expanded", () => {
+    render(
+      <DefaultToolRenderer
+        {...base}
+        toolName="read_file"
+        displayName="读取了"
+        status="done"
+        isStreaming={false}
+        durationMs={4000}
+        args={{ file_path: "AGENTS.md" }}
+        output="contents"
+      />,
+    );
+
+    expect(screen.getByText("4s")).toHaveAttribute(
+      "data-slot",
+      "ai-tool-status",
+    );
+    const header = document.querySelector(
+      '[data-slot="ai-tool-header"]',
+    ) as HTMLElement;
+    expect(header.className).not.toContain("sticky");
+
+    fireEvent.click(header);
+
+    expect(header.className).toContain("sticky");
+    expect(
+      document.querySelector('[data-slot="ai-tool-content"]'),
+    ).toBeInTheDocument();
   });
 
   it("loads authenticated preview images via requestBlob instead of raw /api src", async () => {

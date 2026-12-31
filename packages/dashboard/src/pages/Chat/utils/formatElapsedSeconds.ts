@@ -1,4 +1,4 @@
-/** Short seconds label for a completed reply. Sub-10s keeps one decimal. */
+/** Short seconds label for a completed reply. Sub-10s keeps one decimal unless integer. */
 export function formatElapsedSeconds(
   durationMs: number | undefined,
 ): string | null {
@@ -10,5 +10,7 @@ export function formatElapsedSeconds(
     return null;
   }
   const seconds = durationMs / 1000;
-  return seconds < 10 ? seconds.toFixed(1) : String(Math.round(seconds));
+  return seconds < 10
+    ? seconds.toFixed(1).replace(/\.0$/, "")
+    : String(Math.round(seconds));
 }

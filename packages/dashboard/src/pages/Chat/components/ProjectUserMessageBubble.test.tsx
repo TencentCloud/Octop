@@ -143,4 +143,30 @@ describe("ProjectUserMessageBubble", () => {
     expect(tags).not.toHaveTextContent("Docker 管理");
     expect(tags).not.toHaveTextContent("架构师");
   });
+
+  it("omits avatar column when hideAvatar is true", () => {
+    const msg: ChatMessage = {
+      id: "m2",
+      role: "user",
+      content: "你好",
+      timestamp: Date.now(),
+    };
+    const { rerender } = render(
+      <ProjectUserMessageBubble message={msg} agentId="ws_123" />,
+    );
+    expect(
+      screen
+        .getByTestId("project-user-message-bubble")
+        .querySelector('[data-slot="avatar-col"]'),
+    ).not.toBeNull();
+
+    rerender(
+      <ProjectUserMessageBubble message={msg} agentId="ws_123" hideAvatar />,
+    );
+    expect(
+      screen
+        .getByTestId("project-user-message-bubble")
+        .querySelector('[data-slot="avatar-col"]'),
+    ).toBeNull();
+  });
 });

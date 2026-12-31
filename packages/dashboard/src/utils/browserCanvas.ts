@@ -1,3 +1,5 @@
+import { clamp } from "es-toolkit";
+
 export interface CanvasPoint {
   x: number;
   y: number;
@@ -65,8 +67,8 @@ export function getCanvasCoords(
     ((e.clientY - rect.top - offsetY) * canvas.height) / contentHeight;
 
   return {
-    x: Math.max(0, Math.min(canvas.width, Math.round(rawX))),
-    y: Math.max(0, Math.min(canvas.height, Math.round(rawY))),
+    x: clamp(Math.round(rawX), 0, canvas.width),
+    y: clamp(Math.round(rawY), 0, canvas.height),
   };
 }
 

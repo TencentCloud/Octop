@@ -62,6 +62,13 @@ export {
 } from "./components/card";
 export { Checkbox, type CheckboxProps } from "./components/checkbox";
 export {
+  CodeBlock,
+  isCodeBlockLineNumberLanguage,
+  type CodeBlockProps,
+  type CodeBlockStyledLine,
+  type CodeBlockStyledToken,
+} from "./components/code-block";
+export {
   Collapsible,
   CollapsibleTrigger,
   CollapsibleContent,
@@ -152,6 +159,7 @@ export {
   type TextAreaProps,
   type SearchProps,
 } from "./components/input";
+export { Kbd, type KbdPlatform, type KbdProps } from "./components/kbd";
 export { Label, type LabelProps } from "./components/label";
 export { Loader, Shimmer, type LoaderProps } from "./components/loader";
 export {

@@ -4,6 +4,12 @@ import type { TrajectoryEvent } from "@/api/modules/trajectory";
 
 const eventMock = vi.fn();
 
+// Exercise real Markdown rendering without waiting for its lazy chunk.
+vi.mock(
+  "@/components/Markdown/LazyMarkdown",
+  () => import("@/components/Markdown"),
+);
+
 vi.mock("@/api/modules/trajectory", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/api/modules/trajectory")>();

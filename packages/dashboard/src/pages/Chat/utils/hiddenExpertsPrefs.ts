@@ -1,3 +1,5 @@
+import { uniq } from "es-toolkit";
+
 /** localStorage preference: experts the current user has hidden from chat lists. */
 
 export const HIDDEN_SHARED_EXPERTS_STORAGE_KEY = "octop:hidden-shared-experts";
@@ -36,7 +38,7 @@ export function writeHiddenExpertIds(
   userId?: number | null,
 ): void {
   try {
-    const unique = [...new Set([...ids].filter((id) => id.length > 0))];
+    const unique = uniq([...ids].filter((id) => id.length > 0));
     const key = hiddenExpertsStorageKey(userId);
     if (unique.length === 0) {
       localStorage.removeItem(key);

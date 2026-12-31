@@ -1,5 +1,14 @@
 import { useLayoutEffect, useMemo, useState } from "react";
-import { Image, Button, ToolInput, ToolOutput, cn } from "@octop/ui";
+import {
+  Button,
+  CollapsibleTrigger,
+  Image,
+  Tool,
+  ToolContent,
+  ToolInput,
+  ToolOutput,
+  cn,
+} from "@octop/ui";
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { requestBlob } from "@/api/request";
@@ -21,6 +30,7 @@ import {
   parseAcpPermissionPrompt,
 } from "@/utils/parseAcpPermission";
 import { MessageFileCard } from "@/pages/Chat/components/MessageFileCard";
+import { formatDurationMs } from "@/pages/Chat/utils/trajectoryModel";
 import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
 import { parseKnowledgeCitations } from "@/utils/parseKnowledgeCitations";
 import type { ToolRenderProps } from "../types";
@@ -29,6 +39,79 @@ const THINKING_DOT_CLASS =
   "size-1.25 rounded-full bg-primary opacity-60 animate-[chatThinkingPulse_1.4s_ease-in-out_infinite] [&:nth-child(2)]:[animation-delay:0.2s] [&:nth-child(3)]:[animation-delay:0.4s]";
 const INLINE_TOOL_SECTION_CLASS = "flex flex-col gap-1";
 const GALLERY_FALLBACK_CLASS = "text-[12px] text-muted-foreground";
+
+const TOOL_DESC_KEYS = [
+  "command",
+  "cmd",
+  "file_path",
+  "path",
+  "target_file",
+  "filename",
+  "notebook_path",
+  "pattern",
+  "query",
+  "q",
+  "glob",
+  "regex",
+  "search_term",
+  "url",
+  "uri",
+  "prompt",
+  "task",
+  "description",
+  "message",
+  "text",
+  "title",
+  "name",
+] as const;
+
+function parseArgsObject(raw: unknown): Record<string, unknown> | null {
+  let value = raw;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    try {
+      value = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  return value as Record<string, unknown>;
+}
+
+function collapseSingleLine(value: string): string | null {
+  const collapsed = value.replace(/\s+/g, " ").trim();
+  return collapsed || null;
+}
+
+export function extractToolDescription(
+  toolName: string | undefined,
+  args: unknown,
+): string | null {
+  let obj = parseArgsObject(args);
+  if (!obj) return null;
+  if (toolName === "call_deferred_tool" || toolName === "DeferExecuteTool") {
+    const inner = parseArgsObject(obj.arguments);
+    if (inner) obj = inner;
+  }
+  for (const key of TOOL_DESC_KEYS) {
+    const value = obj[key];
+    if (typeof value === "string") {
+      const text = collapseSingleLine(value);
+      if (text) return text;
+    }
+  }
+  for (const value of Object.values(obj)) {
+    if (typeof value === "string") {
+      const text = collapseSingleLine(value);
+      if (text) return text;
+    }
+  }
+  return null;
+}
 
 function AuthGalleryImage({
   url,
@@ -129,6 +212,7 @@ export function DefaultToolRenderer({
   displayName: displayNameProp,
   args,
   output,
+  durationMs,
   status,
   isStreaming,
   hideMediaPreview = false,
@@ -169,6 +253,11 @@ export function DefaultToolRenderer({
   const formattedArgs = useMemo(
     () => formatToolArguments(toolData.arguments || ""),
     [toolData.arguments],
+  );
+
+  const toolDesc = useMemo(
+    () => extractToolDescription(toolName, args),
+    [toolName, args],
   );
 
   let formattedOutput = structuredOutput.textOutput;
@@ -219,6 +308,10 @@ export function DefaultToolRenderer({
       : running
         ? t("common.running", "Running")
         : t("common.pending", "Pending");
+  const statusDisplay =
+    completed && durationMs != null
+      ? formatDurationMs(durationMs)
+      : statusLabel;
   const deferredLabel = resolveDeferredToolLabel(toolName, args, displayName);
   const deferredTarget = deferredCallTargetName(args);
   const ToolIcon = builtinToolIcon(
@@ -226,98 +319,80 @@ export function DefaultToolRenderer({
   );
 
   return (
-    <div
-      data-slot="ai-tool"
-      data-open={expanded ? "" : undefined}
-      className="mt-2 border-t-0 p-0"
-    >
-      <button
-        type="button"
-        data-slot="ai-tool-header"
-        className={cn(
-          "flex w-full cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-left text-inherit shadow-xs transition-[background,border-color] duration-150 ease-[ease] hover:border-[color-mix(in_srgb,var(--foreground)_18%,var(--border))] hover:bg-accent",
-          running &&
-            "border-[color-mix(in_srgb,var(--foreground)_20%,var(--border))] bg-muted animate-[chatInlineToolRunningPulse_1.6s_ease-in-out_infinite]",
-        )}
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
-        aria-busy={running || undefined}
+    <div className="mt-2 border-t-0 p-0">
+      <Tool
+        open={expanded}
+        onOpenChange={setExpanded}
+        className="rounded-lg border border-border bg-card shadow-xs"
       >
-        <span
-          className={cn(
-            "inline-flex shrink-0 items-center justify-center leading-none text-muted-foreground",
-            running && "text-foreground",
-          )}
-          aria-label={t("chatUsage.tool", "Tool")}
-        >
-          <ToolIcon size={14} strokeWidth={2.2} aria-hidden />
-        </span>
-        <code className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[12px] text-foreground">
-          {deferredLabel ??
-            resolveToolLabel(toolName, displayNameProp, displayName)}
-        </code>
-        {running ? (
-          <span
-            data-slot="ai-tool-live-dots"
-            className="inline-flex shrink-0 items-center gap-0.75"
-            aria-hidden
-          >
-            <span className={THINKING_DOT_CLASS} />
-            <span className={THINKING_DOT_CLASS} />
-            <span className={THINKING_DOT_CLASS} />
-          </span>
-        ) : null}
-        <span
-          data-slot="ai-tool-status"
-          className={cn(
-            "ml-auto shrink-0 text-[12px] text-muted-foreground",
-            running && "text-foreground",
-          )}
-          aria-live="polite"
-        >
-          {statusLabel}
-        </span>
-        <ChevronRight
-          size={14}
-          className={cn(
-            "shrink-0 text-muted-foreground transition-transform duration-200 ease-[ease]",
-            expanded && "rotate-90",
-          )}
-        />
-      </button>
-
-      {!hideMediaPreview && structuredOutput.images.length > 0 && (
-        <div className="mt-2">
-          <ImageGallery images={structuredOutput.images} />
-        </div>
-      )}
-      {!hideMediaPreview && structuredOutput.videos.length > 0 && (
-        <div className="mt-2">
-          {structuredOutput.videos.map((video, idx) => (
-            <AuthGalleryVideo key={`${video.url}-${idx}`} url={video.url} />
-          ))}
-        </div>
-      )}
-      {!hideMediaPreview && structuredOutput.files.length > 0 && (
-        <div className="mt-2">
-          <div className="mb-2 flex flex-col gap-2">
-            {structuredOutput.files.map((file, idx) => (
-              <MessageFileCard
-                key={`${file.url}-${idx}`}
-                url={file.url}
-                filename={file.filename}
-                agentId={agentId}
+        <CollapsibleTrigger
+          render={
+            <button
+              type="button"
+              data-slot="ai-tool-header"
+              className={cn(
+                "flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-left text-inherit transition-[background,border-color] duration-150 ease-[ease] hover:bg-accent",
+                running &&
+                  "bg-muted animate-[chatInlineToolRunningPulse_1.6s_ease-in-out_infinite]",
+                expanded &&
+                  "sticky top-(--chat-process-avatar-size,36px) z-10 rounded-b-none bg-card/95 backdrop-blur-xs",
+              )}
+              aria-busy={running || undefined}
+            >
+              <span
+                className={cn(
+                  "inline-flex shrink-0 items-center justify-center leading-none text-muted-foreground",
+                  running && "text-foreground",
+                )}
+                aria-label={t("chatUsage.tool", "Tool")}
+              >
+                <ToolIcon size={14} strokeWidth={2.2} aria-hidden />
+              </span>
+              <code className="shrink-0 whitespace-nowrap text-[12px] font-medium text-foreground">
+                {deferredLabel ??
+                  resolveToolLabel(toolName, displayNameProp, displayName)}
+              </code>
+              {toolDesc ? (
+                <span
+                  data-slot="ai-tool-desc"
+                  className="min-w-0 flex-1 truncate font-mono text-[12px] font-normal text-muted-foreground/75"
+                >
+                  {toolDesc}
+                </span>
+              ) : null}
+              {running ? (
+                <span
+                  data-slot="ai-tool-live-dots"
+                  className="inline-flex shrink-0 items-center gap-0.75"
+                  aria-hidden
+                >
+                  <span className={THINKING_DOT_CLASS} />
+                  <span className={THINKING_DOT_CLASS} />
+                  <span className={THINKING_DOT_CLASS} />
+                </span>
+              ) : null}
+              <span
+                data-slot="ai-tool-status"
+                className={cn(
+                  "ml-auto shrink-0 text-[12px] tabular-nums text-muted-foreground",
+                  running && "text-foreground",
+                )}
+                aria-live="polite"
+              >
+                {statusDisplay}
+              </span>
+              <ChevronRight
+                size={14}
+                className={cn(
+                  "shrink-0 text-muted-foreground transition-transform duration-200 ease-[ease]",
+                  expanded && "rotate-90",
+                )}
               />
-            ))}
-          </div>
-        </div>
-      )}
+            </button>
+          }
+        />
 
-      {expanded && (
-        <div
-          data-slot="ai-tool-content"
-          className="mt-2 flex flex-col gap-2 rounded-lg border border-border bg-[color-mix(in_srgb,var(--muted)_40%,transparent)] px-2.5 py-2"
-        >
+        <ToolContent className="flex flex-col gap-2 px-2.5 py-2">
           {toolData.arguments !== undefined && (
             <ToolInput
               input={formattedArgs}
@@ -364,6 +439,33 @@ export function DefaultToolRenderer({
               </div>
             </div>
           )}
+        </ToolContent>
+      </Tool>
+
+      {!hideMediaPreview && structuredOutput.images.length > 0 && (
+        <div className="mt-2">
+          <ImageGallery images={structuredOutput.images} />
+        </div>
+      )}
+      {!hideMediaPreview && structuredOutput.videos.length > 0 && (
+        <div className="mt-2">
+          {structuredOutput.videos.map((video, idx) => (
+            <AuthGalleryVideo key={`${video.url}-${idx}`} url={video.url} />
+          ))}
+        </div>
+      )}
+      {!hideMediaPreview && structuredOutput.files.length > 0 && (
+        <div className="mt-2">
+          <div className="mb-2 flex flex-col gap-2">
+            {structuredOutput.files.map((file, idx) => (
+              <MessageFileCard
+                key={`${file.url}-${idx}`}
+                url={file.url}
+                filename={file.filename}
+                agentId={agentId}
+              />
+            ))}
+          </div>
         </div>
       )}
     </div>

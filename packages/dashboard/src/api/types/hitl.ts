@@ -1,3 +1,5 @@
+import { isNotNil, isPlainObject } from "es-toolkit";
+
 export type HitlSessionMode = "ask" | "allow_all" | "allow_tools" | "smart";
 
 export interface HitlSessionPolicy {
@@ -48,9 +50,7 @@ export interface AskQuestion {
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+  return isPlainObject(value) ? (value as Record<string, unknown>) : null;
 }
 
 function nextNonSpaceIndex(text: string, start: number): number {
@@ -220,9 +220,9 @@ export function questionsFromUnknown(raw: unknown): AskQuestion[] {
   if (Array.isArray(parsed)) {
     return parsed
       .map((item) => asRecord(item))
-      .filter((item): item is Record<string, unknown> => item !== null)
+      .filter(isNotNil)
       .map(normalizeAskQuestion)
-      .filter((item): item is AskQuestion => item !== null);
+      .filter(isNotNil);
   }
   const obj = asRecord(parsed);
   if (!obj) return [];

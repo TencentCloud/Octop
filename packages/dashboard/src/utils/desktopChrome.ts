@@ -19,8 +19,8 @@ export const MAC_TRAFFIC_LIGHT_INSET = 12;
 export const MAC_TRAFFIC_LIGHT_SPAN =
   MAC_TRAFFIC_LIGHT_BUTTON * 3 + MAC_TRAFFIC_LIGHT_GAP * 2;
 
-/** Standard title bar. Traffic lights are centered in this, not stretched. */
-export const MAC_TITLEBAR_HEIGHT = 28;
+/** Minimal/project mode top bar height (h-11). Traffic lights are centered in this. */
+export const MAC_TITLEBAR_HEIGHT = 44;
 
 /** Windows caption buttons. Same idea: system height, not the page row. */
 export const WINDOWS_CAPTION_HEIGHT = 32;

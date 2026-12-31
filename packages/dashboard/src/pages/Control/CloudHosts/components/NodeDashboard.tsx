@@ -1,3 +1,4 @@
+import { clamp, mean } from "es-toolkit";
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -44,7 +45,7 @@ function latestOf(points: Point[]): number | null {
 
 function averageOf(values: number[]): number | null {
   if (!values.length) return null;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
+  return mean(values);
 }
 
 /** 资源占用 0–100：<40 绿、40–59 蓝、60–79 橙、≥80 红。缺测为灰。 */
@@ -73,7 +74,7 @@ export function Gauge({
   stroke?: number;
   children?: ReactNode;
 }) {
-  const clamped = Math.max(0, Math.min(1, ratio));
+  const clamped = clamp(ratio, 0, 1);
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   return (
@@ -114,7 +115,7 @@ function LoadBars({ points, max }: { points: Point[]; max: number }) {
   return (
     <div className={NODE_DASH_CLASSES.bars}>
       {recent.map((point) => {
-        const ratio = Math.max(0, Math.min(1, point.v / max));
+        const ratio = clamp(point.v / max, 0, 1);
         return (
           <span
             key={point.t}

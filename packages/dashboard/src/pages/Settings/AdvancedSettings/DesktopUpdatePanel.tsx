@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Switch, cn } from "@octop/ui";
@@ -48,7 +49,7 @@ function readProgress(
   const raw = payload.percent;
   const percent =
     typeof raw === "number" && Number.isFinite(raw)
-      ? Math.max(0, Math.min(100, Math.round(raw)))
+      ? clamp(Math.round(raw), 0, 100)
       : null;
   return { phase: payload.phase, percent };
 }

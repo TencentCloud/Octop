@@ -1,7 +1,14 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Bot, FileText, Plug, Sparkles, Terminal } from "lucide-react";
-import { cn } from "@octop/ui";
+import { Popover, PopoverContent, cn } from "@octop/ui";
 import type { AgentSubagentSummary } from "@/api/modules/subagents";
 import type { SlashMenuGroup } from "@/utils/slashCategories";
 import { incomingShareProps } from "@/components/SharedResourceBadge";
@@ -18,13 +25,19 @@ import ExpertAgentAvatar, { type ChatAgentOption } from "./ExpertAgentAvatar";
 import { mentionPickKey, type MentionPick } from "./MentionPickerMenu";
 
 const PANEL_CLASS =
-  "absolute right-0 bottom-[calc(100%+6px)] left-0 z-40 flex max-h-[min(320px,42vh)] flex-col overflow-hidden rounded-2xl border border-border/45 bg-popover/98 shadow-lg backdrop-blur-sm animate-[chatShortcutFadeIn_0.12s_ease] dark:border-white/8 dark:bg-zinc-900/98";
+  "flex max-h-[min(480px,var(--available-height,calc(100vh-16px)))] w-(--anchor-width) min-w-0 flex-col gap-0 overflow-hidden rounded-2xl p-1.5";
 
 const SECTION_HEADER_CLASS =
-  "px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground";
+  "px-2 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground/70";
 
 const ROW_BASE_CLASS =
-  "flex h-8.5 w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2.5 text-left text-[13px] text-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-45";
+  "flex min-h-8 w-full max-w-none cursor-pointer items-center gap-2 rounded-[10px] border-0 bg-transparent px-2 py-1.5 text-left text-[13px] leading-5 text-foreground/80 transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+
+const MENU_ICON_CLASS =
+  "inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/75 [&>svg]:size-4";
+
+const MENU_META_CLASS =
+  "min-w-0 flex-1 truncate text-xs text-muted-foreground/70";
 
 const HINT_KEYS: Record<WorkspaceMentionHint, string> = {
   searching: "mention.searching",
@@ -47,6 +60,7 @@ const HINT_FALLBACK: Record<WorkspaceMentionHint, string> = {
 };
 
 interface ProjectComposerSuggestionMenuProps {
+  open: boolean;
   mode: "slash" | "mention";
   activeIndex: number;
   disabled?: boolean;
@@ -66,6 +80,7 @@ interface ProjectComposerSuggestionMenuProps {
   filesTruncated?: boolean;
   onMentionSelect: (pick: MentionPick) => void;
   onMentionHover: (index: number) => void;
+  onClose?: () => void;
 }
 
 function parentDirLabel(path: string): string | null {
@@ -74,27 +89,52 @@ function parentDirLabel(path: string): string | null {
   return path.slice(0, idx);
 }
 
-export function ProjectComposerSuggestionMenu({
-  mode,
-  activeIndex,
-  disabled = false,
-  slashGroups = null,
-  slashFlatItems = [],
-  onSlashSelect,
-  onSlashHover,
-  mentionItems = [],
-  mentionQuery = "",
-  connectors = [],
-  agents = [],
-  subagents = [],
-  filesLoading = false,
-  filesError = null,
-  filesTruncated = false,
-  onMentionSelect,
-  onMentionHover,
-}: ProjectComposerSuggestionMenuProps) {
+export function ProjectComposerSuggestionMenu(
+  props: ProjectComposerSuggestionMenuProps,
+) {
+  const { open, onClose } = props;
+  const [lastOpenProps, setLastOpenProps] =
+    useState<ProjectComposerSuggestionMenuProps>(props);
+  if (open && lastOpenProps !== props) {
+    setLastOpenProps(props);
+  }
+  const activeProps = open ? props : lastOpenProps;
+
+  const {
+    mode,
+    activeIndex,
+    disabled = false,
+    slashGroups = null,
+    slashFlatItems = [],
+    onSlashSelect,
+    onSlashHover,
+    mentionItems = [],
+    mentionQuery = "",
+    connectors = [],
+    agents = [],
+    subagents = [],
+    filesLoading = false,
+    filesError = null,
+    filesTruncated = false,
+    onMentionSelect,
+    onMentionHover,
+  } = activeProps;
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const anchorProbeRef = useRef<HTMLSpanElement>(null);
+  const getAnchor = useCallback(() => {
+    const probe = anchorProbeRef.current;
+    if (!probe) return null;
+    if (mode === "slash") {
+      return (
+        probe
+          .closest<HTMLElement>('[data-testid="project-composer-main-box"]')
+          ?.querySelector<HTMLElement>("[data-composer-editor-row]") ??
+        probe.closest<HTMLElement>('[data-testid="project-chat-composer"]')
+      );
+    }
+    return probe.closest<HTMLElement>('[data-testid="project-chat-composer"]');
+  }, [mode]);
 
   useEffect(() => {
     const container = scrollRef.current;
@@ -175,15 +215,15 @@ export function ProjectComposerSuggestionMenu({
   const renderMentionIcon = (item: MentionPick): ReactNode => {
     if (item.kind === "file") {
       return (
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-sky-500/12 text-sky-600 dark:bg-sky-400/14 dark:text-sky-300">
-          <FileText size={12} strokeWidth={2} />
+        <span className={MENU_ICON_CLASS}>
+          <FileText size={16} />
         </span>
       );
     }
     if (item.kind === "connector") {
       const c = connectors.find((x) => x.mcp_server_name === item.name);
       return (
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted/80">
+        <span className={MENU_ICON_CLASS}>
           {c ? (
             <ConnectorFace
               kind={c.kind}
@@ -192,30 +232,32 @@ export function ProjectComposerSuggestionMenu({
               size={14}
             />
           ) : (
-            <Plug size={12} className="text-muted-foreground" />
+            <Plug size={16} />
           )}
         </span>
       );
     }
     if (item.kind === "subagent") {
       return (
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-teal-500/12 text-teal-600 dark:bg-teal-400/14 dark:text-teal-300">
-          <Bot size={12} strokeWidth={2} />
+        <span className={MENU_ICON_CLASS}>
+          <Bot size={16} />
         </span>
       );
     }
     const agent = agents.find((a) => a.agent_id === item.agent_id);
     return (
-      <ExpertAgentAvatar
-        iconName={agent?.icon_name}
-        iconUrl={agent?.icon_url}
-        color={agent?.color}
-        size={20}
-        iconSize={11}
-        muted
-        managedRunner={agent?.managed_runner}
-        {...incomingShareProps(agent)}
-      />
+      <span className="inline-flex size-4 shrink-0 items-center justify-center">
+        <ExpertAgentAvatar
+          iconName={agent?.icon_name}
+          iconUrl={agent?.icon_url}
+          color={agent?.color}
+          size={16}
+          iconSize={10}
+          muted
+          managedRunner={agent?.managed_runner}
+          {...incomingShareProps(agent)}
+        />
+      </span>
     );
   };
 
@@ -245,32 +287,25 @@ export function ProjectComposerSuggestionMenu({
         onClick={() => onSlashSelect(item.command)}
         className={cn(
           ROW_BASE_CLASS,
-          isActive ? "bg-accent text-accent-foreground" : "hover:bg-accent/60",
+          isActive
+            ? "bg-accent text-accent-foreground"
+            : "hover:bg-accent hover:text-accent-foreground",
         )}
       >
-        <span
-          className={cn(
-            "flex size-5 shrink-0 items-center justify-center rounded-md",
-            isSkill
-              ? "bg-violet-500/12 text-violet-600 dark:bg-violet-400/14 dark:text-violet-300"
-              : "bg-blue-500/12 text-blue-600 dark:bg-blue-400/14 dark:text-blue-300",
-          )}
-        >
+        <span className={MENU_ICON_CLASS}>
           {isSkill ? (
-            <Sparkles size={12} strokeWidth={2} />
+            <Sparkles size={16} />
           ) : Icon ? (
-            <Icon size={12} strokeWidth={2} />
+            <Icon size={16} />
           ) : (
-            <Terminal size={12} strokeWidth={2} />
+            <Terminal size={16} />
           )}
         </span>
-        <span className="shrink-0 font-medium text-foreground">
-          {item.label}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        <span className="shrink-0 font-normal">{item.label}</span>
+        <span className={MENU_META_CLASS}>
           {item.spec.description_zh || item.spec.description_en || item.command}
         </span>
-        <span className="shrink-0 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+        <span className="ml-auto shrink-0 text-xs text-muted-foreground/70">
           {isSkill ? `/${item.spec.name}` : item.command}
         </span>
       </button>
@@ -280,97 +315,124 @@ export function ProjectComposerSuggestionMenu({
   let slashCursor = 0;
 
   return (
-    <div
-      role="listbox"
-      data-testid={
-        mode === "slash"
-          ? "project-slash-suggestion-menu"
-          : "project-mention-suggestion-menu"
-      }
-      className={PANEL_CLASS}
-    >
-      <div
-        ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1 scrollbar-thin"
+    <>
+      <span ref={anchorProbeRef} className="hidden" aria-hidden="true" />
+      <Popover
+        open={open}
+        modal={false}
+        onOpenChange={(nextOpen, eventDetails) => {
+          if (nextOpen || !onClose) return;
+          const target = eventDetails?.event?.target;
+          const editorRow = anchorProbeRef.current
+            ?.closest<HTMLElement>('[data-testid="project-composer-main-box"]')
+            ?.querySelector<HTMLElement>("[data-composer-editor-row]");
+          if (
+            target instanceof Node &&
+            editorRow &&
+            editorRow.contains(target)
+          ) {
+            return;
+          }
+          onClose();
+        }}
       >
-        {mode === "slash" ? (
-          slashGroups && slashGroups.length > 0 ? (
-            slashGroups.map((group) => (
-              <div key={group.category}>
-                <div className={SECTION_HEADER_CLASS}>{group.label}</div>
-                {group.items.map((item) => {
-                  const idx = slashCursor;
-                  slashCursor += 1;
-                  return renderSlashRow(item, idx);
-                })}
-              </div>
-            ))
-          ) : (
-            slashFlatItems.map((item, idx) => renderSlashRow(item, idx))
-          )
-        ) : (
-          <>
-            {mentionSections.map((section) => (
-              <div key={section.key}>
-                <div className={SECTION_HEADER_CLASS}>{section.label}</div>
-                {section.items.map(({ item, flatIndex }) => {
-                  const isActive = flatIndex === activeIndex;
-                  const detail = renderMentionDetail(item);
-                  return (
-                    <button
-                      key={mentionPickKey(item)}
-                      type="button"
-                      role="option"
-                      aria-selected={isActive}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onMouseEnter={() => onMentionHover(flatIndex)}
-                      onClick={() => onMentionSelect(item)}
-                      className={cn(
-                        ROW_BASE_CLASS,
-                        isActive
-                          ? "bg-accent text-accent-foreground"
-                          : "hover:bg-accent/60",
-                      )}
-                    >
-                      {renderMentionIcon(item)}
-                      <span className="shrink-0 font-medium text-foreground">
-                        {item.label}
-                      </span>
-                      {detail ? (
-                        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
-                          {detail}
-                        </span>
-                      ) : (
-                        <span className="flex-1" />
-                      )}
-                      {item.kind === "file" ? (
-                        <span className="shrink-0 rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-700 dark:bg-sky-400/12 dark:text-sky-300">
-                          {t("mention.fileTag", "文件")}
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-            {filesLoading && fileCount === 0 ? renderSkeletonRows() : null}
-            {mentionHint && mentionHint !== "searching" ? (
-              <div className="px-2.5 py-2 text-xs text-muted-foreground">
-                {t(HINT_KEYS[mentionHint], HINT_FALLBACK[mentionHint])}
-              </div>
-            ) : null}
-          </>
-        )}
-      </div>
+        <PopoverContent
+          side={mode === "slash" ? "bottom" : "top"}
+          align="start"
+          sideOffset={mode === "slash" ? 4 : 8}
+          anchor={getAnchor}
+          initialFocus={false}
+          finalFocus={false}
+          role="listbox"
+          data-testid={
+            mode === "slash"
+              ? "project-slash-suggestion-menu"
+              : "project-mention-suggestion-menu"
+          }
+          className={PANEL_CLASS}
+        >
+          <div
+            ref={scrollRef}
+            className="min-h-0 flex-1 overflow-y-auto scrollbar-thin"
+          >
+            {mode === "slash" ? (
+              slashGroups && slashGroups.length > 0 ? (
+                slashGroups.map((group) => (
+                  <div key={group.category}>
+                    <div className={SECTION_HEADER_CLASS}>{group.label}</div>
+                    {group.items.map((item) => {
+                      const idx = slashCursor;
+                      slashCursor += 1;
+                      return renderSlashRow(item, idx);
+                    })}
+                  </div>
+                ))
+              ) : (
+                slashFlatItems.map((item, idx) => renderSlashRow(item, idx))
+              )
+            ) : (
+              <>
+                {mentionSections.map((section) => (
+                  <div key={section.key}>
+                    <div className={SECTION_HEADER_CLASS}>{section.label}</div>
+                    {section.items.map(({ item, flatIndex }) => {
+                      const isActive = flatIndex === activeIndex;
+                      const detail = renderMentionDetail(item);
+                      return (
+                        <button
+                          key={mentionPickKey(item)}
+                          type="button"
+                          role="option"
+                          aria-selected={isActive}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onMouseEnter={() => onMentionHover(flatIndex)}
+                          onClick={() => onMentionSelect(item)}
+                          className={cn(
+                            ROW_BASE_CLASS,
+                            isActive
+                              ? "bg-accent text-accent-foreground"
+                              : "hover:bg-accent hover:text-accent-foreground",
+                          )}
+                        >
+                          {renderMentionIcon(item)}
+                          <span className="shrink-0 font-normal">
+                            {item.label}
+                          </span>
+                          {detail ? (
+                            <span className={MENU_META_CLASS}>{detail}</span>
+                          ) : (
+                            <span className="flex-1" />
+                          )}
+                          {item.kind === "file" ? (
+                            <span className="ml-auto shrink-0 text-xs text-muted-foreground/70">
+                              {t("mention.fileTag", "文件")}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+                {filesLoading && fileCount === 0 ? renderSkeletonRows() : null}
+                {mentionHint && mentionHint !== "searching" ? (
+                  <div className="px-2 py-1.5 text-xs text-muted-foreground/70">
+                    {t(HINT_KEYS[mentionHint], HINT_FALLBACK[mentionHint])}
+                  </div>
+                ) : null}
+              </>
+            )}
+          </div>
 
-      <div className="flex shrink-0 items-center justify-between border-t border-border/35 px-3 py-1.5 text-[11px] text-muted-foreground dark:border-white/5">
-        <span>
-          {t(
-            "projectComposer.menuHint",
-            "↑↓ 选择 · Enter / Tab 确认 · Esc 关闭",
-          )}
-        </span>
-      </div>
-    </div>
+          <div className="-mx-1.5 mt-1 -mb-1.5 flex shrink-0 items-center justify-between border-t border-border/60 px-3 py-1.5 text-[11px] text-muted-foreground/70">
+            <span>
+              {t(
+                "projectComposer.menuHint",
+                "↑↓ 选择 · Enter / Tab 确认 · Esc 关闭",
+              )}
+            </span>
+          </div>
+        </PopoverContent>
+      </Popover>
+    </>
   );
 }

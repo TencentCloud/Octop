@@ -1,3 +1,4 @@
+import { sumBy } from "es-toolkit";
 import type {
   AtlasAtomIndex,
   AtlasDraftIndex,
@@ -274,8 +275,7 @@ export function layoutAtlas(
   }).sort((a, b) => b.h - a.h || b.w - a.w || a.id.localeCompare(b.id));
   const gutter = 38;
   const target = Math.sqrt(
-    groups.reduce((area, g) => area + (g.w + gutter) * (g.h + gutter), 0) *
-      aspect,
+    sumBy(groups, (g) => (g.w + gutter) * (g.h + gutter)) * aspect,
   );
   // Fill gaps beside tall topic clusters, then choose the arrangement that best fits this viewport.
   let bestScore = Infinity;
@@ -283,7 +283,7 @@ export function layoutAtlas(
     groups,
     w: 1,
     h: 1,
-    count: groups.reduce((n, g) => n + g.cards.length, 0),
+    count: sumBy(groups, (g) => g.cards.length),
   };
   const widest = groups.reduce((max, g) => Math.max(max, g.w + gutter), 1);
   for (const factor of [0.88, 1, 1.16, 1.36]) {

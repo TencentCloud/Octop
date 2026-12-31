@@ -503,4 +503,35 @@ describe("ChatTitleBar", () => {
     fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
     expect(onRename).toHaveBeenCalledWith("s1", "周报 zhou");
   });
+
+  it("uses compact sizing and spacing in inline mode", () => {
+    const { container } = render(
+      <ChatTitleBar
+        inline
+        session={session}
+        title="Weekly recap"
+        onRename={noop}
+        onPin={noop}
+        onFork={noop}
+        onDelete={noop}
+      />,
+    );
+
+    const left = container.querySelector('[data-slot="chat-title-left"]');
+    const channel = container.querySelector('[data-slot="chat-title-channel"]');
+    const actions = container.querySelector('[data-slot="chat-title-actions"]');
+    const heading = screen.getByRole("heading", { name: "Weekly recap" });
+    const edit = screen.getByRole("button", { name: "common.edit" });
+    const more = screen.getByRole("button", { name: "更多" });
+
+    expect(left).toHaveClass("gap-1.5", "pe-13");
+    expect(channel).toHaveClass("size-3.5");
+    expect(channel?.querySelector("img, svg")).toHaveClass("size-3.5");
+    expect(heading).toHaveClass("text-[13px]");
+    expect(actions).toHaveClass("gap-0.5", "ps-0.5");
+    expect(edit).toHaveClass("size-6");
+    expect(edit.querySelector("svg")).toHaveClass("size-3.5");
+    expect(more).toHaveClass("size-6");
+    expect(more.querySelector("svg")).toHaveClass("size-3.5");
+  });
 });

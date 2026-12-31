@@ -230,6 +230,39 @@ def _wire_text(item: ThreadMessageInput) -> str:
     return ""
 
 
+def _wire_reasoning(item: ThreadMessageInput) -> str:
+    try:
+        wire = json.loads(item.message_json)
+    except json.JSONDecodeError:
+        return ""
+    data = wire.get("data") if isinstance(wire, dict) else None
+    if not isinstance(data, dict):
+        data = wire if isinstance(wire, dict) else {}
+    parts: list[str] = []
+    extra = data.get("additional_kwargs")
+    if isinstance(extra, dict):
+        for key in ("reasoning_content", "reasoning", "thinking"):
+            val = extra.get(key)
+            if isinstance(val, str) and val.strip():
+                parts.append(val)
+    content = data.get("content")
+    if isinstance(content, list):
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            btype = str(block.get("type") or "").lower()
+            if btype in ("thinking", "reasoning"):
+                val = block.get("thinking") or block.get("reasoning") or block.get("text")
+                if isinstance(val, str) and val.strip():
+                    parts.append(val)
+    elif isinstance(content, str):
+        for match in _THINK_BLOCK.finditer(content):
+            inner = match.group(0)[len("<think>") : -len("</think>")]
+            if inner.strip():
+                parts.append(inner)
+    return "".join(parts)
+
+
 @dataclass
 class TurnHistoryTracker:
     """Keep only the current user turn from replay-prone state chunks."""
@@ -310,19 +343,33 @@ class TurnHistoryTracker:
         """
         stream_text = _repair_surrogates(self._stream_text)
         stream = _compact(stream_text)
-        if not stream:
+        reasoning_text = _repair_surrogates(self._reasoning_text)
+        reasoning = _compact(reasoning_text)
+        if not stream and not reasoning:
             return False
-        visible: list[str] = []
+        if stream:
+            visible: list[str] = []
+            for item in items:
+                if item.role not in _ASSISTANT_ROLES:
+                    continue
+                text = _wire_text(item)
+                if stream_text in text:
+                    return True
+                piece = _compact(_assistant_visible(text))
+                if piece:
+                    visible.append(piece)
+            return bool(visible) and stream in "".join(visible)
+        seen_reasoning: list[str] = []
         for item in items:
             if item.role not in _ASSISTANT_ROLES:
                 continue
-            text = _wire_text(item)
-            if stream_text in text:
+            rtext = _wire_reasoning(item)
+            if reasoning_text in rtext:
                 return True
-            piece = _compact(_assistant_visible(text))
+            piece = _compact(rtext)
             if piece:
-                visible.append(piece)
-        return bool(visible) and stream in "".join(visible)
+                seen_reasoning.append(piece)
+        return bool(seen_reasoning) and reasoning in "".join(seen_reasoning)
 
     @property
     def inputs(self) -> list[ThreadMessageInput]:

@@ -147,14 +147,14 @@ export default function ExpertPickerPopover({
           <div
             key={agent.agent_id}
             className={cn(
-              "group/expert-row flex w-full cursor-pointer items-center gap-0 rounded-lg border-0 bg-transparent p-0 text-left text-sm transition-colors hover:bg-accent focus-within:bg-accent",
+              "group/expert-row relative flex w-full cursor-pointer items-center gap-0 rounded-lg border-0 bg-transparent p-0 text-left text-sm transition-colors hover:bg-accent focus-within:bg-accent",
               active &&
                 "bg-[rgba(245,158,11,0.1)] hover:bg-[rgba(245,158,11,0.14)]",
             )}
           >
             <button
               type="button"
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent py-1.5 pr-1 pl-2 text-left text-inherit outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent py-1.5 pr-1 pl-2 text-left text-inherit outline-none after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               onClick={() => onSelect(agent)}
             >
               <ExpertAgentAvatar
@@ -179,7 +179,7 @@ export default function ExpertPickerPopover({
             {hideable ? (
               <button
                 type="button"
-                className="mr-1.5 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent text-muted-foreground opacity-0 transition-[background,color,opacity] duration-150 ease-[ease] hover:bg-accent hover:text-foreground group-hover/expert-row:opacity-100 group-focus-within/expert-row:opacity-100"
+                className="relative z-1 mr-1.5 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent text-muted-foreground opacity-0 transition-[background,color,opacity] duration-150 ease-[ease] hover:bg-accent hover:text-foreground group-hover/expert-row:opacity-100 group-focus-within/expert-row:opacity-100"
                 title={
                   viewingHidden ? t("chat.expertUnhide") : t("chat.expertHide")
                 }

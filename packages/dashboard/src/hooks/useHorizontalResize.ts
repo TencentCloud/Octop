@@ -5,6 +5,7 @@ import {
   useState,
   useLayoutEffect,
 } from "react";
+import { clamp } from "es-toolkit";
 import { beginPointerDragSession } from "./usePointerDragSession";
 
 interface UseHorizontalResizeOptions {
@@ -24,10 +25,6 @@ function loadSize(key: string | undefined, fallback: number): number {
   } catch {
     return fallback;
   }
-}
-
-function clamp(n: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, n));
 }
 
 /**

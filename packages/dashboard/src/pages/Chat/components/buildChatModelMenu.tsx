@@ -5,8 +5,8 @@ import {
   ChevronRight,
   Cpu,
   Info,
-  Route,
   Search,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
@@ -129,7 +129,7 @@ export function buildChatModelMenu(outer: BuildChatInputMenusParams) {
               aria-hidden
             />
           </div>
-          <div className="mt-1.5 flex max-h-70 w-full min-w-0 flex-col gap-0.5 overflow-y-auto pb-0.5 group-[]/flyout:min-h-0 group-[]/flyout:max-h-none group-[]/flyout:flex-1">
+          <div className="mt-1.5 box-border flex max-h-70 w-full min-w-0 flex-col gap-0.5 overflow-y-auto px-1.5 pb-0.5 group-[]/flyout:min-h-0 group-[]/flyout:max-h-none group-[]/flyout:flex-1">
             {outer.showAutoModel ? (
               <button
                 type="button"
@@ -144,7 +144,7 @@ export function buildChatModelMenu(outer: BuildChatInputMenusParams) {
                 }}
               >
                 <span className="flex items-center gap-2">
-                  <Route size={16} aria-hidden />
+                  <Sparkles size={16} className="shrink-0" />
                   <span
                     className={cn(
                       "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground group-[]/flyout:[word-break:normal]",

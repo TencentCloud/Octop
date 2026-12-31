@@ -1,3 +1,5 @@
+import { isPlainObject } from "es-toolkit";
+
 /**
  * Line stats for one assistant turn, taken from ``write_file`` / ``edit_file``
  * arguments. No workspace read: a write counts the new body, an edit counts
@@ -184,7 +186,7 @@ export function lineChangeStats(
 }
 
 function parseArgs(raw: unknown): Record<string, unknown> | null {
-  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+  if (isPlainObject(raw)) {
     return raw as Record<string, unknown>;
   }
   if (typeof raw !== "string") return null;
@@ -192,7 +194,7 @@ function parseArgs(raw: unknown): Record<string, unknown> | null {
   if (!text.startsWith("{")) return null;
   try {
     const parsed = JSON.parse(text) as unknown;
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    if (isPlainObject(parsed)) {
       return parsed as Record<string, unknown>;
     }
   } catch {

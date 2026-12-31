@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import {
   Button,
   Empty,
@@ -121,9 +122,7 @@ export default function TrajectoryDrawer({
     const clientY = event.clientY;
     if (rect.height <= 0 || !Number.isFinite(clientY)) return;
     const ratio = ((rect.bottom - clientY) / rect.height) * 100;
-    setInspectorRatio(
-      Math.min(INSPECTOR_RATIO_MAX, Math.max(INSPECTOR_RATIO_MIN, ratio)),
-    );
+    setInspectorRatio(clamp(ratio, INSPECTOR_RATIO_MIN, INSPECTOR_RATIO_MAX));
   };
 
   const onSplitterPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {

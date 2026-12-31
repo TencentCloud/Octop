@@ -47,14 +47,52 @@ export interface HitlRequestData {
   status?: "pending" | "approved" | "rejected";
   resolution?: HitlRequestResolution;
   pending_id?: string;
+  answer?: string;
 }
 
+export type ChatAttachmentKind =
+  | "image"
+  | "file"
+  | "folder"
+  | "pasted_text"
+  | "video"
+  | "audio";
+
+export type ChatAttachmentDeliveryMode =
+  | "image"
+  | "inline_text"
+  | "appended_text"
+  | "file_link"
+  | "folder_link"
+  | "image_fallback_file";
+
 export interface ChatAttachment {
+  id?: string;
   url: string;
   filename?: string;
   mediaType?: string;
   workspacePath?: string;
-  kind: "image" | "file" | "video" | "audio";
+  kind: ChatAttachmentKind;
+  size?: number;
+  status?: "loading" | "ready" | "error";
+  errorMessage?: string;
+  unavailable?: boolean;
+  width?: number;
+  height?: number;
+  resizedTo?: { width: number; height: number };
+  isAnimatedGif?: boolean;
+  pastedText?: string;
+  inlineContent?: string;
+  lineCount?: number;
+  previewLines?: string[];
+  folderPath?: string;
+  folderSummary?: string;
+  fileCount?: number;
+  deliveryMode?: ChatAttachmentDeliveryMode;
+  warningMessage?: string;
+  sourceAgentId?: string;
+  /** Transient local object URL for immediate image preview before/during upload. */
+  localPreviewUrl?: string;
 }
 
 /** Skills, connectors, knowledge bases, experts, and selected model attached at send time. */
@@ -188,6 +226,8 @@ export interface ChatMessage {
   speakerAgentId?: string;
   /** Server turn that produced this bubble. Different ids must not merge. */
   turnId?: string;
+  /** User message associated with this persisted reply in history. */
+  turnUserMessageId?: string;
   /** Host wrap-up after members — never continue the dispatch bubble. */
   teamWrapup?: boolean;
   /**

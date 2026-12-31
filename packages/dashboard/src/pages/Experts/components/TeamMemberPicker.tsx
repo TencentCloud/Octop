@@ -1,3 +1,4 @@
+import { uniq } from "es-toolkit";
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Select } from "@octop/ui";
@@ -44,14 +45,7 @@ export function selectedRosterIds(
   const allowed = new Set(
     experts.filter(isPickableExpert).map((item) => item.agent_id),
   );
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const id of selected ?? []) {
-    if (!allowed.has(id) || seen.has(id)) continue;
-    seen.add(id);
-    out.push(id);
-  }
-  return out;
+  return uniq((selected ?? []).filter((id) => allowed.has(id)));
 }
 
 function memberOptions(experts: TeamMemberOption[]) {

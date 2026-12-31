@@ -12,6 +12,8 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "./semantic-theme.css";
 @import "./typography.css";
+@import "./code-block.css";
+@import "./scroll-fade.css";
 
 @source "../";
 
@@ -354,6 +356,28 @@ html[data-theme="dark"],
   }
 }
 
+@keyframes octop-overlay-exit-top {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 0.25rem, 0) scale(0.95);
+  }
+}
+
+@keyframes octop-overlay-exit-bottom {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -0.25rem, 0) scale(0.95);
+  }
+}
+
 @keyframes ai-shimmer {
   0% {
     background-position: 100% 50%;
@@ -361,6 +385,53 @@ html[data-theme="dark"],
   100% {
     background-position: 0% 50%;
   }
+}
+
+@keyframes tw-shimmer {
+  0% {
+    background-position: 200% center;
+  }
+  100% {
+    background-position: -200% center;
+  }
+}
+
+@utility shimmer {
+  --shimmer-color: color-mix(in oklch, currentColor 20%, transparent);
+  --shimmer-duration: 2s;
+  --shimmer-spread: 2.5rem;
+  --shimmer-angle: 90deg;
+  --shimmer-image: linear-gradient(
+    var(--shimmer-angle),
+    transparent calc(50% - var(--shimmer-spread)),
+    var(--shimmer-color) 50%,
+    transparent calc(50% + var(--shimmer-spread))
+  );
+  --shimmer-text-fill: transparent;
+  background-image:
+    var(--shimmer-image), linear-gradient(currentColor, currentColor);
+  background-size:
+    200% 100%,
+    100% 100%;
+  background-repeat: no-repeat;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: var(--shimmer-text-fill);
+  animation: tw-shimmer var(--shimmer-duration) linear infinite;
+}
+
+@utility shimmer-once {
+  animation-iteration-count: 1;
+}
+
+@utility shimmer-reverse {
+  animation-direction: reverse;
+}
+
+@utility shimmer-none {
+  --shimmer-image: none;
+  --shimmer-text-fill: currentColor;
+  animation: none;
 }
 
 @keyframes octop-msg-in {
@@ -570,8 +641,16 @@ html[data-theme="dark"],
 
 .octop-overlay-motion[data-ending-style],
 .octop-overlay-motion[data-ending-style][data-side] {
-  animation: octop-overlay-exit 100ms ease forwards;
+  animation: octop-overlay-exit 150ms var(--octop-ease) forwards;
   pointer-events: none;
+}
+
+.octop-overlay-motion[data-ending-style][data-side="top"] {
+  animation-name: octop-overlay-exit-top;
+}
+
+.octop-overlay-motion[data-ending-style][data-side="bottom"] {
+  animation-name: octop-overlay-exit-bottom;
 }
 
 .octop-overlay-motion[data-instant],
@@ -611,195 +690,53 @@ html[data-theme="dark"],
   animation: octop-listen-pulse 1.2s ease-in-out infinite;
 }
 
-/* Side sheets travel their own size, like an Ant Design drawer. Enter and
-   exit are keyframes on `translate` so a sheet that was `hidden` (kept
-   mounted) still runs: a transform transition started in that same frame
-   stays stuck at the off-screen keyframe. The parent push lives on
-   `transform` (`--nested-dialogs`) and uses the same 360ms, so the two
-   slabs move together. The panel stays opaque; the mask fades. */
-@keyframes octop-sheet-mask-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes octop-sheet-mask-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes octop-sheet-in-right {
-  from {
-    translate: 100% 0;
-  }
-  to {
-    translate: 0 0;
-  }
-}
-
-@keyframes octop-sheet-out-right {
-  from {
-    translate: 0 0;
-  }
-  to {
-    translate: 100% 0;
-  }
-}
-
-@keyframes octop-sheet-in-left {
-  from {
-    translate: -100% 0;
-  }
-  to {
-    translate: 0 0;
-  }
-}
-
-@keyframes octop-sheet-out-left {
-  from {
-    translate: 0 0;
-  }
-  to {
-    translate: -100% 0;
-  }
-}
-
-@keyframes octop-sheet-in-top {
-  from {
-    translate: 0 -100%;
-  }
-  to {
-    translate: 0 0;
-  }
-}
-
-@keyframes octop-sheet-out-top {
-  from {
-    translate: 0 0;
-  }
-  to {
-    translate: 0 -100%;
-  }
-}
-
-@keyframes octop-sheet-in-bottom {
-  from {
-    translate: 0 100%;
-  }
-  to {
-    translate: 0 0;
-  }
-}
-
-@keyframes octop-sheet-out-bottom {
-  from {
-    translate: 0 0;
-  }
-  to {
-    translate: 0 100%;
-  }
-}
-
-[data-slot="sheet-backdrop"][data-open] {
-  animation: octop-sheet-mask-in 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-backdrop"][data-ending-style] {
-  animation: octop-sheet-mask-out 360ms var(--octop-ease) both;
-}
-
+/* Side sheets slide smoothly via `motion/react` (`transform`), while nested
+   sheet stacking writes `--octop-sheet-offset` on the independent `translate`
+   property so enter/exit motion and stacked push compose without fighting. */
 [data-slot="sheet-content"] {
-  --octop-drawer-push: 180px;
-  transition: transform 360ms var(--octop-ease);
+  transition: translate 360ms var(--octop-ease);
+}
+
+/* A stacked sheet stops short of the strips kept for the sheets underneath.
+   `!important` so it also wins over callers' inline maxWidth. */
+[data-slot="sheet-content"]:not([data-sheet-depth="0"]) {
+  max-width: var(--octop-sheet-cap, 100vw) !important;
 }
 
 [data-slot="sheet-content"][data-starting-style],
 [data-slot="sheet-content"][data-ending-style],
-[data-slot="sheet-content"][data-nested-dialog-open] {
+[data-slot="sheet-content"]:not([data-sheet-depth="0"]) {
   will-change: transform, translate;
 }
 
+/* Nested sheets: `sheet-stack.ts` writes --octop-sheet-offset so every sheet
+   underneath slides out by just enough to keep a strip of itself visible
+   beside the sheet opened on top of it. `translate` (not `transform`) so
+   motion/react enter/exit transforms still play at full width. */
 [data-slot="sheet-content"][data-side="right"] {
-  transform: translate3d(
-    calc(var(--nested-dialogs, 0) * -1 * var(--octop-drawer-push)),
-    0,
-    0
-  );
+  translate: var(--octop-sheet-offset, 0px) 0;
   box-shadow:
     -18px 0 44px -14px rgba(10, 10, 10, 0.16),
     -6px 0 16px -8px rgba(10, 10, 10, 0.08);
 }
 
 [data-slot="sheet-content"][data-side="left"] {
-  transform: translate3d(
-    calc(var(--nested-dialogs, 0) * var(--octop-drawer-push)),
-    0,
-    0
-  );
+  translate: var(--octop-sheet-offset, 0px) 0;
   box-shadow:
     18px 0 44px -14px rgba(10, 10, 10, 0.16),
     6px 0 16px -8px rgba(10, 10, 10, 0.08);
 }
 
 [data-slot="sheet-content"][data-side="top"] {
-  transform: translate3d(
-    0,
-    calc(var(--nested-dialogs, 0) * var(--octop-drawer-push)),
-    0
-  );
   box-shadow:
     0 18px 44px -14px rgba(10, 10, 10, 0.16),
     0 6px 16px -8px rgba(10, 10, 10, 0.08);
 }
 
 [data-slot="sheet-content"][data-side="bottom"] {
-  transform: translate3d(
-    0,
-    calc(var(--nested-dialogs, 0) * -1 * var(--octop-drawer-push)),
-    0
-  );
   box-shadow:
     0 -18px 44px -14px rgba(10, 10, 10, 0.16),
     0 -6px 16px -8px rgba(10, 10, 10, 0.08);
-}
-
-[data-slot="sheet-content"][data-side="right"][data-open] {
-  animation: octop-sheet-in-right 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="left"][data-open] {
-  animation: octop-sheet-in-left 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="top"][data-open] {
-  animation: octop-sheet-in-top 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="bottom"][data-open] {
-  animation: octop-sheet-in-bottom 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="right"][data-ending-style] {
-  animation: octop-sheet-out-right 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="left"][data-ending-style] {
-  animation: octop-sheet-out-left 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="top"][data-ending-style] {
-  animation: octop-sheet-out-top 360ms var(--octop-ease) both;
-}
-
-[data-slot="sheet-content"][data-side="bottom"][data-ending-style] {
-  animation: octop-sheet-out-bottom 360ms var(--octop-ease) both;
 }
 
 html[data-theme="dark"] [data-slot="sheet-content"][data-side="right"] {
@@ -831,6 +768,7 @@ html[data-theme="dark"] [data-slot="sheet-content"][data-side="bottom"] {
   .octop-overlay-motion[data-open],
   .octop-overlay-motion[data-ending-style],
   .animate-ai-shimmer,
+  .shimmer,
   .octop-msg-in,
   .octop-blur-in,
   .octop-chip-in,
@@ -848,22 +786,8 @@ html[data-theme="dark"] [data-slot="sheet-content"][data-side="bottom"] {
   }
 
   [data-slot="sheet-content"],
-  [data-slot="sheet-content"][data-open],
-  [data-slot="sheet-content"][data-ending-style],
-  [data-slot="sheet-backdrop"],
-  [data-slot="sheet-backdrop"][data-open],
-  [data-slot="sheet-backdrop"][data-ending-style] {
-    animation: none;
-    translate: none;
-    transform: none;
-    transition: opacity 160ms ease;
+  [data-slot="sheet-backdrop"] {
+    transition: none;
     will-change: auto;
-  }
-
-  [data-slot="sheet-content"][data-starting-style],
-  [data-slot="sheet-content"][data-ending-style],
-  [data-slot="sheet-backdrop"][data-starting-style],
-  [data-slot="sheet-backdrop"][data-ending-style] {
-    opacity: 0;
   }
 }

@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { pickBy, union } from "es-toolkit";
 import { ChevronRight } from "lucide-react";
 
 import { cn } from "../lib/utils";
@@ -291,7 +292,9 @@ export function Tree({
               dropTargetKey === node.key &&
                 "ring-2 ring-primary/60 bg-accent/60",
               blockNode && "w-full",
-              node.disabled && "opacity-50",
+              node.disabled
+                ? "cursor-not-allowed opacity-50"
+                : "cursor-pointer",
             )}
             draggable={isNodeDraggable(node) || undefined}
             onDragStart={(event) => {
@@ -350,7 +353,7 @@ export function Tree({
                   event.stopPropagation();
                   toggleExpand(node);
                 }}
-                className="flex size-4 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+                className="flex size-4 shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground"
               >
                 <ChevronRight
                   className={cn(
@@ -613,7 +616,7 @@ export function TreeSelect({
 
   const mergedExpanded = useMemo(() => {
     if (autoExpanded.length === 0) return expanded;
-    return [...new Set([...expanded, ...autoExpanded])];
+    return union(expanded, autoExpanded);
   }, [autoExpanded, expanded]);
 
   const handleExpand = useCallback(
@@ -625,11 +628,10 @@ export function TreeSelect({
   );
 
   /** Only DOM-safe props reach the wrapper; the rest are compat knobs. */
-  const domProps = Object.fromEntries(
-    Object.entries(rest).filter(
-      ([key]) =>
-        key === "id" || key.startsWith("data-") || key.startsWith("aria-"),
-    ),
+  const domProps = pickBy(
+    rest,
+    (_value, key) =>
+      key === "id" || key.startsWith("data-") || key.startsWith("aria-"),
   );
 
   return (

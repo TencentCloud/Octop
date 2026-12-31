@@ -18,6 +18,7 @@ from langchain_core.runnables import RunnableConfig
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.i18n.domains.attachment import attachment_empty_image
 from octop.infra.agents.threads.context_breakdown import usage_dict_from_message
+from octop.infra.agents.workspace.dir import host_system_dir
 from octop.infra.agents.workspace.reads import run_workspace_read
 from octop.infra.gateway.media.tool_media import (
     OUTBOUND_ATTACHMENTS_KEY,
@@ -33,6 +34,7 @@ from octop.infra.gateway.process.message_keys import (
     STREAM_ERROR_FLAG,
     parse_checkpoint_ts_ms,
 )
+from octop.infra.history.checkpoint import read_checkpoint_messages
 from octop.infra.history.projection import _repair_surrogates
 from octop.infra.utils.llm_text import strip_thinking as _strip_thinking
 from octop.infra.utils.locale import normalize_locale
@@ -172,9 +174,15 @@ def _is_attachment_path_hint_text(text: str) -> bool:
     return first.startswith("[Attachment] ") or first.startswith("[附件] ")
 
 
+_TAGGED_ATTACHMENT_BLOCK_RE = re.compile(
+    r"\[Attachment (?:Content|Folder): [^\]]+\]\n[\s\S]*?\n\[/Attachment (?:Content|Folder)\]"
+)
+
+
 def _strip_attachment_hints_from_text(text: str) -> str:
-    """Drop blank-line-separated attachment path-hint sections from user text."""
-    parts = re.split(r"\n\n+", text)
+    """Drop tagged inline attachment bodies/folder trees and blank-line path hints."""
+    cleaned = _TAGGED_ATTACHMENT_BLOCK_RE.sub("", text)
+    parts = re.split(r"\n\n+", cleaned)
     kept = [part for part in parts if part.strip() and not _is_attachment_path_hint_text(part)]
     return "\n\n".join(kept).strip()
 
@@ -502,11 +510,8 @@ def _isolated_sqlite_checkpoint_messages(
         # from this connection's same snapshot, never the live saver/cache.
         isolated.is_setup = True
         conn.execute("BEGIN")
-        config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
-        for checkpoint_tuple in isolated.list(config, limit=1):
-            messages = checkpoint_tuple.checkpoint.get("channel_values", {}).get("messages", [])
-            return list(messages) if isinstance(messages, list) else []
-        return []
+        config: RunnableConfig = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+        return read_checkpoint_messages(isolated, config) or []
     finally:
         conn.close()
 
@@ -545,6 +550,9 @@ def _load_projected_thread_messages(
             # Escaped surrogate halves can survive storage in otherwise valid JSON.
             if "\\ud" in row.message_json or "\\uD" in row.message_json:
                 entry = _sanitize_surrogate_values(entry)
+            turn_user_message_id = getattr(row, "turn_user_message_id", None)
+            if turn_user_message_id and entry["role"] != "user":
+                entry["turn_user_message_id"] = turn_user_message_id
             out.append(entry)
         except _HISTORY_DATA_ERRORS as exc:
             page.warn(stage, type(exc), seq=row.seq, page_index=page_index)
@@ -604,7 +612,11 @@ async def _backfill_thread_projection(
         from octop.infra.history.projection import message_inputs  # noqa: PLC0415
 
         projected = await asyncio.to_thread(message_inputs, list(raw))
-        await asyncio.to_thread(repo.replace_all, thread_id, projected)
+        if projected:
+            await asyncio.to_thread(repo.replace_all, thread_id, projected)
+        else:
+            # An empty checkpoint/transcript cannot supersede existing history.
+            await asyncio.to_thread(repo.mark_projection, thread_id, "ready")
     except Exception as exc:
         logger.exception("history projection backfill failed for thread=%s", thread_id)
         await asyncio.to_thread(
@@ -871,7 +883,9 @@ def _iter_session_jsonl_sources(
 
     sources: list[tuple[str, str]] = []
     local_workspace = resolve_agent_workspace_dir(server, agent_id)
-    sessions_dir = Path(local_workspace) / "sessions"
+    sessions_dir = host_system_dir(local_workspace, registry.get_config(agent_id)) / "sessions"
+    if not sessions_dir.is_dir():
+        sessions_dir = local_workspace / "sessions"
     if sessions_dir.is_dir():
         for path in sorted(sessions_dir.glob("*.jsonl"), reverse=True):
             try:
@@ -890,6 +904,7 @@ async def _load_thread_messages_from_sessions(
     *,
     user: Any,
     offset: int = 0,
+    require_thread_id: bool = False,
 ) -> tuple[list[dict[str, Any]], bool]:
     """Fallback when LangGraph checkpoints lack a ``messages`` channel."""
     row = server.app_runtime.gateway.thread_registry.get_thread(thread_id)
@@ -912,6 +927,8 @@ async def _load_thread_messages_from_sessions(
                 continue
             role = obj.get("role")
             if role not in ("user", "assistant"):
+                continue
+            if require_thread_id and obj.get("thread_id") != thread_id:
                 continue
             if not _entry_matches_thread(
                 obj,

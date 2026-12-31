@@ -1,3 +1,5 @@
+import { clamp } from "es-toolkit";
+
 /** Persisted expanded navigation-rail width. Absent means the fixed expanded width. */
 export const NAV_RAIL_WIDTH_KEY = "octop:nav-rail:width";
 export const NAV_WIDTH_MIN = 160;
@@ -7,7 +9,7 @@ export const NAV_RAIL_SIZE_TRANSITION =
   "width 380ms cubic-bezier(0.22, 1, 0.36, 1), min-width 380ms cubic-bezier(0.22, 1, 0.36, 1)";
 
 export function clampNavWidth(n: number): number {
-  return Math.min(NAV_WIDTH_MAX, Math.max(NAV_WIDTH_MIN, n));
+  return clamp(n, NAV_WIDTH_MIN, NAV_WIDTH_MAX);
 }
 
 /** Saved drag width, or null when the rail should use the fixed expanded width. */

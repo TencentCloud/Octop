@@ -10,6 +10,8 @@ import {
 import { Popover, cn } from "@octop/ui";
 import type { VirtuosoHandle } from "react-virtuoso";
 import { useTranslation } from "react-i18next";
+import { useServerTimezone } from "../../../hooks/useServerTimezone";
+import { formatMessageTime } from "../../../utils/formatMessageTime";
 import type { ChatMessage } from "../hooks/useChat";
 import type { MessageGroup } from "../utils/messageGrouping";
 import {
@@ -79,6 +81,7 @@ export default function TurnTimelineRail({
   onVisibilityChange,
 }: TurnTimelineRailProps) {
   const { t } = useTranslation();
+  const timeZone = useServerTimezone();
   const railScrollRef = useRef<HTMLDivElement | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | undefined>(undefined);
   const [activeMessageId, setActiveMessageId] = useState<string | undefined>(
@@ -364,22 +367,34 @@ export default function TurnTimelineRail({
                   trigger="hover"
                   placement={previewPlacement}
                   arrow={false}
+                  overlayPadding="none"
+                  overlayClassName="rounded-[12px] border border-border bg-popover px-3.5 py-3 shadow-[0_6px_20px_-4px_rgba(0,0,0,0.08)]"
                   mouseEnterDelay={TURN_TIMELINE_HOVER_OPEN_DELAY_S}
                   mouseLeaveDelay={TURN_TIMELINE_HOVER_CLOSE_DELAY_S}
                   content={
-                    <div className="flex w-[min(20rem,calc(100vw-2rem))] flex-col gap-2">
-                      <p className="m-0 line-clamp-2 text-[13px] leading-5 font-semibold whitespace-pre-line text-foreground">
+                    <div className="flex w-[min(17rem,calc(100vw-2rem))] flex-col gap-1.5">
+                      <p className="m-0 line-clamp-2 text-[14px] leading-5 font-semibold whitespace-pre-line text-foreground">
                         {turn.userPreview}
                       </p>
                       <p
                         className={cn(
-                          "m-0 line-clamp-3 text-[13px] leading-5 whitespace-pre-line text-[color-mix(in_srgb,var(--foreground)_80%,transparent)]",
+                          "m-0 line-clamp-3 text-[13px] leading-[1.45] whitespace-pre-line text-[color-mix(in_srgb,var(--foreground)_80%,transparent)]",
                           turn.assistantPreviewKind !== "text" &&
                             "text-muted-foreground",
                         )}
                       >
                         {turn.assistantPreview}
                       </p>
+                      <div className="mt-0.5 flex items-center justify-between text-[12px] leading-4 text-muted-foreground tabular-nums">
+                        <span data-testid={`turn-timeline-index-${index}`}>
+                          {index + 1}/{turns.length}
+                        </span>
+                        {turn.timestamp ? (
+                          <span data-testid={`turn-timeline-time-${index}`}>
+                            {formatMessageTime(turn.timestamp, timeZone)}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   }
                 >

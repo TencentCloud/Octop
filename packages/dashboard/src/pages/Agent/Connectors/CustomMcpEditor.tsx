@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { Button, Checkbox, Input, Segmented, cn } from "@octop/ui";
+import { Button, Checkbox, CodeBlock, Input, Segmented, cn } from "@octop/ui";
+import { copyText } from "@/utils/copyText";
 import { message } from "@/utils/message";
 import { Globe, Plus, Terminal } from "lucide-react";
 
@@ -120,9 +121,13 @@ export function CustomMcpEditor({
             "MCP 服务器配置（JSON 格式）。参考以下格式：",
           )}
         </div>
-        <pre className="m-0 overflow-x-auto rounded-md border border-border bg-muted px-3.5 py-3 font-mono text-xs leading-normal whitespace-pre-wrap text-muted-foreground">
-          {EXAMPLE_JSON}
-        </pre>
+        <CodeBlock
+          language="json"
+          code={EXAMPLE_JSON}
+          copyText={copyText}
+          copyLabel={t("common.copy")}
+          copiedLabel={t("common.copied")}
+        />
       </div>
 
       <div className="flex justify-start">

@@ -1,3 +1,4 @@
+import { isNotNil } from "es-toolkit";
 import { generateId } from "@/utils/messageParser";
 import { ASK_USER_TOOL_NAME } from "@/api/types/hitl";
 import type { TurnOutcome } from "../../../api/modules/octopThreads";
@@ -279,7 +280,7 @@ export function applySteerProtocolFrame(
           withdrawing: existing?.withdrawing,
         };
       })
-      .filter((x): x is NonNullable<typeof x> => x != null);
+      .filter(isNotNil);
     dropOptimisticSteerMessages(
       state,
       state.pendingSteers

@@ -1,4 +1,5 @@
 import { Alert, Button, cn } from "@octop/ui";
+import { useLayoutMode } from "@/context/LayoutModeContext";
 import AskQuestionCard from "@/components/hitl/AskQuestionCard";
 import * as chatStore from "../hooks/chatStore";
 import PlanReadyCard from "./PlanReadyCard";
@@ -7,9 +8,11 @@ import TodoProgressDock from "./TodoProgressDock";
 import type { ChatPageViewProps } from "../ChatPageView";
 
 export function ChatComposerDocks({ outer }: { outer: ChatPageViewProps }) {
+  const { layoutMode } = useLayoutMode();
+  const minimal = layoutMode === "project";
   return (
     <>
-      {outer.pendingAsk ? (
+      {outer.pendingAsk && !minimal ? (
         <div className={cn("ask-question-dock", outer.DOCK_BAR_CLASS)}>
           <div className={cn(outer.DOCK_BAR_INNER_CLASS, "overflow-visible")}>
             <AskQuestionCard

@@ -1,5 +1,39 @@
 import { useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  CLASSIC_CHAT_BASE_PATH,
+  SESSION_BASE_PATH,
+  expertChatPath,
+  projectPath,
+  sessionPath,
+} from "@/layouts/chatHistoryRail";
+import {
+  isProjectRuntimeId,
+  isUngroupedRuntimeId,
+} from "@/api/modules/workspaces";
+
+function emptyChatPathForAgent(
+  agentId: string | null | undefined,
+  basePath: string,
+): string {
+  if (!agentId) return basePath;
+  if (basePath === CLASSIC_CHAT_BASE_PATH) {
+    return `${CLASSIC_CHAT_BASE_PATH}/${agentId}`;
+  }
+  if (isUngroupedRuntimeId(agentId)) return SESSION_BASE_PATH;
+  if (isProjectRuntimeId(agentId)) return projectPath(agentId);
+  return expertChatPath(agentId);
+}
+
+function sessionPathForAgent(
+  agentId: string,
+  tid: string,
+  basePath: string,
+): string {
+  return basePath === CLASSIC_CHAT_BASE_PATH
+    ? `${CLASSIC_CHAT_BASE_PATH}/${agentId}/${tid}`
+    : sessionPath(tid);
+}
 import { octopThreadsApi } from "@/api/modules/octopThreads";
 import * as chatStore from "./chatStore";
 import { EMPTY_CHAT_SESSION_KEY } from "../constants";
@@ -8,6 +42,7 @@ import { pickPreferredSession, toSession, type Session } from "./useSessions";
 interface UseChatSessionActionsParams {
   chatBasePath?: string;
   resolvedAgentId: string | null | undefined;
+  newChatAgentId?: string | null;
   activeThreadId: string | null;
   sessions: Session[];
   isMobile: boolean;
@@ -22,8 +57,9 @@ interface UseChatSessionActionsParams {
 }
 
 export function useChatSessionActions({
-  chatBasePath = "/chat",
+  chatBasePath = CLASSIC_CHAT_BASE_PATH,
   resolvedAgentId,
+  newChatAgentId,
   activeThreadId,
   sessions,
   isMobile,
@@ -41,12 +77,13 @@ export function useChatSessionActions({
   const handleNewChat = useCallback(() => {
     setSelectedModel(null);
     setHasBrowserTool(false);
-    const agent = resolvedAgentId;
+    const agent = newChatAgentId ?? resolvedAgentId;
     if (!agent) return;
-    navigate(`${chatBasePath}/${agent}`);
+    navigate(emptyChatPathForAgent(agent, chatBasePath));
   }, [
     chatBasePath,
     navigate,
+    newChatAgentId,
     resolvedAgentId,
     setSelectedModel,
     setHasBrowserTool,
@@ -66,7 +103,7 @@ export function useChatSessionActions({
         setActiveAgent(agentId);
       }
       markInitialNavDone(agentId);
-      navigate(`${chatBasePath}/${agentId}`);
+      navigate(emptyChatPathForAgent(agentId, chatBasePath));
       chatStore.clearMessages(EMPTY_CHAT_SESSION_KEY);
       if (isMobile) setSidebarOpen(false);
     },
@@ -91,7 +128,7 @@ export function useChatSessionActions({
       if (id === activeThreadId) return;
       setSelectedModel(null);
       void octopThreadsApi.rebind(agent, id).catch(() => {});
-      navigate(`${chatBasePath}/${agent}/${id}`);
+      navigate(sessionPathForAgent(agent, id, chatBasePath));
       if (isMobile) setSidebarOpen(false);
     },
     [
@@ -109,7 +146,7 @@ export function useChatSessionActions({
     (agentId: string) => {
       if (!agentId) return;
       resetNavForAgentSwitch();
-      navigate(`${chatBasePath}/${agentId}`, { replace: true });
+      navigate(emptyChatPathForAgent(agentId, chatBasePath), { replace: true });
       setActiveAgent(agentId);
       // We land on the new-chat view, so only that session is stale here.
       // Clearing the thread we are leaving would drop an in-flight turn.
@@ -123,7 +160,7 @@ export function useChatSessionActions({
           if (preferred) {
             markInitialNavDone(agentId);
             void octopThreadsApi.rebind(agentId, preferred.id).catch(() => {});
-            navigate(`${chatBasePath}/${agentId}/${preferred.id}`, {
+            navigate(sessionPathForAgent(agentId, preferred.id, chatBasePath), {
               replace: true,
             });
           } else {
@@ -154,11 +191,13 @@ export function useChatSessionActions({
         const remaining = sessions.filter((s) => s.id !== id);
         const preferred = pickPreferredSession(remaining);
         if (preferred) {
-          navigate(`${chatBasePath}/${agent}/${preferred.id}`, {
+          navigate(sessionPathForAgent(agent, preferred.id, chatBasePath), {
             replace: true,
           });
         } else {
-          navigate(`${chatBasePath}/${agent}`, { replace: true });
+          navigate(emptyChatPathForAgent(agent, chatBasePath), {
+            replace: true,
+          });
           clearMessages();
         }
       }

@@ -4,12 +4,10 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from "react";
+import { clamp } from "es-toolkit";
 import { beginPointerDragSession } from "@/hooks/usePointerDragSession";
 
 const MARGIN = 12;
-
-const clamp = (value: number, low: number, high: number) =>
-  Math.max(low, Math.min(value, Math.max(low, high)));
 
 /**
  * Lets the user pull the docked capsule off what it covers, by its header.
@@ -43,9 +41,9 @@ export function useDockDrag() {
         left = clamp(
           origin.left + x - start.x,
           MARGIN,
-          bounds.width - box.width - MARGIN,
+          Math.max(MARGIN, bounds.width - box.width - MARGIN),
         );
-        top = clamp(origin.top + y - start.y, MARGIN, maxTop);
+        top = clamp(origin.top + y - start.y, MARGIN, Math.max(MARGIN, maxTop));
         if (left !== origin.left || top !== origin.top) moved = true;
         dock.style.transform = `translate(${left - origin.left}px, ${top - origin.top}px)`;
       },

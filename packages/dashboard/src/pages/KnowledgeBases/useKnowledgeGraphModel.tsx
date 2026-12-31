@@ -11,6 +11,8 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { useDebounceFn } from "ahooks";
+import { escapeRegExp } from "es-toolkit";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { knowledgeQueryKeys, useAppQueryClient } from "@/lib/queryClient";
@@ -34,9 +36,7 @@ export function typeClass(type: string): string {
   return `graph-type-${entityType(type)} fill-(--graph-type-color) bg-(--graph-type-color)`;
 }
 
-export function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+export { escapeRegExp };
 
 /** *text* with every occurrence of *term* wrapped in a highlight. */
 export function highlight(
@@ -94,7 +94,20 @@ export function useKnowledgeGraphModel({
   const { t } = useTranslation();
   const [building, setBuilding] = useState(false);
   const [searchDraft, setSearchDraft] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearchState] = useState("");
+  const { run: scheduleSearch, cancel: cancelSearch } = useDebounceFn(
+    (next: string) => {
+      setSearchState(next);
+    },
+    { wait: SEARCH_DEBOUNCE_MS },
+  );
+  const setSearch = useCallback(
+    (next: string) => {
+      cancelSearch();
+      setSearchState(next);
+    },
+    [cancelSearch],
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [peekId, setPeekId] = useState<string | null>(null);
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<string>>(
@@ -162,20 +175,26 @@ export function useKnowledgeGraphModel({
 
   useEffect(() => {
     if (open) return;
+    cancelSearch();
     setSearchDraft("");
-    setSearch("");
+    setSearchState("");
     setSelectedId(null);
     setPeekId(null);
     setHiddenTypes(new Set());
     setDetail(null);
-  }, [open]);
+  }, [open, cancelSearch]);
 
   useEffect(() => {
     const next = searchDraft.trim();
-    if (next === search) return;
-    const timer = window.setTimeout(() => setSearch(next), SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [searchDraft, search]);
+    if (next === search) {
+      cancelSearch();
+      return;
+    }
+    scheduleSearch(next);
+    return () => {
+      cancelSearch();
+    };
+  }, [searchDraft, search, scheduleSearch, cancelSearch]);
 
   const pending = graph?.stats.documents_pending ?? 0;
   useEffect(() => {

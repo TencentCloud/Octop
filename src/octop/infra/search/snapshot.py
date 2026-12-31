@@ -165,11 +165,14 @@ def list_visible_threads_for_titles(
     thread_id: str | None,
     after: tuple[int, str] | None,
     limit: int,
+    include_archived: bool = True,
 ) -> list[ThreadRow]:
     is_pg = _is_pg_conn(conn)
     sql = [
         "SELECT * FROM threads WHERE (user_id = ? OR contributed = 1)",
     ]
+    if not include_archived:
+        sql.append("AND archived_at IS NULL")
     params: list[Any] = [effective_user_id]
     if thread_id:
         sql.append("AND thread_id = ?")
