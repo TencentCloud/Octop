@@ -369,6 +369,11 @@ function AssistantProcessSummary({
     () => countProcessStats(statsSplit ?? split),
     [statsSplit, split],
   );
+  const thinkingLive =
+    isStreaming &&
+    split.processSteps.some(
+      (step) => step.kind === "thinking" && step.item.isStreaming,
+    );
   const liveHint = useMemo(
     () => resolveLiveProcessHint(split, isStreaming, t),
     [split, isStreaming, t],
@@ -483,6 +488,10 @@ function AssistantProcessSummary({
             {liveHint ? (
               <Shimmer className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
                 {liveHint}
+              </Shimmer>
+            ) : thinkingLive ? (
+              <Shimmer className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                {summaryText}
               </Shimmer>
             ) : (
               summaryText

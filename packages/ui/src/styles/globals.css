@@ -387,6 +387,53 @@ html[data-theme="dark"],
   }
 }
 
+@keyframes tw-shimmer {
+  0% {
+    background-position: 200% center;
+  }
+  100% {
+    background-position: -200% center;
+  }
+}
+
+@utility shimmer {
+  --shimmer-color: color-mix(in oklch, currentColor 20%, transparent);
+  --shimmer-duration: 2s;
+  --shimmer-spread: 2.5rem;
+  --shimmer-angle: 90deg;
+  --shimmer-image: linear-gradient(
+    var(--shimmer-angle),
+    transparent calc(50% - var(--shimmer-spread)),
+    var(--shimmer-color) 50%,
+    transparent calc(50% + var(--shimmer-spread))
+  );
+  --shimmer-text-fill: transparent;
+  background-image:
+    var(--shimmer-image), linear-gradient(currentColor, currentColor);
+  background-size:
+    200% 100%,
+    100% 100%;
+  background-repeat: no-repeat;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: var(--shimmer-text-fill);
+  animation: tw-shimmer var(--shimmer-duration) linear infinite;
+}
+
+@utility shimmer-once {
+  animation-iteration-count: 1;
+}
+
+@utility shimmer-reverse {
+  animation-direction: reverse;
+}
+
+@utility shimmer-none {
+  --shimmer-image: none;
+  --shimmer-text-fill: currentColor;
+  animation: none;
+}
+
 @keyframes octop-msg-in {
   from {
     opacity: 0;
@@ -721,6 +768,7 @@ html[data-theme="dark"] [data-slot="sheet-content"][data-side="bottom"] {
   .octop-overlay-motion[data-open],
   .octop-overlay-motion[data-ending-style],
   .animate-ai-shimmer,
+  .shimmer,
   .octop-msg-in,
   .octop-blur-in,
   .octop-chip-in,

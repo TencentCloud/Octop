@@ -134,7 +134,7 @@ describe("thinking display preference", () => {
     ).toBeInTheDocument();
   });
 
-  it("does not show the live thinking hint while the reply is still streaming", () => {
+  it("uses shimmer on the summary line instead of showing the live thinking hint while streaming", () => {
     const { container } = render(
       <AssistantProcessSummary
         split={thinkingSplit()}
@@ -148,6 +148,9 @@ describe("thinking display preference", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/耗时/)).not.toBeInTheDocument();
     expect(container.querySelector('[data-slot="trace-icon"]')).toBeNull();
+    const shimmer = container.querySelector('[data-slot="ai-shimmer"]');
+    expect(shimmer).toBeInTheDocument();
+    expect(shimmer?.className).toContain("shimmer");
   });
 
   it("shows a live hint while a tool is running", () => {
