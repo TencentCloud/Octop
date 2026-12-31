@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -10,10 +10,12 @@ import {
 import {
   Code2,
   Download,
+  FoldVertical,
   Play,
   Square,
   PanelRightOpen,
   FileCode2,
+  UnfoldVertical,
 } from "lucide-react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { GenerativeContext, OpenWorkspace } from "./Context";
@@ -30,12 +32,20 @@ export function Preview({
   active,
   title,
   large,
+  tall = false,
 }: {
   html: string;
   active: boolean;
   title: string;
   large: boolean;
+  tall?: boolean;
 }) {
+  const { t } = useTranslation();
+  const hint = t("genui.scriptOnly");
+  const doc = useMemo(
+    () => previewDocument(html, active, hint),
+    [html, active, hint],
+  );
   return (
     <iframe
       key={active ? "run" : "static"}
@@ -43,12 +53,14 @@ export function Preview({
       className={
         large
           ? "block h-full min-h-60 w-full border-0"
-          : "block h-64 w-full border-0"
+          : tall
+            ? "block h-[calc(100dvh-10rem)] min-h-128 w-full border-0"
+            : "block h-[clamp(18rem,48dvh,32rem)] w-full border-0"
       }
       referrerPolicy="no-referrer"
       sandbox={active ? "allow-scripts" : ""}
       allow="camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'; payment 'none'; fullscreen 'none'"
-      srcDoc={previewDocument(html, active)}
+      srcDoc={doc}
     />
   );
 }
@@ -112,6 +124,8 @@ function Editor({
   const [index, setIndex] = useState(history.length - 1);
   const [draft, setDraft] = useState(history[index]);
   const [large, expand] = useState(false);
+  const [tall, setTall] = useState(false);
+  const heightLabel = t(tall ? "genui.collapsePreview" : "genui.growPreview");
   const [editing, edit] = useState(false);
   const [active, run] = useState(false);
   const [error, setError] = useState(false);
@@ -223,6 +237,23 @@ function Editor({
           >
             <Download className="size-4" />
           </Button>
+          {!large && !editing && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              title={heightLabel}
+              aria-label={heightLabel}
+              aria-expanded={tall}
+              onClick={() => setTall(!tall)}
+            >
+              {tall ? (
+                <FoldVertical className="size-4" />
+              ) : (
+                <UnfoldVertical className="size-4" />
+              )}
+            </Button>
+          )}
           {!large && (
             <Button
               type="button"
@@ -252,7 +283,13 @@ function Editor({
             className="block h-full min-h-80 w-full resize-none bg-background p-3 font-mono text-xs leading-5 -outline-offset-2"
           />
         ) : (
-          <Preview title={title} active={active} html={draft} large={large} />
+          <Preview
+            title={title}
+            active={active}
+            html={draft}
+            large={large}
+            tall={tall}
+          />
         )}
       </div>
       <div

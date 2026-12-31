@@ -43,7 +43,9 @@ function Waiting() {
 export function AssistantContent(props: MarkdownProps) {
   if (!/octop-artifact|a2ui/i.test(props.content))
     return <Markdown {...props} />;
-  const blocks = splitViews(props.content, !!props.isStreaming);
+  // Keep a truncated, explicitly labelled view out of the Markdown renderer.
+  // Only the chat renderer does this. The library must never accept partial edits.
+  const blocks = splitViews(props.content, true);
   return (
     <>
       {blocks.map((b, i) => {
@@ -61,11 +63,13 @@ export function AssistantContent(props: MarkdownProps) {
             <View
               kind={b.kind}
               data={
-                b.kind === "artifact"
-                  ? { title: b.title || "HTML", html: b.source }
-                  : b.source
+                b.partial && !props.isStreaming
+                  ? undefined
+                  : b.kind === "artifact"
+                    ? { title: b.title || "HTML", html: b.source }
+                    : b.source
               }
-              partial={!!b.partial}
+              partial={!!b.partial && !!props.isStreaming}
               identity={
                 "answer:" +
                 blocks.slice(0, i).filter((block) => block.kind === "artifact")

@@ -1,5 +1,10 @@
 {
   "genui": {
+    "growPreview": "Expand preview in chat",
+    "collapsePreview": "Collapse preview in chat",
+    "inspectPoint": "Inspect {{field}}",
+    "inspectHint": "Drag or use ← → to inspect values",
+    "scriptOnly": "This view needs JavaScript to draw its content. If you trust the source, select Run to see it.",
     "library": "Artifacts",
     "degraded": "Some components could not be displayed. Sending is disabled for this preview.",
     "repair": "Ask for a fix",

@@ -19,7 +19,7 @@ it.each(scenarios)(
 it("keeps filtered ledger edits on the correct row and updates the linked chart", () => {
   render(<View kind="a2ui" data={scenarios[0].source} identity="ledger" />);
   fireEvent.click(screen.getByLabelText("genui.next"));
-  expect(screen.getByText("Harbor")).toBeVisible();
+  expect(screen.getByRole("cell", { name: "Harbor" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Margin" }));
   expect(screen.getAllByRole("cell")[0]).toHaveTextContent("East");
   fireEvent.change(screen.getByRole("searchbox"), {

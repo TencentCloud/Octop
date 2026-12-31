@@ -51,7 +51,12 @@ export function splitViews(content: string, streaming: boolean): Block[] {
         if (streaming)
           append(
             line.index,
-            { kind: "artifact", title, source: "", partial: true },
+            {
+              kind: "artifact",
+              title,
+              source: content.slice(lines.lastIndex),
+              partial: true,
+            },
             content.length,
           );
         break;

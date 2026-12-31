@@ -1,5 +1,10 @@
 {
   "genui": {
+    "growPreview": "在对话中展开预览",
+    "collapsePreview": "收起对话中的预览",
+    "inspectPoint": "查看 {{field}} 的数据点",
+    "inspectHint": "拖动或使用 ← → 查看各点数值",
+    "scriptOnly": "此视图需要脚本绘制内容。确认来源可信后，点击“运行”查看。",
     "library": "作品库",
     "degraded": "部分组件无法显示，已禁用此预览的发送功能。",
     "repair": "请专家修复",

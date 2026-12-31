@@ -3,114 +3,14 @@ import { Button } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { PanelRightOpen, Send } from "lucide-react";
 import { GenerativeContext } from "./Context";
-import { lookup, put, rows, type Component, type Surface } from "./surface";
+import { lookup, put, rows, type Surface } from "./surface";
 
 import { FormSummary, type Action } from "./FormSummary";
 import { DataGrid } from "./DataGrid";
 import { filterRecords } from "./spreadsheet";
 import { snapshot, surfaceHeading, timelineItems, maxSource } from "./surface";
 import { OpenWorkspace } from "./Context";
-function Chart({
-  node,
-  data,
-}: {
-  node: Extract<Component, { component: "Chart" }>;
-  data: ReturnType<typeof rows>;
-}) {
-  const { t } = useTranslation();
-  const points = data.filter((row) => {
-    const value = row[node.y];
-    return (
-      typeof value === "number" ||
-      (typeof value === "string" &&
-        value.trim() !== "" &&
-        Number.isFinite(Number(value)))
-    );
-  });
-  if (!points.length)
-    return (
-      <div
-        role="status"
-        className="rounded-lg bg-muted p-4 text-center text-muted-foreground"
-      >
-        {t("genui.noData")}
-      </div>
-    );
-  const values = points.map((row) => Number(row[node.y]));
-  const lo = Math.min(0, ...values),
-    hi = Math.max(0, ...values);
-  const y = (v: number) => 121 - (96 * (v - lo)) / (hi - lo || 1);
-  const step = 460 / Math.max(1, points.length);
-  const labels = points.map((row) => String(row[node.x] ?? ""));
-  const dates = labels.every((s) => /^\d{4}-\d{2}-\d{2}$/.test(s));
-  const sameYear =
-    dates && labels.every((s) => s.slice(0, 4) === labels[0].slice(0, 4));
-  const tickEvery = Math.ceil(points.length / (sameYear ? 8 : 5));
-  const x = (i: number) => 10 + (i + 0.5) * step;
-  const barWidth = Math.min(54, step * 0.64);
-  return (
-    <figure className="@container m-0 min-w-0 w-full">
-      <figcaption className="text-xs font-medium text-muted-foreground">
-        {node.y} · {node.x}
-        {sameYear && " · " + labels[0].slice(0, 4)}
-      </figcaption>
-      <svg
-        className="mx-auto block w-full max-w-lg"
-        style={{ color: "var(--chart-1, var(--primary))" }}
-        viewBox="0 0 480 162"
-        role="img"
-        aria-label={node.y}
-      >
-        <path d={"M10 " + y(0) + "h460"} stroke="currentColor" opacity=".25" />
-        {node.kind === "line" && (
-          <polyline
-            points={values.map((v, i) => x(i) + "," + y(v)).join(" ")}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          />
-        )}
-        {labels.map((label, i) => {
-          const value = values[i];
-          const tick = dates
-            ? label.slice(sameYear ? 5 : 2)
-            : label.length > 7
-              ? label.slice(0, 6) + "…"
-              : label;
-          return (
-            <g key={i} fill="currentColor">
-              <title>{label + " · " + value}</title>
-              {node.kind === "line" ? (
-                <circle cx={x(i)} cy={y(value)} r="3" />
-              ) : (
-                <rect
-                  x={x(i) - barWidth / 2}
-                  y={Math.min(y(0), y(value))}
-                  width={barWidth}
-                  height={Math.abs(y(0) - y(value))}
-                  rx="3"
-                />
-              )}
-              {i % tickEvery === 0 && (
-                <g
-                  className="fill-foreground text-[18px] @sm:text-xs"
-                  textAnchor="middle"
-                >
-                  <text x={x(i)} y="154">
-                    {tick}
-                  </text>
-                  <text x={x(i)} y={y(value) + (value < 0 ? 14 : -6)}>
-                    {value}
-                  </text>
-                </g>
-              )}
-            </g>
-          );
-        })}
-      </svg>
-    </figure>
-  );
-}
+import { Chart } from "./Chart";
 
 const field = "flex min-w-0 flex-col gap-1 text-sm font-medium";
 const input =
@@ -402,6 +302,7 @@ export function SurfaceView({
         const f = !Array.isArray(node.rows) && filters[node.rows.path];
         return (
           <Chart
+            partial={partial}
             node={node}
             data={
               f

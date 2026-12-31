@@ -7,7 +7,11 @@ export const artifact = z.object({
   html: z.string().trim().min(1).max(maxSource),
 });
 
-export function previewDocument(html: string, active: boolean): string {
+export function previewDocument(
+  html: string,
+  active: boolean,
+  emptyHint?: string,
+): string {
   // Parse into inert template contents. Strip elements that could navigate the
   // frame before inserting any of the supplied markup into the preview.
   const template = document.createElement("template");
@@ -20,7 +24,7 @@ export function previewDocument(html: string, active: boolean): string {
     el.removeAttribute("xlink:href");
     el.removeAttribute("ping");
   });
-  const body = active
+  let body = active
     ? template.innerHTML
     : DOMPurify.sanitize(template.innerHTML, {
         FORCE_BODY: true,
@@ -28,6 +32,20 @@ export function previewDocument(html: string, active: boolean): string {
         FORBID_TAGS: ["form", "foreignObject", "animate", "set"],
         FORBID_ATTR: ["href", "xlink:href", "srcset", "action", "formaction"],
       });
+  if (!active && emptyHint) {
+    template.innerHTML = body;
+    template.content
+      .querySelectorAll("style,title")
+      .forEach((el) => el.remove());
+    if (
+      !template.content.textContent?.trim() &&
+      !template.content.querySelector("img,svg,video,input,select,textarea")
+    ) {
+      const hint = document.createElement("p");
+      hint.textContent = emptyHint;
+      body = hint.outerHTML;
+    }
+  }
   const policy = [
     "default-src 'none'",
     "base-uri 'none'",
@@ -46,7 +64,7 @@ export function previewDocument(html: string, active: boolean): string {
     '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
     policy +
     '"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-    "<style>html{font:15px/1.5 system-ui;color-scheme:light dark;color:CanvasText;background:Canvas;overflow-wrap:anywhere}body{margin:16px}img,svg,video,input,select,textarea{max-width:100%;box-sizing:border-box}pre,table{overflow:auto}</style></head><body>" +
+    "<style>html{font:15px/1.5 system-ui;color-scheme:light dark;color:CanvasText;background:Canvas;overflow-wrap:break-word}body{margin:clamp(10px,3vw,18px)}img,svg,video,canvas,input,select,textarea{max-width:100%;box-sizing:border-box}pre,table{overflow:auto}</style></head><body>" +
     body +
     "</body></html>"
   );

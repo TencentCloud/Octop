@@ -60,6 +60,110 @@ const surface = [
 ];
 
 describe("Assistant output", () => {
+  it.each([
+    fence + "octop-artifact Trends\n",
+    '<octop-artifact title="Trends">',
+  ])("shows only a complete inert main while %s streams", async (start) => {
+    const prefix =
+      start +
+      "<style>main{color:teal}</style><main><strong>42 orders</strong></main>";
+    const { rerender } = render(
+      <AssistantContent content={prefix + "<script>doWork("} isStreaming />,
+    );
+    const preview = await screen.findByTitle("Trends");
+    const doc = preview.getAttribute("srcdoc");
+    expect(doc).toContain("42 orders");
+    expect(doc).not.toContain("doWork");
+    expect(preview).toHaveAttribute("sandbox", "");
+    expect(preview.closest("[inert]")).toBeTruthy();
+    expect(screen.queryByText("genui.run")).toBeNull();
+    rerender(
+      <AssistantContent content={prefix + "<script>doWork()"} isStreaming />,
+    );
+    expect(screen.getByTitle("Trends").getAttribute("srcdoc")).toEqual(doc);
+    const close = start.startsWith(fence) ? "\n" + fence : "</octop-artifact>";
+    rerender(
+      <AssistantContent
+        content={prefix + "<script>doWork()</script>" + close}
+      />,
+    );
+    expect(screen.getByTitle("Trends")).toHaveAttribute("sandbox", "");
+    fireEvent.click(screen.getByText("genui.run"));
+    expect(screen.getByTitle("Trends").getAttribute("srcdoc")).toContain(
+      "doWork()",
+    );
+  });
+
+  it("keeps interrupted markup out of chat and offers a manual repair", async () => {
+    const review = vi.fn();
+    render(
+      <GenerativeContext.Provider
+        value={{ review, threadId: "t", agentId: "a" }}
+      >
+        <AssistantContent
+          content={
+            "Summary\n" + fence + "octop-artifact Estimate\n<script>unfinished("
+          }
+        />
+      </GenerativeContext.Provider>,
+    );
+    expect(await screen.findByText("genui.unsupported")).toBeVisible();
+    expect(screen.getByText("Summary")).toBeVisible();
+    expect(document.body.textContent).not.toContain("unfinished(");
+    expect(review).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("genui.repair"));
+    expect(review).toHaveBeenCalledWith("genui.repairRequest");
+  });
+
+  it("explains script-dependent previews without running or rewriting the source", () => {
+    const source =
+      "<style>canvas{width:100%}</style><canvas></canvas><script>draw()</script>";
+    expect(previewDocument(source, false, "Run <to view>")).toContain(
+      "Run &lt;to view&gt;",
+    );
+    expect(previewDocument(source, true, "Run <to view>")).toContain("draw()");
+    const svg = "<svg><circle r='5'/></svg>";
+    expect(previewDocument(svg, false, "Nothing here")).toContain("<circle");
+    expect(previewDocument(svg, false, "Nothing here")).not.toContain(
+      "Nothing here",
+    );
+  });
+
+  it("inspects exact line values and leaves gaps for missing observations", () => {
+    const data = {
+      version: "1.0",
+      createSurface: {
+        surfaceId: "trend",
+        catalogId: catalog,
+        components: [
+          {
+            id: "root",
+            component: "Chart",
+            kind: "line",
+            x: "period",
+            y: "sales",
+            rows: [
+              { period: "Mon", sales: 39 },
+              { period: "Tue", sales: null },
+              { period: "Wed", sales: 43 },
+            ],
+          },
+        ],
+      },
+    };
+    render(<View kind="a2ui" data={data} identity="t" />);
+    const slider = screen.getByRole("slider");
+    expect(slider).toHaveAttribute("aria-valuetext", "Wed · 43");
+    expect(
+      screen
+        .getByRole("img")
+        .querySelector('path[fill="none"]')
+        ?.getAttribute("d"),
+    ).toMatch(/^M[^L]+M/);
+    fireEvent.change(slider, { target: { value: "0" } });
+    expect(slider).toHaveAttribute("aria-valuetext", "Mon · 39");
+  });
+
   it("previews a tagged HTML reply only after the closing tag arrives", async () => {
     const prefix = 'Intro\n<octop-artifact type="text/html">\n' + demo.html;
     const { rerender } = render(
@@ -350,6 +454,21 @@ describe("Artifacts", () => {
     expect(running).toContain("connect-src 'none'");
     expect(running).toContain("form-action 'none'");
     expect(running).not.toContain("refresh");
+  });
+  it("resizes the running view in place without resetting the frame", () => {
+    render(<View kind="artifact" data={demo} identity="m" />);
+    fireEvent.click(screen.getByRole("button", { name: "genui.run" }));
+    const frame = screen.getByTitle(demo.title);
+    const height = frame.className;
+    fireEvent.click(screen.getByRole("button", { name: "genui.growPreview" }));
+    expect(screen.getByTitle(demo.title)).toBe(frame);
+    expect(frame.className).not.toBe(height);
+    fireEvent.click(
+      screen.getByRole("button", { name: "genui.collapsePreview" }),
+    );
+    expect(screen.getByTitle(demo.title)).toBe(frame);
+    expect(frame.className).toBe(height);
+    expect(frame).toHaveAttribute("sandbox", "allow-scripts");
   });
   it("launches only after Run, stops on edit and replays the edit without running", () => {
     const element = (

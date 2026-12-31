@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { GenerativeContext } from "./Context";
 import { useTranslation } from "react-i18next";
-import { Artifact } from "./Artifact";
+import { Artifact, Preview } from "./Artifact";
 import { artifact } from "./artifactSource";
 import { decodeSurface } from "./surface";
 import { SurfaceView } from "./SurfaceView";
@@ -48,7 +48,34 @@ export default function View({
     </div>
   );
   if (kind === "artifact") {
-    if (partial) return waiting;
+    if (partial) {
+      const pending = artifact.safeParse(data);
+      if (!pending.success) return waiting;
+      const { html, title } = pending.data;
+      // Freeze the first complete main section while the script streams.
+      // Preview still sanitizes this prefix and the iframe has no permissions.
+      const end = /<\/main\s*>/i.exec(html);
+      if (!end) return waiting;
+      const first = html.slice(0, end.index + end[0].length);
+      if (!/<main[\s>]/i.test(first) || /<script[\s>]/i.test(first))
+        return waiting;
+      return (
+        <section className="my-3 overflow-hidden rounded-xl border bg-background">
+          <div
+            role="status"
+            className="flex items-center gap-2 border-b px-3 py-2 text-sm"
+          >
+            <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+            <span className="text-xs text-muted-foreground">
+              {t("genui.building")}
+            </span>
+          </div>
+          <div inert>
+            <Preview html={first} title={title} large={false} active={false} />
+          </div>
+        </section>
+      );
+    }
     const result = artifact.safeParse(data);
     return result.success ? (
       <Artifact identity={identity} {...result.data} />

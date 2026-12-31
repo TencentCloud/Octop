@@ -4,6 +4,8 @@ Ask an expert with the **Interactive answers** skill enabled to “Build a weekl
 
 The [built-in skill](../src/octop/infra/agents/builtin_skills/generative-ui/SKILL.md) contains copyable examples of both formats. Writers should put a short summary outside each fence for text clients. The original response is part of the conversation. Reopening a message renders the stored content without asking the model again.
 
+Experts can choose an interactive answer for requests that benefit from exploration, such as comparing a series, testing assumptions or simulating a change. A request for a quick fact can stay in prose. For current data, the expert should use available sources and report their date or ask for missing inputs.
+
 ## Native controls
 
 The dashboard interprets a top-level `a2ui` fence in an assistant reply. For [A2UI 1.0](https://a2ui.org/specification/v1.0-a2ui/), use the catalog ID `urn:octop:ui:1` and one surface per fence. A JSON array or one complete message is accepted. For progressive display, put one JSON message per line. While a response streams, complete lines can render, but input is disabled until the block closes.
@@ -21,11 +23,15 @@ Use a top-level `octop-artifact` fence followed by a short title. Ordinary HTML 
 
 The dashboard also recognizes a standalone `<octop-artifact type="text/html" title="Budget">…</octop-artifact>` block in an assistant reply. The title is optional. Both formats use the same static preview and Run controls. A tagged example inside a Markdown code fence stays code.
 
+For an early preview, put inline styles and one complete `<main>…</main>` before the first script. The dashboard can show that section as an inert preview while the rest streams. Put real initial content and graphics in the markup. If the response ends before the block closes, ask for a repair from chat. No partial code can run.
+
 The static preview sanitizes markup and disables scripts. **Run** starts a fresh iframe with only the script sandbox permission. It gets no Octop API bridge, same-origin access, forms, popups or top-level navigation permission. A content security policy restricts network requests and remote assets. This is not a guarantee of offline execution. Code can still navigate its own frame or consume browser resources. Only run trusted code, and never enter credentials. **Stop**, switching to source, or changing panel resets the running document.
 
 **Source** edits a browser-local copy. **Save version** retains up to ten edits alongside the original, scoped to the account, expert, thread and artifact. Use the version selector to reopen the original or a past edit. Local revisions do not sync across browsers. They may outlive a conversation until site data is cleared. Browser storage limits apply.
 
 **Export HTML source** saves the current source, including any JavaScript. Opening the exported HTML separately runs it outside the Octop iframe restrictions.
+
+Use **Expand preview in chat** to give a tall illustration or simulation more room. Expanding and collapsing keep the same frame, so you can adjust a control and inspect the result without restarting the view.
 
 ## Workspace and library
 
@@ -38,6 +44,8 @@ In **Artifacts**, search by name, mark favorites, or archive entries. Permanent 
 To request a change in chat, describe the edit and review the message. Sending includes the current source and data. The proposed revision appears for comparison when the expert replies with the same kind of view. Saving is a separate action.
 
 ### Working with data
+
+Move over a chart, drag across it, or focus it and use the arrow keys to inspect individual values. Line charts scale to the data range, with a break for missing observations. Bars retain a zero baseline.
 
 Bind Table and Chart rows to the same array to link search filters and edits. Tables paginate ten rows at a time. **Edit cells** enables editing and import for bound tables. Confirm an edit with Enter or cancel with Escape. Undo and redo apply to the current table while it is mounted.
 
