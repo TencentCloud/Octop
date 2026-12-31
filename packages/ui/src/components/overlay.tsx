@@ -726,6 +726,7 @@ export function Dropdown({
             side={side}
             sideOffset={6}
             align={align}
+            collisionPadding={8}
             style={
               positionerZIndex !== undefined
                 ? { zIndex: positionerZIndex }
@@ -737,7 +738,7 @@ export function Dropdown({
               data-slot="menu-content"
               style={popupStyle}
               className={cn(
-                "min-w-44 rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
+                "min-w-44 max-h-(--available-height) max-w-(--available-width) overflow-x-hidden overflow-y-auto rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
                 popupMotion,
                 menu?.className,
                 overlayClassName,

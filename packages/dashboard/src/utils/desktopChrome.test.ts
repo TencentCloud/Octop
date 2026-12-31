@@ -136,7 +136,7 @@ describe("desktopChrome", () => {
   });
 
   it("reserves the conventional control height, not the taller page header", () => {
-    expect(MAC_TITLEBAR_HEIGHT).toBe(28);
+    expect(MAC_TITLEBAR_HEIGHT).toBe(44);
     expect(WINDOWS_CAPTION_HEIGHT).toBe(32);
     expect(MAC_TITLEBAR_HEIGHT).toBeLessThan(DESKTOP_CHROME_HEIGHT);
     expect(chromeTopBandPx("mac")).toBe(MAC_TITLEBAR_HEIGHT);

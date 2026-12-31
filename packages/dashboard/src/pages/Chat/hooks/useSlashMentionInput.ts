@@ -563,6 +563,10 @@ export function useSlashMentionInput({
     setSlashMenuOpen(false);
   }, []);
 
+  const closeMentionMenu = useCallback(() => {
+    setMentionMenuOpen(false);
+  }, []);
+
   return {
     slashMenuOpen,
     slashMenuIndex,
@@ -588,5 +592,6 @@ export function useSlashMentionInput({
     handleTextChangeWithCursor,
     handleKeyDown,
     closeShortcutPicker,
+    closeMentionMenu,
   };
 }

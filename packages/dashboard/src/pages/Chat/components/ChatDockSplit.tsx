@@ -255,8 +255,7 @@ export default function ChatDockSplit({
         minSize={horizontal && !isMobile ? CHAT_MIN_PX : 0}
         className={cn(
           "h-full min-h-0 w-full min-w-0",
-          dockMaximized &&
-            "pointer-events-none max-w-0! flex-[0_0_0px]! overflow-hidden! opacity-0",
+          dockMaximized && "pointer-events-none opacity-0",
         )}
         style={{ overflow: dockMaximized ? "hidden" : chatOverflow }}
       >
@@ -310,16 +309,14 @@ export default function ChatDockSplit({
           minSize={active ? DOCK_MIN_PX : 0}
           maxSize={active ? (horizontal ? "70%" : "75%") : 0}
           groupResizeBehavior="preserve-pixel-size"
-          className={cn(
-            "h-full min-h-0 w-full min-w-0",
-            dockMaximized && "max-w-full! flex-[1_1_100%]!",
-          )}
+          className="h-full min-h-0 w-full min-w-0"
           style={{
-            overflow: isClosing
-              ? "visible"
-              : isOpening
-                ? "hidden"
-                : splitOverflow,
+            overflow:
+              isClosing || dockMaximized
+                ? "visible"
+                : isOpening
+                  ? "hidden"
+                  : splitOverflow,
           }}
         >
           <div
@@ -334,7 +331,12 @@ export default function ChatDockSplit({
                     horizontal ? "inset-y-0 right-0" : "inset-x-0 bottom-0",
                     projectFramed ? "bg-sidebar" : "bg-background",
                   )
-                : "flex h-full min-h-0 w-full min-w-0 flex-col",
+                : dockMaximized
+                  ? cn(
+                      "absolute inset-0 z-30 flex min-h-0 min-w-0 flex-col",
+                      projectFramed ? "bg-sidebar" : "bg-background",
+                    )
+                  : "flex h-full min-h-0 w-full min-w-0 flex-col",
               motionClass,
             )}
           >

@@ -12,6 +12,7 @@ import {
   cn,
 } from "@octop/ui";
 import {
+  Archive,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -34,6 +35,7 @@ interface ProjectSidebarThreadRowProps {
   onSelectThread: (thread: WorkspaceThreadItem) => void;
   onRenameThread?: (thread: WorkspaceThreadItem, title: string) => void;
   onPinThread?: (thread: WorkspaceThreadItem, pinned: boolean) => void;
+  onArchiveThread?: (thread: WorkspaceThreadItem) => void;
   onDeleteThread?: (thread: WorkspaceThreadItem) => void;
 }
 
@@ -45,6 +47,7 @@ export function ProjectSidebarThreadRow({
   onSelectThread,
   onRenameThread,
   onPinThread,
+  onArchiveThread,
   onDeleteThread,
 }: ProjectSidebarThreadRowProps) {
   const { t } = useTranslation();
@@ -54,7 +57,9 @@ export function ProjectSidebarThreadRow({
   const title = formatThreadTitle(thread.title) || t("chat.newChat", "新对话");
   const unread = thread.unread_count ?? 0;
   const ageLabel = formatCompactRelativeAge(thread.last_active, t, timeZone);
-  const hasMenu = Boolean(onRenameThread || onPinThread || onDeleteThread);
+  const hasMenu = Boolean(
+    onRenameThread || onPinThread || onArchiveThread || onDeleteThread,
+  );
   const location = locationLabel || thread.cwd || null;
   const cleanExpertName = expertName?.trim() || "";
   const statusLabel = thread.turn_active
@@ -138,27 +143,6 @@ export function ProjectSidebarThreadRow({
               )}
               {hasMenu && (
                 <div className="hidden h-6 items-center gap-0.5 group-has-focus-visible/thread:flex group-hover/thread:flex group-has-data-popup-open/thread:flex">
-                  {onPinThread && (
-                    <button
-                      type="button"
-                      aria-label={
-                        thread.pinned
-                          ? t("chat.unpinSession", "取消置顶")
-                          : t("chat.pinSession", "置顶对话")
-                      }
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onPinThread(thread, !thread.pinned);
-                      }}
-                      className="pointer-events-auto inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-                    >
-                      {thread.pinned ? (
-                        <PinOff className="size-3.5" />
-                      ) : (
-                        <Pin className="size-3.5" />
-                      )}
-                    </button>
-                  )}
                   <Menu open={menuOpen} onOpenChange={setMenuOpen}>
                     <MenuTrigger
                       render={
@@ -212,6 +196,23 @@ export function ProjectSidebarThreadRow({
                               {t("chat.pinSession", "置顶对话")}
                             </>
                           )}
+                        </MenuItem>
+                      )}
+                      {onArchiveThread && (
+                        <MenuItem
+                          disabled={Boolean(thread.turn_active)}
+                          title={
+                            thread.turn_active
+                              ? t(
+                                  "project.archive.turnActiveHint",
+                                  "回复进行中，请先停止再归档",
+                                )
+                              : undefined
+                          }
+                          onClick={() => onArchiveThread(thread)}
+                        >
+                          <Archive className="mr-2 size-3.5" />
+                          {t("project.sidebar.archiveThread", "归档")}
                         </MenuItem>
                       )}
                       {onDeleteThread && (

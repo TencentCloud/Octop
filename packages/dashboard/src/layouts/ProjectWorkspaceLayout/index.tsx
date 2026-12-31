@@ -25,6 +25,8 @@ import { isComposingKeyEvent, isMacPlatform } from "../../utils/railShortcuts";
 import { octopThreadsApi } from "../../api/modules/octopThreads";
 import { dispatchFocusChatComposer } from "../../pages/Chat/chatRailEvents";
 import { deleteConversation } from "../../pages/Chat/utils/deleteConversation";
+import { apiErrorMessage, parseApiError } from "../../utils/apiError";
+import { message as antMessage } from "../../utils/message";
 import {
   isProjectPath,
   OPEN_PROJECT_SIDEBAR_EVENT,
@@ -41,6 +43,7 @@ import {
   type WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import ProjectSidebar from "./ProjectSidebar";
+import { ProjectArchivedThreadsDialog } from "./ProjectArchivedThreadsDialog";
 import { ProjectQuickSearchDialog } from "./ProjectQuickSearchDialog";
 import { ProjectStageHeader } from "./ProjectStageHeader";
 import WorkspaceEditorDialog from "./WorkspaceEditorDialog";
@@ -89,6 +92,7 @@ export default function ProjectWorkspaceLayout({
 
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [archivedOpen, setArchivedOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingWorkspace, setEditingWorkspace] =
     useState<WorkspaceTreeItem | null>(null);
@@ -207,11 +211,6 @@ export default function ProjectWorkspaceLayout({
         onToggleSidebarEvent,
       );
     };
-  }, []);
-
-  const handleOpenAdd = useCallback(() => {
-    setEditingWorkspace(null);
-    setEditorOpen(true);
   }, []);
 
   const handleOpenEdit = useCallback((ws: WorkspaceTreeItem) => {
@@ -371,6 +370,67 @@ export default function ProjectWorkspaceLayout({
     [],
   );
 
+  const navigateAwayFromThread = useCallback(
+    (thread: WorkspaceThreadItem) => {
+      if (thread.workspace_id) {
+        navigate(
+          `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.workspace_id)}`,
+          { state: { newChat: true } },
+        );
+      } else if (
+        isProjectRuntimeId(thread.agent_id) &&
+        !isUngroupedRuntimeId(thread.agent_id)
+      ) {
+        const ungroupedId = ungroupedRuntimeIdForUser(user?.id);
+        navigate(
+          ungroupedId
+            ? `${PROJECT_BASE_PATH}/${encodeURIComponent(ungroupedId)}`
+            : PROJECT_BASE_PATH,
+          { state: { newChat: true } },
+        );
+      } else {
+        navigate(
+          `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.agent_id)}`,
+          { state: { newChat: true } },
+        );
+      }
+    },
+    [navigate, user?.id],
+  );
+
+  const handleArchiveThread = useCallback(
+    async (thread: WorkspaceThreadItem) => {
+      try {
+        await octopThreadsApi.patch(thread.agent_id, thread.thread_id, {
+          archived: true,
+        });
+        antMessage.success(t("project.archive.archived", "已归档对话"));
+        if (activeThreadId === thread.thread_id) {
+          navigateAwayFromThread(thread);
+        }
+        notifyWorkspacesChanged();
+      } catch (err) {
+        if (parseApiError(err)?.code === "THREAD_TURN_ACTIVE") {
+          antMessage.error(
+            t(
+              "project.archive.turnActiveError",
+              "回复进行中，请先停止再归档。",
+            ),
+          );
+          return;
+        }
+        antMessage.error(
+          apiErrorMessage(
+            err,
+            t("project.archive.archiveFailed", "归档失败"),
+            t,
+          ),
+        );
+      }
+    },
+    [activeThreadId, navigateAwayFromThread, t],
+  );
+
   const handleDeleteThread = useCallback(
     async (thread: WorkspaceThreadItem) => {
       const deleted = await deleteConversation(
@@ -381,32 +441,11 @@ export default function ProjectWorkspaceLayout({
       );
       if (deleted === null) return;
       if (activeThreadId === thread.thread_id) {
-        if (thread.workspace_id) {
-          navigate(
-            `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.workspace_id)}`,
-            { state: { newChat: true } },
-          );
-        } else if (
-          isProjectRuntimeId(thread.agent_id) &&
-          !isUngroupedRuntimeId(thread.agent_id)
-        ) {
-          const ungroupedId = ungroupedRuntimeIdForUser(user?.id);
-          navigate(
-            ungroupedId
-              ? `${PROJECT_BASE_PATH}/${encodeURIComponent(ungroupedId)}`
-              : PROJECT_BASE_PATH,
-            { state: { newChat: true } },
-          );
-        } else {
-          navigate(
-            `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.agent_id)}`,
-            { state: { newChat: true } },
-          );
-        }
+        navigateAwayFromThread(thread);
       }
       notifyWorkspacesChanged();
     },
-    [activeThreadId, navigate, t, user?.id],
+    [activeThreadId, navigateAwayFromThread, t],
   );
 
   const handleNavigate = useCallback(
@@ -483,6 +522,7 @@ export default function ProjectWorkspaceLayout({
     ungroupedThreads: store.ungroupedThreads,
     ungroupedTotal: store.ungroupedTotal,
     hasMoreUngrouped: store.hasMoreUngrouped,
+    archivedTotal: store.archivedTotal,
     loading: store.loading,
     expandedIds: store.prefs.expandedIds,
     expandedBotIds: store.prefs.expandedBotIds,
@@ -520,7 +560,6 @@ export default function ProjectWorkspaceLayout({
     onOpenSearch: () => setSearchOpen(true),
     onNewPrimaryChat: handleNewPrimaryChat,
     onRefresh: () => void store.refresh(),
-    onAddWorkspace: handleOpenAdd,
     onEditWorkspace: handleOpenEdit,
     onRemoveWorkspace: (ws: WorkspaceTreeItem) =>
       void handleRemoveWorkspace(ws),
@@ -535,6 +574,8 @@ export default function ProjectWorkspaceLayout({
       void handleRenameThread(th, title),
     onPinThread: (th: WorkspaceThreadItem, pinned: boolean) =>
       void handlePinThread(th, pinned),
+    onArchiveThread: (th: WorkspaceThreadItem) => void handleArchiveThread(th),
+    onOpenArchived: () => setArchivedOpen(true),
     onDeleteThread: (th: WorkspaceThreadItem) => void handleDeleteThread(th),
     onNavigate: handleNavigate,
     onNewUngroupedChat: handleNewUngroupedChat,
@@ -735,23 +776,38 @@ export default function ProjectWorkspaceLayout({
           onNavigate={handleNavigate}
         />
 
-        <WorkspaceEditorDialog
-          open={editorOpen}
-          onOpenChange={setEditorOpen}
-          editingWorkspace={editingWorkspace}
-          agents={agents}
-          onCreate={async (body) => {
-            const res = await store.createWorkspace(body);
-            navigate(
-              `${PROJECT_BASE_PATH}/${encodeURIComponent(res.workspace.workspace_id)}`,
-              { state: { newChat: true } },
-            );
-            if (isMobile) setMobileSheetOpen(false);
-            dispatchFocusChatComposer();
-            return res.workspace;
+        <ProjectArchivedThreadsDialog
+          open={archivedOpen}
+          onOpenChange={setArchivedOpen}
+          workspaces={store.workspaces}
+          agentNameById={agentNameById}
+          onSelectThread={handleSelectThread}
+          onDeletedThread={(deletedId) => {
+            if (activeThreadId === deletedId) {
+              navigate(PROJECT_BASE_PATH, { state: { newChat: true } });
+            }
           }}
-          onUpdate={(id, body) => store.updateWorkspace(id, body)}
         />
+
+        {editingWorkspace && (
+          <WorkspaceEditorDialog
+            open={editorOpen}
+            onOpenChange={setEditorOpen}
+            editingWorkspace={editingWorkspace}
+            agents={agents}
+            onCreate={async (body) => {
+              const res = await store.createWorkspace(body);
+              navigate(
+                `${PROJECT_BASE_PATH}/${encodeURIComponent(res.workspace.workspace_id)}`,
+                { state: { newChat: true } },
+              );
+              if (isMobile) setMobileSheetOpen(false);
+              dispatchFocusChatComposer();
+              return res.workspace;
+            }}
+            onUpdate={(id, body) => store.updateWorkspace(id, body)}
+          />
+        )}
       </div>
     </ProjectShellProvider>
   );

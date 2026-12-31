@@ -379,7 +379,10 @@ export function ProjectComposerPlusMenu({
           sideOffset={8}
           anchor={getComposerAnchor}
           data-testid="composer-plus-fullwidth"
-          className="flex w-(--anchor-width) max-w-none min-w-0 flex-col gap-0 rounded-2xl p-1.5"
+          className={cn(
+            "flex w-(--anchor-width) min-w-0 flex-col gap-0 rounded-2xl p-1.5",
+            compactPicker && "overflow-hidden",
+          )}
         >
           {!compactPicker ? (
             <>
@@ -451,12 +454,12 @@ export function ProjectComposerPlusMenu({
             </>
           ) : (
             <div
-              className="group/flyout group/fullwidth chat-plus-flyout-panel -m-1.5 flex h-fit max-h-[min(480px,calc(100vh-16px))] w-auto min-w-0 flex-col overflow-hidden rounded-[inherit] [&_[data-picker-panel]]:w-full [&_[data-picker-panel]]:max-w-none [&_[data-picker-search]]:px-2 [&_[data-picker-search]]:pt-1.5 [&_[data-picker-search]>svg]:left-3.5 [&_[data-picker-list]]:gap-0 [&_[data-picker-list]]:px-1 [&_[data-picker-footer]]:py-1.5 [&_[data-picker-footer]]:text-xs"
+              className="group/flyout group/fullwidth chat-plus-flyout-panel -m-1.5 flex h-fit max-h-[min(480px,var(--available-height,calc(100vh-16px)))] w-auto min-w-0 flex-col overflow-hidden rounded-[inherit] [&_[data-picker-panel]]:w-full [&_[data-picker-panel]]:max-w-none [&_[data-picker-search]]:px-2 [&_[data-picker-search]]:pt-1.5 [&_[data-picker-search]>svg]:left-3.5 [&_[data-picker-list]]:gap-0 [&_[data-picker-list]]:px-1 [&_[data-picker-footer]]:py-1.5 [&_[data-picker-footer]]:text-xs"
               data-testid="composer-plus-panel"
             >
               <button
                 type="button"
-                className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 border-0 border-b border-border bg-transparent px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="flex min-h-8 w-full shrink-0 cursor-pointer items-center gap-1.5 border-0 border-b border-border bg-transparent px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
                 onClick={closeCompactPicker}
               >
                 <ChevronLeft size={16} />
@@ -479,7 +482,7 @@ export function ProjectComposerPlusMenu({
       arrow={false}
       open={plusOpen}
       overlayPadding="none"
-      overlayClassName="overflow-hidden"
+      overlayClassName={compactPicker ? "overflow-hidden" : undefined}
       onOpenChange={(open) => {
         setPlusOpen(open);
         if (!open) closeCompactPicker();
@@ -557,12 +560,12 @@ export function ProjectComposerPlusMenu({
             </div>
           ) : (
             <div
-              className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(72vh,560px)] w-full min-w-0 max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[inherit]"
+              className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(72vh,560px,var(--available-height,calc(100vh-16px)))] w-full min-w-0 max-w-[min(calc(100vw-32px),var(--available-width,calc(100vw-32px)))] flex-col overflow-hidden rounded-[inherit]"
               data-testid="composer-plus-panel"
             >
               <button
                 type="button"
-                className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 border-0 border-b border-border bg-transparent px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="flex min-h-8 w-full shrink-0 cursor-pointer items-center gap-1.5 border-0 border-b border-border bg-transparent px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
                 onClick={closeCompactPicker}
               >
                 <ChevronLeft size={16} />

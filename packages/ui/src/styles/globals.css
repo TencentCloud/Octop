@@ -356,6 +356,28 @@ html[data-theme="dark"],
   }
 }
 
+@keyframes octop-overlay-exit-top {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 0.25rem, 0) scale(0.95);
+  }
+}
+
+@keyframes octop-overlay-exit-bottom {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -0.25rem, 0) scale(0.95);
+  }
+}
+
 @keyframes ai-shimmer {
   0% {
     background-position: 100% 50%;
@@ -572,8 +594,16 @@ html[data-theme="dark"],
 
 .octop-overlay-motion[data-ending-style],
 .octop-overlay-motion[data-ending-style][data-side] {
-  animation: octop-overlay-exit 100ms ease forwards;
+  animation: octop-overlay-exit 150ms var(--octop-ease) forwards;
   pointer-events: none;
+}
+
+.octop-overlay-motion[data-ending-style][data-side="top"] {
+  animation-name: octop-overlay-exit-top;
+}
+
+.octop-overlay-motion[data-ending-style][data-side="bottom"] {
+  animation-name: octop-overlay-exit-bottom;
 }
 
 .octop-overlay-motion[data-instant],

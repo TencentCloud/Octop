@@ -2,8 +2,7 @@ import { noop } from "es-toolkit";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { ArrowUp, ChevronDown, Square } from "lucide-react";
-import { AutoModelIcon } from "./AutoModelIcon";
+import { ArrowUp, ChevronDown, Sparkles, Square } from "lucide-react";
 import {
   Kbd,
   Popover,
@@ -478,7 +477,7 @@ export function ProjectComposerActionBar({
               if (!open) resetModelPicker();
             }}
             content={
-              <div className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(400px,calc(100vh-16px))] w-max min-w-0 max-w-[calc(100vw-32px)] flex-col overflow-hidden">
+              <div className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(400px,var(--available-height,calc(100vh-16px)))] w-max min-w-0 max-w-[min(calc(100vw-32px),var(--available-width,calc(100vw-32px)))] flex-col overflow-hidden">
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden *:min-h-0 *:flex-1">
                   {menus.renderPickerBody("model")}
                 </div>
@@ -499,7 +498,7 @@ export function ProjectComposerActionBar({
                   className="size-4 shrink-0 rounded-xs object-contain"
                 />
               ) : (
-                <AutoModelIcon size={14} className="text-primary" />
+                <Sparkles size={14} className="shrink-0 text-primary" />
               )}
               <span className="flex min-w-0 items-center text-[13px]">
                 <span className="truncate font-medium text-foreground">

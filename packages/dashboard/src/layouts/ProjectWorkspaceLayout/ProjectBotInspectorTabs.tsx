@@ -565,22 +565,25 @@ export function MemoryTabBody({
   t: TFunction;
 }) {
   const hasQuery = Boolean(memoryQuery.trim());
+  const showSearch = atoms.length > 0 || hasQuery;
   return (
     <div className="space-y-3">
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          value={memoryQuery}
-          onChange={(e) => onMemoryQueryChange(e.target.value)}
-          placeholder={t("project.bot.searchMemory", "搜 {{name}} 的记忆", {
-            name: displayName,
-          })}
-          className="h-8 border-border/45 bg-muted/35 pl-8 text-xs focus-visible:border-border/60 focus-visible:ring-0 dark:border-white/6 dark:bg-white/4 dark:focus-visible:border-white/10"
-        />
-      </div>
+      {showSearch ? (
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            value={memoryQuery}
+            onChange={(e) => onMemoryQueryChange(e.target.value)}
+            placeholder={t("project.bot.searchMemory", "搜 {{name}} 的记忆", {
+              name: displayName,
+            })}
+            className="h-8 border-border/45 bg-muted/35 pl-8 text-xs focus-visible:border-border/60 focus-visible:ring-0 dark:border-white/6 dark:bg-white/4 dark:focus-visible:border-white/10"
+          />
+        </div>
+      ) : null}
 
       {addingMemory ? (
         <form

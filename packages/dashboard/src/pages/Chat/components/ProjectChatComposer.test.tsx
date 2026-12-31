@@ -415,6 +415,54 @@ describe("ProjectChatComposer", () => {
     expect(onSend).toHaveBeenCalledWith("/docker-ops", undefined);
   });
 
+  it("closes floating slash menu when clicking outside the composer editor", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <div>
+          <button type="button">outside</button>
+          <ProjectChatComposer
+            agentId="ws_demo123"
+            onSend={vi.fn()}
+            onCancel={vi.fn()}
+            onNewChat={vi.fn()}
+            isStreaming={false}
+            availableSkills={
+              [
+                {
+                  slug: "docker-ops",
+                  name: "Docker 管理",
+                  emoji: "📦",
+                  description: "Docker helper",
+                  enabled: true,
+                },
+              ] as unknown as SkillSpec[]
+            }
+            availableModels={MODELS}
+            selectedModel={modelOptionValue(MODELS[0]!)}
+            onModelChange={vi.fn()}
+          />
+        </div>
+      </MemoryRouter>,
+    );
+
+    const editor = screen.getByRole("textbox");
+    await user.type(editor, "/");
+    expect(
+      await screen.findByTestId("project-slash-suggestion-menu"),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "outside" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("project-slash-suggestion-menu"),
+      ).not.toBeInTheDocument();
+    });
+
+    await user.clear(editor);
+  });
+
   it("opens floating @ menu immediately on bare @ for project workspaces and inserts a clickable file chip", async () => {
     const user = userEvent.setup();
     const onSend = vi.fn();

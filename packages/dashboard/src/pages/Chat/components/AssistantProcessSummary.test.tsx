@@ -134,7 +134,7 @@ describe("thinking display preference", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps the live thinking hint while the reply is still streaming", () => {
+  it("does not show the live thinking hint while the reply is still streaming", () => {
     const { container } = render(
       <AssistantProcessSummary
         split={thinkingSplit()}
@@ -142,11 +142,12 @@ describe("thinking display preference", () => {
         durationMs={8_400}
       />,
     );
-    expect(screen.getByText("深度思考中")).toBeInTheDocument();
-    expect(screen.queryByText(/耗时/)).not.toBeInTheDocument();
+    expect(screen.queryByText("深度思考中")).not.toBeInTheDocument();
     expect(
-      container.querySelector('[data-slot="trace-icon"]'),
-    ).toBeInTheDocument();
+      screen.queryByText(/整理结果中|Organizing results/),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/耗时/)).not.toBeInTheDocument();
+    expect(container.querySelector('[data-slot="trace-icon"]')).toBeNull();
   });
 
   it("shows a live hint while a tool is running", () => {

@@ -49,12 +49,14 @@ function MenuContent({
   sideOffset = 6,
   align = "end",
   anchor,
+  collisionPadding = 8,
   ...props
 }: MenuPrimitive.Popup.Props & {
   side?: "top" | "bottom" | "left" | "right";
   sideOffset?: number;
   align?: "start" | "center" | "end";
   anchor?: MenuPrimitive.Positioner.Props["anchor"];
+  collisionPadding?: MenuPrimitive.Positioner.Props["collisionPadding"];
 }) {
   return (
     <MenuPrimitive.Portal>
@@ -63,12 +65,13 @@ function MenuContent({
         sideOffset={sideOffset}
         align={align}
         anchor={anchor}
+        collisionPadding={collisionPadding}
         className="z-(--octop-popup-z-index,60) outline-none"
       >
         <MenuPrimitive.Popup
           data-slot="menu-content"
           className={cn(
-            "min-w-32 rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
+            "min-w-32 max-h-(--available-height) max-w-(--available-width) overflow-x-hidden overflow-y-auto rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
             popupMotion,
             className,
           )}
@@ -126,11 +129,13 @@ function MenuSubContent({
   side = "right",
   sideOffset = 8,
   align = "start",
+  collisionPadding = 8,
   ...props
 }: MenuPrimitive.Popup.Props & {
   side?: "top" | "bottom" | "left" | "right";
   sideOffset?: number;
   align?: "start" | "center" | "end";
+  collisionPadding?: MenuPrimitive.Positioner.Props["collisionPadding"];
 }) {
   return (
     <MenuPrimitive.Portal>
@@ -138,12 +143,13 @@ function MenuSubContent({
         side={side}
         sideOffset={sideOffset}
         align={align}
+        collisionPadding={collisionPadding}
         className="z-(--octop-popup-z-index,60) outline-none"
       >
         <MenuPrimitive.Popup
           data-slot="menu-sub-content"
           className={cn(
-            "min-w-32 rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
+            "min-w-32 max-h-(--available-height) max-w-(--available-width) overflow-x-hidden overflow-y-auto rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
             popupMotion,
             className,
           )}

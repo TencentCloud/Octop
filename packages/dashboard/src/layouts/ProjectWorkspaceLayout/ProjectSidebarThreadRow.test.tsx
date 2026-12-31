@@ -62,7 +62,7 @@ describe("ProjectSidebarThreadRow", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent("Coder");
   });
 
-  it("offers a one-click pin toggle next to the overflow menu", async () => {
+  it("puts pin toggle inside the overflow menu", async () => {
     const user = userEvent.setup();
     const onPinThread = vi.fn();
     render(
@@ -77,7 +77,12 @@ describe("ProjectSidebarThreadRow", () => {
       </TooltipProvider>,
     );
 
-    await user.click(screen.getByRole("button", { name: "置顶对话" }));
+    expect(
+      screen.queryByRole("button", { name: "置顶对话" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "更多" }));
+    await user.click(await screen.findByRole("menuitem", { name: "置顶对话" }));
     expect(onPinThread).toHaveBeenCalledWith(
       expect.objectContaining({ thread_id: "thr-1" }),
       true,
@@ -107,5 +112,49 @@ describe("ProjectSidebarThreadRow", () => {
     await user.click(screen.getByRole("button", { name: "更多" }));
     expect(await screen.findByText("重命名")).toBeInTheDocument();
     expect(screen.queryByText("ws_1")).not.toBeInTheDocument();
+  });
+
+  it("calls onArchiveThread from the overflow menu when idle", async () => {
+    const user = userEvent.setup();
+    const onArchiveThread = vi.fn();
+    render(
+      <TooltipProvider delay={0}>
+        <ProjectSidebarThreadRow
+          thread={makeThread({ turn_active: false })}
+          active={false}
+          expertName="Coder"
+          onSelectThread={vi.fn()}
+          onArchiveThread={onArchiveThread}
+        />
+      </TooltipProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "更多" }));
+    const item = await screen.findByRole("menuitem", { name: "归档" });
+    expect(item).not.toHaveAttribute("aria-disabled", "true");
+    await user.click(item);
+    expect(onArchiveThread).toHaveBeenCalledWith(
+      expect.objectContaining({ thread_id: "thr-1" }),
+    );
+  });
+
+  it("disables archive in the overflow menu while a turn is active", async () => {
+    const user = userEvent.setup();
+    const onArchiveThread = vi.fn();
+    render(
+      <TooltipProvider delay={0}>
+        <ProjectSidebarThreadRow
+          thread={makeThread({ turn_active: true })}
+          active={false}
+          expertName="Coder"
+          onSelectThread={vi.fn()}
+          onArchiveThread={onArchiveThread}
+        />
+      </TooltipProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "更多" }));
+    const item = await screen.findByRole("menuitem", { name: "归档" });
+    expect(item).toHaveAttribute("aria-disabled", "true");
   });
 });

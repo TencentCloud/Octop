@@ -41,6 +41,7 @@ interface ProjectSidebarUngroupedGroupProps {
   onSelectThread: (thread: WorkspaceThreadItem) => void;
   onRenameThread?: (thread: WorkspaceThreadItem, title: string) => void;
   onPinThread?: (thread: WorkspaceThreadItem, pinned: boolean) => void;
+  onArchiveThread?: (thread: WorkspaceThreadItem) => void;
   onDeleteThread?: (thread: WorkspaceThreadItem) => void;
 }
 
@@ -63,6 +64,7 @@ export function ProjectSidebarUngroupedGroup({
   onSelectThread,
   onRenameThread,
   onPinThread,
+  onArchiveThread,
   onDeleteThread,
 }: ProjectSidebarUngroupedGroupProps) {
   const { t } = useTranslation();
@@ -204,6 +206,7 @@ export function ProjectSidebarUngroupedGroup({
                       onSelectThread={onSelectThread}
                       onRenameThread={onRenameThread}
                       onPinThread={onPinThread}
+                      onArchiveThread={onArchiveThread}
                       onDeleteThread={onDeleteThread}
                     />
                   )}

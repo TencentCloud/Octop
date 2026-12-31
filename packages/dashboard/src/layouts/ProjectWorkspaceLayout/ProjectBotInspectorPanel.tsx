@@ -407,28 +407,31 @@ export function ProjectBotInspectorPanel({
             <div
               role="tablist"
               aria-label={displayName}
-              className="scroll-fade-x scroll-fade-6 flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/45 px-3 dark:border-white/6"
+              className="@container flex shrink-0 items-center gap-1 border-b border-border/45 px-3 dark:border-white/6"
             >
               {tabs.map(({ key, label, icon: Icon, count }) => {
                 const active = effectiveTab === key;
+                const titleText = count != null ? `${label} (${count})` : label;
                 return (
                   <button
                     key={key}
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    aria-label={titleText}
+                    title={titleText}
                     onClick={() => setTab(key)}
                     className={cn(
-                      "relative flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border-0 border-b-2 bg-transparent px-2 text-xs whitespace-nowrap transition-colors",
+                      "relative flex h-9 min-w-0 flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 border-0 border-b-2 bg-transparent px-2 text-xs whitespace-nowrap transition-colors @[360px]:flex-none @[360px]:justify-start",
                       active
                         ? "border-foreground font-medium text-foreground"
                         : "border-transparent text-muted-foreground hover:text-foreground",
                     )}
                   >
                     <Icon className="size-3.5 shrink-0" aria-hidden />
-                    <span>{label}</span>
+                    <span className="hidden @[360px]:inline">{label}</span>
                     {count != null ? (
-                      <span className="rounded-full bg-muted/80 px-1.5 py-px text-[10px] leading-tight text-muted-foreground tabular-nums dark:bg-white/8">
+                      <span className="hidden rounded-full bg-muted/80 px-1.5 py-px text-[10px] leading-tight text-muted-foreground tabular-nums @[460px]:inline dark:bg-white/8">
                         {count}
                       </span>
                     ) : null}

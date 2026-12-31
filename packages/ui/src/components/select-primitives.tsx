@@ -39,20 +39,25 @@ function SelectContent({
   children,
   sideOffset = 4,
   align = "start",
+  collisionPadding = 8,
   ...props
 }: SelectPrimitive.Popup.Props &
-  Pick<SelectPrimitive.Positioner.Props, "sideOffset" | "align">) {
+  Pick<
+    SelectPrimitive.Positioner.Props,
+    "sideOffset" | "align" | "collisionPadding"
+  >) {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
         sideOffset={sideOffset}
         align={align}
+        collisionPadding={collisionPadding}
         className="z-(--octop-popup-z-index,60) outline-none"
       >
         <SelectPrimitive.Popup
           data-slot="select-content"
           className={cn(
-            "relative z-50 max-h-96 min-w-(--anchor-width) overflow-x-hidden overflow-y-auto rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
+            "relative z-50 max-h-[min(24rem,var(--available-height,100vh))] max-w-(--available-width) min-w-(--anchor-width) overflow-x-hidden overflow-y-auto rounded-[12px] border-0 bg-popover p-1 text-popover-foreground shadow-(--shadow-float) outline-none",
             popupMotion,
             className,
           )}

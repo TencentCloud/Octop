@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, cn } from "@octop/ui";
+import { cn } from "@octop/ui";
 import { modelOptionValue } from "@/utils/modelOptions";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useSlashCommands } from "@/hooks/useSlashCommands";
@@ -25,7 +25,6 @@ import {
   parseSkillSlugsInText,
   type SkillTokenRef,
 } from "../utils/skillSlash";
-import { isSlashCommandText } from "../utils/slashText";
 import { useSkillDisplayName } from "../../Agent/Skills/skillDisplayNames";
 import { useProjectComposerExtras } from "./useProjectComposerExtras";
 import { useChatInputSubmit } from "./useChatInputSubmit";
@@ -242,6 +241,8 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       handleSlashSelect: baseHandleSlashSelect,
       handleTextChangeWithCursor,
       handleKeyDown,
+      closeShortcutPicker,
+      closeMentionMenu,
     } = useSlashMentionInput({
       text,
       setText: setComposerText,
@@ -539,7 +540,10 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
               onKnowledgeBaseIdsChange={onKnowledgeBaseIdsChange}
             />
 
-            <div className="relative flex flex-row items-end gap-2">
+            <div
+              data-composer-editor-row
+              className="relative flex flex-row items-end gap-2"
+            >
               <ProjectRichPromptEditor
                 ref={editorRef}
                 value={text}
@@ -563,49 +567,31 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
                 disabled={Boolean(disabled)}
                 enterKeyHint={isMobile ? "enter" : undefined}
               />
-              {isSlashCommandText(text) && (
-                <Badge
-                  variant="secondary"
-                  data-testid="slash-badge"
-                  className="pointer-events-none absolute top-1.5 right-2 select-none"
-                >
-                  /<span className="font-medium">slash</span>
-                </Badge>
-              )}
             </div>
 
-            {mentionMenuOpen && (
-              <ProjectComposerSuggestionMenu
-                mode="mention"
-                activeIndex={mentionMenuIndex}
-                mentionItems={mentionItems}
-                mentionQuery={mentionQuery}
-                connectors={availableConnectors}
-                agents={mentionAgents}
-                subagents={availableSubagents}
-                filesLoading={filesLoading}
-                filesError={filesError}
-                filesTruncated={filesTruncated}
-                onMentionSelect={handleMentionSelect}
-                onMentionHover={setMentionMenuIndex}
-                onSlashSelect={handleSlashSelect}
-                onSlashHover={setSlashMenuIndex}
-              />
-            )}
-
-            {!mentionMenuOpen && slashMenuOpen && slashMenuFlat.length > 0 && (
-              <ProjectComposerSuggestionMenu
-                mode="slash"
-                activeIndex={slashMenuIndex}
-                disabled={isStreaming || disabled}
-                slashGroups={slashMenuGroups}
-                slashFlatItems={slashMenuFlat}
-                onSlashSelect={handleSlashSelect}
-                onSlashHover={setSlashMenuIndex}
-                onMentionSelect={handleMentionSelect}
-                onMentionHover={setMentionMenuIndex}
-              />
-            )}
+            <ProjectComposerSuggestionMenu
+              open={
+                mentionMenuOpen || (slashMenuOpen && slashMenuFlat.length > 0)
+              }
+              mode={mentionMenuOpen ? "mention" : "slash"}
+              activeIndex={mentionMenuOpen ? mentionMenuIndex : slashMenuIndex}
+              disabled={isStreaming || disabled}
+              slashGroups={slashMenuGroups}
+              slashFlatItems={slashMenuFlat}
+              mentionItems={mentionItems}
+              mentionQuery={mentionQuery}
+              connectors={availableConnectors}
+              agents={mentionAgents}
+              subagents={availableSubagents}
+              filesLoading={filesLoading}
+              filesError={filesError}
+              filesTruncated={filesTruncated}
+              onMentionSelect={handleMentionSelect}
+              onMentionHover={setMentionMenuIndex}
+              onSlashSelect={handleSlashSelect}
+              onSlashHover={setSlashMenuIndex}
+              onClose={mentionMenuOpen ? closeMentionMenu : closeShortcutPicker}
+            />
 
             <ProjectComposerActionBar
               isMobile={isMobile}

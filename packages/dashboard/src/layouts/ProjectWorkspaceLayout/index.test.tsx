@@ -355,25 +355,13 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
     expect(mocks.setActiveAgent).not.toHaveBeenCalled();
   });
 
-  it("navigates directly to the new workspace runtime after creating a workspace", async () => {
-    const user = userEvent.setup();
+  it("does not show the empty project folder entry when there are no workspaces", () => {
     mocks.store.workspaces = [];
     mocks.store.prefs.activeWorkspaceId = null;
-    mocks.store.createWorkspace.mockResolvedValue({
-      workspace: makeWorkspace("ws_new"),
-    });
-    const { getLocation } = renderAt("/projects/coder");
+    renderAt("/projects/coder");
 
-    await user.click(screen.getByText("打开项目文件夹"));
-    await user.click(await screen.findByText("mock-create-workspace"));
-
-    expect(mocks.store.createWorkspace).toHaveBeenCalledWith({
-      path: "/repo/ws_new",
-    });
-    expect(getLocation()).toEqual({
-      pathname: "/projects/ws_new",
-      state: { newChat: true },
-    });
+    expect(screen.queryByText("打开项目文件夹")).toBeNull();
+    expect(screen.queryByText("暂无项目，添加一个文件夹开始。")).toBeNull();
   });
 });
 

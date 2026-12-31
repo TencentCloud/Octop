@@ -245,10 +245,20 @@ describe("ProjectBotInspectorPanel", () => {
     expect(screen.getByText("claude-sonnet-4")).toBeInTheDocument();
 
     const tablist = screen.getByRole("tablist");
+    expect(tablist).toHaveClass("@container");
+    expect(tablist).not.toHaveClass("overflow-x-auto");
     expect(within(tablist).getAllByRole("tab")).toHaveLength(4);
-    expect(
-      within(tablist).getByRole("tab", { name: /配置/ }),
-    ).toHaveTextContent("2");
+    const configTab = within(tablist).getByRole("tab", { name: /配置/ });
+    expect(configTab).toHaveTextContent("2");
+    expect(configTab).toHaveAttribute("title", "配置 (2)");
+    expect(within(configTab).getByText("配置")).toHaveClass(
+      "hidden",
+      "@[360px]:inline",
+    );
+    expect(within(configTab).getByText("2")).toHaveClass(
+      "hidden",
+      "@[460px]:inline",
+    );
     expect(
       within(tablist).getByRole("tab", { name: /技能/ }),
     ).toHaveTextContent("2");
@@ -298,6 +308,9 @@ describe("ProjectBotInspectorPanel", () => {
     // Memory tab
     await user.click(screen.getByRole("tab", { name: /记忆/ }));
     expect(await screen.findByText("还没有记忆")).toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("搜 运维工程师 Ops 的记忆"),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("本专家下对话共用")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "记下第一条" }));
@@ -310,10 +323,15 @@ describe("ProjectBotInspectorPanel", () => {
     await waitFor(() => {
       expect(mockCreateAtom).toHaveBeenCalledWith("ops-bot", {
         assertion: "回复尽量简洁",
+        entity_name: "偏好与约定",
+        entity_type: "Fact",
         kind: "Preference",
       });
     });
     expect(await screen.findByText("回复尽量简洁")).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("搜 运维工程师 Ops 的记忆"),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "记忆管理" }));
     expect(mockSetActiveAgent).toHaveBeenCalledWith("ops-bot");

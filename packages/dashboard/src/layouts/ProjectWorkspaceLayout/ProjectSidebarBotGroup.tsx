@@ -27,6 +27,7 @@ interface ProjectSidebarBotGroupProps {
   onSelectThread: (thread: WorkspaceThreadItem) => void;
   onRenameThread?: (thread: WorkspaceThreadItem, title: string) => void;
   onPinThread?: (thread: WorkspaceThreadItem, pinned: boolean) => void;
+  onArchiveThread?: (thread: WorkspaceThreadItem) => void;
   onDeleteThread?: (thread: WorkspaceThreadItem) => void;
 }
 
@@ -46,6 +47,7 @@ export function ProjectSidebarBotGroup({
   onSelectThread,
   onRenameThread,
   onPinThread,
+  onArchiveThread,
   onDeleteThread,
 }: ProjectSidebarBotGroupProps) {
   const { t } = useTranslation();
@@ -171,6 +173,7 @@ export function ProjectSidebarBotGroup({
                     onSelectThread={onSelectThread}
                     onRenameThread={onRenameThread}
                     onPinThread={onPinThread}
+                    onArchiveThread={onArchiveThread}
                     onDeleteThread={onDeleteThread}
                   />
                 )}

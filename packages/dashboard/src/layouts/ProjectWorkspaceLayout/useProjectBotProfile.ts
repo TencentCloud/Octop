@@ -287,6 +287,8 @@ export function useProjectBotProfile(
       try {
         const res = await memoryDashboardApi.createAtom(agentId, {
           assertion,
+          entity_name: t("project.bot.defaultMemoryTopic", "偏好与约定"),
+          entity_type: "Fact",
           kind: "Preference",
         });
         created = res.atom;

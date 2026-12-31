@@ -330,7 +330,7 @@ function resolveLiveProcessHint(
     (step) => step.kind === "thinking" && step.item.isStreaming,
   );
   if (thinkingLive) {
-    return t("chat.processThinkingLive", { defaultValue: "深度思考中" });
+    return null;
   }
 
   // Tool finished, next tokens not yet — keep the fold "alive" so it does

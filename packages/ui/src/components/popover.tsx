@@ -47,22 +47,29 @@ function PopoverContent({
   align = "center",
   side = "bottom",
   sideOffset = 6,
+  collisionPadding = 8,
+  anchor,
   children,
   ...props
 }: PopoverPrimitive.Popup.Props &
-  Pick<PopoverPrimitive.Positioner.Props, "align" | "side" | "sideOffset">) {
+  Pick<
+    PopoverPrimitive.Positioner.Props,
+    "align" | "side" | "sideOffset" | "collisionPadding" | "anchor"
+  >) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
         align={align}
         side={side}
         sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
+        anchor={anchor}
         className="z-(--octop-popup-z-index,60) outline-none"
       >
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "z-50 w-72 rounded-[12px] border-0 bg-popover p-4 text-popover-foreground shadow-(--shadow-float) outline-none",
+            "z-50 w-72 max-h-(--available-height) max-w-(--available-width) overflow-x-hidden overflow-y-auto rounded-[12px] border-0 bg-popover p-4 text-popover-foreground shadow-(--shadow-float) outline-none",
             popupMotion,
             className,
           )}

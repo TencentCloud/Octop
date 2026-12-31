@@ -205,6 +205,11 @@ export function useProjectWorkspaceStore() {
   >([]);
   const [ungroupedTotal, setUngroupedTotal] = useState(0);
   const [hasMoreUngrouped, setHasMoreUngrouped] = useState(false);
+  const [archivedTotal, setArchivedTotal] = useState(0);
+  const [agentArchivedCounts, setAgentArchivedCounts] = useState<
+    Record<string, number>
+  >({});
+  const [ungroupedArchivedTotal, setUngroupedArchivedTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<ProjectUiPrefs>(() => loadUiPrefs());
@@ -240,6 +245,9 @@ export function useProjectWorkspaceStore() {
       setUngroupedThreads(res.ungrouped_threads);
       setUngroupedTotal(res.ungrouped_total);
       setHasMoreUngrouped(res.has_more_ungrouped);
+      setArchivedTotal(res.archived_total ?? 0);
+      setAgentArchivedCounts(res.agent_archived_counts ?? {});
+      setUngroupedArchivedTotal(res.ungrouped_archived_total ?? 0);
       setError(null);
       setLoading(false);
 
@@ -600,6 +608,9 @@ export function useProjectWorkspaceStore() {
     ungroupedThreads,
     ungroupedTotal,
     hasMoreUngrouped,
+    archivedTotal,
+    agentArchivedCounts,
+    ungroupedArchivedTotal,
     loading,
     error,
     prefs,

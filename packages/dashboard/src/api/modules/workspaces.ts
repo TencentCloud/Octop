@@ -82,6 +82,8 @@ export interface WorkspaceThreadItem {
   created_at: number;
   has_messages?: boolean;
   pinned?: boolean;
+  archived?: boolean;
+  archived_at?: number | null;
   unread_count?: number;
   contributed?: boolean;
   owned?: boolean;
@@ -98,6 +100,7 @@ export interface WorkspaceThreadItem {
 
 export interface WorkspaceTreeItem extends WorkspaceRecord {
   threads: WorkspaceThreadItem[];
+  archived_thread_count?: number;
 }
 
 export interface WorkspaceTreeResponse {
@@ -106,6 +109,9 @@ export interface WorkspaceTreeResponse {
   ungrouped_threads: WorkspaceThreadItem[];
   ungrouped_total: number;
   has_more_ungrouped: boolean;
+  archived_total?: number;
+  agent_archived_counts?: Record<string, number>;
+  ungrouped_archived_total?: number;
 }
 
 export interface WorkspaceCreateBody {

@@ -15,11 +15,11 @@ import {
   cn,
 } from "@octop/ui";
 import {
+  Archive,
   Check,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
-  FolderPlus,
   PanelLeftClose,
   RefreshCw,
   Search,
@@ -58,6 +58,7 @@ export interface ProjectSidebarProps {
   ungroupedThreads: WorkspaceThreadItem[];
   ungroupedTotal: number;
   hasMoreUngrouped?: boolean;
+  archivedTotal?: number;
   loading?: boolean;
   expandedIds: string[];
   expandedBotIds?: string[];
@@ -95,7 +96,7 @@ export interface ProjectSidebarProps {
   onOpenSearch?: () => void;
   onNewPrimaryChat?: () => void;
   onRefresh?: () => void;
-  onAddWorkspace: () => void;
+  onAddWorkspace?: () => void;
   onEditWorkspace: (workspace: WorkspaceTreeItem) => void;
   onRemoveWorkspace: (workspace: WorkspaceTreeItem) => void;
   onTogglePinWorkspace: (workspace: WorkspaceTreeItem) => void;
@@ -108,6 +109,8 @@ export interface ProjectSidebarProps {
   onSelectThread: (thread: WorkspaceThreadItem) => void;
   onRenameThread?: (thread: WorkspaceThreadItem, title: string) => void;
   onPinThread?: (thread: WorkspaceThreadItem, pinned: boolean) => void;
+  onArchiveThread?: (thread: WorkspaceThreadItem) => void;
+  onOpenArchived?: () => void;
   onDeleteThread?: (thread: WorkspaceThreadItem) => void;
   onNavigate?: (path: string) => void;
   onNewUngroupedChat?: () => void;
@@ -141,6 +144,7 @@ export default function ProjectSidebar({
   ungroupedThreads,
   ungroupedTotal,
   hasMoreUngrouped = false,
+  archivedTotal = 0,
   loading = false,
   expandedIds,
   expandedBotIds = [],
@@ -174,7 +178,6 @@ export default function ProjectSidebar({
   onOpenSearch,
   onNewPrimaryChat,
   onRefresh,
-  onAddWorkspace,
   onEditWorkspace,
   onRemoveWorkspace,
   onTogglePinWorkspace,
@@ -184,6 +187,8 @@ export default function ProjectSidebar({
   onSelectThread,
   onRenameThread,
   onPinThread,
+  onArchiveThread,
+  onOpenArchived,
   onDeleteThread,
   onNavigate,
   onNewUngroupedChat,
@@ -401,6 +406,7 @@ export default function ProjectSidebar({
               onSelectThread={onSelectThread}
               onRenameThread={onRenameThread}
               onPinThread={onPinThread}
+              onArchiveThread={onArchiveThread}
               onDeleteThread={onDeleteThread}
             />
           ) : (
@@ -462,6 +468,7 @@ export default function ProjectSidebar({
                             onSelectThread={onSelectThread}
                             onRenameThread={onRenameThread}
                             onPinThread={onPinThread}
+                            onArchiveThread={onArchiveThread}
                             onDeleteThread={onDeleteThread}
                           />
                         );
@@ -620,6 +627,28 @@ export default function ProjectSidebar({
                               )}
                             </button>
                           )}
+                          {onOpenArchived && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFilterPopoverOpen(false);
+                                onOpenArchived();
+                              }}
+                              className="mt-0.5 flex w-full cursor-pointer items-center justify-between rounded-md border-0 border-t border-border/40 bg-transparent px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent dark:border-white/6"
+                            >
+                              <span className="flex items-center gap-2">
+                                <Archive className="size-3.5 text-muted-foreground" />
+                                <span>
+                                  {t("project.sidebar.archived", "已归档")}
+                                </span>
+                              </span>
+                              {archivedTotal > 0 && (
+                                <span className="text-[11px] text-muted-foreground tabular-nums">
+                                  {archivedTotal}
+                                </span>
+                              )}
+                            </button>
+                          )}
                           {onRefresh && (
                             <button
                               type="button"
@@ -644,25 +673,6 @@ export default function ProjectSidebar({
                       <div className="px-2 py-4 text-xs text-muted-foreground">
                         {t("common.loading", "加载中…")}
                       </div>
-                    ) : workspaces.length === 0 ? (
-                      <button
-                        type="button"
-                        onClick={onAddWorkspace}
-                        className="group/empty flex w-full cursor-pointer items-start gap-2.5 rounded-lg border border-dashed border-border/45 bg-transparent px-2.5 py-2 text-left transition-colors hover:border-border/60 hover:bg-sidebar-accent/50 dark:border-white/7 dark:hover:border-white/12"
-                      >
-                        <FolderPlus className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover/empty:text-foreground" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[13px] text-sidebar-foreground/90 group-hover/empty:text-foreground">
-                            {t("project.sidebar.addFolder", "打开项目文件夹")}
-                          </span>
-                          <span className="mt-0.5 block text-[11px] leading-4 text-muted-foreground">
-                            {t(
-                              "project.sidebar.emptyHint",
-                              "暂无项目，添加一个文件夹开始。",
-                            )}
-                          </span>
-                        </span>
-                      </button>
                     ) : (
                       workspaces.map((ws, index) => {
                         const visibleThreads =
@@ -714,6 +724,7 @@ export default function ProjectSidebar({
                             onSelectThread={onSelectThread}
                             onRenameThread={onRenameThread}
                             onPinThread={onPinThread}
+                            onArchiveThread={onArchiveThread}
                             onDeleteThread={onDeleteThread}
                           />
                         );
@@ -753,11 +764,31 @@ export default function ProjectSidebar({
                       onSelectThread={onSelectThread}
                       onRenameThread={onRenameThread}
                       onPinThread={onPinThread}
+                      onArchiveThread={onArchiveThread}
                       onDeleteThread={onDeleteThread}
                     />
                   </div>
                 </CollapsibleContent>
               </Collapsible>
+
+              {onOpenArchived && archivedTotal > 0 && (
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    data-testid="project-archived-entry"
+                    onClick={onOpenArchived}
+                    className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 text-left text-[12px] text-muted-foreground transition-colors hover:bg-sidebar-accent/45 hover:text-foreground"
+                  >
+                    <Archive className="size-3.5 shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">
+                      {t("project.sidebar.archived", "已归档")}
+                    </span>
+                    <span className="shrink-0 text-[11px] tabular-nums opacity-70">
+                      {archivedTotal}
+                    </span>
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

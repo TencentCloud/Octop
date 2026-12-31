@@ -1,4 +1,10 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -963,7 +969,8 @@ describe("ProjectSidebar", () => {
     await user.click(screen.getByRole("button", { name: "新建对话 - Coder" }));
     expect(onNewChatWithBot).toHaveBeenCalledTimes(1);
 
-    await user.click(threadRow.querySelector('button[aria-label="置顶对话"]')!);
+    await user.click(threadRow.querySelector('button[aria-label="更多"]')!);
+    await user.click(await screen.findByRole("menuitem", { name: "置顶对话" }));
     expect(onPinThread).toHaveBeenCalledWith(
       expect.objectContaining({ thread_id: "thr-ws-1" }),
       true,
@@ -1304,14 +1311,14 @@ describe("ProjectSidebar", () => {
     ).not.toBeInTheDocument();
 
     // "查看文件" lives inside the `...` menu and triggers onOpenWorkspaceFiles
-    await user.click(moreBtn);
-    await user.click(screen.getByRole("menuitem", { name: "查看文件" }));
+    fireEvent.click(moreBtn);
+    await user.click(await screen.findByRole("menuitem", { name: "查看文件" }));
     expect(onOpenWorkspaceFiles).toHaveBeenCalledWith(
       expect.objectContaining({ workspace_id: "ws-octop" }),
     );
 
     // Wait for menu unmount/transition to settle before opening the second menu
-    await user.click(screen.getByRole("button", { name: "更多 - Missing" }));
+    fireEvent.click(screen.getByRole("button", { name: "更多 - Missing" }));
     const disabledItem = await screen.findByRole("menuitem", {
       name: "查看文件",
     });

@@ -6,8 +6,8 @@ import {
   Cpu,
   Info,
   Search,
+  Sparkles,
 } from "lucide-react";
-import { AutoModelIcon } from "./AutoModelIcon";
 import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import {
@@ -144,7 +144,7 @@ export function buildChatModelMenu(outer: BuildChatInputMenusParams) {
                 }}
               >
                 <span className="flex items-center gap-2">
-                  <AutoModelIcon size={16} />
+                  <Sparkles size={16} className="shrink-0" />
                   <span
                     className={cn(
                       "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground group-[]/flyout:[word-break:normal]",

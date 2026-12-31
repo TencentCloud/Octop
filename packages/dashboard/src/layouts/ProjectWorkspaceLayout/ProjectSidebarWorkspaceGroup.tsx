@@ -65,6 +65,7 @@ interface ProjectSidebarWorkspaceGroupProps {
   onSelectThread: (thread: WorkspaceThreadItem) => void;
   onRenameThread?: (thread: WorkspaceThreadItem, title: string) => void;
   onPinThread?: (thread: WorkspaceThreadItem, pinned: boolean) => void;
+  onArchiveThread?: (thread: WorkspaceThreadItem) => void;
   onDeleteThread?: (thread: WorkspaceThreadItem) => void;
 }
 
@@ -93,6 +94,7 @@ export function ProjectSidebarWorkspaceGroup({
   onSelectThread,
   onRenameThread,
   onPinThread,
+  onArchiveThread,
   onDeleteThread,
 }: ProjectSidebarWorkspaceGroupProps) {
   const { t } = useTranslation();
@@ -326,6 +328,7 @@ export function ProjectSidebarWorkspaceGroup({
                       onSelectThread={onSelectThread}
                       onRenameThread={onRenameThread}
                       onPinThread={onPinThread}
+                      onArchiveThread={onArchiveThread}
                       onDeleteThread={onDeleteThread}
                     />
                   )}
