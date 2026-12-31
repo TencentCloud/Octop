@@ -454,7 +454,7 @@ function withCanonicalUrls(
   }));
 }
 
-function dedupeByUrl<T extends { url: string }>(items: T[]): T[] {
+export function dedupeByUrl<T extends { url: string }>(items: T[]): T[] {
   return uniqBy(items, (item) => item.url);
 }
 
