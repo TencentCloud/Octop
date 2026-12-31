@@ -14,6 +14,9 @@ _DATE_SUFFIX_RE = re.compile(r"(?:[-_.]20\d{6}|[-_.]\d{4}[-_.]\d{2}[-_.]\d{2})$"
 
 _USER_ROLES = frozenset({"human", "user"})
 _AI_ROLES = frozenset({"ai", "assistant"})
+_TOOL_BOUNDARY_TYPES = frozenset(
+    {"tool_call", "tool_call_chunk", "tool_result", "tool_end", "tool_start"}
+)
 _USAGE_FIELDS = (
     "input_tokens",
     "uncached_input_tokens",
@@ -212,6 +215,41 @@ def extract_usage_from_chunk(chunk: dict[str, Any]) -> dict[str, Any] | None:
     return _aggregate_samples(_usage_samples_from_chunk(chunk))
 
 
+def _is_tool_boundary(chunk: dict[str, Any]) -> bool:
+    if chunk.get("type") in _TOOL_BOUNDARY_TYPES:
+        return True
+    if chunk.get("type") == "state_update":
+        return any(_msg_role(msg) == "tool" for msg in _chunk_messages(chunk))
+    return False
+
+
+def _merge_cumulative_usage(prev: dict[str, Any], cur: dict[str, Any]) -> dict[str, Any]:
+    input_tokens = max(_token_int(prev.get("input_tokens")), _token_int(cur.get("input_tokens")))
+    output_tokens = max(_token_int(prev.get("output_tokens")), _token_int(cur.get("output_tokens")))
+    return {
+        "input_tokens": input_tokens,
+        "uncached_input_tokens": max(
+            _token_int(prev.get("uncached_input_tokens")),
+            _token_int(cur.get("uncached_input_tokens")),
+        ),
+        "cache_read_tokens": max(
+            _token_int(prev.get("cache_read_tokens")),
+            _token_int(cur.get("cache_read_tokens")),
+        ),
+        "cache_write_tokens": max(
+            _token_int(prev.get("cache_write_tokens")),
+            _token_int(cur.get("cache_write_tokens")),
+        ),
+        "output_tokens": output_tokens,
+        "reasoning_tokens": max(
+            _token_int(prev.get("reasoning_tokens")),
+            _token_int(cur.get("reasoning_tokens")),
+        ),
+        "total_tokens": input_tokens + output_tokens,
+        "model": str(cur.get("model") or prev.get("model") or ""),
+    }
+
+
 @dataclass
 class UsageTracker:
     """Accumulate model calls while replacing stream replays by stable call id."""
@@ -223,24 +261,73 @@ class UsageTracker:
     _last_key: str | None = field(default=None, init=False)
     _has_explicit_usage: bool = field(default=False, init=False)
     _seen_snapshot: bool = field(default=False, init=False)
+    _anon_slot: int = field(default=0, init=False)
+    _anon_active_key: str | None = field(default=None, init=False)
+    _anon_active_node: str = field(default="", init=False)
+    _anon_last_usage: dict[str, Any] | None = field(default=None, init=False)
+
+    def _close_anon_slot(self) -> None:
+        self._anon_active_key = None
+        self._anon_last_usage = None
+
+    def _observe_explicit_usage(self, chunk: dict[str, Any]) -> None:
+        direct = chunk["usage"]
+        usage = normalize_usage({**direct, "model": chunk.get("model") or direct.get("model")})
+        call_id = str(chunk.get("call_id") or "")
+        if call_id:
+            self._close_anon_slot()
+            self._samples[call_id] = usage
+            self._last_key = call_id
+            return
+
+        node = str(chunk.get("node") or "")
+        prev = self._anon_last_usage
+        if (
+            self._anon_active_key is not None
+            and node == self._anon_active_node
+            and prev is not None
+        ):
+            prev_in = _token_int(prev.get("input_tokens"))
+            prev_out = _token_int(prev.get("output_tokens"))
+            cur_in = _token_int(usage.get("input_tokens"))
+            cur_out = _token_int(usage.get("output_tokens"))
+            if cur_out >= prev_out and (cur_in == prev_in or cur_in == 0 or prev_in == 0):
+                merged = _merge_cumulative_usage(prev, usage)
+                self._samples[self._anon_active_key] = merged
+                self._anon_last_usage = merged
+                self._last_key = self._anon_active_key
+                return
+
+        self._anon_slot += 1
+        key = f"direct:{node}:{self._anon_slot}"
+        self._samples[key] = usage
+        self._anon_active_key = key
+        self._anon_active_node = node
+        self._anon_last_usage = usage
+        self._last_key = key
 
     def observe(self, chunk: dict[str, Any]) -> None:
         if not isinstance(chunk, dict):
             return
+        if _is_tool_boundary(chunk):
+            self._close_anon_slot()
         is_explicit = isinstance(chunk.get("usage"), dict)
         if (self.explicit_only or self._has_explicit_usage) and not is_explicit:
             return
         if is_explicit and not self._has_explicit_usage:
             self._samples.clear()
             self._last_key = None
+            self._close_anon_slot()
             self._has_explicit_usage = True
+
+        if is_explicit:
+            self._observe_explicit_usage(chunk)
+            return
 
         samples = _usage_samples_from_chunk(chunk)
         if not samples:
             return
-        if is_explicit:
-            self._samples.update(samples)
-        elif chunk.get("type") == "state_snapshot":
+        if chunk.get("type") == "state_snapshot":
             self._samples = samples
             self._seen_snapshot = True
         elif self._seen_snapshot:
