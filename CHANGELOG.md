@@ -20,6 +20,9 @@
 ### 修复
 - `octop acp` 并发首次选用同一专家时只启动一次，后到的请求复用已经拉起的实例。
 - **专家热重载**：保存配置时等当前回合结束后再重建运行实例，合并期间的重复保存，避免正在生成的消息丢失。
+- Restore SQLite delta checkpoint history from its parent messages when the latest checkpoint has no full snapshot.
+- 重新打开历史时，回复和工具消息按原回合显示。
+- 云主机对话在新会话创建完成前不会把消息发到旧会话。
 
 ## [1.0.3] - 2026-12-25
 

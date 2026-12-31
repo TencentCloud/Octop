@@ -181,6 +181,17 @@ def _native_launcher_env(
     fake_python.chmod(0o755)
     (fakebin / "uv").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
     (fakebin / "uv").chmod(0o755)
+    # find_python312 prefers /usr/local/bin/python3.12 over PATH, so a host
+    # interpreter would skip this fake and try to pip-install octop.whl.
+    common_sh = appdest / "cmd" / "common.sh"
+    common_sh.write_text(
+        common_sh.read_text(encoding="utf-8")
+        + "\nfind_python312() {\n"
+        + f'    printf "%s" "{fake_python}"\n'
+        + "    return 0\n"
+        + "}\n",
+        encoding="utf-8",
+    )
 
     env = {
         **os.environ,
