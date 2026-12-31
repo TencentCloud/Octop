@@ -66,7 +66,7 @@ export function useChatPageSession() {
   const [searchParams, setSearchParams] = useSearchParams();
   prefetchVoiceConfig();
   const {
-    agentId: routeExpertAgentId,
+    agentId: routeExpertOrClassicAgentId,
     projectKey: routeProjectKey,
     threadId,
   } = useParams<{
@@ -77,7 +77,7 @@ export function useChatPageSession() {
   const routeWorkspaceFromParam = routeProjectKey
     ? workspaceIdFromProjectKey(routeProjectKey)
     : null;
-  const routeAgentId = routeWorkspaceFromParam ?? routeExpertAgentId;
+  const routeAgentId = routeWorkspaceFromParam ?? routeExpertOrClassicAgentId;
   usePluginToolUis({
     agentId: routeAgentId ?? null,
     threadId: threadId ?? null,

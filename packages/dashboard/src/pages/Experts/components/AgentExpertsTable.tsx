@@ -283,7 +283,7 @@ export default function AgentExpertsTable({
   const handleOpenChat = useCallback(
     (agentId: string) => {
       setActiveAgent(agentId);
-      navigate(`/experts/${agentId}`);
+      navigate(`/chat/${agentId}`);
     },
     [setActiveAgent, navigate],
   );

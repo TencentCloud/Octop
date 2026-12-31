@@ -19,7 +19,7 @@ import { useCurrentUser, useSetCurrentUser } from "../hooks/useCurrentUser";
 import { useUpdateStatus } from "../hooks/useUpdateStatus";
 import { useServerCapabilities } from "../hooks/useServerCapabilities";
 import { EXPAND_CHAT_RAIL_EVENT } from "../pages/Chat/chatRailEvents";
-import { CHATS_BASE_PATH, isChatPath } from "./chatHistoryRail";
+import { CLASSIC_CHAT_BASE_PATH, isChatPath } from "./chatHistoryRail";
 import SidebarCollapsedIconNav from "./SidebarCollapsedIconNav";
 import { useChatSidebarOpen } from "../pages/Chat/hooks/useChatSidebarState";
 import {
@@ -238,8 +238,8 @@ export default function Sidebar({
     // When navigating to /chat, preserve the current thread in the URL so the
     // Chat component is not remounted and the user stays on their conversation.
     if (
-      path === CHATS_BASE_PATH &&
-      window.location.pathname.startsWith(`${CHATS_BASE_PATH}/`)
+      path === CLASSIC_CHAT_BASE_PATH &&
+      window.location.pathname.startsWith(`${CLASSIC_CHAT_BASE_PATH}/`)
     ) {
       if (isMobile) onToggle();
       return;
@@ -347,7 +347,7 @@ export default function Sidebar({
     }
     window.dispatchEvent(new Event(EXPAND_CHAT_RAIL_EVENT));
     setChatSidebarOpen(true);
-    if (!onChatPath) navigate(CHATS_BASE_PATH);
+    if (!onChatPath) navigate(CLASSIC_CHAT_BASE_PATH);
   }, [chatSidebarOpen, navigate, onChatPath, setChatSidebarOpen]);
 
   const closedHistoryRail = historyRailLabels(t, false);

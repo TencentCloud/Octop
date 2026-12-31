@@ -1,10 +1,11 @@
 import { useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  CHATS_BASE_PATH,
-  chatThreadPath,
+  CLASSIC_CHAT_BASE_PATH,
+  SESSION_BASE_PATH,
   expertChatPath,
   projectPath,
+  sessionPath,
 } from "@/layouts/chatHistoryRail";
 import {
   isProjectRuntimeId,
@@ -13,12 +14,25 @@ import {
 
 function emptyChatPathForAgent(
   agentId: string | null | undefined,
-  fallbackBase: string,
+  basePath: string,
 ): string {
-  if (!agentId) return fallbackBase;
-  if (isUngroupedRuntimeId(agentId)) return CHATS_BASE_PATH;
+  if (!agentId) return basePath;
+  if (basePath === CLASSIC_CHAT_BASE_PATH) {
+    return `${CLASSIC_CHAT_BASE_PATH}/${agentId}`;
+  }
+  if (isUngroupedRuntimeId(agentId)) return SESSION_BASE_PATH;
   if (isProjectRuntimeId(agentId)) return projectPath(agentId);
   return expertChatPath(agentId);
+}
+
+function sessionPathForAgent(
+  agentId: string,
+  tid: string,
+  basePath: string,
+): string {
+  return basePath === CLASSIC_CHAT_BASE_PATH
+    ? `${CLASSIC_CHAT_BASE_PATH}/${agentId}/${tid}`
+    : sessionPath(tid);
 }
 import { octopThreadsApi } from "@/api/modules/octopThreads";
 import * as chatStore from "./chatStore";
@@ -43,7 +57,7 @@ interface UseChatSessionActionsParams {
 }
 
 export function useChatSessionActions({
-  chatBasePath = CHATS_BASE_PATH,
+  chatBasePath = CLASSIC_CHAT_BASE_PATH,
   resolvedAgentId,
   newChatAgentId,
   activeThreadId,
@@ -114,7 +128,7 @@ export function useChatSessionActions({
       if (id === activeThreadId) return;
       setSelectedModel(null);
       void octopThreadsApi.rebind(agent, id).catch(() => {});
-      navigate(chatThreadPath(id));
+      navigate(sessionPathForAgent(agent, id, chatBasePath));
       if (isMobile) setSidebarOpen(false);
     },
     [
@@ -146,7 +160,7 @@ export function useChatSessionActions({
           if (preferred) {
             markInitialNavDone(agentId);
             void octopThreadsApi.rebind(agentId, preferred.id).catch(() => {});
-            navigate(chatThreadPath(preferred.id), {
+            navigate(sessionPathForAgent(agentId, preferred.id, chatBasePath), {
               replace: true,
             });
           } else {
@@ -177,7 +191,7 @@ export function useChatSessionActions({
         const remaining = sessions.filter((s) => s.id !== id);
         const preferred = pickPreferredSession(remaining);
         if (preferred) {
-          navigate(chatThreadPath(preferred.id), {
+          navigate(sessionPathForAgent(agent, preferred.id, chatBasePath), {
             replace: true,
           });
         } else {

@@ -305,7 +305,7 @@ export const TeamCard = memo(function TeamCard({
 
   const handleOpenChat = useCallback(() => {
     setActiveAgent(agent.agent_id);
-    navigate(`/experts/${agent.agent_id}`);
+    navigate(`/chat/${agent.agent_id}`);
   }, [agent.agent_id, setActiveAgent, navigate]);
 
   const copyTeamId = useCallback(async () => {

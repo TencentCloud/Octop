@@ -29,9 +29,11 @@ import {
 } from "@/routes";
 import {
   CHAT_HISTORY_RAIL_ID,
-  CHATS_BASE_PATH,
+  CLASSIC_CHAT_BASE_PATH,
   TOGGLE_PROJECT_SIDEBAR_EVENT,
   isChatPath,
+  isClassicChatPath,
+  isMinimalChatPath,
   resolveProjectLayoutMode,
 } from "../chatHistoryRail";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -93,11 +95,21 @@ export default function MainLayout() {
   const currentPath = location.pathname;
   const selectedKey = resolveSelectedKey(currentPath);
   const isMobile = useIsMobile();
-  const { layoutMode } = useLayoutMode();
+  const { layoutMode, setLayoutMode } = useLayoutMode();
   useDashboardPushToast();
   useLiveControlNavigation();
   useKeyboardOffset();
+  const onMinimalRoute = isMinimalChatPath(currentPath);
+  const onClassicChatRoute = isClassicChatPath(currentPath);
   const isProjectLayout = resolveProjectLayoutMode(currentPath, layoutMode);
+
+  useEffect(() => {
+    if (onMinimalRoute) {
+      setLayoutMode?.("project");
+    } else if (onClassicChatRoute) {
+      setLayoutMode?.("classic");
+    }
+  }, [onMinimalRoute, onClassicChatRoute, setLayoutMode]);
   const isFullscreen =
     isChatPath(currentPath) ||
     FULLSCREEN_PATHS.has(currentPath) ||
@@ -281,7 +293,7 @@ export default function MainLayout() {
       return;
     }
     window.dispatchEvent(new Event(EXPAND_CHAT_RAIL_EVENT));
-    navigate(CHATS_BASE_PATH);
+    navigate(CLASSIC_CHAT_BASE_PATH);
   }, [
     chatSidebarOpen,
     currentPath,
@@ -349,8 +361,8 @@ export default function MainLayout() {
   );
 
   const handleRouteErrorHome = useCallback(() => {
-    navigate(CHATS_BASE_PATH);
-  }, [navigate]);
+    navigate(isProjectLayout ? "/session" : "/chat");
+  }, [isProjectLayout, navigate]);
 
   const routes = (
     <GlobalErrorBoundary

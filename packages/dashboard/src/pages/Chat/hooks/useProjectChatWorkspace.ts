@@ -3,13 +3,12 @@ import type { TFunction } from "i18next";
 import type { NavigateFunction, SetURLSearchParams } from "react-router-dom";
 import { message as antMessage } from "@/utils/message";
 import type { OctopAgent } from "@/context/AgentContext";
-import { CHATS_BASE_PATH, projectPath } from "@/layouts/chatHistoryRail";
+import { SESSION_BASE_PATH, projectPath } from "@/layouts/chatHistoryRail";
 import {
   resolveWorkspaceCapability,
   workspacesApi,
   type WorkspaceRecord,
 } from "@/api/modules/workspaces";
-import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { WORKSPACE_CHANGED_EVENT } from "@/layouts/ProjectWorkspaceLayout/types";
 import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
 import { isDraftExecutionThread } from "../localExecution";
@@ -32,7 +31,7 @@ interface UseProjectChatWorkspaceOptions {
 
 export function useProjectChatWorkspace({
   isProjectLayout,
-  chatBasePath = CHATS_BASE_PATH,
+  chatBasePath = SESSION_BASE_PATH,
   queryWorkspaceParam,
   activeAgent,
   agents: _agents,
@@ -44,7 +43,6 @@ export function useProjectChatWorkspace({
   setSearchParams,
   t,
 }: UseProjectChatWorkspaceOptions) {
-  const user = useCurrentUser();
   const projectShell = useProjectShell();
   const setShellActiveWorkspaceId = projectShell?.onSetActiveWorkspaceId;
   const [projectWorkspaces, setProjectWorkspaces] = useState<WorkspaceRecord[]>(

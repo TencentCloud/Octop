@@ -4,10 +4,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { octopThreadsApi } from "@/api/modules/octopThreads";
 import { octopAgentsApi } from "@/api/modules/octopAgents";
 import {
-  CHATS_BASE_PATH,
-  chatThreadPath,
+  CLASSIC_CHAT_BASE_PATH,
+  SESSION_BASE_PATH,
   expertChatPath,
   projectPath,
+  sessionPath,
 } from "@/layouts/chatHistoryRail";
 import {
   isProjectRuntimeId,
@@ -16,12 +17,25 @@ import {
 
 function emptyChatPathForAgent(
   agentId: string | null | undefined,
-  fallbackBase: string,
+  basePath: string,
 ): string {
-  if (!agentId) return fallbackBase;
-  if (isUngroupedRuntimeId(agentId)) return CHATS_BASE_PATH;
+  if (!agentId) return basePath;
+  if (basePath === CLASSIC_CHAT_BASE_PATH) {
+    return `${CLASSIC_CHAT_BASE_PATH}/${agentId}`;
+  }
+  if (isUngroupedRuntimeId(agentId)) return SESSION_BASE_PATH;
   if (isProjectRuntimeId(agentId)) return projectPath(agentId);
   return expertChatPath(agentId);
+}
+
+function sessionPathForAgent(
+  agentId: string,
+  tid: string,
+  basePath: string,
+): string {
+  return basePath === CLASSIC_CHAT_BASE_PATH
+    ? `${CLASSIC_CHAT_BASE_PATH}/${agentId}/${tid}`
+    : sessionPath(tid);
 }
 import * as chatStore from "./chatStore";
 import {
@@ -55,7 +69,7 @@ interface UseChatNavigationParams {
 }
 
 export function useChatNavigation({
-  chatBasePath = CHATS_BASE_PATH,
+  chatBasePath = CLASSIC_CHAT_BASE_PATH,
   routeAgentId,
   threadId,
   resolvedAgentId,
@@ -219,7 +233,9 @@ export function useChatNavigation({
       const preferred = pickPreferredSession(sessions);
       if (preferred) {
         void octopThreadsApi.rebind(agent, preferred.id).catch(() => {});
-        navigate(chatThreadPath(preferred.id), { replace: true });
+        navigate(sessionPathForAgent(agent, preferred.id, chatBasePath), {
+          replace: true,
+        });
       }
     } else if (!routeAgentId) {
       navigate(emptyChatPathForAgent(agent, chatBasePath), { replace: true });
@@ -269,9 +285,12 @@ export function useChatNavigation({
         void octopThreadsApi
           .rebind(resolvedAgentId, preferred.id)
           .catch(() => {});
-        navigate(chatThreadPath(preferred.id), {
-          replace: true,
-        });
+        navigate(
+          sessionPathForAgent(resolvedAgentId, preferred.id, chatBasePath),
+          {
+            replace: true,
+          },
+        );
       } else {
         navigate(emptyChatPathForAgent(resolvedAgentId, chatBasePath), {
           replace: true,

@@ -217,11 +217,7 @@ export default function LiveControlPanel({
               ];
               saveConnectors(expert.agent_id, merged);
             }
-            onOpen(
-              state.threadId
-                ? `/chat/${state.threadId}`
-                : `/experts/${expert?.agent_id}`,
-            );
+            onOpen(`/chat/${expert?.agent_id}/${state.threadId ?? ""}`);
           }}
         >
           <MessageSquare size={14} />

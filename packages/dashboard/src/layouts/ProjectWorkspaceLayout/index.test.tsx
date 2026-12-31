@@ -283,7 +283,7 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
 
   it("keeps Bot scope when starting a new chat from an open Bot thread", async () => {
     const user = userEvent.setup();
-    const { getLocation } = renderAt("/chat/thr-bot-1");
+    const { getLocation } = renderAt("/session/thr-bot-1");
 
     await user.click(screen.getByText("新建对话"));
 
@@ -299,7 +299,7 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
   it("keeps Project scope when starting a new chat from a project thread", async () => {
     const user = userEvent.setup();
     mocks.store.prefs.activeWorkspaceId = null;
-    const { getLocation } = renderAt("/chat/thr-p1");
+    const { getLocation } = renderAt("/session/thr-p1");
 
     await user.click(screen.getByText("新建对话"));
 
@@ -314,7 +314,7 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
   it("keeps Project scope for a legacy expert thread bound to a workspace", async () => {
     const user = userEvent.setup();
     mocks.store.prefs.activeWorkspaceId = null;
-    const { getLocation } = renderAt("/chat/thr-legacy");
+    const { getLocation } = renderAt("/session/thr-legacy");
 
     await user.click(screen.getByText("新建对话"));
 
@@ -329,12 +329,12 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
   it("keeps Ungrouped scope on neutral runtime without selecting an expert", async () => {
     const user = userEvent.setup();
     mocks.activeAgentId = "ws_1";
-    const { getLocation } = renderAt("/chat/thr-u1");
+    const { getLocation } = renderAt("/session/thr-u1");
 
     await user.click(screen.getByText("新建对话"));
 
     expect(getLocation()).toEqual({
-      pathname: "/chat",
+      pathname: "/session",
       state: { newChat: true },
     });
     expect(mocks.store.setActiveWorkspaceId).toHaveBeenCalledWith(null);
@@ -343,12 +343,12 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
 
   it("falls back to neutral Ungrouped runtime when the active project directory is missing", async () => {
     const user = userEvent.setup();
-    const { getLocation } = renderAt("/chat/thr-m1");
+    const { getLocation } = renderAt("/session/thr-m1");
 
     await user.click(screen.getByText("新建对话"));
 
     expect(getLocation()).toEqual({
-      pathname: "/chat",
+      pathname: "/session",
       state: { newChat: true },
     });
     expect(mocks.store.setActiveWorkspaceId).toHaveBeenCalledWith(null);

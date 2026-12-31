@@ -52,7 +52,10 @@ function RedirectPreserveSearch({ to, hash }: { to: string; hash?: string }) {
 }
 
 function HomeRedirect() {
-  return <Navigate to="/chat" replace />;
+  const { layoutMode } = useLayoutMode();
+  return (
+    <Navigate to={layoutMode === "project" ? "/session" : "/chat"} replace />
+  );
 }
 
 export interface RouteConfig {
@@ -64,6 +67,7 @@ export interface RouteConfig {
 
 export const pathToKey: Record<string, string> = {
   "/chat": "chat",
+  "/session": "chat",
   // Common
   "/experts": "experts",
   "/tasks": "tasks",
@@ -123,6 +127,7 @@ export const FULLSCREEN_PATHS = new Set([
   "/workbench/browser",
   "/workbench/cloud",
   "/chat",
+  "/session",
   "/remote-desktop",
   "/remote-desktop/desktop",
   "/remote-desktop/phone",
@@ -164,6 +169,7 @@ export function resolveSelectedKey(pathname: string): string {
     }
   }
   if (pathname.startsWith("/chat/")) return "chat";
+  if (pathname.startsWith("/session/")) return "chat";
   if (pathname.startsWith("/projects/")) return "chat";
   if (pathname.startsWith("/experts/")) return "experts";
   if (pathname.startsWith("/workbench/")) return "workbench";
@@ -173,16 +179,21 @@ export function resolveSelectedKey(pathname: string): string {
 }
 
 export const routeConfigs: RouteConfig[] = [
-  // Chats (flat conversation routes)
+  // Classic Chat (unchanged)
   { path: "/chat", element: null, useWrapper: true },
-  { path: "/chat/:threadId", element: null, useWrapper: true },
+  { path: "/chat/:agentId", element: null, useWrapper: true },
+  { path: "/chat/:agentId/:threadId", element: null, useWrapper: true },
 
-  // Project workspace landing / new chat (strips ws_ prefix in URL)
+  // Minimal Mode flat thread routes
+  { path: "/session", element: null, useWrapper: true },
+  { path: "/session/:threadId", element: null, useWrapper: true },
+
+  // Minimal Mode project workspace landing / new chat (strips ws_ prefix in URL)
   { path: "/projects/:projectKey", element: null, useWrapper: true },
 
   // Common
   { path: "/experts", element: <ExpertsPage /> },
-  // Expert chat landing / new chat
+  // Minimal Mode expert chat landing / new chat
   { path: "/experts/:agentId", element: null, useWrapper: true },
   { path: "/tasks", element: <CronJobsPage /> },
   { path: "/connectors", element: <ConnectorsPage /> },
