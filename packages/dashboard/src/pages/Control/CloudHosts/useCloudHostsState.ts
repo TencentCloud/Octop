@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { App } from "@octop/ui";
+import { message } from "@octop/ui";
 import { request } from "@/api/request";
 import { useCvmOpsExpert } from "@/hooks/useCvmOpsExpert";
 import { ALERT_MIN, WARN_MIN } from "./theme";
@@ -30,7 +37,6 @@ export function useCloudHostsState({
   isVisible?: boolean;
 }) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const [status, setStatus] = useState<CloudStatus | null>(null);
   const authorized = Boolean(status?.authorized);
   const snapshotRef = useRef<Snapshot | null>(
@@ -49,10 +55,10 @@ export function useCloudHostsState({
   // 有快照时首屏不算「加载中」，后台刷新用细粒度状态提示
   const [revalidating, setRevalidating] = useState(false);
   const [loading, setLoading] = useState(false);
-  const instancesRef = useRef<Instance[]>(instances);
-  useEffect(() => {
+  const instancesRef = useRef(instances);
+  useLayoutEffect(() => {
     instancesRef.current = instances;
-  }, [instances]);
+  });
   const [selected, setSelected] = useState<Instance | null>(null);
   const [metrics, setMetrics] = useState<MetricsPayload | null>(null);
   const [metricsLoading, setMetricsLoading] = useState(false);
@@ -127,7 +133,7 @@ export function useCloudHostsState({
         setRevalidating(false);
       }
     },
-    [message, selectedRegions, t],
+    [selectedRegions, t],
   );
 
   const loadMetrics = useCallback(
@@ -636,7 +642,6 @@ export function useCloudHostsState({
   return {
     isVisible,
     t,
-    message,
     status,
     setStatus,
     authorized,

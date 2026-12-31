@@ -5,7 +5,7 @@
  * enabled toggle, edit and delete actions.
  */
 import { useState, type CSSProperties } from "react";
-import { App, Switch, Tooltip } from "@octop/ui";
+import { Switch, Tooltip, message, Modal } from "@octop/ui";
 import { Activity, FolderOpen, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request } from "@/api/request";
@@ -47,7 +47,6 @@ export function StorageBackendCard({
   isNew,
 }: StorageBackendCardProps) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const [editOpen, setEditOpen] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
   const [toggling, setToggling] = useState(false);
@@ -114,7 +113,7 @@ export function StorageBackendCard({
   };
 
   const handleDelete = () => {
-    modal.confirm({
+    Modal.confirm({
       title: t("storage.deleteTitle"),
       content: t("storage.deleteConfirm", { name: backend.name }),
       okText: t("common.delete"),

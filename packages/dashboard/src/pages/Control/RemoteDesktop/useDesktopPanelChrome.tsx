@@ -1,5 +1,14 @@
 import { useCallback } from "react";
-import { Alert, Button, Result, Select, Space, Tag, cn } from "@octop/ui";
+import {
+  Alert,
+  Button,
+  Result,
+  Select,
+  Space,
+  Tag,
+  cn,
+  message,
+} from "@octop/ui";
 
 import {
   CheckCircle2,
@@ -47,7 +56,6 @@ export function useDesktopPanelChrome() {
     handleFullscreen,
     shortcutItems,
     shortcutIconToneClass,
-    message,
     installLogs,
     installLogRef,
     uninstallLogs,

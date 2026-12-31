@@ -1,6 +1,7 @@
 import { legacyCarePaths, memoryPaths } from "./memoryPaths";
 import { lazy } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { useLayoutMode } from "../context/LayoutModeContext";
 
 // Lazy-loaded pages — Common
 const ExpertsPage = lazy(() => import("../pages/Experts"));
@@ -50,6 +51,13 @@ function RedirectPreserveSearch({ to, hash }: { to: string; hash?: string }) {
   );
 }
 
+function HomeRedirect() {
+  const { layoutMode } = useLayoutMode();
+  return (
+    <Navigate to={layoutMode === "project" ? "/projects" : "/chat"} replace />
+  );
+}
+
 export interface RouteConfig {
   path: string;
   element: React.ReactNode;
@@ -59,6 +67,7 @@ export interface RouteConfig {
 
 export const pathToKey: Record<string, string> = {
   "/chat": "chat",
+  "/projects": "projects",
   // Common
   "/experts": "experts",
   "/tasks": "tasks",
@@ -118,6 +127,7 @@ export const FULLSCREEN_PATHS = new Set([
   "/workbench/browser",
   "/workbench/cloud",
   "/chat",
+  "/projects",
   "/remote-desktop",
   "/remote-desktop/desktop",
   "/remote-desktop/phone",
@@ -159,6 +169,7 @@ export function resolveSelectedKey(pathname: string): string {
     }
   }
   if (pathname.startsWith("/chat/")) return "chat";
+  if (pathname.startsWith("/projects/")) return "projects";
   if (pathname.startsWith("/workbench/")) return "workbench";
   if (pathname.startsWith("/remote-desktop/")) return "remote-desktop";
   if (pathname.startsWith("/personalization/")) return "personalization";
@@ -170,6 +181,11 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/chat", element: null, useWrapper: true },
   { path: "/chat/:agentId", element: null, useWrapper: true },
   { path: "/chat/:agentId/:threadId", element: null, useWrapper: true },
+
+  // Projects (dedicated route family for Project Mode)
+  { path: "/projects", element: null, useWrapper: true },
+  { path: "/projects/:agentId", element: null, useWrapper: true },
+  { path: "/projects/:agentId/:threadId", element: null, useWrapper: true },
 
   // Common
   { path: "/experts", element: <ExpertsPage /> },
@@ -334,6 +350,6 @@ export const routeConfigs: RouteConfig[] = [
 
   // Misc
   { path: "/pwa-debug", element: <PwaDebugPage /> },
-  { path: "/", element: <Navigate to="/chat" replace /> },
+  { path: "/", element: <HomeRedirect /> },
   { path: "*", element: <NotFoundPage /> },
 ];

@@ -1,3 +1,4 @@
+import { message, Modal } from "@octop/ui";
 import { useCallback, useEffect } from "react";
 import { permissionForSessionMode } from "@/api/modules/acp";
 import { request } from "@/api/request";
@@ -50,8 +51,6 @@ export function useEditAgentDrawerActions(kbPage: EditAgentDrawerState) {
     listRenameKind,
     listRenamePath,
     listRenameValue,
-    message,
-    modal,
     onClose,
     onSaveReady,
     onSaved,
@@ -266,8 +265,11 @@ export function useEditAgentDrawerActions(kbPage: EditAgentDrawerState) {
     onSaved,
     pathMappings,
     sessionModes,
+    setRuntimeOpen,
+    setSaving,
     skillPackagesSupported,
     t,
+    welcomeConfigRef,
   ]);
 
   useEffect(() => {
@@ -295,7 +297,7 @@ export function useEditAgentDrawerActions(kbPage: EditAgentDrawerState) {
     } finally {
       setFilesLoading(false);
     }
-  }, [agent.agent_id]);
+  }, [agent.agent_id, setFilesLoading, setWorkspaceFiles]);
 
   const reloadSkills = useCallback(async () => {
     try {
@@ -306,7 +308,7 @@ export function useEditAgentDrawerActions(kbPage: EditAgentDrawerState) {
     } catch {
       setAgentSkills([]);
     }
-  }, [agent.agent_id]);
+  }, [agent.agent_id, setAgentSkills]);
 
   const reloadSubagents = useCallback(async () => {
     try {
@@ -317,7 +319,7 @@ export function useEditAgentDrawerActions(kbPage: EditAgentDrawerState) {
     } catch {
       setAgentSubagents([]);
     }
-  }, [agent.agent_id]);
+  }, [agent.agent_id, setAgentSubagents]);
 
   const joinWorkspacePath = (dir: string, name: string) => {
     const base = dir.endsWith("/") ? dir.slice(0, -1) : dir;
@@ -332,7 +334,7 @@ export function useEditAgentDrawerActions(kbPage: EditAgentDrawerState) {
   };
 
   const confirmDeleteConfigFile = (path: string) => {
-    modal.confirm({
+    Modal.confirm({
       title: t("workspace.deleteConfirm"),
       okText: t("common.delete"),
       cancelText: t("common.cancel"),
@@ -347,7 +349,7 @@ export function useEditAgentDrawerActions(kbPage: EditAgentDrawerState) {
 
   const confirmDeleteSkill = (skill: SkillSummary) => {
     const slug = skill.slug ?? skill.name;
-    modal.confirm({
+    Modal.confirm({
       title: t("skills.deleteConfirmContent", { slug }),
       okText: t("common.delete"),
       cancelText: t("common.cancel"),
@@ -363,7 +365,7 @@ export function useEditAgentDrawerActions(kbPage: EditAgentDrawerState) {
   };
 
   const confirmDeleteSubagent = (subagent: SubagentSummary) => {
-    modal.confirm({
+    Modal.confirm({
       title: t("workspace.deleteConfirm"),
       okText: t("common.delete"),
       cancelText: t("common.cancel"),

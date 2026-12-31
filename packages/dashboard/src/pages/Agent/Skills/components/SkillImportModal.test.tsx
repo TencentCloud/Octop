@@ -37,7 +37,7 @@ function setInputFiles(input: HTMLInputElement, files: File[]) {
 }
 
 async function switchToZipMode(user: ReturnType<typeof userEvent.setup>) {
-  // antd Segmented radios use pointer-events:none on the input; click the label text.
+  // Segmented radios use pointer-events:none on the input; click the label text.
   await user.click(screen.getByText("skills.importFromZip"));
 }
 

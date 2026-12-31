@@ -27,7 +27,6 @@ export interface SkeletonProps extends Omit<
     | boolean
     | { rows?: number; width?: number | string | Array<number | string> };
   round?: boolean;
-  [key: string]: any;
 }
 
 function Skeleton({
@@ -110,7 +109,6 @@ Skeleton.Button = function SkeletonButton({
   block?: boolean;
   className?: string;
   style?: React.CSSProperties;
-  [key: string]: any;
 }) {
   void active;
   return (
@@ -146,7 +144,6 @@ Skeleton.Input = function SkeletonInput({
   size?: "small" | "default" | "large";
   className?: string;
   style?: React.CSSProperties;
-  [key: string]: any;
 }) {
   void active;
   const height = size === "small" ? 32 : size === "large" ? 40 : 36;

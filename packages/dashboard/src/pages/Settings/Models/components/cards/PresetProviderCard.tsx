@@ -97,6 +97,7 @@ export function PresetProviderCard({
     return (
       <ProviderCard
         provider={configured}
+        logoId={presetLogoId(preset)}
         onSaved={onSaved}
         isHover={isHover}
         onMouseEnter={onMouseEnter}

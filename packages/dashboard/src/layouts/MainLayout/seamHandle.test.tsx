@@ -32,7 +32,7 @@ vi.mock("@/context/BackupOperationContext", () => ({
 }));
 
 vi.mock("@/context/LayoutModeContext", () => ({
-  useLayoutMode: () => ({ layoutMode: "classic" }),
+  useLayoutMode: () => ({ layoutMode: "classic", setLayoutMode: vi.fn() }),
 }));
 
 vi.mock("@/components/PwaUpdatePrompt", () => ({ default: () => null }));

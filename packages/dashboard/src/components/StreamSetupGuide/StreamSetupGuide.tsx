@@ -47,7 +47,6 @@ function ActionButton({ action }: { action: SetupGuideAction }) {
   const button = (
     <Button
       block={isMobile}
-      autoInsertSpace={false}
       type={action.type ?? "primary"}
       danger={action.danger}
       icon={action.icon}

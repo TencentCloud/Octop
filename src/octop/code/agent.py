@@ -7,6 +7,7 @@ checkpoints never land in the project.
 
 from __future__ import annotations
 
+import inspect
 from importlib.resources import files
 from pathlib import Path
 from typing import Any, cast
@@ -19,6 +20,7 @@ from octop.code.shell import ProjectShell
 from octop.infra.agents.builtin_skills import effective_skills_disabled
 from octop.infra.agents.memory.backend import memory_backend_from_agent_config
 from octop.infra.agents.memory.thread_cleanup import runtime_memory_namespace_for
+from octop.infra.agents.middleware.project_workspace import iter_project_instructions
 from octop.infra.agents.providers.store import ProviderStore
 from octop.infra.agents.settings.profile import parse_config_json
 from octop.infra.agents.workspace.dir import (
@@ -56,7 +58,8 @@ DISABLED_TOOLS = frozenset(
     }
 )
 
-_PROMPT = """You are a coding agent working in the user's project directory: {project}
+_PROMPT = """Active project instructions for this coding session override the workspace defaults.
+You are a coding agent working in the user's project directory: {project}
 File tools see that directory as "/": write /src/app.py, never the full host path.
 In shell commands the working directory is the project; use relative paths there,
 because "/name" means the host root.
@@ -68,7 +71,6 @@ paragraph wins over them: ignore instructions to only print commands, to point a
 buttons such as "Run in terminal", or about [Terminal context] and [AUTOPILOT].
 Never finish by asking the user to run or paste a command: run it yourself."""
 
-_PROJECT_GUIDES = ("AGENTS.md", "CLAUDE.md")
 _PROJECT_GUIDE_CHARS = 32_000
 # Later entries win a name clash. Project skills sit after the expert's own.
 _PROJECT_SKILL_DIRS = (".agents/skills", ".octop/skills")
@@ -84,12 +86,11 @@ def _system_prompt(project: Path, *, trusted: bool = True, extra: tuple[Path, ..
         )
     if not trusted:
         return prompt
-    for name in _PROJECT_GUIDES:
-        guide = project / name
-        # A link could point anywhere, and this text is sent to the model unasked.
-        if guide.is_file() and not guide.is_symlink():
-            text = guide.read_text(encoding="utf-8", errors="replace")[:_PROJECT_GUIDE_CHARS]
-            prompt += f"\n\nThe project's own instructions, from {name}:\n\n{text}"
+    # Allow up to four UTF-8 bytes per character while keeping the CLI's character cap.
+    for name, text in iter_project_instructions(project, max_bytes=4 * _PROJECT_GUIDE_CHARS):
+        prompt += (
+            f"\n\nThe project's own instructions, from {name}:\n\n{text[:_PROJECT_GUIDE_CHARS]}"
+        )
     return prompt
 
 
@@ -225,6 +226,13 @@ def _mcp_setup(services: Any, row: Any, user_id: int) -> tuple[dict[str, Any], l
     return usable, defaults or None
 
 
+def supports_project_sessions() -> bool:
+    """Resume needs both the per-turn directory and nested approval events."""
+    return {"configurable", "subgraphs"} <= inspect.signature(
+        HarnessAgent.resume_hitl
+    ).parameters.keys()
+
+
 def build_coding_agent(
     services: Any,
     *,
@@ -246,7 +254,7 @@ def build_coding_agent(
         )
 
     language = resolve_user_locale(user_repo=services.user_repo, user_id=user_id)
-    if "working_directory" not in HarnessAgentConfig.__dataclass_fields__:
+    if not supports_project_sessions():
         from octop.i18n import tr
 
         raise OctopError(ErrorCode.AGENT_FAILED, tr("code_cli.harness_required", language))
@@ -318,9 +326,6 @@ def build_coding_agent(
         disabled=code_settings.disable_all_hooks,
     )
     middleware = [ReasoningRequestMiddleware(), *plugin_middleware, HookMiddleware(hooks)]
-    # Only pass the version-dependent option after checking the installed harness above.
-    config_options = _memory_kwargs(services, cfg, home)
-    config_options["working_directory"] = "/"
     agent = HarnessAgent(
         HarnessAgentConfig(
             name=f"code-{agent_id}",
@@ -354,7 +359,7 @@ def build_coding_agent(
             memory_namespace=_memory_namespace(services, agent_id),
             mcp_server_configs=mcp_configs,
             mcp_default_servers=mcp_defaults,
-            **config_options,
+            **_memory_kwargs(services, cfg, home),
         )
     )
     bind_agent(agent, code_settings, hooks)

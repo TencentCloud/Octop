@@ -384,11 +384,11 @@ export function PresetProviderModal({
         style={{ width: 640, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {t("models.setupPreset", { name: preset.name })}
           </SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           {isCodexOAuth ? (
             <CodexOAuthConnect
               onSuccess={async () => {

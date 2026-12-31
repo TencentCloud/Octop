@@ -7,6 +7,7 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  useCommittedRef,
 } from "@octop/ui";
 import { Archive } from "lucide-react";
 import {
@@ -20,11 +21,14 @@ import { contextUsedPercent } from "../hooks/useChatContextWindow";
 const LEGEND_ITEM_CLASS =
   "grid grid-cols-[10px_1fr_auto] items-center gap-2 text-[12px] text-muted-foreground";
 const RING_BTN_CLASS =
-  "relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-transparent bg-transparent p-0 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-[var(--focus-accent)] focus-visible:outline-offset-2";
+  "relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-transparent bg-transparent p-0 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2";
 
 const DEFAULT_MAX = 128_000;
 const BREAKDOWN_CACHE_TTL_MS = 30_000;
 const RING_RADIUS = 14.2;
+const INLINE_RING_RADIUS = 6.5;
+const INLINE_RING_BTN_CLASS =
+  "inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-xs text-muted-foreground tabular-nums transition-colors hover:bg-background/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2 @max-[220px]/composer-footer:gap-0 @max-[220px]/composer-footer:px-1";
 
 const SEGMENT_COLORS: Record<ContextUsageSegmentKey, string> = {
   system_prompt: "#9ca3af",
@@ -59,6 +63,8 @@ interface ContextWindowRingProps {
   onCompact?: () => void;
   /** Disable the compact button while streaming or composer is disabled. */
   compactDisabled?: boolean;
+  /** Render a compact hollow ring with an inline percentage label. */
+  showPercentLabel?: boolean;
 }
 
 export default function ContextWindowRing({
@@ -72,6 +78,7 @@ export default function ContextWindowRing({
   decisionSaved = 0,
   onCompact,
   compactDisabled = false,
+  showPercentLabel = false,
 }: ContextWindowRingProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -85,8 +92,7 @@ export default function ContextWindowRing({
     data: ContextUsageBreakdown;
   } | null>(null);
   // Stream hint — kept in a ref so prefetch does not re-fire on every token tick.
-  const hintUsedRef = useRef(usedTokens ?? 0);
-  hintUsedRef.current = usedTokens ?? 0;
+  const hintUsedRef = useCommittedRef(usedTokens ?? 0);
   // Remember the stream hint at the moment the last breakdown was fetched so a
   // post-/compact shrink_snapshot (which emits no stream usage chunk) can lower
   // the ring instead of being masked by the stale pre-compact hintUsed.
@@ -157,7 +163,7 @@ export default function ContextWindowRing({
         if (!opts?.silent) setLoading(false);
       }
     },
-    [agentId, threadId, max, selectedConnectors, cacheKey],
+    [agentId, threadId, max, selectedConnectors, cacheKey, hintUsedRef],
   );
 
   // Reset detail cache on thread/filter changes. The ring itself keeps growing
@@ -197,25 +203,35 @@ export default function ContextWindowRing({
 
   const ringMax = max;
 
-  const { usedPct, strokeColor, dashOffset, circumference, isTripleDigit } =
-    useMemo(() => {
-      const usedRatio = ringMax > 0 ? Math.min(ringUsed / ringMax, 1) : 0;
-      const usedPercent = contextUsedPercent(ringUsed, ringMax);
-      const circ = 2 * Math.PI * RING_RADIUS;
-      let color = "var(--success)";
-      if (usedRatio >= 0.8) {
-        color = "var(--destructive)";
-      } else if (usedRatio >= 0.5) {
-        color = "var(--warning)";
-      }
-      return {
-        usedPct: usedPercent,
-        strokeColor: color,
-        dashOffset: circ * (1 - usedRatio),
-        circumference: circ,
-        isTripleDigit: String(usedPercent).length >= 3,
-      };
-    }, [ringUsed, ringMax]);
+  const {
+    usedPct,
+    strokeColor,
+    dashOffset,
+    circumference,
+    inlineDashOffset,
+    inlineCircumference,
+    isTripleDigit,
+  } = useMemo(() => {
+    const usedRatio = ringMax > 0 ? Math.min(ringUsed / ringMax, 1) : 0;
+    const usedPercent = contextUsedPercent(ringUsed, ringMax);
+    const circ = 2 * Math.PI * RING_RADIUS;
+    const inlineCirc = 2 * Math.PI * INLINE_RING_RADIUS;
+    let color = "var(--success)";
+    if (usedRatio >= 0.8) {
+      color = "var(--destructive)";
+    } else if (usedRatio >= 0.5) {
+      color = "var(--warning)";
+    }
+    return {
+      usedPct: usedPercent,
+      strokeColor: color,
+      dashOffset: circ * (1 - usedRatio),
+      circumference: circ,
+      inlineDashOffset: inlineCirc * (1 - usedRatio),
+      inlineCircumference: inlineCirc,
+      isTripleDigit: String(usedPercent).length >= 3,
+    };
+  }, [ringUsed, ringMax]);
 
   const tooltip = t("chat.contextWindow.tooltip", {
     used: formatTokenK(ringUsed),
@@ -360,9 +376,41 @@ export default function ContextWindowRing({
     </div>
   );
 
-  const ringInner = (
+  const inlineRingInner = (
     <>
-      <svg className="block size-[22px]" viewBox="0 0 32 32" aria-hidden>
+      <svg className="block size-3.5 shrink-0" viewBox="0 0 18 18" aria-hidden>
+        <circle
+          cx="9"
+          cy="9"
+          r={INLINE_RING_RADIUS}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.25"
+          strokeWidth="2"
+        />
+        <circle
+          className="transition-[stroke-dashoffset,stroke] duration-250 ease-[ease]"
+          cx="9"
+          cy="9"
+          r={INLINE_RING_RADIUS}
+          fill="none"
+          stroke={ringUsed > 0 ? strokeColor : "none"}
+          strokeWidth="2"
+          strokeDasharray={inlineCircumference}
+          strokeDashoffset={inlineDashOffset}
+          strokeLinecap="round"
+          transform="rotate(-90 9 9)"
+        />
+      </svg>
+      <span className="@max-[220px]/composer-footer:hidden">{usedPct}%</span>
+    </>
+  );
+
+  const ringInner = showPercentLabel ? (
+    inlineRingInner
+  ) : (
+    <>
+      <svg className="block size-5.5" viewBox="0 0 32 32" aria-hidden>
         <circle
           className="stroke-[color-mix(in_srgb,var(--foreground)_14%,transparent)]"
           cx="16"
@@ -395,14 +443,22 @@ export default function ContextWindowRing({
     </>
   );
 
+  const triggerClass = showPercentLabel
+    ? INLINE_RING_BTN_CLASS
+    : RING_BTN_CLASS;
+
   const ring = (
     <div
-      className={RING_BTN_CLASS}
+      className={triggerClass}
+      data-testid={
+        showPercentLabel ? "project-composer-context-pct" : undefined
+      }
       role="progressbar"
       aria-valuenow={usedPct}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-label={tooltip}
+      title={tooltip}
     >
       {ringInner}
     </div>
@@ -417,9 +473,13 @@ export default function ContextWindowRing({
       <>
         <button
           type="button"
-          className={RING_BTN_CLASS}
+          className={triggerClass}
+          data-testid={
+            showPercentLabel ? "project-composer-context-pct" : undefined
+          }
           onClick={() => handleOpenChange(true)}
           aria-label={tooltip}
+          title={tooltip}
         >
           {ringInner}
         </button>
@@ -435,11 +495,11 @@ export default function ContextWindowRing({
             style={{ height: "auto" }}
           >
             <SheetHeader className="shrink-0 border-b border-border pr-12">
-              <SheetTitle className="min-w-0 truncate text-base leading-none">
+              <SheetTitle className="min-w-0 truncate text-base leading-6">
                 {t("chat.contextWindow.breakdownTitle")}
               </SheetTitle>
             </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm">
               {popoverContent}
             </div>
           </SheetContent>

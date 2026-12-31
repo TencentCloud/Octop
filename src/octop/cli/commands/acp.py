@@ -240,10 +240,13 @@ async def _run_acp_server(*, agent_id: str | None, debug: bool) -> None:
     try:
         # initialize does not need a live harness. The first prompt or load
         # waits until the default expert has finished booting.
-        # The optional ACP parameters were checked against the installed harness above.
-        options = _session_store_options(run_harness_acp_server)
-        options.update(experts=experts, resolve_harness=_resolve_harness)
-        await run_harness_acp_server(None, agent_id=aid, **options)
+        await run_harness_acp_server(
+            None,
+            agent_id=aid,
+            experts=experts,
+            resolve_harness=_resolve_harness,
+            **_session_store_options(run_harness_acp_server),
+        )
     finally:
         # Let boot finish so a client disconnect cannot cancel DB setup halfway.
         if not boot_task.done():

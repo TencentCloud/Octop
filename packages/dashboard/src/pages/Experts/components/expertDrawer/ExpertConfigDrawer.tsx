@@ -80,12 +80,12 @@ export default function ExpertConfigDrawer({
           style={{ width: expertDrawerWidth, maxWidth: "100vw" }}
         >
           <SheetHeader className="shrink-0 border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
+            <SheetTitle className="min-w-0 truncate text-base leading-6">
               {title}
             </SheetTitle>
           </SheetHeader>
           <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto text-sm">
-            <div className="px-6 pt-5 pb-6">{children}</div>
+            <div className="p-4">{children}</div>
           </div>
           <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
             {(!keepMounted || onCancel) && (

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import Any, Protocol
 
 from langchain_core.callbacks import AsyncCallbackHandler
@@ -12,6 +13,7 @@ from langgraph.config import get_stream_writer
 from octop.code.images import image_bytes, message_text
 from octop.code.policy import printable
 from octop.infra.agents.conversation_mode import ConversationMode, stamp_conversation_mode
+from octop.infra.agents.middleware.project_workspace import WORKSPACE_CWD_KEY
 
 REJECTED = "The user rejected this"
 _CALL_REJECTED = re.compile(
@@ -104,6 +106,7 @@ async def run_turn(
     content: str | list[dict[str, Any]],
     *,
     thread_id: str,
+    project: Path,
     model: str | None,
     view: TurnView,
     conversation_mode: ConversationMode | None = None,
@@ -127,6 +130,7 @@ async def run_turn(
             agent,
             content,
             thread_id=thread_id,
+            project=project,
             model=model,
             view=view,
             conversation_mode=conversation_mode,
@@ -152,6 +156,7 @@ async def _stream_once(
     content: str | list[dict[str, Any]],
     *,
     thread_id: str,
+    project: Path,
     model: str | None,
     view: TurnView,
     conversation_mode: ConversationMode | None = None,
@@ -162,6 +167,7 @@ async def _stream_once(
         "messages": [{"role": "user", "content": content}],
         "thread_id": thread_id,
         "source": "code",
+        "configurable": {WORKSPACE_CWD_KEY: str(project)},
         **({"model": model} if model else {}),
     }
     # Only a live transcript can retract text already displayed.
@@ -173,7 +179,7 @@ async def _stream_once(
     if mcp and conversation_mode not in ("ask", "plan"):
         request["mcp_use_default"] = True
     if reasoning:
-        request.setdefault("configurable", {})["octop_reasoning_overrides"] = reasoning
+        request["configurable"]["octop_reasoning_overrides"] = reasoning
     stream = _open(
         agent.stream,
         request,
@@ -240,7 +246,9 @@ async def _stream_once(
         decisions = await view.decide(actions)
         if view.interrupted:
             return
-        stream = _open(agent.resume_hitl, thread_id, decisions, subgraphs=True)
+        stream = agent.resume_hitl(
+            thread_id, decisions, subgraphs=True, configurable={WORKSPACE_CWD_KEY: str(project)}
+        )
 
 
 async def _show(chunk: dict[str, Any], view: TurnView, pending: set[str]) -> None:

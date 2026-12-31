@@ -145,22 +145,22 @@ export function BridgeDrawers({
           style={{ width: isMobile ? "100%" : 520, maxWidth: "100vw" }}
         >
           <SheetHeader className="shrink-0 border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
+            <SheetTitle className="min-w-0 truncate text-base leading-6">
               {t("advancedSettings.bridge.add")}
             </SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
-            <p className={DRAWER_HINT_CLASS}>
-              {t("advancedSettings.bridge.drawerHint")}
-            </p>
-            <p className={DRAWER_HINT_CLASS}>
-              {t("advancedSettings.bridge.directionHint")}
-            </p>
-            <p className={DRAWER_HINT_CLASS}>
-              {t("advancedSettings.bridge.limitHint", {
-                limit: MAX_BRIDGE_CONNECTIONS,
-              })}
-            </p>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
+            <ul
+              className={`${DRAWER_HINT_CLASS} flex list-disc flex-col gap-1 pl-7`}
+            >
+              <li>{t("advancedSettings.bridge.drawerHint")}</li>
+              <li>{t("advancedSettings.bridge.directionHint")}</li>
+              <li>
+                {t("advancedSettings.bridge.limitHint", {
+                  limit: MAX_BRIDGE_CONNECTIONS,
+                })}
+              </li>
+            </ul>
             <Form
               form={form}
               layout="vertical"
@@ -390,11 +390,11 @@ export function BridgeDrawers({
           style={{ width: isMobile ? "100%" : 520, maxWidth: "100vw" }}
         >
           <SheetHeader className="shrink-0 border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
+            <SheetTitle className="min-w-0 truncate text-base leading-6">
               {t("advancedSettings.bridge.editTitle")}
             </SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
             <p className={DRAWER_HINT_CLASS}>
               {t(
                 editTarget && isInboundConnection(editTarget)

@@ -10,7 +10,6 @@ import threading
 import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -41,10 +40,8 @@ from octop.code.widgets import (
 )
 from octop.infra.errors import OctopError
 
-# The published 1.0.17 and the companion source build share a version number.
 requires_project_harness = pytest.mark.skipif(
-    version("octop-harness") == "1.0.17"
-    and "working_directory" not in coding.HarnessAgentConfig.__dataclass_fields__,
+    not coding.supports_project_sessions(),
     reason="Project sessions require TencentCloud/octop-harness#437",
 )
 
@@ -294,7 +291,7 @@ async def test_typing_does_not_approve_by_accident(tmp_path: Path) -> None:
         yield {"type": "hitl_required", "request": request}
         yield {"type": "hitl_required", "request": request}
 
-    async def resume_hitl(_thread: str, decisions: list[dict[str, Any]]) -> Any:
+    async def resume_hitl(_thread: str, decisions: list[dict[str, Any]], **kwargs: Any) -> Any:
         resumed.append(decisions)
         yield {"type": "done"}
 
@@ -321,7 +318,7 @@ async def test_reject_with_a_reason(tmp_path: Path) -> None:
         action = {"name": "execute", "args": {"command": "pytest"}}
         yield {"type": "hitl_required", "request": {"action_requests": [action]}}
 
-    async def resume_hitl(_thread: str, decisions: list[dict[str, Any]]) -> Any:
+    async def resume_hitl(_thread: str, decisions: list[dict[str, Any]], **kwargs: Any) -> Any:
         resumed.append(decisions)
         yield {"type": "done"}
 
@@ -523,7 +520,6 @@ async def test_the_globally_active_model_is_used(
         services, agent_id="a1", user_id=1, project=tmp_path / "project"
     )
     try:
-        assert agent.config.working_directory == "/"
         assert agent.config.default_model == "p/chosen"
     finally:
         await agent.aclose()
@@ -575,9 +571,12 @@ def test_home_directory_is_shown_as_tilde() -> None:
 def test_legacy_harness_reports_upgrade_before_project_setup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    if "working_directory" in coding.HarnessAgentConfig.__dataclass_fields__:
-        monkeypatch.setattr(coding, "HarnessAgentConfig", SimpleNamespace(__dataclass_fields__={}))
-    with pytest.raises(OctopError, match="working_directory"):
+    monkeypatch.setattr(
+        coding.HarnessAgent,
+        "resume_hitl",
+        lambda self, thread_id, decisions, *, configurable=None: None,
+    )
+    with pytest.raises(OctopError, match="workspace_cwd"):
         coding.build_coding_agent(_services(tmp_path), agent_id="a1", user_id=1, project=tmp_path)
 
 
@@ -678,7 +677,7 @@ def test_sessions_are_listed_newest_first_and_read_the_old_format(tmp_path: Path
     assert list_sessions(store, tmp_path, agent_id="other") == []
 
 
-async def test_repeated_history_is_not_shown_again() -> None:
+async def test_repeated_history_is_not_shown_again(tmp_path: Path) -> None:
     calls: list[str] = []
     replayed = SimpleNamespace(tool_call_id="old", content="stale", status="success")
 
@@ -714,15 +713,18 @@ async def test_repeated_history_is_not_shown_again() -> None:
         async def sub_event(self, call_id: str, chunk: dict[str, Any]) -> None:
             pass
 
-    await run_turn(_fake_agent(stream=stream), "go", thread_id="t", model=None, view=View())
+    await run_turn(
+        _fake_agent(stream=stream), "go", thread_id="t", project=tmp_path, model=None, view=View()
+    )
     assert calls == []
 
 
-async def test_parallel_approvals_are_all_answered() -> None:
+async def test_parallel_approvals_are_all_answered(tmp_path: Path) -> None:
     decided: list[list[str]] = []
     resumed: list[list[dict[str, Any]]] = []
 
     async def stream(_request: dict[str, Any], **_kwargs: Any) -> Any:
+        assert _request["configurable"]["workspace_cwd"] == str(tmp_path)
         yield {
             "type": "hitl_required",
             "interrupt_id": "a" * 32,
@@ -746,6 +748,7 @@ async def test_parallel_approvals_are_all_answered() -> None:
         }
 
     async def resume_hitl(_thread: str, decisions: list[dict[str, Any]], **_kwargs: Any) -> Any:
+        assert _kwargs == {"subgraphs": True, "configurable": {"workspace_cwd": str(tmp_path)}}
         resumed.append(decisions)
         yield {"type": "token", "content": "done"}
 
@@ -775,6 +778,7 @@ async def test_parallel_approvals_are_all_answered() -> None:
         _fake_agent(stream=stream, resume_hitl=resume_hitl),
         "go",
         thread_id="t",
+        project=tmp_path,
         model=None,
         view=View(),
     )
@@ -2932,8 +2936,11 @@ def test_untrusted_project_guide_stays_out_of_the_prompt(tmp_path: Path) -> None
     project = tmp_path / "project"
     project.mkdir()
     (project / "AGENTS.md").write_text("Use tabs.\n")
-    assert "Use tabs." not in coding._system_prompt(project, trusted=False)
-    assert "Use tabs." in coding._system_prompt(project, trusted=True)
+    (project / "CLAUDE.md").write_text("Use pathlib.\n")
+    untrusted = coding._system_prompt(project, trusted=False)
+    assert "Use tabs." not in untrusted and "Use pathlib." not in untrusted
+    trusted = coding._system_prompt(project, trusted=True)
+    assert "Use tabs." in trusted and "Use pathlib." in trusted
 
 
 def test_session_rename_and_delete(tmp_path: Path) -> None:
@@ -3108,7 +3115,9 @@ def test_create_worktree(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("output", ["json", "jsonl"])
-async def test_print_failure_is_structured(output: str, capsys: pytest.CaptureFixture[str]) -> None:
+async def test_print_failure_is_structured(
+    tmp_path: Path, output: str, capsys: pytest.CaptureFixture[str]
+) -> None:
     from octop.code.headless import run_print
 
     def fail(*args: Any, **kwargs: Any) -> None:
@@ -3116,7 +3125,13 @@ async def test_print_failure_is_structured(output: str, capsys: pytest.CaptureFi
 
     assert (
         await run_print(
-            _fake_agent(stream=fail), "test", thread_id="t", yolo=False, mcp=False, output=output
+            _fake_agent(stream=fail),
+            "test",
+            thread_id="t",
+            project=tmp_path,
+            yolo=False,
+            mcp=False,
+            output=output,
         )
         == 1
     )
@@ -3157,11 +3172,40 @@ while True:
         client.close()
 
 
-async def test_plan_preserves_overlays_with_reasoning() -> None:
+@requires_project_harness
+async def test_print_relative_write_and_shell_use_the_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_url: str
+) -> None:
+    from octop.code.headless import run_print
+
+    _fake_providers(monkeypatch, model_url)
+    project = tmp_path / "my project"
+    project.mkdir()
+    monkeypatch.setattr(_Model, "tools", set())
+    monkeypatch.setitem(_CALLS[0][1], "file_path", "relative.txt")
+    agent = coding.build_coding_agent(
+        _services(tmp_path), agent_id="a1", user_id=1, project=project
+    )
+    try:
+        assert (
+            await run_print(agent, "go", thread_id="print", project=project, yolo=True, mcp=False)
+            == 0
+        )
+        assert (project / "relative.txt").read_text(encoding="utf-8").strip() == "hi"
+        assert (project / "ran.txt").read_text(encoding="utf-8").strip() == "ran"
+        home = tmp_path / "octop" / "agents" / "a1"
+        assert not (home / "relative.txt").exists()
+        assert not (home / "ran.txt").exists()
+    finally:
+        await agent.aclose()
+
+
+async def test_plan_preserves_overlays_with_reasoning(tmp_path: Path) -> None:
     from octop.code.headless import PrintView
     from octop.infra.agents.conversation_mode import CONFIG_MODE_KEY
 
     async def stream(request: dict[str, Any], **kwargs: Any) -> Any:
+        assert request["configurable"]["workspace_cwd"] == str(tmp_path)
         assert request["conversation_mode"] == "plan"
         assert request["configurable"][CONFIG_MODE_KEY] == "plan"
         assert request["configurable"]["octop_reasoning_overrides"] == {"effort": "high"}
@@ -3173,6 +3217,7 @@ async def test_plan_preserves_overlays_with_reasoning() -> None:
         _fake_agent(stream=stream),
         "plan",
         thread_id="t",
+        project=tmp_path,
         model=None,
         view=PrintView(yolo=False),
         conversation_mode="plan",

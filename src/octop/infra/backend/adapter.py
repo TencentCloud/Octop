@@ -174,6 +174,13 @@ def row_to_backend_spec(row: BackendRow) -> dict[str, Any] | None:
 
         spec = {"type": "docker", "image": str(image)}
         apply_docker_cfg_keys(spec, cfg)
+        from octop.infra.backend.docker_spec import (
+            docker_connection_from_row,
+            strip_docker_connection,
+        )
+
+        spec = strip_docker_connection(spec)
+        spec.update(docker_connection_from_row(row))
         return spec
 
     if kind == "cubesandbox":
@@ -191,6 +198,9 @@ def row_to_backend_spec(row: BackendRow) -> dict[str, Any] | None:
         scope = _cube_scope(cfg)
         if scope:
             cube_spec["octop_scope"] = scope
+        from octop.infra.backend.cube_spec import cube_connection_from_row
+
+        cube_spec.update(cube_connection_from_row(row))
         return cube_spec
 
     if kind == "opensandbox":
@@ -207,6 +217,11 @@ def row_to_backend_spec(row: BackendRow) -> dict[str, Any] | None:
         for key in ("timeout", "command_timeout", "use_server_proxy"):
             if key in cfg:
                 spec[key] = cfg[key]
+        lifecycle = str(cfg.get("lifecycle") or "persistent").strip().lower()
+        spec["lifecycle"] = lifecycle if lifecycle in {"ephemeral", "persistent"} else "persistent"
+        if spec["lifecycle"] == "persistent":
+            scope = str(cfg.get("sandbox_scope") or cfg.get("octop_scope") or "")
+            spec["octop_scope"] = "user" if scope == "user" else "agent"
         return spec
 
     if kind == "e2b_compat":
@@ -224,13 +239,19 @@ def row_to_backend_spec(row: BackendRow) -> dict[str, Any] | None:
             raw = cfg.get(key)
             if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
                 e2b_spec[key] = raw
-        workspace_dir = str(cfg.get("workspace_dir") or "").strip()
-        if workspace_dir:
-            e2b_spec["workspace_dir"] = workspace_dir
         if isinstance(cfg.get("auto_pause"), bool):
             e2b_spec["auto_pause"] = cfg["auto_pause"]
         if lifecycle == "persistent":
             e2b_spec["octop_scope"] = e2b_compat_spec_scope(cfg)
+        api_url = str(row.endpoint or cfg.get("api_url") or "").strip()
+        if api_url:
+            e2b_spec["api_url"] = api_url
+        api_key = str(row.secret_key or cfg.get("api_key") or "").strip()
+        if api_key:
+            e2b_spec["api_key"] = api_key
+        domain = str(row.region or cfg.get("domain") or "").strip()
+        if domain:
+            e2b_spec["domain"] = domain
         return e2b_spec
 
     return None

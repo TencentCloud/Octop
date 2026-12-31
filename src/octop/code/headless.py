@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 from octop.code.turn import parse_action, run_turn
@@ -116,6 +117,7 @@ async def run_print(
     prompt: str,
     *,
     thread_id: str,
+    project: Path,
     yolo: bool,
     mcp: bool,
     effort: str | None = None,
@@ -134,6 +136,7 @@ async def run_print(
             agent,
             prompt,
             thread_id=thread_id,
+            project=project,
             model=None,
             view=view,
             mcp=mcp,

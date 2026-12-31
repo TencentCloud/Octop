@@ -7,8 +7,8 @@
  *   - Ollama section (only shown when kind=openai and name/base_url suggests Ollama)
  *     with local model list, download, and delete UI
  */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { App, Form } from "@octop/ui";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Form, message, Modal } from "@octop/ui";
 
 import { Key } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -68,7 +68,6 @@ export function ProviderConfigModal({
   apiPrefix = "/providers",
 }: ProviderConfigModalProps) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const [saving, setSaving] = useState(false);
   const [formDirty, setFormDirty] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -110,7 +109,7 @@ export function ProviderConfigModal({
           href={docsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-xs whitespace-nowrap text-primary no-underline transition-opacity duration-150 ease-in-out hover:underline hover:opacity-80"
+          className="text-xs whitespace-nowrap text-primary no-underline transition-opacity duration-150 ease-in-out hover:opacity-75"
         >
           <Key size={12} style={{ marginRight: 4 }} />
           {t("models.getApiKey")}
@@ -124,10 +123,7 @@ export function ProviderConfigModal({
     return "sk-...";
   }, [hasApiKey, t]);
 
-  useEffect(() => {
-    if (!open) return;
-    // Only hydrate when the modal opens (or provider id changes), so
-    // background refreshes / local model toggles do not reset the form.
+  const hydrateProviderForm = useEffectEvent(() => {
     const savedModel = (provider.model ?? "").trim();
     form.setFieldsValue({
       display_name: provider.display_name ?? "",
@@ -148,7 +144,14 @@ export function ProviderConfigModal({
       })),
     );
     setFormDirty(false);
-  }, [open, provider.id, form]);
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    // Only hydrate when the modal opens (or provider id changes), so
+    // background refreshes / local model toggles do not reset the form.
+    hydrateProviderForm();
+  }, [open, provider.id]);
 
   // The account catalog is saved on the server while this drawer remains open.
   // Keep unsaved edits to surviving models, never resurrect a retired id.
@@ -269,7 +272,7 @@ export function ProviderConfigModal({
 
   const handleRevoke = () => {
     const displayLabel = provider.display_name?.trim() || provider.name;
-    modal.confirm({
+    Modal.confirm({
       title: t("models.revokeConfirmTitle"),
       content: t("models.revokeConfirmContentSimple", { name: displayLabel }),
       okText: t("models.revoke"),
@@ -516,7 +519,7 @@ export function ProviderConfigModal({
             ? t("models.magpieRefreshConnection")
             : "",
         ].filter(Boolean);
-        modal.confirm({
+        Modal.confirm({
           title: t("models.magpieRefreshTitle"),
           content: lines.join("\n"),
           okText: t("common.confirm"),

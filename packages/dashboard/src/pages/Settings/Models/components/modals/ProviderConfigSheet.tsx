@@ -190,13 +190,13 @@ export function ProviderConfigSheet({
         style={{ width: 640, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {t("models.configureProviderTitle", {
               name: providerDisplayName(provider),
             })}
           </SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           {isMagpie ? <MagpieServerNotice /> : null}
           {isCodexOAuth && open && (
             <div className="mb-4">
@@ -430,7 +430,11 @@ export function ProviderConfigSheet({
                 </div>
               ) : loadingOllama ? (
                 <div style={{ padding: "8px 0", fontSize: 12 }}>
-                  <Loader2 size={12} style={{ marginRight: 6 }} />
+                  <Loader2
+                    size={12}
+                    className="animate-spin"
+                    style={{ marginRight: 6 }}
+                  />
                   {t("models.loading")}
                 </div>
               ) : (
@@ -489,7 +493,7 @@ export function ProviderConfigSheet({
                         borderBottom: "1px solid var(--border)",
                       }}
                     >
-                      <Loader2 size={12} />
+                      <Loader2 size={12} className="animate-spin" />
                       <span style={{ fontSize: 13, flex: 1 }}>
                         {t("models.localDownloading", { repo: task.name })}
                       </span>

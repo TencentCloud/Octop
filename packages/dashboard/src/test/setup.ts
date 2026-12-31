@@ -1,7 +1,7 @@
 /**
  * Vitest jsdom setup.
  *
- * Antd's components rely on a few browser APIs jsdom doesn't ship:
+ * UI components rely on a few browser APIs jsdom doesn't ship:
  *   - ``window.matchMedia`` (used by Grid responsive breakpoints)
  *   - ``ResizeObserver`` (used by Card/Drawer/Modal portals)
  *   - ``IntersectionObserver`` (used by virtual lists)
@@ -14,6 +14,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+import { queryClient } from "../query/queryClient";
 
 // pdfjs-dist (via react-pdf) runs ``new DOMMatrix()`` when its module loads,
 // and jsdom has no DOMMatrix. Tests never render a PDF page (jsdom has no
@@ -80,6 +81,7 @@ vi.mock("react-i18next", async (importOriginal) => {
 // `window.event` and throws. Drain the queue while `window` still exists.
 afterEach(async () => {
   cleanup();
+  queryClient.clear();
   await new Promise((resolve) => setImmediate(resolve));
 });
 

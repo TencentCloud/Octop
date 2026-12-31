@@ -9,7 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { Alert, App, Empty, Form, Input, Spin, cn } from "@octop/ui";
+import { Alert, Empty, Form, Input, Spin, cn, message, Modal } from "@octop/ui";
 
 import {
   Download,
@@ -98,7 +98,6 @@ export default function SubagentManager({
   initialTab = INSTALLED_TAB,
 }: SubagentManagerProps) {
   const { t, i18n } = useTranslation();
-  const { modal, message } = App.useApp();
   const lang = normalizeUiLocale(i18n.language);
   const [divisions, setDivisions] = useState<SubagentCatalogDivision[]>([]);
   const [allItems, setAllItems] = useState<SubagentCatalogItem[]>([]);
@@ -367,7 +366,7 @@ export default function SubagentManager({
   };
 
   const confirmDeleteSubagent = (subagent: AgentSubagentSummary) => {
-    modal.confirm({
+    Modal.confirm({
       title: t("workspace.deleteConfirm"),
       okText: t("common.delete"),
       cancelText: t("common.cancel"),
@@ -567,7 +566,7 @@ export default function SubagentManager({
           />
         )}
 
-        <div className="mb-0 flex flex-wrap items-center gap-2.5">
+        <div className="octop-responsive-actions mb-0 flex flex-wrap items-center gap-2.5">
           <Input
             allowClear
             prefix={<Search size={14} />}
@@ -580,11 +579,16 @@ export default function SubagentManager({
             <button
               type="button"
               className={TOOLBAR_BTN_PRIMARY_CLASS}
+              data-responsive-icon-btn="true"
+              title={t("subagents.createSubagent")}
+              aria-label={t("subagents.createSubagent")}
               onClick={handleCreate}
               disabled={!agentReady}
             >
               <Plus size={14} />
-              {t("subagents.createSubagent")}
+              <span className="octop-btn-label">
+                {t("subagents.createSubagent")}
+              </span>
             </button>
           ) : null}
         </div>

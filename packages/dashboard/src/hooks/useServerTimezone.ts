@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { octopSettingsApi } from "../api/modules/settings";
+import { queryClient, useAppQueryClient } from "../query/queryClient";
+import { queryKeys } from "../query/queryKeys";
 
 export const DEFAULT_SERVER_TIMEZONE = "UTC";
-
-let cachedTimezone: string | null = null;
-let inflight: Promise<string> | null = null;
 
 /**
  * Map one `GET /api/settings/timezone` outcome onto the value to render and the
@@ -28,47 +27,36 @@ export function applyTimezoneFetchResult(
   return { cache: value, value };
 }
 
-async function fetchServerTimezone(): Promise<string> {
-  if (cachedTimezone) return cachedTimezone;
-  if (!inflight) {
-    inflight = octopSettingsApi
-      .timezone()
-      .then((settings) => {
-        const next = applyTimezoneFetchResult({
-          ok: true,
-          timezone: settings.timezone,
-        });
-        cachedTimezone = next.cache;
-        return next.value;
-      })
-      .catch(() => {
-        const next = applyTimezoneFetchResult({ ok: false });
-        cachedTimezone = next.cache;
-        return next.value;
-      })
-      .finally(() => {
-        inflight = null;
-      });
-  }
-  return inflight;
-}
-
 /** Remember a timezone that arrived with a public payload, before the settings fetch. */
 export function primeServerTimezone(timezone: string): void {
   const value = timezone.trim();
-  if (!value || cachedTimezone) return;
-  cachedTimezone = value;
+  if (!value) return;
+  const existing = queryClient.getQueryData<string>(
+    queryKeys.server.timezone(),
+  );
+  if (existing) return;
+  queryClient.setQueryData(queryKeys.server.timezone(), value);
 }
 
 /** Server timezone from config.json `default_timezone` (via GET /api/settings/timezone). */
 export function useServerTimezone(): string {
-  const [timezone, setTimezone] = useState(
-    cachedTimezone ?? DEFAULT_SERVER_TIMEZONE,
+  const qc = useAppQueryClient();
+  const query = useQuery(
+    {
+      queryKey: queryKeys.server.timezone(),
+      staleTime: Infinity,
+      queryFn: async () => {
+        const settings = await octopSettingsApi.timezone();
+        const next = applyTimezoneFetchResult({
+          ok: true,
+          timezone: settings.timezone,
+        });
+        return next.value;
+      },
+      retry: false,
+    },
+    qc,
   );
 
-  useEffect(() => {
-    void fetchServerTimezone().then(setTimezone);
-  }, []);
-
-  return timezone;
+  return query.data ?? DEFAULT_SERVER_TIMEZONE;
 }

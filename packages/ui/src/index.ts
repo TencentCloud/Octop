@@ -396,4 +396,5 @@ export {
   type TreeProps,
   type TreeSelectProps,
 } from "./components/tree";
+export { useCommittedRef } from "./lib/useCommittedRef";
 export { cn, controlBase, toCssSize } from "./lib/utils";

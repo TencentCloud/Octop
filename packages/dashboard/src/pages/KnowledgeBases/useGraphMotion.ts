@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffectEvent, useLayoutEffect, useState } from "react";
 import type { LayoutPoint } from "./knowledgeGraphLayout";
 import {
   easeOutCubic,
@@ -28,6 +28,7 @@ function createMotion() {
     appear: new Map(),
     view: IDENTITY_VIEW,
   };
+  let paint: Paint = () => {};
   let moveNodes: ((now: number) => boolean) | undefined;
   let moveCamera: ((now: number) => boolean) | undefined;
   let handle = 0;
@@ -36,7 +37,7 @@ function createMotion() {
     handle = 0;
     if (moveNodes && !moveNodes(now)) moveNodes = undefined;
     if (moveCamera && !moveCamera(now)) moveCamera = undefined;
-    motion.paint(frame);
+    paint(frame);
     if (moveNodes || moveCamera) draw();
   }
 
@@ -46,7 +47,9 @@ function createMotion() {
 
   const motion = {
     frame,
-    paint: (() => {}) as Paint,
+    setPaint(next: Paint) {
+      paint = next;
+    },
     draw,
     stop() {
       window.cancelAnimationFrame(handle);
@@ -110,18 +113,15 @@ export function useGraphMotion(
   origin: LayoutPoint,
   paint: Paint,
 ) {
-  const ref = useRef<ReturnType<typeof createMotion> | null>(null);
-  if (!ref.current) ref.current = createMotion();
-  const motion = ref.current;
+  const [motion] = useState(createMotion);
+  const readOrigin = useEffectEvent(() => origin);
   useLayoutEffect(() => motion.stop, [motion]);
   useLayoutEffect(() => {
-    motion.paint = paint;
+    motion.setPaint(paint);
     motion.draw();
   }, [motion, paint]);
   useLayoutEffect(() => {
-    motion.layout(layout, origin);
-    // A resize will supply a new layout. The origin only seeds new nodes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    motion.layout(layout, readOrigin());
   }, [motion, layout]);
   return motion;
 }

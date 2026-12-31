@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PanelMode } from "@/components/BrowserWorkspace";
 import type { DisplayEnvironment } from "@/api/types/browser";
 import type { DockTab, DockTabId } from "../hooks/useChatDockPanel";
@@ -8,6 +9,7 @@ interface ChatDockPanelsProps {
   dockOpen: boolean;
   dockMode: PanelMode;
   agentId: string;
+  projectWorkspaceId?: string | null;
   filePaths: Array<string | { path: string; agentId?: string }>;
   agentNameById?: Record<string, string>;
   openTabs: DockTab[];
@@ -23,6 +25,12 @@ interface ChatDockPanelsProps {
   onModeChange: (mode: PanelMode) => void;
   onClose: () => void;
   addTab?: ChatDockAddTabHandlers;
+  allowEmptyOpen?: boolean;
+  emptyContent?: ReactNode;
+  projectFramed?: boolean;
+  maximized?: boolean;
+  onToggleMaximize?: () => void;
+  onMoveTerminalToBottom?: () => void;
 }
 
 /**
@@ -40,6 +48,7 @@ export default function ChatDockPanels({
   dockOpen,
   dockMode,
   agentId,
+  projectWorkspaceId = null,
   filePaths,
   agentNameById,
   openTabs,
@@ -55,8 +64,17 @@ export default function ChatDockPanels({
   onModeChange,
   onClose,
   addTab,
+  allowEmptyOpen = false,
+  emptyContent = null,
+  projectFramed = false,
+  maximized = false,
+  onToggleMaximize,
+  onMoveTerminalToBottom,
 }: ChatDockPanelsProps) {
-  const keepAlive = openTabs.length > 0;
+  const hasTabs = openTabs.length > 0;
+  const showEmpty =
+    !hasTabs && allowEmptyOpen && dockOpen && Boolean(emptyContent);
+  const keepAlive = hasTabs || showEmpty;
   const visible = dockOpen && keepAlive;
   const effectiveMode: PanelMode =
     dockMode === "right" && isMobile ? "popup" : dockMode;
@@ -65,12 +83,27 @@ export default function ChatDockPanels({
     return null;
   }
 
+  if (showEmpty) {
+    return (
+      <div
+        className={
+          projectFramed && effectiveMode === "right"
+            ? "flex h-full min-h-0 w-full flex-col overflow-hidden bg-transparent"
+            : "flex h-full min-h-0 w-full flex-col overflow-hidden bg-background"
+        }
+      >
+        {emptyContent}
+      </div>
+    );
+  }
+
   const panel = (
     <ChatDockPanel
       mode={effectiveMode}
       onModeChange={onModeChange}
       onClose={onClose}
       agentId={agentId}
+      projectWorkspaceId={projectWorkspaceId}
       filePaths={filePaths}
       agentNameById={agentNameById}
       openTabs={openTabs}
@@ -85,8 +118,24 @@ export default function ChatDockPanels({
       isStreamingTurn={isStreamingTurn}
       surfaceVisible={visible}
       addTab={addTab}
+      projectFramed={projectFramed}
+      maximized={maximized}
+      onToggleMaximize={onToggleMaximize}
+      onMoveTerminalToBottom={onMoveTerminalToBottom}
     />
   );
+
+  if (projectFramed && effectiveMode === "right") {
+    return (
+      <div
+        style={{ display: visible ? "flex" : "none" }}
+        aria-hidden={!visible}
+        className="h-full min-h-0 w-full flex-col overflow-hidden bg-transparent"
+      >
+        {panel}
+      </div>
+    );
+  }
 
   return (
     <div

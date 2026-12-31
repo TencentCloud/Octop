@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { OctopUser } from "@/api/modules/auth";
 import type { OctopAgent } from "@/stores/agentData";
+import { useAppQueryClient } from "@/query/queryClient";
+import { queryKeys } from "@/query/queryKeys";
 import { isAgentChatReady } from "@/utils/agentError";
 import { canManageExpert, chatSkillCatalogAgentId } from "@/utils/sharedExpert";
 import { showApiError } from "@/utils/showApiToast";
@@ -20,45 +22,47 @@ export function useChatCatalogs(
   agentsLoading: boolean,
 ) {
   const { t, i18n } = useTranslation();
+  const qc = useAppQueryClient();
   const fetchSkills = useFetchInstalledSkills();
   const agentId = chatSkillCatalogAgentId(
     agent?.agent_id,
     !!user && !isTeamAgent(agent) && isAgentChatReady(agent?.state, agent),
     agentsLoading,
   );
-  const scope = useMemo(
-    () => ({
-      agentId,
-      userId: user?.id,
-      connection: agent?.bridge_connection_id,
-      language: i18n.language,
-    }),
-    [agentId, user?.id, agent?.bridge_connection_id, i18n.language],
-  );
-  const [catalog, setCatalog] = useState<{
-    scope: typeof scope;
-    skills: SkillSpec[];
-  } | null>(null);
+  const connection = agent?.bridge_connection_id ?? null;
 
-  useEffect(() => {
-    if (!scope.agentId) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    void fetchSkills(scope.agentId, signal)
-      .then((skills) => {
-        if (!signal.aborted) setCatalog({ scope, skills });
-      })
-      .catch((error) => {
-        if (!signal.aborted) showApiError(error, t("skills.loadFailed"), t);
-      });
-    return () => controller.abort();
-  }, [scope, fetchSkills, t]);
+  const query = useQuery(
+    {
+      queryKey: [
+        ...queryKeys.skills.list(agentId),
+        user?.id ?? null,
+        connection,
+        i18n.language,
+      ],
+      enabled: Boolean(agentId),
+      staleTime: 0,
+      gcTime: 0,
+      queryFn: async ({ signal }) => {
+        try {
+          return await fetchSkills(agentId!, signal);
+        } catch (error) {
+          if (!signal.aborted) {
+            showApiError(error, t("skills.loadFailed"), t);
+          }
+          throw error;
+        }
+      },
+    },
+    qc,
+  );
 
   // Both endpoints can wake a cold expert. Wait for a successful read (even
   // an empty catalog) before requesting the owner-only subagent directory.
-  const skills = catalog?.scope === scope ? catalog.skills : null;
+  const skills = agentId && query.isSuccess ? query.data : null;
+  const subagentScopeKey = `${user?.id ?? ""}:${connection ?? ""}`;
   const chatSubagents = useChatSubagents(
     skills && agent && canManageExpert(agent, user) ? agentId : null,
+    subagentScopeKey,
   );
   return { chatSkills: skills ?? EMPTY_SKILLS, chatSubagents };
 }

@@ -1,441 +1,693 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
+  useRef,
   useState,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { FolderOpen, MessageSquarePlus, PanelLeft, Undo2 } from "lucide-react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { Button, Sheet, SheetContent, SheetTitle, cn } from "@octop/ui";
+import { ArrowLeft } from "lucide-react";
+import { useAgent } from "../../context/AgentContext";
+import { useCurrentUser, useSetCurrentUser } from "../../hooks/useCurrentUser";
+import { useDesktopChromeStyle } from "../../hooks/useDesktopChrome";
+import { useIsMobile } from "../../hooks/useIsMobile";
+import { beginPointerDragSession } from "../../hooks/usePointerDragSession";
+import { useServerCapabilities } from "../../hooks/useServerCapabilities";
+import { isComposingKeyEvent, isMacPlatform } from "../../utils/railShortcuts";
+import { octopThreadsApi } from "../../api/modules/octopThreads";
+import { deleteConversation } from "../../pages/Chat/utils/deleteConversation";
 import {
-  Badge,
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-  Button,
-  Separator,
-  Tabs,
-  TabsList,
-  TabsTrigger,
-} from "@octop/ui";
-import { useAgent, selectEnabledExperts } from "@/context/AgentContext";
-import { useTheme } from "@/context/ThemeContext";
-import { useLayoutMode } from "@/context/LayoutModeContext";
-import { useCurrentUser, useSetCurrentUser } from "@/hooks/useCurrentUser";
-import { octopThreadsApi, type OctopThread } from "@/api/modules/octopThreads";
-import { isChatPath } from "../chatHistoryRail";
+  isProjectPath,
+  OPEN_PROJECT_SIDEBAR_EVENT,
+  PROJECT_BASE_PATH,
+  TOGGLE_PROJECT_SIDEBAR_EVENT,
+} from "../chatHistoryRail";
+import { buildNavSections } from "../sidebarNav";
+import { resolveSelectedKey } from "../../routes";
 import {
-  useProjectWorkspaceStore,
-  type ProjectWorkspaceTab,
-} from "./projectStore";
-import type { WorkspaceProject } from "./types";
+  isProjectRuntimeId,
+  type WorkspaceThreadItem,
+  type WorkspaceTreeItem,
+} from "../../api/modules/workspaces";
 import ProjectSidebar from "./ProjectSidebar";
-import ProjectWorkspaceView from "./ProjectWorkspaceView";
-import CreateProjectDialog from "./CreateProjectDialog";
+import { ProjectQuickSearchDialog } from "./ProjectQuickSearchDialog";
+import { ProjectStageHeader } from "./ProjectStageHeader";
+import WorkspaceEditorDialog from "./WorkspaceEditorDialog";
+import { computeDistinguishingSuffixes } from "./pathSuffix";
+import { ProjectShellProvider } from "./projectShellContext";
+import {
+  dispatchOpenWorkspaceDock,
+  notifyWorkspacesChanged,
+  useProjectWorkspaceStore,
+} from "./projectStore";
+import {
+  PROJECT_SIDEBAR_DEFAULT_WIDTH,
+  PROJECT_SIDEBAR_MAX_WIDTH,
+  PROJECT_SIDEBAR_MIN_WIDTH,
+} from "./types";
 
-interface ProjectWorkspaceLayoutProps {
-  /** Rendered Octop routes (Chat, Experts, Tasks, Settings, etc.). */
-  children: ReactNode;
-}
+const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
 
-function parseChatRoute(pathname: string): {
-  agentId: string | null;
-  threadId: string | null;
-} {
-  const match = pathname.match(/^\/chat\/([^/]+)(?:\/([^/]+))?/);
-  if (!match) return { agentId: null, threadId: null };
-  return { agentId: match[1] ?? null, threadId: match[2] ?? null };
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  return target.isContentEditable;
 }
 
 export default function ProjectWorkspaceLayout({
   children,
-}: ProjectWorkspaceLayoutProps) {
+}: {
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const { agents, activeAgentId, setActiveAgent } = useAgent((state) => ({
-    agents: state.agents,
-    activeAgentId: state.activeAgentId,
-    setActiveAgent: state.setActiveAgent,
-  }));
-  const { isDark, setPreference } = useTheme();
-  const { setMinimalNewUiPreview } = useLayoutMode();
+  const [searchParams] = useSearchParams();
+  const isMobile = useIsMobile();
+  const desktopChrome = useDesktopChromeStyle();
+  const reserveTrafficLightBand = desktopChrome === "mac";
   const user = useCurrentUser();
   const setUser = useSetCurrentUser();
+  const { mobileEnabled } = useServerCapabilities();
+  const { agents, activeAgentId, setActiveAgent } = useAgent();
 
-  const {
-    customProjects,
-    activeProjectId,
-    activeTab,
-    expandedIds,
-    searchQuery,
-    sidebarCollapsed,
-    setActiveProjectId,
-    setActiveTab,
-    toggleExpanded,
-    ensureExpanded,
-    setSearchQuery,
-    setSidebarCollapsed,
-    addCustomProject,
-    removeCustomProject,
-    togglePinCustomProject,
-  } = useProjectWorkspaceStore();
+  const store = useProjectWorkspaceStore();
 
-  const [threadsByAgent, setThreadsByAgent] = useState<
-    Record<string, OctopThread[]>
-  >({});
-  const [createOpen, setCreateOpen] = useState(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingWorkspace, setEditingWorkspace] =
+    useState<WorkspaceTreeItem | null>(null);
 
-  const currentPath = location.pathname;
-  const onChat = isChatPath(currentPath);
-  const { agentId: routeAgentId, threadId: routeThreadId } = useMemo(
-    () => parseChatRoute(currentPath),
-    [currentPath],
-  );
+  const sidebarWrapRef = useRef<HTMLDivElement | null>(null);
+  const lastSidebarWidthRef = useRef(store.prefs.sidebarWidth);
 
-  // Prefer running experts, fall back to all agents if none running yet.
-  const displayAgents = useMemo(() => {
-    const enabled = selectEnabledExperts(agents, activeAgentId, {
-      pinActive: false,
-    });
-    return enabled.length > 0 ? enabled : agents;
-  }, [agents, activeAgentId]);
+  const onChatRoute = isProjectPath(location.pathname);
+  const selectedNavKey = resolveSelectedKey(location.pathname);
 
-  const agentIdsKey = useMemo(
+  const navSections = useMemo(
     () =>
-      [
-        ...new Set([
-          ...displayAgents.map((a) => a.agent_id),
-          ...customProjects.map((p) => p.agentId),
-        ]),
-      ]
-        .sort()
-        .join(","),
-    [displayAgents, customProjects],
+      buildNavSections(user, { mobileEnabled }).map((section) => ({
+        ...section,
+        items: section.items.map((item) =>
+          item.key === "chat"
+            ? { ...item, key: "projects", path: PROJECT_BASE_PATH }
+            : item,
+        ),
+      })),
+    [user, mobileEnabled],
   );
 
-  // Load recent threads per agent so every project shows its live tasks.
-  useEffect(() => {
-    if (!agentIdsKey) return;
-    let cancelled = false;
-    const ids = agentIdsKey.split(",").filter(Boolean);
-    void (async () => {
-      const results = await Promise.all(
-        ids.map(async (id) => {
-          try {
-            const list = await octopThreadsApi.list(id, 15);
-            return [id, list] as const;
-          } catch {
-            return [id, [] as OctopThread[]] as const;
-          }
-        }),
+  // Extract `/projects/:scopeId` and `/projects/:scopeId/:threadId` (or legacy `/chat/...`).
+  const routeScopeId = useMemo(() => {
+    const match = /^\/projects\/([^/?#]+)/.exec(location.pathname);
+    return match ? decodeURIComponent(match[1]) : null;
+  }, [location.pathname]);
+
+  const activeThreadId = useMemo(() => {
+    const match = /^\/(?:projects|chat)\/[^/]+\/([^/?#]+)/.exec(
+      location.pathname,
+    );
+    return match ? decodeURIComponent(match[1]) : null;
+  }, [location.pathname]);
+
+  const queryWorkspaceId = searchParams.get("workspace");
+
+  // Sync activeWorkspace cleanly from URL query, route scope, or opened thread.
+  const activeWorkspace = useMemo(() => {
+    if (queryWorkspaceId) {
+      const byQuery = store.workspaces.find(
+        (w) => w.workspace_id === queryWorkspaceId,
       );
-      if (cancelled) return;
-      setThreadsByAgent((prev) => {
-        const next = { ...prev };
-        for (const [id, list] of results) {
-          next[id] = list;
-        }
-        return next;
-      });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [agentIdsKey, routeThreadId]);
-
-  // Combine custom projects + built-in expert projects.
-  const projects = useMemo<WorkspaceProject[]>(() => {
-    const byId = new Map(agents.map((a) => [a.agent_id, a]));
-    const customItems: WorkspaceProject[] = [...customProjects]
-      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
-      .map((cp) => {
-        const agent = byId.get(cp.agentId) ?? null;
-        return {
-          id: cp.id,
-          kind: "custom",
-          name: cp.name,
-          description: cp.description,
-          agentId: cp.agentId,
-          agent,
-          workspacePath: cp.workspacePath,
-          pinned: cp.pinned,
-          running: agent?.state === "running",
-          unreadCount: agent?.unread_count ?? 0,
-          threads: threadsByAgent[cp.agentId] ?? [],
-        };
-      });
-
-    const expertItems: WorkspaceProject[] = displayAgents.map((agent) => ({
-      id: `expert:${agent.agent_id}`,
-      kind: "expert",
-      name: agent.name,
-      description: agent.description || "",
-      agentId: agent.agent_id,
-      agent,
-      workspacePath: `~/.octop/agents/${agent.agent_id}`,
-      running: agent.state === "running",
-      unreadCount: agent.unread_count ?? 0,
-      threads: threadsByAgent[agent.agent_id] ?? [],
-    }));
-
-    return [...customItems, ...expertItems];
-  }, [agents, customProjects, displayAgents, threadsByAgent]);
-
-  // Resolve the currently active project cleanly.
-  const activeProject = useMemo<WorkspaceProject | null>(() => {
-    if (activeProjectId) {
-      const found = projects.find((p) => p.id === activeProjectId);
-      if (found) return found;
+      if (byQuery) return byQuery;
     }
-    if (routeAgentId) {
-      const byRoute = projects.find((p) => p.agentId === routeAgentId);
+    if (routeScopeId) {
+      const byRoute = store.workspaces.find(
+        (w) => w.workspace_id === routeScopeId,
+      );
       if (byRoute) return byRoute;
     }
-    return projects[0] ?? null;
-  }, [activeProjectId, projects, routeAgentId]);
-
-  // Keep active project expanded on mount / switch.
-  useEffect(() => {
-    if (activeProject) {
-      ensureExpanded(activeProject.id);
-    }
-  }, [activeProject, ensureExpanded]);
-
-  // When a specific thread URL is opened, default to the live chat tab.
-  useEffect(() => {
-    if (routeThreadId) {
-      setActiveTab("chat");
-    }
-  }, [routeThreadId, setActiveTab]);
-
-  const handleSelectProject = useCallback(
-    (project: WorkspaceProject) => {
-      setActiveProjectId(project.id);
-      ensureExpanded(project.id);
-      setActiveAgent(project.agentId);
-      setActiveTab("overview");
-      if (!onChat) {
-        navigate(`/chat/${project.agentId}`);
+    if (activeThreadId) {
+      const ownerWs = store.workspaces.find((w) =>
+        w.threads.some((th) => th.thread_id === activeThreadId),
+      );
+      if (ownerWs) return ownerWs;
+      if (
+        store.ungroupedThreads.some((th) => th.thread_id === activeThreadId)
+      ) {
+        return null;
       }
-    },
-    [
-      ensureExpanded,
-      navigate,
-      onChat,
-      setActiveAgent,
-      setActiveProjectId,
-      setActiveTab,
-    ],
+    }
+    if (store.prefs.activeWorkspaceId) {
+      return (
+        store.workspaces.find(
+          (w) => w.workspace_id === store.prefs.activeWorkspaceId,
+        ) ?? null
+      );
+    }
+    return null;
+  }, [
+    activeThreadId,
+    queryWorkspaceId,
+    routeScopeId,
+    store.prefs.activeWorkspaceId,
+    store.ungroupedThreads,
+    store.workspaces,
+  ]);
+
+  const suffixes = useMemo(
+    () => computeDistinguishingSuffixes(store.workspaces.map((w) => w.path)),
+    [store.workspaces],
   );
 
-  const handleNewTask = useCallback(
-    (project: WorkspaceProject, initialPrompt?: string) => {
-      setActiveProjectId(project.id);
-      ensureExpanded(project.id);
-      setActiveAgent(project.agentId);
-      setActiveTab("chat");
-      navigate(`/chat/${project.agentId}`, {
-        state: {
-          newChat: true,
-          ...(initialPrompt ? { initialPrompt } : {}),
-        },
-      });
+  // Keep prefs aligned when user clicks an existing thread inside a workspace.
+  useEffect(() => {
+    if (!activeThreadId) return;
+    const ownerWs = store.workspaces.find((w) =>
+      w.threads.some((th) => th.thread_id === activeThreadId),
+    );
+    if (ownerWs) {
+      store.setActiveWorkspaceId(ownerWs.workspace_id);
+      store.expandWorkspace(ownerWs.workspace_id);
+    }
+  }, [activeThreadId, store]);
+
+  const onOpenSidebarEvent = useEffectEvent(() => {
+    setMobileSheetOpen(true);
+  });
+  const onToggleSidebarEvent = useEffectEvent(() => {
+    if (isMobile) setMobileSheetOpen((v) => !v);
+    else store.toggleSidebarCollapsed();
+  });
+
+  useEffect(() => {
+    window.addEventListener(OPEN_PROJECT_SIDEBAR_EVENT, onOpenSidebarEvent);
+    window.addEventListener(TOGGLE_PROJECT_SIDEBAR_EVENT, onToggleSidebarEvent);
+    return () => {
+      window.removeEventListener(
+        OPEN_PROJECT_SIDEBAR_EVENT,
+        onOpenSidebarEvent,
+      );
+      window.removeEventListener(
+        TOGGLE_PROJECT_SIDEBAR_EVENT,
+        onToggleSidebarEvent,
+      );
+    };
+  }, []);
+
+  const handleOpenAdd = useCallback(() => {
+    setEditingWorkspace(null);
+    setEditorOpen(true);
+  }, []);
+
+  const handleOpenEdit = useCallback((ws: WorkspaceTreeItem) => {
+    setEditingWorkspace(ws);
+    setEditorOpen(true);
+  }, []);
+
+  const handleRemoveWorkspace = useCallback(
+    async (ws: WorkspaceTreeItem) => {
+      const ok = window.confirm(
+        t(
+          "project.sidebar.removeConfirm",
+          "确定移出“{{name}}”？本地文件夹和对话记录不会被删除。",
+          { name: ws.title },
+        ),
+      );
+      if (!ok) return;
+      await store.removeWorkspace(ws.workspace_id);
     },
-    [
-      ensureExpanded,
-      navigate,
-      setActiveAgent,
-      setActiveProjectId,
-      setActiveTab,
-    ],
+    [store, t],
+  );
+
+  const handleNewChatInWorkspace = useCallback(
+    (ws: WorkspaceTreeItem) => {
+      if (ws.path_status === "missing_dir") return;
+      store.setActiveWorkspaceId(ws.workspace_id);
+      store.expandWorkspace(ws.workspace_id);
+      navigate(`${PROJECT_BASE_PATH}/${encodeURIComponent(ws.workspace_id)}`, {
+        state: { newChat: true },
+      });
+      if (isMobile) setMobileSheetOpen(false);
+    },
+    [isMobile, navigate, store],
+  );
+
+  const handleNewUngroupedChat = useCallback(() => {
+    store.setActiveWorkspaceId(null);
+    const targetAgent =
+      activeAgentId ??
+      agents.find((a) => a.state === "running")?.agent_id ??
+      agents[0]?.agent_id;
+    if (targetAgent) {
+      setActiveAgent(targetAgent);
+      navigate(`${PROJECT_BASE_PATH}/${encodeURIComponent(targetAgent)}`, {
+        state: { newChat: true },
+      });
+    } else {
+      navigate(PROJECT_BASE_PATH, { state: { newChat: true } });
+    }
+    if (isMobile) setMobileSheetOpen(false);
+  }, [activeAgentId, agents, isMobile, navigate, setActiveAgent, store]);
+
+  const handleNewPrimaryChat = useCallback(() => {
+    if (activeWorkspace && activeWorkspace.path_status !== "missing_dir") {
+      handleNewChatInWorkspace(activeWorkspace);
+      return;
+    }
+    handleNewUngroupedChat();
+  }, [activeWorkspace, handleNewChatInWorkspace, handleNewUngroupedChat]);
+
+  const handleOpenWorkspaceDock = useCallback(
+    (tab: "files" | "git" | "gitHistory", workspaceId: string) => {
+      const ws = store.workspaces.find((w) => w.workspace_id === workspaceId);
+      if (ws?.path_status === "missing_dir") return;
+      store.setActiveWorkspaceId(workspaceId);
+      store.setOverviewOpen(false);
+      if (onChatRoute) {
+        dispatchOpenWorkspaceDock(tab, workspaceId);
+      } else {
+        navigate(
+          `${PROJECT_BASE_PATH}/${encodeURIComponent(workspaceId)}?dock=${tab}`,
+        );
+      }
+      if (isMobile) setMobileSheetOpen(false);
+    },
+    [isMobile, navigate, onChatRoute, store],
+  );
+
+  const handleOpenFiles = useCallback(
+    (ws: WorkspaceTreeItem) => {
+      handleOpenWorkspaceDock("files", ws.workspace_id);
+    },
+    [handleOpenWorkspaceDock],
   );
 
   const handleSelectThread = useCallback(
-    (project: WorkspaceProject, threadId: string) => {
-      setActiveProjectId(project.id);
-      ensureExpanded(project.id);
-      setActiveAgent(project.agentId);
-      setActiveTab("chat");
-      navigate(`/chat/${project.agentId}/${threadId}`);
+    (thread: WorkspaceThreadItem) => {
+      setActiveAgent(thread.agent_id);
+      store.setActiveWorkspaceId(thread.workspace_id ?? null);
+      if (thread.workspace_id) {
+        store.recordLastAgent(thread.workspace_id, thread.agent_id);
+      }
+      navigate(
+        `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.agent_id)}/${encodeURIComponent(
+          thread.thread_id,
+        )}`,
+      );
+      if (isMobile) setMobileSheetOpen(false);
     },
-    [
-      ensureExpanded,
-      navigate,
-      setActiveAgent,
-      setActiveProjectId,
-      setActiveTab,
-    ],
+    [isMobile, navigate, setActiveAgent, store],
+  );
+
+  const handleNewChatWithBot = useCallback(
+    (agent: (typeof agents)[number]) => {
+      store.setActiveWorkspaceId(null);
+      store.expandBot(agent.agent_id);
+      setActiveAgent(agent.agent_id);
+      navigate(`${PROJECT_BASE_PATH}/${encodeURIComponent(agent.agent_id)}`, {
+        state: { newChat: true },
+      });
+      if (isMobile) setMobileSheetOpen(false);
+    },
+    [isMobile, navigate, setActiveAgent, store],
+  );
+
+  const handleRenameThread = useCallback(
+    async (thread: WorkspaceThreadItem, nextTitle: string) => {
+      await octopThreadsApi.rename(
+        thread.agent_id,
+        thread.thread_id,
+        nextTitle,
+      );
+      notifyWorkspacesChanged();
+    },
+    [],
+  );
+
+  const handlePinThread = useCallback(
+    async (thread: WorkspaceThreadItem, pinned: boolean) => {
+      await octopThreadsApi.patch(thread.agent_id, thread.thread_id, {
+        pinned,
+      });
+      notifyWorkspacesChanged();
+    },
+    [],
+  );
+
+  const handleDeleteThread = useCallback(
+    async (thread: WorkspaceThreadItem) => {
+      const deleted = await deleteConversation(
+        thread.agent_id,
+        thread.thread_id,
+        false,
+        t,
+      );
+      if (deleted === null) return;
+      if (activeThreadId === thread.thread_id) {
+        const nextScope = thread.workspace_id
+          ? isProjectRuntimeId(thread.agent_id)
+            ? thread.agent_id
+            : thread.workspace_id
+          : thread.agent_id;
+        navigate(`${PROJECT_BASE_PATH}/${encodeURIComponent(nextScope)}`, {
+          state: { newChat: true },
+        });
+      }
+      notifyWorkspacesChanged();
+    },
+    [activeThreadId, navigate, t],
   );
 
   const handleNavigate = useCallback(
     (path: string) => {
       navigate(path);
+      if (isMobile) setMobileSheetOpen(false);
     },
-    [navigate],
+    [isMobile, navigate],
   );
 
-  const showProjectCanvas =
-    onChat && (activeTab === "overview" || activeTab === "board");
+  const handleGoBack = useCallback(() => navigate(-1), [navigate]);
+  const handleGoForward = useCallback(() => navigate(1), [navigate]);
+
+  const onGlobalKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || isComposingKeyEvent(e)) return;
+    const isMac = isMacPlatform();
+    const key = e.key.toLowerCase();
+
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && key === "k") {
+      e.preventDefault();
+      setSearchOpen((prev) => !prev);
+      return;
+    }
+
+    const triggerNew = isMac
+      ? e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && key === "n"
+      : e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && key === "n";
+    if (triggerNew) {
+      if (document.querySelector(DIALOG_SELECTOR)) return;
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+      handleNewPrimaryChat();
+    }
+  });
+
+  useEffect(() => {
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
+
+  const handleSidebarResizeStart = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.clientX;
+      const startWidth =
+        sidebarWrapRef.current?.offsetWidth ?? store.prefs.sidebarWidth;
+      lastSidebarWidthRef.current = startWidth;
+
+      beginPointerDragSession({
+        pointerId: e.pointerId,
+        target: e.currentTarget,
+        cursor: "col-resize",
+        onMove: (clientX) => {
+          const next = Math.min(
+            PROJECT_SIDEBAR_MAX_WIDTH,
+            Math.max(
+              PROJECT_SIDEBAR_MIN_WIDTH,
+              startWidth + (clientX - startX),
+            ),
+          );
+          lastSidebarWidthRef.current = next;
+          if (sidebarWrapRef.current) {
+            sidebarWrapRef.current.style.width = `${next}px`;
+          }
+        },
+        onEnd: () => {
+          store.setSidebarWidth(lastSidebarWidthRef.current);
+        },
+      });
+    },
+    [store],
+  );
+
+  const sidebarProps = {
+    workspaces: store.workspaces,
+    agentThreads: store.agentThreads,
+    ungroupedThreads: store.ungroupedThreads,
+    ungroupedTotal: store.ungroupedTotal,
+    hasMoreUngrouped: store.hasMoreUngrouped,
+    loading: store.loading,
+    expandedIds: store.prefs.expandedIds,
+    expandedBotIds: store.prefs.expandedBotIds,
+    botsSectionExpanded: store.prefs.botsSectionExpanded,
+    ungroupedExpanded: store.prefs.ungroupedExpanded,
+    projectsSectionExpanded: store.prefs.projectsSectionExpanded,
+    sidebarView: store.prefs.sidebarView,
+    isNewChatRoute: onChatRoute && !activeThreadId,
+    threadSort: store.prefs.threadSort,
+    onlyActiveThreads: store.prefs.onlyActiveThreads,
+    isMobile,
+    reserveTrafficLightBand,
+    activeWorkspaceId: activeWorkspace?.workspace_id ?? null,
+    activeAgentId,
+    activeThreadId,
+    selectedNavKey,
+    agents,
+    user,
+    onUserChange: (u: NonNullable<typeof user>) => setUser(u),
+    mobileEnabled,
+    onToggleExpand: store.toggleExpanded,
+    onToggleBotExpand: store.toggleBotExpanded,
+    onToggleBotsSectionExpand: store.toggleBotsSectionExpanded,
+    onNewChatWithBot: handleNewChatWithBot,
+    onToggleUngroupedExpand: store.toggleUngroupedExpanded,
+    onToggleProjectsSectionExpand: store.toggleProjectsSectionExpanded,
+    onToggleSidebarView: store.toggleSidebarView,
+    onExpandAll: store.expandAllWorkspaces,
+    onCollapseAll: store.collapseAllWorkspaces,
+    onThreadSortChange: store.setThreadSort,
+    onToggleOnlyActive: store.toggleOnlyActiveThreads,
+    onToggleCollapse: store.toggleSidebarCollapsed,
+    onGoBack: handleGoBack,
+    onGoForward: handleGoForward,
+    onOpenSearch: () => setSearchOpen(true),
+    onNewPrimaryChat: handleNewPrimaryChat,
+    onRefresh: () => void store.refresh(),
+    onAddWorkspace: handleOpenAdd,
+    onEditWorkspace: handleOpenEdit,
+    onRemoveWorkspace: (ws: WorkspaceTreeItem) =>
+      void handleRemoveWorkspace(ws),
+    onTogglePinWorkspace: (ws: WorkspaceTreeItem) =>
+      void store.togglePinWorkspace(ws),
+    onMoveWorkspaceOrder: (workspaceId: string, dir: "up" | "down") =>
+      void store.moveWorkspaceOrder(workspaceId, dir),
+    onNewChatInWorkspace: handleNewChatInWorkspace,
+    onOpenWorkspaceFiles: handleOpenFiles,
+    onSelectThread: handleSelectThread,
+    onRenameThread: (th: WorkspaceThreadItem, title: string) =>
+      void handleRenameThread(th, title),
+    onPinThread: (th: WorkspaceThreadItem, pinned: boolean) =>
+      void handlePinThread(th, pinned),
+    onDeleteThread: (th: WorkspaceThreadItem) => void handleDeleteThread(th),
+    onNavigate: handleNavigate,
+    onNewUngroupedChat: handleNewUngroupedChat,
+  };
+
+  const activeSuffix = activeWorkspace
+    ? (suffixes.get(activeWorkspace.path) ?? "")
+    : "";
+
+  const shellContextValue = useMemo(
+    () => ({
+      sidebarCollapsed: store.prefs.sidebarCollapsed,
+      isMobile,
+      reserveTrafficLightBand,
+      workspaces: store.workspaces,
+      agentThreads: store.agentThreads,
+      ungroupedThreads: store.ungroupedThreads,
+      activeWorkspace,
+      activeWorkspaceSuffix: activeSuffix,
+      overviewOpen: store.prefs.overviewOpen,
+      chatColumnMaxWidth: store.prefs.chatColumnMaxWidth,
+      bottomTerminalOpen: store.prefs.bottomTerminalOpen,
+      bottomTerminalHeight: store.prefs.bottomTerminalHeight,
+      onExpandSidebar: () => {
+        if (store.prefs.sidebarCollapsed) store.toggleSidebarCollapsed();
+      },
+      onOpenMobileSidebar: () => setMobileSheetOpen(true),
+      onGoBack: handleGoBack,
+      onGoForward: handleGoForward,
+      onNewChat: handleNewPrimaryChat,
+      onOpenSearch: () => setSearchOpen(true),
+      onSetOverviewOpen: store.setOverviewOpen,
+      onToggleOverview: store.toggleOverviewOpen,
+      onChatColumnMaxWidthChange: store.setChatColumnMaxWidth,
+      onSelectThread: handleSelectThread,
+      onToggleBottomTerminal: store.toggleBottomTerminal,
+      onCloseBottomTerminal: () => store.setBottomTerminalOpen(false),
+      onBottomTerminalHeightChange: store.setBottomTerminalHeight,
+      onOpenWorkspaceFiles: (workspaceId: string) =>
+        handleOpenWorkspaceDock("files", workspaceId),
+      onOpenWorkspaceGit: (workspaceId: string) =>
+        handleOpenWorkspaceDock("git", workspaceId),
+      onOpenWorkspaceGitHistory: (workspaceId: string) =>
+        handleOpenWorkspaceDock("gitHistory", workspaceId),
+    }),
+    [
+      activeSuffix,
+      activeWorkspace,
+      handleGoBack,
+      handleGoForward,
+      handleNewPrimaryChat,
+      handleOpenWorkspaceDock,
+      handleSelectThread,
+      isMobile,
+      reserveTrafficLightBand,
+      store,
+    ],
+  );
+
+  const agentNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of agents) map.set(a.agent_id, a.name);
+    return map;
+  }, [agents]);
+
+  const stagePadding = isMobile
+    ? "p-0"
+    : store.prefs.sidebarCollapsed
+      ? "p-2"
+      : "py-2 pr-2 pl-0";
 
   return (
-    <div
-      data-ui-preview="project-workspace"
-      className="flex h-full w-full overflow-hidden bg-sidebar text-foreground"
-    >
-      <ProjectSidebar
-        projects={projects}
-        activeProjectId={activeProject?.id ?? null}
-        activeThreadId={routeThreadId}
-        currentPath={currentPath}
-        expandedIds={expandedIds}
-        searchQuery={searchQuery}
-        collapsed={sidebarCollapsed}
-        isDark={isDark}
-        user={user}
-        onUserChange={setUser}
-        onSearchChange={setSearchQuery}
-        onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
-        onSelectProject={handleSelectProject}
-        onToggleProjectExpand={toggleExpanded}
-        onNewTask={(project) => handleNewTask(project)}
-        onSelectThread={handleSelectThread}
-        onOpenCreateProject={() => setCreateOpen(true)}
-        onDeleteCustomProject={removeCustomProject}
-        onTogglePinCustomProject={togglePinCustomProject}
-        onNavigate={handleNavigate}
-        onToggleTheme={() => setPreference(isDark ? "light" : "dark")}
-        onExitPreview={() => setMinimalNewUiPreview(false)}
-      />
-
-      {/* Right Main Column — flush sidebar-01 */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
-        {/* Top Project Header Bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-4">
-          <div className="flex min-w-0 items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              aria-label={t("layout.toggleNav", "切换导航栏")}
-              className="-ml-1 size-7 text-muted-foreground hover:text-foreground"
+    <ProjectShellProvider value={shellContextValue}>
+      <div className="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-sidebar">
+        {!isMobile && !store.prefs.sidebarCollapsed && (
+          <>
+            <div
+              ref={sidebarWrapRef}
+              className="h-full shrink-0 bg-sidebar"
+              style={{ width: store.prefs.sidebarWidth }}
             >
-              <PanelLeft className="size-4" />
-            </Button>
-            <Separator orientation="vertical" className="mr-1 h-4" />
-            <Breadcrumb className="min-w-0">
-              <BreadcrumbList className="flex-nowrap">
-                <BreadcrumbItem className="hidden md:inline-flex">
-                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                    <FolderOpen className="size-3.5 shrink-0" />
-                    {t("projectWorkspace.projectsSection", "项目空间")}
-                  </span>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator className="hidden md:inline-flex" />
-                <BreadcrumbItem className="min-w-0">
-                  <BreadcrumbPage className="truncate font-medium">
-                    {activeProject?.name ??
-                      t("projectWorkspace.projectsSection", "项目空间")}
-                  </BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
-            {!onChat ? (
-              <Badge
-                variant="outline"
-                className="hidden text-[10px] sm:inline-flex"
-              >
-                {currentPath}
-              </Badge>
-            ) : null}
+              <ProjectSidebar {...sidebarProps} />
+            </div>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("project.sidebar.resizeSidebar", "调整侧边栏宽度")}
+              onPointerDown={handleSidebarResizeStart}
+              onDoubleClick={() =>
+                store.setSidebarWidth(PROJECT_SIDEBAR_DEFAULT_WIDTH)
+              }
+              className="group/sidebar-resize flex h-full w-2 shrink-0 cursor-col-resize items-center justify-center bg-transparent"
+            >
+              <span
+                aria-hidden
+                className="h-10 w-0.5 rounded-full bg-border opacity-0 transition-opacity group-hover/sidebar-resize:opacity-100"
+              />
+            </div>
+          </>
+        )}
 
-            {onChat ? (
-              <Tabs
-                value={activeTab}
-                onValueChange={(val) =>
-                  setActiveTab(val as ProjectWorkspaceTab)
+        {isMobile && (
+          <Sheet open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
+            <SheetContent
+              side="left"
+              showClose={false}
+              className="w-[min(300px,calc(100vw-32px))] gap-0 bg-sidebar p-0"
+            >
+              <SheetTitle className="sr-only">
+                {t("project.sidebar.workspacesTitle", "工作区")}
+              </SheetTitle>
+              <ProjectSidebar {...sidebarProps} />
+            </SheetContent>
+          </Sheet>
+        )}
+
+        <div
+          className={cn(
+            "flex min-w-0 min-h-0 flex-1 overflow-hidden",
+            stagePadding,
+          )}
+        >
+          {onChatRoute ? (
+            children
+          ) : (
+            <div
+              className={cn(
+                "flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden bg-background",
+                !isMobile &&
+                  "rounded-xl border border-border/45 dark:border-white/6",
+              )}
+            >
+              <ProjectStageHeader
+                sidebarCollapsed={store.prefs.sidebarCollapsed}
+                isMobile={isMobile}
+                reserveTrafficLightBand={reserveTrafficLightBand}
+                rightEdgeTouchesWindow
+                showDivider
+                onExpandSidebar={() => {
+                  if (store.prefs.sidebarCollapsed) {
+                    store.toggleSidebarCollapsed();
+                  }
+                }}
+                onOpenMobileSidebar={() => setMobileSheetOpen(true)}
+                onGoBack={handleGoBack}
+                onGoForward={handleGoForward}
+                onNewChat={handleNewPrimaryChat}
+                leftContent={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate(PROJECT_BASE_PATH)}
+                    className="h-7 gap-1.5 px-2 text-xs"
+                  >
+                    <ArrowLeft className="size-3.5" />
+                    {t("project.header.backToChat", "返回对话")}
+                  </Button>
                 }
-                className="ml-2 flex-row"
-              >
-                <TabsList>
-                  <TabsTrigger value="overview">
-                    {t("projectWorkspace.tabOverview", "项目概览")}
-                  </TabsTrigger>
-                  <TabsTrigger value="chat">
-                    {t("projectWorkspace.tabChat", "对话任务")}
-                  </TabsTrigger>
-                  <TabsTrigger value="board">
-                    {t("projectWorkspace.tabBoard", "任务看板")}
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            ) : null}
-          </div>
+              />
+              <main className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden">
+                {children}
+              </main>
+            </div>
+          )}
+        </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            {activeProject ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => handleNewTask(activeProject)}
-                className="h-7 gap-1.5 rounded-md px-2.5 text-xs"
-              >
-                <MessageSquarePlus className="size-3.5" />
-                {t("projectWorkspace.newTask", "新建任务")}
-              </Button>
-            ) : null}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setMinimalNewUiPreview(false)}
-              className="h-7 gap-1 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
-            >
-              <Undo2 className="size-3.5" />
-              {t("projectWorkspace.exitPreviewShort", "切回原极简")}
-            </Button>
-          </div>
-        </header>
+        <ProjectQuickSearchDialog
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
+          workspaces={store.workspaces}
+          agentThreads={store.agentThreads}
+          agentNameById={agentNameById}
+          ungroupedThreads={store.ungroupedThreads}
+          navSections={navSections}
+          onSelectWorkspace={handleNewChatInWorkspace}
+          onSelectThread={handleSelectThread}
+          onNavigate={handleNavigate}
+        />
 
-        {/* Main Stage */}
-        <main className="relative min-h-0 flex-1 overflow-hidden">
-          {showProjectCanvas ? (
-            <ProjectWorkspaceView
-              project={activeProject}
-              activeTab={activeTab === "board" ? "board" : "overview"}
-              onStartTaskWithPrompt={handleNewTask}
-              onOpenThread={handleSelectThread}
-              onOpenWorkbench={() => navigate("/workbench")}
-              onOpenCreateProject={() => setCreateOpen(true)}
-            />
-          ) : null}
-
-          <div
-            className={
-              showProjectCanvas
-                ? "hidden"
-                : "flex h-full min-h-0 flex-1 flex-col overflow-hidden"
-            }
-          >
-            {children}
-          </div>
-        </main>
+        <WorkspaceEditorDialog
+          open={editorOpen}
+          onOpenChange={setEditorOpen}
+          editingWorkspace={editingWorkspace}
+          agents={agents}
+          onCreate={async (body) => {
+            const res = await store.createWorkspace(body);
+            return res.workspace;
+          }}
+          onUpdate={(id, body) => store.updateWorkspace(id, body)}
+        />
       </div>
-
-      <CreateProjectDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        agents={agents}
-        defaultAgentId={activeProject?.agentId ?? activeAgentId}
-        onCreate={(input) => {
-          const created = addCustomProject(input);
-          setActiveAgent(created.agentId);
-          setActiveTab("overview");
-          navigate(`/chat/${created.agentId}`);
-        }}
-      />
-    </div>
+    </ProjectShellProvider>
   );
 }

@@ -669,6 +669,10 @@
     "INVITE_RATE_LIMITED": "Too many invite attempts. Try again later.",
     "WORKSPACE_ROOT_RESTRICTED": "The selected storage root is outside the allowed directory for this account.",
     "WORKSPACE_ROOT_CONTAINER_UNSUPPORTED": "Allowed storage root cannot be set while Octop is running in a container.",
+    "WORKSPACE_NOT_FOUND": "Workspace not found.",
+    "WORKSPACE_DIR_MISSING": "The workspace directory no longer exists or is inaccessible.",
+    "WORKSPACE_BACKEND_INCOMPATIBLE": "This expert uses an isolated sandbox or remote storage backend and cannot bind to a host directory.",
+    "WORKSPACE_OUTSIDE_AGENT_ROOT": "The workspace directory is outside this expert's allowed storage root.",
     "TOKEN_QUOTA_EXCEEDED": "This account has reached its token quota. Please contact an administrator to raise the limit ({used}/{quota}).",
     "AGENT_QUOTA_EXCEEDED": "This account has reached its expert limit. Please contact an administrator to raise the limit ({used}/{quota}).",
     "BACKEND_TYPE_NOT_ALLOWED": "This account cannot use backend type {types}.",
@@ -1363,6 +1367,13 @@
           "user_generate": "Connection display name: {name}\nWrite one short note for this Bridge connection based only on the display name."
         }
       },
+      "storage_backend": {
+        "note": {
+          "system": "You write short admin notes for a storage or sandbox backend so operators can recognize its purpose.\nHard rules:\n- Output ONLY the notes text in the target language of this prompt.\n- Keep it to 1–2 concise sentences.\n- No markdown, labels, quotes, greetings, or meta commentary.\n- Do not invent secrets, addresses, bucket names, or environment details that were not mentioned.",
+          "user_polish": "Storage backend name: {name}\nPolish the following storage backend notes. Keep the same language as the draft when possible; otherwise use the language of this instruction.\n\n---\n{text}\n---",
+          "user_generate": "Storage backend name: {name}\nWrite one short note for this storage backend based only on the name."
+        }
+      },
       "user_group": {
         "description": {
           "system": "You write short admin copy for a user group that controls who can see shared resources.\nHard rules:\n- Output ONLY the description text in the target language of this prompt.\n- Keep it to 1–2 concise sentences.\n- No markdown, labels, quotes, greetings, or meta commentary.\n- Do not invent permissions or edit rights the group does not have.",
@@ -1572,7 +1583,7 @@
   },
   "code_cli": {
     "create_coder": "No available expert. Create Coder?",
-    "harness_required": "Install the matching Octop Code beta octop-harness wheel with working_directory support.",
+    "harness_required": "Octop Code requires an octop-harness build with workspace_cwd and parallel approval support. Install the matching beta wheel.",
     "setup": {
       "welcome": "Set up Octop Code",
       "username": "Admin username",

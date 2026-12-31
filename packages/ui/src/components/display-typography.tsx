@@ -24,12 +24,11 @@ function titleClass(level: number) {
   }
 }
 
-export interface TypographyProps {
+export interface TypographyProps extends React.HTMLAttributes<HTMLElement> {
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
   id?: string;
-  [key: string]: any;
 }
 
 function TypographyTitle({
@@ -184,17 +183,29 @@ function TypographyParagraph({
 function TypographyLink({
   children,
   href,
+  type,
   className,
   style,
   onClick,
   ...rest
-}: TypographyProps & { href?: string; onClick?: () => void }) {
+}: Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "type"> & {
+  type?: "secondary" | "danger" | "warning" | "success";
+}) {
   return (
     <a
       href={href}
       onClick={onClick}
       className={cn(
-        "inline-flex cursor-pointer items-center gap-1 text-sm text-primary",
+        "inline-flex cursor-pointer items-center gap-1 text-sm",
+        type === "secondary"
+          ? "text-muted-foreground hover:text-foreground"
+          : type === "danger"
+            ? "text-destructive"
+            : type === "warning"
+              ? "text-warning-foreground"
+              : type === "success"
+                ? "text-success-foreground"
+                : "text-primary",
         className,
       )}
       style={style}
@@ -258,7 +269,11 @@ export interface TagProps {
   style?: CSSProperties;
   className?: string;
   visible?: boolean;
-  [key: string]: any;
+  title?: string;
+  role?: string;
+  tabIndex?: number;
+  "aria-label"?: string;
+  "data-testid"?: string;
 }
 
 export function Tag({
@@ -322,7 +337,7 @@ export function Tag({
 
 /* ---------------------------------- Space ---------------------------------- */
 
-export interface SpaceProps {
+export interface SpaceProps extends React.HTMLAttributes<HTMLDivElement> {
   children?: ReactNode;
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
   onMouseEnter?: (event: React.MouseEvent<HTMLElement>) => void;
@@ -335,7 +350,6 @@ export interface SpaceProps {
   split?: ReactNode;
   style?: CSSProperties;
   className?: string;
-  [key: string]: any;
 }
 
 const spaceSizes: Record<string, number> = { small: 8, middle: 12, large: 20 };
@@ -416,7 +430,6 @@ Space.Compact = function SpaceCompact({
   className?: string;
   style?: CSSProperties;
   direction?: "horizontal" | "vertical";
-  [key: string]: any;
 }) {
   return (
     <div
@@ -439,23 +452,20 @@ Space.Compact = function SpaceCompact({
 export function Divider({
   type = "horizontal",
   orientation = "center",
-  orientationMargin: _orientationMargin,
   children,
   dashed,
   plain,
   style,
   className,
   ...rest
-}: {
+}: Omit<React.HTMLAttributes<HTMLDivElement>, "children"> & {
   type?: "horizontal" | "vertical";
   orientation?: "left" | "right" | "center";
-  orientationMargin?: string | number;
   children?: ReactNode;
   dashed?: boolean;
   plain?: boolean;
   style?: CSSProperties;
   className?: string;
-  [key: string]: any;
 }) {
   if (type === "vertical") {
     return (

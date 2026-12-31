@@ -340,6 +340,7 @@ export default function FilePanelContent({
     refresh,
     download,
     save,
+    saveFilePath,
     fileLoading,
     fileMissing,
     showEditButton,

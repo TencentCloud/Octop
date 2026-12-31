@@ -316,6 +316,7 @@ async def _run(
                     agent,
                     prompt,
                     thread_id=thread,
+                    project=project,
                     yolo=yolo,
                     output=output,
                     mcp=mcp,

@@ -417,7 +417,12 @@ export default function MBTISelector({
         </div>
       )}
 
-      <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
+      <div
+        className={cn(
+          "mb-3 flex shrink-0 items-center justify-between gap-3",
+          !showHeader && "pt-3",
+        )}
+      >
         <span className="min-w-0 text-[13px] leading-[1.4] text-muted-foreground">
           {currentCode
             ? t("personalization.mbti.listSummary", {

@@ -29,6 +29,8 @@ def test_bridge_turn_ws_payload_keeps_composer_fields() -> None:
             "target_agent_ids": ["doctor"],
             "mcp_servers": ["gmail"],
             "skills": ["notes"],
+            "workspace_id": "ws_1",
+            "expert_id": "exp_1",
         }
     )
     assert out["type"] == "user_turn"
@@ -41,6 +43,8 @@ def test_bridge_turn_ws_payload_keeps_composer_fields() -> None:
     assert out["target_agent_ids"] == ["doctor"]
     assert out["mcp_servers"] == ["gmail"]
     assert out["skills"] == ["notes"]
+    assert out["workspace_id"] == "ws_1"
+    assert out["expert_id"] == "exp_1"
     assert "request_id" not in out
     assert "agent_id" not in out
 

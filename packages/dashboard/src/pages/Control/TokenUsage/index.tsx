@@ -493,68 +493,78 @@ export default function TokenUsagePage() {
             />
           )}
 
-          <Spin spinning={loadingMain}>
-            {activeTab === "overview" && overviewData && (
-              <OverviewView
-                data={overviewData}
-                activeSource={sourceFilter}
-                onSourceChange={setSourceFilter}
-                brandColor={brandColor}
-                isDark={isDark}
-                locale={locale}
-              />
-            )}
+          {loadingMain &&
+          ((activeTab === "overview" && !overviewData) ||
+            (activeTab === "requests" && !overviewData) ||
+            (activeTab === "sessions" && !sessionsData) ||
+            (activeTab === "context" && !contextData)) ? (
+            <div className="flex min-h-65 flex-1 items-center justify-center">
+              <Spin size="default" />
+            </div>
+          ) : (
+            <Spin spinning={loadingMain}>
+              {activeTab === "overview" && overviewData && (
+                <OverviewView
+                  data={overviewData}
+                  activeSource={sourceFilter}
+                  onSourceChange={setSourceFilter}
+                  brandColor={brandColor}
+                  isDark={isDark}
+                  locale={locale}
+                />
+              )}
 
-            {activeTab === "requests" && overviewData && (
-              <RequestsView
-                data={overviewData}
-                ledger={ledgerData}
-                ledgerLoading={loadingLedger}
-                ledgerPage={ledgerPage}
-                ledgerPageSize={ledgerPageSize}
-                ledgerSearch={ledgerSearch}
-                splitBy={splitBy}
-                activeSource={sourceFilter}
-                isAdmin={isAdmin}
-                brandColor={brandColor}
-                isDark={isDark}
-                locale={locale}
-                onSplitByChange={setSplitBy}
-                onSourceChange={setSourceFilter}
-                onLedgerSearchChange={setLedgerSearch}
-                onLedgerPageChange={(nextPage, nextSize) => {
-                  if (nextSize !== ledgerPageSize) {
-                    setLedgerPageSize(nextSize);
-                    setLedgerPage(1);
-                  } else {
-                    setLedgerPage(nextPage);
-                  }
-                }}
-              />
-            )}
+              {activeTab === "requests" && overviewData && (
+                <RequestsView
+                  data={overviewData}
+                  ledger={ledgerData}
+                  ledgerLoading={loadingLedger}
+                  ledgerPage={ledgerPage}
+                  ledgerPageSize={ledgerPageSize}
+                  ledgerSearch={ledgerSearch}
+                  splitBy={splitBy}
+                  activeSource={sourceFilter}
+                  isAdmin={isAdmin}
+                  brandColor={brandColor}
+                  isDark={isDark}
+                  locale={locale}
+                  onSplitByChange={setSplitBy}
+                  onSourceChange={setSourceFilter}
+                  onLedgerSearchChange={setLedgerSearch}
+                  onLedgerPageChange={(nextPage, nextSize) => {
+                    if (nextSize !== ledgerPageSize) {
+                      setLedgerPageSize(nextSize);
+                      setLedgerPage(1);
+                    } else {
+                      setLedgerPage(nextPage);
+                    }
+                  }}
+                />
+              )}
 
-            {activeTab === "sessions" && sessionsData && (
-              <SessionsView
-                data={sessionsData}
-                sortBy={sessionSort}
-                searchQuery={sessionSearch}
-                brandColor={brandColor}
-                isDark={isDark}
-                locale={locale}
-                onSortChange={setSessionSort}
-                onSearchChange={setSessionSearch}
-              />
-            )}
+              {activeTab === "sessions" && sessionsData && (
+                <SessionsView
+                  data={sessionsData}
+                  sortBy={sessionSort}
+                  searchQuery={sessionSearch}
+                  brandColor={brandColor}
+                  isDark={isDark}
+                  locale={locale}
+                  onSortChange={setSessionSort}
+                  onSearchChange={setSessionSearch}
+                />
+              )}
 
-            {activeTab === "context" && contextData && (
-              <ContextView
-                data={contextData}
-                brandColor={brandColor}
-                isDark={isDark}
-                locale={locale}
-              />
-            )}
-          </Spin>
+              {activeTab === "context" && contextData && (
+                <ContextView
+                  data={contextData}
+                  brandColor={brandColor}
+                  isDark={isDark}
+                  locale={locale}
+                />
+              )}
+            </Spin>
+          )}
         </div>
 
         <div className="mt-0 mb-0 shrink-0 border-t border-border pt-2.5 pb-[calc(12px+env(safe-area-inset-bottom,0px))] text-center text-[11.5px] text-muted-foreground max-md:pt-2 max-md:pb-[calc(10px+env(safe-area-inset-bottom,0px))]">

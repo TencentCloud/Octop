@@ -1,5 +1,14 @@
 import { Link } from "react-router-dom";
-import { Alert, Form, Input, Modal, Select, Spin, Switch } from "@octop/ui";
+import {
+  Alert,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Spin,
+  Switch,
+  message,
+} from "@octop/ui";
 import {
   acpSessionModeText,
   catalogOffersUnattendedMode,
@@ -84,7 +93,6 @@ export function EditAgentDrawerPanels({
     listRenameSaving,
     listRenameValue,
     loading,
-    message,
     models,
     modelsLoading,
     openFileEditor,
@@ -136,7 +144,7 @@ export function EditAgentDrawerPanels({
             <Alert
               type="info"
               showIcon
-              className="mx-6"
+              className="mx-4 mt-4"
               message={t("chat.remoteExpert.editBanner")}
               style={{ marginBottom: 16 }}
             />

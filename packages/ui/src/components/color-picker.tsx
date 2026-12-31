@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -271,7 +272,7 @@ function ChannelField({
             }
           }}
           className={cn(
-            "h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2 font-mono text-xs text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30",
+            "h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2 font-mono text-xs text-foreground shadow-xs outline-none transition-colors focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 dark:bg-input/30",
             suffix && "pr-5",
           )}
         />
@@ -298,7 +299,7 @@ export function ColorPicker({
   className,
   style,
   ...rest
-}: {
+}: Omit<React.HTMLAttributes<HTMLSpanElement>, "onChange" | "defaultValue"> & {
   value?: string | AggregationColor;
   defaultValue?: string;
   onChange?: (value: AggregationColor, hex: string) => void;
@@ -310,7 +311,6 @@ export function ColorPicker({
   showText?: boolean | ((color: AggregationColor) => ReactNode);
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   void disabledAlpha;
 
@@ -327,7 +327,9 @@ export function ColorPicker({
   const areaRef = useRef<HTMLDivElement>(null);
   const hueRef = useRef<HTMLDivElement>(null);
   const latestHsbRef = useRef(hsb);
-  latestHsbRef.current = hsb;
+  useLayoutEffect(() => {
+    latestHsbRef.current = hsb;
+  });
 
   const { surfaceRef, style: popupStyle } = useFloating(anchorRef, open, {
     placement: "bottom",
@@ -354,6 +356,7 @@ export function ColorPicker({
   }, [currentHex, hexFocused]);
 
   const emit = (nextHsb: HsbColor, complete: boolean) => {
+    latestHsbRef.current = nextHsb;
     setHsb(nextHsb);
     const hex = hsbToHex(nextHsb);
     const color = makeColor(hex);
@@ -546,7 +549,7 @@ export function ColorPicker({
                   aria-label="Color space"
                   value={space}
                   onChange={(e) => setSpace(e.target.value as ColorSpace)}
-                  className="h-8 appearance-none rounded-lg border border-input bg-background pr-6 pl-2 text-xs font-medium text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+                  className="h-8 appearance-none rounded-lg border border-input bg-background pr-6 pl-2 text-xs font-medium text-foreground shadow-xs outline-none transition-colors focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 dark:bg-input/30"
                 >
                   <option value="hex">HEX</option>
                   <option value="rgb">RGB</option>
@@ -595,7 +598,7 @@ export function ColorPicker({
                       e.currentTarget.blur();
                     }
                   }}
-                  className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 font-mono text-xs text-foreground uppercase shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+                  className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 font-mono text-xs text-foreground uppercase shadow-xs outline-none transition-colors focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 dark:bg-input/30"
                 />
               ) : (
                 <span className="ml-auto font-mono text-[11px] text-muted-foreground uppercase">

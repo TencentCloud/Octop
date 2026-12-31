@@ -307,9 +307,7 @@ describe("MessageList conversation find", () => {
       message("Needle and needle", "assistant", "msg:two"),
     ];
     render(<MessageList {...props} messages={messages} />);
-    expect(findHost).toContainElement(
-      screen.getByRole("button", { name: "在对话中查找" }),
-    );
+    expect(screen.queryByRole("button", { name: "在对话中查找" })).toBeNull();
     fireEvent.keyDown(window, { key: "f", ctrlKey: true });
     const input = screen.getByRole("searchbox");
     expect(findHost).toContainElement(input);

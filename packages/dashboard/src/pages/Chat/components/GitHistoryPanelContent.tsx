@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { gitApi, type GitHistoryRow } from "@/api/modules/git";
+import { workspacesApi } from "@/api/modules/workspaces";
 import { apiErrorMessage } from "@/utils/apiError";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { formatServerDateTimeSeconds } from "@/utils/formatMessageTime";
@@ -89,8 +90,10 @@ function refsOf(row: GitHistoryRow): string[] {
 
 export default function GitHistoryPanelContent({
   agentId,
+  workspaceId = null,
 }: {
   agentId: string;
+  workspaceId?: string | null;
 }) {
   const { t } = useTranslation();
   const timeZone = useServerTimezone();
@@ -102,13 +105,17 @@ export default function GitHistoryPanelContent({
     setLoading(true);
     setError(null);
     try {
-      setRows(await gitApi.history(agentId, 80));
+      setRows(
+        workspaceId
+          ? await workspacesApi.gitHistory(workspaceId, 80)
+          : await gitApi.history(agentId, 80),
+      );
     } catch (err: unknown) {
       setError(apiErrorMessage(err, t("workspace.readFailed", "读取失败")));
     } finally {
       setLoading(false);
     }
-  }, [agentId, t]);
+  }, [agentId, t, workspaceId]);
 
   useEffect(() => {
     void load();

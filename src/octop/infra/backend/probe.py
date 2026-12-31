@@ -5,10 +5,11 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import shlex
 import shutil
 import tempfile
 import uuid
-from typing import Any, cast
+from typing import Any
 
 from octop_harness.backends.probe import probe_backend
 
@@ -168,7 +169,9 @@ def _probe_docker(row: BackendRow) -> dict[str, Any]:
         return {"ok": False, "message": "docker image not configured"}
 
     try:
-        import docker  # noqa: PLC0415 — optional; only needed for docker kind probe
+        import importlib  # noqa: PLC0415
+
+        importlib.import_module("docker")
     except ImportError:
         return {
             "ok": False,
@@ -177,8 +180,15 @@ def _probe_docker(row: BackendRow) -> dict[str, Any]:
             ),
         }
 
+    spec = _docker_probe_spec(row)
     try:
-        client = cast(Any, docker).from_env()
+        from octop_harness.backends.docker_sandbox import connect_docker_client
+
+        client = connect_docker_client(
+            base_url=None if spec is None else str(spec.get("base_url") or "") or None,
+            tls_cert_path=None if spec is None else str(spec.get("tls_cert_path") or "") or None,
+            tls_verify=None if spec is None else spec.get("tls_verify"),
+        )
         client.ping()
     except Exception as exc:
         return {"ok": False, "message": f"docker daemon unreachable: {exc}"}
@@ -197,7 +207,6 @@ def _probe_docker(row: BackendRow) -> dict[str, Any]:
     except Exception as exc:
         return {"ok": False, "message": str(exc)}
 
-    spec = _docker_probe_spec(row)
     if spec is None:
         return {"ok": False, "message": "configuration incomplete"}
     spec.setdefault("sandbox_prefix", DEFAULT_SANDBOX_PREFIX)
@@ -262,7 +271,10 @@ def _probe_opensandbox(row: BackendRow) -> dict[str, Any]:
     spec = row_to_backend_spec(row)
     if spec is None:
         return {"ok": False, "message": "configuration incomplete"}
-    result = probe_backend(spec)
+    probe_spec = dict(spec)
+    probe_spec["lifecycle"] = "ephemeral"
+    probe_spec.pop("sandbox_id", None)
+    result = probe_backend(probe_spec)
     if result.get("ok"):
         result["message_key"] = "opensandbox_probe_ok"
     return result
@@ -273,10 +285,71 @@ def _probe_cubesandbox(row: BackendRow) -> dict[str, Any]:
     spec = row_to_backend_spec(row)
     if spec is None:
         return {"ok": False, "message": "CubeSandbox template ID is required"}
-    result = probe_backend(spec)
+    from octop.infra.backend.cube_spec import apply_cube_ssl_cert
+
+    spec = apply_cube_ssl_cert(spec)
+    result = _probe_cube_sandbox_with_connection(spec)
     if result.get("ok"):
         result["message_key"] = "cubesandbox_probe_ok"
     return result
+
+
+def _probe_cube_sandbox_with_connection(spec: dict[str, Any]) -> dict[str, Any]:
+    """Probe CubeSandbox with per-backend connection settings.
+
+    The harness disposable probe currently constructs ``CubeSandbox`` from the
+    template alone, so Octop passes API URL and key from the named backend.
+    """
+    template = str(spec.get("template") or "").strip()
+    if not template:
+        return {"ok": False, "message": "CubeSandbox template ID is required"}
+    sandbox: Any = None
+    try:
+        from octop_harness.backends.cube_sandbox import CubeSandbox
+
+        kwargs: dict[str, Any] = {
+            "template": template,
+            "timeout": 120,
+            "command_timeout": 15,
+        }
+        api_url = str(spec.get("api_url") or "").strip()
+        api_key = str(spec.get("api_key") or "").strip()
+        if api_url:
+            kwargs["api_url"] = api_url
+        if api_key:
+            kwargs["api_key"] = api_key
+        sandbox = CubeSandbox(**kwargs)
+        raw_ws = getattr(sandbox, "sandbox_workspace_dir", None)
+        workspace_root = (
+            raw_ws.strip().rstrip("/")
+            if isinstance(raw_ws, str) and raw_ws.strip()
+            else "/workspace"
+        )
+        probe_path = f"{workspace_root}/.octop-cube-probe-{uuid.uuid4().hex}.txt"
+        content = b"octop-cube-probe"
+        uploaded = sandbox.upload_files([(probe_path, content)])[0]
+        if getattr(uploaded, "error", None):
+            return {"ok": False, "message": f"CubeSandbox upload failed: {uploaded.error}"}
+        exec_result = sandbox.execute(f"test -s {shlex.quote(probe_path)}")
+        if getattr(exec_result, "exit_code", 1):
+            return {"ok": False, "message": "CubeSandbox command probe failed"}
+        downloaded = sandbox.download_files([probe_path])[0]
+        if getattr(downloaded, "error", None) or getattr(downloaded, "content", None) != content:
+            return {"ok": False, "message": "CubeSandbox read-back failed"}
+        return {"ok": True}
+    except Exception as exc:
+        logger.info("CubeSandbox probe failed: %s", exc)
+        return {"ok": False, "message": str(exc)}
+    finally:
+        if sandbox is not None:
+            try:
+                sandbox.destroy()
+            except Exception:
+                logger.warning("Could not destroy CubeSandbox probe sandbox", exc_info=True)
+            close = getattr(sandbox, "close", None)
+            if callable(close):
+                with contextlib.suppress(Exception):
+                    close()
 
 
 def _probe_e2b_compat(row: BackendRow) -> dict[str, Any]:

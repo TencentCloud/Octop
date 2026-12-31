@@ -67,7 +67,7 @@ function navTarget(step: OnboardingStep): HTMLElement | null {
 }
 
 /**
- * Side placement for a step's card. antd shifts an overflowing card back
+ * Side placement for a step's card. Popover shifts an overflowing card back
  * into view flush with the window edge, so align it to the top or bottom of
  * targets near those edges instead.
  */
@@ -100,8 +100,6 @@ export default function OnboardingGuide({
   const steps = useMemo(() => buildOnboardingSteps(user), [user]);
   const [phase, setPhase] = useState<Phase>("intro");
   const [current, setCurrent] = useState(0);
-  // True once the wrap-up modal has finished opening.
-  const [doneSettled, setDoneSettled] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -211,9 +209,6 @@ export default function OnboardingGuide({
         width={isMobile ? "calc(100vw - 32px)" : 560}
         centered
         destroyOnHidden
-        // The tour mask appears at once; fading this one out over it would
-        // briefly double the dim.
-        maskTransitionName={phase === "tour" ? "" : undefined}
         className="overflow-hidden px-6 pt-7 pb-6"
       >
         <div className="flex flex-col items-center text-center">
@@ -321,10 +316,6 @@ export default function OnboardingGuide({
         width={isMobile ? "calc(100vw - 32px)" : 440}
         centered
         destroyOnHidden
-        // The tour mask goes at once; fading this one in would flash the
-        // page. Closing still fades.
-        maskTransitionName={doneSettled ? undefined : ""}
-        afterOpenChange={setDoneSettled}
         className="overflow-hidden px-6 pt-7 pb-6"
       >
         <div className="flex flex-col items-center text-center">

@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { App, Select, Tag } from "@octop/ui";
+import { Select, Tag, message } from "@octop/ui";
 import { Cloud, HardDrive } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -67,7 +67,6 @@ export function RemoteBackupSection({
   selectingDestination,
 }: RemoteBackupSectionProps) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
 
   const selectValue = useMemo(() => {
     if (summary?.remote_enabled && summary.remote_backend_id != null) {

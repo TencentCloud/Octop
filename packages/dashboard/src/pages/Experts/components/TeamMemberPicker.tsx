@@ -127,7 +127,6 @@ export default function TeamMemberPicker({
       mode="multiple"
       allowClear
       showSearch
-      virtual={false}
       optionFilterProp="label"
       value={selected}
       options={options}

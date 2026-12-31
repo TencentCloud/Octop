@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getWsUrl } from "../api/config";
 import { voiceApi, type ActiveVoice } from "../api/modules/voice";
@@ -296,7 +296,9 @@ export function useVoiceInput(options: VoiceInputOptions) {
   const pendingStopRef = useRef(false);
   // Keep the latest callbacks without rebuilding every capture closure.
   const optionsRef = useRef(options);
-  optionsRef.current = options;
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  });
   const { active } = useVoiceConfig();
   const notify = useCallback((level: "error" | "info", text: string) => {
     const { onNotice } = optionsRef.current;
@@ -371,7 +373,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
     // through `onError`, so the connect rejection needs no extra handling.
     void client.connect().catch(() => undefined);
     setRecording(true);
-  }, [finishRealtime, language, t]);
+  }, [finishRealtime, language, notify, t]);
 
   const stopRealtime = useCallback(() => {
     const capture = captureRef.current;
@@ -436,7 +438,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
     } finally {
       setTranscribing(false);
     }
-  }, [t, language, stopRealtime]);
+  }, [t, language, notify, stopRealtime]);
 
   const startRecording = useCallback(async () => {
     // Read cached config synchronously to stay in the user-gesture stack.
@@ -501,7 +503,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
     } catch {
       notify("error", t("voice.micDenied"));
     }
-  }, [t, language, startRealtime, stopRealtime]);
+  }, [t, language, notify, startRealtime, stopRealtime]);
 
   const toggle = useCallback(() => {
     if (transcribing) return;

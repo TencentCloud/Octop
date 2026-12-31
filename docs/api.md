@@ -645,6 +645,12 @@ Zed setup example.
 |--------|------|------|-------|
 | `GET`/`POST`/`PATCH`/`DELETE` | `/storage-backends` | user | per-user remote backend connections |
 | `GET`/`POST`/`PATCH`/`DELETE` | `/admin/storage-backends` | admin | admin-managed backends |
+| `GET` | `/admin/storage-backends/cube-status` | admin | detect local CubeSandbox API and return install guidance |
+| `POST` | `/admin/storage-backends/ensure-cube` | admin | best-effort CubeSandbox install on Linux with KVM |
+| `GET` | `/admin/storage-backends/opensandbox-status` | admin | detect local OpenSandbox health and return install guidance |
+| `POST` | `/admin/storage-backends/ensure-opensandbox` | admin | best-effort start of the local OpenSandbox server |
+| `GET` | `/admin/storage-backends/cube-cert-files` | admin | browse host CA certificate files for CubeSandbox |
+| `POST` | `/admin/storage-backends/cube-templates` | admin | list CubeSandbox templates from the form API URL |
 
 ## Host filesystem (dashboard)
 

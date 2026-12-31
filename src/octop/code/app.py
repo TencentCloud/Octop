@@ -1384,6 +1384,7 @@ class SessionPane(Vertical):
             self.ctx.agent,
             content,
             thread_id=self.thread_id,
+            project=self.ctx.project,
             model=self.model,
             view=self,
             conversation_mode="plan" if self.plan else None,

@@ -16,6 +16,7 @@ import {
   FolderOpen,
   GitBranch,
   Globe,
+  PanelBottom,
   Puzzle,
   RefreshCw,
   Terminal,
@@ -68,6 +69,7 @@ interface ChatDockPanelProps {
   /** When set, Chat dock browser talks to the peer harness via Bridge. */
   bridgeConnectionId?: string | null;
   threadId?: string | null;
+  projectWorkspaceId?: string | null;
   isStreamingTurn?: boolean;
   /**
    * False while the chat dock shell is closed but keep-alive mounted.
@@ -77,6 +79,14 @@ interface ChatDockPanelProps {
   surfaceVisible?: boolean;
   /** Open workspace / browser / terminal / file-list tabs from the title-bar +. */
   addTab?: ChatDockAddTabHandlers;
+  /** Align dock header height with ProjectStageHeader (h-11) when framed. */
+  projectFramed?: boolean;
+  /** Whether the right dock is maximized across the stage in framed mode. */
+  maximized?: boolean;
+  /** Toggle maximize/restore for the framed right dock. */
+  onToggleMaximize?: () => void;
+  /** Move the framed right-dock terminal to the bottom split panel. */
+  onMoveTerminalToBottom?: () => void;
 }
 
 /**
@@ -102,9 +112,14 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
   browserEnvironment = "desktop",
   bridgeConnectionId = null,
   threadId = null,
+  projectWorkspaceId = null,
   isStreamingTurn = false,
   surfaceVisible = true,
   addTab,
+  projectFramed = false,
+  maximized = false,
+  onToggleMaximize,
+  onMoveTerminalToBottom,
 }) => {
   const { t } = useTranslation();
   const currentUser = useCurrentUser();
@@ -287,7 +302,10 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
   const tabBar = (
     <div className="flex w-full min-w-0 items-center gap-1">
       <div
-        className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden scrollbar-thin"
+        className={cn(
+          "flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden scrollbar-thin",
+          projectFramed ? "shrink" : "flex-1",
+        )}
         role="tablist"
       >
         {openTabs.map((tab) => {
@@ -295,42 +313,86 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
           const label =
             tab.kind === "files" ? (
               <>
-                <FilePen size={16} strokeWidth={2} aria-hidden />
+                <FilePen
+                  size={projectFramed ? 14 : 16}
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 <span>{t("chat.dockFileList", "制品")}</span>
               </>
             ) : tab.kind === "workspace" ? (
               <>
-                <FolderOpen size={16} strokeWidth={2} aria-hidden />
-                <span>{t("chat.openWorkspace", "工作区")}</span>
+                <FolderOpen
+                  size={projectFramed ? 14 : 16}
+                  strokeWidth={2}
+                  aria-hidden
+                />
+                <span>
+                  {projectFramed
+                    ? t("project.dock.files", "文件")
+                    : t("chat.openWorkspace", "工作区")}
+                </span>
               </>
             ) : tab.kind === "trajectory" ? (
               <>
-                <Activity size={16} strokeWidth={2} aria-hidden />
+                <Activity
+                  size={projectFramed ? 14 : 16}
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 <span>{t("chat.openTrajectory", "运行轨迹")}</span>
               </>
             ) : tab.kind === "browser" ? (
               <>
-                <Globe size={16} strokeWidth={2} aria-hidden />
-                <span>{t("chat.remoteBrowserTitle", "远程浏览器")}</span>
+                <Globe
+                  size={projectFramed ? 14 : 16}
+                  strokeWidth={2}
+                  aria-hidden
+                />
+                <span>
+                  {projectFramed
+                    ? t("project.dock.browser", "浏览器")
+                    : t("chat.remoteBrowserTitle", "远程浏览器")}
+                </span>
               </>
             ) : tab.kind === "terminal" ? (
               <>
-                <Terminal size={16} strokeWidth={2} aria-hidden />
+                <Terminal
+                  size={projectFramed ? 14 : 16}
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 <span>{t("chat.dockTerminalTitle", "终端")}</span>
               </>
             ) : tab.kind === "git" ? (
               <>
-                <GitBranch size={16} strokeWidth={2} aria-hidden />
-                <span>{t("git.title", "Git 变更")}</span>
+                <GitBranch
+                  size={projectFramed ? 14 : 16}
+                  strokeWidth={2}
+                  aria-hidden
+                />
+                <span>
+                  {projectFramed
+                    ? t("project.dock.git", "Git")
+                    : t("git.title", "Git 变更")}
+                </span>
               </>
             ) : tab.kind === "gitHistory" ? (
               <>
-                <GitBranch size={16} strokeWidth={2} aria-hidden />
+                <GitBranch
+                  size={projectFramed ? 14 : 16}
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 <span>{t("git.history.title", "提交历史")}</span>
               </>
             ) : tab.kind === "toolUi" ? (
               <>
-                <Puzzle size={16} strokeWidth={2} aria-hidden />
+                <Puzzle
+                  size={projectFramed ? 14 : 16}
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 <span title={tab.title ?? tab.toolName}>
                   {tab.title ??
                     tab.toolName ??
@@ -339,21 +401,33 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
               </>
             ) : tab.kind === "knowledge" ? (
               <>
-                <BookOpen size={16} strokeWidth={2} aria-hidden />
+                <BookOpen
+                  size={projectFramed ? 14 : 16}
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 <span title={tab.citation.filename}>
                   {tab.citation.filename || t("chat.citationPreview")}
                 </span>
               </>
             ) : tab.kind === "turnDiff" ? (
               <>
-                <GitBranch size={16} strokeWidth={2} aria-hidden />
+                <GitBranch
+                  size={projectFramed ? 14 : 16}
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 <span title={tab.displayPath}>
                   {dockFileBasename(tab.displayPath)}
                 </span>
               </>
             ) : (
               <>
-                <FilePen size={16} strokeWidth={2} aria-hidden />
+                <FilePen
+                  size={projectFramed ? 14 : 16}
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 <span
                   title={
                     tab.agentId && tab.agentId !== agentId
@@ -374,8 +448,14 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
             <div
               key={tab.id}
               className={cn(
-                "inline-flex h-7 min-w-14 max-w-45 shrink items-center gap-0.5 overflow-hidden rounded-[6px] pr-1 pl-2 text-muted-foreground [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit",
-                selected && "bg-muted text-foreground",
+                projectFramed
+                  ? "group/tab inline-flex h-7.5 min-w-12 max-w-44 shrink items-center gap-1 overflow-hidden rounded-lg px-2 text-muted-foreground transition-colors [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit"
+                  : "inline-flex h-7 min-w-14 max-w-45 shrink items-center gap-0.5 overflow-hidden rounded-[6px] pr-1 pl-2 text-muted-foreground [&_svg]:shrink-0 [&_svg]:stroke-current [&_svg]:text-inherit",
+                projectFramed
+                  ? selected
+                    ? "border border-border/45 bg-background/95 text-foreground shadow-xs dark:border-white/7 dark:bg-white/8"
+                    : "border border-transparent hover:bg-muted/50 hover:text-foreground"
+                  : selected && "bg-muted text-foreground",
               )}
               role="tab"
               aria-selected={selected}
@@ -392,7 +472,12 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
               </button>
               <button
                 type="button"
-                className="inline-flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 leading-none text-muted-foreground hover:bg-accent hover:text-foreground"
+                className={cn(
+                  "inline-flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 leading-none text-muted-foreground hover:bg-accent hover:text-foreground",
+                  projectFramed &&
+                    !selected &&
+                    "opacity-0 transition-opacity group-focus-within/tab:opacity-100 group-hover/tab:opacity-100",
+                )}
                 onClick={(e) => {
                   e.stopPropagation();
                   onCloseTab(tab.id);
@@ -412,12 +497,31 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
           openTabs={openTabs}
           menuOpen={addTabMenuOpen}
           onMenuOpenChange={setAddTabMenuOpen}
+          projectFramed={projectFramed}
         />
       ) : null}
     </div>
   );
 
   const toolbarActions = useMemo(() => {
+    if (
+      projectFramed &&
+      activeTab?.kind === "terminal" &&
+      onMoveTerminalToBottom
+    ) {
+      return (
+        <Tooltip title={t("project.terminal.moveToBottom", "移到底部")}>
+          <button
+            type="button"
+            className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 leading-none text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            onClick={onMoveTerminalToBottom}
+            aria-label={t("project.terminal.moveToBottom", "移到底部")}
+          >
+            <PanelBottom size={15} strokeWidth={1.8} />
+          </button>
+        </Tooltip>
+      );
+    }
     if (activeTab?.kind === "browser") {
       return (
         <Tooltip title={t("browserWorkspace.reconnect")}>
@@ -439,7 +543,14 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
       return knowledgeActionsById[activeTab.id] ?? null;
     }
     return null;
-  }, [activeTab, fileActionsById, knowledgeActionsById, t]);
+  }, [
+    activeTab,
+    fileActionsById,
+    knowledgeActionsById,
+    onMoveTerminalToBottom,
+    projectFramed,
+    t,
+  ]);
 
   return (
     <ChatDockPanelShell
@@ -450,6 +561,9 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
       title={tabBar}
       toolbarActions={toolbarActions}
       overlayMenuOpen={addTabMenuOpen}
+      projectFramed={projectFramed}
+      maximized={maximized}
+      onToggleMaximize={onToggleMaximize}
     >
       <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
         {openTabs.some((tab) => tab.kind === "files") && (
@@ -561,6 +675,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
           >
             <WorkspaceDrawer
               agentId={agentId}
+              projectWorkspaceId={projectWorkspaceId}
               open
               onClose={() => onCloseTab("workspace")}
               embedded
@@ -578,6 +693,7 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
           >
             <ChatGitPanel
               agentId={agentId}
+              workspaceId={projectWorkspaceId}
               streaming={!!isStreamingTurn}
               focusPath={
                 openTabs.find((t) => t.kind === "git")?.focusPath ?? null
@@ -597,7 +713,10 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
               display: activeTab?.kind === "gitHistory" ? "flex" : "none",
             }}
           >
-            <GitHistoryPanelContent agentId={agentId} />
+            <GitHistoryPanelContent
+              agentId={agentId}
+              workspaceId={projectWorkspaceId}
+            />
           </div>
         )}
 
@@ -633,7 +752,12 @@ const ChatDockPanel: React.FC<ChatDockPanelProps> = ({
                 </div>
               }
             >
-              <TerminalPage embedded isVisible={terminalVisible} />
+              <TerminalPage
+                embedded
+                headerMode={projectFramed ? "seamless-none" : "chrome"}
+                isVisible={terminalVisible}
+                workspaceId={projectWorkspaceId}
+              />
             </Suspense>
           </div>
         )}

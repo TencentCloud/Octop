@@ -44,7 +44,7 @@ vi.mock("@/context/BackupOperationContext", () => ({
 }));
 
 vi.mock("@/context/LayoutModeContext", () => ({
-  useLayoutMode: () => ({ layoutMode: "classic" }),
+  useLayoutMode: () => ({ layoutMode: "classic", setLayoutMode: vi.fn() }),
 }));
 
 vi.mock("@/components/PwaUpdatePrompt", () => ({
@@ -63,15 +63,22 @@ vi.mock("@/utils/permissions", () => ({
   routeNeedsPermission: () => false,
 }));
 
+vi.mock("../ProjectWorkspaceLayout", () => ({
+  default: ({ children }: { children: ReactNode }) => (
+    <div data-testid="project-workspace-layout">{children}</div>
+  ),
+}));
+
 vi.mock("@/routes", () => ({
   routeConfigs: [
     { path: "/chat", useWrapper: true },
+    { path: "/projects", useWrapper: true },
     { path: "/tasks", element: <div data-testid="tasks-page" /> },
   ],
   resolveSelectedKey: (path: string) => path.slice(1),
-  FULLSCREEN_PATHS: new Set(["/chat"]),
-  MOBILE_FULLSCREEN_PATHS: new Set(["/chat"]),
-  SELF_HEADER_PATHS: new Set(["/chat"]),
+  FULLSCREEN_PATHS: new Set(["/chat", "/projects"]),
+  MOBILE_FULLSCREEN_PATHS: new Set(["/chat", "/projects"]),
+  SELF_HEADER_PATHS: new Set(["/chat", "/projects"]),
   isWorkbenchPath: () => false,
 }));
 
@@ -209,6 +216,15 @@ describe("MainLayout 共享顶栏", () => {
     state.desktopChrome = "windows";
     const { container } = render(<MainLayout />);
     expect(container.querySelector(".octop-shell-drag-band")).toBeNull();
+  });
+
+  it("/projects 路由在 layoutMode 为 classic 时仍渲染 ProjectWorkspaceLayout", async () => {
+    state.pathname = "/projects";
+    render(<MainLayout />);
+    expect(
+      await screen.findByTestId("project-workspace-layout"),
+    ).toBeInTheDocument();
+    expect(await screen.findByTestId("chat-page")).toBeInTheDocument();
   });
 
   describe.each(routeCases)("$path 路由", ({ path, page }) => {

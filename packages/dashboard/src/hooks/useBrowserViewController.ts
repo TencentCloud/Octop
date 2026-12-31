@@ -1,4 +1,5 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
+import { useCommittedRef } from "@octop/ui";
 import type { RefObject } from "react";
 import type { BrowserViewerHandle } from "../components/BrowserViewer";
 
@@ -85,7 +86,7 @@ export function useBrowserViewController({
   // a stable identity even when those inline functions are recreated each
   // render. Only ``resolveViewport`` (which changes with the viewport mode)
   // stays in the dependency list.
-  const cfgRef = useRef({
+  const cfgRef = useCommittedRef({
     isMobile,
     defaultViewport,
     onError,
@@ -93,14 +94,6 @@ export function useBrowserViewController({
     onAfterConnect,
     bridgeConnectionId,
   });
-  cfgRef.current = {
-    isMobile,
-    defaultViewport,
-    onError,
-    onBeforeConnect,
-    onAfterConnect,
-    bridgeConnectionId,
-  };
 
   const startStream = useCallback(
     (sessionId: string, targetUrl = "") => {
@@ -142,7 +135,7 @@ export function useBrowserViewController({
       );
       after?.(sessionId);
     },
-    [containerRef, viewerRef, connect, resolveViewport],
+    [cfgRef, containerRef, viewerRef, connect, resolveViewport],
   );
 
   return { startStream };

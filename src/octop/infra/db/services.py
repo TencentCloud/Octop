@@ -31,6 +31,7 @@ from octop.infra.db.repos.profile_avatars import ProfileAvatarRepo
 from octop.infra.db.repos.providers import ProviderRepo
 from octop.infra.db.repos.published_experts import PublishedExpertRepo
 from octop.infra.db.repos.resource_group_grants import ResourceGroupGrantRepo
+from octop.infra.db.repos.sandbox_bindings import SandboxBindingRepo
 from octop.infra.db.repos.search_outbox import SearchOutboxRepo
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.db.repos.sessions import SessionRepo
@@ -50,6 +51,7 @@ from octop.infra.db.repos.user_totp import UserTotpRepo
 from octop.infra.db.repos.user_webauthn import UserWebauthnRepo
 from octop.infra.db.repos.users import UserRepo
 from octop.infra.db.repos.voice_providers import VoiceProviderRepo
+from octop.infra.db.repos.workspaces import WorkspaceRepo
 from octop.infra.utils.paths import PathLayout
 
 
@@ -95,6 +97,8 @@ class RepoBundle:
     auth_challenge_repo: AuthChallengeRepo
     profile_avatar_repo: ProfileAvatarRepo
     control_file_repo: ControlFileRepo
+    sandbox_binding_repo: SandboxBindingRepo
+    workspace_repo: WorkspaceRepo | None = None
 
     @classmethod
     def from_pool(cls, db: DatabasePool) -> RepoBundle:
@@ -140,6 +144,8 @@ class RepoBundle:
             auth_challenge_repo=AuthChallengeRepo(db),
             profile_avatar_repo=ProfileAvatarRepo(db),
             control_file_repo=ControlFileRepo(db),
+            workspace_repo=WorkspaceRepo(db),
+            sandbox_binding_repo=SandboxBindingRepo(db),
         )
 
 
@@ -292,6 +298,17 @@ class SharedServices:
     @property
     def control_file_repo(self) -> ControlFileRepo:
         return self.repos.control_file_repo
+
+    @property
+    def workspace_repo(self) -> WorkspaceRepo:
+        repo = self.repos.workspace_repo
+        if repo is None:
+            return WorkspaceRepo(self.repos.db)
+        return repo
+
+    @property
+    def sandbox_binding_repo(self) -> SandboxBindingRepo:
+        return self.repos.sandbox_binding_repo
 
     def avatars(self, kind: str) -> Any:
         from octop.infra.users.profile_avatar import AvatarNamespace

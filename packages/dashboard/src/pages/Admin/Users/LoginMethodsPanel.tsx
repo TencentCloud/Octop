@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -18,6 +17,7 @@ import {
   Tooltip,
   Typography,
   cn,
+  useCommittedRef,
 } from "@octop/ui";
 import { KeyRound, Network, Settings2, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -146,25 +146,26 @@ export default function LoginMethodsPanel({
     initialProvider,
   );
 
-  const tRef = useRef(t);
-  tRef.current = t;
+  const tRef = useCommittedRef(t);
 
-  const loadSettings = useCallback(async (showSpinner = false) => {
-    if (showSpinner) setLoading(true);
-    try {
-      setSettings(await authApi.getLoginSettings());
-    } catch (error) {
-      message.error(
-        apiErrorMessage(
-          error,
-          tRef.current("adminUsers.loginSettings.loadFailed"),
-          tRef.current,
-        ),
-      );
-    } finally {
+  const loadSettings = useCallback(
+    async (showSpinner = false) => {
+      if (showSpinner) setLoading(true);
+      try {
+        setSettings(await authApi.getLoginSettings());
+      } catch (error) {
+        message.error(
+          apiErrorMessage(
+            error,
+            tRef.current("adminUsers.loginSettings.loadFailed"),
+            tRef.current,
+          ),
+        );
+      }
       if (showSpinner) setLoading(false);
-    }
-  }, []);
+    },
+    [tRef],
+  );
 
   useEffect(() => {
     void loadSettings(true);
@@ -206,20 +207,18 @@ export default function LoginMethodsPanel({
 
   const applyLocalToggle = async (next: boolean) => {
     setTogglingKind("local");
+    const toast = next
+      ? t("adminUsers.loginSettings.localEnabledToast")
+      : t("adminUsers.loginSettings.localDisabledToast");
     try {
       setSettings(await authApi.putLoginSettings(next));
-      message.success(
-        next
-          ? t("adminUsers.loginSettings.localEnabledToast")
-          : t("adminUsers.loginSettings.localDisabledToast"),
-      );
+      message.success(toast);
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("adminUsers.loginSettings.saveFailed"), t),
       );
-    } finally {
-      setTogglingKind(null);
     }
+    setTogglingKind(null);
   };
 
   const handleLocalSwitchChange = (next: boolean) => {
@@ -260,14 +259,18 @@ export default function LoginMethodsPanel({
       return;
     }
     setTogglingKind(meta.kind);
+    const name = overview?.display_name?.trim() || t(meta.titleKey);
+    const toast = next
+      ? t("adminSso.statusEnabled", { name })
+      : t("adminSso.statusDisabled");
+    const isOauthApp =
+      meta.kind === "feishu" ||
+      meta.kind === "wecom" ||
+      meta.kind === "dingtalk";
     try {
       if (meta.kind === "tencent_cloud") {
         await tencentCloudAuthApi.putAdminConfig({ enabled: next });
-      } else if (
-        meta.kind === "feishu" ||
-        meta.kind === "wecom" ||
-        meta.kind === "dingtalk"
-      ) {
+      } else if (isOauthApp) {
         await ssoApi.putOauthProvider(meta.kind, { enabled: next });
       } else if (meta.kind === "oidc") {
         await ssoApi.putOidcConfig({ enabled: next });
@@ -275,20 +278,14 @@ export default function LoginMethodsPanel({
         await ssoApi.putLdapConfig({ enabled: next });
       }
       await loadSettings(false);
-      const name = overview?.display_name?.trim() || t(meta.titleKey);
-      message.success(
-        next
-          ? t("adminSso.statusEnabled", { name })
-          : t("adminSso.statusDisabled"),
-      );
+      message.success(toast);
     } catch (error) {
       message.error(apiErrorMessage(error, t("adminSso.saveFailed"), t));
       if (next) {
         setActiveDrawer(meta.drawerKind);
       }
-    } finally {
-      setTogglingKind(null);
     }
+    setTogglingKind(null);
   };
 
   const drawerMeta = useMemo(
@@ -317,6 +314,8 @@ export default function LoginMethodsPanel({
     setActiveDrawer(null);
     void loadSettings(false);
   };
+
+  const isContainedDrawer = activeDrawer === "oidc" || activeDrawer === "ldap";
 
   return (
     <div className={cn(PANEL_SHELL_CLASS, "w-full pb-6")}>
@@ -583,9 +582,23 @@ export default function LoginMethodsPanel({
         onClose={closeDrawer}
         width={700}
         destroyOnHidden
-        styles={{ body: { padding: "16px 20px 28px" } }}
+        classNames={{
+          body: isContainedDrawer
+            ? "md:flex md:flex-col md:overflow-hidden"
+            : undefined,
+        }}
+        styles={{
+          body: {
+            padding: isContainedDrawer ? "16px 20px 20px" : "16px 20px 28px",
+          },
+        }}
       >
-        <div className="[&_.grid]:grid-cols-1! [&_aside]:static! [&_aside]:order-[-1]! [&_aside]:col-start-auto! [&_aside]:row-start-auto!">
+        <div
+          className={cn(
+            "[&_.grid]:grid-cols-1! [&_aside]:static! [&_aside]:order-[-1]! [&_aside]:col-start-auto! [&_aside]:row-start-auto!",
+            isContainedDrawer && "md:flex md:min-h-0 md:flex-1 md:flex-col",
+          )}
+        >
           {activeDrawer === "tencent_cloud" ? (
             <TencentCloudConfigContent
               isLastActiveMethod={isLastActiveAlternative("tencent_cloud")}

@@ -129,4 +129,31 @@ describe("navigateToAgent", () => {
     expect(getSnapshot(THREAD).messages).toHaveLength(1);
     expect(getSnapshot(EMPTY_CHAT_SESSION_KEY).messages).toHaveLength(0);
   });
+
+  it("navigates under chatBasePath when provided", async () => {
+    const { result } = renderHook(
+      () =>
+        useChatSessionActions({
+          chatBasePath: "/projects",
+          resolvedAgentId: "ws_1",
+          activeThreadId: THREAD,
+          sessions: [],
+          isMobile: false,
+          setActiveAgent: vi.fn(),
+          setSidebarOpen: vi.fn(),
+          setSelectedModel: vi.fn(),
+          setHasBrowserTool: vi.fn(),
+          deleteSession: vi.fn().mockResolvedValue(true),
+          clearMessages: vi.fn(),
+          resetNavForAgentSwitch: vi.fn(),
+          markInitialNavDone: vi.fn(),
+        }),
+      { wrapper },
+    );
+
+    await act(async () => {
+      result.current.handleNewChat();
+    });
+    expect(navigateMock).toHaveBeenCalledWith("/projects/ws_1");
+  });
 });

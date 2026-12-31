@@ -1,31 +1,27 @@
-import { Button, Form, Input, Select, Switch, Alert } from "@octop/ui";
+import { Form, Input, Select, Switch, Alert } from "@octop/ui";
 import {
   ResourceVisibilityFields,
   ResourceVisibilityGate,
 } from "@/components/ResourceVisibilityFields";
 import { TextAssistBar } from "@/components/TextAssistBar";
-import { MAIL_PROVIDERS } from "@/components/connectorDefs";
 import { CALDAV_PROVIDERS } from "./caldavProviders";
 import { isDifyMcpServerUrl } from "./guidedConnectorUtils";
 import {
-  FEISHU_USER_AUTH_BOX_CLASS,
-  FEISHU_USER_AUTH_HINT_CLASS,
-  FEISHU_USER_AUTH_TITLE_CLASS,
   FORM_OPTIONS_CLASS,
   FORM_OPTION_COPY_CLASS,
   FORM_OPTION_COPY_NONE_CLASS,
   FORM_OPTION_HINT_CLASS,
   FORM_OPTION_ROW_CLASS,
   FORM_OPTION_ROW_VISIBILITY_CLASS,
-  QUICK_AUTH_BAR_CLASS,
   SWITCH_LABEL_CLASS,
 } from "./connectorStyles";
 import {
-  CONFIGURED_BADGE_CLASS,
   authCodeGuideLabel,
   configuredExtra,
   secretFieldRules,
 } from "./connectorConfigModel";
+import { ConnectorPlatformAuthFields } from "./ConnectorPlatformAuthFields";
+import { ConnectorOAuthMailFields } from "./ConnectorOAuthMailFields";
 import { useTranslation } from "react-i18next";
 
 export function ConnectorConfigFields<M extends Record<string, any>>({
@@ -260,440 +256,36 @@ export function ConnectorConfigFields<M extends Record<string, any>>({
         </>
       )}
 
-      {entry.kind === "feishu-cli" && (
-        <>
-          <Form.Item name="default_as" hidden>
-            <Input />
-          </Form.Item>
-          <Form.Item name="cli_config_key" hidden>
-            <Input />
-          </Form.Item>
-          <Form.Item
-            name="app_id"
-            label={t("connectors.feishuAppId", "App ID")}
-            rules={[{ required: true }]}
-            extra={
-              !hideFieldGuide && manualUrl ? (
-                <a href={manualUrl} target="_blank" rel="noreferrer">
-                  {t(
-                    "connectors.feishuAppCredDoc",
-                    "在飞书开放平台创建应用并获取 App ID / App Secret",
-                  )}
-                </a>
-              ) : undefined
-            }
-          >
-            <Input
-              placeholder={t(
-                "connectors.feishuAppIdPlaceholder",
-                "例如 cli_xxxxxxxx",
-              )}
-            />
-          </Form.Item>
-          <Form.Item
-            name="app_secret"
-            label={t("connectors.feishuAppSecret", "App Secret")}
-            rules={secretFieldRules(secretRequired)}
-            extra={configuredExtra(preview, "app_secret_configured", t)}
-          >
-            <Input.Password
-              autoComplete="new-password"
-              placeholder={
-                hasStoredCredentials
-                  ? t("connectors.secretPlaceholder", "留空表示不修改")
-                  : t(
-                      "connectors.feishuAppSecretPlaceholder",
-                      "飞书应用 App Secret",
-                    )
-              }
-            />
-          </Form.Item>
-          <div className={FEISHU_USER_AUTH_BOX_CLASS}>
-            <div className={FEISHU_USER_AUTH_TITLE_CLASS}>
-              {t("connectors.feishuUserAuthTitle", "飞书账号授权")}
-            </div>
-            <p className="m-0 text-xs leading-[1.55] text-muted-foreground">
-              {t(
-                "connectors.feishuUserAuthWhy",
-                "上方 App ID / Secret 只代表应用（Bot）。文档搜索、访问你云空间里的个人文档和日程等，必须以你的飞书账号身份调用，因此需要额外授权一次。授权后 Agent 只能访问你本人有权限的内容。",
-              )}
-            </p>
-            <div className={FEISHU_USER_AUTH_HINT_CLASS}>
-              {feishuAuthNeedsReauth
-                ? t(
-                    "connectors.feishuUserAuthExpired",
-                    "用户授权已失效，请重新登录授权。",
-                  )
-                : feishuUserReady
-                  ? t("connectors.feishuUserAuthReady", "已授权，可搜索文档。")
-                  : feishuUserAuth
-                    ? t(
-                        "connectors.feishuUserAuthPendingHint",
-                        "请在弹出的页面完成授权，然后点「我已授权」。",
-                      )
-                    : t(
-                        "connectors.feishuUserAuthHint",
-                        "点击登录授权，完成后点「我已授权」。",
-                      )}
-            </div>
-            {feishuUserReady && feishuRefreshExpiresAt && (
-              <div className={FEISHU_USER_AUTH_HINT_CLASS}>
-                {t(
-                  "connectors.feishuUserAuthRefreshUntil",
-                  "刷新令牌约有效至 {{time}}（到期后需重新授权）",
-                  { time: feishuRefreshExpiresAt },
-                )}
-              </div>
-            )}
-            <div className={QUICK_AUTH_BAR_CLASS}>
-              <Button
-                type={
-                  feishuUserReady && !feishuAuthNeedsReauth
-                    ? "default"
-                    : "primary"
-                }
-                loading={feishuUserAuthBusy}
-                onClick={() => void handleFeishuUserAuthStart()}
-              >
-                {feishuUserReady || feishuAuthNeedsReauth
-                  ? t("connectors.feishuUserAuthAgain", "重新授权")
-                  : t("connectors.feishuUserAuthStart", "登录授权")}
-              </Button>
-              {feishuUserAuth && (
-                <Button
-                  type="primary"
-                  loading={feishuUserAuthBusy}
-                  onClick={() => void handleFeishuUserAuthComplete()}
-                >
-                  {t("connectors.feishuUserAuthConfirm", "我已授权")}
-                </Button>
-              )}
-            </div>
-            {feishuUserAuth && (
-              <button
-                type="button"
-                className="cursor-pointer self-start border-0 bg-transparent p-0 text-xs text-primary underline underline-offset-2"
-                onClick={() => openUrl(feishuUserAuth.verification_url)}
-              >
-                {t("connectors.feishuUserAuthReopen", "未弹出？再打开一次")}
-              </button>
-            )}
-          </div>
-        </>
-      )}
+      <ConnectorPlatformAuthFields
+        entry={entry}
+        preview={preview}
+        secretRequired={secretRequired}
+        hasStoredCredentials={hasStoredCredentials}
+        hideFieldGuide={hideFieldGuide}
+        manualUrl={manualUrl}
+        feishuUserAuth={feishuUserAuth}
+        feishuUserAuthBusy={feishuUserAuthBusy}
+        feishuUserReady={feishuUserReady}
+        feishuAuthNeedsReauth={feishuAuthNeedsReauth}
+        feishuRefreshExpiresAt={feishuRefreshExpiresAt}
+        openUrl={openUrl}
+        handleFeishuUserAuthStart={handleFeishuUserAuthStart}
+        handleFeishuUserAuthComplete={handleFeishuUserAuthComplete}
+      />
 
-      {entry.kind === "wecom-cli" && (
-        <>
-          <Form.Item
-            name="bot_id"
-            label={t("connectors.wecomBotId", "Bot ID")}
-            rules={[{ required: true }]}
-            extra={
-              !hideFieldGuide && manualUrl ? (
-                <a href={manualUrl} target="_blank" rel="noreferrer">
-                  {t(
-                    "connectors.wecomBotCredDoc",
-                    "在企业微信开放平台获取智能机器人 Bot ID / Secret",
-                  )}
-                </a>
-              ) : undefined
-            }
-          >
-            <Input
-              placeholder={t(
-                "connectors.wecomBotIdPlaceholder",
-                "企业微信智能机器人 Bot ID",
-              )}
-            />
-          </Form.Item>
-          <Form.Item
-            name="bot_secret"
-            label={t("connectors.wecomBotSecret", "Secret")}
-            rules={secretFieldRules(secretRequired)}
-            extra={configuredExtra(preview, "bot_secret_configured", t)}
-          >
-            <Input.Password
-              autoComplete="new-password"
-              placeholder={
-                hasStoredCredentials
-                  ? t("connectors.secretPlaceholder", "留空表示不修改")
-                  : t(
-                      "connectors.wecomBotSecretPlaceholder",
-                      "企业微信机器人 Secret",
-                    )
-              }
-            />
-          </Form.Item>
-        </>
-      )}
-
-      {entry.auth_kind === "api_key" &&
-        entry.kind !== "feishu-cli" &&
-        entry.kind !== "wecom-cli" && (
-          <>
-            <Form.Item
-              name="api_key"
-              label={t("connectors.apiKey", "API Key")}
-              rules={secretFieldRules(secretRequired)}
-              extra={
-                configuredExtra(preview, "api_key_configured", t) ??
-                (!hideFieldGuide && manualUrl ? (
-                  <a href={manualUrl} target="_blank" rel="noreferrer">
-                    {t("connectors.apiKeyDoc", "查看如何获取 API Key")}
-                  </a>
-                ) : undefined)
-              }
-            >
-              <Input.Password
-                autoComplete="new-password"
-                placeholder={
-                  hasStoredCredentials
-                    ? t("connectors.secretPlaceholder", "留空表示不修改")
-                    : entry.kind === "tencent-ima"
-                      ? t(
-                          "connectors.imaApiKeyPlaceholder",
-                          "从 IMA 配置页复制（仅展示一次）",
-                        )
-                      : t("connectors.apiKeyPlaceholder", "粘贴 API Key")
-                }
-              />
-            </Form.Item>
-            {entry.kind === "tencent-ima" && (
-              <Form.Item
-                name="client_id"
-                label="Client ID"
-                rules={[{ required: true }]}
-              >
-                <Input
-                  placeholder={t(
-                    "connectors.imaClientIdPlaceholder",
-                    "从 IMA 配置页复制",
-                  )}
-                />
-              </Form.Item>
-            )}
-            {entry.kind === "tencent-lexiang" && (
-              <Form.Item
-                name="client_id"
-                label={t(
-                  "connectors.lexiangCompanyFrom",
-                  "企业标识 (company_from)",
-                )}
-                rules={[{ required: true }]}
-              >
-                <Input
-                  placeholder={t(
-                    "connectors.lexiangCompanyFromPlaceholder",
-                    "从乐享凭证页复制",
-                  )}
-                />
-              </Form.Item>
-            )}
-          </>
-        )}
-
-      {entry.auth_kind === "oauth2" && (
-        <>
-          <Form.Item name="access_token" hidden>
-            <Input />
-          </Form.Item>
-          <Form.Item name="refresh_token" hidden>
-            <Input />
-          </Form.Item>
-          <Form.Item name="expires_at" hidden>
-            <Input />
-          </Form.Item>
-          <Form.Item name="oauth_client_id" hidden>
-            <Input />
-          </Form.Item>
-          <Form.Item name="oauth_client_secret" hidden>
-            <Input />
-          </Form.Item>
-          <Form.Item name="openid" hidden>
-            <Input />
-          </Form.Item>
-          {preview?.oauth_configured && !showManual && (
-            <div className={CONFIGURED_BADGE_CLASS}>
-              {t("connectors.oauthConfigured", "已授权，可直接探测或保存")}
-            </div>
-          )}
-          {entry.kind === "qcc" &&
-            preview?.api_key_configured &&
-            !showManual && (
-              <div className={CONFIGURED_BADGE_CLASS}>
-                {t(
-                  "connectors.qccApiKeyConfigured",
-                  "已配置 API Key，可直接探测或保存",
-                )}
-              </div>
-            )}
-          {entry.oauth_ready &&
-            hasOAuthPopup &&
-            !preview?.oauth_configured &&
-            !(entry.kind === "qcc" && preview?.api_key_configured) && (
-              <div
-                style={{
-                  fontSize: 13,
-                  color: "var(--muted-foreground)",
-                  marginBottom: 8,
-                }}
-              >
-                {entry.kind === "qcc"
-                  ? t(
-                      "connectors.qccOauthHint",
-                      "点击「一键授权」完成登录后将自动保存；也可打开授权页获取 API Key 后粘贴",
-                    )
-                  : t(
-                      "connectors.oauthHint",
-                      "点击「一键授权」完成登录后将自动保存；也可手动粘贴 Token",
-                    )}
-              </div>
-            )}
-          {entry.kind === "qcc" ? (
-            <Form.Item
-              name="api_key"
-              label={t("connectors.qccApiKey", "API Key")}
-              extra={configuredExtra(preview, "api_key_configured", t)}
-            >
-              <Input.Password
-                autoComplete="new-password"
-                placeholder={
-                  preview?.api_key_configured
-                    ? t("connectors.secretPlaceholder", "留空表示不修改")
-                    : t("connectors.qccApiKeyPlaceholder", "粘贴企查查 API Key")
-                }
-              />
-            </Form.Item>
-          ) : (
-            <>
-              <div
-                className="mt-2 cursor-pointer text-[13px] text-muted-foreground hover:text-muted-foreground"
-                onClick={() => setShowManual((v: boolean) => !v)}
-                role="button"
-                tabIndex={0}
-              >
-                {showManual
-                  ? t("connectors.hideManual", "收起手动输入")
-                  : t("connectors.showManual", "手动粘贴 Token")}
-              </div>
-              {showManual && (
-                <Form.Item
-                  name="access_token_manual"
-                  label={t("connectors.accessTokenManual", "Access Token")}
-                  extra={
-                    manualUrl ? (
-                      <a href={manualUrl} target="_blank" rel="noreferrer">
-                        {t("connectors.manualTokenDoc", "手动获取 Token 文档")}
-                      </a>
-                    ) : undefined
-                  }
-                >
-                  <Input.Password
-                    autoComplete="new-password"
-                    onChange={(e) =>
-                      form.setFieldValue("access_token", e.target.value)
-                    }
-                  />
-                </Form.Item>
-              )}
-            </>
-          )}
-        </>
-      )}
-
-      {entry.auth_kind === "imap_app_password" && (
-        <>
-          <Form.Item
-            name="mail_provider"
-            label={t("connectors.mailProvider", "邮箱服务商")}
-            initialValue="qq"
-          >
-            <Select
-              options={MAIL_PROVIDERS.map((item) => ({
-                value: item.id,
-                label: t(`connectors.mailProviders.${item.id}`),
-              }))}
-            />
-          </Form.Item>
-          <Form.Item
-            name="email"
-            label={t("connectors.email", "邮箱地址")}
-            rules={[{ required: true }]}
-          >
-            <Input placeholder={selectedMailProvider.emailPlaceholder} />
-          </Form.Item>
-          <Form.Item
-            name="password"
-            label={t("connectors.authCode", "授权码")}
-            rules={secretFieldRules(secretRequired)}
-            extra={
-              configuredExtra(preview, "password_configured", t) ??
-              (selectedMailProvider.guideUrl ? (
-                <a
-                  href={selectedMailProvider.guideUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t("connectors.personalMailAuthGuide", "如何获取邮箱授权码")}
-                </a>
-              ) : undefined)
-            }
-          >
-            <Input.Password
-              autoComplete="new-password"
-              placeholder={
-                hasStoredCredentials
-                  ? t("connectors.secretPlaceholder", "留空表示不修改")
-                  : undefined
-              }
-            />
-          </Form.Item>
-          {mailProvider === "custom" && (
-            <>
-              <Form.Item
-                name="imap_host"
-                label={t("connectors.imapHost", "IMAP 服务器")}
-                rules={[{ required: true }]}
-              >
-                <Input placeholder="imap.example.com" />
-              </Form.Item>
-              <Form.Item
-                name="smtp_host"
-                label={t("connectors.smtpHost", "SMTP 服务器")}
-                rules={[{ required: true }]}
-              >
-                <Input placeholder="smtp.example.com" />
-              </Form.Item>
-            </>
-          )}
-        </>
-      )}
-
-      {entry.auth_kind === "api_credentials" && (
-        <>
-          <Form.Item name="app_id" label="AppId" rules={[{ required: true }]}>
-            <Input placeholder="企业 ID / AppId" />
-          </Form.Item>
-          <Form.Item name="sdk_id" label="SdkId" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item
-            name="secret_key"
-            label="Secret"
-            rules={secretFieldRules(secretRequired)}
-            extra={configuredExtra(preview, "secret_key_configured", t)}
-          >
-            <Input.Password
-              autoComplete="new-password"
-              placeholder={
-                hasStoredCredentials
-                  ? t("connectors.secretPlaceholder", "留空表示不修改")
-                  : undefined
-              }
-            />
-          </Form.Item>
-        </>
-      )}
+      <ConnectorOAuthMailFields
+        entry={entry}
+        form={form}
+        showManual={showManual}
+        setShowManual={setShowManual}
+        hasOAuthPopup={hasOAuthPopup}
+        manualUrl={manualUrl}
+        preview={preview}
+        secretRequired={secretRequired}
+        hasStoredCredentials={hasStoredCredentials}
+        mailProvider={mailProvider}
+        selectedMailProvider={selectedMailProvider}
+      />
 
       <div className={FORM_OPTIONS_CLASS}>
         <div className={FORM_OPTION_ROW_CLASS}>

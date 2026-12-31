@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { App as AntdApp } from "@octop/ui";
+import { App as UiApp } from "@octop/ui";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -108,7 +108,7 @@ describe("KnowledgeMoveModal", () => {
     );
 
     render(
-      <AntdApp>
+      <UiApp>
         <KnowledgeMoveModal
           open
           target={targetFolder}
@@ -130,7 +130,7 @@ describe("KnowledgeMoveModal", () => {
           onCancel={vi.fn()}
           onConfirm={onConfirm}
         />
-      </AntdApp>,
+      </UiApp>,
     );
 
     // Current base reused from cache; kb-2 NOT fetched yet!

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Alert, Button, Spin, cn } from "@octop/ui";
 import { CircleCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -33,11 +33,7 @@ export function AgentlyAuth({
   const [checking, setChecking] = useState(false);
   const [revision, setRevision] = useState(0);
   const mounted = useRef(false);
-  const changed = useRef(onChanged);
-
-  useEffect(() => {
-    changed.current = onChanged;
-  }, [onChanged]);
+  const notifyChanged = useEffectEvent(onChanged);
 
   useEffect(() => {
     mounted.current = true;
@@ -59,7 +55,7 @@ export function AgentlyAuth({
         if (result.status === "pending") {
           timer = setTimeout(() => void check(), 2000);
         } else {
-          changed.current();
+          notifyChanged();
         }
       } catch (err) {
         if (active) setError(err);

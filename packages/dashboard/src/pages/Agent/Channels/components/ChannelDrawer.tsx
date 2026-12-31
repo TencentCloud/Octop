@@ -1,37 +1,25 @@
 import {
-  Alert,
-  Button,
   Form,
   Input,
-  Popconfirm,
   Segmented,
-  Select,
   Spin,
-  cn,
   Sheet,
   SheetContent,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
   type FormInstance,
 } from "@octop/ui";
-import { Activity } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ManagedConnectorAlert } from "./ManagedConnectorAlert";
 import {
-  isPluginChannelKind,
   CHANNEL_FIELDS,
   CHANNEL_ICONS,
-  CHANNEL_KEYS,
   CHANNEL_LABELS,
-  CHANNEL_DESCRIPTIONS,
   CHANNEL_LABEL_KEYS,
   CHANNEL_URLS,
   DEFAULT_CHANNEL_DISPLAY_CONFIG,
   applyQqChannelSaveConfig,
   DEFAULT_QQ_GROUP_CONTEXT_CONFIG,
-  normalizeChannelFieldValue,
   normalizeQqGroupContextConfig,
   type ChannelKey,
 } from "@/constants/channels";
@@ -45,10 +33,17 @@ import {
 } from "./ChannelDrawerFields";
 import { ChannelQrPanels } from "./ChannelQrPanels";
 import {
-  YUANBAO_DEFAULT_API_DOMAIN,
-  YUANBAO_DEFAULT_WS_URL,
-  type QrPhase,
-} from "./channelQrShared";
+  ChannelDrawerFooter,
+  ChannelManualConfigSection,
+} from "./ChannelManualConfigSection";
+import {
+  buildChannelConfigFromForm,
+  buildQrAutoSavePayload,
+  clearQrAutoSave,
+  hasRecentQrAutoSave,
+  markQrAutoSave,
+} from "./channelDrawerHelpers";
+import { type QrPhase } from "./channelQrShared";
 import { useChannelQrFlows } from "./useChannelQrFlows";
 
 export type { ChannelFormValues };
@@ -59,33 +54,6 @@ import {
   loadFormDraft,
   saveFormDraft,
 } from "@/utils/formDraft";
-
-/** QR auto-save keys (module-wide) so Strict Mode remounts don't double-submit. */
-const QR_AUTOSAVE_TTL_MS = 10 * 60 * 1000;
-const qrAutoSavedAt = new Map<string, number>();
-
-function hasRecentQrAutoSave(key: string): boolean {
-  const at = qrAutoSavedAt.get(key);
-  if (at == null) return false;
-  if (Date.now() - at > QR_AUTOSAVE_TTL_MS) {
-    qrAutoSavedAt.delete(key);
-    return false;
-  }
-  return true;
-}
-
-function markQrAutoSave(key: string) {
-  qrAutoSavedAt.set(key, Date.now());
-  if (qrAutoSavedAt.size <= 64) return;
-  const cutoff = Date.now() - QR_AUTOSAVE_TTL_MS;
-  for (const [k, t] of qrAutoSavedAt) {
-    if (t < cutoff) qrAutoSavedAt.delete(k);
-  }
-}
-
-function clearQrAutoSave(key: string) {
-  qrAutoSavedAt.delete(key);
-}
 
 // Channels that support QR quick-config
 const QUICK_CONFIG_CHANNELS: ChannelKey[] = [
@@ -317,77 +285,13 @@ export function ChannelDrawer({
   useEffect(() => {
     if (!open || isEdit || saving || autoSaveTriggeredRef.current) return;
 
-    const s = qrState;
-    let payload: {
-      kind: ChannelKey;
-      name: string;
-      config: Record<string, unknown>;
-    } | null = null;
-    let dedupeKey: string | null = null;
-
-    if (s.phase === "wecom_success") {
-      dedupeKey = `wecom:${s.botId}:${s.secret}`;
-      payload = {
-        kind: "wecom",
-        name: "wecom",
-        config: mergeDisplayConfig({ bot_id: s.botId, secret: s.secret }),
-      };
-    } else if (s.phase === "qq_success") {
-      dedupeKey = `qq:${s.appId}:${s.secret}`;
-      payload = {
-        kind: "qq",
-        name: "qq",
-        config: mergeDisplayConfig({
-          app_id: s.appId,
-          secret: s.secret,
-          group_context: getQqGroupContextConfig(),
-        }),
-      };
-    } else if (s.phase === "weixin_success") {
-      dedupeKey = `weixin:${s.accountId}:${s.token}`;
-      payload = {
-        kind: "weixin",
-        name: "weixin",
-        config: mergeDisplayConfig({
-          accounts: [
-            {
-              account_id: s.accountId || "weixin",
-              token: s.token,
-              base_url: s.baseUrl || "https://ilinkai.weixin.qq.com",
-              bot_uin: s.accountId || "",
-            },
-          ],
-          bot_uin: s.accountId || "",
-          token: s.token,
-          base_url: s.baseUrl || "https://ilinkai.weixin.qq.com",
-        }),
-      };
-    } else if (s.phase === "feishu_done") {
-      dedupeKey = `feishu:${s.appId}:${s.appSecret}`;
-      payload = {
-        kind: "feishu",
-        name: "feishu",
-        config: mergeDisplayConfig({
-          app_id: s.appId,
-          app_secret: s.appSecret,
-          ...(s.openId ? { open_id: s.openId } : {}),
-        }),
-      };
-    } else if (s.phase === "yuanbao_done") {
-      dedupeKey = `yuanbao:${s.appKey}:${s.appSecret}`;
-      payload = {
-        kind: "yuanbao",
-        name: "yuanbao",
-        config: mergeDisplayConfig({
-          app_key: s.appKey,
-          app_secret: s.appSecret,
-          api_domain: YUANBAO_DEFAULT_API_DOMAIN,
-          ws_url: YUANBAO_DEFAULT_WS_URL,
-        }),
-      };
-    }
-
-    if (!payload || !dedupeKey) return;
+    const result = buildQrAutoSavePayload(
+      qrState,
+      mergeDisplayConfig,
+      getQqGroupContextConfig,
+    );
+    if (!result) return;
+    const { payload, dedupeKey } = result;
     if (hasRecentQrAutoSave(dedupeKey)) return;
 
     markQrAutoSave(dedupeKey);
@@ -429,61 +333,15 @@ export function ChannelDrawer({
   };
 
   const handleFinish = (values: ChannelFormValues) => {
-    const {
-      kind,
-      __raw_config,
-      response_mode,
-      show_thinking,
-      show_tool_hints,
-      ...rest
-    } = values;
-    let config: Record<string, unknown> = {
-      response_mode:
-        response_mode ?? DEFAULT_CHANNEL_DISPLAY_CONFIG.response_mode,
-      show_thinking:
-        show_thinking ?? DEFAULT_CHANNEL_DISPLAY_CONFIG.show_thinking,
-      show_tool_hints:
-        show_tool_hints ?? DEFAULT_CHANNEL_DISPLAY_CONFIG.show_tool_hints,
-    };
-    if (hasSchema) {
-      for (const [k, v] of Object.entries(rest)) {
-        if (
-          k === "name" ||
-          k === "enabled" ||
-          k === "c2c_streaming" ||
-          v === undefined ||
-          v === null ||
-          v === ""
-        ) {
-          continue;
-        }
-        config[k] = normalizeChannelFieldValue(k, v);
-      }
-    } else if (__raw_config !== undefined) {
-      const trimmed = __raw_config.trim();
-      if (trimmed) {
-        try {
-          const parsed = JSON.parse(trimmed);
-          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-            config = parsed as Record<string, unknown>;
-          }
-        } catch {
-          return;
-        }
-      }
-    }
-    config = {
-      ...config,
-      response_mode:
-        response_mode ?? DEFAULT_CHANNEL_DISPLAY_CONFIG.response_mode,
-      show_thinking:
-        show_thinking ?? DEFAULT_CHANNEL_DISPLAY_CONFIG.show_thinking,
-      show_tool_hints:
-        show_tool_hints ?? DEFAULT_CHANNEL_DISPLAY_CONFIG.show_tool_hints,
-    };
-    applyQqChannelSaveConfig(config, kind);
+    const config = buildChannelConfigFromForm(values, hasSchema);
+    if (!config) return;
     void (async () => {
-      const ok = await onSubmit(kind, kind, config, values.enabled ?? false);
+      const ok = await onSubmit(
+        values.kind,
+        values.kind,
+        config,
+        values.enabled ?? false,
+      );
       if (ok) clearFormDraft(draftScope);
     })();
   };
@@ -502,7 +360,7 @@ export function ChannelDrawer({
         style={{ width: 520, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             <div className="flex items-center gap-2">
               {CHANNEL_ICONS[selectedKind] && (
                 <img
@@ -519,12 +377,7 @@ export function ChannelDrawer({
             </div>
           </SheetTitle>
         </SheetHeader>
-        <div
-          className={cn(
-            "min-h-0 flex-1 overflow-y-auto px-4 text-sm",
-            loadingConfig && "pb-4",
-          )}
-        >
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           {loadingConfig ? (
             <div
               style={{ display: "flex", justifyContent: "center", padding: 60 }}
@@ -595,137 +448,20 @@ export function ChannelDrawer({
                 )}
 
               {(configMode === "manual" || isEdit || !supportsQuickConfig) && (
-                <>
-                  {(introUrl || CHANNEL_DESCRIPTIONS[selectedKind]) && (
-                    <div className="relative mb-3.5 overflow-hidden rounded-lg border border-primary/35 bg-primary/10 px-3.5 py-3 before:pointer-events-none before:absolute before:-top-5 before:-right-5 before:size-20 before:rounded-full before:bg-primary before:opacity-[0.06] before:content-['']">
-                      <div className="min-w-0 flex-1">
-                        <div className="mb-2 text-[13px] leading-[1.55] text-muted-foreground">
-                          {CHANNEL_DESCRIPTIONS[selectedKind] ||
-                            t(`channels.intro_${selectedKind}`, kindLabel)}
-                        </div>
-                        {introUrl && (
-                          <a
-                            href={introUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="group inline-flex items-center gap-1.25 text-[13px] font-semibold tracking-[-0.01em] text-primary no-underline transition-all duration-150 hover:gap-1.75 hover:text-primary"
-                          >
-                            {t(
-                              isPluginChannelKind(selectedKind)
-                                ? "channels.viewPluginConfig"
-                                : "channels.getCredentials",
-                            )}
-                            <span className="text-sm transition-transform duration-150 group-hover:translate-x-0.5">
-                              &#8250;
-                            </span>
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  <Form.Item
-                    name="kind"
-                    label={t("channels.channelType")}
-                    rules={[{ required: true }]}
-                  >
-                    <Select
-                      disabled={isEdit}
-                      options={CHANNEL_KEYS.map((k) => ({
-                        value: k,
-                        label: CHANNEL_LABELS[k],
-                      }))}
-                    />
-                  </Form.Item>
-
-                  {isEdit && editing && (
-                    <Form.Item label="Channel ID">
-                      <Input value={editing.id} readOnly />
-                    </Form.Item>
-                  )}
-
-                  {isEdit && editing?.managed_connector && (
-                    <ManagedConnectorAlert
-                      managedConnector={editing.managed_connector}
-                      onRefresh={onProvisioned}
-                      onCloseDrawer={onClose}
-                    />
-                  )}
-
-                  {selectedKind === "discord" && (
-                    <Alert
-                      type="info"
-                      showIcon
-                      message={t("channels.discordSetupHelp")}
-                      style={{ marginBottom: 16 }}
-                    />
-                  )}
-                  {selectedKind === "telegram" && (
-                    <Alert
-                      type="info"
-                      showIcon
-                      message={t("channels.telegramSetupHelp")}
-                      style={{ marginBottom: 16 }}
-                    />
-                  )}
-                  {hasSchema ? (
-                    fields!.map((f) => (
-                      <FormItemForField
-                        key={f.name}
-                        field={f}
-                        editing={isEdit}
-                        helpInTooltip={
-                          selectedKind === "slack" ||
-                          selectedKind === "whatsapp"
-                        }
-                        secretKept={secretsSet.includes(f.name)}
-                        disabled={
-                          (selectedKind === "discord" &&
-                            f.name === "allowed_channel_ids" &&
-                            allowAllDiscordChannels) ||
-                          (selectedKind === "slack" &&
-                            f.name === "reply_broadcast" &&
-                            !slackReplyInThread)
-                        }
-                      />
-                    ))
-                  ) : (
-                    <Form.Item
-                      name="__raw_config"
-                      label="Config (JSON)"
-                      tooltip={t("channels.rawConfigTooltip")}
-                      rules={[
-                        {
-                          validator: (_, value) => {
-                            if (!value) return Promise.resolve();
-                            try {
-                              const parsed = JSON.parse(value);
-                              if (
-                                !parsed ||
-                                typeof parsed !== "object" ||
-                                Array.isArray(parsed)
-                              ) {
-                                return Promise.reject(
-                                  new Error(t("channels.jsonMustBeObject")),
-                                );
-                              }
-                              return Promise.resolve();
-                            } catch {
-                              return Promise.reject(
-                                new Error(t("channels.invalidJson")),
-                              );
-                            }
-                          },
-                        },
-                      ]}
-                    >
-                      <Input.TextArea
-                        rows={6}
-                        placeholder='{"app_id": "…", "app_secret": "…"}'
-                      />
-                    </Form.Item>
-                  )}
-                </>
+                <ChannelManualConfigSection
+                  selectedKind={selectedKind}
+                  kindLabel={kindLabel}
+                  introUrl={introUrl}
+                  isEdit={isEdit}
+                  editing={editing}
+                  hasSchema={hasSchema}
+                  fields={fields}
+                  secretsSet={secretsSet}
+                  allowAllDiscordChannels={allowAllDiscordChannels}
+                  slackReplyInThread={slackReplyInThread}
+                  onProvisioned={onProvisioned}
+                  onClose={onClose}
+                />
               )}
 
               <DisplaySettingsFields />
@@ -736,43 +472,20 @@ export function ChannelDrawer({
           )}
         </div>
         {!loadingConfig ? (
-          <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
-            <Button onClick={handleClose}>{t("common.cancel")}</Button>
-            {isEdit && onDelete && (
-              <Popconfirm
-                title={t("channels.deleteConfirmTitle", {
-                  name: editing?.id ?? "",
-                })}
-                okText={t("common.delete")}
-                cancelText={t("common.cancel")}
-                okButtonProps={{ danger: true }}
-                onConfirm={onDelete}
-              >
-                <Button danger loading={deleting}>
-                  {t("common.delete")}
-                </Button>
-              </Popconfirm>
-            )}
-            {(isEdit || configMode === "manual" || !supportsQuickConfig) &&
-              onTest && (
-                <Button
-                  icon={<Activity size={14} />}
-                  loading={testing}
-                  onClick={onTest}
-                >
-                  {t("channels.checkConnection")}
-                </Button>
-              )}
-            {showFooterSave && (
-              <Button
-                type="primary"
-                loading={saving}
-                onClick={() => form.submit()}
-              >
-                {t("common.save")}
-              </Button>
-            )}
-          </SheetFooter>
+          <ChannelDrawerFooter
+            isEdit={isEdit}
+            editing={editing}
+            configMode={configMode}
+            supportsQuickConfig={supportsQuickConfig}
+            saving={saving}
+            deleting={deleting}
+            testing={testing}
+            showFooterSave={showFooterSave}
+            onClose={handleClose}
+            onDelete={onDelete}
+            onTest={onTest}
+            onSubmit={() => form.submit()}
+          />
         ) : null}
       </SheetContent>
     </Sheet>

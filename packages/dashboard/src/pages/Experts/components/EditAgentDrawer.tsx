@@ -52,7 +52,7 @@ export default function EditAgentDrawer({
         style={{ width: expertDrawerWidth, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             <EditExpertDrawerTitle agent={agent} />
           </SheetTitle>
         </SheetHeader>

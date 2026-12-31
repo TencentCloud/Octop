@@ -669,6 +669,10 @@
     "INVITE_RATE_LIMITED": "邀请尝试次数过多，请稍后再试。",
     "WORKSPACE_ROOT_RESTRICTED": "所选存储根目录超出了该账号允许的范围。",
     "WORKSPACE_ROOT_CONTAINER_UNSUPPORTED": "容器环境下不能设置「允许的存储根目录」。",
+    "WORKSPACE_NOT_FOUND": "未找到该工作区。",
+    "WORKSPACE_DIR_MISSING": "工作区目录不存在或无法访问。",
+    "WORKSPACE_BACKEND_INCOMPATIBLE": "该专家使用隔离沙箱或远端存储后端，不支持绑定本地宿主目录。",
+    "WORKSPACE_OUTSIDE_AGENT_ROOT": "工作区目录超出了该专家允许的存储根目录范围。",
     "TOKEN_QUOTA_EXCEEDED": "该账号已达到 token 配额上限，请联系管理员提升额度（{used}/{quota}）。",
     "AGENT_QUOTA_EXCEEDED": "该账号已达到专家数量上限，请联系管理员提升额度（{used}/{quota}）。",
     "BACKEND_TYPE_NOT_ALLOWED": "该账号不能使用这些后端类型：{types}。",
@@ -1363,6 +1367,13 @@
           "user_generate": "连接显示名：{name}\n请仅根据显示名，为该云端协同连接写一句简短备注。"
         }
       },
+      "storage_backend": {
+        "note": {
+          "system": "你为存储或沙箱后端撰写简短备注，帮助管理员识别这个后端的用途。\n硬性规则：\n- 只输出备注正文，使用本提示词的目标语言（中文）。\n- 控制在 1–2 句。\n- 不要使用 markdown、标签、引号、问候或元评论。\n- 不要编造密钥、地址、桶名或未提及的环境信息。",
+          "user_polish": "存储后端名称：{name}\n请润色以下存储后端备注。尽量保持与草稿相同的语言；否则使用本指令的语言。\n\n---\n{text}\n---",
+          "user_generate": "存储后端名称：{name}\n请仅根据名称，为该存储后端写一句简短备注。"
+        }
+      },
       "user_group": {
         "description": {
           "system": "你为「用户分组」撰写简短管理说明。分组用来限制谁能看到共享资源，不授予编辑权。\n硬性规则：\n- 只输出描述正文，使用本提示词的目标语言（中文）。\n- 控制在 1–2 句。\n- 不要使用 markdown、标签、引号、问候或元评论。\n- 不要编造该分组并不具备的权限或编辑能力。",
@@ -1572,7 +1583,7 @@
   },
   "code_cli": {
     "create_coder": "没有可用专家。创建 Coder 吗？",
-    "harness_required": "请安装随 Octop Code Beta 提供的 octop-harness 包（需要 working_directory 支持）。",
+    "harness_required": "请安装支持 workspace_cwd 和并行审批的 Octop Code 配套 octop-harness 测试版。",
     "setup": {
       "welcome": "设置 Octop Code",
       "username": "管理员用户名",

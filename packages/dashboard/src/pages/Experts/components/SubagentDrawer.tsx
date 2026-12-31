@@ -233,10 +233,21 @@ export function SubagentDrawer({
         className="sm:max-w-none"
         style={{ width: "min(860px, 92vw)", maxWidth: "100vw" }}
       >
-        <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+        <SheetHeader className="shrink-0 flex-row items-center justify-between gap-3 border-b border-border p-4 pr-12">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {drawerTitle}
           </SheetTitle>
+          {!loading ? (
+            <Segmented
+              size="small"
+              value={editorTab}
+              onChange={(value) => handleEditorTabChange(value as EditorTab)}
+              options={[
+                { value: "form", label: t("subagents.editorForm") },
+                { value: "source", label: t("subagents.editorSource") },
+              ]}
+            />
+          ) : null}
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden text-sm">
           {loading ? (
@@ -250,21 +261,7 @@ export function SubagentDrawer({
               className="flex h-full min-h-0 flex-1 flex-col overflow-hidden"
               onFinish={handleSubmit}
             >
-              <div className="flex h-full min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-4">
-                <div className="flex shrink-0 justify-end">
-                  <Segmented
-                    size="small"
-                    value={editorTab}
-                    onChange={(value) =>
-                      handleEditorTabChange(value as EditorTab)
-                    }
-                    options={[
-                      { value: "form", label: t("subagents.editorForm") },
-                      { value: "source", label: t("subagents.editorSource") },
-                    ]}
-                  />
-                </div>
-
+              <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto p-4">
                 {editorTab === "form" ? (
                   <>
                     <div className="min-w-0 shrink-0">

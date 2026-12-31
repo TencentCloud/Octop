@@ -350,44 +350,46 @@ export default function SecuritySettingsPage() {
               title={t("security.tabToolGuard")}
               description={t("security.toolGuardDesc")}
             />
-            <div className={PANEL_BODY_CLASS}>
-              <div className="flex max-w-180 flex-wrap items-start gap-x-7 gap-y-3">
-                <Form.Item
-                  name="tool_guard_enabled"
-                  label={t("security.toolGuardEnable")}
-                  valuePropName="checked"
-                  className="mb-1"
-                >
-                  <Switch />
-                </Form.Item>
-                <Form.Item
-                  name="tool_guard_mode"
-                  label={t("security.toolGuardMode")}
-                  extra={t("security.toolGuardHint")}
-                  className="mb-1 min-w-[240px] flex-1"
-                >
-                  <Select
-                    options={[
-                      {
-                        value: "block",
-                        label: t("security.toolGuardBlock"),
-                      },
-                      {
-                        value: "require_approval",
-                        label: t("security.toolGuardRequireApproval"),
-                      },
-                      { value: "warn", label: t("security.toolGuardWarn") },
-                    ]}
-                  />
-                </Form.Item>
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:block max-md:overflow-visible">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pr-3 pb-3 max-md:block max-md:overflow-visible max-md:pr-0">
+                <div className="flex max-w-180 shrink-0 flex-wrap items-start gap-x-7 gap-y-3">
+                  <Form.Item
+                    name="tool_guard_enabled"
+                    label={t("security.toolGuardEnable")}
+                    valuePropName="checked"
+                    className="mb-1"
+                  >
+                    <Switch />
+                  </Form.Item>
+                  <Form.Item
+                    name="tool_guard_mode"
+                    label={t("security.toolGuardMode")}
+                    extra={t("security.toolGuardHint")}
+                    className="mb-1 min-w-60 flex-1"
+                  >
+                    <Select
+                      options={[
+                        {
+                          value: "block",
+                          label: t("security.toolGuardBlock"),
+                        },
+                        {
+                          value: "require_approval",
+                          label: t("security.toolGuardRequireApproval"),
+                        },
+                        { value: "warn", label: t("security.toolGuardWarn") },
+                      ]}
+                    />
+                  </Form.Item>
+                </div>
+                <div className="mt-2 flex min-h-0 flex-1 flex-col overflow-hidden border-t border-border pt-3 max-md:block max-md:overflow-visible">
+                  <h4 className="mt-0 mb-2 shrink-0 text-sm leading-[1.4] font-semibold text-foreground">
+                    {t("security.rulesSection")}
+                  </h4>
+                  <ToolGuardRulesPanel />
+                </div>
               </div>
-              <div className="mt-3 border-t border-border pt-3.5">
-                <h4 className="mt-0 mb-2.5 text-sm leading-[1.4] font-semibold text-foreground">
-                  {t("security.rulesSection")}
-                </h4>
-                <ToolGuardRulesPanel />
-              </div>
-              {saveFooter}
+              <div className="shrink-0 pr-3 pb-3 max-md:pr-0">{saveFooter}</div>
             </div>
           </>
         );

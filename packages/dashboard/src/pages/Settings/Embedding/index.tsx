@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  App,
   Select,
   Input,
   Button,
@@ -10,6 +9,8 @@ import {
   Progress,
   Alert,
   cn,
+  message,
+  Modal,
 } from "@octop/ui";
 
 import { Download, CheckCircle, AlertCircle } from "lucide-react";
@@ -50,7 +51,6 @@ const STATUS_BADGE_VARIANTS: Record<string, string> = {
 
 export default function EmbeddingPage() {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
 
   // State management.
   const [config, setConfig] = useState<EmbeddingConfig | null>(null);
@@ -155,7 +155,7 @@ export default function EmbeddingPage() {
 
   const handleDisableVectorSearch = useCallback(() => {
     if (!config || config.provider === "none") return;
-    modal.confirm({
+    Modal.confirm({
       title: t("embedding.disableVectorConfirmTitle"),
       content: t("embedding.disableVectorConfirmDesc"),
       okText: t("common.disable"),

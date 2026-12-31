@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { App, Tooltip } from "@octop/ui";
+import { Tooltip, message, useCommittedRef } from "@octop/ui";
 import { ArrowDownToLine, ArrowUpToLine, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -52,7 +52,6 @@ export default function KnowledgeCitationPanelContent({
   onActionsChange,
 }: KnowledgeCitationPanelContentProps) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const navigate = useNavigate();
   const currentUser = useCurrentUser();
   const currentUserKey = currentUser
@@ -61,8 +60,7 @@ export default function KnowledgeCitationPanelContent({
   const citationKey = `${currentUserKey}:${citation.kbId}:${citation.docId}`;
   const textBodyRef = useRef<HTMLDivElement | null>(null);
   const requestSeqRef = useRef(0);
-  const activeCitationKeyRef = useRef(citationKey);
-  activeCitationKeyRef.current = citationKey;
+  const activeCitationKeyRef = useCommittedRef(citationKey);
   const originalNotFoundKeyRef = useRef<string | null>(null);
 
   const [mode, setMode] = useState<PreviewMode>("text");
@@ -214,7 +212,7 @@ export default function KnowledgeCitationPanelContent({
       }
       controller.abort();
     };
-  }, [citation, citationKey, currentUserKey, loadTextPreview, message, t]);
+  }, [citation, citationKey, currentUserKey, loadTextPreview, t]);
 
   useEffect(() => {
     if (!richMissing) return;
@@ -230,7 +228,7 @@ export default function KnowledgeCitationPanelContent({
     return () => {
       cancelled = true;
     };
-  }, [citation, loadTextPreview, message, richMissing, t]);
+  }, [citation, loadTextPreview, richMissing, t]);
 
   const fetchBlob = useCallback(
     async (
@@ -265,7 +263,7 @@ export default function KnowledgeCitationPanelContent({
         throw error;
       }
     },
-    [citation.docId, citation.kbId, citationKey],
+    [activeCitationKeyRef, citation.docId, citation.kbId, citationKey],
   );
 
   const downloadOriginal = useCallback(async () => {
@@ -293,13 +291,13 @@ export default function KnowledgeCitationPanelContent({
       }
     }
   }, [
+    activeCitationKeyRef,
     canDownload,
     citation.docId,
     citation.filename,
     citation.kbId,
     citationKey,
     filename,
-    message,
     t,
   ]);
 
