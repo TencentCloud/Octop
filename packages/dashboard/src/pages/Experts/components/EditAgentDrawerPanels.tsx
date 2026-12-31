@@ -686,7 +686,11 @@ export function EditAgentDrawerPanels({
                   open={runtimeOpen}
                   onOpenChange={setRuntimeOpen}
                 >
-                  <AgentAdvancedConfigFields grouped />
+                  <AgentAdvancedConfigFields
+                    grouped
+                    models={models}
+                    focusCompact={kbPage.focusCompact}
+                  />
                 </ExpertSettingsDrawer>
               )}
             </ExpertDrawerSection>

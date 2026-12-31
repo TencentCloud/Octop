@@ -1,4 +1,8 @@
 {
+  "compactModel": {
+    "expert": "/compact summary model",
+    "session": "Follow the current conversation"
+  },
   "app": {
     "pageTitle": "Octop"
   },

@@ -89,6 +89,7 @@ export function CreateFromExpertDrawerForm({
     localEditFile,
     localEditPath,
     modelOptions,
+    models,
     modelsLoading,
     onClose,
     open,
@@ -620,7 +621,7 @@ export function CreateFromExpertDrawerForm({
                 open={runtimeOpen}
                 onOpenChange={setRuntimeOpen}
               >
-                <AgentAdvancedConfigFields grouped />
+                <AgentAdvancedConfigFields grouped models={models} />
               </ExpertSettingsDrawer>
             </ExpertDrawerSection>
           </Form>

@@ -37,6 +37,7 @@ export default function ExpertsPage() {
   const {
     activeTab,
     agentExpertIds,
+    compactTarget,
     createSource,
     editAgent,
     handleCreated,
@@ -49,6 +50,7 @@ export default function ExpertsPage() {
     refreshAgents,
     refreshPublishedExperts,
     setActiveTab,
+    setCompactTarget,
     setCreateSource,
     setEditAgent,
     setLocalAgents,
@@ -114,9 +116,13 @@ export default function ExpertsPage() {
       />
 
       <EditAgentDrawer
+        focusCompact={!!compactTarget && compactTarget === editAgent?.agent_id}
         open={!!editAgent}
         agent={editAgent}
-        onClose={() => setEditAgent(null)}
+        onClose={() => {
+          setEditAgent(null);
+          setCompactTarget(null);
+        }}
         onSaved={handleEditSaved}
       />
 

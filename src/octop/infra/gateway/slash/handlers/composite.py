@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 import time
 from pathlib import Path
@@ -19,6 +20,11 @@ from octop.infra.gateway.slash.formatting import (
     format_unix_datetime,
     markdown_kv_block,
     server_uptime_label,
+)
+from octop.infra.gateway.slash.handlers.compact_model import (
+    compact_diagnostics,
+    compact_route,
+    settings_hint,
 )
 from octop.infra.gateway.slash.types import GatewayHandler
 from octop.infra.utils.locale import Locale, normalize_locale
@@ -77,6 +83,7 @@ async def cmd_compact(
         return
     if ctx.agent_manager is None:
         await sink.text(tr("compact.unavailable", lang))
+        await sink.text(settings_hint(ctx))
         return
 
     try:
@@ -84,61 +91,62 @@ async def cmd_compact(
     except Exception:
         logger.exception("compact: get_agent failed agent_id=%s", ctx.agent_id)
         await sink.text(tr("compact.unavailable", lang))
+        await sink.text(settings_hint(ctx))
         return
 
     compact = getattr(harness, "acompact_conversation", None)
     if compact is None:
         await sink.text(tr("compact.unavailable", lang))
+        await sink.text(settings_hint(ctx))
         return
 
-    # Prefer the model selected in the chat composer for this turn, then a
-    # sticky thread /model override, then settings active / first usable model.
-    override = d.get_thread_model_override(ctx, tid)
-    if not isinstance(override, str) or not override.strip():
-        override = None
-    if override and not ctx.agent_manager.model_ref_allowed_for_user(ctx.user_id, override):
-        override = None
-    explicit = ctx.model_ref
-    if explicit and not ctx.agent_manager.model_ref_allowed_for_user(ctx.user_id, explicit):
-        explicit = None
-    fallback: str | None = None
-    if not explicit and not override:
-        try:
-            fallback = ctx.agent_manager.resolve_fallback_model_ref(user_id=ctx.user_id)
-        except TypeError:
-            fallback = ctx.agent_manager.resolve_fallback_model_ref()
-        if not isinstance(fallback, str) or not fallback.strip():
-            fallback = None
-    model_ref = explicit or override or fallback
-    if model_ref is None:
-        providers = getattr(ctx.agent_manager, "providers", None)
-        list_candidates = getattr(providers, "list_auto_route_candidates", None)
-        catalog = list_candidates(needs_multimodal=False) if callable(list_candidates) else None
-        if ctx.user_id <= 0 or (isinstance(catalog, list) and catalog):
-            await sink.text(tr("compact.unavailable", lang))
-            return
+    route = compact_route(ctx, tid)
+    if route.primary is None:
+        if route.skipped:
+            await sink.text(route.skipped)
+        await sink.text(tr("compact.no_model", lang))
+        await sink.text(settings_hint(ctx))
+        return
+    compact_kwargs: dict[str, Any] = {"model": route.primary}
     try:
-        result = await compact(tid, model=model_ref)
-    except Exception:
-        logger.exception(
-            "compact: acompact_conversation failed thread=%s model=%s",
-            tid,
-            model_ref,
+        parameters = inspect.signature(compact).parameters
+        accepts_fallback = "fallback_model" in parameters or any(
+            parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values()
         )
+    except (TypeError, ValueError):
+        accepts_fallback = True
+    if accepts_fallback:
+        compact_kwargs["fallback_model"] = route.alternate
+    try:
+        result = await compact(tid, **compact_kwargs)
+    except Exception:
+        logger.exception("compact failed thread=%s", tid)
         await sink.text(tr("compact.failed", lang))
+        await sink.text(settings_hint(ctx))
         return
 
-    reason = getattr(result, "reason", "") or ""
-    if not getattr(result, "ok", False):
-        err = getattr(result, "error", None)
-        if reason == "nothing_to_compact":
-            await sink.text(tr("compact.nothing", lang, short=tid[-6:]))
-        elif reason == "unavailable":
-            logger.warning("compact unavailable thread=%s err=%s", tid, err)
-            await sink.text(tr("compact.unavailable", lang))
-        else:
-            logger.warning("compact failed thread=%s reason=%s err=%s", tid, reason, err)
-            await sink.text(tr("compact.failed", lang))
+    for failure in getattr(result, "model_failures", ()) or ():
+        ctx.agent_manager.record_compaction_failure(failure.model_ref, failure.reason)
+    reason = result.reason
+    if reason == "nothing_to_compact":
+        await sink.text(tr("compact.nothing", lang, short=tid[-6:]))
+        return
+    diagnostics = compact_diagnostics(ctx, route, result)
+    if not result.ok:
+        logger.warning(
+            "compact failed thread=%s stage=%s error=%s",
+            tid,
+            getattr(result, "failure_stage", None),
+            result.error,
+        )
+        await sink.text(
+            tr("compact.unavailable" if reason == "unavailable" else "compact.failed", lang)
+        )
+    for line in diagnostics:
+        await sink.text(line)
+    if diagnostics or not result.ok:
+        await sink.text(settings_hint(ctx))
+    if not result.ok:
         return
 
     removed_tokens = int(getattr(result, "removed_tokens", 0) or 0)

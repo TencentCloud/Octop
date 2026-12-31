@@ -36,13 +36,14 @@ import {
 } from "./editAgentDrawerShared";
 
 export function useEditAgentDrawerState({
+  focusCompact,
   agent,
   onClose,
   onSaved,
   onSaveReady,
   onSavingChange,
 }: EditAgentDrawerBodyProps) {
-  const [runtimeOpen, setRuntimeOpen] = useState(false);
+  const [runtimeOpen, setRuntimeOpen] = useState(!!focusCompact);
   const { t, i18n } = useTranslation();
   const { refresh } = useAgent((state) => ({ refresh: state.refresh }));
   const skillDisplayName = useSkillDisplayName();
@@ -316,6 +317,7 @@ export function useEditAgentDrawerState({
   }, [agent.agent_id]);
   return {
     agent,
+    focusCompact,
     onClose,
     onSaved,
     onSaveReady,

@@ -280,7 +280,7 @@ async def _apply_provider_draft(server: Any, draft: ProviderDraftBody) -> None:
         models_json=json.dumps(models),
         extra_json=json.dumps(draft.extras) if draft.extras else None,
     )
-    server.services.settings_repo.set_active_model(draft.name, models[0]["id"])
+    server.services.settings_repo.set_initial_active_model(draft.name, models[0]["id"])
     if server.app_runtime is not None:
         await server.app_runtime.agent_registry.on_provider_changed()
 

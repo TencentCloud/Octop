@@ -354,6 +354,24 @@ async def test_test_provider_accepts_admin_jwt_after_admin_created(env: Any) -> 
     assert r.json()["ok"] is False
 
 
+async def test_provider_draft_preserves_existing_default(env: Any) -> None:
+    from octop.api.routers.setup import ProviderDraftBody, _apply_provider_draft
+
+    _, srv, _ = env
+    srv.services.settings_repo.set_active_model("existing", "chosen")
+    draft = ProviderDraftBody.model_validate(
+        {
+            "name": "local",
+            "type": "openai",
+            "api_key": "test",
+            "base_url": "http://localhost/v1",
+            "models": [{"id": "local-model", "name": "Local", "enabled": True}],
+        }
+    )
+    await _apply_provider_draft(srv, draft)
+    assert srv.services.settings_repo.get_active_model() == ("existing", "chosen")
+
+
 async def test_finish_saves_provider_with_admin_jwt(env: Any) -> None:
     c, srv, home = env
     pw = read_password(home)

@@ -58,6 +58,7 @@ from octop.infra.agents.memory.slim import MemorySlimCoordinator
 from octop.infra.agents.memory_shared_access import shared_memory_tools
 from octop.infra.agents.providers import HostModelFactory, ProviderStore, sync_providers_to_harness
 from octop.infra.agents.providers.health import (
+    FailureScope,
     ModelHealthRegistry,
     provider_status,
     transient_model_failure,
@@ -3043,6 +3044,11 @@ class AgentManager:
                 return candidate.ref
         return None
 
+    def record_compaction_failure(self, ref: str, reason: str) -> None:
+        """Share definitive credential/billing failures with automatic chat routing."""
+        if reason in {"http_401", "http_402"}:
+            self._model_health.record_failure(ref, kind=reason, scope=FailureScope.PROVIDER)
+
     def is_auto_route_model_available(self, ref: str) -> bool:
         """Return whether a usable model can start an automatic route now."""
         return self._providers.is_model_ref_usable(ref) and self._model_health.is_routable(ref)
@@ -3159,6 +3165,13 @@ class AgentManager:
                     if isinstance(ref, str) and ref.startswith(prefix):
                         impact.add(aid)
         return impact
+
+    def validate_compaction_model(self, user_id: int, ref: str | None) -> None:
+        if ref is None:
+            return
+        self._assert_model_ref(user_id, ref)
+        if not self.providers.is_model_ref_usable(ref):
+            raise OctopError(ErrorCode.SLASH_BAD_ARGS, "Select an enabled chat model for /compact")
 
     def get_global_memory_defaults(self) -> GlobalMemoryDefaults:
         """Return the process-wide default memory extraction settings."""

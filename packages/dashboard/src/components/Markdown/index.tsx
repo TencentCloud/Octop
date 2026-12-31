@@ -31,6 +31,7 @@ import { HighlightedCode } from "./syntaxHighlight";
 import { useMathPlugins } from "./mathPlugins";
 import { splitMarkdownBlocks } from "./splitMarkdownBlocks";
 import { stabilizeStreamingMarkdown } from "./stabilizeStreamingMarkdown";
+import { publicUrl } from "@/utils/publicUrl";
 
 const CODE_BLOCK_WRAPPER_CLASS =
   "octop-markdown-codeblock-wrapper my-[0.75em] rounded-lg overflow-hidden border border-border";
@@ -405,6 +406,22 @@ const MarkdownBlock = memo(function MarkdownBlock({
         children?: ReactNode;
         href?: string;
       } & AnchorHTMLAttributes<HTMLAnchorElement>) {
+        if (href === "#compact-session-model") {
+          return (
+            <a
+              href={href}
+              onClick={(event) => {
+                event.preventDefault();
+                window.dispatchEvent(new Event("octop:open-model-picker"));
+              }}
+            >
+              {children}
+            </a>
+          );
+        }
+        if (href?.startsWith("/experts?compactModel=")) {
+          return <a href={publicUrl(href)}>{children}</a>;
+        }
         if (isAuthDownloadHref(href)) {
           return (
             <AuthFileDownloadLink url={href!} style={{ color: "inherit" }}>

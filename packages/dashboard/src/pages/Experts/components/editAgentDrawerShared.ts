@@ -81,6 +81,7 @@ export interface EditFormValues extends AgentRuntimeFormValues {
 }
 
 export interface EditAgentDrawerProps {
+  focusCompact?: boolean;
   open: boolean;
   agent: OctopAgent | null;
   onClose: () => void;
@@ -99,6 +100,7 @@ export interface EditAgentDrawerProps {
 }
 
 export interface EditAgentDrawerBodyProps {
+  focusCompact?: boolean;
   agent: OctopAgent;
   onClose: () => void;
   onSaved: EditAgentDrawerProps["onSaved"];

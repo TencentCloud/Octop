@@ -26,6 +26,7 @@ function EditAgentDrawerBody(props: EditAgentDrawerBodyProps) {
 }
 
 export default function EditAgentDrawer({
+  focusCompact,
   open,
   agent,
   onClose,
@@ -59,6 +60,7 @@ export default function EditAgentDrawer({
         <div className="octop-drawer-body min-h-0 flex-1 overflow-y-auto text-sm">
           {open && agent ? (
             <EditAgentDrawerBody
+              focusCompact={focusCompact}
               agent={agent}
               onClose={onClose}
               onSaved={onSaved}
