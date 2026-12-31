@@ -141,6 +141,7 @@ from octop.infra.connectors.service import ConnectorService
 from octop.infra.db.repos.audit import ACTOR_SYSTEM
 from octop.infra.desktop import desktop_shell_enabled
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.gateway.process.pii_stream_compat import install_harness_pii_stream_compat
 from octop.infra.skills.presentation import apply_skill_presentation, localize_skill_summary
 from octop.infra.skills.skill_package_store import SkillPackageStore
 from octop.infra.skills.workspace_catalog import (
@@ -168,6 +169,7 @@ _BUILTIN_MCP_FAILURE_COOLDOWN_S = 60.0
 install_acp_permission_queue()
 install_acp_tool_titles()
 install_acp_file_edits()
+install_harness_pii_stream_compat()
 
 
 def _log_desktop_start_stage(started: float, stage: str) -> None:

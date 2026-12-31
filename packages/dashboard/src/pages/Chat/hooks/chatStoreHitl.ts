@@ -321,9 +321,25 @@ export async function attachThread(
   state.abortController = controller;
 
   let finished = false;
+  let hadActiveTurn = state.isStreaming;
+  const activateStream = () => {
+    finished = false;
+    hadActiveTurn = true;
+    state.abortController = controller;
+    if (!state.isStreaming) {
+      state.runUsage = null;
+      usageSamplesByState.delete(state);
+      beginStream(state, sessionId);
+      notify(state);
+      emitStreamEvent({ kind: "streamStart", sessionId });
+    } else {
+      touchStreamActivity(sessionId);
+    }
+  };
   const finish = (mode: "all" | "host" = "all", cancelled = false) => {
     if (finished) return;
     finished = true;
+    hadActiveTurn = false;
     clearStreamingFlags(state);
     clearStreamActivity(sessionId);
     pendingResumeBySession.delete(sessionId);
@@ -386,27 +402,21 @@ export async function attachThread(
         const data = JSON.parse(String(event.data)) as Record<string, unknown>;
         if (!data || typeof data !== "object") return;
         if (!frameBelongsToThread(data, live.threadId)) return;
-        const frameTurnId = (data as { turn_id?: unknown }).turn_id;
+        const frameType = String(data.type || "");
+        const frameTurnId =
+          typeof data.turn_id === "string" ? data.turn_id.trim() : "";
         if (
-          (data as { type?: unknown }).type === "turn.ended" &&
-          typeof frameTurnId === "string" &&
+          (frameType === "turn.ended" || frameType === "done") &&
+          frameTurnId &&
           state.activeTurnId &&
           frameTurnId !== state.activeTurnId
         )
           return;
         if (applyThreadTitleFrame(data)) return;
 
-        if (data.type === "turn_status") {
+        if (frameType === "turn_status") {
           if (turnStatusAction(Boolean(data.active)) === "expect_stream") {
-            if (!state.isStreaming) {
-              state.runUsage = null;
-              usageSamplesByState.delete(state);
-              beginStream(state, sessionId);
-              notify(state);
-              emitStreamEvent({ kind: "streamStart", sessionId });
-            } else {
-              touchStreamActivity(sessionId);
-            }
+            activateStream();
             if (
               shouldEmitStreamResumeNotice({
                 resumeAttempt:
@@ -438,9 +448,24 @@ export async function attachThread(
           return;
         }
 
-        if (data.type === "pong") return;
+        if (frameType === "pong") return;
+        const wasStreaming = state.isStreaming;
+        const hadTurnBeforeFrame =
+          wasStreaming || hadActiveTurn || hasStreamingMessages(state);
         if (applySteerProtocolFrame(state, data, sessionId)) {
-          notify(state);
+          if (!wasStreaming && state.isStreaming) {
+            finished = false;
+            hadActiveTurn = true;
+            state.abortController = controller;
+            notify(state);
+            emitStreamEvent({ kind: "streamStart", sessionId });
+          } else {
+            if (state.isStreaming) {
+              finished = false;
+              hadActiveTurn = true;
+            }
+            notify(state);
+          }
           if (
             isHostTurnTerminal(
               data,
@@ -448,6 +473,9 @@ export async function attachThread(
               state.activeTurnId,
             )
           ) {
+            if (frameType === "turn.ended" && !hadTurnBeforeFrame) {
+              return;
+            }
             if (hitlKeepsSocket(data)) {
               parkLiveSocketForHitl(data, state, sessionId, live);
             } else if (keepRoomSocket(state, agentId)) {
@@ -465,6 +493,22 @@ export async function attachThread(
           return;
         }
 
+        const hostId = sessionHostAgentId(state, sessionId) || "";
+        const chunkSpeaker =
+          typeof data.agent_id === "string" ? data.agent_id.trim() : "";
+        const isSoloHostLiveChunk =
+          !state.isTeamRoom &&
+          (!chunkSpeaker || !hostId || chunkSpeaker === hostId) &&
+          (frameType === "reasoning" ||
+            frameType === "tool_call_chunk" ||
+            frameType === "tool_result" ||
+            (frameType === "token" &&
+              !data.team_snapshot &&
+              !data.team_wrapup));
+        if (isSoloHostLiveChunk && !state.isStreaming) {
+          activateStream();
+        }
+
         handleHarnessChunk(state, data as unknown as HarnessChunk, sessionId);
         if (
           isHostTurnTerminal(
@@ -473,6 +517,9 @@ export async function attachThread(
             state.activeTurnId,
           )
         ) {
+          if (frameType === "done" && !hadTurnBeforeFrame && !hadActiveTurn) {
+            return;
+          }
           if (hitlKeepsSocket(data)) {
             parkLiveSocketForHitl(data, state, sessionId, live);
           } else if (keepRoomSocket(state, agentId)) {
