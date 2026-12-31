@@ -145,6 +145,17 @@ export function ProjectChatPageView({
       .slice(0, 4);
   }, [activeWs, outer, projectShell, useCenteredWelcome]);
 
+  const openBotProfile =
+    !outer.sharedExpertViewer && outer.activeAgent
+      ? () => {
+          outer.setProfileAgentId(null);
+          outer.setAgentProfileOpen(true);
+        }
+      : undefined;
+  const botProfileLabel = outer.t(
+    outer.isTeamChat ? "chat.agentProfile.openTeam" : "chat.agentProfile.open",
+  );
+
   const projectHeaderLeft =
     hasActiveThreadHeader && outer.activeSession && outer.activeSessionTitle ? (
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -181,6 +192,8 @@ export function ProjectChatPageView({
             iconUrl={outer.activeAgent.icon_url}
             iconName={outer.activeAgent.icon_name}
             asBreadcrumb
+            onClick={openBotProfile}
+            clickLabel={botProfileLabel}
           />
         )}
         <ChatTitleBar
@@ -230,6 +243,8 @@ export function ProjectChatPageView({
         name={outer.activeAgent.name}
         iconUrl={outer.activeAgent.icon_url}
         iconName={outer.activeAgent.icon_name}
+        onClick={openBotProfile}
+        clickLabel={botProfileLabel}
       />
     ) : activeWsMissing && activeWs ? (
       <Badge

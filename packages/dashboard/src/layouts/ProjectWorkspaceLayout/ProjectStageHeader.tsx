@@ -37,21 +37,19 @@ export function ProjectStageBotIdentity({
   iconUrl,
   iconName,
   asBreadcrumb = false,
+  onClick,
+  clickLabel,
 }: {
   name: string;
   iconUrl?: string | null;
   iconName?: string | null;
   asBreadcrumb?: boolean;
+  onClick?: () => void;
+  clickLabel?: string;
 }) {
   const hasPhoto = Boolean(iconUrl?.trim());
-  return (
-    <span
-      data-slot="project-stage-bot"
-      className={cn(
-        "inline-flex min-w-0 items-center gap-1.5 ps-1",
-        asBreadcrumb && "hidden shrink-0 sm:inline-flex",
-      )}
-    >
+  const content = (
+    <>
       <span
         className={cn(
           "flex size-5 shrink-0 items-center justify-center overflow-hidden",
@@ -71,11 +69,36 @@ export function ProjectStageBotIdentity({
         className={cn(
           "truncate text-[13px] leading-[1.3] font-medium",
           asBreadcrumb ? "max-w-45 text-muted-foreground" : "text-foreground",
+          onClick && asBreadcrumb && "group-hover/bot:text-foreground",
         )}
         title={name}
       >
         {name}
       </span>
+    </>
+  );
+
+  return (
+    <span
+      data-slot="project-stage-bot"
+      className={cn(
+        "inline-flex min-w-0 items-center gap-1.5 ps-1",
+        asBreadcrumb && "hidden shrink-0 sm:inline-flex",
+      )}
+    >
+      {onClick ? (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={clickLabel || name}
+          title={clickLabel || name}
+          className="group/bot inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-1 py-0.5 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1"
+        >
+          {content}
+        </button>
+      ) : (
+        content
+      )}
       {asBreadcrumb && (
         <span
           aria-hidden

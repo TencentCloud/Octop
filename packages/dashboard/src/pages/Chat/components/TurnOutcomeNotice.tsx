@@ -73,7 +73,7 @@ function renderInlineIcon(tone: TurnOutcomeTone) {
     return <AlertTriangle size={13} strokeWidth={2} aria-hidden />;
   }
   if (tone === "aborted") {
-    return <CircleSlash size={13} strokeWidth={2} aria-hidden />;
+    return <CircleSlash size={14} strokeWidth={2} aria-hidden />;
   }
   return <Info size={13} strokeWidth={2} aria-hidden />;
 }
@@ -127,6 +127,7 @@ export default function TurnOutcomeNotice({
         className={cn(
           `turnOutcome_${tone}`,
           "flex min-w-0 items-start gap-1.5 text-xs leading-[1.5]",
+          tone === "aborted" && "text-[13px]",
           INLINE_TONE_CLASS[tone],
         )}
       >

@@ -10255,7 +10255,7 @@
   "project": {
     "sidebar": {
       "workspacesTitle": "Workspaces",
-      "botsSection": "Bots",
+      "botsSection": "Experts",
       "botIdleHint": "Start a conversation",
       "addWorkspace": "Add project",
       "addShort": "Add",

@@ -240,7 +240,9 @@ export function ChatMainColumn({
           ) : (
             <ChatAgentProfileProvider
               canOpen={
-                Boolean(outer.resolvedAgentId) && !outer.sharedExpertViewer
+                !projectStyle &&
+                Boolean(outer.resolvedAgentId) &&
+                !outer.sharedExpertViewer
               }
               onOpen={(agentId) => {
                 outer.setProfileAgentId(

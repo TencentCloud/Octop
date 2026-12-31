@@ -188,7 +188,12 @@ describe("ProjectSidebar", () => {
     await user.click(screen.getByText("新建对话"));
     expect(onNewPrimaryChat).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("搜索")).not.toBeInTheDocument();
-    expect(screen.queryByText("专家")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "专家" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("project-bots-section")).toHaveTextContent(
+      "专家",
+    );
     expect(screen.queryByText("定时任务")).not.toBeInTheDocument();
     expect(screen.queryByText("技能包")).not.toBeInTheDocument();
 

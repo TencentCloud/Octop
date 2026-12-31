@@ -389,7 +389,7 @@ export default function ProjectSidebar({
                 >
                   <div className="group/section sticky top-0 z-2 flex h-8 cursor-pointer items-center justify-between bg-sidebar px-1.5">
                     <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] font-medium text-muted-foreground after:absolute after:inset-0 after:content-[''] hover:text-foreground">
-                      <span>{t("project.sidebar.botsSection", "Bot")}</span>
+                      <span>{t("project.sidebar.botsSection", "专家")}</span>
                       <ChevronRight
                         aria-hidden
                         className={cn(

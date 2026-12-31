@@ -273,7 +273,7 @@ describe("AgentProfileDrawer sections", () => {
     expect(screen.queryByText("Demo subagent")).not.toBeInTheDocument();
   });
 
-  it("uses divider-separated flat sections instead of bordered cards", async () => {
+  it("groups profile into two blocks separated by a full-width divider and inset inner dividers", async () => {
     const { container } = render(
       <I18nextProvider i18n={i18n}>
         <AgentProfileDrawer open agent={agent} onClose={vi.fn()} />
@@ -283,6 +283,12 @@ describe("AgentProfileDrawer sections", () => {
     await screen.findByText("Demo subagent");
     const body = container.ownerDocument.querySelector(
       '[data-slot="profile-body"]',
+    ) as HTMLElement;
+    const overview = container.ownerDocument.querySelector(
+      '[data-slot="profile-overview"]',
+    ) as HTMLElement;
+    const sections = container.ownerDocument.querySelector(
+      '[data-slot="profile-sections"]',
     ) as HTMLElement;
     const hero = container.ownerDocument.querySelector(
       '[data-slot="profile-hero"]',
@@ -297,6 +303,9 @@ describe("AgentProfileDrawer sections", () => {
     expect(body).not.toBeNull();
     expect(body.className).toContain("divide-y");
     expect(body.className).toContain("divide-border");
+    expect(body.children).toHaveLength(2);
+    expect(body.children[0]).toBe(overview);
+    expect(body.children[1]).toBe(sections);
 
     expect(hero.className).not.toContain("rounded-xl");
     expect(hero.className).not.toContain("border-border");
@@ -309,5 +318,14 @@ describe("AgentProfileDrawer sections", () => {
 
     expect(configSection.className).not.toContain("rounded-xl");
     expect(configSection.className).not.toContain("border-border");
+    expect(sections.className).not.toContain("divide-y");
+    const sectionDividers = sections.querySelectorAll(
+      '[data-slot="profile-section-divider"]',
+    );
+    expect(sectionDividers.length).toBeGreaterThan(1);
+    for (const divider of sectionDividers) {
+      expect(divider.className).toContain("mx-4");
+      expect(divider.className).toContain("group-first/section:hidden");
+    }
   });
 });

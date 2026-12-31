@@ -380,67 +380,71 @@ export default function AvatarDropdown({
 
       <MenuSeparator />
 
-      <div className="flex min-h-9 items-center justify-between gap-2 px-2.5 py-1.5">
-        <div className="flex min-w-0 items-center gap-2 text-sm text-foreground [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
-          <Palette size={16} strokeWidth={1.8} />
-          <span>{t("account.appearance")}</span>
+      <div className="flex flex-col py-0.5">
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1">
+          <div className="flex min-w-0 items-center gap-2 text-[13px] text-foreground [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
+            <Palette size={16} strokeWidth={1.8} />
+            <span>{t("account.appearance")}</span>
+          </div>
+          <ThemeSwitcher compact />
         </div>
-        <ThemeSwitcher compact />
-      </div>
 
-      <div className="flex min-h-9 items-center justify-between gap-2 px-2.5 py-1.5">
-        <div className="flex min-w-0 items-center gap-2 text-sm text-foreground [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
-          <LayoutPanelLeft size={16} strokeWidth={1.8} />
-          <span>{t("account.layoutMode")}</span>
-        </div>
-        <div
-          role="radiogroup"
-          aria-label={t("account.layoutMode")}
-          className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-muted p-0.5"
-        >
-          {(
-            [
-              {
-                value: "classic",
-                shortLabel: t("account.layoutClassicShort", "经典"),
-                fullLabel: t("account.layoutClassic"),
-              },
-              {
-                value: "project",
-                shortLabel: t("account.layoutProjectShort", "极简"),
-                fullLabel: t("account.layoutProject", "极简模式"),
-              },
-            ] as const
-          ).map((opt) => {
-            const active = layoutMode === opt.value;
-            return (
-              <Tooltip
-                key={opt.value}
-                title={opt.fullLabel}
-                mouseEnterDelay={0.4}
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-label={opt.fullLabel}
-                  aria-checked={active}
-                  onClick={() => handleMenuLayoutModeChange(opt.value)}
-                  className={cn(
-                    "flex h-6.5 cursor-pointer items-center justify-center rounded-full border-0 px-2.5 text-xs font-medium whitespace-nowrap transition-all duration-150",
-                    active
-                      ? "bg-popover text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.1)]"
-                      : "bg-transparent text-muted-foreground hover:text-foreground",
-                  )}
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1">
+          <div className="flex min-w-0 items-center gap-2 text-[13px] text-foreground [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
+            <LayoutPanelLeft size={16} strokeWidth={1.8} />
+            <span>{t("account.layoutMode")}</span>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label={t("account.layoutMode")}
+            className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-muted p-0.5"
+          >
+            {(
+              [
+                {
+                  value: "classic",
+                  shortLabel: t("account.layoutClassicShort", "经典"),
+                  fullLabel: t("account.layoutClassic"),
+                },
+                {
+                  value: "project",
+                  shortLabel: t("account.layoutProjectShort", "极简"),
+                  fullLabel: t("account.layoutProject", "极简模式"),
+                },
+              ] as const
+            ).map((opt) => {
+              const active = layoutMode === opt.value;
+              return (
+                <Tooltip
+                  key={opt.value}
+                  title={opt.fullLabel}
+                  mouseEnterDelay={0.4}
                 >
-                  {opt.shortLabel}
-                </button>
-              </Tooltip>
-            );
-          })}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-label={opt.fullLabel}
+                    aria-checked={active}
+                    onClick={() => handleMenuLayoutModeChange(opt.value)}
+                    className={cn(
+                      "flex h-6.5 cursor-pointer items-center justify-center rounded-full border-0 px-2.5 text-xs font-medium whitespace-nowrap transition-all duration-150",
+                      active
+                        ? "bg-popover text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.1)]"
+                        : "bg-transparent text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <MenuSeparator />
+
+      <div className="flex flex-col gap-0.5">
         <MenuItem
           onClick={() => {
             setMenuOpen(false);

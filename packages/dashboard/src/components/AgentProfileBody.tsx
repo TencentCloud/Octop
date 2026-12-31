@@ -197,48 +197,55 @@ function ProfileSection({
 }) {
   const bodyId = `${id}-body`;
   return (
-    <section id={id} className="scroll-mt-3 py-3.5">
-      <div className="flex items-center gap-2 px-4">
-        <button
-          type="button"
-          data-slot="profile-section-header"
-          aria-expanded={open}
-          aria-controls={bodyId}
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
-        >
-          <ChevronDown
-            size={14}
-            aria-hidden
-            className={cn(
-              "shrink-0 text-muted-foreground transition-transform duration-200",
-              !open && "-rotate-90",
-            )}
-          />
-          <span className="truncate text-sm font-semibold text-foreground">
-            {title}
-          </span>
-          {count != null ? (
-            <span
-              data-slot="profile-section-count"
-              className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] leading-none font-medium text-muted-foreground tabular-nums"
-            >
-              {count}
+    <section id={id} className="group/section scroll-mt-3">
+      <div
+        data-slot="profile-section-divider"
+        aria-hidden
+        className="mx-4 h-px bg-border/60 group-first/section:hidden"
+      />
+      <div className="py-3.5">
+        <div className="flex items-center gap-2 px-4">
+          <button
+            type="button"
+            data-slot="profile-section-header"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={onToggle}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
+          >
+            <ChevronDown
+              size={14}
+              aria-hidden
+              className={cn(
+                "shrink-0 text-muted-foreground transition-transform duration-200",
+                !open && "-rotate-90",
+              )}
+            />
+            <span className="truncate text-sm font-semibold text-foreground">
+              {title}
             </span>
-          ) : null}
-        </button>
-        {action}
-      </div>
-      {open ? (
-        <div id={bodyId} className="mt-1.5 px-2">
-          {hint ? (
-            <p className="m-0 px-2 pb-1.5 text-xs leading-normal text-muted-foreground">
-              {hint}
-            </p>
-          ) : null}
-          {children}
+            {count != null ? (
+              <span
+                data-slot="profile-section-count"
+                className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] leading-none font-medium text-muted-foreground tabular-nums"
+              >
+                {count}
+              </span>
+            ) : null}
+          </button>
+          {action}
         </div>
-      ) : null}
+        {open ? (
+          <div id={bodyId} className="mt-1.5 px-2">
+            {hint ? (
+              <p className="m-0 px-2 pb-1.5 text-xs leading-normal text-muted-foreground">
+                {hint}
+              </p>
+            ) : null}
+            {children}
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }
@@ -287,23 +294,26 @@ function ProfileSkeleton() {
       className="flex animate-pulse flex-col divide-y divide-border"
     >
       <div>
-        <div className="h-16 bg-muted" />
-        <div className="-mt-8 flex flex-col gap-3 px-4 pb-4">
-          <div className="w-fit rounded-[14px] bg-card p-1">
-            <div className="size-14 rounded-[10px] bg-muted" />
+        <div>
+          <div className="h-16 bg-muted" />
+          <div className="-mt-8 flex flex-col gap-3 px-4 pb-4">
+            <div className="w-fit rounded-[14px] bg-card p-1">
+              <div className="size-14 rounded-[10px] bg-muted" />
+            </div>
+            <div className="h-5 w-2/5 rounded bg-muted" />
+            <div className="h-3 w-3/5 rounded bg-muted" />
+            <div className="h-3 w-4/5 rounded bg-muted" />
           </div>
-          <div className="h-5 w-2/5 rounded bg-muted" />
-          <div className="h-3 w-3/5 rounded bg-muted" />
-          <div className="h-3 w-4/5 rounded bg-muted" />
         </div>
-      </div>
-      <div className="grid grid-cols-3 divide-x divide-border">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="flex flex-col gap-1.5 px-4 py-3">
-            <div className="h-5 w-8 rounded bg-muted" />
-            <div className="h-3 w-12 rounded bg-muted" />
-          </div>
-        ))}
+        <div className="mx-4 h-px bg-border/60" />
+        <div className="grid grid-cols-3 divide-x divide-border/60">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex flex-col gap-1.5 px-4 py-3">
+              <div className="h-5 w-8 rounded bg-muted" />
+              <div className="h-3 w-12 rounded bg-muted" />
+            </div>
+          ))}
+        </div>
       </div>
       <div className="flex flex-col gap-2.5 px-4 py-3.5">
         <div className="h-4 w-24 rounded bg-muted" />
@@ -409,332 +419,343 @@ export function AgentProfileBody() {
       data-slot="profile-body"
       className="flex flex-col divide-y divide-border"
     >
-      {/* Identity */}
-      <section data-slot="profile-hero">
-        <div
-          aria-hidden
-          className="h-16"
-          style={{
-            background: `linear-gradient(120deg, ${tint(accent, 30)} 0%, ${tint(accent, 10)} 55%, transparent 100%)`,
-          }}
-        />
-        <div className="-mt-8 flex flex-col gap-3 px-4 pb-4">
-          <div className="flex items-end justify-between gap-3">
-            <SharedAvatarMark {...incomingShareProps(agent)}>
-              <ManagedAvatarMark runner={managedRunnerId(agent)}>
-                <div className="rounded-[14px] bg-card p-1 shadow-sm">
-                  <div
-                    className="flex size-14 items-center justify-center rounded-[10px]"
-                    style={{ color: accent, background: tint(accent, 14) }}
-                  >
-                    <ExpertIcon
-                      iconUrl={agent.icon_url}
-                      iconName={agent.icon_name}
-                      size={28}
-                    />
+      {/* Block 1: Overview (identity + stats) */}
+      <div data-slot="profile-overview">
+        {/* Identity */}
+        <section data-slot="profile-hero">
+          <div
+            aria-hidden
+            className="h-16"
+            style={{
+              background: `linear-gradient(120deg, ${tint(accent, 30)} 0%, ${tint(accent, 10)} 55%, transparent 100%)`,
+            }}
+          />
+          <div className="-mt-8 flex flex-col gap-3 px-4 pb-4">
+            <div className="flex items-end justify-between gap-3">
+              <SharedAvatarMark {...incomingShareProps(agent)}>
+                <ManagedAvatarMark runner={managedRunnerId(agent)}>
+                  <div className="rounded-[14px] bg-card p-1 shadow-sm">
+                    <div
+                      className="flex size-14 items-center justify-center rounded-[10px]"
+                      style={{ color: accent, background: tint(accent, 14) }}
+                    >
+                      <ExpertIcon
+                        iconUrl={agent.icon_url}
+                        iconName={agent.icon_name}
+                        size={28}
+                      />
+                    </div>
                   </div>
-                </div>
-              </ManagedAvatarMark>
-            </SharedAvatarMark>
-            <StateBadge state={agent.state} t={t} className="mb-1" />
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-1">
-            <h3 className="m-0 text-lg leading-snug font-semibold wrap-break-word text-foreground">
-              {name}
-            </h3>
-            <CopyableResourceId
-              label={isTeam ? t("experts.teamId") : t("experts.agentId")}
-              value={agent.agent_id}
-              copyTitle={
-                isTeam ? t("experts.copyTeamId") : t("experts.copyAgentId")
-              }
-              className="min-w-0"
-            />
-          </div>
-
-          <p className="m-0 text-[13px] leading-[1.65] whitespace-pre-wrap wrap-break-word text-muted-foreground">
-            {description}
-          </p>
-
-          {isTeam ? (
-            <div className="flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs leading-normal text-muted-foreground">
-              <Info size={14} className="mt-px shrink-0" aria-hidden />
-              <span>{t("chat.teamProfile.hostNote")}</span>
+                </ManagedAvatarMark>
+              </SharedAvatarMark>
+              <StateBadge state={agent.state} t={t} className="mb-1" />
             </div>
-          ) : (
-            <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-t border-border/60 pt-3 text-xs">
-              <dt className="text-muted-foreground">
-                {t("experts.table.persona")}
-              </dt>
-              <dd className="m-0 min-w-0">
-                <MbtiPersonaTag value={agent.persona_mbti} />
-              </dd>
-              {defaultModel ? (
-                <>
-                  <dt className="text-muted-foreground">
-                    {t("experts.defaultModel")}
-                  </dt>
-                  <dd className="m-0 min-w-0 truncate font-mono text-xs text-foreground">
-                    {defaultModel}
-                  </dd>
-                </>
-              ) : null}
-            </dl>
-          )}
-        </div>
-      </section>
 
-      {/* At a glance */}
-      <div
-        data-slot="profile-stats"
-        className={cn(
-          "grid divide-x divide-border",
-          isTeam ? "grid-cols-2" : "grid-cols-3",
-        )}
-      >
-        {stats.map((stat) => (
-          <button
-            key={stat.key}
-            type="button"
-            onClick={() => jumpTo(stat.key)}
-            className="flex min-w-0 cursor-pointer flex-col items-start gap-0.5 border-0 bg-transparent px-4 py-3 text-left transition-colors duration-150 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
-          >
-            <span className="text-lg leading-6 font-semibold text-foreground tabular-nums">
-              {stat.value ?? "–"}
-            </span>
-            <span className="max-w-full truncate text-xs text-muted-foreground">
-              {stat.label}
-            </span>
-          </button>
-        ))}
+            <div className="flex min-w-0 flex-col gap-1">
+              <h3 className="m-0 text-lg leading-snug font-semibold wrap-break-word text-foreground">
+                {name}
+              </h3>
+              <CopyableResourceId
+                label={isTeam ? t("experts.teamId") : t("experts.agentId")}
+                value={agent.agent_id}
+                copyTitle={
+                  isTeam ? t("experts.copyTeamId") : t("experts.copyAgentId")
+                }
+                className="min-w-0"
+              />
+            </div>
+
+            <p className="m-0 text-[13px] leading-[1.65] whitespace-pre-wrap wrap-break-word text-muted-foreground">
+              {description}
+            </p>
+
+            {isTeam ? (
+              <div className="flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs leading-normal text-muted-foreground">
+                <Info size={14} className="mt-px shrink-0" aria-hidden />
+                <span>{t("chat.teamProfile.hostNote")}</span>
+              </div>
+            ) : (
+              <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-t border-border/60 pt-3 text-xs">
+                <dt className="text-muted-foreground">
+                  {t("experts.table.persona")}
+                </dt>
+                <dd className="m-0 min-w-0">
+                  <MbtiPersonaTag value={agent.persona_mbti} />
+                </dd>
+                {defaultModel ? (
+                  <>
+                    <dt className="text-muted-foreground">
+                      {t("experts.defaultModel")}
+                    </dt>
+                    <dd className="m-0 min-w-0 truncate font-mono text-xs text-foreground">
+                      {defaultModel}
+                    </dd>
+                  </>
+                ) : null}
+              </dl>
+            )}
+          </div>
+        </section>
+
+        <div aria-hidden className="mx-4 h-px bg-border/60" />
+
+        {/* At a glance */}
+        <div
+          data-slot="profile-stats"
+          className={cn(
+            "grid divide-x divide-border/60",
+            isTeam ? "grid-cols-2" : "grid-cols-3",
+          )}
+        >
+          {stats.map((stat) => (
+            <button
+              key={stat.key}
+              type="button"
+              onClick={() => jumpTo(stat.key)}
+              className="flex min-w-0 cursor-pointer flex-col items-start gap-0.5 border-0 bg-transparent px-4 py-3 text-left transition-colors duration-150 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+            >
+              <span className="text-lg leading-6 font-semibold text-foreground tabular-nums">
+                {stat.value ?? "–"}
+              </span>
+              <span className="max-w-full truncate text-xs text-muted-foreground">
+                {stat.label}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Team members */}
-      {isTeam ? (
-        <ProfileSection
-          id={sectionId("members")}
-          title={t("chat.agentProfile.sections.members")}
-          count={visibleTeamMembers.length}
-          open={isOpen("members")}
-          onToggle={() => toggle("members")}
-        >
-          {visibleTeamMembers.length === 0 ? (
-            <EmptyRow>{t("chat.teamProfile.emptyMembers")}</EmptyRow>
-          ) : (
-            visibleTeamMembers.map((member) => {
-              const memberAccent = member.color || DEFAULT_ACCENT;
-              const memberAgent = agents.find(
-                (item) => item.agent_id === member.agent_id,
-              );
-              const shareSource =
-                memberAgent ??
-                (member.user_id != null && viewerId != null
-                  ? {
-                      is_shared: member.is_shared,
-                      is_owner: Number(member.user_id) === Number(viewerId),
-                      user_id: member.user_id,
+      {/* Block 2: Sections */}
+      <div data-slot="profile-sections" className="flex flex-col">
+        {/* Team members */}
+        {isTeam ? (
+          <ProfileSection
+            id={sectionId("members")}
+            title={t("chat.agentProfile.sections.members")}
+            count={visibleTeamMembers.length}
+            open={isOpen("members")}
+            onToggle={() => toggle("members")}
+          >
+            {visibleTeamMembers.length === 0 ? (
+              <EmptyRow>{t("chat.teamProfile.emptyMembers")}</EmptyRow>
+            ) : (
+              visibleTeamMembers.map((member) => {
+                const memberAccent = member.color || DEFAULT_ACCENT;
+                const memberAgent = agents.find(
+                  (item) => item.agent_id === member.agent_id,
+                );
+                const shareSource =
+                  memberAgent ??
+                  (member.user_id != null && viewerId != null
+                    ? {
+                        is_shared: member.is_shared,
+                        is_owner: Number(member.user_id) === Number(viewerId),
+                        user_id: member.user_id,
+                      }
+                    : null);
+                return (
+                  <ProfileEntityRow
+                    key={member.agent_id}
+                    icon={
+                      <SharedAvatarMark {...incomingShareProps(shareSource)}>
+                        <ManagedAvatarMark runner={member.managed_runner}>
+                          <IconTile
+                            style={{
+                              color: memberAccent,
+                              background: tint(memberAccent, 12),
+                            }}
+                          >
+                            <ExpertIcon
+                              iconUrl={member.icon_url}
+                              iconName={member.icon_name}
+                              size={16}
+                            />
+                          </IconTile>
+                        </ManagedAvatarMark>
+                      </SharedAvatarMark>
                     }
-                  : null);
+                    title={member.name}
+                    trailing={<StateBadge state={member.state} t={t} />}
+                    description={member.agent_id}
+                    descriptionMono
+                  />
+                );
+              })
+            )}
+          </ProfileSection>
+        ) : null}
+
+        {/* Config files */}
+        <ProfileSection
+          id={sectionId("config")}
+          title={t("chat.agentProfile.sections.configFiles")}
+          count={configCount}
+          hint={t("chat.agentProfile.configHint")}
+          open={isOpen("config")}
+          onToggle={() => toggle("config")}
+          action={
+            <SectionAction
+              label={t("chat.agentProfile.viewAll")}
+              disabled={!ready}
+              title={ready ? undefined : t("workspace.requiresRunning")}
+              onClick={() => {
+                if (ready) setWorkspaceDrawerOpen(true);
+              }}
+            />
+          }
+        >
+          {filesLoading ? (
+            <div className="flex flex-col gap-1.5 px-2 py-1" aria-busy="true">
+              {[0, 1].map((i) => (
+                <div
+                  key={i}
+                  className="h-11 animate-pulse rounded-lg bg-muted"
+                />
+              ))}
+            </div>
+          ) : workspaceFiles.length === 0 ? (
+            <EmptyRow>
+              {ready
+                ? t("experts.noWorkspaceFiles")
+                : t("workspace.requiresRunning")}
+            </EmptyRow>
+          ) : (
+            workspaceFiles.map((file) => {
+              const basename = displayName(file);
+              const meta = metaForFile(basename, t);
               return (
                 <ProfileEntityRow
-                  key={member.agent_id}
+                  key={file}
+                  onClick={() => void openFileView(file)}
                   icon={
-                    <SharedAvatarMark {...incomingShareProps(shareSource)}>
-                      <ManagedAvatarMark runner={member.managed_runner}>
-                        <IconTile
-                          style={{
-                            color: memberAccent,
-                            background: tint(memberAccent, 12),
-                          }}
-                        >
-                          <ExpertIcon
-                            iconUrl={member.icon_url}
-                            iconName={member.icon_name}
-                            size={16}
-                          />
-                        </IconTile>
-                      </ManagedAvatarMark>
-                    </SharedAvatarMark>
+                    <IconTile
+                      style={{
+                        color: meta.color,
+                        background: tint(meta.color, 12),
+                      }}
+                    >
+                      {meta.icon}
+                    </IconTile>
                   }
-                  title={member.name}
-                  trailing={<StateBadge state={member.state} t={t} />}
-                  description={member.agent_id}
+                  title={meta.label}
+                  trailing={
+                    <span className="inline-flex items-center gap-0.5 text-xs text-muted-foreground transition-colors group-hover:text-primary">
+                      {t("common.view")}
+                      <ChevronRight size={12} aria-hidden />
+                    </span>
+                  }
+                  description={basename}
                   descriptionMono
                 />
               );
             })
           )}
         </ProfileSection>
-      ) : null}
 
-      {/* Config files */}
-      <ProfileSection
-        id={sectionId("config")}
-        title={t("chat.agentProfile.sections.configFiles")}
-        count={configCount}
-        hint={t("chat.agentProfile.configHint")}
-        open={isOpen("config")}
-        onToggle={() => toggle("config")}
-        action={
-          <SectionAction
-            label={t("chat.agentProfile.viewAll")}
-            disabled={!ready}
-            title={ready ? undefined : t("workspace.requiresRunning")}
-            onClick={() => {
-              if (ready) setWorkspaceDrawerOpen(true);
-            }}
-          />
-        }
-      >
-        {filesLoading ? (
-          <div className="flex flex-col gap-1.5 px-2 py-1" aria-busy="true">
-            {[0, 1].map((i) => (
-              <div key={i} className="h-11 animate-pulse rounded-lg bg-muted" />
-            ))}
-          </div>
-        ) : workspaceFiles.length === 0 ? (
-          <EmptyRow>
-            {ready
-              ? t("experts.noWorkspaceFiles")
-              : t("workspace.requiresRunning")}
-          </EmptyRow>
-        ) : (
-          workspaceFiles.map((file) => {
-            const basename = displayName(file);
-            const meta = metaForFile(basename, t);
-            return (
-              <ProfileEntityRow
-                key={file}
-                onClick={() => void openFileView(file)}
-                icon={
-                  <IconTile
-                    style={{
-                      color: meta.color,
-                      background: tint(meta.color, 12),
-                    }}
-                  >
-                    {meta.icon}
-                  </IconTile>
-                }
-                title={meta.label}
-                trailing={
-                  <span className="inline-flex items-center gap-0.5 text-xs text-muted-foreground transition-colors group-hover:text-primary">
-                    {t("common.view")}
-                    <ChevronRight size={12} aria-hidden />
-                  </span>
-                }
-                description={basename}
-                descriptionMono
-              />
-            );
-          })
-        )}
-      </ProfileSection>
+        {!isTeam ? (
+          <>
+            {/* Skills */}
+            <ProfileSection
+              id={sectionId("skills")}
+              title={t("chat.agentProfile.sections.skills")}
+              count={agentSkills.length}
+              hint={t("chat.agentProfile.skillsHint")}
+              open={isOpen("skills")}
+              onToggle={() => toggle("skills")}
+              action={
+                <SectionAction
+                  label={t("chat.agentProfile.viewAll")}
+                  onClick={() => setSkillCatalogOpen(true)}
+                />
+              }
+            >
+              {agentSkills.length === 0 ? (
+                <EmptyRow>{t("experts.noSkillFiles")}</EmptyRow>
+              ) : (
+                agentSkills.map((skill) => {
+                  const iconUrl = skill.icon_url?.trim();
+                  const label = skillDisplayName(skill);
+                  const enabled = skill.enabled !== false;
+                  return (
+                    <ProfileEntityRow
+                      key={skill.slug ?? skill.name}
+                      icon={
+                        <IconTile style={skillIconStyle(Boolean(iconUrl))}>
+                          {iconUrl ? (
+                            <img
+                              src={iconUrl}
+                              alt={label}
+                              className="block size-full object-cover"
+                            />
+                          ) : (
+                            skill.emoji?.trim() || DEFAULT_SKILL_EMOJI
+                          )}
+                        </IconTile>
+                      }
+                      title={label}
+                      trailing={
+                        <span
+                          className={cn(
+                            "inline-flex h-5 items-center rounded-full px-2 text-[11px] leading-none font-medium",
+                            enabled
+                              ? "bg-success/10 text-success"
+                              : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          {enabled ? t("common.enabled") : t("common.disabled")}
+                        </span>
+                      }
+                      description={skill.description}
+                    />
+                  );
+                })
+              )}
+            </ProfileSection>
 
-      {!isTeam ? (
-        <>
-          {/* Skills */}
-          <ProfileSection
-            id={sectionId("skills")}
-            title={t("chat.agentProfile.sections.skills")}
-            count={agentSkills.length}
-            hint={t("chat.agentProfile.skillsHint")}
-            open={isOpen("skills")}
-            onToggle={() => toggle("skills")}
-            action={
-              <SectionAction
-                label={t("chat.agentProfile.viewAll")}
-                onClick={() => setSkillCatalogOpen(true)}
-              />
-            }
-          >
-            {agentSkills.length === 0 ? (
-              <EmptyRow>{t("experts.noSkillFiles")}</EmptyRow>
-            ) : (
-              agentSkills.map((skill) => {
-                const iconUrl = skill.icon_url?.trim();
-                const label = skillDisplayName(skill);
-                const enabled = skill.enabled !== false;
-                return (
+            {/* Subagents */}
+            <ProfileSection
+              id={sectionId("subagents")}
+              title={t("chat.agentProfile.sections.subagents")}
+              count={subagents.length}
+              hint={t("experts.subagentFilesHint")}
+              open={isOpen("subagents")}
+              onToggle={() => toggle("subagents")}
+              action={
+                <SectionAction
+                  label={t("chat.agentProfile.viewAll")}
+                  onClick={() => setSubagentCatalogOpen(true)}
+                />
+              }
+            >
+              {subagents.length === 0 ? (
+                <EmptyRow>{t("experts.noSubagentFiles")}</EmptyRow>
+              ) : (
+                subagents.map((sub) => (
                   <ProfileEntityRow
-                    key={skill.slug ?? skill.name}
+                    key={sub.slug}
                     icon={
-                      <IconTile style={skillIconStyle(Boolean(iconUrl))}>
-                        {iconUrl ? (
-                          <img
-                            src={iconUrl}
-                            alt={label}
-                            className="block size-full object-cover"
-                          />
-                        ) : (
-                          skill.emoji?.trim() || DEFAULT_SKILL_EMOJI
-                        )}
-                      </IconTile>
-                    }
-                    title={label}
-                    trailing={
-                      <span
-                        className={cn(
-                          "inline-flex h-5 items-center rounded-full px-2 text-[11px] leading-none font-medium",
-                          enabled
-                            ? "bg-success/10 text-success"
-                            : "bg-muted text-muted-foreground",
+                      <IconTile
+                        style={subagentAccentIconStyle(
+                          resolveSubagentAccent(sub.color),
                         )}
                       >
-                        {enabled ? t("common.enabled") : t("common.disabled")}
+                        {sub.emoji ?? "🤖"}
+                      </IconTile>
+                    }
+                    title={sub.name}
+                    trailing={
+                      <span className="inline-block h-5 max-w-40 truncate rounded-md bg-muted px-1.5 font-mono text-[11px] leading-5 text-muted-foreground">
+                        {sub.slug}
                       </span>
                     }
-                    description={skill.description}
+                    description={sub.description}
                   />
-                );
-              })
-            )}
-          </ProfileSection>
-
-          {/* Subagents */}
-          <ProfileSection
-            id={sectionId("subagents")}
-            title={t("chat.agentProfile.sections.subagents")}
-            count={subagents.length}
-            hint={t("experts.subagentFilesHint")}
-            open={isOpen("subagents")}
-            onToggle={() => toggle("subagents")}
-            action={
-              <SectionAction
-                label={t("chat.agentProfile.viewAll")}
-                onClick={() => setSubagentCatalogOpen(true)}
-              />
-            }
-          >
-            {subagents.length === 0 ? (
-              <EmptyRow>{t("experts.noSubagentFiles")}</EmptyRow>
-            ) : (
-              subagents.map((sub) => (
-                <ProfileEntityRow
-                  key={sub.slug}
-                  icon={
-                    <IconTile
-                      style={subagentAccentIconStyle(
-                        resolveSubagentAccent(sub.color),
-                      )}
-                    >
-                      {sub.emoji ?? "🤖"}
-                    </IconTile>
-                  }
-                  title={sub.name}
-                  trailing={
-                    <span className="inline-block h-5 max-w-40 truncate rounded-md bg-muted px-1.5 font-mono text-[11px] leading-5 text-muted-foreground">
-                      {sub.slug}
-                    </span>
-                  }
-                  description={sub.description}
-                />
-              ))
-            )}
-          </ProfileSection>
-        </>
-      ) : null}
+                ))
+              )}
+            </ProfileSection>
+          </>
+        ) : null}
+      </div>
     </div>
   );
 }
