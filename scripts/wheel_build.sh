@@ -6,12 +6,12 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-DASHBOARD_DIR="$REPO_ROOT/dashboard"
+DASHBOARD_DIR="$REPO_ROOT/packages/dashboard"
 DASHBOARD_DEST="$REPO_ROOT/src/octop/dashboard"
 
 echo "[wheel_build] Building dashboard frontend..."
-(cd "$DASHBOARD_DIR" && npm ci)
-(cd "$DASHBOARD_DIR" && npm run build)
+pnpm install --frozen-lockfile
+pnpm --filter octop-dashboard run build
 
 if [ ! -f "$DASHBOARD_DEST/index.html" ]; then
     echo "[wheel_build] ERROR: dashboard build did not produce src/octop/dashboard/index.html" >&2

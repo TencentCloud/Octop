@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.common.content_disposition import content_disposition
+from octop.api.common.upload_limit import read_upload_capped
 from octop.api.common.workspace import (
     coerce_read_content,
     file_info_to_dict,
@@ -923,16 +924,16 @@ async def import_workspace_archive(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Import a zip archive into the workspace (merge or replace)."""
-    raw = await file.read()
-    if len(raw) > _MAX_WORKSPACE_ARCHIVE_BYTES:
-        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "workspace archive too large (max 200MB)")
-    if not raw:
-        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "empty archive")
-
     ws = await require_running_workspace(
         agent_id, user=user, as_user=as_user, server=server, owner_only=True
     )
     _guard_workspace_target(".", server=server, agent_id=agent_id, ws=ws)
+    raw = await read_upload_capped(
+        file, max_bytes=_MAX_WORKSPACE_ARCHIVE_BYTES, code=ErrorCode.SLASH_BAD_ARGS
+    )
+    if not raw:
+        raise OctopError(ErrorCode.SLASH_BAD_ARGS, "empty archive")
+
     local_ws = resolve_agent_workspace_dir(server, agent_id)
     result = await import_workspace_zip(
         ws,

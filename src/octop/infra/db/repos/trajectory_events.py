@@ -147,6 +147,16 @@ class TrajectoryEventRepo:
             ).fetchall()
         return [_event_from_row(row) for row in rows]
 
+    def list_turn_ids(self, thread_id: str) -> list[str]:
+        """Distinct non-null turn ids persisted for a thread."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT turn_id FROM trajectory_events "
+                "WHERE thread_id = ? AND turn_id IS NOT NULL",
+                (thread_id,),
+            ).fetchall()
+        return [str(row["turn_id"]) for row in rows]
+
     def prune_older_than_user_turns(self, thread_id: str, keep_user_turns: int) -> int:
         """Drop events before the Nth-newest USER seq (keeps that user and later)."""
         if keep_user_turns <= 0:

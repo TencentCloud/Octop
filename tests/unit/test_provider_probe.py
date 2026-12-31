@@ -429,3 +429,114 @@ def test_probe_model_id_prefers_first_enabled_model() -> None:
     )
     assert _probe_model_id(row, None) == "mimo-v2.6-pro"
     assert _probe_model_id(row, "mimo-v2.5") == "mimo-v2.5"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("payload", "ok"),
+    [
+        ({"results": [{"index": 0, "relevance_score": 0.0}]}, True),
+        ({"output": {"results": [{"index": 0, "score": 0.8}]}}, True),
+        ({"results": []}, False),
+        ({"results": [{"index": 0, "relevance_score": True}]}, False),
+        ({"results": [{"index": 0, "relevance_score": "0.8"}]}, False),
+        ({"results": [{"index": 1, "relevance_score": 0.8}]}, False),
+    ],
+)
+async def test_rerank_probe_routes_selected_model_and_validates_result(
+    payload: dict[str, Any], ok: bool
+) -> None:
+    row = _embedding_row(
+        name="xinference",
+        extra_json='{"headers":{"X-Provider-Tag":"test"}}',
+        get_models=lambda: [
+            {"id": "bge-m3", "task": "embedding"},
+            {"id": "local-cross-encoder", "task": "rerank"},
+        ],
+    )
+    post = AsyncMock(return_value=httpx.Response(200, json=payload))
+    with (
+        patch(
+            "octop.infra.agents.providers.probe.httpx.AsyncClient",
+            return_value=_mock_async_client(post=post),
+        ),
+        patch(
+            "octop.infra.agents.providers.probe.build_probe_chat_model",
+            side_effect=RuntimeError("rerank model does not implement chat"),
+        ) as chat,
+    ):
+        result = await probe_provider_row(row, model_id="local-cross-encoder")
+
+    chat.assert_not_called()
+    assert result["ok"] is ok
+    args, kwargs = post.await_args
+    assert args == ("https://api.example.com/v1/rerank",)
+    assert kwargs["headers"]["Authorization"] == "Bearer sk-test"
+    assert kwargs["headers"]["X-Provider-Tag"] == "test"
+    assert kwargs["json"] == {
+        "model": "local-cross-encoder",
+        "query": "ping",
+        "documents": ["ping"],
+        "top_n": 1,
+    }
+    if ok:
+        assert isinstance(result["latency_ms"], int)
+    else:
+        assert "rerank" in result["error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (401, b'{"error":{"message":"invalid API key"}}'),
+        (200, b"not JSON"),
+        (200, b'{"results":[{"index":0,"relevance_score":NaN}]}'),
+    ],
+)
+async def test_rerank_probe_does_not_treat_bad_response_as_success(
+    status: int, body: bytes
+) -> None:
+    row = _embedding_row(get_models=lambda: [{"id": "bge-reranker-v2-m3"}])
+    post = AsyncMock(return_value=httpx.Response(status, content=body))
+    with patch(
+        "octop.infra.agents.providers.probe.httpx.AsyncClient",
+        return_value=_mock_async_client(post=post),
+    ):
+        result = await probe_provider_row(row)
+
+    assert result["ok"] is False
+    assert result["error"]
+    post.assert_awaited_once()
+    assert post.await_args.args[0] == "https://api.example.com/v1/rerank"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("suffix", "model"),
+    [("", "doubao-embedding-vision-251215"), ("/embeddings/multimodal/", "ep-example")],
+)
+async def test_ark_multimodal_probe_uses_typed_input_and_dense_vector(suffix, model) -> None:
+    base = "https://ark.cn-beijing.volces.com/api/v3"
+    row = _embedding_row(base_url=base + suffix, models=[])
+    post = AsyncMock(return_value=httpx.Response(200, json={"data": {"embedding": [0.2]}}))
+    with patch("httpx.AsyncClient", return_value=_mock_async_client(post=post)):
+        result = await probe_provider_row(row, model_id=model, embedding=model.startswith("ep-"))
+    assert result["ok"] is True
+    assert post.await_args.args[0] == f"{base}/embeddings/multimodal"
+    assert post.await_args.kwargs["json"] == {
+        "model": model,
+        "input": [{"type": "text", "text": "ping"}],
+        "encoding_format": "float",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("data", [{"embedding": []}, {"embedding": ["bad"]}, [{"embedding": [1]}]])
+async def test_ark_probe_rejects_invalid_dense_vectors(data) -> None:
+    row = _embedding_row(base_url="https://example.test/embeddings/multimodal")
+    post = AsyncMock(return_value=httpx.Response(200, json={"data": data}))
+    with patch("httpx.AsyncClient", return_value=_mock_async_client(post=post)):
+        result = await probe_provider_row(row, locale="zh")
+    assert result["ok"] is False
+    assert "data.embedding" in result["error"]

@@ -626,6 +626,7 @@ def _run_sample_trace(tracer: LangfuseTracer) -> None:
         ("Langfuse", False, False),
         ("Langfuse", True, True),
         ("Agent", False, False),
+        ("Agent", True, False),
     ],
 )
 def test_cls_otlp_export_through_langfuse_sdk(
@@ -654,6 +655,13 @@ def test_cls_otlp_export_through_langfuse_sdk(
         secret_id="AKID_CUSTOMER",
         secret_key="SK_CUSTOMER",
         service_name="octop-cls-test",
+        metadata={
+            "tenant": "team-A",
+            "batch": 42,
+            "trial": True,
+            "weight": 1.25,
+            "agent_id": "default",
+        },
         access_type=access_type,
         use_internal_endpoint=use_internal,
         mask_content=mask_content,
@@ -683,6 +691,17 @@ def test_cls_otlp_export_through_langfuse_sdk(
         attributes = {
             span.name: {attr.key: attr.value for attr in span.attributes} for span in spans
         }
+        prefix = "langfuse.trace.metadata" if access_type == "Langfuse" else "agent.custom"
+        for attrs in attributes.values():
+            assert attrs[f"{prefix}.tenant"].string_value == "team-A"
+            assert attrs[f"{prefix}.batch"].int_value == 42
+            assert attrs[f"{prefix}.trial"].bool_value
+            assert attrs[f"{prefix}.weight"].double_value == 1.25
+        if access_type == "Langfuse":
+            assert attributes["Octop"]["langfuse.trace.metadata.agent_id"].string_value == "agent-1"
+        else:
+            assert attributes["Octop"]["gen_ai.agent.id"].string_value == "agent-1"
+            assert "langfuse.trace.metadata.agent_id" not in attributes["Octop"]
 
         if access_type == "Langfuse" and not mask_content:
             assert b"private prompt" in export.body

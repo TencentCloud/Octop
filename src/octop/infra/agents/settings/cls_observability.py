@@ -26,10 +26,14 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from functools import partial
+from typing import Annotated, Any
 from uuid import uuid4
 
+from pydantic import AfterValidator, Field, StrictBool, StrictInt, TypeAdapter, ValidationError
+
+from octop.i18n import tr
 from octop.infra.crypto.fernet import PURPOSE_SETTINGS, open_secret_bytes, seal_secret_bytes
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.db.repos.settings import SettingsRepo
@@ -40,6 +44,25 @@ logger = logging.getLogger(__name__)
 CLS_ACCESS_TYPES: tuple[str, ...] = ("Langfuse", "Agent")
 CLS_AUTH_MODES: tuple[str, ...] = ("aksk", "api_key")
 CLS_DEFAULT_APPLICATION_NAME = "octop"
+
+
+def _check_otlp_number(value: int | float) -> int | float:
+    # Check after union resolution so an oversized integer cannot silently become a float.
+    if isinstance(value, int) and not -(2**63) <= value < 2**63:
+        raise ValueError("OTLP integers must fit in 64 bits")
+    return value
+
+
+ClsMetadata = dict[
+    Annotated[str, Field(pattern=r"^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$")],
+    Annotated[str, Field(max_length=200)]
+    | Annotated[
+        StrictInt | Annotated[float, Field(strict=True, allow_inf_nan=False)],
+        AfterValidator(_check_otlp_number),
+    ]
+    | StrictBool,
+]
+CLS_METADATA = TypeAdapter(ClsMetadata)
 
 _REGION_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 _STANDARD_CLS_HOST_RE = re.compile(r"^([a-z][a-z0-9-]*)\.cls\.(tencentcs|tencentyun)\.com$")
@@ -54,6 +77,7 @@ _KEY_APP_NAME = "observability_cls_application_name"
 _KEY_ACCESS_TYPE = "observability_cls_access_type"
 _KEY_INTERNAL = "observability_cls_use_internal_endpoint"
 _KEY_MASK_CONTENT = "observability_cls_mask_content"
+_KEY_METADATA = "observability_cls_metadata"
 _KEY_SECRET_ID_MASKED = "observability_cls_secret_id_masked"
 _KEY_API_KEY_MASKED = "observability_cls_api_key_masked"
 
@@ -323,6 +347,7 @@ class ClsObservabilitySettings:
     api_key_masked: str = ""
     api_key_set: bool = False
     custom_endpoint: str = ""
+    metadata: ClsMetadata = field(default_factory=dict)
 
     @property
     def configured(self) -> bool:
@@ -370,6 +395,7 @@ class ClsObservabilitySettings:
             "access_type": self.access_type,
             "use_internal_endpoint": self.use_internal_endpoint,
             "mask_content": self.mask_content,
+            "metadata": self.metadata,
             "secret_id_masked": self.secret_id_masked,
             "secret_id_set": self.secret_id_set,
             "secret_key_set": self.secret_key_set,
@@ -833,19 +859,24 @@ def verify_cls_connection(
     }
 
 
-def _mask_langfuse_content(*, params: Any) -> Any:
-    """Strip prompt/response content while keeping Langfuse observation metadata intact."""
+def _langfuse_attributes(*, params: Any, mask_content: bool, metadata: ClsMetadata) -> Any:
+    """Add instance defaults without overwriting request-specific attributes."""
     from langfuse.types import MaskOtelSpansResult, OtelSpanPatch  # noqa: PLC0415
 
     patches = {}
     for identifier, span in params.spans.items():
-        to_delete = tuple(key for key in span.attributes if key in _LANGFUSE_CONTENT_ATTRS)
-        if to_delete:
-            patches[identifier] = OtelSpanPatch(delete_attributes=to_delete)
+        to_delete = tuple(
+            key for key in span.attributes if mask_content and key in _LANGFUSE_CONTENT_ATTRS
+        )
+        additions = {k: v for k, v in metadata.items() if k not in span.attributes}
+        if to_delete or additions:
+            patches[identifier] = OtelSpanPatch(
+                delete_attributes=to_delete, set_attributes=additions
+            )
     return MaskOtelSpansResult(span_patches=patches)
 
 
-def _agent_genai_attributes(*, params: Any) -> Any:
+def _agent_genai_attributes(*, params: Any, metadata: ClsMetadata) -> Any:
     """Translate Langfuse spans to OpenTelemetry GenAI monitoring attributes without payloads."""
     from langfuse.types import MaskOtelSpansResult, OtelSpanPatch  # noqa: PLC0415
 
@@ -857,6 +888,7 @@ def _agent_genai_attributes(*, params: Any) -> Any:
             for source, target in _AGENT_GENAI_ATTR_MAP.items()
             if source in original
         }
+        attributes.update(metadata)
         attributes["gen_ai.agent.type"] = "octop"
         attributes["gen_ai.turn.id"] = span.trace_id
 
@@ -907,6 +939,7 @@ def register_cls_langfuse_client(
     use_internal_endpoint: bool = False,
     endpoint: str = "",
     mask_content: bool = False,
+    metadata: ClsMetadata | None = None,
     token: str = "",
 ) -> Any:
     """Register a Langfuse SDK client exporting OTLP traces to Tencent Cloud CLS.
@@ -914,13 +947,9 @@ def register_cls_langfuse_client(
     Returns an ``octop_harness.observability.langfuse.LangfuseConfig`` whose ``public_key``
     matches the registered client so ``LangfuseTracer`` reuses the CLS ``OTLPSpanExporter``.
     """
-    from langfuse import Langfuse  # noqa: PLC0415
-    from octop_harness.observability.langfuse import LangfuseConfig  # noqa: PLC0415
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import (  # noqa: PLC0415
         OTLPSpanExporter,
     )
-    from opentelemetry.sdk.resources import Resource  # noqa: PLC0415
-    from opentelemetry.sdk.trace import TracerProvider  # noqa: PLC0415
 
     validated_access = validate_access_type(access_type)
     cleaned_topic = topic_id.strip()
@@ -954,28 +983,92 @@ def register_cls_langfuse_client(
         headers=headers,
         timeout=5,
     )
+    return _register_cls_exporter(
+        exporter,
+        host=host,
+        service_name=cleaned_service,
+        access_type=validated_access,
+        mask_content=mask_content,
+        metadata=metadata or {},
+    )
+
+
+def _register_cls_exporter(
+    exporter: Any,
+    *,
+    host: str,
+    service_name: str,
+    access_type: str,
+    mask_content: bool,
+    metadata: ClsMetadata,
+) -> Any:
+    from langfuse import Langfuse  # noqa: PLC0415
+    from octop_harness.observability.langfuse import LangfuseConfig  # noqa: PLC0415
+    from opentelemetry.sdk.resources import Resource  # noqa: PLC0415
+    from opentelemetry.sdk.trace import TracerProvider  # noqa: PLC0415
+
     config = LangfuseConfig(
         enabled=True,
         public_key=f"pk-octop-cls-{uuid4().hex}",
         secret_key="sk-octop-cls-placeholder",
         host=host,
     )
-    mask_fn = None
-    if validated_access == "Agent":
-        mask_fn = _agent_genai_attributes
-    elif mask_content:
-        mask_fn = _mask_langfuse_content
+    mask_fn: Any = None
+    if access_type == "Agent":
+        mask_fn = partial(
+            _agent_genai_attributes,
+            metadata={f"agent.custom.{k}": v for k, v in metadata.items()},
+        )
+    elif mask_content or metadata:
+        mask_fn = partial(
+            _langfuse_attributes,
+            mask_content=mask_content,
+            metadata={f"langfuse.trace.metadata.{k}": v for k, v in metadata.items()},
+        )
 
     os.environ.setdefault("LANGFUSE_MEDIA_UPLOAD_ENABLED", "false")
     Langfuse(
         public_key=config.public_key,
         secret_key=config.secret_key,
         base_url=config.host,
-        tracer_provider=TracerProvider(resource=Resource.create({"service.name": cleaned_service})),
+        tracer_provider=TracerProvider(resource=Resource.create({"service.name": service_name})),
         span_exporter=exporter,
         mask_otel_spans=mask_fn,
     )
     return config
+
+
+def _test_trace_payload(
+    cfg: ClsObservabilitySettings, metadata: ClsMetadata, locale: str
+) -> tuple[str, bytes]:
+    """Run the actual Langfuse export hooks, without sending chat content or calling an LLM."""
+    from langfuse import get_client  # noqa: PLC0415
+    from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans  # noqa: PLC0415
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        InMemorySpanExporter,  # noqa: PLC0415
+    )
+
+    exporter = InMemorySpanExporter()
+    url = urllib.parse.urlparse(cfg.endpoint)
+    config = _register_cls_exporter(
+        exporter,
+        host=f"{url.scheme}://{url.netloc}",
+        service_name=cfg.application_name,
+        access_type=cfg.access_type,
+        mask_content=True,
+        metadata=metadata,
+    )
+    client = get_client(public_key=config.public_key)
+    try:
+        with client.start_as_current_observation(name="octop-cls-metadata-test") as span:
+            trace_id = span.trace_id
+        client.flush()
+        spans = exporter.get_finished_spans()
+        if len(spans) != 1:
+            raise OctopError(ErrorCode.INTERNAL_ERROR, tr("cls_cli.no_test_span", locale))
+        return trace_id, encode_spans(spans).SerializeToString()
+    finally:
+        client.shutdown()
 
 
 def env_cls_enabled() -> bool:
@@ -1110,6 +1203,11 @@ class ClsObservabilitySettingsStore:
         self._secrets = secret_repo
 
     def load(self) -> ClsObservabilitySettings:
+        try:
+            metadata = CLS_METADATA.validate_json(self._settings.get(_KEY_METADATA) or "{}")
+        except ValidationError:
+            logger.warning("Ignoring invalid saved CLS trace metadata")
+            metadata = {}
         enabled = (self._settings.get(_KEY_ENABLED) or "").lower() in {"1", "true", "yes"}
         region = (self._settings.get(_KEY_REGION) or "").strip().lower()
         custom_endpoint = (self._settings.get(_KEY_ENDPOINT) or "").strip()
@@ -1154,6 +1252,7 @@ class ClsObservabilitySettingsStore:
             api_key_masked=api_key_masked,
             api_key_set=api_key_set,
             custom_endpoint=custom_endpoint,
+            metadata=metadata,
         )
 
     def _read_secret(self, name: str) -> str | None:
@@ -1216,6 +1315,7 @@ class ClsObservabilitySettingsStore:
         use_internal_endpoint: bool = False,
         endpoint: str | None = None,
         mask_content: bool = False,
+        metadata: ClsMetadata | None = None,
         auth_mode: str | None = None,
         api_key: str | None = None,
         secret_id: str | None = None,
@@ -1295,6 +1395,10 @@ class ClsObservabilitySettingsStore:
             _KEY_INTERNAL: "true" if resolved_internal else "false",
             _KEY_MASK_CONTENT: "true" if mask_content else "false",
         }
+        if metadata is not None:
+            values[_KEY_METADATA] = json.dumps(metadata, ensure_ascii=False)
+        elif cleaned_topic != (self._settings.get(_KEY_TOPIC_ID) or ""):
+            values[_KEY_METADATA] = "{}"
         if enabled:
             values["observability_langfuse_enabled"] = "false"
         if cleaned_api_key:
@@ -1439,6 +1543,43 @@ class ClsObservabilitySettingsStore:
             endpoint=target_endpoint,
         )
 
+    def send_test_trace(
+        self, *, metadata: ClsMetadata | None = None, locale: str
+    ) -> dict[str, Any]:
+        """Send one span using the saved topic. Keep one-off metadata out of the settings."""
+        import httpx  # noqa: PLC0415
+        from google.protobuf.message import DecodeError  # noqa: PLC0415
+        from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (  # noqa: PLC0415
+            ExportTraceServiceResponse,
+        )
+
+        cfg = self.load()
+        if not cfg.configured:
+            raise OctopError(ErrorCode.SLASH_BAD_ARGS, tr("cls_cli.saved_incomplete", locale))
+        if cfg.auth_mode == "api_key":
+            headers = build_cls_otlp_headers(cfg.topic_id, api_key=self.resolve_api_key())
+        else:
+            sid, key = self.resolve_credentials()
+            headers = build_cls_otlp_headers(cfg.topic_id, secret_id=sid, secret_key=key)
+        trace_id, payload = _test_trace_payload(
+            cfg, cfg.metadata if metadata is None else metadata, locale
+        )
+        headers["Content-Type"] = "application/x-protobuf"
+        # Langfuse flush() does not report HTTP errors or OTLP partial rejection.
+        try:
+            response = httpx.post(cfg.endpoint, headers=headers, content=payload, timeout=10)
+            response.raise_for_status()
+            result = ExportTraceServiceResponse.FromString(response.content)
+        except httpx.HTTPStatusError as exc:
+            raise OctopError(
+                ErrorCode.INTERNAL_ERROR, f"CLS HTTP {exc.response.status_code}"
+            ) from exc
+        except (httpx.RequestError, DecodeError) as exc:
+            raise OctopError(ErrorCode.INTERNAL_ERROR, f"CLS OTLP: {type(exc).__name__}") from exc
+        if result.partial_success.rejected_spans:
+            raise OctopError(ErrorCode.INTERNAL_ERROR, tr("cls_cli.test_span_rejected", locale))
+        return {"otlp_ok": True, "trace_id": trace_id, "access_type": cfg.access_type}
+
     def harness_config(self) -> Any | None:
         """Build and register a CLS ``LangfuseConfig`` for ``HarnessAgentManager``."""
         view = self.load()
@@ -1457,6 +1598,7 @@ class ClsObservabilitySettingsStore:
                 use_internal_endpoint=view.use_internal_endpoint,
                 endpoint=view.custom_endpoint,
                 mask_content=view.mask_content,
+                metadata=view.metadata,
             )
         sid = self._read_secret(_SECRET_ID_KEY)
         skey = self._read_secret(_SECRET_KEY_KEY)
@@ -1472,4 +1614,5 @@ class ClsObservabilitySettingsStore:
             use_internal_endpoint=view.use_internal_endpoint,
             endpoint=view.custom_endpoint,
             mask_content=view.mask_content,
+            metadata=view.metadata,
         )

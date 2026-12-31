@@ -48,6 +48,12 @@ def test_migration_027_preserves_usage_on_agent_and_user_delete(tmp_path: Path) 
     assert agents.get("agt-del") is None
     assert users.get(uid) is None
 
+    assert usage.has_agent_usage(user_id=uid, agent_id="agt-del")
+    assert not usage.has_agent_usage(user_id=uid + 1, agent_id="agt-del")
+    assert usage.agent_snapshots(
+        user_id=uid, start=1_750_000_000, end=1_750_000_001, model=None
+    ) == {"agt-del": "Deleted Expert"}
+    assert usage.agent_snapshots(user_id=uid, start=0, end=1_750_000_000, model=None) == {}
     rows = usage.list_detail(user_id=uid, window="all")
     assert len(rows) == 1
     assert rows[0].agent_id == "agt-del"

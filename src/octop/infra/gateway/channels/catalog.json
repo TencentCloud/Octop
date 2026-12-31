@@ -36,6 +36,14 @@
         "name": "verification_token",
         "label": "Verification Token",
         "type": "password"
+      },
+      {
+        "name": "auto_enable_tools",
+        "label": "channels.autoEnableTools",
+        "type": "switch",
+        "helpKey": "channels.autoEnableToolsHelp",
+        "defaultValue": true,
+        "legacyDefaultValue": true
       }
     ],
     "dingtalk": [
@@ -50,6 +58,14 @@
         "label": "Client Secret",
         "type": "password",
         "required": true
+      },
+      {
+        "name": "auto_enable_tools",
+        "label": "channels.autoEnableTools",
+        "type": "switch",
+        "helpKey": "channels.autoEnableToolsHelp",
+        "defaultValue": true,
+        "legacyDefaultValue": true
       }
     ],
     "wecom": [
@@ -68,6 +84,14 @@
         "name": "websocket_url",
         "label": "WebSocket URL",
         "placeholder": "wss://openws.work.weixin.qq.com"
+      },
+      {
+        "name": "auto_enable_tools",
+        "label": "channels.autoEnableTools",
+        "type": "switch",
+        "helpKey": "channels.autoEnableToolsHelp",
+        "defaultValue": true,
+        "legacyDefaultValue": true
       }
     ],
     "qq": [

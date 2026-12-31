@@ -50,6 +50,9 @@ class TrajectoryStore:
     ) -> list[TrajectoryEvent]:
         return self._repo.list_from_seq(thread_id, from_seq=from_seq, limit=limit)
 
+    def list_turn_ids(self, thread_id: str) -> list[str]:
+        return self._repo.list_turn_ids(thread_id)
+
     def prune_older_than_user_turns(self, thread_id: str, keep_user_turns: int) -> int:
         return self._repo.prune_older_than_user_turns(thread_id, keep_user_turns)
 

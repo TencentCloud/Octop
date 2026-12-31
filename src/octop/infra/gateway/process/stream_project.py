@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from octop_gateway.media import MediaBackend
 from octop_gateway.models import MessageEvent
+from octop_harness.backends.workspace import BackendWorkspace
 
 from octop.i18n import channel_tool_hint_end, channel_tool_hint_start, tool_display_name
 from octop.infra.gateway.hitl.format import normalize_hitl_request
@@ -57,6 +58,53 @@ class _ToolProjectionState:
     emitted_tool_error_ids: set[str] = field(default_factory=set)
 
 
+def _slim_state_message(message: Any) -> dict[str, Any]:
+    """Keep only the usage/context metadata dashboard state chunks consume."""
+    if isinstance(message, dict):
+        msg_id = message.get("id")
+        usage_meta = message.get("usage_metadata")
+        additional_kwargs = message.get("additional_kwargs")
+    else:
+        msg_id = getattr(message, "id", None)
+        usage_meta = getattr(message, "usage_metadata", None)
+        additional_kwargs = getattr(message, "additional_kwargs", None)
+
+    out: dict[str, Any] = {}
+    if isinstance(msg_id, str) and msg_id:
+        out["id"] = msg_id
+    if isinstance(usage_meta, dict):
+        out["usage_metadata"] = usage_meta
+    if isinstance(additional_kwargs, dict):
+        ctx = additional_kwargs.get("context_usage")
+        if isinstance(ctx, dict):
+            out["additional_kwargs"] = {"context_usage": ctx}
+    return out
+
+
+def slim_state_chunk_for_dashboard(chunk: dict[str, Any]) -> dict[str, Any]:
+    """Strip message bodies from ``state_update`` / ``state_snapshot`` frames.
+
+    LangGraph ``updates`` / ``values`` frames carry full message history,
+    including multi-megabyte base64 screenshots on ``ToolMessage.content``.
+    Sending those raw over WebSocket exceeds the 1 MiB frame cap (1009) and
+    drops subsequent frames (including ``hitl_required``). Dashboard clients
+    only read ``usage_metadata`` and ``additional_kwargs.context_usage``.
+    """
+    if chunk.get("type") not in ("state_update", "state_snapshot"):
+        return chunk
+    data = chunk.get("data")
+    if not isinstance(data, dict):
+        return chunk
+    messages = data.get("messages")
+    if not isinstance(messages, list):
+        return chunk
+    slim_data = {k: v for k, v in data.items() if k != "messages"}
+    slim_data["messages"] = [_slim_state_message(m) for m in messages]
+    out = dict(chunk)
+    out["data"] = slim_data
+    return out
+
+
 def enrich_tool_stream_chunk(
     chunk: dict[str, Any],
     locale: str | Locale,
@@ -99,7 +147,10 @@ async def _project_chunks(
 ) -> AsyncIterator[MessageEvent]:
     loc = normalize_locale(str(locale))
     tool_state = _ToolProjectionState()
-    harness_workspace = harness_workspace_for_agent(agent_manager, agent_id)
+    # stream() / resume_hitl() load a cold expert before the first chunk, so
+    # the workspace is resolved on the first tool result rather than up front.
+    harness_workspace: BackendWorkspace | None = None
+    workspace_resolved = False
 
     def _tool_label(raw: str) -> str:
         return tool_display_name(raw, loc)
@@ -185,6 +236,9 @@ async def _project_chunks(
                 tool_state.tool_name_buf.pop(idx, None)
                 tool_state.tool_started.discard(idx)
                 tool_state.active_tool_idx = None
+            if not workspace_resolved:
+                harness_workspace = harness_workspace_for_agent(agent_manager, agent_id)
+                workspace_resolved = True
             if harness_workspace is not None:
                 chunk_for_media = select_turn_tool_results(
                     chunk,

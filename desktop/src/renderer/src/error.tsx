@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import markUrl from "./assets/octop-mark.svg";
 import { decodeShellError } from "../../shared/shell-error";
+import { Button } from "./components/ui/button";
 import { LinuxWindowControls } from "./linux-window-controls";
 import { mount } from "./mount";
-import "./base.less";
-import styles from "./error.module.less";
+
+const startupLogo = new URLSearchParams(window.location.search).get("logo");
 
 const PAYLOAD_PARAM = "payload";
 const COPY_FEEDBACK_MS = 2200;
@@ -23,9 +24,9 @@ type CopyState = "idle" | "copied" | "failed";
  */
 function FailureMark() {
   return (
-    <div className={styles.mark} aria-hidden="true">
-      <img className={styles.markImg} src={markUrl} alt="" width={352} height={255} />
-      <span className={styles.badge}>
+    <div className="relative mx-auto mb-5 inline-block h-[52px]" aria-hidden="true">
+      <img className="block h-[52px] w-auto" src={startupLogo || markUrl} alt="" width={352} height={255} />
+      <span className="box-content absolute -right-[5px] -bottom-[5px] flex size-[19px] items-center justify-center rounded-full border-2 border-(--page) bg-(--brand) text-white [&_svg]:block">
         <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
           <rect x="5.15" y="1" width="1.7" height="6.2" rx="0.85" fill="currentColor" />
           <circle cx="6" cy="9.95" r="1.05" fill="currentColor" />
@@ -100,43 +101,37 @@ function ErrorPage() {
   const handleRetry = () => window.octopShell?.restart();
 
   return (
-    <main className={styles.result}>
+    <main className="shell-error-bg flex h-full flex-col overflow-y-auto px-6 pt-10 pb-14">
       <LinuxWindowControls />
-      <div className={styles.body} role="alert">
+      <div className="shell-animate-result-in m-auto w-full max-w-[520px] text-center" role="alert">
         <FailureMark />
-        <h1 className={styles.title}>{title}</h1>
-        <p className={styles.message}>{message}</p>
+        <h1 className="m-0 text-[23px] leading-[1.4] font-semibold tracking-[-0.01em] text-(--text) text-balance">
+          {title}
+        </h1>
+        <p className="mt-3 mb-0 wrap-anywhere text-sm leading-[1.7] text-(--text-secondary) text-pretty">
+          {message}
+        </p>
 
-        <div className={styles.actions}>
+        <div className="mt-[26px] flex flex-wrap justify-center gap-2.5">
           {canRetry ? (
-            <button
-              type="button"
-              className={`${styles.button} ${styles.buttonPrimary}`}
-              onClick={handleRetry}
-              autoFocus
-            >
+            <Button variant="default" onClick={handleRetry} autoFocus>
               重试启动
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
-            className={styles.button}
-            onClick={() => window.close()}
-            autoFocus={!canRetry}
-          >
+          <Button variant="outline" onClick={() => window.close()} autoFocus={!canRetry}>
             退出应用
-          </button>
+          </Button>
         </div>
 
-        <div className={styles.aside}>
+        <div className="mt-[26px] flex flex-col items-center gap-2.5">
           {detail ? (
-            <details className={styles.details}>
-              <summary className={styles.summary}>
+            <details className="group w-full max-w-[460px]">
+              <summary className="shell-summary inline-flex cursor-pointer list-none items-center gap-[5px] rounded-[6px] px-2 py-1 text-xs font-medium text-(--text-tertiary) select-none hover:bg-(--surface-sunken) hover:text-(--text-secondary) focus-visible:outline-2 focus-visible:outline-(--brand) focus-visible:outline-offset-1">
                 <svg
                   viewBox="0 0 12 12"
                   width={12}
                   height={12}
-                  className={styles.caret}
+                  className="flex-none transition-transform duration-120 ease-out group-open:rotate-90"
                   aria-hidden="true"
                 >
                   <path
@@ -150,21 +145,22 @@ function ErrorPage() {
                 </svg>
                 技术详情
               </summary>
-              <pre className={styles.detail}>{detail}</pre>
+              <pre className="mt-2.5 mb-0 max-h-[180px] overflow-auto rounded-[10px] border border-(--border) bg-(--surface-sunken) px-3.5 py-3 text-left font-mono text-xs leading-[1.65] whitespace-pre-wrap wrap-anywhere text-(--text-secondary)">
+                {detail}
+              </pre>
             </details>
           ) : null}
-          <button
-            type="button"
-            className={styles.link}
-            onClick={handleCopy}
-            aria-live="polite"
-          >
+          <Button variant="ghost" onClick={handleCopy} aria-live="polite">
             {copyLabel}
-          </button>
+          </Button>
         </div>
       </div>
 
-      {version ? <p className={styles.meta}>Octop 桌面端 v{version}</p> : null}
+      {version ? (
+        <p className="mx-auto my-0 pt-6 text-[11.5px] tracking-[0.02em] text-(--text-tertiary) select-none tabular-nums">
+          Octop 桌面端 v{version}
+        </p>
+      ) : null}
     </main>
   );
 }

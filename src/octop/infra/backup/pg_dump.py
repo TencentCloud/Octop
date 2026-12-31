@@ -21,6 +21,11 @@ def _require_tool(name: str) -> str:
     return path
 
 
+def _run_pg_tool(cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    # A localized warning or object name must never mask the tool's exit status.
+    return subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", check=False)
+
+
 def postgres_dump_data_exclusions(
     *,
     include_chats: bool,
@@ -46,12 +51,7 @@ def dump_contains_table_data(dump_file: Path, table: str) -> bool:
     pg_restore = shutil.which("pg_restore")
     if pg_restore is None:
         return True
-    proc = subprocess.run(
-        [pg_restore, "-l", str(dump_file)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    proc = _run_pg_tool([pg_restore, "-l", str(dump_file)])
     if proc.returncode != 0:
         return True
     return any(toc_line_has_table_data(line, table) for line in proc.stdout.splitlines())
@@ -77,12 +77,7 @@ def dump_postgres(
     cmd = [pg_dump, "-Fc", "-f", str(dest), "--dbname", conninfo]
     for table in exclude_table_data:
         cmd.extend(["--exclude-table-data", table])
-    proc = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    proc = _run_pg_tool(cmd)
     if proc.returncode != 0:
         raise OctopError(
             ErrorCode.INTERNAL_ERROR,
@@ -92,7 +87,7 @@ def dump_postgres(
 
 def restore_postgres(conninfo: str, dump_file: Path) -> None:
     pg_restore = _require_tool("pg_restore")
-    proc = subprocess.run(
+    proc = _run_pg_tool(
         [
             pg_restore,
             "--clean",
@@ -101,10 +96,7 @@ def restore_postgres(conninfo: str, dump_file: Path) -> None:
             "--dbname",
             conninfo,
             str(dump_file),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+        ]
     )
     # pg_restore may return 1 with warnings; treat only >=2 as hard fail.
     if proc.returncode >= 2:

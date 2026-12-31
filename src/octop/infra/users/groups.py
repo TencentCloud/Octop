@@ -6,7 +6,7 @@ audience to members of those groups. Owners, creators, and admins are unchanged.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TypeVar
 
 from octop.infra.agents.providers.store import provider_display_name_from_row
@@ -180,17 +180,37 @@ class GroupAccess:
         ``shared is False`` is the existing private state of a knowledge base or
         connector. Other resources pass ``shared=None`` and are ``all`` or ``groups``.
         """
+        return self.visibility_many(resource_type, {resource_key: shared})[resource_key]
+
+    def visibility_many(
+        self, resource_type: str, items: Mapping[str, bool | None]
+    ) -> dict[str, dict[str, Any]]:
+        """Resolve catalog visibility with one grant lookup, skipping private resources."""
+        shared_keys = [key for key, shared in items.items() if shared is not False]
+        grants: dict[str, set[str]] = {}
+        if len(shared_keys) == 1:
+            key = shared_keys[0]
+            grants[key] = self._grants.group_ids(resource_type, key)
+        elif shared_keys:
+            grants = self._grants.group_ids_by_resource(resource_type)
+        return {
+            key: self._visibility(shared, grants.get(key, set())) for key, shared in items.items()
+        }
+
+    @staticmethod
+    def _visibility(shared: bool | None, group_ids: set[str]) -> dict[str, Any]:
         if shared is False:
             return {"visibility": VISIBILITY_OWNER, "group_ids": []}
-        group_ids = sorted(self._grants.group_ids(resource_type, resource_key))
         if not group_ids:
             return {"visibility": VISIBILITY_ALL, "group_ids": []}
-        return {"visibility": VISIBILITY_GROUPS, "group_ids": group_ids}
+        return {"visibility": VISIBILITY_GROUPS, "group_ids": sorted(group_ids)}
 
     def validate_visibility(
         self,
         visibility: str,
         group_ids: Sequence[str] | None,
+        *,
+        conn: Any | None = None,
     ) -> list[str]:
         """Validate visibility args before any ``shared`` write.
 
@@ -216,7 +236,9 @@ class GroupAccess:
                 "choose at least one user group",
                 status=400,
             )
-        missing = [group_id for group_id in cleaned if self._groups.get(group_id) is None]
+        missing = [
+            group_id for group_id in cleaned if self._groups.get(group_id, conn=conn) is None
+        ]
         if missing:
             raise OctopError(ErrorCode.NOT_FOUND, "user group not found")
         return cleaned
@@ -227,14 +249,13 @@ class GroupAccess:
         resource_key: str,
         visibility: str,
         group_ids: Sequence[str] | None,
+        *,
+        conn: Any | None = None,
     ) -> None:
         if resource_type not in RESOURCE_TYPES:
             raise OctopError(ErrorCode.FORBIDDEN, "unknown resource type", status=400)
-        cleaned = self.validate_visibility(visibility, group_ids)
-        if visibility in {VISIBILITY_ALL, VISIBILITY_OWNER}:
-            self._grants.delete_resource(resource_type, resource_key)
-            return
-        self._grants.replace(resource_type, resource_key, cleaned)
+        cleaned = self.validate_visibility(visibility, group_ids, conn=conn)
+        self._grants.replace(resource_type, resource_key, cleaned, conn=conn)
 
     def clear(self, resource_type: str, resource_key: str) -> None:
         self._grants.delete_resource(resource_type, resource_key)

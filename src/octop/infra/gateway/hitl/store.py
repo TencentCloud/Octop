@@ -473,6 +473,16 @@ class HitlPendingStore:
                 continue
             record.status = "expired"
 
+    def claim(self, pending_id: str, status: Literal["approved", "rejected"]) -> bool:
+        """Consume a dashboard card once, including across DB-backed instances."""
+        if self.repo is not None:
+            return self.repo.claim(pending_id, status)
+        record = self.get(pending_id)
+        if record is None or record.status != "pending":
+            return False
+        record.status = status
+        return True
+
     @_db_roundtrip
     def mark_resolved(
         self,
