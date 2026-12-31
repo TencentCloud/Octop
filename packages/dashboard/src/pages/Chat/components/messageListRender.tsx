@@ -1,5 +1,5 @@
 import { forwardRef, type HTMLAttributes, type ReactNode } from "react";
-import { cn, ConversationContent } from "@octop/ui";
+import { Button, cn, ConversationContent, Loader } from "@octop/ui";
 import { isProjectRuntimeId } from "@/api/modules/workspaces";
 import type { HitlDecisionHandler } from "@/api/types/hitl";
 import type { ChatMessage } from "../hooks/useChat";
@@ -8,6 +8,7 @@ import MessageBubble from "./MessageBubble";
 import ProjectUserMessageBubble from "./ProjectUserMessageBubble";
 import AssistantTurnView from "./AssistantTurnView";
 import { isLiveAssistantTurn } from "./liveAssistantTurn";
+import GeneratingIndicator from "./GeneratingIndicator";
 import { type MessageGroup } from "../utils/messageGrouping";
 import { type Components } from "react-virtuoso";
 
@@ -329,5 +330,113 @@ export function renderMessageGroup(
         }
       />
     </div>
+  );
+}
+
+export interface MessageListHistoryHeaderProps {
+  historyLoadingMore: boolean;
+  loadingLabel: string;
+  scrollHintLabel: string;
+  loadLabel: string;
+  onLoadMore: () => void;
+}
+
+export function MessageListHistoryHeader({
+  historyLoadingMore,
+  loadingLabel,
+  scrollHintLabel,
+  loadLabel,
+  onLoadMore,
+}: MessageListHistoryHeaderProps) {
+  return (
+    <div className={TURN_INSET_CLASS}>
+      <div className="flex items-center justify-center gap-2 pt-3 pr-0 pb-4 text-[12px] text-muted-foreground">
+        {historyLoadingMore ? (
+          <>
+            <Loader size={14} />
+            <span>{loadingLabel}</span>
+          </>
+        ) : (
+          <>
+            <span className="text-inherit">{scrollHintLabel}</span>
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto px-1 py-0 text-[12px]"
+              onClick={onLoadMore}
+            >
+              {loadLabel}
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export interface MessageListFooterProps {
+  historyHasNewer: boolean;
+  loadNewerLabel: string;
+  onLoadNewerHistory?: () => void;
+  showGenerating: boolean;
+  thinkingStartedAt: number | null;
+  isAwaitingAssistantReply: boolean;
+  generatingMembersOnly: boolean;
+  liveSpeakerNames: string[];
+  hideAvatars: boolean;
+  agentId?: string | null;
+  fallbackTurnNotice?: ReactNode;
+  turnStatusNotice?: ReactNode;
+  refreshFooter: ReactNode;
+}
+
+export function MessageListFooter({
+  historyHasNewer,
+  loadNewerLabel,
+  onLoadNewerHistory,
+  showGenerating,
+  thinkingStartedAt,
+  isAwaitingAssistantReply,
+  generatingMembersOnly,
+  liveSpeakerNames,
+  hideAvatars,
+  agentId,
+  fallbackTurnNotice,
+  turnStatusNotice,
+  refreshFooter,
+}: MessageListFooterProps) {
+  return (
+    <>
+      {historyHasNewer ? (
+        <div className="flex items-center justify-center gap-2 py-3 text-[12px] text-muted-foreground">
+          <button
+            type="button"
+            className="cursor-pointer rounded-md border-0 bg-secondary px-2.5 py-1 text-[12px] text-foreground hover:bg-accent"
+            onClick={() => void onLoadNewerHistory?.()}
+          >
+            {loadNewerLabel}
+          </button>
+        </div>
+      ) : null}
+      {showGenerating && (
+        <div className="box-border flex min-h-9 w-full min-w-0 max-w-full items-center overflow-hidden px-1 pt-1 pb-2 *:box-border *:w-full *:min-w-0 *:max-w-full *:flex-auto">
+          <GeneratingIndicator
+            startedAt={thinkingStartedAt}
+            showElapsed={isAwaitingAssistantReply}
+            membersOnly={generatingMembersOnly}
+            speakerNames={liveSpeakerNames}
+            showAvatar={isAwaitingAssistantReply && !hideAvatars}
+            agentId={agentId}
+          />
+        </div>
+      )}
+      {fallbackTurnNotice ? (
+        <div className={cn(TURN_INSET_CLASS, "-mt-1")}>
+          <div className="min-w-0 pb-3">{fallbackTurnNotice}</div>
+        </div>
+      ) : null}
+      {turnStatusNotice}
+      {refreshFooter}
+    </>
   );
 }

@@ -11,7 +11,6 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
-  Button,
   cn,
   Conversation,
   ConversationContent,
@@ -21,7 +20,6 @@ import {
 import { SearchAnchorBanners } from "./SearchAnchorChrome";
 import ConversationFind from "./ConversationFind";
 import ScrollToBottomButton from "./ScrollToBottomButton";
-import GeneratingIndicator from "./GeneratingIndicator";
 import TurnTimelineRail from "./TurnTimelineRail";
 import {
   awaitingVisibleAssistantReply,
@@ -47,6 +45,8 @@ import {
   MESSAGE_LIST_CLASS,
   MESSAGE_LIST_INNER_CLASS,
   MESSAGE_LIST_NO_AVATAR_CLASS,
+  MessageListFooter,
+  MessageListHistoryHeader,
   type MessageListProps,
   TURN_INSET_CLASS,
   VIRTUALIZE_THRESHOLD,
@@ -438,30 +438,13 @@ function MessageListInner(
   const historyHeader = useMemo(() => {
     if (!historyHasMore && !historyLoadingMore) return null;
     return (
-      <div className={TURN_INSET_CLASS}>
-        <div className="flex items-center justify-center gap-2 pt-3 pr-0 pb-4 text-[12px] text-muted-foreground">
-          {historyLoadingMore ? (
-            <>
-              <Loader size={14} />
-              <span>{t("chat.loadingEarlierMessages")}</span>
-            </>
-          ) : (
-            <>
-              <span className="text-inherit">
-                {t("chat.scrollForEarlierMessages")}
-              </span>
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto px-1 py-0 text-[12px]"
-                onClick={() => requestOlderMessages()}
-              >
-                {t("chat.loadEarlierMessages")}
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
+      <MessageListHistoryHeader
+        historyLoadingMore={Boolean(historyLoadingMore)}
+        loadingLabel={t("chat.loadingEarlierMessages")}
+        scrollHintLabel={t("chat.scrollForEarlierMessages")}
+        loadLabel={t("chat.loadEarlierMessages")}
+        onLoadMore={() => requestOlderMessages()}
+      />
     );
   }, [historyHasMore, historyLoadingMore, requestOlderMessages, t]);
 
@@ -698,53 +681,32 @@ function MessageListInner(
     ],
   );
 
-  const newerHistoryControl = useMemo(
-    () =>
-      historyHasNewer ? (
-        <div className="flex items-center justify-center gap-2 py-3 text-[12px] text-muted-foreground">
-          <button
-            type="button"
-            className="cursor-pointer rounded-md border-0 bg-secondary px-2.5 py-1 text-[12px] text-foreground hover:bg-accent"
-            onClick={() => void onLoadNewerHistory?.()}
-          >
-            {t("chat.globalSearch.loadNewer", "加载更新的消息")}
-          </button>
-        </div>
-      ) : null,
-    [historyHasNewer, onLoadNewerHistory, t],
-  );
-
   const hideAvatars = Boolean(projectStyle && isProjectRuntimeId(agentId));
   const messageListClassName = projectStyle
     ? cn(MESSAGE_LIST_CLASS, "scroll-fade-y")
     : MESSAGE_LIST_CLASS;
   const footer = useMemo(
     () => (
-      <>
-        {newerHistoryControl}
-        {showGenerating && (
-          <div className="box-border flex min-h-9 w-full min-w-0 max-w-full items-center overflow-hidden px-1 pt-1 pb-2 *:box-border *:w-full *:min-w-0 *:max-w-full *:flex-auto">
-            <GeneratingIndicator
-              startedAt={thinkingStartedAt}
-              showElapsed={isAwaitingAssistantReply}
-              membersOnly={generatingMembersOnly}
-              speakerNames={liveSpeakerNames}
-              showAvatar={isAwaitingAssistantReply && !hideAvatars}
-              agentId={agentId}
-            />
-          </div>
-        )}
-        {fallbackTurnNotice ? (
-          <div className={cn(TURN_INSET_CLASS, "-mt-1")}>
-            <div className="min-w-0 pb-3">{fallbackTurnNotice}</div>
-          </div>
-        ) : null}
-        {turnStatusNotice}
-        {refreshFooter}
-      </>
+      <MessageListFooter
+        historyHasNewer={Boolean(historyHasNewer)}
+        loadNewerLabel={t("chat.globalSearch.loadNewer", "加载更新的消息")}
+        onLoadNewerHistory={onLoadNewerHistory}
+        showGenerating={showGenerating}
+        thinkingStartedAt={thinkingStartedAt}
+        isAwaitingAssistantReply={isAwaitingAssistantReply}
+        generatingMembersOnly={generatingMembersOnly}
+        liveSpeakerNames={liveSpeakerNames}
+        hideAvatars={hideAvatars}
+        agentId={agentId}
+        fallbackTurnNotice={fallbackTurnNotice}
+        turnStatusNotice={turnStatusNotice}
+        refreshFooter={refreshFooter}
+      />
     ),
     [
-      newerHistoryControl,
+      historyHasNewer,
+      onLoadNewerHistory,
+      t,
       showGenerating,
       thinkingStartedAt,
       isAwaitingAssistantReply,

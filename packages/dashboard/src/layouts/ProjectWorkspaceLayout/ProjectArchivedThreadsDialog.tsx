@@ -13,6 +13,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
   cn,
+  useCommittedRef,
 } from "@octop/ui";
 import {
   Archive,
@@ -97,8 +98,7 @@ export function ProjectArchivedThreadsDialog({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reqSeqRef = useRef(0);
-  const tRef = useRef(t);
-  tRef.current = t;
+  const tRef = useCommittedRef(t);
 
   const workspaceTitleById = useMemo(() => {
     const map = new Map<string, string>();
@@ -151,7 +151,7 @@ export function ProjectArchivedThreadsDialog({
         }
       }
     },
-    [debouncedQuery, scope],
+    [debouncedQuery, scope, tRef],
   );
 
   useEffect(() => {

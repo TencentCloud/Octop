@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Bot, FileText, Plug, Sparkles, Terminal } from "lucide-react";
 import { Popover, PopoverContent, cn } from "@octop/ui";
@@ -86,11 +93,12 @@ export function ProjectComposerSuggestionMenu(
   props: ProjectComposerSuggestionMenuProps,
 ) {
   const { open, onClose } = props;
-  const lastOpenPropsRef = useRef<ProjectComposerSuggestionMenuProps>(props);
-  if (open) {
-    lastOpenPropsRef.current = props;
+  const [lastOpenProps, setLastOpenProps] =
+    useState<ProjectComposerSuggestionMenuProps>(props);
+  if (open && lastOpenProps !== props) {
+    setLastOpenProps(props);
   }
-  const activeProps = open ? props : lastOpenPropsRef.current;
+  const activeProps = open ? props : lastOpenProps;
 
   const {
     mode,
