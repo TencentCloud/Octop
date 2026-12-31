@@ -27,7 +27,6 @@
       var(--ring, #111827) 65%,
       transparent
     );
-    --octop-code-ease: var(--octop-ease, cubic-bezier(0.22, 1, 0.36, 1));
     --octop-code-font: var(
       --font-inter,
       "Inter",
@@ -151,36 +150,8 @@
     color: var(--octop-code-ink);
   }
 
-  .octop-code__copy svg {
-    position: absolute;
-    width: 14px;
-    height: 14px;
-    transition:
-      opacity 200ms ease,
-      transform 320ms var(--octop-code-ease),
-      filter 200ms ease;
-  }
-
-  .octop-code__copy .octop-code__copy-done {
-    opacity: 0;
-    transform: scale(0.6);
-    filter: blur(2px);
-  }
-
   .octop-code__copy[data-copied] {
     color: var(--octop-code-ink);
-  }
-
-  .octop-code__copy[data-copied] .octop-code__copy-icon {
-    opacity: 0;
-    transform: scale(0.6);
-    filter: blur(2px);
-  }
-
-  .octop-code__copy[data-copied] .octop-code__copy-done {
-    opacity: 1;
-    transform: none;
-    filter: none;
   }
 
   @media (hover: hover) {
@@ -331,8 +302,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .octop-code__actions,
-    .octop-code__btn,
-    .octop-code__copy svg {
+    .octop-code__btn {
       transition: none;
     }
   }

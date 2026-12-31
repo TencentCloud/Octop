@@ -1,9 +1,22 @@
+import "../../../../packages/dashboard/src/styles/loadingLights.css";
 import logoDarkUrl from "./assets/logo_horizontal_dark.png";
 import logoWhiteUrl from "./assets/logo_horizontal_white.png";
 import { LinuxWindowControls } from "./linux-window-controls";
 import { mount } from "./mount";
 
 const startupLogo = new URLSearchParams(window.location.search).get("logo");
+
+const rootStyle = document.documentElement.style;
+rootStyle.setProperty(
+  "--octop-light-group-offset",
+  `${(Math.random() * 16 - 8).toFixed(1)}%`,
+);
+for (let light = 1; light <= 5; light++) {
+  rootStyle.setProperty(
+    `--octop-light-offset-${light}`,
+    `${(Math.random() * 12 - 6).toFixed(1)}%`,
+  );
+}
 
 /**
  * Splash of the Early Window (§4). It owns no state: the main process loads the
@@ -22,12 +35,19 @@ function Splash() {
 
   return (
     <main
-      className="shell-splash-bg flex h-full flex-col items-center justify-center px-6 pt-8 pb-14 select-none"
+      className="relative flex h-full flex-col items-center justify-center px-6 pt-8 pb-14 select-none"
       role="status"
       aria-live="polite"
     >
+      <div className="octop-loading-lights" aria-hidden="true">
+        <span className="octop-loading-light" />
+        <span className="octop-loading-light" />
+        <span className="octop-loading-light" />
+        <span className="octop-loading-light" />
+        <span className="octop-loading-light" />
+      </div>
       <LinuxWindowControls />
-      <div className="shell-animate-splash-in flex flex-col items-center">
+      <div className="shell-animate-splash-in relative flex flex-col items-center">
         <img
           className="block h-[72px] w-auto max-w-[min(260px,75vw)] object-contain dark:hidden"
           src={startupLogo || logoDarkUrl}
