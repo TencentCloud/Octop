@@ -301,7 +301,6 @@ def assert_safe_workspace_dir(
 
     try:
         host = resolve_workspace_host_path(text, cfg)
-        assert_safe_host_path(os.fspath(host), restrict_to_home=False)
         resolved = Path(os.path.realpath(os.fspath(host)))
     except (OSError, ValueError) as exc:
         raise OctopError(ErrorCode.FORBIDDEN, f"workspace_dir not allowed: {exc}") from exc
@@ -310,7 +309,8 @@ def assert_safe_workspace_dir(
         raise OctopError(ErrorCode.FORBIDDEN, "workspace_dir cannot be filesystem root")
 
     resolved_s = os.path.normcase(os.fspath(resolved))
-    for octop_root in control_plane_roots(paths):
+    roots = control_plane_roots(paths)
+    for octop_root in roots:
         root_s = os.path.normcase(os.fspath(octop_root))
         # Reject OCTOP_HOME itself and any ancestor (e.g. $HOME containing .octop),
         # which would expose octop.db via a relative path like `.octop/octop.db`.
@@ -329,6 +329,25 @@ def assert_safe_workspace_dir(
                 ErrorCode.FORBIDDEN,
                 "workspace_dir cannot target Octop control-plane paths",
             )
+
+    in_root_owned_agent_dir = False
+    if os.name == "posix":
+        root_home_s = os.path.normcase(os.path.realpath("/root"))
+        if _norm_path_within(resolved_s, root_home_s) and resolved_s != root_home_s:
+            in_root_owned_agent_dir = any(
+                is_agent_owned_control_plane_subdir(
+                    resolved,
+                    octop_root=octop_root,
+                    agent_id=agent_id,
+                )
+                for octop_root in roots
+            )
+
+    if not in_root_owned_agent_dir:
+        try:
+            assert_safe_host_path(os.fspath(host), restrict_to_home=False)
+        except (OSError, ValueError) as exc:
+            raise OctopError(ErrorCode.FORBIDDEN, f"workspace_dir not allowed: {exc}") from exc
 
 
 def _expand_named_backend_for_guard(
@@ -672,17 +691,19 @@ def seed_workspace_dir_on_create(
     *,
     paths: PathLayout,
     agent_id: str,
+    ensure: bool = True,
 ) -> Path:
-    """Ensure ``config["workspace_dir"]`` at create; return on-disk Path for seeding."""
+    """Set ``config["workspace_dir"]`` at create, optionally creating its directory."""
     raw = config.get("workspace_dir")
     if isinstance(raw, str) and raw.strip():
         text = raw.strip()
         host = resolve_workspace_host_path(text, config)
-        host.mkdir(parents=True, exist_ok=True)
+        if ensure:
+            host.mkdir(parents=True, exist_ok=True)
         config["workspace_dir"] = text
         return host.resolve()
 
-    host = default_agent_workspace_dir(paths, agent_id, cfg=config).resolve()
+    host = default_agent_workspace_dir(paths, agent_id, cfg=config, ensure=ensure).resolve()
     if uses_scoped_workspace_default(config):
         config["workspace_dir"] = scoped_workspace_dir_str(agent_id)
     else:

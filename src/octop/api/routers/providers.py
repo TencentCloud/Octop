@@ -23,6 +23,7 @@ from octop.infra.agents.providers.codex_callback import (
     PendingOAuthFlow,
     get_pending_oauth_registry,
 )
+from octop.infra.agents.providers.codex_catalog import sync_codex_catalog
 from octop.infra.agents.providers.codex_oauth import (
     USAGE_SETTINGS_URL,
     ChatGPTOAuthError,
@@ -46,6 +47,11 @@ from octop.infra.agents.providers.probe import (
     provider_headers,
 )
 from octop.infra.agents.providers.reasoning import reasoning_capability
+from octop.infra.agents.providers.references import (
+    clear_preferred_models_for_provider,
+    collect_provider_references,
+    provider_in_use_error,
+)
 from octop.infra.agents.providers.resolved import list_resolved_models as _list_resolved_models
 from octop.infra.agents.providers.store import (
     clear_stale_pins_for_provider,
@@ -305,6 +311,7 @@ class ProviderTestBody(BaseModel):
     api_mode: Literal["chat_completions", "responses"] | None = None
     api_fallback: Literal["none", "chat_completions"] | None = None
     embedding: bool = False
+    rerank: bool = False
 
 
 class ProviderTestDraftBody(BaseModel):
@@ -317,6 +324,7 @@ class ProviderTestDraftBody(BaseModel):
     api_fallback: Literal["none", "chat_completions"] = "none"
     extra_json: str | None = None
     embedding: bool = False
+    rerank: bool = False
     provider_id: int | None = None
 
 
@@ -657,6 +665,7 @@ async def admin_patch_provider(
 @admin_router.delete("/{provider_id}", status_code=204)
 async def admin_delete_provider(
     provider_id: int,
+    request: Request,
     _: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> None:
@@ -672,14 +681,18 @@ async def admin_delete_provider(
             ErrorCode.PROVIDER_LOCAL_PROTECTED,
             "local runtime providers cannot be deleted",
         )
-    refs = server.app_runtime.agent_registry.find_agents_using_provider(row.name)
+    refs = collect_provider_references(
+        agent_repo=server.services.agent_repo,
+        settings_repo=server.services.settings_repo,
+        thread_repo=server.services.thread_repo,
+        care_repo=server.services.proactive_care_config_repo,
+        provider_id=row.id,
+        provider_name=row.name,
+    )
     if refs:
-        raise OctopError(
-            ErrorCode.PROVIDER_REFERENCED,
-            f"provider {row.name!r} is referenced by {len(refs)} agent(s)",
-            details={"agents": refs},
-        )
+        raise provider_in_use_error(refs, locale=resolve_request_locale(request))
     name = row.name
+    clear_preferred_models_for_provider(server.services.user_repo, name)
     server.services.provider_repo.delete(provider_id)
     server.services.repos.resource_group_grant_repo.delete_prefix(RESOURCE_MODEL, name)
     if server.app_runtime:
@@ -714,6 +727,7 @@ async def admin_test_provider_draft(
         api_fallback=body.api_fallback,
         extra_json=body.extra_json,
         embedding=body.embedding,
+        rerank=body.rerank,
     )
     return await probe_provider_row(
         row,
@@ -851,6 +865,7 @@ async def _complete_codex_oauth_flow(
             return False, "Unexpected error while completing sign-in.", None
 
         pid = apply_codex_credentials(server.services, paths, cred)
+        catalog = await sync_codex_catalog(server.services, access_token=cred["access_token"])
         if server.app_runtime is not None:
             await server.app_runtime.agent_registry.on_provider_changed(
                 provider_name=CODEX_PROVIDER_NAME,
@@ -858,11 +873,25 @@ async def _complete_codex_oauth_flow(
         flow.result = {
             "status": "ok",
             "provider_id": pid,
+            "catalog": catalog,
             "provider_name": CODEX_PROVIDER_NAME,
             "email": cred.get("email", ""),
             "usage_url": USAGE_SETTINGS_URL,
         }
         return True, "", None
+
+
+@admin_router.post("/codex-oauth/sync-models", summary="Sync the signed-in ChatGPT model catalog")
+async def codex_oauth_sync_models(
+    _: Any = Depends(require_permission("providers")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    result = await sync_codex_catalog(server.services)
+    if result.get("changed") and server.app_runtime is not None:
+        await server.app_runtime.agent_registry.on_provider_changed(
+            provider_name=CODEX_PROVIDER_NAME
+        )
+    return result
 
 
 @admin_router.get("/codex-oauth/status", summary="Get Sign in with ChatGPT status")
@@ -979,7 +1008,7 @@ async def admin_test_provider(
     _: Any = Depends(require_permission("providers")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Probe a provider: chat ping, or ``POST /embeddings`` for embedding models."""
+    """Probe a saved provider using the selected model's capability."""
     row = server.services.provider_repo.get(provider_id)
     if row is None:
         raise OctopError(ErrorCode.NOT_FOUND, "provider not found")
@@ -988,11 +1017,13 @@ async def admin_test_provider(
     api_mode = body.api_mode if body else None
     api_fallback = body.api_fallback if body else None
     embedding = body.embedding if body else None
+    rerank = body.rerank if body else None
     return await probe_provider_row(
         row,
         model_id=model_id,
         api_mode=api_mode,
         api_fallback=api_fallback,
         embedding=embedding,
+        rerank=rerank,
         locale=resolve_request_locale(request),
     )

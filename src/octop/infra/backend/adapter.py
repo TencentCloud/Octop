@@ -5,6 +5,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from octop_harness.backends.e2b_compat_sandbox import (
+    e2b_compat_spec_lifecycle,
+    e2b_compat_spec_scope,
+)
+
 from octop.infra.db.repos.backends import BackendRow
 
 _OBJECT_KINDS = frozenset({"cos", "s3", "oss", "obs", "tos", "custom"})
@@ -22,6 +27,7 @@ _AGENT_RESOLVABLE_KINDS = frozenset(
         "docker",
         "opensandbox",
         "cubesandbox",
+        "e2b_compat",
     }
 )
 _OPENSANDBOX_PROTOCOLS = frozenset({"http", "https"})
@@ -203,6 +209,30 @@ def row_to_backend_spec(row: BackendRow) -> dict[str, Any] | None:
                 spec[key] = cfg[key]
         return spec
 
+    if kind == "e2b_compat":
+        template = str(cfg.get("template") or row.bucket or "").strip()
+        lifecycle = e2b_compat_spec_lifecycle(cfg)
+        e2b_spec: dict[str, Any] = {
+            "type": "e2b_compat",
+            "lifecycle": lifecycle,
+        }
+        if row.name:
+            e2b_spec["octop_backend"] = row.name
+        if template:
+            e2b_spec["template"] = template
+        for key in ("timeout", "command_timeout"):
+            raw = cfg.get(key)
+            if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
+                e2b_spec[key] = raw
+        workspace_dir = str(cfg.get("workspace_dir") or "").strip()
+        if workspace_dir:
+            e2b_spec["workspace_dir"] = workspace_dir
+        if isinstance(cfg.get("auto_pause"), bool):
+            e2b_spec["auto_pause"] = cfg["auto_pause"]
+        if lifecycle == "persistent":
+            e2b_spec["octop_scope"] = e2b_compat_spec_scope(cfg)
+        return e2b_spec
+
     return None
 
 
@@ -215,7 +245,7 @@ def storage_spec_previewable(spec: Any) -> bool:
     if not isinstance(spec, dict):
         return True
     kind = str(spec.get("type") or "").lower()
-    if kind == "cubesandbox":
+    if kind in {"cubesandbox", "e2b_compat"}:
         return False
     if kind == "opensandbox":
         if "previewable" in spec:

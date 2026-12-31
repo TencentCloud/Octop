@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -31,16 +32,20 @@ from octop.infra.knowledge.graph_store import (
     entity_key,
     passage_digest,
 )
-from octop.infra.knowledge.plane import open_knowledge_index, postgres_database
+from octop.infra.knowledge.plane import open_knowledge_index, postgres_database, read_graph_passages
 
 logger = logging.getLogger(__name__)
 
-# One document at a time; its chunks are extracted by a few parallel model calls.
-GRAPH_CONCURRENCY = 1
+# Two documents in flight share one pool of model calls, so the next document's
+# passages fill the workers while the last passages of the previous one finish.
+GRAPH_CONCURRENCY = 2
 _CHUNK_WORKERS = 4
 _graph_semaphore: asyncio.Semaphore | None = None
+_chunk_pool: ThreadPoolExecutor | None = None
+_chunk_pool_lock = threading.Lock()
 # Documents queued in this process, so a second build click does not queue them twice.
 _queued: set[tuple[str, str]] = set()
+_running: set[tuple[str, str]] = set()
 
 _MAX_SEEDS = 8
 _MAX_NEIGHBORS = 20
@@ -57,6 +62,7 @@ def reset_graph_semaphore_for_tests() -> None:
     global _graph_semaphore
     _graph_semaphore = None
     _queued.clear()
+    _running.clear()
 
 
 def _get_graph_semaphore() -> asyncio.Semaphore:
@@ -66,12 +72,24 @@ def _get_graph_semaphore() -> asyncio.Semaphore:
     return _graph_semaphore
 
 
+def _get_chunk_pool() -> ThreadPoolExecutor:
+    global _chunk_pool
+    with _chunk_pool_lock:
+        if _chunk_pool is None:
+            _chunk_pool = ThreadPoolExecutor(
+                max_workers=_CHUNK_WORKERS, thread_name_prefix="kb-graph"
+            )
+        return _chunk_pool
+
+
 def open_knowledge_graph(services: Any, kb_id: str) -> KnowledgeGraphStore:
     """SQLite sidecar graph, or PostgreSQL tables on a PostgreSQL control plane."""
     database = postgres_database(services)
     if database is None:
         return SqliteKnowledgeGraphStore(kb_id)
-    return PgKnowledgeGraphStore(kb_id, database)
+    db = getattr(services, "db", None)
+    pool = db if getattr(db, "dialect", None) == "postgresql" else None
+    return PgKnowledgeGraphStore(kb_id, database, pool=pool)
 
 
 def graph_enabled(services: Any) -> bool:
@@ -104,7 +122,9 @@ def build_document_graph(
     try:
         if document.status != "ready":
             raise RuntimeError("knowledge document is not indexed yet")
-        chunks = open_knowledge_index(services, kb_id).list_doc_chunks(doc_id)
+        index = open_knowledge_index(services, kb_id)
+        passages = index.graph_passages(doc_id)
+        chunks = passages.chunks
         digests = {ordinal: passage_digest(text) for ordinal, text in chunks}
         cached = store.cached_chunks(list(digests.values()))
         results: dict[int, ChunkGraph | None] = {}
@@ -135,15 +155,17 @@ def build_document_graph(
                 store.save_chunk(doc_id, found)
                 return found
 
-            with ThreadPoolExecutor(max_workers=_CHUNK_WORKERS) as pool:
-                for (ordinal, _text), result in zip(missing, pool.map(run, missing), strict=True):
-                    results[ordinal] = result
+            pool = _get_chunk_pool()
+            for (ordinal, _text), result in zip(missing, pool.map(run, missing), strict=True):
+                results[ordinal] = result
         extracted = [result for _ordinal, result in sorted(results.items()) if result is not None]
         failed = len(results) - len(extracted)
         if chunks and not extracted:
             raise RuntimeError("knowledge graph extraction failed for every passage")
         note = f"{failed} of {len(results)} passages could not be extracted" if failed else ""
-        store.replace_document(doc_id, extracted, error=note)
+        store.replace_document(
+            doc_id, extracted, error=note, source_ordinal=passages.source_ordinal
+        )
     except Exception as exc:
         store.mark_document(doc_id, STATUS_FAILED, error=str(exc))
         raise
@@ -160,10 +182,13 @@ def enqueue_document_graph(services: Any, kb_id: str, doc_id: str) -> asyncio.Ta
         async with sem:
             # Leaving the queue before the build starts lets a reindex during it queue a rerun.
             _queued.discard(job)
+            _running.add(job)
             try:
                 await loop.run_in_executor(None, build_document_graph, services, kb_id, doc_id)
             except Exception:
                 logger.warning("knowledge graph build failed for %s", doc_id, exc_info=True)
+            finally:
+                _running.discard(job)
 
     return asyncio.create_task(_run())
 
@@ -191,28 +216,28 @@ def needs_extraction(state: GraphDocumentState | None) -> bool:
     return state is None or state.status != STATUS_READY or bool(state.error)
 
 
-def enqueue_base_graph(services: Any, kb_id: str, doc_ids: Sequence[str]) -> int:
-    """Queue extraction for what is not in the graph yet; forget deleted documents.
-
-    Documents already fully extracted are left alone, and documents that are
-    partial, failed or were interrupted only send the passages that have no
-    stored extraction. Building again therefore continues where the last
-    build stopped; deleting the graph first starts over.
-    """
+def _prepare_base_graph_build(
+    services: Any, kb_id: str, doc_ids: Sequence[str], active: set[tuple[str, str]]
+) -> tuple[int, list[str]]:
+    """Batch the database work off the event loop, preserving fully extracted documents."""
     store = open_knowledge_graph(services, kb_id)
     states = store.document_states()
-    for stale in set(states) - set(doc_ids):
-        store.delete_document(stale)
-    queued = 0
-    for doc_id in doc_ids:
-        if not needs_extraction(states.get(doc_id)):
-            continue
-        queued += 1
-        if (kb_id, doc_id) in _queued:
-            continue
-        store.mark_document(doc_id, STATUS_PENDING)
-        enqueue_document_graph(services, kb_id, doc_id)
-    return queued
+    candidates = [doc for doc in doc_ids if needs_extraction(states.get(doc))]
+    pending = [doc for doc in candidates if (kb_id, doc) not in active]
+    store.mark_documents_pending(pending, stale_doc_ids=list(states.keys() - set(doc_ids)))
+    return len(candidates), pending
+
+
+async def enqueue_base_graph(services: Any, kb_id: str, doc_ids: Sequence[str]) -> int:
+    """Resume incomplete documents, counting jobs already queued on this loop too."""
+    count, pending = await asyncio.to_thread(
+        _prepare_base_graph_build, services, kb_id, doc_ids, _queued | _running
+    )
+    for doc_id in pending:
+        job = (kb_id, doc_id)
+        if job not in _queued and job not in _running:
+            enqueue_document_graph(services, kb_id, doc_id)
+    return count
 
 
 def resume_pending_graph_jobs(services: Any) -> None:
@@ -273,22 +298,35 @@ def expand_query(
     Passages are only taken one hop out: a relation costs a line of context,
     while a passage displaces a vector hit, and two hops away is often off topic.
     """
+    with store.read_session():
+        return _expand_query(store, query, max_facts)
+
+
+def _expand_query(store: KnowledgeGraphStore, query: str, max_facts: int) -> GraphExpansion:
     folded = " ".join(query.split()).casefold()
     seeds = [key for key in store.match_keys(folded) if _mentions(folded, key)]
     if not seeds:
         return GraphExpansion()
     seeds = sorted(seeds, key=lambda key: (-len(key), key))[:_MAX_SEEDS]
-    direct = store.relations_of(seeds)
+    # The fact budget does not cap citations. Avoid reading descriptions for
+    # further edges of a hub while retaining every direct passage in rank order.
+    limit = max_facts if max_facts >= 0 else None
+    direct = store.relations_of(seeds, limit=limit + 1 if limit is not None else None)
+    if limit is not None and len(direct) > limit:
+        chunks = dict.fromkeys(store.relation_chunks(seeds))
+        direct = direct[:limit]
+    else:
+        chunks = dict.fromkeys(ref for item in store.with_chunks(direct) for ref in item.chunks)
     neighbors: dict[str, None] = {}
     for relation in direct:
         for end in (relation.source, relation.target):
             if end not in seeds:
                 neighbors.setdefault(end)
-    near = list(neighbors)[:_MAX_NEIGHBORS]
+    near = list(neighbors)[:_MAX_NEIGHBORS] if limit is None or len(direct) < limit else []
     known = {(item.source, item.target, item.label) for item in direct}
     indirect = [
         relation
-        for relation in (store.relations_of(near) if near else [])
+        for relation in store.relations_of(near, limit=limit)
         if (relation.source, relation.target, relation.label) not in known
     ]
     # Each list is already sorted by weight.
@@ -301,10 +339,6 @@ def expand_query(
         line = f"{source} -> {item.label} -> {target}"
         facts.append(f"{line}: {item.description}" if item.description else line)
 
-    chunks: dict[tuple[str, int], None] = {}
-    for item in direct:
-        for ref in item.chunks:
-            chunks.setdefault(ref)
     for seed in seeds:
         for ref in store.entity_chunks(seed):
             chunks.setdefault(ref)
@@ -319,24 +353,40 @@ def graph_stats(store: KnowledgeGraphStore, documents: Mapping[str, int]) -> dic
 
     *documents* maps each indexed document to its number of passages.
     """
-    states = store.document_states()
-    cached = store.cached_counts()
-    entities, relations = store.counts()
+    with store.read_session():
+        states = store.document_states()
+        cached = store.cached_counts() if states else {}
+        entities, relations = store.counts() if states else (0, 0)
+    return summarize_graph(documents, states, cached, (entities, relations))
+
+
+def summarize_graph(
+    documents: Mapping[str, int],
+    states: Mapping[str, GraphDocumentState],
+    cached: Mapping[str, int],
+    counts: tuple[int, int],
+) -> dict[str, Any]:
+    """Combine a graph snapshot with the indexed passage totals."""
+    entities, relations = counts
     tally = {STATUS_PENDING: 0, STATUS_PROCESSING: 0, STATUS_READY: 0, STATUS_FAILED: 0}
     partial = 0
     extracted = 0
-    for doc_id, passages in documents.items():
+    failed = 0
+    for doc_id, passages in documents.items() if states else ():
         state = states.get(doc_id)
-        if not needs_extraction(state):
+        stored = passages
+        if needs_extraction(state):
             # Documents built before passages were cached have no cached rows.
-            extracted += passages
-        else:
-            extracted += min(cached.get(doc_id, 0), passages)
+            stored = min(cached.get(doc_id, 0), passages)
+        extracted += stored
         if state is None:
             continue
         tally[state.status] = tally.get(state.status, 0) + 1
         if state.status == STATUS_READY and state.error:
             partial += 1
+        if state.status == STATUS_FAILED or (state.status == STATUS_READY and state.error):
+            # The last attempt on this document finished; what it did not store failed.
+            failed += passages - stored
     return {
         "built": bool(states),
         "entities": entities,
@@ -348,15 +398,18 @@ def graph_stats(store: KnowledgeGraphStore, documents: Mapping[str, int]) -> dic
         "documents_failed": tally[STATUS_FAILED],
         "passages_total": sum(documents.values()),
         "passages_extracted": extracted,
+        "passages_failed": failed,
     }
 
 
 def graph_view(store: KnowledgeGraphStore, *, limit: int, search: str = "") -> dict[str, Any]:
     """The most-mentioned entities and the relations between them."""
-    keys = store.top_entity_keys(limit, search=search)
-    entities = store.entities(keys)
+    with store.read_session():
+        keys = store.top_entity_keys(limit, search=search)
+        entities = store.entities(keys)
+        relations = store.relations_among(keys)
     edges: dict[tuple[str, str], dict[str, Any]] = {}
-    for relation in store.relations_among(keys):
+    for relation in relations:
         # One drawn edge per pair, whichever way the relations point.
         pair = (relation.source, relation.target)
         edge = edges.get(pair) or edges.get((pair[1], pair[0]))
@@ -395,11 +448,13 @@ def entity_view(services: Any, kb_id: str, name: str) -> dict[str, Any]:
     """One entity with its relations and the passages that mention it."""
     store = open_knowledge_graph(services, kb_id)
     key = entity_key(name)
-    entity = store.entities([key]).get(key)
-    if entity is None:
-        raise LookupError("knowledge graph entity not found")
-    relations = store.relations_of([key])[:_MAX_ENTITY_RELATIONS]
-    others = store.entities([end for item in relations for end in (item.source, item.target)])
+    with store.read_session():
+        entity = store.entities([key]).get(key)
+        if entity is None:
+            raise LookupError("knowledge graph entity not found")
+        relations = store.relations_of([key], limit=_MAX_ENTITY_RELATIONS)
+        others = store.entities([end for item in relations for end in (item.source, item.target)])
+        refs = store.entity_chunks(key, limit=_MAX_ENTITY_PASSAGES)
 
     def end(other: str) -> dict[str, str]:
         found = others.get(other)
@@ -407,19 +462,18 @@ def entity_view(services: Any, kb_id: str, name: str) -> dict[str, Any]:
 
     documents = {
         document.id: document
-        for document in services.knowledge_repo.list_documents(kb_id)
+        for document in services.knowledge_repo.get_documents_by_ids(
+            kb_id, [doc for doc, _ in refs]
+        )
         if document.status == "ready" and not document.is_dir
     }
-    index = open_knowledge_index(services, kb_id)
-    texts: dict[str, dict[int, str]] = {}
+    texts = read_graph_passages(services, kb_id, [ref for ref in refs if ref[0] in documents])
     passages: list[dict[str, Any]] = []
-    for doc_id, ordinal in store.entity_chunks(key, limit=_MAX_ENTITY_PASSAGES):
+    for doc_id, ordinal in refs:
         document = documents.get(doc_id)
-        if document is None:
+        if document is None or doc_id not in texts:
             continue
-        if doc_id not in texts:
-            texts[doc_id] = dict(index.list_doc_chunks(doc_id))
-        text = texts[doc_id].get(ordinal)
+        text = texts[doc_id].excerpt(ordinal, entity.name, _MAX_PASSAGE_CHARS)
         if text is None:
             continue
         passages.append(
@@ -428,7 +482,7 @@ def entity_view(services: Any, kb_id: str, name: str) -> dict[str, Any]:
                 "filename": document.filename,
                 "path": document.path,
                 "ordinal": ordinal,
-                "text": text[:_MAX_PASSAGE_CHARS],
+                "text": text,
             }
         )
     return {

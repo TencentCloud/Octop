@@ -37,7 +37,7 @@ AssistKind = Literal[
 ASSIST_KINDS: frozenset[str] = frozenset(get_args(AssistKind))
 _TEXT_KINDS: frozenset[str] = frozenset({"chat.prompt", "chat.thread_title"})
 _FORM_KINDS: frozenset[str] = ASSIST_KINDS - _TEXT_KINDS
-_TIMEOUT_SECONDS = 30.0
+_TIMEOUT_SECONDS = 60.0
 
 
 def require_host_models(server: Any) -> Any:
@@ -123,6 +123,12 @@ async def run_text_assist(
             timeout=_TIMEOUT_SECONDS,
         )
     except TimeoutError:
+        logger.warning(
+            "text assist timed out kind=%s model=%s timeout=%ss",
+            kind,
+            model_ref,
+            _TIMEOUT_SECONDS,
+        )
         raise OctopError(ErrorCode.INTERNAL_ERROR, "text assist timed out") from None
     except Exception:
         logger.exception("text assist failed kind=%s model=%s", kind, model_ref)

@@ -65,6 +65,7 @@ _PROTECTED_DIR_SEGMENTS = frozenset(
         ".kimi",
         ".pi",
         ".qwen",
+        ".dsh",
     }
 )
 

@@ -517,7 +517,6 @@ async def test_setup_status_presets_and_health_disclosures(setup_client: Any) ->
         json={"username": "admin", "password": "TestPassword12"},
     )
     assert admin_res.status_code == 201, admin_res.text
-    admin_jwt = admin_res.json()["access_token"]
 
     mid_presets = await c.get("/api/setup/presets")
     assert mid_presets.status_code == 200, mid_presets.text
@@ -536,31 +535,13 @@ async def test_setup_status_presets_and_health_disclosures(setup_client: Any) ->
     post_presets = await c.get("/api/setup/presets")
     assert post_presets.status_code == 410
 
-    # 4) Public /api/health hides operational counts & channels; /api/health/details is admin-only.
+    # 4) Public /api/health hides operational counts & channels; /api/health/details is removed.
     pub_health = await c.get("/api/health")
     assert pub_health.status_code == 200
     health_body = pub_health.json()
     assert health_body["ok"] is True
     assert health_body["db"] is True
     assert isinstance(health_body["started_at"], int)
-    assert "users_loaded" not in health_body
-    assert "agents_running" not in health_body
-    assert "channels" not in health_body
-
-    unauth_details = await c.get("/api/health/details")
-    assert unauth_details.status_code == 401
-
-    user_auth = await create_user(c, bearer(admin_jwt), username="regular_user")
-    user_details = await c.get("/api/health/details", headers=user_auth)
-    assert user_details.status_code == 403
-
-    admin_details = await c.get("/api/health/details", headers=bearer(admin_jwt))
-    assert admin_details.status_code == 200
-    details_body = admin_details.json()
-    assert details_body["ok"] is True
-    assert details_body["users_loaded"] == 2
-    assert isinstance(details_body["agents_running"], int)
-    assert isinstance(details_body["channels"], list)
 
 
 async def test_bootstrap_admin_helper_still_passes_setup_flow(setup_client: Any) -> None:

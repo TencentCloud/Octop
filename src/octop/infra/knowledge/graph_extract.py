@@ -7,6 +7,7 @@ from typing import Any
 
 from langchain_core.messages import HumanMessage
 
+from octop.infra.agents.providers import KIND_TO_PROTOCOL
 from octop.infra.agents.providers.model_flags import is_chat_eligible_model
 from octop.infra.agents.providers.probe import build_probe_chat_model
 from octop.infra.agents.providers.reasoning import (
@@ -14,6 +15,7 @@ from octop.infra.agents.providers.reasoning import (
     reasoning_request_parameters,
 )
 from octop.infra.knowledge.graph_store import ChunkEntity, ChunkGraph, ChunkRelation, entity_key
+from octop.infra.knowledge.provider_missing import KnowledgeProviderMissing, stale_reason
 from octop.infra.utils.llm_text import llm_text_content
 
 _ENABLED_KEY = "knowledge_graph_enabled"
@@ -39,6 +41,10 @@ _MAX_LABEL_CHARS = 60
 _MAX_DESCRIPTION_CHARS = 300
 # A full reply (15 entities, 20 relations, one sentence each) fits well within this.
 MAX_OUTPUT_TOKENS = 4096
+# Seconds one extraction attempt may take. The shared LLM default (600 s, retried by
+# the SDK) lets one stuck passage hold a worker for half an hour; a passage that
+# times out is skipped and sent again on the next build.
+CALL_TIMEOUT_S = 180.0
 
 _PROMPT = """You extract a knowledge graph from one passage of a document.
 
@@ -101,13 +107,17 @@ def get_graph_capability(settings_get: Any, provider_repo: Any = None) -> dict[s
     provider_id = (settings_get(_PROVIDER_ID_KEY) or "").strip()
     model = (settings_get(_MODEL_KEY) or "").strip()
     ready = _ready(_provider(provider_repo, provider_id), model)
-    return {
+    payload = {
         "enabled": enabled,
         "provider_id": provider_id,
         "model": model,
         "ready": ready,
         "usable": enabled and ready,
     }
+    missing = stale_reason(provider_repo, provider_id)
+    if missing:
+        payload["stale_reason"] = missing
+    return payload
 
 
 def set_graph_settings(
@@ -121,8 +131,12 @@ def set_graph_settings(
     """Persist the extraction model; enabling requires a ready chat model."""
     selected_provider = (provider_id or "").strip()
     selected_model = (model or "").strip()
-    if enabled and not _ready(_provider(provider_repo, selected_provider), selected_model):
-        raise ValueError("knowledge graph model is not available on the selected provider")
+    if enabled:
+        provider = _provider(provider_repo, selected_provider)
+        if provider is None:
+            raise KnowledgeProviderMissing("graph", selected_provider, selected_model)
+        if not _ready(provider, selected_model):
+            raise ValueError("knowledge graph model is not available on the selected provider")
     settings_set(_ENABLED_KEY, "true" if enabled else "false")
     settings_set(_PROVIDER_ID_KEY, selected_provider)
     settings_set(_MODEL_KEY, selected_model)
@@ -240,8 +254,12 @@ class GraphExtractor:
         if not capability["usable"]:
             raise RuntimeError("knowledge graph extraction is not ready")
         provider = _provider(services.provider_repo, capability["provider_id"])
+        assert provider is not None  # "usable" means the provider is there and ready
         model = build_probe_chat_model(provider, model_id=capability["model"])
         options = extraction_options(provider, capability["model"], model)
+        # The OpenAI and Anthropic adapters take a per-request timeout; Bedrock does not.
+        if KIND_TO_PROTOCOL.get(provider.kind, provider.kind) != "bedrock":
+            options["timeout"] = CALL_TIMEOUT_S
         self._model = model.bind(**options) if options else model
 
     def __call__(self, *, filename: str, ordinal: int, text: str) -> ChunkGraph:

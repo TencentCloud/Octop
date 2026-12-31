@@ -1,5 +1,6 @@
 """Exercise the dashboard turn wire format through slash routing and the pinned harness."""
 
+import inspect
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -17,6 +18,14 @@ from octop.infra.gateway.slash.runner import try_handle_slash
 from tests.support.auth import create_provider, create_user
 
 
+def _harness_supports_compact_fallback() -> bool:
+    try:
+        parameters = inspect.signature(HarnessAgent.acompact_conversation).parameters
+    except (TypeError, ValueError):
+        return False
+    return "fallback_model" in parameters
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("primary_fails", [False, True])
 async def test_dashboard_compact_uses_conversation_or_reports_real_backup(
@@ -25,6 +34,8 @@ async def test_dashboard_compact_uses_conversation_or_reports_real_backup(
     monkeypatch,
     primary_fails,
 ):
+    if primary_fails and not _harness_supports_compact_fallback():
+        pytest.skip("published octop-harness does not report compact model fallback")
     client, server, admin, aid = env_with_main_agent
     await create_provider(
         client,

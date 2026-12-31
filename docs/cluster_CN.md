@@ -67,11 +67,13 @@ PostgreSQL 在这里仍然只有一台。数据库停了，所有 Octop 都不�
 
 ### 3.2 已有的 SQLite
 
-已经在用的 SQLite 数据不会自动迁过来。现在没有这个迁移工具。多台部署从一个新的 PostgreSQL 开始。
+已有实例可以用 [`octop migrate sqlite-to-postgres`](cli.md#sqlite-to-postgresql) 离线迁移控制面。请先备份、升级到当前版本并停止所有写入。通过环境变量 `OCTOP_MIGRATE_DATABASE_URL` 指定全新的 PostgreSQL 库，先运行 `octop migrate sqlite-to-postgres --from ~/.octop/octop.db --dry-run`。试跑也会向目标库发送包括凭据在内的全部数据，校验后回滚。核对目标后去掉 `--dry-run` 再执行，成功后手动切换服务的数据库配置。
+
+已有知识库或全局技能包的实例请继续使用 SQLite。迁移命令会拒绝这类实例，以免遗漏本地文件和索引。工作区、记忆和检查点文件仍需保留在原主机。未显式选择记忆后端的已有专家会继续使用 SQLite，部署多台之前请先规划这些本地数据的访问方式。
 
 ## 4. 一次请求会到哪一台
 
-每台 Octop 启动时，都会把已启用的专家加载到自己的内存里。租约限制通道、定时任务和连接器凭证刷新，规则见 [第 2 节](#2-存在数据库里的内容)。两个用户如果被分到不同的机器，就会各自使用那台机器上的专家。工作区如果是共享的对象存储，这两台可能同时写同一批文件。入口用 cookie 把同一个浏览器固定在一台，是为了让同一次对话的请求都到这台机器。对话里的内部 MCP 地址指向正在跑这一轮的那台本机回环，换到另一台就对不上。
+每台 Octop 启动时读取已启用的专家，但不会把它们全部装进自己的内存。`running` 只表示这个专家允许被使用。哪一台真正接到这个专家的对话、定时任务或通道消息，哪一台才加载它。创建专家只写入共用数据库，不会让其他节点一起启动。租约限制通道、定时任务和连接器凭证刷新，规则见 [第 2 节](#2-存在数据库里的内容)。两个用户如果被分到不同的机器，就会各自使用那台机器上的专家。工作区如果是共享的对象存储，这两台可能同时写同一批文件。入口用 cookie 把同一个浏览器固定在一台，是为了让同一次对话的请求都到这台机器。对话里的内部 MCP 地址指向正在跑这一轮的那台本机回环，换到另一台就对不上。
 
 页面上的实时消息和轨迹由处理这次请求的进程推送，其他进程没有这份连接。请求如果换到另一台，页面上的输出会中断。刷新之后，入口会把浏览器送到还在运行的机器。
 
@@ -201,14 +203,14 @@ backend octop
 
 ### 5.4 检查两台是否共用一个库
 
-用下面两条命令看两台是不是连着同一个库：
+先检查两台能否通过各自的应用连接池查询数据库。
 
 ```bash
-curl -fsS http://127.0.0.1:8088/api/health
-curl -fsS http://127.0.0.1:8089/api/health
+curl -fsS http://127.0.0.1:8088/api/health/ready
+curl -fsS http://127.0.0.1:8089/api/health/ready
 ```
 
-两边返回里的 `ok` 和 `db` 都是 true，`users_loaded` 的数字也相同。在一台创建一个用户或模型，另一台刷新后能看到。日志里，拿到租约的那台会执行通道和定时任务，其他台会记下自己跳过了。
+两边都应返回 `{"status":"ready"}`。要确认共用同一个库，在一台创建一个用户或模型，另一台刷新后应该能看到。日志里，拿到租约的那台会执行通道和定时任务，其他台会记下自己跳过了。
 
 增加第三台时，使用同一组数据库变量和新的数据目录，再把这台加到代理的后端列表里。
 
@@ -216,7 +218,7 @@ curl -fsS http://127.0.0.1:8089/api/health
 
 机器已经在 Kubernetes 里时，用 Helm 一次装上三部分：带 pgvector 的 PostgreSQL、默认两个副本的 Octop，以及对外的 Ingress。数据库是单副本，数据卷 20Gi，集群需要有默认的 StorageClass。要能拉取 `pgvector/pgvector:pg16` 和 `ghcr.io/tencentcloud/octop:<版本>`。需要 Kubernetes 1.25 或更新版本，以及 Helm 3。参数说明写在 [deploy/helm/octop/README_CN.md](../deploy/helm/octop/README_CN.md)。Chart 不安装 HorizontalPodAutoscaler，副本数只通过 `replicaCount` 修改。
 
-安装直接用线上包 `oci://ghcr.io/tencentcloud/octop/charts/octop`，不必克隆仓库。打 `v*` 标签时流水线推这个包。镜像 tag 是 `1.0.3b9` 这种形式。Helm 要求 chart 版本是 SemVer，所以同一次发布里 chart 版本写成 `1.0.3-b9`；没有字母后缀的 `1.0.3` 两边相同。发布包里的 `appVersion` 已经是镜像 tag，安装命令不用再写 `image.tag`。要虚拟桌面、本地向量或 OCR 时，把 `image.tag` 设为 `<版本>-full`，并设 `shm.enabled=true`。改 chart 源码时仍用仓库目录 `deploy/helm/octop`。已经发出的 `v1.0.3b5` 不含这份 chart，要等下一次版本标签。
+安装直接用线上包 `oci://ghcr.io/tencentcloud/octop/charts/octop`，不必克隆仓库。打 `v*` 标签时流水线推这个包。镜像 tag 是 `1.0.3b12` 这种形式。Helm 要求 chart 版本是 SemVer，所以同一次发布里 chart 版本写成 `1.0.3-b12`；没有字母后缀的 `1.0.3` 两边相同。发布包里的 `appVersion` 已经是镜像 tag，安装命令不用再写 `image.tag`。要虚拟桌面、本地向量或 OCR 时，把 `image.tag` 设为 `<版本>-full`，并设 `shm.enabled=true`。改 chart 源码时仍用仓库目录 `deploy/helm/octop`。已经发出的 `v1.0.3b5` 不含这份 chart，要等下一次版本标签。
 
 【插图 5】Kubernetes 里的三个部分
 
@@ -227,7 +229,7 @@ curl -fsS http://127.0.0.1:8089/api/health
 Chart 不保存口令，也不会根据 values 生成 Secret。线上包的默认值用下面这条命令查看：
 
 ```bash
-helm show values oci://ghcr.io/tencentcloud/octop/charts/octop --version 1.0.3-b9
+helm show values oci://ghcr.io/tencentcloud/octop/charts/octop --version 1.0.3-b12
 ```
 
 仓库里的 `deploy/helm/octop/values.example.yaml` 是带注释的同一批参数，`secrets.example.yaml` 是口令样例。复制后改域名，占位符换成真实口令。填好的口令文件不要提交进仓库。
@@ -265,7 +267,7 @@ kubectl -n octop create secret tls octop-tls \
   --cert=fullchain.pem --key=privkey.pem
 
 helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
-  --version 1.0.3-b9 \
+  --version 1.0.3-b12 \
   -n octop \
   --set ingress.host=octop.example.com
 ```
@@ -278,7 +280,7 @@ helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
 
 ```bash
 helm upgrade octop oci://ghcr.io/tencentcloud/octop/charts/octop \
-  --version 1.0.3-b9 \
+  --version 1.0.3-b12 \
   -n octop \
   --reuse-values \
   --set ingress.host=octop.example.com
@@ -296,10 +298,12 @@ kubectl -n octop exec octop-pgvector-0 -- \
   sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dx"'
 
 kubectl -n octop port-forward svc/octop 8088:8088
-curl -fsS http://127.0.0.1:8088/api/health
+curl -fsS http://127.0.0.1:8088/api/health/ready
 ```
 
-`\dx` 的结果里应有 `vector`。健康接口里的 `ok` 和 `db` 为 true。然后用浏览器打开 Ingress 的域名，使用 `octop-admin` 里的用户名和密码登录。
+`\dx` 的结果里应有 `vector`。就绪接口应返回 `{"status":"ready"}`。然后用浏览器打开 Ingress 的域名，使用 `octop-admin` 里的用户名和密码登录。
+
+启动和存活探针仍访问 `/api/health`，其中 `db` 表示已绑定数据库。就绪探针每 5 秒访问 `/api/health/ready`，一次失败即标记 Pod 未就绪。进程收到停机信号、未绑定数据库、连接池繁忙超过 1 秒或查询失败时，就绪接口返回 503。单次请求最多等待 2 秒。数据库恢复后探针成功即可恢复接流，存活探针不会因数据库故障触发重启。升级时请使用支持就绪接口的镜像，旧镜像会返回 404。
 
 ### 6.5 托管数据库
 
@@ -307,7 +311,7 @@ curl -fsS http://127.0.0.1:8088/api/health
 
 ```bash
 helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
-  --version 1.0.3-b9 \
+  --version 1.0.3-b12 \
   -n octop \
   --set postgresql.enabled=false \
   --set database.host=pg.example.com \
@@ -318,7 +322,7 @@ helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
 
 ```bash
 helm upgrade octop oci://ghcr.io/tencentcloud/octop/charts/octop \
-  --version 1.0.3-b9 \
+  --version 1.0.3-b12 \
   -n octop \
   --reuse-values \
   --set replicaCount=3
@@ -344,7 +348,7 @@ helm upgrade octop oci://ghcr.io/tencentcloud/octop/charts/octop \
 
 - chart 自带的数据库没有自动故障转移，也没有定时备份。
 - 实时对话不会自动换到另一台。入口如果没有按 cookie 固定，一次会话可能被分到两台，页面输出会中断。
-- 专家没有单独的租约，每台都会加载已启用的专家。
+- 专家没有单独的租约。同一专家如果被分到两台，这两台都可以各自加载；没有请求落到的节点不会加载它。
 - 飞书去重文件在持有通道的那台本地。`connector-cli` 里的登录状态也在本机；飞书用户令牌和 Agently 会话还没有写进数据库。
 - 已有的 SQLite 数据不会自动迁入 PostgreSQL。
 - Chart 不提供 HorizontalPodAutoscaler，副本数在 values 里手写。

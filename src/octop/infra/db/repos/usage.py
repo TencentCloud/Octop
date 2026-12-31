@@ -215,9 +215,22 @@ class UsageRepo:
         agent_name: str = "",
         username: str = "",
         ts: int | None = None,
+        turn_id: str | None = None,
+        outcome_json: str | None = None,
+        expected_turn: str | None = None,
     ) -> int:
         """Append one usage row. Returns the new row id."""
-        with self._db.connect() as conn:
+        with self._db.transaction() as conn:
+            if turn_id is not None:
+                # Persist the projection and the ledger in one transaction. A late
+                # finalizer must not overwrite the next turn or charge twice.
+                changed = conn.execute(
+                    "UPDATE threads SET last_turn_json=? WHERE thread_id=? "
+                    "AND last_turn_id=? AND last_turn_json=?",
+                    (outcome_json, thread_id, turn_id, expected_turn),
+                )
+                if changed.rowcount != 1:
+                    return 0
             return insert_returning_id(
                 conn,
                 """
@@ -226,8 +239,8 @@ class UsageRepo:
                     input_tokens, uncached_input_tokens,
                     cache_read_tokens, cache_write_tokens,
                     output_tokens, reasoning_tokens, total_tokens, model_calls, source,
-                    agent_name, username
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    agent_name, username, turn_id, outcome_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     ts or now_ts(),
@@ -248,6 +261,8 @@ class UsageRepo:
                     source,
                     agent_name,
                     username,
+                    turn_id,
+                    outcome_json,
                 ),
             )
 
@@ -616,6 +631,38 @@ class UsageRepo:
             ).fetchall()
         return [UsageRow.from_row(r) for r in rows]
 
+    def has_agent_usage(self, *, user_id: int, agent_id: str) -> bool:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM usage_log WHERE user_id = ? AND agent_id = ? LIMIT 1",
+                (user_id, agent_id),
+            ).fetchone()
+        return row is not None
+
+    def agent_snapshots(
+        self, *, user_id: int | None, start: int, end: int, model: str | None
+    ) -> dict[str, str]:
+        """One label per expert for the overview, independent of the selected expert."""
+        where_sql, params, _, _ = self._scope_filter(
+            user_id=user_id,
+            agent_id=None,
+            window="all",
+            timezone="UTC",
+            model=model,
+            range_override=(start, end),
+        )
+        with self._db.connect() as conn:
+            # Use the same snapshot fallback as the by_agent summary.
+            label = (
+                "MAX(NULLIF(agent_name, ''))" if self._supports_snapshot_columns(conn) else "NULL"
+            )
+            rows = conn.execute(
+                f"SELECT agent_id, {label} AS label FROM usage_log "
+                f"WHERE {where_sql} GROUP BY agent_id",
+                params,
+            ).fetchall()
+        return {str(r["agent_id"]): str(r["label"] or "") for r in rows}
+
     def list_rows_in_range(
         self,
         *,
@@ -770,6 +817,7 @@ class UsageRepo:
                 """
                 SELECT input_tokens FROM usage_log
                 WHERE agent_id = ? AND thread_id = ?
+                AND (turn_id IS NULL OR model_calls > 0)
                 ORDER BY ts DESC, id DESC
                 LIMIT 1
                 """,
@@ -779,11 +827,20 @@ class UsageRepo:
             return 0
         return int(row["input_tokens"] or 0)
 
-    def total_tokens_for_user(self, user_id: int) -> int:
-        """Lifetime ``total_tokens`` for one user (all agents and sources)."""
+    def total_tokens_for_user(self, user_id: int, since: int | None = None) -> int:
+        """Lifetime ``total_tokens`` for one user (all agents and sources).
+
+        When *since* (unix seconds) is given, only rows with ``ts >= since``
+        are summed. The ``(user_id, ts)`` index covers that filter.
+        """
+        params: list[int] = [user_id]
+        where = "user_id = ?"
+        if since is not None:
+            where += " AND ts >= ?"
+            params.append(since)
         with self._db.connect() as conn:
             row = conn.execute(
-                "SELECT COALESCE(SUM(total_tokens), 0) AS total FROM usage_log WHERE user_id = ?",
-                (user_id,),
+                f"SELECT COALESCE(SUM(total_tokens), 0) AS total FROM usage_log WHERE {where}",
+                params,
             ).fetchone()
         return int(row["total"] if row is not None else 0)

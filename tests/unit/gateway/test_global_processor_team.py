@@ -16,6 +16,7 @@ from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.agents import AgentRepo
 from octop.infra.db.repos.sessions import SessionRepo
+from octop.infra.db.repos.thread_messages import ThreadMessageRepo
 from octop.infra.db.repos.threads import ThreadRepo
 from octop.infra.db.repos.users import UserRepo
 from octop.infra.gateway.process.processor import GlobalProcessor
@@ -75,7 +76,7 @@ def processor_env(tmp_path: Path) -> dict[str, object]:
         dispatcher=SlashDispatcher(),
         gateway=gw,
     )
-    return {"processor": processor, "gateway": gw, "parent_sk": parent_sk}
+    return {"processor": processor, "gateway": gw, "parent_sk": parent_sk, "db": db}
 
 
 def test_compose_followup_uses_peer_display_name(processor_env: dict) -> None:
@@ -570,12 +571,15 @@ async def test_wrapup_request_marks_decision_followup() -> None:
         source_agent_id="host",
         target_agent_id="agent-research",
         message="查资料",
+        metadata={"session_key": "host:dashboard:1:dm"},
     )
     await inbox._synthesize_reply(msg, "成员正文", None)
     req = seen["req"]
     configurable = getattr(req, "configurable", None)
+    assert configurable["octop_memory_capture_exclude"] is True
     assert configurable["octop_decision_followup"] is True
     assert configurable["peer_invoke_mode"] == "async"
+    assert configurable["session_key"] == "host:dashboard:1:dm"
     assert configurable["octop_decision_finished_member"] == "agent-research"
     assert configurable["octop_decision_task"] == "查资料"
     assert seen["room"] == "room-1"
@@ -836,6 +840,115 @@ async def test_prepare_peer_session_creates_callee_thread_without_rebind(
     assert row is not None
     assert row.agent_id == "child"
     assert registry.get_bound_thread_id(str(parent_sk)) == "thr_parent"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("job_id", ["job-1", None])
+async def test_peer_recovers_missing_session_from_source_thread(
+    processor_env: dict, job_id: str | None
+) -> None:
+    from langchain_core.messages import AIMessage
+    from octop_harness.teams.util import PeerCall
+
+    processor = processor_env["processor"]
+    registry = processor_env["gateway"].thread_registry
+    repo = ThreadMessageRepo(processor_env["db"])
+    processor.replace_thread_message_repo(repo)
+    processor._agent_manager.get_agent.return_value = None
+    call = PeerCall(
+        from_agent_id="parent",
+        to_agent_id="child",
+        user_id="1",
+        message="original assignment",
+        source_thread_id="thr_parent",
+        source_session_key=None,
+        job_id=job_id,
+    )
+    prepared = await processor.prepare_peer_session(call)
+    assert prepared.thread_id == "thr_parent~child"
+    kind = "team" if job_id else "peer"
+    assert prepared.session_key == f"child:dashboard:1:{kind}:thr_parent"
+    row = registry.get_thread(prepared.thread_id)
+    assert (row.agent_id, row.user_id, row.session_key) == ("child", 1, prepared.session_key)
+    assert registry.get_bound_thread_id(processor_env["parent_sk"]) == "thr_parent"
+    assert registry.get_bound_thread_id(registry.dashboard_key(agent_id="child", user_id=1)) is None
+
+    await processor.record_peer_turn(
+        call, prepared.thread_id, {"messages": [AIMessage(content="answer", id="reply")]}
+    )
+    assert repo.projection_status(prepared.thread_id) == "ready"
+    member, _ = repo.page(prepared.thread_id, limit=10)
+    assert [json.loads(m.message_json)["data"]["content"] for m in member] == [
+        "original assignment",
+        "answer",
+    ]
+    room, _ = repo.page("thr_parent", limit=10)
+    assert [m.message_id for m in room] == (["reply"] if job_id else [])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("caller", "uid"), [("parent", 2), ("other", 1)])
+async def test_peer_does_not_borrow_another_callers_session(
+    processor_env: dict, caller: str, uid: int
+) -> None:
+    from langchain_core.messages import AIMessage
+    from octop_harness.teams.util import PeerCall
+
+    processor = processor_env["processor"]
+    repo = ThreadMessageRepo(processor_env["db"])
+    processor.replace_thread_message_repo(repo)
+    processor._agent_manager.get_agent.return_value = None
+    call = PeerCall(
+        from_agent_id=caller,
+        to_agent_id="child",
+        user_id=uid,
+        message="task",
+        source_thread_id="thr_parent",
+        source_session_key=None,
+        job_id="job-1",
+    )
+    prepared = await processor.prepare_peer_session(call)
+    assert prepared.session_key is None
+    assert processor_env["gateway"].thread_registry.get_thread("thr_parent~child") is None
+    await processor.record_peer_turn(
+        call, prepared.thread_id, {"messages": [AIMessage(content="private answer")]}
+    )
+    assert repo.head("thr_parent") == 0
+
+
+@pytest.mark.asyncio
+async def test_peer_projection_failure_preserves_room_answer(
+    processor_env: dict, caplog: pytest.LogCaptureFixture
+) -> None:
+    from langchain_core.messages import AIMessage
+    from octop_harness.teams.util import PeerCall
+
+    processor = processor_env["processor"]
+    repo = ThreadMessageRepo(processor_env["db"])
+    processor.replace_thread_message_repo(repo)
+    processor._agent_manager.get_agent.return_value = None
+    call = PeerCall(
+        from_agent_id="parent",
+        to_agent_id="child",
+        user_id=1,
+        message="task",
+        source_thread_id="thr_parent",
+        source_session_key=processor_env["parent_sk"],
+        job_id="job-1",
+    )
+    prepared = await processor.prepare_peer_session(call)
+    # The member page can disappear while its model is still running.
+    processor_env["gateway"].thread_registry.delete_thread(prepared.thread_id)
+    await processor.record_peer_turn(
+        call, prepared.thread_id, {"messages": [AIMessage(content="answer", id="reply")]}
+    )
+    assert "thr_parent~child" in caplog.text
+    assert repo.projection_status(prepared.thread_id) == "pending"
+    room, _ = repo.page("thr_parent", limit=10)
+    assert len(room) == 1
+    answer = json.loads(room[0].message_json)["data"]
+    assert answer["content"] == "answer"
+    assert answer["additional_kwargs"]["speaker_agent_id"] == "child"
 
 
 @pytest.mark.asyncio
@@ -1124,6 +1237,56 @@ def test_stamp_team_host_runtime_forces_async(processor_env: dict) -> None:
 
 
 @pytest.mark.asyncio
+async def test_sync_peer_turn_is_delivered_without_capturing_either_side(
+    processor_env: dict,
+) -> None:
+    from langchain_core.messages import AIMessage
+    from octop_harness.middleware.memory import MemoryMiddleware
+    from octop_harness.request import ChatRequest
+    from octop_harness.teams.team_manager import TeamManager as HarnessTeamManager
+
+    processor = processor_env["processor"]
+    registry = MagicMock()
+    entry = registry.get.return_value
+    entry.metadata = {"user_id": 1, "name": "Researcher"}
+    entry.config = None
+    entry.agent.call = AsyncMock(return_value={"messages": [AIMessage(content="peer reply")]})
+    team = HarnessTeamManager(registry)
+    team.bind_peer_session(prepare=processor.prepare_peer_session)
+    processor.teams.install_host_dispatch(team)
+
+    result = await team.call_peer(
+        from_agent_id="parent",
+        to_agent_id="child",
+        message="peer assignment",
+        user_id=1,
+        source_thread_id="thr_room~parent",
+        session_key=processor_env["parent_sk"],
+    )
+    assert result.response == "peer reply"
+    peer = entry.agent.call.await_args.args[0]
+    assert peer.thread_id == "thr_room~parent~child"
+    assert peer.messages == "peer assignment"
+
+    service = MagicMock()
+    memory = MemoryMiddleware(service=service, recall_inject_enabled=False, jsonl_enabled=False)
+    direct = ChatRequest(messages="real user", thread_id="thr_direct", user="1")
+    for request in (peer, direct):
+        runtime = SimpleNamespace(config=request.to_runnable_config())
+        messages = request.normalize_messages()
+        memory.before_model({"messages": messages}, runtime)
+        memory.after_model({"messages": [*messages, AIMessage(content="answer")]}, runtime)
+    with memory.pause_background(timeout=5):
+        service.capture_turn.assert_called_once_with(
+            user="real user",
+            assistant="answer",
+            session_id="thr_direct",
+            thread_id="thr_direct",
+            user_id="1",
+        )
+
+
+@pytest.mark.asyncio
 async def test_member_dispatch_attaches_expert_knowledge_and_connectors(
     processor_env: dict,
 ) -> None:
@@ -1178,6 +1341,7 @@ async def test_member_dispatch_attaches_expert_knowledge_and_connectors(
     configurable = request["configurable"]
     assert isinstance(configurable, dict)
     assert configurable["knowledge_base_ids"] == ["kb-expert"]
+    assert configurable["octop_memory_capture_exclude"] is True
     assert configurable["peer_invoke_mode"] == "sync"
     assert configurable["team_peers"] == ["sibling"]
     assert configurable["conversation_mode"] == "craft"

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from octop.infra.agents.settings.acp import ACPSettingsStore
+from octop.infra.agents.settings.acp import ACPSettingsStore, runtime_acp_config
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.repos.agents import AgentRepo
@@ -39,7 +39,7 @@ def test_load_defaults_include_codebuddy(
     assert runners["kimi_code"]["command"] == "kimi"
     assert runners["kimi_code"]["args"] == ["acp"]
     assert runners["cursor_cli"]["command"] == "agent"
-    assert runners["cursor_cli"]["args"] == ["acp"]
+    assert runners["cursor_cli"]["args"] == ["--trust", "acp"]
     assert runners["pi"]["command"] == "npx"
     assert runners["pi"]["args"] == ["-y", "pi-acp"]
     assert runners["qwen_code"]["command"] == "qwen"
@@ -55,6 +55,45 @@ def test_antigravity_builtin_defaults(
     assert runners["antigravity"]["args"] == ["acp"]
     assert runners["antigravity"]["trusted"] is True
     assert runners["antigravity"]["tool_parse_mode"] == "update_detail"
+
+
+def test_deepseek_harness_builtin_defaults(
+    acp_store: tuple[ACPSettingsStore, AgentRepo, int],
+) -> None:
+    store, _, user_id = acp_store
+    runners = store.load_runners(user_id=user_id)
+    assert runners["deepseek_harness"]["command"] == "dsh"
+    assert runners["deepseek_harness"]["args"] == ["acp"]
+    assert runners["deepseek_harness"]["trusted"] is True
+    assert runners["deepseek_harness"]["tool_parse_mode"] == "update_detail"
+
+
+def test_saved_cursor_runner_trusts_workspace_at_runtime() -> None:
+    config = runtime_acp_config(
+        {
+            "cursor_cli": {
+                "enabled": True,
+                "command": "agent",
+                "args": ["acp"],
+                "env": {},
+                "trusted": True,
+                "tool_parse_mode": "update_detail",
+            }
+        }
+    )
+    runner = config.runners["cursor_cli"]
+    assert runner.args == ["--trust", "acp"]
+
+    already = runtime_acp_config(
+        {
+            "cursor_cli": {
+                "enabled": True,
+                "command": "/opt/cursor-agent",
+                "args": ["--yolo", "acp"],
+            }
+        }
+    )
+    assert already.runners["cursor_cli"].args == ["--yolo", "acp"]
 
 
 def test_save_and_load_round_trip(acp_store: tuple[ACPSettingsStore, AgentRepo, int]) -> None:

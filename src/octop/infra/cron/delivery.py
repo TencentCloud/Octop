@@ -197,6 +197,7 @@ class CronDeliveryService:
                     id=f"cron:{delivery_id}:assistant",
                 ),
             ]
+            await self._agent_manager.ensure_expert_runtime(command.agent_id)
             harness = self._agent_manager.get_agent(command.agent_id)
             appended = await harness.aappend_messages(session.thread_id, canonical)
             projected = message_inputs(appended, dedupe_missing_ids=True)

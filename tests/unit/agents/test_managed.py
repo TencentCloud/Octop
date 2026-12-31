@@ -115,6 +115,9 @@ def test_runner_project_dirs() -> None:
     assert managed_project_root("antigravity") == ".agents"
     assert managed_skill_dir("antigravity") == ".agents/skills"
     assert managed_subagent_dir("antigravity") == ".agents/agents"
+    assert managed_project_root("deepseek_harness") == ".dsh"
+    assert managed_skill_dir("deepseek_harness") == ".dsh/skills"
+    assert managed_subagent_dir("deepseek_harness") == ".dsh/agents"
 
 
 def test_require_managed_fields() -> None:

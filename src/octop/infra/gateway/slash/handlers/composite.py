@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 import time
 from pathlib import Path
@@ -12,6 +13,7 @@ from octop_harness.slash import SlashCommand, SlashSink, thread_message_count
 
 from octop.i18n.domains.agents import agent_error_message
 from octop.i18n.domains.slash import localized_rows, tr
+from octop.infra.agents.threads.context_breakdown import seed_and_shrink_snapshot
 from octop.infra.gateway.slash.ctx import SlashCtx, ensure_thread_id, lang_of
 from octop.infra.gateway.slash.formatting import (
     format_duration,
@@ -105,15 +107,25 @@ async def cmd_compact(
         await sink.text(tr("compact.no_model", lang))
         await sink.text(settings_hint(ctx))
         return
+    compact_kwargs: dict[str, Any] = {"model": route.primary}
     try:
-        result = await compact(tid, model=route.primary, fallback_model=route.alternate)
+        parameters = inspect.signature(compact).parameters
+        accepts_fallback = "fallback_model" in parameters or any(
+            parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values()
+        )
+    except (TypeError, ValueError):
+        accepts_fallback = True
+    if accepts_fallback:
+        compact_kwargs["fallback_model"] = route.alternate
+    try:
+        result = await compact(tid, **compact_kwargs)
     except Exception:
         logger.exception("compact failed thread=%s", tid)
         await sink.text(tr("compact.failed", lang))
         await sink.text(settings_hint(ctx))
         return
 
-    for failure in result.model_failures:
+    for failure in getattr(result, "model_failures", ()) or ():
         ctx.agent_manager.record_compaction_failure(failure.model_ref, failure.reason)
     reason = result.reason
     if reason == "nothing_to_compact":
@@ -122,7 +134,10 @@ async def cmd_compact(
     diagnostics = compact_diagnostics(ctx, route, result)
     if not result.ok:
         logger.warning(
-            "compact failed thread=%s stage=%s error=%s", tid, result.failure_stage, result.error
+            "compact failed thread=%s stage=%s error=%s",
+            tid,
+            getattr(result, "failure_stage", None),
+            result.error,
         )
         await sink.text(
             tr("compact.unavailable" if reason == "unavailable" else "compact.failed", lang)
@@ -133,6 +148,17 @@ async def cmd_compact(
         await sink.text(settings_hint(ctx))
     if not result.ok:
         return
+
+    removed_tokens = int(getattr(result, "removed_tokens", 0) or 0)
+    if removed_tokens > 0:
+        max_tokens = ctx.agent_manager.resolve_context_max_tokens(ctx.agent_id)
+        seed_and_shrink_snapshot(
+            harness,
+            thread_id=tid,
+            removed_tokens=removed_tokens,
+            max_tokens=max_tokens,
+            message_repo=ctx.message_repo,
+        )
 
     count = int(getattr(result, "summarized_count", 0) or 0)
     raw_path = getattr(result, "file_path", None) or ""

@@ -331,3 +331,11 @@ Harness 侧只认调用方传入的 ``workspace_dir``；Docker 默认把它镜�
 - 启动专家时 Octop 覆盖 `octop_user` / `octop_agent`，并丢掉配置里的 `api_url`、`api_key`、`lock_dsn`
 - 连接只来自 Octop 进程环境：`CUBE_API_URL`（或 `E2B_API_URL`）、`CUBE_API_KEY`、托管锁 `OCTOP_CUBESANDBOX_LOCK_DSN`。可选工作区备份 `OCTOP_CUBE_WORKSPACE_BACKUP`。Cube 是远程服务，抽屉不检测本机环境
 
+### E2B 兼容（`kind=e2b_compat`）
+
+- `bucket`：模板 ID（可选，不填使用服务端默认模板）
+- `config_json.lifecycle`：`ephemeral`（默认，按需创建并在关闭时销毁）或 `persistent`（持久化，按 `sandbox_scope` 复用）
+- `config_json.sandbox_scope`：仅 `persistent` 生效，`agent`（默认，每个专家一个沙箱）或 `user`（同一所有者共用）。保存时同步写入 `octop_scope`
+- 启动专家时 Octop 仅保留业务字段（`template`、`timeout`、`command_timeout`、`workspace_dir`、`auto_pause`、`octop_backend`），丢弃配置里的 `api_url`、`api_key`、`domain`、`headers`、`lock_dsn`，并在 `persistent` 模式下覆盖 `octop_user` / `octop_agent` / `octop_scope`
+- 连接只来自 Octop 进程环境：`E2B_API_URL`、`E2B_API_KEY`、`E2B_DOMAIN`，可选跨 Pod 持久锁 `OCTOP_E2B_COMPAT_LOCK_DSN`（未配置时回退到进程内线程锁）
+

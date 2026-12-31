@@ -133,6 +133,24 @@ def normalize_gitea_base_url(raw: str) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
 
+def normalize_caldav_url(raw: str) -> str:
+    """Accept a CalDAV server, principal, or calendar-home URL."""
+    text = raw.strip()
+    if text and "://" not in text:
+        text = "https://" + text
+    url = validate_mcp_http_url(text)
+    parsed = urlsplit(url)
+    if (
+        parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(tr("caldav.invalid_url"))
+    path = parsed.path.rstrip("/")
+    return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
+
+
 def normalize_ragflow_dataset_ids(raw: Any) -> list[str]:
     """Normalize the dashboard's comma-separated IDs or an API string list."""
     return _normalize_safe_id_list(raw, "ragflow.invalid_dataset_ids")
@@ -767,6 +785,9 @@ def validate_create_credentials(
             return {"internal_token": new_internal_token(), "cli_config_key": new_ulid()}
         if entry.kind == "obsidian-cli":
             return _obsidian_cli_credentials(credentials)
+        if entry.kind == "open-computer-use":
+            # Nothing to store. A non-empty blob keeps the instance in the MCP set.
+            return {"internal_token": new_internal_token()}
         if entry.kind == "ragflow":
             api_key = str(credentials.get("api_key") or "").strip()
             if not api_key or any(char in api_key for char in "\r\n\x00"):
@@ -864,6 +885,19 @@ def validate_create_credentials(
                 ):
                     cnb_out["expires_at"] = int(time.time()) + raw_exp_in
             return cnb_out
+        if entry.kind == "caldav":
+            username = str(credentials.get("username") or "").strip()
+            password = str(credentials.get("password") or "")
+            if not username or ":" in username or any(char in username for char in "\r\n\x00"):
+                raise ValueError(tr("caldav.username_required"))
+            if not password.strip() or any(char in password for char in "\r\n\x00"):
+                raise ValueError(tr("caldav.password_required"))
+            return {
+                "url": normalize_caldav_url(str(credentials.get("url") or "")),
+                "username": username,
+                "password": password,
+                "internal_token": new_internal_token(),
+            }
         if entry.kind == "wps-knowledgebase":
             token = normalize_wps_knowledgebase_token(
                 str(credentials.get("token") or credentials.get("api_key") or "")

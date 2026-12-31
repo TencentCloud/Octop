@@ -16,6 +16,7 @@ from octop.api.deps import current_user, get_server, require_any_permission, req
 from octop.api.routers.update_store import (
     UpgradeTaskStatus,
     cache_status,
+    clear_cached_status,
     create_task,
     get_cached_status,
     get_task,
@@ -103,7 +104,8 @@ def _present_status(
     stable_only: bool,
     include_prerelease: bool,
 ) -> dict[str, Any]:
-    current = str(cached.get("current_version") or get_local_version())
+    # Cache PyPI lookup results, but always report the installed package version.
+    current = get_local_version()
     latest_any = cached.get("latest_any") or cached.get("latest_version")
     latest_stable = cached.get("latest_stable")
     latest = _channel_latest(latest_any, latest_stable, include_prerelease=include_prerelease)
@@ -295,6 +297,7 @@ async def _upgrade_worker(
                 await update_task(task_id, stage="installing", percent=percent)
     except Exception as exc:
         logger.exception("upgrade task %s failed unexpectedly", task_id)
+        clear_cached_status()
         await update_task(
             task_id,
             status=UpgradeTaskStatus.ERROR,
@@ -305,6 +308,7 @@ async def _upgrade_worker(
         )
         return
     mirror_errors = result.mirror_errors or None
+    clear_cached_status()
     if not result.success:
         await update_task(
             task_id,

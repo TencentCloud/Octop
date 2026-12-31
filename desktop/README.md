@@ -42,16 +42,16 @@ for registry/auth, and the `package.json` `"pnpm"` field is ignored:
 
 | File | Holds |
 |------|-------|
-| `src/pnpm-workspace.yaml` | `nodeLinker: hoisted`, `allowBuilds` (electron, esbuild, app-builder-bin, …) |
+| `src/pnpm-workspace.yaml` | `nodeLinker: hoisted`, `allowBuilds` (esbuild, app-builder-bin, …) |
 | `src/.npmrc` | `registry` only |
 
 `nodeLinker: hoisted` is required because electron-builder and electron-vite
 inspect a flat `node_modules` tree. `allowBuilds` is required because pnpm blocks
 postinstall by default and pnpm 12 fails the install (`ERR_PNPM_IGNORED_BUILDS`)
 when a blocked package needs one. `electron` is not on that list: since
-Electron 45 the package has no postinstall, and `node_modules/electron/dist/` is
-populated on first use — `pnpm dev` triggers it through `require("electron")`,
-CI can do it explicitly with `npx install-electron`.
+Electron 45 the package has no postinstall. This package's own `postinstall`
+runs `install-electron`, which downloads the platform binary into
+`node_modules/electron/dist/` during `pnpm install`.
 
 Node is pinned to **24** by `src/mise.toml`, overriding the repo-root pin of
 20. That override is scoped to this directory and nowhere else: the Dashboard,
@@ -123,8 +123,9 @@ process dies (`GPU process exited unexpectedly`): containers, CI, headless
 hosts, locked-down sandboxes. It is a dev-host switch and must never reach a
 packaged build.
 
-`dashboard/` is still npm-managed (`dashboard/package-lock.json`); the two
-package managers never share a `node_modules` tree.
+The dashboard is the repo-root pnpm workspace (`pnpm-lock.yaml`,
+`packages/dashboard`). This shell keeps its own lockfile under `desktop/src/`
+and does not share that `node_modules` tree.
 
 ## Accounts (no sign-in wall)
 
@@ -202,14 +203,15 @@ the page origin and every hook works in both modes.
 `installUpdate()` is the only install entry point the renderer has, and it
 takes **no arguments**. The settings page confirms first. The shell then
 re-selects the release, so the page cannot name a package URL. Check and
-install failures stay on the shell's system dialog; download progress stays on
-the taskbar or Dock.
+install failures stay on the shell's system dialog. The settings page shows
+download, service-exit, and handoff progress; the taskbar or Dock mirrors the
+download.
 
 1. `main/update/update-coordinator.ts` selects the release from the manifest
    (stable/beta preference, never a downgrade, `https` + `download.octop.cloud`
    only).
 2. `main/update/download.ts` streams the installer into `$TMPDIR/octop-update`
-   and reports progress to the taskbar/Dock.
+   and reports that progress to the settings page and the taskbar/Dock.
 3. API admission closes (the `octop://app/api/*` proxy answers `503`), then
    `SidecarSupervisor.stop()` waits for Python to exit **by itself with code 0**.
    A forced kill or non-zero exit cancels the install instead of replacing files

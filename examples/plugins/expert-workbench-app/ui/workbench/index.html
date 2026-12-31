@@ -1,0 +1,1570 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Expert Workbench</title>
+    <style>
+      :root {
+        --bg: #f7f8fa;
+        --surface: #ffffff;
+        --surface-subtle: #f3f4f6;
+        --surface-footer: #fafafa;
+        --border: #e5e7eb;
+        --border-hover: #d1d5db;
+        --text: #111827;
+        --text-secondary: #4b5563;
+        --text-muted: #9ca3af;
+        --primary: #111827;
+        --primary-text: #ffffff;
+        --working: #16a34a;
+        --working-bg: #ecfdf5;
+        --idle: #d97706;
+        --idle-bg: #fffbeb;
+        --stopped: #6b7280;
+        --stopped-bg: #f3f4f6;
+        --danger: #dc2626;
+        --danger-bg: #fef2f2;
+        --radius: 12px;
+      }
+
+      [data-theme="dark"] {
+        --bg: #0c0d10;
+        --surface: #14161b;
+        --surface-subtle: #1c1f26;
+        --surface-footer: #111318;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-hover: rgba(255, 255, 255, 0.16);
+        --text: #f3f4f6;
+        --text-secondary: #9ca3af;
+        --text-muted: #6b7280;
+        --primary: #f3f4f6;
+        --primary-text: #111827;
+        --working: #22c55e;
+        --working-bg: rgba(34, 197, 94, 0.12);
+        --idle: #f59e0b;
+        --idle-bg: rgba(245, 158, 11, 0.12);
+        --stopped: #9ca3af;
+        --stopped-bg: rgba(156, 163, 175, 0.12);
+        --danger: #f87171;
+        --danger-bg: rgba(239, 68, 68, 0.12);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        color: var(--text);
+        background: var(--bg);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .page {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 24px 28px 44px;
+      }
+
+      /* Header */
+      .header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+      }
+
+      .title {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        line-height: 1.3;
+      }
+
+      .subtitle {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .sync-time {
+        font-size: 12px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .btn {
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+      }
+
+      .btn:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-subtle);
+      }
+
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--primary-text);
+      }
+
+      .btn-primary:hover {
+        opacity: 0.9;
+        background: var(--primary);
+        border-color: var(--primary);
+      }
+
+      .btn svg {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+      }
+
+      /* Summary Strip */
+      .summary {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        margin-bottom: 20px;
+        overflow: hidden;
+      }
+
+      .summary-metrics {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
+      @media (max-width: 820px) {
+        .summary-metrics {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      .stat-cell {
+        padding: 16px 20px;
+        border-right: 1px solid var(--border);
+      }
+
+      .stat-cell:last-child {
+        border-right: none;
+      }
+
+      @media (max-width: 820px) {
+        .stat-cell {
+          border-bottom: 1px solid var(--border);
+        }
+        .stat-cell:nth-child(2n) {
+          border-right: none;
+        }
+      }
+
+      .stat-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        display: inline-block;
+        flex-shrink: 0;
+      }
+
+      .stat-value {
+        margin-top: 6px;
+        font-size: 24px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.2;
+      }
+
+      .stat-sub {
+        margin-top: 4px;
+        font-size: 12px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .ratio-bar {
+        display: flex;
+        height: 4px;
+        background: var(--surface-subtle);
+      }
+
+      .ratio-seg {
+        height: 100%;
+        transition: width 0.35s ease;
+      }
+
+      /* Toolbar */
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+
+      .tabs {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px;
+        border-radius: 9px;
+        background: var(--surface-subtle);
+        border: 1px solid var(--border);
+        gap: 2px;
+      }
+
+      .tab {
+        height: 28px;
+        padding: 0 12px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-secondary);
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: background-color 0.14s ease, color 0.14s ease;
+      }
+
+      .tab:hover {
+        color: var(--text);
+      }
+
+      .tab.active {
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+
+      .tab-count {
+        font-size: 11px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .search-wrap {
+        position: relative;
+        width: 240px;
+        max-width: 100%;
+      }
+
+      .search-wrap svg {
+        position: absolute;
+        left: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 14px;
+        height: 14px;
+        color: var(--text-muted);
+        pointer-events: none;
+      }
+
+      .search-input {
+        width: 100%;
+        height: 34px;
+        padding: 0 12px 0 32px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-size: 13px;
+        outline: none;
+        transition: border-color 0.15s ease;
+      }
+
+      .search-input:focus {
+        border-color: var(--border-hover);
+      }
+
+      /* Fleet Grid (aligned with OctopCard proportions) */
+      .fleet-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 16px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        transition: border-color 0.15s ease;
+      }
+
+      .card:hover {
+        border-color: var(--border-hover);
+      }
+
+      /* Cartoon Office Workstation Stage */
+      .desk-stage {
+        height: 138px;
+        background: linear-gradient(180deg, #fafafa 0%, #f1f3f5 100%);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        overflow: hidden;
+      }
+
+      [data-theme="dark"] .desk-stage {
+        background: linear-gradient(180deg, #181b22 0%, #12141a 100%);
+      }
+
+      .desk-stage svg {
+        width: 240px;
+        height: 132px;
+        display: block;
+      }
+
+      .team-corner-badge {
+        position: absolute;
+        top: 10px;
+        left: 12px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 500;
+        color: #2563eb;
+        background: rgba(37, 99, 235, 0.1);
+        border: 1px solid rgba(37, 99, 235, 0.18);
+      }
+
+      [data-theme="dark"] .team-corner-badge {
+        color: #60a5fa;
+        background: rgba(96, 165, 250, 0.14);
+        border-color: rgba(96, 165, 250, 0.24);
+      }
+
+      .team-corner-badge svg {
+        width: 12px;
+        height: 12px;
+      }
+
+      @keyframes floatZ {
+        0% {
+          transform: translate(0px, 4px) scale(0.85);
+          opacity: 0;
+        }
+        35% {
+          opacity: 0.95;
+        }
+        100% {
+          transform: translate(5px, -10px) scale(1.12);
+          opacity: 0;
+        }
+      }
+
+      @keyframes armTapL {
+        0%, 100% {
+          transform: translateY(0px) rotate(0deg);
+        }
+        50% {
+          transform: translateY(-4.5px) rotate(-6deg);
+        }
+      }
+
+      @keyframes armTapR {
+        0%, 100% {
+          transform: translateY(-4.5px) rotate(6deg);
+        }
+        50% {
+          transform: translateY(0px) rotate(0deg);
+        }
+      }
+
+      @keyframes headWork {
+        0%, 100% {
+          transform: translateY(0px) rotate(-1.5deg);
+        }
+        50% {
+          transform: translateY(-2px) rotate(1.8deg);
+        }
+      }
+
+      @keyframes cursorBlink {
+        0%, 49% {
+          opacity: 1;
+        }
+        50%, 100% {
+          opacity: 0;
+        }
+      }
+
+      @keyframes progressSlide {
+        0% {
+          transform: scaleX(0.18);
+        }
+        65% {
+          transform: scaleX(1);
+        }
+        100% {
+          transform: scaleX(0.18);
+        }
+      }
+
+      @keyframes barPulse {
+        0%, 100% {
+          transform: scaleY(0.45);
+        }
+        50% {
+          transform: scaleY(1);
+        }
+      }
+
+      @keyframes lookAround {
+        0%, 40%, 100% {
+          transform: rotate(0deg);
+        }
+        55%, 70% {
+          transform: rotate(5deg);
+        }
+        82%, 92% {
+          transform: rotate(-4deg);
+        }
+      }
+
+      @keyframes steamRise {
+        0% {
+          transform: translateY(3px);
+          opacity: 0;
+        }
+        40% {
+          opacity: 0.75;
+        }
+        100% {
+          transform: translateY(-7px);
+          opacity: 0;
+        }
+      }
+
+      @keyframes screensaverDrift {
+        0%, 100% {
+          transform: translate(0px, 0px);
+        }
+        33% {
+          transform: translate(22px, 8px);
+        }
+        66% {
+          transform: translate(10px, -6px);
+        }
+      }
+
+      @keyframes sleepBreathe {
+        0%, 100% {
+          transform: rotate(-16deg) scaleY(1);
+        }
+        50% {
+          transform: rotate(-14.5deg) scaleY(1.045);
+        }
+      }
+
+      @keyframes ledBreathe {
+        0%, 100% {
+          opacity: 0.25;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+
+      .anim-arm-l {
+        transform-box: fill-box;
+        transform-origin: bottom right;
+        animation: armTapL 0.34s ease-in-out infinite;
+      }
+
+      .anim-arm-r {
+        transform-box: fill-box;
+        transform-origin: bottom left;
+        animation: armTapR 0.34s ease-in-out infinite;
+      }
+
+      .anim-head-work {
+        transform-box: fill-box;
+        transform-origin: bottom center;
+        animation: headWork 1.1s ease-in-out infinite;
+      }
+
+      .anim-cursor {
+        animation: cursorBlink 0.75s steps(1) infinite;
+      }
+
+      .anim-progress {
+        transform-box: fill-box;
+        transform-origin: left center;
+        animation: progressSlide 2.2s ease-in-out infinite;
+      }
+
+      .anim-bar-1 {
+        transform-box: fill-box;
+        transform-origin: bottom center;
+        animation: barPulse 1.1s ease-in-out infinite;
+      }
+
+      .anim-bar-2 {
+        transform-box: fill-box;
+        transform-origin: bottom center;
+        animation: barPulse 1.1s ease-in-out 0.32s infinite;
+      }
+
+      .anim-bar-3 {
+        transform-box: fill-box;
+        transform-origin: bottom center;
+        animation: barPulse 1.1s ease-in-out 0.64s infinite;
+      }
+
+      .anim-look {
+        transform-box: fill-box;
+        transform-origin: bottom center;
+        animation: lookAround 4.2s ease-in-out infinite;
+      }
+
+      .anim-steam-1 {
+        animation: steamRise 2.2s ease-in-out infinite;
+      }
+
+      .anim-steam-2 {
+        animation: steamRise 2.2s ease-in-out 0.9s infinite;
+      }
+
+      .anim-screensaver {
+        animation: screensaverDrift 5.5s ease-in-out infinite;
+      }
+
+      .anim-sleep {
+        transform-origin: 114px 78px;
+        animation: sleepBreathe 2.8s ease-in-out infinite;
+      }
+
+      .anim-led {
+        animation: ledBreathe 2.4s ease-in-out infinite;
+      }
+
+      .anim-z1 {
+        animation: floatZ 2.4s ease-out infinite;
+      }
+
+      .anim-z2 {
+        animation: floatZ 2.4s ease-out 0.7s infinite;
+      }
+
+      .anim-z3 {
+        animation: floatZ 2.4s ease-out 1.4s infinite;
+      }
+
+      .card-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 20px 0;
+      }
+
+      .avatar {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        background: var(--surface-subtle);
+        border: 1px solid var(--border);
+        overflow: hidden;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-secondary);
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      .avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .head-main {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .head-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .expert-name {
+        font-size: 14.5px;
+        font-weight: 600;
+        color: var(--text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .state-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 500;
+        flex-shrink: 0;
+      }
+
+      .state-working {
+        color: var(--working);
+        background: var(--working-bg);
+      }
+
+      .state-idle {
+        color: var(--idle);
+        background: var(--idle-bg);
+      }
+
+      .state-stopped {
+        color: var(--stopped);
+        background: var(--stopped-bg);
+      }
+
+      .expert-id {
+        margin-top: 2px;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .card-desc {
+        margin: 12px 20px 0;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        line-height: 1.5;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        min-height: 38px;
+      }
+
+      .card-metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin: 14px 20px 16px;
+        padding: 10px 0;
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .metric {
+        padding: 0 8px;
+        border-right: 1px solid var(--border);
+      }
+
+      .metric:first-child {
+        padding-left: 0;
+      }
+
+      .metric:last-child {
+        border-right: none;
+        padding-right: 0;
+      }
+
+      .metric-val {
+        font-size: 15px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--text);
+      }
+
+      .metric-lbl {
+        margin-top: 2px;
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      .card-footer {
+        height: 48px;
+        padding: 0 20px;
+        background: var(--surface-footer);
+        border-top: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: auto;
+      }
+
+      .last-active {
+        font-size: 12px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .footer-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .btn-xs {
+        height: 28px;
+        padding: 0 10px;
+        font-size: 12px;
+        border-radius: 7px;
+      }
+
+      .empty {
+        grid-column: 1 / -1;
+        padding: 56px 24px;
+        text-align: center;
+        font-size: 13px;
+        color: var(--text-muted);
+        background: var(--surface);
+        border: 1px dashed var(--border);
+        border-radius: var(--radius);
+      }
+
+      .error-banner {
+        display: none;
+        margin-bottom: 16px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        background: var(--danger-bg);
+        color: var(--danger);
+        font-size: 12.5px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="header">
+        <div>
+          <h1 class="title" id="t-title">专家工作台</h1>
+          <p class="subtitle" id="t-sub">查看专家运行状态、任务负载与定时作业</p>
+        </div>
+        <div class="header-right">
+          <span class="sync-time" id="sync-note">--</span>
+          <button class="btn" id="btn-refresh" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+              <path d="M16 16h5v5" />
+            </svg>
+            <span id="t-refresh">刷新</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="error-banner" id="error-banner"></div>
+
+      <section class="summary">
+        <div class="summary-metrics">
+          <div class="stat-cell">
+            <div class="stat-label"><span id="t-kpi-total">专家总数</span></div>
+            <div class="stat-value" id="kpi-total">0</div>
+            <div class="stat-sub" id="kpi-total-meta">--</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">
+              <span class="dot" style="background: var(--working)"></span>
+              <span id="t-kpi-working">工作中</span>
+            </div>
+            <div class="stat-value" id="kpi-working">0</div>
+            <div class="stat-sub" id="kpi-working-meta">--</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">
+              <span class="dot" style="background: var(--idle)"></span>
+              <span id="t-kpi-idle">空闲</span>
+            </div>
+            <div class="stat-value" id="kpi-idle">0</div>
+            <div class="stat-sub" id="kpi-idle-meta">--</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label"><span id="t-kpi-tasks">近 7 日任务</span></div>
+            <div class="stat-value" id="kpi-tasks">0</div>
+            <div class="stat-sub" id="kpi-tasks-meta">--</div>
+          </div>
+        </div>
+        <div class="ratio-bar">
+          <div class="ratio-seg" id="bar-working" style="background: var(--working); width: 0%"></div>
+          <div class="ratio-seg" id="bar-idle" style="background: var(--idle); width: 0%"></div>
+          <div class="ratio-seg" id="bar-stopped" style="background: var(--stopped); width: 0%"></div>
+        </div>
+      </section>
+
+      <section class="toolbar">
+        <div class="tabs" id="filter-tabs">
+          <button class="tab active" data-filter="all" type="button">
+            <span id="f-all">全部</span>
+            <span class="tab-count" id="c-all">0</span>
+          </button>
+          <button class="tab" data-filter="working" type="button">
+            <span id="f-working">工作中</span>
+            <span class="tab-count" id="c-working">0</span>
+          </button>
+          <button class="tab" data-filter="idle" type="button">
+            <span id="f-idle">待命中</span>
+            <span class="tab-count" id="c-idle">0</span>
+          </button>
+          <button class="tab" data-filter="stopped" type="button">
+            <span id="f-stopped">休眠中</span>
+            <span class="tab-count" id="c-stopped">0</span>
+          </button>
+          <button class="tab" data-filter="team" type="button">
+            <span id="f-team">团队</span>
+            <span class="tab-count" id="c-team">0</span>
+          </button>
+        </div>
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input class="search-input" id="search-input" type="search" placeholder="搜索专家名称或 ID" />
+        </div>
+      </section>
+
+      <main class="fleet-grid" id="fleet-grid"></main>
+    </div>
+
+    <script>
+      (function () {
+        const I18N = {
+          zh: {
+            title: "专家工作台",
+            sub: "查看专家运行状态、任务负载与定时作业",
+            refresh: "刷新",
+            kpiTotal: "专家总数",
+            kpiWorking: "工作中",
+            kpiIdle: "待命中",
+            kpiTasks: "近 7 日任务",
+            all: "全部",
+            working: "工作中",
+            idle: "待命中",
+            stopped: "休眠中",
+            team: "团队",
+            teamMembers: (n) => `团队 · ${n}人`,
+            searchPlaceholder: "搜索专家名称或 ID",
+            tasksLbl: "7 日任务",
+            cronLbl: "定时作业",
+            tokensLbl: "7 日 Token",
+            enterChat: "对话",
+            start: "唤醒",
+            stop: "休眠",
+            noDesc: "暂无简介",
+            neverActive: "尚未对话",
+            justNow: "刚刚活跃",
+            minsAgo: (n) => `${n} 分钟前活跃`,
+            hoursAgo: (n) => `${n} 小时前活跃`,
+            daysAgo: (n) => `${n} 天前活跃`,
+            empty: "没有符合条件的专家",
+            syncedAt: (t) => `更新于 ${t}`,
+            onlineRate: (p) => `在线率 ${p}%`,
+            workingSub: (n) => `${n} 位活跃执行中`,
+            idleSub: (n) => `${n} 位就绪待命`,
+            tasksSub: (c, t) => `${c} 个定时作业 · ${t} Tokens`,
+          },
+          en: {
+            title: "Expert Workbench",
+            sub: "Runtime status, task load, and scheduled jobs across experts",
+            refresh: "Refresh",
+            kpiTotal: "Total Experts",
+            kpiWorking: "Working",
+            kpiIdle: "Ready",
+            kpiTasks: "7d Tasks",
+            all: "All",
+            working: "Working",
+            idle: "Ready",
+            stopped: "Sleeping",
+            team: "Teams",
+            teamMembers: (n) => `Team · ${n}`,
+            searchPlaceholder: "Search name or ID",
+            tasksLbl: "7d Tasks",
+            cronLbl: "Cron Jobs",
+            tokensLbl: "7d Tokens",
+            enterChat: "Chat",
+            start: "Wake",
+            stop: "Sleep",
+            noDesc: "No description",
+            neverActive: "No activity yet",
+            justNow: "Active just now",
+            minsAgo: (n) => `${n}m ago`,
+            hoursAgo: (n) => `${n}h ago`,
+            daysAgo: (n) => `${n}d ago`,
+            empty: "No matching experts",
+            syncedAt: (t) => `Updated ${t}`,
+            onlineRate: (p) => `${p}% online`,
+            workingSub: (n) => `${n} active`,
+            idleSub: (n) => `${n} ready`,
+            tasksSub: (c, t) => `${c} cron jobs · ${t} tokens`,
+          },
+        };
+
+        let locale = "zh";
+        let currentFilter = "all";
+        let searchQuery = "";
+        let fleet = [];
+        let reqSeq = 0;
+        const pending = new Map();
+        const avatarCache = new Map();
+
+        function L() {
+          return locale.startsWith("zh") ? I18N.zh : I18N.en;
+        }
+
+        function apiRequest(path, method = "GET", body, responseType) {
+          return new Promise((resolve, reject) => {
+            const requestId = `req_${++reqSeq}_${Date.now()}`;
+            const timer = setTimeout(() => {
+              pending.delete(requestId);
+              reject(new Error("Request timeout"));
+            }, 15000);
+            pending.set(requestId, { resolve, reject, timer });
+            window.parent.postMessage(
+              {
+                type: "octop:api-request",
+                requestId,
+                path,
+                method,
+                body,
+                responseType,
+              },
+              "*",
+            );
+          });
+        }
+
+        async function resolveAvatarDataUrl(rawUrl) {
+          const url = typeof rawUrl === "string" ? rawUrl.trim() : "";
+          if (!url) return null;
+          if (url.startsWith("data:") || url.startsWith("https://") || url.startsWith("http://")) {
+            return url;
+          }
+          if (avatarCache.has(url)) return avatarCache.get(url);
+          if (url.startsWith("/api/") || url.startsWith("/experts/avatars/")) {
+            try {
+              const dataUrl = await apiRequest(url, "GET", undefined, "dataUrl");
+              if (typeof dataUrl === "string" && dataUrl.startsWith("data:")) {
+                avatarCache.set(url, dataUrl);
+                return dataUrl;
+              }
+            } catch {
+              avatarCache.set(url, null);
+              return null;
+            }
+          }
+          return null;
+        }
+
+        function navigateHost(path) {
+          window.parent.postMessage({ type: "octop:navigate", path }, "*");
+        }
+
+        window.addEventListener("message", (event) => {
+          const data = event.data;
+          if (!data || typeof data !== "object") return;
+          if (data.type === "octop:host-context") {
+            document.documentElement.setAttribute(
+              "data-theme",
+              data.theme === "dark" ? "dark" : "light",
+            );
+            if (typeof data.locale === "string" && data.locale) {
+              locale = data.locale;
+              applyStaticLabels();
+              render();
+            }
+          } else if (data.type === "octop:api-response") {
+            const entry = pending.get(data.requestId);
+            if (!entry) return;
+            clearTimeout(entry.timer);
+            pending.delete(data.requestId);
+            if (data.ok) {
+              entry.resolve(data.data);
+            } else {
+              entry.reject(new Error(data.error || `HTTP ${data.status}`));
+            }
+          }
+        });
+
+        function applyStaticLabels() {
+          const t = L();
+          document.getElementById("t-title").textContent = t.title;
+          document.getElementById("t-sub").textContent = t.sub;
+          document.getElementById("t-refresh").textContent = t.refresh;
+          document.getElementById("t-kpi-total").textContent = t.kpiTotal;
+          document.getElementById("t-kpi-working").textContent = t.kpiWorking;
+          document.getElementById("t-kpi-idle").textContent = t.kpiIdle;
+          document.getElementById("t-kpi-tasks").textContent = t.kpiTasks;
+          document.getElementById("f-all").textContent = t.all;
+          document.getElementById("f-working").textContent = t.working;
+          document.getElementById("f-idle").textContent = t.idle;
+          document.getElementById("f-stopped").textContent = t.stopped;
+          document.getElementById("f-team").textContent = t.team;
+          document.getElementById("search-input").placeholder = t.searchPlaceholder;
+        }
+
+        function formatCompact(num) {
+          const n = Number(num) || 0;
+          if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + "M";
+          if (n >= 1_000) return (n / 1_000).toFixed(1) + "K";
+          return String(n);
+        }
+
+        function formatLastActive(iso) {
+          const t = L();
+          if (!iso) return t.neverActive;
+          const ts = Date.parse(iso);
+          if (Number.isNaN(ts)) return t.neverActive;
+          const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+          if (diffSec < 90) return t.justNow;
+          const mins = Math.floor(diffSec / 60);
+          if (mins < 60) return t.minsAgo(mins);
+          const hours = Math.floor(mins / 60);
+          if (hours < 24) return t.hoursAgo(hours);
+          return t.daysAgo(Math.floor(hours / 24));
+        }
+
+        function escapeHtml(str) {
+          return String(str ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function collarColorFor(seed) {
+          const colors = [
+            "#4ade80",
+            "#ef4444",
+            "#8b5cf6",
+            "#38bdf8",
+            "#eab308",
+            "#14b8a6",
+          ];
+          let hash = 0;
+          for (let i = 0; i < seed.length; i++) {
+            hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+          }
+          return colors[hash % colors.length];
+        }
+
+        function renderWorkstationScene(agentId, state, isTeam) {
+          const collar = collarColorFor(agentId);
+          const secondCollar = collarColorFor(agentId + "_mate");
+          let variant = 0;
+          for (let i = 0; i < agentId.length; i++) {
+            variant = (variant + agentId.charCodeAt(i)) % 3;
+          }
+
+          let screenContent = "";
+          if (state === "working") {
+            if (variant === 0) {
+              screenContent = `
+                <rect x="86" y="13" width="68" height="40" rx="2" fill="#3b82f6" />
+                <rect x="91" y="16" width="58" height="34" rx="2" fill="#ffffff" />
+                <rect x="95" y="20" width="18" height="3.5" rx="1" fill="#94a3b8" />
+                <rect class="anim-progress" x="95" y="27" width="42" height="3" rx="1" fill="#60a5fa" />
+                <rect class="anim-progress" x="95" y="33" width="32" height="3" rx="1" fill="#cbd5e1" style="animation-delay: 0.5s" />
+                <rect x="95" y="39" width="20" height="4" rx="1" fill="#dbeafe" />
+                <rect class="anim-cursor" x="117" y="39" width="2.5" height="5" rx="0.5" fill="#2563eb" />
+              `;
+            } else if (variant === 1) {
+              screenContent = `
+                <rect x="86" y="13" width="68" height="40" rx="2" fill="#3b82f6" />
+                <rect x="91" y="16" width="58" height="34" rx="2" fill="#f8fafc" />
+                <rect x="95" y="20" width="11" height="8" rx="1.5" fill="#fbbf24" />
+                <rect x="110" y="20" width="11" height="8" rx="1.5" fill="#fbbf24" />
+                <rect x="125" y="20" width="11" height="8" rx="1.5" fill="#60a5fa" />
+                <rect x="95" y="33" width="46" height="4" rx="2" fill="#e2e8f0" />
+                <rect class="anim-progress" x="95" y="33" width="46" height="4" rx="2" fill="#22c55e" />
+                <rect x="95" y="41" width="26" height="3" rx="1" fill="#cbd5e1" />
+              `;
+            } else {
+              screenContent = `
+                <rect x="86" y="13" width="68" height="40" rx="2" fill="#3b82f6" />
+                <rect x="91" y="16" width="58" height="34" rx="2" fill="#ffffff" />
+                <rect class="anim-bar-1" x="97" y="24" width="7" height="20" rx="1.5" fill="#60a5fa" />
+                <rect class="anim-bar-2" x="108" y="21" width="7" height="23" rx="1.5" fill="#34d399" />
+                <rect class="anim-bar-3" x="119" y="26" width="7" height="18" rx="1.5" fill="#818cf8" />
+                <rect x="131" y="22" width="13" height="3.5" rx="1" fill="#cbd5e1" />
+                <rect x="131" y="29" width="10" height="3.5" rx="1" fill="#e2e8f0" />
+                <circle class="anim-cursor" cx="141" cy="40" r="2.5" fill="#22c55e" />
+              `;
+            }
+          } else if (state === "idle") {
+            screenContent = `
+              <rect x="86" y="13" width="68" height="40" rx="2" fill="#1e293b" />
+              <g class="anim-screensaver">
+                <circle cx="106" cy="31" r="6" fill="rgba(96, 165, 250, 0.28)" />
+                <circle cx="106" cy="31" r="2.6" fill="#60a5fa" />
+              </g>
+            `;
+          } else {
+            screenContent = `
+              <rect x="86" y="13" width="68" height="40" rx="2" fill="#18181b" />
+              <rect x="88" y="15" width="64" height="36" rx="1.5" fill="#111113" />
+              <circle class="anim-led" cx="149" cy="54.5" r="1.4" fill="#f59e0b" />
+            `;
+          }
+
+          const coffeeProp =
+            state === "idle"
+              ? `
+                <g>
+                  <rect x="52" y="64" width="11" height="10" rx="2" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
+                  <path d="M63 66 C66 66, 66 72, 63 72" fill="none" stroke="#cbd5e1" stroke-width="1.2" />
+                  <path class="anim-steam-1" d="M55 61 Q54 58 56 56" fill="none" stroke="#94a3b8" stroke-width="1.1" stroke-linecap="round" />
+                  <path class="anim-steam-2" d="M59 61 Q60 58 58 56" fill="none" stroke="#94a3b8" stroke-width="1.1" stroke-linecap="round" />
+                </g>
+              `
+              : "";
+
+          const teamMate = isTeam
+            ? `
+              <g transform="translate(42, 6) scale(0.76)" opacity="0.92">
+                <rect x="98" y="72" width="40" height="22" rx="9" fill="#1f2937" />
+                <path d="M102 68 C100 58, 103 49, 113 46 L116 40 L121 45 C127 46, 133 51, 134 58 C135 64, 132 69, 126 70 L108 70 Z" fill="#1f2937" />
+                <rect x="103" y="69" width="30" height="6.5" rx="3" fill="${secondCollar}" />
+              </g>
+            `
+            : "";
+
+          let character = "";
+          if (state === "working") {
+            character = `
+              ${teamMate}
+              <g>
+                <path class="anim-arm-l" d="M97 82 C91 77, 91 67, 97 65 C100 64, 102 68, 103 74 Z" fill="#111111" />
+                <path class="anim-arm-r" d="M143 82 C149 77, 149 67, 143 65 C140 64, 138 68, 137 74 Z" fill="#111111" />
+                <rect x="98" y="72" width="44" height="24" rx="10" fill="#111111" />
+                <g class="anim-head-work">
+                  <path d="M102 68 C100 58, 103 48, 114 45 L117 38 L122 44 C128 45, 135 50, 136 58 C137 64, 134 69, 128 70 L108 70 Z" fill="#111111" />
+                  <rect x="103" y="69" width="34" height="7" rx="3.5" fill="${collar}" />
+                </g>
+              </g>
+            `;
+          } else if (state === "idle") {
+            character = `
+              ${teamMate}
+              <g>
+                <rect x="100" y="73" width="40" height="23" rx="10" fill="#111111" />
+                <g class="anim-look">
+                  <path d="M103 69 C101 59, 104 49, 114 46 L117 40 L122 45 C128 46, 134 51, 135 59 C136 65, 133 70, 127 71 L109 71 Z" fill="#111111" />
+                  <rect x="104" y="70" width="32" height="7" rx="3.5" fill="${collar}" />
+                </g>
+              </g>
+            `;
+          } else {
+            character = `
+              ${teamMate}
+              <g>
+                <g class="anim-sleep">
+                  <rect x="96" y="72" width="38" height="24" rx="10" fill="#111111" />
+                  <path d="M98 68 C96 58, 99 49, 109 46 L112 39 L117 45 C123 46, 129 51, 130 58 C131 64, 128 69, 122 70 L104 70 Z" fill="#111111" />
+                  <path d="M105 58 Q108 61 111 58" stroke="#ffffff" stroke-width="1.5" fill="none" stroke-linecap="round" />
+                  <path d="M115 57 Q118 60 121 57" stroke="#ffffff" stroke-width="1.5" fill="none" stroke-linecap="round" />
+                  <rect x="100" y="69" width="32" height="7" rx="3.5" fill="${collar}" />
+                </g>
+                <g fill="#64748b" font-family="ui-sans-serif, system-ui, sans-serif" font-weight="700">
+                  <text class="anim-z1" x="133" y="68" font-size="8">z</text>
+                  <text class="anim-z2" x="141" y="63" font-size="10">z</text>
+                  <text class="anim-z3" x="149" y="58" font-size="12">Z</text>
+                </g>
+              </g>
+            `;
+          }
+
+          return `
+            <svg viewBox="0 0 240 132" aria-hidden="true">
+              <ellipse cx="120" cy="122" rx="84" ry="7" fill="rgba(15, 23, 42, 0.08)" />
+              <rect x="44" y="88" width="5" height="30" rx="2" fill="#d1d5db" />
+              <rect x="191" y="88" width="5" height="30" rx="2" fill="#d1d5db" />
+              <rect x="150" y="84" width="38" height="34" rx="3" fill="#e5e7eb" stroke="#d1d5db" stroke-width="1" />
+              <line x1="154" y1="96" x2="184" y2="96" stroke="#d1d5db" stroke-width="1" />
+              <line x1="154" y1="107" x2="184" y2="107" stroke="#d1d5db" stroke-width="1" />
+              <polygon points="34,54 206,54 214,86 26,86" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2" />
+              <rect x="26" y="84" width="188" height="5" rx="1.5" fill="#e2e8f0" />
+              ${coffeeProp}
+              <rect x="103" y="66" width="34" height="8" rx="2" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1" />
+              <rect x="115" y="55" width="10" height="8" fill="#cbd5e1" />
+              <rect x="107" y="61" width="26" height="3" rx="1.5" fill="#cbd5e1" />
+              <rect x="82" y="9" width="76" height="48" rx="4" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1.2" />
+              ${screenContent}
+              ${character}
+              <line x1="120" y1="112" x2="120" y2="121" stroke="#cbd5e1" stroke-width="3" />
+              <line x1="106" y1="121" x2="134" y2="121" stroke="#cbd5e1" stroke-width="2.5" stroke-linecap="round" />
+              <rect x="96" y="88" width="48" height="26" rx="7" fill="#f8fafc" stroke="#d1d5db" stroke-width="1.2" />
+            </svg>
+          `;
+        }
+
+        function classifyExpert(agent, statusInfo) {
+          const rawState = String(
+            statusInfo?.state || agent.state || agent.status || "",
+          ).toLowerCase();
+          const isRunning =
+            Boolean(statusInfo?.running) || rawState === "running";
+          if (!isRunning) return "stopped";
+          const activeCount =
+            Number(statusInfo?.active_sessions || 0) +
+            Number(statusInfo?.active_turns || 0) +
+            Number(statusInfo?.busy ? 1 : 0);
+          if (activeCount > 0) return "working";
+          if (agent.last_active) {
+            const ts = Date.parse(agent.last_active);
+            if (!Number.isNaN(ts) && Date.now() - ts <= 5 * 60 * 1000) {
+              return "working";
+            }
+          }
+          return "idle";
+        }
+
+        async function loadFleet() {
+          const banner = document.getElementById("error-banner");
+          banner.style.display = "none";
+          try {
+            const [agentsRaw, usageRaw] = await Promise.all([
+              apiRequest("/agents"),
+              apiRequest("/usage/summary?window=last_7d&granularity=by_agent").catch(() => null),
+            ]);
+            const agents = Array.isArray(agentsRaw)
+              ? agentsRaw
+              : Array.isArray(agentsRaw?.agents)
+              ? agentsRaw.agents
+              : [];
+
+            const usageByAgent = new Map();
+            const byAgentList =
+              usageRaw?.buckets || usageRaw?.by_agent || usageRaw?.agents || usageRaw?.items || [];
+            if (Array.isArray(byAgentList)) {
+              for (const row of byAgentList) {
+                const aid = row.key || row.agent_id || row.id;
+                if (aid) usageByAgent.set(String(aid), row);
+              }
+            }
+
+            const enriched = await Promise.all(
+              agents.map(async (agent) => {
+                const aid = agent.agent_id || String(agent.id);
+                const rawAvatar =
+                  agent.icon_url ||
+                  agent.avatar_url ||
+                  `/api/agents/${encodeURIComponent(aid)}/avatar`;
+                const [statusInfo, cronRaw, avatarSrc] = await Promise.all([
+                  apiRequest(`/agents/${encodeURIComponent(aid)}/status`).catch(() => null),
+                  apiRequest(`/agents/${encodeURIComponent(aid)}/cron`).catch(() => []),
+                  resolveAvatarDataUrl(rawAvatar),
+                ]);
+                const cronList = Array.isArray(cronRaw)
+                  ? cronRaw
+                  : Array.isArray(cronRaw?.jobs)
+                  ? cronRaw.jobs
+                  : [];
+                const activeCrons = cronList.filter((c) => c.enabled !== false).length;
+                const usage = usageByAgent.get(aid) || {};
+                const taskCount =
+                  Number(usage.turns ?? usage.model_calls ?? usage.requests ?? usage.request_count ?? usage.calls ?? 0) ||
+                  cronList.length;
+                const tokens =
+                  Number(usage.total_tokens ?? usage.tokens ?? 0) ||
+                  Number(usage.input_tokens || 0) + Number(usage.output_tokens || 0);
+                const state = classifyExpert(agent, statusInfo);
+                const isTeam = agent.kind === "team";
+                const memberCount = Array.isArray(agent.members)
+                  ? agent.members.length
+                  : Array.isArray(agent.member_ids)
+                  ? agent.member_ids.length
+                  : 0;
+                return {
+                  agent_id: aid,
+                  name: agent.name || aid,
+                  description: agent.description || "",
+                  avatarSrc,
+                  isTeam,
+                  memberCount,
+                  state,
+                  last_active: agent.last_active || null,
+                  taskCount,
+                  cronTotal: cronList.length,
+                  cronActive: activeCrons,
+                  tokens,
+                };
+              }),
+            );
+
+            const rank = { working: 0, idle: 1, stopped: 2 };
+            enriched.sort(
+              (a, b) =>
+                rank[a.state] - rank[b.state] ||
+                b.taskCount - a.taskCount ||
+                a.name.localeCompare(b.name),
+            );
+            fleet = enriched;
+            const nowStr = new Date().toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            });
+            document.getElementById("sync-note").textContent = L().syncedAt(nowStr);
+            render();
+          } catch (err) {
+            banner.textContent = err instanceof Error ? err.message : String(err);
+            banner.style.display = "block";
+          }
+        }
+
+        function render() {
+          const t = L();
+          const total = fleet.length;
+          const working = fleet.filter((e) => e.state === "working").length;
+          const idle = fleet.filter((e) => e.state === "idle").length;
+          const stopped = fleet.filter((e) => e.state === "stopped").length;
+          const teamCount = fleet.filter((e) => e.isTeam).length;
+          const totalTasks = fleet.reduce((acc, e) => acc + e.taskCount, 0);
+          const totalCrons = fleet.reduce((acc, e) => acc + e.cronActive, 0);
+          const totalTokens = fleet.reduce((acc, e) => acc + e.tokens, 0);
+          const onlinePct = total ? Math.round(((working + idle) / total) * 100) : 0;
+
+          document.getElementById("kpi-total").textContent = String(total);
+          document.getElementById("kpi-total-meta").textContent = t.onlineRate(onlinePct);
+          document.getElementById("kpi-working").textContent = String(working);
+          document.getElementById("kpi-working-meta").textContent = t.workingSub(working);
+          document.getElementById("kpi-idle").textContent = String(idle);
+          document.getElementById("kpi-idle-meta").textContent = t.idleSub(idle);
+          document.getElementById("kpi-tasks").textContent = formatCompact(totalTasks);
+          document.getElementById("kpi-tasks-meta").textContent = t.tasksSub(
+            totalCrons,
+            formatCompact(totalTokens),
+          );
+
+          document.getElementById("c-all").textContent = String(total);
+          document.getElementById("c-working").textContent = String(working);
+          document.getElementById("c-idle").textContent = String(idle);
+          document.getElementById("c-stopped").textContent = String(stopped);
+          document.getElementById("c-team").textContent = String(teamCount);
+
+          document.getElementById("bar-working").style.width = `${total ? (working / total) * 100 : 0}%`;
+          document.getElementById("bar-idle").style.width = `${total ? (idle / total) * 100 : 0}%`;
+          document.getElementById("bar-stopped").style.width = `${total ? (stopped / total) * 100 : 0}%`;
+
+          const q = searchQuery.trim().toLowerCase();
+          const filtered = fleet.filter((item) => {
+            if (currentFilter === "team") {
+              if (!item.isTeam) return false;
+            } else if (currentFilter !== "all" && item.state !== currentFilter) {
+              return false;
+            }
+            if (q) {
+              return (
+                item.name.toLowerCase().includes(q) ||
+                item.agent_id.toLowerCase().includes(q)
+              );
+            }
+            return true;
+          });
+
+          const grid = document.getElementById("fleet-grid");
+          if (filtered.length === 0) {
+            grid.innerHTML = `<div class="empty">${escapeHtml(t.empty)}</div>`;
+            return;
+          }
+
+          grid.innerHTML = filtered
+            .map((e) => {
+              const stateClass =
+                e.state === "working"
+                  ? "state-working"
+                  : e.state === "idle"
+                  ? "state-idle"
+                  : "state-stopped";
+              const stateText =
+                e.state === "working"
+                  ? t.working
+                  : e.state === "idle"
+                  ? t.idle
+                  : t.stopped;
+              const dotColor =
+                e.state === "working"
+                  ? "var(--working)"
+                  : e.state === "idle"
+                  ? "var(--idle)"
+                  : "var(--stopped)";
+              const initial = (e.name || e.agent_id).slice(0, 1).toUpperCase();
+              const avatarHtml = e.avatarSrc
+                ? `<img src="${escapeHtml(e.avatarSrc)}" alt="${escapeHtml(e.name)}" />`
+                : `<span>${escapeHtml(initial)}</span>`;
+              const toggleAction = e.state === "stopped" ? "start" : "stop";
+              const toggleLabel = e.state === "stopped" ? t.start : t.stop;
+              const teamBadge = e.isTeam
+                ? `<span class="team-corner-badge">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                      <circle cx="9" cy="7" r="4" />
+                      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                    </svg>
+                    ${escapeHtml(e.memberCount > 0 ? t.teamMembers(e.memberCount) : t.team)}
+                  </span>`
+                : "";
+              return `
+                <article class="card">
+                  <div class="desk-stage">${teamBadge}${renderWorkstationScene(e.agent_id, e.state, e.isTeam)}</div>
+                  <div class="card-head">
+                    <div class="avatar">${avatarHtml}</div>
+                    <div class="head-main">
+                      <div class="head-row">
+                        <span class="expert-name" title="${escapeHtml(e.name)}">${escapeHtml(e.name)}</span>
+                        <span class="state-pill ${stateClass}">
+                          <span class="dot" style="background: ${dotColor}"></span>
+                          ${escapeHtml(stateText)}
+                        </span>
+                      </div>
+                      <div class="expert-id" title="${escapeHtml(e.agent_id)}">${escapeHtml(e.agent_id)}</div>
+                    </div>
+                  </div>
+                  <p class="card-desc">${escapeHtml(e.description || t.noDesc)}</p>
+                  <div class="card-metrics">
+                    <div class="metric">
+                      <div class="metric-val">${formatCompact(e.taskCount)}</div>
+                      <div class="metric-lbl">${escapeHtml(t.tasksLbl)}</div>
+                    </div>
+                    <div class="metric">
+                      <div class="metric-val">${e.cronActive}/${e.cronTotal}</div>
+                      <div class="metric-lbl">${escapeHtml(t.cronLbl)}</div>
+                    </div>
+                    <div class="metric">
+                      <div class="metric-val">${formatCompact(e.tokens)}</div>
+                      <div class="metric-lbl">${escapeHtml(t.tokensLbl)}</div>
+                    </div>
+                  </div>
+                  <div class="card-footer">
+                    <span class="last-active">${escapeHtml(formatLastActive(e.last_active))}</span>
+                    <div class="footer-actions">
+                      <button class="btn btn-xs" data-toggle="${toggleAction}" data-agent="${escapeHtml(e.agent_id)}" type="button">
+                        ${escapeHtml(toggleLabel)}
+                      </button>
+                      <button class="btn btn-xs btn-primary" data-chat="${escapeHtml(e.agent_id)}" type="button">
+                        ${escapeHtml(t.enterChat)}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              `;
+            })
+            .join("");
+        }
+
+        document.getElementById("filter-tabs").addEventListener("click", (ev) => {
+          const btn = ev.target.closest("button[data-filter]");
+          if (!btn) return;
+          currentFilter = btn.getAttribute("data-filter") || "all";
+          document.querySelectorAll("#filter-tabs .tab").forEach((el) => {
+            el.classList.toggle("active", el === btn);
+          });
+          render();
+        });
+
+        document.getElementById("search-input").addEventListener("input", (ev) => {
+          searchQuery = ev.target.value || "";
+          render();
+        });
+
+        document.getElementById("btn-refresh").addEventListener("click", () => {
+          void loadFleet();
+        });
+
+        document.getElementById("fleet-grid").addEventListener("click", async (ev) => {
+          const chatBtn = ev.target.closest("button[data-chat]");
+          if (chatBtn) {
+            const aid = chatBtn.getAttribute("data-chat");
+            if (aid) navigateHost(`/chat/${encodeURIComponent(aid)}`);
+            return;
+          }
+          const toggleBtn = ev.target.closest("button[data-toggle]");
+          if (toggleBtn) {
+            const action = toggleBtn.getAttribute("data-toggle");
+            const aid = toggleBtn.getAttribute("data-agent");
+            if (!action || !aid) return;
+            toggleBtn.disabled = true;
+            try {
+              await apiRequest(`/agents/${encodeURIComponent(aid)}/${action}`, "POST");
+              await loadFleet();
+            } catch (err) {
+              const banner = document.getElementById("error-banner");
+              banner.textContent = err instanceof Error ? err.message : String(err);
+              banner.style.display = "block";
+            } finally {
+              toggleBtn.disabled = false;
+            }
+          }
+        });
+
+        applyStaticLabels();
+        window.parent.postMessage({ type: "octop:ready" }, "*");
+        void loadFleet();
+        setInterval(() => {
+          void loadFleet();
+        }, 10000);
+      })();
+    </script>
+  </body>
+</html>

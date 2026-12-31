@@ -105,3 +105,28 @@ def test_record_turn_usage_forwards_normalized_model_and_snapshots() -> None:
     assert call["agent_name"] == "Planner"
     assert call["username"] == "bob"
     assert call["model_calls"] == 2
+
+
+def test_manual_continuation_does_not_rebill_old_snapshot():
+    from octop.infra.gateway.process.usage_record import UsageTracker
+
+    tracker = UsageTracker(explicit_only=True)
+    tracker.observe(
+        {
+            "type": "state_snapshot",
+            "data": {
+                "messages": [
+                    {
+                        "role": "assistant",
+                        "id": "prior",
+                        "usage_metadata": {"input_tokens": 32, "output_tokens": 8},
+                    }
+                ]
+            },
+        }
+    )
+    assert tracker.usage is None
+    tracker.observe(
+        {"type": "usage", "call_id": "new", "usage": {"input_tokens": 40, "output_tokens": 2}}
+    )
+    assert tracker.usage and tracker.usage["model_calls"] == 1

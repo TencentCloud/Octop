@@ -19,6 +19,7 @@ from octop.api.common.sso_cookie import (
 )
 from octop.api.deps import current_user, get_server
 from octop.api.routers.auth_oidc import exchange_login_code_response
+from octop.infra.auth.login_settings import ensure_not_locking_out
 from octop.infra.auth.sso.service import SsoService
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
@@ -225,6 +226,8 @@ async def put_oauth_provider(
     """Create or update provider settings; the client secret is write-only."""
     _require_sso_kind(user, kind)
     dumped = body.model_dump(exclude_unset=True)
+    if dumped.get("enabled") is False:
+        ensure_not_locking_out(server, disabling_kind=kind)
     try:
         result = _service(server).put_config_for_kind(
             kind,

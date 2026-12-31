@@ -158,7 +158,7 @@ _CATALOG: dict[str, _RunnerSpec] = {
     ),
     "cursor_cli": _RunnerSpec(
         command="agent",
-        args=("acp",),
+        args=("--trust", "acp"),
         requires=(),
         docs_url="https://cursor.com/docs/cli/installation",
         label_zh="Cursor CLI",
@@ -227,6 +227,31 @@ _CATALOG: dict[str, _RunnerSpec] = {
             "linux": _posix("curl -fsSL https://antigravity.google/cli/install.sh | bash"),
             "darwin": _posix("curl -fsSL https://antigravity.google/cli/install.sh | bash"),
             "win32": _win("irm https://antigravity.google/cli/install.ps1 | iex"),
+        },
+    ),
+    "deepseek_harness": _RunnerSpec(
+        command="dsh",
+        args=("acp",),
+        requires=(),
+        docs_url="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md",
+        label_zh="DeepSeek Harness",
+        label_en="DeepSeek Harness",
+        scripts={
+            "linux": _posix(
+                "npm install -g @deepseek-ai/dsh@latest\n"
+                "# Requires Node.js 24.9+. Install Node.js if npm is not on PATH.\n"
+                "# ACP starts with: dsh acp"
+            ),
+            "darwin": _posix(
+                "npm install -g @deepseek-ai/dsh@latest\n"
+                "# Requires Node.js 24.9+. Install Node.js if npm is not on PATH.\n"
+                "# ACP starts with: dsh acp"
+            ),
+            "win32": _win(
+                "npm install -g @deepseek-ai/dsh@latest\n"
+                "# Requires Node.js 24.9+. Install Node.js if npm is not on PATH.\n"
+                "# ACP starts with: dsh acp"
+            ),
         },
     ),
 }

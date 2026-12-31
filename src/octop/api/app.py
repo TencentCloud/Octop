@@ -2,23 +2,34 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import mimetypes
 from collections.abc import Sequence
 from dataclasses import dataclass
+from html import escape
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from scalar_fastapi import get_scalar_api_reference
 
 from octop.api.middleware.jwt_auth import install as install_jwt_auth
 from octop.api.middleware.setup_lockdown import install as install_setup_lockdown
 from octop.api.openapi_meta import API_DESCRIPTION, OPENAPI_TAGS, configure_openapi
+from octop.config import DEFAULT_THEME
+from octop.infra.branding import ImageSlot, read_branding, read_image
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.server import OctopServer
+from octop.infra.themes import (
+    SERVICE_WORKER_RESET_JS,
+    active_theme_env_override,
+    read_persisted_theme,
+    render_theme_error_html,
+    resolve_active_theme,
+)
 from octop.infra.utils.locale import resolve_request_locale
 
 logger = logging.getLogger(__name__)
@@ -173,6 +184,62 @@ def _dashboard_fallback(
     return _dashboard_response(index_file, "", accept_encoding)
 
 
+# Older pages and pinned app icons can keep requesting these stable names
+# after the dashboard switches to revisioned URLs.
+_LOGO_FILES: dict[str, ImageSlot] = {
+    "favico.svg": "mark",
+    "logo_mark.svg": "mark",
+    "logo_vertical_dark.svg": "mark",
+    "logo_vertical_white.svg": "mark",
+    "logo_horizontal_dark.png": "light",
+    "logo_horizontal_white.png": "dark",
+    "apple-touch-icon.png": "apple",
+    "pwa-192.png": "mark",
+    "pwa-512.png": "pwa",
+}
+
+
+def _branded_asset(slot: ImageSlot, server: OctopServer) -> Response | None:
+    if not server.services:
+        return None
+    repo = server.services.settings_repo
+    resolved = read_branding(repo).resolve(slot)
+    if resolved is None:
+        return None
+    return Response(
+        read_image(repo, resolved), media_type="image/png", headers={"Cache-Control": "no-cache"}
+    )
+
+
+def _branded_dashboard(index: Path, server: OctopServer) -> HTMLResponse | None:
+    """Render the title and icon URLs before React starts."""
+    if not server.services:
+        return None
+    view = read_branding(server.services.settings_repo)
+    if not view.revision and not view.page_title:
+        return None
+    html = index.read_text(encoding="utf-8")
+    for filename in (
+        "favico.svg",
+        "apple-touch-icon.png",
+        "logo_horizontal_dark.png",
+        "logo_horizontal_white.png",
+    ):
+        slot = view.resolve(_LOGO_FILES[filename])
+        if slot:
+            html = html.replace(
+                filename + '"', f'api/branding/image?slot={slot}&amp;v={view.revision}"'
+            )
+    if view.mark:
+        html = html.replace('type="image/svg+xml"', 'type="image/png"', 1)
+        html = html.replace(
+            'manifest.json"', f'api/branding/manifest.webmanifest?v={view.revision}"'
+        )
+    if view.page_title:
+        html = html.replace("<title>Octop</title>", f"<title>{escape(view.page_title)}</title>", 1)
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+
 def _mount_routers(app: FastAPI, mounts: Sequence[_RouterMount]) -> None:
     for spec in mounts:
         app.include_router(spec.router, prefix=spec.prefix, tags=list(spec.tags))
@@ -219,6 +286,7 @@ def build_app(server: OctopServer) -> FastAPI:
     )
     configure_openapi(app)
     app.state.octop_server = server
+    app.state.active_theme = cfg.theme if cfg else DEFAULT_THEME
     # The octop_api agent tool calls this app in-process as the conversation's user.
     from octop.infra.agents.octop_api import bind_loopback_app
 
@@ -245,15 +313,17 @@ def build_app(server: OctopServer) -> FastAPI:
     install_jwt_auth(app, server)
     install_setup_lockdown(app, server)
 
-    if server.app_runtime is not None and server.app_runtime.bridge_manager is not None:
-        from octop.api.bridge_peer import prepare_peer_dashboard_turn
-        from octop.api.routers.browser.stream import run_browser_stream_session
+    from octop.api.bridge_peer import prepare_peer_dashboard_turn
+    from octop.api.routers.browser.stream import run_browser_stream_session
 
-        server.app_runtime.bridge_manager.bind_asgi_app(
+    # First-run setup and a database swap start the runtime after this app exists.
+    server.on_bridge_manager(
+        lambda manager: manager.bind_asgi_app(
             app,
             peer_turn_runner=prepare_peer_dashboard_turn,
             peer_browser_runner=run_browser_stream_session,
         )
+    )
 
     from octop.infra.setup.tls.challenge import challenge_store
 
@@ -278,13 +348,16 @@ def build_app(server: OctopServer) -> FastAPI:
         auth_mfa,
         auth_oauth,
         auth_oidc,
+        auth_tencent,
         backup,
+        branding,
         bridge,
         browser,
         channels,
         chat,
         cloud,
         codex_memory_review,
+        computer_use,
         connectors,
         cron,
         desktop,
@@ -318,9 +391,11 @@ def build_app(server: OctopServer) -> FastAPI:
         skills,
         slash,
         subagents,
+        tailscale,
         teams,
         terminal,
         text_assist,
+        themes,
         update,
         uploads,
         usage,
@@ -329,7 +404,9 @@ def build_app(server: OctopServer) -> FastAPI:
         users,
         voice,
         workspace,
+        workspace_files,
         workspace_git,
+        workspaces,
     )
     from octop.api.routers.decision import router as decision_router
     from octop.api.routers.filesystem import router as filesystem_router
@@ -352,6 +429,7 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(auth_oidc.router, "/api/auth", ["auth"]),
             _RouterMount(auth_oauth.router, "/api/auth", ["auth"]),
             _RouterMount(auth_ldap.router, "/api/auth", ["auth"]),
+            _RouterMount(auth_tencent.router, "/api/auth", ["auth"]),
             _RouterMount(invites.public_router, "/api/auth/invite", ["auth"]),
             _RouterMount(preferences.router, "/api", ["auth"]),
             _RouterMount(i18n.router, "/api", ["i18n"]),
@@ -382,6 +460,8 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(voice.router, "/api/voice", ["voice"]),
             _RouterMount(admin.router, "/api/admin", ["admin"]),
             _RouterMount(app_config.router, "/api", ["admin"]),
+            _RouterMount(branding.router, "/api", ["admin"]),
+            _RouterMount(themes.router, "/api", ["admin"]),
             _RouterMount(backup.router, "/api/admin", ["admin"]),
             _RouterMount(admin_providers_router, "/api/admin/providers", ["admin"]),
             _RouterMount(admin_voice_router, "/api/admin/voice/providers", ["admin"]),
@@ -404,6 +484,8 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(managed.router, "/api", ["agents"]),
             _RouterMount(text_assist.router, "/api", ["text-assist"]),
             _RouterMount(workspace.router, "/api", ["workspace"]),
+            _RouterMount(workspaces.router, "/api", ["workspaces"]),
+            _RouterMount(workspace_files.router, "/api", ["workspaces"]),
             _RouterMount(workspace_git.router, "/api", ["git"]),
             _RouterMount(file_checkpoints.router, "/api", ["git"]),
             _RouterMount(agent_files.router, "/api", ["agent_files"]),
@@ -424,9 +506,11 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(update.router, "/api", ["update"]),
             _RouterMount(browser.router, "/api", ["browser"]),
             _RouterMount(desktop.router, "/api", ["desktop"]),
+            _RouterMount(computer_use.router, "/api", ["computer-use"]),
             _RouterMount(ollama_models.router, "/api", ["ollama"]),
             _RouterMount(onnx_models.router, "/api", ["onnx"]),
             _RouterMount(plugins.router, "/api", ["plugins"]),
+            _RouterMount(tailscale.router, "/api", ["tailscale"]),
         ],
     )
 
@@ -456,34 +540,108 @@ def build_app(server: OctopServer) -> FastAPI:
             )
 
     if enable_dashboard:
-        dashboard_dir = Path(__file__).parent.parent / "dashboard"
-        index_file = dashboard_dir / "index.html"
-        if index_file.exists():
+        builtin_dashboard_dir = Path(__file__).parent.parent / "dashboard"
+        config_mtime_cache: list[int | None] = [None]
 
-            @app.get("/{full_path:path}", include_in_schema=False)
-            async def spa_fallback(request: Request, full_path: str) -> FileResponse:
-                if full_path.startswith(("api/", "ws/")):
-                    raise HTTPException(status_code=404, detail="Not Found")
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def spa_fallback(request: Request, full_path: str) -> Response:
+            if full_path.startswith(("api/", "ws/")):
+                raise HTTPException(status_code=404, detail="Not Found")
 
-                accept_encoding = request.headers.get("accept-encoding", "")
-                # Sidecars are selected by negotiation. A direct ``.js.br`` URL
-                # would execute compressed bytes as a script.
-                if is_precompressed_sidecar(full_path):
-                    raise HTTPException(status_code=404, detail="Not Found")
-
-                if full_path:
-                    raw_path = Path(full_path)
-                    # Reject absolute paths and parent-dir references before
-                    # joining, so user input never drives a path expression.
-                    if raw_path.is_absolute() or ".." in raw_path.parts:
-                        return _dashboard_fallback(index_file, full_path, accept_encoding)
-                    candidate = (dashboard_dir / Path(*raw_path.parts)).resolve()
+            env_theme = active_theme_env_override()
+            if env_theme is not None:
+                active_theme = env_theme
+            else:
+                cluster_theme = getattr(server, "cluster_active_theme", None)
+                if isinstance(cluster_theme, str) and cluster_theme:
+                    active_theme = cluster_theme
+                else:
                     try:
-                        candidate.relative_to(dashboard_dir.resolve())
-                    except ValueError:
-                        return _dashboard_fallback(index_file, full_path, accept_encoding)
-                    if candidate.is_file():
-                        return _dashboard_response(candidate, full_path, accept_encoding)
-                return _dashboard_fallback(index_file, full_path, accept_encoding)
+                        mtime = server.paths.config.stat().st_mtime_ns
+                    except OSError:
+                        mtime = None
+                    if mtime != config_mtime_cache[0]:
+                        config_mtime_cache[0] = mtime
+                        request.app.state.active_theme = read_persisted_theme(
+                            server.paths.config,
+                            fallback=getattr(request.app.state, "active_theme", DEFAULT_THEME)
+                            or DEFAULT_THEME,
+                        )
+                    active_theme = (
+                        getattr(request.app.state, "active_theme", DEFAULT_THEME) or DEFAULT_THEME
+                    )
+            resolution = resolve_active_theme(
+                active_theme,
+                server.paths.themes_dir,
+                builtin_dashboard_dir,
+            )
+            if not resolution.valid or resolution.dashboard_dir is None:
+                if full_path == "sw.js" and active_theme != DEFAULT_THEME:
+                    return Response(
+                        SERVICE_WORKER_RESET_JS,
+                        media_type="application/javascript",
+                        headers={"Cache-Control": "no-store", "Service-Worker-Allowed": "/"},
+                    )
+                if (
+                    active_theme == DEFAULT_THEME
+                    and not (builtin_dashboard_dir / "index.html").is_file()
+                ):
+                    raise HTTPException(status_code=404, detail="Not Found")
+                return HTMLResponse(
+                    render_theme_error_html(
+                        active_theme,
+                        resolution.error or "Configured theme could not be loaded",
+                        server.paths.config,
+                    ),
+                    status_code=503,
+                    headers={"Cache-Control": "no-store"},
+                )
+
+            dashboard_dir = resolution.dashboard_dir
+            if (
+                full_path == "sw.js"
+                and active_theme != DEFAULT_THEME
+                and not (dashboard_dir / "sw.js").is_file()
+            ):
+                return Response(
+                    SERVICE_WORKER_RESET_JS,
+                    media_type="application/javascript",
+                    headers={"Cache-Control": "no-store", "Service-Worker-Allowed": "/"},
+                )
+            index_file = dashboard_dir / "index.html"
+            accept_encoding = request.headers.get("accept-encoding", "")
+            # Sidecars are selected by negotiation. A direct ``.js.br`` URL
+            # would execute compressed bytes as a script.
+            if is_precompressed_sidecar(full_path):
+                raise HTTPException(status_code=404, detail="Not Found")
+
+            if full_path:
+                raw_path = Path(full_path)
+                # Reject absolute paths and parent-dir references before
+                # joining, so user input never drives a path expression.
+                if raw_path.is_absolute() or ".." in raw_path.parts:
+                    return _dashboard_fallback(index_file, full_path, accept_encoding)
+                candidate = (dashboard_dir / Path(*raw_path.parts)).resolve()
+                try:
+                    candidate.relative_to(dashboard_dir.resolve())
+                except ValueError:
+                    return _dashboard_fallback(index_file, full_path, accept_encoding)
+                if candidate.is_file() and full_path != "index.html":
+                    if (
+                        active_theme == DEFAULT_THEME
+                        and full_path in _LOGO_FILES
+                        and request.query_params.get("builtin") != "1"
+                    ):
+                        asset = await asyncio.to_thread(
+                            _branded_asset, _LOGO_FILES[full_path], server
+                        )
+                        if asset is not None:
+                            return asset
+                    return _dashboard_response(candidate, full_path, accept_encoding)
+            if active_theme == DEFAULT_THEME and not is_dashboard_asset_path(full_path):
+                branded = await asyncio.to_thread(_branded_dashboard, index_file, server)
+                if branded is not None:
+                    return branded
+            return _dashboard_fallback(index_file, full_path, accept_encoding)
 
     return app

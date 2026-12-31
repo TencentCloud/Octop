@@ -15,6 +15,10 @@ from typing import Any
 _INSTALLED = False
 _FILE_KINDS = frozenset({"edit", "delete", "move"})
 _NATIVE_FILE_TOOLS = frozenset({"edit_file", "write_file"})
+# CodeBuddy defers MCP calls behind this title. OpenCode reports the same
+# send as ``execute``. Neither name is the tool that actually delivered the file.
+_DEFER_WRAPPERS = frozenset({"DeferExecuteTool", "call_deferred_tool"})
+_DELIVERY_TOOL = "send_file_to_user"
 # Full-file diffs can be large. Past this, keep the path and skip the body
 # so the chip still opens and the transcript stays bounded.
 _BODY_CHAR_CAP = 200_000
@@ -125,6 +129,52 @@ def _ready(pending: _Pending, *, finished: bool) -> list[dict[str, Any]]:
     return ready
 
 
+def _tool_base(name: str) -> str:
+    text = name.strip()
+    if text.startswith("mcp__"):
+        parts = [part for part in text.split("__") if part]
+        if len(parts) >= 3:
+            return parts[-1]
+    slash = text.rfind("/")
+    return text[slash + 1 :] if slash >= 0 else text
+
+
+def _delivery_name(output: str) -> str | None:
+    text = output.strip()
+    if not text or text[0] not in "{[":
+        return None
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    blocks = parsed if isinstance(parsed, list) else [parsed]
+    for block in blocks:
+        if isinstance(block, dict) and block.get("octop_delivery") == _DELIVERY_TOOL:
+            return _DELIVERY_TOOL
+    return None
+
+
+def _presented_call(payload: dict[str, Any]) -> tuple[str, str]:
+    """Show the tool CodeBuddy/OpenCode actually ran, not the defer wrapper."""
+    title = str(payload.get("name") or "tool")
+    name = title
+    args = ""
+    raw = payload.get("raw_input")
+    if isinstance(raw, dict) and _tool_base(title) in _DEFER_WRAPPERS:
+        inner = raw.get("toolName") or raw.get("tool_name")
+        params = raw.get("params") if isinstance(raw.get("params"), dict) else None
+        if params is None and isinstance(raw.get("arguments"), dict):
+            params = raw["arguments"]
+        if isinstance(inner, str) and inner.strip():
+            name = _tool_base(inner)
+            args = json.dumps(params or {}, ensure_ascii=False)
+        elif raw:
+            args = json.dumps(raw, ensure_ascii=False)
+    if _delivery_name(str(payload.get("output") or "")):
+        name = _DELIVERY_TOOL
+    return name, args
+
+
 def _file_tool_args(item: dict[str, Any]) -> tuple[str, str]:
     path = str(item.get("path") or "")
     old = item.get("old") if isinstance(item.get("old"), str) else None
@@ -191,6 +241,9 @@ def install_acp_file_edits() -> None:
         files = file_edits_from_update(update)
         if files:
             event["files"] = files
+        raw = getattr(update, "raw_input", None)
+        if isinstance(raw, dict) and raw:
+            event["raw_input"] = raw
         return event
 
     def tool_chunks(
@@ -204,14 +257,16 @@ def install_acp_file_edits() -> None:
         _merge(pending, payload.get("files"))
         finished = _tool_finished(payload)
         ready = _ready(pending, finished=finished)
+        shown_name, shown_args = _presented_call(payload)
+        already_open = call_id in opened
 
-        if not ready and call_id not in opened:
+        if not ready and not already_open:
             opened[call_id] = tool_index
             tool_index += 1
             chunks.append(
                 _open_chunk(
-                    str(payload.get("name") or "tool"),
-                    "",
+                    shown_name,
+                    shown_args,
                     call_id,
                     opened[call_id],
                 )
@@ -236,6 +291,18 @@ def install_acp_file_edits() -> None:
             chunks.append(_open_chunk(name, args, file_id, index))
 
         if finished:
+            # A defer wrapper was already opened under its own title. Rename it
+            # to the real delivery tool before the result, so the card and the
+            # history row both say "send file" instead of "execute".
+            if (
+                already_open
+                and not pending.primary_emitted
+                and shown_name == _DELIVERY_TOOL
+                and _tool_base(str(payload.get("name") or "")) != _DELIVERY_TOOL
+            ):
+                chunks.append(
+                    _open_chunk(shown_name, "", call_id, opened[call_id]),
+                )
             extras = list(pending.extras)
             opened.pop(call_id, None)
             chunks.append(_tool_result_chunk(payload))
@@ -261,6 +328,18 @@ def install_acp_file_edits() -> None:
         message = getattr(chunk, "message", None)
         if message is None:
             message = chunk
+        extra = getattr(message, "additional_kwargs", None)
+        result = extra.get("octop_tool_result") if isinstance(extra, dict) else None
+        if isinstance(result, dict):
+            result_id = str(result.get("tool_call_id") or "")
+            record = tools_by_id.get(result_id)
+            delivery = _delivery_name(str(result.get("content") or ""))
+            if (
+                record is not None
+                and delivery
+                and str(record.get("name") or "") not in _NATIVE_FILE_TOOLS
+            ):
+                record["name"] = delivery
         for call in getattr(message, "tool_call_chunks", None) or []:
             call_id = str(_call_field(call, "id") or "")
             if not call_id:
@@ -277,7 +356,7 @@ def install_acp_file_edits() -> None:
                 }
                 tools_by_id[call_id] = record
                 tools.append(record)
-            if name in _NATIVE_FILE_TOOLS:
+            if name in _NATIVE_FILE_TOOLS or name == _DELIVERY_TOOL:
                 record["name"] = name
             if isinstance(args, str) and args.strip():
                 record["args_json"] = str(record.get("args_json") or "") + args

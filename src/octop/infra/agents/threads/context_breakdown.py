@@ -271,6 +271,63 @@ async def compute_context_breakdown(
     return _empty_breakdown(max_tokens=max_tokens)
 
 
+def seed_and_shrink_snapshot(
+    harness: Any,
+    *,
+    thread_id: str,
+    removed_tokens: int,
+    max_tokens: int = 0,
+    message_repo: Any | None = None,
+) -> bool:
+    """Seed an in-process context snapshot after ``/compact`` when none exists.
+
+    ``HarnessAgent.acompact_conversation`` shrinks an existing snapshot in
+    ``ContextUsageMiddleware._snapshots``, which is a no-op right after a
+    server restart or expert reload when the thread has not made a model call
+    yet. Without seeding from the persisted stamp, ``/context-usage`` keeps
+    reading the pre-compaction DB stamp and the ring never drops.
+
+    Deliberately does not fall back to ``usage_repo.last_thread_input_tokens``:
+    ``usage_log`` stores turn-summed billing tokens across multiple tool calls,
+    which can exceed a single request's context occupancy and make the ring jump
+    upward after compaction.
+    """
+    if removed_tokens <= 0 or harness is None:
+        return False
+    middleware = getattr(harness, "_context_usage_mw", None)
+    if middleware is None:
+        return False
+    getter = getattr(middleware, "get_snapshot", None)
+    if callable(getter):
+        try:
+            existing = getter(thread_id)
+        except Exception:
+            existing = None
+        if _usage_has_segments(existing):
+            return False
+
+    snapshots = getattr(middleware, "_snapshots", None)
+    if not isinstance(snapshots, dict):
+        return False
+
+    base = _projected_breakdown(message_repo, thread_id, max_tokens=max_tokens)
+    if base is None or base.used_tokens <= 0:
+        return False
+
+    from octop_harness.context_usage import ContextUsage, shrink_context_usage  # noqa: PLC0415
+
+    seed = ContextUsage(
+        max_tokens=base.max_tokens,
+        used_tokens=base.used_tokens,
+        input_tokens=base.used_tokens,
+        segments={k: v for k, v in base.segments.items() if v > 0},
+        source="model_request",
+        decision_saved=base.decision_saved,
+    )
+    snapshots[thread_id] = shrink_context_usage(seed, removed_tokens)
+    return True
+
+
 def _projected_breakdown(
     message_repo: Any | None,
     thread_id: str,

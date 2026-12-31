@@ -67,13 +67,14 @@ class ChannelRepo:
         kind: str,
         name: str,
         config_json: str,
+        enabled: bool = True,
     ) -> str:
         ts = now_ts()
         with self._db.transaction() as conn:
             conn.execute(
                 "INSERT INTO channels(channel_id, agent_id, user_id, kind, name, config_json, "
-                "enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)",
-                (channel_id, agent_id, user_id, kind, name, config_json, ts, ts),
+                "enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (channel_id, agent_id, user_id, kind, name, config_json, bool_int(enabled), ts, ts),
             )
         return channel_id
 

@@ -1,4 +1,4 @@
-"""octop migrate — bring an OpenClaw or Hermes Agent setup into an Octop expert."""
+"""Offline database transfer and expert imports."""
 
 from __future__ import annotations
 
@@ -18,7 +18,54 @@ _STATUS_STYLE = {"migrated": "green", "skipped": "yellow", "failed": "red"}
 
 @click.group("migrate")
 def migrate() -> None:
-    """Migrate models, persona and memory files, skills, MCP servers and channels."""
+    """Migrate the SQLite control plane or import an OpenClaw or Hermes Agent setup."""
+
+
+@migrate.command("sqlite-to-postgres")
+@click.option(
+    "--from",
+    "source",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Path to the current SQLite control-plane database. Stop Octop first.",
+)
+@click.option("--dry-run", is_flag=True, help="Copy and verify all rows, then roll back.")
+def sqlite_to_postgres(source: Path, dry_run: bool) -> None:
+    """Copy the control plane to an empty DB specified by OCTOP_MIGRATE_DATABASE_URL.
+
+    Even a dry run sends credentials to the target. Local memory stays in place.
+    Sources with knowledge bases or global skill packages are unsupported.
+    """
+    import locale
+    import os
+    import sqlite3
+
+    import psycopg
+
+    from octop.i18n import normalize_locale, tr
+    from octop.infra.db.sqlite_to_postgres import MigrationError, migrate_sqlite_to_postgres
+
+    # resolve_cli_locale opens and migrates the running configuration's database.
+    lang = normalize_locale(locale.getlocale()[0])
+    target = os.environ.get("OCTOP_MIGRATE_DATABASE_URL", "").strip()
+    if not target:
+        raise click.ClickException(tr("migrate.database.dsn", lang))
+    try:
+        counts = migrate_sqlite_to_postgres(source, target, dry_run=dry_run)
+    except MigrationError as exc:
+        raise click.ClickException(
+            tr(f"migrate.database.{exc.key}", lang, table=exc.table, reason=exc.reason)
+        ) from exc
+    except (sqlite3.Error, psycopg.Error, OSError, ValueError) as exc:
+        raise click.ClickException(
+            tr("migrate.database.failed", lang, reason=type(exc).__name__)
+        ) from exc
+
+    if json_output_enabled():
+        click.echo(_json.dumps({"dry_run": dry_run, "rows": counts}))
+    else:
+        key = "migrate.database.checked" if dry_run else "migrate.database.done"
+        click.echo(tr(key, lang, tables=len(counts), rows=sum(counts.values())))
 
 
 def _source_options(fn: Callable[..., Any]) -> Callable[..., Any]:

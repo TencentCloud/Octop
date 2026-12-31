@@ -79,7 +79,7 @@ def settings_hint(ctx: SlashCtx) -> str:
 def compact_diagnostics(ctx: SlashCtx, route: CompactRoute, result: Any) -> list[str]:
     lang = lang_of(ctx)
     lines = [route.skipped] if route.skipped else []
-    for failure in result.model_failures:
+    for failure in getattr(result, "model_failures", ()) or ():
         reason = failure.reason
         if reason.startswith("http_"):
             code = reason.removeprefix("http_")
@@ -88,8 +88,10 @@ def compact_diagnostics(ctx: SlashCtx, route: CompactRoute, result: Any) -> list
         else:
             detail = tr("compact." + reason, lang)
         lines.append(tr("compact.model_failed", lang, model=failure.model_ref, detail=detail))
-    if result.failure_stage in ("offload", "checkpoint"):
-        lines.append(tr("compact." + result.failure_stage, lang))
-    if result.model_ref and (lines or not result.ok):
-        lines.append(tr("compact.used", lang, model=result.model_ref))
+    failure_stage = getattr(result, "failure_stage", None)
+    if failure_stage in ("offload", "checkpoint"):
+        lines.append(tr("compact." + failure_stage, lang))
+    model_ref = getattr(result, "model_ref", None)
+    if model_ref and (lines or not result.ok):
+        lines.append(tr("compact.used", lang, model=model_ref))
     return lines

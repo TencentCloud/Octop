@@ -1,12 +1,13 @@
-"""Liveness probe (public) and detailed operational health (admin-only)."""
+"""Public liveness and readiness probes."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 
-from octop.api.deps import get_server, require_admin
+from octop.api.deps import get_server
 
 router = APIRouter()
 
@@ -21,28 +22,14 @@ async def health(server: Any = Depends(get_server)) -> dict[str, Any]:
     }
 
 
-@router.get("/details", summary="Detailed operational health")
-async def health_details(
-    _admin: Any = Depends(require_admin()),
-    server: Any = Depends(get_server),
-) -> dict[str, Any]:
-    """Operational details: user count, running agents, and IM channel health. Admin only."""
-    bound = server.database_bound
-    users = server.user_manager.count() if server.user_manager is not None else 0
-    agents = (
-        len(server.app_runtime.agent_registry.list_rows()) if server.app_runtime is not None else 0
+@router.get("/ready/", include_in_schema=False)
+@router.get("/ready", summary="Readiness check", responses={503: {"description": "Not ready"}})
+async def readiness(request: Request) -> JSONResponse:
+    # get_server raises a 500 before initialization or after shutdown.
+    server = request.app.state.octop_server
+    ready = await server.is_ready()
+    return JSONResponse(
+        {"status": "ready" if ready else "unready"},
+        status_code=200 if ready else 503,
+        headers={"Cache-Control": "no-store"},
     )
-    channels: list[dict[str, Any]] = []
-    runtime = getattr(server, "app_runtime", None)
-    gateway = getattr(runtime, "gateway", None) if runtime is not None else None
-    report = getattr(gateway, "channel_health", None)
-    if callable(report):
-        channels = report()
-    return {
-        "ok": True,
-        "started_at": server._started_at,
-        "db": bound,
-        "users_loaded": users,
-        "agents_running": agents,
-        "channels": channels,
-    }

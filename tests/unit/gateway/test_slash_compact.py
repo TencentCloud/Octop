@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -24,6 +25,20 @@ from octop.infra.gateway.slash.handlers.compact_model import compact_route
 from octop.infra.gateway.slash.handlers.composite import _short_offload_path, cmd_compact
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.utils.paths import PathLayout
+
+
+def _compact_result(**fields: object) -> CompactResult | SimpleNamespace:
+    extra = {
+        key: fields.pop(key)
+        for key in ("model_ref", "model_failures", "failure_stage")
+        if key in fields
+    }
+    result = CompactResult(**fields)  # type: ignore[arg-type]
+    if not extra:
+        return result
+    payload = {name: getattr(result, name) for name in result.__dataclass_fields__}
+    payload.update(extra)
+    return SimpleNamespace(**payload)
 
 
 def _agent_manager(tmp_path: Path, db: SqlitePool) -> AgentManager:
@@ -324,15 +339,13 @@ async def test_unconfigured_compaction_follows_conversation(ctx, dispatcher, sou
             ctx.user_id, '{"preferred_model":"DeepSeek/deepseek-chat"}'
         )
     harness = manager.get_agent(ctx.agent_id)
-    harness.acompact_conversation = AsyncMock(return_value=CompactResult(ok=True, model_ref=ref))
+    harness.acompact_conversation = AsyncMock(return_value=_compact_result(ok=True, model_ref=ref))
     await cmd_compact(dispatcher, SlashCommand("compact", ""), ctx, BufferSink())
     harness.acompact_conversation.assert_awaited_once_with(tid, model=ref, fallback_model=other)
 
 
 @pytest.mark.asyncio
 async def test_compact_reports_actual_backup_and_reason(ctx, dispatcher):
-    from octop_harness.compaction import CompactModelFailure
-
     tid = await ctx.thread_registry.get_or_create_by_key(
         session_key=ctx.session_key, agent_id=ctx.agent_id, user_id=ctx.user_id, channel_type="ui"
     )
@@ -345,10 +358,10 @@ async def test_compact_reports_actual_backup_and_reason(ctx, dispatcher):
     ctx.thread_registry.update_composer(tid, model_ref=backup)
     harness = manager.get_agent(ctx.agent_id)
     harness.acompact_conversation = AsyncMock(
-        return_value=CompactResult(
+        return_value=_compact_result(
             ok=True,
             model_ref=backup,
-            model_failures=(CompactModelFailure(primary, "http_402"),),
+            model_failures=(SimpleNamespace(model_ref=primary, reason="http_402"),),
             summarized_count=4,
         )
     )

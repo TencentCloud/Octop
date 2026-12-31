@@ -314,3 +314,44 @@ async def test_live_harness_missing_falls_back_to_query_hint() -> None:
     )
     assert result.used_tokens == 9_000
     assert result.segments["conversation"] == 9_000
+
+
+def test_seed_and_shrink_snapshot_seeds_from_projected_when_empty() -> None:
+    from octop.infra.agents.threads.context_breakdown import seed_and_shrink_snapshot
+
+    snapshots: dict[str, object] = {}
+    mw = SimpleNamespace(_snapshots=snapshots, get_snapshot=lambda tid: snapshots.get(tid))
+    harness = SimpleNamespace(_context_usage_mw=mw)
+    message_repo = MagicMock()
+    message_repo.recent_json.return_value = [
+        _projected_ai(
+            {
+                "used_tokens": 50_000,
+                "max_tokens": 200_000,
+                "segments": {"system_prompt": 10_000, "conversation": 40_000},
+            }
+        ),
+    ]
+    seeded = seed_and_shrink_snapshot(
+        harness,
+        thread_id="t1",
+        removed_tokens=30_000,
+        max_tokens=200_000,
+        message_repo=message_repo,
+    )
+    assert seeded is True
+    assert snapshots["t1"].used_tokens == 20_000
+    assert snapshots["t1"].segments["conversation"] == 10_000
+    assert snapshots["t1"].segments["system_prompt"] == 10_000
+    # Already seeded -> second call does not double-subtract.
+    assert (
+        seed_and_shrink_snapshot(
+            harness,
+            thread_id="t1",
+            removed_tokens=5_000,
+            max_tokens=200_000,
+            message_repo=message_repo,
+        )
+        is False
+    )
+    assert snapshots["t1"].used_tokens == 20_000

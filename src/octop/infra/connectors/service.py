@@ -19,7 +19,12 @@ from octop.infra.connectors.auth_status import (
     NEEDS_AUTH,
     custom_auth_status,
 )
-from octop.infra.connectors.builder import build_http_mcp_spec, mcp_server_name, new_internal_token
+from octop.infra.connectors.builder import (
+    build_http_mcp_spec,
+    mcp_server_name,
+    new_internal_token,
+    validate_create_credentials,
+)
 from octop.infra.connectors.catalog import (
     ConnectorCatalogEntry,
     get_catalog_entry,
@@ -51,7 +56,11 @@ from octop.infra.connectors.custom_mcp import (
     validate_servers_map,
     wrap_servers,
 )
-from octop.infra.connectors.default_open import merge_mcp_servers_with_defaults, read_default_open
+from octop.infra.connectors.default_open import (
+    build_instance_config_json,
+    merge_mcp_servers_with_defaults,
+    read_default_open,
+)
 from octop.infra.connectors.gateway import agently_auth
 from octop.infra.connectors.gateway.cli_dirs import resolve_cli_config_key
 from octop.infra.connectors.gateway.feishu_user_auth import (
@@ -125,6 +134,42 @@ class ConnectorService:
             active_only=active_only,
             with_credentials=with_credentials,
         )
+
+    def ensure_catalog_instance(
+        self,
+        user_id: int,
+        kind: str,
+        *,
+        display_name: str,
+        description: str | None = None,
+    ) -> tuple[ConnectorRow, bool]:
+        """Return *user_id*'s active instance of a credential-free catalog *kind*.
+
+        Creates one when none exists. The second item says whether it was created.
+        Used by product features (computer use) that attach a connector for the user.
+        """
+        for row in self._repo.list_by_user(user_id):
+            if row.kind == kind and row.status == "active":
+                return row, False
+        name = display_name
+        suffix = 2
+        while self._repo.name_exists(user_id, name):
+            name = f"{display_name} {suffix}"
+            suffix += 1
+        creds = validate_create_credentials(kind, {})
+        instance_id = new_ulid()
+        self._repo.create(
+            instance_id=instance_id,
+            user_id=user_id,
+            kind=kind,
+            display_name=name,
+            mcp_server_name=mcp_server_name(kind, instance_id),
+            config_json=build_instance_config_json(kind=kind, description=description),
+        )
+        self.encrypt_and_store(instance_id=instance_id, payload=creds)
+        created = self._repo.get(instance_id)
+        assert created is not None
+        return created, True
 
     def decrypt(self, instance_id: str) -> dict[str, Any]:
         row = self._repo.get(instance_id)
