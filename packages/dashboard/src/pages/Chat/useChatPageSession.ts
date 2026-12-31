@@ -147,13 +147,21 @@ export function useChatPageSession() {
       : null;
   const ungroupedRuntimeId = ungroupedRuntimeIdForUser(user?.id);
 
-  // When cold-loading a flat `/chat/:threadId` URL, look up its owning agent_id
+  // When cold-loading a flat `/session/:threadId` URL, look up its owning agent_id
   // from already-loaded shell trees first, falling back to GET /threads/:threadId.
   const [threadMeta, setThreadMeta] = useState<{
     threadId: string;
     agentId: string;
     workspaceId: string | null;
   } | null>(null);
+  const [threadMetaFailedId, setThreadMetaFailedId] = useState<string | null>(
+    null,
+  );
+  const pendingAgentId =
+    activeThreadId === "__pending__"
+      ? ((location.state as { pendingAgentId?: string } | null)
+          ?.pendingAgentId ?? null)
+      : null;
   const shellThreadOwner = useMemo(() => {
     if (!activeThreadId || !projectShell) return null;
     for (const ws of projectShell.workspaces) {
@@ -186,12 +194,18 @@ export function useChatPageSession() {
     ) {
       return;
     }
-    if (threadMeta?.threadId === activeThreadId) return;
+    if (
+      threadMeta?.threadId === activeThreadId ||
+      threadMetaFailedId === activeThreadId
+    ) {
+      return;
+    }
     let cancelled = false;
     void octopThreadsApi
       .get(activeThreadId)
       .then((meta) => {
         if (cancelled) return;
+        setThreadMetaFailedId(null);
         setThreadMeta({
           threadId: meta.thread_id,
           agentId: meta.agent_id,
@@ -199,24 +213,33 @@ export function useChatPageSession() {
         });
       })
       .catch(() => {
-        /* let navigation probe handle missing threads */
+        if (cancelled) return;
+        setThreadMetaFailedId(activeThreadId);
       });
     return () => {
       cancelled = true;
     };
-  }, [activeThreadId, shellThreadOwner, threadMeta?.threadId]);
+  }, [
+    activeThreadId,
+    shellThreadOwner,
+    threadMeta?.threadId,
+    threadMetaFailedId,
+  ]);
 
   const resolvedThreadOwnerAgentId =
-    activeThreadId && activeThreadId !== "__pending__"
-      ? (shellThreadOwner?.agentId ??
-        (threadMeta?.threadId === activeThreadId ? threadMeta.agentId : null))
-      : null;
+    activeThreadId === "__pending__"
+      ? pendingAgentId
+      : activeThreadId
+        ? (shellThreadOwner?.agentId ??
+          (threadMeta?.threadId === activeThreadId ? threadMeta.agentId : null))
+        : null;
 
   const isThreadOwnerPending = Boolean(
     activeThreadId &&
     activeThreadId !== "__pending__" &&
     !routeAgentId &&
-    !resolvedThreadOwnerAgentId,
+    !resolvedThreadOwnerAgentId &&
+    threadMetaFailedId !== activeThreadId,
   );
   const isProjectScopePending = Boolean(
     isProjectLayout &&
@@ -232,7 +255,9 @@ export function useChatPageSession() {
       (isProjectScopePending || isThreadOwnerPending
         ? null
         : shellWorkspaceId || ungroupedRuntimeId)
-    : resolvedThreadOwnerAgentId || routeAgentId || activeAgentId;
+    : resolvedThreadOwnerAgentId ||
+      routeAgentId ||
+      (isThreadOwnerPending ? null : activeAgentId);
   const isProjectRuntime = isProjectRuntimeId(resolvedAgentId);
   const hitlEnabled = useHitlEnabled(resolvedAgentId);
   const activeAgent = useMemo(

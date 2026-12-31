@@ -230,7 +230,9 @@ export function useChatSend({
       chatStore.detachSessionKey(PENDING_THREAD_ID);
       chatStore.setMessages(PENDING_THREAD_ID, snap.messages);
       chatStore.clearMessages(EMPTY_CHAT_SESSION_KEY);
-      navigate(sessionPathForAgent(agent, PENDING_THREAD_ID, chatBasePath));
+      navigate(sessionPathForAgent(agent, PENDING_THREAD_ID, chatBasePath), {
+        state: { pendingAgentId: agent },
+      });
 
       void resolvedId.then((tid) => {
         if (!tid) {
