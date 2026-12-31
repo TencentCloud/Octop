@@ -333,6 +333,9 @@ def format_stream_error(exc: BaseException | str, locale: str | Locale = "en") -
     seen: set[int] = set()
     while current is not None and id(current) not in seen:
         seen.add(id(current))
+        # OpenSandbox is optional and can be installed after server startup.
+        if type(current).__module__.startswith("opensandbox.exceptions."):
+            return tr("stream_errors.opensandbox", locale)
         # 先区分「Key 无权访问这个模型」与「Key 本身无效」
         scope_text = f"{current} {getattr(current, 'body', '') or ''}"
         scope = _MODEL_SCOPE_RE.search(scope_text)

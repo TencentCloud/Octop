@@ -37,6 +37,7 @@ from octop_harness.backends import (
     spec_has_ephemeral_sandbox,
     spec_has_remote_sandbox,
 )
+from octop_harness.backends.opensandbox_sandbox import OpenSandbox
 from octop_harness.registry import AgentEntry
 from octop_harness.security.models import SecurityPolicy
 from octop_memory import MemoryService
@@ -127,6 +128,7 @@ from octop.infra.backend.docker_spec import (
     inject_docker_global_environment,
     omit_docker_volumes,
 )
+from octop.infra.backend.opensandbox_deps import opensandbox_expired
 from octop.infra.backend.resolver import (
     default_agent_backend_spec,
     resolve_agent_backend_spec,
@@ -1821,18 +1823,18 @@ class AgentManager:
                     await remove(workspace_id)
 
     async def ensure_expert_runtime(self, agent_id: str, *, honor_stopped: bool = True) -> None:
-        """Load a harness the process does not have yet.
+        """Load a missing harness or replace an expired OpenSandbox runtime.
 
         Used on the first conversation or scheduled run after start, and for
-        a template expert that has never been seeded. No-op once loaded, and
-        when the user has stopped the agent (unless ``honor_stopped`` is
-        false, i.e. an explicit start).
+        a template expert that has never been seeded. Respect an explicit stop
+        unless ``honor_stopped`` is false.
         """
         # object.__new__ stubs never attach a harness manager; a live manager
         # always has the attribute, even before boot.
         if not hasattr(self, "_harness_manager"):
             return
-        if self._octop_harness_or_none(agent_id) is not None:
+        cached = self._octop_harness_or_none(agent_id)
+        if cached is not None and not isinstance(getattr(cached, "backend", None), OpenSandbox):
             return
         # Unit stubs construct AgentManager without repos; a live manager always has them.
         if getattr(self, "_repos", None) is None:
@@ -1848,6 +1850,9 @@ class AgentManager:
         pending = self._expert_runtime_pending(row)
         if state != "running" and not pending:
             return
+        if cached is not None:
+            await self._start_agent(row, check_cached=cached)
+            return
         # ``_start_agent`` already serializes registration. A second caller
         # sees the harness in place; re-seeding an OpenSandbox workspace is an
         # overwrite of the same files.
@@ -1856,18 +1861,19 @@ class AgentManager:
             return
         if pending and self._spec_is_ephemeral_remote(self._authorized_backend_spec_for_row(row)):
             live = agent or self._octop_harness_or_none(row.agent_id)
-            if row.template_name:
-                # Create wrote these files only when the backend was a local disk.
-                # The live sandbox is still empty, so seed it now.
-                await self._seed_expert_template(row, row.template_name)
-            elif (row.published_expert_id or "").strip():
-                # Published snapshots were copied onto the host stand-in at create.
-                await self._push_host_seed_into_live(row, live)
-            reload = getattr(live, "reload_subagents", None) if live is not None else None
-            if callable(reload):
-                await asyncio.to_thread(reload)
+            await self._seed_remote_expert(row, live)
         if pending:
             self._clear_expert_runtime_pending(row.agent_id)
+
+    async def _seed_remote_expert(self, row: AgentRow, live: HarnessAgent | None) -> None:
+        if row.template_name:
+            await self._seed_expert_template(row, row.template_name)
+        elif (row.published_expert_id or "").strip():
+            # Published snapshots were copied onto the host stand-in at create.
+            await self._push_host_seed_into_live(row, live)
+        reload = getattr(live, "reload_subagents", None)
+        if callable(reload):
+            await asyncio.to_thread(reload)
 
     async def ensure_opensandbox_expert_runtime(self, agent_id: str) -> None:
         """Start a cold expert whose files live in a remote sandbox.
@@ -1925,10 +1931,15 @@ class AgentManager:
             if row is None:
                 raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
             async with self._lifecycle_lock_for(agent_id):
-                await asyncio.to_thread(self._quiesce_octop_memory, agent_id)
-                await self._harness_manager.aremove_agent(agent_id)  # type: ignore[union-attr]
-                self._bootstrap_known.pop(agent_id, None)
+                await self._unload_harness_locked(agent_id)
                 self._repos.agent_repo.set_state(agent_id, "stopped", error=None)
+
+    async def _unload_harness_locked(self, agent_id: str) -> None:
+        """Release the current runtime without changing the user's start/stop state."""
+        assert self._harness_manager is not None
+        await asyncio.to_thread(self._quiesce_octop_memory, agent_id)
+        await self._harness_manager.aremove_agent(agent_id)
+        self._bootstrap_known.pop(agent_id, None)
 
     def _quiesce_octop_memory(self, agent_id: str) -> None:
         """Stop memory GC before the harness closes the SQLite backend.
@@ -5067,7 +5078,11 @@ class AgentManager:
             logger.exception("Deferred bootstrap failed for agent %s", row.agent_id)
 
     async def _start_agent(
-        self, row: AgentRow, *, init_workspace: bool = True
+        self,
+        row: AgentRow,
+        *,
+        init_workspace: bool = True,
+        check_cached: HarnessAgent | None = None,
     ) -> HarnessAgent | None:
         assert self._harness_manager is not None, "_start_agent called before boot()"
         if self._harness_manager.shared_factory is None:
@@ -5075,7 +5090,17 @@ class AgentManager:
             return None
         async with self._lifecycle_lock_for(row.agent_id):
             existing = self._octop_harness_or_none(row.agent_id)
-            if existing is not None:
+            expired_id = ""
+            if check_cached is not None:
+                # A concurrent stop or restart may have won the lock.
+                if existing is not check_cached:
+                    return existing
+                backend = check_cached.backend
+                if not isinstance(backend, OpenSandbox) or not await opensandbox_expired(backend):
+                    return existing
+                expired_id = backend.id
+                await self._unload_harness_locked(row.agent_id)
+            elif existing is not None:
                 # Idempotent: a concurrent reload/boot may have already registered.
                 self._repos.agent_repo.set_state(row.agent_id, "running", error=None)
                 logger.info(
@@ -5089,7 +5114,15 @@ class AgentManager:
                 from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
 
                 started = time.monotonic()
-                async with self._ahold_sandbox_bind(row):
+                async with self._ahold_sandbox_bind(row) as bind_key:
+                    # Config assembly can reconnect immediately. Clear only the expired ID
+                    # under the binding lease, keeping any replacement from another worker.
+                    bound_id = ""
+                    if expired_id and bind_key and bind_key.startswith("opensandbox:"):
+                        bindings = self._sandbox_binding_repo()
+                        bound_id = await asyncio.to_thread(bindings.get_sandbox_id, bind_key)
+                        if bound_id == expired_id:
+                            await asyncio.to_thread(bindings.set_sandbox_id, bind_key, "")
                     _log_desktop_start_stage(started, "config_begin")
                     cfg, metadata, tags, user_display = await asyncio.to_thread(
                         self._agent_runtime_bundle, row
@@ -5115,6 +5148,10 @@ class AgentManager:
                     _log_desktop_start_stage(started, "harness_create_resumed")
                     self._persist_sandbox_id(row, entry.agent.backend)
                     await self._post_start_agent(row, entry.agent, cfg, user_display=user_display)
+                    if check_cached is not None and (
+                        not bound_id or getattr(entry.agent.backend, "id", None) != bound_id
+                    ):
+                        await self._seed_remote_expert(row, entry.agent)
                     _log_desktop_start_stage(started, "post_start_done")
                     self._repos.agent_repo.set_state(row.agent_id, "running", error=None)
                     logger.info("Agent %s (%s) started", row.agent_id, row.name)
@@ -5135,6 +5172,11 @@ class AgentManager:
                     "failed",
                     error=format_agent_start_error(exc),
                 )
+                if check_cached is not None:
+                    # Creation registers the replacement before the workspace is seeded.
+                    if recovered is not None:
+                        await self._unload_harness_locked(row.agent_id)
+                    raise self._unavailable_error(row.agent_id) from exc
                 return None
 
     async def _post_start_agent(
@@ -5904,7 +5946,7 @@ class AgentManager:
         )
 
     async def _seed_expert_template(self, row: AgentRow, template_name: str) -> None:
-        """Copy bundled expert files into the agent workspace before harness start."""
+        """Copy bundled expert files into the agent workspace."""
         if self._expert_catalog is None:
             logger.warning(
                 "Agent %s: template_name=%r set but no expert_catalog configured; skipping",
@@ -5932,7 +5974,13 @@ class AgentManager:
             return
 
         seed_backend = self._authorized_backend_spec_for_row(row)
-        if spec_has_ephemeral_sandbox(seed_backend):
+        if (
+            self._spec_is_opensandbox(seed_backend)
+            and (live := self._octop_harness_or_none(row.agent_id)) is not None
+        ):
+            # Reuse the replacement instead of opening another persistent connection.
+            workspace = live.workspace
+        elif spec_has_ephemeral_sandbox(seed_backend):
             if self._harness_manager is None:
                 logger.info(
                     "Agent %s: skip expert template seed until runtime (ephemeral remote sandbox)",

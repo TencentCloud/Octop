@@ -81,6 +81,16 @@ def test_typed_auth_error_gets_guidance_without_error_keywords(wrapped: bool) ->
     )
 
 
+def test_opensandbox_connection_error_is_not_a_model_outage() -> None:
+    sdk = pytest.importorskip("opensandbox.exceptions")
+    message = "Network connectivity error: [Errno 111] Connection refused"
+    error = RuntimeError("reading USER.md")
+    error.__cause__ = sdk.SandboxConnectionException(message)
+    for locale in ("en", "zh"):
+        assert "OpenSandbox" in format_stream_error(error, locale)
+        assert "OpenSandbox" not in format_stream_error(ConnectionError(message), locale)
+
+
 def test_classify_invalid_request_mindie_422() -> None:
     msg = (
         "Error code: 422 - {error:'Check open ai req parameter error',"

@@ -1,12 +1,31 @@
-"""On-demand install of the official ``opensandbox`` SDK."""
+"""On-demand install and lifecycle checks for the optional OpenSandbox SDK."""
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
+import logging
+
+from octop_harness.backends.opensandbox_sandbox import OpenSandbox
 
 from octop.infra.utils.runtime_packages import PackageInstallSpec, install_packages
 
 _OPENSANDBOX_SPEC = PackageInstallSpec(packages=("opensandbox>=0.1.16,<0.2",))
+logger = logging.getLogger(__name__)
+
+
+async def opensandbox_expired(backend: OpenSandbox) -> bool:
+    """Check the sandbox ID with the control plane, not the old proxy port."""
+    # A temporary network failure must not trigger replacement. Closing an
+    # ephemeral backend also destroys its remote workspace.
+    try:
+        info = await asyncio.wait_for(asyncio.to_thread(backend._sandbox.get_info), timeout=2)
+    except Exception as exc:
+        if getattr(exc, "status_code", None) in (404, 410):
+            return True
+        logger.debug("Could not check OpenSandbox %s", backend.id, exc_info=True)
+        return False
+    return info.status.state in {"Stopping", "Stopped", "Terminated", "Failed", "Expired"}
 
 
 def opensandbox_sdk_available() -> bool:

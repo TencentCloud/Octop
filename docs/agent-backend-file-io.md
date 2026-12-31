@@ -357,6 +357,10 @@ Harness 侧只认调用方传入的 ``workspace_dir``。Docker 与 Cube / E2B / 
 
 ### OpenSandbox（`kind=opensandbox`）
 
+直接用 OpenSandbox 作为专家工作区时，Octop 会在复用前按 ID 查询沙箱状态。确认旧沙箱已回收或终止后，下一次调用会自动创建新沙箱。同一进程内，同一专家的并发请求只触发一次重建。查询超时会保留原沙箱。
+
+新工作区会重新加载专家模板或发布快照。只保存在旧沙箱里的文件会随沙箱一起回收，需要保留的文件请另存到持久存储。
+
 - `bucket`：镜像名，默认 `python:3.12`
 - `endpoint`：服务域名，默认 `localhost:8080`
 - `secret_key`：API Key（服务端配置了 `server.api_key` 时必填）
