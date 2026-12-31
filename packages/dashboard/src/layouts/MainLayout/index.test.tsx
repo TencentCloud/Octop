@@ -72,13 +72,13 @@ vi.mock("../ProjectWorkspaceLayout", () => ({
 vi.mock("@/routes", () => ({
   routeConfigs: [
     { path: "/chat", useWrapper: true },
-    { path: "/projects", useWrapper: true },
+    { path: "/session", useWrapper: true },
     { path: "/tasks", element: <div data-testid="tasks-page" /> },
   ],
   resolveSelectedKey: (path: string) => path.slice(1),
-  FULLSCREEN_PATHS: new Set(["/chat", "/projects"]),
-  MOBILE_FULLSCREEN_PATHS: new Set(["/chat", "/projects"]),
-  SELF_HEADER_PATHS: new Set(["/chat", "/projects"]),
+  FULLSCREEN_PATHS: new Set(["/chat", "/session"]),
+  MOBILE_FULLSCREEN_PATHS: new Set(["/chat", "/session"]),
+  SELF_HEADER_PATHS: new Set(["/chat", "/session"]),
   isWorkbenchPath: () => false,
 }));
 
@@ -218,8 +218,8 @@ describe("MainLayout 共享顶栏", () => {
     expect(container.querySelector(".octop-shell-drag-band")).toBeNull();
   });
 
-  it("/projects 路由在 layoutMode 为 classic 时仍渲染 ProjectWorkspaceLayout", async () => {
-    state.pathname = "/projects";
+  it("/session 路由在 layoutMode 为 classic 时仍渲染 ProjectWorkspaceLayout", async () => {
+    state.pathname = "/session";
     render(<MainLayout />);
     expect(
       await screen.findByTestId("project-workspace-layout"),

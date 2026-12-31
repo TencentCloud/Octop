@@ -7,6 +7,10 @@ import type {
   WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import type { OctopAgent } from "../../context/AgentContext";
+import {
+  closeGlobalSearch,
+  isGlobalSearchOpen,
+} from "../../components/GlobalSearch/globalSearchSession";
 import { chromeStartPadValue } from "../../utils/desktopChrome";
 import ProjectWorkspaceLayout from "./index";
 
@@ -121,10 +125,6 @@ vi.mock("./projectStore", () => ({
 
 vi.mock("../../components/AvatarDropdown", () => ({
   default: () => <div data-testid="avatar-dropdown" />,
-}));
-
-vi.mock("./ProjectQuickSearchDialog", () => ({
-  ProjectQuickSearchDialog: () => null,
 }));
 
 vi.mock("./WorkspaceEditorDialog", () => ({
@@ -283,12 +283,12 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
 
   it("keeps Bot scope when starting a new chat from an open Bot thread", async () => {
     const user = userEvent.setup();
-    const { getLocation } = renderAt("/projects/coder/thr-bot-1");
+    const { getLocation } = renderAt("/session/thr-bot-1");
 
     await user.click(screen.getByText("新建对话"));
 
     expect(getLocation()).toEqual({
-      pathname: "/projects/coder",
+      pathname: "/experts/coder",
       state: { newChat: true },
     });
     expect(mocks.store.setActiveWorkspaceId).toHaveBeenCalledWith(null);
@@ -299,12 +299,12 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
   it("keeps Project scope when starting a new chat from a project thread", async () => {
     const user = userEvent.setup();
     mocks.store.prefs.activeWorkspaceId = null;
-    const { getLocation } = renderAt("/projects/ws_1/thr-p1");
+    const { getLocation } = renderAt("/session/thr-p1");
 
     await user.click(screen.getByText("新建对话"));
 
     expect(getLocation()).toEqual({
-      pathname: "/projects/ws_1",
+      pathname: "/projects/1",
       state: { newChat: true },
     });
     expect(mocks.store.setActiveWorkspaceId).toHaveBeenCalledWith("ws_1");
@@ -314,12 +314,12 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
   it("keeps Project scope for a legacy expert thread bound to a workspace", async () => {
     const user = userEvent.setup();
     mocks.store.prefs.activeWorkspaceId = null;
-    const { getLocation } = renderAt("/projects/coder/thr-legacy");
+    const { getLocation } = renderAt("/session/thr-legacy");
 
     await user.click(screen.getByText("新建对话"));
 
     expect(getLocation()).toEqual({
-      pathname: "/projects/ws_1",
+      pathname: "/projects/1",
       state: { newChat: true },
     });
     expect(mocks.store.setActiveWorkspaceId).toHaveBeenCalledWith("ws_1");
@@ -329,12 +329,12 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
   it("keeps Ungrouped scope on neutral runtime without selecting an expert", async () => {
     const user = userEvent.setup();
     mocks.activeAgentId = "ws_1";
-    const { getLocation } = renderAt("/projects/ws_deleted/thr-u1");
+    const { getLocation } = renderAt("/session/thr-u1");
 
     await user.click(screen.getByText("新建对话"));
 
     expect(getLocation()).toEqual({
-      pathname: "/projects/ws_ungrouped_1",
+      pathname: "/session",
       state: { newChat: true },
     });
     expect(mocks.store.setActiveWorkspaceId).toHaveBeenCalledWith(null);
@@ -343,12 +343,12 @@ describe("ProjectWorkspaceLayout primary new chat scope inheritance", () => {
 
   it("falls back to neutral Ungrouped runtime when the active project directory is missing", async () => {
     const user = userEvent.setup();
-    const { getLocation } = renderAt("/projects/ws_missing/thr-m1");
+    const { getLocation } = renderAt("/session/thr-m1");
 
     await user.click(screen.getByText("新建对话"));
 
     expect(getLocation()).toEqual({
-      pathname: "/projects/ws_ungrouped_1",
+      pathname: "/session",
       state: { newChat: true },
     });
     expect(mocks.store.setActiveWorkspaceId).toHaveBeenCalledWith(null);
@@ -377,6 +377,24 @@ describe("ProjectWorkspaceLayout left sidebar slide motion", () => {
     mocks.store.ungroupedTotal = 0;
     mocks.store.prefs.activeWorkspaceId = null;
     mocks.store.prefs.sidebarCollapsed = false;
+  });
+
+  it("opens global search from the minimal sidebar", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/session"]}>
+        <ProjectWorkspaceLayout>
+          <div>main</div>
+        </ProjectWorkspaceLayout>
+      </MemoryRouter>,
+    );
+
+    try {
+      await user.click(screen.getByRole("button", { name: "搜索会话或文件" }));
+      expect(isGlobalSearchOpen()).toBe(true);
+    } finally {
+      closeGlobalSearch();
+    }
   });
 
   it("animates collapse with transform overlay and animates reopen without width transition", () => {

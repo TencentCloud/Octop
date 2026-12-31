@@ -1,0 +1,100 @@
+.octop-loading-lights {
+  --light-accent: var(--primary, #e85d75);
+  --light-strength: 0.68;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 72% 44% at 50% 0,
+    color-mix(in srgb, var(--light-accent) 7%, transparent),
+    transparent
+  );
+}
+
+html[data-theme="dark"] .octop-loading-lights {
+  --light-accent: var(--primary, #f08b9a);
+  --light-strength: 0.88;
+}
+
+.octop-loading-light {
+  position: absolute;
+  top: 0;
+  left: calc(
+    var(--light-center) + var(--octop-light-group-offset, 0%) +
+      var(--light-offset, 0%)
+  );
+  width: clamp(150px, 42vw, 660px);
+  height: min(var(--light-depth), 55vh, clamp(175px, 36vw, 440px));
+  transform: translateX(-50%);
+  background: radial-gradient(
+    ellipse 46% 92% at 50% 0,
+    color-mix(in srgb, var(--light-color) 19%, transparent),
+    color-mix(in srgb, var(--light-color) 14%, transparent) 24%,
+    color-mix(in srgb, var(--light-color) 5%, transparent) 57%,
+    transparent 100%
+  );
+  opacity: var(--light-strength);
+  animation: octop-loading-light-breathe var(--light-period) ease-in-out
+    var(--light-delay) infinite alternate;
+}
+
+.octop-loading-light:nth-child(1) {
+  --light-center: 24%;
+  --light-offset: var(--octop-light-offset-1);
+  --light-color: color-mix(in srgb, var(--light-accent) 54%, #f6a46a);
+  --light-depth: 32%;
+  --light-period: 9s;
+  --light-delay: -3s;
+}
+
+.octop-loading-light:nth-child(2) {
+  --light-center: 37%;
+  --light-offset: var(--octop-light-offset-2);
+  --light-color: var(--light-accent);
+  --light-depth: 47%;
+  --light-period: 13s;
+  --light-delay: -8s;
+}
+
+.octop-loading-light:nth-child(3) {
+  --light-center: 50%;
+  --light-offset: var(--octop-light-offset-3);
+  --light-color: color-mix(in srgb, var(--light-accent) 82%, #ffd1ad);
+  --light-depth: 41%;
+  --light-period: 11s;
+  --light-delay: -2s;
+}
+
+.octop-loading-light:nth-child(4) {
+  --light-center: 63%;
+  --light-offset: var(--octop-light-offset-4);
+  --light-color: color-mix(in srgb, var(--light-accent) 60%, #a987eb);
+  --light-depth: 49%;
+  --light-period: 15s;
+  --light-delay: -11s;
+}
+
+.octop-loading-light:nth-child(5) {
+  --light-center: 76%;
+  --light-offset: var(--octop-light-offset-5);
+  --light-color: color-mix(in srgb, var(--light-accent) 70%, #c594e7);
+  --light-depth: 30%;
+  --light-period: 10s;
+  --light-delay: -6s;
+}
+
+@keyframes octop-loading-light-breathe {
+  from {
+    opacity: calc(var(--light-strength) * 0.72);
+  }
+  to {
+    opacity: var(--light-strength);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .octop-loading-light {
+    animation: none;
+  }
+}

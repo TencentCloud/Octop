@@ -10299,7 +10299,6 @@
       "collapseThreads": "收起",
       "platformNav": "更多页面",
       "newTask": "新建对话",
-      "search": "搜索",
       "projectsSection": "项目",
       "expandAll": "展开全部",
       "collapseAll": "收起全部",
@@ -10415,14 +10414,6 @@
       "backendIncompatible": "所选专家不支持设为项目默认专家，请换选其他专家或留空。",
       "outsideAgentRoot": "该目录超出所选专家的访问范围。",
       "forbidden": "当前账号无权访问该目录。"
-    },
-    "search": {
-      "title": "快速搜索",
-      "placeholder": "搜索项目、对话或页面…",
-      "empty": "无匹配结果",
-      "workspaces": "项目",
-      "threads": "对话",
-      "pages": "页面"
     },
     "dock": {
       "openTabTitle": "工具面板",

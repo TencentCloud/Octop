@@ -202,6 +202,7 @@ describe("CodeBlock", () => {
     );
 
     const button = screen.getByRole("button", { name: "Copy code" });
+    expect(button.querySelector("svg")).toHaveClass("lucide-copy");
     await act(async () => {
       fireEvent.click(button);
       await Promise.resolve();
@@ -211,6 +212,8 @@ describe("CodeBlock", () => {
     expect(onCopy).toHaveBeenCalledWith(rawCode);
     expect(button).toHaveAttribute("data-copied", "true");
     expect(button).toHaveAccessibleName("Copied");
+    expect(button.querySelectorAll("svg")).toHaveLength(1);
+    expect(button.querySelector("svg")).toHaveClass("lucide-check");
     expect(screen.getByRole("status")).toHaveTextContent("Copied");
 
     act(() => {
@@ -219,6 +222,8 @@ describe("CodeBlock", () => {
 
     expect(button).not.toHaveAttribute("data-copied");
     expect(button).toHaveAccessibleName("Copy code");
+    expect(button.querySelectorAll("svg")).toHaveLength(1);
+    expect(button.querySelector("svg")).toHaveClass("lucide-copy");
     expect(screen.getByRole("status")).toHaveTextContent("");
   });
 

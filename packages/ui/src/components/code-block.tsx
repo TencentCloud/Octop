@@ -339,16 +339,11 @@ export function CodeBlock({
                     title={copied ? resolvedCopiedLabel : resolvedCopyLabel}
                     onClick={handleCopy}
                   >
-                    <Copy
-                      className="octop-code__copy-icon"
-                      size={14}
-                      aria-hidden="true"
-                    />
-                    <Check
-                      className="octop-code__copy-done"
-                      size={14}
-                      aria-hidden="true"
-                    />
+                    {copied ? (
+                      <Check size={14} aria-hidden="true" />
+                    ) : (
+                      <Copy size={14} aria-hidden="true" />
+                    )}
                   </button>
                 </>
               )}

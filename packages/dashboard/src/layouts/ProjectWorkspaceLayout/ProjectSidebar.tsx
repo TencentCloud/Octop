@@ -217,9 +217,7 @@ export default function ProjectSidebar({
       buildNavSections(user, { mobileEnabled }).map((section) => ({
         ...section,
         items: section.items.map((item) =>
-          item.key === "chat"
-            ? { ...item, key: "projects", path: "/projects" }
-            : item,
+          item.key === "chat" ? { ...item, path: "/session" } : item,
         ),
       })),
     [user, mobileEnabled],
@@ -355,7 +353,10 @@ export default function ProjectSidebar({
                       variant="ghost"
                       size="icon"
                       onClick={onOpenSearch}
-                      aria-label={t("project.sidebar.search", "搜索")}
+                      aria-label={t(
+                        "chat.globalSearch.trigger",
+                        "搜索会话或文件",
+                      )}
                       className="size-7 rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                     >
                       <Search className="size-3.5" />
@@ -363,7 +364,7 @@ export default function ProjectSidebar({
                   }
                 />
                 <TooltipContent side="bottom">
-                  {t("project.sidebar.search", "搜索")}
+                  {t("chat.globalSearch.trigger", "搜索会话或文件")}
                   {!isMobile && (
                     <span className="ml-1.5 opacity-60">{searchShortcut}</span>
                   )}

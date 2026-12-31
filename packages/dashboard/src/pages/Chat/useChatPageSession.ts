@@ -26,9 +26,11 @@ import { useExpertChatWelcome } from "./hooks/useExpertQuickCards";
 import { useChatCatalogs } from "./hooks/useChatCatalogs";
 import { useAgent, selectEnabledExperts } from "@/context/AgentContext";
 import { useLayoutMode } from "@/context/LayoutModeContext";
+import { octopThreadsApi } from "@/api/modules/octopThreads";
 import {
   chatBasePathForLayout,
   resolveProjectLayoutMode,
+  workspaceIdFromProjectKey,
 } from "@/layouts/chatHistoryRail";
 import {
   isProjectRuntimeId,
@@ -63,10 +65,19 @@ export function useChatPageSession() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   prefetchVoiceConfig();
-  const { agentId: routeAgentId, threadId } = useParams<{
+  const {
+    agentId: routeExpertOrClassicAgentId,
+    projectKey: routeProjectKey,
+    threadId,
+  } = useParams<{
     agentId?: string;
+    projectKey?: string;
     threadId?: string;
   }>();
+  const routeWorkspaceFromParam = routeProjectKey
+    ? workspaceIdFromProjectKey(routeProjectKey)
+    : null;
+  const routeAgentId = routeWorkspaceFromParam ?? routeExpertOrClassicAgentId;
   usePluginToolUis({
     agentId: routeAgentId ?? null,
     threadId: threadId ?? null,
@@ -81,8 +92,9 @@ export function useChatPageSession() {
   );
   const chatBasePath = chatBasePathForLayout(isProjectLayout);
   const routeWorkspaceId =
-    isProjectRuntimeId(routeAgentId) && !isUngroupedRuntimeId(routeAgentId)
-      ? (routeAgentId ?? null)
+    isProjectRuntimeId(routeWorkspaceFromParam) &&
+    !isUngroupedRuntimeId(routeWorkspaceFromParam)
+      ? routeWorkspaceFromParam
       : null;
   const queryWorkspaceParam = searchParams.get("workspace");
   const queryDockParam = searchParams.get("dock");
@@ -134,17 +146,118 @@ export function useChatPageSession() {
       ? shellActiveWs.workspace_id
       : null;
   const ungroupedRuntimeId = ungroupedRuntimeIdForUser(user?.id);
+
+  // When cold-loading a flat `/session/:threadId` URL, look up its owning agent_id
+  // from already-loaded shell trees first, falling back to GET /threads/:threadId.
+  const [threadMeta, setThreadMeta] = useState<{
+    threadId: string;
+    agentId: string;
+    workspaceId: string | null;
+  } | null>(null);
+  const [threadMetaFailedId, setThreadMetaFailedId] = useState<string | null>(
+    null,
+  );
+  const pendingAgentId =
+    activeThreadId === "__pending__"
+      ? ((location.state as { pendingAgentId?: string } | null)
+          ?.pendingAgentId ?? null)
+      : null;
+  const shellThreadOwner = useMemo(() => {
+    if (!activeThreadId || !projectShell) return null;
+    for (const ws of projectShell.workspaces) {
+      const hit = ws.threads.find((th) => th.thread_id === activeThreadId);
+      if (hit) {
+        return {
+          agentId: hit.agent_id,
+          workspaceId: hit.workspace_id ?? ws.workspace_id,
+        };
+      }
+    }
+    const ungroupedHit = projectShell.ungroupedThreads.find(
+      (th) => th.thread_id === activeThreadId,
+    );
+    if (ungroupedHit) {
+      return { agentId: ungroupedHit.agent_id, workspaceId: null };
+    }
+    for (const [botId, list] of Object.entries(projectShell.agentThreads)) {
+      const hit = list.find((th) => th.thread_id === activeThreadId);
+      if (hit) return { agentId: hit.agent_id || botId, workspaceId: null };
+    }
+    return null;
+  }, [activeThreadId, projectShell]);
+
+  useEffect(() => {
+    if (
+      !activeThreadId ||
+      activeThreadId === "__pending__" ||
+      shellThreadOwner
+    ) {
+      return;
+    }
+    if (
+      threadMeta?.threadId === activeThreadId ||
+      threadMetaFailedId === activeThreadId
+    ) {
+      return;
+    }
+    let cancelled = false;
+    void octopThreadsApi
+      .get(activeThreadId)
+      .then((meta) => {
+        if (cancelled) return;
+        setThreadMetaFailedId(null);
+        setThreadMeta({
+          threadId: meta.thread_id,
+          agentId: meta.agent_id,
+          workspaceId: meta.workspace_id ?? null,
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setThreadMetaFailedId(activeThreadId);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeThreadId,
+    shellThreadOwner,
+    threadMeta?.threadId,
+    threadMetaFailedId,
+  ]);
+
+  const resolvedThreadOwnerAgentId =
+    activeThreadId === "__pending__"
+      ? pendingAgentId
+      : activeThreadId
+        ? (shellThreadOwner?.agentId ??
+          (threadMeta?.threadId === activeThreadId ? threadMeta.agentId : null))
+        : null;
+
+  const isThreadOwnerPending = Boolean(
+    activeThreadId &&
+    activeThreadId !== "__pending__" &&
+    !routeAgentId &&
+    !resolvedThreadOwnerAgentId &&
+    threadMetaFailedId !== activeThreadId,
+  );
   const isProjectScopePending = Boolean(
     isProjectLayout &&
     !routeAgentId &&
     !queryWorkspaceParam &&
+    !resolvedThreadOwnerAgentId &&
     projectShell?.workspacesLoading,
   );
   const resolvedAgentId = isProjectLayout
-    ? routeAgentId ||
+    ? resolvedThreadOwnerAgentId ||
+      routeAgentId ||
       queryWorkspaceParam ||
-      (isProjectScopePending ? null : shellWorkspaceId || ungroupedRuntimeId)
-    : routeAgentId || activeAgentId;
+      (isProjectScopePending || isThreadOwnerPending
+        ? null
+        : shellWorkspaceId || ungroupedRuntimeId)
+    : resolvedThreadOwnerAgentId ||
+      routeAgentId ||
+      (isThreadOwnerPending ? null : activeAgentId);
   const isProjectRuntime = isProjectRuntimeId(resolvedAgentId);
   const hitlEnabled = useHitlEnabled(resolvedAgentId);
   const activeAgent = useMemo(
@@ -400,9 +513,7 @@ export function useChatPageSession() {
         setSearchJumpHold(false);
         return;
       }
-      if (jump.agentId && resolvedAgentId && jump.agentId !== resolvedAgentId) {
-        return;
-      }
+      if (!resolvedAgentId || jump.agentId !== resolvedAgentId) return;
       if (jump.threadId && jump.threadId !== activeThreadId) return;
       takePendingSearchJump();
       if (jump.kind === "conversation" && jump.threadId && jump.anchorKey) {
