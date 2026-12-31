@@ -141,7 +141,7 @@ ALTER TABLE workspaces ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private';
 |----------------|--------------|----------|-----------------------------|----------|
 | **`host_dir`** | 宿主机已有目录（如 `/Users/alice/repo/app`） | 单机开发、桌面端零拷贝直接操作本地代码库 | 原生 `HarnessLocalShellBackend`、`HostGitTarget`、Host PTY | 否（绑定单机） |
 | **`managed_local`** | 平台在受控目录下自动创建（如 `{user_root}/projects/{workspace_id}/`） | 单机免手动选目录；单机多用户轻隔离部署（配合项目级 `bwrap` jail） | `BubbledLocalShellBackend`（Linux+bwrap）或 `HarnessLocalShellBackend`、受限 Git/PTY | 否（除非挂载 RWX 存储，见 5.4） |
-| **`sandbox`** | `docker`、`opensandbox`、`cubesandbox`、`e2b_compat` 等沙箱内工作区 | 强隔离多租户、多副本集群代码型项目 | 沙箱 FS、`SandboxGitTarget`、容器/远程 exec PTY | 远程沙箱：**是**；本地 Docker：否 |
+| **`sandbox`** | `docker`、`opensandbox`、`cubesandbox`、`e2b_compat` 等沙箱内工作区 | 强隔离多租户、多副本集群代码型项目 | 沙箱 FS、`SandboxGitTarget`、容器/远程 exec PTY | 远程沙箱与已配置远端 API 的 Docker：**是**；本机 Docker：否 |
 | **`remote_storage`** | `s3`、`cos`、`oss`、`obs`、`tos`、`postgres`（前缀 `projects/{workspace_id}/`） | 文档/资料/知识协作型项目，低成本持久化与备份 | 文件读写/预览完整；Git/Shell/Terminal 默认关闭，或**按需挂接 Ephemeral 沙箱**同步执行 | **是** |
 | **`bridge_dir`**（预留） | 用户本机目录，经 Bridge/ACP 反向代理暴露给云端控制面 | 混合形态：Octop 部署在云端，操作开发者本地仓库 | 经 Bridge 转发文件/Git/执行命令 | 视桥接端在线状态 |
 
@@ -151,7 +151,7 @@ ALTER TABLE workspaces ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private';
 
 - **`project`（推荐默认）**：按 `workspace_id` 命名与复用持久化沙箱（如 Docker `{prefix}_project_{workspace_id}`、Cube/E2B `octop_scope = "project"`、`octop_project = workspace_id`）。容器/沙箱重建时通过命名 Volume（Docker）或平台持久化快照（Cube/E2B）保活项目文件；**删除项目默认只软删元信息，显式销毁才删除沙箱与文件**。
 - **`user` + 项目子目录**：同用户多项目共享一个用户级沙箱，各项目落在 `/workspaces/{workspace_id}` 子目录下，适合成本敏感且同用户互信的多租户场景。
-- **跨副本锁**：多节点同时首次打开同一 `project` 沙箱时，必须复用既有托管锁（如 `OCTOP_CUBESANDBOX_LOCK_DSN`、`OCTOP_E2B_COMPAT_LOCK_DSN`）确保不会重复创建两个沙箱实例。
+- **跨副本锁**：多节点同时首次打开同一 `project` 沙箱时，必须复用 `sandbox_bindings` 行锁，确保不会重复创建两个沙箱实例。
 
 ### 3.3 `ProjectWorkspaceResolver` 与能力契约
 
@@ -343,7 +343,7 @@ ALTER TABLE threads ADD COLUMN workspace_snapshot_json TEXT;
 1. **严禁使用 `host_dir` 与节点本地 `managed_local`**
    - `DeploymentWorkspacePolicy` 在集群模式（如检测到 `replica_mode = cluster` 或显式配置 `OCTOP_CLUSTER_MODE=true`）下直接禁用 `host_dir`，前端创建项目界面不展示宿主机路径选择器。
 2. **两类推荐项目后端**
-   - **代码 / 全能型项目（首选）**：`sandbox` + 远程持久化沙箱（`cubesandbox` / `e2b_compat` / `opensandbox`），使用 `sandbox_scope = 'project'`。任意 Pod 接到请求时通过同一个 `workspace_id` 连接到同一远端沙箱，并使用既有分布式锁（`OCTOP_CUBESANDBOX_LOCK_DSN` / `OCTOP_E2B_COMPAT_LOCK_DSN`）防并发建沙箱。
+   - **代码 / 全能型项目（首选）**：`sandbox` + 远程持久化沙箱（`cubesandbox` / `e2b_compat` / `opensandbox`），使用 `sandbox_scope = 'project'`。任意 Pod 接到请求时通过同一个 `workspace_id` 连接到同一远端沙箱，并用 `sandbox_bindings` 行锁防止并发创建。
    - **文档 / 知识协作型项目**：`remote_storage`（`s3` / `cos` / `oss` / `postgres`），前缀为 `projects/{workspace_id}/`。零常驻算力成本、天然跨 Pod 一致、易备份。若某次对话确需执行代码/脚本，可按配置拉起 **Ephemeral 沙箱**（启动时同步项目前缀 → 执行 → 回写变更 → 销毁）。
    - **内网 K8s 可选变体（RWX PVC）**：若企业内网已具备 CephFS / CFS / NFS 等 RWX 共享存储，**仅允许**将「项目工作区根目录」单独挂载为 RWX PVC 供 `managed_local` 使用；**各 Pod 的 `OCTOP_HOME`（含 `feishu-dedup.sqlite`、`connector-cli` 登录态等）仍必须保持各自独立的本地盘**，严守 `cluster_CN.md` §4.1 的约束。
 3. **全量状态入 PostgreSQL**

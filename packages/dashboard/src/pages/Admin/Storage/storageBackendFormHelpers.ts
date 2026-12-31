@@ -4,7 +4,16 @@ import { request } from "@/api/request";
 import type { ResourceVisibilityMode } from "@/api/modules/userGroups";
 import { clearFormDraft } from "@/utils/formDraft";
 import type { StorageBackendRow } from "./useStorageBackends";
+import {
+  DEFAULT_CUBE_API_KEY,
+  DEFAULT_CUBE_API_URL,
+  mergeCubeConfigJson,
+} from "./cubeBackendForm";
+import { mergeSandboxConfigJson } from "./sandboxBackendForm";
 import { storageProbeMessage } from "./storageProbeMessage";
+import { cubeSandboxScope, parseConfigObject } from "./storageFormConfig";
+
+export { cubeSandboxScope, parseConfigObject };
 
 export interface StorageForm {
   name: string;
@@ -21,33 +30,18 @@ export interface StorageForm {
   sandbox_prefix?: string;
   sandbox_id?: string;
   username?: string;
+  ssl_cert_file?: string;
+  tls_cert_path?: string;
 }
 
-export function cubeSandboxScope(raw: unknown): "agent" | "user" {
-  return raw === "user" ? "user" : "agent";
+const SANDBOX_JSON_KINDS = new Set(["docker", "opensandbox", "e2b_compat"]);
+
+export function opensandboxLifecycle(raw: unknown): "ephemeral" | "persistent" {
+  return raw === "ephemeral" ? "ephemeral" : "persistent";
 }
 
 export function e2bCompatLifecycle(raw: unknown): "ephemeral" | "persistent" {
   return raw === "persistent" ? "persistent" : "ephemeral";
-}
-
-export function parseConfigObject(
-  raw: string | undefined,
-): Record<string, unknown> {
-  try {
-    const trimmed = raw ? raw.trim() : "";
-    const parsed = JSON.parse(trimmed || "{}") as unknown;
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      !Array.isArray(parsed)
-    ) {
-      return { ...(parsed as Record<string, unknown>) };
-    }
-  } catch {
-    return {};
-  }
-  return {};
 }
 
 export function buildStorageCreateValues(kind: string): Partial<StorageForm> {
@@ -58,12 +52,17 @@ export function buildStorageCreateValues(kind: string): Partial<StorageForm> {
     values.sandbox_prefix = "octop_sandbox";
   } else if (kind === "cubesandbox") {
     values.sandbox_scope = "agent";
+    values.endpoint = DEFAULT_CUBE_API_URL;
+    values.secret_key = DEFAULT_CUBE_API_KEY;
   } else if (kind === "e2b_compat") {
     values.sandbox_lifecycle = "ephemeral";
     values.sandbox_scope = "agent";
   } else if (kind === "opensandbox") {
     values.bucket = "python:3.12";
     values.region = "http";
+    values.endpoint = "localhost:8080";
+    values.sandbox_lifecycle = "persistent";
+    values.sandbox_scope = "agent";
   }
   return values;
 }
@@ -71,19 +70,7 @@ export function buildStorageCreateValues(kind: string): Partial<StorageForm> {
 export function buildStorageEditingValues(
   editing: StorageBackendRow,
 ): Partial<StorageForm> {
-  let cfg: Record<string, unknown> = {};
-  try {
-    const parsed = JSON.parse(editing.config_json || "{}") as unknown;
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      !Array.isArray(parsed)
-    ) {
-      cfg = parsed as Record<string, unknown>;
-    }
-  } catch {
-    cfg = {};
-  }
+  const cfg = parseConfigObject(editing.config_json ?? undefined);
   return {
     name: editing.name,
     kind: editing.kind,
@@ -94,9 +81,14 @@ export function buildStorageEditingValues(
     endpoint: editing.endpoint ?? "",
     config_json: editing.config_json ?? "",
     note: editing.note ?? "",
-    sandbox_lifecycle: e2bCompatLifecycle(cfg.lifecycle),
+    sandbox_lifecycle:
+      editing.kind === "opensandbox"
+        ? opensandboxLifecycle(cfg.lifecycle)
+        : e2bCompatLifecycle(cfg.lifecycle),
     sandbox_scope:
-      editing.kind === "cubesandbox" || editing.kind === "e2b_compat"
+      editing.kind === "cubesandbox" ||
+      editing.kind === "e2b_compat" ||
+      editing.kind === "opensandbox"
         ? cubeSandboxScope(cfg.sandbox_scope ?? cfg.octop_scope)
         : typeof cfg.sandbox_scope === "string"
           ? cfg.sandbox_scope
@@ -107,6 +99,10 @@ export function buildStorageEditingValues(
         : "octop_sandbox",
     sandbox_id: typeof cfg.sandbox_id === "string" ? cfg.sandbox_id : "",
     username: typeof cfg.username === "string" ? cfg.username : "",
+    ssl_cert_file:
+      typeof cfg.ssl_cert_file === "string" ? cfg.ssl_cert_file : "",
+    tls_cert_path:
+      typeof cfg.tls_cert_path === "string" ? cfg.tls_cert_path : "",
   };
 }
 
@@ -129,44 +125,13 @@ export function buildStorageSubmitBody(
   if (values.secret_key?.trim()) body.secret_key = values.secret_key.trim();
 
   if (values.kind === "docker") {
-    const cfg = parseConfigObject(values.config_json);
-    const scope = (values.sandbox_scope || "agent").trim() || "agent";
-    cfg.sandbox_scope = scope;
-    cfg.sandbox_prefix =
-      (values.sandbox_prefix || "octop_sandbox").trim() || "octop_sandbox";
-    if (scope === "fixed" && values.sandbox_id?.trim()) {
-      cfg.sandbox_id = values.sandbox_id.trim();
-    } else {
-      delete cfg.sandbox_id;
-    }
-    if (scope === "user" && values.username?.trim()) {
-      cfg.username = values.username.trim();
-    } else if (scope !== "user") {
-      delete cfg.username;
-    }
-    body.config_json = JSON.stringify(cfg);
+    body.config_json = mergeSandboxConfigJson("docker", values);
   } else if (values.kind === "cubesandbox") {
-    const cfg = parseConfigObject(values.config_json);
-    const scope = cubeSandboxScope(values.sandbox_scope);
-    cfg.sandbox_scope = scope;
-    cfg.octop_scope = scope;
-    delete cfg.sandbox_prefix;
-    delete cfg.sandbox_id;
-    delete cfg.username;
-    body.config_json = JSON.stringify(cfg);
-  } else if (values.kind === "e2b_compat") {
-    const cfg = parseConfigObject(values.config_json);
-    const lifecycle = e2bCompatLifecycle(values.sandbox_lifecycle);
-    cfg.lifecycle = lifecycle;
-    if (lifecycle === "persistent") {
-      const scope = cubeSandboxScope(values.sandbox_scope);
-      cfg.sandbox_scope = scope;
-      cfg.octop_scope = scope;
-    } else {
-      delete cfg.sandbox_scope;
-      delete cfg.octop_scope;
-    }
-    body.config_json = JSON.stringify(cfg);
+    body.config_json = mergeCubeConfigJson(values);
+    body.endpoint = values.endpoint?.trim() || DEFAULT_CUBE_API_URL;
+    body.bucket = values.bucket?.trim() || null;
+  } else if (values.kind === "e2b_compat" || values.kind === "opensandbox") {
+    body.config_json = mergeSandboxConfigJson(values.kind, values);
   }
 
   return body;
@@ -244,8 +209,15 @@ export async function probeStorageBackend({
     kind: values.kind,
     bucket: values.bucket?.trim() || null,
     region: values.region?.trim() || null,
-    endpoint: values.endpoint?.trim() || null,
-    config_json: values.config_json?.trim() || null,
+    endpoint:
+      values.endpoint?.trim() ||
+      (values.kind === "cubesandbox" ? DEFAULT_CUBE_API_URL : null),
+    config_json:
+      values.kind === "cubesandbox"
+        ? mergeCubeConfigJson(values)
+        : SANDBOX_JSON_KINDS.has(values.kind)
+          ? mergeSandboxConfigJson(values.kind, values)
+          : values.config_json?.trim() || null,
   };
   if (values.access_key?.trim()) body.access_key = values.access_key.trim();
   if (values.secret_key?.trim()) body.secret_key = values.secret_key.trim();

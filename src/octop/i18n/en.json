@@ -1367,6 +1367,13 @@
           "user_generate": "Connection display name: {name}\nWrite one short note for this Bridge connection based only on the display name."
         }
       },
+      "storage_backend": {
+        "note": {
+          "system": "You write short admin notes for a storage or sandbox backend so operators can recognize its purpose.\nHard rules:\n- Output ONLY the notes text in the target language of this prompt.\n- Keep it to 1–2 concise sentences.\n- No markdown, labels, quotes, greetings, or meta commentary.\n- Do not invent secrets, addresses, bucket names, or environment details that were not mentioned.",
+          "user_polish": "Storage backend name: {name}\nPolish the following storage backend notes. Keep the same language as the draft when possible; otherwise use the language of this instruction.\n\n---\n{text}\n---",
+          "user_generate": "Storage backend name: {name}\nWrite one short note for this storage backend based only on the name."
+        }
+      },
       "user_group": {
         "description": {
           "system": "You write short admin copy for a user group that controls who can see shared resources.\nHard rules:\n- Output ONLY the description text in the target language of this prompt.\n- Keep it to 1–2 concise sentences.\n- No markdown, labels, quotes, greetings, or meta commentary.\n- Do not invent permissions or edit rights the group does not have.",
