@@ -489,7 +489,7 @@ export default function BridgeSettingsPanel({
           }
         }),
       onOpenAgent: (agentId) => {
-        navigate(`/chat/${encodeURIComponent(agentId)}`);
+        navigate(`/experts/${encodeURIComponent(agentId)}`);
       },
     }),
     [

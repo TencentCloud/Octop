@@ -252,6 +252,19 @@ export function fetchPublicShare(shareId: string): Promise<PublicShareView> {
 }
 
 export const octopThreadsApi = {
+  get: (threadId: string) =>
+    request<{
+      thread_id: string;
+      agent_id: string;
+      workspace_id: string | null;
+      expert_id: string | null;
+      title: string | null;
+      pinned: boolean;
+      archived: boolean;
+      created_at: number;
+      last_active: number;
+    }>(`/threads/${encodeURIComponent(threadId)}`),
+
   list: (agentId: string, limit = 50) =>
     request<OctopThread[]>(
       `/agents/${encodeURIComponent(agentId)}/threads?limit=${limit}`,

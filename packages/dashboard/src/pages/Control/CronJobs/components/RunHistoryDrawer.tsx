@@ -119,7 +119,7 @@ export function RunHistoryDrawer({
   const openThread = (threadId: string) => {
     if (!agentId || !threadId) return;
     onClose();
-    navigate(`/chat/${agentId}/${threadId}`);
+    navigate(`/chat/${threadId}`);
   };
 
   return (

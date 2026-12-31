@@ -62,7 +62,7 @@ import ThemeSwitcher from "./ThemeSwitcher";
 import type { OctopUser } from "../api/modules/auth";
 import { useLayoutMode } from "../context/LayoutModeContext";
 import type { LayoutMode } from "../layouts/layoutModeStorage";
-import { isClassicChatPath, isProjectPath } from "../layouts/chatHistoryRail";
+import { CHATS_BASE_PATH } from "../layouts/chatHistoryRail";
 import { userCan } from "../utils/permissions";
 import { ProfileAvatar } from "../pages/Admin/Users/ProfileAvatar";
 import { GITHUB_URL } from "../utils/projectUrl";
@@ -110,13 +110,8 @@ export default function AvatarDropdown({
   const handleLayoutModeChange = useCallback(
     (nextMode: LayoutMode) => {
       setLayoutMode(nextMode);
-      if (nextMode === "project" && isClassicChatPath(location.pathname)) {
-        navigate("/projects");
-      } else if (nextMode === "classic" && isProjectPath(location.pathname)) {
-        navigate("/chat");
-      }
     },
-    [location.pathname, navigate, setLayoutMode],
+    [setLayoutMode],
   );
   const handleMenuLayoutModeChange = useCallback(
     (nextMode: LayoutMode) => {
@@ -214,7 +209,7 @@ export default function AvatarDropdown({
     try {
       const { authorization_url } = await authApi.startOauthBind(
         kind,
-        isProjectPath(location.pathname) ? "/projects" : "/chat",
+        CHATS_BASE_PATH,
       );
       if (popup && !popup.closed) {
         popup.location.href = authorization_url;

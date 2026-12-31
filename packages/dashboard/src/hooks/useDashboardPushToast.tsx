@@ -58,7 +58,7 @@ function notificationIcon(): string {
 }
 
 function pushChatPath(parsed: DashboardPushEvent): string {
-  return `/chat/${parsed.agent_id}/${parsed.thread_id}`;
+  return `/chat/${parsed.thread_id}`;
 }
 
 function systemNotifyOptions(
@@ -198,7 +198,7 @@ export function useDashboardPushToast(): void {
           closable: true,
           onClick: () => {
             notification.destroy(noticeKey);
-            navigate(`/chat/${item.agent_id}/${item.thread_id}`);
+            navigate(`/chat/${item.thread_id}`);
           },
         });
       };

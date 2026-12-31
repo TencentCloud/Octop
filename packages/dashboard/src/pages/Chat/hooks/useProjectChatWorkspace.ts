@@ -3,9 +3,9 @@ import type { TFunction } from "i18next";
 import type { NavigateFunction, SetURLSearchParams } from "react-router-dom";
 import { message as antMessage } from "@/utils/message";
 import type { OctopAgent } from "@/context/AgentContext";
+import { CHATS_BASE_PATH, projectPath } from "@/layouts/chatHistoryRail";
 import {
   resolveWorkspaceCapability,
-  ungroupedRuntimeIdForUser,
   workspacesApi,
   type WorkspaceRecord,
 } from "@/api/modules/workspaces";
@@ -32,7 +32,7 @@ interface UseProjectChatWorkspaceOptions {
 
 export function useProjectChatWorkspace({
   isProjectLayout,
-  chatBasePath = "/chat",
+  chatBasePath = CHATS_BASE_PATH,
   queryWorkspaceParam,
   activeAgent,
   agents: _agents,
@@ -141,7 +141,7 @@ export function useProjectChatWorkspace({
       setShellActiveWorkspaceId?.(nextWorkspaceId);
       if (nextWorkspaceId) {
         if (isProjectLayout && !activeThreadId && navigate) {
-          navigate(`${chatBasePath}/${encodeURIComponent(nextWorkspaceId)}`, {
+          navigate(projectPath(nextWorkspaceId), {
             replace: true,
             state: { newChat: true },
           });
@@ -157,16 +157,10 @@ export function useProjectChatWorkspace({
         );
       } else {
         if (isProjectLayout && !activeThreadId && navigate) {
-          const ungroupedId = ungroupedRuntimeIdForUser(user?.id);
-          navigate(
-            ungroupedId
-              ? `${chatBasePath}/${encodeURIComponent(ungroupedId)}`
-              : chatBasePath,
-            {
-              replace: true,
-              state: { newChat: true },
-            },
-          );
+          navigate(chatBasePath, {
+            replace: true,
+            state: { newChat: true },
+          });
           return;
         }
         setSearchParams(
@@ -186,7 +180,6 @@ export function useProjectChatWorkspace({
       navigate,
       setSearchParams,
       setShellActiveWorkspaceId,
-      user?.id,
     ],
   );
 

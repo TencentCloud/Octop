@@ -13,6 +13,7 @@ import {
   providerIdForTurn,
 } from "@/utils/disableProviderStreamUsage";
 import { browserApi } from "@/api/modules/browser";
+import { chatThreadPath } from "@/layouts/chatHistoryRail";
 import { octopThreadsApi } from "@/api/modules/octopThreads";
 import ChatSidebarPanel from "./components/ChatSidebarPanel";
 import { ChatSidePanelToggle } from "./components/ChatTitleBar";
@@ -330,7 +331,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
       created: { thread_id: string; copied_messages: number },
     ) => {
       await ensureThreadInList(created.thread_id);
-      navigate(`${chatBasePath}/${agent}/${created.thread_id}`);
+      navigate(chatThreadPath(created.thread_id));
       antMessage.success(
         created.copied_messages > 0
           ? t("chat.forkSuccess")
@@ -474,7 +475,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
         setActiveAgent(agentId);
         if (agentId && agentId !== resolvedAgentId) {
           void octopThreadsApi.rebind(agentId, sessionId).catch(() => {});
-          navigate(`${chatBasePath}/${agentId}/${sessionId}`);
+          navigate(chatThreadPath(sessionId));
           if (isMobile) setSidebarOpen(false);
           dispatchFocusChatComposer();
           return;

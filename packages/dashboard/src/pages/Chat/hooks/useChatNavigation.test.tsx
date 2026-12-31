@@ -113,7 +113,7 @@ describe("useChatNavigation stale thread", () => {
 
     await waitFor(() => {
       expect(ensureThreadInList).toHaveBeenCalledWith("thr_foreign");
-      expect(navigateMock).toHaveBeenCalledWith("/chat/agent-new", {
+      expect(navigateMock).toHaveBeenCalledWith("/experts/agent-new", {
         replace: true,
       });
     });
@@ -205,7 +205,7 @@ describe("useChatNavigation stale thread", () => {
     );
 
     await waitFor(() => {
-      expect(navigateMock).toHaveBeenCalledWith("/chat/agent-a/thr_ok", {
+      expect(navigateMock).toHaveBeenCalledWith("/chat/thr_ok", {
         replace: true,
       });
     });
@@ -265,7 +265,7 @@ describe("useChatNavigation stale thread", () => {
     );
 
     await waitFor(() => {
-      expect(navigateMock).toHaveBeenCalledWith("/projects/ws_123", {
+      expect(navigateMock).toHaveBeenCalledWith("/projects/123", {
         replace: true,
       });
     });

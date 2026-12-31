@@ -132,7 +132,7 @@ export default function GlobalSearchHost({
       threadId,
       anchorKey,
     });
-    navigate(`/chat/${agentId}/${threadId}`);
+    navigate(`/chat/${threadId}`);
   };
 
   const openConversation = (item: ConversationHitItem) => {
@@ -153,7 +153,7 @@ export default function GlobalSearchHost({
       relativePath: item.relative_path,
       filename: item.filename,
     });
-    navigate(`/chat/${item.agent_id}/${item.thread_id}`);
+    navigate(`/chat/${item.thread_id}`);
   };
 
   return (

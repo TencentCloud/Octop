@@ -213,15 +213,7 @@ export default function ProjectSidebar({
   }, [agents]);
 
   const navSections = useMemo<NavSection[]>(
-    () =>
-      buildNavSections(user, { mobileEnabled }).map((section) => ({
-        ...section,
-        items: section.items.map((item) =>
-          item.key === "chat"
-            ? { ...item, key: "projects", path: "/projects" }
-            : item,
-        ),
-      })),
+    () => buildNavSections(user, { mobileEnabled }),
     [user, mobileEnabled],
   );
 

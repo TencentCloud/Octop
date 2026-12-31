@@ -28,17 +28,19 @@ import { deleteConversation } from "../../pages/Chat/utils/deleteConversation";
 import { apiErrorMessage, parseApiError } from "../../utils/apiError";
 import { message as antMessage } from "../../utils/message";
 import {
-  isProjectPath,
+  CHATS_BASE_PATH,
   OPEN_PROJECT_SIDEBAR_EVENT,
-  PROJECT_BASE_PATH,
   TOGGLE_PROJECT_SIDEBAR_EVENT,
+  chatThreadPath,
+  expertChatPath,
+  isChatPath,
+  projectPath,
+  workspaceIdFromProjectKey,
 } from "../chatHistoryRail";
 import { buildNavSections } from "../sidebarNav";
 import { resolveSelectedKey } from "../../routes";
 import {
   isProjectRuntimeId,
-  isUngroupedRuntimeId,
-  ungroupedRuntimeIdForUser,
   type WorkspaceThreadItem,
   type WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
@@ -104,32 +106,29 @@ export default function ProjectWorkspaceLayout({
     { enabled: !isMobile },
   );
 
-  const onChatRoute = isProjectPath(location.pathname);
+  const onChatRoute = isChatPath(location.pathname);
   const selectedNavKey = resolveSelectedKey(location.pathname);
 
   const navSections = useMemo(
-    () =>
-      buildNavSections(user, { mobileEnabled }).map((section) => ({
-        ...section,
-        items: section.items.map((item) =>
-          item.key === "chat"
-            ? { ...item, key: "projects", path: PROJECT_BASE_PATH }
-            : item,
-        ),
-      })),
+    () => buildNavSections(user, { mobileEnabled }),
     [user, mobileEnabled],
   );
 
-  // Extract `/projects/:scopeId` and `/projects/:scopeId/:threadId` (or legacy `/chat/...`).
+  // Extract scope from `/projects/:projectKey` or `/experts/:agentId`, and thread from `/chat/:threadId`.
   const routeScopeId = useMemo(() => {
-    const match = /^\/projects\/([^/?#]+)/.exec(location.pathname);
-    return match ? decodeURIComponent(match[1]) : null;
+    const projectMatch = /^\/projects\/([^/?#]+)/.exec(location.pathname);
+    if (projectMatch) {
+      return workspaceIdFromProjectKey(decodeURIComponent(projectMatch[1]));
+    }
+    const expertMatch = /^\/experts\/([^/?#]+)/.exec(location.pathname);
+    if (expertMatch) {
+      return decodeURIComponent(expertMatch[1]);
+    }
+    return null;
   }, [location.pathname]);
 
   const activeThreadId = useMemo(() => {
-    const match = /^\/(?:projects|chat)\/[^/]+\/([^/?#]+)/.exec(
-      location.pathname,
-    );
+    const match = /^\/chat\/([^/?#]+)/.exec(location.pathname);
     return match ? decodeURIComponent(match[1]) : null;
   }, [location.pathname]);
 
@@ -238,7 +237,7 @@ export default function ProjectWorkspaceLayout({
       if (ws.path_status === "missing_dir") return;
       store.setActiveWorkspaceId(ws.workspace_id);
       store.expandWorkspace(ws.workspace_id);
-      navigate(`${PROJECT_BASE_PATH}/${encodeURIComponent(ws.workspace_id)}`, {
+      navigate(projectPath(ws.workspace_id), {
         state: { newChat: true },
       });
       if (isMobile) setMobileSheetOpen(false);
@@ -249,22 +248,16 @@ export default function ProjectWorkspaceLayout({
 
   const handleNewUngroupedChat = useCallback(() => {
     store.setActiveWorkspaceId(null);
-    const ungroupedId = ungroupedRuntimeIdForUser(user?.id);
-    navigate(
-      ungroupedId
-        ? `${PROJECT_BASE_PATH}/${encodeURIComponent(ungroupedId)}`
-        : PROJECT_BASE_PATH,
-      { state: { newChat: true } },
-    );
+    navigate(CHATS_BASE_PATH, { state: { newChat: true } });
     if (isMobile) setMobileSheetOpen(false);
     dispatchFocusChatComposer();
-  }, [isMobile, navigate, store, user?.id]);
+  }, [isMobile, navigate, store]);
 
   const handleNewChatWithBotId = useCallback(
     (agentId: string) => {
       store.setActiveWorkspaceId(null);
       setActiveAgent(agentId);
-      navigate(`${PROJECT_BASE_PATH}/${encodeURIComponent(agentId)}`, {
+      navigate(expertChatPath(agentId), {
         state: { newChat: true },
       });
       if (isMobile) setMobileSheetOpen(false);
@@ -303,9 +296,7 @@ export default function ProjectWorkspaceLayout({
       if (onChatRoute) {
         dispatchOpenWorkspaceDock(tab, workspaceId);
       } else {
-        navigate(
-          `${PROJECT_BASE_PATH}/${encodeURIComponent(workspaceId)}?dock=${tab}`,
-        );
+        navigate(`${projectPath(workspaceId)}?dock=${tab}`);
       }
       if (isMobile) setMobileSheetOpen(false);
     },
@@ -330,11 +321,7 @@ export default function ProjectWorkspaceLayout({
           ? thread.workspace_id
           : null;
       store.setActiveWorkspaceId(ownedWorkspaceId);
-      navigate(
-        `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.agent_id)}/${encodeURIComponent(
-          thread.thread_id,
-        )}`,
-      );
+      navigate(chatThreadPath(thread.thread_id));
       if (isMobile) setMobileSheetOpen(false);
       dispatchFocusChatComposer();
     },
@@ -373,29 +360,18 @@ export default function ProjectWorkspaceLayout({
   const navigateAwayFromThread = useCallback(
     (thread: WorkspaceThreadItem) => {
       if (thread.workspace_id) {
-        navigate(
-          `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.workspace_id)}`,
-          { state: { newChat: true } },
-        );
-      } else if (
-        isProjectRuntimeId(thread.agent_id) &&
-        !isUngroupedRuntimeId(thread.agent_id)
-      ) {
-        const ungroupedId = ungroupedRuntimeIdForUser(user?.id);
-        navigate(
-          ungroupedId
-            ? `${PROJECT_BASE_PATH}/${encodeURIComponent(ungroupedId)}`
-            : PROJECT_BASE_PATH,
-          { state: { newChat: true } },
-        );
+        navigate(projectPath(thread.workspace_id), {
+          state: { newChat: true },
+        });
+      } else if (isProjectRuntimeId(thread.agent_id)) {
+        navigate(CHATS_BASE_PATH, { state: { newChat: true } });
       } else {
-        navigate(
-          `${PROJECT_BASE_PATH}/${encodeURIComponent(thread.agent_id)}`,
-          { state: { newChat: true } },
-        );
+        navigate(expertChatPath(thread.agent_id), {
+          state: { newChat: true },
+        });
       }
     },
-    [navigate, user?.id],
+    [navigate],
   );
 
   const handleArchiveThread = useCallback(
@@ -742,7 +718,7 @@ export default function ProjectWorkspaceLayout({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => navigate(PROJECT_BASE_PATH)}
+                    onClick={() => navigate(CHATS_BASE_PATH)}
                     className="h-7 gap-1.5 px-2 text-xs"
                   >
                     <ArrowLeft className="size-3.5" />
@@ -784,7 +760,7 @@ export default function ProjectWorkspaceLayout({
           onSelectThread={handleSelectThread}
           onDeletedThread={(deletedId) => {
             if (activeThreadId === deletedId) {
-              navigate(PROJECT_BASE_PATH, { state: { newChat: true } });
+              navigate(CHATS_BASE_PATH, { state: { newChat: true } });
             }
           }}
         />
@@ -797,10 +773,9 @@ export default function ProjectWorkspaceLayout({
             agents={agents}
             onCreate={async (body) => {
               const res = await store.createWorkspace(body);
-              navigate(
-                `${PROJECT_BASE_PATH}/${encodeURIComponent(res.workspace.workspace_id)}`,
-                { state: { newChat: true } },
-              );
+              navigate(projectPath(res.workspace.workspace_id), {
+                state: { newChat: true },
+              });
               if (isMobile) setMobileSheetOpen(false);
               dispatchFocusChatComposer();
               return res.workspace;

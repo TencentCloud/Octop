@@ -52,10 +52,7 @@ function RedirectPreserveSearch({ to, hash }: { to: string; hash?: string }) {
 }
 
 function HomeRedirect() {
-  const { layoutMode } = useLayoutMode();
-  return (
-    <Navigate to={layoutMode === "project" ? "/projects" : "/chat"} replace />
-  );
+  return <Navigate to="/chat" replace />;
 }
 
 export interface RouteConfig {
@@ -67,7 +64,6 @@ export interface RouteConfig {
 
 export const pathToKey: Record<string, string> = {
   "/chat": "chat",
-  "/projects": "projects",
   // Common
   "/experts": "experts",
   "/tasks": "tasks",
@@ -127,7 +123,6 @@ export const FULLSCREEN_PATHS = new Set([
   "/workbench/browser",
   "/workbench/cloud",
   "/chat",
-  "/projects",
   "/remote-desktop",
   "/remote-desktop/desktop",
   "/remote-desktop/phone",
@@ -169,7 +164,8 @@ export function resolveSelectedKey(pathname: string): string {
     }
   }
   if (pathname.startsWith("/chat/")) return "chat";
-  if (pathname.startsWith("/projects/")) return "projects";
+  if (pathname.startsWith("/projects/")) return "chat";
+  if (pathname.startsWith("/experts/")) return "experts";
   if (pathname.startsWith("/workbench/")) return "workbench";
   if (pathname.startsWith("/remote-desktop/")) return "remote-desktop";
   if (pathname.startsWith("/personalization/")) return "personalization";
@@ -177,18 +173,17 @@ export function resolveSelectedKey(pathname: string): string {
 }
 
 export const routeConfigs: RouteConfig[] = [
-  // Chat (handled via ChatWithKey wrapper in MainLayout)
+  // Chats (flat conversation routes)
   { path: "/chat", element: null, useWrapper: true },
-  { path: "/chat/:agentId", element: null, useWrapper: true },
-  { path: "/chat/:agentId/:threadId", element: null, useWrapper: true },
+  { path: "/chat/:threadId", element: null, useWrapper: true },
 
-  // Projects (dedicated route family for Project Mode)
-  { path: "/projects", element: null, useWrapper: true },
-  { path: "/projects/:agentId", element: null, useWrapper: true },
-  { path: "/projects/:agentId/:threadId", element: null, useWrapper: true },
+  // Project workspace landing / new chat (strips ws_ prefix in URL)
+  { path: "/projects/:projectKey", element: null, useWrapper: true },
 
   // Common
   { path: "/experts", element: <ExpertsPage /> },
+  // Expert chat landing / new chat
+  { path: "/experts/:agentId", element: null, useWrapper: true },
   { path: "/tasks", element: <CronJobsPage /> },
   { path: "/connectors", element: <ConnectorsPage /> },
   { path: "/skill-packages", element: <SkillPackagesPage /> },

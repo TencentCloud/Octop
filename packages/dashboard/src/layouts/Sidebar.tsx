@@ -19,7 +19,7 @@ import { useCurrentUser, useSetCurrentUser } from "../hooks/useCurrentUser";
 import { useUpdateStatus } from "../hooks/useUpdateStatus";
 import { useServerCapabilities } from "../hooks/useServerCapabilities";
 import { EXPAND_CHAT_RAIL_EVENT } from "../pages/Chat/chatRailEvents";
-import { isChatPath } from "./chatHistoryRail";
+import { CHATS_BASE_PATH, isChatPath } from "./chatHistoryRail";
 import SidebarCollapsedIconNav from "./SidebarCollapsedIconNav";
 import { useChatSidebarOpen } from "../pages/Chat/hooks/useChatSidebarState";
 import {
@@ -235,10 +235,12 @@ export default function Sidebar({
   const wordmarkSrc = wordmark(branding, isDark);
 
   const handleNavigate = (path: string) => {
-    // When navigating to /chat, preserve the current chatId in the URL so the
-    // Chat component is not remounted (key stays the same) and the user stays
-    // on their most recent conversation instead of seeing a blank welcome screen.
-    if (path === "/chat" && window.location.pathname.startsWith("/chat/")) {
+    // When navigating to /chat, preserve the current thread in the URL so the
+    // Chat component is not remounted and the user stays on their conversation.
+    if (
+      path === CHATS_BASE_PATH &&
+      window.location.pathname.startsWith(`${CHATS_BASE_PATH}/`)
+    ) {
       if (isMobile) onToggle();
       return;
     }
@@ -345,7 +347,7 @@ export default function Sidebar({
     }
     window.dispatchEvent(new Event(EXPAND_CHAT_RAIL_EVENT));
     setChatSidebarOpen(true);
-    if (!onChatPath) navigate("/chat");
+    if (!onChatPath) navigate(CHATS_BASE_PATH);
   }, [chatSidebarOpen, navigate, onChatPath, setChatSidebarOpen]);
 
   const closedHistoryRail = historyRailLabels(t, false);

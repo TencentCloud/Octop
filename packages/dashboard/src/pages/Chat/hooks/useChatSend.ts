@@ -13,6 +13,16 @@ import {
 } from "./useSessions";
 import type { HitlSessionPolicy } from "@/utils/hitlSessionPolicy";
 import * as chatStore from "./chatStore";
+import {
+  CHATS_BASE_PATH,
+  chatThreadPath,
+  expertChatPath,
+  projectPath,
+} from "@/layouts/chatHistoryRail";
+import {
+  isProjectRuntimeId,
+  isUngroupedRuntimeId,
+} from "@/api/modules/workspaces";
 import { notifyWorkspacesChanged } from "../../../layouts/ProjectWorkspaceLayout/projectStore";
 import { EMPTY_CHAT_SESSION_KEY, PENDING_THREAD_ID } from "../constants";
 import { localDirectoryMissing, pinLocalExecution } from "../localExecution";
@@ -73,7 +83,7 @@ export type ChatSendOverrides = {
 };
 
 export function useChatSend({
-  chatBasePath = "/chat",
+  chatBasePath = CHATS_BASE_PATH,
   resolvedAgentId,
   activeThreadId,
   selectedModel,
@@ -209,12 +219,17 @@ export function useChatSend({
       chatStore.detachSessionKey(PENDING_THREAD_ID);
       chatStore.setMessages(PENDING_THREAD_ID, snap.messages);
       chatStore.clearMessages(EMPTY_CHAT_SESSION_KEY);
-      navigate(`${chatBasePath}/${agent}/${PENDING_THREAD_ID}`);
+      navigate(chatThreadPath(PENDING_THREAD_ID));
 
       void resolvedId.then((tid) => {
         if (!tid) {
           chatStore.clearMessages(PENDING_THREAD_ID);
-          navigate(`${chatBasePath}/${agent}`, { replace: true });
+          const fallbackPath = isUngroupedRuntimeId(agent)
+            ? chatBasePath
+            : isProjectRuntimeId(agent)
+              ? projectPath(agent)
+              : expertChatPath(agent);
+          navigate(fallbackPath, { replace: true });
           message.error(t("chat.createSessionFailed", "创建会话失败，请重试"));
           return;
         }
@@ -245,7 +260,7 @@ export function useChatSend({
           workspaceId,
         );
         notifyWorkspacesChanged();
-        navigate(`${chatBasePath}/${agent}/${tid}`, { replace: true });
+        navigate(chatThreadPath(tid), { replace: true });
       });
       return true;
     },
