@@ -232,6 +232,7 @@ export function mergeHistoryWithLocalTail(
   loaded: ChatMessage[],
   current: ChatMessage[],
   isStreaming = false,
+  { keepUnmatchedLiveTail = false } = {},
 ): ChatMessage[] {
   if (current.length === 0) return loaded;
 
@@ -260,7 +261,10 @@ export function mergeHistoryWithLocalTail(
     return mergePendingTurns(base, current.slice(pending), loadedIds);
   }
 
-  if (lastOverlap < 0) return loaded;
+  // An unmatched cache is not necessarily newer. Only keep a transcript
+  // explicitly identified as live before the first history fetch.
+  if (lastOverlap < 0)
+    return keepUnmatchedLiveTail ? [...loaded, ...current] : loaded;
   const localTail = current.slice(lastOverlap + 1);
   if (localTail.length === 0) return base;
 

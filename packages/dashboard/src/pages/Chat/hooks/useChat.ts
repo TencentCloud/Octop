@@ -266,10 +266,10 @@ export function useChat(
           chatStore.restoreInflightTail(key, cachedTail);
         }
         // Always listen after hydrate so late team / inbox replies land here.
-        // An empty live view still fetches history so the cached tail can be
-        // spliced onto the persisted prefix instead of replacing it.
+        // A live-only view still needs its first stored history page, even
+        // when the socket has already put messages on screen.
         attachAfterHistory(key, targetThreadId);
-        if (snap.messages.length > 0) return;
+        if (snap.messages.length > 0 && snap.historyHydrated) return;
       }
 
       // Never cancelStream here — load/hydrate must not stop a live server turn.
@@ -322,6 +322,14 @@ export function useChat(
           loaded.turnActive,
           loaded.lastTurn,
         );
+        // An unhydrated store may already contain live socket rows, but it
+        // has no older page to preserve. Trust only the in-memory transcript,
+        // not unmatched rows restored from storage.
+        const keepLiveBeforeFirstHistory =
+          !current.historyHydrated &&
+          current.isStreaming &&
+          loaded.turnActive &&
+          local === current.messages;
         const keptOlder =
           retainedHistoryPrefix(loaded.messages, current.messages).length > 0;
         chatStore.setHistoryPage(
@@ -331,6 +339,7 @@ export function useChat(
               loaded.messages,
               local,
               current.isStreaming,
+              { keepUnmatchedLiveTail: keepLiveBeforeFirstHistory },
             ),
             local,
           ),
