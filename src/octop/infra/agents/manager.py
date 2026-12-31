@@ -704,7 +704,9 @@ class AgentManager:
         self._team_processor: Any | None = None
         self._hitl_session_store: HitlSessionPolicyStore | None = None
         from octop.infra.agents.teams import TeamJobTracker, TeamService
+        from octop.infra.agents.teams.swarm import SwarmService
 
+        self.swarms = SwarmService(self)
         self._team_jobs = TeamJobTracker()
         self._teams = TeamService(
             repos,
@@ -789,6 +791,7 @@ class AgentManager:
 
     def replace_persistence(self, repos: RepoBundle, config: OctopConfig) -> None:
         """Retarget repos/config and rebuild settings stores after control-plane rebind."""
+        self.swarms.reset()
         self._repos = repos
         self._config = config
         self._langfuse = LangfuseSettingsStore(
@@ -944,6 +947,7 @@ class AgentManager:
                 )
 
     async def shutdown(self) -> None:
+        await asyncio.gather(*self.swarms.reset(), return_exceptions=True)
         self._reload_dirty.clear()
         # The idle sweep reads the control-plane DB on a worker thread. Wait for
         # that read to finish before the caller closes the shared connection.

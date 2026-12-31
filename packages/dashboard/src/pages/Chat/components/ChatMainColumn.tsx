@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Alert, Button, cn } from "@octop/ui";
 import AgentNotReadyScreen from "@/components/AgentNotReadyScreen";
+import SwarmEntry from "@/pages/Experts/components/SwarmEntry";
 import ModelConfigEmpty from "@/components/ModelConfigEmpty";
 import { ChatAgentProfileProvider } from "../ChatAgentProfileContext";
 import * as chatStore from "../hooks/chatStore";
@@ -160,6 +161,13 @@ export function ChatMainColumn({
           </div>
         )}
         {header}
+        {outer.isTeamChat && outer.activeAgent && (
+          <SwarmEntry
+            key={outer.activeAgent.agent_id}
+            agent={outer.activeAgent}
+            className="mx-4 my-1 inline-flex shrink-0 cursor-pointer items-center gap-1.5 self-end rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          />
+        )}
 
         {outer.memoryMaintVisible && outer.memoryMaint && (
           <MemoryMaintenanceBanner

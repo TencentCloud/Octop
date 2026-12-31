@@ -1,4 +1,7 @@
 export const queryKeys = {
+  swarmRoster: (userId: number, teamId: string) =>
+    ["swarmRoster", userId, teamId] as const,
+  swarm: (userId: number, teamId: string) => ["swarm", userId, teamId] as const,
   connectors: {
     all: ["connectors"] as const,
     instances: (agentId?: string | null) =>

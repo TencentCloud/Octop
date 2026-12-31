@@ -2,7 +2,24 @@ import { describe, expect, it } from "vitest";
 import {
   CHAT_SIDEBAR_WIDE_BREAKPOINT,
   resolveChatSidebarDefaultOpen,
+  useChatSidebarStore,
 } from "./useChatSidebarState";
+
+it("keeps the mobile overlay separate from a docked desktop rail", () => {
+  const original = useChatSidebarStore.getState();
+  try {
+    useChatSidebarStore.setState({ open: true });
+    expect(useChatSidebarStore.getState().mobileOpen).toBe(false);
+    original.setMobileOpen(true);
+    original.setMobileOpen((open) => !open);
+    expect(useChatSidebarStore.getState()).toMatchObject({
+      open: true,
+      mobileOpen: false,
+    });
+  } finally {
+    useChatSidebarStore.setState(original);
+  }
+});
 
 describe("resolveChatSidebarDefaultOpen", () => {
   it("prefers stored true over viewport", () => {
