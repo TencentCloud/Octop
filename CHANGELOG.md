@@ -20,7 +20,7 @@
 ### 修复
 - `octop acp` 并发首次选用同一专家时只启动一次，后到的请求复用已经拉起的实例。
 - **专家热重载**：保存配置时等当前回合结束后再重建运行实例，合并期间的重复保存，避免正在生成的消息丢失。
-- `octop models active` 在只提供 `--provider` 或 `--model`、或值为空时返回用法错误，不再忽略输入并显示旧模型。
+- 用 `octop models active` 设置默认模型时，`--provider` 和 `--model` 须成对提供。只传一项、传入空值或仅含空白字符的值时，命令返回用法错误并保留原设置。
 - Restore SQLite delta checkpoint history from its parent messages when the latest checkpoint has no full snapshot.
 - 重新打开历史时，回复和工具消息按原回合显示。
 - 云主机对话在新会话创建完成前不会把消息发到旧会话。

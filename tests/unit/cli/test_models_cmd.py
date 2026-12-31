@@ -28,12 +28,17 @@ def test_models_help_lists_ollama_subcommands() -> None:
         ["--model", ""],
         ["--provider", "new-provider", "--model", ""],
         ["--provider", "", "--model", "new-model"],
+        ["--provider", "", "--model", ""],
+        ["--provider", "  ", "--model", "new-model"],
+        ["--provider", "new-provider", "--model", "\t"],
     ],
 )
 def test_active_model_rejects_incomplete_selection(options: list[str]) -> None:
     with (
         patch("octop.cli.support.offline_ops.get_active_model_offline") as get_active,
-        patch("octop.cli.support.offline_ops.set_active_model_offline") as set_active,
+        patch(
+            "octop.cli.support.offline_ops.set_active_model_offline", return_value={}
+        ) as set_active,
     ):
         result = CliRunner().invoke(cli, ["models", "active", *options])
 

@@ -65,10 +65,11 @@ def active_model(provider_name: str | None, model_id: str | None) -> None:
     from octop.cli.support.offline_ops import get_active_model_offline, set_active_model_offline
     from octop.i18n import tr
 
-    if (provider_name is not None or model_id is not None) and not (provider_name and model_id):
-        raise click.UsageError(tr("agents.cli.active_model_options_required", resolve_cli_locale()))
-
-    if provider_name and model_id:
+    if provider_name is not None or model_id is not None:
+        if not provider_name or not model_id or provider_name.isspace() or model_id.isspace():
+            raise click.UsageError(
+                tr("agents.cli.active_model_options_required", resolve_cli_locale())
+            )
         body = set_active_model_offline(provider_name, model_id)
         click.echo(_json.dumps(body, indent=2))
         return
