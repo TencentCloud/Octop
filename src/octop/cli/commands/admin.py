@@ -75,6 +75,9 @@ def create_admin_provider(name: str, kind: str, config_json: str) -> None:
     cfg = _json.loads(config_json)
     if not isinstance(cfg, dict):
         raise click.ClickException("config must be a JSON object")
+    from octop.cli.support.provider_models import validate_provider_models
+
+    models = validate_provider_models(cfg.get("models"), param_hint="--config")
     from octop.cli.support.offline_ops import create_provider_offline
 
     try:
@@ -83,7 +86,7 @@ def create_admin_provider(name: str, kind: str, config_json: str) -> None:
             kind=kind,
             base_url=cfg.get("base_url"),
             api_key=cfg.get("api_key"),
-            models=cfg.get("models"),
+            models=models,
         )
     except OctopError as exc:
         fail_octop(exc)
