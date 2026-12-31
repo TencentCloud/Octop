@@ -218,6 +218,56 @@ def test_build_without_an_extraction_model_fails_the_document(env: SimpleNamespa
     assert SqliteKnowledgeGraphStore(env.kb_id).document_states()[doc_id].status == STATUS_FAILED
 
 
+@pytest.mark.parametrize("action", ["delete_base", "delete_document", "supersede"])
+def test_interrupted_graph_build_cannot_publish_stale_results(
+    env: SimpleNamespace, action: str
+) -> None:
+    doc_id = _document(env, "plan.md", ["Apollo"])
+    service = KnowledgeService(env.services)
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+
+    def extract(**_kwargs: object) -> ChunkGraph:
+        if action == "delete_base":
+            service.delete_base(env.kb_id, actor_user_id=env.owner)
+        elif action == "delete_document":
+            service.delete_document(env.kb_id, doc_id, actor_user_id=env.owner)
+        else:
+            env.repo.reindex_all_documents("other")
+            store.mark_document(doc_id, STATUS_PENDING)
+        return _graph(0, [("Alice", "Apollo", "leads", "", 8)])
+
+    graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
+    assert store.cached_counts() == {}
+    assert store.counts() == (0, 0)
+    if action == "delete_base":
+        assert not store.path.exists()
+        assert env.repo.get_base(env.kb_id) is None
+    elif action == "delete_document":
+        assert store.document_states() == {}
+    else:
+        assert store.document_states()[doc_id].status == STATUS_PENDING
+
+
+def test_clear_graph_fences_running_extraction_but_preserves_index_lease(
+    env: SimpleNamespace,
+) -> None:
+    doc_id = _document(env, "plan.md", ["Apollo"])
+    other = _document(env, "other.md", ["other"], status="pending")
+    index_job = env.repo.jobs.claim_job(env.kb_id, other, "index", "peer", 90)
+    service = KnowledgeService(env.services)
+    store = SqliteKnowledgeGraphStore(env.kb_id)
+
+    def extract(**_kwargs: object) -> ChunkGraph:
+        service.clear_graph(env.kb_id, actor_user_id=env.owner)
+        return _graph(0, [("Alice", "Apollo", "leads", "", 8)])
+
+    graph.build_document_graph(env.services, env.kb_id, doc_id, extractor=extract)
+    assert store.cached_counts() == {}
+    assert store.document_states() == {}
+    assert store.counts() == (0, 0)
+    assert env.repo.jobs.renew_lease(index_job.job_id, "peer", 90)
+
+
 def test_build_forgets_a_document_that_no_longer_exists(env: SimpleNamespace) -> None:
     store = SqliteKnowledgeGraphStore(env.kb_id)
     store.replace_document("gone", [_graph(0, [("Alice", "Apollo", "leads", "", 8)])])

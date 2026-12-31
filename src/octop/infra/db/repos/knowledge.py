@@ -7,8 +7,10 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from octop.infra.db.lease import cell, unix_now_sql
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, bool_int, map_rows, now_ts, partial_updates
+from octop.infra.db.repos.knowledge_jobs import KnowledgeJobRepo, cancel_jobs, queue_indexes
 from octop.infra.db.repos.resource_group_grants import replace_group_grants
 from octop.infra.knowledge.relpath import (
     ancestor_dirs,
@@ -113,6 +115,7 @@ class KnowledgeDocumentRow:
     source_url: str = ""
     parent_path: str = ""
     blob_key: str = ""
+    generation: int = 1
 
     @classmethod
     def from_row(cls, r: DbRow) -> KnowledgeDocumentRow:
@@ -132,6 +135,7 @@ class KnowledgeDocumentRow:
             path=path,
             parent_path=parent,
             blob_key=blob_key,
+            generation=int(cell(r, "generation", 1)),
             filename=str(r["filename"] or path_basename(path)),
             is_dir=bool(int(r["is_dir"])),
             content_type=r["content_type"],
@@ -149,6 +153,10 @@ class KnowledgeDocumentRow:
 class KnowledgeRepo:
     def __init__(self, db: DatabasePool) -> None:
         self._db = db
+
+    @property
+    def jobs(self) -> KnowledgeJobRepo:
+        return KnowledgeJobRepo(self._db)
 
     def _allocate_base_id(self) -> str:
         for _ in range(16):
@@ -311,6 +319,7 @@ class KnowledgeRepo:
     def delete_base(self, kb_id: str) -> None:
         with self._db.transaction() as conn:
             conn.execute("DELETE FROM knowledge_bases WHERE knowledge_base_id = ?", (kb_id,))
+            cancel_jobs(conn, "kb_id = ?", (kb_id,))
 
     def _get_document_by_path(
         self, conn: object, kb_id: str, path: str
@@ -411,6 +420,8 @@ class KnowledgeRepo:
                     f"{kb_id}/blobs/{doc_id}" if blob_key is None else blob_key,
                 ),
             )
+            if status == "pending":
+                queue_indexes(conn, [{"kb_id": kb_id, "document_id": doc_id, "generation": 1}])
             if not enforce_limit:
                 conn.execute(
                     "UPDATE knowledge_bases SET doc_count = doc_count + 1, updated_at = ? "
@@ -577,14 +588,20 @@ class KnowledgeRepo:
         )
         if not fields:
             return
+        if status == "pending":
+            fields.append("generation = generation + 1")
         fields.append("updated_at = ?")
         params.append(now_ts())
         params.append(doc_id)
         with self._db.transaction() as conn:
-            conn.execute(
-                f"UPDATE knowledge_documents SET {', '.join(fields)} WHERE document_id = ?",
+            rows = conn.execute(
+                f"UPDATE knowledge_documents SET {', '.join(fields)} WHERE document_id = ? "
+                "RETURNING kb_id, document_id, generation",
                 params,
-            )
+            ).fetchall()
+            if status == "pending" and rows:
+                cancel_jobs(conn, "kb_id = ? AND doc_id = ?", (rows[0]["kb_id"], doc_id))
+                queue_indexes(conn, rows)
 
     @contextmanager
     def publish_web_document(
@@ -597,11 +614,12 @@ class KnowledgeRepo:
         embedding_dim: int,
     ) -> Iterator[bool]:
         """Claim the version we fetched and roll back metadata if publication fails."""
-        with self._db.transaction() as conn:
+        with self.jobs.base_transaction(previous.kb_id) as conn:
             cursor = conn.execute(
                 "UPDATE knowledge_documents SET status = 'ready', error_message = '', "
-                "content_hash = ?, byte_size = ?, chunk_count = ?, updated_at = ?, blob_key = ? "
-                "WHERE document_id = ? AND kb_id = ? AND source_url = ? AND content_hash = ? "
+                "generation = generation + 1, content_hash = ?, byte_size = ?, chunk_count = ?, "
+                "updated_at = ?, blob_key = ? WHERE document_id = ? AND kb_id = ? "
+                "AND generation = ? AND source_url = ? AND content_hash = ? "
                 "AND status = ? AND filename = ?",
                 (
                     content_hash,
@@ -611,6 +629,7 @@ class KnowledgeRepo:
                     f"{previous.kb_id}/blobs/{previous.id}",
                     previous.id,
                     previous.kb_id,
+                    previous.generation,
                     previous.source_url,
                     previous.content_hash,
                     previous.status,
@@ -620,6 +639,7 @@ class KnowledgeRepo:
             if cursor.rowcount != 1:
                 yield False
                 return
+            cancel_jobs(conn, "kb_id = ? AND doc_id = ?", (previous.kb_id, previous.id))
             conn.execute(
                 "UPDATE knowledge_bases SET embedding_dim = ? WHERE knowledge_base_id = ? AND embedding_dim <> ?",
                 (embedding_dim, previous.kb_id, embedding_dim),
@@ -632,7 +652,7 @@ class KnowledgeRepo:
         document = self.get_document(doc_id)
         if document is None:
             return []
-        with self._db.transaction() as conn:
+        with self.jobs.base_transaction(document.kb_id) as conn:
             if document.is_dir:
                 # Match descendants by a case-sensitive prefix, not ``path LIKE '<dir>/%'``:
                 # ``_`` and ``%`` in a folder name are LIKE wildcards (deleting ``a_b`` also
@@ -647,8 +667,8 @@ class KnowledgeRepo:
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT * FROM knowledge_documents WHERE document_id = ?",
-                    (doc_id,),
+                    "SELECT * FROM knowledge_documents WHERE document_id = ? AND kb_id = ?",
+                    (doc_id, document.kb_id),
                 ).fetchall()
             removed = map_rows(rows, KnowledgeDocumentRow)
             file_count = sum(1 for row in removed if not row.is_dir)
@@ -658,6 +678,9 @@ class KnowledgeRepo:
                 conn.execute(
                     f"DELETE FROM knowledge_documents WHERE document_id IN ({placeholders})",
                     ids,
+                )
+                cancel_jobs(
+                    conn, f"kb_id = ? AND doc_id IN ({placeholders})", (document.kb_id, *ids)
                 )
             if file_count:
                 conn.execute(
@@ -678,22 +701,51 @@ class KnowledgeRepo:
 
     def reindex_all_documents(self, embedding_model: str) -> list[KnowledgeDocumentRow]:
         """Reset all document work after changing the shared embedding model."""
+        return self._reindex(embedding_model=embedding_model)
+
+    def reindex_by_suffix(
+        self, suffixes: Sequence[str], *, content_types: Sequence[str] = ()
+    ) -> list[KnowledgeDocumentRow]:
+        """Reset only the affected file formats, keeping the embedding model and dimension."""
+        return self._reindex(suffixes=suffixes, content_types=content_types)
+
+    def _reindex(
+        self,
+        *,
+        embedding_model: str | None = None,
+        suffixes: Sequence[str] = (),
+        content_types: Sequence[str] = (),
+    ) -> list[KnowledgeDocumentRow]:
         ts = now_ts()
+        where = "is_dir = 0"
         with self._db.transaction() as conn:
-            conn.execute(
-                "UPDATE knowledge_bases SET embedding_model = ?, embedding_dim = 0, updated_at = ?",
-                (embedding_model, ts),
-            )
-            conn.execute(
-                "UPDATE knowledge_documents "
-                "SET status = 'pending', error_message = '', chunk_count = 0, updated_at = ? "
-                "WHERE is_dir = 0",
-                (ts,),
-            )
+            if embedding_model is not None:
+                conn.execute(
+                    "UPDATE knowledge_bases SET embedding_model = ?, embedding_dim = 0, updated_at = ?",
+                    (embedding_model, ts),
+                )
+            elif suffixes or content_types:
+                formats = ["lower(filename) LIKE ?" for _ in suffixes]
+                if content_types:
+                    placeholders = ", ".join("?" * len(content_types))
+                    formats.append(f"lower(content_type) IN ({placeholders})")
+                where += " AND (" + " OR ".join(formats) + ")"
+            else:
+                return []
             rows = conn.execute(
-                "SELECT * FROM knowledge_documents WHERE status = 'pending' AND is_dir = 0 "
-                "ORDER BY kb_id, document_id"
+                "UPDATE knowledge_documents SET generation = generation + 1, "
+                "status = 'pending', error_message = '', chunk_count = 0, updated_at = ? "
+                f"WHERE {where} RETURNING *",
+                (ts, *(f"%{suffix}" for suffix in suffixes), *content_types),
             ).fetchall()
+            cancel_jobs(
+                conn,
+                "EXISTS (SELECT 1 FROM knowledge_documents d "
+                "WHERE d.document_id = knowledge_jobs.doc_id AND d.kb_id = knowledge_jobs.kb_id "
+                "AND d.generation > knowledge_jobs.generation)",
+                (),
+            )
+            queue_indexes(conn, rows)
         return map_rows(rows, KnowledgeDocumentRow)
 
     def rename_document(
@@ -782,7 +834,7 @@ class KnowledgeRepo:
                 prefix = f"{document.path}/"
                 conn.execute(
                     "UPDATE knowledge_documents SET "
-                    "kb_id = ?, path = ? || substr(path, ?), "
+                    "kb_id = ?, generation = generation + 1, path = ? || substr(path, ?), "
                     "blob_key = CASE WHEN is_dir = 0 THEN ? || '/blobs/' || document_id ELSE '' END, "
                     "parent_path = ? || substr(parent_path, ?), updated_at = ? "
                     "WHERE kb_id = ? AND substr(path, 1, ?) = ?",
@@ -801,7 +853,7 @@ class KnowledgeRepo:
                 )
             conn.execute(
                 "UPDATE knowledge_documents SET "
-                "kb_id = ?, filename = ?, path = ?, parent_path = ?, updated_at = ?, blob_key = ? "
+                "generation = generation + 1, kb_id = ?, filename = ?, path = ?, parent_path = ?, updated_at = ?, blob_key = ? "
                 "WHERE document_id = ?",
                 (
                     target_kb_id,
@@ -813,13 +865,22 @@ class KnowledgeRepo:
                     document.id,
                 ),
             )
-            for doc_id in reindex_ids:
-                conn.execute(
+            cancel_jobs(
+                conn,
+                "kb_id = ? AND doc_id IN "
+                "(SELECT document_id FROM knowledge_documents WHERE kb_id = ?)",
+                (document.kb_id, target_kb_id),
+            )
+            if reindex_ids:
+                placeholders = ", ".join("?" * len(reindex_ids))
+                rows = conn.execute(
                     "UPDATE knowledge_documents SET "
                     "status = 'pending', error_message = '', chunk_count = 0, updated_at = ? "
-                    "WHERE document_id = ?",
-                    (ts, doc_id),
-                )
+                    f"WHERE kb_id = ? AND document_id IN ({placeholders}) "
+                    "RETURNING kb_id, document_id, generation",
+                    (ts, target_kb_id, *reindex_ids),
+                ).fetchall()
+                queue_indexes(conn, rows)
         return self.get_document(document.id)
 
     def _relocate_document(
@@ -863,17 +924,36 @@ class KnowledgeRepo:
         return self.get_document(document.id)
 
     def resume_pending_documents(self) -> list[KnowledgeDocumentRow]:
-        """Return pending work after resetting jobs interrupted while processing."""
-        ts = now_ts()
+        """Recover interrupted indexes without stealing another replica's live lease."""
+        now = unix_now_sql(self._db.dialect)
+        active = (
+            "SELECT 1 FROM knowledge_jobs j WHERE j.kb_id = knowledge_documents.kb_id "
+            "AND j.doc_id = knowledge_documents.document_id AND j.job_type = 'index' "
+            "AND j.generation = knowledge_documents.generation AND j.cancel_requested = 0 "
+        )
         with self._db.transaction() as conn:
-            conn.execute(
-                "UPDATE knowledge_documents "
-                "SET status = 'pending', error_message = '', updated_at = ? "
-                "WHERE status = 'processing' AND is_dir = 0",
-                (ts,),
-            )
+            if self._db.dialect == "postgresql":
+                # Start the lease check with a fresh snapshot after any concurrent claim.
+                conn.execute(
+                    "SELECT document_id FROM knowledge_documents "
+                    "WHERE status IN ('pending', 'processing') AND is_dir = 0 FOR UPDATE"
+                )
             rows = conn.execute(
-                "SELECT * FROM knowledge_documents WHERE status = 'pending' AND is_dir = 0 "
-                "ORDER BY kb_id, document_id"
+                "UPDATE knowledge_documents SET status = 'pending', error_message = '', updated_at = ? "
+                "WHERE status IN ('pending', 'processing') AND is_dir = 0 "
+                f"AND NOT EXISTS ({active} AND j.status = 'processing' AND j.lease_until > {now}) "
+                "RETURNING *",
+                (now_ts(),),
             ).fetchall()
+            conn.execute(
+                "UPDATE knowledge_jobs SET status = 'pending', owner_id = '', lease_until = 0, "
+                f"updated_at = {now} WHERE job_type = 'index' AND status = 'processing' "
+                f"AND lease_until <= {now} AND cancel_requested = 0"
+            )
+            missing = conn.execute(
+                "SELECT kb_id, document_id, generation FROM knowledge_documents "
+                "WHERE status = 'pending' AND is_dir = 0 "
+                f"AND NOT EXISTS ({active} AND j.status IN ('pending', 'processing'))"
+            ).fetchall()
+            queue_indexes(conn, missing)
         return map_rows(rows, KnowledgeDocumentRow)

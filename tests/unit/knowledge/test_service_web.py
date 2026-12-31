@@ -82,6 +82,7 @@ async def test_refresh_publishes_to_same_document_and_rejects_stale_fetch(
     fresh = _page("# Guide\\n\\nversion two")
     current, changed = await service.refresh_web_document(previous, actor_user_id=owner, page=fresh)
     assert changed and current.id == previous.id and current.status == "ready"
+    assert current.generation == previous.generation + 1
     assert current.content_hash != previous.content_hash
     assert current.byte_size == len(fresh.content)
     assert service._blobs().read_parsed_text(kb_id, doc.id) is None

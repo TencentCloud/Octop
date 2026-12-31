@@ -204,7 +204,8 @@ def test_extractor_sends_the_passage_and_parses_the_reply(
 
     built: list[tuple[object, str]] = []
 
-    def build(provider: object, *, model_id: str) -> _Model:
+    def build(provider: object, *, model_id: str, max_retries: int) -> _Model:
+        assert max_retries == 1
         built.append((provider, model_id))
         return _Model()
 
@@ -289,3 +290,28 @@ def test_extraction_leaves_models_that_always_think_uncapped() -> None:
         )
         == {}
     )
+
+
+def test_graph_client_has_one_sdk_retry() -> None:
+    settings = {
+        "knowledge_graph_enabled": "true",
+        "knowledge_graph_provider_id": "7",
+        "knowledge_graph_model": "chat-1",
+    }
+    provider = _provider()
+    provider.extra_json = "{}"
+    services = SimpleNamespace(settings_repo=settings, provider_repo=_repo(provider))
+    extractor = GraphExtractor(services)
+    assert extractor._model.bound.root_client.max_retries == 1
+    assert extractor._model.kwargs["timeout"] == graph_extract.CALL_TIMEOUT_S
+    assert "max_retries" not in extractor._model.kwargs
+
+
+def test_graph_environment_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    key = "OCTOP_GRAPH_DOC_CONCURRENCY"
+    for value, expected in [("bad", 2), ("0", 1), ("3", 3), ("32", 16)]:
+        monkeypatch.setenv(key, value)
+        assert graph_extract.graph_workers(key, 2) == expected
+    for value, expected in [("0", 90), ("bad", 90), ("nan", 90), ("12.5", 12.5)]:
+        monkeypatch.setenv("OCTOP_GRAPH_CALL_TIMEOUT_S", value)
+        assert graph_extract._call_timeout() == expected

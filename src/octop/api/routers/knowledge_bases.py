@@ -63,7 +63,11 @@ from octop.infra.knowledge.graph_extract import (
     graph_models,
     set_graph_settings,
 )
-from octop.infra.knowledge.jobs import enqueue_index_document, reindex_all_documents
+from octop.infra.knowledge.jobs import (
+    enqueue_index_document,
+    reindex_all_documents,
+    reindex_ocr_documents,
+)
 from octop.infra.knowledge.model_options import remote_models
 from octop.infra.knowledge.ocr import (
     ensure_ocr_deps_async,
@@ -981,7 +985,9 @@ async def put_feature(
     previous_graph = get_graph_capability(
         server.services.settings_repo.get, server.services.provider_repo
     )
-    selected_backend = (body.backend or "onnx").strip().lower()
+    selected_backend = (
+        (previous["backend"] if body.backend is None else body.backend).strip().lower()
+    )
     if body.enabled and selected_backend == "onnx":
         try:
             await ensure_local_embedding_deps_async(allow_install=True)
@@ -1070,9 +1076,13 @@ async def put_feature(
                 server.services.settings_repo.get,
                 _stage_setting,
                 enabled=body.enabled,
-                backend=body.backend,
-                model=body.model,
-                provider_id=body.provider_id,
+                backend=selected_backend if body.enabled else body.backend,
+                model=previous["selected_model"]
+                if body.enabled and body.model is None and body.backend is None
+                else body.model,
+                provider_id=previous["provider_id"]
+                if body.enabled and body.provider_id is None and body.backend is None
+                else body.provider_id,
                 provider_repo=server.services.provider_repo,
             )
         if body.ocr_enabled is not None and not ocr_unchanged_missing:
@@ -1100,14 +1110,16 @@ async def put_feature(
         previous_ocr.get(key) != capability["ocr"].get(key)
         for key in ("enabled", "backend", "model", "provider_id")
     )
-    if body.enabled and (
+    embedding_changed = (
         not previous["feature_enabled"]
         or previous["selected_model"] != capability["selected_model"]
         or previous["backend"] != capability["backend"]
         or previous["provider_id"] != capability["provider_id"]
-        or ocr_changed
-    ):
+    )
+    if body.enabled and embedding_changed:
         reindex_all_documents(server.services, capability["selected_model"])
+    elif body.enabled and ocr_changed:
+        await reindex_ocr_documents(server.services)
     return capability
 
 

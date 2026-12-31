@@ -184,7 +184,12 @@ def _transfer(source: sqlite3.Connection, conn: psycopg.Connection[Any]) -> dict
     ):
         raise MigrationError("schema")
     version = conn.execute("SELECT version FROM _schema_version").fetchone()
-    if not version or version[0] != _max_discovered_version("sqlite"):
+    # v38 jobs are portable. Search docs and v37 knowledge bytes stay PG-only.
+    if (
+        "knowledge_jobs" not in tables
+        or not version
+        or version[0] != _max_discovered_version("sqlite")
+    ):
         raise MigrationError("schema")
     order: TopologicalSorter[str] = TopologicalSorter()
     for table in sorted(tables - {"_schema_version"}):
