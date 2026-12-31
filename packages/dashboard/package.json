@@ -39,6 +39,7 @@
     "clsx": "catalog:",
     "dayjs": "catalog:",
     "docx-preview": "^0.3.2",
+    "dompurify": "3.5.0",
     "i18next": "^25.8.4",
     "jszip": "^3.10.1",
     "katex": "^0.16.47",

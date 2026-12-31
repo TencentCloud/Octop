@@ -1,3 +1,6 @@
+import { Workspace } from "@/components/GenerativeUI/Workspace";
+import type { ChatPageViewProps } from "./ChatPageView";
+import { GenerativeContext } from "@/components/GenerativeUI/Context";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { dockToolUiTabId } from "./utils/dockToolUiTabId";
 import type { DockTab, DockTabId } from "./hooks/useChatDockPanel";
@@ -20,6 +23,7 @@ const ChatToolDockContext = createContext<ChatToolDockContextValue | null>(
 );
 
 export function ChatToolDockProvider({
+  generated,
   dockOpen,
   openTabs,
   activeTabId,
@@ -28,6 +32,7 @@ export function ChatToolDockProvider({
   focusToolUiPanel,
   children,
 }: {
+  generated?: ReturnType<typeof generatedViewContext>;
   dockOpen: boolean;
   openTabs: DockTab[];
   activeTabId: DockTabId | null;
@@ -56,7 +61,18 @@ export function ChatToolDockProvider({
 
   return (
     <ChatToolDockContext.Provider value={value}>
-      {children}
+      <GenerativeContext.Provider value={generated ?? null}>
+        {generated ? (
+          <Workspace
+            messages={generated.messages}
+            streaming={generated.streaming}
+          >
+            {children}
+          </Workspace>
+        ) : (
+          children
+        )}
+      </GenerativeContext.Provider>
     </ChatToolDockContext.Provider>
   );
 }
@@ -67,4 +83,23 @@ export function useChatToolDock(): ChatToolDockContextValue | null {
 
 export function dockTabIdForToolCall(callId: string): DockTabId {
   return dockToolUiTabId(callId);
+}
+
+export function generatedViewContext(outer: ChatPageViewProps) {
+  return {
+    messages: outer.messages,
+    streaming: outer.isStreaming,
+    threadId: outer.activeThreadId ?? null,
+    agentId: outer.resolvedAgentId ?? null,
+    review:
+      outer.activeThreadId &&
+      outer.agentChatReady &&
+      outer.composerSession?.owned !== false &&
+      !outer.isStreaming &&
+      !outer.hasPendingHitlPause &&
+      !outer.scheduledLocksInput &&
+      !outer.memoryMaintBlocking
+        ? outer.wrappedHandleSend
+        : undefined,
+  };
 }

@@ -234,6 +234,42 @@ when changing a role template.
 | `POST` | `/knowledge-bases/{kb_id}/documents/batch` | readable base | Read-only batch projection: body `{"ids": [...], "view": "metadata" \| "status" \| "excerpt"}`. `ids` accepts 1–100 items before deduplication and returns an array in deduplicated input order; missing, moved-out, or cross-base IDs are omitted. `metadata` returns full rows with accurate `has_original` and empty `chunk_excerpt`; `status` returns `{id, status, chunk_count, error_message, updated_at}`; `excerpt` returns `{id, updated_at, chunk_excerpt}` for readable, ready files |
 | `GET` | `/knowledge-bases/{kb_id}/documents/navigation` | readable base | Lightweight full-base file list (excluding folders) in path order with only `{id, path, filename, content_type, source_url}` for preview prev/next; performs no original-file or excerpt reads |
 
+## Private interactive answers
+
+All routes require the current user's credentials. Saved copies survive deletion of the original chat.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/ui-artifacts` | Owned metadata, newest first |
+| POST | `/ui-artifacts` | Save `title`, `source`, `kind` (`artifact` or `a2ui`), `agent_id` and `thread_id` from an owned dashboard chat |
+| GET | `/ui-artifacts/{key}` | Metadata with sources in `versions`, oldest first |
+| PATCH | `/ui-artifacts/{key}` | Supply `revision` and changes to `title`, `source`, `favorite` or `archived` |
+| DELETE | `/ui-artifacts/{key}?revision=N` | Delete all versions and return HTTP 204 |
+
+A stale revision returns HTTP 409. The revision counter includes metadata edits and is independent of the number of retained sources.
+
+## AG-UI expert runs
+
+Use the regular authenticated Octop API. Create a dashboard thread with `POST /agents/{agent_id}/threads` and pass its returned `thread_id` as `threadId`. The caller must own the thread and have access to the expert.
+
+`POST /agents/{agent_id}/ag-ui` accepts an [AG-UI](https://docs.ag-ui.com/introduction) text run and returns `text/event-stream`. Use a new run ID for each turn.
+
+```json
+{
+  "threadId": "<Octop thread ID>",
+  "runId": "example-1",
+  "messages": [{"id": "m1", "role": "user", "content": "Show a weekly progress chart."}],
+  "tools": [],
+  "context": [],
+  "state": {},
+  "forwardedProps": {}
+}
+```
+
+Only the last user text is submitted. Octop owns history, available tools and permissions. Nonempty client tool and resume lists are rejected. Client state, context and forwarded properties are ignored. This endpoint uses the same dashboard session binding as a web chat.
+
+The stream emits `RUN_STARTED`, assistant `TEXT_MESSAGE_*` deltas and `RUN_FINISHED` or `RUN_ERROR`. Tool calls and results are emitted together once a result arrives. A `CUSTOM` event named `octop.ui` carries offloaded tool UI data by call ID. Other custom events include `octop.usage` and `octop.hitl_required`. Resolve pending approvals through Octop before submitting another run. See [interactive answers](generative-ui.md) for the supported UI formats.
+
 ## Chat (WebSocket)
 
 Submit a dashboard approval with its `pending_id`. The server continues an

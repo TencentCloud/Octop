@@ -506,6 +506,7 @@
     "BACKUP_REMOTE_FAILED": "Remote backup mirror did not complete successfully ({detail}). The local archive was kept.",
     "FORBIDDEN": "Permission denied.",
     "UPDATE_TARGET_NOT_NEWER": "Target version {target} must be newer than installed version {current}. Reinstalling or downgrading is not supported.",
+    "ARTIFACT_CONFLICT": "A newer version exists. Reopen the artifact before saving.",
     "NOT_FOUND": "Not found.",
     "USER_DISABLED": "This account has been disabled.",
     "LOGIN_LOCKED": "Too many failed sign-in attempts. Try again in {minutes} minutes.",

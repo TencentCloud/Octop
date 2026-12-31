@@ -24,7 +24,10 @@ import ChatDockPanels from "./components/ChatDockPanels";
 import ChatDockSplit from "./components/ChatDockSplit";
 import { ChatFilePreviewProvider } from "./ChatFilePreviewContext";
 import { ChatAgentProfileProvider } from "./ChatAgentProfileContext";
-import { ChatToolDockProvider } from "./ChatToolDockContext";
+import {
+  ChatToolDockProvider,
+  generatedViewContext,
+} from "./ChatToolDockContext";
 import ChatTitleBar from "./components/ChatTitleBar";
 import ShareConversationDialog from "./components/ShareConversationDialog";
 import { saveSessionShared } from "./utils/shareSession";
@@ -611,6 +614,7 @@ export function ChatPageView(outer: ChatPageViewProps) {
       threadId={outer.activeThreadId}
     >
       <ChatToolDockProvider
+        generated={generatedViewContext(outer)}
         dockOpen={outer.dockOpen}
         openTabs={outer.openTabs}
         activeTabId={outer.activeTabId}

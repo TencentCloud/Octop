@@ -10,6 +10,7 @@ import {
   cn,
 } from "@octop/ui";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import type { FormReceipt } from "@/components/GenerativeUI";
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { isImeComposing } from "@/utils/ime";
 import { buildFallbackSlashCommands } from "@/utils/slashFallbackCommands";
@@ -34,6 +35,7 @@ import {
 } from "./projectRichText";
 
 interface ProjectUserMessageBubbleProps {
+  receipt?: FormReceipt;
   message: ChatMessage;
   agentId?: string | null;
   composerLookups?: ComposerTagLookups;
@@ -107,6 +109,7 @@ function ProjectInlineChip({
 
 function ProjectUserMessageBubble({
   message,
+  receipt,
   agentId = null,
   composerLookups,
   onEditUserMessage,
@@ -264,17 +267,20 @@ function ProjectUserMessageBubble({
                 />
                 {message.content ? (
                   <div data-find-content>
-                    {segments.map((seg, idx) =>
-                      seg.kind === "text" ? (
-                        <span key={idx}>{seg.text}</span>
-                      ) : (
-                        <ProjectInlineChip
-                          key={`${seg.chipKind}-${seg.value}-${idx}`}
-                          segment={seg}
-                          onOpenFile={filePreview ? handleOpenFile : undefined}
-                        />
-                      ),
-                    )}
+                    {receipt?.card ??
+                      segments.map((seg, idx) =>
+                        seg.kind === "text" ? (
+                          <span key={idx}>{seg.text}</span>
+                        ) : (
+                          <ProjectInlineChip
+                            key={`${seg.chipKind}-${seg.value}-${idx}`}
+                            segment={seg}
+                            onOpenFile={
+                              filePreview ? handleOpenFile : undefined
+                            }
+                          />
+                        ),
+                      )}
                   </div>
                 ) : null}
               </div>
@@ -285,6 +291,7 @@ function ProjectUserMessageBubble({
         {showMetaRow ? (
           <MessageBubbleMetaRow
             message={message}
+            receiptText={receipt?.text}
             isUser
             isEditing={isEditing}
             isStreaming={false}

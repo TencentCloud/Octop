@@ -506,6 +506,7 @@
     "BACKUP_REMOTE_FAILED": "远端备份同步未成功（{detail}）。本地归档已保留。",
     "FORBIDDEN": "没有权限。",
     "UPDATE_TARGET_NOT_NEWER": "目标版本 {target} 必须高于已安装版本 {current}，不支持重装同版本或降级。",
+    "ARTIFACT_CONFLICT": "已有更新版本，请重新打开作品后保存。",
     "NOT_FOUND": "未找到。",
     "USER_DISABLED": "账号已禁用。",
     "LOGIN_LOCKED": "登录失败次数过多，请 {minutes} 分钟后再试。",

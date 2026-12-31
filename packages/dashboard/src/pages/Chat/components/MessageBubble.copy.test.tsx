@@ -1,7 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { copyText } from "@/utils/copyText";
 import MessageBubble from "./MessageBubble";
 import type { ChatMessage } from "../hooks/useChat";
+
+vi.mock("@/utils/copyText", () => ({
+  copyText: vi.fn().mockResolvedValue(true),
+}));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -39,6 +44,24 @@ function reply(content: string): ChatMessage {
     timestamp: Date.now(),
   };
 }
+
+it("copies the form receipt and reserves raw data for explicit editing", async () => {
+  const message = { ...reply('{"version":"1.0"}'), role: "user" as const };
+  const text = "Volunteer signup\nRole: Photographer";
+  render(
+    <MessageBubble
+      message={message}
+      receipt={{ card: <div>{text}</div>, text }}
+      onEditUserMessage={vi.fn()}
+    />,
+  );
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "common.copy" }));
+  });
+  expect(copyText).toHaveBeenCalledWith(text);
+  fireEvent.click(screen.getByRole("button", { name: "genui.editRaw" }));
+  expect(screen.getByRole("textbox")).toHaveValue(message.content);
+});
 
 describe("MessageBubble copy action on assistant replies", () => {
   it("offers Copy on a reply that has nothing to read aloud", () => {

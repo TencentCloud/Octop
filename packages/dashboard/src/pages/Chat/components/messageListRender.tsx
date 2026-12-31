@@ -1,5 +1,6 @@
 import { forwardRef, type HTMLAttributes, type ReactNode } from "react";
 import { cn, ConversationContent } from "@octop/ui";
+import { UserContent } from "@/components/GenerativeUI";
 import type { HitlDecisionHandler } from "@/api/types/hitl";
 import type { ChatMessage } from "../hooks/useChat";
 import type { ComposerTagLookups } from "./UserMessageComposerTags";
@@ -216,25 +217,31 @@ export function renderMessageGroup(
           ctx.registerBubbleRef(msg.id, el);
         }}
       >
-        {ctx.projectStyle && msg.role === "user" ? (
-          <ProjectUserMessageBubble
-            message={msg}
-            agentId={ctx.agentId}
-            composerLookups={ctx.composerLookups}
-            onEditUserMessage={ctx.onEditUserMessage}
-            onWithdrawSteer={ctx.onWithdrawSteer}
-          />
-        ) : (
-          <MessageBubble
-            message={msg}
-            agentId={ctx.agentId}
-            composerLookups={ctx.composerLookups}
-            onRegenerate={ctx.onRegenerate}
-            onDisableStreamUsage={ctx.onDisableStreamUsage}
-            onEditUserMessage={ctx.onEditUserMessage}
-            onWithdrawSteer={ctx.onWithdrawSteer}
-          />
-        )}
+        <UserContent id={msg.id} content={msg.content}>
+          {(receipt) =>
+            ctx.projectStyle && msg.role === "user" ? (
+              <ProjectUserMessageBubble
+                message={msg}
+                receipt={receipt}
+                agentId={ctx.agentId}
+                composerLookups={ctx.composerLookups}
+                onEditUserMessage={ctx.onEditUserMessage}
+                onWithdrawSteer={ctx.onWithdrawSteer}
+              />
+            ) : (
+              <MessageBubble
+                message={msg}
+                receipt={receipt}
+                agentId={ctx.agentId}
+                composerLookups={ctx.composerLookups}
+                onRegenerate={ctx.onRegenerate}
+                onDisableStreamUsage={ctx.onDisableStreamUsage}
+                onEditUserMessage={ctx.onEditUserMessage}
+                onWithdrawSteer={ctx.onWithdrawSteer}
+              />
+            )
+          }
+        </UserContent>
       </div>
     );
   }

@@ -150,9 +150,8 @@ export function useChat(
   const attachAfterHistory = useCallback(
     (key: string, targetThreadId: string) => {
       if (!agentId || !targetThreadId) return;
-      // No post-stream refreshHistory here: full replace can wipe prepended
-      // older pages and fight “load earlier / jump to bottom” UX. Seal via
-      // stream chunks / done; user overscroll refresh remains available.
+      // A resumed socket receives only new deltas. Reconcile its tail on
+      // completion using the paginated merge below, never a full replacement.
       void chatStore.attachThread(key, agentId, targetThreadId);
     },
     [agentId],
@@ -547,6 +546,21 @@ export function useChat(
       }
     },
     [agentId, stableSessionId, historyRefreshing, historyLoading],
+  );
+
+  useEffect(
+    () =>
+      chatStore.onStreamEvent((event) => {
+        if (
+          event.kind === "streamEnd" &&
+          event.reattached &&
+          event.sessionId === stableSessionId &&
+          !isTeamRoom
+        ) {
+          void refreshHistory();
+        }
+      }),
+    [stableSessionId, isTeamRoom, refreshHistory],
   );
 
   const onFailedHistoryOp = useCallback((op: FailedHistoryOp) => {

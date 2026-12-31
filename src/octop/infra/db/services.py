@@ -42,6 +42,7 @@ from octop.infra.db.repos.thread_messages import ThreadMessageRepo
 from octop.infra.db.repos.thread_shares import ThreadShareRepo
 from octop.infra.db.repos.threads import ThreadRepo
 from octop.infra.db.repos.trajectory_events import TrajectoryEventRepo
+from octop.infra.db.repos.ui_artifacts import ArtifactRepo
 from octop.infra.db.repos.usage import UsageRepo
 from octop.infra.db.repos.user_group_members import UserGroupMemberRepo
 from octop.infra.db.repos.user_groups import UserGroupRepo
@@ -99,6 +100,7 @@ class RepoBundle:
     control_file_repo: ControlFileRepo
     sandbox_binding_repo: SandboxBindingRepo
     workspace_repo: WorkspaceRepo | None = None
+    artifact_repo: ArtifactRepo | None = None
 
     @classmethod
     def from_pool(cls, db: DatabasePool) -> RepoBundle:
@@ -146,6 +148,7 @@ class RepoBundle:
             control_file_repo=ControlFileRepo(db),
             workspace_repo=WorkspaceRepo(db),
             sandbox_binding_repo=SandboxBindingRepo(db),
+            artifact_repo=ArtifactRepo(db),
         )
 
 
@@ -298,6 +301,10 @@ class SharedServices:
     @property
     def control_file_repo(self) -> ControlFileRepo:
         return self.repos.control_file_repo
+
+    @property
+    def artifact_repo(self) -> ArtifactRepo:
+        return self.repos.artifact_repo or ArtifactRepo(self.repos.db)
 
     @property
     def workspace_repo(self) -> WorkspaceRepo:

@@ -342,6 +342,9 @@ importers:
       docx-preview:
         specifier: ^0.3.2
         version: 0.3.7
+      dompurify:
+        specifier: 3.5.0
+        version: 3.5.0
       i18next:
         specifier: ^25.8.4
         version: 25.10.10(typescript@5.8.3)

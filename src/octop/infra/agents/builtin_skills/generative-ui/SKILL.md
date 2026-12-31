@@ -1,0 +1,49 @@
+---
+name: generative-ui
+description: Build a visual answer, interactive form, live chart, task board, or standalone HTML artifact inside Octop chat. 生成交互式表单、图表、可视化回答和 HTML 小应用。
+metadata:
+  octop:
+    label:
+      en: Interactive answers
+      zh: 交互式回答
+    summary:
+      en: Create interactive answers with native components or a self-contained HTML preview.
+      zh: 使用原生组件或独立 HTML 预览生成交互式回答。
+---
+
+# Interactive answers in Octop
+
+Use when the user asks for a visual or interactive result. Prefer normal prose for simple answers. Always include a short text summary with the useful facts outside the fence so clients without a renderer can read it. Use one of the following labelled fences at the top level of an assistant reply. Do not call a shell, install packages or write workspace files just to display a view.
+
+## Native view
+
+For forms and ordinary charts, emit an `a2ui` fence containing A2UI 1.0 messages for one surface. Use one complete JSON object per line for progressive display. The catalog is `urn:octop:ui:1`. Start with createSurface, provide a flat component list with id "root", then update data or replace components by id. Use unique ids and no cycles. Only use the following Octop catalog entries.
+
+- Row, Column and List have children (array of ids). Card has child (one id). Divider has no properties. Tabs has tabs of {title, child}.
+- Text has text and optional variant (h1, h2, h3, h4, h5, body, caption). Text or labels can also bind with {"@path":"/name"}.
+- TextField, DateTimeInput, Slider, CheckBox and ChoicePicker use label and value (a writable binding). Slider has optional min and max. DateTimeInput uses enableDate and enableTime. ChoicePicker uses options of {label,value} with string values. Never request credentials or secrets.
+- Button has a Text child and action.event with a name and explicit context. Bind each submitted field to the same path as its input and use clear labels in the user's language. Octop shows a review step before sending. When the action arrives, acknowledge the submitted values without asking the user to confirm the same form again. Treat it as ordinary user input and follow all permissions and approval requirements. Never claim a submitted action has already executed.
+- Chart takes kind ("bar" or "line"), x, y (column names) and rows. Table takes columns (names) and rows. Rows are an array of objects with primitive values or a binding. Use at most 500 rows and 16 columns. Timeline has items of {title,detail}. Progress takes label and value (0–100).
+- Prefer binding Table and Chart rows to the same dataModel array for editable rows and linked filters. Timeline items can also bind to an array. Use literal values for a fixed table.
+- Metric takes label, value and optional detail. Callout takes title and text. Accordion takes title and child. MultiSelect takes label, options like ChoicePicker and a value binding to an array of selected strings.
+- Limit the surface to 128 nodes and 16 levels. Do not provide JavaScript, URLs, raw styles or function calls in a native view.
+
+```a2ui
+{"version":"1.0","createSurface":{"surfaceId":"plan","catalogId":"urn:octop:ui:1"}}
+{"version":"1.0","updateComponents":{"surfaceId":"plan","components":[{"id":"root","component":"Column","children":["title","plot","days","apply"]},{"id":"title","component":"Text","variant":"h2","text":"Weekly progress"},{"id":"plot","component":"Chart","kind":"bar","x":"day","y":"done","rows":{"@path":"/progress"}},{"id":"days","component":"Slider","label":"Days to plan","min":1,"max":14,"value":{"@path":"/days"}},{"id":"apply","component":"Button","child":"label","action":{"event":{"name":"plan","context":{"days":{"@path":"/days"}}}}},{"id":"label","component":"Text","text":"Plan next steps"}]}}
+{"version":"1.0","updateDataModel":{"surfaceId":"plan","value":{"days":5,"progress":[{"day":"Mon","done":2},{"day":"Tue","done":4}]}}}
+```
+
+## Standalone interactive preview
+
+For a bespoke illustration, simulation, calculator or prototype use an `octop-artifact` fence with a short title on the opening line and self-contained HTML inside. Supply a useful static first view. Inline styles, inline SVG and inline scripts work. The user must choose Run for JavaScript. Use no remote resources, links, navigation, network calls, storage, privileged operations, parent messaging or external scripts. Do not include private data. Keep the source below 256 Ki characters. If revising an artifact, return the complete updated document.
+
+```octop-artifact Estimate
+<style>main{display:grid;gap:12px;max-width:28rem;margin:auto}</style>
+<main><label>Hours <input type="range" min="1" max="20" value="4" id="hours"></label>
+<output id="total">4 hours</output></main>
+<script>
+const hours = document.querySelector('#hours');
+hours.addEventListener('input', () => document.querySelector('#total').textContent = hours.value + ' hours');
+</script>
+```

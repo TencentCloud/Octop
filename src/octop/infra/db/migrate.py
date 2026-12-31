@@ -3561,6 +3561,19 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_sandbox_bindings_schema(db)
     _ensure_usage_log_preserve_history_schema(db)
     _ensure_project_workspaces_schema(db)
+    # Also reconcile databases that applied the earlier v36 sandbox schema.
+    if not _table_exists(db, "ui_artifacts"):
+        suffix = ".pg.sql" if db.dialect == "postgresql" else ".sql"
+        ddl = (_MIGRATIONS_DIR / ("036_sandbox_bindings" + suffix)).read_text(encoding="utf-8")
+        with db.transaction() as conn:
+            for statement in _split_pg_sql(ddl):
+                if statement.startswith(
+                    (
+                        "CREATE TABLE IF NOT EXISTS ui_artifacts ",
+                        "CREATE INDEX IF NOT EXISTS idx_ui_artifacts_owner ",
+                    )
+                ):
+                    conn.execute(statement)
     _grant_default_nav_permissions(db)
     _grant_personalization_tab_permissions(db)
     _grant_bridge_permission(db)
