@@ -258,7 +258,7 @@ export function ProjectQuickSearchDialog({
           </kbd>
         </div>
 
-        <div className="max-h-[min(60vh,380px)] overflow-y-auto p-2">
+        <div className="scroll-fade-y max-h-[min(60vh,380px)] overflow-y-auto p-2">
           {grouped.length === 0 ? (
             <div className="py-10 text-center text-xs text-muted-foreground">
               {t("project.search.empty", "无匹配结果")}

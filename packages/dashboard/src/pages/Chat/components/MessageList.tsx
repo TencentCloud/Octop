@@ -715,6 +715,9 @@ function MessageListInner(
   );
 
   const hideAvatars = Boolean(projectStyle && isProjectRuntimeId(agentId));
+  const messageListClassName = projectStyle
+    ? cn(MESSAGE_LIST_CLASS, "scroll-fade-y")
+    : MESSAGE_LIST_CLASS;
   const footer = useMemo(
     () => (
       <>
@@ -844,7 +847,7 @@ function MessageListInner(
         <Virtuoso
           key={stableSessionKey}
           ref={virtuosoRef}
-          className={MESSAGE_LIST_CLASS}
+          className={messageListClassName}
           style={{ height: "100%" }}
           data={messageGroups}
           context={virtuosoContext}
@@ -869,7 +872,7 @@ function MessageListInner(
           }
         />
       ) : (
-        <div className={MESSAGE_LIST_CLASS} ref={bindNonVirtualScroller}>
+        <div className={messageListClassName} ref={bindNonVirtualScroller}>
           <ConversationContent
             className={cn(
               MESSAGE_LIST_INNER_CLASS,

@@ -19,8 +19,12 @@ describe("workspace file mention helpers", () => {
     expect(workspaceFileShortName("SOUL.md")).toBe("SOUL.md");
   });
 
-  it("skips system and dependency trees", () => {
+  it("skips system, hidden, and dependency trees", () => {
     expect(isSkippedWorkspacePath(".octop/auth/token")).toBe(true);
+    expect(isSkippedWorkspacePath(".gitignore")).toBe(true);
+    expect(isSkippedWorkspacePath(".DS_Store")).toBe(true);
+    expect(isSkippedWorkspacePath(".idea/.gitignore")).toBe(true);
+    expect(isSkippedWorkspacePath("docs/.env")).toBe(true);
     expect(isSkippedWorkspacePath("node_modules/pkg/index.js")).toBe(true);
     expect(isSkippedWorkspacePath("docs/api.md")).toBe(false);
     expect(isSkippedWorkspacePath("inbound/shot.png")).toBe(true);

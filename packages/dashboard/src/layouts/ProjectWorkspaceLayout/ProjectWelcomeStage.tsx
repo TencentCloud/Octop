@@ -55,7 +55,7 @@ export function ProjectWelcomeStage({
   return (
     <div
       data-testid="project-welcome-stage"
-      className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-x-hidden overflow-y-auto px-4 pb-10 sm:px-6"
+      className="scroll-fade-y relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-x-hidden overflow-y-auto px-4 pb-10 sm:px-6"
     >
       <div className="relative z-1 flex w-full max-w-170 flex-col items-center">
         <h1 className="m-0 text-center text-2xl leading-tight font-semibold tracking-tight text-foreground sm:text-[28px]">

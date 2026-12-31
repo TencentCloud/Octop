@@ -346,7 +346,7 @@ export default function AvatarDropdown({
       className={cn(
         "inline-flex shrink-0 items-center justify-center overflow-hidden [&_img]:block [&_img]:size-full [&_img]:object-contain [&_svg]:block",
         dense
-          ? "size-6 rounded-md [&_svg]:size-3.5"
+          ? "size-7 rounded-lg [&_svg]:size-4"
           : "size-8 rounded-lg [&_svg]:size-4.5",
       )}
     />
@@ -549,21 +549,20 @@ export default function AvatarDropdown({
         className={cn(
           "flex w-full cursor-pointer items-center border-0 bg-transparent text-left text-sidebar-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
           dense
-            ? "h-8 gap-2 rounded-md px-2 py-1"
+            ? "h-10 gap-2.5 rounded-lg px-2 py-1.5"
             : "h-12 gap-2.5 rounded-lg px-2.5 py-2",
         )}
       >
         {avatar}
         <span
           className={cn(
-            "min-w-0 flex-1 truncate font-medium group-has-data-update-badge/account:pr-3.5",
-            dense ? "text-xs" : "text-[13px]",
+            "min-w-0 flex-1 truncate text-[13px] font-medium group-has-data-update-badge/account:pr-3.5",
           )}
         >
           {displayName}
         </span>
         <ChevronDown
-          size={dense ? 13 : 14}
+          size={14}
           strokeWidth={1.75}
           className="shrink-0 text-muted-foreground opacity-50"
         />
@@ -631,7 +630,7 @@ export default function AvatarDropdown({
           <div
             className={cn(
               "absolute top-1/2 z-1 flex -translate-y-1/2",
-              dense ? "right-6" : "right-7",
+              "right-7",
               compact && "top-auto -right-0.5 -bottom-0.5 translate-y-0",
             )}
             onClick={stopUpgradeEvent}

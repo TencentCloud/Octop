@@ -55,7 +55,9 @@ export function workspaceFileShortName(path: string): string {
 export function isSkippedWorkspacePath(path: string): boolean {
   const rel = normalizeWorkspaceRelPath(path);
   if (!rel || rel.split("/").includes("..")) return true;
-  return rel.split("/").some((seg) => SKIP_SEGMENTS.has(seg));
+  return rel
+    .split("/")
+    .some((seg) => seg.startsWith(".") || SKIP_SEGMENTS.has(seg));
 }
 
 /** True when the cached file index should be filtered. Empty `@` and one character stay hints by default. */

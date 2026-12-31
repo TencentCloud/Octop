@@ -390,7 +390,7 @@ export default function ProjectSidebar({
         />
 
         {/* Scrollable Folder-Grouped Tree or Activity Feed */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <div className="scroll-fade-b min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {sidebarView === "activity" ? (
             <ProjectSidebarActivityList
               workspaces={workspaces}
