@@ -62,6 +62,7 @@ class _Document:
     status: str = "pending"
     error_message: str = ""
     chunk_count: int = 0
+    blob_key: str = ""
     created_at: int = 1
     updated_at: int = 1
 
@@ -158,6 +159,102 @@ async def test_enabling_reindexes_documents_when_model_changes(
     )
 
     assert calls == [(server.services, "new-model")]
+
+
+@pytest.mark.asyncio
+async def test_ocr_only_update_preserves_remote_embeddings_and_plain_documents(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from octop.api.routers import knowledge_bases
+    from octop.infra.db.migrate import run_migrations
+    from octop.infra.db.pool import SqlitePool
+    from octop.infra.db.repos.knowledge import KnowledgeRepo
+    from octop.infra.db.repos.users import UserRepo
+    from octop.infra.knowledge import jobs
+    from octop.infra.knowledge.files import EXT_TO_CONTENT_TYPE
+
+    settings = {
+        "knowledge_bases_enabled": "true",
+        "knowledge_embedding_backend": "remote",
+        "knowledge_embedding_provider_id": "7",
+        "knowledge_embedding_model": "text-embedding-3-small",
+        "knowledge_ocr_enabled": "true",
+    }
+    provider = SimpleNamespace(
+        id=7,
+        enabled=True,
+        name="remote",
+        base_url="https://example.test",
+        api_key="key",
+        extra_json="{}",
+        get_models=lambda: [{"id": "text-embedding-3-small", "task": "embedding"}],
+    )
+    db = SqlitePool(tmp_path / "octop.db")
+    run_migrations(db)
+    repo = KnowledgeRepo(db)
+    owner = UserRepo(db).create(username="owner", role="user")
+    kb = repo.create_base(
+        owner_user_id=owner,
+        name="Docs",
+        embedding_dim=384,
+        embedding_model="text-embedding-3-small",
+    )
+    services = SimpleNamespace(
+        knowledge_repo=repo,
+        settings_repo=SimpleNamespace(get=settings.get, set=settings.__setitem__),
+        provider_repo={7: provider},
+    )
+    eligible = {"scan.PDF", "p.png", "j.jpg", "photo.jpeg", "x.webp"}
+    documents = [
+        repo.create_document(
+            kb_id=kb.id,
+            filename=name,
+            byte_size=1,
+            status="ready",
+            content_type=EXT_TO_CONTENT_TYPE[Path(name).suffix.lower()],
+        )
+        for name in eligible | {"a.md", "b.txt", "c.csv", "d.docx"}
+    ]
+    for suffix, new_name in ((".png", "receipt"), (".pdf", "invoice")):
+        original = repo.create_document(
+            kb_id=kb.id,
+            filename=new_name + suffix,
+            byte_size=1,
+            status="ready",
+            content_type=EXT_TO_CONTENT_TYPE[suffix],
+        )
+        documents.append(repo.rename_document(kb.id, original.id, new_name))
+        eligible.add(new_name)
+    queued = []
+    monkeypatch.setattr(
+        jobs, "enqueue_index_document", lambda _, kb_id, doc_id: queued.append(doc_id)
+    )
+    monkeypatch.setattr(
+        knowledge_bases,
+        "ensure_local_embedding_deps_async",
+        lambda **_: pytest.fail("unexpected ONNX install"),
+    )
+    monkeypatch.setattr(
+        knowledge_bases, "_enable_onnx_service", lambda *_: pytest.fail("ONNX started")
+    )
+    result = await knowledge_bases.put_feature(
+        knowledge_bases.FeatureBody(enabled=True, ocr_enabled=False),
+        request=_request(),
+        server=SimpleNamespace(services=services),
+        _admin=object(),
+    )
+    assert result["backend"] == "remote" and result["provider_id"] == "7"
+    assert result["selected_model"] == "text-embedding-3-small"
+    assert result["ocr"]["enabled"] is False
+    assert repo.get_base(kb.id).embedding_dim == 384
+    assert sorted(queued) == sorted(d.id for d in documents if d.filename in eligible)
+    for doc in documents:
+        current = repo.get_document(doc.id)
+        if doc.filename in eligible:
+            assert (current.generation, current.status) == (2, "pending")
+        else:
+            assert current == doc
+    db.close()
 
 
 @pytest.mark.asyncio
@@ -2386,9 +2483,15 @@ def test_blobs_exists_many_local_does_not_mkdir_and_normalizes_suffix(
     assert got == {"d1": False, "f1": False}
     assert not (tmp_path / "knowledge" / "kb-fresh").exists()
 
-    # Writing uppercase suffix stores lowercase extension and is detected by exists_many.
+    # New originals have no suffix. Old uploads still normalize the suffix.
+    missing_doc.blob_key = "kb-fresh/blobs/d1"
     blobs.write("kb-fresh", "d1", "REPORT.PDF", b"%PDF")
     assert blobs.exists_many([missing_doc, folder]) == {"d1": True, "f1": False}
+    old = _Document(id="old", kb_id="kb-fresh", filename="REPORT.PDF")
+    legacy = tmp_path / "knowledge" / "kb-fresh" / "docs" / "old.pdf"
+    legacy.parent.mkdir()
+    legacy.write_bytes(b"%PDF")
+    assert blobs.exists_many([old, missing_doc]) == {"old": True, "d1": True}
 
 
 def test_blobs_exists_many_postgres_batches_path_only_handles_missing_legacy_and_errors(
@@ -2401,7 +2504,7 @@ def test_blobs_exists_many_postgres_batches_path_only_handles_missing_legacy_and
     from octop.infra.knowledge import blobs as blobs_module
 
     monkeypatch.setattr(
-        blobs_module,
+        file_store,
         "open_postgres_files",
         lambda *_a, **_k: (_ for _ in ()).throw(
             AssertionError("PostgresBackend must not be initialized during batch has_original")
@@ -2468,7 +2571,7 @@ def test_blobs_exists_many_postgres_batches_path_only_handles_missing_legacy_and
     missing_blobs = blobs_module.KnowledgeBlobs(db_cfg, pool=_MissingTablePool())  # type: ignore[arg-type]
     assert missing_blobs.exists_many(docs) == {"d1": False, "d2": False, "f1": False}
 
-    # 3. Missing table (42P01) WITH legacy octop_knowledge.files -> adopts and finds file!
+    # 3. Missing table (42P01) WITH legacy octop_knowledge.files -> read through without DDL.
     adopted_called = False
 
     def _fake_adopt(_conn: object) -> None:
@@ -2486,7 +2589,7 @@ def test_blobs_exists_many_postgres_batches_path_only_handles_missing_legacy_and
                 def execute(self, sql: str, params=None):
                     if "to_regclass" in sql:
                         return SimpleNamespace(fetchone=lambda: ("octop_knowledge.files",))
-                    if not adopted_called:
+                    if "public.knowledge_files" in sql:
                         err = RuntimeError("relation public.knowledge_files does not exist")
                         err.sqlstate = "42P01"  # type: ignore[attr-defined]
                         raise err
@@ -2502,7 +2605,7 @@ def test_blobs_exists_many_postgres_batches_path_only_handles_missing_legacy_and
 
     legacy_blobs = blobs_module.KnowledgeBlobs(db_cfg, pool=_LegacyPool())  # type: ignore[arg-type]
     assert legacy_blobs.exists_many(docs) == {"d1": True, "d2": False, "f1": False}
-    assert adopted_called is True
+    assert adopted_called is False
 
     # 4. Real connection/operational error must propagate, never mark originals missing.
     class _BrokenPool:

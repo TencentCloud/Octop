@@ -25,8 +25,9 @@ def test_ocr_install_refreshes_both_dependency_probes(
         probes.append(local)
         return installed and (not local or backend == "onnx")
 
-    def install(_spec, *, is_satisfied, import_modules):
+    def install(_spec, *, is_satisfied, import_modules, timeout):
         nonlocal installed
+        assert timeout == 180
         assert not is_satisfied()
         installed = True
         assert is_satisfied()

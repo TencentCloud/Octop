@@ -245,6 +245,41 @@ async def _wait_for_status(client: Any, auth: Any, kb_id: str, doc_id: str, want
     raise AssertionError(f"{doc_id} never reached {want}: {rows}")
 
 
+async def test_rename_suffix_keeps_document_endpoints_readable(
+    env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.api.routers import knowledge_bases as router
+    from octop.infra.knowledge import jobs, service
+
+    for module in (router, service, jobs):
+        monkeypatch.setattr(module, "assert_knowledge_usable", lambda *_args: None)
+    monkeypatch.setattr(jobs, "embed_knowledge_texts", lambda *_: [[1.0]])
+    client, _, auth = env
+    base = await client.post("/api/knowledge-bases", headers=auth, json={"name": "Docs"})
+    kb_id = base.json()["id"]
+    docs = f"/api/knowledge-bases/{kb_id}/documents"
+    created = await client.post(
+        f"{docs}/text", headers=auth, json={"name": "notes", "format": "md", "content": "hello"}
+    )
+    doc_id = created.json()["document_id"]
+    await _wait_for_status(client, auth, kb_id, doc_id, "ready")
+    url = f"{docs}/{doc_id}"
+    renamed = await client.post(f"{url}/rename", headers=auth, json={"new_name": "notes.txt"})
+    assert renamed.status_code == 200 and renamed.json()["has_original"]
+    assert "blob_key" not in renamed.json()
+    assert (await client.get(f"{url}/file", headers=auth)).content == b"hello"
+    assert (await client.get(f"{url}/content", headers=auth)).json()["text"] == "hello"
+    assert (await client.get(f"{url}/preview", headers=auth)).json() == {
+        "id": doc_id,
+        "filename": "notes.txt",
+        "text": "hello",
+    }
+    assert (await client.post(f"{url}/reindex", headers=auth)).is_success
+    await _wait_for_status(client, auth, kb_id, doc_id, "ready")
+    assert (await client.delete(url, headers=auth)).is_success
+    assert (await client.get(f"{url}/file", headers=auth)).status_code == 404
+
+
 async def test_move_document_into_another_knowledge_base(
     env: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

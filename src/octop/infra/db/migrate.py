@@ -2630,8 +2630,28 @@ def _ensure_knowledge_parent_path_schema(db: DatabasePool, *, upgrade: bool = Fa
             )
         return
 
+    _apply_knowledge_column_migration(db, "034_knowledge_parent_path", has_column, upgrade)
+
+
+def _ensure_knowledge_blobs_schema(db: DatabasePool, *, upgrade: bool = False) -> None:
+    """Repair a skipped v37 column and the PostgreSQL-only binary store."""
+    has_column = "blob_key" in _table_columns(db, "knowledge_documents")
+    if has_column and not upgrade and db.dialect == "sqlite":
+        return
+    _apply_knowledge_column_migration(db, "037_knowledge_blobs", has_column, upgrade)
+
+
+def _ensure_knowledge_jobs_schema(db: DatabasePool, *, upgrade: bool = False) -> None:
+    """Repair skipped v38 DDL even when the recorded version is already current."""
+    has_column = "generation" in _table_columns(db, "knowledge_documents")
+    _apply_knowledge_column_migration(db, "038_knowledge_jobs", has_column, upgrade)
+
+
+def _apply_knowledge_column_migration(
+    db: DatabasePool, name: str, has_column: bool, upgrade: bool
+) -> None:
     suffix = ".pg.sql" if db.dialect == "postgresql" else ".sql"
-    sql = (_MIGRATIONS_DIR / f"034_knowledge_parent_path{suffix}").read_text(encoding="utf-8")
+    sql = (_MIGRATIONS_DIR / f"{name}{suffix}").read_text(encoding="utf-8")
     # Keep ALTER and backfill atomic. SQLite lacks ADD COLUMN IF NOT EXISTS,
     # and repairing a skipped migration must not rewind a newer watermark.
     with db.transaction() as conn:
@@ -2828,6 +2848,10 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_project_workspaces_schema(db)
             if max_version >= 36:
                 _ensure_sandbox_bindings_schema(db)
+            if max_version >= 37:
+                _ensure_knowledge_blobs_schema(db)
+            if max_version >= 38:
+                _ensure_knowledge_jobs_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
             return
@@ -2892,6 +2916,10 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
         _ensure_project_workspaces_schema(db)
     if max_version >= 36:
         _ensure_sandbox_bindings_schema(db)
+    if max_version >= 37:
+        _ensure_knowledge_blobs_schema(db)
+    if max_version >= 38:
+        _ensure_knowledge_jobs_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
 
@@ -3470,7 +3498,7 @@ def run_migrations(db: DatabasePool) -> None:
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
-        if version in (33, 34):
+        if version in (33, 34, 35, 36, 37):
             # Restored databases can have a recent watermark but pre-folder tables.
             _rebuild_knowledge_identity_schema(db)
         if version == 33:
@@ -3491,6 +3519,12 @@ def run_migrations(db: DatabasePool) -> None:
             _ensure_sandbox_bindings_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
+        if version == 37:
+            _ensure_knowledge_blobs_schema(db, upgrade=True)
+            continue
+        if version == 38:
+            _ensure_knowledge_jobs_schema(db, upgrade=True)
             continue
         if db.dialect == "postgresql":
             sql = path.read_text(encoding="utf-8")
@@ -3538,6 +3572,8 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_knowledge_base_config_json_schema(db)
     _ensure_knowledge_document_source_url_schema(db)
     _ensure_knowledge_parent_path_schema(db)
+    _ensure_knowledge_blobs_schema(db)
+    _ensure_knowledge_jobs_schema(db)
     _ensure_turn_result_schema(db)
     _ensure_global_thread_search_schema(db)
     _ensure_bridge_icon_url_schema(db)

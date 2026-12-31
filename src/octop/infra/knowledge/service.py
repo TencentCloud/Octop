@@ -23,7 +23,13 @@ from octop.infra.db.repos.knowledge import (
 )
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.knowledge import jobs
-from octop.infra.knowledge.blobs import KnowledgeBlobs
+from octop.infra.knowledge.blobs import (
+    MAX_PARSED_PREVIEW_CHARS,
+    KnowledgeBlobs,
+    legacy_key,
+    original_key,
+)
+from octop.infra.knowledge.files import EXT_TO_CONTENT_TYPE, knowledge_base_dir, parser_path
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import (
     entity_view,
@@ -57,34 +63,8 @@ MAX_BASES_PER_OWNER = 20
 MAX_DOCUMENT_BYTES = upload_mb_to_bytes(DEFAULT_MAX_UPLOAD_MB)
 # Upper bound for the per-base max_documents field. Mirrors Field(le=10000).
 MAX_KB_MAX_DOCUMENTS = 10_000
-_MAX_PREVIEW_CHARS = 200_000
-_EXT_TO_CONTENT_TYPE = {
-    ".txt": "text/plain",
-    ".md": "text/markdown",
-    ".markdown": "text/markdown",
-    ".rst": "text/x-rst",
-    ".html": "text/html",
-    ".htm": "text/html",
-    ".json": "application/json",
-    ".jsonl": "application/jsonl",
-    ".yaml": "application/yaml",
-    ".yml": "application/yaml",
-    ".csv": "text/csv",
-    ".tsv": "text/tab-separated-values",
-    ".pdf": "application/pdf",
-    ".doc": "application/msword",
-    ".wps": "application/msword",
-    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    ".xls": "application/vnd.ms-excel",
-    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    ".xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".webp": "image/webp",
-}
-_ALLOWED_CONTENT_TYPES = set(_EXT_TO_CONTENT_TYPE.values())
+_MAX_PREVIEW_CHARS = MAX_PARSED_PREVIEW_CHARS
+_ALLOWED_CONTENT_TYPES = set(EXT_TO_CONTENT_TYPE.values())
 _TEXT_CONTENT_TYPES = {"text/plain", "text/markdown"}
 _TEXT_FORMAT_TO_EXT = {"md": ".md", "txt": ".txt"}
 _TEXT_FORMAT_TO_CONTENT_TYPE = {"md": "text/markdown", "txt": "text/plain"}
@@ -92,7 +72,7 @@ _TEXT_FORMAT_TO_CONTENT_TYPE = {"md": "text/markdown", "txt": "text/plain"}
 
 def _resolve_content_type(filename: str, content_type: str) -> str:
     suffix = Path(filename).suffix.lower()
-    mapped = _EXT_TO_CONTENT_TYPE.get(suffix)
+    mapped = EXT_TO_CONTENT_TYPE.get(suffix)
     if mapped is not None:
         return mapped
     ct = (content_type or "").strip().lower()
@@ -408,15 +388,21 @@ class KnowledgeService:
             raise LookupError("knowledge document not found")
         if document.is_dir:
             raise LookupError("knowledge document not found")
-        resolved = resolve_kb_config(
-            self._services.settings_repo.get, getattr(base, "config_json", None)
-        )
-        path = self._blobs().ensure_local(kb_id, doc_id, document.filename)
-        text = parse_document(
-            path,
-            ocr=optional_ocr_extractor(self._services),
-            pdf_parse_mode=resolved.pdf_parse_mode,
-        )
+        blobs = self._blobs()
+        text = blobs.read_parsed_text(kb_id, doc_id)
+        if text is None:
+            resolved = resolve_kb_config(
+                self._services.settings_repo.get, getattr(base, "config_json", None)
+            )
+            path = blobs.ensure_local(kb_id, doc_id, document.filename, blob_key=document.blob_key)
+            before = path.stat()
+            with parser_path(path, document.filename, document.content_type) as source:
+                text = parse_document(
+                    source,
+                    ocr=optional_ocr_extractor(self._services),
+                    pdf_parse_mode=resolved.pdf_parse_mode,
+                )
+            blobs.cache_parsed_text(kb_id, doc_id, text, path, before)
         if len(text) > _MAX_PREVIEW_CHARS:
             text = text[:_MAX_PREVIEW_CHARS]
         return {
@@ -468,7 +454,9 @@ class KnowledgeService:
             raise LookupError("knowledge document not found")
         if document.is_dir:
             raise LookupError("knowledge document not found")
-        path = self._blobs().ensure_local(kb_id, doc_id, document.filename)
+        path = self._blobs().ensure_local(
+            kb_id, doc_id, document.filename, blob_key=document.blob_key
+        )
         if not path.is_file():
             raise FileNotFoundError("knowledge document original file not found")
         return path, document.filename, document.content_type
@@ -477,7 +465,9 @@ class KnowledgeService:
         """True when the uploaded original still exists."""
         if document.is_dir:
             return False
-        return self._blobs().exists(document.kb_id, document.id, document.filename)
+        return self._blobs().exists(
+            document.kb_id, document.id, document.filename, blob_key=document.blob_key
+        )
 
     def read_text_document(
         self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
@@ -491,7 +481,7 @@ class KnowledgeService:
             raise LookupError("knowledge document not found")
         if document.content_type not in _TEXT_CONTENT_TYPES:
             raise ValueError("unsupported knowledge document content type: not editable text")
-        raw = self._blobs().read_bytes(kb_id, doc_id, document.filename)
+        raw = self._blobs().read_bytes(kb_id, doc_id, document.filename, blob_key=document.blob_key)
         # Match the parser: GB18030 (GBK) uploads parse, so they must open too.
         for encoding in ("utf-8-sig", "gb18030"):
             try:
@@ -572,14 +562,17 @@ class KnowledgeService:
         limit = self._max_document_bytes()
         if len(encoded) > limit:
             raise ValueError(f"knowledge document size exceeds maximum of {limit} bytes")
-        self._blobs().write(kb_id, document.id, document.filename, encoded)
+        blobs = self._blobs()
+        blobs.write(kb_id, document.id, document.filename, encoded)
         self._repo.update_document(
             doc_id,
+            blob_key=original_key(kb_id, doc_id),
             byte_size=len(encoded),
             status="pending",
             error_message="",
             chunk_count=0,
         )
+        blobs.discard_legacy(kb_id, doc_id, document.filename, document.blob_key)
         refreshed = self._repo.get_document(doc_id)
         if refreshed is None:
             raise LookupError("knowledge document not found")
@@ -717,7 +710,7 @@ class KnowledgeService:
             lambda: self._replace_web_document(previous, actor_user_id, page, is_admin),
         )
         if changed:
-            await jobs.refresh_document_graph(self._services, row.kb_id, row.id)
+            await jobs.refresh_document_graph(self._services, row.kb_id, row.id, row.generation)
         return row, changed
 
     def _replace_web_document(
@@ -748,7 +741,7 @@ class KnowledgeService:
         index = open_knowledge_index(self._services, kb_id)
         blobs = self._blobs()
         try:
-            old = blobs.read_bytes(kb_id, doc_id, document.filename)
+            old = blobs.read_bytes(kb_id, doc_id, document.filename, blob_key=document.blob_key)
         except FileNotFoundError:
             old = None
         if (
@@ -780,6 +773,7 @@ class KnowledgeService:
                 else:
                     blobs.write(kb_id, doc_id, document.filename, old)
                 raise
+        blobs.discard_legacy(kb_id, doc_id, document.filename, document.blob_key)
         refreshed = self._repo.get_document(doc_id)
         if refreshed is None:
             raise LookupError("knowledge document not found")
@@ -805,13 +799,17 @@ class KnowledgeService:
         document = self._repo.get_document(doc_id)
         if document is None or document.kb_id != kb_id:
             raise LookupError("knowledge document not found")
-        removed = self._repo.delete_document(doc_id)
+        removed = [row for row in self._repo.delete_document(doc_id) if not row.is_dir]
+        self._blobs().delete_many(kb_id, [(row.id, row.filename, row.blob_key) for row in removed])
+        # A first index may still be parsing. Do not create an empty sidecar to delete from it.
+        indexed = (
+            postgres_database(self._services) is not None
+            or (knowledge_base_dir(kb_id) / "index.sqlite").is_file()
+        )
         for row in removed:
-            if row.is_dir:
-                continue
-            open_knowledge_index(self._services, kb_id).delete_doc(row.id)
+            if indexed:
+                open_knowledge_index(self._services, kb_id).delete_doc(row.id)
             open_knowledge_graph(self._services, kb_id).delete_document(row.id)
-            self._blobs().delete(kb_id, row.id, row.filename)
 
     def reindex_document(
         self, kb_id: str, doc_id: str, *, actor_user_id: int, is_admin: bool = False
@@ -853,7 +851,16 @@ class KnowledgeService:
             return cast(KnowledgeDocumentRow, document)
         if self._repo.get_document_by_path(kb_id, new_path) is not None:
             raise ValueError("a knowledge document with this name already exists")
-        result = self._repo.rename_document(kb_id, doc_id, cleaned)
+        # Pin a pre-v37 path in the same UPDATE as the display name. No byte copy,
+        # including for a legacy original available only on a different replica.
+        pinned = None
+        if (
+            not document.is_dir
+            and not document.blob_key
+            and Path(document.filename).suffix.lower() != Path(cleaned).suffix.lower()
+        ):
+            pinned = legacy_key(kb_id, doc_id, document.filename)
+        result = self._repo.rename_document(kb_id, doc_id, cleaned, blob_key=pinned)
         if result is None:
             raise LookupError("knowledge document not found")
         return cast(KnowledgeDocumentRow, result)
@@ -902,11 +909,15 @@ class KnowledgeService:
         )
         reindex: list[str] = []
         copied: list[KnowledgeDocumentRow] = []
+        # Skip chunks-only rows, but abort if an original disappears during the copy.
+        originals = blobs.exists_many(files)
         try:
             for row in files:
                 copied.append(row)
-                if blobs.exists(source.id, row.id, row.filename):
-                    content = blobs.read_bytes(source.id, row.id, row.filename)
+                if originals[row.id]:
+                    content = blobs.read_bytes(
+                        source.id, row.id, row.filename, blob_key=row.blob_key
+                    )
                     blobs.write(dest.id, row.id, row.filename, content)
                 chunks = (
                     source_index.read_doc_chunks(row.id)
@@ -929,6 +940,8 @@ class KnowledgeService:
                 max_documents=dest.max_documents,
                 reindex_ids=reindex,
             )
+            if result is None:
+                raise LookupError("knowledge document not found")
         except ValueError as exc:
             self._discard_copies(dest.id, copied)
             if "at most" in str(exc):
@@ -937,26 +950,39 @@ class KnowledgeService:
         except Exception:
             self._discard_copies(dest.id, copied)
             raise
-        if result is None:
-            raise LookupError("knowledge document not found")
-        self._discard_copies(source.id, files)
+        self._discard_copies(source.id, files, remove_graph=True)
         dimension = source.embedding_dim if same_model else 0
         if dimension and not dest.embedding_dim:
             self._repo.update_base(dest.id, embedding_dim=dimension)
         return cast(KnowledgeDocumentRow, result)
 
-    def _discard_copies(self, kb_id: str, rows: list[KnowledgeDocumentRow]) -> None:
+    def _discard_copies(
+        self, kb_id: str, rows: list[KnowledgeDocumentRow], *, remove_graph: bool = False
+    ) -> None:
         """Best-effort removal of originals and chunks a base no longer owns."""
         index = open_knowledge_index(self._services, kb_id)
-        blobs = self._blobs()
+        try:
+            self._blobs().delete_many(kb_id, [(row.id, row.filename, row.blob_key) for row in rows])
+        except Exception:
+            logger.warning("could not clean up knowledge blobs in %s", kb_id, exc_info=True)
         for row in rows:
             try:
                 index.delete_doc(row.id)
-                blobs.delete(kb_id, row.id, row.filename)
             except Exception:
                 logger.warning(
                     "could not clean up knowledge document %s in %s", row.id, kb_id, exc_info=True
                 )
+
+            if remove_graph:
+                try:
+                    open_knowledge_graph(self._services, kb_id).delete_document(row.id)
+                except Exception:
+                    logger.warning(
+                        "could not clean up knowledge graph for %s in %s",
+                        row.id,
+                        kb_id,
+                        exc_info=True,
+                    )
 
     def pending_file_ids(self, document: KnowledgeDocumentRow) -> list[str]:
         """Files of a document or folder still waiting to be indexed."""
@@ -1083,6 +1109,7 @@ class KnowledgeService:
     def clear_graph(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:
         """Drop the graph; documents indexed later are no longer extracted."""
         self.get_writable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        self._repo.jobs.cancel_for_base(kb_id, job_type="graph")
         open_knowledge_graph(self._services, kb_id).clear()
 
     def _unbuilt_graph_totals(self, kb_id: str) -> tuple[int, int]:
@@ -1144,13 +1171,14 @@ class KnowledgeService:
 
     def delete_base(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:
         self.require_owner(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        # Fence publishers before deleting vector and graph rows on either backend.
+        self._repo.delete_base(kb_id)
         database = postgres_database(self._services)
         if database is not None:
             from octop.infra.knowledge.pg_index import PgVectorKnowledgeIndex
 
             PgVectorKnowledgeIndex(kb_id, database).delete_kb()
             open_knowledge_graph(self._services, kb_id).clear()
-        self._repo.delete_base(kb_id)
         repos = getattr(self._services, "repos", None)
         if repos is not None:
             GroupAccess(repos).clear(RESOURCE_KNOWLEDGE_BASE, kb_id)

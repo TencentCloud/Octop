@@ -54,6 +54,7 @@ def build_probe_chat_model(
     model_id: str | None = None,
     api_mode: str | None = None,
     api_fallback: str | None = None,
+    max_retries: int | None = None,
 ) -> Any:
     """Construct a chat model from a provider row for probing."""
     from octop_harness.config import ModelConfig, ProviderConfig
@@ -107,8 +108,17 @@ def build_probe_chat_model(
     }
     oauth_kwargs = chatgpt_oauth_config_kwargs(enabled=chatgpt_oauth)
     provider_kwargs.update(oauth_kwargs)
-    provider = ProviderConfig(**provider_kwargs)
-    chat = build_chat_model(provider, model)
+    if max_retries is None:
+        chat = build_chat_model(ProviderConfig(**provider_kwargs), model)
+    else:
+        # SDK retry limits belong to the client, not to request kwargs passed to bind().
+        from octop_harness.llm.factory import ChatModelFactory
+
+        provider_kwargs["id"] = "probe"  # Factory refs use / as the provider separator.
+        provider = ProviderConfig(**provider_kwargs, models=[model])
+        chat = ChatModelFactory([provider]).get_chat_model(
+            f"{provider.id}/{mid}", max_retries=max_retries
+        )
     if chatgpt_oauth and not oauth_kwargs:
         # Graceful fallback when running against an octop-harness version that
         # predates stateless_responses.

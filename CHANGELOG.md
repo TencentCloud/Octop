@@ -7,6 +7,8 @@
 ## [Unreleased]
 
 ### 新增
+- 知识库索引和图谱任务写入 `knowledge_jobs` 租约，并用文档 generation 防止过期任务覆盖新内容。
+- 知识库原文改为按文档 ID 存放，PostgreSQL 走连接池写入 `knowledge_blobs`；解析预览会缓存，知识库 SQLite 备份先做 WAL 快照。
 - Admin 存储后端支持 CubeSandbox、E2B 兼容和 OpenSandbox 的表单配置、本机探测与安装引导。Docker 可连接远端 API；本机 `from_env` 模式保持不变。持久沙箱把 ID 和创建锁写入 `sandbox_bindings`，不再使用独立的 lock DSN。
 - CubeSandbox、E2B 兼容和 OpenSandbox 的访客工作区与 Docker 一样使用专家自己的 `workspace_dir`。`user` 作用域可以共用沙箱实例，但各专家工作区路径互不重叠。sessions、memory、checkpoints 仍写在宿主机。
 - 项目沙箱与专家一样复用 `sandbox_bindings` 的创建锁和持久 ID。命名 Cube / E2B 后端上的连接字段会注入项目运行时，不再只依赖进程环境。

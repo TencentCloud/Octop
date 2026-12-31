@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import tarfile
+from contextlib import ExitStack, closing
 from io import BytesIO
 from pathlib import Path
 
@@ -135,6 +136,46 @@ def test_roundtrip_backup(layout: PathLayout, tmp_path: Path) -> None:
         manifest = json.loads(tf.extractfile("manifest.json").read().decode("utf-8"))
     assert manifest["manifest_version"] == MANIFEST_VERSION
     assert manifest["database_driver"] == "sqlite"
+
+
+def test_backup_snapshots_live_knowledge_wal(layout: PathLayout, tmp_path: Path) -> None:
+    archive = tmp_path / "live.tar.gz"
+    base = layout.knowledge_dir / "kb"
+    base.mkdir(parents=True)
+    files = {"blobs/doc": b"original", "parsed/doc.txt": b"preview", "docs/old.sqlite": b"raw"}
+    for name, data in files.items():
+        (base / name).parent.mkdir()
+        (base / name).write_bytes(data)
+    databases = ("index.sqlite", "graph.sqlite")
+    with ExitStack() as stack:
+        pool = stack.enter_context(closing(SqlitePool(layout.db)))
+        run_migrations(pool)
+        for name in databases:
+            conn = stack.enter_context(closing(sqlite3.connect(base / name)))
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.execute("PRAGMA wal_autocheckpoint = 0")
+            conn.execute("CREATE TABLE entries(value TEXT)")
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            conn.execute("INSERT INTO entries VALUES (?)", (name,))
+            conn.commit()
+            assert (base / f"{name}-wal").stat().st_size > 0
+            conn.execute("INSERT INTO entries VALUES ('uncommitted')")
+        create_system_backup(
+            paths=layout, agent_rows=[], pool=pool, db_config=DatabaseConfig(), dest=archive
+        )
+
+    with tarfile.open(archive) as tf:
+        assert not any(name.endswith(("-wal", "-shm")) for name in tf.getnames())
+    restored = PathLayout(tmp_path / "restored")
+    with closing(SqlitePool(restored.db)) as pool:
+        run_migrations(pool)
+        restore_system_backup(archive, paths=restored, pool=pool, db_config=DatabaseConfig())
+    for name in databases:
+        with closing(sqlite3.connect(restored.knowledge_dir / "kb" / name)) as conn:
+            assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+            assert conn.execute("SELECT value FROM entries").fetchall() == [(name,)]
+    for name, data in files.items():
+        assert (restored.knowledge_dir / "kb" / name).read_bytes() == data
 
 
 def test_backup_packs_config_workspace_dir(layout: PathLayout, tmp_path: Path) -> None:
@@ -1178,7 +1219,7 @@ def test_restore_repairs_old_physical_schema_with_current_watermark(tmp_path: Pa
             "SELECT instance_id, shared FROM connectors WHERE instance_id = 'instance-1'"
         ).fetchone()
 
-    assert result["schema_version"] == 36
+    assert result["schema_version"] == 38
     assert "shared" in columns
     assert connector is not None
     assert connector["shared"] == 0
@@ -1232,7 +1273,7 @@ def test_refuse_newer_schema_backup_before_database_replace(
     assert excinfo.value.code == ErrorCode.BACKUP_SCHEMA_INCOMPATIBLE
     assert excinfo.value.details == {
         "archive_schema_version": 999,
-        "runtime_schema_version": 36,
+        "runtime_schema_version": 38,
     }
     with pool.connect() as conn:
         assert (

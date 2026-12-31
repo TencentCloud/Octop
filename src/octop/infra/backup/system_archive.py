@@ -119,6 +119,7 @@ def _add_dir(
     *,
     skip_chats: bool,
     system_files_path: str = "",
+    sqlite_staging: Path | None = None,
 ) -> None:
     if not src.is_dir():
         return
@@ -132,7 +133,16 @@ def _add_dir(
             system_files_path=system_files_path,
         ):
             continue
-        tf.add(path, arcname=f"{arc_root}/{rel.as_posix()}")
+        source = path
+        if sqlite_staging is not None and len(rel.parts) == 2:
+            # Only the per-base databases. Legacy originals under docs/ can
+            # have arbitrary suffixes and must always be archived verbatim.
+            if path.name.endswith((".sqlite-wal", ".sqlite-shm")):
+                continue
+            if path.suffix == ".sqlite":
+                source = sqlite_staging / rel
+                snapshot_sqlite_file(path, source)
+        tf.add(source, arcname=f"{arc_root}/{rel.as_posix()}")
 
 
 def _system_files_path_from_row(row: Any) -> str:
@@ -349,6 +359,7 @@ def create_system_backup(
                         paths.knowledge_dir,
                         _KNOWLEDGE_DIR,
                         skip_chats=False,
+                        sqlite_staging=root / _KNOWLEDGE_DIR,
                     )
 
         partial.replace(dest)
