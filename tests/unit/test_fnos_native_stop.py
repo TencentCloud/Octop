@@ -149,6 +149,16 @@ def _native_launcher_env(
         directory.mkdir(parents=True, exist_ok=True)
     shutil.copy(FNOS_NATIVE / "app" / "bin" / "octop", appdest / "bin" / "octop")
     shutil.copy(COMMON_SH, appdest / "cmd" / "common.sh")
+    # find_python312 prefers /usr/local/bin/python3.12 over PATH. Keep the
+    # fake interpreter in front so this host cannot skip the stub.
+    common_path = appdest / "cmd" / "common.sh"
+    common_path.write_text(
+        common_path.read_text(encoding="utf-8").replace(
+            "        /usr/local/bin/python3.12 \\\n",
+            "",
+        ),
+        encoding="utf-8",
+    )
     (data / ".octop" / "octop.db").write_text("", encoding="utf-8")
     if config_host is not None:
         (data / ".octop" / "config.json").write_text(
