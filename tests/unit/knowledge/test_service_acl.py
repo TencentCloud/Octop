@@ -715,3 +715,63 @@ def test_clearing_a_graph_and_deleting_a_document_remove_graph_rows(
     store.mark_document("other", "ready")
     service.clear_graph(kb_id, actor_user_id=owner)
     assert service.get_graph(kb_id, actor_user_id=owner)["stats"]["built"] is False
+
+
+@pytest.mark.parametrize("operation", ["preview_document", "resolve_document_file"])
+@pytest.mark.parametrize("remote_unavailable", [False, True])
+def test_pg_read_does_not_destroy_local_only_original(
+    service: KnowledgeService,
+    monkeypatch: pytest.MonkeyPatch,
+    operation: str,
+    remote_unavailable: bool,
+) -> None:
+    """A missing or unavailable PG original must not delete the only local copy."""
+    from octop_harness.backends.postgres import PostgresBackend
+    from psycopg import OperationalError
+
+    from octop.config import DatabaseConfig
+    from octop.infra.db import file_store
+    from octop.infra.knowledge.files import document_file_path
+
+    owner = service._services.user_repo.create(username="owner", password_hash="h", role="user")
+    kb = service.create_base(owner_user_id=owner, name="Docs")
+    original = b"# Legacy original\n"
+    # Old control-plane versions kept original bytes on disk even in PG mode.
+    doc = service.upload_document(
+        kb.id,
+        actor_user_id=owner,
+        filename="notes.md",
+        content_type="text/markdown",
+        content=original,
+    )
+    path = document_file_path(kb.id, doc.id, doc.filename)
+    assert path.read_bytes() == original
+    service._services.config = SimpleNamespace(
+        database=DatabaseConfig(driver="postgresql", host="localhost")
+    )
+    monkeypatch.setattr(file_store, "adopt_legacy_content_tables", lambda _database: None)
+
+    def missing(_self, _path):
+        if remote_unavailable:
+            raise OperationalError("connection interrupted")
+        return None
+
+    # Keep the real Harness download/error conversion and Octop service path.
+    monkeypatch.setattr(PostgresBackend, "_get_file_data", missing)
+    with pytest.raises(FileNotFoundError):
+        getattr(service, operation)(kb.id, doc.id, actor_user_id=owner)
+
+    # PG continues to be authoritative: no stale bytes served, no destructive read.
+    assert path.read_bytes() == original
+
+    # Once the remote original is available again, it still replaces the local copy.
+    remote = b"# Authoritative remote original\n"
+    monkeypatch.setattr(
+        PostgresBackend, "_get_file_data", lambda self, _path: self._bytes_to_file_data(remote)
+    )
+    result = getattr(service, operation)(kb.id, doc.id, actor_user_id=owner)
+    assert path.read_bytes() == remote
+    if operation == "preview_document":
+        assert result["text"] == "# Authoritative remote original\n"
+    else:
+        assert result[0] == path
