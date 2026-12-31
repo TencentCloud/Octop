@@ -1,24 +1,33 @@
 import { Form, Input, Select } from "@octop/ui";
 import { useTranslation } from "react-i18next";
+import { CubeCertFileField } from "./CubeCertFileField";
 
 export function StorageSandboxFields({
   activeKind,
   sandboxLifecycle,
   sandboxScope,
+  dockerHost,
 }: {
   activeKind: string;
   sandboxLifecycle: string;
   sandboxScope: string;
+  dockerHost?: string;
 }) {
   const { t } = useTranslation();
   return (
     <>
-      {activeKind === "e2b_compat" && (
+      {(activeKind === "e2b_compat" || activeKind === "opensandbox") && (
         <Form.Item
           name="sandbox_lifecycle"
           label={t("storage.sandboxLifecycleLabel")}
-          extra={t("storage.sandboxLifecycleExtra")}
-          initialValue="ephemeral"
+          extra={
+            activeKind === "opensandbox"
+              ? t("storage.opensandboxLifecycleExtra")
+              : t("storage.sandboxLifecycleExtra")
+          }
+          initialValue={
+            activeKind === "opensandbox" ? "persistent" : "ephemeral"
+          }
         >
           <Select
             options={[
@@ -37,14 +46,15 @@ export function StorageSandboxFields({
 
       {(activeKind === "docker" ||
         activeKind === "cubesandbox" ||
-        (activeKind === "e2b_compat" && sandboxLifecycle === "persistent")) && (
+        ((activeKind === "e2b_compat" || activeKind === "opensandbox") &&
+          sandboxLifecycle === "persistent")) && (
         <Form.Item
           name="sandbox_scope"
           label={t("storage.sandboxScopeLabel")}
           extra={
             activeKind === "cubesandbox"
               ? t("storage.cubeScopeExtra")
-              : activeKind === "e2b_compat"
+              : activeKind === "e2b_compat" || activeKind === "opensandbox"
                 ? t("storage.e2bCompatScopeExtra")
                 : t("storage.sandboxScopeExtra")
           }
@@ -105,6 +115,15 @@ export function StorageSandboxFields({
               <Input placeholder="alice" />
             </Form.Item>
           )}
+          {dockerHost?.trim() ? (
+            <Form.Item
+              name="tls_cert_path"
+              label={t("storage.dockerTlsCertPathLabel")}
+              extra={t("storage.dockerTlsCertPathExtra")}
+            >
+              <CubeCertFileField directory placeholder="/etc/docker/certs" />
+            </Form.Item>
+          ) : null}
         </>
       )}
     </>

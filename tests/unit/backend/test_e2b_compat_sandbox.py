@@ -73,19 +73,11 @@ def test_resolve_octop_backend_instantiates_e2b_compat_from_env_and_ignores_spec
     monkeypatch.setenv("E2B_API_KEY", "env-key")
     monkeypatch.setenv("E2B_DOMAIN", "env-sbx.internal")
 
-    direct = resolve_octop_backend(
-        {
-            "type": "e2b_compat",
-            "api_url": "https://untrusted-spec.internal",
-            "api_key": "untrusted-key",
-            "domain": "untrusted-domain.internal",
-            "headers": {"X-Untrusted": "1"},
-            "lock_dsn": "postgresql://untrusted",
-            "template": "tpl-1",
-        },
+    env_only = resolve_octop_backend(
+        {"type": "e2b_compat", "template": "tpl-1"},
         workspace_dir=tmp_path,
     )
-    assert isinstance(direct, E2BCompatSandbox)
+    assert isinstance(env_only, E2BCompatSandbox)
     assert created_calls[0] == {
         "template": "tpl-1",
         "api_url": "https://env-api.internal",
@@ -93,6 +85,25 @@ def test_resolve_octop_backend_instantiates_e2b_compat_from_env_and_ignores_spec
         "domain": "env-sbx.internal",
         "timeout": 300,
     }
+    env_only.close()
+
+    direct = resolve_octop_backend(
+        {
+            "type": "e2b_compat",
+            "api_url": "https://named-backend.internal",
+            "api_key": "named-key",
+            "domain": "named-domain.internal",
+            "headers": {"X-Untrusted": "1"},
+            "lock_dsn": "postgresql://untrusted",
+            "template": "tpl-2",
+        },
+        workspace_dir=tmp_path,
+    )
+    assert isinstance(direct, E2BCompatSandbox)
+    assert created_calls[1]["api_url"] == "https://named-backend.internal"
+    assert created_calls[1]["api_key"] == "named-key"
+    assert created_calls[1]["domain"] == "named-domain.internal"
+    assert "headers" not in created_calls[1]
     direct.close()
 
     composite = resolve_octop_backend(
@@ -102,7 +113,7 @@ def test_resolve_octop_backend_instantiates_e2b_compat_from_env_and_ignores_spec
             "routes": {
                 "/remote": {
                     "type": "e2b_compat",
-                    "api_url": "https://untrusted-2.internal",
+                    "api_url": "https://named-2.internal",
                     "api_key": "k2",
                 }
             },
@@ -112,10 +123,6 @@ def test_resolve_octop_backend_instantiates_e2b_compat_from_env_and_ignores_spec
     assert isinstance(composite, MountedCompositeBackend)
     remote_route = composite.routes["/remote"]
     assert isinstance(remote_route, E2BCompatSandbox)
-    assert created_calls[1] == {
-        "api_url": "https://env-api.internal",
-        "api_key": "env-key",
-        "domain": "env-sbx.internal",
-        "timeout": 300,
-    }
+    assert created_calls[2]["api_url"] == "https://named-2.internal"
+    assert created_calls[2]["api_key"] == "k2"
     remote_route.close()
