@@ -33,6 +33,7 @@ const CATALOG = [
   "sso_dingtalk",
   "sso_oidc",
   "sso_ldap",
+  "sso_tencent_cloud",
   "app_config",
   "providers",
   "ollama_models",
@@ -209,6 +210,7 @@ describe("buildPermissionPickerGroups", () => {
               "sso_dingtalk",
               "sso_oidc",
               "sso_ldap",
+              "sso_tencent_cloud",
             ],
           },
           {

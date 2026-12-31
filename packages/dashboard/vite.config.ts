@@ -71,6 +71,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: viteBase,
+    worker: {
+      format: "es",
+    },
     build: {
       outDir: path.resolve(__dirname, "../../src/octop/dashboard"),
       emptyOutDir: true,
@@ -113,11 +116,7 @@ export default defineConfig(({ mode }) => {
               pkgPath.startsWith("katex/")
             )
               return "vendor-markdown";
-            if (
-              pkgPath.startsWith("react-syntax-highlighter/") ||
-              pkgPath.startsWith("refractor/") ||
-              pkgPath.startsWith("highlight.js/")
-            )
+            if (pkgPath.startsWith("shiki/") || pkgPath.startsWith("@shikijs/"))
               return undefined;
             // lucide-react, i18next, ahooks, and jszip are not hoisted.
             // A single vendor-icons / vendor-utils chunk pulled route-only
@@ -148,7 +147,13 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       monacoSameOrigin(__dirname),
       suppressViteDisconnectReload(),
-      react(),
+      react({
+        // Set DASHBOARD_REACT_COMPILER=0 to build without the compiler (bisecting).
+        babel:
+          process.env.DASHBOARD_REACT_COMPILER === "0"
+            ? undefined
+            : { plugins: [["babel-plugin-react-compiler", { target: "19" }]] },
+      }),
       svgr(),
       VitePWA({
         // fast 模式不生成 Service Worker，省掉 workbox 扫描与打包。

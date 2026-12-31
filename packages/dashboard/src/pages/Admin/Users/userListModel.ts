@@ -31,6 +31,7 @@ export interface UserRow {
   avatar_icon?: string | null;
   workspace_root_dir?: string | null;
   token_quota?: number | null;
+  token_period?: string | null;
   max_agents?: number | null;
   allowed_backend_types?: string[] | null;
   default_backend_type?: string | null;
@@ -56,6 +57,7 @@ export interface PolicyFormValues {
   workspace_root_dir?: string;
   limit_token_quota?: boolean;
   token_quota?: number | null;
+  token_period?: string | null;
   limit_max_agents?: boolean;
   max_agents?: number | null;
   limit_allowed_backend_types?: boolean;
@@ -100,6 +102,10 @@ export function policyFieldsFromRole(
     workspace_root_dir: role.workspace_root_dir ?? undefined,
     limit_token_quota: role.token_quota != null,
     token_quota: role.token_quota ?? undefined,
+    token_period:
+      role.token_period === "daily" || role.token_period === "monthly"
+        ? role.token_period
+        : "lifetime",
     limit_max_agents: role.max_agents != null,
     max_agents: role.max_agents ?? undefined,
     limit_allowed_backend_types: (role.allowed_backend_types?.length ?? 0) > 0,
@@ -168,6 +174,7 @@ export interface BatchResponse {
 export interface BatchTokenFormValues {
   limit_token_quota?: boolean;
   token_quota?: number | null;
+  token_period?: string | null;
 }
 
 export interface BatchMaxAgentsFormValues {
@@ -181,6 +188,7 @@ export function policyPayload(
 ): {
   workspace_root_dir: string | null;
   token_quota: number | null;
+  token_period: string | null;
   max_agents: number | null;
   allowed_backend_types: string[] | null;
   default_backend_type: string | null;
@@ -191,6 +199,11 @@ export function policyPayload(
         ? values.workspace_root_dir?.trim() || null
         : null,
     token_quota: values.limit_token_quota ? (values.token_quota ?? null) : null,
+    token_period: values.limit_token_quota
+      ? values.token_period === "daily" || values.token_period === "monthly"
+        ? values.token_period
+        : null
+      : null,
     max_agents: values.limit_max_agents ? (values.max_agents ?? null) : null,
     allowed_backend_types:
       values.limit_allowed_backend_types && values.allowed_backend_types?.length
@@ -213,7 +226,12 @@ export function rolePoliciesFromForm(
     });
   }
   if (flat.token_quota != null) {
-    policies.push({ name: "token_quota", value: String(flat.token_quota) });
+    const period = flat.token_period;
+    const value =
+      period === "daily" || period === "monthly"
+        ? `${flat.token_quota}:${period}`
+        : String(flat.token_quota);
+    policies.push({ name: "token_quota", value });
   }
   if (flat.max_agents != null) {
     policies.push({ name: "max_agents", value: String(flat.max_agents) });

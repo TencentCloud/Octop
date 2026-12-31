@@ -186,6 +186,24 @@ describe("useSessions agent switch", () => {
     expect(probe).toBe("missing");
   });
 
+  it("ensureThreadInList returns unknown when probe page is truncated (hasMore)", async () => {
+    const fiftyOne = Array.from({ length: 51 }, (_, i) =>
+      threadRow(`thr_${i}`),
+    );
+    listMock.mockResolvedValue(fiftyOne);
+
+    const { result } = renderHook(() => useSessions("agent-many"));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    let probe: string | undefined;
+    await act(async () => {
+      probe = await result.current.ensureThreadInList("thr_old_999");
+    });
+    expect(probe).toBe("unknown");
+  });
+
   it("ensureThreadInList returns found when the thread is already listed", async () => {
     listMock.mockResolvedValue([threadRow("thr_ok")]);
 

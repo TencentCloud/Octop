@@ -338,11 +338,7 @@ export default function ProactiveConfig({
                   },
                 ]}
               >
-                <TimePicker
-                  format="HH:mm"
-                  style={{ width: "100%" }}
-                  needConfirm={false}
-                />
+                <TimePicker format="HH:mm" style={{ width: "100%" }} />
               </Form.Item>
               <Form.Item
                 label={t("proactiveConfig.activeHoursEnd", "关心时段 · 结束")}
@@ -358,11 +354,7 @@ export default function ProactiveConfig({
                   },
                 ]}
               >
-                <TimePicker
-                  format="HH:mm"
-                  style={{ width: "100%" }}
-                  needConfirm={false}
-                />
+                <TimePicker format="HH:mm" style={{ width: "100%" }} />
               </Form.Item>
             </div>
 

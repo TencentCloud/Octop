@@ -7,20 +7,29 @@ model-call time, so nothing is written into the conversation.
 
 What the user says meanwhile interrupts the model call that is running. Tools
 only start after the call returns, so an interrupt never cuts an action short.
+The screenshot that call was looking at is shown again in the next one.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterator
+import asyncio
+import os
+import sys
+from collections import OrderedDict
+from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import AIMessage, AnyMessage, SystemMessage
 from langgraph.config import get_config
+
+from octop.infra.control import ocu_launch
 
 CONFIG_KEY = "octop_surface"
 LIVE_CONTROL_SURFACE = "live_control"
+
+_UNSEEN_THREADS = 32
 
 _RULES = """\
 # Live Control
@@ -74,39 +83,174 @@ class ModelCallInterrupts:
 MODEL_CALLS = ModelCallInterrupts()
 
 
+def _configurable() -> dict[str, Any]:
+    return get_config().get("configurable") or {}
+
+
 def _live_configurable() -> dict[str, Any] | None:
-    configurable = get_config().get("configurable") or {}
+    configurable = _configurable()
     return configurable if configurable.get(CONFIG_KEY) == LIVE_CONTROL_SURFACE else None
 
 
-def _with_rules(request: ModelRequest[Any]) -> ModelRequest[Any]:
+def _has_computer_use_mcp(configurable: dict[str, Any]) -> bool:
+    servers = configurable.get("mcp_servers")
+    if not isinstance(servers, (list, tuple)):
+        return False
+    return any(
+        isinstance(s, str) and (s == "open-computer-use" or s.startswith("open-computer-use__"))
+        for s in servers
+    )
+
+
+def _computer_use_rules() -> str:
+    if sys.platform == "darwin":
+        launch_hint = (
+            'To launch an app that is not running yet, run `open -a "<AppName>"` via `execute`.'
+        )
+    elif sys.platform == "win32":
+        launch_hint = 'To launch an app that is not running yet, run `Start-Process "<AppName>"` via `execute`.'
+    else:
+        display, is_virtual = ocu_launch.target_desktop(os.environ)
+        if is_virtual and display:
+            dbus_file = str(ocu_launch.DESKTOP_DBUS_ENV_FILE)
+            runtime_dir = str(ocu_launch.DESKTOP_RUNTIME_DIR)
+            if ocu_launch.needs_sudo_for_virtual_desktop(os.environ):
+                cmd = (
+                    f"sudo -n bash -c '[ -f {dbus_file} ] && . {dbus_file}; "
+                    f"nohup env HOME=/root DISPLAY={display} XDG_RUNTIME_DIR={runtime_dir} "
+                    "<app> >/dev/null 2>&1 &'"
+                )
+            else:
+                cmd = (
+                    f"[ -f {dbus_file} ] && . {dbus_file}; "
+                    f"nohup env DISPLAY={display} XDG_RUNTIME_DIR={runtime_dir} "
+                    "<app> >/dev/null 2>&1 &"
+                )
+            launch_hint = (
+                f"The target desktop is a Linux virtual desktop on DISPLAY={display}. "
+                "To launch an app that is not running yet, first try `get_app_state` on "
+                "`xfdesktop` and double-click its desktop icon coordinates (`click_count=2`). "
+                "If no icon is on the desktop, launch it via `execute` with detached stdio and "
+                f"the desktop session env so it registers with AT-SPI: `{cmd}` "
+                "(never run `<app> &` without redirecting stdio, or `execute` will hang until timeout)."
+            )
+        else:
+            launch_hint = (
+                "To launch a GUI app that is not running yet via `execute`, detach stdio so it does not "
+                "block: `nohup <app> >/dev/null 2>&1 &`."
+            )
+    return (
+        "# Computer Use\n"
+        f"- {launch_hint}\n"
+        "- For `click`, pass either a valid `element_index` or both integer `x` and `y` coordinates — "
+        "never pass `null` for `x` or `y`.\n"
+        "- `get_app_state` already includes a screenshot; do not call `desktop_screenshot` + `read_file` "
+        "or `browser_use` as a workaround for desktop apps."
+    )
+
+
+def _append_system_rules(request: ModelRequest[Any], text: str) -> ModelRequest[Any]:
     blocks: list[Any] = (
         list(request.system_message.content_blocks) if request.system_message else []
     )
-    blocks.append({"type": "text", "text": f"\n\n{_RULES}" if blocks else _RULES})
+    blocks.append({"type": "text", "text": f"\n\n{text}" if blocks else text})
     return request.override(system_message=SystemMessage(content_blocks=blocks))
+
+
+def _with_rules(request: ModelRequest[Any], *, computer_use: bool = False) -> ModelRequest[Any]:
+    text = f"{_RULES}\n\n{_computer_use_rules()}" if computer_use else _RULES
+    return _append_system_rules(request, text)
+
+
+def _media_since_reply(messages: Sequence[AnyMessage]) -> dict[str, Any]:
+    """Content with media, by message id, that no model reply has followed yet."""
+    found: dict[str, Any] = {}
+    for message in reversed(messages):
+        if isinstance(message, AIMessage):
+            break
+        if (
+            message.id
+            and isinstance(message.content, list)
+            and any(isinstance(b, dict) and b.get("type") != "text" for b in message.content)
+        ):
+            found[message.id] = message.content
+    return found
 
 
 class LiveControlMiddleware(AgentMiddleware[Any, Any]):
     """Working rules and interruptible model calls for turns sent from the capsule."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        # Media goes to the model once and is a text placeholder from then on
+        # (``MediaOffloadMiddleware``). A call that was cut off counted as that
+        # once, so keep what it was given for the call that replaces it.
+        self._unseen: OrderedDict[str, dict[str, Any]] = OrderedDict()
+
+    def _show_unseen(self, thread_id: str, request: ModelRequest[Any]) -> ModelRequest[Any]:
+        unseen = self._unseen.pop(thread_id, None)
+        if not unseen:
+            return request
+        # Only media no reply has followed yet still belongs to the interrupted
+        # call. Anything older is a finished task's history (e.g. after Stop);
+        # restoring it would re-send that screenshot to a new task.
+        cutoff = -1
+        for index in range(len(request.messages) - 1, -1, -1):
+            if isinstance(request.messages[index], AIMessage):
+                cutoff = index
+                break
+        return request.override(
+            messages=[
+                message.model_copy(update={"content": unseen[message.id]})
+                if index > cutoff and message.id in unseen
+                else message
+                for index, message in enumerate(request.messages)
+            ]
+        )
+
+    def _keep_unseen(self, thread_id: str, request: ModelRequest[Any]) -> None:
+        unseen = _media_since_reply(request.messages)
+        if not unseen:
+            return
+        self._unseen[thread_id] = unseen
+        self._unseen.move_to_end(thread_id)
+        while len(self._unseen) > _UNSEEN_THREADS:
+            self._unseen.popitem(last=False)
 
     def wrap_model_call(
         self,
         request: ModelRequest[Any],
         handler: Callable[[ModelRequest[Any]], ModelResponse[Any]],
     ) -> ModelResponse[Any]:
-        return handler(_with_rules(request) if _live_configurable() else request)
+        configurable = _configurable()
+        is_live = configurable.get(CONFIG_KEY) == LIVE_CONTROL_SURFACE
+        has_ocu = _has_computer_use_mcp(configurable)
+        if is_live:
+            return handler(_with_rules(request, computer_use=has_ocu))
+        if has_ocu:
+            return handler(_append_system_rules(request, _computer_use_rules()))
+        return handler(request)
 
     async def awrap_model_call(
         self,
         request: ModelRequest[Any],
         handler: Callable[[ModelRequest[Any]], Awaitable[ModelResponse[Any]]],
     ) -> ModelResponse[Any]:
-        configurable = _live_configurable()
-        if configurable is None:
+        configurable = _configurable()
+        is_live = configurable.get(CONFIG_KEY) == LIVE_CONTROL_SURFACE
+        has_ocu = _has_computer_use_mcp(configurable)
+        if not is_live:
+            if has_ocu:
+                return await handler(_append_system_rules(request, _computer_use_rules()))
             return await handler(request)
-        with MODEL_CALLS.running(str(configurable.get("thread_id") or "")):
-            return await handler(_with_rules(request))
+        thread_id = str(configurable.get("thread_id") or "")
+        request = self._show_unseen(thread_id, request)
+        try:
+            with MODEL_CALLS.running(thread_id):
+                return await handler(_with_rules(request, computer_use=has_ocu))
+        except asyncio.CancelledError:
+            self._keep_unseen(thread_id, request)
+            raise
 
 
 __all__ = ["CONFIG_KEY", "LIVE_CONTROL_SURFACE", "MODEL_CALLS", "LiveControlMiddleware"]

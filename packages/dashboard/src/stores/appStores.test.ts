@@ -84,13 +84,9 @@ describe("layoutModeStore", () => {
 
   it("updates and persists layout preferences", () => {
     const store = useLayoutModeStore.getState();
-    store.setLayoutMode("minimal");
-    store.setMinimalPane("records");
-    store.setMinimalNewUiPreview(true);
+    store.setLayoutMode("project");
 
-    expect(useLayoutModeStore.getState().layoutMode).toBe("minimal");
-    expect(useLayoutModeStore.getState().minimalPane).toBe("records");
-    expect(useLayoutModeStore.getState().minimalNewUiPreview).toBe(true);
+    expect(useLayoutModeStore.getState().layoutMode).toBe("project");
   });
 });
 

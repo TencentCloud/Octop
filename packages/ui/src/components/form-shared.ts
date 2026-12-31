@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { createContext, useContext, useEffect, useMemo, useRef } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
   useForm as useRHForm,
   type FieldValues,
@@ -89,7 +89,7 @@ export const submitHooks = new WeakMap<
 >();
 
 /**
- * antd field names may be a `NamePath[]` (`["compaction", "ratio"]`), but
+ * Field names may be a `NamePath[]` (`["compaction", "ratio"]`), but
  * react-hook-form's `Controller` requires a dot-path string — it calls
  * `name.split(…)` internally, so handing it an array crashes.
  */
@@ -119,7 +119,7 @@ function isEmpty(value: unknown) {
   );
 }
 
-/** Evaluates one antd-style rule against a value. */
+/** Evaluates one form rule against a value. */
 async function evaluateRule(
   rule: FormRule,
   value: unknown,
@@ -219,7 +219,7 @@ async function evaluateRule(
   return null;
 }
 
-/** antd rules → react-hook-form register options. */
+/** Form rules → react-hook-form register options. */
 export function toRHFRules(rules: FormRule[]): RegisterOptions {
   if (rules.length === 0) return {};
   const options: RegisterOptions = {};
@@ -401,7 +401,7 @@ export interface FormConfig {
   requiredMark: boolean;
   disabled: boolean;
   labelAlign?: "left" | "right";
-  /** `<Form name>`; antd prefixes every field id with it. */
+  /** `<Form name>`; prefixes every field id with it. */
   formName?: string;
 }
 
@@ -418,7 +418,7 @@ export function useKitForm(component: string) {
 }
 
 /**
- * `<Form.Item>` without a `name` is a layout primitive in antd: it renders a
+ * `<Form.Item>` without a `name` is a layout primitive: it renders a
  * label + control + help even outside a form (a modal's file-name field, for
  * example). Only a named item needs the form context.
  */
@@ -451,31 +451,37 @@ export function useFormInstance(): FormInstance {
 }
 
 /**
- * antd derives a control's id from its field path, which is unique per form but
+ * Derives a control's id from its field path, which is unique per form but
  * not per page: two forms mounting the same field name would emit the same id
- * and break `<label for>` / `getElementById` lookups. Reserve the antd-style id
+ * and break `<label for>` / `getElementById` lookups. Reserve the field-path id
  * first come, first served and fall back to a generated one on collision.
  */
-const reservedFieldIds = new Set<string>();
+const reservedFieldIds = new Map<string, symbol>();
 
 export function useFieldDomId(
   preferred: string | undefined,
   fallback: string,
 ): string {
-  const idRef = useRef<string | undefined>(undefined);
-  if (idRef.current === undefined) {
-    const candidate =
-      preferred && !reservedFieldIds.has(preferred) ? preferred : fallback;
-    reservedFieldIds.add(candidate);
-    idRef.current = candidate;
-  }
-  const id = idRef.current;
+  const [owner] = useState(() => Symbol("field-dom-id"));
+  const [id] = useState(() => {
+    if (preferred) {
+      const holder = reservedFieldIds.get(preferred);
+      if (holder === undefined || holder === owner) {
+        reservedFieldIds.set(preferred, owner);
+        return preferred;
+      }
+    }
+    reservedFieldIds.set(fallback, owner);
+    return fallback;
+  });
   useEffect(() => {
-    reservedFieldIds.add(id);
+    reservedFieldIds.set(id, owner);
     return () => {
-      reservedFieldIds.delete(id);
+      if (reservedFieldIds.get(id) === owner) {
+        reservedFieldIds.delete(id);
+      }
     };
-  }, [id]);
+  }, [id, owner]);
   return id;
 }
 

@@ -513,7 +513,6 @@ export default function AgentSelector({
             onChange={(id) => commit(id)}
             listHeight={360}
             popupMatchSelectWidth={320}
-            optionLabelProp="label"
             options={selectOptions}
             optionRender={(opt) => {
               const agent = selectable.find((a) => a.agent_id === opt.value);

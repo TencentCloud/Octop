@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
 
 import { cn } from "../lib/utils";
 import {
@@ -31,7 +37,7 @@ export function Spin({
   className,
   style,
   ...rest
-}: {
+}: HTMLAttributes<HTMLDivElement> & {
   spinning?: boolean;
   size?: "small" | "default" | "large";
   tip?: ReactNode;
@@ -41,7 +47,6 @@ export function Spin({
   fullscreen?: boolean;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   const [show, setShow] = useState(spinning && !delay);
 
@@ -148,7 +153,7 @@ export function Result({
   className,
   style,
   ...rest
-}: {
+}: Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   status?: "success" | "error" | "info" | "warning" | "404" | "403" | "500";
   title?: ReactNode;
   subTitle?: ReactNode;
@@ -157,7 +162,6 @@ export function Result({
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 }) {
   return (
     <Empty className={cn("py-10", className)} style={style} {...rest}>

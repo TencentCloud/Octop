@@ -210,6 +210,37 @@ describe("useChatNavigation stale thread", () => {
       });
     });
   });
+
+  it("uses chatBasePath when rewriting routes in project mode", async () => {
+    const ensureThreadInList = vi.fn().mockResolvedValue("missing");
+    const prefillInputRef = { current: "" };
+
+    renderHook(
+      () =>
+        useChatNavigation({
+          chatBasePath: "/projects",
+          routeAgentId: "ws_123",
+          threadId: "thr_gone",
+          resolvedAgentId: "ws_123",
+          activeThreadId: "thr_gone",
+          sessions: [],
+          sessionsLoading: false,
+          prefillInputRef,
+          loadHistory: vi.fn().mockResolvedValue(undefined),
+          clearMessages: vi.fn(),
+          ensureThreadInList,
+          fetchSessions: vi.fn().mockResolvedValue([]),
+          refreshAgents: vi.fn().mockResolvedValue(undefined),
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith("/projects/ws_123", {
+        replace: true,
+      });
+    });
+  });
 });
 
 describe("useChatNavigation proactive session events", () => {
@@ -330,6 +361,43 @@ describe("useChatNavigation proactive session events", () => {
 
     expect(fetchSessions).not.toHaveBeenCalled();
     expect(invalidateHistoryMock).not.toHaveBeenCalled();
+    expect(loadHistory).not.toHaveBeenCalled();
+  });
+
+  it("does not reload tail history while a search anchor jump is holding", async () => {
+    const loadHistory = vi.fn().mockResolvedValue(undefined);
+    const fetchSessions = vi.fn().mockResolvedValue([session("thr_open")]);
+    const prefillInputRef = { current: "" };
+    renderHook(
+      () =>
+        useChatNavigation({
+          routeAgentId: "agent-a",
+          threadId: "thr_open",
+          resolvedAgentId: "agent-a",
+          activeThreadId: "thr_open",
+          sessions: [session("thr_open")],
+          sessionsLoading: false,
+          prefillInputRef,
+          loadHistory,
+          skipHistoryLoad: true,
+          clearMessages: vi.fn(),
+          ensureThreadInList: vi.fn().mockResolvedValue("found"),
+          fetchSessions,
+          refreshAgents: vi.fn().mockResolvedValue(undefined),
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(sessionListenerRef.current).toBeTruthy());
+    loadHistory.mockClear();
+    sessionListenerRef.current?.({
+      kind: "sessionsChanged",
+      sessionId: "thr_open",
+      agentId: "agent-a",
+    });
+    await waitFor(() => {
+      expect(fetchSessions).toHaveBeenCalledWith("thr_open");
+    });
     expect(loadHistory).not.toHaveBeenCalled();
   });
 

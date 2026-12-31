@@ -97,3 +97,14 @@ def test_bytea_read_and_batch_delete_each_borrow_once(pg) -> None:
             (["kb/docs/one.pdf", "kb/docs/two.md"],),
         ),
     ]
+
+
+def test_parsed_preview_cache_is_capped(tmp_path, monkeypatch) -> None:
+    from octop.infra.knowledge.blobs import MAX_PARSED_PREVIEW_CHARS, KnowledgeBlobs
+
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    blobs = KnowledgeBlobs(None)
+    blobs.write_parsed_text("kb", "huge", "x" * (MAX_PARSED_PREVIEW_CHARS + 5000))
+    cached = blobs.read_parsed_text("kb", "huge")
+    assert cached is not None
+    assert len(cached) == MAX_PARSED_PREVIEW_CHARS

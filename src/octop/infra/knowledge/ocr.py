@@ -187,11 +187,19 @@ def _remote_ready(provider: Any | None, model_id: str) -> bool:
     )
 
 
-def get_ocr_capability(settings_get: Any, provider_repo: Any = None) -> dict[str, Any]:
+def get_ocr_capability(
+    settings_get: Any, provider_repo: Any = None, *, probe_local_deps: bool = True
+) -> dict[str, Any]:
     config = load_ocr_config(settings_get)
     provider = _provider_for_config(provider_repo, config)
     local = config.backend == "onnx"
-    deps_available = local_ocr_deps_available() if local else pdf_ocr_deps_available()
+    if probe_local_deps or (local and config.enabled):
+        deps_available = local_ocr_deps_available() if local else pdf_ocr_deps_available()
+    else:
+        # Catalog callers only need active OCR readiness. Reuse prior probes
+        # without importing optional packages or caching a negative result.
+        with _deps_lock:
+            deps_available = _ocr_deps.get(local, False)
     provider_ready = _remote_ready(provider, config.model)
     prerequisites_ok = deps_available if local else provider_ready
     payload = {
@@ -215,7 +223,7 @@ def get_ocr_capability(settings_get: Any, provider_repo: Any = None) -> dict[str
 
 def warn_if_local_ocr_deps_missing(settings_get: Any, provider_repo: Any = None) -> None:
     """Log when persisted local OCR cannot import its runtime after a recreate."""
-    capability = get_ocr_capability(settings_get, provider_repo)
+    capability = get_ocr_capability(settings_get, provider_repo, probe_local_deps=False)
     if not capability["enabled"] or capability["backend"] != "onnx":
         return
     if capability["checks"]["deps_available"]:

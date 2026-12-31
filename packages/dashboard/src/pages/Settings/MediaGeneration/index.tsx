@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App, Button, Card, Form, Select, Switch, Typography } from "@octop/ui";
+import {
+  Button,
+  Card,
+  Form,
+  Select,
+  Switch,
+  Typography,
+  Modal,
+} from "@octop/ui";
 import { Box, Images, Plus, RefreshCw, Video } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -42,7 +50,6 @@ export {
 
 export function MediaGenerationSettingsPanel() {
   const { t } = useTranslation();
-  const { modal } = App.useApp();
   const [form] = Form.useForm<ProviderFormValues>();
   const [config, setConfig] = useState<MediaGenerationDraft | null>(null);
   const [presets, setPresets] = useState<MediaProviderPreset[]>([]);
@@ -364,7 +371,7 @@ export function MediaGenerationSettingsPanel() {
 
   const handleDeleteProvider = (provider: MediaProviderDraft) => {
     if (!config) return;
-    modal.confirm({
+    Modal.confirm({
       title: t("mediaGeneration.deleteProviderTitle"),
       content: t("mediaGeneration.deleteProviderConfirm", {
         name: provider.display_name,

@@ -1,6 +1,8 @@
-import { InputNumber, cn } from "@octop/ui";
+import { InputNumber, Select, cn } from "@octop/ui";
 
 import { useTranslation } from "react-i18next";
+
+export const TOKEN_PERIOD_LIFETIME = "lifetime";
 
 export const TOKEN_QUOTA_FIELD_CLASS = "flex flex-col gap-2";
 export const TOKEN_QUOTA_PRESETS_CLASS = "flex flex-wrap items-center gap-1.5";
@@ -31,6 +33,38 @@ export function formatTokenQuotaExact(tokens: number): string {
 export interface TokenQuotaInputProps {
   value?: number | null;
   onChange?: (value: number | null) => void;
+}
+
+export function tokenPeriodFormValue(
+  period: string | null | undefined,
+): string {
+  return period === "daily" || period === "monthly"
+    ? period
+    : TOKEN_PERIOD_LIFETIME;
+}
+
+export function TokenPeriodSelect({
+  value,
+  onChange,
+}: {
+  value?: string | null;
+  onChange?: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Select
+      value={tokenPeriodFormValue(value)}
+      onChange={(next) => onChange?.(tokenPeriodFormValue(String(next ?? "")))}
+      options={[
+        {
+          value: TOKEN_PERIOD_LIFETIME,
+          label: t("adminUsers.tokenPeriodLifetime"),
+        },
+        { value: "daily", label: t("adminUsers.tokenPeriodDaily") },
+        { value: "monthly", label: t("adminUsers.tokenPeriodMonthly") },
+      ]}
+    />
+  );
 }
 
 export function TokenQuotaInput({ value, onChange }: TokenQuotaInputProps) {

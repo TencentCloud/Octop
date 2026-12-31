@@ -35,6 +35,8 @@ export interface AuthStatus {
   setup_required: boolean;
   /** Desktop shell only: a user named ``local`` already exists. */
   local_account: boolean;
+  /** Whether Octop built-in username/password login is enabled (default true). */
+  local_login_enabled?: boolean;
   /** Legacy alias of ``!setup_required`` kept for compat. */
   setup_done: boolean;
   /** Octop always requires auth; kept true so legacy components don't unguard. */
@@ -274,6 +276,40 @@ export interface LdapStatus {
   display_name: string;
 }
 
+export type LoginMethodKind =
+  | "local"
+  | "tencent_cloud"
+  | "feishu"
+  | "wecom"
+  | "dingtalk"
+  | "oidc"
+  | "ldap"
+  | "passkey";
+
+export interface LoginMethodOverview {
+  kind: LoginMethodKind;
+  display_name: string;
+  configured: boolean;
+  enabled: boolean;
+  can_manage: boolean;
+  oauth_flow?: "tccli" | "callback";
+  allow_oauth?: boolean;
+  allow_cam?: boolean;
+}
+
+export interface AlternativeLoginMethod {
+  kind: string;
+  display_name: string;
+}
+
+export interface LoginSettingsResponse {
+  local_login_enabled: boolean;
+  enabled_alternatives: AlternativeLoginMethod[];
+  methods?: LoginMethodOverview[];
+  can_manage_local_login: boolean;
+  can_manage_tencent_cloud: boolean;
+}
+
 export interface SetupBody {
   username: string;
   password: string;
@@ -283,6 +319,7 @@ export interface SetupBody {
 interface RawSetupStatus {
   setup_required: boolean;
   local_account?: boolean;
+  local_login_enabled?: boolean;
   wizard_password_required?: boolean;
   wizard_password_exists?: boolean;
   wizard_password_path?: string;
@@ -352,6 +389,7 @@ export const authApi = {
         const value: AuthStatus = {
           setup_required: raw.setup_required,
           local_account: raw.local_account ?? false,
+          local_login_enabled: raw.local_login_enabled !== false,
           setup_done: !raw.setup_required,
           enabled: true,
           has_password: true,
@@ -413,6 +451,17 @@ export const authApi = {
 
   /** Return whether directory (LDAP) logins are available, and its label. */
   getLdapStatus: () => request<LdapStatus>("/auth/ldap/status"),
+
+  /** Admin: fetch global login settings (built-in login switch + active alternatives). */
+  getLoginSettings: () =>
+    request<LoginSettingsResponse>("/auth/login-settings"),
+
+  /** Admin: enable or disable built-in user password login. */
+  putLoginSettings: (local_login_enabled: boolean) =>
+    request<LoginSettingsResponse>("/auth/login-settings", {
+      method: "PUT",
+      body: JSON.stringify({ local_login_enabled }),
+    }),
 
   /** Start an OIDC authorization-code login flow. */
   startOidc: (redirect_after?: string) =>

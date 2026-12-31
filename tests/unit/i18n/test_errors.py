@@ -105,3 +105,33 @@ def test_config_file_corrupt_interpolates_path_and_detail():
     for locale in ("en", "zh"):
         msg = error_message("CONFIG_FILE_CORRUPT", locale, **kwargs)
         assert "{path}" not in msg and "{detail}" not in msg
+
+
+def test_token_quota_error_message_without_kwargs():
+    assert error_message("TOKEN_QUOTA_EXCEEDED", "en")
+    assert error_message("TOKEN_QUOTA_EXCEEDED", "zh")
+
+
+def test_token_quota_period_messages():
+    lifetime = error_message("TOKEN_QUOTA_EXCEEDED", "zh", used=100, quota=200)
+    assert "100" in lifetime and "200" in lifetime
+    daily = error_message(
+        "TOKEN_QUOTA_EXCEEDED",
+        "zh",
+        used=100,
+        quota=200,
+        period="daily",
+        timezone="Asia/Shanghai",
+    )
+    assert "今日" in daily
+    assert "Asia/Shanghai" in daily
+    monthly = error_message(
+        "TOKEN_QUOTA_EXCEEDED",
+        "en",
+        used=100,
+        quota=200,
+        period="monthly",
+        timezone="UTC",
+    )
+    assert "month" in monthly.lower()
+    assert "UTC" in monthly

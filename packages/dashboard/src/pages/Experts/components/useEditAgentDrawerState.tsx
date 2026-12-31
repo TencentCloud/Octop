@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { App, Form } from "@octop/ui";
+import { Form, message } from "@octop/ui";
 import { acpApi, isUnattendedSessionMode } from "@/api/modules/acp";
 import { useAcpSessionModes } from "@/hooks/useAcpSessionModes";
 import { request } from "@/api/request";
@@ -44,7 +44,6 @@ export function useEditAgentDrawerState({
 }: EditAgentDrawerBodyProps) {
   const [runtimeOpen, setRuntimeOpen] = useState(false);
   const { t, i18n } = useTranslation();
-  const { modal, message } = App.useApp();
   const { refresh } = useAgent((state) => ({ refresh: state.refresh }));
   const skillDisplayName = useSkillDisplayName();
   const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = useState(false);
@@ -265,7 +264,7 @@ export function useEditAgentDrawerState({
     return () => {
       cancelled = true;
     };
-  }, [agent.agent_id, agent.state, form, message, t]);
+  }, [agent.agent_id, agent.color, agent.state, form, t]);
 
   useEffect(() => {
     if (agent.kind !== "managed") return;
@@ -295,7 +294,7 @@ export function useEditAgentDrawerState({
     return () => {
       cancelled = true;
     };
-  }, [agent.agent_id, agent.kind, message, t]);
+  }, [agent.agent_id, agent.kind, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -325,8 +324,6 @@ export function useEditAgentDrawerState({
     setRuntimeOpen,
     t,
     i18n,
-    modal,
-    message,
     refresh,
     skillDisplayName,
     workspaceSettingsOpen,

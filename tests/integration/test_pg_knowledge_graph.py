@@ -34,6 +34,9 @@ _TABLES = (
     "public.knowledge_graph_relations",
     "public.knowledge_graph_documents",
     "public.knowledge_graph_chunks",
+    "public.knowledge_graph_entity_agg",
+    "public.knowledge_graph_edge_agg",
+    "public.knowledge_graph_stats",
 )
 
 
@@ -98,7 +101,11 @@ def test_graph_round_trip_and_isolation_between_knowledge_bases(
     assert store.counts() == (5, 3)
     assert other.counts() == (2, 1)
     assert store.entities(["apollo"])["apollo"].mentions == 2
-    led = next(item for item in store.relations_of(["apollo"]) if item.label == "is led by")
+    led = next(
+        item
+        for item in store.relations_of(["apollo"], include_chunks=True)
+        if item.label == "is led by"
+    )
     assert led.weight == 15
     assert led.chunks == (("doc-1", 0), ("doc-1", 1))
     assert store.top_entity_keys(1) == ["alice"]
@@ -185,5 +192,63 @@ def test_pooled_reads_decode_rows_and_recover_after_schema_reset(
         assert reopened.document_states() == {}
         reopened.mark_document("b", STATUS_PENDING)
         assert reopened.document_states()["b"].status == STATUS_PENDING
+    finally:
+        pool.close()
+
+
+def test_legacy_graph_backfills_using_one_pool_slot_and_preserves_citations(
+    database: DatabaseConfig,
+) -> None:
+    pool = PostgresPool(database.postgresql_conninfo(), max_size=1)
+    try:
+        store = PgKnowledgeGraphStore("kb", database, pool=pool)
+        store.replace_document(
+            "first",
+            [
+                _chunk(0, [("Alice", "Apollo", "leads", "", 2.5)]),
+                _chunk(1, [("Bob", "Alice", "knows", "", 8)]),
+            ],
+        )
+        store.replace_document(
+            "second", [_chunk(0, [("Alice", "Apollo", "leads", "longer", 3.75)])]
+        )
+        with pool.connect() as conn:
+            for table in _TABLES[4:]:
+                conn.execute(f"DROP TABLE {table}")
+        assert store.counts() == (3, 2)
+        expanded = expand_query(store, "Alice", max_facts=1)
+        assert expanded.facts == ("Bob -> knows -> Alice",)
+        assert expanded.chunks == (("first", 1), ("first", 0), ("second", 0))
+        store.mark_documents_pending(["second", "new"], ["first"])
+        assert store.counts() == (0, 0)
+        assert set(store.document_states()) == {"new", "second"}
+    finally:
+        pool.close()
+
+
+def test_concurrent_documents_refresh_shared_keys_without_lost_updates(
+    database: DatabaseConfig,
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    pool = PostgresPool(database.postgresql_conninfo(), max_size=4)
+    try:
+        store = PgKnowledgeGraphStore("kb", database, pool=pool)
+        store.mark_documents_pending([str(i) for i in range(16)])
+
+        def build(i: int) -> None:
+            other = PgKnowledgeGraphStore("kb", database, pool=pool)
+            other.replace_document(
+                str(i), [_chunk(0, [("A", "B", "mentions", "x" * (i + 1), i + 1)])]
+            )
+
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            list(workers.map(build, range(16)))
+        assert store.counts() == (2, 1)
+        assert store.entities(["a"])["a"].mentions == 16
+        (edge,) = store.relations_of(["a"], include_chunks=True)
+        assert edge.description == "x" * 16
+        assert edge.weight == 136
+        assert sorted(edge.chunks) == sorted((str(i), 0) for i in range(16))
     finally:
         pool.close()

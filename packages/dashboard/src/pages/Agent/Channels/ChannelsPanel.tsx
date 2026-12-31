@@ -165,6 +165,8 @@ export default function ChannelsPanel({ agentId }: ChannelsPanelProps) {
         map.set(key, row);
       }
     }
+    // catalogVersion invalidates when plugin channel kinds are registered.
+    void catalogVersion;
     return map;
   }, [channels, catalogVersion]);
 

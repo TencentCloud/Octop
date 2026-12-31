@@ -1,12 +1,13 @@
 """Knowledge-base ownership checks and document upload orchestration.
 
-Visibility is owner or instance-wide ``shared``.
+Shared bases can be restricted to selected user groups.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -22,14 +23,20 @@ from octop.infra.db.repos.knowledge import (
 )
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.knowledge import jobs
-from octop.infra.knowledge.blobs import KnowledgeBlobs, legacy_key, original_key
+from octop.infra.knowledge.blobs import (
+    MAX_PARSED_PREVIEW_CHARS,
+    KnowledgeBlobs,
+    legacy_key,
+    original_key,
+)
 from octop.infra.knowledge.files import EXT_TO_CONTENT_TYPE, knowledge_base_dir, parser_path
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import (
     entity_view,
-    graph_stats,
     graph_view,
+    needs_extraction,
     open_knowledge_graph,
+    summarize_graph,
 )
 from octop.infra.knowledge.graph_extract import get_graph_capability
 from octop.infra.knowledge.ocr import (
@@ -47,6 +54,7 @@ from octop.infra.knowledge.plane import (
 )
 from octop.infra.knowledge.relpath import normalize_kb_path, path_basename, path_parent
 from octop.infra.knowledge.web import WebPage, WebSourceConflict
+from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +63,7 @@ MAX_BASES_PER_OWNER = 20
 MAX_DOCUMENT_BYTES = upload_mb_to_bytes(DEFAULT_MAX_UPLOAD_MB)
 # Upper bound for the per-base max_documents field. Mirrors Field(le=10000).
 MAX_KB_MAX_DOCUMENTS = 10_000
-_MAX_PREVIEW_CHARS = 200_000
+_MAX_PREVIEW_CHARS = MAX_PARSED_PREVIEW_CHARS
 _ALLOWED_CONTENT_TYPES = set(EXT_TO_CONTENT_TYPE.values())
 _TEXT_CONTENT_TYPES = {"text/plain", "text/markdown"}
 _TEXT_FORMAT_TO_EXT = {"md": ".md", "txt": ".txt"}
@@ -117,6 +125,8 @@ class KnowledgeService:
         description: str = "",
         default_open: bool = False,
         shared: bool = False,
+        visibility: str | None = None,
+        group_ids: Sequence[str] | None = None,
         icon_name: str = "",
         icon_url: str = "",
         max_documents: int = MAX_DOCS_PER_KB,
@@ -132,6 +142,10 @@ class KnowledgeService:
             raise ValueError(f"a user can own at most {MAX_BASES_PER_OWNER} knowledge bases")
         config_json = dump_kb_config(config) if config is not None else "{}"
         model = (self._services.settings_repo.get("knowledge_embedding_model") or "").strip()
+        grants: list[str] = []
+        if visibility is not None:
+            grants = GroupAccess(self._services.repos).validate_visibility(visibility, group_ids)
+            shared = visibility != "owner"
         return cast(
             KnowledgeBaseRow,
             self._repo.create_base(
@@ -140,6 +154,7 @@ class KnowledgeService:
                 description=description,
                 default_open=default_open,
                 shared=shared,
+                group_ids=grants,
                 icon_name=icon_name,
                 icon_url=icon_url,
                 embedding_model=model,
@@ -164,6 +179,8 @@ class KnowledgeService:
         description: str | None = None,
         default_open: bool | None = None,
         shared: bool | None = None,
+        visibility: str | None = None,
+        group_ids: Sequence[str] | None = None,
         icon_name: str | None = None,
         icon_url: str | None = None,
         max_documents: int | None = None,
@@ -176,17 +193,32 @@ class KnowledgeService:
         ):
             raise ValueError(f"max_documents must be between 0 and {MAX_KB_MAX_DOCUMENTS}")
         config_json = dump_kb_config(config) if config is not None else None
-        self._repo.update_base(
-            kb_id,
-            name=name,
-            description=description,
-            default_open=default_open,
-            shared=shared,
-            icon_name=icon_name,
-            icon_url=icon_url,
-            max_documents=max_documents,
-            config_json=config_json,
-        )
+        if visibility is not None:
+            shared = visibility != "owner"
+        elif shared is False and getattr(self._services, "repos", None) is not None:
+            visibility = "owner"
+        # Serialize audience changes with the shared flag, including legacy unshares.
+        with self._services.db.transaction() if visibility is not None else nullcontext() as conn:
+            self._repo.update_base(
+                kb_id,
+                name=name,
+                description=description,
+                default_open=default_open,
+                shared=shared,
+                icon_name=icon_name,
+                icon_url=icon_url,
+                max_documents=max_documents,
+                config_json=config_json,
+                conn=conn,
+            )
+            if visibility is not None:
+                GroupAccess(self._services.repos).set_visibility(
+                    RESOURCE_KNOWLEDGE_BASE,
+                    kb_id,
+                    visibility,
+                    group_ids if shared else (),
+                    conn=conn,
+                )
         return self._require_base(kb_id)
 
     def list_documents(
@@ -553,8 +585,6 @@ class KnowledgeService:
         if is_admin or base.owner_user_id == actor_user_id:
             return base
         if base.shared:
-            from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
-
             repos = getattr(self._services, "repos", None)
             if repos is None or GroupAccess(repos).allows(
                 user_id=actor_user_id,
@@ -821,7 +851,7 @@ class KnowledgeService:
             return cast(KnowledgeDocumentRow, document)
         if self._repo.get_document_by_path(kb_id, new_path) is not None:
             raise ValueError("a knowledge document with this name already exists")
-        # Pin a pre-v35 path in the same UPDATE as the display name. No byte copy,
+        # Pin a pre-v36 path in the same UPDATE as the display name. No byte copy,
         # including for a legacy original available only on a different replica.
         pinned = None
         if (
@@ -871,7 +901,12 @@ class KnowledgeService:
         blobs = self._blobs()
         source_index = open_knowledge_index(self._services, source.id)
         dest_index = open_knowledge_index(self._services, dest.id)
-        same_model = source.embedding_model == dest.embedding_model
+        same_model = (
+            bool(source.embedding_model)
+            and source.embedding_model == dest.embedding_model
+            and source.embedding_dim > 0
+            and source.embedding_dim == dest.embedding_dim
+        )
         reindex: list[str] = []
         copied: list[KnowledgeDocumentRow] = []
         # Skip chunks-only rows, but abort if an original disappears during the copy.
@@ -1022,14 +1057,31 @@ class KnowledgeService:
         search: str = "",
     ) -> dict[str, Any]:
         """Return graph statistics plus the most-mentioned entities and their relations."""
-        self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        base = self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         store = open_knowledge_graph(self._services, kb_id)
-        documents = self._graph_documents(kb_id)
         with store.read_session():
-            stats = graph_stats(store, documents)
-            if not stats["built"]:
-                return {"stats": stats, "nodes": [], "edges": []}
-            return {"stats": stats, **graph_view(store, limit=limit, search=search)}
+            states = store.document_states()
+            cached = store.cached_counts() if states else {}
+            counts = store.counts() if states else (0, 0)
+            view = (
+                graph_view(store, limit=limit, search=search)
+                if states
+                else {"nodes": [], "edges": []}
+            )
+
+        # Release the graph connection before borrowing the control-plane/index pool.
+        if not states:
+            stats = summarize_graph({}, states, cached, counts)
+            if base.doc_count:
+                stats["documents_total"], stats["passages_total"] = self._unbuilt_graph_totals(
+                    kb_id
+                )
+            return {"stats": stats, **view}
+
+        # A completed extraction caches exactly one row per semantic passage.
+        complete = {doc: n for doc, n in cached.items() if not needs_extraction(states.get(doc))}
+        documents = self._graph_documents(kb_id, complete)
+        return {"stats": summarize_graph(documents, states, cached, counts), **view}
 
     def get_graph_entity(
         self, kb_id: str, name: str, *, actor_user_id: int, is_admin: bool = False
@@ -1060,15 +1112,61 @@ class KnowledgeService:
         self._repo.jobs.cancel_for_base(kb_id, job_type="graph")
         open_knowledge_graph(self._services, kb_id).clear()
 
-    def _graph_documents(self, kb_id: str) -> dict[str, int]:
-        """Indexed documents and their graph passage counts, including legacy indexes."""
-        documents = {
-            document.id: document.chunk_count
-            for document in self._repo.list_documents(kb_id)
-            if document.status == "ready" and not document.is_dir
-        }
-        if documents:
-            documents.update(read_graph_passage_counts(self._services, kb_id, list(documents)))
+    def _unbuilt_graph_totals(self, kb_id: str) -> tuple[int, int]:
+        """Count indexed files only. base.doc_count also includes drafts and failures."""
+        db = getattr(self._services, "db", None)
+        if db is None:
+            documents = self._graph_documents(kb_id, {})
+            return len(documents), sum(documents.values())
+
+        ready = "FROM knowledge_documents WHERE kb_id = ? AND is_dir = 0 AND status = 'ready'"
+        with db.connect() as conn:
+            row = conn.execute(
+                f"SELECT COUNT(*), COALESCE(SUM(chunk_count), 0), MAX(chunk_count) {ready}",
+                (kb_id,),
+            ).fetchone()
+            total, windows = int(row[0]), int(row[1])
+            if not row[2] or row[2] == 1:
+                return total, windows
+            multi = {
+                doc[0]: doc[1]
+                for doc in conn.execute(
+                    f"SELECT document_id, chunk_count {ready} AND chunk_count > 1", (kb_id,)
+                )
+            }
+        # Only ordinal zero of multi-window files can change the raw total.
+        grouped = read_graph_passage_counts(self._services, kb_id, list(multi))
+        return total, windows + sum(count - multi[doc] for doc, count in grouped.items())
+
+    def _graph_documents(self, kb_id: str, complete: Mapping[str, int]) -> dict[str, int]:
+        """Project just indexed document ids and window counts, without loading file metadata."""
+        db = getattr(self._services, "db", None)
+        if db is None:
+            documents = {
+                doc.id: doc.chunk_count
+                for doc in self._repo.list_documents(kb_id)
+                if doc.status == "ready" and not doc.is_dir
+            }
+        else:
+            with db.connect() as conn:
+                rows = conn.execute(
+                    "SELECT document_id, chunk_count FROM knowledge_documents "
+                    "WHERE kb_id = ? AND is_dir = 0 AND status = 'ready'",
+                    (kb_id,),
+                ).fetchall()
+            documents = {row[0]: row[1] for row in rows}
+
+        # Multi-window documents can contain fewer semantic groups. Only their
+        # ordinal-zero metadata can tell us the exact total before extraction or
+        # for legacy graphs with no cached passages.
+        unresolved = []
+        for doc, windows in documents.items():
+            if doc in complete:
+                documents[doc] = complete[doc]
+            elif windows > 1:
+                unresolved.append(doc)
+        if unresolved:
+            documents.update(read_graph_passage_counts(self._services, kb_id, unresolved))
         return documents
 
     def delete_base(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:
@@ -1081,8 +1179,6 @@ class KnowledgeService:
 
             PgVectorKnowledgeIndex(kb_id, database).delete_kb()
             open_knowledge_graph(self._services, kb_id).clear()
-        from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
-
         repos = getattr(self._services, "repos", None)
         if repos is not None:
             GroupAccess(repos).clear(RESOURCE_KNOWLEDGE_BASE, kb_id)

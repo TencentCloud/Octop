@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { App as AntdApp } from "@octop/ui";
+import { App as UiApp } from "@octop/ui";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   KnowledgeBase,
@@ -263,14 +263,14 @@ describe("KnowledgeHitTestPanel component", () => {
     const onInspectDocument = vi.fn();
 
     render(
-      <AntdApp>
+      <UiApp>
         <KnowledgeHitTestPanel
           base={makeBase()}
           capability={makeCapability()}
           canWrite
           onInspectDocument={onInspectDocument}
         />
-      </AntdApp>,
+      </UiApp>,
     );
 
     const textarea = screen.getByLabelText("knowledgeBases.hitTestQueryLabel");
@@ -325,14 +325,14 @@ describe("KnowledgeHitTestPanel component", () => {
     );
 
     render(
-      <AntdApp>
+      <UiApp>
         <KnowledgeHitTestPanel
           base={makeBase()}
           capability={makeCapability()}
           canWrite={false}
           onApplyConfig={vi.fn()}
         />
-      </AntdApp>,
+      </UiApp>,
     );
 
     expect(
@@ -355,14 +355,14 @@ describe("KnowledgeHitTestPanel component", () => {
   it("enables Reset and Apply when temporary overrides change and persists merged config", async () => {
     const onApplyConfig = vi.fn().mockResolvedValue(undefined);
     render(
-      <AntdApp>
+      <UiApp>
         <KnowledgeHitTestPanel
           base={makeBase()}
           capability={makeCapability()}
           canWrite
           onApplyConfig={onApplyConfig}
         />
-      </AntdApp>,
+      </UiApp>,
     );
 
     const resetBtn = screen.getByRole("button", {

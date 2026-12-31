@@ -247,7 +247,7 @@ export function SkillImportModal({
           </div>
 
           <input
-            className="h-9 w-full rounded-md border border-input bg-background px-3 py-0 text-sm text-foreground outline-none transition-all duration-150 focus:border-ring focus:ring-2 focus:ring-ring/25"
+            className="h-9 w-full rounded-md border border-input bg-background px-3 py-0 text-sm text-foreground outline-none transition-all duration-150 focus:border-(--border-strong) focus:ring-2 focus:ring-black/8 dark:focus:ring-white/12"
             value={importUrl}
             onChange={(e) => handleUrlChange(e.target.value)}
             placeholder={t("skills.enterSkillUrl")}

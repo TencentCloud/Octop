@@ -41,7 +41,7 @@ beforeEach(() => {
   providers.listResolvedModels.mockResolvedValue([]);
 });
 
-// Unmount and drain pending timers/passive effects (antd motion, the storage
+// Unmount and drain pending timers/passive effects (UI motion, the storage
 // poll) while jsdom still exists. Otherwise the last test's late unmount can
 // run after environment teardown and surface as an unhandled
 // "`document` global ... is not defined anymore" error that fails CI even

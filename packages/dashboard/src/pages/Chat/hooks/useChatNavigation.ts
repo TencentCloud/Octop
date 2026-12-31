@@ -13,6 +13,7 @@ import {
 import { EMPTY_CHAT_SESSION_KEY } from "../constants";
 
 interface UseChatNavigationParams {
+  chatBasePath?: string;
   routeAgentId: string | undefined;
   threadId: string | undefined;
   resolvedAgentId: string | null | undefined;
@@ -22,6 +23,7 @@ interface UseChatNavigationParams {
   sessionsLoading: boolean;
   prefillInputRef: React.MutableRefObject<string>;
   loadHistory: (threadId: string) => Promise<void>;
+  skipHistoryLoad?: boolean;
   clearMessages: () => void;
   ensureThreadInList: (threadId: string) => Promise<ThreadProbeResult>;
   fetchSessions: (activeId?: string) => Promise<Session[]>;
@@ -32,6 +34,7 @@ interface UseChatNavigationParams {
 }
 
 export function useChatNavigation({
+  chatBasePath = "/chat",
   routeAgentId,
   threadId,
   resolvedAgentId,
@@ -41,6 +44,7 @@ export function useChatNavigation({
   sessionsLoading,
   prefillInputRef,
   loadHistory,
+  skipHistoryLoad = false,
   clearMessages,
   ensureThreadInList,
   fetchSessions,
@@ -54,13 +58,17 @@ export function useChatNavigation({
   useLayoutEffect(() => {
     if (!(location.state as { newChat?: boolean } | null)?.newChat) return;
     preferEmptyChatRef.current = true;
-    navigate(location.pathname, { replace: true, state: null });
-  }, [location.state, navigate, location.pathname]);
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: null,
+    });
+  }, [location.state, navigate, location.pathname, location.search]);
 
   useEffect(() => {
     if (!resolvedAgentId) return;
     if (activeThreadId) {
       if (isPendingThread(activeThreadId)) return;
+      if (skipHistoryLoad) return;
       void loadHistory(activeThreadId);
     } else {
       const emptySnap = chatStore.getSnapshot(EMPTY_CHAT_SESSION_KEY);
@@ -68,7 +76,13 @@ export function useChatNavigation({
         clearMessages();
       }
     }
-  }, [activeThreadId, resolvedAgentId, loadHistory, clearMessages]);
+  }, [
+    activeThreadId,
+    resolvedAgentId,
+    loadHistory,
+    clearMessages,
+    skipHistoryLoad,
+  ]);
 
   const markedAgentReadRef = useRef<string | null>(null);
   const markAgentRead = useCallback(() => {
@@ -126,6 +140,7 @@ export function useChatNavigation({
       // stuck until a switch away and back (#3342).
       if (document.visibilityState === "visible") markAgentRead();
       if (!activeThreadId || event.sessionId !== activeThreadId) return;
+      if (skipHistoryLoad) return;
       chatStore.invalidateHistory(activeThreadId);
       void loadHistory(activeThreadId);
     });
@@ -135,6 +150,7 @@ export function useChatNavigation({
     fetchSessions,
     loadHistory,
     markAgentRead,
+    skipHistoryLoad,
   ]);
 
   const initialNavDone = useRef<string | null>(null);
@@ -150,11 +166,11 @@ export function useChatNavigation({
       threadId === prev.threadId
     ) {
       initialNavDone.current = null;
-      navigate(`/chat/${routeAgentId}`, { replace: true });
+      navigate(`${chatBasePath}/${routeAgentId}`, { replace: true });
       clearMessages();
     }
     chatUrlStateRef.current = { agentId: routeAgentId, threadId };
-  }, [routeAgentId, threadId, navigate, clearMessages]);
+  }, [chatBasePath, routeAgentId, threadId, navigate, clearMessages]);
 
   useEffect(() => {
     if (sessionsLoading || prefillInputRef.current) return;
@@ -174,12 +190,13 @@ export function useChatNavigation({
       const preferred = pickPreferredSession(sessions);
       if (preferred) {
         void octopThreadsApi.rebind(agent, preferred.id).catch(() => {});
-        navigate(`/chat/${agent}/${preferred.id}`, { replace: true });
+        navigate(`${chatBasePath}/${agent}/${preferred.id}`, { replace: true });
       }
     } else if (!routeAgentId) {
-      navigate(`/chat/${agent}`, { replace: true });
+      navigate(`${chatBasePath}/${agent}`, { replace: true });
     }
   }, [
+    chatBasePath,
     sessions,
     sessionsLoading,
     threadId,
@@ -223,12 +240,15 @@ export function useChatNavigation({
         void octopThreadsApi
           .rebind(resolvedAgentId, preferred.id)
           .catch(() => {});
-        navigate(`/chat/${resolvedAgentId}/${preferred.id}`, { replace: true });
+        navigate(`${chatBasePath}/${resolvedAgentId}/${preferred.id}`, {
+          replace: true,
+        });
       } else {
-        navigate(`/chat/${resolvedAgentId}`, { replace: true });
+        navigate(`${chatBasePath}/${resolvedAgentId}`, { replace: true });
       }
     });
   }, [
+    chatBasePath,
     resolvedAgentId,
     threadId,
     sessions,

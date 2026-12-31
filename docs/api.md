@@ -144,9 +144,9 @@ does not set these headers itself.
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET`    | `/users` | admin | `[{id, username, role, display_name, email, enabled, ...}]` |
-| `POST`   | `/users` | admin | body `{username, password, role, display_name?, email?, permissions?, workspace_root_dir?, token_quota?}` → `201` |
+| `POST`   | `/users` | admin | body `{username, password, role, display_name?, email?, permissions?, workspace_root_dir?, token_quota?, token_period?}` → `201`. `token_period` is `daily`, `monthly`, or `null` (lifetime). Role policies store the same window as `token_quota` values `N`, `N:daily`, or `N:monthly`. |
 | `GET`    | `/users/{id}` | admin | full user row |
-| `PATCH`  | `/users/{id}` | admin | body subset of `{role, display_name, email, enabled, locale}` |
+| `PATCH`  | `/users/{id}` | admin | body subset of `{role, display_name, email, enabled, locale, token_quota?, token_period?}`. Omitting `token_period` keeps the stored window. |
 | `POST`   | `/users/{id}/reset-password` | admin | body `{new_password}` → `204` |
 | `POST`   | `/users/{id}/unlock-login` | admin | `204` (clears the lockout) |
 | `DELETE` | `/users/{id}` | admin | `204` |
@@ -314,6 +314,11 @@ approval card. A park older than 30 minutes is discarded (`park_expired`).
 | `PATCH`  | `/agents/{id}/chat/sessions/{thread_id}` | owner | body `{title?, pinned?}` → updated row |
 | `DELETE` | `/agents/{id}/chat/sessions/{thread_id}` | owner | `204` (archives the active row) |
 | `GET`    | `/agents/{id}/chat/sessions/{thread_id}/history` | owner | paginated message history; `turn_active` tells a reconnecting client whether to re-`subscribe` over the chat WebSocket |
+| `POST`   | `/threads/search/warmup` | user | activate conversation indexing; body `{retry_failed?, agent_id?, as_user?}`; returns the search status snapshot |
+| `GET`    | `/threads/search/status` | user | `{activated, state, build_epoch, total_threads, ready_threads, pending_ready_threads, pending_legacy_threads, failed_threads, running}` |
+| `GET`    | `/threads/search/recent` | user | Optional `agent_id`, admin `as_user`, and `limit` (1–20, default 8). Returns visible conversations in `items` ordered by `last_active` then `thread_id`, both descending. Each title row includes `agent_name`. No query or search index is required. |
+| `GET`    | `/threads/search` | user | `q`, `scope=conversations\|files` (default `conversations`), optional `agent_id`, `thread_id`, `as_user`, `cursor`, `limit`. Conversation pages default to 20 hits. Each matching title or message appears separately in `items`, with title hits first, then exact phrases, then messages matching all terms separately. Conversation hits include `agent_name` and `role` (`title`, `user`, or `assistant`). File hits include `producer_agent_name`. Pass `next_cursor` as `cursor` to continue. |
+| `GET`    | `/agents/{id}/threads/{thread_id}/history/around` | visible thread | `anchor` (`msg:<id>` or `seq:<gen>:<seq>`), `direction`, bidirectional cursors, `anchor_stale` |
 
 **Tool result blocks.** `tool_result` blocks in history (and `tool_result`
 frames on the chat WebSocket) carry the tool's return value in `output`. When a

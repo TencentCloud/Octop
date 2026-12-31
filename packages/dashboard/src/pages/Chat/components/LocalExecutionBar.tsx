@@ -25,6 +25,10 @@ const EXECUTION_STATUS_CLASS =
   "inline-flex h-7 max-w-[min(520px,50vw)] cursor-default items-center gap-1 rounded-lg px-2 py-0 text-[13px] leading-none text-muted-foreground [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_svg]:shrink-0";
 const EXECUTION_CHIP_CLASS =
   "inline-flex h-7 max-w-60 cursor-pointer items-center gap-1 rounded-lg border-0 bg-transparent px-2 py-0 text-[13px] leading-none text-muted-foreground hover:bg-accent hover:text-muted-foreground [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_svg]:shrink-0";
+const COMPACT_STATUS_CLASS =
+  "inline-flex h-6 min-w-6 max-w-44 shrink cursor-default items-center gap-1 rounded-md px-1.5 py-0 text-xs leading-none text-muted-foreground [&_svg]:shrink-0";
+const COMPACT_CHIP_CLASS =
+  "inline-flex h-6 min-w-6 max-w-44 shrink cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1.5 py-0 text-xs leading-none text-muted-foreground transition-colors hover:bg-background/80 hover:text-foreground [&_svg]:shrink-0";
 const MODE_MENU_ITEM_CLASS =
   "group/mode-item flex w-full cursor-pointer flex-col items-stretch gap-1 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left transition-[background] duration-150 hover:bg-accent";
 const MODE_MENU_ITEM_ACTIVE_CLASS =
@@ -37,6 +41,7 @@ const WORKSPACE_ITEM_CLASS =
 interface LocalExecutionBarProps {
   agentId: string;
   threadId?: string | null;
+  compact?: boolean;
 }
 
 function samePath(left: string, right: string): boolean {
@@ -48,6 +53,7 @@ function samePath(left: string, right: string): boolean {
 export default function LocalExecutionBar({
   agentId,
   threadId = null,
+  compact = false,
 }: LocalExecutionBarProps) {
   const { t } = useTranslation();
   const locked = !isDraftExecutionThread(threadId);
@@ -149,23 +155,75 @@ export default function LocalExecutionBar({
       : t("chat.remoteExpert.executionPeerWorkspace");
     return (
       <div
-        className="flex min-w-0 items-center gap-1"
+        className={cn(
+          "flex min-w-0 items-center gap-1",
+          compact && "flex-nowrap overflow-hidden",
+        )}
         aria-label={`${t("chat.remoteExpert.executionLabel")}: ${modeLabel}`}
       >
-        <span className={EXECUTION_STATUS_CLASS}>
-          {local ? <MonitorCog size={15} /> : <CloudCog size={15} />}
-          <span>{modeLabel}</span>
+        <span
+          className={
+            compact
+              ? cn(
+                  COMPACT_STATUS_CLASS,
+                  "@max-[400px]/composer-footer:shrink-0 @max-[400px]/composer-footer:gap-0",
+                )
+              : EXECUTION_STATUS_CLASS
+          }
+          title={compact ? modeLabel : undefined}
+        >
+          {local ? (
+            <MonitorCog size={compact ? 14 : 15} />
+          ) : (
+            <CloudCog size={compact ? 14 : 15} />
+          )}
+          <span
+            className={
+              compact
+                ? "truncate @max-[400px]/composer-footer:hidden"
+                : undefined
+            }
+          >
+            {modeLabel}
+          </span>
         </span>
-        <span className={EXECUTION_STATUS_CLASS} title={location}>
-          {local ? <Folder size={15} /> : <CloudCog size={15} />}
-          <span>{location}</span>
+        <span
+          className={
+            compact
+              ? cn(
+                  COMPACT_STATUS_CLASS,
+                  "@max-[300px]/composer-footer:shrink-0 @max-[300px]/composer-footer:gap-0",
+                )
+              : EXECUTION_STATUS_CLASS
+          }
+          title={location}
+        >
+          {local ? (
+            <Folder size={compact ? 14 : 15} />
+          ) : (
+            <CloudCog size={compact ? 14 : 15} />
+          )}
+          <span
+            className={
+              compact
+                ? "truncate @max-[300px]/composer-footer:hidden"
+                : undefined
+            }
+          >
+            {location}
+          </span>
         </span>
       </div>
     );
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <div
+      className={cn(
+        "flex min-w-0 items-center gap-1",
+        compact && "flex-nowrap overflow-hidden",
+      )}
+    >
       <Popover
         trigger="click"
         placement="topLeft"
@@ -224,12 +282,37 @@ export default function LocalExecutionBar({
       >
         <button
           type="button"
-          className={EXECUTION_CHIP_CLASS}
+          className={
+            compact
+              ? cn(
+                  COMPACT_CHIP_CLASS,
+                  "@max-[400px]/composer-footer:shrink-0 @max-[400px]/composer-footer:gap-0",
+                )
+              : EXECUTION_CHIP_CLASS
+          }
           aria-label={`${t("chat.remoteExpert.executionLabel")}: ${modeLabel}`}
+          title={compact ? modeLabel : undefined}
         >
-          {local ? <MonitorCog size={15} /> : <CloudCog size={15} />}
-          <span>{modeLabel}</span>
-          <ChevronDown size={14} />
+          {local ? (
+            <MonitorCog size={compact ? 14 : 15} />
+          ) : (
+            <CloudCog size={compact ? 14 : 15} />
+          )}
+          <span
+            className={
+              compact
+                ? "truncate @max-[400px]/composer-footer:hidden"
+                : undefined
+            }
+          >
+            {modeLabel}
+          </span>
+          <ChevronDown
+            size={compact ? 12 : 14}
+            className={
+              compact ? "@max-[400px]/composer-footer:hidden" : undefined
+            }
+          />
         </button>
       </Popover>
       {local ? (
@@ -353,13 +436,33 @@ export default function LocalExecutionBar({
         >
           <button
             type="button"
-            className={EXECUTION_CHIP_CLASS}
+            className={
+              compact
+                ? cn(
+                    COMPACT_CHIP_CLASS,
+                    "@max-[300px]/composer-footer:shrink-0 @max-[300px]/composer-footer:gap-0",
+                  )
+                : EXECUTION_CHIP_CLASS
+            }
             aria-label={`${t("chat.remoteExpert.executionLabel")}: ${dirLabel}`}
-            title={fullDirectory || undefined}
+            title={fullDirectory || (compact ? dirLabel : undefined)}
           >
-            <Folder size={15} />
-            <span>{dirLabel}</span>
-            <ChevronDown size={14} />
+            <Folder size={compact ? 14 : 15} />
+            <span
+              className={
+                compact
+                  ? "truncate @max-[300px]/composer-footer:hidden"
+                  : undefined
+              }
+            >
+              {dirLabel}
+            </span>
+            <ChevronDown
+              size={compact ? 12 : 14}
+              className={
+                compact ? "@max-[300px]/composer-footer:hidden" : undefined
+              }
+            />
           </button>
         </Popover>
       ) : null}

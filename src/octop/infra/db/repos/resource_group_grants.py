@@ -2,7 +2,26 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import Any
+
 from octop.infra.db.pool import DatabasePool
+
+
+def replace_group_grants(
+    conn: Any, resource_type: str, resource_key: str, group_ids: Sequence[str]
+) -> None:
+    """Replace a resource's grants in the caller's transaction."""
+    conn.execute(
+        "DELETE FROM resource_group_grant WHERE resource_type = ? AND resource_key = ?",
+        (resource_type, resource_key),
+    )
+    for group_id in group_ids:
+        conn.execute(
+            "INSERT INTO resource_group_grant(resource_type, resource_key, user_group_id)"
+            " VALUES (?, ?, ?)",
+            (resource_type, resource_key, group_id),
+        )
 
 
 class ResourceGroupGrantRepo:
@@ -42,18 +61,19 @@ class ResourceGroupGrantRepo:
             out.setdefault(str(row["resource_key"]), set()).add(str(row["user_group_id"]))
         return out
 
-    def replace(self, resource_type: str, resource_key: str, group_ids: list[str]) -> None:
-        with self._db.transaction() as conn:
-            conn.execute(
-                "DELETE FROM resource_group_grant WHERE resource_type = ? AND resource_key = ?",
-                (resource_type, resource_key),
-            )
-            for group_id in group_ids:
-                conn.execute(
-                    "INSERT INTO resource_group_grant(resource_type, resource_key, user_group_id)"
-                    " VALUES (?, ?, ?)",
-                    (resource_type, resource_key, group_id),
-                )
+    def replace(
+        self,
+        resource_type: str,
+        resource_key: str,
+        group_ids: list[str],
+        *,
+        conn: Any | None = None,
+    ) -> None:
+        if conn is not None:
+            replace_group_grants(conn, resource_type, resource_key, group_ids)
+            return
+        with self._db.transaction() as tx:
+            replace_group_grants(tx, resource_type, resource_key, group_ids)
 
     def delete_resource(self, resource_type: str, resource_key: str) -> None:
         with self._db.transaction() as conn:

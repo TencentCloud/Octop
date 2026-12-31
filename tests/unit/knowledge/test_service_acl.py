@@ -186,7 +186,7 @@ def test_preview_ocr_cached_before_and_after_indexing(
     monkeypatch.setattr(service_module, "optional_ocr_extractor", lambda _: ocr)
     preview = service.preview_document(kb.id, doc.id, actor_user_id=owner)
     assert preview["text"] == "发票" * 100_000
-    assert service._blobs().read_parsed_text(kb.id, doc.id) == "发票" * 100_001
+    assert service._blobs().read_parsed_text(kb.id, doc.id) == "发票" * 100_000
 
     def unexpected(*args, **kwargs):
         pytest.fail("cache hit must not fetch, parse or initialize OCR")
@@ -600,8 +600,9 @@ def _two_bases(service: KnowledgeService) -> tuple[int, str, str]:
         if not row.is_dir:
             KnowledgeIndex(kb_id).replace_doc_chunks(row.id, [f"text of {row.path}"], [[1.0, 0.0]])
             repo.update_document(row.id, status="ready", chunk_count=1)
-    repo.update_base(kb_id, embedding_dim=2)
+    repo.update_base(kb_id, embedding_model="model", embedding_dim=2)
     target = service.create_base(owner_user_id=owner, name="Target")
+    repo.update_base(target.id, embedding_model="model", embedding_dim=2)
     service.create_folder(target.id, actor_user_id=owner, path="inbox")
     return owner, kb_id, target.id
 
@@ -698,10 +699,23 @@ def test_move_folder_to_another_base_takes_its_subtree(service: KnowledgeService
     assert (repo.get_base(kb_id).doc_count, repo.get_base(target_id).doc_count) == (0, 2)
 
 
-def test_move_to_a_base_with_another_model_indexes_again(service: KnowledgeService) -> None:
+@pytest.mark.parametrize(
+    ("source_model", "source_dim", "target_model", "target_dim"),
+    [
+        ("model", 2, "other-model", 2),
+        ("", 2, "", 2),
+        ("model", 2, "model", 3),
+        ("model", 2, "model", 0),
+        ("model", 0, "model", 0),
+    ],
+)
+def test_move_without_matching_known_embeddings_indexes_again(
+    service: KnowledgeService, source_model, source_dim, target_model, target_dim
+) -> None:
     owner, kb_id, target_id = _two_bases(service)
     repo = service._services.knowledge_repo
-    repo.update_base(target_id, embedding_model="other-model")
+    repo.update_base(kb_id, embedding_model=source_model, embedding_dim=source_dim)
+    repo.update_base(target_id, embedding_model=target_model, embedding_dim=target_dim)
     doc = repo.get_document_by_path(kb_id, "notes/readme.md")
 
     moved = service.move_document(

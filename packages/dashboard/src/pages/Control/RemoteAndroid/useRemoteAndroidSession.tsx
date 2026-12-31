@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo } from "react";
 import type { ReactNode } from "react";
 import { Button, Select, Space, Spin, Tooltip, cn } from "@octop/ui";
 import { message } from "@/utils/message";
@@ -108,7 +108,18 @@ export function useRemoteAndroidSession(base: RemoteAndroidPanels) {
         onActionResult: (result) => handleStreamActionResultRef.current(result),
       },
     );
-  }, [connect, device, streamQuality, t]);
+  }, [
+    canvasRef,
+    connect,
+    device,
+    handleStreamActionResultRef,
+    screenSizeRef,
+    setFrameReady,
+    setStreamSize,
+    streamDesiredRef,
+    streamQuality,
+    t,
+  ]);
 
   const handleStreamQualityChange = useCallback(
     (next: StreamQualityPreset) => {
@@ -154,7 +165,18 @@ export function useRemoteAndroidSession(base: RemoteAndroidPanels) {
         );
       }
     },
-    [connect, device, streamStatus],
+    [
+      canvasRef,
+      connect,
+      device,
+      handleStreamActionResultRef,
+      screenSizeRef,
+      setFrameReady,
+      setStreamQuality,
+      setStreamSize,
+      streamDesiredRef,
+      streamStatus,
+    ],
   );
 
   const handleStreamActionResult = useCallback(
@@ -190,33 +212,38 @@ export function useRemoteAndroidSession(base: RemoteAndroidPanels) {
         );
       }
     },
-    [device, handleConnect, loadDeviceInfo, t],
+    [device, handleConnect, loadDeviceInfo, setStreamSize, t],
   );
 
   useEffect(() => {
     handleStreamActionResultRef.current = handleStreamActionResult;
-  }, [handleStreamActionResult]);
+  }, [handleStreamActionResult, handleStreamActionResultRef]);
   const handleDisconnect = useCallback(() => {
     streamDesiredRef.current = false;
     disconnect();
     clearCanvas(canvasRef.current);
     setFrameReady(false);
     setStreamSize({ width: 0, height: 0 });
-  }, [disconnect]);
+  }, [canvasRef, disconnect, setFrameReady, setStreamSize, streamDesiredRef]);
 
   // Pause/resume when the hub tab is hidden so phone/desktop don't stream at once.
-  useEffect(() => {
-    if (!isVisible) {
-      disconnect();
-      clearCanvas(canvasRef.current);
-      setFrameReady(false);
-      return;
-    }
+  const reconnectIfDesired = useEffectEvent(() => {
     if (streamDesiredRef.current && device) {
       handleConnect();
     }
-    // handleConnect identity changes often; only react to visibility/device.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  const clearStreamCanvas = useEffectEvent(() => {
+    clearCanvas(canvasRef.current);
+    setFrameReady(false);
+  });
+
+  useEffect(() => {
+    if (!isVisible) {
+      disconnect();
+      clearStreamCanvas();
+      return;
+    }
+    reconnectIfDesired();
   }, [isVisible, device, disconnect]);
 
   const sendRailKey = useCallback(
@@ -252,7 +279,7 @@ export function useRemoteAndroidSession(base: RemoteAndroidPanels) {
     } catch {
       message.error(t("remoteAndroid.screenshotFailed", "Screenshot failed"));
     }
-  }, [device, frameReady, t]);
+  }, [canvasRef, device, frameReady, t]);
 
   const phoneTabOptions = useMemo(
     () =>

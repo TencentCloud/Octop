@@ -18,9 +18,8 @@ import {
  */
 export function useKnowledgeBrowserState(
   capability: KnowledgeCapability | null,
+  capabilityStatus: KnowledgeCapabilityStatus,
 ) {
-  const [capabilityStatus, setCapabilityStatus] =
-    useState<KnowledgeCapabilityStatus>("idle");
   const browsingMode = resolveBrowsingMode(capability, capabilityStatus);
   const [documentQuery, setDocumentQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -150,7 +149,6 @@ export function useKnowledgeBrowserState(
 
   return {
     capabilityStatus,
-    setCapabilityStatus,
     browsingMode,
     documentQuery,
     setDocumentQuery,

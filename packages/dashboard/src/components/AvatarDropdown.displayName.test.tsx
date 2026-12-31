@@ -16,6 +16,7 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => vi.fn(),
+  useLocation: () => ({ pathname: "/chat" }),
 }));
 
 vi.mock("../hooks/useUserRole", () => ({

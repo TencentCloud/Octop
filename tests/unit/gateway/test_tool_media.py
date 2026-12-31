@@ -1111,3 +1111,118 @@ def test_enrich_history_tool_media_skips_plain_text_inference_for_non_delivery_t
     parsed_shot = json.loads(blocks[2]["output"])
     assert isinstance(parsed_shot, list)
     assert parsed_shot[1]["type"] == "image"
+
+
+@pytest.mark.asyncio
+async def test_inline_base64_image_offloaded_to_workspace_preview_url(tmp_path: Path) -> None:
+    import base64
+
+    from langchain_core.messages import ToolMessage
+
+    raw_png = b"\x89PNG\r\n\x1a\n" + b"x" * 2048
+    encoded = base64.b64encode(raw_png).decode("ascii")
+    workspace = _workspace(str(tmp_path))
+
+    msg_v1 = ToolMessage(
+        content=[{"type": "image", "base64": encoded, "mime_type": "image/png"}],
+        name="desktop_screenshot",
+        tool_call_id="tc_1",
+    )
+    msg_source = {
+        "name": "desktop_screenshot",
+        "content": [
+            {
+                "type": "image",
+                "source": {"type": "base64", "media_type": "image/jpeg", "data": encoded},
+            }
+        ],
+    }
+
+    enriched = await enrich_tool_result_with_backend(
+        {"type": "tool_result", "messages": [msg_v1, msg_source]},
+        agent_id="A1",
+        workspace=workspace,
+    )
+
+    # Original ToolMessage is untouched for the LLM graph state.
+    assert msg_v1.content[0]["base64"] == encoded  # type: ignore[index]
+
+    out_v1 = enriched["messages"][0].content[0]
+    assert "base64" not in out_v1
+    assert out_v1["preview_url"].startswith("/api/agents/A1/media/preview?")
+    assert out_v1["path"].startswith("outbound/")
+    assert (tmp_path / out_v1["path"]).read_bytes() == raw_png
+
+    out_src = enriched["messages"][1]["content"][0]
+    assert out_src["source"]["type"] == "url"
+    assert "data" not in out_src["source"]
+    assert out_src["preview_url"].startswith("/api/agents/A1/media/preview?")
+
+    frames = [
+        f
+        async for f in attachment_frames_from_tool_result(
+            enriched,
+            agent_id="A1",
+            workspace=workspace,
+        )
+    ]
+    assert len(frames) == 2
+    assert all("data" not in f and f["preview_url"].startswith("/api/agents/A1/") for f in frames)
+
+
+@pytest.mark.asyncio
+async def test_enrich_tool_result_clears_artifact_on_copy_only(tmp_path: Path) -> None:
+    from langchain_core.messages import ToolMessage
+
+    workspace = _workspace(str(tmp_path))
+    msg = ToolMessage(
+        content="ok",
+        artifact={"raw_image": "A" * 500_000},
+        name="get_app_state",
+        tool_call_id="tc_art",
+    )
+    enriched = await enrich_tool_result_with_backend(
+        {"type": "tool_result", "messages": [msg]},
+        agent_id="A1",
+        workspace=workspace,
+    )
+    assert msg.artifact == {"raw_image": "A" * 500_000}
+    assert enriched["messages"][0].artifact is None
+
+
+def test_slim_state_chunk_strips_message_bodies_and_keeps_usage_meta() -> None:
+    from langchain_core.messages import AIMessage, ToolMessage
+
+    from octop.infra.gateway.process.stream_project import slim_state_chunk_for_dashboard
+
+    huge_b64 = "B" * 2_000_000
+    tool_msg = ToolMessage(
+        content=[{"type": "image", "base64": huge_b64, "mime_type": "image/png"}],
+        name="get_app_state",
+        tool_call_id="tc_big",
+        id="msg_tool",
+    )
+    ai_msg = AIMessage(
+        content="thinking",
+        id="msg_ai",
+        usage_metadata={"input_tokens": 1234, "output_tokens": 56, "total_tokens": 1290},
+        additional_kwargs={"context_usage": {"decision_saved": 3}, "other": "drop"},
+    )
+
+    for ctype in ("state_update", "state_snapshot"):
+        chunk = {
+            "type": ctype,
+            "node": "CheckpointTsMiddleware.before_model",
+            "data": {"messages": [tool_msg, ai_msg]},
+        }
+        slim = slim_state_chunk_for_dashboard(chunk)
+
+        # Original messages untouched.
+        assert tool_msg.content[0]["base64"] == huge_b64  # type: ignore[index]
+        slim_msgs = slim["data"]["messages"]
+        assert slim_msgs[0] == {"id": "msg_tool"}
+        assert slim_msgs[1] == {
+            "id": "msg_ai",
+            "usage_metadata": {"input_tokens": 1234, "output_tokens": 56, "total_tokens": 1290},
+            "additional_kwargs": {"context_usage": {"decision_saved": 3}},
+        }

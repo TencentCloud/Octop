@@ -5,6 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  useLayoutEffect,
 } from "react";
 import { createPortal } from "react-dom";
 import { Button, Tooltip, cn } from "@octop/ui";
@@ -164,7 +165,9 @@ export default function AssistantFrame({
     loadGeo(storageKey, legacySize, defaultDockWidth),
   );
   const geoRef = useRef(geo);
-  geoRef.current = geo;
+  useLayoutEffect(() => {
+    geoRef.current = geo;
+  });
   const dragRef = useRef<{
     pointerId: number;
     startX: number;

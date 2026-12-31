@@ -85,7 +85,7 @@ describe("<CandidatesReview />", () => {
     const promoteBtn = screen.getByRole("button", { name: /采\s*纳/ });
     await user.click(promoteBtn);
 
-    // Popconfirm okText and inline action text are both the same label; antd may add spacing, so match loosely.
+    // Popconfirm okText and inline action text are both the same label; spacing may differ, so match loosely.
     const allRecord = await screen.findAllByRole("button", {
       name: /采\s*纳/,
     });

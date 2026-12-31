@@ -33,6 +33,8 @@ export interface TerminalSession {
   id: string;
   /** Agent this shell is rooted at. Captured at connect time, reused on reconnect. */
   agentId: string;
+  /** Optional project workspace id (overrides agent home cwd). */
+  workspaceId?: string | null;
   ws: WebSocket | null;
   connState: TerminalConnState;
   /** True once the shell exited — suppresses auto-reconnect. */
@@ -104,10 +106,16 @@ function generateId(): string {
   return `t-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function buildWsUrl(agentId: string, sessionId: string): string {
+function buildWsUrl(
+  agentId: string,
+  sessionId: string,
+  workspaceId?: string | null,
+): string {
   const token = getAuthToken();
   const base = resolveWsUrl(
-    `/api/agents/${encodeURIComponent(agentId)}/terminal/ws`,
+    workspaceId
+      ? `/api/workspaces/${encodeURIComponent(workspaceId)}/terminal/ws`
+      : `/api/agents/${encodeURIComponent(agentId)}/terminal/ws`,
   );
   const params = new URLSearchParams();
   if (token) params.set("token", token);
@@ -132,10 +140,15 @@ function pickAgentId(
   return resolve(session.agentId) || resolve(currentAgentId);
 }
 
-function emptySession(id: string, agentId = ""): TerminalSession {
+function emptySession(
+  id: string,
+  agentId = "",
+  workspaceId: string | null = null,
+): TerminalSession {
   return {
     id,
     agentId,
+    workspaceId,
     ws: null,
     connState: "connecting",
     exited: false,
@@ -232,7 +245,7 @@ function scheduleReconnect(session: TerminalSession) {
 }
 
 function openWs(session: TerminalSession) {
-  if (!session.agentId) {
+  if (!session.agentId && !session.workspaceId) {
     setConnState(session, "disconnected");
     return;
   }
@@ -245,7 +258,9 @@ function openWs(session: TerminalSession) {
   }
   let ws: WebSocket;
   try {
-    ws = new WebSocket(buildWsUrl(session.agentId, session.id));
+    ws = new WebSocket(
+      buildWsUrl(session.agentId, session.id, session.workspaceId),
+    );
   } catch (err) {
     console.error("[Terminal] Failed to create WebSocket:", err);
     setConnState(session, "error");
@@ -426,14 +441,22 @@ function reconcileAgentIds(
   }
 }
 
-function connect(id: string, agentId: string, cbs: TerminalCallbacks) {
+function connect(
+  id: string,
+  agentId: string,
+  cbs: TerminalCallbacks,
+  workspaceId: string | null = null,
+) {
   ensureHydrated();
   const session = sessions.get(id);
   if (!session) return;
 
   session.listeners.add(cbs);
+  const nextWorkspaceId = workspaceId ?? null;
+  const workspaceChanged = (session.workspaceId ?? null) !== nextWorkspaceId;
+  session.workspaceId = nextWorkspaceId;
 
-  if (validAgentIds.size > 0) {
+  if (!nextWorkspaceId && validAgentIds.size > 0) {
     session.agentId = pickAgentId(session, agentId, validAgentIds);
     if (!session.agentId) {
       setConnState(session, "disconnected");
@@ -441,10 +464,20 @@ function connect(id: string, agentId: string, cbs: TerminalCallbacks) {
     }
   } else {
     session.agentId = agentId || session.agentId;
-    if (!session.agentId) {
+    if (!session.agentId && !nextWorkspaceId) {
       setConnState(session, "disconnected");
       return;
     }
+  }
+
+  if (workspaceChanged && session.ws) {
+    try {
+      session.ws.close();
+    } catch {
+      // ignore
+    }
+    session.ws = null;
+    session.scrollback = "";
   }
 
   cbs.onStateChange?.(session.connState);
@@ -632,8 +665,12 @@ export function useTerminal() {
       [],
     ),
     connect: useCallback(
-      (id: string, agentId: string, cbs: TerminalCallbacks) =>
-        connect(id, agentId, cbs),
+      (
+        id: string,
+        agentId: string,
+        cbs: TerminalCallbacks,
+        workspaceId?: string | null,
+      ) => connect(id, agentId, cbs, workspaceId ?? null),
       [],
     ),
     unbind: useCallback(

@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { App, Modal, Spin, Tree, type TreeDataNode } from "@octop/ui";
+import {
+  Modal,
+  Spin,
+  Tree,
+  type TreeDataNode,
+  message,
+  useCommittedRef,
+} from "@octop/ui";
 import { Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -91,11 +98,7 @@ export function KnowledgeMoveModal({
   onForbidden,
 }: KnowledgeMoveModalProps) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
-  const tRef = useRef(t);
-  tRef.current = t;
-  const messageRef = useRef(message);
-  messageRef.current = message;
+  const tRef = useCommittedRef(t);
   const [destination, setDestination] = useState<{
     kbId: string;
     path: string;
@@ -114,10 +117,8 @@ export function KnowledgeMoveModal({
   const generationRef = useRef(0);
   const controllersRef = useRef(new Set<AbortController>());
   const inflightRef = useRef(new Map<string, Promise<void>>());
-  const foldersByKeyRef = useRef(foldersByKey);
-  foldersByKeyRef.current = foldersByKey;
-  const legacyDocsByBaseRef = useRef(legacyDocsByBase);
-  legacyDocsByBaseRef.current = legacyDocsByBase;
+  const foldersByKeyRef = useCommittedRef(foldersByKey);
+  const legacyDocsByBaseRef = useCommittedRef(legacyDocsByBase);
 
   const abortAll = useCallback(() => {
     generationRef.current += 1;
@@ -217,7 +218,7 @@ export function KnowledgeMoveModal({
           if (isForbiddenApiError(error)) {
             onForbidden?.(kbId);
           }
-          messageRef.current.error(
+          message.error(
             apiErrorMessage(
               error,
               tRef.current("knowledgeBases.loadFailed"),
@@ -233,7 +234,7 @@ export function KnowledgeMoveModal({
       inflightRef.current.set(dedupeKey, task);
       return task;
     },
-    [browsingMode, onForbidden],
+    [browsingMode, onForbidden, tRef],
   );
 
   const loadLegacyBaseDocs = useCallback(
@@ -261,7 +262,7 @@ export function KnowledgeMoveModal({
           if (isForbiddenApiError(error)) {
             onForbidden?.(kbId);
           }
-          messageRef.current.error(
+          message.error(
             apiErrorMessage(
               error,
               tRef.current("knowledgeBases.loadFailed"),
@@ -280,7 +281,7 @@ export function KnowledgeMoveModal({
       inflightRef.current.set(dedupeKey, task);
       return task;
     },
-    [browsingMode, onForbidden],
+    [browsingMode, legacyDocsByBaseRef, onForbidden, tRef],
   );
 
   useEffect(() => {

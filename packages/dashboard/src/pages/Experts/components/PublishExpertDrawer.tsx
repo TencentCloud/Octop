@@ -158,13 +158,13 @@ export default function PublishExpertDrawer({
         style={{ width: 520, maxWidth: "100vw" }}
       >
         <SheetHeader className="shrink-0 border-b border-border pr-12">
-          <SheetTitle className="min-w-0 truncate text-base leading-none">
+          <SheetTitle className="min-w-0 truncate text-base leading-6">
             {mode === "refresh"
               ? t("experts.published.update")
               : t("experts.published.drawerTitle")}
           </SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
           <div className="flex flex-col gap-0">
             {prefillLoading ? (
               <div className="flex justify-center pt-2 pb-3">

@@ -3,15 +3,18 @@
  *
  * Drives octop's ``/agents/{aid}/channels`` CRUD + ``/test`` endpoints with
  * finnie-style state management (loading flag, in-place optimistic updates,
- * antd ``message`` toasts). Drop-in replacement for finnie's flat-config
+ * ``message`` toasts). Drop-in replacement for finnie's flat-config
  * ``useChannels`` — the page-level component need only swap the data shape
  * (a list of ``ChannelRow`` per agent, keyed by id, instead of a
  * ``ChannelKind → SingleChannelConfig`` map).
  */
-import { useCallback, useEffect } from "react";
+import { useCallback, useMemo, type SetStateAction, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { request } from "@/api/request";
-import { useAsyncResource } from "@/hooks/useAsyncResource";
+import { useAppQueryClient } from "@/query/queryClient";
+import { queryKeys } from "@/query/queryKeys";
+import { apiErrorMessage } from "@/utils/apiError";
 import { showApiError } from "@/utils/showApiToast";
 
 import { message } from "@/utils/message";
@@ -74,27 +77,49 @@ export interface ChannelPatchBody {
   enabled?: boolean;
 }
 
+const EMPTY_CHANNELS: ChannelRow[] = [];
+
 export function useChannels(agentId: string | null) {
   const { t } = useTranslation();
+  const qc = useAppQueryClient();
+  const queryKey = useMemo(() => queryKeys.channels.list(agentId), [agentId]);
 
-  const {
-    data: channels,
-    loading,
-    refresh: fetchChannels,
-    setData: setChannels,
-  } = useAsyncResource<ChannelRow[]>(
-    [],
-    async () => {
-      const data = await request<ChannelRow[]>(`/agents/${agentId}/channels`);
-      return data ?? [];
-    },
-    [agentId],
+  const query = useQuery(
     {
-      enabled: !!agentId,
-      errorFallback: t("channels.loadFailed"),
-      t,
-      logLabel: "Channels",
+      queryKey,
+      enabled: Boolean(agentId),
+      queryFn: async () => {
+        try {
+          const data = await request<ChannelRow[]>(
+            `/agents/${agentId}/channels`,
+          );
+          return data ?? [];
+        } catch (error) {
+          console.error("[Channels]", error);
+          message.error(apiErrorMessage(error, t("channels.loadFailed"), t));
+          throw error;
+        }
+      },
     },
+    qc,
+  );
+
+  const channels = query.data ?? EMPTY_CHANNELS;
+  const loading = Boolean(agentId) && query.isFetching;
+
+  const fetchChannels = useCallback(async () => {
+    if (!agentId) return;
+    await qc.invalidateQueries({ queryKey });
+  }, [agentId, qc, queryKey]);
+
+  const setChannels = useCallback(
+    (updater: SetStateAction<ChannelRow[]>) => {
+      qc.setQueryData<ChannelRow[]>(queryKey, (prev) => {
+        const current = prev ?? [];
+        return typeof updater === "function" ? updater(current) : updater;
+      });
+    },
+    [qc, queryKey],
   );
 
   const getChannel = useCallback(

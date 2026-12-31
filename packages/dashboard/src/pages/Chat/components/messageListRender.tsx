@@ -4,6 +4,7 @@ import type { HitlDecisionHandler } from "@/api/types/hitl";
 import type { ChatMessage } from "../hooks/useChat";
 import type { ComposerTagLookups } from "./UserMessageComposerTags";
 import MessageBubble from "./MessageBubble";
+import ProjectUserMessageBubble from "./ProjectUserMessageBubble";
 import AssistantTurnView from "./AssistantTurnView";
 import { isLiveAssistantTurn } from "./liveAssistantTurn";
 import { type MessageGroup } from "../utils/messageGrouping";
@@ -72,8 +73,21 @@ export interface MessageListProps {
   historyLoadingMore?: boolean;
   historyRefreshing?: boolean;
   /** Return false when the load did not start (caller must release any latch). */
-  onLoadMoreHistory?: () => boolean | void | Promise<boolean | void>;
+  onLoadMoreHistory?: (
+    limit?: number,
+  ) => boolean | void | Promise<boolean | void>;
+  onLoadNewerHistory?: (
+    limit?: number,
+  ) => boolean | void | Promise<boolean | void>;
+  historyHasNewer?: boolean;
   onRefreshHistory?: () => void;
+  pauseAutoScroll?: boolean;
+  targetAnchorKey?: string | null;
+  findHost?: HTMLElement | null;
+  historyError?: boolean;
+  anchorStale?: boolean;
+  anchorNotice?: "stale" | "empty" | "generation" | null;
+  onBackToLatest?: () => void;
   isStreaming?: boolean;
   /** Speakers still generating (tool gaps after composer unlock). */
   liveSpeakers?: ReadonlyArray<string>;
@@ -94,6 +108,8 @@ export interface MessageListProps {
   shellCommandDisabled?: boolean;
   shellCommandDisabledTitle?: string;
   compactProcess?: boolean;
+  /** Use dedicated Project Mode rich-text user message bubbles. */
+  projectStyle?: boolean;
   /** Notify chat chrome when the in-thread turn rail is shown (for gutter align). */
   onTurnRailVisibilityChange?: (visible: boolean) => void;
   /** Optional inline turn status notice rendered below the last message. */
@@ -123,7 +139,9 @@ export interface GroupRenderContext {
   shellCommandDisabled?: boolean;
   shellCommandDisabledTitle?: string;
   compactProcess?: boolean;
+  projectStyle?: boolean;
   registerBubbleRef: (messageId: string, el: HTMLDivElement | null) => void;
+  targetAnchorKey?: string | null;
 }
 
 export function renderMessageGroup(
@@ -149,6 +167,12 @@ export function renderMessageGroup(
       return (
         <div
           data-message-id={msg.id}
+          data-anchor-key={msg.anchorKey}
+          data-search-anchor={
+            ctx.targetAnchorKey && msg.anchorKey === ctx.targetAnchorKey
+              ? "true"
+              : undefined
+          }
           data-role="assistant"
           ref={(el) => {
             ctx.registerBubbleRef(msg.id, el);
@@ -181,20 +205,36 @@ export function renderMessageGroup(
     return (
       <div
         data-message-id={msg.id}
+        data-anchor-key={msg.anchorKey}
+        data-search-anchor={
+          ctx.targetAnchorKey && msg.anchorKey === ctx.targetAnchorKey
+            ? "true"
+            : undefined
+        }
         data-role={msg.role}
         ref={(el) => {
           ctx.registerBubbleRef(msg.id, el);
         }}
       >
-        <MessageBubble
-          message={msg}
-          agentId={ctx.agentId}
-          composerLookups={ctx.composerLookups}
-          onRegenerate={ctx.onRegenerate}
-          onDisableStreamUsage={ctx.onDisableStreamUsage}
-          onEditUserMessage={ctx.onEditUserMessage}
-          onWithdrawSteer={ctx.onWithdrawSteer}
-        />
+        {ctx.projectStyle && msg.role === "user" ? (
+          <ProjectUserMessageBubble
+            message={msg}
+            agentId={ctx.agentId}
+            composerLookups={ctx.composerLookups}
+            onEditUserMessage={ctx.onEditUserMessage}
+            onWithdrawSteer={ctx.onWithdrawSteer}
+          />
+        ) : (
+          <MessageBubble
+            message={msg}
+            agentId={ctx.agentId}
+            composerLookups={ctx.composerLookups}
+            onRegenerate={ctx.onRegenerate}
+            onDisableStreamUsage={ctx.onDisableStreamUsage}
+            onEditUserMessage={ctx.onEditUserMessage}
+            onWithdrawSteer={ctx.onWithdrawSteer}
+          />
+        )}
       </div>
     );
   }
@@ -204,6 +244,18 @@ export function renderMessageGroup(
     <div
       key={groupKey}
       data-message-id={group.messages[0]?.id}
+      data-anchor-key={
+        ctx.targetAnchorKey &&
+        group.messages.some((msg) => msg.anchorKey === ctx.targetAnchorKey)
+          ? ctx.targetAnchorKey
+          : group.messages.find((msg) => msg.anchorKey)?.anchorKey
+      }
+      data-search-anchor={
+        ctx.targetAnchorKey &&
+        group.messages.some((msg) => msg.anchorKey === ctx.targetAnchorKey)
+          ? "true"
+          : undefined
+      }
       data-role="assistant"
       ref={(el) => {
         for (const msg of group.messages) {

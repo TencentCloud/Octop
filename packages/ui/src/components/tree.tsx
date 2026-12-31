@@ -14,7 +14,7 @@ import { ChevronRight } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Portal, useDismiss, useFloating } from "../lib/floating";
 import { Checkbox } from "./controls";
-import { XIcon } from "./icons";
+import { LoadingIcon, XIcon } from "./icons";
 
 export type TreeProps = {
   treeData?: TreeDataNode[];
@@ -43,9 +43,9 @@ export type TreeProps = {
   titleRender?: (node: any) => ReactNode;
   fieldNames?: Record<string, string>;
   checkStrictly?: boolean;
+  height?: number | string;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
 };
 
 export interface TreeDataNode {
@@ -100,11 +100,13 @@ export function Tree({
   showIcon,
   checkStrictly,
   draggable,
+  allowDrop,
   loadData,
   onDrop,
   onDoubleClick,
   onRightClick,
   switcherIcon,
+  height,
   className,
   style,
   ...rest
@@ -148,6 +150,11 @@ export function Tree({
         nodeDraggable?: (node: TreeDataNode) => boolean;
       }
     | ((node: TreeDataNode) => boolean);
+  allowDrop?: (info: {
+    dragNode: TreeDataNode;
+    dropNode: TreeDataNode;
+    dropPosition: number;
+  }) => boolean;
   loadData?: (node: TreeDataNode) => Promise<unknown> | unknown;
   onDrop?: (info: {
     event: React.DragEvent;
@@ -163,18 +170,27 @@ export function Tree({
     node: TreeDataNode;
   }) => void;
   switcherIcon?: ReactNode;
+  height?: number | string;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
-}) {
+} & Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "onSelect" | "onDrop" | "onDoubleClick" | "draggable" | "style" | "className"
+>) {
   void fieldNames;
   void showIcon;
   void checkStrictly;
-  void draggable;
-  void onDrop;
-  void onDoubleClick;
-  void onRightClick;
   void switcherIcon;
+  const dragNodeRef = useRef<TreeDataNode | null>(null);
+  const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
+  const isNodeDraggable = (node: TreeDataNode): boolean => {
+    if (!draggable || node.disabled) return false;
+    if (typeof draggable === "function") return draggable(node);
+    if (typeof draggable === "object") {
+      return draggable.nodeDraggable ? draggable.nodeDraggable(node) : true;
+    }
+    return true;
+  };
   const [innerChecked, setInnerChecked] = useState<string[]>(
     defaultCheckedKeys ?? [],
   );
@@ -270,11 +286,59 @@ export function Tree({
               }
             }}
             className={cn(
-              "group flex items-center gap-1 rounded-sm py-1 pr-2 transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+              "group flex items-center gap-1 rounded-sm py-1 pr-2 transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12 focus-visible:outline-none",
               isSelected && "bg-accent text-accent-foreground",
+              dropTargetKey === node.key &&
+                "ring-2 ring-primary/60 bg-accent/60",
               blockNode && "w-full",
               node.disabled && "opacity-50",
             )}
+            draggable={isNodeDraggable(node) || undefined}
+            onDragStart={(event) => {
+              if (!isNodeDraggable(node)) return;
+              dragNodeRef.current = node;
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", node.key);
+            }}
+            onDragOver={(event) => {
+              const dragNode = dragNodeRef.current;
+              if (!dragNode || dragNode.key === node.key) return;
+              const allowed = allowDrop
+                ? allowDrop({ dragNode, dropNode: node, dropPosition: 0 })
+                : true;
+              if (!allowed) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+              if (dropTargetKey !== node.key) setDropTargetKey(node.key);
+            }}
+            onDragLeave={() => {
+              if (dropTargetKey === node.key) setDropTargetKey(null);
+            }}
+            onDragEnd={() => {
+              dragNodeRef.current = null;
+              setDropTargetKey(null);
+            }}
+            onDrop={(event) => {
+              const dragNode = dragNodeRef.current;
+              dragNodeRef.current = null;
+              setDropTargetKey(null);
+              if (!dragNode || dragNode.key === node.key) return;
+              const allowed = allowDrop
+                ? allowDrop({ dragNode, dropNode: node, dropPosition: 0 })
+                : true;
+              if (!allowed) return;
+              event.preventDefault();
+              onDrop?.({
+                event,
+                node,
+                dragNode,
+                dragNodesKeys: [dragNode.key],
+                dropPosition: 0,
+                dropToGap: false,
+              });
+            }}
+            onDoubleClick={(event) => onDoubleClick?.(event, node)}
+            onContextMenu={(event) => onRightClick?.({ event, node })}
             style={{ paddingLeft: depth * 16 + 2 }}
           >
             {canExpand ? (
@@ -336,7 +400,11 @@ export function Tree({
       role="tree"
       aria-multiselectable={multiple || undefined}
       className={cn("w-full text-sm", className)}
-      style={style}
+      style={
+        height === undefined
+          ? style
+          : { ...style, maxHeight: height, overflowY: "auto" }
+      }
       {...rest}
     >
       {renderNodes(treeData)}
@@ -382,7 +450,7 @@ function nodeText(node: TreeDataNode): string {
 
 /**
  * Keep a node when it matches, or when a descendant matches (so the path to a
- * hit stays visible). A matching node keeps its whole subtree, like antd.
+ * hit stays visible). A matching node keeps its whole subtree.
  */
 function filterNodes(
   nodes: TreeDataNode[],
@@ -406,6 +474,7 @@ export function TreeSelect({
   treeData = [],
   placeholder = "Please select",
   disabled,
+  loading,
   allowClear,
   treeDefaultExpandAll,
   treeCheckable,
@@ -435,6 +504,7 @@ export function TreeSelect({
   treeData?: TreeSelectNode[];
   placeholder?: ReactNode;
   disabled?: boolean;
+  loading?: boolean;
   allowClear?: boolean;
   treeDefaultExpandAll?: boolean;
   treeCheckable?: boolean;
@@ -462,8 +532,10 @@ export function TreeSelect({
   getPopupContainer?: (node: HTMLElement) => HTMLElement;
   className?: string;
   style?: CSSProperties;
-  [key: string]: any;
-}) {
+} & Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "onChange" | "defaultValue" | "style" | "className"
+>) {
   void getPopupContainer;
   const [inner, setInner] = useState(defaultValue ?? "");
   const current = value ?? inner;
@@ -476,7 +548,7 @@ export function TreeSelect({
   const pressOpenedRef = useRef(false);
   const autoId = useId();
   const listboxId = `octop-treeselect-${autoId}`;
-  // antd's default is "match the trigger", with a numeric value meaning a
+  // Default is "match the trigger", with a numeric value meaning a
   // minimum width instead (a chip trigger is narrower than its tree).
   const matchWidth =
     popupMatchSelectWidth === undefined || popupMatchSelectWidth === true;
@@ -552,7 +624,7 @@ export function TreeSelect({
     [onTreeExpand, treeExpandedKeys],
   );
 
-  /** Only DOM-safe props reach the wrapper; the rest are antd compat knobs. */
+  /** Only DOM-safe props reach the wrapper; the rest are compat knobs. */
   const domProps = Object.fromEntries(
     Object.entries(rest).filter(
       ([key]) =>
@@ -585,8 +657,9 @@ export function TreeSelect({
           if (!open) inputRef.current?.focus();
         }}
         className={cn(
-          "flex h-9 w-full cursor-pointer items-center gap-2 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs transition-[color,box-shadow] dark:bg-input/30 dark:hover:bg-input/50",
-          open && "border-ring ring-[3px] ring-ring/50",
+          "flex h-9 w-full cursor-pointer items-center gap-2 rounded-[8px] border border-input bg-background-primary-default px-3 text-sm shadow-(--shadow-surface) transition-[color,border-color,box-shadow,background-color] duration-150 hover:border-border-button-hover focus-within:border-(--border-strong) focus-within:ring-2 focus-within:ring-black/8 dark:hover:bg-(--chip) dark:focus-within:ring-white/12",
+          open &&
+            "border-(--border-strong) ring-2 ring-black/8 dark:ring-white/12",
           disabled && "cursor-not-allowed opacity-50",
         )}
       >
@@ -628,7 +701,9 @@ export function TreeSelect({
             showSearch && !open && "absolute inset-0 size-full opacity-0",
           )}
         />
-        {allowClear && current ? (
+        {loading ? (
+          <LoadingIcon className="size-3.5 animate-spin text-muted-foreground" />
+        ) : allowClear && current ? (
           <button
             type="button"
             aria-label="clear"
@@ -685,6 +760,4 @@ export function TreeSelect({
   );
 }
 
-export type TreeSelectProps = Parameters<typeof TreeSelect>[0] & {
-  [key: string]: any;
-};
+export type TreeSelectProps = Parameters<typeof TreeSelect>[0];

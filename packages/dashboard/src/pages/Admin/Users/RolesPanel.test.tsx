@@ -66,6 +66,7 @@ const ROLE_FIXTURE: UserRole = {
   immutable: false,
   workspace_root_dir: null,
   token_quota: 5_000_000,
+  token_period: null,
   max_agents: 3,
   allowed_backend_types: null,
   default_backend_type: null,
@@ -81,6 +82,7 @@ describe("buildRolePatchPayload", () => {
     limit_workspace_root: false,
     limit_token_quota: true,
     token_quota: 5_000_000,
+    token_period: "lifetime",
     limit_max_agents: true,
     max_agents: 3,
     limit_allowed_backend_types: false,
@@ -143,6 +145,26 @@ describe("buildRolePatchPayload", () => {
       ],
     });
     expect("permissions" in payload).toBe(false);
+  });
+
+  it("encodes a daily token period into the role policy value", () => {
+    const payload = buildRolePatchPayload(
+      {
+        ...initialValues,
+        token_period: "daily",
+      },
+      initialValues,
+      { workspaceRootAllowed: true },
+    );
+
+    expect(payload).toEqual({
+      user_role_name: "Analyst",
+      description: "Read-only analyst",
+      policies: [
+        { name: "token_quota", value: "5000000:daily" },
+        { name: "max_agents", value: "3" },
+      ],
+    });
   });
 });
 

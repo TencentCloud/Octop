@@ -22,6 +22,8 @@ from octop.infra.knowledge.files import (
 from octop.infra.knowledge.plane import postgres_database
 
 logger = logging.getLogger(__name__)
+# Previews display at most 200k chars; cap persisted cache to avoid giant CSV bloat.
+MAX_PARSED_PREVIEW_CHARS = 200_000
 
 
 def original_key(kb_id: str, doc_id: str) -> str:
@@ -33,7 +35,7 @@ def _parsed_key(kb_id: str, doc_id: str) -> str:
 
 
 def legacy_key(kb_id: str, doc_id: str, filename: str, blob_key: str = "") -> str:
-    """A renamed pre-v35 row can pin the *old* docs/ key, including no suffix."""
+    """A renamed pre-v36 row can pin the *old* docs/ key, including no suffix."""
     prefix = f"{kb_id}/docs/{doc_id}"
     tail = blob_key[len(prefix) :]
     if (
@@ -245,11 +247,12 @@ class KnowledgeBlobs:
 
     def write_parsed_text(self, kb_id: str, doc_id: str, text: str) -> None:
         key = _parsed_key(kb_id, doc_id)
+        payload = text[:MAX_PARSED_PREVIEW_CHARS].encode()
         if self._database is None:
-            _store_local(key, text.encode())
+            _store_local(key, payload)
         else:
             with _pg_raw_connection(self._database, self._pool) as conn:
-                _put(conn, kb_id, key, text.encode())
+                _put(conn, kb_id, key, payload)
 
     def cache_parsed_text(
         self, kb_id: str, doc_id: str, text: str, path: Path, before: os.stat_result

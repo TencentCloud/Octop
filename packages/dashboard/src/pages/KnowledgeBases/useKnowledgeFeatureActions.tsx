@@ -1,3 +1,4 @@
+import { message, Modal } from "@octop/ui";
 import {
   knowledgeBasesApi,
   type KnowledgeAdvancedSettings,
@@ -7,15 +8,18 @@ import { formatSizeGb } from "@/utils/embeddingDownload";
 import type { KnowledgeBasesState } from "./useKnowledgeBasesState";
 import type { KnowledgeBasesDerived } from "./useKnowledgeBasesDerived";
 import type { KnowledgeBasesLoaders } from "./useKnowledgeBasesLoaders";
+import { useKnowledgeDepsInstall } from "./useKnowledgeDepsInstall";
 
 export function useKnowledgeFeatureActions(
   kbPage: KnowledgeBasesState & KnowledgeBasesDerived & KnowledgeBasesLoaders,
 ) {
+  const depsInstall = useKnowledgeDepsInstall(kbPage);
   const {
     applyOnnxDownloadProgress,
     capability,
     catalog,
     featureBackend,
+    featureEnabled,
     featureEnabledDraft,
     featureModel,
     featureProviderId,
@@ -26,8 +30,6 @@ export function useKnowledgeFeatureActions(
     loadGraphOptions,
     loadOcrOptions,
     loadRerankOptions,
-    message,
-    modal,
     ocrBackend,
     ocrEnabledDraft,
     ocrModel,
@@ -76,9 +78,8 @@ export function useKnowledgeFeatureActions(
         ok: false,
         error: error instanceof Error ? error.message : String(error),
       });
-    } finally {
-      setOnnxProbing(false);
     }
+    setOnnxProbing(false);
   };
 
   const saveFeature = async (confirmed = false) => {
@@ -91,9 +92,8 @@ export function useKnowledgeFeatureActions(
         message.error(
           apiErrorMessage(error, t("knowledgeBases.featureSaveFailed"), t),
         );
-      } finally {
-        setFeatureSaving(false);
       }
+      setFeatureSaving(false);
       return;
     }
     if (!featureModel || (featureBackend === "remote" && !featureProviderId)) {
@@ -133,7 +133,7 @@ export function useKnowledgeFeatureActions(
           (capability.ocr?.model !== ocrModel ||
             capability.ocr?.provider_id !== ocrProviderId)))
     ) {
-      modal.confirm({
+      Modal.confirm({
         title: t("knowledgeBases.rebuildConfirmTitle"),
         content: t("knowledgeBases.rebuildConfirmDescription"),
         okText: t("common.confirm"),
@@ -143,32 +143,32 @@ export function useKnowledgeFeatureActions(
       return;
     }
     setFeatureSaving(true);
+    const payload = {
+      enabled: true,
+      backend: featureBackend,
+      model: featureModel,
+      provider_id: featureBackend === "remote" ? featureProviderId : "",
+      ocr_enabled: ocrEnabledDraft,
+      ocr_backend: ocrBackend,
+      ocr_model: ocrBackend === "remote" ? ocrModel : "rapidocr",
+      ocr_provider_id: ocrBackend === "remote" ? ocrProviderId : "",
+      rerank_enabled: rerankEnabledDraft,
+      rerank_provider_id: rerankProviderId ?? "",
+      rerank_model: rerankModel ?? "",
+      graph_enabled: graphEnabledDraft,
+      graph_provider_id: graphProviderId ?? "",
+      graph_model: graphModel ?? "",
+    };
     try {
-      const next = await knowledgeBasesApi.setFeature({
-        enabled: true,
-        backend: featureBackend,
-        model: featureModel,
-        provider_id: featureBackend === "remote" ? featureProviderId : "",
-        ocr_enabled: ocrEnabledDraft,
-        ocr_backend: ocrBackend,
-        ocr_model: ocrBackend === "remote" ? ocrModel : "rapidocr",
-        ocr_provider_id: ocrBackend === "remote" ? ocrProviderId : "",
-        rerank_enabled: rerankEnabledDraft,
-        rerank_provider_id: rerankProviderId ?? "",
-        rerank_model: rerankModel ?? "",
-        graph_enabled: graphEnabledDraft,
-        graph_provider_id: graphProviderId ?? "",
-        graph_model: graphModel ?? "",
-      });
+      const next = await knowledgeBasesApi.setFeature(payload);
       setCapability(next);
       message.success(t("knowledgeBases.featureEnabled"));
     } catch (error) {
       message.error(
         apiErrorMessage(error, t("knowledgeBases.featureSaveFailed"), t),
       );
-    } finally {
-      setFeatureSaving(false);
     }
+    setFeatureSaving(false);
   };
 
   const saveAdvancedSettings = async (settings: KnowledgeAdvancedSettings) => {
@@ -187,9 +187,8 @@ export function useKnowledgeFeatureActions(
           t,
         ),
       );
-    } finally {
-      setAdvancedSettingsSaving(false);
     }
+    setAdvancedSettingsSaving(false);
   };
 
   const openSettings = () => {
@@ -198,7 +197,7 @@ export function useKnowledgeFeatureActions(
     const selectedBackend = capability?.backend ?? "onnx";
     onnxExpandedRef.current = false;
     setOnnxExpanded(false);
-    setFeatureEnabledDraft(Boolean(capability?.feature_enabled));
+    setFeatureEnabledDraft(featureEnabled);
     setFeatureBackend(selectedBackend);
     setFeatureModel(selectedModel);
     setFeatureProviderId(capability?.provider_id || undefined);
@@ -213,6 +212,17 @@ export function useKnowledgeFeatureActions(
     setGraphProviderId(capability?.graph?.provider_id || undefined);
     setGraphModel(capability?.graph?.model || undefined);
     setFeatureModalOpen(true);
+    // Refresh dependency checks without resetting edits or replacing a newer save.
+    void knowledgeBasesApi
+      .getCapability(undefined, true)
+      .then((next) =>
+        setCapability((current) => (current === capability ? next : current)),
+      )
+      .catch((error) =>
+        message.error(
+          apiErrorMessage(error, t("knowledgeBases.loadFailed"), t),
+        ),
+      );
     void (async () => {
       const options = await loadEmbeddingOptions(false);
       const selectedInCatalog = Boolean(
@@ -241,7 +251,7 @@ export function useKnowledgeFeatureActions(
   const startOnnxDownload = async (modelId: string) => {
     const selected = catalog.find((model) => model.id === modelId);
     const size = formatSizeGb(selected?.size_gb);
-    modal.confirm({
+    Modal.confirm({
       title: t("models.localDownloadConfirmTitle"),
       content: t("models.localDownloadConfirmOnnx", {
         name: modelId,
@@ -249,9 +259,9 @@ export function useKnowledgeFeatureActions(
       }),
       okText: t("knowledgeBases.downloadModel"),
       cancelText: t("common.cancel"),
-      // Return void so antd closes this confirm immediately. An async onOk
+      // Return void so the modal closes this confirm immediately. An async onOk
       // stays open (OK button loading) until downloadOnnx settles, and
-      // modal.confirm is pinned at z-index 2000, above the progress dialog.
+      // Modal.confirm is pinned at z-index 2000, above the progress dialog.
       onOk: () => {
         setOnnxDownloading(true);
         setDownloadProgressModel(modelId);
@@ -280,6 +290,7 @@ export function useKnowledgeFeatureActions(
   };
 
   return {
+    ...depsInstall,
     runOnnxProbe,
     saveFeature,
     saveAdvancedSettings,

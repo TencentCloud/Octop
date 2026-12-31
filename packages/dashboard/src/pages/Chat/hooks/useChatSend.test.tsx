@@ -10,14 +10,6 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => navigateMock,
 }));
 
-vi.mock("@/utils/antdMessage", () => ({
-  message: {
-    warning: vi.fn(),
-    info: vi.fn(),
-    error: vi.fn(),
-  },
-}));
-
 vi.mock("../localExecution", () => ({
   localDirectoryMissing: () => false,
   pinLocalExecution: vi.fn(),

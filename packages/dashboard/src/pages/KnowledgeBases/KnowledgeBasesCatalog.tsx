@@ -26,7 +26,6 @@ import { KnowledgeBaseCard } from "./KnowledgeBaseCard";
 import {
   TABLE_ACTIONS_CLASS,
   TABLE_FILENAME_CLASS,
-  canManageKnowledgeBase,
   formatKnowledgeOwner,
   isKnowledgeOwner,
 } from "./knowledgeBasesShared";
@@ -44,6 +43,7 @@ export function KnowledgeBasesCatalog({
     catalogView,
     confirmDeleteBase,
     canMakePrivate,
+    canWriteBase,
     confirmMakePrivate,
     graphAvailable,
     onCatalogViewChange,
@@ -242,7 +242,7 @@ export function KnowledgeBasesCatalog({
                       />
                     </Tooltip>
                   )}
-                  {canManageKnowledgeBase(base, user) ? (
+                  {canWriteBase(base) ? (
                     <Tooltip title={t("common.edit")}>
                       <Button
                         type="text"
@@ -253,7 +253,7 @@ export function KnowledgeBasesCatalog({
                       />
                     </Tooltip>
                   ) : null}
-                  {canManageKnowledgeBase(base, user) ? (
+                  {canWriteBase(base) ? (
                     <Tooltip title={t("common.delete")}>
                       <Button
                         type="text"

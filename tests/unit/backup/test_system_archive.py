@@ -1219,7 +1219,7 @@ def test_restore_repairs_old_physical_schema_with_current_watermark(tmp_path: Pa
             "SELECT instance_id, shared FROM connectors WHERE instance_id = 'instance-1'"
         ).fetchone()
 
-    assert result["schema_version"] == 36
+    assert result["schema_version"] == 37
     assert "shared" in columns
     assert connector is not None
     assert connector["shared"] == 0
@@ -1273,7 +1273,7 @@ def test_refuse_newer_schema_backup_before_database_replace(
     assert excinfo.value.code == ErrorCode.BACKUP_SCHEMA_INCOMPATIBLE
     assert excinfo.value.details == {
         "archive_schema_version": 999,
-        "runtime_schema_version": 36,
+        "runtime_schema_version": 37,
     }
     with pool.connect() as conn:
         assert (

@@ -3,6 +3,7 @@ import type { ComputerUseStatus } from "@/api/modules/computerUse";
 import type { ConnectorInstance } from "@/api/modules/connectors";
 import type { OctopAgent } from "@/context/AgentContext";
 import type { ChatMessage, ToolCallData } from "@/pages/Chat/hooks/sseHelpers";
+import { isRemoteShadowAgent } from "@/utils/remoteExpert";
 import { ownedSoloExperts } from "@/utils/sharedExpert";
 
 export const COMPUTER_USE_KIND = "open-computer-use";
@@ -46,12 +47,17 @@ export interface LiveTurn {
 }
 
 /**
- * Experts that can operate this computer: a team host has no tools, a managed
- * expert runs its own, and a remote expert would operate another machine.
+ * Experts that can operate a desktop: a team host has no tools and a managed
+ * expert runs its own. A cloud expert operates the desktop of the Octop it
+ * lives on, so only a host that shows that desktop asks for them.
  */
-export function liveControlExperts(agents: OctopAgent[]): OctopAgent[] {
+export function liveControlExperts(
+  agents: OctopAgent[],
+  cloud: boolean,
+): OctopAgent[] {
   return ownedSoloExperts(agents).filter(
-    (agent) => !agent.bridge && agent.kind !== "managed",
+    (agent) =>
+      agent.kind !== "managed" && (cloud || !isRemoteShadowAgent(agent)),
   );
 }
 

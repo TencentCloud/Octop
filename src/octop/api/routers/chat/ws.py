@@ -30,6 +30,7 @@ from octop.infra.gateway.steer import SteerAdmitOk, SteerAdmitReject, SteerCoord
 from octop.infra.gateway.steer.types import preview_text
 from octop.infra.gateway.threads import thread_visible_to
 from octop.infra.gateway.ws import WS_CHANNEL_ID
+from octop.infra.utils.locale import resolve_request_locale
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,16 @@ def _prepare_error_frame(exc: OctopError) -> dict[str, Any]:
     if exc.code == ErrorCode.CONNECTOR_AUTH_REQUIRED:
         frame["error_details"] = exc.details
     return frame
+
+
+@router.websocket("/workspaces/{workspace_id}/chat/ws")
+async def workspace_chat_ws(
+    websocket: WebSocket,
+    workspace_id: str,
+    token: str | None = Query(default=None),
+) -> None:
+    """Bidirectional decoupled project chat WebSocket (optional expert overlay)."""
+    await dashboard_chat_ws(websocket, agent_id=workspace_id, token=token)
 
 
 @router.websocket("/agents/{agent_id}/chat/ws")
@@ -84,7 +95,14 @@ async def dashboard_chat_ws(
         return
 
     try:
-        assert_agent_access(server, agent_id, user)
+        from octop.api.common.project_workspace import require_user_workspace  # noqa: PLC0415
+        from octop.infra.agents.project_runtime import is_project_runtime_id  # noqa: PLC0415
+
+        ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
+        if is_project_runtime_id(agent_id, ws_repo):
+            require_user_workspace(agent_id, user_id=user.id, server=server)
+        else:
+            assert_agent_access(server, agent_id, user)
     except OctopError as exc:
         from octop.infra.errors import ErrorCode  # noqa: PLC0415
 
@@ -349,6 +367,7 @@ async def _bridge_chat_ws(
         return
 
     await websocket.accept()
+    locale = resolve_request_locale(websocket)
 
     async def send_frame(frame: dict[str, Any]) -> None:
         if websocket.application_state != WebSocketState.CONNECTED:
@@ -364,6 +383,18 @@ async def _bridge_chat_ws(
     host_turn_task: asyncio.Task[None] | None = None
     host_turn_ended = False
     last_thread_id = ""
+
+    async def close_if_link_lost(exc: OctopError) -> None:
+        """Nothing arrives on this socket any more once the bridge is gone.
+
+        Left open it still looks subscribed, so the page would not attach again
+        when the bridge is back, while the turn over there goes on.
+        """
+        if exc.code != ErrorCode.BRIDGE_NOT_CONNECTED:
+            return
+        if websocket.application_state == WebSocketState.CONNECTED:
+            with contextlib.suppress(Exception):
+                await websocket.close(code=1011, reason=str(exc.code.value))
 
     async def stop_listen() -> None:
         nonlocal listen_task
@@ -395,6 +426,9 @@ async def _bridge_chat_ws(
                 )
             except asyncio.CancelledError:
                 raise
+            except OctopError as exc:
+                logger.warning("bridge chat listen ended: %s", exc)
+                await close_if_link_lost(exc)
             except Exception:
                 logger.exception("bridge chat listen failed")
 
@@ -445,8 +479,12 @@ async def _bridge_chat_ws(
         except asyncio.CancelledError:
             raise
         except OctopError as exc:
-            await send_frame({"type": "error", "message": str(exc)})
-            await send_frame({"type": "done"})
+            # Once the turn finished only the idle room subscriber goes down with
+            # the link, and there is nothing to report as failed.
+            if not (is_host and host_turn_ended):
+                await send_frame({"type": "error", "message": exc.localized_message(locale)})
+                await send_frame({"type": "done"})
+            await close_if_link_lost(exc)
         except Exception:
             logger.exception("bridge chat relay failed")
             await send_frame({"type": "error", "message": "bridge turn failed"})

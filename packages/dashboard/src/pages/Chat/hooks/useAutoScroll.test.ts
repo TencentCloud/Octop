@@ -80,7 +80,7 @@ describe("useAutoScroll", () => {
     const endRef = { current: end };
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -124,6 +124,28 @@ describe("useAutoScroll", () => {
     expect(result.current.showScrollBtn).toBe(true);
   });
 
+  it("does not follow new deps while pauseFollow is set", () => {
+    const container = makeScroller();
+    const containerRef = { current: container };
+    const endRef = { current: document.createElement("div") };
+    endRef.current.scrollIntoView = vi.fn();
+
+    const { rerender } = renderHook(
+      ({ token }: { token: number }) =>
+        useAutoScroll({
+          containerRef,
+          endRef,
+          deps: [token],
+          pauseFollow: true,
+        }),
+      { initialProps: { token: 1 } },
+    );
+
+    endRef.current.scrollIntoView = vi.fn();
+    rerender({ token: 2 });
+    expect(endRef.current.scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it("does not follow new deps while in free mode", () => {
     const container = makeScroller();
     const containerRef = { current: container };
@@ -132,7 +154,7 @@ describe("useAutoScroll", () => {
 
     const { result, rerender } = renderHook(
       ({ token }: { token: number }) =>
-        useAutoScroll({ containerRef, endRef, deps: [token] }),
+        useAutoScroll({ containerRef, endRef, followSignal: token }),
       { initialProps: { token: 1 } },
     );
 
@@ -160,7 +182,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -190,7 +212,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     // Mount/follow scroll arms INSTANT_FOLLOW_GUARD_MS (320).
@@ -221,7 +243,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -251,7 +273,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -283,7 +305,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -324,7 +346,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -381,7 +403,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -417,7 +439,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -464,7 +486,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -502,7 +524,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: ["stream"] }),
+      useAutoScroll({ containerRef, endRef, followSignal: "stream" }),
     );
 
     expect(result.current.isFollowMode).toBe(true);
@@ -529,7 +551,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: ["stream"] }),
+      useAutoScroll({ containerRef, endRef, followSignal: "stream" }),
     );
 
     expect(result.current.isFollowMode).toBe(true);
@@ -560,7 +582,7 @@ describe("useAutoScroll", () => {
 
     const { rerender } = renderHook(
       ({ token }: { token: number }) =>
-        useAutoScroll({ containerRef, endRef, deps: [token] }),
+        useAutoScroll({ containerRef, endRef, followSignal: token }),
       { initialProps: { token: 1 } },
     );
 
@@ -587,7 +609,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -612,7 +634,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -635,7 +657,7 @@ describe("useAutoScroll", () => {
     endRef.current.scrollIntoView = vi.fn();
 
     const { result } = renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [] }),
+      useAutoScroll({ containerRef, endRef }),
     );
 
     act(() => {
@@ -658,9 +680,7 @@ describe("useAutoScroll", () => {
     const endRef = { current: document.createElement("div") };
     endRef.current.scrollIntoView = vi.fn();
 
-    renderHook(() =>
-      useAutoScroll({ containerRef, endRef, deps: [], onNearTop }),
-    );
+    renderHook(() => useAutoScroll({ containerRef, endRef, onNearTop }));
 
     act(() => {
       // Mount follow-pin may have moved scrollTop to the bottom — restore top.
@@ -719,7 +739,7 @@ describe("useAutoScroll", () => {
       useAutoScroll({
         containerRef,
         endRef,
-        deps: ["stream"],
+        followSignal: "stream",
         onOverscrollBottom,
         overscrollBottomThreshold: 50,
       }),
@@ -736,5 +756,43 @@ describe("useAutoScroll", () => {
 
     expect(onOverscrollBottom).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+
+  it("does not rebind listeners or reset overscroll state when callback identities change", () => {
+    const container = makeScroller({
+      scrollHeight: 1000,
+      clientHeight: 200,
+      scrollTop: 800,
+    });
+    const addSpy = vi.spyOn(container, "addEventListener");
+    const containerRef = { current: container };
+    const endRef = { current: document.createElement("div") };
+    endRef.current.scrollIntoView = vi.fn();
+
+    const firstOverscroll = vi.fn();
+    const secondOverscroll = vi.fn();
+    const { rerender } = renderHook(
+      ({ onOverscrollBottom }: { onOverscrollBottom: () => void }) =>
+        useAutoScroll({
+          containerRef,
+          endRef,
+          onOverscrollBottom,
+          overscrollBottomThreshold: 50,
+        }),
+      { initialProps: { onOverscrollBottom: firstOverscroll } },
+    );
+
+    const initialBindings = addSpy.mock.calls.length;
+    rerender({ onOverscrollBottom: secondOverscroll });
+    expect(addSpy.mock.calls.length).toBe(initialBindings);
+
+    act(() => {
+      container.dispatchEvent(
+        new WheelEvent("wheel", { deltaY: 60, bubbles: true }),
+      );
+    });
+
+    expect(firstOverscroll).not.toHaveBeenCalled();
+    expect(secondOverscroll).toHaveBeenCalledTimes(1);
   });
 });

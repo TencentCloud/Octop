@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, App, Button, cn } from "@octop/ui";
+import { Alert, Button, cn, message } from "@octop/ui";
 import { Copy, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -39,7 +39,6 @@ export function LayaLocalInstall({
   onStatusChange: (status: LayaStatus) => void;
 }) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const [status, setStatus] = useState<LayaStatus>(EMPTY);
   const [logs, setLogs] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);

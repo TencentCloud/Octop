@@ -1,9 +1,12 @@
 import {
+  memo,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
+  useCallback,
+  useLayoutEffect,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -16,20 +19,32 @@ import type {
   KnowledgeGraphEdge,
   KnowledgeGraphNode,
 } from "@/api/modules/knowledgeBases";
-import { neighborIds, type LayoutPoint } from "./knowledgeGraphLayout";
+import { useTheme } from "@/context/ThemeContext";
+import { type LayoutPoint } from "./knowledgeGraphLayout";
 import {
   centerOn,
-  entityType,
   fitView,
   IDENTITY_VIEW,
-  placeLabels,
-  type LabelBox,
+  TYPE_COLORS,
   zoomAt,
   type GraphView,
 } from "./knowledgeGraphView";
-import { useAnimatedLayout, useAnimatedView } from "./useGraphMotion";
+import {
+  drawGraph,
+  graphLabels,
+  graphPalette,
+  graphScene,
+  screenPoint,
+} from "./knowledgeGraphDrawing";
+import { useGraphMotion, type GraphFrame } from "./useGraphMotion";
 
 export const GRAPH_KEYFRAMES = `
+  ${Object.entries(TYPE_COLORS)
+    .map(
+      ([type, color]) =>
+        `.graph-type-${type} { --graph-type-color: ${color}; }`,
+    )
+    .join("\n")}
   @keyframes graphFadeIn { from { opacity: 0; } }
   @keyframes graphPopIn { from { opacity: 0; transform: scale(0.6); } }
   @keyframes graphCardIn { from { opacity: 0; margin-top: 4px; } }
@@ -39,18 +54,12 @@ export const GRAPH_KEYFRAMES = `
     100% { opacity: 0; transform: scale(1.5); }
   }
   @keyframes graphFloat { 50% { transform: translateY(-4px); } }
-  @keyframes graphEdgeFlow {
-    to { stroke-dashoffset: calc(var(--graph-dash, 10px) * -1); }
-  }
   @keyframes graphShimmer {
     from { transform: translateX(-100%); }
     to { transform: translateX(100%); }
   }
 `;
 
-const LABEL_CHARS = 18;
-const LABEL_SIZE = 12;
-const EDGE_LABEL_SIZE = 11;
 /** A press that moves less than this (screen px) is a click, not a drag. */
 const DRAG_SLOP = 4;
 const BUTTON_ZOOM = 1.4;
@@ -58,10 +67,7 @@ const FOCUS_SCALE = 1.6;
 const PAN_STEP = 60;
 
 interface Gesture {
-  kind: "pan" | "node";
   id: string | null;
-  startX: number;
-  startY: number;
   lastX: number;
   lastY: number;
   moved: boolean;
@@ -94,7 +100,7 @@ interface Props {
   onSelect: (id: string | null) => void;
 }
 
-export default function KnowledgeGraphCanvas({
+function KnowledgeGraphCanvas({
   nodes,
   edges,
   layout,
@@ -111,333 +117,262 @@ export default function KnowledgeGraphCanvas({
   onSelect,
 }: Props) {
   const { t } = useTranslation();
-  const svgRef = useRef<SVGSVGElement>(null);
-  const { view, viewRef, setView, animateTo } = useAnimatedView();
-  const frame = useAnimatedLayout(
-    layout,
-    useMemo(() => ({ x: width / 2, y: height / 2 }), [width, height]),
-  );
-  const [dragged, setDragged] = useState<Map<string, LayoutPoint>>(new Map());
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [grabbing, setGrabbing] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const tooltip = useRef<HTMLDivElement>(null);
+  const percent = useRef<HTMLSpanElement>(null);
+  const context = useRef<CanvasRenderingContext2D | null>(null);
+  const palette = useRef<ReturnType<typeof graphPalette> | null>(null);
+  const theme = useTheme();
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
-
-  // A new node set means a new layout; hand-placed nodes no longer fit it.
-  useEffect(() => setDragged(new Map()), [layoutKey]);
-
-  const positions = useMemo(() => {
-    if (dragged.size === 0) return frame.positions;
-    const merged = new Map(frame.positions);
-    dragged.forEach((point, id) => {
-      if (merged.has(id)) merged.set(id, point);
-    });
-    return merged;
-  }, [frame.positions, dragged]);
-  const positionsRef = useRef(positions);
-  positionsRef.current = positions;
-
-  const visibleNodes = useMemo(
-    () => nodes.filter((node) => !hiddenTypes.has(entityType(node.type))),
-    [nodes, hiddenTypes],
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [grabbing, setGrabbing] = useState(false);
+  const [labelScale, setLabelScale] = useState(1);
+  const settle = useRef<number>(0);
+  // The live map changes during drag. Commit a snapshot only on release.
+  const dragged = useRef(new Map<string, LayoutPoint>()).current;
+  const [placed, setPlaced] = useState<Map<string, LayoutPoint>>(
+    () => new Map(),
   );
-  const visibleIds = useMemo(
-    () => new Set(visibleNodes.map((node) => node.id)),
-    [visibleNodes],
-  );
-  const visibleEdges = useMemo(
-    () =>
-      edges.filter(
-        (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
-      ),
-    [edges, visibleIds],
-  );
-  const maxMentions = useMemo(
-    () => Math.max(1, ...nodes.map((node) => node.mentions)),
-    [nodes],
-  );
-
-  const visible = (id: string | null) =>
-    id !== null && visibleIds.has(id) && positions.has(id) ? id : null;
-  // A selected entity that the search or a legend filter hides must not dim what is shown.
-  const focusId = visible(hoveredId) ?? visible(peekId) ?? visible(selectedId);
-  const focusNeighbors = useMemo(
-    () => (focusId ? neighborIds(focusId, visibleEdges) : new Set<string>()),
-    [focusId, visibleEdges],
-  );
-
-  const radiusOf = (node: KnowledgeGraphNode) =>
-    (6 + 10 * Math.sqrt(node.mentions / maxMentions)) / view.scale;
-  const labelOf = (node: KnowledgeGraphNode) =>
-    node.name.length > LABEL_CHARS
-      ? `${node.name.slice(0, LABEL_CHARS - 1)}…`
-      : node.name;
-
-  // Labels that fit without overlapping: the focused entity and its neighbours
-  // first, then by how often an entity is mentioned. Zooming in makes room.
-  const labelled = useMemo(() => {
-    const rank = (node: KnowledgeGraphNode) =>
-      node.id === focusId || node.id === selectedId
-        ? 0
-        : focusNeighbors.has(node.id)
-          ? 1
-          : 2;
-    const candidates = visibleNodes
-      .filter((node) => focusId === null || rank(node) < 2)
-      .sort(
-        (a, b) =>
-          rank(a) - rank(b) || b.mentions - a.mentions || b.degree - a.degree,
-      )
-      .flatMap((node) => {
-        const point = positions.get(node.id);
-        if (!point) return [];
-        return [
-          {
-            id: node.id,
-            x: point.x,
-            y: point.y + radiusOf(node) + 13 / view.scale,
-            text: labelOf(node),
-            force: rank(node) === 0,
-          },
-        ];
-      });
-    const placed: LabelBox[] = [];
-    const nodeLabels = placeLabels(candidates, LABEL_SIZE / view.scale, placed);
-    // Relation names of the focused entity go wherever node names and the
-    // focused nodes themselves left room.
-    for (const node of visibleNodes) {
-      const point = positions.get(node.id);
-      if (!point || (node.id !== focusId && !focusNeighbors.has(node.id))) {
-        continue;
-      }
-      const radius = radiusOf(node);
-      placed.push({
-        left: point.x - radius,
-        right: point.x + radius,
-        top: point.y - radius,
-        bottom: point.y + radius,
-      });
+  useLayoutEffect(() => {
+    if (dragged.size) {
+      dragged.clear();
+      setPlaced(new Map());
     }
-    const edgeLabels = focusId
-      ? placeLabels(
-          visibleEdges.flatMap((edge) => {
-            const from = positions.get(edge.source);
-            const to = positions.get(edge.target);
-            if (
-              !from ||
-              !to ||
-              (edge.source !== focusId && edge.target !== focusId)
-            ) {
-              return [];
-            }
-            return [
-              {
-                id: `${edge.source}>${edge.target}`,
-                x: (from.x + to.x) / 2,
-                y: (from.y + to.y) / 2 - 4 / view.scale,
-                text: edge.labels.join(" / "),
-              },
-            ];
-          }),
-          EDGE_LABEL_SIZE / view.scale,
-          placed,
-        )
-      : new Set<string>();
-    return { nodes: nodeLabels, edges: edgeLabels };
-    // radiusOf and labelOf only read maxMentions and view.scale.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    visibleNodes,
-    visibleEdges,
-    positions,
-    view.scale,
-    focusId,
-    focusNeighbors,
-    selectedId,
-    maxMentions,
-  ]);
+  }, [dragged, layoutKey]);
+  const scene = useMemo(
+    () => graphScene(nodes, edges, hiddenTypes),
+    [nodes, edges, hiddenTypes],
+  );
+  const visible = (id: string | null) =>
+    id && scene.byId.has(id) && layout.has(id) ? id : null;
+  const focusId = visible(hoveredId) ?? visible(peekId) ?? visible(selectedId);
+  const hovered = hoveredId ? scene.byId.get(hoveredId) : undefined;
+  const labels = useMemo(
+    () =>
+      graphLabels(
+        scene,
+        new Map([...layout, ...placed]),
+        labelScale,
+        focusId,
+        selectedId,
+      ),
+    [scene, layout, placed, labelScale, focusId, selectedId],
+  );
 
-  useEffect(() => {
-    if (!locate) return;
-    const point = positionsRef.current.get(locate.id);
+  const paint = useCallback(
+    (frame: GraphFrame) => {
+      if (context.current && palette.current) {
+        drawGraph(
+          context.current,
+          scene,
+          frame,
+          dragged,
+          labels,
+          palette.current,
+        );
+      }
+      const zoom = Math.round(frame.view.scale * 100) + "%";
+      if (percent.current && percent.current.textContent !== zoom) {
+        percent.current.textContent = zoom;
+      }
+      if (hovered && tooltip.current) {
+        const point = screenPoint(frame, dragged, hovered.id);
+        if (!point) return;
+        const below = point.y - hovered.radius < 72;
+        const y = point.y + (below ? 1 : -1) * (hovered.radius + 8);
+        const style = tooltip.current.style;
+        style.left =
+          Math.min(Math.max(point.x / width, 0.08), 0.92) * 100 + "%";
+        style.top = (y / height) * 100 + "%";
+        style.transform = below ? "translateX(-50%)" : "translate(-50%, -100%)";
+      }
+    },
+    [scene, dragged, labels, hovered, width, height],
+  );
+  const center = useMemo(
+    () => ({ x: width / 2, y: height / 2 }),
+    [width, height],
+  );
+  const motion = useGraphMotion(layout, center, paint);
+
+  useLayoutEffect(() => {
+    const element = canvas.current!;
+    const ctx = element.getContext("2d");
+    context.current = ctx;
+    if (!ctx) return;
+    const resize = () => {
+      const ratio = window.devicePixelRatio || 1;
+      const w = Math.round(width * ratio);
+      const h = Math.round(height * ratio);
+      if (element.width !== w || element.height !== h) {
+        element.width = w;
+        element.height = h;
+      }
+      ctx.setTransform(w / width, 0, 0, h / height, 0, 0);
+      motion.draw();
+    };
+    palette.current = graphPalette(element);
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [width, height, motion, theme]);
+
+  const animateTo = useCallback(
+    (view: GraphView) => {
+      window.clearTimeout(settle.current);
+      setLabelScale(view.scale);
+      motion.setView(view, true);
+    },
+    [motion],
+  );
+
+  const centerNode = (id: string) => {
+    const point = dragged.get(id) ?? layout.get(id);
     if (!point) return;
     animateTo(
       centerOn(
         point,
-        Math.max(viewRef.current.scale, FOCUS_SCALE),
+        Math.max(motion.frame.view.scale, FOCUS_SCALE),
         width,
         height,
       ),
     );
-    // Only a new request moves the camera, not later layout or size changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  };
+  const locateNode = useEffectEvent((id: string) => {
+    centerNode(id);
+  });
+  useEffect(() => {
+    if (locate) locateNode(locate.id);
   }, [locate]);
 
-  /** Client (screen) coordinates → canvas coordinates of the viewBox. */
-  const toCanvas = (clientX: number, clientY: number): LayoutPoint => {
-    const svg = svgRef.current;
-    const matrix = svg?.getScreenCTM?.();
-    if (svg && matrix && typeof DOMPoint === "function") {
-      const point = new DOMPoint(clientX, clientY).matrixTransform(
-        matrix.inverse(),
-      );
-      return { x: point.x, y: point.y };
-    }
-    const box = svg?.getBoundingClientRect();
-    if (!box || box.width === 0 || box.height === 0) {
-      return { x: width / 2, y: height / 2 };
-    }
-    return {
-      x: ((clientX - box.left) / box.width) * width,
-      y: ((clientY - box.top) / box.height) * height,
-    };
-  };
-  const toCanvasRef = useRef(toCanvas);
-  toCanvasRef.current = toCanvas;
-
-  // React registers wheel listeners as passive, so the page would scroll along
-  // with the zoom; a native listener can keep the wheel to the canvas.
+  // Wheel events must be non-passive so a zoom does not scroll the page.
   useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    const onWheel = (event: globalThis.WheelEvent) => {
+    const element = canvas.current!;
+    const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      // Trackpad pinches arrive as ctrl+wheel with small deltas; scale them up.
       const speed = event.ctrlKey ? 0.01 : 0.0015;
       const delta = event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY;
-      const factor = Math.exp(-delta * speed);
-      const at = toCanvasRef.current(event.clientX, event.clientY);
-      setView((current) => zoomAt(current, factor, at));
+      const view = zoomAt(motion.frame.view, Math.exp(-delta * speed), {
+        x: event.offsetX,
+        y: event.offsetY,
+      });
+      motion.setView(view);
+      window.clearTimeout(settle.current);
+      settle.current = window.setTimeout(() => setLabelScale(view.scale), 120);
     };
-    svg.addEventListener("wheel", onWheel, { passive: false });
-    return () => svg.removeEventListener("wheel", onWheel);
-  }, [setView]);
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      element.removeEventListener("wheel", onWheel);
+      window.clearTimeout(settle.current);
+    };
+  }, [motion]);
 
-  const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
-    if (event.button !== 0) return;
-    const node = (event.target as Element).closest("[data-node-id]");
+  const hit = (event: MouseEvent<HTMLCanvasElement>) => {
+    const { offsetX, offsetY } = event.nativeEvent;
+    for (let i = scene.nodes.length - 1; i >= 0; i--) {
+      const { id, radius } = scene.nodes[i];
+      const point = screenPoint(motion.frame, dragged, id);
+      if (!point) continue;
+      const dx = offsetX - point.x;
+      const dy = offsetY - point.y;
+      if (dx * dx + dy * dy <= (radius + 3) ** 2) return id;
+    }
+    return null;
+  };
+
+  const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (event.button !== 0 || gesture.current) return;
+    suppressClick.current = false;
     gesture.current = {
-      kind: node ? "node" : "pan",
-      id: node?.getAttribute("data-node-id") ?? null,
-      startX: event.clientX,
-      startY: event.clientY,
+      id: hit(event),
       lastX: event.clientX,
       lastY: event.clientY,
       moved: false,
       pointerId: event.pointerId,
     };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
   };
-
-  const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
+  const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const current = gesture.current;
-    if (!current) return;
-    if (
-      !current.moved &&
-      Math.hypot(
-        event.clientX - current.startX,
-        event.clientY - current.startY,
-      ) < DRAG_SLOP
-    ) {
+    if (!current) {
+      const id = hit(event);
+      if (id !== hoveredId) setHoveredId(id);
       return;
     }
+    if (event.pointerId !== current.pointerId) return;
+    const dx = event.clientX - current.lastX;
+    const dy = event.clientY - current.lastY;
     if (!current.moved) {
+      if (dx * dx + dy * dy < DRAG_SLOP ** 2) return;
       current.moved = true;
       setGrabbing(true);
-      // Capture only once it is a drag: a captured press reports its click on
-      // the canvas instead of the node that was pressed.
-      event.currentTarget.setPointerCapture?.(current.pointerId);
+      setHoveredId(null);
     }
-    const from = toCanvas(current.lastX, current.lastY);
-    const to = toCanvas(event.clientX, event.clientY);
     current.lastX = event.clientX;
     current.lastY = event.clientY;
-    const moveX = to.x - from.x;
-    const moveY = to.y - from.y;
-    if (current.kind === "pan") {
-      setView((value) => ({
-        ...value,
-        x: value.x + moveX,
-        y: value.y + moveY,
-      }));
+    const { id } = current;
+    const { view, positions } = motion.frame;
+    if (!id) {
+      motion.setView({ ...view, x: view.x + dx, y: view.y + dy });
       return;
     }
-    const id = current.id;
-    const point = id ? positionsRef.current.get(id) : undefined;
-    if (!id || !point) return;
-    const scale = viewRef.current.scale;
-    setDragged((value) =>
-      new Map(value).set(id, {
-        x: point.x + moveX / scale,
-        y: point.y + moveY / scale,
-      }),
-    );
+    const point = dragged.get(id) ?? positions.get(id);
+    if (!point) return;
+    dragged.set(id, {
+      x: point.x + dx / view.scale,
+      y: point.y + dy / view.scale,
+    });
+    motion.draw();
   };
-
-  const onPointerUp = () => {
+  const onPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
     const current = gesture.current;
+    if (!current || event.pointerId !== current.pointerId) return;
     gesture.current = null;
-    setGrabbing(false);
-    // The click that follows a drag must not select or clear anything.
-    suppressClick.current = Boolean(current?.moved);
-  };
-
-  const onClick = (event: MouseEvent<SVGSVGElement>) => {
-    if (suppressClick.current) {
-      suppressClick.current = false;
-      return;
+    suppressClick.current = current.moved;
+    if (current.moved) {
+      setGrabbing(false);
+      if (current.id) setPlaced(new Map(dragged));
     }
-    const node = (event.target as Element).closest("[data-node-id]");
-    onSelect(node?.getAttribute("data-node-id") ?? null);
   };
-
-  const onDoubleClick = (event: MouseEvent<SVGSVGElement>) => {
-    const node = (event.target as Element).closest("[data-node-id]");
-    const id = node?.getAttribute("data-node-id");
-    const point = id ? positions.get(id) : undefined;
-    if (point) {
+  const onClick = (event: MouseEvent<HTMLCanvasElement>) => {
+    if (!suppressClick.current) onSelect(hit(event));
+    suppressClick.current = false;
+  };
+  const onDoubleClick = (event: MouseEvent<HTMLCanvasElement>) => {
+    const id = hit(event);
+    if (id) centerNode(id);
+    else
       animateTo(
-        centerOn(
-          point,
-          Math.max(viewRef.current.scale, FOCUS_SCALE),
-          width,
-          height,
-        ),
+        zoomAt(motion.frame.view, BUTTON_ZOOM, {
+          x: event.nativeEvent.offsetX,
+          y: event.nativeEvent.offsetY,
+        }),
       );
-      return;
-    }
-    animateTo(
-      zoomAt(
-        viewRef.current,
-        BUTTON_ZOOM,
-        toCanvas(event.clientX, event.clientY),
-      ),
-    );
   };
-
-  const center = { x: width / 2, y: height / 2 };
   const zoomBy = (factor: number) =>
-    animateTo(zoomAt(viewRef.current, factor, center));
+    animateTo(zoomAt(motion.frame.view, factor, center));
   const fit = () => {
-    const shown = visibleNodes
-      .map((node) => positions.get(node.id))
+    const shown = scene.nodes
+      .map(({ id }) => dragged.get(id) ?? layout.get(id))
       .filter((point): point is LayoutPoint => Boolean(point));
     animateTo(
-      dragged.size === 0 && hiddenTypes.size === 0
-        ? IDENTITY_VIEW
-        : fitView(shown, width, height),
+      dragged.size || hiddenTypes.size
+        ? fitView(shown, width, height)
+        : IDENTITY_VIEW,
     );
   };
   const resetLayout = () => {
-    setDragged(new Map());
+    dragged.clear();
+    setPlaced(new Map());
     animateTo(IDENTITY_VIEW);
   };
-
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const pan = (x: number, y: number) =>
       animateTo({
-        ...viewRef.current,
-        x: viewRef.current.x + x,
-        y: viewRef.current.y + y,
+        ...motion.frame.view,
+        x: motion.frame.view.x + x,
+        y: motion.frame.view.y + y,
       });
     const actions: Record<string, () => void> = {
       "+": () => zoomBy(BUTTON_ZOOM),
@@ -455,187 +390,74 @@ export default function KnowledgeGraphCanvas({
     action();
   };
 
-  const hovered = hoveredId
-    ? visibleNodes.find((node) => node.id === hoveredId)
-    : undefined;
-  const hoverPoint = hovered ? positions.get(hovered.id) : undefined;
-
   return (
     <div
-      className={cx(
-        "absolute inset-0 size-full min-h-0 overflow-hidden bg-[radial-gradient(circle,var(--fn-border-secondary)_1px,transparent_1.2px)] bg-[length:22px_22px]",
-        grabbing && "is-grabbing [&_svg]:cursor-grabbing",
-      )}
+      className="absolute inset-0 size-full min-h-0 overflow-hidden bg-[radial-gradient(circle,var(--fn-border-secondary)_1px,transparent_1.2px)] bg-size-[22px_22px]"
       onKeyDown={onKeyDown}
+      role="group"
+      aria-label={label}
+      aria-roledescription={t("knowledgeBases.graphCanvasRole")}
     >
       <style>{GRAPH_KEYFRAMES}</style>
-      <svg
-        ref={svgRef}
-        className="block size-full cursor-grab touch-none select-none outline-none animate-[graphFadeIn_0.3s_ease-out] focus-visible:shadow-[inset_0_0_0_2px_var(--fn-color-brand)] motion-reduce:animate-none"
-        viewBox={`0 0 ${width} ${height}`}
-        role="group"
+      <canvas
+        ref={canvas}
+        className={cx(
+          "block size-full touch-none select-none outline-none animate-[graphFadeIn_0.3s_ease-out] focus-visible:shadow-[inset_0_0_0_2px_var(--fn-color-brand)] motion-reduce:animate-none",
+          grabbing
+            ? "cursor-grabbing"
+            : hovered
+              ? "cursor-pointer"
+              : "cursor-grab",
+        )}
         tabIndex={0}
         aria-label={label}
-        aria-roledescription={t("knowledgeBases.graphCanvasRole")}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onPointerLeave={() => setHoveredId(null)}
         onClick={onClick}
         onDoubleClick={onDoubleClick}
-      >
-        <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
-          {visibleEdges.map((edge) => {
-            const from = positions.get(edge.source);
-            const to = positions.get(edge.target);
-            if (!from || !to) return null;
-            const active =
-              focusId !== null &&
-              (edge.source === focusId || edge.target === focusId);
-            const arriving = Math.min(
-              frame.appear.get(edge.source) ?? 1,
-              frame.appear.get(edge.target) ?? 1,
-            );
-            return (
-              <line
-                key={`${edge.source}>${edge.target}`}
-                className={cx(
-                  "[stroke:var(--fn-border-primary)] transition-[opacity,stroke] duration-200",
-                  active &&
-                    "[stroke:var(--fn-color-brand)] animate-[graphEdgeFlow_1.2s_linear_infinite] motion-reduce:animate-none",
-                  focusId && !active && "opacity-[0.18]",
-                )}
-                style={
-                  {
-                    opacity: arriving < 1 ? arriving : undefined,
-                    // One dash cycle, so the flow animation loops seamlessly at any zoom.
-                    "--graph-dash": `${10 / view.scale}px`,
-                  } as CSSProperties
-                }
-                x1={from.x}
-                y1={from.y}
-                x2={to.x}
-                y2={to.y}
-                strokeWidth={Math.min(1 + edge.weight / 12, 4) / view.scale}
-                strokeDasharray={
-                  active ? `${6 / view.scale} ${4 / view.scale}` : undefined
-                }
-              />
-            );
-          })}
-          {visibleNodes.map((node) => {
-            const point = positions.get(node.id);
-            if (!point) return null;
-            const radius = radiusOf(node);
-            const focused = node.id === focusId;
-            const related = focusNeighbors.has(node.id);
-            const selected = node.id === selectedId;
-            const arriving = frame.appear.get(node.id);
-            return (
-              <g
-                key={node.id}
-                data-node-id={node.id}
-                className={cx(
-                  "group cursor-pointer outline-none transition-opacity duration-200 [.is-grabbing_&]:cursor-grabbing",
-                  focusId && !focused && !related && "opacity-[0.18]",
-                )}
-                transform={`translate(${point.x} ${point.y})${
-                  arriving !== undefined ? ` scale(${arriving})` : ""
-                }`}
-                style={
-                  arriving !== undefined ? { opacity: arriving } : undefined
-                }
-                tabIndex={0}
-                role="button"
-                aria-label={node.name}
-                aria-pressed={selected}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    onSelect(node.id);
-                  }
-                }}
-                onPointerEnter={() => setHoveredId(node.id)}
-                onPointerLeave={() =>
-                  setHoveredId((current) =>
-                    current === node.id ? null : current,
-                  )
-                }
-                onFocus={() => setHoveredId(node.id)}
-                onBlur={() =>
-                  setHoveredId((current) =>
-                    current === node.id ? null : current,
-                  )
-                }
-              >
-                {selected ? (
-                  <circle
-                    className="pointer-events-none origin-center fill-none stroke-(--fn-color-brand) transform-fill animate-[graphHalo_1.8s_ease-out_infinite] motion-reduce:animate-none motion-reduce:opacity-60"
-                    r={radius + 7 / view.scale}
-                    strokeWidth={2 / view.scale}
-                  />
-                ) : null}
-                <circle
-                  className={cx(
-                    "origin-center [stroke:var(--fn-bg-primary)] [transform-box:fill-box] transition-transform duration-[180ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] [.group:hover_&]:scale-[1.18] [.group:focus-visible_&]:scale-[1.18] [.group:focus-visible_&]:[stroke:var(--fn-color-brand)] motion-reduce:transition-none",
-                    typeClass(node.type),
-                    selected && "[stroke:var(--fn-color-brand)]",
-                  )}
-                  r={radius}
-                  strokeWidth={(selected ? 3 : 1.5) / view.scale}
-                />
-                {labelled.nodes.has(node.id) ? (
-                  <text
-                    className={cx(
-                      "pointer-events-none fill-[var(--fn-text-primary)] [paint-order:stroke] [stroke:var(--fn-bg-primary)] [stroke-width:3px] animate-[graphFadeIn_0.2s_ease-out] motion-reduce:animate-none",
-                      (focused || selected) && "font-semibold",
-                    )}
-                    y={radius + 13 / view.scale}
-                    fontSize={LABEL_SIZE / view.scale}
-                    textAnchor="middle"
-                  >
-                    {labelOf(node)}
-                  </text>
-                ) : null}
-              </g>
-            );
-          })}
-          {/* Drawn last so relation names stay readable over node labels. */}
-          {focusId
-            ? visibleEdges.map((edge) => {
-                const from = positions.get(edge.source);
-                const to = positions.get(edge.target);
-                const key = `${edge.source}>${edge.target}`;
-                if (!from || !to || !labelled.edges.has(key)) return null;
-                return (
-                  <text
-                    key={key}
-                    className="pointer-events-none fill-(--fn-text-secondary) [paint-order:stroke] stroke-(--fn-bg-primary) stroke-[3px]"
-                    x={(from.x + to.x) / 2}
-                    y={(from.y + to.y) / 2 - 4 / view.scale}
-                    fontSize={EDGE_LABEL_SIZE / view.scale}
-                    textAnchor="middle"
-                  >
-                    {edge.labels.join(" / ")}
-                  </text>
-                );
-              })
-            : null}
-        </g>
-      </svg>
-      {hovered && hoverPoint && !grabbing ? (
-        <HoverCard
+      />
+      <div className="sr-only">
+        {scene.nodes.map((node) => (
+          <button
+            type="button"
+            key={node.id}
+            aria-pressed={node.id === selectedId}
+            onFocus={() => setHoveredId(node.id)}
+            onBlur={() => setHoveredId(null)}
+            onClick={() => onSelect(node.id)}
+          >
+            {node.name}
+          </button>
+        ))}
+      </div>
+      {hovered && !grabbing ? (
+        <div
           key={hovered.id}
-          node={hovered}
-          point={hoverPoint}
-          radius={radiusOf(hovered)}
-          view={view}
-          width={width}
-          height={height}
-          typeClass={typeClass}
-          typeLabel={typeLabel}
-        />
+          ref={tooltip}
+          className="pointer-events-none absolute z-2 max-w-65 rounded-(--fn-radius-md) border border-(--fn-border-secondary) bg-(--fn-bg-primary) px-2.5 py-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.12)] animate-[graphCardIn_0.16s_ease-out] motion-reduce:animate-none"
+          role="tooltip"
+        >
+          <div className="text-[13px] leading-[1.4] font-semibold wrap-break-word text-(--fn-text-primary)">
+            {hovered.name}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1 text-xs whitespace-nowrap text-(--fn-text-secondary)">
+            <span
+              className={cx(
+                "inline-block size-2 shrink-0 rounded-full",
+                typeClass(hovered.type),
+              )}
+            />
+            {typeLabel(hovered.type)}
+            <span className="text-(--fn-text-tertiary)">·</span>
+            {t("knowledgeBases.graphHoverStats", {
+              mentions: hovered.mentions,
+              degree: hovered.degree,
+            })}
+          </div>
+        </div>
       ) : null}
       <div
         className="absolute right-3 bottom-3 flex flex-col items-center gap-0.5 rounded-(--fn-radius-md) border border-(--fn-border-secondary) bg-(--fn-bg-primary) p-1 shadow-[0_2px_8px_rgba(0,0,0,0.06)]"
@@ -669,7 +491,7 @@ export default function KnowledgeGraphCanvas({
             onClick={fit}
           />
         </Tooltip>
-        {dragged.size > 0 ? (
+        {placed.size > 0 ? (
           <Tooltip
             title={t("knowledgeBases.graphResetLayout")}
             placement="left"
@@ -686,69 +508,14 @@ export default function KnowledgeGraphCanvas({
         ) : null}
         <span
           className="min-w-8.5 border-t border-(--fn-border-secondary) pt-0.5 text-center text-[11px] tabular-nums text-(--fn-text-tertiary)"
+          ref={percent}
           aria-live="polite"
         >
-          {Math.round(view.scale * 100)}%
+          100%
         </span>
       </div>
     </div>
   );
 }
 
-function HoverCard({
-  node,
-  point,
-  radius,
-  view,
-  width,
-  height,
-  typeClass,
-  typeLabel,
-}: {
-  node: KnowledgeGraphNode;
-  point: LayoutPoint;
-  radius: number;
-  view: GraphView;
-  width: number;
-  height: number;
-  typeClass: (type: string) => string;
-  typeLabel: (type: string) => string;
-}) {
-  const { t } = useTranslation();
-  // Percentages of the viewBox match the stage box, whatever its pixel size.
-  const x = point.x * view.scale + view.x;
-  const top = (point.y - radius) * view.scale + view.y;
-  const below = top < 72;
-  const y = below ? (point.y + radius) * view.scale + view.y : top;
-  return (
-    <div
-      className={cx(
-        "pointer-events-none absolute z-[2] max-w-[260px] -translate-x-1/2 -translate-y-[calc(100%+8px)] rounded-[var(--fn-radius-md)] border border-[var(--fn-border-secondary)] bg-[var(--fn-bg-primary)] px-2.5 py-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.12)] animate-[graphCardIn_0.16s_ease-out] motion-reduce:animate-none",
-        below && "translate-y-2",
-      )}
-      style={{
-        left: `${Math.min(Math.max(x / width, 0.08), 0.92) * 100}%`,
-        top: `${(y / height) * 100}%`,
-      }}
-      role="tooltip"
-    >
-      <div className="text-[13px] leading-[1.4] font-semibold wrap-break-word text-(--fn-text-primary)">
-        {node.name}
-      </div>
-      <div className="mt-0.5 flex items-center gap-1 text-xs whitespace-nowrap text-(--fn-text-secondary)">
-        <span
-          className={cx(
-            "inline-block size-2 shrink-0 rounded-full",
-            typeClass(node.type),
-          )}
-        />
-        {typeLabel(node.type)}
-        <span className="text-(--fn-text-tertiary)">·</span>
-        {t("knowledgeBases.graphHoverStats", {
-          mentions: node.mentions,
-          degree: node.degree,
-        })}
-      </div>
-    </div>
-  );
-}
+export default memo(KnowledgeGraphCanvas);

@@ -10,6 +10,155 @@ import pytest
 from tests.support.auth import create_user
 
 
+@pytest.fixture
+def kb_env(env: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    from octop.api.routers import knowledge_bases as router
+    from octop.infra.knowledge import service
+
+    for module in (router, service):
+        monkeypatch.setattr(module, "assert_knowledge_usable", lambda *_args: None)
+    return env
+
+
+async def test_html_document_file_is_sandboxed(
+    kb_env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.api.routers import knowledge_bases as router
+
+    monkeypatch.setattr(router, "enqueue_index_document", lambda *_args: None)
+    client, _, admin = kb_env
+    base = await client.post("/api/knowledge-bases", headers=admin, json={"name": "Web"})
+    path = f"/api/knowledge-bases/{base.json()['id']}/documents"
+    content = b"<html><body>Preview</body></html>"
+    upload = await client.post(
+        path, headers=admin, files={"upload": ("preview.html", content, "text/html")}
+    )
+    assert upload.status_code == 201, upload.text
+    for disposition in ("inline", "attachment"):
+        response = await client.get(
+            f"{path}/{upload.json()['id']}/file?disposition={disposition}", headers=admin
+        )
+        assert response.status_code == 200, response.text
+        assert response.content == content
+        assert response.headers["content-type"].startswith("text/html")
+        assert response.headers["content-disposition"].startswith(disposition)
+        assert response.headers["content-security-policy"] == "sandbox"
+        assert response.headers["x-content-type-options"] == "nosniff"
+
+
+async def test_kb_group_grant_failure_rolls_back_sharing(kb_env: Any) -> None:
+    client, server, admin = kb_env
+    repos = server.services.repos
+    path = "/api/knowledge-bases"
+    private = await client.post(path, headers=admin, json={"name": "Private"})
+    kb_id = private.json()["id"]
+    body: dict[str, Any] = {"name": "Restricted", "visibility": "groups"}
+    missing = await client.post(path, headers=admin, json={**body, "group_ids": ["missing"]})
+    assert missing.status_code == 404, missing.text
+
+    group = repos.user_group_repo.create(name="Team", description=None)
+    # Fail the actual grant write after group validation has succeeded.
+    with repos.db.transaction() as conn:
+        conn.execute(
+            "CREATE TRIGGER reject_kb_grant BEFORE INSERT ON resource_group_grant "
+            "WHEN NEW.resource_type = 'knowledge_base' "
+            "BEGIN SELECT RAISE(ABORT, 'grant write failed'); END"
+        )
+    body["group_ids"] = [group.user_group_id]
+    created = await client.post(path, headers=admin, json=body)
+    assert created.status_code == 500, created.text
+    assert [row.id for row in repos.knowledge_repo.list_all()] == [kb_id]
+    updated = await client.patch(f"{path}/{kb_id}", headers=admin, json=body)
+    assert updated.status_code == 500, updated.text
+    assert not repos.knowledge_repo.get_base(kb_id).shared
+
+
+@pytest.mark.parametrize("revoke", [{"shared": False}, {"visibility": "owner"}])
+async def test_kb_unshare_clears_group_grants(kb_env: Any, revoke: dict[str, Any]) -> None:
+    from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE
+
+    client, server, admin = kb_env
+    repos = server.services.repos
+    group = repos.user_group_repo.create(name="Team", description=None)
+    path = "/api/knowledge-bases"
+    created = await client.post(
+        path,
+        headers=admin,
+        json={"name": "Restricted", "visibility": "groups", "group_ids": [group.user_group_id]},
+    )
+    assert created.status_code == 201, created.text
+    kb_id = created.json()["id"]
+    assert created.json()["shared"] and created.json()["visibility"] == "groups"
+    grants = repos.resource_group_grant_repo
+    assert grants.group_ids(RESOURCE_KNOWLEDGE_BASE, kb_id) == {group.user_group_id}
+    outsider = await create_user(client, admin, username="kb_outsider")
+    assert (await client.get(f"{path}/{kb_id}", headers=outsider)).status_code == 403
+
+    private = await client.patch(f"{path}/{kb_id}", headers=admin, json=revoke)
+    assert private.status_code == 200 and not private.json()["shared"]
+    assert not grants.group_ids(RESOURCE_KNOWLEDGE_BASE, kb_id)
+    public = await client.patch(f"{path}/{kb_id}", headers=admin, json={"shared": True})
+    assert public.status_code == 200 and public.json()["visibility"] == "all"
+    assert public.json()["group_ids"] == []
+    assert (await client.get(f"{path}/{kb_id}", headers=outsider)).status_code == 200
+
+
+async def test_kb_avatar_upload_stores_off_loop(
+    kb_env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    client, server, admin = kb_env
+    base = await client.post("/api/knowledge-bases", headers=admin, json={"name": "Portrait"})
+    path = f"/api/knowledge-bases/{base.json()['id']}/avatar"
+    loop_thread = threading.get_ident()
+    repo = server.services.profile_avatar_repo
+    put = repo.put
+
+    def store(*args: Any, **kwargs: Any) -> int:
+        assert threading.get_ident() != loop_thread
+        return put(*args, **kwargs)
+
+    monkeypatch.setattr(repo, "put", store)
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+    uploaded = await client.post(
+        path, headers=admin, files={"file": ("face.png", png, "image/png")}
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    url = uploaded.json()["icon_url"]
+    assert url.startswith(f"{path}?v=")
+    assert (await client.get(url, headers=admin)).content == png
+
+
+async def test_kb_avatar_caps_stream_before_storage(
+    kb_env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from starlette.datastructures import UploadFile
+
+    from octop.infra.agents.experts.avatar import MAX_AVATAR_BYTES
+
+    client, _, admin = kb_env
+    base = await client.post("/api/knowledge-bases", headers=admin, json={"name": "Portrait"})
+    path = f"/api/knowledge-bases/{base.json()['id']}/avatar"
+    pulled = 0
+
+    async def read_stream(self: UploadFile, size: int = -1) -> bytes:
+        nonlocal pulled
+        assert 0 < size <= MAX_AVATAR_BYTES
+        assert pulled <= MAX_AVATAR_BYTES
+        pulled += size
+        return b"x" * size
+
+    monkeypatch.setattr(UploadFile, "read", read_stream)
+    response = await client.post(
+        path, headers=admin, files={"file": ("face.png", b"x", "image/png")}
+    )
+    assert response.status_code == 413, response.text
+    assert response.json()["error"]["code"] == "AVATAR_TOO_LARGE"
+    assert pulled > MAX_AVATAR_BYTES
+    assert (await client.get(path, headers=admin)).status_code == 404
+
+
 async def test_feature_toggle_requires_knowledge_settings(env: Any) -> None:
     client, _server, admin_auth = env
     page_auth = await create_user(client, admin_auth, username="kb_page_user")
@@ -170,7 +319,9 @@ async def test_move_document_into_another_knowledge_base(
 
     assert moved.status_code == 200, moved.text
     assert (moved.json()["kb_id"], moved.json()["path"]) == (target["id"], "售后/退款流程.md")
-    assert moved.json()["status"] == "ready"
+    # A new target has no known embedding dimension, so the move queues indexing.
+    assert moved.json()["status"] == "pending"
+    await _wait_for_status(client, admin_auth, target["id"], doc_id, "ready")
     left = await client.get(f"/api/knowledge-bases/{source['id']}/documents", headers=admin_auth)
     assert left.json() == []
     chunks = await client.get(

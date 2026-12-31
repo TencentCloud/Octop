@@ -19,7 +19,7 @@ export const buttonVariants = cva(
           "bg-background-secondary-default text-foreground hover:bg-background-secondary-hover",
         ghost:
           "text-muted-foreground hover:bg-background-secondary-default hover:text-foreground",
-        link: "text-[var(--fn-text-brand,var(--primary))] underline-offset-4 hover:underline",
+        link: "text-[var(--fn-text-brand,var(--primary))] hover:opacity-75",
       },
       size: {
         default: "h-9 px-3.5 py-2",
@@ -86,11 +86,6 @@ export interface ButtonProps extends Omit<
     | "filled"
     | "link"
     | "text";
-  color?: string;
-  component?: "button" | "a";
-  /** Layout compatibility flags that are intentionally ignored. */
-  ghostType?: string;
-  autoInsertSpace?: boolean;
 }
 
 function mapVariant(
@@ -193,10 +188,6 @@ export const Button = React.forwardRef<
     disabled,
     onClick,
     variant: variantProp,
-    color: _color,
-    component: _component,
-    ghostType: _ghostType,
-    autoInsertSpace: _autoInsertSpace,
     ...rest
   },
   ref,
@@ -301,6 +292,7 @@ export const Button = React.forwardRef<
       ) : null}
       {children !== undefined && children !== null ? (
         <span
+          data-slot="button-label"
           className={cn(
             "inline-flex items-center",
             isLoading && typeof children === "string" && "octop-btn-shimmer",
@@ -373,7 +365,12 @@ export const Button = React.forwardRef<
       }}
       type={resolvedHtmlType}
       data-slot="button"
+      data-has-icon={hasKitIcon && hasChildren ? "true" : undefined}
       data-loading={isLoading ? "true" : undefined}
+      aria-label={
+        rest["aria-label"] ??
+        (hasKitIcon && textContent ? textContent : undefined)
+      }
       aria-busy={isLoading || undefined}
       disabled={disabled || isLoading}
       onClick={(event) => {

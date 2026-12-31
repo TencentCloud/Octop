@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from octop.infra.db.lease import cell, unix_now_sql
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, bool_int, map_rows, now_ts, partial_updates
 from octop.infra.db.repos.knowledge_jobs import KnowledgeJobRepo, cancel_jobs, queue_indexes
+from octop.infra.db.repos.resource_group_grants import replace_group_grants
 from octop.infra.knowledge.relpath import (
     ancestor_dirs,
     normalize_kb_path,
@@ -125,7 +126,7 @@ class KnowledgeDocumentRow:
             parent = path_parent(path)
         try:
             blob_key = str(r["blob_key"])
-        except (IndexError, KeyError):  # Pre-v35 originals are addressed by filename suffix.
+        except (IndexError, KeyError):  # Pre-v36 originals are addressed by filename suffix.
             blob_key = ""
         return cls(
             id=str(r["document_id"]),
@@ -172,6 +173,7 @@ class KnowledgeRepo:
         description: str = "",
         default_open: bool = False,
         shared: bool = False,
+        group_ids: Sequence[str] = (),
         icon_name: str = "",
         icon_url: str = "",
         embedding_model: str = "",
@@ -230,6 +232,9 @@ class KnowledgeRepo:
                         ts,
                     ),
                 )
+            # A shared base with no grants is public, so publish both in one commit.
+            if group_ids:
+                replace_group_grants(conn, RESOURCE_KNOWLEDGE_BASE, kb_id, group_ids)
         row = self.get_base(kb_id)
         if row is None:
             raise RuntimeError(f"knowledge base insert failed: {kb_id}")
@@ -283,6 +288,7 @@ class KnowledgeRepo:
         doc_count: int | None = None,
         max_documents: int | None = None,
         config_json: str | None = None,
+        conn: Any | None = None,
     ) -> None:
         fields, params = partial_updates(
             [
@@ -304,8 +310,8 @@ class KnowledgeRepo:
         fields.append("updated_at = ?")
         params.append(now_ts())
         params.append(kb_id)
-        with self._db.transaction() as conn:
-            conn.execute(
+        with self._db.transaction() if conn is None else nullcontext(conn) as tx:
+            tx.execute(
                 f"UPDATE knowledge_bases SET {', '.join(fields)} WHERE knowledge_base_id = ?",
                 params,
             )

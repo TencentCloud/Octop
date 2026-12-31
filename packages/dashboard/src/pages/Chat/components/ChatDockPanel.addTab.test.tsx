@@ -18,13 +18,16 @@ vi.mock("@/components/BrowserWorkspace", () => ({
 vi.mock("@/components/BrowserWorkspace/ChatDockPanelShell", () => ({
   default: ({
     title,
+    toolbarActions,
     children,
   }: {
     title?: React.ReactNode;
+    toolbarActions?: React.ReactNode;
     children: React.ReactNode;
   }) => (
     <div data-testid="dock-shell">
       <div data-testid="dock-title">{title}</div>
+      <div data-testid="dock-actions">{toolbarActions}</div>
       {children}
     </div>
   ),
@@ -172,5 +175,23 @@ describe("ChatDockPanel add-tab menu", () => {
     const item = await screen.findByText("工作区");
     await user.click(item);
     expect(onOpenWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("shows move-to-bottom button for framed terminal tabs", async () => {
+    const user = userEvent.setup();
+    const onMoveTerminalToBottom = vi.fn();
+
+    render(
+      <ChatDockPanel
+        {...baseProps}
+        projectFramed
+        onMoveTerminalToBottom={onMoveTerminalToBottom}
+      />,
+    );
+
+    const actions = screen.getByTestId("dock-actions");
+    const moveBtn = within(actions).getByRole("button", { name: "移到底部" });
+    await user.click(moveBtn);
+    expect(onMoveTerminalToBottom).toHaveBeenCalledTimes(1);
   });
 });

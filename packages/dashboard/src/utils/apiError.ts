@@ -64,6 +64,26 @@ export function isNotFoundApiError(error: unknown): boolean {
   return /\b404\b/i.test(msg) || /not found/i.test(msg);
 }
 
+function tokenQuotaErrorMessage(
+  details: Record<string, unknown> | undefined,
+  t: TFunction,
+): string | null {
+  const period = details?.period;
+  const vars = {
+    used: details?.used,
+    quota: details?.quota,
+    timezone: details?.timezone ?? "",
+  };
+  const key =
+    period === "daily"
+      ? "adminUsers.tokenQuotaExceededDaily"
+      : period === "monthly"
+        ? "adminUsers.tokenQuotaExceededMonthly"
+        : "apiErrors.TOKEN_QUOTA_EXCEEDED";
+  const translated = t(key, vars);
+  return translated !== key ? translated : null;
+}
+
 /**
  * Turn a failed API call into user-facing text.
  * When `t` is provided, known `apiErrors.<CODE>` keys take precedence.
@@ -74,6 +94,10 @@ export function apiErrorMessage(
   t?: TFunction,
 ): string {
   const parsed = parseApiError(error);
+  if (parsed?.code === "TOKEN_QUOTA_EXCEEDED" && t) {
+    const specialized = tokenQuotaErrorMessage(parsed.details, t);
+    if (specialized) return specialized;
+  }
   if (parsed?.code && t) {
     const key = `apiErrors.${parsed.code}`;
     const translated = t(key, parsed.details ?? {});

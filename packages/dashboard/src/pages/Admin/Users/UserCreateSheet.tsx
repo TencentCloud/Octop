@@ -83,11 +83,11 @@ export function UserCreateSheet() {
           }}
         >
           <SheetHeader className="border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
+            <SheetTitle className="min-w-0 truncate text-base leading-6">
               {t("adminUsers.modalNewTitle")}
             </SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
             <Form<CreateValues>
               form={form}
               layout="vertical"

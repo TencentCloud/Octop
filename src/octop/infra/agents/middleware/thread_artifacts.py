@@ -167,9 +167,16 @@ class ThreadArtifactsMiddleware(AgentMiddleware[Any, Any]):
 
     def _artifact_workspace(self) -> Path:
         target = self._file_target()
-        if target is None:
-            return self._workspace_dir
-        return target[1]
+        if target is not None:
+            return target[1]
+        try:
+            configurable = dict(get_config().get("configurable") or {})
+        except RuntimeError:
+            configurable = {}
+        turn_cwd = configurable.get("workspace_cwd")
+        if isinstance(turn_cwd, str) and turn_cwd.strip():
+            return Path(turn_cwd.strip())
+        return self._workspace_dir
 
     def _producer_agent_id(self) -> str:
         target = self._file_target()

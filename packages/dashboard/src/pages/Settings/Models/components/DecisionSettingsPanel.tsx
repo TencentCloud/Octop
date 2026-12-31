@@ -1,184 +1,47 @@
 import { useEffect, useState } from "react";
 import {
-  App,
   Button,
-  Checkbox,
   Collapse,
   Form,
   InputNumber,
   Slider,
   Switch,
   Typography,
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  cn,
+  message,
 } from "@octop/ui";
-import { Activity } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import {
-  decisionApi,
-  type DecisionProvider,
-  type DecisionSettings,
-} from "@/api/modules/decision";
-import customProviderLogo from "@/assets/providers/custom-provider.svg";
-import jevLogo from "@/assets/providers/jev.png";
-import layaLogo from "@/assets/providers/laya.png";
-import microsoftLogo from "@/assets/providers/microsoft.png";
+import { decisionApi, type DecisionSettings } from "@/api/modules/decision";
 import { apiErrorMessage } from "@/utils/apiError";
-import {
-  OctopCard,
-  OctopCardDesc,
-  OctopCardFooter,
-  OctopCardFooterRight,
-  OctopCardFooterStart,
-  OctopCardHeader,
-  OctopCardHint,
-  OctopCardIcon,
-  OctopCardName,
-  OctopCardNameRow,
-  OctopCardState,
-  OctopCardTitleBlock,
-} from "@/components/OctopCard";
-import { DrawerFields } from "./DecisionDrawerFields";
 import {
   defaultEndpoint,
   defaultModel,
   JEV_MODEL,
-  LAYA_AUTO,
   OPENROUTER_DECISIONS,
   PRESETS,
   type PresetId,
 } from "./decisionShared";
+import {
+  decisionConnectionFor,
+  decisionDraftsFrom,
+  inferDecisionPreset,
+  savedEndpointsFrom,
+  type ServiceDraft,
+} from "./decisionSettingsHelpers";
+import {
+  DecisionEditorSheet,
+  DecisionProviderCardGrid,
+  DecisionScopeGrid,
+} from "./DecisionProviderCardGrid";
 
 const PANEL_CLASS = "w-full";
 const INTRO_CLASS = "mt-0 mb-4 text-sm leading-[1.6] text-muted-foreground";
-const SECTION_LABEL_CLASS =
-  "mt-5.5 mb-2.5 text-[13px] font-semibold text-muted-foreground";
-const HOST_FLAG_CLASS =
-  "mt-0.5 inline-flex h-5.5 items-center rounded-full border border-transparent px-2 text-[11px] leading-none font-semibold whitespace-nowrap";
 const HOST_CLOUD_CLASS =
   "text-primary bg-primary/10 border-[color-mix(in_srgb,var(--primary)_28%,transparent)]";
 const HOST_LOCAL_CLASS =
   "text-[#047857] bg-success/10 border-[color-mix(in_srgb,#10b981_22%,transparent)]";
 const HOST_OWN_CLASS = "text-muted-foreground bg-muted border-border";
-const TASK_CARD_CLASS =
-  "flex cursor-pointer flex-col items-start gap-1 rounded-lg border border-border bg-background p-3 text-left";
-const TASK_CARD_ON_CLASS =
-  "border-[color-mix(in_srgb,var(--primary)_55%,var(--border))] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_35%,transparent)]";
 
 const { Paragraph, Text } = Typography;
-
-function inferPreset(settings: DecisionSettings): PresetId {
-  if (
-    settings.provider === "custom" ||
-    settings.provider === "microsoft" ||
-    settings.provider === "laya" ||
-    settings.provider === "jev"
-  ) {
-    return settings.provider;
-  }
-  return "jev";
-}
-
-interface ServiceDraft {
-  endpoint: string;
-  model: string;
-  apiKey: string;
-  apiKeySet: boolean;
-  filledSavedKey: boolean;
-  /** Provider whose stored key should be copied when apiKey is blank. */
-  sourceProviderId: number | null;
-  edited: boolean;
-}
-
-function blankDraft(): ServiceDraft {
-  return {
-    endpoint: "",
-    model: "",
-    apiKey: "",
-    apiKeySet: false,
-    filledSavedKey: false,
-    sourceProviderId: null,
-    edited: false,
-  };
-}
-
-function savedEndpointsFrom(
-  settings: DecisionSettings,
-): Record<PresetId, string> {
-  const endpoints = { jev: "", microsoft: "", laya: "", custom: "" };
-  for (const id of PRESETS) {
-    const saved = settings.services?.find((item) => item.provider === id);
-    endpoints[id] =
-      saved?.endpoint ?? (settings.provider === id ? settings.endpoint : "");
-  }
-  return endpoints;
-}
-
-function draftsFrom(
-  settings: DecisionSettings,
-): Record<PresetId, ServiceDraft> {
-  const drafts = {
-    jev: blankDraft(),
-    microsoft: blankDraft(),
-    laya: blankDraft(),
-    custom: blankDraft(),
-  };
-  for (const id of PRESETS) {
-    const saved = settings.services?.find((item) => item.provider === id);
-    const selected = settings.provider === id;
-    const endpoint = saved?.endpoint ?? (selected ? settings.endpoint : "");
-    const model = saved?.model ?? (selected ? settings.model : "");
-    drafts[id] = {
-      endpoint,
-      model: id === "laya" && endpoint && !model ? LAYA_AUTO : model,
-      apiKey: "",
-      apiKeySet:
-        saved?.api_key_set ?? (selected ? settings.api_key_set : false),
-      filledSavedKey: false,
-      sourceProviderId: null,
-      edited: false,
-    };
-  }
-  const selected = inferPreset(settings);
-  if (!drafts[selected].endpoint && !drafts[selected].model) {
-    drafts[selected] = {
-      ...drafts[selected],
-      endpoint: defaultEndpoint(selected),
-      model: defaultModel(selected),
-    };
-  }
-  return drafts;
-}
-
-function wireModel(preset: PresetId, model: string): string {
-  const trimmed = model.trim();
-  if (preset === "laya" && (trimmed === "" || trimmed === LAYA_AUTO)) return "";
-  return trimmed;
-}
-
-function connectionFor(
-  preset: PresetId,
-  endpoint: string,
-  model: string,
-): { provider: DecisionProvider; endpoint: string; model: string } {
-  const provider: DecisionProvider =
-    preset === "microsoft"
-      ? "microsoft"
-      : preset === "laya"
-        ? "laya"
-        : preset === "custom"
-          ? "custom"
-          : "jev";
-  return {
-    provider,
-    endpoint: endpoint.trim(),
-    model: wireModel(preset, model),
-  };
-}
 
 export function DecisionSettingsPanel({
   openRouterProviderId,
@@ -186,14 +49,13 @@ export function DecisionSettingsPanel({
   openRouterProviderId?: number;
 }) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [preset, setPreset] = useState<PresetId>("jev");
   const [drafts, setDrafts] = useState<Record<PresetId, ServiceDraft>>(() =>
-    draftsFrom({
+    decisionDraftsFrom({
       enabled: false,
       provider: "jev",
       endpoint: "",
@@ -225,12 +87,12 @@ export function DecisionSettingsPanel({
   const team = Form.useWatch("team", form);
 
   const applySaved = (saved: DecisionSettings) => {
-    const next = inferPreset(saved);
+    const next = inferDecisionPreset(saved);
     setPreset(next);
     setSavedProvider(next);
     setSavedEndpoints(savedEndpointsFrom(saved));
     setSavedActive(saved.active);
-    setDrafts(draftsFrom(saved));
+    setDrafts(decisionDraftsFrom(saved));
     form.setFieldsValue({ ...saved, provider: next, api_key: "" });
   };
 
@@ -307,7 +169,7 @@ export function DecisionSettingsPanel({
 
   const persist = async (forceId?: PresetId) => {
     const values = form.getFieldsValue(true);
-    const selected = connectionFor(
+    const selected = decisionConnectionFor(
       preset,
       drafts[preset].endpoint,
       drafts[preset].model,
@@ -343,7 +205,7 @@ export function DecisionSettingsPanel({
             Boolean(savedEndpoints[id]) ||
             drafts[id].edited;
           const connection = keep
-            ? connectionFor(id, drafts[id].endpoint, drafts[id].model)
+            ? decisionConnectionFor(id, drafts[id].endpoint, drafts[id].model)
             : { provider: id, endpoint: "", model: "" };
           return {
             provider: id,
@@ -368,7 +230,7 @@ export function DecisionSettingsPanel({
 
   const saveEditor = async () => {
     if (!editing) return;
-    const connection = connectionFor(
+    const connection = decisionConnectionFor(
       editing,
       drafts[editing].endpoint,
       drafts[editing].model,
@@ -385,7 +247,11 @@ export function DecisionSettingsPanel({
   };
 
   const runTest = async (id: PresetId) => {
-    const connection = connectionFor(id, drafts[id].endpoint, drafts[id].model);
+    const connection = decisionConnectionFor(
+      id,
+      drafts[id].endpoint,
+      drafts[id].model,
+    );
     if (!connection.endpoint.trim()) {
       message.error(t("models.decisionNeedEndpoint"));
       return;
@@ -415,13 +281,6 @@ export function DecisionSettingsPanel({
     } finally {
       setTestingId(null);
     }
-  };
-
-  const presetLogos: Record<PresetId, { src: string; mark: boolean }> = {
-    jev: { src: jevLogo, mark: true },
-    microsoft: { src: microsoftLogo, mark: false },
-    laya: { src: layaLogo, mark: false },
-    custom: { src: customProviderLogo, mark: false },
   };
 
   const choiceCopy: Record<
@@ -486,150 +345,22 @@ export function DecisionSettingsPanel({
         </div>
         {enabled ? (
           <>
-            <div className={SECTION_LABEL_CLASS}>
-              {t("models.decisionPick")}
-            </div>
-            <div className="mb-5 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-3 gap-y-4 *:min-w-0 max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-3">
-              {PRESETS.map((id) => {
-                const copy = choiceCopy[id];
-                const configured = Boolean(savedEndpoints[id]);
-                const selected = preset === id;
-                return (
-                  <OctopCard
-                    key={id}
-                    clickable
-                    aria-pressed={selected}
-                    onClick={() => selectProvider(id)}
-                  >
-                    <OctopCardHeader>
-                      <OctopCardIcon style={{ background: "transparent" }}>
-                        <img
-                          className={cn(
-                            "block size-full object-contain",
-                            presetLogos[id].mark && "dark:invert",
-                          )}
-                          src={presetLogos[id].src}
-                          alt=""
-                        />
-                      </OctopCardIcon>
-                      <OctopCardTitleBlock>
-                        <OctopCardNameRow>
-                          <OctopCardName>{copy.name}</OctopCardName>
-                          {selected ? (
-                            <OctopCardState
-                              style={{
-                                color: "#52c41a",
-                                background: "rgba(82, 196, 26, 0.12)",
-                              }}
-                            >
-                              {t("models.decisionInUse")}
-                            </OctopCardState>
-                          ) : null}
-                          {id === "laya" && layaReady ? (
-                            <OctopCardState
-                              style={{
-                                color: "#047857",
-                                background: "rgba(16, 185, 129, 0.12)",
-                              }}
-                            >
-                              {t("models.decisionServiceReady")}
-                            </OctopCardState>
-                          ) : null}
-                          {configured && !selected ? (
-                            <OctopCardState>
-                              {t("models.decisionConfiguredInactive")}
-                            </OctopCardState>
-                          ) : null}
-                        </OctopCardNameRow>
-                        <span className={cn(HOST_FLAG_CLASS, copy.hostTone)}>
-                          {copy.host}
-                        </span>
-                      </OctopCardTitleBlock>
-                    </OctopCardHeader>
-                    <OctopCardDesc>{copy.blurb}</OctopCardDesc>
-                    <OctopCardFooter>
-                      <OctopCardFooterStart>
-                        <OctopCardHint
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            openEditor(id);
-                          }}
-                          style={{ cursor: "pointer" }}
-                        >
-                          {configured
-                            ? t("models.decisionClickToEdit")
-                            : t("models.decisionClickToConfigure")}
-                        </OctopCardHint>
-                      </OctopCardFooterStart>
-                      {drafts[id].endpoint ? (
-                        <OctopCardFooterRight>
-                          <Button
-                            type="text"
-                            size="small"
-                            className="text-muted-foreground hover:bg-transparent hover:text-muted-foreground focus:bg-transparent focus:text-muted-foreground active:bg-transparent active:text-muted-foreground dark:hover:bg-transparent"
-                            aria-label={t("models.decisionTest")}
-                            title={t("models.decisionTest")}
-                            icon={<Activity size={15} />}
-                            loading={testingId === id}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void runTest(id);
-                            }}
-                          />
-                        </OctopCardFooterRight>
-                      ) : null}
-                    </OctopCardFooter>
-                  </OctopCard>
-                );
-              })}
-            </div>
+            <DecisionProviderCardGrid
+              preset={preset}
+              savedEndpoints={savedEndpoints}
+              drafts={drafts}
+              layaReady={layaReady}
+              testingId={testingId}
+              choiceCopy={choiceCopy}
+              onSelectProvider={selectProvider}
+              onOpenEditor={openEditor}
+              onRunTest={(id) => void runTest(id)}
+            />
 
-            <div className={SECTION_LABEL_CLASS}>
-              {t("models.decisionScope")}
-            </div>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
-              {(
-                [
-                  [
-                    "skills",
-                    "models.decisionSkills",
-                    "models.decisionSkillsDesc",
-                  ],
-                  ["tools", "models.decisionTools", "models.decisionToolsDesc"],
-                  ["team", "models.decisionTeam", "models.decisionTeamDesc"],
-                ] as const
-              ).map(([name, titleKey, descKey]) => {
-                const checked = Boolean(taskChecked[name]);
-                return (
-                  <div
-                    key={name}
-                    className={cn(
-                      TASK_CARD_CLASS,
-                      checked && TASK_CARD_ON_CLASS,
-                    )}
-                    role="checkbox"
-                    aria-checked={checked}
-                    onClick={() => form.setFieldValue(name, !checked)}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Checkbox
-                        checked={checked}
-                        onClick={(event) => event.stopPropagation()}
-                        onChange={(event) =>
-                          form.setFieldValue(name, event.target.checked)
-                        }
-                      />
-                      <span className="text-sm font-semibold text-foreground">
-                        {t(titleKey)}
-                      </span>
-                    </span>
-                    <span className="text-xs leading-[1.45] text-muted-foreground">
-                      {t(descKey)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+            <DecisionScopeGrid
+              taskChecked={taskChecked}
+              onToggle={(name, checked) => form.setFieldValue(name, checked)}
+            />
             <Form.Item name="skills" valuePropName="checked" hidden>
               <Switch />
             </Form.Item>
@@ -697,78 +428,29 @@ export function DecisionSettingsPanel({
           </Text>
         </Paragraph>
       </Form>
-      <Sheet
-        open={editing !== null}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setEditing(null);
+      <DecisionEditorSheet
+        editing={editing}
+        title={editing ? choiceCopy[editing].name : ""}
+        draft={editing ? drafts[editing] : null}
+        openRouterProviderId={openRouterProviderId}
+        layaActive={savedActive && savedProvider === "laya"}
+        testing={editing !== null && testingId === editing}
+        saving={saving}
+        onClose={() => setEditing(null)}
+        onLayaStatus={setLayaReady}
+        onPatchDraft={patchDraft}
+        onUseSavedKey={(id) => {
+          if (openRouterProviderId == null) return;
+          patchDraft(id, {
+            apiKey: "",
+            filledSavedKey: true,
+            sourceProviderId: openRouterProviderId,
+            edited: true,
+          });
         }}
-      >
-        <SheetContent
-          side="right"
-          className="sm:max-w-none"
-          style={{ width: 520, maxWidth: "100vw" }}
-        >
-          <SheetHeader className="shrink-0 border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
-              {editing ? choiceCopy[editing].name : ""}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
-            {editing ? (
-              <DrawerFields
-                preset={editing}
-                endpoint={drafts[editing].endpoint}
-                model={drafts[editing].model}
-                apiKey={drafts[editing].apiKey}
-                apiKeySet={drafts[editing].apiKeySet && !drafts[editing].apiKey}
-                filledSavedKey={drafts[editing].filledSavedKey}
-                openRouterProviderId={openRouterProviderId}
-                layaActive={savedActive && savedProvider === "laya"}
-                onLayaStatus={(status) => setLayaReady(status.running)}
-                onEndpoint={(value) =>
-                  patchDraft(editing, { endpoint: value, edited: true })
-                }
-                onModel={(value) =>
-                  patchDraft(editing, { model: value, edited: true })
-                }
-                onApiKey={(value) =>
-                  patchDraft(editing, { apiKey: value, edited: true })
-                }
-                onUseSavedKey={() => {
-                  if (openRouterProviderId == null) return;
-                  patchDraft(editing, {
-                    apiKey: "",
-                    filledSavedKey: true,
-                    sourceProviderId: openRouterProviderId,
-                    edited: true,
-                  });
-                }}
-              />
-            ) : null}
-          </div>
-          <SheetFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t border-border">
-            <Button onClick={() => setEditing(null)}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              icon={<Activity size={14} />}
-              loading={editing !== null && testingId === editing}
-              onClick={() => {
-                if (editing) void runTest(editing);
-              }}
-            >
-              {t("models.decisionTest")}
-            </Button>
-            <Button
-              type="primary"
-              loading={saving}
-              onClick={() => void saveEditor()}
-            >
-              {t("common.save")}
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+        onTest={(id) => void runTest(id)}
+        onSave={() => void saveEditor()}
+      />
     </>
   );
 }

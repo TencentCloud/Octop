@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { beginPointerDragSession } from "@/hooks/usePointerDragSession";
 
@@ -104,7 +104,9 @@ export function useChatSidebarState(isMobile: boolean) {
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
   const [isSidebarResizing, setIsSidebarResizing] = useState(false);
   const sidebarWidthRef = useRef(sidebarWidth);
-  sidebarWidthRef.current = sidebarWidth;
+  useLayoutEffect(() => {
+    sidebarWidthRef.current = sidebarWidth;
+  });
   const sidebarElRef = useRef<HTMLDivElement>(null);
   const resizeStartRef = useRef({ x: 0, width: 0 });
   const pendingWidthRef = useRef<number | null>(null);

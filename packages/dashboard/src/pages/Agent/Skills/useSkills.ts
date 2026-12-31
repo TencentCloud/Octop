@@ -1,10 +1,12 @@
-import { useCallback, useState } from "react";
-import { App } from "@octop/ui";
+import { useCallback, useMemo, useState, type SetStateAction } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { message, Modal } from "@octop/ui";
 
 import { useTranslation } from "react-i18next";
 import { request, requestBlob } from "@/api/request";
-import { useAsyncResource } from "@/hooks/useAsyncResource";
-import { parseApiError } from "@/utils/apiError";
+import { useAppQueryClient } from "@/query/queryClient";
+import { queryKeys } from "@/query/queryKeys";
+import { apiErrorMessage, parseApiError } from "@/utils/apiError";
 import { saveBlobAsFile } from "@/utils/saveBlobAsFile";
 import { showApiError } from "@/utils/showApiToast";
 
@@ -104,7 +106,6 @@ const toDetail = (row: ServerDetail): SkillDetail => ({
 /** Read the same installed and localized catalog in settings and chat. */
 export function useFetchInstalledSkills() {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   return useCallback(
     async (agentId: string, signal?: AbortSignal) => {
       const rows = await request<ServerSummary[]>(
@@ -126,37 +127,58 @@ export function useFetchInstalledSkills() {
       }
       return list.filter((row) => !row.corrupt).map(toSpec);
     },
-    [message, t],
+    [t],
   );
 }
 
 /**
  * Manage the per-agent skills list for the current ``activeAgentId``.
  */
+const EMPTY_SKILLS: SkillSpec[] = [];
+
 export function useSkills(
   agentId: string | null,
   options?: { enabled?: boolean },
 ) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const enabled = options?.enabled !== false && !!agentId;
   const fetchInstalled = useFetchInstalledSkills();
+  const qc = useAppQueryClient();
+  const queryKey = useMemo(() => queryKeys.skills.list(agentId), [agentId]);
 
-  const {
-    data: skills,
-    loading,
-    refresh: fetchSkills,
-    setData: setSkills,
-  } = useAsyncResource<SkillSpec[]>(
-    [],
-    () => fetchInstalled(agentId!),
-    [agentId, fetchInstalled],
+  const query = useQuery(
     {
+      queryKey,
       enabled,
-      errorFallback: t("skills.loadFailed"),
-      t,
-      logLabel: "Skills",
+      queryFn: async () => {
+        try {
+          return await fetchInstalled(agentId!);
+        } catch (error) {
+          console.error("[Skills]", error);
+          message.error(apiErrorMessage(error, t("skills.loadFailed"), t));
+          throw error;
+        }
+      },
     },
+    qc,
+  );
+
+  const skills = query.data ?? EMPTY_SKILLS;
+  const loading = enabled && query.isFetching;
+
+  const fetchSkills = useCallback(async () => {
+    if (!enabled) return;
+    await qc.invalidateQueries({ queryKey });
+  }, [enabled, qc, queryKey]);
+
+  const setSkills = useCallback(
+    (updater: SetStateAction<SkillSpec[]>) => {
+      qc.setQueryData<SkillSpec[]>(queryKey, (prev) => {
+        const current = prev ?? [];
+        return typeof updater === "function" ? updater(current) : updater;
+      });
+    },
+    [qc, queryKey],
   );
 
   const getDetail = useCallback(
@@ -250,7 +272,7 @@ export function useSkills(
     async (skill: SkillSpec): Promise<boolean> => {
       if (!agentId) return false;
       const confirmed = await new Promise<boolean>((resolve) => {
-        modal.confirm({
+        Modal.confirm({
           title: t("common.delete"),
           content: t("skills.deleteConfirmContent", { slug: skill.slug }),
           okText: t("common.delete"),

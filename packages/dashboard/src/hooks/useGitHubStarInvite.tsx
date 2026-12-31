@@ -1,4 +1,4 @@
-import { App } from "@octop/ui";
+import { message, notification } from "@octop/ui";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -56,7 +56,6 @@ export function useGitHubStarInvite(
   canShow: boolean,
 ) {
   const id = useCurrentUser()?.id;
-  const { notification, message } = App.useApp();
   const { t } = useTranslation();
 
   useEffect(() => {
@@ -233,5 +232,5 @@ export function useGitHubStarInvite(
         document.removeEventListener(name, activity, true);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [path, id, canShow, guideReadyFor, notification, message, t]);
+  }, [path, id, canShow, guideReadyFor, t]);
 }

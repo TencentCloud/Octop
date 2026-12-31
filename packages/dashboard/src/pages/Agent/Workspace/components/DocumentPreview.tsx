@@ -5,7 +5,7 @@
  */
 
 import { useCallback } from "react";
-import { App } from "@octop/ui";
+import { message } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import DocumentPreviewCore from "@/components/DocumentPreviewCore";
 import { requestBlob } from "@/api/request";
@@ -42,7 +42,6 @@ export default function DocumentPreview({
   fetchUrl,
 }: DocumentPreviewProps) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const apiPath =
     fetchUrl || documentDownloadUrl(agentId ?? "", path, fromWorkspace);
   const filename = path.split("/").filter(Boolean).pop() || path;
@@ -62,7 +61,7 @@ export default function DocumentPreview({
     } catch (error) {
       message.error(apiErrorMessage(error, t("workspace.downloadFailed"), t));
     }
-  }, [apiPath, filename, message, t]);
+  }, [apiPath, filename, t]);
 
   return (
     <div className="relative flex min-h-0 w-full flex-1 overflow-hidden">

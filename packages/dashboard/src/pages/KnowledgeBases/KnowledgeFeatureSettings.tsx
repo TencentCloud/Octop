@@ -11,7 +11,7 @@ import {
   Typography,
   cn,
 } from "@octop/ui";
-import { Download } from "lucide-react";
+import { Download, LoaderCircle } from "lucide-react";
 import { formatSizeGb } from "@/utils/embeddingDownload";
 import { KnowledgeAdvancedSettingsForm } from "./KnowledgeAdvancedSettingsForm";
 import { KnowledgeSettingsDrawer } from "./KnowledgeSettingsDrawer";
@@ -38,6 +38,34 @@ import {
   withMissingProviderOption,
 } from "./knowledgeBasesShared";
 
+export function DepsInstallButton({
+  kbPage,
+  compact = false,
+}: {
+  kbPage: KnowledgeBasesPageModel;
+  compact?: boolean;
+}) {
+  const { depsInstalling, openDepsProgress, startOnnxDepsInstall, t } = kbPage;
+  return (
+    <Button
+      type={compact ? "link" : "primary"}
+      size="small"
+      icon={
+        depsInstalling ? (
+          <LoaderCircle size={14} className="animate-spin" />
+        ) : undefined
+      }
+      onClick={depsInstalling ? openDepsProgress : startOnnxDepsInstall}
+    >
+      {depsInstalling
+        ? t("knowledgeBases.depsInstall.progress")
+        : compact
+          ? t("knowledgeBases.depsInstall.install")
+          : t("knowledgeBases.depsInstall.action")}
+    </Button>
+  );
+}
+
 export function KnowledgeFeatureSettings({
   kbPage,
 }: {
@@ -46,8 +74,15 @@ export function KnowledgeFeatureSettings({
   const {
     advancedSettingsFormId,
     advancedSettingsSaving,
+    canConfigureKb,
     capability,
     catalog,
+    depsDetail,
+    depsInstalling,
+    depsProgress,
+    depsProgressOpen,
+    depsStage,
+    dismissDepsProgressToBackground,
     dismissDownloadProgressToBackground,
     downloadProgress,
     downloadProgressLabel,
@@ -111,7 +146,7 @@ export function KnowledgeFeatureSettings({
         title={t("knowledgeBases.settingsTitle")}
         placement="right"
         width={isMobile ? "100%" : 520}
-        // Below antd's default dialog layer (1000) so confirm/progress modals
+        // Below default dialog layer (1000) so confirm/progress modals
         // opened from inside this drawer always stack above it.
         zIndex={990}
         open={featureModalOpen}
@@ -138,6 +173,7 @@ export function KnowledgeFeatureSettings({
                 disabled={
                   featureEnabledDraft
                     ? !featureModel ||
+                      (featureBackend === "onnx" && depsInstalling) ||
                       (featureBackend === "remote" && !featureProviderId) ||
                       (ocrEnabledDraft &&
                         ocrBackend === "remote" &&
@@ -330,7 +366,10 @@ export function KnowledgeFeatureSettings({
                             size="small"
                             icon={<Download size={14} />}
                             loading={downloading}
-                            disabled={onnxDownloading && !downloading}
+                            disabled={
+                              depsInstalling ||
+                              (onnxDownloading && !downloading)
+                            }
                             onClick={(event) => {
                               event.stopPropagation();
                               setFeatureModel(model.id);
@@ -362,12 +401,20 @@ export function KnowledgeFeatureSettings({
               )}
               {featureBackend === "onnx" && featureModel ? (
                 <div className="mt-3 flex flex-col gap-1 rounded-md border border-border bg-background px-3 py-2.5">
-                  <ReadinessRow
-                    label={t("knowledgeBases.checkRuntime")}
-                    ok={Boolean(capability?.checks.deps_available)}
-                    okText={t("knowledgeBases.checkInstalled")}
-                    failText={t("knowledgeBases.checkRuntimeMissing")}
-                  />
+                  <div className="flex flex-wrap items-center gap-x-1.5">
+                    <ReadinessRow
+                      label={t("knowledgeBases.checkRuntime")}
+                      ok={Boolean(capability?.checks.deps_available)}
+                      okText={t("knowledgeBases.checkInstalled")}
+                      failText={t("knowledgeBases.checkRuntimeMissing")}
+                    />
+                    {canConfigureKb &&
+                      capability &&
+                      !capability.checks.deps_available &&
+                      !capability.health?.in_container && (
+                        <DepsInstallButton kbPage={kbPage} compact />
+                      )}
+                  </div>
                   <ReadinessRow
                     label={t("knowledgeBases.checkWeights")}
                     ok={Boolean(
@@ -402,6 +449,7 @@ export function KnowledgeFeatureSettings({
                       type="link"
                       size="small"
                       loading={onnxProbing}
+                      disabled={depsInstalling}
                       onClick={() => void runOnnxProbe()}
                     >
                       {t("knowledgeBases.probeRun")}
@@ -699,6 +747,24 @@ export function KnowledgeFeatureSettings({
           </Spin>
         ) : null}
       </KnowledgeSettingsDrawer>
+      <Modal
+        open={depsProgressOpen}
+        title={t(`knowledgeBases.depsInstall.${depsStage}`)}
+        onCancel={dismissDepsProgressToBackground}
+        zIndex={2100}
+        footer={
+          <Button onClick={dismissDepsProgressToBackground}>
+            {t("knowledgeBases.depsInstall.background")}
+          </Button>
+        }
+      >
+        {depsDetail && (
+          <div className="mb-2 text-[13px] text-muted-foreground">
+            {t(`knowledgeBases.depsInstall.detail.${depsDetail}`)}
+          </div>
+        )}
+        <Progress percent={depsProgress} status="active" />
+      </Modal>
       <Modal
         open={downloadProgressOpen}
         title={t("models.localDownloadProgressTitle")}

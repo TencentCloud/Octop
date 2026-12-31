@@ -224,6 +224,38 @@ def test_skill_package_files_roundtrip_through_postgres(
 
 @requires_postgresql
 @pytest.mark.postgresql
+def test_pgvector_search_mixed_dimensions_and_multilingual_keywords(
+    database: DatabaseConfig,
+) -> None:
+    import psycopg
+
+    index = PgVectorKnowledgeIndex("kb", database)
+    index.replace_doc_chunks(
+        "doc",
+        ["配置知识库分块大小", "wrong dimension", "configure AI", "email", "pgvector guide"],
+        [[1, 0], [1, 0, 0], [0, 1], [0, 1], [0, 1]],
+        metadata=[{"semantic_group": 0}, {"semantic_group": 0}, {}, {}, {}],
+    )
+    with psycopg.connect(database.postgresql_conninfo()) as conn:
+        conn.execute(
+            "INSERT INTO public.knowledge_chunks (kb_id, chunk_id, doc_id, ordinal, text, embedding) "
+            "VALUES ('kb', 'doc:5', 'doc', 5, '大小', '[0,0]'::vector), "
+            "('kb', 'doc:6', 'doc', 6, 'opposite', '[-1,0]'::vector)"
+        )
+    hits = index.search([1, 0], 10, doc_ids={"doc"})
+    assert [hit.ordinal for hit in hits] == [0, 2, 3, 4, 6]
+    assert hits[-1].score == -1.0
+    assert hits[0].text == "配置知识库分块大小"
+    matches = index.search_keyword("怎么配置知识库的分块大小", 2)
+    assert [hit.ordinal for hit in matches] == [0, 5]
+    assert matches[0].score > matches[1].score
+    assert [hit.ordinal for hit in index.search_keyword("AI", 5)] == [2]
+    mixed = index.search_keyword("how to configure pgvector 知识", 5, doc_ids={"doc"})
+    assert {hit.ordinal for hit in mixed} == {0, 2, 4}
+
+
+@requires_postgresql
+@pytest.mark.postgresql
 def test_knowledge_bytes_and_pgvector_search(
     tmp_path: Path, database: DatabaseConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:

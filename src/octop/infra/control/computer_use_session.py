@@ -40,13 +40,15 @@ _INSTRUCTIONS = (
     "element tree has no safer target. Increase text_limit, max_tree_nodes, or "
     "max_tree_depth when long content or lists are truncated.\n"
     "On a Linux remote desktop, only running apps are visible; to launch an app, call "
-    "get_app_state on xfdesktop and double-click its desktop icon coordinates."
+    "get_app_state on xfdesktop and double-click its desktop icon coordinates (always pass "
+    "integer x and y, never null)."
 )
 _LIST_APPS_NOTE = (
     "Note: This controls the user's real desktop—never run open-computer-use from a "
     "shell, do not inspect sensitive apps unless asked, confirm before sending, "
     "deleting, purchasing, approving, or uploading, and prefer element_index/set_value "
-    "from the latest get_app_state over raw coordinates. On a Linux remote desktop, "
+    "from the latest get_app_state over raw coordinates (when clicking by coordinates, "
+    "always pass integer x and y, never null). On a Linux remote desktop, "
     "only running apps appear; call get_app_state on xfdesktop and double-click an "
     "icon to launch a new app."
 )

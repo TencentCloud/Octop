@@ -10,10 +10,6 @@ const selectAllLayoutMode = (
 ): LayoutModeContextValue => ({
   layoutMode: s.layoutMode,
   setLayoutMode: s.setLayoutMode,
-  minimalPane: s.minimalPane,
-  setMinimalPane: s.setMinimalPane,
-  minimalNewUiPreview: s.minimalNewUiPreview,
-  setMinimalNewUiPreview: s.setMinimalNewUiPreview,
 });
 
 export function LayoutModeProvider({ children }: { children: ReactNode }) {

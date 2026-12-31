@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshCw } from "lucide-react";
+import type { TencentCloudAccountStatus } from "@/api/modules/tencentCloudAuth";
+import { authModeLabel } from "@/components/TencentCloudAuthModal";
 import { ALERT_MIN, WARN_MIN, levelTone } from "./theme";
 import { type TrendPoint } from "./components/CloudOverviewBoard";
 import { cn } from "@octop/ui";
 
 export const PAGE_CLASS =
-  "flex h-full min-h-0 flex-auto flex-col gap-3.5 overflow-hidden px-0.5 py-1.5 [--sc-accent:#e85d75] [--sc-accent-soft:rgba(232,93,117,0.08)] [--sc-cpu:#ea580c] [--sc-disk:#68b295] [--sc-green:#10b981] [--sc-mem:#5b8def] [--sc-mono:var(--font-mono, ui-monospace, 'SFMono-Regular', Consolas, monospace)] [--sc-radius:10px] [--sc-red:#df5665] [--sc-warn:#d77921] dark:[--sc-accent:#f0708a] dark:[--sc-accent-soft:rgba(240,112,138,0.12)] dark:[--sc-cpu:#fb923c] dark:[--sc-disk:#6ee7b7] dark:[--sc-green:#34d399] dark:[--sc-mem:#7aa2f7] dark:[--sc-red:#ff6b7a] dark:[--sc-warn:#f0a35e] [&_.octop-table]:text-[13px] [&_.octop-table-tbody>tr>td]:border-b-border [&_.octop-table-thead>tr>th]:bg-transparent! [&_.octop-table-thead>tr>th]:text-xs [&_.octop-table-thead>tr>th]:font-medium [&_.octop-table-thead>tr>th]:text-muted-foreground [&_.octop-tag]:m-0 [&_.octop-tag]:rounded-[3px] [&_.octop-tag]:text-xs";
+  "flex h-full min-h-0 flex-auto flex-col gap-3 overflow-hidden px-0 pt-0 pb-1.5 [--sc-accent:#e85d75] [--sc-accent-soft:rgba(232,93,117,0.08)] [--sc-cpu:#ea580c] [--sc-disk:#68b295] [--sc-green:#10b981] [--sc-mem:#5b8def] [--sc-mono:var(--font-mono, ui-monospace, 'SFMono-Regular', Consolas, monospace)] [--sc-radius:10px] [--sc-red:#df5665] [--sc-warn:#d77921] dark:[--sc-accent:#f0708a] dark:[--sc-accent-soft:rgba(240,112,138,0.12)] dark:[--sc-cpu:#fb923c] dark:[--sc-disk:#6ee7b7] dark:[--sc-green:#34d399] dark:[--sc-mem:#7aa2f7] dark:[--sc-red:#ff6b7a] dark:[--sc-warn:#f0a35e] [&_.octop-table]:text-[13px] [&_.octop-table-tbody>tr>td]:border-b-border [&_.octop-table-thead>tr>th]:bg-transparent! [&_.octop-table-thead>tr>th]:text-xs [&_.octop-table-thead>tr>th]:font-medium [&_.octop-table-thead>tr>th]:text-muted-foreground [&_.octop-tag]:m-0 [&_.octop-tag]:rounded-[3px] [&_.octop-tag]:text-xs";
 export const NODE_ITEM_BASE_CLASS =
   "flex w-full cursor-pointer items-center gap-2 rounded-[6px] border-0 bg-transparent px-2 py-1.75 text-left font-[inherit] text-inherit transition-[background] duration-120 ease-in-out";
 export const NODE_ITEM_CLASS = cn(NODE_ITEM_BASE_CLASS, "hover:bg-muted");
@@ -23,16 +25,7 @@ export const MINI_VALUE_CLASS =
 export const MONO_CLASS =
   "[font-family:var(--sc-mono)] text-xs tracking-[-0.01em] tabular-nums";
 
-export type CloudStatus = {
-  authorized: boolean;
-  state: "valid" | "expired" | "missing";
-  expires_at?: number;
-  remaining_seconds?: number;
-  can_refresh?: boolean;
-  error?: string;
-  /** 本次授权/续期是否已写入本机 tccli（对话里的运维专家读的就是它） */
-  tccli_mirror?: "ok" | "skipped" | "failed";
-};
+export type CloudStatus = TencentCloudAccountStatus;
 
 export type Region = { id: string; name: string };
 
@@ -172,8 +165,8 @@ export function CredentialBadge({
     return null;
   }
 
-  const critical = remaining <= 60;
-  const urgent = remaining <= 300;
+  const critical = expiresAt != null && remaining <= 60;
+  const urgent = expiresAt != null && remaining <= 300;
   return (
     <button
       type="button"
@@ -185,7 +178,9 @@ export function CredentialBadge({
     >
       <span className="h-1.5 w-1.5 rounded-full bg-[#10b981] shadow-[0_0_0_3px_rgba(52,199,89,0.16)] group-data-[tone=danger]:bg-[#df5665] group-data-[tone=danger]:shadow-[0_0_0_3px_rgba(255,59,48,0.2)] group-data-[tone=warning]:bg-[#ea580c] group-data-[tone=warning]:shadow-[0_0_0_3px_rgba(255,149,0,0.18)]" />
       <span>
-        {t("cloud.authorized")} · {formatRemaining(remaining)}
+        {expiresAt != null
+          ? `${t("cloud.authorized")} · ${formatRemaining(remaining)}`
+          : `${authModeLabel(status.auth_mode, t)} · ${t("tencentAuth.permanent")}`}
       </span>
       <RefreshCw
         size={11}

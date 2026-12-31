@@ -48,11 +48,12 @@ export const MD_PREVIEW_EMPTY_CLASS =
   "block pt-2 text-[13px] text-muted-foreground";
 export const DRAWER_FOOTER_CLASS = "flex justify-end gap-2";
 export const FORM_OPTIONS_CLASS =
-  "mt-1 flex flex-col gap-0 overflow-hidden rounded-md border border-border";
+  "flex flex-col gap-0 overflow-hidden rounded-[10px] border border-border bg-card";
 export const FORM_OPTION_ROW_CLASS =
-  "flex items-start justify-between gap-3 bg-background px-3.5 py-3 [&+&]:border-t [&+&]:border-border";
-export const FORM_OPTION_COPY_CLASS = "flex min-w-0 flex-1 flex-col gap-1";
-export const SWITCH_LABEL_CLASS = "inline-flex items-center gap-1.5";
+  "flex items-center justify-between gap-3 px-3.5 py-2.5 [&+&]:border-t [&+&]:border-border";
+export const FORM_OPTION_COPY_CLASS = "flex min-w-0 flex-1 flex-col gap-0.5";
+export const SWITCH_LABEL_CLASS =
+  "inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground";
 export const FORM_OPTION_HINT_CLASS =
   "text-xs leading-normal text-muted-foreground";
 export const SETTINGS_FIELD_LABEL_CLASS = "text-[13px] text-muted-foreground";

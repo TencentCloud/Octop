@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Switch, cn } from "@octop/ui";
 import { RefreshCw, Sparkles } from "lucide-react";
@@ -67,18 +67,22 @@ export default function DesktopUpdatePanel() {
   const [checking, setChecking] = useState(false);
   const [starting, setStarting] = useState(false);
   const [progress, setProgress] = useState<DesktopUpdateProgress | null>(null);
-  const result: DesktopUpdateCheckResult | null = status
-    ? {
-        status: status.error
-          ? "error"
-          : status.has_update
-            ? "update-available"
-            : "up-to-date",
-        currentVersion: status.current_version,
-        latestVersion: status.latest_version,
-        error: status.error,
-      }
-    : null;
+  const result: DesktopUpdateCheckResult | null = useMemo(
+    () =>
+      status
+        ? {
+            status: status.error
+              ? "error"
+              : status.has_update
+                ? "update-available"
+                : "up-to-date",
+            currentVersion: status.current_version,
+            latestVersion: status.latest_version,
+            error: status.error,
+          }
+        : null,
+    [status],
+  );
 
   useEffect(() => {
     void getDesktopBridge()

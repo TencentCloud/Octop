@@ -48,7 +48,11 @@ import {
   ResetValues,
   UserRow,
 } from "./userListModel";
-import { MaxAgentsInput, TokenQuotaInput } from "./UserQuotaFields";
+import {
+  MaxAgentsInput,
+  TokenPeriodSelect,
+  TokenQuotaInput,
+} from "./UserQuotaFields";
 
 export function UserEditSheet() {
   const {
@@ -81,6 +85,7 @@ export function UserEditSheet() {
     setBatchMaxAgentsOpen,
     batchMaxAgentsForm,
     submitBatchMaxAgents,
+    timeZone,
   } = useUsersListContext();
 
   const { Text } = Typography;
@@ -108,7 +113,7 @@ export function UserEditSheet() {
           }}
         >
           <SheetHeader className="border-b border-border pr-12">
-            <SheetTitle className="min-w-0 truncate text-base leading-none">
+            <SheetTitle className="min-w-0 truncate text-base leading-6">
               {editTarget
                 ? t("adminUsers.modalEditTitle", {
                     username: editTarget.username,
@@ -116,7 +121,7 @@ export function UserEditSheet() {
                 : t("common.edit")}
             </SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
             <Form<EditValues>
               form={editForm}
               layout="vertical"
@@ -408,7 +413,7 @@ export function UserEditSheet() {
         >
           <Form.Item
             label={t("adminUsers.policyTokenQuota")}
-            extra={t("adminUsers.policyTokenQuotaHint")}
+            extra={t("adminUsers.policyTokenQuotaHint", { timezone: timeZone })}
           >
             <Form.Item name="limit_token_quota" valuePropName="checked" noStyle>
               <Switch />
@@ -422,17 +427,25 @@ export function UserEditSheet() {
           >
             {({ getFieldValue }) =>
               getFieldValue("limit_token_quota") ? (
-                <Form.Item
-                  name="token_quota"
-                  rules={[
-                    {
-                      required: true,
-                      message: t("adminUsers.policyTokenQuotaRequired"),
-                    },
-                  ]}
-                >
-                  <TokenQuotaInput />
-                </Form.Item>
+                <>
+                  <Form.Item
+                    name="token_quota"
+                    rules={[
+                      {
+                        required: true,
+                        message: t("adminUsers.policyTokenQuotaRequired"),
+                      },
+                    ]}
+                  >
+                    <TokenQuotaInput />
+                  </Form.Item>
+                  <Form.Item
+                    name="token_period"
+                    label={t("adminUsers.tokenPeriodLabel")}
+                  >
+                    <TokenPeriodSelect />
+                  </Form.Item>
+                </>
               ) : null
             }
           </Form.Item>

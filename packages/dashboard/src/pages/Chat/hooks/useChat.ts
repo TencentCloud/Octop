@@ -1,4 +1,10 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import {
+  useState,
+  useCallback,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+} from "react";
 import { useStore } from "zustand";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import type { HitlSessionPolicy } from "@/api/types/hitl";
@@ -13,6 +19,10 @@ import {
   retainedHistoryPrefix,
 } from "../utils/mergeHistoryTail";
 import { readInflightTail } from "../utils/inflightTranscriptCache";
+import {
+  useChatAnchorWindow,
+  type FailedHistoryOp,
+} from "./useChatAnchorWindow";
 import {
   type ChatAttachment,
   type ChatMessage,
@@ -60,6 +70,7 @@ export interface SendMessageOptions {
   hitlPolicy?: HitlSessionPolicy | null;
   sessionMode?: string | null;
   surface?: TurnSurface;
+  workspaceId?: string | null;
 }
 
 // ── The hook ──────────────────────────────────────────────────────────────
@@ -80,9 +91,7 @@ export function useChat(
     chatStore.setSessionTeamRoom(stableSessionId, isTeamRoom);
   }, [stableSessionId, isTeamRoom]);
   const [historyError, setHistoryError] = useState(false);
-  const failedHistoryOperation = useRef<"initial" | "older" | "latest">(
-    "initial",
-  );
+  const failedHistoryOperation = useRef<FailedHistoryOp>("initial");
   useEffect(() => {
     setHistoryError(false);
   }, [stableSessionId]);
@@ -136,6 +145,8 @@ export function useChat(
     };
   }, [stableSessionId, agentId]);
 
+  const resetAnchorWindowRef = useRef<() => void>(() => {});
+
   const attachAfterHistory = useCallback(
     (key: string, targetThreadId: string) => {
       if (!agentId || !targetThreadId) return;
@@ -165,9 +176,11 @@ export function useChat(
         hitlPolicy,
         sessionMode,
         surface,
+        workspaceId,
       }: SendMessageOptions = {},
     ) => {
       const key = storeKey || stableSessionId;
+      if (key === stableSessionId) resetAnchorWindowRef.current();
 
       const userMsg: ChatMessage = {
         id: generateId(),
@@ -213,6 +226,7 @@ export function useChat(
         userMsg.id,
         sessionMode,
         surface,
+        workspaceId,
       );
     },
     [currentUser, stableSessionId],
@@ -366,64 +380,72 @@ export function useChat(
     [agentId, attachAfterHistory, isTeamRoom],
   );
 
-  const loadMoreHistory = useCallback(async (): Promise<boolean> => {
-    const key = stableSessionId;
-    const snap = chatStore.getSnapshot(key);
-    if (
-      loadMoreInFlightRef.current !== null ||
-      snap.historyLoadingMore ||
-      !snap.historyHasMore ||
-      !agentId ||
-      stableSessionId === "__empty__"
-    ) {
-      return false;
-    }
-
-    chatStore.setHistoryLoadingMore(key, true);
-    const offset = snap.historyNextOffset;
-    const gen = loadGenRef.current;
-    const epoch = chatStore.beginHistoryRead(key);
-    const load = new HistoryLoad("older", stableSessionId, offset);
-    loadMoreInFlightRef.current = gen;
-
-    try {
-      const {
-        messages: older,
-        hasMore,
-        nextOffset,
-        nextCursor,
-      } = await loadThreadHistory(agentId, load, snap.historyNextCursor);
+  const loadMoreHistory = useCallback(
+    async (limit?: number) => {
+      const key = stableSessionId;
+      const snap = chatStore.getSnapshot(key);
       if (
-        loadGenRef.current !== gen ||
-        !chatStore.isHistoryReadCurrent(key, epoch)
-      )
-        return false;
-      load.stage = "apply";
-      chatStore.prependHistoryMessages(key, older, {
-        hasMore,
-        nextOffset,
-        nextCursor,
-      });
-      if (loadGenRef.current === gen) setHistoryError(false);
-      return true;
-    } catch (err) {
-      if (
-        loadGenRef.current === gen &&
-        chatStore.isHistoryReadCurrent(key, epoch)
+        loadMoreInFlightRef.current !== null ||
+        snap.historyLoadingMore ||
+        !snap.historyHasMore ||
+        !agentId ||
+        stableSessionId === "__empty__"
       ) {
-        failedHistoryOperation.current = "older";
-        setHistoryError(true);
-        load.warn(err);
+        return false;
       }
-      return false;
-    } finally {
-      if (loadMoreInFlightRef.current === gen) {
-        loadMoreInFlightRef.current = null;
-        if (chatStore.isHistoryReadCurrent(key, epoch))
-          chatStore.setHistoryLoadingMore(key, false);
+
+      chatStore.setHistoryLoadingMore(key, true);
+      const offset = snap.historyNextOffset;
+      const gen = loadGenRef.current;
+      const epoch = chatStore.beginHistoryRead(key);
+      const load = new HistoryLoad("older", stableSessionId, offset);
+      loadMoreInFlightRef.current = gen;
+
+      try {
+        const {
+          messages: older,
+          hasMore,
+          nextOffset,
+          nextCursor,
+        } = await loadThreadHistory(
+          agentId,
+          load,
+          snap.historyNextCursor,
+          limit,
+        );
+        if (
+          loadGenRef.current !== gen ||
+          !chatStore.isHistoryReadCurrent(key, epoch)
+        )
+          return false;
+        load.stage = "apply";
+        chatStore.prependHistoryMessages(key, older, {
+          hasMore,
+          nextOffset,
+          nextCursor,
+        });
+        if (loadGenRef.current === gen) setHistoryError(false);
+        return true;
+      } catch (err) {
+        if (
+          loadGenRef.current === gen &&
+          chatStore.isHistoryReadCurrent(key, epoch)
+        ) {
+          failedHistoryOperation.current = "older";
+          setHistoryError(true);
+          load.warn(err);
+        }
+        return false;
+      } finally {
+        if (loadMoreInFlightRef.current === gen) {
+          loadMoreInFlightRef.current = null;
+          if (chatStore.isHistoryReadCurrent(key, epoch))
+            chatStore.setHistoryLoadingMore(key, false);
+        }
       }
-    }
-  }, [agentId, stableSessionId]);
+    },
+    [agentId, stableSessionId],
+  );
 
   /**
    * Force-reload the latest history page from the API.
@@ -527,12 +549,50 @@ export function useChat(
     [agentId, stableSessionId, historyRefreshing, historyLoading],
   );
 
+  const onFailedHistoryOp = useCallback((op: FailedHistoryOp) => {
+    failedHistoryOperation.current = op;
+  }, []);
+
+  const {
+    anchorWindow,
+    anchorNotice,
+    anchorLoading,
+    resetAnchorWindow,
+    openAnchorWindow,
+    loadOlderAround,
+    loadNewerAround,
+    exitAnchorWindow,
+  } = useChatAnchorWindow({
+    stableSessionId,
+    agentId,
+    loadHistory,
+    setHistoryError,
+    onFailedOperation: onFailedHistoryOp,
+  });
+  useLayoutEffect(() => {
+    resetAnchorWindowRef.current = resetAnchorWindow;
+  }, [resetAnchorWindow]);
+
   const retryHistory = useCallback(async () => {
-    if (failedHistoryOperation.current === "older") await loadMoreHistory();
-    else if (failedHistoryOperation.current === "latest")
+    if (failedHistoryOperation.current === "around_older") {
+      await loadOlderAround();
+    } else if (failedHistoryOperation.current === "around_newer") {
+      await loadNewerAround();
+    } else if (failedHistoryOperation.current === "older") {
+      await loadMoreHistory();
+    } else if (failedHistoryOperation.current === "latest") {
       await refreshHistory();
-    else await loadHistory(stableSessionId);
-  }, [loadMoreHistory, refreshHistory, loadHistory, stableSessionId]);
+    } else {
+      await loadHistory(stableSessionId);
+    }
+  }, [
+    loadOlderAround,
+    loadNewerAround,
+    loadMoreHistory,
+    refreshHistory,
+    loadHistory,
+    stableSessionId,
+  ]);
 
   /**
    * Edit a historical user message: truncate everything from that message
@@ -610,17 +670,18 @@ export function useChat(
   );
 
   return {
-    messages,
+    messages: anchorWindow ? anchorWindow.messages : messages,
     isStreaming,
     thinkingStartedAt,
     runUsage,
     contextUsage,
-    historyLoading,
+    historyLoading: anchorLoading || historyLoading,
     historyError,
-    historyHasMore,
-    historyLoadingMore,
+    historyHasMore: anchorWindow ? anchorWindow.hasOlder : historyHasMore,
+    historyHasNewer: anchorWindow ? anchorWindow.hasNewer : false,
+    historyLoadingMore: anchorWindow ? anchorLoading : historyLoadingMore,
     historyRefreshing,
-    historyHydrated,
+    historyHydrated: anchorWindow ? true : historyHydrated,
     pendingPlanPath,
     liveSpeakers,
     activeTurnId,
@@ -629,10 +690,19 @@ export function useChat(
     editAndResend,
     cancelStream,
     loadHistory,
-    loadMoreHistory,
+    loadMoreHistory: anchorWindow ? loadOlderAround : loadMoreHistory,
+    loadNewerHistory: anchorWindow ? loadNewerAround : undefined,
     refreshHistory,
     retryHistory,
     clearMessages,
     resumeHitl,
+    openAnchorWindow,
+    exitAnchorWindow,
+    resetAnchorWindow,
+    anchorWindowActive: anchorWindow !== null,
+    anchorLoading,
+    targetAnchorKey: anchorWindow?.targetAnchorKey ?? null,
+    anchorStale: anchorWindow?.anchorStale ?? false,
+    anchorNotice,
   };
 }

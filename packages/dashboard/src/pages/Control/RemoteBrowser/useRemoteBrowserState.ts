@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { App } from "@octop/ui";
+import { message, Modal } from "@octop/ui";
 
 import { useTranslation } from "react-i18next";
 
@@ -68,7 +68,6 @@ export function useRemoteBrowserState({
   isVisible = true,
 }: RemoteBrowserPageProps) {
   const { t } = useTranslation();
-  const { modal, message: antMessage } = App.useApp();
   const isMobile = useIsMobile();
   const currentUser = useCurrentUser();
   const browserProfile = resolveBrowserProfile(currentUser?.id);
@@ -308,7 +307,7 @@ export function useRemoteBrowserState({
         setInstallPhase("idle");
         setEnvModalOpen(false);
         void refreshEnv();
-        antMessage.success(t("remoteBrowser.installSuccess", "浏览器安装成功"));
+        message.success(t("remoteBrowser.installSuccess", "浏览器安装成功"));
       },
     );
   }, [refreshEnv, t]);
@@ -318,7 +317,7 @@ export function useRemoteBrowserState({
     installAbortRef.current = null;
     setInstallPhase("idle");
     setInstallLogs([]);
-    antMessage.info(
+    message.info(
       t(
         "remoteBrowser.installCancelHint",
         "已取消安装请求，服务端可能仍在继续安装，请稍后刷新状态。",
@@ -336,15 +335,15 @@ export function useRemoteBrowserState({
     const payload = `${title}\n${hint}\n\n${logBody}`;
     const ok = await copyText(payload);
     if (ok) {
-      antMessage.success(t("common.copied", "Copied to clipboard"));
+      message.success(t("common.copied", "Copied to clipboard"));
     } else {
-      antMessage.error(t("common.copyFailed", "Failed to copy to clipboard"));
+      message.error(t("common.copyFailed", "Failed to copy to clipboard"));
     }
   }, [installLogs, t]);
 
   const handleUninstall = useCallback(() => {
     if (!envStatus?.playwright_chromium || uninstalling) return;
-    modal.confirm({
+    Modal.confirm({
       title: t("remoteBrowser.uninstallTitle", "卸载内置浏览器"),
       content: t(
         "remoteBrowser.uninstallConfirm",
@@ -363,7 +362,7 @@ export function useRemoteBrowserState({
           }
           setUninstalling(true);
           setUninstallLogs([]);
-          const hide = antMessage.loading(
+          const hide = message.loading(
             t("remoteBrowser.uninstalling", "正在卸载…"),
             0,
           );
@@ -377,15 +376,13 @@ export function useRemoteBrowserState({
                 const removed = success || !data?.playwright_chromium;
                 if (removed) {
                   setUninstallLogs([]);
-                  antMessage.success(
+                  message.success(
                     t("remoteBrowser.uninstallSuccess", "内置浏览器已卸载"),
                   );
                   resolve();
                   return;
                 }
-                antMessage.error(
-                  t("remoteBrowser.uninstallFailed", "卸载失败"),
-                );
+                message.error(t("remoteBrowser.uninstallFailed", "卸载失败"));
                 reject(new Error("uninstall failed"));
               });
             },
@@ -471,7 +468,7 @@ export function useRemoteBrowserState({
   }, [currentUser?.id, disconnect]);
 
   const shutdownBrowser = useCallback(() => {
-    modal.confirm({
+    Modal.confirm({
       title: t("remoteBrowser.shutdownTitle", "关闭浏览器"),
       content: t(
         "remoteBrowser.shutdownConfirm",
@@ -494,7 +491,7 @@ export function useRemoteBrowserState({
         closeSession();
       },
     });
-  }, [closeSession, modal, t]);
+  }, [closeSession, t]);
 
   const refreshView = useCallback(async () => {
     const profileId = profileIdRef.current;
@@ -595,27 +592,25 @@ export function useRemoteBrowserState({
         const rid = data.recordingId ?? null;
         setBrowserRecordingId(rid);
         if (rid) setBrowserLastRecordingId(rid);
-        antMessage.success(
-          t("browser.recordReplay.started", "已开始浏览器录制"),
-        );
+        message.success(t("browser.recordReplay.started", "已开始浏览器录制"));
 
         // Push a prompt asking the user to input their task objective
         chatStore.appendPushMessage(
           '🎬 录制已开始！\n\n请输入你的 **任务目标**（这将成为技能名称和触发关键词），例如："登录OA系统"、"查询天气"等。',
         );
       } else {
-        antMessage.error(
+        message.error(
           data.error || t("browser.recordReplay.startFailed", "开始录制失败"),
         );
       }
     } catch (err) {
-      antMessage.error(
+      message.error(
         err instanceof Error
           ? err.message
           : t("browser.recordReplay.startFailed", "开始录制失败"),
       );
     }
-  }, [antMessage, t]);
+  }, [t]);
 
   const envReady = Boolean(envStatus?.browsers_ok);
   const needsEnable = Boolean(envStatus?.needs_enable) && !envReady;
@@ -625,8 +620,6 @@ export function useRemoteBrowserState({
     embedded,
     isVisible,
     t,
-    modal,
-    antMessage,
     isMobile,
     currentUser,
     browserProfile,

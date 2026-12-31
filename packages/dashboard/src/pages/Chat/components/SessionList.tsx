@@ -10,8 +10,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Search } from "lucide-react";
-import { cn } from "@octop/ui";
+import SearchTriggerButton from "../../../components/GlobalSearch/SearchTriggerButton";
 import { type Session } from "../hooks/useSessions";
 import { saveSessionShared } from "../utils/shareSession";
 import type { OctopAgent } from "@/context/AgentContext";
@@ -111,11 +110,11 @@ export default function SessionList({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const liveWorkingIds = useSessionWorkIds();
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchQuery = "";
   const [showingHidden, setShowingHidden] = useState(false);
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
-  const editDrawerMounted = useRef(false);
-  if (editAgent) editDrawerMounted.current = true;
+  const [editDrawerMounted, setEditDrawerMounted] = useState(false);
+  if (editAgent && !editDrawerMounted) setEditDrawerMounted(true);
   const [navScope, setNavScope] = useState<ChatNavScope>(() =>
     initialChatNavScope(
       agents.find((agent) => agent.agent_id === activeAgentId),
@@ -164,14 +163,15 @@ export default function SessionList({
     onFetchAllSessions();
   }, [onFetchAllSessions, searching]);
   const catalog = useExpertSessionCatalog(sortedAgents, searching);
+  const reloadCatalog = catalog.reload;
   const refreshSessions = useCallback(async () => {
     setRefreshingSessions(true);
     try {
-      await Promise.all([onRefreshSessions?.(), catalog.reload()]);
+      await Promise.all([onRefreshSessions?.(), reloadCatalog()]);
     } finally {
       setRefreshingSessions(false);
     }
-  }, [catalog.reload, onRefreshSessions]);
+  }, [reloadCatalog, onRefreshSessions]);
   const sessionsFor = useCallback(
     (agentId: string): Session[] => {
       const catalogList = catalog.byAgent[agentId] ?? [];
@@ -357,7 +357,7 @@ export default function SessionList({
 
   return (
     <div className="box-border flex min-h-0 flex-1 flex-col gap-0 pt-3 pr-0 pb-2.5 pl-0 md:pt-0">
-      {editDrawerMounted.current ? (
+      {editDrawerMounted ? (
         <Suspense fallback={null}>
           <ChatEditExpertDrawer
             agent={editAgent}
@@ -369,22 +369,7 @@ export default function SessionList({
         <div className="mb-2.5 flex shrink-0 items-center px-3 md:mb-0 md:box-border md:h-14.5 md:py-0">
           {agents.length > 0 ? (
             <div className="relative m-0 min-w-0 flex-1" data-octop-no-drag>
-              <Search
-                size={14}
-                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
-                strokeWidth={2}
-              />
-              <input
-                type="search"
-                className={cn(
-                  "box-border h-9 w-full rounded-[10px] border border-foreground/8 bg-background pr-3 pl-8.5 text-[13px] text-foreground shadow-none outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground/70 focus:border-(--border-strong) focus:ring-2 focus:ring-[color-mix(in_srgb,var(--focus-accent)_14%,transparent)] [&::-webkit-search-cancel-button]:appearance-none",
-                  headerEnd && "pr-9",
-                )}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t("chat.searchSessions", "搜索会话")}
-                aria-label={t("chat.searchSessions", "搜索会话")}
-              />
+              <SearchTriggerButton hasTrailing={Boolean(headerEnd)} />
               {headerEnd ? (
                 <div className="absolute top-1/2 right-1 -translate-y-1/2">
                   {headerEnd}
@@ -400,7 +385,7 @@ export default function SessionList({
       <div className="mb-2.5 flex shrink-0 items-center gap-1.5 px-3">
         <ChatNavScopeTabs value={navScope} onChange={setNavScope} />
       </div>
-      <div className="mb-2.5 flex shrink-0 items-center gap-1.5 px-3">
+      <div className="mb-1 flex shrink-0 items-center gap-1.5 px-3">
         <ChatNavCreateButton
           scope={navScope}
           onCreate={() => navCreate.open(navScope)}
@@ -413,7 +398,7 @@ export default function SessionList({
       </div>
       <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
 
-      <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pt-2 pb-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pt-1 pb-3">
         {listedAgents.length === 0 &&
         (searching || catalog.loading || hiddenAgents.length === 0) ? (
           searching || catalog.loading ? (
@@ -432,7 +417,7 @@ export default function SessionList({
               </p>
               <button
                 type="button"
-                className="cursor-pointer border-0 bg-transparent p-0 text-left text-[13px] font-medium text-primary hover:underline"
+                className="mt-1 inline-flex h-7.5 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-input bg-card px-3 text-xs leading-none font-medium text-foreground shadow-none transition-[background-color,border-color,color] duration-150 hover:border-(--border-strong) hover:bg-muted focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-1"
                 onClick={() => navigate("/experts")}
               >
                 {t("chat.goToExperts")}

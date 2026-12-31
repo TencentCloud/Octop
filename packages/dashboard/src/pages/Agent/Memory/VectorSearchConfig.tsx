@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  App,
   Select,
   Input,
   Button,
@@ -10,6 +9,8 @@ import {
   Progress,
   Alert,
   cn,
+  message,
+  Modal,
 } from "@octop/ui";
 
 import { Download, CheckCircle, AlertCircle } from "lucide-react";
@@ -56,7 +57,6 @@ const STATUS_SUCCESS_CLASS =
 
 export default function VectorSearchConfig() {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
 
   const [config, setConfig] = useState<EmbeddingConfig | null>(null);
   const [loading, setLoading] = useState(true);
@@ -143,7 +143,7 @@ export default function VectorSearchConfig() {
   /** Disable vector search in one action by applying provider=none immediately. */
   const handleDisableVectorSearch = useCallback(() => {
     if (!config || config.provider === "none") return;
-    modal.confirm({
+    Modal.confirm({
       title: t("memory.vs.disableVectorConfirmTitle"),
       content: t("memory.vs.disableVectorConfirmDesc"),
       okText: t("common.disable"),
@@ -222,7 +222,7 @@ export default function VectorSearchConfig() {
     const currentModel = config?.localModel || "";
     if (!currentModel) return;
 
-    modal.confirm({
+    Modal.confirm({
       title: t("memory.vs.deleteModelCacheTitle"),
       content: t("memory.vs.deleteModelCacheDesc", { model: currentModel }),
       okText: t("common.delete"),

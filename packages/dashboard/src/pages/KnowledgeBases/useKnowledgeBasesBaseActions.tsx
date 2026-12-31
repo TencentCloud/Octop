@@ -1,3 +1,4 @@
+import { message, Modal } from "@octop/ui";
 import { useEffect } from "react";
 import type { MenuProps } from "@octop/ui";
 import { Lock, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
@@ -43,8 +44,6 @@ export function useKnowledgeBasesBaseActions(
     loadBases,
     loadCapability,
     loadDetail,
-    message,
-    modal,
     navigate,
     pendingAvatarFile,
     clearDocumentFilters,
@@ -259,7 +258,7 @@ export function useKnowledgeBasesBaseActions(
   };
 
   const confirmDeleteBase = (base: KnowledgeBase) => {
-    modal.confirm({
+    Modal.confirm({
       title: t("knowledgeBases.deleteConfirm"),
       okText: t("common.delete"),
       cancelText: t("common.cancel"),
@@ -269,10 +268,13 @@ export function useKnowledgeBasesBaseActions(
   };
 
   const canMakePrivate = (base: KnowledgeBase) =>
-    privateOnly && base.shared && isKnowledgeOwner(base, user);
+    usable && privateOnly && base.shared && isKnowledgeOwner(base, user);
+
+  const canWriteBase = (base: KnowledgeBase) =>
+    usable && canManageKnowledgeBase(base, user);
 
   const confirmMakePrivate = (base: KnowledgeBase) => {
-    modal.confirm({
+    Modal.confirm({
       title: t("knowledgeBases.makePrivateConfirm", { name: base.name }),
       okText: t("knowledgeBases.makePrivate"),
       cancelText: t("common.cancel"),
@@ -302,7 +304,6 @@ export function useKnowledgeBasesBaseActions(
   };
 
   const baseMenuItems = (base: KnowledgeBase): MenuProps["items"] => {
-    const canManage = canManageKnowledgeBase(base, user);
     const items: MenuProps["items"] = [];
     if (usable) {
       items.push({
@@ -326,7 +327,7 @@ export function useKnowledgeBasesBaseActions(
         },
       });
     }
-    if (canManage) {
+    if (canWriteBase(base)) {
       if (items.length > 0) {
         items.push({ type: "divider" });
       }
@@ -358,7 +359,7 @@ export function useKnowledgeBasesBaseActions(
   // A probe describes one model; drop it as soon as the draft points elsewhere.
   useEffect(() => {
     setOnnxProbe(null);
-  }, [featureModel, featureBackend]);
+  }, [featureModel, featureBackend, setOnnxProbe]);
 
   const applyBaseConfig = async (
     baseId: string,
@@ -394,6 +395,7 @@ export function useKnowledgeBasesBaseActions(
     deleteBase,
     confirmDeleteBase,
     canMakePrivate,
+    canWriteBase,
     confirmMakePrivate,
     addBaseToChat,
     baseMenuItems,

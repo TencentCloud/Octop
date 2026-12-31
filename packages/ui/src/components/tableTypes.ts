@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CSSProperties, Key, MouseEvent, ReactNode } from "react";
+import type {
+  CSSProperties,
+  Key,
+  MouseEvent,
+  ReactNode,
+  UIEventHandler,
+} from "react";
 
 export type SortOrder = "ascend" | "descend" | null;
 
@@ -98,7 +104,10 @@ export interface ExpandableConfig<T> {
   defaultExpandAllRows?: boolean;
 }
 
-export interface TableProps<T = any> {
+export interface TableProps<T = any> extends Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "onChange" | "title" | "onScroll"
+> {
   dataSource?: T[];
   columns?: AntColumnType<T>[];
   rowKey?: string | ((record: T, index: number) => Key);
@@ -126,6 +135,10 @@ export interface TableProps<T = any> {
   ) => void;
   size?: "small" | "middle" | "large";
   scroll?: { x?: number | string | true; y?: number | string };
+  virtual?: boolean;
+  /** Fixed row height in pixels when virtual scrolling is enabled. */
+  virtualRowHeight?: number;
+  onScroll?: UIEventHandler<HTMLDivElement>;
   sticky?: boolean | { offsetHeader?: number; offsetScroll?: number };
   showHeader?: boolean;
   bordered?: boolean;
@@ -142,5 +155,4 @@ export interface TableProps<T = any> {
     header?: { cell?: unknown; row?: unknown; wrapper?: unknown };
     body?: { cell?: unknown; row?: unknown; wrapper?: unknown };
   };
-  [key: string]: any;
 }

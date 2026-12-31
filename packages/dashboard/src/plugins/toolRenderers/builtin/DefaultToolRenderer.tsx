@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { Image, Button, ToolInput, ToolOutput, cn } from "@octop/ui";
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { requestBlob } from "@/api/request";
 import { builtinToolIcon } from "@/utils/builtinToolIcons";
 import {
   collectToolMediaFromToolData,
+  needsAuthBlobFetch,
   parseStructuredToolOutput,
 } from "@/utils/toolMediaBlocks";
 import { formatToolArguments } from "@/utils/formatToolArguments";
@@ -19,12 +21,86 @@ import {
   parseAcpPermissionPrompt,
 } from "@/utils/parseAcpPermission";
 import { MessageFileCard } from "@/pages/Chat/components/MessageFileCard";
+import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
 import { parseKnowledgeCitations } from "@/utils/parseKnowledgeCitations";
 import type { ToolRenderProps } from "../types";
 
 const THINKING_DOT_CLASS =
   "size-1.25 rounded-full bg-primary opacity-60 animate-[chatThinkingPulse_1.4s_ease-in-out_infinite] [&:nth-child(2)]:[animation-delay:0.2s] [&:nth-child(3)]:[animation-delay:0.4s]";
 const INLINE_TOOL_SECTION_CLASS = "flex flex-col gap-1";
+const GALLERY_FALLBACK_CLASS = "text-[12px] text-muted-foreground";
+
+function AuthGalleryImage({
+  url,
+  filename,
+}: {
+  url: string;
+  filename?: string;
+}) {
+  const { t } = useTranslation();
+  const { src, loadState } = useAuthImageSrc(url, filename);
+
+  if (loadState === "error") {
+    return (
+      <span className={GALLERY_FALLBACK_CLASS}>
+        {filename || t("chat.imageLoadFailed")}
+      </span>
+    );
+  }
+  if (loadState === "loading" || !src) {
+    return <span className={GALLERY_FALLBACK_CLASS}>…</span>;
+  }
+
+  return (
+    <Image
+      src={src}
+      alt={filename || "image"}
+      style={{ maxWidth: 200, maxHeight: 160, objectFit: "cover" }}
+    />
+  );
+}
+
+function AuthGalleryVideo({ url }: { url: string }) {
+  const [src, setSrc] = useState(() => (needsAuthBlobFetch(url) ? "" : url));
+
+  useLayoutEffect(() => {
+    if (!needsAuthBlobFetch(url)) {
+      setSrc(url);
+      return;
+    }
+    let cancelled = false;
+    let objectUrl: string | undefined;
+
+    const load = async () => {
+      try {
+        const apiPath = url.replace(/^\/api/, "");
+        const blob = await requestBlob(apiPath);
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSrc(objectUrl);
+      } catch {
+        if (!cancelled) setSrc("");
+      }
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [url]);
+
+  if (!src) return null;
+  return (
+    <video
+      className="max-h-50 max-w-[min(280px,85vw)] rounded-lg bg-black"
+      src={src}
+      controls
+      preload="metadata"
+      playsInline
+    />
+  );
+}
 
 function ImageGallery({
   images,
@@ -34,11 +110,10 @@ function ImageGallery({
   return (
     <Image.PreviewGroup>
       {images.map((img, idx) => (
-        <Image
+        <AuthGalleryImage
           key={`${img.url}-${idx}`}
-          src={img.url}
-          alt={img.filename || "image"}
-          style={{ maxWidth: 200, maxHeight: 160, objectFit: "cover" }}
+          url={img.url}
+          filename={img.filename}
         />
       ))}
     </Image.PreviewGroup>
@@ -219,14 +294,7 @@ export function DefaultToolRenderer({
       {!hideMediaPreview && structuredOutput.videos.length > 0 && (
         <div className="mt-2">
           {structuredOutput.videos.map((video, idx) => (
-            <video
-              key={`${video.url}-${idx}`}
-              className="max-h-50 max-w-[min(280px,85vw)] rounded-lg bg-black"
-              src={video.url}
-              controls
-              preload="metadata"
-              playsInline
-            />
+            <AuthGalleryVideo key={`${video.url}-${idx}`} url={video.url} />
           ))}
         </div>
       )}

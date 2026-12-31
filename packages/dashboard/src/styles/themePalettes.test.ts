@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ANTD_BRAND_TOKENS,
-  VALID_PALETTES,
-  brandPrimary,
-} from "./themePalettes";
+import { BRAND_TOKENS, VALID_PALETTES, brandPrimary } from "./themePalettes";
 
 function relativeLuminance(hex: string): number {
   const channels = [1, 3, 5].map((offset) => {
@@ -37,17 +33,15 @@ describe("theme palettes", () => {
   });
 
   it("uses black / white monochrome default brand tokens", () => {
-    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimary).toBe("#000000");
-    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryHover).toBe("#262626");
-    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryActive).toBe("#000000");
-    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryBg).toBe(
-      "rgba(0, 0, 0, 0.06)",
-    );
-    expect(ANTD_BRAND_TOKENS.rose.light.colorPrimaryBorder).toBe(
+    expect(BRAND_TOKENS.rose.light.colorPrimary).toBe("#000000");
+    expect(BRAND_TOKENS.rose.light.colorPrimaryHover).toBe("#262626");
+    expect(BRAND_TOKENS.rose.light.colorPrimaryActive).toBe("#000000");
+    expect(BRAND_TOKENS.rose.light.colorPrimaryBg).toBe("rgba(0, 0, 0, 0.06)");
+    expect(BRAND_TOKENS.rose.light.colorPrimaryBorder).toBe(
       "rgba(0, 0, 0, 0.15)",
     );
-    expect(ANTD_BRAND_TOKENS.rose.dark.colorPrimary).toBe("#FFFFFF");
-    expect(ANTD_BRAND_TOKENS.rose.dark.colorLink).toBe("#FFFFFF");
+    expect(BRAND_TOKENS.rose.dark.colorPrimary).toBe("#FFFFFF");
+    expect(BRAND_TOKENS.rose.dark.colorLink).toBe("#FFFFFF");
   });
 
   it.each(
@@ -56,7 +50,7 @@ describe("theme palettes", () => {
     ),
   )("keeps %s solid Ant Design states readable with white text", (palette) => {
     for (const mode of ["light", "dark"] as const) {
-      const tokens = ANTD_BRAND_TOKENS[palette][mode];
+      const tokens = BRAND_TOKENS[palette][mode];
       for (const color of [
         tokens.colorPrimary,
         tokens.colorPrimaryHover,
@@ -71,7 +65,7 @@ describe("theme palettes", () => {
     "uses the brighter %s link color for dark charts",
     (palette) => {
       expect(brandPrimary(palette, true)).toBe(
-        ANTD_BRAND_TOKENS[palette].dark.colorLink,
+        BRAND_TOKENS[palette].dark.colorLink,
       );
     },
   );

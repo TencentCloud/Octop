@@ -18,6 +18,7 @@ from octop.infra.db.repos._base import (
     now_ts,
     sql_in_placeholders,
 )
+from octop.infra.db.repos.search_outbox import SearchOutboxRepo
 
 
 def _parse_permissions(raw: object) -> builtins.list[str]:
@@ -116,8 +117,11 @@ class UserRow:
 
 
 class UserRepo:
-    def __init__(self, db: DatabasePool) -> None:
+    def __init__(
+        self, db: DatabasePool, search_outbox_repo: SearchOutboxRepo | None = None
+    ) -> None:
         self._db = db
+        self._search = search_outbox_repo or SearchOutboxRepo(db)
 
     def create(
         self,
@@ -433,6 +437,15 @@ class UserRepo:
 
     def delete(self, user_id: int) -> None:
         with self._db.transaction() as conn:
+            agent_rows = conn.execute(
+                "SELECT agent_id FROM agents WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+            for row in agent_rows:
+                self._search.enqueue_if_activated_in_tx(
+                    conn, "delete_agent", agent_id=str(row["agent_id"])
+                )
+            self._search.enqueue_if_activated_in_tx(conn, "delete_user", user_id=user_id)
             conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
     def count(self) -> int:

@@ -90,7 +90,8 @@ export function createLiveControl(options: LiveControlOptions): LiveControl {
       maximizable: false,
       fullscreenable: false,
       skipTaskbar: true,
-      // A panel takes keys without making Octop the active app.
+      // Called up by the shortcut, a panel takes keys without making Octop the
+      // active app. A click on it still does.
       ...(process.platform === "darwin" ? { type: "panel" } : {}),
       webPreferences: {
         preload: options.preload,

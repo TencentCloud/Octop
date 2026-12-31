@@ -119,7 +119,12 @@ function fallbackActiveId(
 /**
  * Shared chat dock with tabbed file list / file viewers / browser / terminal.
  */
-export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
+export function useChatDockPanel(
+  isMobile: boolean,
+  agentId?: string | null,
+  options?: { allowEmptyOpen?: boolean },
+) {
+  const allowEmptyOpen = Boolean(options?.allowEmptyOpen);
   const [dockOpen, setDockOpen] = useState(false);
   const [dockMode, setDockMode] = useState<PanelMode>(loadPanelMode);
   const [openTabs, setOpenTabs] = useState<DockTab[]>([]);
@@ -412,14 +417,18 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
     toggleDockTab({ id: "workspace", kind: "workspace" });
   }, [toggleDockTab]);
 
-  /** Corner control: open the workspace, or close whatever dock is showing. */
+  /** Corner control: open the workspace (or empty launcher), or close whatever dock is showing. */
   const toggleSidePanel = useCallback(() => {
     if (dockOpen) {
       handleClose();
       return;
     }
+    if (allowEmptyOpen) {
+      openDock();
+      return;
+    }
     openWorkspaceTab();
-  }, [dockOpen, handleClose, openWorkspaceTab]);
+  }, [allowEmptyOpen, dockOpen, handleClose, openDock, openWorkspaceTab]);
 
   const toggleBrowserPanel = useCallback(() => {
     toggleDockTab({ id: "browser", kind: "browser" });
@@ -433,19 +442,22 @@ export function useChatDockPanel(isMobile: boolean, agentId?: string | null) {
     toggleDockTab({ id: "trajectory", kind: "trajectory" });
   }, [toggleDockTab]);
 
-  const closeTab = useCallback((id: DockTabId) => {
-    setOpenTabs((prev) => {
-      const next = prev.filter((t) => t.id !== id);
-      setActiveTabId((current) => {
-        const nextActive = fallbackActiveId(next, id, current);
-        if (next.length === 0) {
-          setDockOpen(false);
-        }
-        return nextActive;
+  const closeTab = useCallback(
+    (id: DockTabId) => {
+      setOpenTabs((prev) => {
+        const next = prev.filter((t) => t.id !== id);
+        setActiveTabId((current) => {
+          const nextActive = fallbackActiveId(next, id, current);
+          if (next.length === 0 && !allowEmptyOpen) {
+            setDockOpen(false);
+          }
+          return nextActive;
+        });
+        return next;
       });
-      return next;
-    });
-  }, []);
+    },
+    [allowEmptyOpen],
+  );
 
   const setActiveTab = useCallback((id: DockTabId) => {
     setActiveTabId(id);

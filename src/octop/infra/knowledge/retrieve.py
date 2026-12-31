@@ -493,7 +493,7 @@ def retrieve_diagnostics_sync(
     hit_sources: dict[_HitKey, HitSource] = {}
     vector_scores_by_key: dict[_HitKey, float] = {}
     keyword_scores_by_key: dict[_HitKey, float] = {}
-    any_rerank = False
+    rerank_ids: set[str] = set()
     max_rerank_fetch = effective_k
     max_facts_limit = 0
 
@@ -556,7 +556,7 @@ def retrieve_diagnostics_sync(
         search_ms += result.search_ms
         graph_ms += result.graph_ms
         if result.rerank_k is not None:
-            any_rerank = True
+            rerank_ids.add(base.id)
             max_rerank_fetch = max(max_rerank_fetch, result.rerank_k)
         if result.index is not None:
             indexes[base.id] = result.index
@@ -589,16 +589,26 @@ def retrieve_diagnostics_sync(
     ranked.sort(key=lambda item: item[1].score, reverse=True)
     filtered_rerank: list[DiagnosticHit] = []
     scores_by_key: dict[_HitKey, float] = {}
-    if any_rerank and ranked:
+    candidates = [item for item in ranked if item[0].id in rerank_ids]
+    if candidates:
         rerank_started = time.perf_counter()
         split = _rerank_split(
             services,
             query_text,
-            ranked[:max_rerank_fetch],
+            candidates[:max_rerank_fetch],
             kb_configs=kb_configs,
         )
         rerank_ms = _elapsed_ms(rerank_started)
-        ranked = split.kept
+        # Reorder only eligible slots. Opted-out passages keep their search
+        # order without comparing search scores to reranker scores.
+        reordered = iter(split.kept)
+        merged: list[_Ranked] = []
+        for item in ranked:
+            if item[0].id not in rerank_ids:
+                merged.append(item)
+            elif (replacement := next(reordered, None)) is not None:
+                merged.append(replacement)
+        ranked = merged
         scores_by_key = split.scores_by_key
         for (base, hit, document), score in split.dropped:
             key = _hit_key(base, hit)

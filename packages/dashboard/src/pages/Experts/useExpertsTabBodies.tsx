@@ -176,27 +176,40 @@ export function useExpertsTabBodies({ kbPage }: { kbPage: ExpertsPageModel }) {
             <button
               className={TOOLBAR_BTN_CLASS}
               type="button"
+              data-responsive-icon-btn="true"
+              title={t("experts.managed.createTitle")}
+              aria-label={t("experts.managed.createTitle")}
               onClick={() => setManagedOpen(true)}
             >
               <Cable size={14} />
-              {t("experts.managed.createTitle")}
+              <span className="octop-btn-label">
+                {t("experts.managed.createTitle")}
+              </span>
             </button>
             <button
               className={TOOLBAR_BTN_CLASS}
               type="button"
+              data-responsive-icon-btn="true"
+              title={t("experts.addFromMarket")}
+              aria-label={t("experts.addFromMarket")}
               onClick={openExpertMarket}
             >
               <Store size={14} />
-              {t("experts.addFromMarket")}
+              <span className="octop-btn-label">
+                {t("experts.addFromMarket")}
+              </span>
             </button>
             <button
               className={TOOLBAR_BTN_PRIMARY_CLASS}
               type="button"
+              data-responsive-icon-btn="true"
+              title={t("experts.newExpert")}
+              aria-label={t("experts.newExpert")}
               disabled={defaultCreating}
               onClick={() => void openDefaultCreate()}
             >
               <Plus size={14} />
-              {t("experts.newExpert")}
+              <span className="octop-btn-label">{t("experts.newExpert")}</span>
             </button>
           </div>
         </div>
@@ -211,11 +224,10 @@ export function useExpertsTabBodies({ kbPage }: { kbPage: ExpertsPageModel }) {
             {visibleExpertAgents.map((agent) => (
               <div
                 key={agent.agent_id}
-                className={
-                  newAgentId === agent.agent_id
-                    ? "octop-agent-card-new"
-                    : undefined
-                }
+                className={cn(
+                  "h-full min-w-0",
+                  newAgentId === agent.agent_id && "octop-agent-card-new",
+                )}
               >
                 <AgentCard
                   agent={agent}
@@ -334,10 +346,15 @@ export function useExpertsTabBodies({ kbPage }: { kbPage: ExpertsPageModel }) {
             <button
               className={TOOLBAR_BTN_PRIMARY_CLASS}
               type="button"
+              data-responsive-icon-btn="true"
+              title={t("experts.teams.create")}
+              aria-label={t("experts.teams.create")}
               onClick={() => setTeamDrawer({ mode: "create" })}
             >
               <Plus size={14} />
-              {t("experts.teams.create")}
+              <span className="octop-btn-label">
+                {t("experts.teams.create")}
+              </span>
             </button>
           </div>
         </div>
@@ -350,7 +367,7 @@ export function useExpertsTabBodies({ kbPage }: { kbPage: ExpertsPageModel }) {
         ) : (
           <div className={CARD_GRID_CLASS}>
             {visibleTeamAgents.map((agent) => (
-              <div key={agent.agent_id}>
+              <div key={agent.agent_id} className="h-full min-w-0">
                 <TeamCard
                   agent={agent}
                   experts={pickableExperts}
@@ -381,6 +398,7 @@ export function useExpertsTabBodies({ kbPage }: { kbPage: ExpertsPageModel }) {
     pickableExperts,
     refreshButton,
     searchNeedle,
+    setTeamDrawer,
     t,
     teamAgents,
     toolbarSearch,

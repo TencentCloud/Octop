@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 
-import { Modal, ModalProvider } from "./modal";
-import { ToastViewport, message, notification } from "./toast";
+import { ModalProvider } from "./modal";
+import { ToastViewport } from "./toast";
 
 export interface AppProps {
   children?: ReactNode;
@@ -18,7 +18,3 @@ export function App({ children }: AppProps) {
     </ModalProvider>
   );
 }
-
-App.useApp = function useApp() {
-  return { message, modal: Modal, notification };
-};

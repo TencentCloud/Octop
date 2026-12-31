@@ -313,15 +313,17 @@ def build_app(server: OctopServer) -> FastAPI:
     install_jwt_auth(app, server)
     install_setup_lockdown(app, server)
 
-    if server.app_runtime is not None and server.app_runtime.bridge_manager is not None:
-        from octop.api.bridge_peer import prepare_peer_dashboard_turn
-        from octop.api.routers.browser.stream import run_browser_stream_session
+    from octop.api.bridge_peer import prepare_peer_dashboard_turn
+    from octop.api.routers.browser.stream import run_browser_stream_session
 
-        server.app_runtime.bridge_manager.bind_asgi_app(
+    # First-run setup and a database swap start the runtime after this app exists.
+    server.on_bridge_manager(
+        lambda manager: manager.bind_asgi_app(
             app,
             peer_turn_runner=prepare_peer_dashboard_turn,
             peer_browser_runner=run_browser_stream_session,
         )
+    )
 
     from octop.infra.setup.tls.challenge import challenge_store
 
@@ -346,6 +348,7 @@ def build_app(server: OctopServer) -> FastAPI:
         auth_mfa,
         auth_oauth,
         auth_oidc,
+        auth_tencent,
         backup,
         branding,
         bridge,
@@ -401,7 +404,9 @@ def build_app(server: OctopServer) -> FastAPI:
         users,
         voice,
         workspace,
+        workspace_files,
         workspace_git,
+        workspaces,
     )
     from octop.api.routers.decision import router as decision_router
     from octop.api.routers.filesystem import router as filesystem_router
@@ -424,6 +429,7 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(auth_oidc.router, "/api/auth", ["auth"]),
             _RouterMount(auth_oauth.router, "/api/auth", ["auth"]),
             _RouterMount(auth_ldap.router, "/api/auth", ["auth"]),
+            _RouterMount(auth_tencent.router, "/api/auth", ["auth"]),
             _RouterMount(invites.public_router, "/api/auth/invite", ["auth"]),
             _RouterMount(preferences.router, "/api", ["auth"]),
             _RouterMount(i18n.router, "/api", ["i18n"]),
@@ -478,6 +484,8 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(managed.router, "/api", ["agents"]),
             _RouterMount(text_assist.router, "/api", ["text-assist"]),
             _RouterMount(workspace.router, "/api", ["workspace"]),
+            _RouterMount(workspaces.router, "/api", ["workspaces"]),
+            _RouterMount(workspace_files.router, "/api", ["workspaces"]),
             _RouterMount(workspace_git.router, "/api", ["git"]),
             _RouterMount(file_checkpoints.router, "/api", ["git"]),
             _RouterMount(agent_files.router, "/api", ["agent_files"]),

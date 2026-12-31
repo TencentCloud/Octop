@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { App } from "@octop/ui";
+import { message, Modal } from "@octop/ui";
 
 import {
   FolderOpen,
@@ -65,7 +65,6 @@ export function useDesktopPanelState({
   isVisible = true,
 }: DesktopPanelProps) {
   const { t } = useTranslation();
-  const { modal, message } = App.useApp();
   const user = useCurrentUser();
   const canDesktop = userCan(user, "desktop");
   const isMobile = useIsMobile();
@@ -230,7 +229,7 @@ export function useDesktopPanelState({
           "remoteDesktop.uninstallConfirmLinux",
           "将停止虚拟桌面服务并移除已安装组件，是否继续？",
         );
-    modal.confirm({
+    Modal.confirm({
       title: t("remoteDesktop.uninstallTitle", "卸载远程桌面"),
       content: confirmText,
       okText: t("remoteDesktop.uninstall", "卸载"),
@@ -371,7 +370,7 @@ export function useDesktopPanelState({
   const handleResolutionChange = useCallback(
     (value: DesktopResolution) => {
       if (envStatus?.platform === "linux" && isStreaming) {
-        modal.confirm({
+        Modal.confirm({
           title: t("remoteDesktop.geometryRestartTitle", "切换分辨率"),
           content: t(
             "remoteDesktop.geometryRestartWarning",
@@ -579,8 +578,6 @@ export function useDesktopPanelState({
     embedded,
     isVisible,
     t,
-    modal,
-    message,
     user,
     canDesktop,
     isMobile,

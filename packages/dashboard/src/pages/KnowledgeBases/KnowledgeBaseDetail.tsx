@@ -4,7 +4,7 @@ import { KnowledgeBaseDocuments } from "./KnowledgeBaseDocuments";
 import { KnowledgeHitTestPanel } from "./KnowledgeHitTestPanel";
 import { knowledgeBasesApi } from "@/api/modules/knowledgeBases";
 import { apiErrorMessage } from "@/utils/apiError";
-import { Button, Segmented, Spin, cn } from "@octop/ui";
+import { Button, Segmented, Spin, cn, message } from "@octop/ui";
 import {
   ChevronLeft,
   FilePlus,
@@ -53,7 +53,6 @@ export function KnowledgeBaseDetail({
     handleDocsDrop,
     isAtDocumentLimit,
     leaveBase,
-    message,
     onDocsViewChange,
     openCreateTextDocument,
     openDocumentPreview,

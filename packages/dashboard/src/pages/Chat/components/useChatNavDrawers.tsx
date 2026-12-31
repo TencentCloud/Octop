@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import type { ChatNavScope } from "../utils/chatNavScope";
 
 const ChatNavDrawers = lazy(() =>
@@ -23,9 +23,9 @@ export function ChatNavDrawerHost({
   scope: ChatNavScope | null;
   onClose: () => void;
 }) {
-  const mounted = useRef(false);
-  if (scope) mounted.current = true;
-  if (!mounted.current) return null;
+  const [mounted, setMounted] = useState(Boolean(scope));
+  if (scope && !mounted) setMounted(true);
+  if (!mounted) return null;
   return (
     <Suspense fallback={null}>
       <ChatNavDrawers scope={scope} onClose={onClose} />

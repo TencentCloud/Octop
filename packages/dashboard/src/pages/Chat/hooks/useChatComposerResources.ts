@@ -138,11 +138,6 @@ export function useChatComposerResources(
     [],
   );
 
-  const knowledgeCatalogRef = useRef<{
-    agentId: string | null;
-    bases: KnowledgeBase[];
-  } | null>(null);
-
   const connectorCatalogRef = useRef<{
     agentId: string | null;
     options: ChatConnectorOption[];
@@ -238,7 +233,6 @@ export function useChatComposerResources(
 
   useEffect(() => {
     composerTouchedRef.current = false;
-    knowledgeCatalogRef.current = null;
     connectorCatalogRef.current = null;
     setConnectorCatalog(null);
     setNewChatDraft(null);
@@ -429,7 +423,6 @@ export function useChatComposerResources(
     expertMcpKey,
     expertMcpServers,
     isNewSession,
-    knowledgeCatalogRef,
     remoteBridge,
     resolvedAgentId,
     sameIds,

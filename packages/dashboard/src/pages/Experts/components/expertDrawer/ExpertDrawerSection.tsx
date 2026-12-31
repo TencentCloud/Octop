@@ -22,8 +22,8 @@ export default function ExpertDrawerSection({
       id={anchorId}
       className={
         compact
-          ? "px-6 not-first:mt-0 not-first:pt-2"
-          : "px-6 not-first:mt-0 not-first:pt-3"
+          ? "px-4 not-first:mt-0 not-first:pt-2"
+          : "px-4 not-first:mt-0 not-first:pt-3"
       }
     >
       {title ? (

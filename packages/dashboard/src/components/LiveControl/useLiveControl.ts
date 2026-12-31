@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useAgent } from "@/context/AgentContext";
 import { useAgentThreadChat } from "@/hooks/useAgentThreadChat";
@@ -15,6 +22,8 @@ import {
   findPendingAsk,
 } from "@/pages/Chat/utils/pendingHitl";
 import { isDesktopShell } from "@/utils/desktopBridge";
+import { LIVE_CONTROL_EXPERT_KEY } from "@/utils/liveControl";
+import { isBridgeAgentId } from "@/utils/remoteExpert";
 import {
   liveControlExperts,
   liveTurn,
@@ -22,37 +31,74 @@ import {
   transcriptDelta,
   type LivePhase,
 } from "./liveControlModel";
+import { useCloudLink } from "./useCloudLink";
 import { useLiveControlSetup } from "./useLiveControlSetup";
 
-const EXPERT_KEY = "octop:live-control-expert";
+const EXPERT_KEY = LIVE_CONTROL_EXPERT_KEY;
 const THREAD_KEY = "octop:live-control-thread";
 const RETRY_MS = 250;
 
 /**
  * State behind the Live Control capsule. ``active`` is false while the capsule
- * is hidden: a running task goes on, listening stops.
+ * is hidden: a running task goes on, listening stops. ``cloud`` also offers
+ * experts on connected clouds; they operate the desktop over there.
  */
-export function useLiveControl(active: boolean) {
+export function useLiveControl(active: boolean, cloud = false) {
   const { t } = useTranslation();
-  const { agents, activeAgentId, agentsLoading } = useAgent((state) => ({
-    agents: state.agents,
-    activeAgentId: state.activeAgentId,
-    agentsLoading: state.loading,
-  }));
-  const experts = useMemo(() => liveControlExperts(agents), [agents]);
+  const { agents, activeAgentId, agentsLoading, refreshAgents } = useAgent(
+    (state) => ({
+      agents: state.agents,
+      activeAgentId: state.activeAgentId,
+      agentsLoading: state.loading,
+      refreshAgents: state.refresh,
+    }),
+  );
+  const experts = useMemo(
+    () => liveControlExperts(agents, cloud),
+    [agents, cloud],
+  );
   const [picked, setPicked] = useState<string | null>(() =>
     localStorage.getItem(EXPERT_KEY),
   );
-  const agentId = pickExpert(experts, picked, activeAgentId);
+  // A cloud that is not connected must not hand the next sentence to an expert
+  // on this computer.
+  const cloudMissing =
+    cloud &&
+    isBridgeAgentId(picked) &&
+    !experts.some((item) => item.agent_id === picked);
+  const agentId = cloudMissing
+    ? null
+    : pickExpert(experts, picked, activeAgentId);
   const expert = experts.find((item) => item.agent_id === agentId) ?? null;
 
-  const setup = useLiveControlSetup(agentId, active);
+  const cloudOffline = cloudMissing || Boolean(expert?.bridge_disconnected);
+  const link = useCloudLink(agentId ?? picked, active && cloud, refreshAgents);
+
+  const setup = useLiveControlSetup(agentId, active && !cloudOffline);
   const chat = useAgentThreadChat(agentId, {
     hitlMode: "ask",
     pinKey: THREAD_KEY,
   });
-  const { threadId, messages, isStreaming, send, resolveHitl, cancelStream } =
-    chat;
+  const {
+    threadId,
+    messages,
+    isStreaming,
+    send,
+    resolveHitl,
+    cancelStream,
+    catchUp,
+  } = chat;
+
+  // The task over there went on while the link was down.
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (cloudOffline) {
+      wasOffline.current = true;
+    } else if (wasOffline.current && threadId) {
+      wasOffline.current = false;
+      catchUp();
+    }
+  }, [catchUp, cloudOffline, threadId]);
 
   const ask = useMemo(() => findPendingAsk(messages), [messages]);
   const approval = useMemo(() => findPendingApproval(messages), [messages]);
@@ -65,7 +111,10 @@ export function useLiveControl(active: boolean) {
   // turn would cancel the one that is starting.
   const [queue, setQueue] = useState<string[]>([]);
   const ready =
-    Boolean(agentId && threadId) && !setup.loading && setup.need === null;
+    Boolean(agentId && threadId) &&
+    !cloudOffline &&
+    !setup.loading &&
+    setup.need === null;
   const canSend = ready && !approval;
 
   const connectors = setup.connectors;
@@ -170,7 +219,9 @@ export function useLiveControl(active: boolean) {
     if (!active && recording) void stopVoice();
   }, [active, recording, stopVoice]);
   const stopVoiceRef = useRef(stopVoice);
-  stopVoiceRef.current = stopVoice;
+  useLayoutEffect(() => {
+    stopVoiceRef.current = stopVoice;
+  });
   useEffect(() => () => void stopVoiceRef.current(), []);
 
   const stop = useCallback(() => {
@@ -186,7 +237,8 @@ export function useLiveControl(active: boolean) {
   }, []);
 
   let phase: LivePhase = "idle";
-  if (agentsLoading || (agentId && (setup.loading || chat.booting)))
+  if (cloudOffline && !agentsLoading) phase = "setup";
+  else if (agentsLoading || (agentId && (setup.loading || chat.booting)))
     phase = "loading";
   else if (!agentId || setup.need) phase = "setup";
   else if (ask || approval) phase = "waiting";
@@ -203,6 +255,8 @@ export function useLiveControl(active: boolean) {
     experts,
     expert,
     selectExpert,
+    cloudOffline,
+    link,
     setup,
     threadId,
     turn,

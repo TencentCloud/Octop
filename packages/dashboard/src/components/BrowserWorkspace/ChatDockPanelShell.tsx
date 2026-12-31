@@ -5,7 +5,13 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Dropdown, Tooltip, cn, type MenuProps } from "@octop/ui";
+import {
+  Dropdown,
+  Tooltip,
+  cn,
+  useCommittedRef,
+  type MenuProps,
+} from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -34,6 +40,12 @@ interface ChatDockPanelShellProps {
    * clicks do not close the dock while the menu is dismissing.
    */
   overlayMenuOpen?: boolean;
+  /** Align right-dock header height to h-11 (44px) with ProjectStageHeader. */
+  projectFramed?: boolean;
+  /** Whether the right dock is maximized across the stage in framed mode. */
+  maximized?: boolean;
+  /** Toggle maximize/restore for the framed right dock. */
+  onToggleMaximize?: () => void;
   children: React.ReactNode;
 }
 
@@ -43,7 +55,7 @@ const POPUP_MIN_H = 280;
 /**
  * Stacking for floating dock. Keep inline Tailwind z-index classes (z-[1100] mask / z-[1101] popup)
  * and popup z-index hierarchy in sync:
- * Antd Dropdown defaults (~1050) sit *under* the panel without POPUP_Z.menu.
+ * Dropdown defaults (~1050) sit *under* the panel without POPUP_Z.menu.
  */
 const POPUP_Z = {
   mask: 1100,
@@ -117,13 +129,16 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
   title,
   toolbarActions,
   overlayMenuOpen = false,
+  projectFramed = false,
+  maximized = false,
+  onToggleMaximize,
   children,
 }) => {
   const { t } = useTranslation();
+  const framedRight = Boolean(projectFramed && mode === "right");
   const panelRef = useRef<HTMLDivElement | null>(null);
   const prevModeRef = useRef<PanelMode>(mode);
-  const styleRef = useRef(style);
-  styleRef.current = style;
+  const styleRef = useCommittedRef(style);
   const [popupPos, setPopupPos] = useState<{ x: number; y: number } | null>(
     null,
   );
@@ -178,7 +193,7 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
     if (prev === "popup") {
       clearWhenLeavingPopup(panelRef.current, styleRef.current);
     }
-  }, [mode]);
+  }, [mode, styleRef]);
 
   // Esc exits fullscreen only (keeps popup open).
   useEffect(() => {
@@ -434,7 +449,8 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
       ref={panelRef}
       data-dock-panel=""
       className={cn(
-        "relative flex h-full flex-col bg-background text-foreground",
+        "relative flex h-full flex-col text-foreground",
+        framedRight ? "bg-transparent" : "bg-background",
         mode === "bottom" &&
           "min-h-0 w-full min-w-0 overflow-hidden border-t border-l-0 border-border",
         mode === "right" &&
@@ -453,7 +469,12 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
       style={popupStyle}
     >
       <div
-        className="octop-dock-toolbar relative z-2 box-border flex h-(--fn-chat-chrome-height,52px) max-h-(--fn-chat-chrome-height,52px) min-h-(--fn-chat-chrome-height,52px) flex-[0_0_var(--fn-chat-chrome-height,52px)] cursor-grab items-center gap-2 overflow-hidden border-b-0 bg-background pr-3 pl-4 text-foreground active:cursor-grabbing"
+        className={cn(
+          "octop-dock-toolbar relative z-2 box-border flex items-center gap-2 overflow-hidden text-foreground",
+          framedRight
+            ? "h-11 max-h-11 min-h-11 flex-[0_0_44px] cursor-default border-b-0 bg-transparent px-1"
+            : "h-(--fn-chat-chrome-height,52px) max-h-(--fn-chat-chrome-height,52px) min-h-(--fn-chat-chrome-height,52px) flex-[0_0_var(--fn-chat-chrome-height,52px)] cursor-grab border-b-0 bg-background pr-3 pl-4 active:cursor-grabbing",
+        )}
         onPointerDown={handlePopupDragStart}
         style={toolbarStyle}
       >
@@ -466,71 +487,122 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
           </div>
         ) : null}
         <div className="flex shrink-0 items-center gap-0.5">
-          {mode === "popup" && (
-            <Tooltip
-              title={
-                popupFullscreen
-                  ? t("browserWorkspace.exitFullscreen", "退出全屏")
-                  : t("browserWorkspace.enterFullscreen", "全屏")
-              }
-            >
+          {framedRight ? (
+            <>
+              {onToggleMaximize ? (
+                <Tooltip
+                  title={
+                    maximized
+                      ? t("project.dock.restore", "还原")
+                      : t("project.dock.maximize", "最大化")
+                  }
+                >
+                  <button
+                    type="button"
+                    className={toolbarIconBtnClass}
+                    onClick={onToggleMaximize}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    aria-label={
+                      maximized
+                        ? t("project.dock.restore", "还原")
+                        : t("project.dock.maximize", "最大化")
+                    }
+                    aria-pressed={maximized}
+                  >
+                    {maximized ? (
+                      <Minimize2 size={15} strokeWidth={1.8} />
+                    ) : (
+                      <Maximize2 size={15} strokeWidth={1.8} />
+                    )}
+                  </button>
+                </Tooltip>
+              ) : null}
+              <Tooltip title={t("chat.closeSidePanel", "收起侧栏")}>
+                <button
+                  type="button"
+                  className={toolbarIconBtnClass}
+                  onClick={onClose}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  aria-label={t("chat.closeSidePanel", "收起侧栏")}
+                >
+                  <PanelRight size={15} strokeWidth={1.8} />
+                </button>
+              </Tooltip>
+            </>
+          ) : (
+            <>
+              {mode === "popup" && (
+                <Tooltip
+                  title={
+                    popupFullscreen
+                      ? t("browserWorkspace.exitFullscreen", "退出全屏")
+                      : t("browserWorkspace.enterFullscreen", "全屏")
+                  }
+                >
+                  <button
+                    type="button"
+                    className={toolbarIconBtnClass}
+                    onClick={togglePopupFullscreen}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    aria-label={
+                      popupFullscreen
+                        ? t("browserWorkspace.exitFullscreen", "退出全屏")
+                        : t("browserWorkspace.enterFullscreen", "全屏")
+                    }
+                    aria-pressed={popupFullscreen}
+                  >
+                    {popupFullscreen ? (
+                      <Minimize2 size={16} strokeWidth={1.8} />
+                    ) : (
+                      <Maximize2 size={16} strokeWidth={1.8} />
+                    )}
+                  </button>
+                </Tooltip>
+              )}
+              <Dropdown
+                menu={{
+                  items: layoutMenuItems,
+                  selectedKeys: [mode],
+                  onClick: ({ key }) => applyLayoutMode(key as PanelMode),
+                }}
+                trigger={["click"]}
+                placement="bottomRight"
+                open={layoutMenuOpen}
+                onOpenChange={setLayoutMenuOpen}
+                overlayStyle={
+                  mode === "popup" ? { zIndex: POPUP_Z.menu } : undefined
+                }
+                overlayClassName={mode === "popup" ? "!z-[2100]" : undefined}
+              >
+                <button
+                  type="button"
+                  className={toolbarIconBtnClass}
+                  aria-label={t("browserWorkspace.panelLayout", "面板布局")}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <MoreVertical size={16} strokeWidth={1.8} />
+                </button>
+              </Dropdown>
               <button
                 type="button"
                 className={toolbarIconBtnClass}
-                onClick={togglePopupFullscreen}
+                onClick={onClose}
                 onPointerDown={(e) => e.stopPropagation()}
-                aria-label={
-                  popupFullscreen
-                    ? t("browserWorkspace.exitFullscreen", "退出全屏")
-                    : t("browserWorkspace.enterFullscreen", "全屏")
-                }
-                aria-pressed={popupFullscreen}
+                aria-label={t("common.close", "关闭")}
               >
-                {popupFullscreen ? (
-                  <Minimize2 size={16} strokeWidth={1.8} />
-                ) : (
-                  <Maximize2 size={16} strokeWidth={1.8} />
-                )}
+                <X size={14} strokeWidth={1.8} />
               </button>
-            </Tooltip>
+            </>
           )}
-          <Dropdown
-            menu={{
-              items: layoutMenuItems,
-              selectedKeys: [mode],
-              onClick: ({ key }) => applyLayoutMode(key as PanelMode),
-            }}
-            trigger={["click"]}
-            placement="bottomRight"
-            getPopupContainer={() => document.body}
-            open={layoutMenuOpen}
-            onOpenChange={setLayoutMenuOpen}
-            overlayStyle={
-              mode === "popup" ? { zIndex: POPUP_Z.menu } : undefined
-            }
-            overlayClassName={mode === "popup" ? "!z-[2100]" : undefined}
-          >
-            <button
-              type="button"
-              className={toolbarIconBtnClass}
-              aria-label={t("browserWorkspace.panelLayout", "面板布局")}
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              <MoreVertical size={16} strokeWidth={1.8} />
-            </button>
-          </Dropdown>
-          <button
-            type="button"
-            className={toolbarIconBtnClass}
-            onClick={onClose}
-            onPointerDown={(e) => e.stopPropagation()}
-            aria-label={t("common.close", "关闭")}
-          >
-            <X size={14} strokeWidth={1.8} />
-          </button>
         </div>
       </div>
-      {children}
+      {framedRight ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/45 bg-background dark:border-white/6">
+          {children}
+        </div>
+      ) : (
+        children
+      )}
       {mode === "popup" && !popupFullscreen && (
         <div
           data-slot="dock-popup-resize-handle"
