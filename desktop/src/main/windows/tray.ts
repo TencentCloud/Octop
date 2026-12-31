@@ -54,12 +54,13 @@ export function trayExecutableFallback(candidates: readonly string[]): string | 
 
 export interface TrayMenuLabels {
   show: string;
+  liveControl: string;
   quit: string;
 }
 
 export function trayMenuLabels(locale: string): TrayMenuLabels {
   if (locale.toLowerCase().startsWith("zh")) {
-    return { show: "显示窗口", quit: "退出" };
+    return { show: "显示窗口", liveControl: "实时操控", quit: "退出" };
   }
-  return { show: "Show window", quit: "Quit" };
+  return { show: "Show window", liveControl: "Live Control", quit: "Quit" };
 }

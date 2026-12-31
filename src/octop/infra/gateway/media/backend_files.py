@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import logging
 import mimetypes
 import os
@@ -811,6 +812,29 @@ async def ensure_workspace_media_path(
     return dest
 
 
+async def save_inline_media_to_workspace(
+    workspace: BackendWorkspace,
+    agent_id: str,
+    data: bytes,
+    *,
+    mime: str = "",
+    filename: str = "",
+) -> tuple[str, str]:
+    """Save inline media bytes to ``outbound/`` and return ``(rel_path, preview_url)``.
+
+    Uses a content-addressed filename so re-enriching the same screenshot does
+    not accumulate duplicate multi-megabyte copies in ``outbound/``.
+    """
+    ext = Path(filename).suffix if filename else ""
+    if not ext and mime:
+        ext = mimetypes.guess_extension(mime.split(";", 1)[0].strip()) or ""
+    stem = Path(filename).stem if filename else "media"
+    digest = hashlib.sha256(data).hexdigest()[:16]
+    dest = f"{OUTBOUND_DIR}/inline_{digest}_{stem}{ext}"
+    await workspace.aupload_bytes(dest, data)
+    return dest, media_preview_url(agent_id, dest, mime)
+
+
 __all__ = [
     "backend_workspace_path",
     "dashboard_media_url",
@@ -826,5 +850,6 @@ __all__ = [
     "resolve_dashboard_media_url",
     "resolve_media_agent_id",
     "resolve_preview_payload",
+    "save_inline_media_to_workspace",
     "workspace_download_url",
 ]

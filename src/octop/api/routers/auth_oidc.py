@@ -19,6 +19,7 @@ from octop.api.common.sso_cookie import (
 )
 from octop.api.deps import get_server, require_permission, sign_token
 from octop.api.routers.auth import _user_json
+from octop.infra.auth.login_settings import ensure_not_locking_out
 from octop.infra.auth.sso.service import SsoService
 from octop.infra.auth.tokens import PURPOSE_ACCESS
 from octop.infra.errors import ErrorCode, OctopError
@@ -174,8 +175,11 @@ async def put_oidc_config(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Create or update OIDC provider settings; the client secret is write-only."""
+    dumped = body.model_dump(exclude_unset=True)
+    if dumped.get("enabled") is False:
+        ensure_not_locking_out(server, disabling_kind="oidc")
     return _service(server).put_config(
-        body.model_dump(exclude_unset=True),
+        dumped,
         public_base=_public_base(request),
     )
 

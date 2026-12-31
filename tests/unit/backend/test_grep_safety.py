@@ -52,6 +52,18 @@ def test_workspace_named_proc_is_still_searched(tmp_path: Path) -> None:
     assert any("find-me" in text for text in texts)
 
 
+def test_python_fallback_accepts_ignore_case(tmp_path: Path) -> None:
+    install_safe_grep_fallback()
+    (tmp_path / "note.txt").write_text("Needle here\n", encoding="utf-8")
+    backend = FilesystemBackend(root_dir=tmp_path, virtual_mode=False)
+    results, truncated, error = backend._python_search("needle", tmp_path, None, ignore_case=True)
+    assert truncated is False
+    assert error is None
+    assert any("Needle" in text for matches in results.values() for _, text in matches)
+    plain, _, _ = backend._python_search("needle", tmp_path, None)
+    assert plain == {}
+
+
 def test_oversized_line_is_skipped_without_match(tmp_path: Path) -> None:
     install_safe_grep_fallback()
     bomb = tmp_path / "bomb.bin"

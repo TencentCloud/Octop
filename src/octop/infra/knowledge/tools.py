@@ -83,6 +83,10 @@ class KnowledgeToolServices:
         return self._manager._config
 
     @property
+    def db(self) -> Any:
+        return self._manager._repos.db
+
+    @property
     def knowledge_repo(self) -> Any:
         return self._manager._repos.knowledge_repo
 

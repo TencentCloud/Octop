@@ -10,7 +10,8 @@ import pytest
 from langgraph.config import var_child_runnable_config
 
 from octop.config import DatabaseConfig, OctopConfig
-from octop.infra.knowledge.plane import postgres_database
+from octop.infra.knowledge.graph import open_knowledge_graph
+from octop.infra.knowledge.plane import open_knowledge_index, postgres_database
 from octop.infra.knowledge.tools import KnowledgeToolServices, build_knowledge_tools
 
 
@@ -35,6 +36,7 @@ def test_tool_services_follow_control_plane_driver() -> None:
     manager = SimpleNamespace(
         _config=OctopConfig(database=DatabaseConfig(driver="sqlite")),
         _repos=SimpleNamespace(
+            db=SimpleNamespace(dialect="sqlite"),
             knowledge_repo=object(),
             settings_repo=object(),
             provider_repo=object(),
@@ -42,6 +44,7 @@ def test_tool_services_follow_control_plane_driver() -> None:
     )
     services = KnowledgeToolServices(manager)
     assert postgres_database(services) is None
+    assert services.db is manager._repos.db
 
     manager._config = OctopConfig(
         database=DatabaseConfig(
@@ -51,7 +54,16 @@ def test_tool_services_follow_control_plane_driver() -> None:
             user="octop",
         )
     )
+    pool = SimpleNamespace(dialect="postgresql")
+    manager._repos = SimpleNamespace(db=pool)
     assert postgres_database(services) is manager._config.database
+    assert services.db is pool
+    with patch("octop.infra.knowledge.plane.PgVectorKnowledgeIndex") as index:
+        open_knowledge_index(services, "kb")
+        index.assert_called_once_with("kb", manager._config.database, pool=pool)
+    with patch("octop.infra.knowledge.graph.PgKnowledgeGraphStore") as graph:
+        open_knowledge_graph(services, "kb")
+        graph.assert_called_once_with("kb", manager._config.database, pool=pool)
 
 
 def test_search_knowledge_default_description_is_empty_catalog_fallback() -> None:

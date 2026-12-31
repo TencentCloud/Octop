@@ -11,7 +11,7 @@ from typing import Any
 from urllib.parse import quote, unquote
 
 from fastapi import Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from octop.infra.bridge.ids import (
     BridgeAgentRef,
@@ -65,6 +65,8 @@ def _is_header_tunneled_path(path: str) -> bool:
         "/api/browser/env-status",
         "/api/browser/harness-sessions",
         "/api/settings/hitl",
+        "/api/computer-use/status",
+        "/api/computer-use/screen",
     }:
         return True
     return raw == "/api/acp" or raw.startswith("/api/acp/")
@@ -276,6 +278,7 @@ def install(app: Any, server: Any) -> None:
                 query=request.url.query,
                 headers=headers,
                 body=body or None,
+                stream="text/event-stream" in request.headers.get("accept", ""),
             )
         except OctopError as exc:
             from octop.infra.utils.locale import resolve_request_locale
@@ -292,6 +295,22 @@ def install(app: Any, server: Any) -> None:
                 content={
                     "error": {"code": "BRIDGE_TUNNEL_FAILED", "message": "bridge proxy failed"}
                 },
+            )
+
+        out_headers = {
+            k: v
+            for k, v in peer_resp.headers.items()
+            if k.lower()
+            not in {
+                "content-length",
+                "transfer-encoding",
+                "connection",
+                "content-encoding",
+            }
+        }
+        if not peer_resp.is_closed:
+            return StreamingResponse(
+                peer_resp.aiter_raw(), status_code=peer_resp.status_code, headers=out_headers
             )
 
         content = peer_resp.content
@@ -327,17 +346,6 @@ def install(app: Any, server: Any) -> None:
                 )
                 content = json.dumps(rewritten, ensure_ascii=False).encode("utf-8")
 
-        out_headers = {
-            k: v
-            for k, v in peer_resp.headers.items()
-            if k.lower()
-            not in {
-                "content-length",
-                "transfer-encoding",
-                "connection",
-                "content-encoding",
-            }
-        }
         return Response(
             content=content,
             status_code=peer_resp.status_code,

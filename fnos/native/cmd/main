@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Octop 本地版（原生 app）— 生命周期管理
-# 直接以进程方式运行在飞牛主机上（非 Docker），监听 0.0.0.0:8089。
+# 直接以进程方式运行在飞牛主机上（非 Docker），默认双栈监听，端口 8089。
 # start:  启动 Octop（setsid 后台，写 PID 文件）；端口未就绪则失败并写出原因
 # stop:   杀进程树并释放 8089；超时 SIGKILL。启动被中途杀掉也会收尸。
 # status: PID 存活或 8089 仍在监听（防止外壳已死、Python 孤儿仍占端口时显示已停止）
@@ -35,6 +35,8 @@ log_msg() { echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"; }
 port_ready() {
     nc -z 127.0.0.1 "$PORT" 2>/dev/null && return 0
     (exec 3<>/dev/tcp/127.0.0.1/"$PORT") 2>/dev/null && return 0
+    # 用户显式绑定 IPv6 loopback（::1）时，IPv4 探测会误报未就绪。
+    nc -z ::1 "$PORT" 2>/dev/null && return 0
     return 1
 }
 
@@ -122,13 +124,13 @@ start_process() {
 
     if [ ! -f "${DATA_DIR}/.octop/octop.db" ] && [ ! -f "${DATA_DIR}/octop.db" ]; then
         log_msg "数据库尚未初始化，先执行 --prepare"
-        if ! OCTOP_PORT="$PORT" OCTOP_BIND_HOST=0.0.0.0 run_as_service "$BIN" --prepare >> "${LOG_FILE}" 2>&1; then
+        if ! OCTOP_PORT="$PORT" run_as_service "$BIN" --prepare >> "${LOG_FILE}" 2>&1; then
             fail_start "首次初始化失败。请打开数据目录 octop-start-error.txt，或确认已安装「Python 3.12」。"
             return 1
         fi
     fi
 
-    OCTOP_PORT="$PORT" OCTOP_BIND_HOST=0.0.0.0 run_as_service_bg "$BIN" --host 0.0.0.0 --port "$PORT"
+    OCTOP_PORT="$PORT" run_as_service_bg "$BIN"
     octop_pid=$!
     # 先写 PID：飞牛若在端口就绪前杀掉 start（超时 / 用户取消），stop 仍找得到进程。
     printf "%s" "$octop_pid" > "${PID_FILE}"

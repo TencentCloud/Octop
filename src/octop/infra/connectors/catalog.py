@@ -27,6 +27,7 @@ ConnectorCategory = Literal[
     "knowledge",
     "travel",
     "productivity",
+    "calendar",
     "media",
     "professional",
     "self_hosted",

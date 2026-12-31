@@ -33,7 +33,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "update": (".commands.update", "update", "Check for and install a newer Octop release."),
     "clean": (".commands.clean", "clean", "Remove CLI state or wipe all of ~/.octop."),
     "backup": (".commands.backup", "backup", "Export and restore Octop backups."),
-    "doctor": (".commands.doctor", "doctor", "Offline health checks."),
+    "doctor": (".commands.doctor", "doctor", "Local health checks."),
     "bridge": (".commands.bridge", "bridge", "Manage remote Octop bridge peers."),
     "acp": (".commands.acp", "acp_cmd", "Run Octop agent as ACP server (stdio)."),
     "plugin": (".commands.plugin", "plugin", "Install and manage plugins."),
@@ -41,6 +41,6 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "migrate": (
         ".commands.migrate",
         "migrate",
-        "Migrate an OpenClaw or Hermes Agent setup into an expert.",
+        "Migrate SQLite to PostgreSQL or import an OpenClaw or Hermes Agent setup.",
     ),
 }

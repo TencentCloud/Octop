@@ -1,26 +1,36 @@
 """Knowledge-base ownership checks and document upload orchestration.
 
-Visibility is owner or instance-wide ``shared``.
+Shared bases can be restricted to selected user groups.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from octop.config import DEFAULT_MAX_UPLOAD_MB, upload_mb_to_bytes
-from octop.infra.db.repos.knowledge import KnowledgeBaseRow, KnowledgeDocumentRow
+from octop.infra.db.repos.knowledge import (
+    InvalidDocumentCursorError as InvalidDocumentCursorError,
+)
+from octop.infra.db.repos.knowledge import (
+    KnowledgeBaseRow,
+    KnowledgeDocumentRow,
+    KnowledgeNavigationRow,
+)
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.knowledge import jobs
 from octop.infra.knowledge.blobs import KnowledgeBlobs
 from octop.infra.knowledge.gate import assert_knowledge_usable
 from octop.infra.knowledge.graph import (
     entity_view,
-    graph_stats,
     graph_view,
+    needs_extraction,
     open_knowledge_graph,
+    summarize_graph,
 )
 from octop.infra.knowledge.graph_extract import get_graph_capability
 from octop.infra.knowledge.ocr import (
@@ -30,10 +40,15 @@ from octop.infra.knowledge.ocr import (
 )
 from octop.infra.knowledge.params import dump_kb_config, resolve_kb_config
 from octop.infra.knowledge.parse import parse_document
-from octop.infra.knowledge.plane import open_knowledge_index, postgres_database
+from octop.infra.knowledge.plane import (
+    open_knowledge_index,
+    postgres_database,
+    read_first_chunk_texts,
+    read_graph_passage_counts,
+)
 from octop.infra.knowledge.relpath import normalize_kb_path, path_basename, path_parent
 from octop.infra.knowledge.web import WebPage, WebSourceConflict
-from octop.infra.utils.paths import PathLayout
+from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +113,13 @@ def _compact_excerpt(text: str, limit: int = _EXCERPT_CHARS) -> str:
     return compact[: limit - 1].rstrip() + "…"
 
 
+@dataclass(frozen=True)
+class DocumentListResult:
+    documents: list[KnowledgeDocumentRow]
+    has_original: dict[str, bool]
+    excerpts: dict[str, str]
+
+
 class KnowledgeService:
     """Apply ownership while keeping control-plane rows and files synchronized."""
 
@@ -123,6 +145,8 @@ class KnowledgeService:
         description: str = "",
         default_open: bool = False,
         shared: bool = False,
+        visibility: str | None = None,
+        group_ids: Sequence[str] | None = None,
         icon_name: str = "",
         icon_url: str = "",
         max_documents: int = MAX_DOCS_PER_KB,
@@ -138,6 +162,10 @@ class KnowledgeService:
             raise ValueError(f"a user can own at most {MAX_BASES_PER_OWNER} knowledge bases")
         config_json = dump_kb_config(config) if config is not None else "{}"
         model = (self._services.settings_repo.get("knowledge_embedding_model") or "").strip()
+        grants: list[str] = []
+        if visibility is not None:
+            grants = GroupAccess(self._services.repos).validate_visibility(visibility, group_ids)
+            shared = visibility != "owner"
         return cast(
             KnowledgeBaseRow,
             self._repo.create_base(
@@ -146,6 +174,7 @@ class KnowledgeService:
                 description=description,
                 default_open=default_open,
                 shared=shared,
+                group_ids=grants,
                 icon_name=icon_name,
                 icon_url=icon_url,
                 embedding_model=model,
@@ -170,6 +199,8 @@ class KnowledgeService:
         description: str | None = None,
         default_open: bool | None = None,
         shared: bool | None = None,
+        visibility: str | None = None,
+        group_ids: Sequence[str] | None = None,
         icon_name: str | None = None,
         icon_url: str | None = None,
         max_documents: int | None = None,
@@ -182,44 +213,184 @@ class KnowledgeService:
         ):
             raise ValueError(f"max_documents must be between 0 and {MAX_KB_MAX_DOCUMENTS}")
         config_json = dump_kb_config(config) if config is not None else None
-        self._repo.update_base(
-            kb_id,
-            name=name,
-            description=description,
-            default_open=default_open,
-            shared=shared,
-            icon_name=icon_name,
-            icon_url=icon_url,
-            max_documents=max_documents,
-            config_json=config_json,
-        )
+        if visibility is not None:
+            shared = visibility != "owner"
+        elif shared is False and getattr(self._services, "repos", None) is not None:
+            visibility = "owner"
+        # Serialize audience changes with the shared flag, including legacy unshares.
+        with self._services.db.transaction() if visibility is not None else nullcontext() as conn:
+            self._repo.update_base(
+                kb_id,
+                name=name,
+                description=description,
+                default_open=default_open,
+                shared=shared,
+                icon_name=icon_name,
+                icon_url=icon_url,
+                max_documents=max_documents,
+                config_json=config_json,
+                conn=conn,
+            )
+            if visibility is not None:
+                GroupAccess(self._services.repos).set_visibility(
+                    RESOURCE_KNOWLEDGE_BASE,
+                    kb_id,
+                    visibility,
+                    group_ids if shared else (),
+                    conn=conn,
+                )
         return self._require_base(kb_id)
 
     def list_documents(
-        self, kb_id: str, *, actor_user_id: int, is_admin: bool = False, prefix: str | None = None
+        self,
+        kb_id: str,
+        *,
+        actor_user_id: int,
+        is_admin: bool = False,
+        prefix: str | None = None,
+        limit: int | None = None,
+        after_id: str | None = None,
+        kind: Literal["all", "folders"] = "all",
+        query: str | None = None,
+        status: str | None = None,
     ) -> list[KnowledgeDocumentRow]:
         self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         if prefix is None:
+            if limit is not None or after_id is not None or kind != "all" or query or status:
+                raise ValueError("pagination parameters require an explicit prefix")
             return cast(list[KnowledgeDocumentRow], self._repo.list_documents(kb_id))
-        return cast(list[KnowledgeDocumentRow], self._repo.list_children(kb_id, prefix))
+        return cast(
+            list[KnowledgeDocumentRow],
+            self._repo.list_children(
+                kb_id,
+                prefix,
+                limit=limit,
+                after_id=after_id,
+                kind=kind,
+                query=query,
+                status=status,
+            ),
+        )
 
-    def document_chunk_excerpts(self, kb_id: str) -> dict[str, str]:
-        """First indexed slice of each document, shortened for catalog cards."""
-        if postgres_database(self._services) is None:
-            index_path = PathLayout.from_env().knowledge_dir / kb_id / "index.sqlite"
-            if not index_path.is_file():
-                return {}
-        try:
-            texts = open_knowledge_index(self._services, kb_id).first_chunk_texts()
-        except Exception:
-            logger.debug("knowledge chunk excerpts unavailable for %s", kb_id, exc_info=True)
+    def document_chunk_excerpts(
+        self,
+        kb_id: str,
+        doc_ids: Sequence[str] | None = None,
+    ) -> dict[str, str]:
+        """First indexed slice of requested documents, shortened for catalog cards."""
+        if doc_ids is None:
+            target_ids = [
+                row.id
+                for row in self._repo.list_documents(kb_id)
+                if not getattr(row, "is_dir", False)
+            ]
+        else:
+            target_ids = list(dict.fromkeys(doc_id for doc_id in doc_ids if doc_id))
+        if not target_ids:
             return {}
+        texts = read_first_chunk_texts(self._services, kb_id, target_ids)
         excerpts: dict[str, str] = {}
         for doc_id, text in texts.items():
             excerpt = _compact_excerpt(text)
             if excerpt:
                 excerpts[doc_id] = excerpt
         return excerpts
+
+    def documents_have_original(self, documents: Sequence[KnowledgeDocumentRow]) -> dict[str, bool]:
+        """Batch-check whether uploaded originals exist for *documents*."""
+        if not documents:
+            return {}
+        return self._blobs().exists_many(documents)
+
+    def list_documents_view(
+        self,
+        kb_id: str,
+        *,
+        actor_user_id: int,
+        is_admin: bool = False,
+        prefix: str | None = None,
+        limit: int | None = None,
+        after_id: str | None = None,
+        kind: Literal["all", "folders"] = "all",
+        query: str | None = None,
+        status: str | None = None,
+        include_excerpt: bool = True,
+    ) -> DocumentListResult:
+        """Read-only directory listing with batched originals and optional excerpts."""
+        documents = self.list_documents(
+            kb_id,
+            actor_user_id=actor_user_id,
+            is_admin=is_admin,
+            prefix=prefix,
+            limit=limit,
+            after_id=after_id,
+            kind=kind,
+            query=query,
+            status=status,
+        )
+        has_original = self.documents_have_original(documents)
+        if include_excerpt:
+            file_ids = [doc.id for doc in documents if not doc.is_dir]
+            excerpts = self.document_chunk_excerpts(kb_id, file_ids) if file_ids else {}
+        else:
+            excerpts = {}
+        return DocumentListResult(
+            documents=documents,
+            has_original=has_original,
+            excerpts=excerpts,
+        )
+
+    def batch_documents(
+        self,
+        kb_id: str,
+        *,
+        actor_user_id: int,
+        is_admin: bool = False,
+        doc_ids: Sequence[str],
+        view: Literal["metadata", "status", "excerpt"],
+    ) -> DocumentListResult:
+        """Read-only batch lookup for authorized documents in *kb_id*."""
+        self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        unique_ids = list(dict.fromkeys(doc_id for doc_id in doc_ids if doc_id))
+        if not unique_ids:
+            return DocumentListResult(documents=[], has_original={}, excerpts={})
+        documents = cast(
+            list[KnowledgeDocumentRow],
+            self._repo.get_documents_by_ids(kb_id, unique_ids),
+        )
+        if view == "metadata":
+            has_original = self.documents_have_original(documents)
+            return DocumentListResult(
+                documents=documents,
+                has_original=has_original,
+                excerpts={},
+            )
+        if view == "status":
+            return DocumentListResult(documents=documents, has_original={}, excerpts={})
+        if view == "excerpt":
+            ready_files = [doc for doc in documents if not doc.is_dir and doc.status == "ready"]
+            excerpts = (
+                self.document_chunk_excerpts(kb_id, [doc.id for doc in ready_files])
+                if ready_files
+                else {}
+            )
+            return DocumentListResult(
+                documents=ready_files,
+                has_original={},
+                excerpts=excerpts,
+            )
+        raise ValueError(f"invalid knowledge document batch view: {view}")
+
+    def list_navigation_documents(
+        self,
+        kb_id: str,
+        *,
+        actor_user_id: int,
+        is_admin: bool = False,
+    ) -> list[KnowledgeNavigationRow]:
+        """Lightweight file-only navigation list for preview prev/next."""
+        self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        return cast(list[KnowledgeNavigationRow], self._repo.list_navigation_documents(kb_id))
 
     def create_folder(
         self, kb_id: str, *, actor_user_id: int, path: str, is_admin: bool = False
@@ -421,8 +592,6 @@ class KnowledgeService:
         if is_admin or base.owner_user_id == actor_user_id:
             return base
         if base.shared:
-            from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
-
             repos = getattr(self._services, "repos", None)
             if repos is None or GroupAccess(repos).allows(
                 user_id=actor_user_id,
@@ -725,7 +894,12 @@ class KnowledgeService:
         blobs = self._blobs()
         source_index = open_knowledge_index(self._services, source.id)
         dest_index = open_knowledge_index(self._services, dest.id)
-        same_model = source.embedding_model == dest.embedding_model
+        same_model = (
+            bool(source.embedding_model)
+            and source.embedding_model == dest.embedding_model
+            and source.embedding_dim > 0
+            and source.embedding_dim == dest.embedding_dim
+        )
         reindex: list[str] = []
         copied: list[KnowledgeDocumentRow] = []
         try:
@@ -857,12 +1031,31 @@ class KnowledgeService:
         search: str = "",
     ) -> dict[str, Any]:
         """Return graph statistics plus the most-mentioned entities and their relations."""
-        self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
+        base = self.get_readable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         store = open_knowledge_graph(self._services, kb_id)
-        return {
-            "stats": graph_stats(store, self._graph_documents(kb_id)),
-            **graph_view(store, limit=limit, search=search),
-        }
+        with store.read_session():
+            states = store.document_states()
+            cached = store.cached_counts() if states else {}
+            counts = store.counts() if states else (0, 0)
+            view = (
+                graph_view(store, limit=limit, search=search)
+                if states
+                else {"nodes": [], "edges": []}
+            )
+
+        # Release the graph connection before borrowing the control-plane/index pool.
+        if not states:
+            stats = summarize_graph({}, states, cached, counts)
+            if base.doc_count:
+                stats["documents_total"], stats["passages_total"] = self._unbuilt_graph_totals(
+                    kb_id
+                )
+            return {"stats": stats, **view}
+
+        # A completed extraction caches exactly one row per semantic passage.
+        complete = {doc: n for doc, n in cached.items() if not needs_extraction(states.get(doc))}
+        documents = self._graph_documents(kb_id, complete)
+        return {"stats": summarize_graph(documents, states, cached, counts), **view}
 
     def get_graph_entity(
         self, kb_id: str, name: str, *, actor_user_id: int, is_admin: bool = False
@@ -881,21 +1074,73 @@ class KnowledgeService:
         )
         if not capability["usable"]:
             raise RuntimeError("knowledge graph extraction is not ready")
-        return list(self._graph_documents(kb_id))
+        return [
+            document.id
+            for document in self._repo.list_documents(kb_id)
+            if document.status == "ready" and not document.is_dir
+        ]
 
     def clear_graph(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:
         """Drop the graph; documents indexed later are no longer extracted."""
         self.get_writable_base(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
         open_knowledge_graph(self._services, kb_id).clear()
 
-    def _graph_documents(self, kb_id: str) -> dict[str, int]:
-        """Indexed documents and their graph passage counts, including legacy indexes."""
-        counts = open_knowledge_index(self._services, kb_id).graph_passage_counts()
-        return {
-            document.id: counts.get(document.id, document.chunk_count)
-            for document in self._repo.list_documents(kb_id)
-            if document.status == "ready" and not document.is_dir
-        }
+    def _unbuilt_graph_totals(self, kb_id: str) -> tuple[int, int]:
+        """Count indexed files only. base.doc_count also includes drafts and failures."""
+        db = getattr(self._services, "db", None)
+        if db is None:
+            documents = self._graph_documents(kb_id, {})
+            return len(documents), sum(documents.values())
+
+        ready = "FROM knowledge_documents WHERE kb_id = ? AND is_dir = 0 AND status = 'ready'"
+        with db.connect() as conn:
+            row = conn.execute(
+                f"SELECT COUNT(*), COALESCE(SUM(chunk_count), 0), MAX(chunk_count) {ready}",
+                (kb_id,),
+            ).fetchone()
+            total, windows = int(row[0]), int(row[1])
+            if not row[2] or row[2] == 1:
+                return total, windows
+            multi = {
+                doc[0]: doc[1]
+                for doc in conn.execute(
+                    f"SELECT document_id, chunk_count {ready} AND chunk_count > 1", (kb_id,)
+                )
+            }
+        # Only ordinal zero of multi-window files can change the raw total.
+        grouped = read_graph_passage_counts(self._services, kb_id, list(multi))
+        return total, windows + sum(count - multi[doc] for doc, count in grouped.items())
+
+    def _graph_documents(self, kb_id: str, complete: Mapping[str, int]) -> dict[str, int]:
+        """Project just indexed document ids and window counts, without loading file metadata."""
+        db = getattr(self._services, "db", None)
+        if db is None:
+            documents = {
+                doc.id: doc.chunk_count
+                for doc in self._repo.list_documents(kb_id)
+                if doc.status == "ready" and not doc.is_dir
+            }
+        else:
+            with db.connect() as conn:
+                rows = conn.execute(
+                    "SELECT document_id, chunk_count FROM knowledge_documents "
+                    "WHERE kb_id = ? AND is_dir = 0 AND status = 'ready'",
+                    (kb_id,),
+                ).fetchall()
+            documents = {row[0]: row[1] for row in rows}
+
+        # Multi-window documents can contain fewer semantic groups. Only their
+        # ordinal-zero metadata can tell us the exact total before extraction or
+        # for legacy graphs with no cached passages.
+        unresolved = []
+        for doc, windows in documents.items():
+            if doc in complete:
+                documents[doc] = complete[doc]
+            elif windows > 1:
+                unresolved.append(doc)
+        if unresolved:
+            documents.update(read_graph_passage_counts(self._services, kb_id, unresolved))
+        return documents
 
     def delete_base(self, kb_id: str, *, actor_user_id: int, is_admin: bool = False) -> None:
         self.require_owner(kb_id, actor_user_id=actor_user_id, is_admin=is_admin)
@@ -906,8 +1151,6 @@ class KnowledgeService:
             PgVectorKnowledgeIndex(kb_id, database).delete_kb()
             open_knowledge_graph(self._services, kb_id).clear()
         self._repo.delete_base(kb_id)
-        from octop.infra.users.groups import RESOURCE_KNOWLEDGE_BASE, GroupAccess
-
         repos = getattr(self._services, "repos", None)
         if repos is not None:
             GroupAccess(repos).clear(RESOURCE_KNOWLEDGE_BASE, kb_id)

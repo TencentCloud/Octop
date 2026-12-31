@@ -15,9 +15,11 @@ import shutil
 import threading
 import time
 import uuid
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterator, Sequence
+from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
+from functools import lru_cache, partial
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -27,10 +29,16 @@ from octop.infra.agents.providers.onnx_catalog import (
     list_onnx_catalog_models,
 )
 from octop.infra.agents.providers.onnx_download import download_model_raced
+from octop.infra.agents.providers.onnx_windows import (
+    clear_windows_embedding_probe,
+    windows_embedding_probe,
+)
 from octop.infra.utils.paths import PathLayout
 from octop.infra.utils.runtime_packages import (
     PackageInstallSpec,
+    find_uv_binary,
     install_packages,
+    pip_importable,
     purge_import_cache,
 )
 
@@ -46,6 +54,8 @@ _LOCAL_EMBEDDING_PIP_SPECS: tuple[str, ...] = (
 _LOCAL_EMBEDDING_SPEC = PackageInstallSpec(packages=_LOCAL_EMBEDDING_PIP_SPECS)
 _MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$")
 _LOCAL_PROBE_TEXT = "octop onnx probe"
+_deps_lock = threading.Lock()
+_embedding_deps_available: bool | None = None
 
 
 def runtime_pip_allowed() -> bool:
@@ -60,6 +70,17 @@ def runtime_pip_allowed() -> bool:
 
 def local_embedding_deps_available() -> bool:
     """True when fastembed can be imported (preferred local embedding runtime)."""
+    global _embedding_deps_available
+    with _deps_lock:
+        if _embedding_deps_available is None:
+            _embedding_deps_available = _probe_embedding_deps()
+        return _embedding_deps_available
+
+
+def _probe_embedding_deps() -> bool:
+    probe = windows_embedding_probe()
+    if probe is not None:
+        return probe.models is not None
     try:
         import fastembed  # noqa: F401
     except ImportError:
@@ -67,14 +88,37 @@ def local_embedding_deps_available() -> bool:
     return True
 
 
+def _reset_embedding_cache() -> None:
+    global _embedding_deps_available
+    with _deps_lock:
+        _embedding_deps_available = None
+        clear_windows_embedding_probe()
+        _model_weight_dirs.cache_clear()
+        _model_weight_paths.cache_clear()
+
+
 def _purge_failed_imports() -> None:
     purge_import_cache(("fastembed", "huggingface_hub"))
+    _reset_embedding_cache()
+
+
+def _check_windows_runtime(*, refresh: bool = False) -> None:
+    probe = windows_embedding_probe(refresh=refresh)
+    if probe is not None and probe.error:
+        raise RuntimeError(probe.error)
+
+
+def _check_install() -> bool:
+    # The installer checks both before and after updating site-packages.
+    _check_windows_runtime(refresh=True)
+    return _probe_embedding_deps()
 
 
 def require_local_embedding_deps() -> None:
     """Raise RuntimeError when optional local-embedding extras are missing."""
     if local_embedding_deps_available():
         return
+    _check_windows_runtime()
     raise RuntimeError(
         "Local embedding components are not installed. "
         "Enable the ONNX service to install them automatically."
@@ -89,15 +133,20 @@ def ensure_local_embedding_deps(*, allow_install: bool | None = None) -> str:
     """
     if local_embedding_deps_available():
         return "ready"
+    _check_windows_runtime()
     if allow_install is None:
         allow_install = runtime_pip_allowed()
     if not allow_install:
         require_local_embedding_deps()
-    outcome = install_packages(
-        _LOCAL_EMBEDDING_SPEC,
-        is_satisfied=local_embedding_deps_available,
-        import_modules=("fastembed", "huggingface_hub"),
-    )
+    try:
+        # The installer probes again after purging failed imports.
+        outcome = install_packages(
+            _LOCAL_EMBEDDING_SPEC,
+            is_satisfied=_check_install,
+            import_modules=("fastembed", "huggingface_hub"),
+        )
+    finally:
+        _reset_embedding_cache()
     if not local_embedding_deps_available():
         raise RuntimeError(
             "Local embedding components were installed but could not be loaded. "
@@ -201,6 +250,7 @@ def mark_model_downloaded(model_name: str) -> None:
     path = _downloaded_marker_path(model_name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(model_name, encoding="utf-8")
+    _model_weight_paths.cache_clear()
 
 
 def _safe_under_cache(path: Path) -> Path | None:
@@ -215,8 +265,8 @@ def _safe_under_cache(path: Path) -> Path | None:
     return None
 
 
-def _cache_has_onnx_weights(path: Path) -> bool:
-    """True when *path* holds at least one complete ONNX weight file.
+def _onnx_weight_paths(path: Path) -> Iterator[Path]:
+    """Find candidate weights, including snapshot links to unfinished downloads.
 
     Repos lay weights out inconsistently: ``model.onnx`` at the snapshot root,
     ``onnx/model_optimized.onnx`` on the Qdrant mirrors, or per-tower files such
@@ -228,17 +278,18 @@ def _cache_has_onnx_weights(path: Path) -> bool:
     snapshot entry whose blob is still downloading still does not count.
     """
     if not path.is_dir():
-        return False
+        return
     safe = _safe_under_cache(path)
     if safe is None:
-        return False
+        return
     try:
-        for weights in safe.rglob("*.onnx"):
-            if weights.is_file():
-                return True
+        yield from safe.rglob("*.onnx")
     except OSError:
-        return False
-    return False
+        return
+
+
+def _cache_has_onnx_weights(path: Path) -> bool:
+    return any(weights.is_file() for weights in _onnx_weight_paths(path))
 
 
 def _alias_cache_names(model_name: str) -> list[str]:
@@ -276,23 +327,34 @@ def _local_model_snapshot(model_name: str) -> Path | None:
     return None
 
 
+@lru_cache(maxsize=128)
+def _model_weight_dirs(root: Path, model_name: str) -> tuple[Path, ...]:
+    """Resolve aliases once, without caching whether their directories exist."""
+    candidates: list[Path] = []
+    for name in _alias_cache_names(model_name):
+        suffix = name.split("/")[-1]
+        candidates.extend((model_cache_dir(name), root / suffix, root / f"fast-{suffix}"))
+    return tuple(dict.fromkeys(candidates))
+
+
+@lru_cache(maxsize=128)
+def _model_weight_paths(dirs: tuple[Path, ...], _time_bucket: int) -> tuple[Path, ...]:
+    """Bound recursive scans while still noticing external cache changes."""
+    return tuple(weight for path in dirs for weight in _onnx_weight_paths(path))
+
+
 def is_model_downloaded(model_name: str) -> bool:
     """True only when catalog-safe id has actual ONNX weight files on disk."""
     try:
         model_name = normalize_onnx_model_id(model_name)
     except ValueError:
         return False
-    for name in _alias_cache_names(model_name):
-        if _cache_has_onnx_weights(model_cache_dir(name)):
-            return True
-        suffix = name.split("/")[-1] if "/" in name else name
-        for candidate in (
-            embedding_models_dir() / suffix,
-            embedding_models_dir() / f"fast-{suffix}",
-        ):
-            if _cache_has_onnx_weights(candidate):
-                return True
-    return False
+    # A catalog request can precede the creation of the model directory by milliseconds.
+    candidates = _model_weight_dirs(embedding_models_dir(), model_name)
+    dirs = tuple(path for path in candidates if path.is_dir())
+    paths = _model_weight_paths(dirs, int(time.monotonic()) // 5)
+    # Re-check the files, so a dangling Hugging Face link can become usable immediately.
+    return any(weights.is_file() for weights in paths)
 
 
 def list_downloaded_models() -> list[str]:
@@ -325,7 +387,10 @@ def delete_downloaded_model(model_name: str) -> bool:
             str(embedding_models_dir()),
         ):
             _embedding_instance = None
-        return _delete_downloaded_model_files(name)
+        try:
+            return _delete_downloaded_model_files(name)
+        finally:
+            _model_weight_paths.cache_clear()
 
 
 def _delete_downloaded_model_files(name: str) -> bool:
@@ -658,4 +723,147 @@ class OnnxDownloadManager:
             watcher.join(timeout=2.0)
 
 
+class OnnxDepsInstallStatus(StrEnum):
+    IDLE = "idle"
+    PREPARING = "preparing"
+    INSTALLING = "installing"
+    VERIFYING = "verifying"
+    DONE = "done"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class OnnxDepsInstallState:
+    status: OnnxDepsInstallStatus = OnnxDepsInstallStatus.IDLE
+    progress: float = 0.0
+    stage: str = ""
+    detail: str = ""
+    error: str | None = None
+    task_id: str = ""
+    updated_at: float = field(default_factory=time.time)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "status": self.status.value}
+
+
+# Send only known activity names to the dashboard. Installer output may
+# contain private package indexes, credentials and local filesystem paths.
+_INSTALL_PROGRESS = {
+    "collecting": 0.25,
+    "resolved": 0.35,
+    "downloading": 0.45,
+    "prepared": 0.65,
+    "installing": 0.75,
+    "installed": 0.85,
+}
+
+
+class OnnxDepsInstallManager:
+    """One background install per server process, with immutable polling snapshots."""
+
+    def __init__(self) -> None:
+        self._lock = asyncio.Lock()
+        self._state = OnnxDepsInstallState()
+        self._task: asyncio.Task[None] | None = None
+
+    @property
+    def state(self) -> OnnxDepsInstallState:
+        return self._state
+
+    def _stage(self, status: OnnxDepsInstallStatus, progress: float) -> None:
+        self._state = OnnxDepsInstallState(
+            status=status, stage=status.value, progress=progress, task_id=self._state.task_id
+        )
+
+    async def start_install(self) -> OnnxDepsInstallState:
+        async with self._lock:
+            if self._task is not None and not self._task.done():
+                return self._state
+            try:
+                ready = await asyncio.to_thread(local_embedding_deps_available)
+            except (ImportError, OSError, RuntimeError):
+                # A broken native import also needs the repair path.
+                ready = False
+            self._state = OnnxDepsInstallState(task_id=uuid.uuid4().hex)
+            if ready:
+                self._stage(OnnxDepsInstallStatus.DONE, 1.0)
+            else:
+                self._stage(OnnxDepsInstallStatus.PREPARING, 0.10)
+                self._task = asyncio.create_task(self._run())
+            return self._state
+
+    def _advance(self, progress: float, detail: str) -> None:
+        if self._state.status == OnnxDepsInstallStatus.INSTALLING:
+            self._state = replace(
+                self._state,
+                progress=max(self._state.progress, progress),
+                detail=detail,
+                updated_at=time.time(),
+            )
+
+    @staticmethod
+    def _prepare() -> None:
+        _purge_failed_imports()
+        _check_windows_runtime()
+        if not (find_uv_binary() or pip_importable() or find_spec("ensurepip")):
+            raise RuntimeError("No Python package installer is available.")
+
+    @staticmethod
+    def _verify() -> None:
+        _reset_embedding_cache()
+        _check_windows_runtime(refresh=True)
+        if not local_embedding_deps_available():
+            raise RuntimeError("Local embedding components could not be loaded.")
+
+    async def _run(self) -> None:
+        loop = asyncio.get_running_loop()
+
+        def on_progress(line: str) -> None:
+            words = line.lower().split()
+            if words[:1] == ["successfully"]:
+                words = words[1:]
+            if words and words[0] in _INSTALL_PROGRESS:
+                loop.call_soon_threadsafe(self._advance, _INSTALL_PROGRESS[words[0]], words[0])
+
+        try:
+            await asyncio.to_thread(self._prepare)
+            self._stage(OnnxDepsInstallStatus.INSTALLING, 0.20)
+            install = loop.run_in_executor(
+                None,
+                partial(
+                    install_packages,
+                    _LOCAL_EMBEDDING_SPEC,
+                    is_satisfied=_check_install,
+                    import_modules=("fastembed", "huggingface_hub"),
+                    timeout=300,
+                    on_progress=on_progress,
+                ),
+            )
+            while not install.done():
+                await asyncio.wait([install], timeout=2)
+                if not install.done() and self._state.progress < 0.80:
+                    self._advance(min(0.80, self._state.progress + 0.01), self._state.detail)
+            await install
+            self._stage(OnnxDepsInstallStatus.VERIFYING, 0.90)
+            await asyncio.to_thread(self._verify)
+            self._stage(OnnxDepsInstallStatus.DONE, 1.0)
+        except Exception:
+            logger.exception("Local embedding dependency installation failed")
+            await asyncio.to_thread(_reset_embedding_cache)
+            error = (
+                "Could not load local embedding components. Restart the server and retry."
+                if self._state.status == OnnxDepsInstallStatus.VERIFYING
+                else "Could not install local embedding components. Check the network and server logs, then retry."
+            )
+            self._state = replace(
+                self._state,
+                status=OnnxDepsInstallStatus.FAILED,
+                progress=0.0,
+                detail="",
+                error=error,
+                updated_at=time.time(),
+            )
+
+
 DOWNLOAD_MANAGER = OnnxDownloadManager()
+DEPS_INSTALL_MANAGER = OnnxDepsInstallManager()

@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
+import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -102,10 +104,13 @@ def available_desktops(environ: Mapping[str, str]) -> dict[Target, str]:
     """Desktops computer use can reach: Octop's own session and/or the virtual one."""
     out: dict[Target, str] = {}
     own = (environ.get("DISPLAY") or "").strip()
-    if own:
-        out["local"] = own
     display = virtual_display(environ)
-    if display_socket_exists(display) and display != own:
+    virtual_up = display_socket_exists(display)
+    # Headed browser setup mutates os.environ["DISPLAY"] to the virtual display
+    # (:99); treat that as the virtual desktop, not a separate local session.
+    if own and not (virtual_up and own == display):
+        out["local"] = own
+    if virtual_up:
         out["remote"] = display
     return out
 
@@ -151,9 +156,95 @@ def desktop_env(environ: Mapping[str, str]) -> dict[str, str]:
     return env
 
 
+# Extra environment variables forwarded across ``sudo -n env ...`` when
+# elevating to match a root-owned virtual desktop session.
+_SUDO_FORWARD_ENV_KEYS = (
+    *SESSION_ENV_KEYS,
+    "OPEN_COMPUTER_USE_DISABLE_APP_AGENT_PROXY",
+    "LANG",
+    "LC_ALL",
+)
+
+
+def _virtual_desktop_owned_by_root() -> bool:
+    """True when the virtual desktop's runtime dir or D-Bus env file is owned by uid 0."""
+    for path in (DESKTOP_RUNTIME_DIR, DESKTOP_DBUS_ENV_FILE):
+        try:
+            if path.stat().st_uid == 0:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _can_sudo_noninteractive(sudo_bin: str) -> bool:
+    try:
+        res = subprocess.run(
+            [sudo_bin, "-n", "true"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return res.returncode == 0
+
+
+def needs_sudo_for_virtual_desktop(environ: Mapping[str, str]) -> bool:
+    """True when crossing from a non-root Octop process into a root-owned virtual desktop via sudo."""
+    if sys.platform == "win32":
+        return False
+    geteuid = getattr(os, "geteuid", None)
+    if geteuid is None or geteuid() == 0:
+        return False
+    _, is_virtual = target_desktop(environ)
+    if not is_virtual or not _virtual_desktop_owned_by_root():
+        return False
+    sudo_bin = shutil.which("sudo")
+    return bool(sudo_bin and _can_sudo_noninteractive(sudo_bin))
+
+
+def _sudo_exec_args(args: list[str], env: Mapping[str, str]) -> tuple[str, list[str]] | None:
+    """Build ``sudo -n env ... <binary> <*args>`` when crossing into a root virtual desktop.
+
+    Octop's Linux virtual desktop runs its X11/D-Bus/AT-SPI session as ``root``
+    (see ``desktop/scripts/linux/v1.0/install.sh``). D-Bus ``EXTERNAL`` auth on
+    the AT-SPI accessibility bus rejects peer connections from other UIDs, so a
+    non-root Octop process must exec ``open-computer-use`` as ``root`` when
+    passwordless ``sudo`` is available.
+    """
+    if sys.platform == "win32":
+        return None
+    geteuid = getattr(os, "geteuid", None)
+    if geteuid is None or geteuid() == 0:
+        return None
+    if not _virtual_desktop_owned_by_root():
+        return None
+    sudo_bin = shutil.which("sudo")
+    binary = shutil.which(OCU_COMMAND, path=env.get("PATH"))
+    if not sudo_bin or not binary or not _can_sudo_noninteractive(sudo_bin):
+        return None
+    env_pairs = ["HOME=/root"]
+    for key in _SUDO_FORWARD_ENV_KEYS:
+        value = env.get(key)
+        if value:
+            env_pairs.append(f"{key}={value}")
+    return sudo_bin, [sudo_bin, "-n", "env", *env_pairs, binary, *args]
+
+
 def main(argv: list[str] | None = None) -> None:
     args = list(sys.argv[1:] if argv is None else argv) or ["mcp"]
-    os.execvpe(OCU_COMMAND, [OCU_COMMAND, *args], desktop_env(os.environ))
+    _, is_virtual = target_desktop(os.environ)
+    env = desktop_env(os.environ)
+    if is_virtual:
+        elevated = _sudo_exec_args(args, env)
+        if elevated is not None:
+            sudo_bin, sudo_argv = elevated
+            os.execvpe(sudo_bin, sudo_argv, env)
+            return
+    os.execvpe(OCU_COMMAND, [OCU_COMMAND, *args], env)
 
 
 if __name__ == "__main__":

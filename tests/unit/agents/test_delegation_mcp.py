@@ -201,6 +201,7 @@ async def test_prepare_member_request_mounts_target_mcp_and_is_idempotent(
         mcp_servers='["pubmed"]',
     )
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock(return_value=None)
     agent_manager.get_row.return_value = target_row
     agent_manager.default_mcp_servers.return_value = ["pubmed"]
 
@@ -213,6 +214,8 @@ async def test_prepare_member_request_mounts_target_mcp_and_is_idempotent(
 
     req = _FakeRequest(agent_id="agent_b", configurable=None, mcp_servers=None)
     await tm._prepare_member_request("agent_b", req)
+
+    agent_manager.ensure_expert_runtime.assert_awaited_once_with("agent_b")
 
     assert req.mcp_servers == ["pubmed"]
     assert isinstance(req.configurable, dict)

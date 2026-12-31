@@ -691,17 +691,19 @@ def seed_workspace_dir_on_create(
     *,
     paths: PathLayout,
     agent_id: str,
+    ensure: bool = True,
 ) -> Path:
-    """Ensure ``config["workspace_dir"]`` at create; return on-disk Path for seeding."""
+    """Set ``config["workspace_dir"]`` at create, optionally creating its directory."""
     raw = config.get("workspace_dir")
     if isinstance(raw, str) and raw.strip():
         text = raw.strip()
         host = resolve_workspace_host_path(text, config)
-        host.mkdir(parents=True, exist_ok=True)
+        if ensure:
+            host.mkdir(parents=True, exist_ok=True)
         config["workspace_dir"] = text
         return host.resolve()
 
-    host = default_agent_workspace_dir(paths, agent_id, cfg=config).resolve()
+    host = default_agent_workspace_dir(paths, agent_id, cfg=config, ensure=ensure).resolve()
     if uses_scoped_workspace_default(config):
         config["workspace_dir"] = scoped_workspace_dir_str(agent_id)
     else:
