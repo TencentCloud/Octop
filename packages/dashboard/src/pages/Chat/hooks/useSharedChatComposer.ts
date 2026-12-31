@@ -2,6 +2,10 @@ import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellCo
 import { useComposerAutoFocus } from "./useComposerAutoFocus";
 import type { ChatPageViewProps } from "../ChatPageView";
 
+function clearPrefillRef(ref: { current: string }) {
+  ref.current = "";
+}
+
 export function useSharedChatComposer(outer: ChatPageViewProps) {
   const projectShell = useProjectShell();
   const showBridgeBar = Boolean(
@@ -51,7 +55,7 @@ export function useSharedChatComposer(outer: ChatPageViewProps) {
     disabled: isComposerDisabled,
     initialText: outer.prefillInputRef.current,
     onComposerCleared: () => {
-      outer.prefillInputRef.current = "";
+      clearPrefillRef(outer.prefillInputRef);
     },
     availableModels: outer.availableModels,
     selectedModel: outer.selectedModel,

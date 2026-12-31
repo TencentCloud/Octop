@@ -125,14 +125,14 @@ it("unlocks model actions after an existing provider completes the OAuth callbac
     },
   );
   expect(screen.getByText("models.codexOAuthConnectedAs")).toBeInTheDocument();
-  await waitFor(() =>
+  await waitFor(() => {
     expect(
       screen.getByText("models.codexSync").closest("button"),
-    ).toBeEnabled(),
-  );
-  expect(
-    screen.getByText("models.testConnection").closest("button"),
-  ).toBeEnabled();
+    ).toBeEnabled();
+    expect(
+      screen.getByText("models.testConnection").closest("button"),
+    ).toBeEnabled();
+  });
 });
 
 it("keeps model actions locked when the account has not granted plan usage", async () => {

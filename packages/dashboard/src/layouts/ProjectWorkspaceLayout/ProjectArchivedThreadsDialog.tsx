@@ -124,10 +124,11 @@ export function ProjectArchivedThreadsDialog({
         setLoading(true);
       }
       setError(null);
+      const q = debouncedQuery || undefined;
       try {
         const res = await octopThreadsApi.listArchived({
           scope,
-          q: debouncedQuery || undefined,
+          q,
           limit: PAGE_SIZE,
           offset: opts.offset,
         });
@@ -144,11 +145,10 @@ export function ProjectArchivedThreadsDialog({
             tRef.current,
           ),
         );
-      } finally {
-        if (seq === reqSeqRef.current) {
-          setLoading(false);
-          setLoadingMore(false);
-        }
+      }
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+        setLoadingMore(false);
       }
     },
     [debouncedQuery, scope, tRef],
@@ -189,30 +189,33 @@ export function ProjectArchivedThreadsDialog({
           t,
         ),
       );
-    } finally {
-      setBusyId((curr) => (curr === item.thread_id ? null : curr));
     }
+    setBusyId((curr) => (curr === item.thread_id ? null : curr));
   };
 
   const handleDelete = async (item: ArchivedThreadItem) => {
     setBusyId(item.thread_id);
+    let deleted: boolean | null = false;
     try {
-      const deleted = await deleteConversation(
+      deleted = await deleteConversation(
         item.agent_id,
         item.thread_id,
         false,
         t,
       );
-      if (!deleted) return;
+    } catch (err) {
+      setBusyId((curr) => (curr === item.thread_id ? null : curr));
+      throw err;
+    }
+    if (deleted) {
       setItems((prev) =>
         prev.filter((row) => row.thread_id !== item.thread_id),
       );
       setTotal((prev) => Math.max(0, prev - 1));
       onDeletedThread?.(item.thread_id);
       notifyWorkspacesChanged();
-    } finally {
-      setBusyId((curr) => (curr === item.thread_id ? null : curr));
     }
+    setBusyId((curr) => (curr === item.thread_id ? null : curr));
   };
 
   const resolveScopeMeta = (item: ArchivedThreadItem) => {

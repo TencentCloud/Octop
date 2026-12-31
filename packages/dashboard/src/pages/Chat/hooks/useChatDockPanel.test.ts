@@ -215,7 +215,7 @@ describe("useChatDockPanel tabs", () => {
 
   it("closeTab closes dock when closing the last tab even with allowEmptyOpen", () => {
     const { result } = renderHook(() =>
-      useChatDockPanel(false, { allowEmptyOpen: true }),
+      useChatDockPanel(false, undefined, { allowEmptyOpen: true }),
     );
     act(() => {
       result.current.openBrowserTab();

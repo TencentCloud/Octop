@@ -441,7 +441,12 @@ it("undoes one direct preview without dropping a different logo or version chang
   render(<BrandingSection />);
   fireEvent.click(screen.getByRole("switch"));
   pickImage("light", 1506, 578);
-  await screen.findByText("branding.pending");
+  await waitFor(() =>
+    expect(screen.getByAltText("branding.light")).toHaveAttribute(
+      "src",
+      "blob:preview-light",
+    ),
+  );
   const original = screen.getByAltText("branding.mark").getAttribute("src");
   pickImage("mark", 512, 512);
   await waitFor(() =>

@@ -137,10 +137,9 @@ export function useChatAttachmentDrop({
         }
 
         let collected: CollectedDrop;
+        const ignoreDirectories = !isDesktop && snapshot.hasDirectories;
         try {
-          collected = await filesFromSnapshot(snapshot, {
-            ignoreDirectories: !isDesktop && snapshot.hasDirectories,
-          });
+          collected = await filesFromSnapshot(snapshot, { ignoreDirectories });
         } catch {
           antMessage.error(t("upload.failed", "Upload failed"));
           return;

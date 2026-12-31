@@ -85,7 +85,9 @@ vi.mock("./chatStore", () => ({
   onSteerRestore: () => () => undefined,
   readInputDraft: (agentId?: string | null, threadId?: string | null) =>
     mockDrafts.get(`${agentId ?? ""}:${threadId ?? ""}`) ?? "",
+  readInputDraftAttachments: () => [],
   writeInputDraft: vi.fn(),
+  writeInputDraftAttachments: vi.fn(),
 }));
 
 vi.mock("../components/ChatInputPreviewBar", () => ({
