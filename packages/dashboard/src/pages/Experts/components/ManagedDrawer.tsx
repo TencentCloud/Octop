@@ -27,7 +27,6 @@ import { useAcpSessionModes } from "@/hooks/useAcpSessionModes";
 import { skillPackagesApi } from "@/api/modules/skillPackages";
 import {
   managedAgentsApi,
-  managedWorkspaceDir,
   type ManagedQuickPrompt,
   type ManagedWorkspaceFile,
 } from "@/api/modules/managedAgents";
@@ -40,6 +39,7 @@ import {
   useResourceVisibilityAvailable,
 } from "@/components/ResourceVisibilityFields";
 import { apiErrorMessage } from "@/utils/apiError";
+import { fetchFilesystemDefaults } from "@/utils/agentBackendForm";
 import { expertPaletteColor } from "@/utils/expertColor";
 import { DEFAULT_PALETTE, isCuratedPalette } from "@/styles/themePalettes";
 import AgentTrajectoryField from "./AgentTrajectoryField";
@@ -77,7 +77,7 @@ interface ManagedDrawerProps {
 interface FormValues {
   name: string;
   runner: string;
-  workspace_dir: string;
+  workspace_dir?: string;
   description?: string;
   welcome_message?: string;
   agent_id?: string;
@@ -154,7 +154,6 @@ export default function ManagedDrawer({
   const [seedFiles, setSeedFiles] = useState<ManagedWorkspaceFile[]>([]);
   const [quickPrompts, setQuickPrompts] = useState<ManagedQuickPrompt[]>([]);
   const [editPath, setEditPath] = useState<string | null>(null);
-  const [homeDir, setHomeDir] = useState("");
   const [previewId, setPreviewId] = useState("");
   const workspaceTouched = useRef(false);
   const welcomeRef = useRef<WelcomeConfigRef>(null);
@@ -190,7 +189,6 @@ export default function ManagedDrawer({
     setTemplateState("loading");
     workspaceTouched.current = false;
     setPreviewId(mintAgentId());
-    setHomeDir("");
     setAvatarPreview((prev) => {
       if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
       return null;
@@ -203,7 +201,6 @@ export default function ManagedDrawer({
         setSeedFiles(template.files);
         setPromptFiles(template.files);
         setQuickPrompts(template.quick_prompts);
-        setHomeDir(template.home || "");
         setTemplateState("ready");
       })
       .catch(() => {
@@ -249,13 +246,26 @@ export default function ManagedDrawer({
   }, [form, open, t]);
 
   useEffect(() => {
-    if (!open || !homeDir || !previewId || workspaceTouched.current) return;
-    const custom = String(watchedAgentId ?? "").trim();
-    form.setFieldValue(
-      "workspace_dir",
-      managedWorkspaceDir(homeDir, custom || previewId),
-    );
-  }, [form, homeDir, open, previewId, watchedAgentId]);
+    if (!open || !previewId || workspaceTouched.current) return;
+    const agentId = String(watchedAgentId ?? "").trim() || previewId;
+    let cancelled = false;
+    form.setFieldValue("workspace_dir", "");
+    fetchFilesystemDefaults(agentId)
+      .then((defaults) => {
+        if (!cancelled && !workspaceTouched.current) {
+          form.setFieldValue(
+            "workspace_dir",
+            defaults.default_agent_workspace ?? "",
+          );
+        }
+      })
+      .catch(() => {
+        // The server still allocates its default when the preview is unavailable.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [form, open, previewId, watchedAgentId]);
 
   const submit = async () => {
     let values: FormValues;
@@ -266,9 +276,11 @@ export default function ManagedDrawer({
     }
     const customId = values.agent_id?.trim() || "";
     const agentId = customId || previewId || undefined;
-    const workspace =
-      values.workspace_dir.trim() ||
-      (homeDir && agentId ? managedWorkspaceDir(homeDir, agentId) : "");
+    // The preview is a host path; let the server allocate the canonical
+    // workspace (including a scoped root) unless the user chose a directory.
+    const workspace = workspaceTouched.current
+      ? (values.workspace_dir?.trim() ?? "")
+      : "";
     const welcomeSnap = welcomeRef.current?.getSnapshot();
     const prompts =
       welcomeSnap && welcomeSnap.status === "ready" && welcomeSnap.dirty
@@ -469,16 +481,7 @@ export default function ManagedDrawer({
               >
                 <Input.TextArea autoSize={{ minRows: 2 }} />
               </ExpertTextAssistField>
-              <Form.Item
-                name="workspace_dir"
-                label={t("experts.workspaceDir")}
-                rules={[
-                  {
-                    required: true,
-                    message: t("experts.managed.workspaceRequired"),
-                  },
-                ]}
-              >
+              <Form.Item name="workspace_dir" label={t("experts.workspaceDir")}>
                 <WorkspaceDirField
                   onUserEdit={() => {
                     workspaceTouched.current = true;

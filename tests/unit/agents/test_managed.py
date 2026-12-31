@@ -11,7 +11,6 @@ import pytest
 from octop.infra.agents.managed import (
     apply_managed_backend,
     link_managed_skill_packages,
-    managed_default_workspace,
     managed_project_root,
     managed_skill_dir,
     managed_subagent_dir,
@@ -103,7 +102,6 @@ def test_managed_template_is_programming_seed() -> None:
     files = {item["name"]: item["content"] for item in payload["files"]}
     assert "代码" in files["AGENTS.md"]
     assert Path(payload["home"]) == Path.home()
-    assert managed_default_workspace("abc") == str(Path.home() / "abc")
 
 
 def test_runner_project_dirs() -> None:
