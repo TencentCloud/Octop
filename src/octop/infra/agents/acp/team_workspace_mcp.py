@@ -218,7 +218,7 @@ async def handle_team_workspace_mcp(
     *,
     scope: TeamWorkspaceScope,
     workspace: Any,
-    backend: Any,
+    backend: Any = None,
     member_workspace: Any = None,
     member_backend: Any = None,
 ) -> dict[str, Any]:
@@ -319,27 +319,33 @@ async def run_workspace_tool(
     *,
     scope: TeamWorkspaceScope,
     workspace: Any,
-    backend: Any,
+    backend: Any = None,
     member_workspace: Any = None,
     member_backend: Any = None,
 ) -> str:
     """Run one workspace tool. Bridge file ops forward; send stays on this side."""
     from octop.infra.agents.teams.file_target import mount_for_args
 
+    effective_backend = backend if backend is not None else getattr(workspace, "backend", workspace)
     if mount_for_args(name, args, scope.mounts) is not None:
         if name in {"write_file", "edit_file", "delete"}:
             return "Error: this directory is read-only"
         if member_workspace is not None:
+            effective_member_backend = (
+                member_backend
+                if member_backend is not None
+                else getattr(member_workspace, "backend", None)
+            )
             workspace = member_workspace
-            backend = member_backend or backend
+            effective_backend = effective_member_backend or effective_backend
     if name in {"send_file", "send_file_to_user"}:
-        return await _send(workspace, backend, args, scope=scope)
+        return await _send(workspace, effective_backend, args, scope=scope)
     denied = await _guard_restricted_tool(name, args, scope=scope, workspace=workspace)
     if denied is not None:
         return denied
-    if getattr(backend, "bridge_file_target", False):
-        return str(await backend.call_text(name, args))
-    return await _call(name, args, scope=scope, workspace=workspace, backend=backend)
+    if getattr(effective_backend, "bridge_file_target", False):
+        return str(await effective_backend.call_text(name, args))
+    return await _call(name, args, scope=scope, workspace=workspace, backend=effective_backend)
 
 
 async def _call(

@@ -393,6 +393,10 @@ def _instance_to_dict(inst: Any, *, access: GroupAccess | None = None) -> dict[s
         "created_at": inst.created_at,
         "updated_at": inst.updated_at,
     }
+    if config.get("source_channel_id"):
+        payload["source_channel_id"] = str(config["source_channel_id"])
+    if config.get("source_channel_name"):
+        payload["source_channel_name"] = str(config["source_channel_name"])
     if access is not None:
         payload.update(access.visibility(RESOURCE_CONNECTOR, inst.instance_id, shared=shared))
     return payload
@@ -1488,14 +1492,17 @@ async def connector_cli_status(
 
 @router.post(
     "/connectors/{kind}/install-cli",
-    summary="Install host CLI for CLI connectors (admin)",
+    summary="Install or upgrade host CLI for CLI connectors (admin)",
 )
 async def connector_install_cli(
     kind: str,
+    upgrade: bool = False,
     user: Any = Depends(require_permission("connectors")),
+    server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Run ``npm install -g`` for the connector CLI on the Octop host (admin only).
 
+    Pass ``?upgrade=true`` to force upgrading an already-installed npm CLI to ``@latest``.
     Always returns a structured body (even on failure) including ``install_command``
     and documentation URLs so the UI can guide manual install.
     """
@@ -1505,7 +1512,17 @@ async def connector_install_cli(
             ErrorCode.CONNECTOR_KIND_UNSUPPORTED,
             f"kind {kind!r} does not support CLI install",
         )
-    return await asyncio.to_thread(install_connector_cli, kind)
+    result = await asyncio.to_thread(install_connector_cli, kind, upgrade=upgrade)
+    if result.get("ok"):
+        from octop.infra.connectors.channel_sync import (  # noqa: PLC0415
+            attach_pending_managed_connectors_for_kind,
+        )
+
+        touched = attach_pending_managed_connectors_for_kind(repos=server.services.repos, kind=kind)
+        if touched and server.app_runtime is not None:
+            for uid in touched:
+                server.app_runtime.agent_manager.invalidate_mcp_tool_cache(uid)
+    return result
 
 
 @router.post(
@@ -1609,6 +1626,10 @@ async def agently_auth_status(
     if result["status"] == "authorized":
         assert server.app_runtime is not None
         await server.app_runtime.cron_manager.resume_mail_watch(instance_id)
+        from octop.infra.connectors.channel_sync import on_connector_authorized  # noqa: PLC0415
+
+        if on_connector_authorized(repos=server.services.repos, instance_id=instance_id):
+            server.app_runtime.agent_manager.invalidate_mcp_tool_cache(user.id)
     return AgentlyAuthResponse(**result)
 
 

@@ -54,7 +54,7 @@ admin can clear the lockout with `POST /api/users/{id}/unlock-login`.
 
 ### Public endpoints (no token)
 
-`/api/docs`, `/api/openapi.json`, `/api/health`, `/api/setup/*`,
+`/api/docs`, `/api/openapi.json`, `/api/health`, `/api/health/ready`, `/api/setup/*`,
 `/api/auth/login`, `/api/auth/captcha`, `/api/auth/oidc/status`, `/api/auth/oidc/start`,
 `/api/auth/oidc/callback`, `/api/auth/oidc/exchange`, `/api/auth/oauth/status`,
 `/api/auth/oauth/start`, `/api/auth/oauth/callback`, `/api/auth/oauth/exchange`,
@@ -63,6 +63,14 @@ admin can clear the lockout with `POST /api/users/{id}/unlock-login`.
 `api/middleware/jwt_auth.py`; the setup lockdown middleware
 (`api/middleware/setup_lockdown.py`) additionally blocks non-setup
 routes until the wizard finishes.
+
+Both health probes are available before the wizard finishes. `GET /api/health`
+checks liveness. Its `db` field means the control plane has been bound.
+`GET /api/health/ready` returns HTTP 200 with `{"status":"ready"}` when the
+server has started and the current database pool can run `SELECT 1`. It returns
+HTTP 503 with `{"status":"unready"}` during setup without a bound database,
+while draining, or on database errors and timeouts. Each request waits up to
+two seconds. Concurrent probes share one database check per process.
 
 Password login may require a vendor captcha token. `GET /api/auth/captcha`
 returns `{provider: "slider"}` by default (dashboard slider only; no server
@@ -136,9 +144,9 @@ does not set these headers itself.
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET`    | `/users` | admin | `[{id, username, role, display_name, email, enabled, ...}]` |
-| `POST`   | `/users` | admin | body `{username, password, role, display_name?, email?, permissions?, workspace_root_dir?, token_quota?}` → `201` |
+| `POST`   | `/users` | admin | body `{username, password, role, display_name?, email?, permissions?, workspace_root_dir?, token_quota?, token_period?}` → `201`. `token_period` is `daily`, `monthly`, or `null` (lifetime). Role policies store the same window as `token_quota` values `N`, `N:daily`, or `N:monthly`. |
 | `GET`    | `/users/{id}` | admin | full user row |
-| `PATCH`  | `/users/{id}` | admin | body subset of `{role, display_name, email, enabled, locale}` |
+| `PATCH`  | `/users/{id}` | admin | body subset of `{role, display_name, email, enabled, locale, token_quota?, token_period?}`. Omitting `token_period` keeps the stored window. |
 | `POST`   | `/users/{id}/reset-password` | admin | body `{new_password}` → `204` |
 | `POST`   | `/users/{id}/unlock-login` | admin | `204` (clears the lockout) |
 | `DELETE` | `/users/{id}` | admin | `204` |
@@ -180,19 +188,60 @@ These middleware settings apply the next time the expert starts.
 Skill copy operations create snapshots; they do not keep the source and
 destination synchronized after the request completes.
 
-Packages default to private (`shared=false`): only the creator (and admins) can
-list or open them. When `shared=true`, other users with the `skill_packages`
-permission can view and mount them; only the creator/admin can edit. `copy_policy`
-and `allow_download` still apply to users who can already view the package.
+Packages default to private (`shared=false`). The creator and administrators
+can see private packages. Sharing can make a package available to everyone or
+only to selected groups.
+
+To allow viewing and mounting without package management, grant
+`skill_packages_use` and remove `skill_packages` from the user or role.
+The read-only catalog respects package visibility and group membership.
+The list and detail endpoints return `can_write`, `can_copy` and `can_download`
+as false for this grant alone. Creation, import, editing, sharing, deletion,
+copying into a workspace, pushing to a package and downloads still require
+`skill_packages`. Ownership, `copy_policy` and `allow_download` continue to apply.
+On a supported expert the owner can browse, mount and unmount packages with
+`skill_packages_use` alone. No `experts` or `skills` grant is needed for those
+actions. Enabling or disabling an individual skill requires `skills`.
 
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
-| `GET` | `/skill-packages` | user (`skill_packages`) | Own packages + shared packages; admins see all |
-| `GET` | `/skill-packages?writable_only=true` | user (`skill_packages`) | List only packages the current user may modify; admins may modify all packages |
+| `GET` | `/skill-packages` | `skill_packages` or `skill_packages_use` | Own packages and visible shared packages |
+| `GET` | `/skill-packages?writable_only=true` | `skill_packages` or `skill_packages_use` | Returns an empty list with only `skill_packages_use` |
 | `POST` | `/agents/{id}/skill-packages/{package_id}/copy` | owner (`skill_packages`) | body `{skill_slugs: string[], overwrite?: boolean}`; copy selected package skills into the workspace |
 | `POST` | `/agents/{id}/skills/{slug}/push-to-package` | owner (`skill_packages`) | body `{package_id, overwrite?: boolean}`; copy a workspace skill into a package created by the user (or any package for admins) |
 
+## Knowledge bases (read & browsing)
+
+To let users manage personal knowledge bases without sharing them, grant
+`knowledge_bases_private` and remove `knowledge_bases`. Users can still read
+and use shared bases visible to them. Creating or updating with `shared=true`,
+`visibility=all`, `visibility=groups` or nonempty `group_ids` returns HTTP 403.
+Previously shared bases remain read-only, including as move destinations.
+An owner can revoke sharing with a separate
+`PATCH /knowledge-bases/{kb_id}` containing `{"visibility":"owner"}`, then
+resume editing. Configuring instance-wide embedding and retrieval settings
+still requires `knowledge_settings`.
+
+Both limited grants are opt-in. Administrators retain full access, and a full
+management grant takes precedence when both are selected. Existing users and
+the default role keep their permissions. Update existing users separately
+when changing a role template.
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| `GET` | `/knowledge-bases/capability` | user | Feature capability, limits, OCR/rerank/graph status, and `document_browsing_v2: true` when paginated directory browsing, batch views, and navigation endpoints are available |
+| `GET` | `/knowledge-bases/{kb_id}/documents` | readable base | Omit `prefix` for the full-base document array (legacy). Pass `prefix=""` for root direct children or `prefix="<folder>"` for immediate children. When `prefix` is explicit, supports `limit` (1–100), `after_id` (requires `limit`; returns `409` if missing, cross-base, moved out of folder, or wrong kind), and `kind` (`all` \| `folders`). Ordered folders-first, path ascending. `include_excerpt` defaults to `true`; `false` skips index reads and returns empty `chunk_excerpt` |
+| `POST` | `/knowledge-bases/{kb_id}/documents/batch` | readable base | Read-only batch projection: body `{"ids": [...], "view": "metadata" \| "status" \| "excerpt"}`. `ids` accepts 1–100 items before deduplication and returns an array in deduplicated input order; missing, moved-out, or cross-base IDs are omitted. `metadata` returns full rows with accurate `has_original` and empty `chunk_excerpt`; `status` returns `{id, status, chunk_count, error_message, updated_at}`; `excerpt` returns `{id, updated_at, chunk_excerpt}` for readable, ready files |
+| `GET` | `/knowledge-bases/{kb_id}/documents/navigation` | readable base | Lightweight full-base file list (excluding folders) in path order with only `{id, path, filename, content_type, source_url}` for preview prev/next; performs no original-file or excerpt reads |
+
 ## Chat (WebSocket)
+
+Submit a dashboard approval with its `pending_id`. The server continues an
+accepted resume if the SSE connection closes during a reload. Read thread
+history to recover the result or the next approval. Replaying the same
+pending ID cannot start another resume. A stalled SSE reader can lose live
+frames while the server finishes the turn. Restarting the server can still
+interrupt that work.
 
 | Path | Auth | Notes |
 |------|------|-------|
@@ -209,6 +258,16 @@ display the failure separately. Team rooms publish an `error` frame followed by
 `done`; stored error bubbles carry `additional_kwargs.octop_stream_error` for
 history display. These diagnostics and automatic team failure notifications do
 not become long-term memory.
+
+### IM conversation updates
+
+For incoming IM turns, the user's `/api/notifications/ws` connection receives
+`{"type":"im.thread_changed","agent_id":"…","thread_id":"…"}` when the
+question is projected and when the turn ends or pauses. Refresh the session
+list and active history on receipt. The notification contains no message text
+and should not raise a toast. Ready projections store the question immediately
+and deduplicate it by ID at completion. While the turn runs, `turn_active`
+is local to the serving process. IM reply tokens are not mirrored to this socket.
 
 ### Legacy SSE
 
@@ -255,6 +314,11 @@ approval card. A park older than 30 minutes is discarded (`park_expired`).
 | `PATCH`  | `/agents/{id}/chat/sessions/{thread_id}` | owner | body `{title?, pinned?}` → updated row |
 | `DELETE` | `/agents/{id}/chat/sessions/{thread_id}` | owner | `204` (archives the active row) |
 | `GET`    | `/agents/{id}/chat/sessions/{thread_id}/history` | owner | paginated message history; `turn_active` tells a reconnecting client whether to re-`subscribe` over the chat WebSocket |
+| `POST`   | `/threads/search/warmup` | user | activate conversation indexing; body `{retry_failed?, agent_id?, as_user?}`; returns the search status snapshot |
+| `GET`    | `/threads/search/status` | user | `{activated, state, build_epoch, total_threads, ready_threads, pending_ready_threads, pending_legacy_threads, failed_threads, running}` |
+| `GET`    | `/threads/search/recent` | user | Optional `agent_id`, admin `as_user`, and `limit` (1–20, default 8). Returns visible conversations in `items` ordered by `last_active` then `thread_id`, both descending. Each title row includes `agent_name`. No query or search index is required. |
+| `GET`    | `/threads/search` | user | `q`, `scope=conversations\|files` (default `conversations`), optional `agent_id`, `thread_id`, `as_user`, `cursor`, `limit`. Conversation pages default to 20 hits. Each matching title or message appears separately in `items`, with title hits first, then exact phrases, then messages matching all terms separately. Conversation hits include `agent_name` and `role` (`title`, `user`, or `assistant`). File hits include `producer_agent_name`. Pass `next_cursor` as `cursor` to continue. |
+| `GET`    | `/agents/{id}/threads/{thread_id}/history/around` | visible thread | `anchor` (`msg:<id>` or `seq:<gen>:<seq>`), `direction`, bidirectional cursors, `anchor_stale` |
 
 **Tool result blocks.** `tool_result` blocks in history (and `tool_result`
 frames on the chat WebSocket) carry the tool's return value in `output`. When a
@@ -339,6 +403,8 @@ disabled. `prompt` must be non-empty and ≤ 2000 characters. `name` is
 an optional display label; when omitted, the server derives one from
 `prompt`. `session_key` omitted or `latest` uses the owner's Dashboard
 channel and, on each run, that channel's most recent conversation.
+A Dashboard or CLI direct-message key keeps its local delivery channel
+even when the selected conversation originated on an IM channel.
 `thread:{thread_id}` pins the job to that conversation. `fresh_thread`
 starts a new conversation on the channel and ignores the history pin.
 
@@ -472,6 +538,10 @@ while delivery is still appropriate. Empty visible text ends the round before
 any message or push record is written. Clients sending only the schedule
 preserve previously saved generation settings.
 
+Automatic capture skips expert-to-expert assignments and generated inbox
+follow-ups. They remain in conversation history. Proactive care also excludes
+older episodes from the receiving expert's peer threads before ranking them.
+
 The extraction-config API accepts independent `memory_capture_enabled` and
 `memory_recall_inject_enabled` booleans. Both default to `true`: set the first to
 `false` to stop automatic conversation-event capture, or the second to `false` to
@@ -575,6 +645,12 @@ Zed setup example.
 |--------|------|------|-------|
 | `GET`/`POST`/`PATCH`/`DELETE` | `/storage-backends` | user | per-user remote backend connections |
 | `GET`/`POST`/`PATCH`/`DELETE` | `/admin/storage-backends` | admin | admin-managed backends |
+| `GET` | `/admin/storage-backends/cube-status` | admin | detect local CubeSandbox API and return install guidance |
+| `POST` | `/admin/storage-backends/ensure-cube` | admin | best-effort CubeSandbox install on Linux with KVM |
+| `GET` | `/admin/storage-backends/opensandbox-status` | admin | detect local OpenSandbox health and return install guidance |
+| `POST` | `/admin/storage-backends/ensure-opensandbox` | admin | best-effort start of the local OpenSandbox server |
+| `GET` | `/admin/storage-backends/cube-cert-files` | admin | browse host CA certificate files for CubeSandbox |
+| `POST` | `/admin/storage-backends/cube-templates` | admin | list CubeSandbox templates from the form API URL |
 
 ## Host filesystem (dashboard)
 
@@ -760,10 +836,25 @@ endpoint (public, mounted directly in `api/app.py`).
 
 ## Usage & admin
 
+The six `/usage/` views accept `agent_id` for a visible expert or a deleted
+expert with retained usage in the current account. An administrator can use
+`as_user` to select another account. Unknown IDs and deleted experts with
+usage only in other accounts return HTTP 404. An empty date range for a
+known expert returns an empty result.
+
+The overview keeps the expert dropdown stable while filtering the figures
+by `agent_id`. Historical options follow the account, date window and model.
+The ledger keeps the expert name recorded at the time of use.
+
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET`    | `/usage/summary` | user | token usage summary for the current user |
-| `GET`    | `/admin/usage` | admin | global token usage summary |
+| `GET`    | `/usage/overview` | user | totals, trends and filter options |
+| `GET`    | `/usage/ledger` | user | paginated usage records |
+| `GET`    | `/usage/sessions` | user | usage by session |
+| `GET`    | `/usage/context` | user | context usage by expert |
+| `GET`    | `/usage/export.xlsx` | user | usage workbook for the selected scope |
+| `GET`    | `/admin/usage/summary` | admin | global token usage summary |
 | `GET`    | `/admin/overview` | admin | `{user_count, agent_count, ...}` |
 | `GET`    | `/admin/audit-log` | admin | recent audit rows |
 | `GET`    | `/admin/metrics` | admin | `{messages_total, stream_errors_total, cron_runs_total, cron_errors_total, agent_active, ...}` |

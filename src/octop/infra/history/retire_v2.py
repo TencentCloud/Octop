@@ -18,11 +18,15 @@ from octop.infra.agents.memory.backend import open_memory_kwargs
 from octop.infra.agents.memory.thread_cleanup import workspace_for_agent_row
 from octop.infra.agents.workspace.dir import host_system_dir
 from octop.infra.db.repos._base import now_ts
+from octop.infra.db.repos.search_outbox import SearchOutboxRepo
 from octop.infra.db.repos.thread_messages import ThreadMessageInput, ThreadMessageRow
+from octop.infra.history.checkpoint import read_checkpoint_messages
 from octop.infra.history.projection import _role, message_input
 from octop.infra.history.trajectory.types import TrajectoryKind
 
 if TYPE_CHECKING:
+    from langchain_core.runnables import RunnableConfig
+
     from octop.infra.agents.manager import AgentManager
     from octop.infra.db.pool import DatabasePool
     from octop.infra.utils.paths import PathLayout
@@ -62,10 +66,11 @@ def migrate_history_v2(paths: PathLayout, db: DatabasePool, registry: AgentManag
         threads = archive.execute(
             "SELECT DISTINCT thread_id FROM segments ORDER BY thread_id"
         ).fetchall()
+        search = SearchOutboxRepo(db)
         for (thread_id,) in threads:
             try:
                 with db.transaction() as conn:
-                    _migrate_thread(archive, conn, registry, paths, thread_id)
+                    _migrate_thread(archive, conn, registry, paths, thread_id, search)
             except Exception as exc:
                 raise ValueError(
                     f"Cannot migrate history v2 for thread {thread_id}: {exc}"
@@ -81,6 +86,7 @@ def _migrate_thread(
     registry: AgentManager,
     paths: PathLayout,
     thread_id: str,
+    search: SearchOutboxRepo,
 ) -> None:
     segments = archive.execute(
         "SELECT * FROM segments WHERE thread_id=? ORDER BY id", (thread_id,)
@@ -123,15 +129,30 @@ def _migrate_thread(
     messages = _export_messages(
         archive, registry, paths, thread_id, agent_id, segments, documents, existing
     )
-    _write_projection(conn, thread_id, messages, existing)
+    seq_changed = _write_projection(conn, thread_id, messages, existing)
     for document in documents:
         if document["kind"] == "event":
             _import_event(archive, conn, thread_id, agent_id, document)
+    ts = now_ts()
     conn.execute(
         "INSERT INTO thread_history_projection(thread_id,status,updated_at,error) VALUES (?,'ready',?,NULL) "
         "ON CONFLICT(thread_id) DO UPDATE SET status='ready',updated_at=excluded.updated_at,error=NULL",
-        (thread_id, now_ts()),
+        (thread_id, ts),
     )
+    if seq_changed:
+        conn.execute(
+            "UPDATE thread_history_projection SET generation = generation + 1, "
+            "write_version = write_version + 1, updated_at = ? WHERE thread_id = ?",
+            (ts, thread_id),
+        )
+        gen_row = conn.execute(
+            "SELECT generation FROM thread_history_projection WHERE thread_id = ?",
+            (thread_id,),
+        ).fetchone()
+        new_gen = int(gen_row["generation"]) if gen_row is not None else 1
+        search.enqueue_thread_if_eligible_in_tx(
+            conn, "rebuild_thread", thread_id, generation=new_gen
+        )
     conn.execute("INSERT INTO history_v2_retirement VALUES (?,?)", (thread_id, source))
 
 
@@ -189,7 +210,7 @@ def _write_projection(
     thread_id: str,
     messages: list[ThreadMessageRow | ThreadMessageInput],
     existing: list[ThreadMessageRow],
-) -> None:
+) -> bool:
     # Match exact projected messages, including id-less occurrences. Never
     # overwrite an existing body when a segment already has a projection.
     projected_seqs = [item.seq for item in messages if isinstance(item, ThreadMessageRow)]
@@ -224,9 +245,11 @@ def _write_projection(
     # Temporarily move existing sequence numbers if an archived segment fits
     # between two legacy intervals. Row IDs, timestamps and bodies stay intact.
     offset = 0
-    if any(
+    reordered = any(
         isinstance(row, ThreadMessageRow) and row.seq != seq for seq, row in enumerate(ordered, 1)
-    ):
+    )
+    inserted = False
+    if reordered:
         offset = max(len(ordered), existing[-1].seq) + 1
         conn.execute("UPDATE thread_messages SET seq=seq+? WHERE thread_id=?", (offset, thread_id))
     indexed_ids = {row.message_id for row in existing if row.message_id}
@@ -245,8 +268,10 @@ def _write_projection(
             "INSERT INTO thread_messages(thread_id,seq,message_id,role,message_json,created_at) VALUES (?,?,?,?,?,?)",
             (thread_id, seq, message_id, entry.role, entry.message_json, entry.created_at),
         )
+        inserted = True
         if message_id:
             indexed_ids.add(message_id)
+    return inserted or reordered
 
 
 def _document(archive: sqlite3.Connection, document: sqlite3.Row) -> dict[str, Any]:
@@ -368,8 +393,7 @@ def _read_checkpoint(
 ) -> list[Any]:
     from octop_memory.storage.backends.sqlite_checkpoint import CompactSqliteSaver  # noqa: PLC0415
 
-    config = anchor["checkpoint_config"]
-    ref = config["configurable"]
+    ref = anchor["checkpoint_config"]["configurable"]
     checkpoint_id = ref["checkpoint_id"]
     if (
         ref["thread_id"] != thread_id
@@ -377,7 +401,7 @@ def _read_checkpoint(
         or not checkpoint_id
     ):
         raise ValueError("invalid checkpoint anchor")
-    config = {
+    config: RunnableConfig = {
         "configurable": {
             "thread_id": thread_id,
             "checkpoint_ns": "",
@@ -408,7 +432,7 @@ def _read_checkpoint(
         ) as conn:
             conn.execute("SET default_transaction_read_only=on")
             conn.execute("SET search_path TO octop_memory, public")
-            messages = _checkpoint_messages(PostgresSaver(conn), config)
+            messages = read_checkpoint_messages(PostgresSaver(conn), config)
             if messages is not None:
                 return messages
     candidates = [host_system_dir(workspace, cfg) / "checkpoints.sqlite"]
@@ -423,43 +447,10 @@ def _read_checkpoint(
                 continue
             saver = CompactSqliteSaver(conn)
             saver.is_setup = True  # Read existing rows without running saver setup.
-            messages = _checkpoint_messages(saver, config)
+            messages = read_checkpoint_messages(saver, config)
             if messages is not None:
                 return messages
     raise ValueError(f"checkpoint anchor {checkpoint_id} is unavailable")
-
-
-def _checkpoint_messages(saver: Any, config: dict[str, Any]) -> list[Any] | None:
-    from deepagents._messages_reducer import _messages_delta_reducer  # noqa: PLC0415
-    from langgraph.channels.delta import DeltaChannel  # noqa: PLC0415
-    from langgraph.pregel._checkpoint import channels_from_checkpoint  # noqa: PLC0415
-
-    record = saver.get_tuple(config)
-    if record is None:
-        return None
-    parent = record
-    seen = {record.checkpoint["id"]}
-    # A missing delta parent must not turn a truncated transcript into a
-    # successful migration. A stored full seed ends the dependency walk.
-    while "messages" not in parent.checkpoint["channel_values"] and parent.parent_config:
-        parent = saver.get_tuple(parent.parent_config)
-        if parent is None or parent.checkpoint["id"] in seen:
-            raise ValueError("checkpoint anchor has a missing or cyclic message ancestor")
-        seen.add(parent.checkpoint["id"])
-    channels, _ = channels_from_checkpoint(
-        {
-            "messages": DeltaChannel(
-                lambda state, writes: _messages_delta_reducer(state, list(writes)), list
-            )
-        },
-        record.checkpoint,
-        saver=saver,
-        config=record.config,
-    )
-    messages = channels["messages"].get()
-    if not isinstance(messages, list):
-        raise ValueError("checkpoint anchor has invalid messages")
-    return messages
 
 
 def _archive_migrated_files(path: Path, marker: Path) -> None:

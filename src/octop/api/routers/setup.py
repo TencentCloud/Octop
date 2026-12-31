@@ -322,10 +322,16 @@ async def status(server: Any = Depends(get_server)) -> dict[str, Any]:
     local_account = (
         desktop_shell_enabled() and um is not None and um.get(LOCAL_DESKTOP_USERNAME) is not None
     )
+    from octop.infra.auth.login_settings import local_login_enabled
+
+    local_login = (
+        local_login_enabled(server.services.settings_repo) if server.services is not None else True
+    )
     show_wizard_password = setup_required and password_required
     return {
         "setup_required": setup_required,
         "local_account": local_account,
+        "local_login_enabled": local_login,
         "wizard_password_required": password_required,
         "wizard_password_exists": (
             show_wizard_password

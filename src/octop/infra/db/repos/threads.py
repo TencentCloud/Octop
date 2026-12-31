@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
+from octop.infra.db.lease import (
+    LEASE_SECONDS,
+    claim_lease_sql,
+    opt_int,
+    release_lease_sql,
+    renew_lease_sql,
+)
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import (
     DbRow,
@@ -15,6 +23,7 @@ from octop.infra.db.repos._base import (
     now_ts,
     sql_in_placeholders,
 )
+from octop.infra.db.repos.search_outbox import SearchOutboxRepo
 from octop.infra.utils.thread_artifact import (
     MAX_THREAD_ARTIFACTS,
     ThreadArtifact,
@@ -25,6 +34,7 @@ from octop.infra.utils.thread_artifact import (
 
 __all__ = [
     "MAX_THREAD_ARTIFACTS",
+    "ThreadArchiveFilter",
     "ThreadArtifact",
     "ThreadRepo",
     "ThreadRow",
@@ -33,6 +43,23 @@ __all__ = [
     "parse_thread_artifacts",
     "serialize_thread_artifacts",
 ]
+
+ThreadArchiveFilter = Literal["active", "archived", "all"]
+
+
+def _archive_filter_clause(archived: ThreadArchiveFilter) -> str:
+    if archived == "active":
+        return " AND archived_at IS NULL"
+    if archived == "archived":
+        return " AND archived_at IS NOT NULL"
+    if archived == "all":
+        return ""
+    msg = f"unsupported archived filter: {archived!r}"
+    raise ValueError(msg)
+
+
+def _escape_like_pattern(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 @dataclass(frozen=True)
@@ -55,8 +82,20 @@ class ThreadRow:
     pending_plan_path: str | None = None
     hitl_policy: str | None = None
     contributed: bool = False
+    workspace_id: str | None = None
+    cwd: str | None = None
+    expert_id: str | None = None
+    workspace_snapshot_json: str | None = None
+    turn_lease_owner: str | None = None
+    turn_lease_token: str | None = None
+    turn_lease_until: int | None = None
+    archived_at: int | None = None
 
     last_turn_json: str | None = field(default=None, repr=False)
+
+    @property
+    def archived(self) -> bool:
+        return self.archived_at is not None
 
     @property
     def last_turn(self) -> dict[str, Any] | None:
@@ -91,6 +130,38 @@ class ThreadRow:
             last_turn_json = r["last_turn_json"]
         except (KeyError, IndexError):
             last_turn_json = None
+        try:
+            raw_workspace_id = r["workspace_id"]
+        except (KeyError, IndexError):
+            raw_workspace_id = None
+        try:
+            raw_cwd = r["cwd"]
+        except (KeyError, IndexError):
+            raw_cwd = None
+        try:
+            raw_expert_id = r["expert_id"]
+        except (KeyError, IndexError):
+            raw_expert_id = None
+        try:
+            raw_ws_snapshot = r["workspace_snapshot_json"]
+        except (KeyError, IndexError):
+            raw_ws_snapshot = None
+        try:
+            raw_lease_owner = r["turn_lease_owner"]
+        except (KeyError, IndexError):
+            raw_lease_owner = None
+        try:
+            raw_lease_token = r["turn_lease_token"]
+        except (KeyError, IndexError):
+            raw_lease_token = None
+        try:
+            raw_lease_until = r["turn_lease_until"]
+        except (KeyError, IndexError):
+            raw_lease_until = None
+        try:
+            raw_archived_at = r["archived_at"]
+        except (KeyError, IndexError):
+            raw_archived_at = None
         return cls(
             id=r["id"],
             thread_id=r["thread_id"],
@@ -111,6 +182,24 @@ class ThreadRow:
             hitl_policy=str(hitl_policy) if hitl_policy else None,
             last_turn_json=last_turn_json,
             contributed=contributed,
+            workspace_id=str(raw_workspace_id).strip()
+            if isinstance(raw_workspace_id, str) and raw_workspace_id.strip()
+            else None,
+            cwd=str(raw_cwd).strip() if isinstance(raw_cwd, str) and raw_cwd.strip() else None,
+            expert_id=str(raw_expert_id).strip()
+            if isinstance(raw_expert_id, str) and raw_expert_id.strip()
+            else None,
+            workspace_snapshot_json=str(raw_ws_snapshot)
+            if isinstance(raw_ws_snapshot, str) and raw_ws_snapshot.strip()
+            else None,
+            turn_lease_owner=str(raw_lease_owner).strip()
+            if isinstance(raw_lease_owner, str) and raw_lease_owner.strip()
+            else None,
+            turn_lease_token=str(raw_lease_token).strip()
+            if isinstance(raw_lease_token, str) and raw_lease_token.strip()
+            else None,
+            turn_lease_until=opt_int(raw_lease_until),
+            archived_at=opt_int(raw_archived_at),
         )
 
 
@@ -175,8 +264,32 @@ def repair_all_legacy_thread_titles(db: DatabasePool) -> int:
 
 
 class ThreadRepo:
-    def __init__(self, db: DatabasePool) -> None:
+    def __init__(
+        self, db: DatabasePool, search_outbox_repo: SearchOutboxRepo | None = None
+    ) -> None:
         self._db = db
+        self._search = search_outbox_repo or SearchOutboxRepo(db)
+
+    def _enqueue_thread_op(
+        self,
+        conn: Any,
+        op: str,
+        thread_id: str,
+        *,
+        thread_user_id: int | None = None,
+        agent_id: str | None = None,
+        contributed: bool | None = None,
+        force_if_indexed: bool = True,
+    ) -> None:
+        self._search.enqueue_thread_if_eligible_in_tx(
+            conn,
+            op,
+            thread_id,
+            thread_user_id=thread_user_id,
+            agent_id=agent_id,
+            contributed=contributed,
+            force_if_indexed=force_if_indexed,
+        )
 
     def insert(
         self,
@@ -190,6 +303,7 @@ class ThreadRepo:
         last_active: int | None = None,
     ) -> None:
         ts = now_ts()
+        clipped = clip_thread_title(title) if title else None
         with self._db.transaction() as conn:
             conn.execute(
                 "INSERT INTO threads(thread_id, agent_id, user_id, channel_type, "
@@ -201,7 +315,7 @@ class ThreadRepo:
                     user_id,
                     channel_type,
                     session_key,
-                    clip_thread_title(title) if title else None,
+                    clipped,
                     ts if last_active is None else last_active,
                     ts,
                 ),
@@ -211,6 +325,15 @@ class ThreadRepo:
                 "VALUES (?, 'ready', ?, NULL) ON CONFLICT(thread_id) DO NOTHING",
                 (thread_id, ts),
             )
+            if clipped:
+                self._enqueue_thread_op(
+                    conn,
+                    "upsert_title",
+                    thread_id,
+                    thread_user_id=user_id,
+                    agent_id=agent_id,
+                    contributed=False,
+                )
 
     def get(self, thread_id: str) -> ThreadRow | None:
         with self._db.connect() as conn:
@@ -251,6 +374,145 @@ class ThreadRepo:
             ).fetchall()
         return [(str(row["agent_id"]), str(row["thread_id"])) for row in rows]
 
+    def list_threads_for_user(
+        self,
+        user_id: int,
+        *,
+        limit: int = 500,
+        archived: ThreadArchiveFilter = "active",
+    ) -> list[ThreadRow]:
+        """Return threads owned by ``user_id`` ordered by pin and recent activity."""
+        clause = _archive_filter_clause(archived)
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM threads WHERE user_id = ?{clause} "
+                "ORDER BY pinned DESC, "
+                "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
+                "thread_id DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
+        return map_rows(rows, ThreadRow)
+
+    def set_workspace(
+        self,
+        thread_id: str,
+        *,
+        workspace_id: str | None,
+        cwd: str | None | object = ...,
+        workspace_snapshot_json: str | None | object = ...,
+        expert_id: str | None | object = ...,
+    ) -> None:
+        """Bind or update a thread's workspace ownership (optionally pinning ``cwd`` / ``expert_id``)."""
+        clean_ws = (
+            workspace_id.strip() if isinstance(workspace_id, str) and workspace_id.strip() else None
+        )
+        sets = ["workspace_id = ?"]
+        params: list[Any] = [clean_ws]
+        if cwd is not ...:
+            sets.append("cwd = ?")
+            params.append(cwd.strip() if isinstance(cwd, str) and cwd.strip() else None)
+        if workspace_snapshot_json is not ...:
+            sets.append("workspace_snapshot_json = ?")
+            params.append(
+                workspace_snapshot_json
+                if isinstance(workspace_snapshot_json, str) and workspace_snapshot_json.strip()
+                else None
+            )
+        if expert_id is not ...:
+            sets.append("expert_id = ?")
+            params.append(
+                expert_id.strip() if isinstance(expert_id, str) and expert_id.strip() else None
+            )
+        params.append(thread_id)
+        with self._db.transaction() as conn:
+            conn.execute(f"UPDATE threads SET {', '.join(sets)} WHERE thread_id = ?", params)
+
+    def set_expert(self, thread_id: str, expert_id: str | None) -> ThreadRow | None:
+        """Update the optional associated expert for a project thread."""
+        clean_expert = (
+            expert_id.strip() if isinstance(expert_id, str) and expert_id.strip() else None
+        )
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE threads SET expert_id = ? WHERE thread_id = ?",
+                (clean_expert, thread_id),
+            )
+            row = conn.execute("SELECT * FROM threads WHERE thread_id = ?", (thread_id,)).fetchone()
+        return ThreadRow.from_row(row) if row else None
+
+    def list_by_workspace(
+        self,
+        workspace_id: str,
+        user_id: int,
+        *,
+        limit: int = 200,
+        archived: ThreadArchiveFilter = "active",
+    ) -> list[ThreadRow]:
+        """Return threads bound to ``workspace_id`` owned by ``user_id``."""
+        clause = _archive_filter_clause(archived)
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM threads WHERE workspace_id = ? AND user_id = ?{clause} "
+                "ORDER BY pinned DESC, "
+                "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
+                "thread_id DESC LIMIT ?",
+                (workspace_id, user_id, limit),
+            ).fetchall()
+        return map_rows(rows, ThreadRow)
+
+    def claim_turn_lease(
+        self,
+        thread_id: str,
+        *,
+        owner: str,
+        lease_seconds: int = LEASE_SECONDS,
+    ) -> str | None:
+        """Claim a single-writer turn lease on *thread_id*; returns fence token or ``None``."""
+        token = uuid.uuid4().hex
+        sql = claim_lease_sql(
+            self._db.dialect,
+            table="threads",
+            id_column="thread_id",
+            owner_column="turn_lease_owner",
+            token_column="turn_lease_token",
+            until_column="turn_lease_until",
+        )
+        with self._db.transaction() as conn:
+            row = conn.execute(sql, (owner, token, int(lease_seconds), thread_id)).fetchone()
+        return token if row is not None else None
+
+    def renew_turn_lease(
+        self,
+        thread_id: str,
+        *,
+        token: str,
+        lease_seconds: int = LEASE_SECONDS,
+    ) -> bool:
+        """Extend an active turn lease only if *token* still matches."""
+        sql = renew_lease_sql(
+            self._db.dialect,
+            table="threads",
+            id_column="thread_id",
+            token_column="turn_lease_token",
+            until_column="turn_lease_until",
+        )
+        with self._db.transaction() as conn:
+            cur = conn.execute(sql, (int(lease_seconds), thread_id, token))
+            return int(cur.rowcount or 0) > 0
+
+    def release_turn_lease(self, thread_id: str, *, token: str) -> bool:
+        """Release a turn lease only if *token* still matches."""
+        sql = release_lease_sql(
+            table="threads",
+            id_column="thread_id",
+            owner_column="turn_lease_owner",
+            token_column="turn_lease_token",
+            until_column="turn_lease_until",
+        )
+        with self._db.transaction() as conn:
+            cur = conn.execute(sql, (thread_id, token))
+            return int(cur.rowcount or 0) > 0
+
     def latest_user_activity(self, agent_id: str) -> int | None:
         """Latest thread touch for ``agent_id``, ignoring empty threads.
 
@@ -279,19 +541,27 @@ class ThreadRepo:
         with self._db.connect() as conn:
             rows = conn.execute(
                 "SELECT agent_id, MAX(last_active) AS last_active FROM threads "
-                f"WHERE user_id = ? AND last_active > 0 AND agent_id IN ({placeholders}) "
+                f"WHERE user_id = ? AND last_active > 0 AND archived_at IS NULL "
+                f"AND agent_id IN ({placeholders}) "
                 "GROUP BY agent_id",
                 (user_id, *agent_ids),
             ).fetchall()
         return {str(row["agent_id"]): int(row["last_active"]) for row in rows}
 
-    def list_by_agent(self, *, agent_id: str, limit: int = 50) -> list[ThreadRow]:
+    def list_by_agent(
+        self,
+        *,
+        agent_id: str,
+        limit: int = 50,
+        archived: ThreadArchiveFilter = "active",
+    ) -> list[ThreadRow]:
         # last_active=0 is "no turns yet" (has_messages sentinel). Fall back to
         # created_at so brand-new empty threads sort to the top of the sidebar
         # instead of sinking below every previously active chat.
+        clause = _archive_filter_clause(archived)
         with self._db.connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM threads WHERE agent_id = ? "
+                f"SELECT * FROM threads WHERE agent_id = ?{clause} "
                 "ORDER BY pinned DESC, "
                 "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
                 "thread_id DESC LIMIT ?",
@@ -300,11 +570,17 @@ class ThreadRepo:
         return map_rows(rows, ThreadRow)
 
     def list_by_agent_user(
-        self, *, agent_id: str, user_id: int, limit: int = 50
+        self,
+        *,
+        agent_id: str,
+        user_id: int,
+        limit: int = 50,
+        archived: ThreadArchiveFilter = "active",
     ) -> list[ThreadRow]:
+        clause = _archive_filter_clause(archived)
         with self._db.connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM threads WHERE agent_id = ? AND user_id = ? "
+                f"SELECT * FROM threads WHERE agent_id = ? AND user_id = ?{clause} "
                 "ORDER BY pinned DESC, "
                 "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
                 "thread_id DESC LIMIT ?",
@@ -312,12 +588,20 @@ class ThreadRepo:
             ).fetchall()
         return map_rows(rows, ThreadRow)
 
-    def list_visible(self, *, agent_id: str, user_id: int, limit: int = 50) -> list[ThreadRow]:
+    def list_visible(
+        self,
+        *,
+        agent_id: str,
+        user_id: int,
+        limit: int = 50,
+        archived: ThreadArchiveFilter = "active",
+    ) -> list[ThreadRow]:
         """Own threads plus conversations contributed to this shared expert."""
+        clause = _archive_filter_clause(archived)
         with self._db.connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM threads WHERE agent_id = ? "
-                "AND (user_id = ? OR contributed = 1) "
+                f"SELECT * FROM threads WHERE agent_id = ? "
+                f"AND (user_id = ? OR contributed = 1){clause} "
                 "ORDER BY pinned DESC, "
                 "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
                 "thread_id DESC LIMIT ?",
@@ -331,11 +615,25 @@ class ThreadRepo:
                 "UPDATE threads SET contributed = ? WHERE thread_id = ?",
                 (bool_int(contributed), thread_id),
             )
+            self._enqueue_thread_op(
+                conn,
+                "sync_thread_meta",
+                thread_id,
+                contributed=contributed,
+                force_if_indexed=True,
+            )
 
-    def list_by_session(self, *, session_key: str, limit: int = 50) -> list[ThreadRow]:
+    def list_by_session(
+        self,
+        *,
+        session_key: str,
+        limit: int = 50,
+        archived: ThreadArchiveFilter = "active",
+    ) -> list[ThreadRow]:
+        clause = _archive_filter_clause(archived)
         with self._db.connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM threads WHERE session_key = ? "
+                f"SELECT * FROM threads WHERE session_key = ?{clause} "
                 "ORDER BY "
                 "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
                 "thread_id DESC LIMIT ?",
@@ -352,6 +650,7 @@ class ThreadRepo:
         with self._db.connect() as conn:
             row = conn.execute(
                 "SELECT * FROM threads WHERE session_key = ? AND last_active > 0 "
+                "AND archived_at IS NULL "
                 "ORDER BY last_active DESC, thread_id DESC LIMIT 1",
                 (session_key,),
             ).fetchone()
@@ -359,17 +658,21 @@ class ThreadRepo:
 
     def set_title_if_null(self, thread_id: str, title: str) -> None:
         with self._db.transaction() as conn:
-            conn.execute(
+            cur = conn.execute(
                 "UPDATE threads SET title = ? WHERE thread_id = ? AND title IS NULL",
                 (clip_thread_title(title), thread_id),
             )
+            if int(cur.rowcount or 0) > 0:
+                self._enqueue_thread_op(conn, "upsert_title", thread_id)
 
     def update_title(self, thread_id: str, title: str) -> None:
         with self._db.transaction() as conn:
-            conn.execute(
+            cur = conn.execute(
                 "UPDATE threads SET title = ? WHERE thread_id = ?",
                 (clip_thread_title(title), thread_id),
             )
+            if int(cur.rowcount or 0) > 0:
+                self._enqueue_thread_op(conn, "upsert_title", thread_id)
 
     def set_pinned(self, thread_id: str, pinned: bool) -> None:
         with self._db.transaction() as conn:
@@ -377,6 +680,143 @@ class ThreadRepo:
                 "UPDATE threads SET pinned = ? WHERE thread_id = ?",
                 (bool_int(pinned), thread_id),
             )
+
+    def set_archived(self, thread_id: str, archived: bool) -> int | None:
+        """Archive or unarchive a thread. Archiving idempotently sets ``archived_at`` and clears ``pinned``."""
+        with self._db.transaction() as conn:
+            if archived:
+                ts = now_ts()
+                conn.execute(
+                    "UPDATE threads SET archived_at = COALESCE(archived_at, ?), pinned = 0 "
+                    "WHERE thread_id = ?",
+                    (ts, thread_id),
+                )
+                row = conn.execute(
+                    "SELECT archived_at FROM threads WHERE thread_id = ?",
+                    (thread_id,),
+                ).fetchone()
+                return opt_int(row["archived_at"]) if row is not None else None
+            conn.execute(
+                "UPDATE threads SET archived_at = NULL WHERE thread_id = ?",
+                (thread_id,),
+            )
+            return None
+
+    def unarchive_if_archived(self, thread_id: str) -> bool:
+        """Clear ``archived_at`` only when the thread is currently archived."""
+        with self._db.transaction() as conn:
+            cur = conn.execute(
+                "UPDATE threads SET archived_at = NULL WHERE thread_id = ? AND archived_at IS NOT NULL",
+                (thread_id,),
+            )
+        return int(cur.rowcount or 0) > 0
+
+    def archived_counts_by_group(self, user_id: int) -> list[tuple[str | None, str, int]]:
+        """Aggregate non-empty archived thread counts by ``(workspace_id, agent_id)``."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT workspace_id, agent_id, COUNT(*) AS cnt "
+                "FROM threads "
+                "WHERE user_id = ? AND archived_at IS NOT NULL "
+                "AND (title IS NOT NULL OR last_active > 0) "
+                "GROUP BY workspace_id, agent_id",
+                (user_id,),
+            ).fetchall()
+        out: list[tuple[str | None, str, int]] = []
+        for row in rows:
+            raw_ws = row["workspace_id"]
+            ws_id = str(raw_ws).strip() if isinstance(raw_ws, str) and raw_ws.strip() else None
+            out.append((ws_id, str(row["agent_id"]), int(row["cnt"] or 0)))
+        return out
+
+    def list_archived_for_user(
+        self,
+        user_id: int,
+        *,
+        active_workspace_ids: Collection[str] | None = None,
+        scope: Literal["all", "workspace", "bot", "ungrouped"] = "all",
+        workspace_id: str | None = None,
+        agent_id: str | None = None,
+        q: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[ThreadRow], int]:
+        """Return paginated non-empty archived threads for *user_id*, newest archive first."""
+        conditions = [
+            "user_id = ?",
+            "archived_at IS NOT NULL",
+            "(title IS NOT NULL OR last_active > 0)",
+        ]
+        params: list[Any] = [user_id]
+        ws_list = (
+            [wid.strip() for wid in dict.fromkeys(active_workspace_ids) if wid and wid.strip()]
+            if active_workspace_ids is not None
+            else None
+        )
+        clean_ws = (
+            workspace_id.strip() if isinstance(workspace_id, str) and workspace_id.strip() else None
+        )
+        clean_agent = agent_id.strip() if isinstance(agent_id, str) and agent_id.strip() else None
+
+        if clean_ws is not None:
+            conditions.append("workspace_id = ?")
+            params.append(clean_ws)
+        if clean_agent is not None:
+            conditions.append("agent_id = ?")
+            params.append(clean_agent)
+            if scope == "bot" and ws_list:
+                placeholders = sql_in_placeholders(len(ws_list))
+                conditions.append(
+                    f"(workspace_id IS NULL OR workspace_id = '' OR workspace_id NOT IN ({placeholders}))"
+                )
+                params.extend(ws_list)
+        elif clean_ws is None:
+            if scope == "workspace":
+                if ws_list is not None:
+                    if not ws_list:
+                        return [], 0
+                    placeholders = sql_in_placeholders(len(ws_list))
+                    conditions.append(f"workspace_id IN ({placeholders})")
+                    params.extend(ws_list)
+                else:
+                    conditions.append("(workspace_id IS NOT NULL AND workspace_id != '')")
+            elif scope == "bot":
+                conditions.append("agent_id NOT LIKE 'ws\\_%' ESCAPE '\\'")
+                if ws_list:
+                    placeholders = sql_in_placeholders(len(ws_list))
+                    conditions.append(
+                        f"(workspace_id IS NULL OR workspace_id = '' OR workspace_id NOT IN ({placeholders}))"
+                    )
+                    params.extend(ws_list)
+            elif scope == "ungrouped":
+                conditions.append("agent_id LIKE 'ws\\_%' ESCAPE '\\'")
+                if ws_list:
+                    placeholders = sql_in_placeholders(len(ws_list))
+                    conditions.append(
+                        f"(workspace_id IS NULL OR workspace_id = '' OR workspace_id NOT IN ({placeholders}))"
+                    )
+                    params.extend(ws_list)
+
+        clean_q = q.strip() if isinstance(q, str) and q.strip() else None
+        if clean_q is not None:
+            conditions.append("LOWER(COALESCE(title, '')) LIKE ? ESCAPE '\\'")
+            params.append(f"%{_escape_like_pattern(clean_q.lower())}%")
+
+        where_sql = " AND ".join(conditions)
+        with self._db.connect() as conn:
+            total_row = conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM threads WHERE {where_sql}",
+                params,
+            ).fetchone()
+            total = int(total_row["cnt"] or 0) if total_row is not None else 0
+            if total == 0:
+                return [], 0
+            rows = conn.execute(
+                f"SELECT * FROM threads WHERE {where_sql} "
+                "ORDER BY archived_at DESC, thread_id DESC LIMIT ? OFFSET ?",
+                [*params, limit, offset],
+            ).fetchall()
+        return map_rows(rows, ThreadRow), total
 
     def update_composer(
         self,
@@ -414,10 +854,12 @@ class ThreadRepo:
 
     def touch_last_active(self, thread_id: str) -> None:
         with self._db.transaction() as conn:
-            conn.execute(
-                "UPDATE threads SET last_active = ? WHERE thread_id = ?",
+            cur = conn.execute(
+                "UPDATE threads SET last_active = ?, archived_at = NULL WHERE thread_id = ?",
                 (now_ts(), thread_id),
             )
+            if int(cur.rowcount or 0) > 0:
+                self._enqueue_thread_op(conn, "sync_thread_meta", thread_id)
 
     def append_artifacts(
         self,
@@ -518,6 +960,20 @@ class ThreadRepo:
 
     def delete(self, thread_id: str) -> None:
         with self._db.transaction() as conn:
+            row = conn.execute(
+                "SELECT user_id, agent_id, contributed FROM threads WHERE thread_id = ?",
+                (thread_id,),
+            ).fetchone()
+            if row is not None:
+                self._enqueue_thread_op(
+                    conn,
+                    "delete_thread",
+                    thread_id,
+                    thread_user_id=int(row["user_id"]),
+                    agent_id=str(row["agent_id"]),
+                    contributed=bool(row["contributed"]),
+                    force_if_indexed=True,
+                )
             conn.execute("DELETE FROM threads WHERE thread_id = ?", (thread_id,))
 
     def list_by_thread_ids(self, thread_ids: Sequence[str]) -> dict[str, ThreadRow]:

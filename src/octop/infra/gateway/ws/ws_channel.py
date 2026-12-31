@@ -21,6 +21,7 @@ from octop_gateway.models import (
 from octop_gateway.utils import close_event_stream
 
 from octop.i18n.domains.stream import format_stream_error
+from octop.infra.agents.middleware.live_control import MODEL_CALLS
 from octop.infra.gateway.media.attachment_hints import (
     inbound_attachments_from_parts,
     is_vision_attachment,
@@ -174,6 +175,26 @@ class WebSocketChannel(BaseChannel):
         summary = None
         failed = False
         stream = None
+        preempted = False
+
+        def preempt() -> None:
+            nonlocal preempted
+            preempted = True
+            self._steer.set_phase(thread_id, "between_model_steps")
+            cancel = getattr(processor, "cancel_agent_stream", None)
+            if callable(cancel):
+                logger.info(
+                    "steer preemption cancelling stream agent=%s thread=%s",
+                    message.tenant_id,
+                    thread_id,
+                )
+                cancel(str(message.tenant_id or ""), thread_id)
+
+        def preempt_model_call() -> None:
+            if not preempted and self._steer.has_pending(thread_id):
+                preempt()
+
+        MODEL_CALLS.watch(thread_id, preempt_model_call)
         try:
             await self._hub.push_to_thread(
                 thread_id,
@@ -213,16 +234,7 @@ class WebSocketChannel(BaseChannel):
                         # Drop this chunk: the checkpoint still ends at the
                         # tool results, and the client must not render text
                         # the continuation will not see.
-                        preempted = True
-                        self._steer.set_phase(thread_id, "between_model_steps")
-                        cancel = getattr(processor, "cancel_agent_stream", None)
-                        if callable(cancel):
-                            logger.info(
-                                "steer preemption cancelling stream agent=%s thread=%s",
-                                message.tenant_id,
-                                thread_id,
-                            )
-                            cancel(str(message.tenant_id or ""), thread_id)
+                        preempt()
                         continue
                     # Never let delivery failures abort the harness turn — otherwise a
                     # flaky client disconnect can stop generation mid-node and leave
@@ -328,6 +340,7 @@ class WebSocketChannel(BaseChannel):
             except Exception:
                 logger.exception("websocket failed to deliver error frame thread=%s", thread_id)
         finally:
+            MODEL_CALLS.unwatch(thread_id)
             finish = getattr(processor, "finish_chat", None)
             if summary is None and callable(finish):
                 try:
@@ -591,6 +604,21 @@ def _continuation_inbound(original: InboundMessage, bundle: DrainBundle) -> Inbo
         metadata=meta,
         timestamp=original.timestamp,
     )
+
+
+async def fail_parked_steers(server: Any, thread_id: str, turn_id: str) -> None:
+    """Release only the interrupted turn, never a newly started continuation."""
+    gateway = getattr(getattr(server, "app_runtime", None), "gateway", None)
+    if gateway is None:
+        return
+    steer = gateway.steer
+    state = steer.get_state(thread_id)
+    if state is None or state.turn_id != turn_id or state.phase != "hitl_paused":
+        return
+    steer.release_staged_hitl(thread_id)
+    discarded = steer.end_turn(thread_id, failed=True)
+    if discarded is not None:
+        await _push_discarded(gateway.ws_hub, thread_id, discarded)
 
 
 async def resume_parked_steers(

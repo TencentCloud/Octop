@@ -28,8 +28,8 @@ tests
 
 # Frontend: stage 1 builds dashboard in-image; exclude host dev deps and pre-built output
 dashboard/node_modules
-dashboard/.vite
-dashboard/dist
+packages/dashboard/.vite
+packages/dashboard/dist
 src/octop/dashboard
 node_modules
 **/node_modules

@@ -17,8 +17,20 @@ from octop_gateway.models import (
 )
 
 from octop.api.common.agent import require_agent_row
+from octop.api.common.project_workspace import (
+    normalize_and_validate_host_dir,
+    require_live_workspace_dir,
+    validate_agent_for_workspace_dir,
+)
 from octop.api.common.validators import validate_chat_mcp_servers, validate_chat_skills
 from octop.api.routers.chat.models import ChatTurnBody
+from octop.infra.agents.middleware.expert_overlay import EXPERT_ID_KEY
+from octop.infra.agents.middleware.project_workspace import WORKSPACE_CWD_KEY, WORKSPACE_ID_KEY
+from octop.infra.agents.project_runtime import (
+    is_project_runtime_id,
+    is_ungrouped_runtime_id,
+    require_ungrouped_runtime_access,
+)
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.attachment_hints import (
     inbound_attachments_from_parts,
@@ -56,6 +68,97 @@ class PreparedDashboardTurn:
     inbound_content: list[ContentPart]
     composer_context: dict[str, Any] | None
     inbound_attachments: list[dict[str, str]]
+    workspace_id: str | None = None
+    workspace_cwd: str | None = None
+    expert_id: str | None = None
+
+
+def _workspace_snapshot_json(
+    path: str,
+    *,
+    storage_kind: str = "host_dir",
+    storage_backend_name: str | None = None,
+) -> str:
+    import json  # noqa: PLC0415
+
+    payload: dict[str, Any] = {"storage_kind": storage_kind, "path": path}
+    if storage_backend_name:
+        payload["storage_backend_name"] = storage_backend_name
+    return json.dumps(payload, ensure_ascii=False)
+
+
+async def _resolve_turn_workspace_binding(
+    server: Any,
+    *,
+    agent_id: str,
+    user: Any,
+    thread_registry: Any,
+    thread_id: str,
+    requested_workspace_id: str | None,
+    is_project_rt: bool = False,
+    expert_id: str | None = None,
+) -> tuple[str | None, str | None]:
+    row = thread_registry.get_thread(thread_id)
+    if row is not None and row.cwd:
+        if is_project_rt and row.workspace_id:
+            ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
+            ws_row = (
+                ws_repo.get_for_user(row.workspace_id, user.id) if ws_repo is not None else None
+            )
+            kind = (getattr(ws_row, "storage_kind", None) or "host_dir").strip().lower()
+            if kind in {"sandbox", "remote_storage"}:
+                if expert_id is not None and expert_id != row.expert_id:
+                    thread_repo = getattr(getattr(server, "services", None), "thread_repo", None)
+                    if thread_repo is not None:
+                        thread_repo.set_expert(thread_id, expert_id)
+                return row.workspace_id, row.cwd
+        live_dir = normalize_and_validate_host_dir(row.cwd, user_id=user.id, server=server)
+        if not is_project_rt:
+            validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
+        if is_project_rt and expert_id is not None and expert_id != row.expert_id:
+            thread_repo = getattr(getattr(server, "services", None), "thread_repo", None)
+            if thread_repo is not None:
+                thread_repo.set_expert(thread_id, expert_id)
+        return row.workspace_id, str(live_dir)
+
+    target_ws_id = requested_workspace_id or (
+        agent_id if (is_project_rt and not is_ungrouped_runtime_id(agent_id)) else None
+    )
+    if target_ws_id:
+        if is_project_rt:
+            from octop.api.common.project_workspace import resolve_user_project_workspace
+
+            resolved = resolve_user_project_workspace(
+                target_ws_id, user_id=user.id, server=server, instantiate_backend=False
+            )
+            ws = resolved.row
+            pinned_cwd = (
+                str(resolved.local_dir)
+                if resolved.local_dir is not None
+                else (ws.location or ws.path)
+            )
+            snapshot = _workspace_snapshot_json(
+                pinned_cwd,
+                storage_kind=ws.storage_kind or "host_dir",
+                storage_backend_name=ws.storage_backend_name,
+            )
+        else:
+            ws, live_dir = require_live_workspace_dir(target_ws_id, user_id=user.id, server=server)
+            validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
+            pinned_cwd = str(live_dir)
+            snapshot = _workspace_snapshot_json(pinned_cwd)
+        thread_repo = getattr(getattr(server, "services", None), "thread_repo", None)
+        if thread_repo is not None:
+            kwargs: dict[str, Any] = {
+                "workspace_id": ws.workspace_id,
+                "cwd": pinned_cwd,
+                "workspace_snapshot_json": snapshot,
+            }
+            if expert_id is not None:
+                kwargs["expert_id"] = expert_id
+            thread_repo.set_workspace(thread_id, **kwargs)
+        return ws.workspace_id, pinned_cwd
+    return None, None
 
 
 async def resolve_thread_id(
@@ -65,6 +168,7 @@ async def resolve_thread_id(
     thread_registry: Any,
     thread_id: str | None,
     session_key: str | None,
+    requested_workspace_id: str | None = None,
 ) -> tuple[str, str]:
     sk = session_key or ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=user_id)
     if thread_id:
@@ -73,6 +177,8 @@ async def resolve_thread_id(
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"thread {thread_id!r} not found")
         if not thread_visible_to(row, user_id):
             raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
+        if row.archived:
+            thread_registry.unarchive_thread(thread_id)
         await thread_registry.rebind(
             session_key=sk,
             thread_id=thread_id,
@@ -82,6 +188,29 @@ async def resolve_thread_id(
         return thread_id, sk
     bound = thread_registry.get_bound_thread_id(sk)
     if bound:
+        bound_row = thread_registry.get_thread(bound)
+        if bound_row is None or bound_row.archived:
+            tid = await thread_registry.reset(
+                agent_id=agent_id,
+                user_id=user_id,
+                channel_type=ThreadRegistry.CHANNEL_DASHBOARD,
+                channel_subject_id=str(user_id),
+            )
+            return tid, sk
+        if requested_workspace_id:
+            # Never hijack an existing non-empty thread or a thread bound to another workspace.
+            if bound_row.last_active == 0 and bound_row.workspace_id in (
+                None,
+                requested_workspace_id,
+            ):
+                return bound, sk
+            tid = await thread_registry.reset(
+                agent_id=agent_id,
+                user_id=user_id,
+                channel_type=ThreadRegistry.CHANNEL_DASHBOARD,
+                channel_subject_id=str(user_id),
+            )
+            return tid, sk
         return bound, sk
     tid = await thread_registry.get_or_create_by_key(
         session_key=sk,
@@ -180,11 +309,23 @@ def _workspace_path_from_block(block: dict[str, Any]) -> str | None:
     return None
 
 
+_MAX_INLINE_CONTENT_BYTES = 256 * 1024
+_MAX_FOLDER_SUMMARY_BYTES = 64 * 1024
+
+
+def _clip_utf8(text: str, max_bytes: int) -> str:
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    return encoded[:max_bytes].decode("utf-8", errors="ignore")
+
+
 def content_parts_from_dashboard_turn(turn: ChatTurnBody) -> list[ContentPart]:
     """Convert dashboard WS ``messages`` / ``text`` into gateway ContentParts.
 
-    Attachments must already live under workspace ``inbound/`` (via upload).
-    Preview URLs are ignored — only ``workspace_path`` matters.
+    Attachments must already live under workspace ``inbound/`` (via upload),
+    except inline folder summaries and inline pasted text blocks.
+    Preview URLs are ignored — only ``workspace_path`` matters for file bytes.
     """
     parts: list[ContentPart] = []
     text = _turn_plain_text(turn)
@@ -218,19 +359,65 @@ def content_parts_from_dashboard_turn(turn: ChatTurnBody) -> list[ContentPart]:
         if btype not in ("image", "file", "image_url"):
             continue
 
+        block_kind = str(block.get("kind") or "").strip().lower()
         path = _workspace_path_from_block(block)
+        media_type = _mime_from_block(block)
+        filename = str(
+            block.get("filename")
+            or block.get("name")
+            or (Path(path).name if path else "")
+            or "attachment"
+        )
+
+        if btype == "file" and block_kind == "folder":
+            folder_summary_raw = block.get("folder_summary")
+            if isinstance(folder_summary_raw, str) and folder_summary_raw.strip():
+                summary = _clip_utf8(folder_summary_raw.strip(), _MAX_FOLDER_SUMMARY_BYTES)
+                parts.append(
+                    TextContent(
+                        text=f"[Attachment Folder: {filename}]\n{summary}\n[/Attachment Folder]"
+                    )
+                )
+            elif path:
+                parts.append(
+                    FileContent(
+                        local_path=path,
+                        filename=filename,
+                        mime_type="inode/directory",
+                    )
+                )
+            continue
+
+        inline_content_raw = block.get("inline_content") if btype == "file" else None
+        inline_content = (
+            _clip_utf8(inline_content_raw, _MAX_INLINE_CONTENT_BYTES)
+            if isinstance(inline_content_raw, str) and inline_content_raw.strip()
+            else ""
+        )
+
+        if btype == "file" and block_kind == "pasted_text" and inline_content and not path:
+            parts.append(TextContent(text=inline_content))
+            continue
+
         if not path:
+            if inline_content:
+                parts.append(
+                    TextContent(
+                        text=f"[Attachment Content: {filename}]\n{inline_content}\n[/Attachment Content]"
+                    )
+                )
             # Upload always returns workspace_path; ignore preview-only blocks.
             continue
 
-        media_type = _mime_from_block(block)
-        filename = str(
-            block.get("filename") or block.get("name") or Path(path).name or "attachment"
-        )
-        use_vision = is_vision_attachment(
-            kind="image" if btype in ("image", "image_url") else btype,
-            media_type=media_type,
-            path=path,
+        force_file_link = bool(btype == "file" and block.get("force_file_link"))
+        use_vision = (
+            False
+            if force_file_link
+            else is_vision_attachment(
+                kind="image" if btype in ("image", "image_url") else btype,
+                media_type=media_type,
+                path=path,
+            )
         )
         if use_vision:
             parts.append(
@@ -248,7 +435,50 @@ def content_parts_from_dashboard_turn(turn: ChatTurnBody) -> list[ContentPart]:
                     mime_type=media_type or "application/octet-stream",
                 )
             )
+            if inline_content:
+                parts.append(
+                    TextContent(
+                        text=f"[Attachment Content: {filename}]\n{inline_content}\n[/Attachment Content]"
+                    )
+                )
     return parts
+
+
+def _folder_attachments_from_turn(turn: ChatTurnBody) -> list[dict[str, str]]:
+    """Extract folder metadata rows so history UI can render folder cards."""
+    rows: list[dict[str, str]] = []
+    for msg in reversed(turn.messages):
+        if not isinstance(msg, dict):
+            continue
+        if str(msg.get("role") or "").lower() != "user":
+            continue
+        content = msg.get("content")
+        if not isinstance(content, list):
+            break
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if str(block.get("type") or "") != "file":
+                continue
+            if str(block.get("kind") or "").lower() != "folder":
+                continue
+            filename = str(block.get("filename") or block.get("name") or "folder")
+            folder_path = str(
+                block.get("folder_path")
+                or block.get("workspace_path")
+                or block.get("workspacePath")
+                or filename
+            )
+            rows.append(
+                {
+                    "filename": filename,
+                    "media_type": "inode/directory",
+                    "kind": "folder",
+                    "workspace_path": folder_path,
+                }
+            )
+        break
+    return rows
 
 
 async def prepare_dashboard_turn(
@@ -259,19 +489,48 @@ async def prepare_dashboard_turn(
     turn: ChatTurnBody,
 ) -> PreparedDashboardTurn:
     """Validate MCP/skills, resolve thread, return data for gateway enqueue."""
-    row = require_agent_row(agent_id, user=user, as_user=None, server=server)
-    default_model = (row.default_model or "").strip() or None
+    ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
+    is_ungrouped_rt = is_ungrouped_runtime_id(agent_id)
+    is_project_rt = is_project_runtime_id(agent_id, ws_repo)
+    row = None
+    default_model: str | None = None
+    requested_expert_id = (turn.expert_id or "").strip() or None
+    if is_ungrouped_rt:
+        require_ungrouped_runtime_access(agent_id, user_id=user.id)
+        if requested_expert_id:
+            raise OctopError(
+                ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+                "Experts cannot be associated with project workspace sessions.",
+            )
+    elif is_project_rt:
+        from octop.api.common.project_workspace import resolve_user_project_workspace
+
+        resolve_user_project_workspace(
+            agent_id, user_id=user.id, server=server, instantiate_backend=False
+        )
+        if requested_expert_id:
+            raise OctopError(
+                ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+                "Experts cannot be associated with project workspace sessions.",
+            )
+    else:
+        row = require_agent_row(agent_id, user=user, as_user=None, server=server)
+        default_model = (row.default_model or "").strip() or None
 
     mcp_servers = await validate_chat_mcp_servers(server, user_id=user.id, names=turn.mcp_servers)
-    skills = await validate_chat_skills(
-        server,
-        agent_id=agent_id,
-        user=user,
-        names=turn.skills,
+    skills = (
+        await validate_chat_skills(
+            server,
+            agent_id=agent_id,
+            user=user,
+            names=turn.skills,
+        )
+        if not is_project_rt
+        else (list(turn.skills) if turn.skills is not None else None)
     )
     from octop.infra.agents.managed import is_managed_agent  # noqa: PLC0415
 
-    if mcp_servers and not is_managed_agent(row):
+    if mcp_servers and (is_project_rt or not is_managed_agent(row)):
         failed = await server.app_runtime.agent_registry.prepare_chat_mcp(
             agent_id,
             mcp_servers,
@@ -296,6 +555,14 @@ async def prepare_dashboard_turn(
                 servers=", ".join(failed),
             )
 
+    requested_ws_id = (turn.workspace_id or "").strip() or (
+        agent_id if (is_project_rt and not is_ungrouped_rt) else None
+    )
+    if requested_ws_id and not turn.thread_id and not is_project_rt:
+        # Validate workspace and compatibility before creating/rebinding any thread.
+        _ws, live_dir = require_live_workspace_dir(requested_ws_id, user_id=user.id, server=server)
+        validate_agent_for_workspace_dir(agent_id, live_dir, user=user, server=server)
+
     thread_registry = server.app_runtime.gateway.thread_registry
     thread_id, session_key = await resolve_thread_id(
         agent_id=agent_id,
@@ -303,7 +570,19 @@ async def prepare_dashboard_turn(
         thread_registry=thread_registry,
         thread_id=turn.thread_id,
         session_key=turn.session_key,
+        requested_workspace_id=requested_ws_id if not is_project_rt else None,
     )
+    bound_ws_id, bound_cwd = await _resolve_turn_workspace_binding(
+        server,
+        agent_id=agent_id,
+        user=user,
+        thread_registry=thread_registry,
+        thread_id=thread_id,
+        requested_workspace_id=requested_ws_id,
+        is_project_rt=is_project_rt,
+        expert_id=None,
+    )
+    effective_expert_id: str | None = None
     model_ref = (turn.default_model or "").strip() or None
     if (
         model_ref is not None
@@ -340,6 +619,17 @@ async def prepare_dashboard_turn(
     )
     inbound_content = content_parts_from_dashboard_turn(turn)
     inbound_attachments = inbound_attachments_from_parts(inbound_content)
+    folder_attachments = _folder_attachments_from_turn(turn)
+    if folder_attachments:
+        existing_keys = {
+            (row.get("kind"), row.get("workspace_path"), row.get("filename"))
+            for row in inbound_attachments
+        }
+        for row in folder_attachments:
+            key = (row.get("kind"), row.get("workspace_path"), row.get("filename"))
+            if key not in existing_keys:
+                inbound_attachments.append(row)
+                existing_keys.add(key)
     return PreparedDashboardTurn(
         thread_id=thread_id,
         session_key=session_key,
@@ -349,6 +639,9 @@ async def prepare_dashboard_turn(
         inbound_content=inbound_content,
         composer_context=composer_ctx,
         inbound_attachments=inbound_attachments,
+        workspace_id=bound_ws_id,
+        workspace_cwd=bound_cwd,
+        expert_id=effective_expert_id if is_project_rt else None,
     )
 
 
@@ -387,10 +680,18 @@ def build_dashboard_inbound(
         metadata["session_mode"] = turn.session_mode
     if turn.hitl_policy is not None:
         metadata["hitl_policy"] = turn.hitl_policy.model_dump()
+    if turn.surface:
+        metadata["surface"] = turn.surface
     if prepared.composer_context:
         metadata[COMPOSER_CTX_KEY] = prepared.composer_context
     if prepared.inbound_attachments:
         metadata[INBOUND_ATTACHMENTS_KEY] = prepared.inbound_attachments
+    if prepared.workspace_id:
+        metadata[WORKSPACE_ID_KEY] = prepared.workspace_id
+    if prepared.workspace_cwd:
+        metadata[WORKSPACE_CWD_KEY] = prepared.workspace_cwd
+    if prepared.expert_id:
+        metadata[EXPERT_ID_KEY] = prepared.expert_id
     client_message_id = client_message_id_from_turn(turn)
     if client_message_id:
         metadata["client_message_id"] = client_message_id

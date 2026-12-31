@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from octop.api.routers import computer_use as computer_use_routes
 from octop.infra.control import computer_use as host
 from octop.infra.control import computer_use_session
 from tests.support.auth import create_user
@@ -25,6 +26,27 @@ async def test_requires_desktop_permission(env_with_provider: Any) -> None:
     member = await create_user(client, auth, username="cu-member")
     r = await client.get("/api/computer-use/status", headers=member)
     assert r.status_code == 403, r.text
+
+
+async def test_screen_route(env_with_provider: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _srv, auth = env_with_provider
+    widths: list[int] = []
+
+    def capture(width: int) -> bytes | None:
+        widths.append(width)
+        return b"jpeg" if width == 640 else None
+
+    monkeypatch.setattr(computer_use_routes, "capture_screen", capture)
+    r = await client.get("/api/computer-use/screen?width=640", headers=auth)
+    assert (r.status_code, r.content) == (200, b"jpeg")
+    assert r.headers["content-type"] == "image/jpeg"
+    r = await client.get("/api/computer-use/screen", headers=auth)
+    assert r.status_code == 503, r.text
+    assert r.json()["error"]["code"] == "DESKTOP_CAPTURE_FAILED"
+    member = await create_user(client, auth, username="cu-screen-member")
+    r = await client.get("/api/computer-use/screen", headers=member)
+    assert r.status_code == 403, r.text
+    assert widths == [640, 960]
 
 
 async def test_target_route(env_with_provider: Any, monkeypatch: pytest.MonkeyPatch) -> None:

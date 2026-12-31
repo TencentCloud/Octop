@@ -9,6 +9,8 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,12 +31,24 @@ class CliInstallSpec:
     npm_package: str | None
     doc_url: str
     guide_url: str | None
+    min_version: str | None = None
 
     @property
     def install_command(self) -> str:
         if not self.npm_package:
             return ""
         return f"npm install -g {self.npm_package}"
+
+    @property
+    def upgrade_package(self) -> str:
+        """Package specifier used when upgrading an already-installed npm CLI."""
+        if not self.npm_package:
+            return ""
+        # Respect explicitly pinned versions (e.g. @scope/pkg@1.0.18).
+        tail = self.npm_package.rsplit("/", 1)[-1]
+        if "@" in tail:
+            return self.npm_package
+        return f"{self.npm_package}@latest"
 
 
 _SPECS: dict[str, CliInstallSpec] = {
@@ -61,6 +75,7 @@ _SPECS: dict[str, CliInstallSpec] = {
         npm_package="@wecom/cli",
         doc_url="https://github.com/WecomTeam/wecom-cli",
         guide_url="https://open.work.weixin.qq.com/help2/pc/21676",
+        min_version="1.0.0",
     ),
     "dingtalk-cli": CliInstallSpec(
         kind="dingtalk-cli",
@@ -355,16 +370,47 @@ def locate_obsidian_binary(explicit: str | None = None) -> str:
     raise ValueError(OBSIDIAN_CLI_MISSING)
 
 
-def cli_install_status(kind: str) -> dict[str, Any]:
+def _parse_semver_tuple(raw: str | None) -> tuple[int, int, int] | None:
+    if not raw:
+        return None
+    match = _VERSION_RE.search(raw)
+    if not match:
+        return None
+    core = match.group(1).split("-", 1)[0].split("+", 1)[0]
+    parts = core.split(".")
+    if len(parts) < 3:
+        return None
+    try:
+        return (int(parts[0]), int(parts[1]), int(parts[2]))
+    except ValueError:
+        return None
+
+
+def _is_outdated(version: str | None, min_version: str | None) -> bool:
+    if not min_version or not version:
+        return False
+    cur = _parse_semver_tuple(version)
+    req = _parse_semver_tuple(min_version)
+    if cur is None or req is None:
+        return False
+    return cur < req
+
+
+def cli_install_status(kind: str, *, include_version: bool = True) -> dict[str, Any]:
     ensure_cli_path()
     spec = get_cli_install_spec(kind)
     if spec is None:
         raise ValueError(f"kind {kind!r} does not support CLI install")
     path = _locate_binary(spec)
-    version = _read_version(path) if path else None
+    version = _read_version(path) if (path and include_version) else None
+    outdated = _is_outdated(version, spec.min_version) if (path and include_version) else False
     install_command = spec.install_command
     if spec.kind == "obsidian-cli":
         install_command = obsidian_install_command()
+    with _BG_STATE_LOCK:
+        bg = _BG_INSTALL_STATE.get(kind) or {}
+        installing = bool(bg.get("installing"))
+        last_error = bg.get("last_error") if (not path or outdated) else None
     return {
         "kind": kind,
         "binary": spec.binary,
@@ -375,6 +421,10 @@ def cli_install_status(kind: str) -> dict[str, Any]:
         "installed": bool(path),
         "binary_path": path,
         "version": version,
+        "min_version": spec.min_version,
+        "outdated": outdated,
+        "installing": installing,
+        "last_error": last_error,
     }
 
 
@@ -408,18 +458,24 @@ def _install_obsidian_cli(status: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "already_installed": False, **refreshed}
 
 
-def install_connector_cli(kind: str) -> dict[str, Any]:
-    """Ensure the host CLI is installed. Never raises for install failure — returns ok=False."""
+def install_connector_cli(kind: str, *, upgrade: bool = False) -> dict[str, Any]:
+    """Ensure the host CLI is installed (or upgraded). Never raises — returns ok=False on failure."""
     status = cli_install_status(kind)
     spec = get_cli_install_spec(kind)
     if spec is not None and spec.kind == "obsidian-cli":
         return _install_obsidian_cli(status)
-    if status["installed"]:
+    needs_upgrade = bool(upgrade or status.get("outdated"))
+    if status["installed"] and not needs_upgrade:
         return {
             "ok": True,
             "already_installed": True,
             **status,
         }
+    target_package = (
+        spec.upgrade_package
+        if (spec is not None and needs_upgrade and spec.upgrade_package)
+        else status["npm_package"]
+    )
 
     npm = shutil.which("npm")
     if not npm:
@@ -441,12 +497,12 @@ def install_connector_cli(kind: str) -> dict[str, Any]:
         # Keep error / guide text aligned with the command that actually ran.
         status = {
             **status,
-            "install_command": _manual_install_command(status["npm_package"], prefix=user_prefix),
+            "install_command": _manual_install_command(target_package, prefix=user_prefix),
         }
 
     try:
         completed = subprocess.run(
-            install_args + [status["npm_package"]],
+            install_args + [target_package],
             capture_output=True,
             text=True,
             timeout=_INSTALL_TIMEOUT_S,
@@ -533,3 +589,66 @@ def _read_version(binary_path: str) -> str | None:
         match = _VERSION_RE.search(text)
         return match.group(1) if match else text.splitlines()[0][:80]
     return None
+
+
+_BG_STATE_LOCK = threading.Lock()
+_BG_INSTALL_STATE: dict[str, dict[str, Any]] = {}
+_BG_CALLBACKS: dict[str, list[Callable[[dict[str, Any]], None]]] = {}
+
+
+def reset_cli_install_state() -> None:
+    """Clear in-process background CLI install state (for tests)."""
+    with _BG_STATE_LOCK:
+        _BG_INSTALL_STATE.clear()
+        _BG_CALLBACKS.clear()
+
+
+def start_background_cli_install(
+    kind: str,
+    *,
+    on_complete: Callable[[dict[str, Any]], None] | None = None,
+    upgrade: bool = False,
+) -> dict[str, Any]:
+    """Start a deduplicated background CLI installation/upgrade for *kind*.
+
+    Returns immediately with a status dict:
+    ``{"state": "installed" | "installing", ...}``.
+    """
+    status = cli_install_status(kind)
+    needs_upgrade = bool(upgrade or status.get("outdated"))
+    if status["installed"] and not needs_upgrade:
+        if on_complete is not None:
+            on_complete({"ok": True, "already_installed": True, **status})
+        return {"state": "installed", **status}
+
+    with _BG_STATE_LOCK:
+        current = _BG_INSTALL_STATE.get(kind)
+        if current and current.get("installing"):
+            if on_complete is not None:
+                _BG_CALLBACKS.setdefault(kind, []).append(on_complete)
+            return {"state": "installing", **status, "installing": True}
+        _BG_INSTALL_STATE[kind] = {"installing": True, "last_error": None}
+        _BG_CALLBACKS[kind] = [on_complete] if on_complete is not None else []
+
+    def _worker() -> None:
+        try:
+            result = (
+                install_connector_cli(kind, upgrade=True)
+                if needs_upgrade
+                else install_connector_cli(kind)
+            )
+        except Exception as exc:  # pragma: no cover - defensive
+            result = _fail(status, str(exc))
+        with _BG_STATE_LOCK:
+            _BG_INSTALL_STATE[kind] = {
+                "installing": False,
+                "last_error": None if result.get("ok") else str(result.get("error") or ""),
+            }
+            callbacks = _BG_CALLBACKS.pop(kind, [])
+        for cb in callbacks:
+            with contextlib.suppress(Exception):
+                cb(result)
+
+    thread = threading.Thread(target=_worker, name=f"cli-install-{kind}", daemon=True)
+    thread.start()
+    return {"state": "installing", **status, "installing": True, "last_error": None}

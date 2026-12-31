@@ -31,9 +31,10 @@ Commands:
   clean      Remove CLI state or wipe all of ~/.octop.
   completion Shell completion utilities.
   config     CLI state (base URL, defaults).
+  doctor     Local health checks.
   cron       Cron job management commands.
   init       Bootstrap an Octop server install.
-  migrate    Migrate an OpenClaw or Hermes Agent setup into an expert.
+  migrate    Migrate SQLite to PostgreSQL or import an OpenClaw or Hermes Agent setup.
   models     Model catalog and active-model settings.
   plugin     Install and manage plugins.
   provider   Provider management (admin write).
@@ -518,6 +519,47 @@ Boot-env captcha (`OCTOP_CAPTCHA_*`) is not touched by `reset` — unset
 those in the environment file if they are the actual lockout cause.
 Restart `octop run` (if already running) for the change to apply.
 
+## `octop doctor db`
+
+Use `octop doctor db` for a SQLite quick check. Add `--full` for an integrity
+check or `--path FILE` to inspect one file. These checks open a fresh SQLite
+connection and cannot verify the handles held by a running server.
+
+On Linux, collect a process snapshot before restarting the server. Supply the
+PID of the Octop server as seen from the same PID and mount namespaces. In
+Docker, run the command inside the container and verify the server PID there.
+Set `OCTOP_HOME` to the same directory used by that instance.
+
+```sh
+octop doctor db --pid "$OCTOP_SERVER_PID"
+octop --json doctor db --pid "$OCTOP_SERVER_PID" --path "$OCTOP_HOME/octop.db"
+```
+
+This mode compares open database, WAL and SHM handles in `/proc` with the
+device and inode of each current file. It only considers existing databases
+discovered under `OCTOP_HOME`. A missing main file or a different mount path can
+prevent matching. The command never connects to SQLite, changes files, or
+signals the server. It cannot be combined with `--full`, `--fix`, `--reset`
+or `--yes`.
+
+The report uses database numbers in discovery order to avoid printing private
+paths. Use `--path` to check a specific database. For each matched component,
+`deleted` counts unlinked handles and `stale` counts handles whose current path
+is missing or has a different file identity. These counts can overlap.
+`generations` counts distinct file identities across handles and the current
+path. Several handles for the same WAL count as one generation.
+
+Exit code 0 means all matched handles agreed at inspection time. Exit code 1
+covers stale handles and inconclusive checks. Check the JSON `status` for
+`no_match`, `unsupported`, `unavailable` or `incomplete`. Verify the PID,
+mounts and procfs permissions before retrying.
+
+If stale handles persist, preserve the report and relevant redacted logs.
+Plan a maintenance window to stop every writer, including the server, and
+make a consistent backup before further checks. Leave the WAL and SHM files
+in place. A stale handle alone cannot establish corruption or its cause.
+Do not run `--fix` or `--reset` based on this snapshot.
+
 ## `octop backup`
 
 Export and restore Octop backups. Works fully offline.
@@ -594,6 +636,46 @@ Commands:
 ```
 
 ## `octop migrate`
+
+### SQLite to PostgreSQL
+
+Use `octop migrate sqlite-to-postgres` to move the **control plane** of an existing
+installation. It copies accounts, secrets, experts, providers, channels, jobs,
+chat history and other database rows. It leaves the source and server configuration
+unchanged. The source must match the current Octop schema. Extra tables and
+columns cause the import to fail.
+
+**Check the scope first.** If the installation has knowledge bases or global
+skill packages, keep using SQLite. The command refuses those installations
+because their local files and indexes need a separate transfer. Keep the original
+workspaces, memory and checkpoint files accessible on the same host. Agents
+with no explicit memory backend are pinned to SQLite on the target so they can
+still read those files. Explicit backend choices stay intact.
+
+1. Back up the installation. If needed, upgrade the SQLite instance by starting
+   this version of Octop once. Stop every writer, including background services.
+2. Create a dedicated PostgreSQL database with an empty `public` schema and no
+   custom schemas. Set `OCTOP_MIGRATE_DATABASE_URL` in the CLI environment to its
+   connection URL using a trusted secret source. The role needs permission to
+   create tables. Even a dry run sends **all data, including credentials**, to
+   this database. Use a trusted target and protected connection.
+3. Run both commands with the actual path to the control-plane database. The
+   first performs the full transfer and rolls it back. The second commits schema
+   and data together after checking each table's row count. A failed transfer
+   rolls back. A populated target is always refused.
+
+   ```sh
+   octop --json migrate sqlite-to-postgres --from ~/.octop/octop.db --dry-run
+   octop --json migrate sqlite-to-postgres --from ~/.octop/octop.db
+   ```
+
+4. Compare the reported counts with the source. Before accepting new traffic,
+   set [the server database configuration](configuration.md) to point to the
+   target, restart on the same host and verify logins, conversations and memory.
+   To revert before new writes, stop the service and restore the old configuration.
+   After cutover, new PostgreSQL writes are absent from the SQLite snapshot.
+
+### OpenClaw and Hermes Agent
 
 Bring an existing OpenClaw or Hermes Agent setup into one Octop expert. The
 source is read where it lives (`~/.openclaw`, `~/.hermes`, or `--from`) and is

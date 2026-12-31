@@ -38,6 +38,7 @@ helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
 |------|----------|------|
 | Secret `octop-admin` 的 `username`、`password` | 必须 | 控制台登录账号。只在第一次初始化时用来创建管理员 |
 | Secret `octop-pg` 的 `user`、`password`、`database` | 必须 | PostgreSQL 的库名、用户和口令。不是控制台密码 |
+| `secrets.cloud` | 使用腾讯云登录时需要 | 已有 Secret 的名称，需包含 `cloud.key`。默认为空 |
 | `ingress.host` | 开启 Ingress 时必须 | 对外域名。`config.corsOrigins` 留空时会用 `https://<ingress.host>` |
 | Secret `octop-tls` | `ingress.tls.enabled` 为 true 时必须 | 这张域名的 TLS 证书，默认名字是 `octop-tls` |
 | `image.tag` | 建议填写 | 留空则用 chart 的 `appVersion`。请写成仓库里真实存在的版本 |
@@ -49,6 +50,16 @@ helm upgrade --install octop oci://ghcr.io/tencentcloud/octop/charts/octop \
 管理员口令至少 8 位，同时包含字母和数字，并且不要用常见弱密码。不合格时不会创建管理员，每个 Pod 各自进入设置向导。初始化完成后，再改 `octop-admin` 不会改掉已经建好的控制台密码；再改 `octop-pg` 也不会改掉数据卷里已经建好的数据库账号。数据库账号要先在库里 `ALTER USER`，再更新 Secret。控制台密码在登录后自行修改。
 
 改源码时，同一份默认值是 `helm show values deploy/helm/octop`。
+
+### 腾讯云登录
+
+为了让工作台在 Pod 切换或重建后仍能使用同一份登录，请将 `secrets.cloud` 设为当前命名空间内已有 Secret 的名称。将 Fernet 密钥存入其中的 `cloud.key`。Chart 将密钥以只读文件挂载，并用 `OCTOP_CLOUD_KEY_FILE` 指定路径。下面的示例用已妥善保管的文件创建 Secret，在安装或升级命令中加上 `--set secrets.cloud=octop-cloud` 即可引用。
+
+```bash
+kubectl -n octop create secret generic octop-cloud --from-file=cloud.key=/secure/cloud.key
+```
+
+请使用包含此选项的 chart 和镜像。密钥生成和升级方法见[配置说明](../../../docs/configuration.md#tencent-cloud-logins)。留空时，各 Pod 仍使用本地临时卷里的密钥。原密钥已丢失或不匹配的登录记录需要重新授权。
 
 ## 发布 chart 要准备什么
 
@@ -127,10 +138,12 @@ kubectl -n octop exec octop-pgvector-0 -- \
   sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dx"'
 
 kubectl -n octop port-forward svc/octop 8088:8088
-curl -fsS http://127.0.0.1:8088/api/health
+curl -fsS http://127.0.0.1:8088/api/health/ready
 ```
 
-`\dx` 里应能看到 `vector`。`/api/health` 返回 JSON，其中 `ok` 为 `true`，`db` 为 `true`。
+`\dx` 里应能看到 `vector`。应用连接池能查询数据库时，`/api/health/ready` 返回 `{"status":"ready"}`。请使用支持该接口的镜像。旧镜像返回 404 会导致 Pod 持续未就绪。
+
+就绪探针每 5 秒检查一次，一次失败即标记 Pod 未就绪。进程开始停机、数据库尚未绑定、连接池超时或查询失败时，就绪接口返回 503。启动和存活探针仍访问 `/api/health`，数据库故障不会导致 Pod 被存活探针重启。
 
 用 Ingress 域名和 `octop-admin` 里的用户名、密码登录。抢到租约的副本会执行对应的通道或定时任务，其他副本会记下跳过。
 

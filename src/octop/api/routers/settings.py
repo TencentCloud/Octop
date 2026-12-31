@@ -15,6 +15,7 @@ from octop.api.deps import current_user, get_server, require_permission
 from octop.config import OctopConfig
 from octop.infra.agents.security import tool_execution_may_pause
 from octop.infra.auth.captcha import current_env, load_view, save_settings
+from octop.infra.auth.login_settings import ensure_not_locking_out
 from octop.infra.auth.mfa.settings import load_view as load_webauthn_view
 from octop.infra.auth.mfa.settings import save_settings as save_webauthn_settings
 from octop.infra.errors import ErrorCode, OctopError
@@ -326,9 +327,12 @@ async def put_webauthn_settings(
     admin: User = Depends(require_permission("captcha")),
     server: Any = Depends(get_server),
 ) -> WebauthnSettingsResponse:
+    dumped = body.model_dump(exclude_unset=True)
+    if dumped.get("passwordless_login") is False:
+        ensure_not_locking_out(server, disabling_kind="passkey")
     view = save_webauthn_settings(
         server.services.settings_repo,
-        body.model_dump(exclude_unset=True),
+        dumped,
     )
     server.services.audit_repo.write(
         actor=admin.username,

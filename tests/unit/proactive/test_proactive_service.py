@@ -66,6 +66,7 @@ def care_push_repo(db: SqlitePool) -> CarePushRepo:
 def _make_episode(
     ep_id: str,
     *,
+    session_id: str | None = None,
     emotion: str = "sad",
     intensity: int = 4,
     people: list[str] | None = None,
@@ -74,6 +75,7 @@ def _make_episode(
     now = datetime.now(UTC)
     ep = MagicMock()
     ep.id = ep_id
+    ep.session_id = session_id
     ep.emotion = emotion
     ep.intensity = intensity
     ep.people = people or ["老婆"]
@@ -211,6 +213,43 @@ async def test_service_run_success(agent_id: str, care_push_repo: CarePushRepo):
     pushed = care_push_repo.list_pushed_episode_ids(agent_id)
     assert len(pushed) > 0
     agent.model_factory.get_chat_model.assert_called_once_with("openai/gpt-4o-mini", max_retries=0)
+
+
+@pytest.mark.asyncio
+async def test_peer_episodes_do_not_trigger_care(agent_id: str, care_push_repo: CarePushRepo):
+    agent = _make_agent(
+        [
+            _make_episode("peer", session_id=f"thr_room~{agent_id}"),
+            _make_episode("nested", session_id=f"thr_room~parent~{agent_id}", days_ago=12),
+        ]
+    )
+    service = _make_service(agent, care_push_repo)
+
+    await service.run(agent_id, f"{agent_id}:wxwork:user123:dm")
+
+    agent.model_factory.get_chat_model.assert_not_called()
+    agent.aappend_messages.assert_not_awaited()
+    assert care_push_repo.list_recent(agent_id) == []
+
+
+@pytest.mark.asyncio
+async def test_peer_episodes_cannot_displace_user_fallback(
+    agent_id: str, care_push_repo: CarePushRepo
+):
+    agent = _make_agent(
+        [
+            _make_episode("peer", session_id=f"thr_room~parent~{agent_id}", intensity=5),
+            _make_episode("direct", session_id="thr_direct", intensity=1, days_ago=12),
+        ]
+    )
+    service = _make_service(agent, care_push_repo)
+
+    await service.run(agent_id, f"{agent_id}:wxwork:user123:dm")
+
+    prompt = agent.model_factory.get_chat_model.return_value.ainvoke.await_args.args[0][-1]
+    assert "direct" in prompt.content
+    assert "peer" not in prompt.content
+    assert care_push_repo.list_pushed_episode_ids(agent_id) == {"direct"}
 
 
 # ---------------------------------------------------------------------------

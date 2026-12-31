@@ -509,3 +509,34 @@ async def test_rerank_probe_does_not_treat_bad_response_as_success(
     assert result["error"]
     post.assert_awaited_once()
     assert post.await_args.args[0] == "https://api.example.com/v1/rerank"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("suffix", "model"),
+    [("", "doubao-embedding-vision-251215"), ("/embeddings/multimodal/", "ep-example")],
+)
+async def test_ark_multimodal_probe_uses_typed_input_and_dense_vector(suffix, model) -> None:
+    base = "https://ark.cn-beijing.volces.com/api/v3"
+    row = _embedding_row(base_url=base + suffix, models=[])
+    post = AsyncMock(return_value=httpx.Response(200, json={"data": {"embedding": [0.2]}}))
+    with patch("httpx.AsyncClient", return_value=_mock_async_client(post=post)):
+        result = await probe_provider_row(row, model_id=model, embedding=model.startswith("ep-"))
+    assert result["ok"] is True
+    assert post.await_args.args[0] == f"{base}/embeddings/multimodal"
+    assert post.await_args.kwargs["json"] == {
+        "model": model,
+        "input": [{"type": "text", "text": "ping"}],
+        "encoding_format": "float",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("data", [{"embedding": []}, {"embedding": ["bad"]}, [{"embedding": [1]}]])
+async def test_ark_probe_rejects_invalid_dense_vectors(data) -> None:
+    row = _embedding_row(base_url="https://example.test/embeddings/multimodal")
+    post = AsyncMock(return_value=httpx.Response(200, json={"data": data}))
+    with patch("httpx.AsyncClient", return_value=_mock_async_client(post=post)):
+        result = await probe_provider_row(row, locale="zh")
+    assert result["ok"] is False
+    assert "data.embedding" in result["error"]

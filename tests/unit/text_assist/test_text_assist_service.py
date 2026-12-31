@@ -70,6 +70,24 @@ async def test_generate_from_name_uses_auto_model() -> None:
 
 
 @pytest.mark.asyncio
+async def test_storage_backend_note_generate_from_name() -> None:
+    models = _models("Cube 沙箱工作区。")
+
+    out = await run_text_assist(
+        models=models,
+        kind="storage_backend.note",
+        text="",
+        context={"name": "cube"},
+        locale="zh",
+    )
+    assert out == "Cube 沙箱工作区。"
+    prompt = models.get.return_value.ainvoke_text.await_args.args[0]
+    assert "cube" in prompt
+    system = models.get.return_value.ainvoke_text.await_args.kwargs["system"]
+    assert "存储" in system or "沙箱" in system
+
+
+@pytest.mark.asyncio
 async def test_generate_welcome_message_from_empty_draft() -> None:
     models = _models("你好，我是托管专家，随时为你效劳。")
 
@@ -106,6 +124,7 @@ def test_assist_kinds_cover_p0() -> None:
     assert "knowledge_base.description" in ASSIST_KINDS
     assert "connector.description" in ASSIST_KINDS
     assert "bridge.notes" in ASSIST_KINDS
+    assert "storage_backend.note" in ASSIST_KINDS
     assert "user_group.description" in ASSIST_KINDS
     assert "user_role.description" in ASSIST_KINDS
     assert "skill.description" in ASSIST_KINDS

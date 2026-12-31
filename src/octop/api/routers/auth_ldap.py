@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from octop.api.deps import get_server, require_permission
 from octop.i18n import tr
 from octop.infra.auth.ldap.service import LdapAuthService
+from octop.infra.auth.login_settings import ensure_not_locking_out
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
 from octop.infra.utils.locale import resolve_request_locale
@@ -184,10 +185,11 @@ async def put_ldap_config(
     Saving a disabled provider accepts an incomplete configuration so it can be
     filled in over several visits; an enabled provider is validated in full.
     """
+    dumped = body.model_dump(exclude_unset=True)
+    if dumped.get("enabled") is False:
+        ensure_not_locking_out(server, disabling_kind="ldap")
     try:
-        saved = _service(server).put_config(
-            body.model_dump(exclude_unset=True), actor=user.username
-        )
+        saved = _service(server).put_config(dumped, actor=user.username)
     except ValueError as exc:
         raise _bad_request(exc) from exc
     return LdapConfigResponse.model_validate(saved)

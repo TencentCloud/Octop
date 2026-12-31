@@ -86,3 +86,157 @@ async def upload_attachment(
     if callable(schedule_archive):
         schedule_archive(agent_id)
     return _attachment_payload(agent_id, stored)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/chat/upload",
+    summary="Upload a chat attachment into project isolated data dir (or shared backend)",
+)
+async def upload_project_chat_attachment(
+    workspace_id: str,
+    file: UploadFile = File(...),  # noqa: B008
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, str]:
+    """Store a chat attachment in ``project-data/<workspace_id>/inbound/`` or shared backend."""
+    import asyncio  # noqa: PLC0415
+
+    from octop.api.common.project_workspace import resolve_user_project_workspace  # noqa: PLC0415
+    from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+        is_ungrouped_runtime_id,
+        project_backend_workspace,
+        require_ungrouped_runtime_access,
+        ungrouped_backend_workspace,
+    )
+
+    if is_ungrouped_runtime_id(workspace_id):
+        require_ungrouped_runtime_access(workspace_id, user_id=user.id)
+        ws = ungrouped_backend_workspace(server.app_runtime.agent_registry, workspace_id)
+    else:
+        resolved = await asyncio.to_thread(
+            resolve_user_project_workspace,
+            workspace_id,
+            user_id=user.id,
+            server=server,
+            instantiate_backend=False,
+        )
+        ws_row = resolved.row
+        use_shared = bool(
+            resolved.capabilities.is_cluster_shared
+            and ws_row.storage_kind in {"remote_storage", "sandbox"}
+        )
+        if use_shared:
+            live_resolved = await asyncio.to_thread(
+                resolve_user_project_workspace,
+                workspace_id,
+                user_id=user.id,
+                server=server,
+                instantiate_backend=True,
+            )
+            ws = live_resolved.workspace
+        else:
+            ws = project_backend_workspace(server.app_runtime.agent_registry, ws_row)
+    max_bytes = (
+        int(server.services.config.max_upload_bytes) if server.services is not None else None
+    )
+    fallback = upload_mb_to_bytes(DEFAULT_MAX_UPLOAD_MB)
+    data = await read_upload_capped(file, max_bytes=max_bytes or fallback)
+    filename = file.filename or "upload.bin"
+    media_type = _resolve_media_type(filename, file.content_type, data)
+    stored = await save_attachment(
+        ws,
+        owner_id=user.id,
+        filename=filename,
+        media_type=media_type,
+        data=data,
+        max_bytes=max_bytes,
+    )
+    from urllib.parse import quote  # noqa: PLC0415
+
+    path = stored.data_path
+    preview_url = (
+        f"/api/workspaces/{quote(workspace_id, safe='')}/chat/media?path={quote(path, safe='')}"
+    )
+    return {
+        "path": path,
+        "workspace_path": path,
+        "url": preview_url,
+        "access_url": preview_url,
+        "filename": stored.filename,
+        "media_type": stored.media_type,
+    }
+
+
+@router.get(
+    "/workspaces/{workspace_id}/chat/media",
+    summary="Read a chat attachment stored in project isolated data dir (or shared backend)",
+)
+async def get_project_chat_media(
+    workspace_id: str,
+    path: str,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Any:
+    """Serve a chat attachment from ``project-data/<workspace_id>/inbound/`` or shared backend."""
+    import asyncio  # noqa: PLC0415
+
+    from fastapi.responses import StreamingResponse  # noqa: PLC0415
+
+    from octop.api.common.project_workspace import resolve_user_project_workspace  # noqa: PLC0415
+    from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+        is_ungrouped_runtime_id,
+        project_backend_workspace,
+        require_ungrouped_runtime_access,
+        ungrouped_backend_workspace,
+    )
+    from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+    from octop.infra.gateway.media.inbound_store import inbound_rel_path  # noqa: PLC0415
+
+    rel = inbound_rel_path(path.strip())
+    if not rel or ".." in Path(rel).parts:
+        raise OctopError(ErrorCode.FORBIDDEN, "invalid attachment path")
+    if is_ungrouped_runtime_id(workspace_id):
+        require_ungrouped_runtime_access(workspace_id, user_id=user.id)
+        ws = ungrouped_backend_workspace(server.app_runtime.agent_registry, workspace_id)
+    else:
+        resolved = await asyncio.to_thread(
+            resolve_user_project_workspace,
+            workspace_id,
+            user_id=user.id,
+            server=server,
+            instantiate_backend=False,
+        )
+        ws_row = resolved.row
+        use_shared = bool(
+            resolved.capabilities.is_cluster_shared
+            and ws_row.storage_kind in {"remote_storage", "sandbox"}
+        )
+        if use_shared:
+            live_resolved = await asyncio.to_thread(
+                resolve_user_project_workspace,
+                workspace_id,
+                user_id=user.id,
+                server=server,
+                instantiate_backend=True,
+            )
+            ws = live_resolved.workspace
+        else:
+            ws = project_backend_workspace(server.app_runtime.agent_registry, ws_row)
+    data = await ws.adownload_bytes(rel)
+    if data is None:
+        raise OctopError(ErrorCode.NOT_FOUND, f"attachment {rel!r} not found")
+    ext = Path(rel).suffix.lower()
+    mime = (
+        INBOUND_EXTENSION_MEDIA_TYPES.get(ext)
+        or mimetypes.guess_type(rel)[0]
+        or "application/octet-stream"
+    )
+    return StreamingResponse(
+        iter([data]),
+        media_type=mime,
+        headers={
+            "Content-Disposition": "inline",
+            "Content-Security-Policy": "sandbox",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

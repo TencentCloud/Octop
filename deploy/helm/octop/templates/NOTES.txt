@@ -24,6 +24,12 @@ kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "octop.fullname"
 Database host: {{ include "octop.database.host" . }}
 
 Create these Secrets before install. The chart does not store passwords.
+{{- if .Values.secrets.cloud }}
+  {{ .Values.secrets.cloud }}   cloud.key   shared Tencent Cloud login key
+{{- else }}
+  To keep Tencent Cloud logins across Pods and restarts, set secrets.cloud to
+  an existing Secret containing cloud.key. Otherwise each Pod uses a local key.
+{{- end }}
   {{ .Values.secrets.admin }}   username, password   console login, applied only when the admin is first created
   {{ .Values.secrets.database }}   user, password, database   PostgreSQL login, not the console password
 {{- if and .Values.ingress.enabled .Values.ingress.tls.enabled }}

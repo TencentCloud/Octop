@@ -28,6 +28,7 @@ def _page(*items: BaseMessage | str) -> tuple[list[dict[str, Any]], bool]:
             seq=i + 10,
             message_json=item if isinstance(item, str) else json.dumps(message_to_dict(item)),
             created_at=1_700_000_000,
+            turn_user_message_id=None,
         )
         for i, item in enumerate(items)
     ]

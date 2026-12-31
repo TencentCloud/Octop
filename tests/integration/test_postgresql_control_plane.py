@@ -284,6 +284,24 @@ def test_pg_agent_quota_unowned_and_missing_user(
 
 @requires_postgresql
 @pytest.mark.postgresql
+def test_pg_readiness_uses_bounded_checkout_and_preserves_session_timeout() -> None:
+    from psycopg_pool import PoolTimeout
+
+    pool = PostgresPool(_conninfo(), max_size=1)
+    try:
+        with pool.connect() as conn:
+            original_timeout = conn.execute("SHOW statement_timeout").fetchone()[0]
+            with pytest.raises(PoolTimeout):
+                pool.check_ready()
+        assert pool.check_ready()
+        with pool.connect() as conn:
+            assert conn.execute("SHOW statement_timeout").fetchone()[0] == original_timeout
+    finally:
+        pool.close()
+
+
+@requires_postgresql
+@pytest.mark.postgresql
 def test_pg_migrate_and_user_roundtrip() -> None:
     from octop.infra.db.migrate import run_migrations
     from octop.infra.db.pool import PostgresPool

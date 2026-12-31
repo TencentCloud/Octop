@@ -588,7 +588,7 @@ async def test_install_cli_forbidden_for_non_admin(env):
 async def test_install_cli_admin_ok_mocked(env, monkeypatch: pytest.MonkeyPatch):
     c, _, auth, _ = env
 
-    def _fake_install(kind: str) -> dict:
+    def _fake_install(kind: str, *, upgrade: bool = False) -> dict:
         return {
             "ok": True,
             "kind": kind,

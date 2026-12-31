@@ -50,7 +50,9 @@ def clear_mention_index_cache() -> None:
 
 
 def _skipped(rel: str) -> bool:
-    return any(part in MENTION_SKIP_DIRS or part == ".." for part in rel.split("/"))
+    return any(
+        part in MENTION_SKIP_DIRS or part == ".." or part.startswith(".") for part in rel.split("/")
+    )
 
 
 def _entry_path_and_dir(item: Any) -> tuple[str, bool]:

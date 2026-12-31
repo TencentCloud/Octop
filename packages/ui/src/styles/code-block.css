@@ -1,0 +1,347 @@
+/* ===================================================================
+   Octop Design System — Code Block (flat panel layout)
+   Single clean surface with a hairline border and header separator.
+   Theme variables flip automatically between light and dark modes.
+   =================================================================== */
+
+@layer components {
+  .octop-code {
+    --octop-code-bg: var(--color-background-primary-hover, #fafafa);
+    --octop-code-line: rgba(0, 0, 0, 0.06);
+    --octop-code-ink: var(
+      --code-foreground,
+      var(--foreground, rgba(0, 0, 0, 0.88))
+    );
+    --octop-code-muted: rgba(0, 0, 0, 0.45);
+    --octop-code-faint: rgba(0, 0, 0, 0.27);
+    --octop-code-icon: rgba(0, 0, 0, 0.45);
+    --octop-code-wash: rgba(0, 0, 0, 0.04);
+    --octop-code-mark: color-mix(in srgb, var(--info, #3b82f6) 6%, transparent);
+    --octop-code-mark-edge: color-mix(
+      in srgb,
+      var(--info, #3b82f6) 50%,
+      transparent
+    );
+    --octop-code-focus: color-mix(
+      in srgb,
+      var(--ring, #111827) 65%,
+      transparent
+    );
+    --octop-code-font: var(
+      --font-inter,
+      "Inter",
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      sans-serif
+    );
+    --octop-code-mono: var(
+      --fn-font-mono,
+      ui-monospace,
+      "SF Mono",
+      SFMono-Regular,
+      Menlo,
+      Consolas,
+      monospace
+    );
+    --octop-code-r: 10px;
+    /* Built-in tokenizer palette (light) */
+    --octop-code-com: rgba(0, 0, 0, 0.42);
+    --octop-code-str: #0b8576;
+    --octop-code-kw: #8a35d6;
+    --octop-code-num: #b25e00;
+    --octop-code-lit: #b25e00;
+    --octop-code-fn: #1f63c9;
+    --octop-code-key: var(--octop-code-ink);
+    --octop-code-var: #1f63c9;
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--octop-code-line);
+    border-radius: var(--octop-code-r);
+    background: var(--octop-code-bg);
+    color: var(--octop-code-ink);
+    font-family: var(--octop-code-font);
+    font-size: 13px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .octop-code__head {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 6px 0 14px;
+    border-bottom: 1px solid var(--octop-code-line);
+  }
+
+  .octop-code__label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--octop-code-muted);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .octop-code__actions {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 150ms ease;
+  }
+
+  .octop-code:hover .octop-code__actions,
+  .octop-code:focus-within .octop-code__actions,
+  .octop-code[data-wrap] .octop-code__actions,
+  .octop-code[data-copied] .octop-code__actions {
+    opacity: 1;
+  }
+
+  .octop-code__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .octop-code__btn {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--octop-code-icon);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease;
+  }
+
+  .octop-code__btn:focus-visible {
+    outline: 2px solid var(--octop-code-focus);
+    outline-offset: 2px;
+  }
+
+  .octop-code__wrap[data-active] {
+    background: var(--octop-code-wash);
+    color: var(--octop-code-ink);
+  }
+
+  .octop-code__copy[data-copied] {
+    color: var(--octop-code-ink);
+  }
+
+  @media (hover: hover) {
+    .octop-code__btn:hover {
+      background: var(--octop-code-wash);
+      color: var(--octop-code-ink);
+    }
+  }
+
+  @media (hover: none) {
+    .octop-code__actions {
+      opacity: 1;
+    }
+  }
+
+  .octop-code__scroll {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 0, 0, 0.16) transparent;
+  }
+
+  .octop-code__scroll:focus-visible {
+    outline: 2px solid var(--octop-code-focus);
+    outline-offset: -2px;
+  }
+
+  .octop-code__pre {
+    margin: 0;
+    padding: 10px 0;
+    font-family: var(--octop-code-mono);
+    font-size: 11px;
+    line-height: 18px;
+    color: var(--octop-code-ink);
+    tab-size: 2;
+    text-align: left;
+    word-break: normal;
+    overflow-wrap: normal;
+  }
+
+  .octop-code__code {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    padding: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+  }
+
+  .octop-code[data-wrap] .octop-code__code {
+    width: auto;
+  }
+
+  .octop-code__line {
+    display: flex;
+    min-height: 18px;
+    padding: 0 14px;
+  }
+
+  .octop-code__text {
+    flex: 1 0 auto;
+    white-space: pre;
+  }
+
+  .octop-code[data-wrap] .octop-code__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .octop-code__line[data-marked] {
+    background: var(--octop-code-mark);
+    box-shadow: inset 2px 0 0 var(--octop-code-mark-edge);
+  }
+
+  .octop-code[data-numbers] .octop-code__line {
+    padding-left: 0;
+  }
+
+  .octop-code__ln {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    flex: none;
+    min-width: calc(var(--octop-code-digits, 2) * 1ch + 30px);
+    padding: 0 14px 0 16px;
+    background: var(--octop-code-bg);
+    color: var(--octop-code-faint);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .octop-code__line[data-marked] .octop-code__ln {
+    background:
+      linear-gradient(var(--octop-code-mark), var(--octop-code-mark)),
+      var(--octop-code-bg);
+    box-shadow: inset 2px 0 0 var(--octop-code-mark-edge);
+    color: var(--octop-code-muted);
+  }
+
+  .octop-code__t-com {
+    color: var(--octop-code-com);
+  }
+
+  .octop-code__t-str {
+    color: var(--octop-code-str);
+  }
+
+  .octop-code__t-kw {
+    color: var(--octop-code-kw);
+  }
+
+  .octop-code__t-num {
+    color: var(--octop-code-num);
+  }
+
+  .octop-code__t-lit {
+    color: var(--octop-code-lit);
+  }
+
+  .octop-code__t-fn {
+    color: var(--octop-code-fn);
+  }
+
+  .octop-code__t-key {
+    color: var(--octop-code-key);
+  }
+
+  .octop-code__t-var {
+    color: var(--octop-code-var);
+  }
+
+  @media (pointer: coarse) {
+    .octop-code__btn::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .octop-code__actions,
+    .octop-code__btn {
+      transition: none;
+    }
+  }
+
+  :where(html[data-theme="dark"], .dark) .octop-code {
+    --octop-code-bg: #1c1c1e;
+    --octop-code-line: rgba(255, 255, 255, 0.08);
+    --octop-code-ink: rgba(255, 255, 255, 0.9);
+    --octop-code-muted: rgba(255, 255, 255, 0.46);
+    --octop-code-faint: rgba(255, 255, 255, 0.28);
+    --octop-code-icon: rgba(255, 255, 255, 0.5);
+    --octop-code-wash: rgba(255, 255, 255, 0.06);
+    --octop-code-mark: color-mix(
+      in srgb,
+      var(--info, #60a5fa) 10%,
+      transparent
+    );
+    --octop-code-mark-edge: color-mix(
+      in srgb,
+      var(--info, #60a5fa) 60%,
+      transparent
+    );
+    --octop-code-focus: color-mix(
+      in srgb,
+      var(--ring, #fafafa) 70%,
+      transparent
+    );
+    /* Built-in tokenizer palette (dark) */
+    --octop-code-com: rgba(255, 255, 255, 0.38);
+    --octop-code-str: #4fc3b4;
+    --octop-code-kw: #cfaef5;
+    --octop-code-num: #f2a15c;
+    --octop-code-lit: #f2a15c;
+    --octop-code-fn: #7cb4ff;
+    --octop-code-key: var(--octop-code-ink);
+    --octop-code-var: #7cb4ff;
+  }
+
+  :where(html[data-theme="dark"], .dark) .octop-code__scroll {
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  }
+}

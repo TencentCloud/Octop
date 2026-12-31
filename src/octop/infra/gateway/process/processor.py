@@ -24,6 +24,7 @@ from octop_harness.teams.inbox import InboxMessage
 from octop_harness.teams.processor import ReplyEvent
 from octop_harness.teams.util import PeerCall, PeerSession
 
+from octop.i18n.domains.attachment import attachment_media_unavailable
 from octop.i18n.domains.stream import format_stream_error
 from octop.infra.agents.providers.reasoning import reasoning_request_parameters
 from octop.infra.agents.settings.profile import parse_config_json
@@ -35,6 +36,7 @@ from octop.infra.agents.teams.team_manager import (
     stamp_team_host_chunk as _maybe_stamp_team_host,
 )
 from octop.infra.agents.turn_resources import attach_turn_knowledge, resolve_turn_mcp
+from octop.infra.control.computer_use import ACTIVITY
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.cli.events import message_event_to_cli_chunks
 from octop.infra.gateway.hitl.coordinator import (
@@ -51,6 +53,7 @@ from octop.infra.gateway.media.attachment_hints import (
     content_blocks_need_vision,
     inbound_attachments_from_parts,
 )
+from octop.infra.gateway.media.staging import ChannelMedia
 from octop.infra.gateway.media.tool_media import (
     enrich_tool_result_for_dashboard,
     enrich_tool_result_with_backend,
@@ -78,6 +81,7 @@ from octop.infra.gateway.process.stream_project import (
     StreamProjectionState,
     enrich_tool_stream_chunk,
     project_stream,
+    slim_state_chunk_for_dashboard,
 )
 from octop.infra.gateway.process.turn import ChatTurn
 from octop.infra.gateway.process.usage_record import UsageTracker, record_turn_usage
@@ -85,6 +89,7 @@ from octop.infra.gateway.slash.catalog import HITL_APPROVAL_COMMANDS, spec_for
 from octop.infra.gateway.slash.ctx import SlashCtx, build_slash_ctx
 from octop.infra.gateway.slash.parser import parse_slash
 from octop.infra.gateway.slash.runner import try_handle_slash
+from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.history.projection import (
     TurnHistoryTracker,
     message_inputs,
@@ -106,7 +111,6 @@ if TYPE_CHECKING:
     from octop.infra.db.repos.connectors import ConnectorRepo
     from octop.infra.db.repos.users import UserRepo
     from octop.infra.gateway.slash.dispatcher import SlashDispatcher
-    from octop.infra.gateway.threads import ThreadRegistry
 
 logger = logging.getLogger(__name__)
 install_harness_hitl_compat()
@@ -312,6 +316,7 @@ class GlobalProcessor:
         thread_message_repo: Any | None = None,
         care_push_repo: Any | None = None,
         gateway: Any | None = None,
+        resolve_channel_media: Callable[[InboundMessage], ChannelMedia | None] | None = None,
         hitl: HitlChannelCoordinator | None = None,
         trajectory_service: Any | None = None,
     ) -> None:
@@ -335,6 +340,7 @@ class GlobalProcessor:
         self._thread_message_repo = thread_message_repo
         self._care_push_repo = care_push_repo
         self._gateway = gateway
+        self._resolve_channel_media = resolve_channel_media
         self._hitl = hitl or HitlChannelCoordinator()
         self._trajectory_service = trajectory_service
         self._chat_turns: dict[str, ChatTurn] = {}
@@ -1228,6 +1234,15 @@ class GlobalProcessor:
             yield MessageEvent.completed()
             return
 
+        channel_media = None
+        resolve = self._resolve_channel_media
+        if resolve is not None and not ThreadRegistry.is_virtual_channel(msg.channel_type):
+            channel_media = resolve(msg)
+            if channel_media is None:
+                logger.warning("Dropped IM message outside the current channel lease")
+                yield MessageEvent.completed()
+                return
+
         agent_row = self._agent_repo.get(agent_id)
         user_id = resolve_user_id_for_message(
             msg,
@@ -1406,11 +1421,10 @@ class GlobalProcessor:
             from octop.infra.gateway.install_welcome import (  # noqa: PLC0415
                 welcome_reply_for_inbound,
             )
-            from octop.infra.gateway.threads import ThreadRegistry as _Threads  # noqa: PLC0415
 
             if (
-                not _Threads.is_virtual_channel(channel_type)
-                and chat_type_from_message(msg) != _Threads.CHAT_TYPE_GROUP
+                not ThreadRegistry.is_virtual_channel(channel_type)
+                and chat_type_from_message(msg) != ThreadRegistry.CHAT_TYPE_GROUP
             ):
                 welcome_text = await welcome_reply_for_inbound(self._gateway, msg)
                 if welcome_text:
@@ -1440,6 +1454,26 @@ class GlobalProcessor:
 
         await self._agent_manager.ensure_expert_runtime(agent_id)
         media_backend = media_backend_for_agent(self._agent_manager, agent_id)
+        if channel_media is not None and resolve is not None:
+            if resolve(msg) is not channel_media:
+                yield MessageEvent.completed()
+                return
+
+            def current() -> bool:
+                return (
+                    resolve(msg) is channel_media
+                    and media_backend is not None
+                    and harness_workspace_for_agent(self._agent_manager, agent_id)
+                    is media_backend._workspace
+                )
+
+            try:
+                await channel_media.promote(msg, media_backend, current=current)
+            except Exception:
+                logger.warning("IM attachment transfer failed", exc_info=True)
+                yield MessageEvent.error_event(attachment_media_unavailable(locale))
+                yield MessageEvent.completed()
+                return
         content = await build_content_from_message(
             msg,
             media_backend=media_backend,
@@ -1451,6 +1485,7 @@ class GlobalProcessor:
         hitl_paused = False
         failure_saved = False
         turn = await self._begin_chat(agent_id, thread_id, user_id)
+        im_turn = bool(msg.channel_type) and not ThreadRegistry.is_virtual_channel(channel_type)
         usage_tracker = turn.usage
         history_tracker = TurnHistoryTracker.from_request({})
         projection_state = StreamProjectionState()
@@ -1505,6 +1540,7 @@ class GlobalProcessor:
                 agent_id=agent_id,
                 session_key=session_key,
                 source=f"{msg.channel_type}/{msg.channel_id}",
+                message_id=f"im:{turn.id}" if im_turn else None,
                 allowed_tools=getattr(msg, "allowed_tools", None),
                 content=content,
                 model=model_ref,
@@ -1538,6 +1574,17 @@ class GlobalProcessor:
             )
             turn.bind(request)
             history_tracker = TurnHistoryTracker.from_request(request)
+            if im_turn:
+                # The final projection carries this same user message ID and
+                # append_if_ready skips it, even when the reply is interrupted.
+                await self._append_history(thread_id, history_tracker)
+                # Surface untitled threads and move old conversations into the
+                # first page before clients refetch their thread lists.
+                try:
+                    await self._offloop(self._thread_registry.touch_last_active, thread_id)
+                except Exception:
+                    logger.warning("Failed to touch IM thread %s", thread_id, exc_info=True)
+                await self._notify_im_thread(turn, active=True)
             self._mark_care_replied(
                 agent_id=agent_id,
                 thread_id=thread_id,
@@ -1622,15 +1669,41 @@ class GlobalProcessor:
                         content=[TextContent(text=hint)],
                     )
         finally:
-            if not failure_saved and (not stream_ok and not hitl_paused):
-                if not turn.finished:
-                    turn.stopped = True
-                    await self.finish_chat(thread_id, turn.id)
-                discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
-                await self._persist_incomplete_turn(
-                    thread_id, history_tracker, title_source=msg.text
-                )
+            try:
+                if not failure_saved and (not stream_ok and not hitl_paused):
+                    if not turn.finished:
+                        turn.stopped = True
+                        await self.finish_chat(thread_id, turn.id)
+                    discard_agent_file_changes(self._agent_manager, agent_id, thread_id)
+                    await self._persist_incomplete_turn(
+                        thread_id, history_tracker, title_source=msg.text
+                    )
+            finally:
+                if im_turn:
+                    await self._notify_im_thread(turn, active=False)
         yield MessageEvent.completed()
+
+    async def _notify_im_thread(self, turn: ChatTurn, *, active: bool) -> None:
+        """Invalidate the owner's dashboard without forwarding private IM content."""
+        hub = getattr(self._gateway, "ws_hub", None)
+        if hub is None:
+            return
+        try:
+            if active:
+                hub.mark_im_turn_active(turn.thread_id, turn.id)
+            else:
+                hub.mark_im_turn_idle(turn.thread_id, turn.id)
+            async with asyncio.timeout(1):
+                await hub.push_to_user(
+                    turn.user_id,
+                    {
+                        "type": "im.thread_changed",
+                        "thread_id": turn.thread_id,
+                        "agent_id": turn.agent_id,
+                    },
+                )
+        except Exception:
+            logger.debug("IM dashboard refresh failed thread=%s", turn.thread_id, exc_info=True)
 
     def _session_executions(self) -> Any:
         from octop.infra.gateway.session_execution import SessionExecutionRegistry  # noqa: PLC0415
@@ -1763,6 +1836,9 @@ class GlobalProcessor:
                         user_id=turn.user_id,
                         usage=turn.usage.usage,
                     )
+        # A stopped, failed or paused turn never reaches the middleware's
+        # after_agent, which would leave the desktop takeover banner up.
+        await asyncio.to_thread(ACTIVITY.finish, thread_id)
         return dict(turn.event()["result"])
 
     async def iter_turn_chunks(self, msg: InboundMessage) -> AsyncIterator[dict[str, Any]]:
@@ -1786,10 +1862,26 @@ class GlobalProcessor:
             return
 
         agent_row = self._agent_repo.get(agent_id)
+        ws_row = (
+            self._agent_manager.get_workspace_row(agent_id)
+            if agent_row is None and hasattr(self._agent_manager, "get_workspace_row")
+            else None
+        )
+        from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+            parse_ungrouped_runtime_user_id,
+        )
+
+        owner_id = (
+            agent_row.user_id
+            if agent_row is not None
+            else (
+                ws_row.user_id if ws_row is not None else parse_ungrouped_runtime_user_id(agent_id)
+            )
+        )
         team_host = is_team_agent(agent_row)
         user_id = resolve_user_id_for_message(
             msg,
-            agent_owner_id=agent_row.user_id if agent_row is not None else None,
+            agent_owner_id=owner_id,
         )
         session_key = session_key_from_message(msg, agent_id=agent_id)
         channel_type = msg.channel_type or "unknown"
@@ -1958,11 +2050,19 @@ class GlobalProcessor:
                     channel_channel_id=msg.channel_id or None,
                     channel_metadata=im_meta,
                 )
+            slash_errors: list[dict[str, object]] = []
+            normal_actions: list[dict[str, object]] = []
+            for action in slash_actions:
+                if action.get("action") == "error":
+                    slash_errors.append(action)
+                else:
+                    normal_actions.append(action)
             await self._append_slash_checkpoint(
                 agent_id=agent_id,
                 thread_id=thread_id,
                 command=msg.text,
                 response_lines=slash_lines,
+                error_actions=slash_errors,
                 user_id=user_id,
             )
             self._hitl.expire_pending_for_thread(thread_id, agent_id=agent_id, user_id=user_id)
@@ -1974,7 +2074,16 @@ class GlobalProcessor:
                     agent_id,
                     team_host,
                 )
-            for action in slash_actions:
+            for err_action in slash_errors:
+                payload: dict[str, Any] = {
+                    "type": "error",
+                    "message": str(err_action.get("message") or ""),
+                }
+                err_code = err_action.get("error_code")
+                if isinstance(err_code, str) and err_code:
+                    payload["error_code"] = err_code
+                yield _maybe_stamp_team_host(payload, agent_id, team_host)
+            for action in normal_actions:
                 yield _maybe_stamp_team_host(
                     {"type": "slash_action", **action},
                     agent_id,
@@ -2045,6 +2154,7 @@ class GlobalProcessor:
                     "knowledge_base_ids",
                     "conversation_mode",
                     "session_mode",
+                    "surface",
                 )
                 if k in meta
             }
@@ -2057,16 +2167,42 @@ class GlobalProcessor:
                 thread_id=thread_id,
                 history_tracker=history_tracker,
             )
-            async with self.trajectory_turn(
-                agent_id=agent_id,
-                thread_id=thread_id,
-                agent_row=agent_row,
-                usage_tracker=usage_tracker,
-                user_content=None if meta.get("_resume_of") else msg.text or "",
-                source=channel_type,
-                request=request,
-                meta=meta,
-            ) as traj:
+            import contextlib  # noqa: PLC0415
+
+            use_turn_lease = (
+                hasattr(self._agent_manager, "is_project_runtime")
+                and self._agent_manager.is_project_runtime(agent_id)
+                and hasattr(self._thread_registry, "claim_turn_lease")
+            )
+            async with contextlib.AsyncExitStack() as turn_stack:
+                if use_turn_lease:
+                    import os as _os  # noqa: PLC0415
+                    import socket as _socket  # noqa: PLC0415
+
+                    from octop.infra.gateway.process.turn_lease import (  # noqa: PLC0415
+                        acquire_thread_turn_lease,
+                    )
+
+                    lease_owner = f"{_socket.gethostname()}:{_os.getpid()}"
+                    await turn_stack.enter_async_context(
+                        acquire_thread_turn_lease(
+                            self._thread_registry,
+                            thread_id,
+                            owner=lease_owner,
+                        )
+                    )
+                traj = await turn_stack.enter_async_context(
+                    self.trajectory_turn(
+                        agent_id=agent_id,
+                        thread_id=thread_id,
+                        agent_row=agent_row,
+                        usage_tracker=usage_tracker,
+                        user_content=None if meta.get("_resume_of") else msg.text or "",
+                        source=channel_type,
+                        request=request,
+                        meta=meta,
+                    )
+                )
                 async for chunk in iter_with_session_auto_approve(
                     self._agent_manager.stream(agent_id, request),
                     thread_id=thread_id,
@@ -2083,6 +2219,38 @@ class GlobalProcessor:
                         turn.progress(chunk)
                         await self._turn_progress(turn)
                     usage_tracker.observe(chunk)
+                    if chunk.get("type") == "tool_call_chunk":
+                        saw_tool_call = True
+                        note_live_tool_call(chunk, live_tool_call_ids)
+                    attachment_frames: list[dict[str, Any]] = []
+                    if chunk.get("type") == "tool_result":
+                        log_failed_tool_results(
+                            chunk,
+                            agent_id=agent_id,
+                            thread_id=thread_id,
+                            seen=emitted_tool_error_ids,
+                            live=saw_tool_call,
+                        )
+                        if harness_workspace is not None:
+                            chunk = await enrich_tool_result_with_backend(
+                                chunk,
+                                agent_id=agent_id,
+                                workspace=harness_workspace,
+                            )
+                            async for att in iter_dashboard_attachment_frames(
+                                chunk,
+                                agent_id=agent_id,
+                                workspace=harness_workspace,
+                                live_tool_call_ids=live_tool_call_ids,
+                                emitted_media_ids=emitted_media_ids,
+                                emitted_attachment_keys=emitted_attachment_keys,
+                            ):
+                                attachment_frames.append(att)
+                        else:
+                            chunk = enrich_tool_result_for_dashboard(
+                                chunk,
+                                agent_id=agent_id,
+                            )
                     history_tracker.observe(chunk)
                     await traj.observe(chunk)
                     if chunk.get("type") == "hitl_required":
@@ -2113,37 +2281,8 @@ class GlobalProcessor:
                                 "request": request_payload,
                                 "pending_id": record.pending_id,
                             }
-                    if chunk.get("type") == "tool_call_chunk":
-                        saw_tool_call = True
-                        note_live_tool_call(chunk, live_tool_call_ids)
-                    if chunk.get("type") == "tool_result":
-                        log_failed_tool_results(
-                            chunk,
-                            agent_id=agent_id,
-                            thread_id=thread_id,
-                            seen=emitted_tool_error_ids,
-                            live=saw_tool_call,
-                        )
-                        if harness_workspace is not None:
-                            chunk = await enrich_tool_result_with_backend(
-                                chunk,
-                                agent_id=agent_id,
-                                workspace=harness_workspace,
-                            )
-                            async for att in iter_dashboard_attachment_frames(
-                                chunk,
-                                agent_id=agent_id,
-                                workspace=harness_workspace,
-                                live_tool_call_ids=live_tool_call_ids,
-                                emitted_media_ids=emitted_media_ids,
-                                emitted_attachment_keys=emitted_attachment_keys,
-                            ):
-                                yield _maybe_stamp_team_host(att, agent_id, team_host)
-                        else:
-                            chunk = enrich_tool_result_for_dashboard(
-                                chunk,
-                                agent_id=agent_id,
-                            )
+                    for att in attachment_frames:
+                        yield _maybe_stamp_team_host(att, agent_id, team_host)
                     chunk = enrich_tool_stream_chunk(
                         chunk,
                         locale,
@@ -2151,6 +2290,7 @@ class GlobalProcessor:
                         agent_id=agent_id,
                         user_id=user_id,
                     )
+                    chunk = slim_state_chunk_for_dashboard(chunk)
                     yield _maybe_stamp_team_host(chunk, agent_id, team_host)
                 stream_ok = True
         except Exception as exc:
@@ -2159,7 +2299,7 @@ class GlobalProcessor:
                 user_id=user_id, agent_id=agent_id, thread_id=thread_id, exc=exc
             )
             message, error_code = _stream_error(exc, locale)
-            payload: dict[str, Any] = {"type": "error", "message": message}
+            payload = {"type": "error", "message": message}
             if result is not None:
                 payload["last_turn"] = result
             if error_code:
@@ -2218,6 +2358,7 @@ class GlobalProcessor:
         team_host = is_team_agent(self._agent_manager.get_row(agent_id))
         saw_tool_call = False
         emitted_tool_error_ids: set[str] = set()
+        harness_workspace = harness_workspace_for_agent(self._agent_manager, agent_id)
         from octop.infra.agents.octop_api import octop_api_turn_scope  # noqa: PLC0415
 
         try:
@@ -2237,13 +2378,6 @@ class GlobalProcessor:
                     if chunk.get("type") == "hitl_required":
                         turn.paused = True
                     usage_tracker.observe(chunk)
-                    history_tracker.observe(chunk)
-                    await self._aobserve_trajectory(
-                        agent_id=agent_id,
-                        thread_id=thread_id,
-                        chunk=chunk,
-                        enabled=traj_on,
-                    )
                     if chunk.get("type") == "tool_call_chunk":
                         saw_tool_call = True
                     if chunk.get("type") == "tool_result":
@@ -2254,6 +2388,25 @@ class GlobalProcessor:
                             seen=emitted_tool_error_ids,
                             live=saw_tool_call,
                         )
+                        if harness_workspace is not None:
+                            chunk = await enrich_tool_result_with_backend(
+                                chunk,
+                                agent_id=agent_id,
+                                workspace=harness_workspace,
+                            )
+                        else:
+                            chunk = enrich_tool_result_for_dashboard(
+                                chunk,
+                                agent_id=agent_id,
+                            )
+                    history_tracker.observe(chunk)
+                    await self._aobserve_trajectory(
+                        agent_id=agent_id,
+                        thread_id=thread_id,
+                        chunk=chunk,
+                        enabled=traj_on,
+                    )
+                    chunk = slim_state_chunk_for_dashboard(chunk)
                     yield _maybe_stamp_team_host(chunk, agent_id, team_host)
                 completed = True
         except Exception as exc:
@@ -2436,6 +2589,11 @@ class GlobalProcessor:
             mcp_servers=mcp_servers,
             locale=locale,
         )
+        surface = meta.get("surface")
+        if surface:
+            from octop.infra.agents.middleware.live_control import CONFIG_KEY  # noqa: PLC0415
+
+            request["configurable"] = {**(request.get("configurable") or {}), CONFIG_KEY: surface}
         from octop.infra.bridge.local_workspace import stamp_bridge_file_target
 
         agent = None
@@ -2453,7 +2611,117 @@ class GlobalProcessor:
             agent=agent,
             member_agent_id=agent_id,
         )
+        self._stamp_turn_project_workspace(
+            request,
+            agent_id=agent_id,
+            thread_id=thread_id,
+            meta=meta,
+        )
+        await self._stamp_turn_expert_overlay(
+            request,
+            agent_id=agent_id,
+            thread_id=thread_id,
+            user_id=user_id,
+            meta=meta,
+        )
         return request
+
+    def _stamp_turn_project_workspace(
+        self,
+        request: dict[str, Any],
+        *,
+        agent_id: str,
+        thread_id: str,
+        meta: dict[str, Any] | None,
+    ) -> None:
+        from octop.infra.agents.middleware.project_workspace import (  # noqa: PLC0415
+            WORKSPACE_CWD_KEY,
+            WORKSPACE_ID_KEY,
+        )
+
+        ws_id = (meta or {}).get(WORKSPACE_ID_KEY) if isinstance(meta, dict) else None
+        ws_cwd = (meta or {}).get(WORKSPACE_CWD_KEY) if isinstance(meta, dict) else None
+        if not ws_cwd:
+            thread = self._thread_registry.get_thread(thread_id)
+            if thread is not None:
+                ws_id = ws_id or getattr(thread, "workspace_id", None)
+                ws_cwd = getattr(thread, "cwd", None)
+        if not isinstance(ws_cwd, str) or not ws_cwd.strip():
+            return
+        clean_cwd = ws_cwd.strip()
+        configurable = request.get("configurable")
+        if not isinstance(configurable, dict):
+            configurable = {}
+            request["configurable"] = configurable
+        configurable[WORKSPACE_CWD_KEY] = clean_cwd
+        if isinstance(ws_id, str) and ws_id.strip():
+            configurable[WORKSPACE_ID_KEY] = ws_id.strip()
+        # Wire octop-harness ChatRequest.working_dir so shell cwd & relative paths align.
+        try:
+            from octop_harness.working_dir import backend_working_dir_problem  # noqa: PLC0415
+
+            agent = self._agent_manager.get_agent(agent_id)
+            backend = getattr(agent, "_backend", None) or getattr(
+                getattr(agent, "workspace", None), "backend", None
+            )
+            if backend is not None and backend_working_dir_problem(backend) is None:
+                request["working_dir"] = clean_cwd
+        except Exception:
+            pass
+
+    async def _stamp_turn_expert_overlay(
+        self,
+        request: dict[str, Any],
+        *,
+        agent_id: str,
+        thread_id: str,
+        user_id: int,
+        meta: dict[str, Any] | None,
+    ) -> None:
+        from octop.infra.agents.middleware.expert_overlay import (  # noqa: PLC0415
+            EXPERT_ID_KEY,
+            EXPERT_OVERLAY_KEY,
+        )
+
+        raw_expert = (meta or {}).get(EXPERT_ID_KEY) if isinstance(meta, dict) else None
+        if not (isinstance(raw_expert, str) and raw_expert.strip()):
+            thread = self._thread_registry.get_thread(thread_id)
+            raw_expert = getattr(thread, "expert_id", None) if thread is not None else None
+        expert_id = raw_expert.strip() if isinstance(raw_expert, str) and raw_expert.strip() else ""
+        if not expert_id:
+            return
+        if not (
+            hasattr(self._agent_manager, "is_project_runtime")
+            and self._agent_manager.is_project_runtime(agent_id)
+        ):
+            return
+        user_row = self._user_repo.get(user_id) if self._user_repo is not None else None
+        if user_row is None:
+            return
+        from octop.infra.agents.project_runtime import compose_expert_overlay  # noqa: PLC0415
+
+        try:
+            composed = await compose_expert_overlay(
+                self._agent_manager,
+                expert_id=expert_id,
+                user=user_row,
+            )
+        except Exception:
+            logger.warning(
+                "failed to compose expert overlay expert=%s thread=%s",
+                expert_id,
+                thread_id,
+                exc_info=True,
+            )
+            return
+        configurable = request.get("configurable")
+        if not isinstance(configurable, dict):
+            configurable = {}
+            request["configurable"] = configurable
+        configurable[EXPERT_ID_KEY] = expert_id
+        configurable[EXPERT_OVERLAY_KEY] = composed["overlay"]
+        if not request.get("model") and composed.get("default_model"):
+            request["model"] = composed["default_model"]
 
     def _apply_turn_hitl_policy(self, thread_id: str, meta: dict[str, Any] | None) -> None:
         raw = (meta or {}).get("hitl_policy")
@@ -2867,6 +3135,11 @@ class GlobalProcessor:
             cfg = getattr(agent, "config", None) if agent is not None else None
             resolved_ref = getattr(cfg, "default_model", None) if cfg is not None else None
         agent_row = self._agent_repo.get(agent_id) if self._agent_repo is not None else None
+        ws_row = (
+            self._agent_manager.get_workspace_row(agent_id)
+            if agent_row is None and hasattr(self._agent_manager, "get_workspace_row")
+            else None
+        )
         user_row = self._user_repo.get(user_id) if self._user_repo is not None else None
         record_turn_usage(
             self._usage_repo,
@@ -2877,7 +3150,7 @@ class GlobalProcessor:
             outcome=outcome,
             expected_turn=expected_turn,
             model_ref=str(resolved_ref) if resolved_ref else None,
-            agent_name=str(getattr(agent_row, "name", "") or ""),
+            agent_name=str(getattr(agent_row, "name", "") or getattr(ws_row, "title", "") or ""),
             username=str(getattr(user_row, "username", "") or ""),
         )
 
@@ -2903,6 +3176,9 @@ class GlobalProcessor:
             agent_id = getattr(row, "agent_id", None)
         if agent_id:
             await self._record_file_checkpoints(agent_id, thread_id, tracker)
+        await self._append_history(thread_id, tracker)
+
+    async def _append_history(self, thread_id: str, tracker: TurnHistoryTracker) -> None:
         if self._thread_message_repo is None:
             return
         try:
@@ -2973,10 +3249,15 @@ class GlobalProcessor:
         thread_id: str,
         command: str,
         response_lines: list[str],
+        error_actions: list[dict[str, object]] | None = None,
         user_id: int = 0,
     ) -> None:
         """Save slash history, honoring the command's checkpoint persistence policy."""
-        from octop.infra.gateway.process.message_keys import AUTHOR_USER_ID_KEY  # noqa: PLC0415
+        from octop.infra.gateway.process.message_keys import (  # noqa: PLC0415
+            AUTHOR_USER_ID_KEY,
+            STREAM_ERROR_CODE_KEY,
+            STREAM_ERROR_FLAG,
+        )
 
         turn_id = new_ulid()
         response = "\n".join(response_lines).strip()
@@ -2990,6 +3271,22 @@ class GlobalProcessor:
         ]
         if response:
             canonical.append(AIMessage(content=response, id=f"slash:{turn_id}:assistant"))
+        for idx, err_action in enumerate(error_actions or ()):
+            err_msg = str(err_action.get("message") or "").strip()
+            if not err_msg:
+                continue
+            err_kwargs: dict[str, Any] = {STREAM_ERROR_FLAG: True}
+            err_code = err_action.get("error_code")
+            if isinstance(err_code, str) and err_code:
+                err_kwargs[STREAM_ERROR_CODE_KEY] = err_code
+            suffix = "" if idx == 0 else f":{idx}"
+            canonical.append(
+                AIMessage(
+                    content=err_msg,
+                    id=f"slash:{turn_id}:error{suffix}",
+                    additional_kwargs=err_kwargs,
+                )
+            )
         parsed = parse_slash(command)
         spec = spec_for(parsed.name) if parsed is not None else None
         if spec is not None and not spec.persist_checkpoint:

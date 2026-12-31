@@ -37,15 +37,18 @@ export const WINDOWS_TITLE_BAR_HEIGHT = 32;
 export const WINDOWS_TITLE_BAR_COLOR = "#00000000";
 
 /**
- * 系统交通灯就是 12×12，间距 8，整组宽 52。标题栏高 28，灯在里面垂直居中。
- * 不把灯拉高到页面顶栏的 58px。
+ * 系统交通灯的逻辑基准是 12×12，间距 8，整组宽 52。极简模式顶栏（h-11）高 44，
+ * 但 macOS 实际渲染的圆形按钮框约 14px 高，按 12px 算出的 y=16 会视觉偏下，
+ * 因此向上微调 2px（y=14）以与顶栏视觉居中。
  */
 export const TRAFFIC_LIGHT_BUTTON = 12;
 export const TRAFFIC_LIGHT_GAP = 8;
-const TRAFFIC_LIGHT_SPAN = TRAFFIC_LIGHT_BUTTON * 3 + TRAFFIC_LIGHT_GAP * 2;
-export const TRAFFIC_LIGHT_ROW_HEIGHT = 28;
+export const TRAFFIC_LIGHT_ROW_HEIGHT = 44;
 const TRAFFIC_LIGHT_INSET = 12;
-const TRAFFIC_LIGHT_TOP = (TRAFFIC_LIGHT_ROW_HEIGHT - TRAFFIC_LIGHT_BUTTON) / 2;
+const TRAFFIC_LIGHT_TOP_OFFSET = -2;
+const TRAFFIC_LIGHT_TOP =
+  (TRAFFIC_LIGHT_ROW_HEIGHT - TRAFFIC_LIGHT_BUTTON) / 2 +
+  TRAFFIC_LIGHT_TOP_OFFSET;
 
 export const TRAFFIC_LIGHT_POSITION = {
   x: TRAFFIC_LIGHT_INSET,

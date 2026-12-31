@@ -214,7 +214,7 @@ async def test_independent_slots_and_optional_reuse(env, tmp_path):
 
 async def test_wordmarks_match_built_in_canvases_even_for_large_pngs(env):
     client, _, admin = env
-    public = Path(__file__).resolve().parents[2] / "dashboard" / "public"
+    public = Path(__file__).resolve().parents[2] / "packages" / "dashboard" / "public"
     with Image.open(public / "logo_horizontal_dark.png") as source:
         size = source.size
     with Image.open(public / "logo_horizontal_white.png") as source:

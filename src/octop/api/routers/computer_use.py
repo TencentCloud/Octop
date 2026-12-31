@@ -9,17 +9,21 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from octop.api.deps import require_permission
 from octop.infra.control import computer_use_session
 from octop.infra.control.computer_use import (
+    capture_screen,
     computer_use_status,
     open_mac_privacy_pane,
     request_mac_permissions,
     set_target,
 )
+from octop.infra.control.desktop.session import capture_executor
+from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.utils.locale import resolve_request_locale
 
 router = APIRouter()
 
@@ -97,6 +101,30 @@ async def get_status(
 ) -> ComputerUseStatusResponse:
     status = await asyncio.to_thread(computer_use_status)
     return ComputerUseStatusResponse(**status.to_dict())
+
+
+@router.get(
+    "/computer-use/screen",
+    summary="Picture of the desktop computer use operates",
+    description=(
+        "One JPEG, scaled down to `width`. Live Control on another Octop shows it "
+        "while an expert here operates this desktop."
+    ),
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+async def get_screen(
+    request: Request,
+    width: int = Query(default=960, ge=240, le=1920),
+    _user: Any = Depends(require_permission("desktop")),
+) -> Response:
+    loop = asyncio.get_running_loop()
+    image = await loop.run_in_executor(capture_executor(), capture_screen, width)
+    if image is None:
+        raise OctopError.localized(
+            ErrorCode.DESKTOP_CAPTURE_FAILED, resolve_request_locale(request)
+        )
+    return Response(image, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.post(
