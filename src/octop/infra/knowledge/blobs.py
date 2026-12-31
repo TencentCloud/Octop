@@ -35,7 +35,7 @@ def _parsed_key(kb_id: str, doc_id: str) -> str:
 
 
 def legacy_key(kb_id: str, doc_id: str, filename: str, blob_key: str = "") -> str:
-    """A renamed pre-v36 row can pin the *old* docs/ key, including no suffix."""
+    """A renamed pre-v37 row can pin the *old* docs/ key, including no suffix."""
     prefix = f"{kb_id}/docs/{doc_id}"
     tail = blob_key[len(prefix) :]
     if (

@@ -1,4 +1,4 @@
--- Schema v36: retain legacy knowledge_files for read-through without rewriting uploads.
+-- Schema v37: retain legacy knowledge_files for read-through without rewriting uploads.
 ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS blob_key TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS public.knowledge_blobs (
@@ -9,4 +9,4 @@ CREATE TABLE IF NOT EXISTS public.knowledge_blobs (
     created_at BIGINT NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_knowledge_blobs_kb ON public.knowledge_blobs (kb_id);
-UPDATE _schema_version SET version = 36;
+UPDATE _schema_version SET version = 37;

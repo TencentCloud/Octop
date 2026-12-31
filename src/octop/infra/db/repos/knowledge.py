@@ -123,7 +123,7 @@ class KnowledgeDocumentRow:
             parent = path_parent(path)
         try:
             blob_key = str(r["blob_key"])
-        except (IndexError, KeyError):  # Pre-v36 originals are addressed by filename suffix.
+        except (IndexError, KeyError):  # Pre-v37 originals are addressed by filename suffix.
             blob_key = ""
         return cls(
             id=str(r["document_id"]),

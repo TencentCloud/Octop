@@ -74,12 +74,48 @@ def test_cubesandbox_probe_checks_command_and_files_and_destroys(
     assert result == {"ok": True, "message_key": "cubesandbox_probe_ok"}
     create.assert_called_once_with(template="tpl-test", timeout=120, command_timeout=15)
     probe_path = sandbox.upload_files.call_args.args[0][0][0]
-    assert probe_path.startswith("/workspace/.harness-probe-")
+    assert probe_path.startswith("/workspace/.octop-cube-probe-")
     assert sandbox.download_files.call_args.args[0] == [probe_path]
     assert probe_path in sandbox.execute.call_args.args[0]
     sandbox.execute.assert_called_once()
     sandbox.destroy.assert_called_once()
     sandbox.close.assert_called_once()
+
+
+def test_cubesandbox_probe_passes_backend_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop_harness.backends import cube_sandbox
+
+    sandbox = MagicMock()
+    sandbox.upload_files.return_value = [MagicMock(error=None)]
+    sandbox.download_files.return_value = [MagicMock(error=None, content=b"")]
+    sandbox.execute.return_value.exit_code = 0
+
+    def upload(files: list[tuple[str, bytes]]) -> list[Any]:
+        sandbox.download_files.return_value[0].content = files[0][1]
+        return [MagicMock(error=None)]
+
+    sandbox.upload_files.side_effect = upload
+    create = MagicMock(return_value=sandbox)
+    monkeypatch.setattr(cube_sandbox, "CubeSandbox", create)
+
+    result = probe_storage_backend(
+        _row(
+            kind="cubesandbox",
+            bucket="tpl-test",
+            endpoint="http://127.0.0.1:3000",
+            secret_key="e2b_000000",
+        )
+    )
+    assert result == {"ok": True, "message_key": "cubesandbox_probe_ok"}
+    create.assert_called_once_with(
+        template="tpl-test",
+        timeout=120,
+        command_timeout=15,
+        api_url="http://127.0.0.1:3000",
+        api_key="e2b_000000",
+    )
 
 
 def test_docker_probe_spec_injects_test_ids() -> None:
@@ -296,6 +332,9 @@ def test_e2b_compat_probe_checks_command_and_files_and_destroys(
         lifecycle="ephemeral",
         timeout=120,
         command_timeout=15,
+        api_url="https://api.example.com",
+        api_key="e2b_secret",
+        domain="sbx.example.com",
     )
     probe_path = sandbox.upload_files.call_args.args[0][0][0]
     assert probe_path.startswith("/workspace/.harness-probe-")

@@ -845,7 +845,7 @@ class KnowledgeService:
             return cast(KnowledgeDocumentRow, document)
         if self._repo.get_document_by_path(kb_id, new_path) is not None:
             raise ValueError("a knowledge document with this name already exists")
-        # Pin a pre-v36 path in the same UPDATE as the display name. No byte copy,
+        # Pin a pre-v37 path in the same UPDATE as the display name. No byte copy,
         # including for a legacy original available only on a different replica.
         pinned = None
         if (

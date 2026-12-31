@@ -94,7 +94,7 @@ def target() -> Iterator[str]:
 def test_postgres_knowledge_upgrade_and_dual_read(
     target: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Exercise v35 -> v36 in an isolated database, including real Harness JSONB rows."""
+    """Exercise v35 -> v37 in an isolated database, including real Harness JSONB rows."""
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
     database = DatabaseConfig(driver="postgresql", url=target)
     pg = PostgresPool(target)
@@ -117,7 +117,7 @@ def test_postgres_knowledge_upgrade_and_dual_read(
         run_migrations(pg)
         assert repo.get_document(old.id).blob_key == ""
         with pg.connect() as conn:
-            assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 36
+            assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 37
             assert conn.execute("SELECT to_regclass('public.idx_knowledge_blobs_kb')").fetchone()[0]
 
         blobs = KnowledgeBlobs(database, pool=pg)

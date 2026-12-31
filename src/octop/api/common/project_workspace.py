@@ -156,6 +156,7 @@ def resolve_user_project_workspace(
         storage_backend_repo=getattr(services, "storage_backend_repo", None),
         user_repo=getattr(services, "user_repo", None),
         policy_repo=getattr(services, "user_policy_repo", None),
+        sandbox_binding_repo=getattr(services, "sandbox_binding_repo", None),
         instantiate_backend=instantiate_backend,
     )
 

@@ -51,7 +51,7 @@ def test_knowledge_tables_migrated(db: SqlitePool) -> None:
         "knowledge_bases",
         "knowledge_documents",
     }.issubset(names)
-    assert v == 36
+    assert v == 37
     assert "knowledge_blobs" not in names
     assert "knowledge_base_members" not in names
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
@@ -59,7 +59,7 @@ def test_knowledge_tables_migrated(db: SqlitePool) -> None:
     assert "max_documents" in cols
 
 
-@pytest.mark.parametrize("version", [35, 36])
+@pytest.mark.parametrize("version", [36, 37])
 def test_blob_key_upgrade_and_repair(
     db: SqlitePool, repo: KnowledgeRepo, owner_id: int, version: int
 ) -> None:
@@ -78,7 +78,7 @@ def test_blob_key_upgrade_and_repair(
     run_migrations(db)
     assert repo.get_document(doc.id).blob_key == doc.blob_key
     with db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 36
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 37
 
 
 @pytest.mark.parametrize("version", [32, 33])
@@ -89,7 +89,7 @@ def test_document_order_index_upgrade_and_repair(db: SqlitePool, version: int) -
     run_migrations(db)
     run_migrations(db)
     with db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 36
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 37
         keys = conn.execute("PRAGMA index_xinfo(idx_knowledge_documents_kb_dir_path)").fetchall()
     assert [(row["name"], row["desc"]) for row in keys if row["key"]] == [
         ("kb_id", 0),
@@ -130,7 +130,7 @@ def test_parent_path_upgrade_and_repair(
         conn.execute("DROP INDEX idx_knowledge_documents_kb_parent_order")
     run_migrations(db)
     with db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 36
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 37
         keys = conn.execute("PRAGMA index_xinfo(idx_knowledge_documents_kb_parent_order)")
         assert [(row["name"], row["desc"]) for row in keys if row["key"]] == [
             ("kb_id", 0),

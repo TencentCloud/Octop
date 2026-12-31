@@ -921,6 +921,11 @@ class TeamManager:
 
     async def _prepare_member_request(self, agent_id: str, request: Any) -> None:
         """Stamp a peer turn. Sync ``ask_agent`` and room dispatch both call this."""
+        ensure = getattr(self._agent_manager, "ensure_expert_runtime", None)
+        if callable(ensure):
+            result = ensure(agent_id)
+            if inspect.isawaitable(result):
+                await result
         payload, writeback = _member_request_view(request, agent_id)
         # A peer assignment or inbox follow-up uses a HumanMessage for the
         # model, but its author is another expert. Keep it in chat history only.
@@ -2954,6 +2959,43 @@ def _peer_viewer(user_id: str | int, load_user: Callable[[int], Any]) -> Any:
     return SimpleNamespace(id=viewer_id, is_admin=is_admin)
 
 
+def _row_can_lazy_load(
+    row: Any,
+    is_runtime_pending: Callable[[Any], bool] | None = None,
+) -> bool:
+    """Match ``AgentManager.ensure_expert_runtime`` eligibility for unloaded peers."""
+    if not getattr(row, "enabled", True):
+        return False
+    raw_state = getattr(row, "last_state", None)
+    if raw_state is None:
+        return True
+    state = str(raw_state).strip().lower()
+    if state == "stopped":
+        return False
+    if state == "running":
+        return True
+    return bool(is_runtime_pending is not None and is_runtime_pending(row))
+
+
+def _cold_peer_entry(agent_id: str, row: Any) -> Any:
+    """Lightweight read-only peer entry for a DB-running expert not yet in memory."""
+    name = str(getattr(row, "name", "") or "").strip()
+    meta: dict[str, Any] = {}
+    uid = getattr(row, "user_id", None)
+    if uid is not None:
+        meta["user_id"] = uid
+    if name:
+        meta["display_name"] = name
+    desc = getattr(row, "description", None)
+    if isinstance(desc, str) and desc.strip():
+        meta["description"] = desc
+    return SimpleNamespace(
+        agent_id=agent_id,
+        metadata=meta,
+        config=SimpleNamespace(name=name),
+    )
+
+
 def _usable_shared_entry(
     harness_team: Any,
     agent_id: str,
@@ -2962,18 +3004,25 @@ def _usable_shared_entry(
     viewer: Any,
     load_agent: Callable[[str], AgentRow | None],
     roster_visible: Callable[[Any, AgentRow, str], bool] | None = None,
+    is_runtime_pending: Callable[[Any], bool] | None = None,
 ) -> Any | None:
     if not agent_id or agent_id == exclude_agent_id:
         return None
+    entry: Any | None
     try:
         entry = harness_team._registry.get(agent_id)
     except KeyError:
+        entry = None
+    target_id = str(getattr(entry, "agent_id", "") or agent_id)
+    if target_id == exclude_agent_id:
         return None
-    if entry.agent_id == exclude_agent_id:
-        return None
-    row = load_agent(entry.agent_id)
+    row = load_agent(target_id)
     if row is None or is_team_agent(row):
         return None
+    if entry is None:
+        if not _row_can_lazy_load(row, is_runtime_pending):
+            return None
+        entry = _cold_peer_entry(target_id, row)
     if _user_may_use_member(row, viewer):
         return entry
     if roster_visible is not None and roster_visible(viewer, row, str(exclude_agent_id or "")):
@@ -2987,15 +3036,18 @@ def wire_shared_member_peers(
     load_agent: Callable[[str], AgentRow | None],
     load_user: Callable[[int], Any],
     roster_visible: Callable[[Any, AgentRow, str], bool] | None = None,
+    list_user_agents: Callable[[int], Sequence[AgentRow]] | None = None,
+    is_runtime_pending: Callable[[Any], bool] | None = None,
 ) -> None:
-    """Let a team allowlist see members the chatting user does not own.
+    """Expose shared team members and unloaded lazy experts in peer discovery.
 
-    Harness ``list_peers`` and ``_resolve_peer_entry`` keep same-user peers
-    only, so a host whose members were shared by someone else gets an empty
-    ``agent_list`` and ``ask_agent`` rejects the dispatch. Ids on the host
-    ``team_peers`` config, or on a member's request-scoped allowlist, are
-    added back when the chatting user may use that expert directly, or when
-    ``roster_visible`` says this team chat may run that roster member.
+    Harness ``list_peers`` and ``_resolve_peer_entry`` only read the in-memory
+    registry and keep same-user peers only. After a restart, lazily-loaded
+    experts are absent from memory until their first call, and shared roster
+    members belong to another account. Fall back to control-plane rows so
+    ``agent_list`` and ``ask_agent`` see the full runnable roster without
+    loading harnesses up front; the target expert loads on demand when a peer
+    turn actually executes.
     """
     if harness_team is None or getattr(harness_team, "_octop_shared_member_peers", False):
         return
@@ -3003,6 +3055,13 @@ def wire_shared_member_peers(
     original_resolve = getattr(harness_team, "_resolve_peer_entry", None)
     if original_list is None or original_resolve is None:
         return
+
+    def _enrich_entries(entries: list[Any]) -> None:
+        if not entries:
+            return
+        enrich = getattr(harness_team, "_apply_peer_enrich", None)
+        if callable(enrich):
+            enrich(entries)
 
     def list_peers(
         user_id: str | int,
@@ -3024,56 +3083,87 @@ def wire_shared_member_peers(
             exclude_agent_id=exclude_agent_id,
             team_peers=team_peers,
         )
-        if not allow:
-            return peers
         seen = {str(getattr(entry, "agent_id", "")) for entry in peers}
         viewer = _peer_viewer(user_id, load_user)
         added: list[Any] = []
-        for member_id in allow:
-            if member_id in seen:
-                continue
-            entry = _usable_shared_entry(
-                harness_team,
-                member_id,
-                exclude_agent_id=exclude_agent_id,
-                viewer=viewer,
-                load_agent=load_agent,
-                roster_visible=roster_visible,
-            )
-            if entry is None or entry.agent_id in seen:
-                continue
-            added.append(entry)
-            seen.add(entry.agent_id)
-        if added:
-            enrich = getattr(harness_team, "_apply_peer_enrich", None)
-            if callable(enrich):
-                enrich(added)
+        if allow is not None:
+            for member_id in allow:
+                if member_id in seen:
+                    continue
+                entry = _usable_shared_entry(
+                    harness_team,
+                    member_id,
+                    exclude_agent_id=exclude_agent_id,
+                    viewer=viewer,
+                    load_agent=load_agent,
+                    roster_visible=roster_visible,
+                    is_runtime_pending=is_runtime_pending,
+                )
+                if entry is None or entry.agent_id in seen:
+                    continue
+                added.append(entry)
+                seen.add(entry.agent_id)
+        elif list_user_agents is not None and viewer.id is not None:
+            for row in list_user_agents(int(viewer.id)):
+                aid = str(getattr(row, "agent_id", "") or "").strip()
+                if not aid or aid in seen or aid == exclude_agent_id or is_team_agent(row):
+                    continue
+                if not _row_can_lazy_load(row, is_runtime_pending):
+                    continue
+                added.append(_cold_peer_entry(aid, row))
+                seen.add(aid)
+        _enrich_entries(added)
         peers.extend(added)
         return peers
 
     def resolve_peer_entry(from_agent_id: str, to_agent_id: str, user_id: str | int) -> Any:
+        missing = False
         try:
             return original_resolve(from_agent_id, to_agent_id, user_id)
+        except KeyError:
+            missing = True
         except ValueError as exc:
             if "not owned by user" not in str(exc):
                 raise
+        if to_agent_id == from_agent_id:
+            raise ValueError("cannot collaborate with self")
+        viewer = _peer_viewer(user_id, load_user)
         allow = _shared_member_allowlist(
             harness_team,
             exclude_agent_id=from_agent_id,
             team_peers=None,
         )
-        if not allow or to_agent_id not in allow:
+        if allow is not None:
+            if to_agent_id not in allow:
+                if missing:
+                    raise KeyError(to_agent_id)
+                raise ValueError(f"agent {to_agent_id!r} not owned by user")
+            entry = _usable_shared_entry(
+                harness_team,
+                to_agent_id,
+                exclude_agent_id=from_agent_id,
+                viewer=viewer,
+                load_agent=load_agent,
+                roster_visible=roster_visible,
+                is_runtime_pending=is_runtime_pending,
+            )
+            if entry is None:
+                if missing:
+                    raise KeyError(to_agent_id)
+                raise ValueError(f"agent {to_agent_id!r} not owned by user")
+            if missing:
+                _enrich_entries([entry])
+            return entry
+        if not missing:
             raise ValueError(f"agent {to_agent_id!r} not owned by user")
-        entry = _usable_shared_entry(
-            harness_team,
-            to_agent_id,
-            exclude_agent_id=from_agent_id,
-            viewer=_peer_viewer(user_id, load_user),
-            load_agent=load_agent,
-            roster_visible=roster_visible,
-        )
-        if entry is None:
+        row = load_agent(to_agent_id)
+        if row is None or is_team_agent(row) or not _row_can_lazy_load(row, is_runtime_pending):
+            raise KeyError(to_agent_id)
+        row_uid = getattr(row, "user_id", None)
+        if row_uid is not None and str(row_uid) != str(user_id):
             raise ValueError(f"agent {to_agent_id!r} not owned by user")
+        entry = _cold_peer_entry(to_agent_id, row)
+        _enrich_entries([entry])
         return entry
 
     harness_team.list_peers = list_peers
