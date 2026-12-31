@@ -48,8 +48,9 @@ export interface DockerEnvResult {
   can_auto_install?: boolean;
 }
 
-export function DockerEnvFooter() {
+export function DockerEnvFooter({ remoteHost }: { remoteHost?: string }) {
   const { t } = useTranslation();
+  const remote = Boolean(remoteHost?.trim());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [env, setEnv] = useState<DockerEnvResult | null>(null);
@@ -72,8 +73,9 @@ export function DockerEnvFooter() {
   }, []);
 
   useEffect(() => {
+    if (remote) return;
     void refresh();
-  }, [refresh]);
+  }, [refresh, remote]);
 
   const handleEnsure = async () => {
     setBusy(true);
@@ -132,131 +134,143 @@ export function DockerEnvFooter() {
   return (
     <div className="mt-5 flex flex-col gap-4 rounded-md border border-border bg-muted p-4">
       <div className="m-0 text-sm font-semibold text-foreground">
-        {t("storage.dockerEnv.drawerTitle")}
+        {remote
+          ? t("storage.dockerEnv.remoteTitle")
+          : t("storage.dockerEnv.drawerTitle")}
       </div>
 
-      {loading && !env ? (
-        <div className={STATUS_ROW_CLASS}>
-          <Spin size="small" />
-          <span className={STATUS_TEXT_CLASS}>
-            {t("storage.dockerEnv.checking")}
-          </span>
-        </div>
+      {remote ? (
+        <p className={SECTION_DESC_CLASS}>
+          {t("storage.dockerEnv.remoteDesc", { host: remoteHost?.trim() })}
+        </p>
       ) : (
-        <div className={STATUS_ROW_CLASS}>
-          <StatusIcon
-            size={16}
-            className={
-              ok
-                ? "mt-0.5 shrink-0 text-[#52c41a]"
-                : "mt-0.5 shrink-0 text-[#faad14]"
-            }
-            aria-hidden
-          />
-          <span className={STATUS_TEXT_CLASS}>
-            {t(`storage.dockerEnv.status.${status}`, {
-              detail: env?.detail ?? "",
-            })}
-          </span>
-        </div>
-      )}
+        <>
+          {loading && !env ? (
+            <div className={STATUS_ROW_CLASS}>
+              <Spin size="small" />
+              <span className={STATUS_TEXT_CLASS}>
+                {t("storage.dockerEnv.checking")}
+              </span>
+            </div>
+          ) : (
+            <div className={STATUS_ROW_CLASS}>
+              <StatusIcon
+                size={16}
+                className={
+                  ok
+                    ? "mt-0.5 shrink-0 text-[#52c41a]"
+                    : "mt-0.5 shrink-0 text-[#faad14]"
+                }
+                aria-hidden
+              />
+              <span className={STATUS_TEXT_CLASS}>
+                {t(`storage.dockerEnv.status.${status}`, {
+                  detail: env?.detail ?? "",
+                })}
+              </span>
+            </div>
+          )}
 
-      {/* 1. Auto install */}
-      <section className={SECTION_CLASS}>
-        <div className={SECTION_TITLE_CLASS}>
-          {t("storage.dockerEnv.sectionAuto")}
-        </div>
-        <p className={SECTION_DESC_CLASS}>
-          {env?.can_auto_install
-            ? t("storage.dockerEnv.autoDescReady")
-            : t("storage.dockerEnv.autoDescUnavailable")}
-        </p>
-        <div className={ACTIONS_CLASS}>
-          <Button
-            size="small"
-            icon={<RefreshCw size={12} />}
-            loading={loading}
-            onClick={() => void refresh()}
-          >
-            {t("storage.dockerEnv.recheck")}
-          </Button>
-          {!ok ? (
-            <Button
-              size="small"
-              type="primary"
-              icon={<Download size={12} />}
-              loading={busy}
-              onClick={() => void handleEnsure()}
-            >
+          {/* 1. Auto install */}
+          <section className={SECTION_CLASS}>
+            <div className={SECTION_TITLE_CLASS}>
+              {t("storage.dockerEnv.sectionAuto")}
+            </div>
+            <p className={SECTION_DESC_CLASS}>
               {env?.can_auto_install
-                ? t("storage.dockerEnv.oneClickInstall")
-                : t("storage.dockerEnv.tryInstall")}
-            </Button>
-          ) : null}
-        </div>
-      </section>
+                ? t("storage.dockerEnv.autoDescReady")
+                : t("storage.dockerEnv.autoDescUnavailable")}
+            </p>
+            <div className={ACTIONS_CLASS}>
+              <Button
+                size="small"
+                icon={<RefreshCw size={12} />}
+                loading={loading}
+                onClick={() => void refresh()}
+              >
+                {t("storage.dockerEnv.recheck")}
+              </Button>
+              {!ok ? (
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<Download size={12} />}
+                  loading={busy}
+                  onClick={() => void handleEnsure()}
+                >
+                  {env?.can_auto_install
+                    ? t("storage.dockerEnv.oneClickInstall")
+                    : t("storage.dockerEnv.tryInstall")}
+                </Button>
+              ) : null}
+            </div>
+          </section>
 
-      {/* 2. Manual install */}
-      <section className={SECTION_CLASS}>
-        <div className={SECTION_TITLE_CLASS}>
-          {t("storage.dockerEnv.sectionManual")}
-        </div>
-        <p className={SECTION_DESC_CLASS}>
-          {t("storage.dockerEnv.manualDesc")}
-        </p>
-        {env?.install_script ? (
-          <pre
-            className={`${PRE_BLOCK_BASE_CLASS} [font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-[11px]`}
-          >
-            {env.install_script}
-          </pre>
-        ) : null}
-        <div className={ACTIONS_CLASS}>
-          <Button
-            size="small"
-            icon={<Copy size={12} />}
-            onClick={() => void handleCopyScript()}
-            disabled={!env?.install_script}
-          >
-            {t("storage.dockerEnv.copyScript")}
-          </Button>
-          {env?.docs_url ? (
-            <Typography.Link
-              href={env.docs_url}
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs"
-            >
-              {t("storage.dockerEnv.docs")}
-            </Typography.Link>
-          ) : null}
-        </div>
-      </section>
+          {/* 2. Manual install */}
+          <section className={SECTION_CLASS}>
+            <div className={SECTION_TITLE_CLASS}>
+              {t("storage.dockerEnv.sectionManual")}
+            </div>
+            <p className={SECTION_DESC_CLASS}>
+              {t("storage.dockerEnv.manualDesc")}
+            </p>
+            {env?.install_script ? (
+              <pre
+                className={`${PRE_BLOCK_BASE_CLASS} [font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-[11px]`}
+              >
+                {env.install_script}
+              </pre>
+            ) : null}
+            <div className={ACTIONS_CLASS}>
+              <Button
+                size="small"
+                icon={<Copy size={12} />}
+                onClick={() => void handleCopyScript()}
+                disabled={!env?.install_script}
+              >
+                {t("storage.dockerEnv.copyScript")}
+              </Button>
+              {env?.docs_url ? (
+                <Typography.Link
+                  href={env.docs_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs"
+                >
+                  {t("storage.dockerEnv.docs")}
+                </Typography.Link>
+              ) : null}
+            </div>
+          </section>
 
-      {/* 3. Octop agent install */}
-      <section className={SECTION_CLASS}>
-        <div className={SECTION_TITLE_CLASS}>
-          {t("storage.dockerEnv.sectionOctop")}
-        </div>
-        <p className={SECTION_DESC_CLASS}>{t("storage.dockerEnv.octopDesc")}</p>
-        {env?.agent_prompt ? (
-          <pre
-            className={`${PRE_BLOCK_BASE_CLASS} [font-family:inherit] text-xs`}
-          >
-            {env.agent_prompt}
-          </pre>
-        ) : null}
-        <div className={ACTIONS_CLASS}>
-          <Button
-            size="small"
-            icon={<Copy size={12} />}
-            onClick={() => void handleCopyPrompt()}
-            disabled={!env?.agent_prompt}
-          >
-            {t("storage.dockerEnv.copyPrompt")}
-          </Button>
-        </div>
-      </section>
+          {/* 3. Octop agent install */}
+          <section className={SECTION_CLASS}>
+            <div className={SECTION_TITLE_CLASS}>
+              {t("storage.dockerEnv.sectionOctop")}
+            </div>
+            <p className={SECTION_DESC_CLASS}>
+              {t("storage.dockerEnv.octopDesc")}
+            </p>
+            {env?.agent_prompt ? (
+              <pre
+                className={`${PRE_BLOCK_BASE_CLASS} [font-family:inherit] text-xs`}
+              >
+                {env.agent_prompt}
+              </pre>
+            ) : null}
+            <div className={ACTIONS_CLASS}>
+              <Button
+                size="small"
+                icon={<Copy size={12} />}
+                onClick={() => void handleCopyPrompt()}
+                disabled={!env?.agent_prompt}
+              >
+                {t("storage.dockerEnv.copyPrompt")}
+              </Button>
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 }
