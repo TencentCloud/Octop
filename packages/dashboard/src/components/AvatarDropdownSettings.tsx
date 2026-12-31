@@ -207,7 +207,7 @@ export function AvatarDropdownSettings({
           value={layoutMode}
           options={[
             { label: t("account.layoutClassic"), value: "classic" },
-            { label: t("account.layoutProject", "项目模式"), value: "project" },
+            { label: t("account.layoutProject", "极简模式"), value: "project" },
           ]}
           onChange={(val) => setLayoutMode(val as LayoutMode)}
         />

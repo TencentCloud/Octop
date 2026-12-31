@@ -65,6 +65,8 @@ export interface OctopThread {
   is_active?: boolean;
   has_messages?: boolean;
   pinned?: boolean;
+  archived?: boolean;
+  archived_at?: number | null;
   unread_count?: number;
   model_ref?: string | null;
   reasoning_mode?: "auto" | "enabled" | "disabled" | null;
@@ -110,6 +112,8 @@ export interface OctopThreadHistory {
     decision?: unknown;
   }>;
   pinned?: boolean;
+  archived?: boolean;
+  archived_at?: number | null;
   model_ref?: string | null;
   reasoning_mode?: "auto" | "enabled" | "disabled" | null;
   reasoning_effort?: string | null;
@@ -145,6 +149,7 @@ export interface ThreadDeleteResult {
 export interface OctopThreadPatch {
   title?: string;
   pinned?: boolean;
+  archived?: boolean;
   contributed?: boolean;
   model_ref?: string | null;
   reasoning_mode?: "auto" | "enabled" | "disabled" | null;
@@ -152,6 +157,23 @@ export interface OctopThreadPatch {
   conversation_mode?: "ask" | "plan" | "craft" | null;
   session_mode?: string | null;
   hitl_policy?: HitlSessionPolicy | null;
+}
+
+export type ArchivedThreadScope = "all" | "workspace" | "bot" | "ungrouped";
+
+export interface ArchivedThreadItem extends OctopThread {
+  agent_id: string;
+  archived: true;
+  archived_at: number | null;
+  expert_id?: string | null;
+}
+
+export interface ArchivedThreadsResponse {
+  items: ArchivedThreadItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
 }
 
 export type ContextUsageSegmentKey =
@@ -234,6 +256,29 @@ export const octopThreadsApi = {
     request<OctopThread[]>(
       `/agents/${encodeURIComponent(agentId)}/threads?limit=${limit}`,
     ),
+
+  listArchived: (
+    params: {
+      scope?: ArchivedThreadScope;
+      workspace_id?: string;
+      agent_id?: string;
+      q?: string;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ) => {
+    const search = new URLSearchParams();
+    if (params.scope) search.set("scope", params.scope);
+    if (params.workspace_id) search.set("workspace_id", params.workspace_id);
+    if (params.agent_id) search.set("agent_id", params.agent_id);
+    if (params.q && params.q.trim()) search.set("q", params.q.trim());
+    if (params.limit != null) search.set("limit", String(params.limit));
+    if (params.offset != null) search.set("offset", String(params.offset));
+    const qs = search.toString();
+    return request<ArchivedThreadsResponse>(
+      `/threads/archived${qs ? `?${qs}` : ""}`,
+    );
+  },
 
   create: (
     agentId: string,
@@ -326,6 +371,8 @@ export const octopThreadsApi = {
       thread_id: string;
       title: string | null;
       pinned?: boolean;
+      archived?: boolean;
+      archived_at?: number | null;
       contributed?: boolean;
       owned?: boolean;
       model_ref?: string | null;

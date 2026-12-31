@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { clamp, range } from "es-toolkit";
 
 import { cn } from "../lib/utils";
 import { uiText } from "../lib/locale";
@@ -37,7 +38,7 @@ function pageList(
   totalPages: number,
 ): Array<number | "ellipsis-start" | "ellipsis-end"> {
   if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
+    return range(1, totalPages + 1);
   }
   if (current <= 4) {
     return [1, 2, 3, 4, 5, "ellipsis-end", totalPages];
@@ -92,7 +93,7 @@ export function Pagination({
 
   const goto = (page: number) => {
     if (disabled) return;
-    const next = Math.min(Math.max(1, page), totalPages);
+    const next = clamp(page, 1, totalPages);
     if (next !== current) onChange?.(next, pageSize);
   };
 

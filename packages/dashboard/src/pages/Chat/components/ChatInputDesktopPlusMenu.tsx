@@ -31,7 +31,7 @@ export function ChatInputDesktopPlusMenu({
 }) {
   const renderSubContent = (key: CompactPickerKey) => (
     <MenuSubContent
-      className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(400px,calc(100vh-16px))] w-max min-w-0 max-w-[calc(100vw-48px)] flex-col overflow-hidden"
+      className="group/flyout chat-plus-flyout-panel flex h-fit max-h-[min(400px,var(--available-height,calc(100vh-16px)))] w-max min-w-0 max-w-[min(calc(100vw-48px),var(--available-width,calc(100vw-48px)))] flex-col overflow-hidden"
       data-testid="composer-plus-panel"
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden *:min-h-0 *:flex-1">

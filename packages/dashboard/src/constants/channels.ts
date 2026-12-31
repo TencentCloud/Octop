@@ -1,3 +1,4 @@
+import { isPlainObject, mapValues, partition, uniq } from "es-toolkit";
 import { brandMark } from "@/context/branding";
 import channelCatalog from "../../../../src/octop/infra/gateway/channels/catalog.json";
 import qqIcon from "@/assets/channels/qq.svg";
@@ -60,15 +61,10 @@ export function partitionChannelKeys(
   keys: readonly ChannelKey[],
   configuredKinds: ReadonlySet<ChannelKey>,
 ): { featured: ChannelKey[]; more: ChannelKey[] } {
-  const featured: ChannelKey[] = [];
-  const more: ChannelKey[] = [];
-  for (const key of keys) {
-    if (!isCollapsedChannelKey(key) || configuredKinds.has(key)) {
-      featured.push(key);
-    } else {
-      more.push(key);
-    }
-  }
+  const [featured, more] = partition(
+    keys,
+    (key) => !isCollapsedChannelKey(key) || configuredKinds.has(key),
+  );
   return { featured, more };
 }
 
@@ -232,7 +228,7 @@ export const NEW_QQ_GROUP_CONTEXT_CONFIG = {
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
+  return isPlainObject(value);
 }
 
 /** Normalize saved config and old JSON form drafts into the typed QQ policy. */
@@ -372,7 +368,7 @@ export function normalizeChannelFieldValue(
     ) {
       throw new Error("Invalid channel ID");
     }
-    return [...new Set(entries.map(String))];
+    return uniq(entries.map(String));
   }
   if (fieldName !== "group_context") return value;
   return normalizeQqGroupContextConfig(value);
@@ -380,11 +376,8 @@ export function normalizeChannelFieldValue(
 
 /** Required field names per kind — used for "missing creds" UX. */
 export const REQUIRED_CREDENTIALS: Partial<Record<ChannelKey, string[]>> =
-  Object.fromEntries(
-    Object.entries(CHANNEL_FIELDS).map(([key, fields]) => [
-      key,
-      (fields ?? []).filter((f) => f.required).map((f) => f.name),
-    ]),
+  mapValues(CHANNEL_FIELDS, (fields) =>
+    (fields ?? []).filter((f) => f.required).map((f) => f.name),
   );
 
 /** Whether a config blob has all required credentials for the given kind. */

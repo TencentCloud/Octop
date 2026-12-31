@@ -1,3 +1,4 @@
+import { sumBy } from "es-toolkit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -7,6 +8,7 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  cn,
   useCommittedRef,
 } from "@octop/ui";
 import { Archive } from "lucide-react";
@@ -17,9 +19,8 @@ import {
 } from "@/api/modules/octopThreads";
 import { isPendingThread } from "../hooks/useSessions";
 import { contextUsedPercent } from "../hooks/useChatContextWindow";
+import { formatCompactTokens } from "../utils/formatTokens";
 
-const LEGEND_ITEM_CLASS =
-  "grid grid-cols-[10px_1fr_auto] items-center gap-2 text-[12px] text-muted-foreground";
 const RING_BTN_CLASS =
   "relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-transparent bg-transparent p-0 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2";
 
@@ -41,12 +42,6 @@ const SEGMENT_COLORS: Record<ContextUsageSegmentKey, string> = {
 };
 
 const DECISION_SAVED_COLOR = "#fb923c";
-
-function formatTokenK(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
-  return String(n);
-}
 
 interface ContextWindowRingProps {
   usedTokens: number | null;
@@ -234,8 +229,8 @@ export default function ContextWindowRing({
   }, [ringUsed, ringMax]);
 
   const tooltip = t("chat.contextWindow.tooltip", {
-    used: formatTokenK(ringUsed),
-    max: formatTokenK(ringMax),
+    used: formatCompactTokens(ringUsed),
+    max: formatCompactTokens(ringMax),
     percent: usedPct,
   });
 
@@ -262,22 +257,154 @@ export default function ContextWindowRing({
             { key: "conversation", tokens: displayUsed },
           ] as ContextUsageBreakdown["segments"])
         : display.segments;
-  const segmentTotal = segments.reduce((sum, item) => sum + item.tokens, 0);
+  const segmentTotal = sumBy(segments, (item) => item.tokens);
   // The legend row matches 本会话累计. The snapshot field is only the latest
   // model call, which is much smaller once a turn has called the model again.
   const savedTokens =
     decisionSaved > 0 ? decisionSaved : (breakdown?.decision_saved ?? 0);
 
+  const displayRatio =
+    displayMax > 0 ? Math.min(displayUsed / displayMax, 1) : 0;
+  const headerRingDashOffset = inlineCircumference * (1 - displayRatio);
+
   const popoverContent = (
     <div className="w-70 px-4 py-3.5 max-md:w-full max-md:p-0">
-      <div className="mb-0.5 flex items-center justify-between gap-2">
-        <div className="text-[13px] font-semibold text-muted-foreground">
-          {t("chat.contextWindow.breakdownTitle")}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-foreground">
+          <svg
+            className="block size-3.5 shrink-0"
+            viewBox="0 0 18 18"
+            aria-hidden
+          >
+            <circle
+              cx="9"
+              cy="9"
+              r={INLINE_RING_RADIUS}
+              fill="none"
+              stroke="currentColor"
+              strokeOpacity="0.22"
+              strokeWidth="2"
+            />
+            <circle
+              cx="9"
+              cy="9"
+              r={INLINE_RING_RADIUS}
+              fill="none"
+              stroke={displayUsed > 0 ? strokeColor : "none"}
+              strokeWidth="2"
+              strokeDasharray={inlineCircumference}
+              strokeDashoffset={headerRingDashOffset}
+              strokeLinecap="round"
+              transform="rotate(-90 9 9)"
+            />
+          </svg>
+          <span>{t("chat.contextWindow.breakdownTitle")}</span>
         </div>
-        {onCompact ? (
+        <div className="shrink-0 text-[13px] font-semibold tabular-nums text-foreground">
+          ~{formatCompactTokens(displayUsed)} /{" "}
+          {formatCompactTokens(displayMax)}
+        </div>
+      </div>
+      <div className="mt-2.5 border-t border-border pt-2.5">
+        {loading ? (
+          <div className="flex justify-center px-0 py-4">
+            <Spin size="small" />
+          </div>
+        ) : (
+          <>
+            <div className="mb-2 flex items-center justify-between gap-4 text-[12px] leading-4">
+              <span className="text-muted-foreground">
+                {t("chat.contextWindow.breakdownPercent", {
+                  percent: displayPct,
+                })}
+              </span>
+            </div>
+            <div
+              className="mb-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-(--border)"
+              role="img"
+              aria-label={t("chat.contextWindow.breakdownTitle")}
+            >
+              {segmentTotal > 0 ? (
+                segments.map((segment) => (
+                  <span
+                    key={segment.key}
+                    className="h-full min-w-0.5"
+                    style={{
+                      // Provider input usage owns the total bar width. Segment
+                      // estimates contribute only their relative composition.
+                      flexGrow: (displayUsed * segment.tokens) / segmentTotal,
+                      background: SEGMENT_COLORS[segment.key],
+                    }}
+                  />
+                ))
+              ) : (
+                <span
+                  className="h-full min-w-0.5"
+                  style={{
+                    flexGrow: displayUsed,
+                    background: strokeColor,
+                  }}
+                />
+              )}
+              <span
+                className="h-full bg-transparent"
+                style={{ flexGrow: Math.max(displayMax - displayUsed, 0) }}
+              />
+            </div>
+            <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 text-[12px] leading-4">
+              {segments.map((segment) => (
+                <div key={segment.key} className="contents">
+                  <dt className="flex min-w-0 items-center gap-2 text-muted-foreground">
+                    <span
+                      className="size-2 shrink-0 rounded-[2px]"
+                      style={{ background: SEGMENT_COLORS[segment.key] }}
+                    />
+                    <span>
+                      {t(`chat.contextWindow.segments.${segment.key}`)}
+                    </span>
+                  </dt>
+                  <dd className="text-right tabular-nums text-foreground">
+                    ~{formatCompactTokens(segment.tokens)}
+                  </dd>
+                </div>
+              ))}
+              {segments.length === 0 ? (
+                <div className="contents">
+                  <dt className="col-span-full text-muted-foreground">
+                    {tooltip}
+                  </dt>
+                </div>
+              ) : null}
+              {savedTokens > 0 ? (
+                <div className="contents">
+                  <dt className="flex min-w-0 items-center gap-2 text-muted-foreground">
+                    <span
+                      className="size-2 shrink-0 rounded-[2px]"
+                      style={{ background: DECISION_SAVED_COLOR }}
+                    />
+                    <span>{t("chat.contextWindow.decisionSaved")}</span>
+                  </dt>
+                  <dd className="text-right tabular-nums text-foreground">
+                    ~{formatCompactTokens(savedTokens)}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+            {!showPercentLabel || usageEstimated ? (
+              <div className="mt-2.5 text-[11px] leading-4 text-muted-foreground">
+                {usageEstimated
+                  ? t("chat.contextWindow.estimateHint")
+                  : t("chat.contextWindow.breakdownHint")}
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+      {onCompact ? (
+        <div className="mt-2.5 border-t border-border pt-2.5">
           <button
             type="button"
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-45"
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-transparent px-2.5 py-1.5 text-[12px] font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
             disabled={compactDisabled || !threadId || isPendingThread(threadId)}
             onClick={() => {
               cacheRef.current = null;
@@ -285,94 +412,15 @@ export default function ContextWindowRing({
               onCompact();
             }}
           >
-            <Archive size={12} strokeWidth={1.7} aria-hidden />
+            <Archive
+              className="size-3.5 shrink-0"
+              strokeWidth={1.7}
+              aria-hidden
+            />
             <span>{t("chat.contextWindow.compactAction")}</span>
           </button>
-        ) : null}
-      </div>
-      <div className="mb-1 text-[12px] text-muted-foreground">
-        {t("chat.contextWindow.breakdownPercent", { percent: displayPct })}
-      </div>
-      <div className="mb-3 text-[11px] leading-[1.4] text-muted-foreground opacity-90">
-        {usageEstimated
-          ? t("chat.contextWindow.estimateHint")
-          : t("chat.contextWindow.breakdownHint")}
-      </div>
-      {loading ? (
-        <div className="flex justify-center px-0 py-4">
-          <Spin size="small" />
         </div>
-      ) : (
-        <>
-          <div
-            className="mb-3 flex h-2 w-full overflow-hidden rounded-full bg-(--border)"
-            role="img"
-            aria-label={t("chat.contextWindow.breakdownTitle")}
-          >
-            {segmentTotal > 0 ? (
-              segments.map((segment) => (
-                <span
-                  key={segment.key}
-                  className="h-full min-w-0.5"
-                  style={{
-                    // Provider input usage owns the total bar width. Segment
-                    // estimates contribute only their relative composition.
-                    flexGrow: (displayUsed * segment.tokens) / segmentTotal,
-                    background: SEGMENT_COLORS[segment.key],
-                  }}
-                />
-              ))
-            ) : (
-              <span
-                className="h-full min-w-0.5"
-                style={{
-                  flexGrow: displayUsed,
-                  background: strokeColor,
-                }}
-              />
-            )}
-            <span
-              className="h-full bg-transparent"
-              style={{ flexGrow: Math.max(displayMax - displayUsed, 0) }}
-            />
-          </div>
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {segments.map((segment) => (
-              <li key={segment.key} className={LEGEND_ITEM_CLASS}>
-                <span
-                  className="size-2.5 shrink-0 rounded-[2px]"
-                  style={{ background: SEGMENT_COLORS[segment.key] }}
-                />
-                <span className="min-w-0 only:col-span-full">
-                  {t(`chat.contextWindow.segments.${segment.key}`)}
-                </span>
-                <span className="tabular-nums text-muted-foreground">
-                  ~{formatTokenK(segment.tokens)}
-                </span>
-              </li>
-            ))}
-            {segments.length === 0 && (
-              <li className={LEGEND_ITEM_CLASS}>
-                <span className="min-w-0 only:col-span-full">{tooltip}</span>
-              </li>
-            )}
-            {savedTokens > 0 ? (
-              <li className={LEGEND_ITEM_CLASS}>
-                <span
-                  className="size-2.5 shrink-0 rounded-[2px]"
-                  style={{ background: DECISION_SAVED_COLOR }}
-                />
-                <span className="min-w-0 only:col-span-full">
-                  {t("chat.contextWindow.decisionSaved")}
-                </span>
-                <span className="tabular-nums text-muted-foreground">
-                  ~{formatTokenK(savedTokens)}
-                </span>
-              </li>
-            ) : null}
-          </ul>
-        </>
-      )}
+      ) : null}
     </div>
   );
 
@@ -444,7 +492,7 @@ export default function ContextWindowRing({
   );
 
   const triggerClass = showPercentLabel
-    ? INLINE_RING_BTN_CLASS
+    ? cn(INLINE_RING_BTN_CLASS, open && "bg-background/80 text-foreground")
     : RING_BTN_CLASS;
 
   const ring = (

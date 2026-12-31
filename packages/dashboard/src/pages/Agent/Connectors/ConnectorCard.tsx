@@ -69,7 +69,10 @@ export const ConnectorCard = memo(function ConnectorCard({
       onKeyDown={(e) => e.key === "Enter" && openTarget()}
     >
       <OctopCardHeader>
-        <OctopCardIcon style={{ color: accent, background: "transparent" }}>
+        <OctopCardIcon
+          className="bg-transparent after:hidden dark:bg-transparent"
+          style={{ color: accent }}
+        >
           <ConnectorLogo kind={entry.kind} icon={entry.icon} size={44} />
         </OctopCardIcon>
         <OctopCardTitleBlock>

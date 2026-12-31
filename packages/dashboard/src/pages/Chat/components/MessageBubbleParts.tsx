@@ -12,6 +12,7 @@ import {
   workspacePathFromAccessUrl,
 } from "@/utils/toolMediaBlocks";
 import { copyText } from "@/utils/copyText";
+import { MESSAGE_IMAGE_DRAG_MIME } from "../utils/droppedFiles";
 import { MessageFileCard } from "./MessageFileCard";
 import {
   DefaultToolRenderer,
@@ -51,7 +52,7 @@ const TOOL_UI_RENDERER_WRAP_CLASS =
   "group/tool-wrap relative box-border block w-full min-w-0 max-w-full";
 
 export const ERROR_RETRY_BTN_CLASS =
-  "h-7 gap-1.5 border-primary/35 text-xs text-primary hover:bg-primary/10 hover:text-primary";
+  "h-7 gap-1.5 border-border/70 bg-background/50 text-xs text-foreground hover:bg-accent hover:text-foreground";
 
 export const ASSISTANT_MSG_ACTION_BTN_CLASS =
   "size-6 rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground max-md:size-7 [&_svg]:size-[13px]!";
@@ -192,20 +193,37 @@ function RefreshableImage({
   }
 
   return (
-    <Image
-      key={`${src}-${idx}`}
-      src={src}
-      alt={filename || `image-${idx}`}
-      className="max-h-75 max-w-[min(300px,80vw)] cursor-pointer rounded-[18px] object-contain shadow-[0_14px_28px_rgba(15,23,42,0.08)]"
-      width="auto"
-      style={{
-        maxWidth: 300,
-        maxHeight: 300,
-        borderRadius: 8,
-        objectFit: "contain",
+    <div
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.setData(
+          MESSAGE_IMAGE_DRAG_MIME,
+          JSON.stringify({
+            url: resolvedUrl,
+            filename,
+            workspacePath,
+            mediaType,
+          }),
+        );
       }}
-      onError={handleError}
-    />
+      className="inline-block"
+    >
+      <Image
+        key={`${src}-${idx}`}
+        src={src}
+        alt={filename || `image-${idx}`}
+        className="max-h-40 max-w-[min(300px,80vw)] cursor-pointer rounded-[12px] object-contain shadow-[0_14px_28px_rgba(15,23,42,0.08)]"
+        width="auto"
+        style={{
+          maxWidth: 300,
+          maxHeight: 160,
+          borderRadius: 8,
+          objectFit: "contain",
+        }}
+        onError={handleError}
+      />
+    </div>
   );
 }
 
@@ -458,6 +476,7 @@ function toolUiDockLabel(
 export function ToolDetailsInline({
   toolData,
   isStreaming,
+  durationMs,
   onAcpPermissionSelect,
   hideMediaPreview = false,
   agentId = null,
@@ -465,6 +484,7 @@ export function ToolDetailsInline({
 }: {
   toolData: NonNullable<ChatMessage["toolData"]>;
   isStreaming: boolean;
+  durationMs?: number;
   onAcpPermissionSelect?: (message: string) => void;
   hideMediaPreview?: boolean;
   agentId?: string | null;
@@ -530,6 +550,7 @@ export function ToolDetailsInline({
         ? createPluginUiHost(registration.pluginId)
         : builtinPluginHost,
     output: toolData.output,
+    durationMs,
     isStreaming,
     hideMediaPreview,
     onAcpPermissionSelect,

@@ -1,3 +1,4 @@
+import { useTitle } from "ahooks";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -70,13 +71,9 @@ export default function SharePage() {
       : t("chat.sharePage.fallbackTitle");
 
   const { page_title: pageTitle } = useBranding();
-  useEffect(() => {
-    const previous = document.title;
-    document.title = pageTitle ? `${title} · ${pageTitle}` : title;
-    return () => {
-      document.title = previous;
-    };
-  }, [title, pageTitle]);
+  useTitle(pageTitle ? `${title} · ${pageTitle}` : title, {
+    restoreOnUnmount: true,
+  });
 
   const groups = useMemo(() => {
     if (state.kind !== "ready") return [];

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 from typing import Any
 
 from octop_harness import HarnessAgentConfig
@@ -21,6 +22,8 @@ from octop.infra.utils.locale import DEFAULT_LOCALE, resolve_user_locale
 logger = logging.getLogger(__name__)
 
 PROJECT_RUNTIME_PREFIX = "ws_"
+UNGROUPED_RUNTIME_PREFIX = "ws_ungrouped_"
+_UNGROUPED_RUNTIME_RE = re.compile(r"^ws_ungrouped_([1-9]\d*)$")
 _MAX_SOUL_CHARS = 8000
 _MAX_MEMORY_CHARS = 4000
 _MAX_SKILL_ENTRIES = 32
@@ -28,11 +31,46 @@ _NEUTRAL_PROJECT_PROMPT = (
     "You are a concise, capable AI engineering assistant working inside a project workspace. "
     "Follow repository conventions, inspect existing files before editing, and keep changes minimal and verifiable."
 )
+_NEUTRAL_UNGROUPED_PROMPT = (
+    "You are a concise, capable AI assistant. "
+    "Answer clearly, ask clarifying questions when helpful, and keep outputs accurate and well-structured."
+)
+
+
+def ungrouped_runtime_id(user_id: int) -> str:
+    """Return the neutral ungrouped runtime id scoped to *user_id*."""
+    return f"{UNGROUPED_RUNTIME_PREFIX}{user_id}"
+
+
+def parse_ungrouped_runtime_user_id(runtime_id: str | None) -> int | None:
+    """Extract the owning ``user_id`` from a ``ws_ungrouped_<uid>`` runtime id."""
+    rid = (runtime_id or "").strip()
+    match = _UNGROUPED_RUNTIME_RE.match(rid)
+    if match is None:
+        return None
+    return int(match.group(1))
+
+
+def is_ungrouped_runtime_id(runtime_id: str | None) -> bool:
+    """Return True when *runtime_id* identifies a per-user neutral ungrouped runtime."""
+    return parse_ungrouped_runtime_user_id(runtime_id) is not None
+
+
+def require_ungrouped_runtime_access(runtime_id: str, *, user_id: int) -> int:
+    """Validate *runtime_id* is a valid ``ws_ungrouped_<uid>`` owned by *user_id*."""
+    owner_uid = parse_ungrouped_runtime_user_id(runtime_id)
+    if owner_uid is None:
+        raise OctopError(ErrorCode.NOT_FOUND, f"ungrouped runtime {runtime_id!r} not found")
+    if owner_uid != user_id:
+        raise OctopError(ErrorCode.FORBIDDEN, "ungrouped runtime not owned by user")
+    return owner_uid
 
 
 def is_project_runtime_id(runtime_id: str | None, workspace_repo: Any | None = None) -> bool:
     """Return True when *runtime_id* identifies a decoupled project workspace runtime."""
     rid = (runtime_id or "").strip()
+    if is_ungrouped_runtime_id(rid):
+        return True
     if not rid.startswith(PROJECT_RUNTIME_PREFIX):
         return False
     if workspace_repo is None:
@@ -43,19 +81,109 @@ def is_project_runtime_id(runtime_id: str | None, workspace_repo: Any | None = N
         return False
 
 
-def project_backend_workspace(manager: Any, ws_row: WorkspaceRow) -> Any:
-    """Construct a :class:`BackendWorkspace` rooted at the project's isolated data dir."""
+def _local_project_data_workspace(manager: Any, data_key: str) -> Any:
+    """Construct a :class:`BackendWorkspace` rooted at ``project-data/<data_key>``."""
     from octop_harness.backends.workspace import BackendWorkspace  # noqa: PLC0415
 
     from octop.infra.backend.compat import adapt_backend_protocol  # noqa: PLC0415
     from octop.infra.backend.resolve_backend import resolve_octop_backend  # noqa: PLC0415
 
-    project_data_dir = manager._paths.ensure_project_data_dir(ws_row.workspace_id)
+    project_data_dir = manager._paths.ensure_project_data_dir(data_key)
     backend_spec = default_home_local_backend()
     return BackendWorkspace(
         adapt_backend_protocol(resolve_octop_backend(backend_spec, workspace_dir=project_data_dir)),
         project_data_dir,
         system_files_path=".octop",
+    )
+
+
+def project_backend_workspace(manager: Any, ws_row: WorkspaceRow) -> Any:
+    """Construct a :class:`BackendWorkspace` rooted at the project's isolated data dir."""
+    return _local_project_data_workspace(manager, ws_row.workspace_id)
+
+
+def ungrouped_backend_workspace(manager: Any, runtime_id: str) -> Any:
+    """Construct a :class:`BackendWorkspace` rooted at the user's neutral ungrouped data dir."""
+    return _local_project_data_workspace(manager, runtime_id)
+
+
+def build_ungrouped_harness_config(
+    manager: Any,
+    *,
+    runtime_id: str,
+    user_id: int,
+) -> HarnessAgentConfig:
+    """Build a neutral :class:`HarnessAgentConfig` for ungrouped chats owned by *user_id*."""
+    from octop.infra.agents.middleware.binary_read_guard import BinaryReadGuardMiddleware
+    from octop.infra.agents.middleware.octop_ui_offload import OctopUiOffloadMiddleware
+    from octop.infra.agents.middleware.project_workspace import ProjectWorkspaceMiddleware
+    from octop.infra.agents.middleware.reasoning import ReasoningRequestMiddleware
+    from octop.infra.agents.middleware.thread_artifacts import ThreadArtifactsMiddleware
+    from octop.infra.agents.middleware.token_quota import TokenQuotaMiddleware
+    from octop.infra.agents.middleware.workspace_image import WorkspaceImageMaterializeMiddleware
+    from octop.infra.knowledge.hint import KnowledgeSearchHintMiddleware
+    from octop.infra.knowledge.tools import KnowledgeToolServices, build_knowledge_tools
+
+    project_data_dir = manager._paths.ensure_project_data_dir(runtime_id)
+    ws = ungrouped_backend_workspace(manager, runtime_id)
+    locale = (
+        resolve_user_locale(user_repo=manager._repos.user_repo, user_id=user_id)
+        if user_id > 0
+        else DEFAULT_LOCALE
+    )
+    inbound_dir = str(project_data_dir / "inbound")
+
+    knowledge_tools = build_knowledge_tools(KnowledgeToolServices(manager))
+    from octop.infra.agents.octop_api import build_octop_api_tool  # noqa: PLC0415
+
+    api_tools = [build_octop_api_tool(manager._repos)]
+
+    middleware: list[Any] = [
+        TokenQuotaMiddleware(
+            policy_repo=manager._repos.user_policy_repo,
+            usage_repo=manager._repos.usage_repo,
+        ),
+        ReasoningRequestMiddleware(),
+        ProjectWorkspaceMiddleware(workspace=ws, inbound_dir=inbound_dir),
+        KnowledgeSearchHintMiddleware(),
+        BinaryReadGuardMiddleware(),
+        WorkspaceImageMaterializeMiddleware(workspace=ws, locale=locale),
+        ThreadArtifactsMiddleware(
+            thread_repo=manager._repos.thread_repo,
+            workspace_dir=project_data_dir,
+            agent_id=runtime_id,
+        ),
+        OctopUiOffloadMiddleware(),
+    ]
+
+    default_model = manager._resolve_configured_fallback_model_ref()
+    memory_kwargs: dict[str, Any] = {}
+    try:
+        from octop.infra.agents.manager import _resolve_memory_backend_kwargs  # noqa: PLC0415
+
+        memory_kwargs = _resolve_memory_backend_kwargs(
+            {},
+            workspace_dir=project_data_dir,
+            config=manager._config,
+        )
+    except Exception:
+        logger.debug("ungrouped memory backend kwargs fallback for %s", runtime_id)
+
+    return HarnessAgentConfig(
+        name=runtime_id,
+        workspace_dir=project_data_dir,
+        system_files_path=".octop",
+        language=locale,
+        default_model=default_model,
+        system_prompt=_NEUTRAL_UNGROUPED_PROMPT,
+        backend=default_home_local_backend(),
+        mcp_server_configs={},
+        tools=[*knowledge_tools, *api_tools] or None,
+        middleware=middleware,
+        bootstrap_enabled=False,
+        default_timezone=manager._config.default_timezone,
+        media_generation=manager._media_generation.harness_config(),
+        **memory_kwargs,
     )
 
 

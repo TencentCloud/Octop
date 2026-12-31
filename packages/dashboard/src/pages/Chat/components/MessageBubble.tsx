@@ -1,4 +1,13 @@
-import { memo, useMemo, useState, useCallback, useRef, useEffect } from "react";
+import { clamp } from "es-toolkit";
+import {
+  memo,
+  useMemo,
+  useState,
+  useCallback,
+  useRef,
+  useEffect,
+  type ReactNode,
+} from "react";
 import {
   Tooltip,
   Button,
@@ -25,6 +34,7 @@ import {
   formatChatStreamError,
   isChatStreamError,
 } from "@/utils/chatStreamError";
+import { useLayoutMode } from "@/context/LayoutModeContext";
 import AskQuestionCard from "@/components/hitl/AskQuestionCard";
 import { isConnectorAuthError } from "./ConnectorAuthAction";
 import HitlApprovalCard from "@/components/hitl/HitlApprovalCard";
@@ -72,6 +82,7 @@ interface MessageBubbleProps {
   forkDisabled?: boolean;
   forkDisabledHint?: string;
   onHitlDecision?: HitlDecisionHandler;
+  onAskDismiss?: (actions: unknown[], pendingId?: string) => void;
   compact?: boolean;
   groupPosition?: "first" | "middle" | "last" | "only";
   showAvatar?: boolean;
@@ -79,6 +90,8 @@ interface MessageBubbleProps {
   shellCommandDisabled?: boolean;
   shellCommandDisabledTitle?: string;
   readAloud?: boolean;
+  /** Turn-level outcome (e.g. 「已停止」) shown just above the action row. */
+  statusNotice?: ReactNode;
 }
 
 function MessageBubble({
@@ -93,6 +106,7 @@ function MessageBubble({
   forkDisabled,
   forkDisabledHint,
   onHitlDecision,
+  onAskDismiss,
   compact,
   groupPosition = "only",
   showAvatar = true,
@@ -100,8 +114,10 @@ function MessageBubble({
   shellCommandDisabled,
   shellCommandDisabledTitle,
   readAloud = true,
+  statusNotice,
 }: MessageBubbleProps) {
   const { t } = useTranslation();
+  const { layoutMode } = useLayoutMode();
   const serverTimezone = useServerTimezone();
   const user = useCurrentUser();
   const isOwnMessage =
@@ -181,7 +197,7 @@ function MessageBubble({
     const el = editTextareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 120), 360)}px`;
+    el.style.height = `${clamp(el.scrollHeight, 120, 360)}px`;
   }, [isEditing, editText]);
 
   const showTurnUsage = hasTurnUsage(message);
@@ -202,8 +218,12 @@ function MessageBubble({
     const actions = message.hitlData.action_requests ?? [];
     const hitlStatus = message.hitlData.status ?? "pending";
     if (isAskHitl(actions)) {
-      if (hitlStatus === "pending" && message.hitlData.pending_id) return null;
+      const minimal = layoutMode === "project";
+      if (!minimal && hitlStatus === "pending" && message.hitlData.pending_id) {
+        return null;
+      }
       const questions = extractAskQuestions(actions);
+      const pendingId = message.hitlData.pending_id;
       return (
         <div
           className={cn(
@@ -213,7 +233,31 @@ function MessageBubble({
           )}
         >
           <div className={ASSISTANT_BUBBLE_CONTENT_CLASS}>
-            <AskQuestionCard questions={questions} status={hitlStatus} />
+            <AskQuestionCard
+              key={pendingId || message.id}
+              questions={questions}
+              status={hitlStatus}
+              answer={message.hitlData.answer}
+              variant={minimal ? "minimal" : "default"}
+              onSubmit={
+                minimal && hitlStatus === "pending" && onHitlDecision
+                  ? (answer) =>
+                      onHitlDecision(
+                        actions.map(() => ({
+                          type: "respond",
+                          message: answer,
+                        })),
+                        undefined,
+                        pendingId,
+                      )
+                  : undefined
+              }
+              onDismiss={
+                minimal && hitlStatus === "pending" && onAskDismiss
+                  ? () => onAskDismiss(actions, pendingId)
+                  : undefined
+              }
+            />
           </div>
         </div>
       );
@@ -449,6 +493,11 @@ function MessageBubble({
             )}
           </div>
         )}
+        {statusNotice ? (
+          <div data-slot="turn-status-notice" className="mt-2 min-w-0">
+            {statusNotice}
+          </div>
+        ) : null}
         {showMetaRow && (
           <MessageBubbleMetaRow
             message={message}

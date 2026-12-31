@@ -7,3 +7,10 @@
  * (MainLayout) decides that opening one also brings the other back.
  */
 export const EXPAND_CHAT_RAIL_EVENT = "octop:expand-chat-rail";
+
+export const FOCUS_CHAT_COMPOSER_EVENT = "octop:focus-chat-composer";
+
+export function dispatchFocusChatComposer(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(FOCUS_CHAT_COMPOSER_EVENT));
+}

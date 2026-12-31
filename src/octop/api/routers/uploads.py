@@ -102,31 +102,40 @@ async def upload_project_chat_attachment(
     import asyncio  # noqa: PLC0415
 
     from octop.api.common.project_workspace import resolve_user_project_workspace  # noqa: PLC0415
-    from octop.infra.agents.project_runtime import project_backend_workspace  # noqa: PLC0415
+    from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+        is_ungrouped_runtime_id,
+        project_backend_workspace,
+        require_ungrouped_runtime_access,
+        ungrouped_backend_workspace,
+    )
 
-    resolved = await asyncio.to_thread(
-        resolve_user_project_workspace,
-        workspace_id,
-        user_id=user.id,
-        server=server,
-        instantiate_backend=False,
-    )
-    ws_row = resolved.row
-    use_shared = bool(
-        resolved.capabilities.is_cluster_shared
-        and ws_row.storage_kind in {"remote_storage", "sandbox"}
-    )
-    if use_shared:
-        live_resolved = await asyncio.to_thread(
+    if is_ungrouped_runtime_id(workspace_id):
+        require_ungrouped_runtime_access(workspace_id, user_id=user.id)
+        ws = ungrouped_backend_workspace(server.app_runtime.agent_registry, workspace_id)
+    else:
+        resolved = await asyncio.to_thread(
             resolve_user_project_workspace,
             workspace_id,
             user_id=user.id,
             server=server,
-            instantiate_backend=True,
+            instantiate_backend=False,
         )
-        ws = live_resolved.workspace
-    else:
-        ws = project_backend_workspace(server.app_runtime.agent_registry, ws_row)
+        ws_row = resolved.row
+        use_shared = bool(
+            resolved.capabilities.is_cluster_shared
+            and ws_row.storage_kind in {"remote_storage", "sandbox"}
+        )
+        if use_shared:
+            live_resolved = await asyncio.to_thread(
+                resolve_user_project_workspace,
+                workspace_id,
+                user_id=user.id,
+                server=server,
+                instantiate_backend=True,
+            )
+            ws = live_resolved.workspace
+        else:
+            ws = project_backend_workspace(server.app_runtime.agent_registry, ws_row)
     max_bytes = (
         int(server.services.config.max_upload_bytes) if server.services is not None else None
     )
@@ -174,36 +183,45 @@ async def get_project_chat_media(
     from fastapi.responses import StreamingResponse  # noqa: PLC0415
 
     from octop.api.common.project_workspace import resolve_user_project_workspace  # noqa: PLC0415
-    from octop.infra.agents.project_runtime import project_backend_workspace  # noqa: PLC0415
+    from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+        is_ungrouped_runtime_id,
+        project_backend_workspace,
+        require_ungrouped_runtime_access,
+        ungrouped_backend_workspace,
+    )
     from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
     from octop.infra.gateway.media.inbound_store import inbound_rel_path  # noqa: PLC0415
 
-    resolved = await asyncio.to_thread(
-        resolve_user_project_workspace,
-        workspace_id,
-        user_id=user.id,
-        server=server,
-        instantiate_backend=False,
-    )
-    ws_row = resolved.row
     rel = inbound_rel_path(path.strip())
     if not rel or ".." in Path(rel).parts:
         raise OctopError(ErrorCode.FORBIDDEN, "invalid attachment path")
-    use_shared = bool(
-        resolved.capabilities.is_cluster_shared
-        and ws_row.storage_kind in {"remote_storage", "sandbox"}
-    )
-    if use_shared:
-        live_resolved = await asyncio.to_thread(
+    if is_ungrouped_runtime_id(workspace_id):
+        require_ungrouped_runtime_access(workspace_id, user_id=user.id)
+        ws = ungrouped_backend_workspace(server.app_runtime.agent_registry, workspace_id)
+    else:
+        resolved = await asyncio.to_thread(
             resolve_user_project_workspace,
             workspace_id,
             user_id=user.id,
             server=server,
-            instantiate_backend=True,
+            instantiate_backend=False,
         )
-        ws = live_resolved.workspace
-    else:
-        ws = project_backend_workspace(server.app_runtime.agent_registry, ws_row)
+        ws_row = resolved.row
+        use_shared = bool(
+            resolved.capabilities.is_cluster_shared
+            and ws_row.storage_kind in {"remote_storage", "sandbox"}
+        )
+        if use_shared:
+            live_resolved = await asyncio.to_thread(
+                resolve_user_project_workspace,
+                workspace_id,
+                user_id=user.id,
+                server=server,
+                instantiate_backend=True,
+            )
+            ws = live_resolved.workspace
+        else:
+            ws = project_backend_workspace(server.app_runtime.agent_registry, ws_row)
     data = await ws.adownload_bytes(rel)
     if data is None:
         raise OctopError(ErrorCode.NOT_FOUND, f"attachment {rel!r} not found")

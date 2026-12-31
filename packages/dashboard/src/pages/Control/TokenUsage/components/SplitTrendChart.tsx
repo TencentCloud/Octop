@@ -1,3 +1,4 @@
+import { clamp, sum, sumBy } from "es-toolkit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Empty, cn } from "@octop/ui";
 import { BarChart3, TrendingUp } from "lucide-react";
@@ -84,7 +85,7 @@ function seriesTotalForMetric(
 ): number {
   if (metric === "tokens") return s.total_tokens;
   if (metric === "calls") return s.calls;
-  return seriesValuesForMetric(s, metric).reduce((acc, v) => acc + v, 0);
+  return sum(seriesValuesForMetric(s, metric));
 }
 
 export function SplitTrendChart({
@@ -171,7 +172,7 @@ export function SplitTrendChart({
 
   const dayTotals = useMemo(() => {
     return days.map((_, dIdx) =>
-      visibleSeries.reduce((acc, s) => acc + (s.values[dIdx] || 0), 0),
+      sumBy(visibleSeries, (s) => s.values[dIdx] || 0),
     );
   }, [days, visibleSeries]);
 
@@ -224,7 +225,7 @@ export function SplitTrendChart({
   }, [days, dayTotals, baselineY, xForIndex, yForValue]);
 
   const slotW = days.length > 0 ? plotW / days.length : plotW;
-  const barW = Math.max(4, Math.min(12, slotW * 0.42));
+  const barW = clamp(slotW * 0.42, 4, 12);
 
   const displaySeriesLabel = useCallback(
     (s: UsageTrendSeries): string => {
@@ -565,7 +566,7 @@ export function SplitTrendChart({
                 <div
                   className="pointer-events-none absolute top-2 z-5 max-w-62 min-w-44 -translate-x-1/2 rounded-[9px] border border-border bg-card px-2.75 py-2.25 shadow-md"
                   style={{
-                    left: `${Math.min(Math.max((xForIndex(hoverIdx) / W) * 100, 18), 76)}%`,
+                    left: `${clamp((xForIndex(hoverIdx) / W) * 100, 18, 76)}%`,
                   }}
                 >
                   <div className="mb-1.5 flex items-center justify-between gap-3 border-b border-border pb-1.5 text-xs text-foreground tabular-nums">

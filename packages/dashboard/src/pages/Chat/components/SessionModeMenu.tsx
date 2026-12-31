@@ -41,7 +41,7 @@ export function SessionModeMenu({
   onChange: (modeId: string) => void;
 }) {
   return (
-    <div className="flex w-[280px] max-w-[min(320px,calc(100vw-48px))] min-w-[260px] flex-col gap-0.5 p-1.5 group-[]/flyout:w-full group-[]/flyout:min-w-0 group-[]/flyout:p-0">
+    <div className="flex w-[280px] max-w-[min(320px,calc(100vw-48px))] min-w-[260px] flex-col gap-0.5 p-1.5 group-[]/flyout:w-full group-[]/flyout:min-w-0 group-[]/flyout:p-0 group-[]/fullwidth:grid group-[]/fullwidth:w-full group-[]/fullwidth:max-w-none group-[]/fullwidth:min-w-0 group-[]/fullwidth:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] group-[]/fullwidth:gap-1.5 group-[]/fullwidth:p-1.5">
       {modes.map((mode) => {
         const Icon = sessionModeIcon(mode.id);
         const active = modeId === mode.id;

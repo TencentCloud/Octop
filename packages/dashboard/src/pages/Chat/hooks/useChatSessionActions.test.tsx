@@ -156,4 +156,32 @@ describe("navigateToAgent", () => {
     });
     expect(navigateMock).toHaveBeenCalledWith("/projects/ws_1");
   });
+
+  it("uses newChatAgentId for /new on a legacy expert thread inside a workspace", async () => {
+    const { result } = renderHook(
+      () =>
+        useChatSessionActions({
+          chatBasePath: "/projects",
+          resolvedAgentId: "coder",
+          newChatAgentId: "ws_1",
+          activeThreadId: THREAD,
+          sessions: [],
+          isMobile: false,
+          setActiveAgent: vi.fn(),
+          setSidebarOpen: vi.fn(),
+          setSelectedModel: vi.fn(),
+          setHasBrowserTool: vi.fn(),
+          deleteSession: vi.fn().mockResolvedValue(true),
+          clearMessages: vi.fn(),
+          resetNavForAgentSwitch: vi.fn(),
+          markInitialNavDone: vi.fn(),
+        }),
+      { wrapper },
+    );
+
+    await act(async () => {
+      result.current.handleNewChat();
+    });
+    expect(navigateMock).toHaveBeenCalledWith("/projects/ws_1");
+  });
 });

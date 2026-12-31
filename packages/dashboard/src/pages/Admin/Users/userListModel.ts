@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useInterval } from "ahooks";
+import { useState } from "react";
 
 import type { TFunction } from "i18next";
 import { type UserRole } from "@/api/modules/userRoles";
@@ -118,14 +119,10 @@ export function policyFieldsFromRole(
 
 export function useNowSeconds(active: boolean): number {
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
-  useEffect(() => {
-    if (!active) return;
-    const id = window.setInterval(
-      () => setNow(Math.floor(Date.now() / 1000)),
-      1000,
-    );
-    return () => window.clearInterval(id);
-  }, [active]);
+  useInterval(
+    () => setNow(Math.floor(Date.now() / 1000)),
+    active ? 1000 : undefined,
+  );
   return now;
 }
 

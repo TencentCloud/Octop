@@ -30,7 +30,12 @@ import {
   chatBasePathForLayout,
   resolveProjectLayoutMode,
 } from "@/layouts/chatHistoryRail";
-import { isProjectRuntimeId } from "@/api/modules/workspaces";
+import {
+  isProjectRuntimeId,
+  isUngroupedRuntimeId,
+  ungroupedRuntimeIdForUser,
+} from "@/api/modules/workspaces";
+import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
 import { useProjectChatWorkspace } from "./hooks/useProjectChatWorkspace";
 import { prefetchVoiceConfig } from "@/hooks/useVoiceConfig";
 import {
@@ -69,14 +74,16 @@ export function useChatPageSession() {
   const isMobile = useIsMobile();
   const user = useCurrentUser();
   const { layoutMode } = useLayoutMode();
+  const projectShell = useProjectShell();
   const isProjectLayout = resolveProjectLayoutMode(
     location.pathname,
     layoutMode,
   );
   const chatBasePath = chatBasePathForLayout(isProjectLayout);
-  const routeWorkspaceId = isProjectRuntimeId(routeAgentId)
-    ? (routeAgentId ?? null)
-    : null;
+  const routeWorkspaceId =
+    isProjectRuntimeId(routeAgentId) && !isUngroupedRuntimeId(routeAgentId)
+      ? (routeAgentId ?? null)
+      : null;
   const queryWorkspaceParam = searchParams.get("workspace");
   const queryDockParam = searchParams.get("dock");
   const canTerminal = userCan(user, "terminal");
@@ -121,7 +128,23 @@ export function useChatPageSession() {
     refresh: state.refresh,
     loading: state.loading,
   }));
-  const resolvedAgentId = routeAgentId || activeAgentId;
+  const shellActiveWs = projectShell?.activeWorkspace ?? null;
+  const shellWorkspaceId =
+    shellActiveWs && shellActiveWs.path_status !== "missing_dir"
+      ? shellActiveWs.workspace_id
+      : null;
+  const ungroupedRuntimeId = ungroupedRuntimeIdForUser(user?.id);
+  const isProjectScopePending = Boolean(
+    isProjectLayout &&
+    !routeAgentId &&
+    !queryWorkspaceParam &&
+    projectShell?.workspacesLoading,
+  );
+  const resolvedAgentId = isProjectLayout
+    ? routeAgentId ||
+      queryWorkspaceParam ||
+      (isProjectScopePending ? null : shellWorkspaceId || ungroupedRuntimeId)
+    : routeAgentId || activeAgentId;
   const isProjectRuntime = isProjectRuntimeId(resolvedAgentId);
   const hitlEnabled = useHitlEnabled(resolvedAgentId);
   const activeAgent = useMemo(
@@ -136,9 +159,10 @@ export function useChatPageSession() {
     publicShareAvailable() &&
     !isProjectRuntime &&
     !isRemoteShadowAgent(activeAgent ?? {});
-  const agentChatReady = isProjectRuntime
-    ? true
-    : isAgentChatReady(activeAgent?.state, activeAgent);
+  const agentChatReady =
+    isProjectRuntime || isProjectScopePending
+      ? true
+      : isAgentChatReady(activeAgent?.state, activeAgent);
   const trajectoryEnabled =
     activeAgent !== null && activeAgent.config?.enable_trajectory !== false;
   const sharedExpertViewer = isSharedExpertViewer(activeAgent ?? {}, user);
@@ -166,9 +190,10 @@ export function useChatPageSession() {
     ? t("chat.agentProfile.openTeam")
     : t("chat.agentProfile.open");
   const ProfileIcon = isTeamChat ? Users : GraduationCap;
-  const noAgents = isProjectRuntime
-    ? false
-    : !agentsLoading && agents.length === 0;
+  const noAgents =
+    isProjectRuntime || isProjectScopePending
+      ? false
+      : !agentsLoading && agents.length === 0;
 
   const sidebarAgents = useMemo(
     () => selectEnabledExperts(agents, resolvedAgentId, { pinActive: false }),
@@ -184,13 +209,14 @@ export function useChatPageSession() {
     connectionLost: memoryMaintConnectionLost,
   } = useMemoryMaintenance(
     resolvedAgentId,
-    agentChatReady &&
+    !isProjectRuntime &&
+      agentChatReady &&
       !noAgents &&
       canReadAgentRuntimeStatus(activeAgent ?? {}, user),
   );
   const historyMigration = useHistoryMigration(
     resolvedAgentId,
-    agentChatReady && !noAgents && !sharedExpertViewer,
+    !isProjectRuntime && agentChatReady && !noAgents && !sharedExpertViewer,
   );
 
   const { quickCards: expertQuickCards, welcomeSuffix } =
@@ -226,7 +252,12 @@ export function useChatPageSession() {
   } = useProjectChatWorkspace({
     isProjectLayout,
     chatBasePath,
-    queryWorkspaceParam: queryWorkspaceParam || routeWorkspaceId,
+    queryWorkspaceParam:
+      queryWorkspaceParam ||
+      routeWorkspaceId ||
+      (!routeAgentId && isProjectLayout && !isProjectScopePending
+        ? shellWorkspaceId
+        : null),
     activeAgent,
     agents,
     resolvedAgentId,

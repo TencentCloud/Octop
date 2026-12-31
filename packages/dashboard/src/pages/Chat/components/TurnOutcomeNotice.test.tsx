@@ -57,6 +57,30 @@ describe("TurnOutcomeNotice", () => {
     expect(notice.querySelector("svg")).toBeNull();
   });
 
+  it("drops the footer chrome when rendered inline above the action row", () => {
+    const { container } = render(
+      <TurnOutcomeNotice
+        variant="inline"
+        lastTurn={{
+          id: "t4",
+          status: "aborted",
+          phase: "ended",
+          resume_count: 0,
+        }}
+        canResume={false}
+        isStreaming={false}
+        onResume={vi.fn()}
+      />,
+    );
+    expect(container.firstChild).not.toHaveClass(TURN_INSET_CLASS);
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent("chat.turn.aborted");
+    // Subdued tertiary text keeps the stop label apart from the reply body.
+    expect(notice.className).toContain("text-muted-foreground/65");
+    expect(notice.className).not.toContain("turnOutcomeBlock");
+    expect(notice.querySelector("svg")).not.toBeNull();
+  });
+
   it("renders limit hint when non-resumable and triggers resume when resumable", async () => {
     const user = userEvent.setup();
     const onResume = vi.fn();

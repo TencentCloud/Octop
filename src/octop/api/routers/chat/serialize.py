@@ -173,9 +173,15 @@ def _is_attachment_path_hint_text(text: str) -> bool:
     return first.startswith("[Attachment] ") or first.startswith("[附件] ")
 
 
+_TAGGED_ATTACHMENT_BLOCK_RE = re.compile(
+    r"\[Attachment (?:Content|Folder): [^\]]+\]\n[\s\S]*?\n\[/Attachment (?:Content|Folder)\]"
+)
+
+
 def _strip_attachment_hints_from_text(text: str) -> str:
-    """Drop blank-line-separated attachment path-hint sections from user text."""
-    parts = re.split(r"\n\n+", text)
+    """Drop tagged inline attachment bodies/folder trees and blank-line path hints."""
+    cleaned = _TAGGED_ATTACHMENT_BLOCK_RE.sub("", text)
+    parts = re.split(r"\n\n+", cleaned)
     kept = [part for part in parts if part.strip() and not _is_attachment_path_hint_text(part)]
     return "\n\n".join(kept).strip()
 

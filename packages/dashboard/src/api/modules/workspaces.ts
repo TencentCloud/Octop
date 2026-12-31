@@ -82,6 +82,8 @@ export interface WorkspaceThreadItem {
   created_at: number;
   has_messages?: boolean;
   pinned?: boolean;
+  archived?: boolean;
+  archived_at?: number | null;
   unread_count?: number;
   contributed?: boolean;
   owned?: boolean;
@@ -98,6 +100,7 @@ export interface WorkspaceThreadItem {
 
 export interface WorkspaceTreeItem extends WorkspaceRecord {
   threads: WorkspaceThreadItem[];
+  archived_thread_count?: number;
 }
 
 export interface WorkspaceTreeResponse {
@@ -106,6 +109,9 @@ export interface WorkspaceTreeResponse {
   ungrouped_threads: WorkspaceThreadItem[];
   ungrouped_total: number;
   has_more_ungrouped: boolean;
+  archived_total?: number;
+  agent_archived_counts?: Record<string, number>;
+  ungrouped_archived_total?: number;
 }
 
 export interface WorkspaceCreateBody {
@@ -143,6 +149,20 @@ export interface ProjectUploadResult {
   path: string;
   size: number;
   filename: string;
+}
+
+export const UNGROUPED_RUNTIME_PREFIX = "ws_ungrouped_";
+
+export function ungroupedRuntimeIdForUser(
+  userId: number | null | undefined,
+): string | null {
+  return typeof userId === "number" && userId > 0
+    ? `${UNGROUPED_RUNTIME_PREFIX}${userId}`
+    : null;
+}
+
+export function isUngroupedRuntimeId(id: string | null | undefined): boolean {
+  return Boolean(id && /^ws_ungrouped_[1-9]\d*$/.test(id));
 }
 
 export function isProjectRuntimeId(id: string | null | undefined): boolean {

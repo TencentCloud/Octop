@@ -47,8 +47,8 @@ export function OctopCard({
         }
       }}
       className={cn(
-        "octop-rise flex min-h-[140px] min-w-0 flex-col overflow-hidden rounded-[14px] border border-border bg-card text-card-foreground shadow-(--shadow-surface) transition-[border-color,background-color,box-shadow,transform] duration-200 ease-(--octop-ease) hover:border-(--border-strong) hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)]",
-        clickable && "group/card cursor-pointer active:scale-[0.99]",
+        "octop-rise flex min-h-[140px] min-w-0 flex-col overflow-hidden rounded-[14px] border border-border bg-card text-card-foreground shadow-(--shadow-surface) transition-[border-color,background-color,box-shadow] duration-200 ease-(--octop-ease) hover:border-(--border-strong) hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)]",
+        clickable && "group/card cursor-pointer",
         className,
       )}
       {...rest}

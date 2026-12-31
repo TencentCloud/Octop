@@ -37,6 +37,8 @@ export interface ToolRenderProps {
   host: OctopPluginUIHost;
   /** Original tool output string (for builtins that need media parsing). */
   output?: string;
+  /** Wall-clock duration of this tool call in milliseconds when known. */
+  durationMs?: number;
   isStreaming: boolean;
   hideMediaPreview?: boolean;
   onAcpPermissionSelect?: (message: string) => void;

@@ -36,6 +36,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Compass,
+  LayoutPanelLeft,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -116,6 +117,15 @@ export default function AvatarDropdown({
       }
     },
     [location.pathname, navigate, setLayoutMode],
+  );
+  const handleMenuLayoutModeChange = useCallback(
+    (nextMode: LayoutMode) => {
+      if (nextMode === layoutMode) return;
+      setMenuOpen(false);
+      onBeforeOpenSettings?.();
+      handleLayoutModeChange(nextMode);
+    },
+    [handleLayoutModeChange, layoutMode, onBeforeOpenSettings],
   );
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -336,7 +346,7 @@ export default function AvatarDropdown({
       className={cn(
         "inline-flex shrink-0 items-center justify-center overflow-hidden [&_img]:block [&_img]:size-full [&_img]:object-contain [&_svg]:block",
         dense
-          ? "size-6 rounded-md [&_svg]:size-3.5"
+          ? "size-7 rounded-lg [&_svg]:size-4"
           : "size-8 rounded-lg [&_svg]:size-4.5",
       )}
     />
@@ -370,15 +380,71 @@ export default function AvatarDropdown({
 
       <MenuSeparator />
 
-      <div className="flex min-h-9 items-center justify-between gap-2 px-2.5 py-1.5">
-        <div className="flex min-w-0 items-center gap-2 text-sm text-foreground [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
-          <Palette size={16} strokeWidth={1.8} />
-          <span>{t("account.appearance")}</span>
+      <div className="flex flex-col py-0.5">
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1">
+          <div className="flex min-w-0 items-center gap-2 text-[13px] text-foreground [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
+            <Palette size={16} strokeWidth={1.8} />
+            <span>{t("account.appearance")}</span>
+          </div>
+          <ThemeSwitcher compact />
         </div>
-        <ThemeSwitcher compact />
+
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1">
+          <div className="flex min-w-0 items-center gap-2 text-[13px] text-foreground [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
+            <LayoutPanelLeft size={16} strokeWidth={1.8} />
+            <span>{t("account.layoutMode")}</span>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label={t("account.layoutMode")}
+            className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-muted p-0.5"
+          >
+            {(
+              [
+                {
+                  value: "classic",
+                  shortLabel: t("account.layoutClassicShort", "经典"),
+                  fullLabel: t("account.layoutClassic"),
+                },
+                {
+                  value: "project",
+                  shortLabel: t("account.layoutProjectShort", "极简"),
+                  fullLabel: t("account.layoutProject", "极简模式"),
+                },
+              ] as const
+            ).map((opt) => {
+              const active = layoutMode === opt.value;
+              return (
+                <Tooltip
+                  key={opt.value}
+                  title={opt.fullLabel}
+                  mouseEnterDelay={0.4}
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-label={opt.fullLabel}
+                    aria-checked={active}
+                    onClick={() => handleMenuLayoutModeChange(opt.value)}
+                    className={cn(
+                      "flex h-6.5 cursor-pointer items-center justify-center rounded-full border-0 px-2.5 text-xs font-medium whitespace-nowrap transition-all duration-150",
+                      active
+                        ? "bg-popover text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.1)]"
+                        : "bg-transparent text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <MenuSeparator />
+
+      <div className="flex flex-col gap-0.5">
         <MenuItem
           onClick={() => {
             setMenuOpen(false);
@@ -483,21 +549,20 @@ export default function AvatarDropdown({
         className={cn(
           "flex w-full cursor-pointer items-center border-0 bg-transparent text-left text-sidebar-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
           dense
-            ? "h-8 gap-2 rounded-md px-2 py-1"
+            ? "h-10 gap-2.5 rounded-lg px-2 py-1.5"
             : "h-12 gap-2.5 rounded-lg px-2.5 py-2",
         )}
       >
         {avatar}
         <span
           className={cn(
-            "min-w-0 flex-1 truncate font-medium group-has-data-update-badge/account:pr-3.5",
-            dense ? "text-xs" : "text-[13px]",
+            "min-w-0 flex-1 truncate text-[13px] font-medium group-has-data-update-badge/account:pr-3.5",
           )}
         >
           {displayName}
         </span>
         <ChevronDown
-          size={dense ? 13 : 14}
+          size={14}
           strokeWidth={1.75}
           className="shrink-0 text-muted-foreground opacity-50"
         />
@@ -565,7 +630,7 @@ export default function AvatarDropdown({
           <div
             className={cn(
               "absolute top-1/2 z-1 flex -translate-y-1/2",
-              dense ? "right-6" : "right-7",
+              "right-7",
               compact && "top-auto -right-0.5 -bottom-0.5 translate-y-0",
             )}
             onClick={stopUpgradeEvent}

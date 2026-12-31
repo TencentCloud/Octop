@@ -9,6 +9,7 @@ export interface ProjectShellContextValue {
   isMobile: boolean;
   reserveTrafficLightBand: boolean;
   workspaces: WorkspaceTreeItem[];
+  workspacesLoading?: boolean;
   agentThreads: Record<string, WorkspaceThreadItem[]>;
   ungroupedThreads: WorkspaceThreadItem[];
   activeWorkspace: WorkspaceTreeItem | null;
@@ -33,6 +34,7 @@ export interface ProjectShellContextValue {
   onOpenWorkspaceFiles: (workspaceId: string) => void;
   onOpenWorkspaceGit: (workspaceId: string) => void;
   onOpenWorkspaceGitHistory: (workspaceId: string) => void;
+  onSetActiveWorkspaceId?: (workspaceId: string | null) => void;
 }
 
 const ProjectShellContext = createContext<ProjectShellContextValue | null>(

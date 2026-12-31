@@ -1,3 +1,4 @@
+import { uniqBy } from "es-toolkit";
 import {
   ToolMediaItem,
   agentMediaPreviewUrl,
@@ -454,12 +455,7 @@ function withCanonicalUrls(
 }
 
 function dedupeByUrl<T extends { url: string }>(items: T[]): T[] {
-  const seen = new Set<string>();
-  return items.filter((item) => {
-    if (seen.has(item.url)) return false;
-    seen.add(item.url);
-    return true;
-  });
+  return uniqBy(items, (item) => item.url);
 }
 
 /** When tool output is plain text (e.g. screenshot summary), infer image path if allowed. */

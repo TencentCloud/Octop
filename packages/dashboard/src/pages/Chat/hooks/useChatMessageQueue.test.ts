@@ -360,4 +360,34 @@ describe("useChatMessageQueue", () => {
     expect(onFlush).toHaveBeenCalledTimes(1);
     expect(onFlush.mock.calls[0]?.[0]?.text).toBe("after-ask");
   });
+
+  it("reorders queued items in place", () => {
+    const onFlush = vi.fn();
+    const { result } = renderHook(() =>
+      useChatMessageQueue({
+        agentId: "agent-1",
+        threadId: "thread-1",
+        isStreaming: true,
+        onFlush,
+        subscribeStreamEnd: () => () => undefined,
+        isThreadStreaming: idleStreaming,
+      }),
+    );
+
+    act(() => {
+      result.current.enqueue({ text: "first" });
+      result.current.enqueue({ text: "second" });
+      result.current.enqueue({ text: "third" });
+    });
+
+    act(() => {
+      result.current.reorder(2, 0);
+    });
+
+    expect(result.current.items.map((item) => item.text)).toEqual([
+      "third",
+      "first",
+      "second",
+    ]);
+  });
 });

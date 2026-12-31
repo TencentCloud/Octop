@@ -1,3 +1,4 @@
+import { useEventListener } from "ahooks";
 import { Layout, SidebarInset, SidebarProvider } from "@octop/ui";
 import {
   lazy,
@@ -342,25 +343,20 @@ export default function MainLayout() {
 
   // Listen for custom event from ChatPage mobile header to toggle the global
   // navigation sidebar (since the global Header is hidden on mobile fullscreen).
-  useEffect(() => {
-    const handler = () => setCollapsed((prev) => !prev);
-    window.addEventListener("octop:toggle-nav", handler);
-    return () => window.removeEventListener("octop:toggle-nav", handler);
-  }, []);
+  useEventListener("octop:toggle-nav", () => setCollapsed((prev) => !prev));
 
   // Chat history rail expand: if nav is also collapsed, open both rails.
   // Project layout has no second rail — ProjectSidebar owns history.
-  useEffect(() => {
-    if (isProjectLayout) return;
-    const handler = () => {
+  useEventListener(
+    EXPAND_CHAT_RAIL_EVENT,
+    () => {
       setChatSidebarOpen(true);
       if (collapsed) {
         persistNavCollapsed(false);
       }
-    };
-    window.addEventListener(EXPAND_CHAT_RAIL_EVENT, handler);
-    return () => window.removeEventListener(EXPAND_CHAT_RAIL_EVENT, handler);
-  }, [collapsed, isProjectLayout, persistNavCollapsed, setChatSidebarOpen]);
+    },
+    { enable: !isProjectLayout },
+  );
 
   const handleRouteErrorHome = useCallback(() => {
     navigate(isProjectLayout ? "/projects" : "/chat");

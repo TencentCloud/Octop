@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { buildDashboardNotifyWsUrl } from "../api/modules/wsNotifications";
 import { getAuthToken } from "../api/request";
 import { useAgent, type OctopAgent } from "../context/AgentContext";
+import { useLayoutMode } from "../context/LayoutModeContext";
 import { ExpertIcon } from "@/components/iconForName";
 import {
   ManagedAvatarMark,
@@ -102,6 +103,7 @@ export function useDashboardPushToast(): void {
     refresh: state.refresh,
     agents: state.agents,
   }));
+  const layoutMode = useLayoutMode((state) => state.layoutMode);
 
   const handleNotifyOpen = useEffectEvent((event: MessageEvent) => {
     const data = event.data as { type?: string; path?: string } | null;
@@ -269,7 +271,10 @@ export function useDashboardPushToast(): void {
       });
       const dedupeKey = pushDedupeKey(parsed);
       // The card stays either way, so coming back still has something to open.
-      openToast(parsed, delivery.offerEnable ? "enable" : "none");
+      // Only show the in-page push toast in classic layout mode.
+      if (layoutMode === "classic") {
+        openToast(parsed, delivery.offerEnable ? "enable" : "none");
+      }
       if (document.visibilityState === "visible") {
         rememberHandled(dedupeKey);
         return;

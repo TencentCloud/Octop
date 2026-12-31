@@ -116,9 +116,7 @@ describe("ChatDockPanel add-tab menu", () => {
     expect(onOpenBrowser).toHaveBeenCalledTimes(1);
 
     await user.click(addBtn);
-    // Terminal appears both as the open tab label and the menu item.
-    const terminalItems = await screen.findAllByText("终端");
-    await user.click(terminalItems[terminalItems.length - 1]!);
+    await user.click(await screen.findByRole("menuitem", { name: "终端" }));
     expect(onOpenTerminal).toHaveBeenCalledTimes(1);
   });
 

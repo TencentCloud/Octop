@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { CARD, recordId, type Point } from "./memoryAtlasLayout";
 import {
@@ -102,10 +103,7 @@ export function computeWheelCamera(
     { x: e.clientX - rect.left, y: e.clientY - rect.top },
     Math.max(
       minZoom,
-      Math.min(
-        3.25,
-        camera.k * Math.exp(-Math.max(-160, Math.min(160, delta)) * 0.003),
-      ),
+      Math.min(3.25, camera.k * Math.exp(-clamp(delta, -160, 160) * 0.003)),
     ),
   );
 }

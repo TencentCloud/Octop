@@ -1,7 +1,9 @@
+import { useEventListener, useInterval } from "ahooks";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { octopThreadsApi } from "@/api/modules/octopThreads";
 import { octopAgentsApi } from "@/api/modules/octopAgents";
+import { isProjectRuntimeId } from "@/api/modules/workspaces";
 import * as chatStore from "./chatStore";
 import {
   pickPreferredSession,
@@ -86,7 +88,7 @@ export function useChatNavigation({
 
   const markedAgentReadRef = useRef<string | null>(null);
   const markAgentRead = useCallback(() => {
-    if (!resolvedAgentId) return;
+    if (!resolvedAgentId || isProjectRuntimeId(resolvedAgentId)) return;
     void octopAgentsApi
       .markRead(resolvedAgentId)
       .then(() => refreshAgents({ silent: true, force: true }))
@@ -102,18 +104,19 @@ export function useChatNavigation({
     markAgentRead();
   }, [resolvedAgentId, agentsLoading, markAgentRead]);
 
-  useEffect(() => {
-    const refreshBadges = () => void refreshAgents({ silent: true });
-    const intervalId = window.setInterval(refreshBadges, 10_000);
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") refreshBadges();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [refreshAgents]);
+  useInterval(() => {
+    void refreshAgents({ silent: true });
+  }, 10_000);
+
+  useEventListener(
+    "visibilitychange",
+    () => {
+      if (document.visibilityState === "visible") {
+        void refreshAgents({ silent: true });
+      }
+    },
+    { target: () => document },
+  );
 
   useEffect(() => {
     return chatStore.onStreamEvent((event) => {
@@ -184,6 +187,11 @@ export function useChatNavigation({
     initialNavDone.current = agent;
     if (preferEmptyChatRef.current) {
       preferEmptyChatRef.current = false;
+      if (!routeAgentId && isProjectRuntimeId(agent)) {
+        navigate(`${chatBasePath}/${encodeURIComponent(agent)}`, {
+          replace: true,
+        });
+      }
       return;
     }
     if (sessions.length > 0) {

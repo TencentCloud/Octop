@@ -1,3 +1,4 @@
+import { isNotNil } from "es-toolkit";
 import { Tabs, cn } from "@octop/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -229,7 +230,7 @@ function SummaryPane({
             </dt>
             <dd className={DD_CLASS}>
               {[inputTokens, outputTokens]
-                .filter((value): value is number => value != null)
+                .filter(isNotNil)
                 .map((value) => `${value} tok`)
                 .join(" · ")}
             </dd>

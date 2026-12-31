@@ -208,6 +208,15 @@ def _require_runtime_access(
     user: Any,
     as_user: int | None,
 ) -> Any:
+    from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+        is_ungrouped_runtime_id,
+        require_ungrouped_runtime_access,
+    )
+
+    if is_ungrouped_runtime_id(agent_id):
+        effective_uid = as_user if as_user is not None else user.id
+        require_ungrouped_runtime_access(agent_id, user_id=effective_uid)
+        return None
     if _is_project_runtime(server, agent_id):
         from octop.api.common.project_workspace import require_user_workspace  # noqa: PLC0415
 
@@ -218,6 +227,10 @@ def _require_runtime_access(
 
 def _agent_facing_workspace_dir(server: Any, agent_id: str) -> Path:
     """Agent-visible workspace_dir for artifact path joins (not host root_dir map)."""
+    from octop.infra.agents.project_runtime import is_ungrouped_runtime_id  # noqa: PLC0415
+
+    if is_ungrouped_runtime_id(agent_id):
+        return Path(server.services.paths.project_data_dir(agent_id))
     if _is_project_runtime(server, agent_id):
         ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
         ws_row = ws_repo.get(agent_id) if ws_repo is not None else None
@@ -262,11 +275,17 @@ def _require_thread(
 async def list_workspace_threads(
     workspace_id: str,
     limit: int = 50,
+    archived: Literal["active", "archived", "all"] = Query(default="active"),
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
     return await list_threads(
-        agent_id=workspace_id, limit=limit, as_user=None, user=user, server=server
+        agent_id=workspace_id,
+        limit=limit,
+        archived=archived,
+        as_user=None,
+        user=user,
+        server=server,
     )
 
 
@@ -274,6 +293,7 @@ async def list_workspace_threads(
 async def list_threads(
     agent_id: str,
     limit: int = 50,
+    archived: Literal["active", "archived", "all"] = Query(default="active"),
     as_user: int | None = None,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
@@ -287,7 +307,10 @@ async def list_threads(
     thread_registry = server.app_runtime.gateway.thread_registry
     effective_uid = as_user if as_user is not None else user.id
     rows = thread_registry.list_visible_threads(
-        agent_id=agent_id, user_id=effective_uid, limit=limit
+        agent_id=agent_id,
+        user_id=effective_uid,
+        limit=limit,
+        archived=archived,
     )
     bound = thread_registry.get_bound_thread_id(
         ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=effective_uid)
@@ -326,6 +349,8 @@ async def list_threads(
             "is_active": r.thread_id == bound,
             "has_messages": _has_messages(r),
             "pinned": r.pinned,
+            "archived": r.archived,
+            "archived_at": r.archived_at,
             "unread_count": int(unread.get(r.thread_id, 0)),
             "contributed": bool(r.contributed),
             "owned": r.user_id == effective_uid,
@@ -453,12 +478,17 @@ async def create_thread(
     ``rebind=false`` inserts a thread without moving the agent's current
     dashboard session, so an embedded panel can keep its own conversation.
     """
+    from octop.infra.agents.project_runtime import is_ungrouped_runtime_id  # noqa: PLC0415
+
+    is_ungrouped_rt = is_ungrouped_runtime_id(agent_id)
     is_project_rt = _is_project_runtime(server, agent_id)
     _require_runtime_access(server, agent_id, user, as_user)
     effective_uid = as_user if as_user is not None else user.id
     clean_ws_id: str | None = None
     pinned_cwd: str | None = None
-    target_ws_id = (workspace_id or "").strip() or (agent_id if is_project_rt else "")
+    target_ws_id = (workspace_id or "").strip() or (
+        agent_id if (is_project_rt and not is_ungrouped_rt) else ""
+    )
     if target_ws_id:
         from octop.api.common.project_workspace import (
             require_live_workspace_dir,
@@ -572,7 +602,7 @@ async def get_thread_history_around(
     Each row carries a stable ``anchor_key``. A rebuilt generation marks the
     previous ``seq`` anchor as ``anchor_stale``.
     """
-    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    _require_runtime_access(server, agent_id, user, as_user)
     runtime = getattr(server, "app_runtime", None)
     service = getattr(runtime, "search_service", None) if runtime is not None else None
     if service is None:
@@ -771,6 +801,8 @@ async def get_thread_history(
         "last_turn": getattr(row, "last_turn", None),
         "turn_active": server.app_runtime.gateway.ws_hub.is_turn_active(thread_id),
         "hitl_pending": hitl_pending,
+        "archived": row.archived,
+        "archived_at": row.archived_at,
         "workspace_id": row.workspace_id,
         "cwd": row.cwd,
         **thread_artifacts_payload(
@@ -914,6 +946,92 @@ async def rebind_session(
     return {"session_key": sk, "thread_id": body.thread_id}
 
 
+@router.get("/threads/archived", summary="List archived threads across workspaces and bots")
+async def list_archived_threads(
+    scope: Literal["all", "workspace", "bot", "ungrouped"] = Query(default="all"),
+    workspace_id: str | None = Query(default=None),
+    agent_id: str | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Return paginated archived conversations owned by the current user, newest archive first."""
+    workspaces = server.services.workspace_repo.list_for_user(user.id)
+    active_ws_ids = {ws.workspace_id for ws in workspaces}
+    thread_registry = server.app_runtime.gateway.thread_registry
+    rows, total = thread_registry.list_archived_for_user(
+        user_id=user.id,
+        active_workspace_ids=active_ws_ids,
+        scope=scope,
+        workspace_id=workspace_id,
+        agent_id=agent_id,
+        q=q,
+        limit=limit,
+        offset=offset,
+    )
+    thread_ids = [r.thread_id for r in rows]
+    message_repo = server.services.thread_message_repo
+    ids_with_messages = message_repo.threads_with_messages(thread_ids)
+    unread = thread_registry.unread_counts_for_threads(thread_ids)
+    hub = server.app_runtime.gateway.ws_hub
+    hitl_store = server.app_runtime.gateway.processor.hitl_coordinator.store
+    awaiting_by_agent: dict[str, set[str]] = {}
+    for aid in {r.agent_id for r in rows}:
+        awaiting_by_agent[aid] = hitl_store.pending_thread_ids(agent_id=aid, user_id=user.id)
+
+    ws_dirs: dict[str, Path] = {}
+    for aid in {r.agent_id for r in rows}:
+        ws_dirs[aid] = await asyncio.to_thread(_agent_facing_workspace_dir, server, aid)
+
+    def _has_messages(r: Any) -> bool:
+        if not thread_row_has_messages(r):
+            return False
+        if r.thread_id in ids_with_messages:
+            return True
+        return bool(message_repo.projection_status(r.thread_id) != "ready")
+
+    items = [
+        {
+            "thread_id": r.thread_id,
+            "agent_id": r.agent_id,
+            "title": r.title,
+            "channel_type": r.channel_type,
+            "session_key": r.session_key,
+            "last_active": r.last_active,
+            "created_at": r.created_at,
+            "has_messages": _has_messages(r),
+            "pinned": r.pinned,
+            "archived": True,
+            "archived_at": r.archived_at,
+            "unread_count": int(unread.get(r.thread_id, 0)),
+            "contributed": bool(r.contributed),
+            "owned": r.user_id == user.id,
+            "conversation_mode": r.conversation_mode or "craft",
+            "pending_plan_path": r.pending_plan_path,
+            "turn_active": hub.is_turn_active(r.thread_id),
+            "awaiting_user": r.thread_id in awaiting_by_agent.get(r.agent_id, set()),
+            "workspace_id": r.workspace_id,
+            "cwd": r.cwd,
+            "expert_id": r.expert_id,
+            **thread_artifacts_payload(
+                r.artifacts,
+                Path(r.cwd) if r.cwd else ws_dirs[r.agent_id],
+                default_agent_id=r.agent_id,
+            ),
+        }
+        for r in rows
+    ]
+    return {
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": (offset + len(items)) < total,
+    }
+
+
 @router.patch("/threads/{thread_id}/expert", summary="Set optional expert on a project thread")
 async def set_thread_expert(
     thread_id: str,
@@ -957,6 +1075,24 @@ async def set_thread_expert(
     }
 
 
+@router.patch("/workspaces/{workspace_id}/threads/{thread_id}", summary="Update project thread")
+async def patch_workspace_thread(
+    workspace_id: str,
+    thread_id: str,
+    body: RenameThreadBody,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    return await patch_thread(
+        agent_id=workspace_id,
+        thread_id=thread_id,
+        body=body,
+        as_user=None,
+        user=user,
+        server=server,
+    )
+
+
 @router.patch("/agents/{agent_id}/threads/{thread_id}", summary="Update thread")
 async def patch_thread(
     agent_id: str,
@@ -984,6 +1120,7 @@ async def patch_thread(
     if (
         body.title is None
         and body.pinned is None
+        and "archived" not in body.model_fields_set
         and "contributed" not in body.model_fields_set
         and not body.model_fields_set.intersection(composer_fields)
     ):
@@ -991,6 +1128,8 @@ async def patch_thread(
             "thread_id": thread_id,
             "title": row.title,
             "pinned": row.pinned,
+            "archived": row.archived,
+            "archived_at": row.archived_at,
             "contributed": bool(row.contributed),
             "owned": row.user_id == effective_uid,
             "model_ref": row.model_ref,
@@ -1002,6 +1141,18 @@ async def patch_thread(
             "hitl_policy": _hitl_policy_payload(row, default_yolo=default_yolo),
         }
     registry = server.app_runtime.gateway.thread_registry
+    archiving = "archived" in body.model_fields_set and body.archived is True
+    unarchiving = "archived" in body.model_fields_set and body.archived is False
+    if archiving and server.app_runtime.gateway.ws_hub.is_turn_active(thread_id):
+        raise OctopError(
+            ErrorCode.THREAD_TURN_ACTIVE,
+            error_message(ErrorCode.THREAD_TURN_ACTIVE.value, "en"),
+        )
+    if body.pinned is True and row.archived and not unarchiving and not archiving:
+        raise OctopError(
+            ErrorCode.WORKSPACE_OP_UNSUPPORTED,
+            "cannot pin an archived thread",
+        )
     if "contributed" in body.model_fields_set:
         if body.contributed:
             agent_row = require_agent_row(agent_id, user=user, as_user=as_user, server=server)
@@ -1013,7 +1164,11 @@ async def patch_thread(
         registry.set_contributed(thread_id, bool(body.contributed))
     if body.title is not None:
         registry.update_title(thread_id, body.title)
-    if body.pinned is not None:
+    if archiving:
+        registry.set_archived(thread_id, True, user_id=effective_uid)
+    elif unarchiving:
+        registry.set_archived(thread_id, False, user_id=effective_uid)
+    if body.pinned is not None and not archiving:
         registry.set_pinned(thread_id, body.pinned)
     model_ref: str | None | object = ...
     reasoning_mode: str | None | object = ...
@@ -1070,6 +1225,8 @@ async def patch_thread(
         "thread_id": thread_id,
         "title": updated.title,
         "pinned": updated.pinned,
+        "archived": updated.archived,
+        "archived_at": updated.archived_at,
         "contributed": bool(updated.contributed),
         "owned": updated.user_id == effective_uid,
         "model_ref": updated.model_ref,
@@ -1080,6 +1237,28 @@ async def patch_thread(
         "pending_plan_path": updated.pending_plan_path,
         "hitl_policy": _hitl_policy_payload(updated, default_yolo=default_yolo),
     }
+
+
+@router.delete(
+    "/workspaces/{workspace_id}/threads/{thread_id}",
+    status_code=204,
+    summary="Delete project thread",
+)
+async def delete_workspace_thread(
+    workspace_id: str,
+    thread_id: str,
+    compact: bool | None = Query(default=None),
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Response:
+    return await delete_thread(
+        agent_id=workspace_id,
+        thread_id=thread_id,
+        as_user=None,
+        compact=compact,
+        user=user,
+        server=server,
+    )
 
 
 @router.delete("/agents/{agent_id}/threads/{thread_id}", status_code=204, summary="Delete thread")

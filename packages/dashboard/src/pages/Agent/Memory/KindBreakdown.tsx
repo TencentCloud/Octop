@@ -1,3 +1,4 @@
+import { sumBy } from "es-toolkit";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
@@ -62,7 +63,7 @@ function Counts({ agentId, label }: Omit<Props, "revision">) {
         </button>
       </p>
     );
-  const total = result.series.reduce((sum, row) => sum + row.count, 0);
+  const total = sumBy(result.series, (row) => row.count);
   if (!total)
     return <p>{t("memory.overview.kindsEmpty", "暂无记忆类型数据")}</p>;
   const percentage = new Intl.NumberFormat(i18n.language, {

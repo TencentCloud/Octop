@@ -33,6 +33,7 @@
     "axios": "catalog:",
     "clsx": "catalog:",
     "dayjs": "catalog:",
+    "es-toolkit": "catalog:",
     "lucide-react": "catalog:",
     "react-hook-form": "catalog:",
     "tailwind-merge": "catalog:",

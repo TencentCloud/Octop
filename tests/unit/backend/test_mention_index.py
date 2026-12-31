@@ -56,6 +56,33 @@ async def test_index_skips_heavy_dirs_and_keeps_nested_files() -> None:
     assert ".octop" not in workspace.calls
 
 
+async def test_index_skips_hidden_files_and_dirs() -> None:
+    workspace = _Workspace(
+        {
+            ".": [
+                {"path": "SOUL.md", "is_dir": False},
+                {"path": ".gitignore", "is_dir": False},
+                {"path": ".DS_Store", "is_dir": False},
+                {"path": ".idea", "is_dir": True},
+                {"path": "docs", "is_dir": True},
+            ],
+            ".idea": [
+                {"path": ".idea/.gitignore", "is_dir": False},
+            ],
+            "docs": [
+                {"path": "docs/.env", "is_dir": False},
+                {"path": "docs/api.md", "is_dir": False},
+            ],
+        }
+    )
+
+    paths, truncated = await list_workspace_mention_paths(workspace)
+
+    assert paths == ["SOUL.md", "docs/api.md"]
+    assert truncated is False
+    assert ".idea" not in workspace.calls
+
+
 async def test_index_reanchors_basename_rows() -> None:
     workspace = _Workspace(
         {

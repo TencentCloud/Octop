@@ -1,3 +1,4 @@
+import { union } from "es-toolkit";
 import {
   useCallback,
   useEffect,
@@ -232,7 +233,7 @@ export default function RootDirSelect({
         }
       }
       if (cancelled) return;
-      setExpandedKeys((prev) => [...new Set([...(prev ?? []), ...ancestors])]);
+      setExpandedKeys((prev) => union(prev ?? [], ancestors));
     })();
 
     return () => {

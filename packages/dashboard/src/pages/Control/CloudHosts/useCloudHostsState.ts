@@ -1,3 +1,4 @@
+import { useInterval } from "ahooks";
 import {
   useCallback,
   useEffect,
@@ -220,14 +221,13 @@ export function useCloudHostsState({
   }, [selected, range, loadMetrics]);
 
   // 选中节点后每 30s 静默刷新一次：页面放着不动数字也会自己走
-  useEffect(() => {
-    if (!selected || !authorized) return;
-    const timer = window.setInterval(() => {
+  useInterval(
+    () => {
       if (document.visibilityState !== "visible") return;
-      void loadMetrics(selected, range, { force: true });
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, [selected, range, authorized, loadMetrics]);
+      if (selected) void loadMetrics(selected, range, { force: true });
+    },
+    selected && authorized ? 30_000 : undefined,
+  );
 
   const startAuth = async () => {
     setBusy(true);

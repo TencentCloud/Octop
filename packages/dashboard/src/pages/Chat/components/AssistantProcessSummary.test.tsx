@@ -99,7 +99,7 @@ describe("thinking display preference", () => {
     expect(container.querySelector('[data-slot="trace-icon"]')).toBeNull();
   });
 
-  it("shows only elapsed time once the reply is done, even when tools were called", () => {
+  it("shows tool count and elapsed time once the reply is done when tools were called", () => {
     const tool = runningToolSplit();
     const thinking = thinkingSplit();
     const split: AssistantTurnSplit = {
@@ -115,12 +115,13 @@ describe("thinking display preference", () => {
         durationMs={8_400}
       />,
     );
-    expect(screen.getByText("耗时 8.4 秒")).toBeInTheDocument();
-    expect(screen.queryByText(/已调用/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("已调用 1 次工具，耗时 8.4 秒"),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/深度思考/)).not.toBeInTheDocument();
   });
 
-  it("shows only elapsed time for tool-only replies once done", () => {
+  it("shows tool count and elapsed time for tool-only replies once done", () => {
     render(
       <AssistantProcessSummary
         split={runningToolSplit()}
@@ -128,11 +129,12 @@ describe("thinking display preference", () => {
         durationMs={8_400}
       />,
     );
-    expect(screen.getByText("耗时 8.4 秒")).toBeInTheDocument();
-    expect(screen.queryByText(/已调用/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("已调用 1 次工具，耗时 8.4 秒"),
+    ).toBeInTheDocument();
   });
 
-  it("keeps the live thinking hint while the reply is still streaming", () => {
+  it("uses shimmer on the summary line instead of showing the live thinking hint while streaming", () => {
     const { container } = render(
       <AssistantProcessSummary
         split={thinkingSplit()}
@@ -140,11 +142,15 @@ describe("thinking display preference", () => {
         durationMs={8_400}
       />,
     );
-    expect(screen.getByText("深度思考中")).toBeInTheDocument();
-    expect(screen.queryByText(/耗时/)).not.toBeInTheDocument();
+    expect(screen.queryByText("深度思考中")).not.toBeInTheDocument();
     expect(
-      container.querySelector('[data-slot="trace-icon"]'),
-    ).toBeInTheDocument();
+      screen.queryByText(/整理结果中|Organizing results/),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/耗时/)).not.toBeInTheDocument();
+    expect(container.querySelector('[data-slot="trace-icon"]')).toBeNull();
+    const shimmer = container.querySelector('[data-slot="ai-shimmer"]');
+    expect(shimmer).toBeInTheDocument();
+    expect(shimmer?.className).toContain("shimmer");
   });
 
   it("shows a live hint while a tool is running", () => {
@@ -377,5 +383,79 @@ describe("thinking display preference", () => {
     expect(
       await screen.findByRole("switch", { name: "chat.collapseThinking" }),
     ).not.toBeChecked();
+  });
+
+  it("omits the rail above the first step and keeps rail segments outside dots", () => {
+    const tool = runningToolSplit();
+    const thinking = thinkingSplit();
+    const split: AssistantTurnSplit = {
+      tools: tool.tools,
+      thinkings: thinking.thinkings,
+      processSteps: [...thinking.processSteps, ...tool.processSteps],
+      answerMessage: null,
+    };
+    const { container } = render(
+      <AssistantProcessSummary split={split} isStreaming />,
+    );
+    const tops = container.querySelectorAll('[data-slot="process-rail-top"]');
+    const bottoms = container.querySelectorAll(
+      '[data-slot="process-rail-bottom"]',
+    );
+    const dots = container.querySelectorAll('[data-slot="process-rail-dot"]');
+
+    expect(dots).toHaveLength(2);
+    expect(tops).toHaveLength(1);
+    expect(bottoms).toHaveLength(1);
+    expect(bottoms[0]).toHaveStyle({ top: "22.5px" });
+    expect(tops[0]).toHaveStyle({ height: "11.5px" });
+  });
+
+  it("renders thinking steps collapsed to one line by default with title, desc, duration, and non-sticky header while top trigger is sticky", () => {
+    const split: AssistantTurnSplit = {
+      tools: [],
+      thinkings: [
+        {
+          messageId: "m1",
+          content: "First line thought\nSecond line details",
+          durationMs: 1400,
+        },
+      ],
+      processSteps: [
+        {
+          kind: "thinking",
+          item: {
+            messageId: "m1",
+            content: "First line thought\nSecond line details",
+            durationMs: 1400,
+          },
+        },
+      ],
+      answerMessage: null,
+    };
+
+    const { container } = render(
+      <AssistantProcessSummary split={split} isStreaming />,
+    );
+
+    const topTrigger = container.querySelector(
+      '[data-slot="ai-reasoning-trigger"]',
+    ) as HTMLElement;
+    expect(topTrigger.className).toContain("sticky");
+    expect(topTrigger.className).toContain("top-0");
+
+    const thinkingHeader = container.querySelector(
+      '[data-thinking-step="1"] [data-slot="ai-tool-header"]',
+    ) as HTMLElement;
+    expect(thinkingHeader).toHaveAttribute("aria-expanded", "false");
+    expect(thinkingHeader.className).not.toContain("sticky");
+    expect(thinkingHeader).toHaveTextContent("思考");
+    expect(thinkingHeader).toHaveTextContent("First line thought");
+    expect(thinkingHeader).toHaveTextContent("1.4s");
+    expect(screen.queryByText(/Second line details/)).not.toBeInTheDocument();
+
+    fireEvent.click(thinkingHeader);
+    expect(thinkingHeader).toHaveAttribute("aria-expanded", "true");
+    expect(thinkingHeader.className).not.toContain("sticky");
+    expect(screen.getByText(/Second line details/)).toBeInTheDocument();
   });
 });

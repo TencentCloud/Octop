@@ -21,6 +21,10 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
+vi.mock("../../../hooks/useServerTimezone", () => ({
+  useServerTimezone: () => "UTC",
+}));
+
 function msg(
   role: ChatMessage["role"],
   id: string,
@@ -256,5 +260,51 @@ describe("TurnTimelineRail", () => {
     expect(
       container.querySelector('[data-testid="turn-timeline-rail"]'),
     ).toBeNull();
+  });
+
+  it("shows turn preview card with index and timestamp immediately on hover", async () => {
+    const now = Date.now();
+    const messages = [
+      { ...msg("user", "u1", "first question"), timestamp: now - 60_000 },
+      { ...msg("assistant", "a1", "first answer"), timestamp: now - 59_000 },
+      { ...msg("user", "u2", "second question"), timestamp: now },
+      { ...msg("assistant", "a2", "second answer"), timestamp: now },
+    ];
+    const messageGroups = groupConsecutiveAssistantMessages(messages);
+    const { scroller, bubbleRefsMap } = mountScrollerWithAnchors(["u1", "u2"]);
+    const wrapper = document.createElement("div");
+    Object.defineProperty(wrapper, "clientWidth", {
+      configurable: true,
+      value: 960,
+    });
+    document.body.appendChild(wrapper);
+
+    render(
+      <TurnTimelineRail
+        messages={messages}
+        messageGroups={messageGroups}
+        useVirtual={false}
+        firstItemIndex={0}
+        scrollerRef={{ current: null }}
+        containerRef={{ current: scroller }}
+        virtuosoRef={{ current: null }}
+        bubbleRefsMap={{ current: bubbleRefsMap }}
+        wrapperRef={{ current: wrapper }}
+        armProgrammaticGuard={vi.fn()}
+      />,
+    );
+
+    const tick = await screen.findByTestId("turn-timeline-tick-1");
+    fireEvent.pointerEnter(tick);
+    fireEvent.mouseEnter(tick);
+
+    expect(await screen.findByText("second question")).toBeInTheDocument();
+    expect(screen.getByText("second answer")).toBeInTheDocument();
+    expect(screen.getByTestId("turn-timeline-index-1")).toHaveTextContent(
+      "2/2",
+    );
+    expect(
+      screen.getByTestId("turn-timeline-time-1"),
+    ).not.toBeEmptyDOMElement();
   });
 });

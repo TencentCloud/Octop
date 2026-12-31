@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAppQueryClient } from "@/query/queryClient";
 import { queryKeys } from "@/query/queryKeys";
+import { useSlidePanelPhase } from "@/hooks/useSlidePanelPhase";
 import { message as antMessage } from "@/utils/message";
 import * as chatStore from "./hooks/chatStore";
 import { assistantTurnsFromEnd } from "./utils/chatMessages";
@@ -18,6 +19,7 @@ import { ChatSidePanelToggle } from "./components/ChatTitleBar";
 import { findAutoResumableApproval } from "./utils/pendingHitl";
 import { apiErrorMessage } from "@/utils/apiError";
 import { promptNeedsUserInput } from "@/utils/quickInputPrefill";
+import { dispatchFocusChatComposer } from "./chatRailEvents";
 import type { ChatPageSession } from "./useChatPageSession";
 import type { ChatPageComposer } from "./useChatPageComposer";
 
@@ -36,6 +38,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
     clearQueued,
     dockMode,
     dockOpen,
+    dockPanelSizes,
     editAndResend,
     effectiveWorkspaceId,
     ensureThreadInList,
@@ -95,6 +98,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
   const handleNewChat = useCallback(() => {
     clearQueued();
     startNewChat();
+    dispatchFocusChatComposer();
   }, [clearQueued, startNewChat]);
 
   useEffect(() => {
@@ -472,14 +476,17 @@ export function useChatPageActions(params: ChatPageActionsParams) {
           void octopThreadsApi.rebind(agentId, sessionId).catch(() => {});
           navigate(`${chatBasePath}/${agentId}/${sessionId}`);
           if (isMobile) setSidebarOpen(false);
+          dispatchFocusChatComposer();
           return;
         }
         handleSelectSession(sessionId);
+        dispatchFocusChatComposer();
       }}
       onAgentSelect={navigateToAgent}
       onNewChatWithAgent={(agentId) => {
         clearQueued();
         handleNewChatWithAgent(agentId);
+        dispatchFocusChatComposer();
       }}
       onDeleteSession={handleDeleteSession}
       onRenameSession={renameSession}
@@ -499,6 +506,15 @@ export function useChatPageActions(params: ChatPageActionsParams) {
   const dockSplitActive = rightDockSplit || bottomDockSplit;
   const dockPopup =
     dockOpen && (dockMode === "popup" || (dockMode === "right" && isMobile));
+  const dockSplitMotion = useSlidePanelPhase(dockSplitActive, {
+    enabled: !dockPopup,
+  });
+  const dockSplitOrientation =
+    dockMode === "bottom" ? ("vertical" as const) : ("horizontal" as const);
+  const dockSplitSize =
+    dockMode === "bottom"
+      ? dockPanelSizes.bottomHeight
+      : dockPanelSizes.rightWidth;
 
   const sidePanelToggle = !sharedExpertViewer ? (
     <ChatSidePanelToggle
@@ -522,6 +538,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
         forkDisabledHint,
         onAcpPermissionSelect: handleAcpPermissionSelect,
         onHitlDecision: handleHitlDecision,
+        onAskDismiss: handleAskDismiss,
       };
   return {
     activeSession,
@@ -531,6 +548,9 @@ export function useChatPageActions(params: ChatPageActionsParams) {
     chatSidebarPanel,
     dockPopup,
     dockSplitActive,
+    dockSplitMotion,
+    dockSplitOrientation,
+    dockSplitSize,
     messageActions,
     handleAskDismiss,
     handleComposerHitlPolicyChange,

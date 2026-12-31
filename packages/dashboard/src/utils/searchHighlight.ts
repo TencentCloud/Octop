@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import type { SearchHighlightSpan } from "../api/modules/threadSearch";
 
 export interface HighlightPart {
@@ -16,8 +17,8 @@ export function splitHighlightParts(
   }
   const marks = new Array<boolean>(chars.length).fill(false);
   for (const span of spans) {
-    const start = Math.max(0, Math.min(chars.length, Math.floor(span.start)));
-    const end = Math.max(start, Math.min(chars.length, Math.floor(span.end)));
+    const start = clamp(Math.floor(span.start), 0, chars.length);
+    const end = clamp(Math.floor(span.end), start, chars.length);
     for (let i = start; i < end; i += 1) marks[i] = true;
   }
   const parts: HighlightPart[] = [];

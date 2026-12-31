@@ -59,7 +59,9 @@ vi.mock("../hooks/chatStore", () => ({
   onSteerRestore: () => () => undefined,
   readInputDraft: (agentId: string) =>
     agentId === "agent-2" ? "target expert draft" : "",
+  readInputDraftAttachments: () => [],
   writeInputDraft: vi.fn(),
+  writeInputDraftAttachments: vi.fn(),
 }));
 
 vi.mock("./ChatInputPreviewBar", () => ({

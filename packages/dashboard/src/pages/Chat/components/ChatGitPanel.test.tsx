@@ -70,6 +70,7 @@ function renderPanel() {
 describe("ChatGitPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
   });
 
   it("shows the not-a-repo empty state without requesting diffs", async () => {
@@ -147,5 +148,80 @@ describe("ChatGitPanel", () => {
     });
     fireEvent.click(screen.getByTestId("git-history-open"));
     expect(onOpenHistory).toHaveBeenCalled();
+  });
+
+  it("toggles split orientation between horizontal and vertical", async () => {
+    gitApi.status.mockResolvedValue(REPO_STATUS);
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByTestId("git-split-container")).toBeInTheDocument();
+    });
+    const split = screen.getByTestId("git-split-container");
+    expect(split).toHaveAttribute("data-orientation", "horizontal");
+    expect(split.className).toContain("flex-row");
+
+    fireEvent.click(screen.getByTestId("git-layout-toggle"));
+    expect(split).toHaveAttribute("data-orientation", "vertical");
+    expect(split.className).toContain("flex-col");
+
+    fireEvent.click(screen.getByTestId("git-layout-toggle"));
+    expect(split).toHaveAttribute("data-orientation", "horizontal");
+    expect(split.className).toContain("flex-row");
+  });
+
+  it("collapses and re-expands the file list pane", async () => {
+    gitApi.status.mockResolvedValue(REPO_STATUS);
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByTestId("git-file-list-pane")).toBeInTheDocument();
+    });
+    const listPane = screen.getByTestId("git-file-list-pane");
+    expect(listPane).toBeVisible();
+
+    fireEvent.click(screen.getByTestId("git-list-toggle"));
+    expect(listPane).toHaveAttribute("hidden");
+    expect(listPane.className).toContain("hidden");
+
+    fireEvent.click(screen.getByTestId("git-list-toggle"));
+    expect(listPane).not.toHaveAttribute("hidden");
+  });
+
+  it("shows basename and parent path in diff header and opens file", async () => {
+    gitApi.status.mockResolvedValue({
+      ...REPO_STATUS,
+      files: [
+        {
+          path: "src/pages/Login.tsx",
+          status: "modified",
+          staged: false,
+          added: 4,
+          removed: 0,
+        },
+      ],
+      added: 4,
+      removed: 0,
+    });
+    gitApi.diff.mockResolvedValue({
+      path: "src/pages/Login.tsx",
+      diff: "@@ -1 +1 @@\n+const ok = true;\n",
+      truncated: false,
+    });
+    const onOpenFile = vi.fn();
+    render(
+      <App>
+        <ChatGitPanel agentId="agent-1" onOpenFile={onOpenFile} />
+      </App>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText("Login.tsx")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText("Login.tsx"));
+    await waitFor(() => {
+      expect(screen.getByTestId("git-diff-open-file")).toBeInTheDocument();
+    });
+    expect(screen.getAllByText("Login.tsx").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("src/pages").length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(screen.getByTestId("git-diff-open-file"));
+    expect(onOpenFile).toHaveBeenCalledWith("src/pages/Login.tsx");
   });
 });

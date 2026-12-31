@@ -294,6 +294,10 @@ export function KnowledgeMemoryTab() {
   const activeAgent = ownedAgents.find((a) => a.agent_id === activeAgentId);
   const agentId = activeAgent?.agent_id ?? null;
   const [selectedAtom, setSelectedAtom] = useState<AtomItem | null>(null);
+  const [atomDrawerMounted, setAtomDrawerMounted] = useState(false);
+  if (selectedAtom && !atomDrawerMounted) {
+    setAtomDrawerMounted(true);
+  }
 
   return (
     <div
@@ -328,10 +332,10 @@ export function KnowledgeMemoryTab() {
           <Empty description={t("memory.noAgentSelected")} />
         )}
       </div>
-      {agentId && selectedAtom && (
+      {agentId && atomDrawerMounted && (
         <Suspense fallback={<Spin />}>
           <AtomDetailDrawer
-            open
+            open={Boolean(selectedAtom)}
             atom={selectedAtom}
             agentId={agentId}
             onClose={() => setSelectedAtom(null)}

@@ -96,10 +96,16 @@ async def dashboard_chat_ws(
 
     try:
         from octop.api.common.project_workspace import require_user_workspace  # noqa: PLC0415
-        from octop.infra.agents.project_runtime import is_project_runtime_id  # noqa: PLC0415
+        from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+            is_project_runtime_id,
+            is_ungrouped_runtime_id,
+            require_ungrouped_runtime_access,
+        )
 
         ws_repo = getattr(getattr(server, "services", None), "workspace_repo", None)
-        if is_project_runtime_id(agent_id, ws_repo):
+        if is_ungrouped_runtime_id(agent_id):
+            require_ungrouped_runtime_access(agent_id, user_id=user.id)
+        elif is_project_runtime_id(agent_id, ws_repo):
             require_user_workspace(agent_id, user_id=user.id, server=server)
         else:
             assert_agent_access(server, agent_id, user)

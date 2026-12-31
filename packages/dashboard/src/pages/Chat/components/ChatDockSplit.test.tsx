@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ChatDockSplit from "./ChatDockSplit";
 
@@ -245,5 +245,127 @@ describe("ChatDockSplit open/close width consistency", () => {
       });
       expect(dockFlexGrow(container)).toBeCloseTo(expectedFlex, 3);
     }
+  });
+
+  it("slides dock open and collapses flexGrow immediately while exiting as an overlay", async () => {
+    const onCommitSize = vi.fn();
+    const dockSize = 560;
+
+    const { container, rerender } = render(
+      <ChatDockSplit
+        active={false}
+        orientation="horizontal"
+        dockSize={dockSize}
+        dockMounted={true}
+        overflowVisible={false}
+        isMobile={false}
+        onCommitSize={onCommitSize}
+        dock={<div data-testid="dock-inner">dock</div>}
+      >
+        <div>main</div>
+      </ChatDockSplit>,
+    );
+
+    const initialMotion =
+      container.querySelector<HTMLElement>("[data-dock-motion]");
+    expect(initialMotion?.getAttribute("data-dock-motion")).toBe("closed");
+
+    // Open: enters opening phase with GPU slide-in class.
+    await act(async () => {
+      rerender(
+        <ChatDockSplit
+          active={true}
+          orientation="horizontal"
+          dockSize={dockSize}
+          dockMounted={true}
+          overflowVisible={true}
+          isMobile={false}
+          onCommitSize={onCommitSize}
+          dock={<div data-testid="dock-inner">dock</div>}
+        >
+          <div>main</div>
+        </ChatDockSplit>,
+      );
+    });
+
+    const dockInner = container.querySelector('[data-testid="dock-inner"]');
+    const openingMotion =
+      container.querySelector<HTMLElement>("[data-dock-motion]");
+    expect(openingMotion?.getAttribute("data-dock-motion")).toBe("opening");
+    expect(openingMotion?.className).toContain("octop-panel-enter-right");
+
+    fireEvent.animationEnd(openingMotion!);
+    expect(openingMotion?.getAttribute("data-dock-motion")).toBe("open");
+    expect(openingMotion?.className).not.toContain("octop-panel-enter-right");
+
+    // Close: #chat-dock flexGrow drops to 0 immediately while wrapper slides out as an overlay.
+    await act(async () => {
+      rerender(
+        <ChatDockSplit
+          active={false}
+          orientation="horizontal"
+          dockSize={dockSize}
+          dockMounted={true}
+          overflowVisible={false}
+          isMobile={false}
+          onCommitSize={onCommitSize}
+          dock={<div data-testid="dock-inner">dock</div>}
+        >
+          <div>main</div>
+        </ChatDockSplit>,
+      );
+    });
+
+    expect(dockFlexGrow(container)).toBe(0);
+    const closingMotion =
+      container.querySelector<HTMLElement>("[data-dock-motion]");
+    expect(closingMotion).toBe(openingMotion);
+    expect(container.querySelector('[data-testid="dock-inner"]')).toBe(
+      dockInner,
+    );
+    expect(closingMotion?.getAttribute("data-dock-motion")).toBe("closing");
+    expect(closingMotion?.className).toContain("octop-panel-exit-right");
+    expect(closingMotion?.className).toContain("absolute");
+    expect(closingMotion?.className).toContain("pointer-events-none");
+    expect(closingMotion?.style.width).toBe("min(560px, 70%)");
+
+    fireEvent.animationEnd(closingMotion!);
+    expect(closingMotion?.getAttribute("data-dock-motion")).toBe("closed");
+    expect(closingMotion?.className).not.toContain("octop-panel-exit-right");
+    expect(closingMotion?.className).not.toContain("absolute");
+  });
+
+  it("overlays the full split group when maximized without clipping", () => {
+    const { container } = render(
+      <ChatDockSplit
+        active={true}
+        orientation="horizontal"
+        dockSize={480}
+        dockMounted={true}
+        overflowVisible={true}
+        projectFramed={true}
+        maximized={true}
+        isMobile={false}
+        onCommitSize={vi.fn()}
+        dock={<div data-testid="dock-inner">dock</div>}
+      >
+        <div data-testid="main-inner">main</div>
+      </ChatDockSplit>,
+    );
+
+    const motionEl = container.querySelector<HTMLElement>("[data-dock-motion]");
+    expect(motionEl).not.toBeNull();
+    expect(motionEl?.className).toContain("absolute");
+    expect(motionEl?.className).toContain("inset-0");
+    expect(motionEl?.className).toContain("z-30");
+    expect(motionEl?.className).toContain("bg-sidebar");
+    // The inner wrapper inside ResizablePanel must allow overflow so absolute inset-0 escapes the track.
+    expect(motionEl?.parentElement?.style.overflow).toBe("visible");
+
+    const mainInnerWrapper = container.querySelector<HTMLElement>(
+      '[data-testid="main-inner"]',
+    )?.parentElement;
+    expect(mainInnerWrapper?.className).toContain("opacity-0");
+    expect(mainInnerWrapper?.className).toContain("pointer-events-none");
   });
 });

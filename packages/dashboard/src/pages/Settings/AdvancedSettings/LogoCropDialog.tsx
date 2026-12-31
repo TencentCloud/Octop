@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Button, Checkbox, cn, Modal } from "@octop/ui";
 import { Minus, PanelLeftClose, Plus, RotateCcw } from "lucide-react";
@@ -92,9 +93,7 @@ export default function LogoCropDialog({
       event.preventDefault();
       const anchor = framePoint(frame.current, event);
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
-      const factor = Math.exp(
-        -Math.max(-200, Math.min(200, event.deltaY * unit)) / 500,
-      );
+      const factor = Math.exp(-clamp(event.deltaY * unit, -200, 200) / 500);
       setError("");
       updateCrop((prev) =>
         transformCrop(source, prev, prev.zoom * factor, anchor),
