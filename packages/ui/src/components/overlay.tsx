@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import {
   Popover as ShadcnPopover,
   PopoverContent as ShadcnPopoverContent,
@@ -241,7 +242,11 @@ export interface PopoverProps {
   trigger?: "hover" | "click" | "focus" | Array<"hover" | "click" | "focus">;
   open?: boolean;
   defaultOpen?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  modal?: boolean;
+  onOpenChange?: (
+    open: boolean,
+    eventDetails?: PopoverPrimitive.Root.ChangeEventDetails,
+  ) => void;
   disabled?: boolean;
   mouseEnterDelay?: number;
   mouseLeaveDelay?: number;
@@ -260,6 +265,7 @@ export function Popover({
   trigger = "hover",
   open: controlledOpen,
   defaultOpen,
+  modal,
   onOpenChange,
   disabled,
   mouseEnterDelay,
@@ -282,9 +288,10 @@ export function Popover({
       <ShadcnPopover
         open={disabled ? false : controlledOpen}
         defaultOpen={defaultOpen}
-        onOpenChange={(next) => {
+        modal={modal}
+        onOpenChange={(next, eventDetails) => {
           if (disabled) return;
-          onOpenChange?.(next);
+          onOpenChange?.(next, eventDetails);
         }}
       >
         {children}
@@ -313,9 +320,10 @@ export function Popover({
     <ShadcnPopover
       open={disabled ? false : controlledOpen}
       defaultOpen={defaultOpen}
-      onOpenChange={(next) => {
+      modal={modal}
+      onOpenChange={(next, eventDetails) => {
         if (disabled) return;
-        onOpenChange?.(next);
+        onOpenChange?.(next, eventDetails);
       }}
     >
       {singleButton ? (

@@ -2299,7 +2299,7 @@ class GlobalProcessor:
                 user_id=user_id, agent_id=agent_id, thread_id=thread_id, exc=exc
             )
             message, error_code = _stream_error(exc, locale)
-            payload: dict[str, Any] = {"type": "error", "message": message}
+            payload = {"type": "error", "message": message}
             if result is not None:
                 payload["last_turn"] = result
             if error_code:

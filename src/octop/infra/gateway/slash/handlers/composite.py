@@ -70,12 +70,13 @@ async def _emit_compact_error(
 ) -> None:
     """Emit a structured error action for sinks that support it (dashboard WS),
     falling back to localized plain text on IM sinks."""
+    locale: Locale = normalize_locale(lang)
     action = getattr(sink, "action", None)
     if callable(action):
         detail = str(raw_error).strip() if raw_error else ""
-        await action("error", message=detail or tr("compact.failed", lang), error_code=error_code)
+        await action("error", message=detail or tr("compact.failed", locale), error_code=error_code)
         return
-    await sink.text(tr("compact.failed", lang))
+    await sink.text(tr("compact.failed", locale))
 
 
 async def cmd_compact(
