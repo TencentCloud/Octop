@@ -26,15 +26,15 @@ wheels = [
 
 [[package]]
 name = "agent-client-protocol"
-version = "1.1.0"
+version = "1.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "pydantic-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1b/36/d3b373c96fbfe5dd76ad70b25826b2017cf5ffe61df2a19d85e5947c0d0c/agent_client_protocol-1.1.0.tar.gz", hash = "sha256:1ef6932a0d95aed6bed4fc9680ce78f3d552780b7fe4704722a177a1ea445040", size = 204148, upload-time = "2026-11-26T00:49:55.969Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/62/9d/f0747406b27b426c84a914f70e2561d9782feaf7c53981ce9ece07853e68/agent_client_protocol-1.2.0.tar.gz", hash = "sha256:bfb75257554e411e2a47ca9bbc093d4414b7b39ad00e4ab5d7631eeb945abc25", size = 253154, upload-time = "2026-12-27T19:38:53.63Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a9/d1/2566083a7bd351a19a68c767974167271c4cdb754443c3137fe14653deb2/agent_client_protocol-1.1.0-py3-none-any.whl", hash = "sha256:41c0860f28eee5dcc32c1e22d451008eb8280872dad5f938360a252021e52fd1", size = 134977, upload-time = "2026-11-26T00:49:54.504Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/06/265d440b39de29cd92c43b5ffc1956a30e292ce1ca5ad239778033e3e7bc/agent_client_protocol-1.2.0-py3-none-any.whl", hash = "sha256:75dd74c64218eae11574c459299807b231a48d39efca4fbf4539bfaad1d82b82", size = 158060, upload-time = "2026-12-27T19:38:52.661Z" },
 ]
 
 [[package]]
@@ -2796,7 +2796,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "octop-browser", specifier = ">=1.0.1" },
     { name = "octop-gateway", specifier = ">=1.0.8" },
-    { name = "octop-harness", extras = ["acp", "cubesandbox-native", "desktop", "docker", "e2b-compat", "object-storage", "observability", "remote-backends", "web-search-all"], specifier = ">=1.0.17" },
+    { name = "octop-harness", extras = ["acp", "cubesandbox-native", "desktop", "docker", "e2b-compat", "object-storage", "observability", "remote-backends", "web-search-all"], specifier = ">=1.0.19" },
     { name = "octop-memory", specifier = ">=1.0.10" },
     { name = "onnxruntime", marker = "extra == 'knowledge-ocr'", specifier = ">=1.17" },
     { name = "openpyxl", specifier = ">=3.1" },
@@ -2893,7 +2893,7 @@ wheels = [
 
 [[package]]
 name = "octop-harness"
-version = "1.0.17"
+version = "1.0.19"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "deepagents" },
@@ -2912,9 +2912,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "tzdata" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e3/23/62918464e9bc3f10bcb8b97efc6711c56dfe48bb3380cdc152728f2bac8e/octop_harness-1.0.17.tar.gz", hash = "sha256:3dc3fccd6a853afcb103185dcb654f0894f211cd6905058c11ba92683aba8b9a", size = 1118152, upload-time = "2026-12-24T12:13:54.902Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cb/9d/9d4eeb9e4f5998a0f9370a7bc51f18da5e6b8a0c25612307d48a55561493/octop_harness-1.0.19.tar.gz", hash = "sha256:987a81df92d2006805df64e11c6df414d9c4c0ef0d468553c6053eaa314c0363", size = 1174748, upload-time = "2026-12-31T03:24:28.223Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/32/20/7beab3bc8f12e02f14e33febf0f6b13a68a870cf0aedfccf1604d7a67fea/octop_harness-1.0.17-py3-none-any.whl", hash = "sha256:33339a09f5af4bdddb4e087bf6681e9ebfc84a758e6033ffc6b5e9ab53269503", size = 1314094, upload-time = "2026-12-24T12:13:53.589Z" },
+    { url = "https://files.pythonhosted.org/packages/63/e7/aaf972baffe9ca2641edec89f30f46765fd0060f24cc87cddbf57d2ee3cf/octop_harness-1.0.19-py3-none-any.whl", hash = "sha256:7ab1646d2e875a9ce902d4173646b7a72e0dd6f4513d462bd82d5435898bba9f", size = 1372955, upload-time = "2026-12-31T03:24:26.737Z" },
 ]
 
 [package.optional-dependencies]
