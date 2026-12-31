@@ -150,17 +150,6 @@
   }
 
   /* ChatDockPanelShell toolbar: hairline + compact Select/Segmented overrides. */
-  .octop-dock-toolbar::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 1px;
-    background: var(--border);
-    pointer-events: none;
-  }
-
   .octop-dock-toolbar-title svg {
     color: inherit;
     stroke: currentColor;
@@ -272,50 +261,6 @@
     text-decoration: underline;
   }
 
-  .octop-markdown-codeblock {
-    margin: 0.75em 0;
-    padding: 12px 16px;
-    border-radius: 8px;
-    background: var(--muted);
-    border: 1px solid var(--border);
-    overflow-x: auto;
-    font-size: 13px;
-    font-family:
-      "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-  }
-
-  .octop-markdown-codeblock code {
-    background: none;
-    padding: 0;
-    font-size: inherit;
-  }
-
-  .octop-shiki-pre {
-    margin: 0;
-    padding: 12px 16px;
-    border-radius: 0 0 8px 8px;
-    background: var(--card);
-    color: var(--foreground);
-    overflow-x: auto;
-    font-size: 13px;
-    line-height: 1.55;
-    font-family:
-      "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-  }
-
-  .octop-shiki-pre code {
-    display: block;
-    background: none;
-    padding: 0;
-    font-size: inherit;
-    font-family: inherit;
-  }
-
-  .octop-code-line {
-    display: block;
-    min-height: 1em;
-  }
-
   .octop-markdown-mermaid {
     margin: 0.75em 0;
     padding: 16px;
@@ -393,11 +338,15 @@
 
   .octop-markdown-streaming > .octop-markdown-block:last-child::after,
   .octop-markdown-streaming > pre:last-child::after,
+  .octop-markdown-streaming > [data-slot="code-block"]:last-child::after,
   .octop-markdown-streaming
     > .octop-markdown-codeblock-wrapper:last-child::after,
   .octop-markdown-streaming
     > .octop-markdown-block:last-child
     > pre:last-child::after,
+  .octop-markdown-streaming
+    > .octop-markdown-block:last-child
+    > [data-slot="code-block"]:last-child::after,
   .octop-markdown-streaming
     > .octop-markdown-block:last-child
     > .octop-markdown-codeblock-wrapper:last-child::after,
@@ -577,97 +526,6 @@
   to {
     opacity: 1;
     transform: none;
-  }
-}
-
-@keyframes octop-glow-drift-a {
-  0% {
-    transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate(-50%, -50%) translate3d(28px, 18px, 0) scale(1.08);
-  }
-  100% {
-    transform: translate(-50%, -50%) translate3d(-20px, 26px, 0) scale(0.94);
-  }
-}
-
-@keyframes octop-glow-drift-b {
-  0% {
-    transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate(-50%, -50%) translate3d(-30px, -16px, 0) scale(1.1);
-  }
-  100% {
-    transform: translate(-50%, -50%) translate3d(22px, -24px, 0) scale(0.92);
-  }
-}
-
-@keyframes octop-glow-drift-c {
-  0% {
-    transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate(-50%, -50%) translate3d(18px, -22px, 0) scale(0.95);
-  }
-  100% {
-    transform: translate(-50%, -50%) translate3d(-26px, 14px, 0) scale(1.07);
-  }
-}
-
-.octop-loading-orb {
-  position: absolute;
-  border-radius: 9999px;
-  pointer-events: none;
-  will-change: transform;
-}
-
-.octop-loading-orb-1 {
-  left: var(--octop-glow-1-x, 50%);
-  top: var(--octop-glow-1-y, 2%);
-  width: clamp(320px, 44vw, 540px);
-  height: clamp(320px, 44vw, 540px);
-  background: color-mix(in srgb, var(--primary) 9%, transparent);
-  filter: blur(96px);
-  animation: octop-glow-drift-a 16s ease-in-out var(--octop-glow-1-delay, -3s)
-    infinite alternate;
-}
-
-.octop-loading-orb-2 {
-  left: var(--octop-glow-2-x, 38%);
-  top: var(--octop-glow-2-y, 10%);
-  width: clamp(240px, 32vw, 400px);
-  height: clamp(240px, 32vw, 400px);
-  background: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--primary) 75%, #fb923c) 7%,
-    transparent
-  );
-  filter: blur(92px);
-  animation: octop-glow-drift-b 21s ease-in-out var(--octop-glow-2-delay, -9s)
-    infinite alternate;
-}
-
-.octop-loading-orb-3 {
-  left: var(--octop-glow-3-x, 62%);
-  top: var(--octop-glow-3-y, 12%);
-  width: clamp(220px, 28vw, 360px);
-  height: clamp(220px, 28vw, 360px);
-  background: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--primary) 72%, #a855f7) 6%,
-    transparent
-  );
-  filter: blur(88px);
-  animation: octop-glow-drift-c 19s ease-in-out var(--octop-glow-3-delay, -5s)
-    infinite alternate;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .octop-loading-orb {
-    animation: none;
-    transform: translate(-50%, -50%);
   }
 }
 

@@ -1,7 +1,9 @@
+import { isPlainObject } from "es-toolkit";
+
 export function isPlainRecord(
   value: unknown,
 ): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  return isPlainObject(value);
 }
 
 export function asNonEmptyString(value: unknown): string | undefined {

@@ -1,3 +1,5 @@
+import { isNotNil, uniqBy } from "es-toolkit";
+
 /**
  * Parse knowledge-citation markers embedded in search_knowledge tool output.
  */
@@ -46,13 +48,9 @@ export function parseKnowledgeCitations(rawOutput: string | undefined): {
     return { text: raw, citations: [] };
   }
   if (!Array.isArray(parsed)) return { text, citations: [] };
-  const citations: KnowledgeCitation[] = [];
-  const seen = new Set<string>();
-  for (const item of parsed) {
-    const citation = asCitation(item);
-    if (!citation || seen.has(citation.docId)) continue;
-    seen.add(citation.docId);
-    citations.push(citation);
-  }
+  const citations = uniqBy(
+    parsed.map(asCitation).filter(isNotNil),
+    (citation) => citation.docId,
+  );
   return { text, citations };
 }

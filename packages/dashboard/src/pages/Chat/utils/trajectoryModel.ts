@@ -1,3 +1,4 @@
+import { isNotNil } from "es-toolkit";
 import type {
   TrajectoryEvent,
   TrajectoryKind,
@@ -469,9 +470,7 @@ export function collapseTurnRows(
     const rest = group.slice(1);
     const toolCalls = rest.filter((event) => event.kind === "tool").length;
     const requestSeqs = new Set(
-      rest
-        .map((event) => event.request_seq)
-        .filter((value): value is number => value != null),
+      rest.map((event) => event.request_seq).filter(isNotNil),
     );
     const steps =
       requestSeqs.size > 0
@@ -559,7 +558,7 @@ export function formatDurationMs(milliseconds: number): string {
   if (milliseconds < 1000) return `${Math.round(milliseconds)}ms`;
   if (milliseconds < 60_000) {
     const seconds = milliseconds / 1000;
-    return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)}s`;
+    return `${seconds < 10 ? seconds.toFixed(1).replace(/\.0$/, "") : Math.round(seconds)}s`;
   }
   const minutes = Math.floor(milliseconds / 60_000);
   const seconds = Math.round((milliseconds % 60_000) / 1000);

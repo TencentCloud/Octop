@@ -23,7 +23,8 @@ import BrandingSection from "./BrandingSection";
 import * as crop from "./logoCrop";
 
 vi.mock("react-i18next", () => {
-  const t = (key: string) => key;
+  const t = (key: string, options?: { slot?: string }) =>
+    key === "branding.undoLabel" ? `${key} ${options?.slot}` : key;
   return { useTranslation: () => ({ t }) };
 });
 vi.mock("../../../context/ServiceRestartContext", () => ({
@@ -57,6 +58,14 @@ const custom = {
 };
 beforeEach(() => {
   vi.stubGlobal("BASE_URL", "");
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static createObjectURL = (file: File) =>
+        "blob:preview-" + file.name.replace(/\.png$/, "");
+      static revokeObjectURL = vi.fn();
+    },
+  );
   document.head.innerHTML =
     '<link rel="icon"><link rel="apple-touch-icon"><link rel="manifest">';
 });
@@ -252,15 +261,10 @@ function pickImage(slot: string, width: number, height: number) {
     height,
     file,
   }));
-  vi.stubGlobal(
-    "URL",
-    class extends URL {
-      static createObjectURL = () => "blob:preview-" + slot;
-      static revokeObjectURL = vi.fn();
-    },
-  );
   fireEvent.change(document.getElementById("brand-" + slot)!, {
-    target: { files: [new File(["test"], "test.png", { type: "image/png" })] },
+    target: {
+      files: [new File(["test"], `${slot}.png`, { type: "image/png" })],
+    },
   });
 }
 
@@ -441,14 +445,21 @@ it("undoes one direct preview without dropping a different logo or version chang
   render(<BrandingSection />);
   fireEvent.click(screen.getByRole("switch"));
   pickImage("light", 1506, 578);
-  await screen.findByText("branding.pending");
+  await waitFor(() =>
+    expect(screen.getByAltText("branding.light")).toHaveAttribute(
+      "src",
+      "blob:preview-light",
+    ),
+  );
   const original = screen.getByAltText("branding.mark").getAttribute("src");
   pickImage("mark", 512, 512);
   await waitFor(() =>
     expect(screen.getAllByText("branding.pending")).toHaveLength(2),
   );
   expect(screen.queryByRole("dialog")).toBeNull();
-  fireEvent.click(screen.getAllByText("branding.undo")[0]);
+  fireEvent.click(
+    screen.getByRole("button", { name: "branding.undoLabel branding.mark" }),
+  );
   expect(screen.getByAltText("branding.mark")).toHaveAttribute("src", original);
   expect(screen.getByAltText("branding.light")).toHaveAttribute(
     "src",

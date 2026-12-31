@@ -1,3 +1,4 @@
+import { differenceBy, omit } from "es-toolkit";
 import { getApiUrl } from "@/api/config";
 import { getAuthToken } from "@/api/request";
 import { generateId } from "@/utils/messageParser";
@@ -39,9 +40,7 @@ function dropSnapshotKey(sessionId: string): void {
   if (!(sessionId in chatSnapshotsStore.getState().snapshots)) return;
   chatSnapshotsStore.setState((prev) => {
     if (!(sessionId in prev.snapshots)) return prev;
-    const next = { ...prev.snapshots };
-    delete next[sessionId];
-    return { snapshots: next };
+    return { snapshots: omit(prev.snapshots, [sessionId]) };
   });
 }
 
@@ -178,8 +177,7 @@ function dedupePrependMessages(
   existing: ChatMessage[],
 ): ChatMessage[] {
   if (older.length === 0) return older;
-  const seen = new Set(existing.map((message) => message.id));
-  return older.filter((message) => !seen.has(message.id));
+  return differenceBy(older, existing, (message) => message.id);
 }
 
 /** Prepend older messages when the user scrolls up. */
@@ -189,9 +187,30 @@ export function prependHistoryMessages(
   opts: { hasMore: boolean; nextOffset: number; nextCursor?: string | null },
 ) {
   const state = getOrCreate(sessionId);
-  const uniqueOlder = dedupePrependMessages(older, state.messages);
+  let current = state.messages;
+  let page = older;
+  const question = current[0];
+  if (question?.role === "user" && question.localPending) {
+    const turnStart = older.findIndex(
+      (message) =>
+        message.id === question.id || message.turnUserMessageId === question.id,
+    );
+    if (turnStart >= 0) {
+      // The newest page may have borrowed the question from the local send.
+      // Keep it ahead of earlier replies in the same turn as we page back.
+      if (older[turnStart].id !== question.id) {
+        page = [
+          ...older.slice(0, turnStart),
+          question,
+          ...older.slice(turnStart),
+        ];
+      }
+      current = current.slice(1);
+    }
+  }
+  const uniqueOlder = dedupePrependMessages(page, current);
   if (uniqueOlder.length > 0) {
-    state.messages = [...uniqueOlder, ...state.messages];
+    state.messages = [...uniqueOlder, ...current];
   }
   state.historyHasMore = opts.hasMore;
   state.historyNextOffset = opts.nextOffset;

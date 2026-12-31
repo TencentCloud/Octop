@@ -1,3 +1,4 @@
+import { clamp, sumBy } from "es-toolkit";
 import { Button, Image, Tabs } from "@octop/ui";
 import { ArrowDownToLine } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -164,13 +165,13 @@ export function buildExcelTable(
       if (isImageCol) {
         width = 168;
       } else if (!hasBody) {
-        width = Math.min(120, Math.max(72, title.length * 14));
+        width = clamp(title.length * 14, 72, 120);
       } else {
         const sampleLen = Math.max(
           title.length,
           ...body.slice(0, 40).map((row) => (row[index] ?? "").trim().length),
         );
-        width = Math.min(360, Math.max(160, sampleLen * 12));
+        width = clamp(sampleLen * 12, 160, 360);
       }
       return {
         key: `c${index}`,
@@ -196,7 +197,7 @@ export function buildExcelTable(
     cells: Array.from({ length: colCount }, (_, index) => row[index] ?? ""),
   }));
 
-  const scrollX = columns.reduce((sum, col) => sum + col.width, 0);
+  const scrollX = sumBy(columns, (col) => col.width);
   return { columns, rows, scrollX };
 }
 

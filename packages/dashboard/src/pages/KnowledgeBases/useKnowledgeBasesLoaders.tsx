@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import { message } from "@octop/ui";
 import { useCallback, useEffect, type SetStateAction } from "react";
 import {
@@ -222,7 +223,7 @@ export function useKnowledgeBasesLoaders(
 
   const applyOnnxDownloadProgress = useCallback(
     (modelId: string, status: string, progress: number) => {
-      const pct = Math.max(0, Math.min(100, Math.round((progress || 0) * 100)));
+      const pct = clamp(Math.round((progress || 0) * 100), 0, 100);
       setDownloadProgress(pct);
       if (status === "loading") {
         setDownloadProgressLabel(

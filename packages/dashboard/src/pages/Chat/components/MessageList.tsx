@@ -1,3 +1,4 @@
+import { sumBy } from "es-toolkit";
 import {
   useEffect,
   useEffectEvent,
@@ -10,7 +11,6 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
-  Button,
   cn,
   Conversation,
   ConversationContent,
@@ -20,7 +20,6 @@ import {
 import { SearchAnchorBanners } from "./SearchAnchorChrome";
 import ConversationFind from "./ConversationFind";
 import ScrollToBottomButton from "./ScrollToBottomButton";
-import GeneratingIndicator from "./GeneratingIndicator";
 import TurnTimelineRail from "./TurnTimelineRail";
 import {
   awaitingVisibleAssistantReply,
@@ -40,10 +39,14 @@ import { prependAnchorShift } from "../utils/prependAnchor";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import * as chatStore from "../hooks/chatStore";
 import { shouldBlockHistoryRefresh } from "../hooks/wsResumeGate";
+import { isProjectRuntimeId } from "@/api/modules/workspaces";
 import {
   type GroupRenderContext,
   MESSAGE_LIST_CLASS,
   MESSAGE_LIST_INNER_CLASS,
+  MESSAGE_LIST_NO_AVATAR_CLASS,
+  MessageListFooter,
+  MessageListHistoryHeader,
   type MessageListProps,
   TURN_INSET_CLASS,
   VIRTUALIZE_THRESHOLD,
@@ -99,6 +102,7 @@ function MessageListInner(
     forkDisabledHint,
     onAcpPermissionSelect,
     onHitlDecision,
+    onAskDismiss,
     onOpenBrowser,
     onEditFile,
     onRunShellCommand,
@@ -108,6 +112,7 @@ function MessageListInner(
     projectStyle,
     onTurnRailVisibilityChange,
     turnStatusNotice,
+    turnNotice,
   } = props;
 
   const { t } = useTranslation();
@@ -160,9 +165,17 @@ function MessageListInner(
     useVirtualLocked || messageGroups.length >= VIRTUALIZE_THRESHOLD;
 
   const lastMsg = messages[messages.length - 1];
-  const hasLiveSpeakers = liveSpeakers.length > 0;
   const hostId = (agentId || "").trim();
-  const membersLive = liveSpeakers.some((id) => {
+  const effectiveLiveSpeakers = useMemo(
+    () =>
+      liveSpeakers.filter((id) => {
+        const key = id.trim();
+        return !isProjectRuntimeId(key);
+      }),
+    [liveSpeakers],
+  );
+  const hasLiveSpeakers = effectiveLiveSpeakers.length > 0;
+  const membersLive = effectiveLiveSpeakers.some((id) => {
     const key = id.trim();
     return Boolean(key) && key !== hostId;
   });
@@ -171,7 +184,7 @@ function MessageListInner(
     [messages],
   );
   const {
-    showFooter: showGenerating,
+    showFooter: rawShowGenerating,
     showElapsed: isAwaitingAssistantReply,
     membersOnly: generatingMembersOnly,
   } = chatGeneratingPhase({
@@ -186,11 +199,11 @@ function MessageListInner(
     () =>
       resolveLiveSpeakerNames(
         membersLive
-          ? liveSpeakers.filter((id) => {
+          ? effectiveLiveSpeakers.filter((id) => {
               const key = id.trim();
               return Boolean(key) && key !== hostId;
             })
-          : liveSpeakers,
+          : effectiveLiveSpeakers,
         [
           ...agents,
           ...(activeAgent?.members ?? [])
@@ -210,7 +223,7 @@ function MessageListInner(
         },
       ),
     [
-      liveSpeakers,
+      effectiveLiveSpeakers,
       membersLive,
       hostId,
       agents,
@@ -219,6 +232,9 @@ function MessageListInner(
       activeAgent?.members,
     ],
   );
+  const showGenerating =
+    rawShowGenerating &&
+    !(projectStyle && (generatingMembersOnly || liveSpeakerNames.length > 0));
 
   const requestOlderMessages = useCallback(
     (limit?: number) => {
@@ -330,8 +346,7 @@ function MessageListInner(
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
       if (m.role === "user") break;
-      const blocksLen =
-        m.contentBlocks?.reduce((n, b) => n + b.content.length, 0) ?? 0;
+      const blocksLen = sumBy(m.contentBlocks ?? [], (b) => b.content.length);
       const toolArgs = m.toolData?.arguments?.length ?? 0;
       const toolResult = m.toolData?.output?.length ?? 0;
       token += `|${m.id}:${m.status}:${m.content.length}:${blocksLen}:${toolArgs}:${toolResult}`;
@@ -423,30 +438,13 @@ function MessageListInner(
   const historyHeader = useMemo(() => {
     if (!historyHasMore && !historyLoadingMore) return null;
     return (
-      <div className={TURN_INSET_CLASS}>
-        <div className="flex items-center justify-center gap-2 pt-3 pr-0 pb-4 text-[12px] text-muted-foreground">
-          {historyLoadingMore ? (
-            <>
-              <Loader size={14} />
-              <span>{t("chat.loadingEarlierMessages")}</span>
-            </>
-          ) : (
-            <>
-              <span className="text-inherit">
-                {t("chat.scrollForEarlierMessages")}
-              </span>
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto px-1 py-0 text-[12px]"
-                onClick={() => requestOlderMessages()}
-              >
-                {t("chat.loadEarlierMessages")}
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
+      <MessageListHistoryHeader
+        historyLoadingMore={Boolean(historyLoadingMore)}
+        loadingLabel={t("chat.loadingEarlierMessages")}
+        scrollHintLabel={t("chat.scrollForEarlierMessages")}
+        loadLabel={t("chat.loadEarlierMessages")}
+        onLoadMore={() => requestOlderMessages()}
+      />
     );
   }, [historyHasMore, historyLoadingMore, requestOlderMessages, t]);
 
@@ -613,6 +611,15 @@ function MessageListInner(
     scrollToBottom(true, true);
   }, [isStreaming, messages, scrollToBottom]);
 
+  const attachTurnNoticeToLastAssistant = Boolean(
+    turnNotice && lastAssistantGroupIndex > lastUserGroupIndex,
+  );
+  const inlineTurnNotice = attachTurnNoticeToLastAssistant
+    ? turnNotice
+    : undefined;
+  const fallbackTurnNotice =
+    turnNotice && !attachTurnNoticeToLastAssistant ? turnNotice : undefined;
+
   const groupContext = useMemo<GroupRenderContext>(
     () => ({
       agentId,
@@ -631,6 +638,7 @@ function MessageListInner(
       forkDisabledHint,
       onAcpPermissionSelect,
       onHitlDecision,
+      onAskDismiss,
       onOpenBrowser,
       onEditFile,
       onRunShellCommand,
@@ -640,6 +648,7 @@ function MessageListInner(
       projectStyle,
       registerBubbleRef,
       targetAnchorKey,
+      turnNotice: inlineTurnNotice,
     }),
     [
       agentId,
@@ -658,6 +667,7 @@ function MessageListInner(
       forkDisabledHint,
       onAcpPermissionSelect,
       onHitlDecision,
+      onAskDismiss,
       onOpenBrowser,
       onEditFile,
       onRunShellCommand,
@@ -667,53 +677,44 @@ function MessageListInner(
       projectStyle,
       registerBubbleRef,
       targetAnchorKey,
+      inlineTurnNotice,
     ],
   );
 
-  const newerHistoryControl = useMemo(
-    () =>
-      historyHasNewer ? (
-        <div className="flex items-center justify-center gap-2 py-3 text-[12px] text-muted-foreground">
-          <button
-            type="button"
-            className="cursor-pointer rounded-md border-0 bg-secondary px-2.5 py-1 text-[12px] text-foreground hover:bg-accent"
-            onClick={() => void onLoadNewerHistory?.()}
-          >
-            {t("chat.globalSearch.loadNewer", "加载更新的消息")}
-          </button>
-        </div>
-      ) : null,
-    [historyHasNewer, onLoadNewerHistory, t],
-  );
-
+  const hideAvatars = Boolean(projectStyle && isProjectRuntimeId(agentId));
+  const messageListClassName = projectStyle
+    ? cn(MESSAGE_LIST_CLASS, "scroll-fade-y")
+    : MESSAGE_LIST_CLASS;
   const footer = useMemo(
     () => (
-      <>
-        {newerHistoryControl}
-        {showGenerating && (
-          <div className="box-border flex min-h-9 w-full min-w-0 max-w-full items-center overflow-hidden px-1 pt-1 pb-2 *:box-border *:w-full *:min-w-0 *:max-w-full *:flex-auto">
-            <GeneratingIndicator
-              startedAt={thinkingStartedAt}
-              showElapsed={isAwaitingAssistantReply}
-              membersOnly={generatingMembersOnly}
-              speakerNames={liveSpeakerNames}
-              showAvatar={isAwaitingAssistantReply}
-              agentId={agentId}
-            />
-          </div>
-        )}
-        {turnStatusNotice}
-        {refreshFooter}
-      </>
+      <MessageListFooter
+        historyHasNewer={Boolean(historyHasNewer)}
+        loadNewerLabel={t("chat.globalSearch.loadNewer", "加载更新的消息")}
+        onLoadNewerHistory={onLoadNewerHistory}
+        showGenerating={showGenerating}
+        thinkingStartedAt={thinkingStartedAt}
+        isAwaitingAssistantReply={isAwaitingAssistantReply}
+        generatingMembersOnly={generatingMembersOnly}
+        liveSpeakerNames={liveSpeakerNames}
+        hideAvatars={hideAvatars}
+        agentId={agentId}
+        fallbackTurnNotice={fallbackTurnNotice}
+        turnStatusNotice={turnStatusNotice}
+        refreshFooter={refreshFooter}
+      />
     ),
     [
-      newerHistoryControl,
+      historyHasNewer,
+      onLoadNewerHistory,
+      t,
       showGenerating,
       thinkingStartedAt,
       isAwaitingAssistantReply,
       generatingMembersOnly,
       liveSpeakerNames,
       agentId,
+      hideAvatars,
+      fallbackTurnNotice,
       turnStatusNotice,
       refreshFooter,
     ],
@@ -721,6 +722,7 @@ function MessageListInner(
 
   const hasFooter =
     showGenerating ||
+    Boolean(fallbackTurnNotice) ||
     Boolean(turnStatusNotice) ||
     Boolean(refreshFooter) ||
     Boolean(historyHasNewer);
@@ -729,8 +731,9 @@ function MessageListInner(
     () => ({
       historyHeader,
       footer: hasFooter ? footer : null,
+      hideAvatars,
     }),
-    [historyHeader, hasFooter, footer],
+    [historyHeader, hasFooter, footer, hideAvatars],
   );
 
   // History first paint uses a loading spinner with no scroll node. When messages
@@ -806,7 +809,7 @@ function MessageListInner(
         <Virtuoso
           key={stableSessionKey}
           ref={virtuosoRef}
-          className={MESSAGE_LIST_CLASS}
+          className={messageListClassName}
           style={{ height: "100%" }}
           data={messageGroups}
           context={virtuosoContext}
@@ -831,9 +834,13 @@ function MessageListInner(
           }
         />
       ) : (
-        <div className={MESSAGE_LIST_CLASS} ref={bindNonVirtualScroller}>
+        <div className={messageListClassName} ref={bindNonVirtualScroller}>
           <ConversationContent
-            className={cn(MESSAGE_LIST_INNER_CLASS, "gap-0 py-0")}
+            className={cn(
+              MESSAGE_LIST_INNER_CLASS,
+              hideAvatars && MESSAGE_LIST_NO_AVATAR_CLASS,
+              "gap-0 py-0",
+            )}
           >
             {historyHeader}
             {messageGroups.map((group, groupIndex) => (

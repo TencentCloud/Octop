@@ -19,6 +19,7 @@ it("keeps search history read-only without disabling a whole-session fork", () =
     agentChatReady: true,
     editAndResend,
     sessions: [{ id: "thread", name: "Session" }],
+    dockPanelSizes: { rightWidth: 560, bottomHeight: 380 },
     setBrowserRecording: vi.fn(),
     setBrowserRecordingId: vi.fn(),
   };

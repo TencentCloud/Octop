@@ -1,3 +1,5 @@
+import { uniq } from "es-toolkit";
+
 export function pathBasename(rawPath: string): string {
   const cleaned = rawPath.replace(/\\/g, "/").replace(/\/+$/, "");
   if (!cleaned) return "/";
@@ -21,7 +23,7 @@ export function computeDistinguishingSuffixes(
   paths: readonly string[],
 ): Map<string, string> {
   const result = new Map<string, string>();
-  const uniquePaths = Array.from(new Set(paths));
+  const uniquePaths = uniq(paths);
 
   // Group by case-sensitive basename first.
   const byBase = new Map<string, string[]>();

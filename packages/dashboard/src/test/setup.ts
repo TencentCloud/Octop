@@ -13,7 +13,7 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import { queryClient } from "../query/queryClient";
 
 // pdfjs-dist (via react-pdf) runs ``new DOMMatrix()`` when its module loads,
@@ -76,10 +76,34 @@ vi.mock("react-i18next", async (importOriginal) => {
   };
 });
 
+const noop = () => {};
+
+function createDefaultMatchMediaResult(query: string): MediaQueryList {
+  return {
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: noop,
+    removeListener: noop,
+    addEventListener: noop,
+    removeEventListener: noop,
+    dispatchEvent: () => false,
+  };
+}
+
+let matchMediaMock:
+  | ReturnType<typeof vi.fn<(query: string) => MediaQueryList>>
+  | undefined;
+
+beforeEach(() => {
+  matchMediaMock?.mockImplementation(createDefaultMatchMediaResult);
+});
+
 // React 19 flushes passive effects on a macrotask (`setImmediate`). If that
 // task runs after Vitest has torn the jsdom environment down, it reads
 // `window.event` and throws. Drain the queue while `window` still exists.
 afterEach(async () => {
+  matchMediaMock?.mockImplementation(createDefaultMatchMediaResult);
   cleanup();
   queryClient.clear();
   await new Promise((resolve) => setImmediate(resolve));
@@ -98,18 +122,10 @@ if (typeof window !== "undefined") {
 
   // matchMedia
   if (!window.matchMedia) {
+    matchMediaMock = vi.fn(createDefaultMatchMediaResult);
     Object.defineProperty(window, "matchMedia", {
       writable: true,
-      value: vi.fn().mockImplementation((query: string) => ({
-        matches: false,
-        media: query,
-        onchange: null,
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      })),
+      value: matchMediaMock,
     });
   }
 

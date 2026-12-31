@@ -150,7 +150,7 @@ function ToastList({ position }: { position: ToastPosition }) {
               onClick={(event) => event.stopPropagation()}
               className={cn(
                 "pointer-events-none absolute -top-1 -right-1 z-10 flex size-5 items-center justify-center rounded-full border border-border bg-popover text-muted-foreground opacity-0 shadow-xs transition-[opacity,background-color,color] duration-150",
-                "hover:bg-accent hover:text-accent-foreground",
+                "hover:bg-muted hover:text-foreground",
                 "group-hover:pointer-events-auto group-hover:opacity-100",
                 "group-data-ending-style:pointer-events-none group-data-ending-style:opacity-0",
               )}

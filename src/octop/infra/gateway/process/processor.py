@@ -1867,10 +1867,16 @@ class GlobalProcessor:
             if agent_row is None and hasattr(self._agent_manager, "get_workspace_row")
             else None
         )
+        from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+            parse_ungrouped_runtime_user_id,
+        )
+
         owner_id = (
             agent_row.user_id
             if agent_row is not None
-            else (ws_row.user_id if ws_row is not None else None)
+            else (
+                ws_row.user_id if ws_row is not None else parse_ungrouped_runtime_user_id(agent_id)
+            )
         )
         team_host = is_team_agent(agent_row)
         user_id = resolve_user_id_for_message(
@@ -2044,11 +2050,19 @@ class GlobalProcessor:
                     channel_channel_id=msg.channel_id or None,
                     channel_metadata=im_meta,
                 )
+            slash_errors: list[dict[str, object]] = []
+            normal_actions: list[dict[str, object]] = []
+            for action in slash_actions:
+                if action.get("action") == "error":
+                    slash_errors.append(action)
+                else:
+                    normal_actions.append(action)
             await self._append_slash_checkpoint(
                 agent_id=agent_id,
                 thread_id=thread_id,
                 command=msg.text,
                 response_lines=slash_lines,
+                error_actions=slash_errors,
                 user_id=user_id,
             )
             self._hitl.expire_pending_for_thread(thread_id, agent_id=agent_id, user_id=user_id)
@@ -2060,7 +2074,16 @@ class GlobalProcessor:
                     agent_id,
                     team_host,
                 )
-            for action in slash_actions:
+            for err_action in slash_errors:
+                payload: dict[str, Any] = {
+                    "type": "error",
+                    "message": str(err_action.get("message") or ""),
+                }
+                err_code = err_action.get("error_code")
+                if isinstance(err_code, str) and err_code:
+                    payload["error_code"] = err_code
+                yield _maybe_stamp_team_host(payload, agent_id, team_host)
+            for action in normal_actions:
                 yield _maybe_stamp_team_host(
                     {"type": "slash_action", **action},
                     agent_id,
@@ -2276,7 +2299,7 @@ class GlobalProcessor:
                 user_id=user_id, agent_id=agent_id, thread_id=thread_id, exc=exc
             )
             message, error_code = _stream_error(exc, locale)
-            payload: dict[str, Any] = {"type": "error", "message": message}
+            payload = {"type": "error", "message": message}
             if result is not None:
                 payload["last_turn"] = result
             if error_code:
@@ -3226,10 +3249,15 @@ class GlobalProcessor:
         thread_id: str,
         command: str,
         response_lines: list[str],
+        error_actions: list[dict[str, object]] | None = None,
         user_id: int = 0,
     ) -> None:
         """Save slash history, honoring the command's checkpoint persistence policy."""
-        from octop.infra.gateway.process.message_keys import AUTHOR_USER_ID_KEY  # noqa: PLC0415
+        from octop.infra.gateway.process.message_keys import (  # noqa: PLC0415
+            AUTHOR_USER_ID_KEY,
+            STREAM_ERROR_CODE_KEY,
+            STREAM_ERROR_FLAG,
+        )
 
         turn_id = new_ulid()
         response = "\n".join(response_lines).strip()
@@ -3243,6 +3271,22 @@ class GlobalProcessor:
         ]
         if response:
             canonical.append(AIMessage(content=response, id=f"slash:{turn_id}:assistant"))
+        for idx, err_action in enumerate(error_actions or ()):
+            err_msg = str(err_action.get("message") or "").strip()
+            if not err_msg:
+                continue
+            err_kwargs: dict[str, Any] = {STREAM_ERROR_FLAG: True}
+            err_code = err_action.get("error_code")
+            if isinstance(err_code, str) and err_code:
+                err_kwargs[STREAM_ERROR_CODE_KEY] = err_code
+            suffix = "" if idx == 0 else f":{idx}"
+            canonical.append(
+                AIMessage(
+                    content=err_msg,
+                    id=f"slash:{turn_id}:error{suffix}",
+                    additional_kwargs=err_kwargs,
+                )
+            )
         parsed = parse_slash(command)
         spec = spec_for(parsed.name) if parsed is not None else None
         if spec is not None and not spec.persist_checkpoint:

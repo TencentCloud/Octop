@@ -7,6 +7,7 @@ import {
   type ReactNode,
   useLayoutEffect,
 } from "react";
+import { clamp as clampNumber } from "es-toolkit";
 import { createPortal } from "react-dom";
 import { Button, Tooltip, cn } from "@octop/ui";
 import {
@@ -279,8 +280,8 @@ export default function AssistantFrame({
           h -= dy;
           y += dy;
         }
-        w = Math.min(Math.max(MIN_FLOAT_W, w), cap.w);
-        h = Math.min(Math.max(MIN_FLOAT_H, h), cap.h);
+        w = clampNumber(w, MIN_FLOAT_W, Math.max(MIN_FLOAT_W, cap.w));
+        h = clampNumber(h, MIN_FLOAT_H, Math.max(MIN_FLOAT_H, cap.h));
         if (resize.dir.includes("w")) x = resize.orig.x + (resize.orig.w - w);
         if (resize.dir.includes("n")) y = resize.orig.y + (resize.orig.h - h);
         persist({ ...geoRef.current, w, h, ...clamp(x, y, w, h) });

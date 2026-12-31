@@ -4,24 +4,33 @@
  * unstage or discard with confirmation.
  */
 
+import { useState } from "react";
 import { Popconfirm, Tooltip, cn } from "@octop/ui";
-import { Plus, RotateCcw, Undo2 } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  Plus,
+  RotateCcw,
+  Undo2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GitFileChange, GitStatus } from "@/api/modules/git";
 import { GIT_STATUS_LETTER } from "../../Agent/Workspace/components/gitStatus";
 
 const GIT_STATUS_TONE_CLASS: Record<string, string> = {
-  M: "text-[#9a6700]",
-  T: "text-[#9a6700]",
-  A: "text-[#1a7f37]",
-  D: "text-[#cf222e]",
-  X: "text-[#cf222e]",
-  R: "text-[#0969da]",
-  C: "text-[#0969da]",
-  U: "text-[#8250df]",
+  M: "text-[#9a6700] dark:text-[#d29922]",
+  T: "text-[#9a6700] dark:text-[#d29922]",
+  A: "text-[#1a7f37] dark:text-[#3fb950]",
+  D: "text-[#cf222e] dark:text-[#f85149]",
+  X: "text-[#cf222e] dark:text-[#f85149]",
+  R: "text-[#0969da] dark:text-[#58a6ff]",
+  C: "text-[#0969da] dark:text-[#58a6ff]",
+  U: "text-[#8250df] dark:text-[#a371f7]",
 };
 
-const GIT_ROW_DIR_CLASS = "min-w-0 flex-1 truncate text-muted-foreground";
+const ACTION_BTN_CLASS =
+  "inline-flex size-5.5 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-muted-foreground hover:enabled:bg-accent hover:enabled:text-foreground disabled:cursor-not-allowed disabled:opacity-45";
 
 const STATUS_KEY: Record<string, string> = {
   modified: "git.statusModified",
@@ -69,11 +78,15 @@ function ChangeRow({
   const letter = GIT_STATUS_LETTER[change.status] ?? "M";
   const modifier = letter === "!" ? "X" : letter;
   const parent = fileParent(change.path);
+  const showAdded = change.added != null && change.added > 0;
+  const showRemoved = change.removed != null && change.removed > 0;
+
   return (
     <div
       className={cn(
-        "group flex min-h-7 cursor-pointer items-center gap-2 px-2.5 py-1 text-xs hover:bg-accent",
-        selected && "bg-accent",
+        "group relative flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-xs hover:bg-accent @[380px]:py-1",
+        selected &&
+          "bg-accent before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-r before:bg-primary",
       )}
       data-testid="git-change-row"
       data-path={change.path}
@@ -82,46 +95,71 @@ function ChangeRow({
     >
       <span
         className={cn(
-          "w-3.5 shrink-0 text-center text-[11px] font-bold text-[#9a6700]",
+          "w-3.5 shrink-0 self-start pt-0.5 text-center text-[11px] font-bold text-[#9a6700] dark:text-[#d29922] @[380px]:self-center @[380px]:pt-0",
           GIT_STATUS_TONE_CLASS[modifier],
         )}
         title={t(STATUS_KEY[change.status] ?? "git.statusModified")}
       >
         {letter}
       </span>
-      <span
-        className="truncate font-semibold text-foreground"
-        title={change.path}
-      >
-        {fileBasename(change.path)}
-        {change.orig_path ? (
-          <span className={GIT_ROW_DIR_CLASS}>
-            {" "}
-            ← {fileBasename(change.orig_path)}
-          </span>
-        ) : null}
-      </span>
-      <span className={GIT_ROW_DIR_CLASS}>{parent}</span>
-      {change.added != null && (
-        <span className="shrink-0 text-[#1a7f37]">+{change.added}</span>
-      )}
-      {change.removed != null && (
-        <span className="shrink-0 text-[#cf222e]">−{change.removed}</span>
-      )}
-      <span className="pointer-events-none inline-flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-120 ease-linear group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [&_button]:inline-flex [&_button]:cursor-pointer [&_button]:items-center [&_button]:gap-0.75 [&_button]:rounded [&_button]:border [&_button]:border-border [&_button]:bg-transparent [&_button]:px-1.75 [&_button]:py-px [&_button]:text-[11px] [&_button]:leading-normal [&_button]:text-muted-foreground [&_button]:hover:enabled:border-border [&_button]:hover:enabled:text-foreground [&_button]:disabled:cursor-not-allowed [&_button]:disabled:opacity-50">
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenFile(change.path);
-          }}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 @[380px]:flex-row @[380px]:items-baseline @[380px]:gap-2">
+        <span
+          className={cn(
+            "min-w-0 truncate font-medium text-foreground",
+            parent && "@[380px]:max-w-[60%] @[380px]:shrink-0",
+          )}
+          title={change.path}
         >
-          {t("git.open", "打开")}
-        </button>
+          {fileBasename(change.path)}
+          {change.orig_path ? (
+            <span className="text-muted-foreground">
+              {" "}
+              ← {fileBasename(change.orig_path)}
+            </span>
+          ) : null}
+        </span>
+        {parent && (
+          <span
+            className="min-w-0 truncate text-[11px] leading-tight text-muted-foreground/80 @[380px]:flex-1"
+            title={parent}
+          >
+            {parent}
+          </span>
+        )}
+      </span>
+      {(showAdded || showRemoved) && (
+        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums transition-opacity duration-120 group-focus-within:opacity-0 group-hover:opacity-0">
+          {showAdded && (
+            <span className="text-[#1a7f37] dark:text-[#3fb950]">
+              +{change.added}
+            </span>
+          )}
+          {showRemoved && (
+            <span className="text-[#cf222e] dark:text-[#f85149]">
+              −{change.removed}
+            </span>
+          )}
+        </span>
+      )}
+      <span className="pointer-events-none absolute top-1/2 right-1.5 z-2 inline-flex -translate-y-1/2 items-center gap-0.5 rounded-md border border-border/70 bg-background/95 p-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity duration-120 ease-linear group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
+        <Tooltip title={t("git.open", "打开")}>
+          <button
+            type="button"
+            className={ACTION_BTN_CLASS}
+            aria-label={t("git.open", "打开")}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenFile(change.path);
+            }}
+          >
+            <ExternalLink size={12} strokeWidth={2} />
+          </button>
+        </Tooltip>
         {change.staged ? (
           <Tooltip title={t("git.unstage", "取消暂存")}>
             <button
               type="button"
+              className={ACTION_BTN_CLASS}
               disabled={streaming}
               aria-label={t("git.unstage", "取消暂存")}
               onClick={(e) => {
@@ -136,6 +174,7 @@ function ChangeRow({
           <Tooltip title={t("git.stage", "暂存")}>
             <button
               type="button"
+              className={ACTION_BTN_CLASS}
               disabled={streaming}
               aria-label={t("git.stage", "暂存")}
               onClick={(e) => {
@@ -169,6 +208,7 @@ function ChangeRow({
             >
               <button
                 type="button"
+                className={ACTION_BTN_CLASS}
                 disabled={streaming}
                 aria-label={t("git.discard", "放弃更改")}
                 onClick={(e) => e.stopPropagation()}
@@ -207,6 +247,10 @@ export default function GitChangeList({
   onDiscard,
 }: GitChangeListProps) {
   const { t } = useTranslation();
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+    () => new Set(),
+  );
+
   const files = status.files;
   const stagedFiles = files.filter((f) => f.staged);
   const unstagedFiles = files.filter(
@@ -216,31 +260,32 @@ export default function GitChangeList({
     (f) => !f.staged && f.status === "untracked",
   );
 
-  const renderGroup = (title: string, rows: GitFileChange[]) => {
-    if (!rows.length) return null;
-    return (
-      <div key={title}>
-        <div className="px-2.5 pt-1.5 pb-0.5 text-[11px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">
-          {title}
-        </div>
-        {rows.map((change) => (
-          <ChangeRow
-            key={`${change.staged ? "s" : "w"}:${change.path}`}
-            change={change}
-            streaming={streaming}
-            selected={
-              change.path === selectedPath && change.staged === selectedStaged
-            }
-            onSelect={onSelect}
-            onOpenFile={onOpenFile}
-            onStage={onStage}
-            onUnstage={onUnstage}
-            onDiscard={onDiscard}
-          />
-        ))}
-      </div>
-    );
+  const toggleGroup = (key: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   };
+
+  const groups = [
+    {
+      key: "staged",
+      title: t("git.stagedGroup", { count: stagedFiles.length }),
+      rows: stagedFiles,
+    },
+    {
+      key: "changes",
+      title: t("git.changesGroup", { count: unstagedFiles.length }),
+      rows: unstagedFiles,
+    },
+    {
+      key: "untracked",
+      title: t("git.untrackedGroup", { count: untrackedFiles.length }),
+      rows: untrackedFiles,
+    },
+  ].filter((g) => g.rows.length > 0);
 
   if (!files.length) {
     return (
@@ -254,19 +299,48 @@ export default function GitChangeList({
   }
 
   return (
-    <div data-testid="git-change-list">
-      {renderGroup(
-        t("git.stagedGroup", { count: stagedFiles.length }),
-        stagedFiles,
-      )}
-      {renderGroup(
-        t("git.changesGroup", { count: unstagedFiles.length }),
-        unstagedFiles,
-      )}
-      {renderGroup(
-        t("git.untrackedGroup", { count: untrackedFiles.length }),
-        untrackedFiles,
-      )}
+    <div className="@container" data-testid="git-change-list">
+      {groups.map((group, index) => {
+        const collapsed = collapsedGroups.has(group.key);
+        return (
+          <div key={group.key}>
+            <button
+              type="button"
+              className={cn(
+                "sticky top-0 z-1 flex w-full cursor-pointer items-center gap-1.5 border-0 border-b border-border/50 bg-background/95 px-2.5 py-1.5 text-left font-[inherit] text-[11px] font-semibold tracking-[0.03em] text-muted-foreground backdrop-blur-xs hover:text-foreground",
+                index > 0 && "border-t border-t-border/60",
+              )}
+              aria-expanded={!collapsed}
+              data-testid={`git-group-toggle-${group.key}`}
+              onClick={() => toggleGroup(group.key)}
+            >
+              {collapsed ? (
+                <ChevronRight size={12} strokeWidth={2} aria-hidden />
+              ) : (
+                <ChevronDown size={12} strokeWidth={2} aria-hidden />
+              )}
+              <span>{group.title}</span>
+            </button>
+            {!collapsed &&
+              group.rows.map((change) => (
+                <ChangeRow
+                  key={`${change.staged ? "s" : "w"}:${change.path}`}
+                  change={change}
+                  streaming={streaming}
+                  selected={
+                    change.path === selectedPath &&
+                    change.staged === selectedStaged
+                  }
+                  onSelect={onSelect}
+                  onOpenFile={onOpenFile}
+                  onStage={onStage}
+                  onUnstage={onUnstage}
+                  onDiscard={onDiscard}
+                />
+              ))}
+          </div>
+        );
+      })}
     </div>
   );
 }

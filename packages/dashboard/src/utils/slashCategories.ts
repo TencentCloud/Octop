@@ -13,7 +13,7 @@ export const SLASH_CATEGORY_ORDER = [
 export type SlashCategory = (typeof SLASH_CATEGORY_ORDER)[number];
 
 const CATEGORY_LABELS: Record<SlashCategory, { en: string; zh: string }> = {
-  core: { en: "Core", zh: "核心命令" },
+  core: { en: "Core", zh: "命令" },
   skills: { en: "Skills", zh: "技能" },
   session: { en: "Sessions", zh: "会话管理" },
   media: { en: "Media", zh: "多媒体" },

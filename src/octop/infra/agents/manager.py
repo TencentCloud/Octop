@@ -1788,6 +1788,32 @@ class AgentManager:
             return None
         if getattr(self, "_repos", None) is None:
             return None
+        from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+            build_project_harness_config,
+            build_ungrouped_harness_config,
+            parse_ungrouped_runtime_user_id,
+        )
+
+        owner_uid = parse_ungrouped_runtime_user_id(workspace_id)
+        if owner_uid is not None:
+            async with self._lifecycle_lock_for(workspace_id):
+                existing = self._octop_harness_or_none(workspace_id)
+                if existing is not None:
+                    return existing
+                cfg = build_ungrouped_harness_config(
+                    self,
+                    runtime_id=workspace_id,
+                    user_id=owner_uid,
+                )
+                entry = await self._harness_manager.acreate_agent(
+                    cfg,
+                    agent_id=workspace_id,
+                    metadata={"ungrouped_runtime": True, "user_id": owner_uid},
+                    tags=["project_workspace", "ungrouped_workspace"],
+                    init_workspace=False,
+                )
+                logger.info("Ungrouped neutral runtime %s started", workspace_id)
+                return entry.agent
         ws_row = self.get_workspace_row(workspace_id)
         if ws_row is None or ws_row.deleted_at is not None:
             return None
@@ -1795,10 +1821,6 @@ class AgentManager:
             existing = self._octop_harness_or_none(workspace_id)
             if existing is not None:
                 return existing
-            from octop.infra.agents.project_runtime import (  # noqa: PLC0415
-                build_project_harness_config,
-            )
-
             cfg = await asyncio.to_thread(build_project_harness_config, self, ws_row)
             entry = await self._harness_manager.acreate_agent(
                 cfg,
@@ -2082,6 +2104,18 @@ class AgentManager:
                 )
 
                 return project_backend_workspace(self, ws_row)
+            from octop.infra.agents.project_runtime import (  # noqa: PLC0415
+                is_ungrouped_runtime_id,
+                ungrouped_backend_workspace,
+            )
+
+            if is_ungrouped_runtime_id(agent_id):
+                if self._harness_manager is not None:
+                    try:
+                        return self._harness_manager.get_agent(agent_id).agent.workspace
+                    except KeyError:
+                        pass
+                return ungrouped_backend_workspace(self, agent_id)
             return None
         if self._harness_manager is not None:
             try:
@@ -2224,6 +2258,13 @@ class AgentManager:
         ``_build_harness_config`` parses the persisted string directly from
         config — do not route harness through this host join.
         """
+        if self.is_project_runtime(agent_id):
+            return (
+                self._paths.ensure_project_data_dir(agent_id)
+                if persist_if_missing
+                else self._paths.project_data_dir(agent_id)
+            )
+
         from octop.infra.agents.workspace.dir import (  # noqa: PLC0415
             neutralize_unwritable_local_root,
             resolve_workspace_host_path,

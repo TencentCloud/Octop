@@ -1,10 +1,6 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useSize } from "ahooks";
+import { clamp, mapValues } from "es-toolkit";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { useServerTimezone } from "@/hooks/useServerTimezone";
 import { ALERT_MIN, TONE, WARN_MIN, healthTone, levelTone } from "../theme";
@@ -51,22 +47,14 @@ export function useNodeDetailState({
   const [hidden, setHidden] = useState<Key[]>([]);
   const [hover, setHover] = useState<number | null>(null);
   const [copied, setCopied] = useState<"ip" | "id" | null>(null);
-  const [width, setWidth] = useState(800);
-  const [plotHeight, setPlotHeight] = useState(260);
   const plotRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const element = plotRef.current;
-    if (!element) return undefined;
-    const observer = new ResizeObserver((entries) => {
-      const rect = entries[0]?.contentRect;
-      if (!rect) return;
-      setWidth(Math.max(300, Math.round(rect.width)));
-      setPlotHeight(Math.max(220, Math.round(rect.height)));
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+  const plotSize = useSize(plotRef);
+  const width = plotSize?.width
+    ? Math.max(300, Math.round(plotSize.width))
+    : 800;
+  const plotHeight = plotSize?.height
+    ? Math.max(220, Math.round(plotSize.height))
+    : 260;
 
   const rows = useMemo<Row[]>(() => {
     const map = new Map<number, Row>();
@@ -82,10 +70,7 @@ export function useNodeDetailState({
   }, [series]);
 
   const stats = useMemo(
-    () =>
-      Object.fromEntries(
-        (Object.keys(META) as Key[]).map((key) => [key, statsOf(series[key])]),
-      ) as Record<Key, ReturnType<typeof statsOf>>,
+    () => mapValues(META, (_meta, key) => statsOf(series[key])),
     [series],
   );
 
@@ -217,7 +202,7 @@ export function useNodeDetailState({
 
   const tooltipLeft = useMemo(() => {
     if (hoverX === null) return 0;
-    return Math.min(Math.max(hoverX + 12, 5), Math.max(5, width - 190));
+    return clamp(hoverX + 12, 5, Math.max(5, width - 190));
   }, [hoverX, width]);
 
   const sparkPoints = (key: Key, ceiling: number) => {
@@ -249,7 +234,7 @@ export function useNodeDetailState({
 
   const ringBlock = (key: Key, caption: string) => {
     const { value, numeric, valid, tone } = ringState(key);
-    const ratio = valid ? Math.max(0, Math.min(100, numeric)) / 100 : 0;
+    const ratio = valid ? clamp(numeric, 0, 100) / 100 : 0;
     const occupied = ringCircumference * ratio;
     const rounded = valid && occupied > ringStroke && ratio < 1;
     const dash = rounded ? occupied - ringStroke : occupied;
@@ -391,9 +376,7 @@ export function useNodeDetailState({
     copied,
     setCopied,
     width,
-    setWidth,
     plotHeight,
-    setPlotHeight,
     plotRef,
     rows,
     stats,

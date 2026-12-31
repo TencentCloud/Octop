@@ -284,3 +284,88 @@ async def test_cmd_compact_unavailable_reason(ctx, dispatcher) -> None:
     text = "\n".join(sink.lines)
     assert "不可用" in text or "unavailable" in text.lower()
     assert "graph not ready" not in text
+
+
+@pytest.mark.asyncio
+async def test_cmd_compact_error_emits_error_action(ctx, dispatcher) -> None:
+    await ctx.thread_registry.get_or_create_by_key(
+        session_key=ctx.session_key,
+        agent_id=ctx.agent_id,
+        user_id=ctx.user_id,
+        channel_type=ctx.channel_type,
+    )
+    harness = MagicMock()
+    harness.acompact_conversation = AsyncMock(
+        return_value=CompactResult(
+            ok=False,
+            reason="error",
+            error="Error code: 401 - Authentication Fails",
+        )
+    )
+    ctx.agent_manager.get_agent = MagicMock(return_value=harness)
+
+    sink = BufferSink()
+    await cmd_compact(dispatcher, SlashCommand("compact", ""), ctx, sink)
+    assert sink.lines == []
+    assert sink.actions == [
+        {
+            "action": "error",
+            "message": "Error code: 401 - Authentication Fails",
+            "error_code": "compact_failed",
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_cmd_compact_exception_emits_error_action(ctx, dispatcher) -> None:
+    await ctx.thread_registry.get_or_create_by_key(
+        session_key=ctx.session_key,
+        agent_id=ctx.agent_id,
+        user_id=ctx.user_id,
+        channel_type=ctx.channel_type,
+    )
+    harness = MagicMock()
+    harness.acompact_conversation = AsyncMock(side_effect=RuntimeError("boom"))
+    ctx.agent_manager.get_agent = MagicMock(return_value=harness)
+
+    sink = BufferSink()
+    await cmd_compact(dispatcher, SlashCommand("compact", ""), ctx, sink)
+    assert sink.lines == []
+    assert sink.actions == [
+        {
+            "action": "error",
+            "message": "boom",
+            "error_code": "compact_failed",
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_cmd_compact_error_falls_back_to_text_without_action_sink(ctx, dispatcher) -> None:
+    await ctx.thread_registry.get_or_create_by_key(
+        session_key=ctx.session_key,
+        agent_id=ctx.agent_id,
+        user_id=ctx.user_id,
+        channel_type=ctx.channel_type,
+    )
+    harness = MagicMock()
+    harness.acompact_conversation = AsyncMock(
+        return_value=CompactResult(ok=False, reason="error", error="secret backend err")
+    )
+    ctx.agent_manager.get_agent = MagicMock(return_value=harness)
+
+    class _TextOnlySink:
+        def __init__(self) -> None:
+            self.lines: list[str] = []
+
+        async def text(self, line: str) -> None:
+            self.lines.append(line)
+
+        async def complete(self) -> None:
+            pass
+
+    sink = _TextOnlySink()
+    await cmd_compact(dispatcher, SlashCommand("compact", ""), ctx, sink)
+    text = "\n".join(sink.lines)
+    assert "压缩失败" in text or "failed" in text.lower()
+    assert "secret backend err" not in text

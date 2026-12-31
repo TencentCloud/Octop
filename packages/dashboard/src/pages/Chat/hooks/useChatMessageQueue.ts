@@ -205,6 +205,27 @@ export function useChatMessageQueue({
     writeQueues(withoutQueueKey(queuesRef.current, key));
   }, [key, writeQueues]);
 
+  const reorder = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      const current = queuesRef.current[key] ?? [];
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= current.length ||
+        toIndex >= current.length
+      ) {
+        return;
+      }
+      const next = [...current];
+      const [moved] = next.splice(fromIndex, 1);
+      if (!moved) return;
+      next.splice(toIndex, 0, moved);
+      writeQueues({ ...queuesRef.current, [key]: next });
+    },
+    [key, writeQueues],
+  );
+
   /** Atomically pop head by id for the given queue key. */
   const dequeueHead = useCallback(
     (queueKey: string): QueuedChatItem | null => {
@@ -325,6 +346,7 @@ export function useChatMessageQueue({
     enqueue,
     remove,
     reclaim,
+    reorder,
     clear,
   };
 }

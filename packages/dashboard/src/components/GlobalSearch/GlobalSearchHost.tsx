@@ -1,14 +1,13 @@
-import {
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useEffectEvent, useMemo, useRef } from "react";
+import { useStore } from "zustand";
 import { useCommittedRef } from "@octop/ui";
 import { useNavigate } from "react-router-dom";
 import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
+import {
+  CLASSIC_CHAT_BASE_PATH,
+  sessionPath,
+} from "../../layouts/chatHistoryRail";
 import {
   searchIdentityKey,
   useGlobalThreadSearch,
@@ -21,20 +20,20 @@ import GlobalSearchModal from "./GlobalSearchModal";
 import {
   clearGlobalSearchSnapshot,
   closeGlobalSearch,
+  globalSearchStore,
   isGlobalSearchOpen,
   openGlobalSearch,
   readGlobalSearchSnapshot,
   saveGlobalSearchSnapshot,
   setPendingSearchJump,
   shouldRestoreGlobalSearch,
-  subscribeGlobalSearch,
 } from "./globalSearchSession";
 
 export default function GlobalSearchHost({
-  onOpenFilePreview: _onOpenFilePreview,
+  isProjectLayout = false,
 }: {
-  onOpenFilePreview?: (path: string, agentId?: string | null) => void;
-} = {}) {
+  isProjectLayout?: boolean;
+}) {
   const navigate = useNavigate();
   const user = useCurrentUser();
   const { agents } = useAgent();
@@ -45,11 +44,7 @@ export default function GlobalSearchHost({
   const identity = { userId: user?.id ?? null };
   const identityKey = searchIdentityKey(identity);
   const identityKeyRef = useRef(identityKey);
-  const open = useSyncExternalStore(
-    subscribeGlobalSearch,
-    isGlobalSearchOpen,
-    () => false,
-  );
+  const open = useStore(globalSearchStore, (s) => s.open);
   const search = useGlobalThreadSearch({
     open,
     identity,
@@ -120,6 +115,14 @@ export default function GlobalSearchHost({
     closeGlobalSearch();
   };
 
+  const navigateToThread = (agentId: string, threadId: string) => {
+    navigate(
+      isProjectLayout
+        ? sessionPath(threadId)
+        : `${CLASSIC_CHAT_BASE_PATH}/${encodeURIComponent(agentId)}/${encodeURIComponent(threadId)}`,
+    );
+  };
+
   const jumpToThread = (
     agentId: string,
     threadId: string,
@@ -132,7 +135,7 @@ export default function GlobalSearchHost({
       threadId,
       anchorKey,
     });
-    navigate(`/chat/${agentId}/${threadId}`);
+    navigateToThread(agentId, threadId);
   };
 
   const openConversation = (item: ConversationHitItem) => {
@@ -153,7 +156,7 @@ export default function GlobalSearchHost({
       relativePath: item.relative_path,
       filename: item.filename,
     });
-    navigate(`/chat/${item.agent_id}/${item.thread_id}`);
+    navigateToThread(item.agent_id, item.thread_id);
   };
 
   return (

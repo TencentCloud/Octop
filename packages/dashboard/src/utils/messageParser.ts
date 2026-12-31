@@ -32,6 +32,8 @@ export function generateId(): string {
 export interface ContentBlockItem {
   type: "text" | "thinking";
   content: string;
+  startedAt?: number;
+  durationMs?: number;
 }
 
 function normalizeVisibleTextBlock(text: string | undefined): string {

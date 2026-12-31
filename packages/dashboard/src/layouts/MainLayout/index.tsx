@@ -1,3 +1,4 @@
+import { useEventListener } from "ahooks";
 import { Layout, SidebarInset, SidebarProvider } from "@octop/ui";
 import {
   lazy,
@@ -28,10 +29,11 @@ import {
 } from "@/routes";
 import {
   CHAT_HISTORY_RAIL_ID,
+  CLASSIC_CHAT_BASE_PATH,
   TOGGLE_PROJECT_SIDEBAR_EVENT,
   isChatPath,
   isClassicChatPath,
-  isProjectPath,
+  isMinimalChatPath,
   resolveProjectLayoutMode,
 } from "../chatHistoryRail";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -97,18 +99,19 @@ export default function MainLayout() {
   useDashboardPushToast();
   useLiveControlNavigation();
   useKeyboardOffset();
-  const onProjectRoute = isProjectPath(currentPath);
+  const onMinimalRoute = isMinimalChatPath(currentPath);
   const onClassicChatRoute = isClassicChatPath(currentPath);
   const isProjectLayout = resolveProjectLayoutMode(currentPath, layoutMode);
 
   useEffect(() => {
-    if (onProjectRoute) {
+    if (onMinimalRoute) {
       setLayoutMode?.("project");
     } else if (onClassicChatRoute) {
       setLayoutMode?.("classic");
     }
-  }, [onProjectRoute, onClassicChatRoute, setLayoutMode]);
+  }, [onMinimalRoute, onClassicChatRoute, setLayoutMode]);
   const isFullscreen =
+    isChatPath(currentPath) ||
     FULLSCREEN_PATHS.has(currentPath) ||
     [...FULLSCREEN_PATHS].some((p) => currentPath.startsWith(p + "/")) ||
     (isMobile && MOBILE_FULLSCREEN_PATHS.has(currentPath));
@@ -290,7 +293,7 @@ export default function MainLayout() {
       return;
     }
     window.dispatchEvent(new Event(EXPAND_CHAT_RAIL_EVENT));
-    navigate("/chat");
+    navigate(CLASSIC_CHAT_BASE_PATH);
   }, [
     chatSidebarOpen,
     currentPath,
@@ -342,28 +345,23 @@ export default function MainLayout() {
 
   // Listen for custom event from ChatPage mobile header to toggle the global
   // navigation sidebar (since the global Header is hidden on mobile fullscreen).
-  useEffect(() => {
-    const handler = () => setCollapsed((prev) => !prev);
-    window.addEventListener("octop:toggle-nav", handler);
-    return () => window.removeEventListener("octop:toggle-nav", handler);
-  }, []);
+  useEventListener("octop:toggle-nav", () => setCollapsed((prev) => !prev));
 
   // Chat history rail expand: if nav is also collapsed, open both rails.
   // Project layout has no second rail — ProjectSidebar owns history.
-  useEffect(() => {
-    if (isProjectLayout) return;
-    const handler = () => {
+  useEventListener(
+    EXPAND_CHAT_RAIL_EVENT,
+    () => {
       setChatSidebarOpen(true);
       if (collapsed) {
         persistNavCollapsed(false);
       }
-    };
-    window.addEventListener(EXPAND_CHAT_RAIL_EVENT, handler);
-    return () => window.removeEventListener(EXPAND_CHAT_RAIL_EVENT, handler);
-  }, [collapsed, isProjectLayout, persistNavCollapsed, setChatSidebarOpen]);
+    },
+    { enable: !isProjectLayout },
+  );
 
   const handleRouteErrorHome = useCallback(() => {
-    navigate(isProjectLayout ? "/projects" : "/chat");
+    navigate(isProjectLayout ? "/session" : "/chat");
   }, [isProjectLayout, navigate]);
 
   const routes = (
@@ -405,7 +403,7 @@ export default function MainLayout() {
   const stageBody = (
     <>
       <PwaAutoPrompt />
-      <GlobalSearchHost />
+      <GlobalSearchHost isProjectLayout={isProjectLayout} />
 
       {workbenchMounted && (
         <div

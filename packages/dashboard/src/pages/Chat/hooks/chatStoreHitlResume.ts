@@ -110,7 +110,13 @@ export async function resumeHitl(
   const continuedSpeaker = keepRoomListen
     ? pendingCardSpeaker(state, pendingId)
     : undefined;
-  resolveHitlPending(state, hitlStatus, hitlPolicy, pendingId);
+  const responseAnswer =
+    hitlStatus === "approved"
+      ? decisions
+          .find((d) => d.type === "respond" && d.message?.trim())
+          ?.message?.trim()
+      : undefined;
+  resolveHitlPending(state, hitlStatus, hitlPolicy, pendingId, responseAnswer);
   if (keepRoomListen) {
     // The member is still in this turn. Keep their bubble and the
     // "responding" indicator until their own done frame arrives.

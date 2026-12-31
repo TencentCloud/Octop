@@ -1,45 +1,61 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OctopAgent } from "@/context/AgentContext";
+import { memoryPaths } from "@/routes/memoryPaths";
 import { ProjectBotInspectorPanel } from "./ProjectBotInspectorPanel";
 
-const mockCronList = vi.hoisted(() => vi.fn(async () => []));
-const mockListAtoms = vi.hoisted(() => vi.fn(async () => ({ items: [] })));
-const mockCreateAtom = vi.hoisted(() =>
-  vi.fn(async (_aid: string, body: { assertion: string }) => ({
-    atom: {
-      id: "atom-1",
-      entity_id: "ent-1",
-      candidate_id: "cand-1",
-      assertion: body.assertion,
-      verbatim_quote: body.assertion,
-      importance: "medium",
-      confidence: "high",
-      deprecated_at: null,
-      created_at: "2026-12-29T00:00:00Z",
-      kind: "Preference",
-    },
-  })),
-);
-const mockListWorkspaceTree = vi.hoisted(() => vi.fn(async () => []));
+const mockSetActiveAgent = vi.hoisted(() => vi.fn());
+const mockRequest = vi.hoisted(() => vi.fn());
+const mockFetchConfigMdFiles = vi.hoisted(() => vi.fn());
+const mockListSubagents = vi.hoisted(() => vi.fn());
+const mockTeamsGet = vi.hoisted(() => vi.fn());
+const mockListAtoms = vi.hoisted(() => vi.fn());
+const mockCreateAtom = vi.hoisted(() => vi.fn());
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (_key: string, fallback?: string, opts?: Record<string, unknown>) => {
-      if (!fallback) return _key;
-      if (!opts) return fallback;
-      return Object.entries(opts).reduce(
-        (acc, [k, v]) => acc.replaceAll(`{{${k}}}`, String(v)),
-        fallback,
+    t: (
+      key: string,
+      fallbackOrOpts?: string | Record<string, unknown>,
+      opts?: Record<string, unknown>,
+    ) => {
+      const params =
+        typeof fallbackOrOpts === "object" && fallbackOrOpts !== null
+          ? fallbackOrOpts
+          : opts;
+      const fallback =
+        typeof fallbackOrOpts === "string"
+          ? fallbackOrOpts
+          : typeof params?.defaultValue === "string"
+            ? params.defaultValue
+            : undefined;
+      const base = fallback ?? key;
+      if (!params) return base;
+      return Object.entries(params).reduce(
+        (acc, [k, v]) =>
+          k === "defaultValue" ? acc : acc.replaceAll(`{{${k}}}`, String(v)),
+        base,
       );
     },
   }),
 }));
 
-vi.mock("@/api/modules/cronjob", () => ({
-  octopCronApi: {
-    list: mockCronList,
+vi.mock("@/api/request", () => ({
+  request: mockRequest,
+}));
+
+vi.mock("@/pages/Experts/components/expertFileGroups", () => ({
+  fetchConfigMdFiles: mockFetchConfigMdFiles,
+}));
+
+vi.mock("@/api/modules/subagents", () => ({
+  listAgentSubagents: mockListSubagents,
+}));
+
+vi.mock("@/api/modules/teams", () => ({
+  teamsApi: {
+    get: mockTeamsGet,
   },
 }));
 
@@ -52,29 +68,158 @@ vi.mock("@/api/modules/memoryDashboard", () => ({
   },
 }));
 
-vi.mock("@/pages/Agent/Workspace/components/workspaceDrawerApi", () => ({
-  listWorkspaceTree: mockListWorkspaceTree,
+vi.mock("@/pages/Agent/Skills/skillDisplayNames", () => ({
+  useSkillDisplayName: () => (skill: { name: string }) => skill.name,
+}));
+
+vi.mock("@/pages/Experts/components/SkillCatalogDrawer", () => ({
+  default: ({ open }: { open: boolean }) =>
+    open ? <div data-testid="skill-catalog-drawer" /> : null,
+}));
+
+vi.mock("@/pages/Experts/components/SubagentCatalogDrawer", () => ({
+  default: ({ open }: { open: boolean }) =>
+    open ? <div data-testid="subagent-catalog-drawer" /> : null,
+}));
+
+vi.mock("@/pages/Agent/Workspace/components/WorkspaceDrawer", () => ({
+  default: ({ open }: { open: boolean }) =>
+    open ? <div data-testid="workspace-drawer" /> : null,
+}));
+
+vi.mock("@/context/AgentContext", () => ({
+  useAgent: () => ({
+    agents: [
+      {
+        agent_id: "writer-1",
+        name: "Writer",
+        color: "#f43f5e",
+        state: "running",
+      },
+      {
+        agent_id: "analyst-1",
+        name: "Analyst",
+        color: "#0d9488",
+        state: "stopped",
+      },
+    ],
+    setActiveAgent: mockSetActiveAgent,
+  }),
+}));
+
+vi.mock("@/hooks/useCurrentUser", () => ({
+  useCurrentUser: () => ({ id: 1 }),
 }));
 
 const BOT_AGENT: OctopAgent = {
-  agent_id: "feishu-bot",
-  name: "飞书bot",
+  agent_id: "ops-bot",
+  name: "运维工程师 Ops",
   state: "running",
   icon_name: "Bot",
+  color: "#0d9488",
+  description: "负责服务监控与故障排查",
+  persona_mbti: "ISTJ",
+  default_model: "claude-sonnet-4",
+} as OctopAgent;
+
+const TEAM_AGENT: OctopAgent = {
+  agent_id: "team-1",
+  name: "Research crew",
+  state: "running",
+  kind: "team",
+  member_ids: ["writer-1", "analyst-1"],
 } as OctopAgent;
 
 describe("ProjectBotInspectorPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockCronList.mockResolvedValue([]);
+    mockRequest.mockImplementation(async (path: string) => {
+      if (path.endsWith("/skills")) {
+        return [
+          {
+            slug: "demo-skill",
+            name: "Demo skill",
+            description: "A demo skill",
+            kind: "workspace",
+            emoji: "🎯",
+            enabled: true,
+          },
+          {
+            slug: "hub-skill",
+            name: "Hub skill",
+            description: "Remote skill",
+            kind: "workspace",
+            icon_url: "https://cdn.example/skill.png",
+            enabled: false,
+          },
+          {
+            slug: "builtin-skill",
+            name: "Hidden builtin",
+            kind: "builtin",
+            enabled: true,
+          },
+        ];
+      }
+      return {
+        name: "运维工程师 Ops",
+        description: "负责服务监控与故障排查",
+      };
+    });
+    mockFetchConfigMdFiles.mockResolvedValue(["/SOUL.md", "/AGENTS.md"]);
+    mockListSubagents.mockResolvedValue([
+      {
+        slug: "log-reader",
+        name: "Log Reader",
+        description: "Inspects runtime logs",
+        emoji: "🤖",
+      },
+    ]);
+    mockTeamsGet.mockResolvedValue({
+      team_id: "team-1",
+      agent_id: "team-1",
+      name: "Research crew",
+      description: "Team description",
+      kind: "team",
+      member_ids: ["writer-1", "analyst-1"],
+      members: [
+        {
+          agent_id: "writer-1",
+          name: "Writer",
+          color: "#f43f5e",
+          state: "running",
+        },
+        {
+          agent_id: "analyst-1",
+          name: "Analyst",
+          color: "#0d9488",
+          state: "stopped",
+        },
+      ],
+    });
     mockListAtoms.mockResolvedValue({ items: [] });
-    mockListWorkspaceTree.mockResolvedValue([]);
+    mockCreateAtom.mockImplementation(
+      async (_aid: string, body: { assertion: string }) => ({
+        atom: {
+          id: "atom-1",
+          entity_id: "ent-1",
+          candidate_id: "cand-1",
+          assertion: body.assertion,
+          verbatim_quote: body.assertion,
+          importance: "medium",
+          confidence: "high",
+          deprecated_at: null,
+          created_at: "2026-12-29T00:00:00Z",
+          kind: "Preference",
+        },
+      }),
+    );
   });
 
-  it("renders profile header, switches tabs with Kettu empty states, and supports settings/close", async () => {
+  it("renders regular expert identity, four feature tabs, companion drawers, and memory actions", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
     const onClose = vi.fn();
+    const onOpenFile = vi.fn();
     const onOpenWorkspace = vi.fn();
     const onNavigate = vi.fn();
 
@@ -84,31 +229,89 @@ describe("ProjectBotInspectorPanel", () => {
         threads={[]}
         onClose={onClose}
         onOpenSettings={onOpenSettings}
+        onOpenFile={onOpenFile}
         onOpenWorkspace={onOpenWorkspace}
         onNavigate={onNavigate}
       />,
     );
 
     expect(screen.getByTestId("project-bot-inspector")).toBeInTheDocument();
-    expect(screen.getByText("飞书bot")).toBeInTheDocument();
-    expect(screen.getByText("空闲")).toBeInTheDocument();
-    expect(screen.getByText("@feishu-bot")).toBeInTheDocument();
+    expect(await screen.findByText("SOUL.md")).toBeInTheDocument();
+    expect(screen.getByText("运维工程师 Ops")).toBeInTheDocument();
+    expect(screen.getByText("ops-bot")).toBeInTheDocument();
+    expect(screen.getByText("running")).toBeInTheDocument();
+    expect(screen.getByText("负责服务监控与故障排查")).toBeInTheDocument();
+    expect(screen.getByText("ISTJ")).toBeInTheDocument();
+    expect(screen.getByText("claude-sonnet-4")).toBeInTheDocument();
 
+    const tablist = screen.getByRole("tablist");
+    expect(tablist).toHaveClass("@container");
+    expect(tablist).not.toHaveClass("overflow-x-auto");
+    expect(within(tablist).getAllByRole("tab")).toHaveLength(4);
+    const configTab = within(tablist).getByRole("tab", { name: /配置/ });
+    expect(configTab).toHaveTextContent("2");
+    expect(configTab).toHaveAttribute("title", "配置 (2)");
+    expect(within(configTab).getByText("配置")).toHaveClass(
+      "hidden",
+      "@[360px]:inline",
+    );
+    expect(within(configTab).getByText("2")).toHaveClass(
+      "hidden",
+      "@[460px]:inline",
+    );
     expect(
-      await screen.findByText("没有等你的事，也没有在做的活"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("今天 0 · 没有在做的")).toBeInTheDocument();
+      within(tablist).getByRole("tab", { name: /技能/ }),
+    ).toHaveTextContent("2");
+    expect(
+      within(tablist).getByRole("tab", { name: /子智能体/ }),
+    ).toHaveTextContent("1");
+    expect(within(tablist).getByRole("tab", { name: /记忆/ })).toBeVisible();
 
+    // Settings & close
     await user.click(screen.getByRole("button", { name: "设置" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
-
     await user.click(screen.getByRole("button", { name: "收起侧栏" }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
+    // Config tab interactions
+    await user.click(screen.getByText("SOUL.md"));
+    expect(onOpenFile).toHaveBeenCalledWith("/SOUL.md");
+    await user.click(screen.getByRole("button", { name: "打开工作区" }));
+    expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
+
+    // Skills tab
+    await user.click(screen.getByRole("tab", { name: /技能/ }));
+    expect(screen.getByText("Demo skill")).toBeInTheDocument();
+    expect(screen.getByText("A demo skill")).toBeInTheDocument();
+    expect(screen.getByText("🎯")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Hub skill" })).toHaveAttribute(
+      "src",
+      "https://cdn.example/skill.png",
+    );
+    expect(screen.getByText("common.enabled")).toBeInTheDocument();
+    expect(screen.getByText("common.disabled")).toBeInTheDocument();
+    expect(screen.queryByText("Hidden builtin")).not.toBeInTheDocument();
+    expect(screen.getByText("1 / 2 已启用")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "chat.agentProfile.viewAll" }),
+    );
+    expect(screen.getByTestId("skill-catalog-drawer")).toBeInTheDocument();
+
+    // Subagents tab
+    await user.click(screen.getByRole("tab", { name: /子智能体/ }));
+    expect(screen.getByText("Log Reader")).toBeInTheDocument();
+    expect(screen.getByText("log-reader")).toBeInTheDocument();
+    expect(screen.getByText("Inspects runtime logs")).toBeInTheDocument();
+    expect(screen.getByText("1 个子智能体")).toBeInTheDocument();
+
     // Memory tab
-    await user.click(screen.getByRole("tab", { name: "记忆" }));
+    await user.click(screen.getByRole("tab", { name: /记忆/ }));
     expect(await screen.findByText("还没有记忆")).toBeInTheDocument();
-    expect(screen.getByText("所有对话共用")).toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("搜 运维工程师 Ops 的记忆"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("本专家下对话共用")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "记下第一条" }));
     await user.type(
@@ -118,21 +321,50 @@ describe("ProjectBotInspectorPanel", () => {
     await user.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => {
-      expect(mockCreateAtom).toHaveBeenCalledWith("feishu-bot", {
+      expect(mockCreateAtom).toHaveBeenCalledWith("ops-bot", {
         assertion: "回复尽量简洁",
+        entity_name: "偏好与约定",
+        entity_type: "Fact",
         kind: "Preference",
       });
     });
     expect(await screen.findByText("回复尽量简洁")).toBeInTheDocument();
-
-    // Files tab
-    await user.click(screen.getByRole("tab", { name: "文件" }));
     expect(
-      await screen.findByText("还没有文件。拖文件进来即可交给 飞书bot。"),
+      screen.getByPlaceholderText("搜 运维工程师 Ops 的记忆"),
     ).toBeInTheDocument();
-    expect(screen.getByText("0 个文件")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "打开工作区" }));
-    expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "记忆管理" }));
+    expect(mockSetActiveAgent).toHaveBeenCalledWith("ops-bot");
+    expect(onNavigate).toHaveBeenCalledWith(memoryPaths.library);
+  });
+
+  it("renders team host note and three tabs without skills or subagents", async () => {
+    render(
+      <ProjectBotInspectorPanel
+        agent={TEAM_AGENT}
+        onClose={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Writer")).toBeInTheDocument();
+    expect(screen.getByText("Analyst")).toBeInTheDocument();
+    expect(screen.getByText("chat.teamProfile.hostNote")).toBeInTheDocument();
+    expect(screen.queryByText("ISTJ")).not.toBeInTheDocument();
+    expect(screen.queryByText("claude-sonnet-4")).not.toBeInTheDocument();
+
+    const tablist = screen.getByRole("tablist");
+    expect(within(tablist).getAllByRole("tab")).toHaveLength(3);
+    expect(
+      within(tablist).getByRole("tab", { name: /成员/ }),
+    ).toHaveTextContent("2");
+    expect(within(tablist).getByRole("tab", { name: /配置/ })).toBeVisible();
+    expect(within(tablist).getByRole("tab", { name: /记忆/ })).toBeVisible();
+    expect(
+      within(tablist).queryByRole("tab", { name: /技能/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(tablist).queryByRole("tab", { name: /子智能体/ }),
+    ).not.toBeInTheDocument();
   });
 });

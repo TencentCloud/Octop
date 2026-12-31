@@ -3,6 +3,8 @@
  * Approval cards should never dump raw JSON as the primary view.
  */
 
+import { upperFirst } from "es-toolkit";
+
 export interface HitlArgRow {
   label: string;
   value: string;
@@ -74,7 +76,7 @@ function resolve(
 export function humanizeArgKey(key: string): string {
   const cleaned = key.replace(/[_-]+/g, " ").trim();
   if (!cleaned) return key;
-  return cleaned[0].toUpperCase() + cleaned.slice(1);
+  return upperFirst(cleaned);
 }
 
 function isEmpty(value: unknown): boolean {

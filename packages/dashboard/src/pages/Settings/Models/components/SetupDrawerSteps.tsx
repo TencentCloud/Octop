@@ -1,6 +1,7 @@
 /**
  * Lightweight step cue for create-provider drawers (embedding / presets).
  */
+import { clamp } from "es-toolkit";
 import { Steps } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 
@@ -15,7 +16,7 @@ export function SetupDrawerSteps({ current }: SetupDrawerStepsProps) {
     <div className="mt-1 mb-5 rounded-md border border-border bg-muted px-3.5 py-3">
       <Steps
         size="small"
-        current={Math.min(Math.max(current, 0), 2)}
+        current={clamp(current, 0, 2)}
         items={[
           { title: t("models.setupStepCredentials") },
           { title: t("models.setupStepModels") },

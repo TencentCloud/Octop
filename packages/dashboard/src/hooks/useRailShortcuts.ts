@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEventListener } from "ahooks";
 
 import {
   isComposingKeyEvent,
@@ -16,12 +16,10 @@ export interface RailShortcutHandlers {
 /**
  * Wire ⇧⌘B / ⌘B to the two rails.
  *
- * Bound once on `window` (rails are shell-level, not per page) and read via
- * `useEffectEvent` so a handler that closes over fresh state never needs the
- * listener to be re-bound.
+ * Bound once on `window` (rails are shell-level, not per page).
  */
 export function useRailShortcuts(handlers: RailShortcutHandlers): void {
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+  useEventListener("keydown", (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.repeat) return;
     if (isComposingKeyEvent(event)) return;
     const action = matchRailShortcut(event);
@@ -32,10 +30,4 @@ export function useRailShortcuts(handlers: RailShortcutHandlers): void {
     if (action === "toggle-nav") handlers.onToggleNav();
     else handlers.onToggleHistory();
   });
-
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => onKeyDown(event);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, []);
 }

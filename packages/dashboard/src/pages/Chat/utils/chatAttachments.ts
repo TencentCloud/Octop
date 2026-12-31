@@ -22,6 +22,9 @@ export function inferKindFromNameAndMime(
   filename?: string,
   kind?: ChatAttachment["kind"],
 ): ChatAttachment["kind"] {
+  if (kind === "folder" || kind === "pasted_text") {
+    return kind;
+  }
   if (kind === "image" || kind === "video" || kind === "audio") {
     return kind;
   }
@@ -40,7 +43,18 @@ export function isImageAttachment(attachment: {
   kind?: ChatAttachment["kind"];
   mediaType?: string;
   filename?: string;
+  isAnimatedGif?: boolean;
+  deliveryMode?: ChatAttachment["deliveryMode"];
 }): boolean {
+  if (
+    attachment.kind === "folder" ||
+    attachment.kind === "pasted_text" ||
+    attachment.isAnimatedGif ||
+    attachment.deliveryMode === "image_fallback_file" ||
+    attachment.deliveryMode === "file_link"
+  ) {
+    return false;
+  }
   return (
     inferKindFromNameAndMime(
       attachment.mediaType,
@@ -76,36 +90,70 @@ export function toImageContentBlock(
   };
 }
 
-/** Non-image block — backend converts to a workspace path hint for agent tools. */
+/** Non-image block — backend converts to a workspace path hint / inline content for agent tools. */
 export function toFileContentBlock(
   attachment: ChatAttachment,
 ): Record<string, unknown> {
+  const forceFileLink =
+    Boolean(attachment.isAnimatedGif) ||
+    attachment.deliveryMode === "image_fallback_file" ||
+    attachment.deliveryMode === "file_link";
   return {
     type: "file",
     filename: attachment.filename || "attachment",
+    ...(attachment.kind === "folder" || attachment.kind === "pasted_text"
+      ? { kind: attachment.kind }
+      : {}),
     ...(attachment.mediaType ? { media_type: attachment.mediaType } : {}),
     ...(attachment.workspacePath
       ? { workspace_path: attachment.workspacePath }
       : {}),
+    ...(attachment.deliveryMode === "inline_text" && attachment.inlineContent
+      ? { inline_content: attachment.inlineContent }
+      : {}),
+    ...(attachment.kind === "folder" && attachment.folderSummary
+      ? { folder_summary: attachment.folderSummary }
+      : {}),
+    ...(attachment.kind === "folder" && attachment.folderPath
+      ? { folder_path: attachment.folderPath }
+      : {}),
+    ...(forceFileLink ? { force_file_link: true } : {}),
   };
 }
 
 /**
  * Build OpenAI-style user content for a dashboard turn.
- * Images → vision blocks; other files → ``type: file`` (path hints applied server-side).
+ * Images → vision blocks; other files → ``type: file`` (path hints / inline content applied server-side).
  */
 export function buildUserMessageContent(
   text: string,
   attachments?: ChatAttachment[],
 ): string | Array<Record<string, unknown>> {
   const blocks: Array<Record<string, unknown>> = [];
+  const textParts: string[] = [];
   const trimmed = text.trim();
+  if (trimmed) textParts.push(trimmed);
 
-  if (trimmed) {
-    blocks.push({ type: "text", text: trimmed });
+  const nonAppended: ChatAttachment[] = [];
+  for (const attachment of attachments ?? []) {
+    if (attachment.status === "error") continue;
+    if (
+      attachment.kind === "pasted_text" &&
+      attachment.deliveryMode !== "file_link" &&
+      attachment.pastedText
+    ) {
+      textParts.push(attachment.pastedText);
+      continue;
+    }
+    nonAppended.push(attachment);
   }
 
-  for (const attachment of attachments ?? []) {
+  const combinedText = textParts.join("\n\n").trim();
+  if (combinedText) {
+    blocks.push({ type: "text", text: combinedText });
+  }
+
+  for (const attachment of nonAppended) {
     if (isImageAttachment(attachment)) {
       blocks.push(toImageContentBlock(attachment));
     } else {

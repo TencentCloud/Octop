@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import { useEffect, useRef, useState } from "react";
 import { Popover } from "@octop/ui";
 import { MoreVertical } from "lucide-react";
@@ -25,7 +26,7 @@ export function visibleStatCount(width: number, total: number): number {
   const withMore = Math.floor(
     (width - STAT_MORE_PX) / (STAT_CARD_MIN_PX + STAT_GAP_PX),
   );
-  return Math.max(1, Math.min(total - 1, withMore));
+  return clamp(withMore, 1, Math.max(1, total - 1));
 }
 
 function StatBlock({ label, value, exact }: Omit<UsageStatItem, "key">) {

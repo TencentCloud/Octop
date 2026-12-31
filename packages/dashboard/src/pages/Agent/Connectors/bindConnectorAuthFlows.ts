@@ -1,3 +1,4 @@
+import { delay } from "es-toolkit";
 import { message } from "@/utils/message";
 import { apiErrorMessage } from "@/utils/apiError";
 import { clearFormDraft, saveFormDraft } from "@/utils/formDraft";
@@ -333,9 +334,7 @@ export function bindConnectorAuthFlows<M extends Record<string, any>>(ctx: M) {
       browserLoginTokenRef.current === sessionToken &&
       Date.now() < deadline
     ) {
-      await new Promise<void>((resolve) => {
-        window.setTimeout(resolve, pollDelayMs);
-      });
+      await delay(pollDelayMs);
       if (browserLoginTokenRef.current !== sessionToken) return;
       try {
         const poll = await connectorsApi.pollBrowserLogin(

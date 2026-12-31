@@ -266,16 +266,6 @@ export function setModuleLoading(value: boolean) {
   useSessionStore.setState({ loading: value });
 }
 
-export function subscribeSessionStore(cb: () => void) {
-  return useSessionStore.subscribe(() => cb());
-}
-
-export function getSessionSnapshot() {
-  const { sessions, loading, hasMore, loadingMore } =
-    useSessionStore.getState();
-  return { sessions, loading, hasMore, loadingMore };
-}
-
 export function isTempSessionId(id: string): boolean {
   void id;
   return false;

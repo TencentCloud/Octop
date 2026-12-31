@@ -205,11 +205,17 @@ export function useProjectWorkspaceStore() {
   >([]);
   const [ungroupedTotal, setUngroupedTotal] = useState(0);
   const [hasMoreUngrouped, setHasMoreUngrouped] = useState(false);
+  const [archivedTotal, setArchivedTotal] = useState(0);
+  const [agentArchivedCounts, setAgentArchivedCounts] = useState<
+    Record<string, number>
+  >({});
+  const [ungroupedArchivedTotal, setUngroupedArchivedTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<ProjectUiPrefs>(() => loadUiPrefs());
 
   const requestSeqRef = useRef(0);
+  const didAutoExpandRef = useRef(false);
 
   const updatePrefs = useCallback(
     (updater: (prev: ProjectUiPrefs) => ProjectUiPrefs) => {
@@ -227,40 +233,50 @@ export function useProjectWorkspaceStore() {
     if (!opts?.silent) {
       setLoading((prev) => prev);
     }
+    let res: Awaited<ReturnType<typeof workspacesApi.getTree>>;
     try {
-      const res = await workspacesApi.getTree();
-      if (seq !== requestSeqRef.current) return;
-      setWorkspaces(res.workspaces);
-      let nextAgentThreads: Record<string, WorkspaceThreadItem[]> = {};
-      if (res.agent_threads) {
-        nextAgentThreads = res.agent_threads;
-      }
-      setAgentThreads(nextAgentThreads);
-      setUngroupedThreads(res.ungrouped_threads);
-      setUngroupedTotal(res.ungrouped_total);
-      setHasMoreUngrouped(res.has_more_ungrouped);
-      setError(null);
-      setLoading(false);
-
-      // Auto-expand the first workspace if the user has never expanded any yet.
-      setPrefs((prev) => {
-        if (prev.expandedIds.length > 0 || res.workspaces.length === 0) {
-          return prev;
-        }
-        const firstId = res.workspaces[0].workspace_id;
-        const next: ProjectUiPrefs = {
-          ...prev,
-          expandedIds: [firstId],
-          activeWorkspaceId: prev.activeWorkspaceId ?? firstId,
-        };
-        saveUiPrefs(next);
-        return next;
-      });
+      res = await workspacesApi.getTree();
     } catch (err) {
       if (seq !== requestSeqRef.current) return;
       setError(err instanceof Error ? err.message : String(err));
       setLoading(false);
+      return;
     }
+    if (seq !== requestSeqRef.current) return;
+    setWorkspaces(res.workspaces);
+    let nextAgentThreads: Record<string, WorkspaceThreadItem[]> = {};
+    if (res.agent_threads) {
+      nextAgentThreads = res.agent_threads;
+    }
+    setAgentThreads(nextAgentThreads);
+    setUngroupedThreads(res.ungrouped_threads);
+    setUngroupedTotal(res.ungrouped_total);
+    setHasMoreUngrouped(res.has_more_ungrouped);
+    setArchivedTotal(res.archived_total ?? 0);
+    setAgentArchivedCounts(res.agent_archived_counts ?? {});
+    setUngroupedArchivedTotal(res.ungrouped_archived_total ?? 0);
+    setError(null);
+    setLoading(false);
+
+    // Auto-expand all project workspaces on first load when none are saved yet
+    // (each workspace shows its first 5 threads via groupRowLimit).
+    setPrefs((prev) => {
+      if (didAutoExpandRef.current || res.workspaces.length === 0) {
+        return prev;
+      }
+      didAutoExpandRef.current = true;
+      if (prev.expandedIds.length > 0) {
+        return prev;
+      }
+      const allIds = res.workspaces.map((w) => w.workspace_id);
+      const next: ProjectUiPrefs = {
+        ...prev,
+        expandedIds: allIds,
+        activeWorkspaceId: prev.activeWorkspaceId ?? allIds[0],
+      };
+      saveUiPrefs(next);
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -433,6 +449,7 @@ export function useProjectWorkspaceStore() {
       ...prev,
       projectsSectionExpanded: true,
       expandedIds: allIds,
+      ungroupedExpanded: true,
     }));
   }, [updatePrefs, workspaces]);
 
@@ -440,6 +457,7 @@ export function useProjectWorkspaceStore() {
     updatePrefs((prev) => ({
       ...prev,
       expandedIds: [],
+      ungroupedExpanded: false,
     }));
   }, [updatePrefs]);
 
@@ -592,6 +610,9 @@ export function useProjectWorkspaceStore() {
     ungroupedThreads,
     ungroupedTotal,
     hasMoreUngrouped,
+    archivedTotal,
+    agentArchivedCounts,
+    ungroupedArchivedTotal,
     loading,
     error,
     prefs,

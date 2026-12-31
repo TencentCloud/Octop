@@ -126,4 +126,63 @@ describe("AskQuestionCard", () => {
     expect(details).toHaveAttribute("open");
     expect(screen.getByText("Which framework?")).toBeVisible();
   });
+
+  it("supports minimal variant tabs, inline selection, submit, and skip", () => {
+    const onSubmit = vi.fn();
+    const onDismiss = vi.fn();
+    render(
+      <AskQuestionCard
+        variant="minimal"
+        questions={questions}
+        status="pending"
+        onSubmit={onSubmit}
+        onDismiss={onDismiss}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /React/ }));
+    expect(screen.getByText("Which framework?")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "chat.ask.next" }));
+    expect(screen.getByText("Which databases?")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /PostgreSQL/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "chat.ask.submitShort" }),
+    );
+    expect(onSubmit).toHaveBeenCalledWith(
+      "Framework: React\nDatabase: PostgreSQL",
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "chat.ask.skipAction" }),
+    );
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it("renders minimal answered and skipped history cards", () => {
+    const { rerender } = render(
+      <AskQuestionCard
+        variant="minimal"
+        questions={questions}
+        status="approved"
+        answer={"Framework: React\nDatabase: PostgreSQL"}
+      />,
+    );
+
+    expect(screen.getByText("chat.ask.answeredCount")).toBeInTheDocument();
+    expect(screen.getByText("Which framework?")).toBeInTheDocument();
+    expect(screen.getByText("React")).toBeInTheDocument();
+    expect(screen.getByText("PostgreSQL")).toBeInTheDocument();
+
+    rerender(
+      <AskQuestionCard
+        variant="minimal"
+        questions={questions}
+        status="rejected"
+      />,
+    );
+
+    expect(screen.getAllByText("chat.ask.skipped").length).toBe(3);
+  });
 });

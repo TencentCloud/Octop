@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAppQueryClient } from "@/query/queryClient";
 import { queryKeys } from "@/query/queryKeys";
+import { useSlidePanelPhase } from "@/hooks/useSlidePanelPhase";
 import { message as antMessage } from "@/utils/message";
 import * as chatStore from "./hooks/chatStore";
 import { assistantTurnsFromEnd } from "./utils/chatMessages";
@@ -12,12 +13,14 @@ import {
   providerIdForTurn,
 } from "@/utils/disableProviderStreamUsage";
 import { browserApi } from "@/api/modules/browser";
+import { CLASSIC_CHAT_BASE_PATH, sessionPath } from "@/layouts/chatHistoryRail";
 import { octopThreadsApi } from "@/api/modules/octopThreads";
 import ChatSidebarPanel from "./components/ChatSidebarPanel";
 import { ChatSidePanelToggle } from "./components/ChatTitleBar";
 import { findAutoResumableApproval } from "./utils/pendingHitl";
 import { apiErrorMessage } from "@/utils/apiError";
 import { promptNeedsUserInput } from "@/utils/quickInputPrefill";
+import { dispatchFocusChatComposer } from "./chatRailEvents";
 import type { ChatPageSession } from "./useChatPageSession";
 import type { ChatPageComposer } from "./useChatPageComposer";
 
@@ -36,6 +39,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
     clearQueued,
     dockMode,
     dockOpen,
+    dockPanelSizes,
     editAndResend,
     effectiveWorkspaceId,
     ensureThreadInList,
@@ -95,6 +99,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
   const handleNewChat = useCallback(() => {
     clearQueued();
     startNewChat();
+    dispatchFocusChatComposer();
   }, [clearQueued, startNewChat]);
 
   useEffect(() => {
@@ -326,7 +331,11 @@ export function useChatPageActions(params: ChatPageActionsParams) {
       created: { thread_id: string; copied_messages: number },
     ) => {
       await ensureThreadInList(created.thread_id);
-      navigate(`${chatBasePath}/${agent}/${created.thread_id}`);
+      navigate(
+        chatBasePath === CLASSIC_CHAT_BASE_PATH
+          ? `${CLASSIC_CHAT_BASE_PATH}/${agent}/${created.thread_id}`
+          : sessionPath(created.thread_id),
+      );
       antMessage.success(
         created.copied_messages > 0
           ? t("chat.forkSuccess")
@@ -470,16 +479,23 @@ export function useChatPageActions(params: ChatPageActionsParams) {
         setActiveAgent(agentId);
         if (agentId && agentId !== resolvedAgentId) {
           void octopThreadsApi.rebind(agentId, sessionId).catch(() => {});
-          navigate(`${chatBasePath}/${agentId}/${sessionId}`);
+          navigate(
+            chatBasePath === CLASSIC_CHAT_BASE_PATH
+              ? `${CLASSIC_CHAT_BASE_PATH}/${agentId}/${sessionId}`
+              : sessionPath(sessionId),
+          );
           if (isMobile) setSidebarOpen(false);
+          dispatchFocusChatComposer();
           return;
         }
         handleSelectSession(sessionId);
+        dispatchFocusChatComposer();
       }}
       onAgentSelect={navigateToAgent}
       onNewChatWithAgent={(agentId) => {
         clearQueued();
         handleNewChatWithAgent(agentId);
+        dispatchFocusChatComposer();
       }}
       onDeleteSession={handleDeleteSession}
       onRenameSession={renameSession}
@@ -499,6 +515,15 @@ export function useChatPageActions(params: ChatPageActionsParams) {
   const dockSplitActive = rightDockSplit || bottomDockSplit;
   const dockPopup =
     dockOpen && (dockMode === "popup" || (dockMode === "right" && isMobile));
+  const dockSplitMotion = useSlidePanelPhase(dockSplitActive, {
+    enabled: !dockPopup,
+  });
+  const dockSplitOrientation =
+    dockMode === "bottom" ? ("vertical" as const) : ("horizontal" as const);
+  const dockSplitSize =
+    dockMode === "bottom"
+      ? dockPanelSizes.bottomHeight
+      : dockPanelSizes.rightWidth;
 
   const sidePanelToggle = !sharedExpertViewer ? (
     <ChatSidePanelToggle
@@ -522,6 +547,7 @@ export function useChatPageActions(params: ChatPageActionsParams) {
         forkDisabledHint,
         onAcpPermissionSelect: handleAcpPermissionSelect,
         onHitlDecision: handleHitlDecision,
+        onAskDismiss: handleAskDismiss,
       };
   return {
     activeSession,
@@ -531,6 +557,9 @@ export function useChatPageActions(params: ChatPageActionsParams) {
     chatSidebarPanel,
     dockPopup,
     dockSplitActive,
+    dockSplitMotion,
+    dockSplitOrientation,
+    dockSplitSize,
     messageActions,
     handleAskDismiss,
     handleComposerHitlPolicyChange,

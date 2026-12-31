@@ -1,3 +1,4 @@
+import { sumBy } from "es-toolkit";
 import type { ProviderPreset, ProviderRow } from "./useProviders";
 
 export interface PresetGroup {
@@ -198,8 +199,7 @@ export function partitionCloudPresets(
   const featured = groupPresets(featuredList);
   const more = groupPresets(moreList);
   const moreCount =
-    more.grouped.reduce((n, g) => n + g.presets.length, 0) +
-    more.ungrouped.length;
+    sumBy(more.grouped, (g) => g.presets.length) + more.ungrouped.length;
   return { featured, more, moreCount };
 }
 

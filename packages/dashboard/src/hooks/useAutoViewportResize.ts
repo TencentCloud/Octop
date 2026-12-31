@@ -1,3 +1,4 @@
+import { debounce } from "es-toolkit";
 import { useEffect, type RefObject } from "react";
 
 interface UseAutoViewportResizeOptions {
@@ -38,7 +39,6 @@ export function useAutoViewportResize({
     if (!containerEl) return;
 
     let lastSent = { w: 0, h: 0 };
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
     const flushResize = () => {
       const w = containerEl.clientWidth;
@@ -50,17 +50,14 @@ export function useAutoViewportResize({
       }
     };
 
-    const onResize = () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(flushResize, debounceMs);
-    };
+    const onResize = debounce(flushResize, debounceMs);
 
     flushResize();
     const ro = new ResizeObserver(onResize);
     ro.observe(containerEl);
     window.addEventListener("resize", onResize);
     return () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
+      onResize.cancel();
       ro.disconnect();
       window.removeEventListener("resize", onResize);
     };

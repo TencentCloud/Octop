@@ -1,3 +1,4 @@
+import { differenceBy } from "es-toolkit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   trajectoryApi,
@@ -97,8 +98,7 @@ export function useTrajectorySession({
       setHasMore(page.has_more);
       setNextBeforeSeq(page.next_before_seq);
       setEvents((prev) => {
-        const seen = new Set(prev.map((row) => row.event_id));
-        const older = page.events.filter((row) => !seen.has(row.event_id));
+        const older = differenceBy(page.events, prev, (row) => row.event_id);
         return [...older, ...prev];
       });
     } catch {

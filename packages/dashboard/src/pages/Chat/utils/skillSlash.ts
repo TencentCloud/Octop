@@ -6,6 +6,8 @@
  * rewrites those tokens → ``/slug`` on send.
  */
 
+import { escapeRegExp } from "es-toolkit";
+
 /** A skill-style ``/slug`` at start or after whitespace (not a path). */
 const SKILL_SLASH_TOKEN = /(?:^|[\s])(\/[a-zA-Z][\w-]*)(?=\s|$)/g;
 
@@ -36,10 +38,6 @@ export function skillComposerToken(skill: SkillTokenRef): string {
     return `${emoji} ${label}`;
   }
   return `/${slug}`;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /**

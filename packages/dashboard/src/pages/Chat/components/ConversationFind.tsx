@@ -6,8 +6,8 @@ import {
   type RefObject,
 } from "react";
 import {
+  globalSearchStore,
   isGlobalSearchOpen,
-  subscribeGlobalSearch,
 } from "@/components/GlobalSearch/globalSearchSession";
 import { CHAT_HISTORY_RAIL_ID } from "@/layouts/chatHistoryRail";
 import {
@@ -104,8 +104,8 @@ export default function ConversationFind(props: Props) {
   }, [open]);
   useEffect(
     () =>
-      subscribeGlobalSearch(() => {
-        if (isGlobalSearchOpen()) setOpen(false);
+      globalSearchStore.subscribe((state) => {
+        if (state.open) setOpen(false);
       }),
     [],
   );

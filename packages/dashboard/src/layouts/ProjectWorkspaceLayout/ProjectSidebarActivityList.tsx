@@ -9,6 +9,7 @@ import {
   cn,
 } from "@octop/ui";
 import {
+  Archive,
   Loader2,
   MessageSquare,
   MoreHorizontal,
@@ -17,9 +18,10 @@ import {
   PinOff,
   Trash2,
 } from "lucide-react";
-import type {
-  WorkspaceThreadItem,
-  WorkspaceTreeItem,
+import {
+  isProjectRuntimeId,
+  type WorkspaceThreadItem,
+  type WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { formatThreadTitle } from "../../pages/Chat/utils/threadTitle";
@@ -39,6 +41,7 @@ interface ProjectSidebarActivityListProps {
   onSelectThread: (thread: WorkspaceThreadItem) => void;
   onRenameThread?: (thread: WorkspaceThreadItem, title: string) => void;
   onPinThread?: (thread: WorkspaceThreadItem, pinned: boolean) => void;
+  onArchiveThread?: (thread: WorkspaceThreadItem) => void;
   onDeleteThread?: (thread: WorkspaceThreadItem) => void;
 }
 
@@ -53,6 +56,7 @@ export function ProjectSidebarActivityList({
   onSelectThread,
   onRenameThread,
   onPinThread,
+  onArchiveThread,
   onDeleteThread,
 }: ProjectSidebarActivityListProps) {
   const { t } = useTranslation();
@@ -134,7 +138,9 @@ export function ProjectSidebarActivityList({
     workspaces,
   ]);
 
-  const hasMenu = Boolean(onRenameThread || onPinThread || onDeleteThread);
+  const hasMenu = Boolean(
+    onRenameThread || onPinThread || onArchiveThread || onDeleteThread,
+  );
 
   if (groups.length === 0) {
     return (
@@ -151,7 +157,7 @@ export function ProjectSidebarActivityList({
     <div data-testid="project-activity-list" className="space-y-3">
       {groups.map((group) => (
         <section key={group.key}>
-          <div className="sticky top-0 z-1 flex h-7 items-center gap-1.5 bg-sidebar px-1.5 text-[11px] font-medium text-muted-foreground">
+          <div className="sticky top-0 z-2 flex h-7 items-center gap-1.5 bg-sidebar px-1.5 text-[11px] font-medium text-muted-foreground">
             <span>{group.label}</span>
             <span className="text-muted-foreground/60 tabular-nums">
               {group.items.length}
@@ -167,14 +173,15 @@ export function ProjectSidebarActivityList({
                 t,
                 timeZone,
               );
-              const expertName =
-                agentNameById.get(thread.agent_id) || thread.agent_id;
+              const expertName = isProjectRuntimeId(thread.agent_id)
+                ? null
+                : agentNameById.get(thread.agent_id) || thread.agent_id;
 
               return (
                 <div
                   key={thread.thread_id}
                   className={cn(
-                    "group/activity flex items-start gap-2 rounded-lg px-2 py-1.5 transition-colors",
+                    "group/activity relative flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 transition-colors",
                     active
                       ? "bg-sidebar-accent text-foreground"
                       : "text-sidebar-foreground/90 hover:bg-sidebar-accent/60 hover:text-foreground",
@@ -183,7 +190,7 @@ export function ProjectSidebarActivityList({
                   <button
                     type="button"
                     onClick={() => onSelectThread(thread)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 border-0 bg-transparent p-0 text-left text-inherit"
+                    className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 border-0 bg-transparent p-0 text-left text-inherit after:absolute after:inset-0 after:rounded-lg after:content-['']"
                   >
                     <span className="mt-0.5 flex size-3.5 shrink-0 items-center justify-center">
                       {thread.turn_active ? (
@@ -229,7 +236,7 @@ export function ProjectSidebarActivityList({
                     </span>
                   </button>
 
-                  <div className="mt-0.5 flex shrink-0 items-center">
+                  <div className="pointer-events-none relative z-1 mt-0.5 flex shrink-0 items-center">
                     {ageLabel && (
                       <span
                         className={cn(
@@ -243,27 +250,6 @@ export function ProjectSidebarActivityList({
                     )}
                     {hasMenu && (
                       <div className="hidden items-center gap-0.5 group-has-focus-visible/activity:flex group-hover/activity:flex group-has-data-popup-open/activity:flex">
-                        {onPinThread && (
-                          <button
-                            type="button"
-                            aria-label={
-                              thread.pinned
-                                ? t("chat.unpinSession", "取消置顶")
-                                : t("chat.pinSession", "置顶对话")
-                            }
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onPinThread(thread, !thread.pinned);
-                            }}
-                            className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-                          >
-                            {thread.pinned ? (
-                              <PinOff className="size-3.5" />
-                            ) : (
-                              <Pin className="size-3.5" />
-                            )}
-                          </button>
-                        )}
                         <Menu>
                           <MenuTrigger
                             render={
@@ -271,17 +257,21 @@ export function ProjectSidebarActivityList({
                                 type="button"
                                 aria-label={t("common.more", "更多")}
                                 onClick={(e) => e.stopPropagation()}
-                                className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                                className="pointer-events-auto inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                               >
                                 <MoreHorizontal className="size-3.5" />
                               </button>
                             }
                           />
                           <MenuContent align="end" className="w-40">
-                            <div className="px-2 py-1 text-[10px] text-muted-foreground">
-                              {expertName}
-                            </div>
-                            <MenuSeparator />
+                            {expertName && (
+                              <>
+                                <div className="px-2 py-1 text-[10px] text-muted-foreground">
+                                  {expertName}
+                                </div>
+                                <MenuSeparator />
+                              </>
+                            )}
                             {onRenameThread && (
                               <MenuItem
                                 onClick={() => {
@@ -315,6 +305,23 @@ export function ProjectSidebarActivityList({
                                     {t("chat.pinSession", "置顶对话")}
                                   </>
                                 )}
+                              </MenuItem>
+                            )}
+                            {onArchiveThread && (
+                              <MenuItem
+                                disabled={Boolean(thread.turn_active)}
+                                title={
+                                  thread.turn_active
+                                    ? t(
+                                        "project.archive.turnActiveHint",
+                                        "回复进行中，请先停止再归档",
+                                      )
+                                    : undefined
+                                }
+                                onClick={() => onArchiveThread(thread)}
+                              >
+                                <Archive className="mr-2 size-3.5" />
+                                {t("project.sidebar.archiveThread", "归档")}
                               </MenuItem>
                             )}
                             {onDeleteThread && (

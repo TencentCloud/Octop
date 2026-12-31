@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import type { TrajectoryEvent } from "@/api/modules/trajectory";
 import { laneForKind, type TrajectoryLane } from "./trajectoryModel";
 
@@ -22,9 +23,7 @@ export function orderedRange(a: number, b: number): TrajectoryTimeRange {
   return a <= b ? { start: a, end: b } : { start: b, end: a };
 }
 
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
+export { clamp };
 
 export function trajectoryFocusEventIds(
   spans: readonly SwimlaneSpan[],
@@ -99,10 +98,6 @@ export function panDomain(args: {
   return { start, end };
 }
 
-function clampDuration(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
 function payloadSize(value: unknown): number {
   if (value == null) return 0;
   if (typeof value === "string") return value.length;
@@ -125,26 +120,26 @@ function estimatedDurationMs(event: TrajectoryEvent): number {
         payloadSize(event.payload.result) +
         payloadSize(event.payload.args) +
         summaryLen;
-      return clampDuration(80 + size, 80, 6_000);
+      return clamp(80 + size, 80, 6_000);
     }
     case "assistant": {
       const size =
         payloadSize(event.payload.content) +
         payloadSize(event.payload.thinking) +
         summaryLen;
-      return clampDuration(120 + size * 2, 120, 8_000);
+      return clamp(120 + size * 2, 120, 8_000);
     }
     case "context":
     case "system":
     case "compacted":
-      return clampDuration(
+      return clamp(
         40 + payloadSize(event.payload.content) + summaryLen,
         40,
         4_000,
       );
     case "user":
     default:
-      return clampDuration(40 + summaryLen, 40, 2_000);
+      return clamp(40 + summaryLen, 40, 2_000);
   }
 }
 

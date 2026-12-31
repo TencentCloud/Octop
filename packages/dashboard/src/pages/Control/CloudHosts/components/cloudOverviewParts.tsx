@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import { ALERT_MIN, WARN_MIN } from "../theme";
 
 export const KPI_CLASS =
@@ -153,7 +154,7 @@ export function Spark({ values, color }: { values: number[]; color: string }) {
 export function Ring({ percent, color }: { percent: number; color: string }) {
   const radius = 16;
   const circumference = 2 * Math.PI * radius;
-  const value = Math.max(0, Math.min(100, percent)) / 100;
+  const value = clamp(percent, 0, 100) / 100;
   return (
     <svg
       className="absolute right-3.5 bottom-6.25 h-9.5 w-9.5"

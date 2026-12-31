@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { ChevronRight, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
@@ -50,6 +50,7 @@ interface AssistantTurnViewProps {
   forkDisabledHint?: string;
   onAcpPermissionSelect?: (message: string) => void;
   onHitlDecision?: HitlDecisionHandler;
+  onAskDismiss?: (actions: unknown[], pendingId?: string) => void;
   onOpenBrowser?: () => void;
   onEditFile?: () => void;
   onRunShellCommand?: (code: string) => void;
@@ -58,6 +59,9 @@ interface AssistantTurnViewProps {
   compactProcess?: boolean;
   /** Public transcripts hide read-aloud. It calls the signed-in voice API. */
   readAloud?: boolean;
+  /** Turn outcome line (「已停止」etc.) placed above the action row. */
+  turnNotice?: ReactNode;
+  hideAvatar?: boolean;
 }
 
 function hasProcessContent(
@@ -150,6 +154,7 @@ export default function AssistantTurnView({
   forkDisabledHint,
   onAcpPermissionSelect,
   onHitlDecision,
+  onAskDismiss,
   onOpenBrowser,
   onEditFile,
   onRunShellCommand,
@@ -157,6 +162,8 @@ export default function AssistantTurnView({
   shellCommandDisabledTitle,
   compactProcess = false,
   readAloud = true,
+  turnNotice,
+  hideAvatar = false,
 }: AssistantTurnViewProps) {
   const { t } = useTranslation();
   const { activeAgentId } = useAgent((state) => ({
@@ -270,10 +277,16 @@ export default function AssistantTurnView({
     hasToolMedia ||
     knowledgeCitations.length > 0 ||
     showOpenBrowser ||
-    editFileVisible;
+    editFileVisible ||
+    Boolean(turnNotice);
   // A decision-only placeholder has no row yet. Rendering an empty turn
   // would shift the layout before the avatar and the first status settle.
   if (!hasVisibleTurn) return null;
+
+  // The notice rides inside the trailing answer bubble. Turns stopped before
+  // any trailing answer text exists (including after a HITL segment) still
+  // need the line, so it falls back to its own row above turn action buttons.
+  const noticeInAnswerBubble = Boolean(trailingSplit.answerMessage);
 
   const trailingBody = (
     <>
@@ -282,11 +295,13 @@ export default function AssistantTurnView({
           <TurnProcessBlocks
             split={trailingSplit}
             isStreaming={turnStreaming && !hasPendingHitl}
-            durationMs={finishedDurationMs}
+            durationMs={firstSummaryIdx < 0 ? finishedDurationMs : undefined}
             onAcpPermissionSelect={onAcpPermissionSelect}
             hideToolMedia={hasToolMedia}
             agentId={speakerAgentId}
-            showAvatar={firstSummaryIdx < 0 && trailingHasSummary}
+            showAvatar={
+              !hideAvatar && firstSummaryIdx < 0 && trailingHasSummary
+            }
           />
         </>
       ) : null}
@@ -304,8 +319,11 @@ export default function AssistantTurnView({
         <div className={ASSISTANT_TURN_ANSWER_CLASS}>
           <MessageBubble
             message={toAnswerOnlyMessage(trailingSplit.answerMessage)}
+            statusNotice={turnNotice}
             agentId={agentId}
-            showAvatar={firstSummaryIdx < 0 && !trailingHasSummary}
+            showAvatar={
+              !hideAvatar && firstSummaryIdx < 0 && !trailingHasSummary
+            }
             onRegenerate={onRegenerate}
             onDisableStreamUsage={onDisableStreamUsage}
             onEditUserMessage={onEditUserMessage}
@@ -324,6 +342,7 @@ export default function AssistantTurnView({
         messages={trailingSplit.errorMessages}
         agentId={agentId}
         showAvatar={
+          !hideAvatar &&
           firstSummaryIdx < 0 &&
           !trailingHasSummary &&
           !trailingSplit.answerMessage
@@ -342,6 +361,11 @@ export default function AssistantTurnView({
       {knowledgeCitations.length > 0 ? (
         <div data-slot="turn-inset" className={TURN_INSET_CLASS}>
           <KnowledgeCitationsStrip citations={knowledgeCitations} />
+        </div>
+      ) : null}
+      {turnNotice && !noticeInAnswerBubble ? (
+        <div data-slot="turn-inset" className={TURN_INSET_CLASS}>
+          <div className="mt-1.5">{turnNotice}</div>
         </div>
       ) : null}
       {showOpenBrowser && (
@@ -405,11 +429,13 @@ export default function AssistantTurnView({
                 <TurnProcessBlocks
                   split={split}
                   isStreaming={processStreaming}
-                  durationMs={finishedDurationMs}
+                  durationMs={
+                    idx === firstSummaryIdx ? finishedDurationMs : undefined
+                  }
                   onAcpPermissionSelect={onAcpPermissionSelect}
                   hideToolMedia={hasToolMedia}
                   agentId={speakerAgentId}
-                  showAvatar={idx === firstSummaryIdx}
+                  showAvatar={!hideAvatar && idx === firstSummaryIdx}
                 />
               </>
             ) : null}
@@ -418,7 +444,7 @@ export default function AssistantTurnView({
                 <MessageBubble
                   message={toAnswerOnlyMessage(split.answerMessage)}
                   agentId={agentId}
-                  showAvatar={!showProcess}
+                  showAvatar={!hideAvatar && !showProcess}
                   groupPosition="only"
                   onRegenerate={onRegenerate}
                   onDisableStreamUsage={onDisableStreamUsage}
@@ -436,7 +462,7 @@ export default function AssistantTurnView({
             <TurnErrorBubbles
               messages={split.errorMessages}
               agentId={agentId}
-              showAvatar={!showProcess && !split.answerMessage}
+              showAvatar={!hideAvatar && !showProcess && !split.answerMessage}
               onRegenerate={onRegenerate}
               onDisableStreamUsage={onDisableStreamUsage}
               onEditUserMessage={onEditUserMessage}
@@ -452,6 +478,7 @@ export default function AssistantTurnView({
               message={hitl}
               agentId={agentId}
               onHitlDecision={onHitlDecision}
+              onAskDismiss={onAskDismiss}
               groupPosition="only"
               readAloud={readAloud}
             />

@@ -110,6 +110,31 @@ def test_isolated_sqlite_history_supports_pypi_memory_0_9_7(tmp_path: Path) -> N
     assert [message.id for message in messages] == ["u1", "a1"]
 
 
+def test_isolated_history_replays_delta_after_seed(tmp_path: Path) -> None:
+    from langchain_core.messages import AIMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    path = tmp_path / "delta.sqlite"
+    with SqliteSaver.from_conn_string(str(path)) as saver:
+        seed = empty_checkpoint()
+        seed["channel_values"]["messages"] = [HumanMessage(id="user", content="question")]
+        seed["channel_versions"]["messages"] = 1
+        parent = saver.put({"configurable": {"thread_id": "t", "checkpoint_ns": ""}}, seed, {}, {})
+        saver.put_writes(parent, [("messages", [AIMessage(id="reply", content="answer")])], "task")
+        child = empty_checkpoint()
+        child["channel_versions"]["messages"] = 2
+        saver.put(parent, child, {}, {})
+        assert "messages" not in child["channel_values"]
+    harness = SimpleNamespace(
+        _checkpointer_instance=SimpleNamespace(_backend=SimpleNamespace(_db_path=path))
+    )
+    messages = _isolated_sqlite_checkpoint_messages(harness, "t")
+    assert messages is not None
+    assert [msg.id for msg in messages] == ["user", "reply"]
+    assert _isolated_sqlite_checkpoint_messages(harness, "different-thread") == []
+
+
 @pytest.mark.parametrize("warm_cache", [False, True])
 def test_isolated_history_reads_compact_checkpoint_with_closed_live_connection(
     tmp_path: Path, warm_cache: bool
@@ -238,6 +263,47 @@ async def test_list_threads_derives_has_messages_from_db() -> None:
     assert out[1]["awaiting_user"] is False
     assert out[0]["unread_count"] == 0
     assert out[1]["unread_count"] == 3
+
+
+@pytest.mark.asyncio
+async def test_ready_empty_history_paginates_only_this_threads_transcript(tmp_path: Path) -> None:
+    server = MagicMock()
+    registry = server.app_runtime.agent_registry
+    registry.workspace_for_agent.return_value = None
+    registry.resolve_workspace_dir.return_value = tmp_path
+    registry.get_config.return_value = {"system_files_path": ".octop"}
+    server.app_runtime.gateway.thread_registry.get_thread.return_value = MagicMock(
+        agent_id="agt",
+        user_id=1,
+        created_at=1,
+        last_active=10,
+        artifacts=(),
+    )
+    repo = server.services.thread_message_repo
+    repo.projection_status.return_value = "ready"
+    repo.page.return_value = ([], False)
+    repo.head.return_value = 0
+    sessions = tmp_path / ".octop" / "sessions"
+    sessions.mkdir(parents=True)
+    records = [
+        {"thread_id": "wanted", "role": "user", "content": "first"},
+        {"thread_id": "other", "role": "user", "content": "private"},
+        {"role": "user", "content": "unattributed"},
+        {"thread_id": "wanted", "role": "assistant", "content": "second"},
+    ]
+    for record in records:
+        record["ts"] = "1970-01-01T00:00:08Z"
+    (sessions / "one.jsonl").write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
+    kwargs = {"user": MagicMock(id=1), "server": server}
+    first = await history_mod.get_thread_history("agt", "wanted", limit=1, **kwargs)
+    older = await history_mod.get_thread_history("agt", "wanted", limit=1, offset=1, **kwargs)
+    assert [msg["content"][0]["text"] for msg in first["messages"]] == ["second"]
+    assert [msg["content"][0]["text"] for msg in older["messages"]] == ["first"]
+    assert first["has_more"] and not older["has_more"]
+    repo.head.return_value = 2
+    assert not (await history_mod.get_thread_history("agt", "wanted", offset=2, **kwargs))[
+        "messages"
+    ]
 
 
 @pytest.mark.asyncio

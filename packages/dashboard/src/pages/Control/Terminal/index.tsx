@@ -1,3 +1,4 @@
+import { omit } from "es-toolkit";
 import {
   useEffect,
   useRef,
@@ -406,11 +407,7 @@ export default function TerminalPage({
   const handleCloseTab = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     closeSession(id);
-    setConnStates((prev) => {
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
+    setConnStates((prev) => omit(prev, [id]));
   };
 
   // ── Theme dropdown menu ───────────────────────────────────────────────────

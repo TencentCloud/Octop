@@ -1,3 +1,4 @@
+import { uniq } from "es-toolkit";
 import {
   useCallback,
   useEffect,
@@ -54,7 +55,7 @@ export const ROLE_ID_MAX = 64;
 export function normalizePermissionSet(
   permissions: string[] | undefined,
 ): string[] {
-  return Array.from(new Set(permissions ?? [])).sort();
+  return uniq(permissions ?? []).sort();
 }
 
 export function normalizePolicyEntries(

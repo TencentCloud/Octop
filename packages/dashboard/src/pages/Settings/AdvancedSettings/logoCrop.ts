@@ -1,3 +1,4 @@
+import { clamp } from "es-toolkit";
 import type { LogoSlot } from "../../../api/modules/branding";
 
 export const maxLogoBytes = 2 * 1024 * 1024;
@@ -45,8 +46,8 @@ export function placement(source: Size, crop: Crop) {
   const height = source.height * scale;
   const dx = Math.abs(ratio - width) / 2;
   const dy = Math.abs(1 - height) / 2;
-  const offsetX = Math.max(-dx, Math.min(dx, x));
-  const offsetY = Math.max(-dy, Math.min(dy, y));
+  const offsetX = clamp(x, -dx, dx);
+  const offsetY = clamp(y, -dy, dy);
   return {
     width,
     height,
@@ -71,7 +72,7 @@ export function transformCrop(
   from: Point = { x: 0, y: 0 },
   to: Point = from,
 ): Crop {
-  const next = Math.min(maxZoom, Math.max(minZoom, zoom));
+  const next = clamp(zoom, minZoom, maxZoom);
   const factor = next / crop.zoom;
   const box = placement(source, crop);
   return {
@@ -139,7 +140,7 @@ export async function readLogo(file: File) {
 export function outputSize(source: Size, crop: Crop) {
   if (crop.ratio !== 1) return wordmarkSize;
   const { scale } = placement(source, crop);
-  const side = Math.max(1, Math.min(Math.round(1 / scale), 1024));
+  const side = clamp(Math.round(1 / scale), 1, 1024);
   return { width: side, height: side };
 }
 

@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import type { NavigateFunction, SetURLSearchParams } from "react-router-dom";
 import type { OctopAgent } from "@/context/AgentContext";
 import { browserApi } from "@/api/modules/browser";
+import { isUngroupedRuntimeId } from "@/api/modules/workspaces";
 import { useBrowserSessionState } from "@/hooks/useBrowserSessionState";
 import { showConfirmModal } from "@/utils/confirmModal";
 import { setPluginUiDockHandlers } from "@/plugins/toolRenderers";
@@ -250,19 +251,27 @@ export function useChatBrowserDock({
   ]);
 
   const dockAddTab = useMemo((): ChatDockAddTabHandlers => {
+    const isUngroupedOnly =
+      isUngroupedRuntimeId(resolvedAgentId) && !effectiveWorkspaceId;
     const handlers: ChatDockAddTabHandlers = {
       onOpenBrowser: handleOpenBrowserTab,
     };
     if (!sharedExpertViewer) {
       handlers.onOpenWorkspace = openWorkspaceTab;
-      handlers.workspaceDisabled = !agentChatReady && !effectiveWorkspaceId;
-      handlers.workspaceDisabledHint = t("workspace.requiresRunning");
+      handlers.workspaceDisabled = isUngroupedOnly
+        ? true
+        : !agentChatReady && !effectiveWorkspaceId;
+      handlers.workspaceDisabledHint = isUngroupedOnly
+        ? t("project.picker.noWorkspaceBound", "未关联项目")
+        : t("workspace.requiresRunning");
       handlers.onOpenFiles = openFileList;
     }
     if (canTerminal) {
       handlers.onOpenTerminal = openTerminalTab;
     }
-    handlers.onOpenGit = openGitTab;
+    if (!isUngroupedOnly) {
+      handlers.onOpenGit = openGitTab;
+    }
     if (trajectoryEnabled) {
       handlers.onOpenTrajectory = openTrajectoryTab;
       handlers.trajectoryDisabled = !agentChatReady || !activeThreadId;
@@ -287,6 +296,7 @@ export function useChatBrowserDock({
     openTerminalTab,
     openTrajectoryTab,
     openWorkspaceTab,
+    resolvedAgentId,
     sharedExpertViewer,
     t,
     trajectoryEnabled,

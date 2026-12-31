@@ -65,6 +65,18 @@ describe("ProjectDockLauncher", () => {
 
     expect(trajectoryBtn.parentElement).toBe(terminalBtn.parentElement);
     expect(terminalBtn.parentElement?.children).toHaveLength(6);
+    expect(
+      Array.from(terminalBtn.parentElement?.children ?? []).map(
+        (el) => el.textContent,
+      ),
+    ).toEqual([
+      expect.stringContaining("浏览器"),
+      expect.stringContaining("文件"),
+      expect.stringContaining("Git"),
+      expect.stringContaining("终端"),
+      expect.stringContaining("制品"),
+      expect.stringContaining("运行轨迹"),
+    ]);
 
     await user.click(terminalBtn);
     expect(onOpenTerminal).toHaveBeenCalledTimes(1);

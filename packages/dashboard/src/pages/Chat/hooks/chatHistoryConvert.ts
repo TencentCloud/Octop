@@ -44,6 +44,7 @@ import {
 interface HistoryEntry extends CallEntry {
   steer?: boolean;
   speakerFace?: ChatMessage["speakerFace"];
+  turnUserMessageId?: string;
 }
 
 function convertCallEntries(entries: HistoryEntry[]): ChatMessage[] {
@@ -77,6 +78,9 @@ function convertCallEntries(entries: HistoryEntry[]): ChatMessage[] {
 
     const message: ChatMessage = {
       id: entry.message_id || entry.entry_index || `call-${index}`,
+      ...(entry.turnUserMessageId
+        ? { turnUserMessageId: entry.turnUserMessageId }
+        : {}),
       role:
         entry.role === "user"
           ? "user"
@@ -310,6 +314,7 @@ export function convertHistoryMessages(
     steer?: boolean;
     content: unknown;
     id?: string;
+    turn_user_message_id?: string;
     usage?: unknown;
     duration_ms?: number;
     timestamp?: number;
@@ -344,6 +349,7 @@ export function convertHistoryMessages(
     }
     return {
       message_id: asNonEmptyString(message.id),
+      turnUserMessageId: asNonEmptyString(message.turn_user_message_id),
       entry_index: `hist-${index}`,
       role: typeof message.role === "string" ? message.role : "",
       steer: message.steer,

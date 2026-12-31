@@ -12,6 +12,7 @@ import {
   cn,
 } from "@octop/ui";
 import {
+  Archive,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -28,12 +29,13 @@ import { formatCompactRelativeAge } from "./relativeAge";
 interface ProjectSidebarThreadRowProps {
   thread: WorkspaceThreadItem;
   active: boolean;
-  expertName: string;
+  expertName?: string | null;
   /** Project folder shown in the hover card (falls back to thread.cwd). */
   locationLabel?: string | null;
   onSelectThread: (thread: WorkspaceThreadItem) => void;
   onRenameThread?: (thread: WorkspaceThreadItem, title: string) => void;
   onPinThread?: (thread: WorkspaceThreadItem, pinned: boolean) => void;
+  onArchiveThread?: (thread: WorkspaceThreadItem) => void;
   onDeleteThread?: (thread: WorkspaceThreadItem) => void;
 }
 
@@ -45,6 +47,7 @@ export function ProjectSidebarThreadRow({
   onSelectThread,
   onRenameThread,
   onPinThread,
+  onArchiveThread,
   onDeleteThread,
 }: ProjectSidebarThreadRowProps) {
   const { t } = useTranslation();
@@ -54,8 +57,11 @@ export function ProjectSidebarThreadRow({
   const title = formatThreadTitle(thread.title) || t("chat.newChat", "新对话");
   const unread = thread.unread_count ?? 0;
   const ageLabel = formatCompactRelativeAge(thread.last_active, t, timeZone);
-  const hasMenu = Boolean(onRenameThread || onPinThread || onDeleteThread);
+  const hasMenu = Boolean(
+    onRenameThread || onPinThread || onArchiveThread || onDeleteThread,
+  );
   const location = locationLabel || thread.cwd || null;
+  const cleanExpertName = expertName?.trim() || "";
   const statusLabel = thread.turn_active
     ? t("project.thread.statusRunning", "运行中")
     : thread.awaiting_user
@@ -75,7 +81,7 @@ export function ProjectSidebarThreadRow({
           <div
             data-testid={`thread-row-${thread.thread_id}`}
             className={cn(
-              "group/thread relative flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors",
+              "group/thread relative flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors",
               active
                 ? "bg-sidebar-accent font-medium text-foreground"
                 : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
@@ -91,7 +97,7 @@ export function ProjectSidebarThreadRow({
                     ? "awaiting"
                     : "idle"
               }
-              className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-inherit"
+              className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-inherit after:absolute after:inset-0 after:rounded-md after:content-['']"
             >
               {thread.turn_active ? (
                 <Loader2
@@ -123,7 +129,7 @@ export function ProjectSidebarThreadRow({
               )}
             </button>
 
-            <div className="flex h-6 shrink-0 items-center">
+            <div className="pointer-events-none relative z-1 flex h-6 shrink-0 items-center">
               {ageLabel && (
                 <span
                   className={cn(
@@ -137,27 +143,6 @@ export function ProjectSidebarThreadRow({
               )}
               {hasMenu && (
                 <div className="hidden h-6 items-center gap-0.5 group-has-focus-visible/thread:flex group-hover/thread:flex group-has-data-popup-open/thread:flex">
-                  {onPinThread && (
-                    <button
-                      type="button"
-                      aria-label={
-                        thread.pinned
-                          ? t("chat.unpinSession", "取消置顶")
-                          : t("chat.pinSession", "置顶对话")
-                      }
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onPinThread(thread, !thread.pinned);
-                      }}
-                      className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-                    >
-                      {thread.pinned ? (
-                        <PinOff className="size-3.5" />
-                      ) : (
-                        <Pin className="size-3.5" />
-                      )}
-                    </button>
-                  )}
                   <Menu open={menuOpen} onOpenChange={setMenuOpen}>
                     <MenuTrigger
                       render={
@@ -165,17 +150,21 @@ export function ProjectSidebarThreadRow({
                           type="button"
                           aria-label={t("common.more", "更多")}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                          className="pointer-events-auto inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
                         >
                           <MoreHorizontal className="size-3.5" />
                         </button>
                       }
                     />
                     <MenuContent align="end" className="w-40">
-                      <div className="px-2 py-1 text-[10px] text-muted-foreground">
-                        {expertName}
-                      </div>
-                      <MenuSeparator />
+                      {cleanExpertName && (
+                        <>
+                          <div className="px-2 py-1 text-[10px] text-muted-foreground">
+                            {cleanExpertName}
+                          </div>
+                          <MenuSeparator />
+                        </>
+                      )}
                       {onRenameThread && (
                         <MenuItem
                           onClick={() => {
@@ -207,6 +196,23 @@ export function ProjectSidebarThreadRow({
                               {t("chat.pinSession", "置顶对话")}
                             </>
                           )}
+                        </MenuItem>
+                      )}
+                      {onArchiveThread && (
+                        <MenuItem
+                          disabled={Boolean(thread.turn_active)}
+                          title={
+                            thread.turn_active
+                              ? t(
+                                  "project.archive.turnActiveHint",
+                                  "回复进行中，请先停止再归档",
+                                )
+                              : undefined
+                          }
+                          onClick={() => onArchiveThread(thread)}
+                        >
+                          <Archive className="mr-2 size-3.5" />
+                          {t("project.sidebar.archiveThread", "归档")}
                         </MenuItem>
                       )}
                       {onDeleteThread && (
@@ -241,11 +247,13 @@ export function ProjectSidebarThreadRow({
             {location}
           </span>
         )}
-        <span className="flex items-center gap-1.5 text-[11px] opacity-70">
-          {ageLabel && <span>{ageLabel}</span>}
-          {ageLabel && <span aria-hidden>·</span>}
-          <span>{expertName}</span>
-        </span>
+        {(ageLabel || cleanExpertName) && (
+          <span className="flex items-center gap-1.5 text-[11px] opacity-70">
+            {ageLabel && <span>{ageLabel}</span>}
+            {ageLabel && cleanExpertName && <span aria-hidden>·</span>}
+            {cleanExpertName && <span>{cleanExpertName}</span>}
+          </span>
+        )}
         <span className="flex items-center gap-1.5 text-[11px] opacity-80">
           <span
             className={cn("size-1.5 rounded-full", statusDotClass)}

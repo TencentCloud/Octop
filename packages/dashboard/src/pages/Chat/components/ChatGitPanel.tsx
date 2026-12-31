@@ -1,18 +1,33 @@
 /**
- * ChatGitPanel — standalone git review panel for the chat dock: change list
- * on the left, unified diff on the right, quick actions and history on top.
+ * ChatGitPanel — standalone git review panel for the chat dock: adaptive
+ * horizontal/vertical split with collapsible & resizable change list,
+ * unified diff viewer, quick actions, and pinned recent commits.
  */
 
-import { useCallback, useEffect, useState } from "react";
-import { Button, Empty, Spin, Tooltip, message } from "@octop/ui";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { clamp } from "es-toolkit";
+import { Button, Empty, Spin, Tooltip, cn, message } from "@octop/ui";
 import {
   ChevronDown,
   ChevronRight,
+  Columns2,
+  ExternalLink,
   FileDiff,
   GitBranch,
   GitCommitHorizontal,
   History,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelTopClose,
+  PanelTopOpen,
   RefreshCw,
+  Rows2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { gitApi, type GitCommitEntry, type GitDiff } from "@/api/modules/git";
@@ -24,23 +39,180 @@ import {
   useWorkspaceGit,
   type UseWorkspaceGitResult,
 } from "../../Agent/Workspace/components/gitStatus";
-import GitChangeList from "./GitChangeList";
+import GitChangeList, { fileBasename, fileParent } from "./GitChangeList";
 import GitCommitDialog from "./GitCommitDialog";
 import GitDiffView from "../../Agent/Workspace/components/GitDiffView";
 
-interface GitDiffPaneProps {
+type SplitOrientation = "horizontal" | "vertical";
+type LayoutPref = "auto" | SplitOrientation;
+
+const WIDE_SPLIT_MIN_PX = 720;
+const DEFAULT_LIST_WIDTH_PX = 260;
+const MIN_LIST_WIDTH_PX = 180;
+const MAX_LIST_WIDTH_PX = 480;
+const DEFAULT_LIST_HEIGHT_PCT = 38;
+const MIN_LIST_HEIGHT_PCT = 18;
+const MAX_LIST_HEIGHT_PCT = 72;
+
+const LAYOUT_PREF_KEY = "octop:git-panel:layout";
+const LIST_WIDTH_KEY = "octop:git-panel:list-width";
+const LIST_HEIGHT_KEY = "octop:git-panel:list-height";
+
+function loadLayoutPref(): LayoutPref {
+  try {
+    const saved = localStorage.getItem(LAYOUT_PREF_KEY);
+    if (saved === "horizontal" || saved === "vertical") return saved;
+  } catch {
+    /* ignore */
+  }
+  return "auto";
+}
+
+function loadClampedNumber(
+  key: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw == null) return fallback;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) return clamp(parsed, min, max);
+  } catch {
+    /* ignore */
+  }
+  return fallback;
+}
+
+function persistValue(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* ignore */
+  }
+}
+
+interface GitDiffHeaderProps {
+  path: string | null;
+  staged: boolean;
+  added?: number | null;
+  removed?: number | null;
+  listCollapsed: boolean;
+  orientation: SplitOrientation;
+  onToggleList: () => void;
+  onOpenFile?: (path: string) => void;
+}
+
+function GitDiffHeader({
+  path,
+  staged,
+  added,
+  removed,
+  listCollapsed,
+  orientation,
+  onToggleList,
+  onOpenFile,
+}: GitDiffHeaderProps) {
+  const { t } = useTranslation();
+  const parent = path ? fileParent(path) : "";
+  const showAdded = added != null && added > 0;
+  const showRemoved = removed != null && removed > 0;
+  const toggleLabel = listCollapsed
+    ? t("git.layout.expandFiles", "展开文件列表")
+    : t("git.layout.collapseFiles", "收起文件列表");
+  const ToggleIcon =
+    orientation === "horizontal"
+      ? listCollapsed
+        ? PanelLeftOpen
+        : PanelLeftClose
+      : listCollapsed
+        ? PanelTopOpen
+        : PanelTopClose;
+
+  return (
+    <div className="flex min-h-9 shrink-0 items-center gap-1.5 border-b border-border px-2 py-1">
+      <Tooltip title={toggleLabel}>
+        <Button
+          type="text"
+          size="small"
+          className="shrink-0 text-muted-foreground"
+          onClick={onToggleList}
+          aria-label={toggleLabel}
+          data-testid="git-list-toggle"
+          icon={<ToggleIcon size={14} />}
+        />
+      </Tooltip>
+      {path ? (
+        <>
+          <div
+            className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden"
+            title={path}
+          >
+            <span className="max-w-[65%] shrink-0 truncate font-mono text-xs font-semibold text-foreground">
+              {fileBasename(path)}
+            </span>
+            {parent && (
+              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+                {parent}
+              </span>
+            )}
+            {staged && (
+              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] leading-none font-medium text-muted-foreground">
+                {t("git.stagedLabel", "已暂存")}
+              </span>
+            )}
+          </div>
+          {(showAdded || showRemoved) && (
+            <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums">
+              {showAdded && (
+                <span className="text-[#1a7f37] dark:text-[#3fb950]">
+                  +{added}
+                </span>
+              )}
+              {showRemoved && (
+                <span className="text-[#cf222e] dark:text-[#f85149]">
+                  −{removed}
+                </span>
+              )}
+            </span>
+          )}
+          {onOpenFile && (
+            <Tooltip title={t("git.open", "打开")}>
+              <Button
+                type="text"
+                size="small"
+                className="shrink-0 text-muted-foreground"
+                onClick={() => onOpenFile(path)}
+                aria-label={t("git.open", "打开")}
+                data-testid="git-diff-open-file"
+                icon={<ExternalLink size={13} />}
+              />
+            </Tooltip>
+          )}
+        </>
+      ) : (
+        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+          {t("git.tools.changes", "变更")}
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface GitDiffBodyProps {
   agentId: string;
   workspaceId?: string | null;
   path: string;
   staged: boolean;
 }
 
-function GitDiffPane({
+function GitDiffBody({
   agentId,
   workspaceId = null,
   path,
   staged,
-}: GitDiffPaneProps) {
+}: GitDiffBodyProps) {
   const { t } = useTranslation();
   const [data, setData] = useState<GitDiff | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,33 +243,24 @@ function GitDiffPane({
     };
   }, [agentId, path, staged, t, workspaceId]);
 
-  return (
-    <>
-      <div className="flex items-center gap-2 border-b border-border px-2.5 py-2">
-        <span
-          className="min-w-0 flex-1 truncate font-mono text-xs text-foreground"
-          title={path}
-        >
-          {path}
-          {staged ? ` · ${t("git.stagedLabel", "已暂存")}` : ""}
-        </span>
+  if (loading) {
+    return (
+      <div className="flex justify-center p-8">
+        <Spin />
       </div>
-      {loading ? (
-        <div className="flex justify-center p-8">
-          <Spin />
-        </div>
-      ) : error ? (
-        <div
-          className="px-2.5 pt-1 pb-2 text-xs text-muted-foreground"
-          data-testid="git-diff-error"
-        >
-          {error}
-        </div>
-      ) : (
-        <GitDiffView diff={data?.diff ?? ""} truncated={data?.truncated} />
-      )}
-    </>
-  );
+    );
+  }
+  if (error) {
+    return (
+      <div
+        className="px-2.5 pt-2 pb-2 text-xs text-muted-foreground"
+        data-testid="git-diff-error"
+      >
+        {error}
+      </div>
+    );
+  }
+  return <GitDiffView diff={data?.diff ?? ""} truncated={data?.truncated} />;
 }
 
 interface ChatGitPanelProps {
@@ -138,9 +301,52 @@ export default function ChatGitPanel({
   const [logLoading, setLogLoading] = useState(false);
   const [commitOpen, setCommitOpen] = useState(false);
 
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const splitRef = useRef<HTMLDivElement | null>(null);
+  const [panelWidth, setPanelWidth] = useState(0);
+  const [layoutPref, setLayoutPref] = useState<LayoutPref>(loadLayoutPref);
+  const [listCollapsed, setListCollapsed] = useState(false);
+  const [listWidthPx, setListWidthPx] = useState(() =>
+    loadClampedNumber(
+      LIST_WIDTH_KEY,
+      DEFAULT_LIST_WIDTH_PX,
+      MIN_LIST_WIDTH_PX,
+      MAX_LIST_WIDTH_PX,
+    ),
+  );
+  const [listHeightPct, setListHeightPct] = useState(() =>
+    loadClampedNumber(
+      LIST_HEIGHT_KEY,
+      DEFAULT_LIST_HEIGHT_PCT,
+      MIN_LIST_HEIGHT_PCT,
+      MAX_LIST_HEIGHT_PCT,
+    ),
+  );
+  const [isDragging, setIsDragging] = useState(false);
+
+  const effectiveOrientation: SplitOrientation =
+    layoutPref === "auto"
+      ? panelWidth > 0 && panelWidth < WIDE_SPLIT_MIN_PX
+        ? "vertical"
+        : "horizontal"
+      : layoutPref;
+
   const { status, loading, error } = git;
   const isRepo = status?.is_repo ?? false;
   const gitOk = status?.git_available ?? true;
+
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const next = entries[0]?.contentRect.width;
+      if (typeof next === "number" && Number.isFinite(next)) {
+        setPanelWidth(next);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isRepo]);
 
   // Drop the selection when the file no longer appears in the status list.
   useEffect(() => {
@@ -188,6 +394,67 @@ export default function ChatGitPanel({
     [git, t],
   );
 
+  const toggleOrientation = () => {
+    const next: SplitOrientation =
+      effectiveOrientation === "horizontal" ? "vertical" : "horizontal";
+    setLayoutPref(next);
+    persistValue(LAYOUT_PREF_KEY, next);
+  };
+
+  const onDividerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const orientation = effectiveOrientation;
+    const startPos =
+      orientation === "horizontal" ? event.clientX : event.clientY;
+    const startSize =
+      orientation === "horizontal" ? listWidthPx : listHeightPct;
+    const containerHeight =
+      splitRef.current?.getBoundingClientRect().height ?? 0;
+    let latestValue = startSize;
+
+    setIsDragging(true);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (orientation === "horizontal") {
+        const delta = moveEvent.clientX - startPos;
+        latestValue = Math.round(
+          clamp(startSize + delta, MIN_LIST_WIDTH_PX, MAX_LIST_WIDTH_PX),
+        );
+        setListWidthPx(latestValue);
+      } else {
+        if (containerHeight <= 0) return;
+        const deltaPct =
+          ((moveEvent.clientY - startPos) / containerHeight) * 100;
+        latestValue = Math.round(
+          clamp(startSize + deltaPct, MIN_LIST_HEIGHT_PCT, MAX_LIST_HEIGHT_PCT),
+        );
+        setListHeightPct(latestValue);
+      }
+    };
+
+    const onUp = () => {
+      setIsDragging(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      persistValue(
+        orientation === "horizontal" ? LIST_WIDTH_KEY : LIST_HEIGHT_KEY,
+        String(latestValue),
+      );
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
+  const selectedChange = selected
+    ? status?.files.find(
+        (f) => f.path === selected.path && f.staged === selected.staged,
+      )
+    : undefined;
+
   if (!isRepo) {
     return (
       <div
@@ -206,23 +473,33 @@ export default function ChatGitPanel({
     );
   }
 
+  const branchTitle = status?.upstream
+    ? `${status.branch ?? "—"} (${status.upstream})`
+    : (status?.branch ?? undefined);
+  const layoutToggleLabel =
+    effectiveOrientation === "vertical"
+      ? t("git.layout.horizontal", "切换左右分栏")
+      : t("git.layout.vertical", "切换上下分栏");
+  const isHorizontal = effectiveOrientation === "horizontal";
+
   return (
     <div
+      ref={panelRef}
       className="flex min-h-0 flex-1 flex-col overflow-hidden"
       data-testid="git-panel"
     >
       <div
-        className="border-b border-border bg-background"
+        className="@container border-b border-border bg-background"
         data-testid="git-tools-card"
       >
-        <div className="flex min-h-10 items-center gap-2.5 px-3 py-1.5 leading-none">
+        <div className="flex min-h-10 items-center gap-2 px-3 py-1.5 leading-none">
           <span
-            className="inline-flex shrink-0 items-center gap-1.5 text-[13px] leading-none text-foreground [&_svg]:block"
-            title={status?.upstream ?? undefined}
+            className="inline-flex min-w-0 shrink items-center gap-1.5 text-[13px] leading-none text-foreground [&_svg]:block [&_svg]:shrink-0"
+            title={branchTitle}
             data-testid="git-tools-branch"
           >
             <GitBranch size={14} aria-hidden />
-            <span className="max-w-40 truncate">{status?.branch ?? "—"}</span>
+            <span className="truncate">{status?.branch ?? "—"}</span>
           </span>
           {status?.upstream && (
             <span
@@ -233,150 +510,229 @@ export default function ChatGitPanel({
             </span>
           )}
           <span
-            className="inline-flex shrink-0 items-center gap-1.5 border-l border-border pl-2.5 text-xs leading-none text-muted-foreground [&_svg]:block"
+            className="inline-flex shrink-0 items-center gap-1.5 border-l border-border pl-2 text-xs leading-none text-muted-foreground [&_svg]:block"
             data-testid="git-tools-changes"
           >
             <FileDiff size={13} aria-hidden />
-            <span>{t("git.tools.changes", "Changes")}</span>
-            <span className="shrink-0 font-mono text-xs">
-              <span className="shrink-0 text-[#1a7f37]">
+            <span className="hidden @[400px]:inline">
+              {t("git.tools.changes", "Changes")}
+            </span>
+            <span className="shrink-0 font-mono text-xs tabular-nums">
+              <span className="shrink-0 text-[#1a7f37] dark:text-[#3fb950]">
                 +{status?.added ?? 0}
               </span>{" "}
-              <span className="shrink-0 text-[#cf222e]">
+              <span className="shrink-0 text-[#cf222e] dark:text-[#f85149]">
                 −{status?.removed ?? 0}
               </span>
             </span>
           </span>
           <span className="min-w-2 flex-1" />
-          <Tooltip title={t("git.tools.commitOrPush", "Commit or push")}>
-            <Button
-              type="text"
-              size="small"
-              disabled={streaming}
-              onClick={() => setCommitOpen(true)}
-              aria-label={t("git.tools.commitOrPush", "Commit or push")}
-              title={
-                streaming ? t("git.writeDisabledWhileStreaming") : undefined
-              }
-              data-testid="git-commit-open"
-              icon={<GitCommitHorizontal size={14} />}
-            />
-          </Tooltip>
-          <Tooltip title={t("git.tools.history", "History")}>
-            <Button
-              type="text"
-              size="small"
-              onClick={() => onOpenHistory?.()}
-              aria-label={t("git.tools.history", "History")}
-              data-testid="git-history-open"
-              icon={<History size={14} />}
-            />
-          </Tooltip>
-          <Tooltip title={t("common.refresh")}>
-            <Button
-              size="small"
-              icon={
-                <RefreshCw
-                  size={13}
-                  className={loading ? "animate-spin" : undefined}
-                />
-              }
-              onClick={() => void git.refresh()}
-              aria-label={t("common.refresh")}
-            />
-          </Tooltip>
+          <div className="flex shrink-0 items-center gap-0.5">
+            <Tooltip title={layoutToggleLabel}>
+              <Button
+                type="text"
+                size="small"
+                onClick={toggleOrientation}
+                aria-label={layoutToggleLabel}
+                data-testid="git-layout-toggle"
+                icon={
+                  isHorizontal ? <Rows2 size={14} /> : <Columns2 size={14} />
+                }
+              />
+            </Tooltip>
+            <Tooltip title={t("git.tools.commitOrPush", "Commit or push")}>
+              <Button
+                type="text"
+                size="small"
+                disabled={streaming}
+                onClick={() => setCommitOpen(true)}
+                aria-label={t("git.tools.commitOrPush", "Commit or push")}
+                title={
+                  streaming ? t("git.writeDisabledWhileStreaming") : undefined
+                }
+                data-testid="git-commit-open"
+                icon={<GitCommitHorizontal size={14} />}
+              />
+            </Tooltip>
+            <Tooltip title={t("git.tools.history", "History")}>
+              <Button
+                type="text"
+                size="small"
+                onClick={() => onOpenHistory?.()}
+                aria-label={t("git.tools.history", "History")}
+                data-testid="git-history-open"
+                icon={<History size={14} />}
+              />
+            </Tooltip>
+            <Tooltip title={t("common.refresh")}>
+              <Button
+                type="text"
+                size="small"
+                icon={
+                  <RefreshCw
+                    size={13}
+                    className={loading ? "animate-spin" : undefined}
+                  />
+                }
+                onClick={() => void git.refresh()}
+                aria-label={t("common.refresh")}
+              />
+            </Tooltip>
+          </div>
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1">
-        <div className="w-75 shrink-0 overflow-auto border-r border-border">
-          {status && (
-            <GitChangeList
-              status={status}
-              streaming={streaming}
-              selectedPath={selected?.path ?? null}
-              selectedStaged={selected?.staged ?? false}
-              onSelect={(path, staged) => setSelected({ path, staged })}
-              onOpenFile={(path) => onOpenFile?.(path)}
-              onStage={(path) =>
-                void runAct(
-                  (id) =>
+      <div
+        ref={splitRef}
+        data-testid="git-split-container"
+        data-orientation={effectiveOrientation}
+        className={cn(
+          "flex min-h-0 flex-1 overflow-hidden",
+          isHorizontal ? "flex-row" : "flex-col",
+          isDragging && "select-none",
+        )}
+      >
+        <div
+          data-testid="git-file-list-pane"
+          hidden={listCollapsed}
+          style={
+            listCollapsed
+              ? undefined
+              : isHorizontal
+                ? { width: listWidthPx }
+                : { height: `${listHeightPct}%` }
+          }
+          className={cn(
+            "min-h-0 min-w-0 shrink-0 flex-col overflow-hidden bg-background",
+            listCollapsed ? "hidden" : "flex",
+          )}
+        >
+          <div className="min-h-0 flex-1 overflow-auto">
+            {status && (
+              <GitChangeList
+                status={status}
+                streaming={streaming}
+                selectedPath={selected?.path ?? null}
+                selectedStaged={selected?.staged ?? false}
+                onSelect={(path, staged) => setSelected({ path, staged })}
+                onOpenFile={(path) => onOpenFile?.(path)}
+                onStage={(path) =>
+                  void runAct(
+                    (id) =>
+                      workspaceId
+                        ? workspacesApi.gitStage(workspaceId, [path])
+                        : gitApi.stage(id, [path]),
+                    t("git.staged"),
+                  )
+                }
+                onUnstage={(path) =>
+                  void runAct((id) =>
                     workspaceId
-                      ? workspacesApi.gitStage(workspaceId, [path])
-                      : gitApi.stage(id, [path]),
-                  t("git.staged"),
-                )
-              }
-              onUnstage={(path) =>
-                void runAct((id) =>
-                  workspaceId
-                    ? workspacesApi.gitUnstage(workspaceId, [path])
-                    : gitApi.unstage(id, [path]),
-                )
-              }
-              onDiscard={(path) =>
-                void runAct((id) =>
-                  workspaceId
-                    ? workspacesApi.gitDiscard(workspaceId, [path])
-                    : gitApi.discard(id, [path]),
-                )
-              }
-            />
-          )}
-          <button
-            type="button"
-            className="flex w-full cursor-pointer items-center gap-1 border-0 bg-transparent px-2.5 pt-1.5 pb-0.5 font-[inherit] text-[11px] font-semibold tracking-[0.04em] text-muted-foreground uppercase hover:text-muted-foreground"
-            onClick={() => {
-              setLogOpen((v) => !v);
-              if (!logOpen && log === null) void loadLog();
-            }}
-            data-testid="git-log-toggle"
-          >
-            {logOpen ? (
-              <ChevronDown size={12} strokeWidth={2} aria-hidden />
-            ) : (
-              <ChevronRight size={12} strokeWidth={2} aria-hidden />
+                      ? workspacesApi.gitUnstage(workspaceId, [path])
+                      : gitApi.unstage(id, [path]),
+                  )
+                }
+                onDiscard={(path) =>
+                  void runAct((id) =>
+                    workspaceId
+                      ? workspacesApi.gitDiscard(workspaceId, [path])
+                      : gitApi.discard(id, [path]),
+                  )
+                }
+              />
             )}
-            {t("git.recentCommits", "最近提交")}
-          </button>
-          {logOpen && (
-            <div className="px-2.5 pt-0.5 pb-1.5">
-              {logLoading ? (
-                <div className="flex justify-center p-2">
-                  <Spin size="small" />
-                </div>
-              ) : log && log.length > 0 ? (
-                log.map((entry) => (
-                  <div
-                    key={entry.sha}
-                    className="flex items-baseline gap-2 py-0.5 text-xs"
-                  >
-                    <span className="shrink-0 font-mono text-[#8250df]">
-                      {entry.short}
-                    </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {formatServerIsoDateTime(entry.date, timeZone)}
-                    </span>
-                    <span
-                      className="min-w-0 flex-1 truncate text-muted-foreground"
-                      title={entry.subject}
-                    >
-                      {entry.subject}
-                    </span>
-                  </div>
-                ))
+          </div>
+          <div className="shrink-0 border-t border-border bg-background">
+            <button
+              type="button"
+              className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 border-0 bg-transparent px-2.5 py-1 font-[inherit] text-[11px] font-semibold tracking-[0.03em] text-muted-foreground hover:bg-accent hover:text-foreground"
+              aria-expanded={logOpen}
+              onClick={() => {
+                setLogOpen((v) => !v);
+                if (!logOpen && log === null) void loadLog();
+              }}
+              data-testid="git-log-toggle"
+            >
+              {logOpen ? (
+                <ChevronDown size={12} strokeWidth={2} aria-hidden />
               ) : (
-                <div className="p-2.5 text-xs text-muted-foreground">
-                  {t("git.noCommits", "暂无提交")}
-                </div>
+                <ChevronRight size={12} strokeWidth={2} aria-hidden />
               )}
-            </div>
-          )}
+              <span>{t("git.recentCommits", "最近提交")}</span>
+            </button>
+            {logOpen && (
+              <div className="max-h-44 overflow-auto border-t border-border/50 px-2.5 py-1">
+                {logLoading ? (
+                  <div className="flex justify-center p-2">
+                    <Spin size="small" />
+                  </div>
+                ) : log && log.length > 0 ? (
+                  log.map((entry) => (
+                    <div
+                      key={entry.sha}
+                      className="flex items-baseline gap-2 py-0.5 text-xs"
+                    >
+                      <span className="shrink-0 font-mono text-[#8250df] dark:text-[#a371f7]">
+                        {entry.short}
+                      </span>
+                      <span
+                        className="min-w-0 flex-1 truncate text-foreground"
+                        title={entry.subject}
+                      >
+                        {entry.subject}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                        {formatServerIsoDateTime(entry.date, timeZone)}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="p-2.5 text-xs text-muted-foreground">
+                    {t("git.noCommits", "暂无提交")}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {!listCollapsed && (
+          <div
+            role="separator"
+            aria-orientation={isHorizontal ? "vertical" : "horizontal"}
+            aria-label={t("git.layout.resizeFiles", "调整文件列表大小")}
+            onPointerDown={onDividerPointerDown}
+            className={cn(
+              "group relative z-10 shrink-0 bg-border transition-colors hover:bg-muted-foreground/60",
+              isHorizontal
+                ? "w-px cursor-col-resize after:absolute after:inset-y-0 after:-left-1 after:w-2.5"
+                : "h-px w-full cursor-row-resize after:absolute after:inset-x-0 after:-top-1 after:h-2.5",
+            )}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted-foreground/80 opacity-0 transition-opacity group-hover:opacity-100",
+                isDragging && "opacity-100",
+                isHorizontal ? "h-8 w-0.5" : "h-0.5 w-8",
+              )}
+            />
+          </div>
+        )}
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+          <GitDiffHeader
+            path={selected?.path ?? null}
+            staged={selected?.staged ?? false}
+            added={selectedChange?.added}
+            removed={selectedChange?.removed}
+            listCollapsed={listCollapsed}
+            orientation={effectiveOrientation}
+            onToggleList={() => setListCollapsed((v) => !v)}
+            onOpenFile={onOpenFile}
+          />
           {selected ? (
-            <GitDiffPane
+            <GitDiffBody
               agentId={agentId}
               workspaceId={workspaceId}
               path={selected.path}
@@ -384,10 +740,11 @@ export default function ChatGitPanel({
             />
           ) : (
             <div
-              className="p-2.5 text-xs text-muted-foreground"
+              className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-muted-foreground"
               data-testid="git-diff-empty"
             >
-              {t("git.pickFile", "选择文件以查看差异")}
+              <FileDiff size={20} className="opacity-35" aria-hidden />
+              <span>{t("git.pickFile", "选择文件以查看差异")}</span>
             </div>
           )}
         </div>

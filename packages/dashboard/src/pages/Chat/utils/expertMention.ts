@@ -6,6 +6,8 @@
  * or ``task`` (workspace subagent).
  */
 
+import { escapeRegExp } from "es-toolkit";
+
 export function expertMentionToken(name: string): string {
   const token = name.trim().replace(/\s+/g, "-");
   return token ? `@${token}` : "";
@@ -24,10 +26,6 @@ export function withExpertMention(prompt: string, name: string): string {
     return body;
   }
   return body ? `${token} ${body}` : `${token} `;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** ``@Name`` as a whole token (start / whitespace bounded). */

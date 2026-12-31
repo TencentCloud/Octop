@@ -1,5 +1,11 @@
 import { Button, cn } from "@octop/ui";
-import { AlertCircle, AlertTriangle, Info, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  CircleSlash,
+  Info,
+  RefreshCw,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TurnOutcome } from "@/api/modules/octopThreads";
 import { TURN_INSET_CLASS } from "./messageListRender";
@@ -9,6 +15,12 @@ export interface TurnOutcomeNoticeProps {
   canResume: boolean;
   isStreaming: boolean;
   onResume: (resumeTurnId: string) => void;
+  /**
+   * "inline" drops the list-footer chrome: the caller renders it inside the
+   * turn itself (above the message action row), so it must not carry the
+   * turn-inset grid or the negative margin that tightens the footer gap.
+   */
+  variant?: "footer" | "inline";
 }
 
 export function shouldShowTurnOutcome(
@@ -41,11 +53,37 @@ function renderToneIcon(lastTurn: TurnOutcome, tone: TurnOutcomeTone) {
   return <RefreshCw size={13} strokeWidth={2} className="animate-spin" />;
 }
 
+/**
+ * Inline (in-turn) tint per tone. The aborted label is a quiet terminal state,
+ * so it reads in the secondary text color with a muted mark instead of body
+ * foreground — it must not be mistaken for part of the reply.
+ */
+const INLINE_TONE_CLASS: Record<TurnOutcomeTone, string> = {
+  aborted: "text-muted-foreground/65",
+  error: "text-destructive",
+  warning: "text-warning-foreground",
+  info: "text-muted-foreground",
+};
+
+function renderInlineIcon(tone: TurnOutcomeTone) {
+  if (tone === "error") {
+    return <AlertCircle size={13} strokeWidth={2} aria-hidden />;
+  }
+  if (tone === "warning") {
+    return <AlertTriangle size={13} strokeWidth={2} aria-hidden />;
+  }
+  if (tone === "aborted") {
+    return <CircleSlash size={14} strokeWidth={2} aria-hidden />;
+  }
+  return <Info size={13} strokeWidth={2} aria-hidden />;
+}
+
 export default function TurnOutcomeNotice({
   lastTurn,
   canResume,
   isStreaming,
   onResume,
+  variant = "footer",
 }: TurnOutcomeNoticeProps) {
   const { t } = useTranslation();
   if (!shouldShowTurnOutcome(lastTurn)) return null;
@@ -82,6 +120,44 @@ export default function TurnOutcomeNotice({
   const hasBody = Boolean(description || showResume);
   const icon = renderToneIcon(lastTurn, tone);
 
+  if (variant === "inline") {
+    return (
+      <div
+        role="status"
+        className={cn(
+          `turnOutcome_${tone}`,
+          "flex min-w-0 items-start gap-1.5 text-xs leading-[1.5]",
+          tone === "aborted" && "text-[13px]",
+          INLINE_TONE_CLASS[tone],
+        )}
+      >
+        <span className="inline-flex h-[1.5em] flex-none items-center justify-center opacity-80">
+          {renderInlineIcon(tone)}
+        </span>
+        <div className="min-w-0">
+          <span className="wrap-break-word">{message}</span>
+          {description ? (
+            <span className="ms-1.5 opacity-80">{description}</span>
+          ) : null}
+          {showResume ? (
+            <Button
+              size="small"
+              className="ms-2 h-6 align-baseline"
+              disabled={isStreaming}
+              onClick={() => onResume(lastTurn.id)}
+            >
+              {t(
+                lastTurn.status === "limit_reached"
+                  ? "chat.turn.newBudget"
+                  : "chat.turn.resume",
+              )}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={cn(TURN_INSET_CLASS, "-mt-2.5")}>
       <div className="min-w-0 pb-3">
@@ -90,7 +166,7 @@ export default function TurnOutcomeNotice({
             "inline-flex w-fit max-w-full box-border items-center gap-[7px] rounded-full border border-border/60 bg-muted/60 px-3 py-[5px] text-xs leading-normal text-muted-foreground",
             `turnOutcome_${tone}`,
             tone === "aborted" &&
-              "rounded-none border-0 bg-transparent p-0 text-[13px] text-muted-foreground",
+              "rounded-none border-0 bg-transparent p-0 text-[13px] text-muted-foreground/65",
             tone === "error" &&
               "border-[color-mix(in_srgb,var(--ant-color-error,#ff4d4f)_24%,transparent)] bg-[color-mix(in_srgb,var(--ant-color-error,#ff4d4f)_8%,transparent)] text-foreground",
             tone === "warning" &&
@@ -118,7 +194,7 @@ export default function TurnOutcomeNotice({
           <div className="min-w-0 flex-1">
             <div
               className={cn(
-                "break-words",
+                "wrap-break-word",
                 tone === "aborted" ? "font-normal" : "font-medium",
               )}
             >

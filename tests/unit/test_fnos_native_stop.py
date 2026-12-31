@@ -149,6 +149,16 @@ def _native_launcher_env(
         directory.mkdir(parents=True, exist_ok=True)
     shutil.copy(FNOS_NATIVE / "app" / "bin" / "octop", appdest / "bin" / "octop")
     shutil.copy(COMMON_SH, appdest / "cmd" / "common.sh")
+    # find_python312 prefers /usr/local/bin/python3.12 over PATH. Keep the
+    # fake interpreter in front so this host cannot skip the stub.
+    common_path = appdest / "cmd" / "common.sh"
+    common_path.write_text(
+        common_path.read_text(encoding="utf-8").replace(
+            "        /usr/local/bin/python3.12 \\\n",
+            "",
+        ),
+        encoding="utf-8",
+    )
     (data / ".octop" / "octop.db").write_text("", encoding="utf-8")
     if config_host is not None:
         (data / ".octop" / "config.json").write_text(
@@ -181,6 +191,17 @@ def _native_launcher_env(
     fake_python.chmod(0o755)
     (fakebin / "uv").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
     (fakebin / "uv").chmod(0o755)
+    # find_python312 prefers /usr/local/bin/python3.12 over PATH, so a host
+    # interpreter would skip this fake and try to pip-install octop.whl.
+    common_sh = appdest / "cmd" / "common.sh"
+    common_sh.write_text(
+        common_sh.read_text(encoding="utf-8")
+        + "\nfind_python312() {\n"
+        + f'    printf "%s" "{fake_python}"\n'
+        + "    return 0\n"
+        + "}\n",
+        encoding="utf-8",
+    )
 
     env = {
         **os.environ,

@@ -66,4 +66,20 @@ describe("GitDiffView", () => {
     render(<GitDiffView diff={SAMPLE} truncated />);
     expect(screen.getByText("差异过大，已截断显示")).toBeInTheDocument();
   });
+
+  it("omits boilerplate plumbing headers while keeping meaningful metadata", () => {
+    render(<GitDiffView diff={SAMPLE} />);
+    expect(
+      screen.queryByText("diff --git a/README.md b/README.md"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("index 0ebfc39..1a2b3c4 100644"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("--- a/README.md")).not.toBeInTheDocument();
+    expect(screen.queryByText("+++ b/README.md")).not.toBeInTheDocument();
+    expect(screen.getByText("@@ -41,3 +41,5 @@ section")).toBeInTheDocument();
+    expect(
+      screen.getByText("\\ No newline at end of file"),
+    ).toBeInTheDocument();
+  });
 });

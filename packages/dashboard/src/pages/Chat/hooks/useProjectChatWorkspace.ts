@@ -3,12 +3,14 @@ import type { TFunction } from "i18next";
 import type { NavigateFunction, SetURLSearchParams } from "react-router-dom";
 import { message as antMessage } from "@/utils/message";
 import type { OctopAgent } from "@/context/AgentContext";
+import { SESSION_BASE_PATH, projectPath } from "@/layouts/chatHistoryRail";
 import {
   resolveWorkspaceCapability,
   workspacesApi,
   type WorkspaceRecord,
 } from "@/api/modules/workspaces";
 import { WORKSPACE_CHANGED_EVENT } from "@/layouts/ProjectWorkspaceLayout/types";
+import { useProjectShell } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
 import { isDraftExecutionThread } from "../localExecution";
 import type { Session } from "./sessionModel";
 
@@ -29,7 +31,7 @@ interface UseProjectChatWorkspaceOptions {
 
 export function useProjectChatWorkspace({
   isProjectLayout,
-  chatBasePath = "/chat",
+  chatBasePath = SESSION_BASE_PATH,
   queryWorkspaceParam,
   activeAgent,
   agents: _agents,
@@ -41,6 +43,8 @@ export function useProjectChatWorkspace({
   setSearchParams,
   t,
 }: UseProjectChatWorkspaceOptions) {
+  const projectShell = useProjectShell();
+  const setShellActiveWorkspaceId = projectShell?.onSetActiveWorkspaceId;
   const [projectWorkspaces, setProjectWorkspaces] = useState<WorkspaceRecord[]>(
     [],
   );
@@ -132,9 +136,10 @@ export function useProjectChatWorkspace({
   const handleSelectWorkspace = useCallback(
     (nextWorkspaceId: string | null) => {
       setDraftWorkspaceId(nextWorkspaceId);
+      setShellActiveWorkspaceId?.(nextWorkspaceId);
       if (nextWorkspaceId) {
         if (isProjectLayout && !activeThreadId && navigate) {
-          navigate(`${chatBasePath}/${encodeURIComponent(nextWorkspaceId)}`, {
+          navigate(projectPath(nextWorkspaceId), {
             replace: true,
             state: { newChat: true },
           });
@@ -166,7 +171,14 @@ export function useProjectChatWorkspace({
         );
       }
     },
-    [activeThreadId, chatBasePath, isProjectLayout, navigate, setSearchParams],
+    [
+      activeThreadId,
+      chatBasePath,
+      isProjectLayout,
+      navigate,
+      setSearchParams,
+      setShellActiveWorkspaceId,
+    ],
   );
 
   return {
