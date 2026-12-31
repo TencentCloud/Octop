@@ -1,3 +1,4 @@
+import type { PreviewImage } from "@/components/ImagePreview/ImagePreviewContext";
 import {
   forwardRef,
   useCallback,
@@ -166,6 +167,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       handleDragLeave,
       handleDragOver,
       handleDrop,
+      addMessageImageRef,
     } = useChatAttachments(agentId, {
       disabled: Boolean(disabled),
       visionSupported,
@@ -192,6 +194,20 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       t,
     });
 
+    const addImage = useCallback(
+      (image: PreviewImage) => {
+        if (disabled) return;
+        addMessageImageRef({
+          url: image.src,
+          filename: image.filename,
+          mediaType: image.mediaType,
+          workspacePath: image.workspacePath,
+        });
+        editorRef.current?.focusEnd();
+      },
+      [addMessageImageRef, disabled],
+    );
+
     useImperativeHandle(
       ref,
       () => ({
@@ -209,9 +225,10 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
         focusComposer: () => {
           editorRef.current?.focusEnd();
         },
+        addImage,
         getInputElement: () => editorRef.current?.getElement() ?? null,
       }),
-      [],
+      [addImage],
     );
 
     const submitRef = useRef<() => void>(() => {});

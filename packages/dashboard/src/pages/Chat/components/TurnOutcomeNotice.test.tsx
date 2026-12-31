@@ -81,6 +81,30 @@ describe("TurnOutcomeNotice", () => {
     expect(notice.querySelector("svg")).not.toBeNull();
   });
 
+  it("keeps only the resume action for an inline failed turn", async () => {
+    const onResume = vi.fn();
+    render(
+      <TurnOutcomeNotice
+        variant="inline"
+        lastTurn={{
+          id: "failed-turn",
+          status: "failed",
+          phase: "ended",
+          resume_count: 0,
+          can_resume: true,
+        }}
+        canResume
+        isStreaming={false}
+        onResume={onResume}
+      />,
+    );
+    expect(screen.queryByText("chat.turn.failed")).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "chat.turn.resume" }),
+    );
+    expect(onResume).toHaveBeenCalledWith("failed-turn");
+  });
+
   it("renders limit hint when non-resumable and triggers resume when resumable", async () => {
     const user = userEvent.setup();
     const onResume = vi.fn();

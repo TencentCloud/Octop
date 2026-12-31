@@ -52,6 +52,7 @@ export function needsAuthBlobFetch(url: string): boolean {
     ? new URL(url).pathname
     : url.split("?")[0];
   if (path === "/api/workspace/media") return true;
+  if (/^\/api\/workspaces\/[^/]+\/chat\/media$/.test(path)) return true;
   // Bridge agent ids contain ``:`` (or ``%3A``); ``[^/]+`` still matches.
   if (/^\/api\/agents\/[^/]+\/avatar$/.test(path)) return true;
   if (/^\/api\/users\/\d+\/avatar$/.test(path)) return true;
@@ -265,6 +266,10 @@ export function agentAttachmentAccessUrl(
   workspacePath: string,
   mimeType?: string,
 ): string {
+  const inboundPath = workspacePath.replace(/^\/+/, "");
+  if (agentId.startsWith("ws_") && inboundPath.startsWith("inbound/")) {
+    return `/api/workspaces/${encodeURIComponent(agentId)}/chat/media?path=${encodeURIComponent(inboundPath)}`;
+  }
   const mime = (mimeType || "").toLowerCase();
   if (
     mime.startsWith("image/") ||

@@ -67,6 +67,7 @@ export interface ProjectSidebarProps {
   projectsSectionExpanded?: boolean;
   sidebarView?: ProjectSidebarView;
   isNewChatRoute?: boolean;
+  newChatDraftScopeId?: string | null;
   threadSort?: ProjectThreadSort;
   onlyActiveThreads?: boolean;
   isMobile?: boolean;
@@ -153,6 +154,7 @@ export default function ProjectSidebar({
   projectsSectionExpanded = true,
   sidebarView = "projects",
   isNewChatRoute = false,
+  newChatDraftScopeId,
   threadSort = "recent",
   onlyActiveThreads = false,
   isMobile = false,
@@ -259,7 +261,7 @@ export default function ProjectSidebar({
     return map;
   }, [onlyActiveThreads, threadSort, workspaces]);
 
-  const { computeLimit, toggleGroupReveal } = useSidebarGroupReveal({
+  const { computeLimit, toggleGroupReveal, draftKeys } = useSidebarGroupReveal({
     workspaces,
     botAgents,
     sortedWorkspaceThreadsById,
@@ -391,6 +393,10 @@ export default function ProjectSidebar({
         {/* Primary Quick Actions */}
         <ProjectSidebarPrimaryNav
           isNewChatRoute={isNewChatRoute}
+          hasDraft={Boolean(
+            newChatDraftScopeId &&
+            draftKeys.has(`${newChatDraftScopeId}:__new__`),
+          )}
           onNewPrimaryChat={onNewPrimaryChat}
           onNewUngroupedChat={onNewUngroupedChat}
         />
@@ -721,6 +727,14 @@ export default function ProjectSidebar({
                             onTogglePinWorkspace={onTogglePinWorkspace}
                             onMoveWorkspaceOrder={onMoveWorkspaceOrder}
                             onNewChatInWorkspace={onNewChatInWorkspace}
+                            hasDraft={
+                              draftKeys.has(`${ws.workspace_id}:__new__`) ||
+                              ws.threads.some((thread) =>
+                                draftKeys.has(
+                                  `${thread.agent_id}:${thread.thread_id}`,
+                                ),
+                              )
+                            }
                             onOpenWorkspaceFiles={onOpenWorkspaceFiles}
                             onSelectThread={onSelectThread}
                             onRenameThread={onRenameThread}

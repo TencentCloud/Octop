@@ -87,6 +87,19 @@ export default function TurnOutcomeNotice({
 }: TurnOutcomeNoticeProps) {
   const { t } = useTranslation();
   if (!shouldShowTurnOutcome(lastTurn)) return null;
+  const showResume = Boolean(canResume && lastTurn.can_resume);
+  if (lastTurn.status === "failed" && variant === "inline") {
+    return showResume ? (
+      <Button
+        size="small"
+        className="h-6"
+        disabled={isStreaming}
+        onClick={() => onResume(lastTurn.id)}
+      >
+        {t("chat.turn.resume")}
+      </Button>
+    ) : null;
+  }
 
   const tone = resolveTone(lastTurn);
   const message =
@@ -116,7 +129,6 @@ export default function TurnOutcomeNotice({
       ? t("chat.turn.limitHint")
       : undefined;
 
-  const showResume = Boolean(canResume && lastTurn.can_resume);
   const hasBody = Boolean(description || showResume);
   const icon = renderToneIcon(lastTurn, tone);
 

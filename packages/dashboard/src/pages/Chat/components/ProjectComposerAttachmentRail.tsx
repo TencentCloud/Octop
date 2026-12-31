@@ -1,3 +1,4 @@
+import { useImagePreview } from "@/components/ImagePreview/ImagePreviewContext";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -10,7 +11,7 @@ import {
   Folder,
   X,
 } from "lucide-react";
-import { Image, Spinner, Tooltip, cn } from "@octop/ui";
+import { Spinner, Tooltip, cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
 import { useAuthImageSrc } from "@/hooks/useAuthImageSrc";
 import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
@@ -56,7 +57,7 @@ const FILE_CARD_BASE =
   "group/tile octop-chip-in relative flex h-10 max-w-60 min-w-36 shrink-0 items-center gap-2 overflow-hidden rounded-xl border px-2 pr-7 transition-[border-color,box-shadow,background-color] outline-none";
 
 const REMOVE_BTN_CLASS =
-  "absolute top-1 right-1 flex size-4.5 cursor-pointer items-center justify-center rounded-full border-0 bg-black/60 p-0 text-white opacity-0 transition-opacity hover:bg-black/80 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 focus-visible:opacity-100";
+  "absolute top-1 right-1 flex size-4.5 cursor-pointer items-center justify-center rounded-full border-0 bg-black/60 p-0 text-white opacity-100 transition-opacity pointer-fine:opacity-0 hover:bg-black/80 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 focus-visible:opacity-100";
 
 function fileExtLabel(filename?: string, mediaType?: string): string {
   const name = (filename || "").trim();
@@ -201,9 +202,13 @@ function AttachmentTooltipContent({
 
 function RailImageThumb({
   attachment,
+  label,
+  onOpen,
   onMarkUnavailable,
 }: {
   attachment: ChatAttachment;
+  label: string;
+  onOpen: (thumbnail: HTMLImageElement | null) => void;
   onMarkUnavailable?: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -263,18 +268,18 @@ function RailImageThumb({
   return (
     <div className="relative flex max-h-28 max-w-56 items-center justify-center overflow-hidden">
       {src ? (
-        <Image
-          src={src}
-          alt={attachment.filename || "preview"}
-          className="block max-h-28 max-w-56 object-cover"
-          style={{
-            maxWidth: 224,
-            maxHeight: 112,
-            objectFit: "cover",
-            display: "block",
-          }}
-          preview={{ mask: false }}
-        />
+        <button
+          type="button"
+          onClick={(event) => onOpen(event.currentTarget.querySelector("img"))}
+          aria-label={label}
+          className="block cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        >
+          <img
+            src={src}
+            alt=""
+            className="block h-auto w-auto max-h-28 max-w-56 object-contain"
+          />
+        </button>
       ) : (
         <div aria-hidden className="h-16 w-24 bg-muted/70" />
       )}
@@ -321,6 +326,7 @@ export function ProjectComposerAttachmentRail({
 }: ProjectComposerAttachmentRailProps) {
   const { t } = useTranslation();
   const filePreview = useChatFilePreview();
+  const imagePreview = useImagePreview();
   const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const [previewPasted, setPreviewPasted] = useState<ChatAttachment | null>(
     null,
@@ -431,12 +437,46 @@ export function ProjectComposerAttachmentRail({
     ],
   );
 
-  if (!hasContent && !liveAnnouncement) return null;
+  const isImage = (attachment: ChatAttachment) =>
+    inferKindFromNameAndMime(
+      attachment.mediaType,
+      attachment.filename,
+      attachment.kind,
+    ) === "image";
+  const imageAttachments = attachments.filter(isImage);
 
-  const imageAttachments = attachments.filter(
-    (a) =>
-      inferKindFromNameAndMime(a.mediaType, a.filename, a.kind) === "image",
-  );
+  const previewImage = (
+    attachment: ChatAttachment,
+    thumbnail: HTMLImageElement | null,
+  ) => {
+    const gallery = imageAttachments.flatMap((item, index) =>
+      item.status !== "error" && (item.localPreviewUrl || item.url)
+        ? [
+            {
+              item,
+              image: {
+                src: item.localPreviewUrl || item.url,
+                name: t("chat.imagePreview.numbered", { number: index + 1 }),
+                filename: item.filename,
+                size:
+                  item.resizedTo && item.localPreviewUrl
+                    ? undefined
+                    : item.size,
+              },
+            },
+          ]
+        : [],
+    );
+    const index = gallery.findIndex(({ item }) => item === attachment);
+    if (index >= 0)
+      imagePreview?.open(
+        gallery.map(({ image }) => image),
+        index,
+        thumbnail,
+      );
+  };
+
+  if (!hasContent && !liveAnnouncement) return null;
 
   return (
     <>
@@ -456,73 +496,80 @@ export function ProjectComposerAttachmentRail({
           aria-label={t("upload.attachmentTray", "附件栏")}
           className="relative mb-1.5 flex max-h-42 flex-wrap items-start gap-2 overflow-y-auto pt-1 pb-1"
         >
-          {imageAttachments.length > 0 ? (
-            <Image.PreviewGroup>
-              {attachments.map((attachment, idx) => {
-                if (
-                  inferKindFromNameAndMime(
-                    attachment.mediaType,
-                    attachment.filename,
-                    attachment.kind,
-                  ) !== "image"
-                ) {
-                  return null;
-                }
-                const key = attachment.id || `${attachment.url}-${idx}`;
-                const isSelected = Boolean(
-                  selectedAttachmentId &&
-                  attachment.id === selectedAttachmentId,
-                );
-                const isError = attachment.status === "error";
-                return (
-                  <Tooltip
-                    key={key}
-                    title={<AttachmentTooltipContent attachment={attachment} />}
-                    mouseEnterDelay={0.25}
+          {attachments.map((attachment, idx) => {
+            if (!isImage(attachment)) return null;
+            const name = t("chat.imagePreview.numbered", {
+              number: imageAttachments.indexOf(attachment) + 1,
+            });
+            const { line2 } = buildTooltipLines(attachment, t);
+            const key = attachment.id || `${attachment.url}-${idx}`;
+            const isSelected = Boolean(
+              selectedAttachmentId && attachment.id === selectedAttachmentId,
+            );
+            const isError = attachment.status === "error";
+            return (
+              <Tooltip
+                key={key}
+                title={<AttachmentTooltipContent attachment={attachment} />}
+                mouseEnterDelay={0.25}
+              >
+                <div
+                  ref={(node) => {
+                    if (node) itemRefs.current.set(key, node);
+                    else itemRefs.current.delete(key);
+                  }}
+                  role="option"
+                  aria-selected={isSelected}
+                  tabIndex={idx === rovingIndex ? 0 : -1}
+                  data-testid="attachment-image-card"
+                  data-status={attachment.status ?? "ready"}
+                  data-selected={isSelected ? "true" : undefined}
+                  onFocus={() => setRovingIndex(idx)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.target === e.currentTarget &&
+                      (e.key === "Enter" || e.key === " ")
+                    ) {
+                      e.preventDefault();
+                      previewImage(
+                        attachment,
+                        e.currentTarget.querySelector("img"),
+                      );
+                      return;
+                    }
+                    handleItemKeyDown(e, idx, attachment);
+                  }}
+                  className={cn(
+                    IMAGE_TILE_BASE,
+                    isError
+                      ? "border-destructive ring-1 ring-destructive/30"
+                      : isSelected
+                        ? "border-primary bg-primary/8 ring-2 ring-primary/25"
+                        : "border-border/40 dark:border-white/6",
+                  )}
+                >
+                  <RailImageThumb
+                    attachment={attachment}
+                    label={`${name}, ${line2}`}
+                    onOpen={(thumbnail) => previewImage(attachment, thumbnail)}
+                    onMarkUnavailable={onMarkUnavailable}
+                  />
+                  <button
+                    type="button"
+                    aria-label={t("chat.imagePreview.remove", { name })}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRemoveAttachment(attachment.id ?? idx);
+                      onFocusEditor?.();
+                    }}
+                    className={REMOVE_BTN_CLASS}
                   >
-                    <div
-                      ref={(node) => {
-                        if (node) itemRefs.current.set(key, node);
-                        else itemRefs.current.delete(key);
-                      }}
-                      role="option"
-                      aria-selected={isSelected}
-                      tabIndex={idx === rovingIndex ? 0 : -1}
-                      data-testid="attachment-image-card"
-                      data-status={attachment.status ?? "ready"}
-                      data-selected={isSelected ? "true" : undefined}
-                      onFocus={() => setRovingIndex(idx)}
-                      onKeyDown={(e) => handleItemKeyDown(e, idx, attachment)}
-                      className={cn(
-                        IMAGE_TILE_BASE,
-                        isError
-                          ? "border-destructive ring-1 ring-destructive/30"
-                          : isSelected
-                            ? "border-primary bg-primary/8 ring-2 ring-primary/25"
-                            : "border-border/40 dark:border-white/6",
-                      )}
-                    >
-                      <RailImageThumb
-                        attachment={attachment}
-                        onMarkUnavailable={onMarkUnavailable}
-                      />
-                      <button
-                        type="button"
-                        aria-label={t("common.remove", "移除")}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onRemoveAttachment(attachment.id ?? idx);
-                        }}
-                        className={REMOVE_BTN_CLASS}
-                      >
-                        <X size={11} />
-                      </button>
-                    </div>
-                  </Tooltip>
-                );
-              })}
-            </Image.PreviewGroup>
-          ) : null}
+                    <X size={11} />
+                  </button>
+                </div>
+              </Tooltip>
+            );
+          })}
 
           {attachments.map((attachment, idx) => {
             const kind = inferKindFromNameAndMime(

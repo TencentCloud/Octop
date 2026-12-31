@@ -1,3 +1,5 @@
+import { MessageImageGallery } from "../ImagePreview/MessageImageGallery";
+import { useImagePreview } from "../ImagePreview/ImagePreviewContext";
 import {
   createContext,
   memo,
@@ -14,7 +16,10 @@ import {
   type TableHTMLAttributes,
   type ImgHTMLAttributes,
 } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type Components,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTranslation } from "react-i18next";
 import { CodeBlock, cn } from "@octop/ui";
@@ -208,12 +213,16 @@ function resolveImageSrc(src: string): string {
   return src;
 }
 
+const MarkdownImageLinkContext = createContext(false);
+
 function MarkdownImage({
   src,
   alt,
   ...props
 }: { src?: string; alt?: string } & ImgHTMLAttributes<HTMLImageElement>) {
   const resolved = resolveImageSrc(src || "");
+  const preview = useImagePreview();
+  const linked = useContext(MarkdownImageLinkContext);
   const [imgSrc, setImgSrc] = useState(resolved);
   const failed = useRef(false);
 
@@ -222,6 +231,12 @@ function MarkdownImage({
     failed.current = true;
     setImgSrc("");
   }, []);
+
+  if (preview && !linked && resolved) {
+    return (
+      <MessageImageGallery inline images={[{ src: resolved, name: alt }]} />
+    );
+  }
 
   if (!imgSrc) {
     return (
@@ -328,6 +343,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
   shellCommandDisabledTitle,
   runLabel,
 }: MarkdownBlockProps) {
+  const previewImages = Boolean(useImagePreview());
   const renderContent = useMemo(
     () => (isBlockStreaming ? stabilizeStreamingMarkdown(source) : source),
     [source, isBlockStreaming],
@@ -413,15 +429,51 @@ const MarkdownBlock = memo(function MarkdownBlock({
         if (isAuthDownloadHref(href)) {
           return (
             <AuthFileDownloadLink url={href!} style={{ color: "inherit" }}>
-              {children}
+              <MarkdownImageLinkContext.Provider value>
+                {children}
+              </MarkdownImageLinkContext.Provider>
             </AuthFileDownloadLink>
           );
         }
         return (
           <a href={href} target="_blank" rel="noreferrer" {...props}>
-            {children}
+            <MarkdownImageLinkContext.Provider value>
+              {children}
+            </MarkdownImageLinkContext.Provider>
           </a>
         );
+      },
+
+      p({ node, children, ...props }) {
+        if (previewImages && node) {
+          const content = node.children
+            .filter((child) => child.type !== "text" || child.value.trim())
+            .filter(
+              (child) => child.type !== "element" || child.tagName !== "br",
+            );
+          const images = content.flatMap((child) => {
+            if (child.type !== "element" || child.tagName !== "img") return [];
+            const { src, alt } = child.properties;
+            const safeSrc =
+              typeof src === "string" ? defaultUrlTransform(src) : "";
+            return safeSrc
+              ? [
+                  {
+                    src: resolveImageSrc(safeSrc),
+                    name: typeof alt === "string" ? alt : undefined,
+                  },
+                ]
+              : [];
+          });
+          if (images.length && images.length === content.length) {
+            return (
+              <div {...props}>
+                <MessageImageGallery images={images} />
+              </div>
+            );
+          }
+        }
+        return <p {...props}>{children}</p>;
       },
 
       img({
@@ -441,6 +493,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
       shellCommandDisabled,
       shellCommandDisabledTitle,
       runLabel,
+      previewImages,
     ],
   );
 

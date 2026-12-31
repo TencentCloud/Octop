@@ -221,5 +221,5 @@ export function useSidebarGroupReveal({
     ],
   );
 
-  return { computeLimit, toggleGroupReveal };
+  return { computeLimit, toggleGroupReveal, draftKeys };
 }
