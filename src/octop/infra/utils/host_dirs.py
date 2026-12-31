@@ -151,9 +151,9 @@ def host_jail_enforced() -> bool:
 def running_in_container() -> bool:
     """True when the Octop process appears to run inside a container.
 
-    Used so Docker (and Podman) deployments ignore host ``workspace_root_dir``
-    policy (the container is already the isolation boundary) and so the UI can
-    surface container-specific copy.
+    Used so single-tenant Docker (and Podman) deployments ignore host
+    ``workspace_root_dir`` policy (the container is already the isolation
+    boundary) and so the UI can surface container-specific copy.
 
     Override with ``OCTOP_IN_CONTAINER=1|0`` (also ``true``/``false``).
     """
@@ -165,6 +165,21 @@ def running_in_container() -> bool:
     if os.name != "posix":
         return False
     return Path("/.dockerenv").is_file() or Path("/run/.containerenv").is_file()
+
+
+def is_multi_tenant_container() -> bool:
+    """True when multiple users share a single container or cluster deployment.
+
+    In this mode per-user ``workspace_root_dir`` policies MUST stay enforced
+    even when ``running_in_container()`` is True, preventing cross-user access.
+    """
+    explicit = os.environ.get("OCTOP_MULTI_TENANT_CONTAINER", "").strip().lower()
+    if explicit in {"1", "true", "yes", "on"}:
+        return True
+    if explicit in {"0", "false", "no", "off"}:
+        return False
+    mode = os.environ.get("OCTOP_DEPLOYMENT_MODE", "").strip().lower()
+    return mode in {"multi_user", "cluster"}
 
 
 def _path_within_base(resolved: str, base: str) -> bool:

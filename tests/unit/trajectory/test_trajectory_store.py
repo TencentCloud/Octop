@@ -38,6 +38,7 @@ def _event(
     thread_id: str = "T1",
     summary: str = "",
     payload: dict[str, Any] | None = None,
+    turn_id: str | None = None,
 ) -> TrajectoryEvent:
     return TrajectoryEvent(
         event_id=event_id,
@@ -46,7 +47,7 @@ def _event(
         seq=seq,
         ts=float(seq),
         kind=kind,  # type: ignore[arg-type]
-        turn_id=None,
+        turn_id=turn_id,
         request_seq=None,
         is_error=False,
         summary=summary,
@@ -90,3 +91,13 @@ def test_append_clips_oversized_payload_and_summary(tmp_path: Path) -> None:
     assert len(stored.summary) <= SUMMARY_MAX_CHARS
     assert len(str(stored.payload["content"])) <= PAYLOAD_MAX_CHARS
     assert len(str(stored.payload["args"])) <= PAYLOAD_MAX_CHARS
+
+
+def test_list_turn_ids_returns_distinct_non_null_turn_ids(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.append(_event(event_id="e1", seq=1, turn_id="T1:turn:1"))
+    store.append(_event(event_id="e2", seq=2, turn_id="T1:turn:1"))
+    store.append(_event(event_id="e3", seq=3, turn_id="T1:turn:2"))
+    store.append(_event(event_id="e4", seq=4, turn_id=None))
+
+    assert sorted(store.list_turn_ids("T1")) == ["T1:turn:1", "T1:turn:2"]

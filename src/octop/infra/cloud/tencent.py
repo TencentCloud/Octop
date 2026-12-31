@@ -10,25 +10,14 @@ automatically while the refresh token is still valid.
 
 from __future__ import annotations
 
-import base64
-import json
 import logging
-import os
-import secrets
 import threading
 import time
-import urllib.error
-import urllib.request
-import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Protocol
-from urllib.parse import urlencode
+from typing import Any
 
-from cryptography.fernet import Fernet
-from tencentcloud.common.credential import Credential
 from tencentcloud.common.exception.tencent_cloud_sdk_exception import TencentCloudSDKException
 from tencentcloud.common.profile.client_profile import ClientProfile
 from tencentcloud.common.profile.http_profile import HttpProfile
@@ -37,33 +26,106 @@ from tencentcloud.cvm.v20170312 import models as cvm_models
 from tencentcloud.monitor.v20180724 import models as monitor_models
 from tencentcloud.monitor.v20180724 import monitor_client
 
+from octop.infra.cloud.auth import (
+    ACCESS_REFRESH_SAFE_S as ACCESS_REFRESH_SAFE_S,
+)
+from octop.infra.cloud.auth import (
+    CRED_REFRESH_SAFE_S as CRED_REFRESH_SAFE_S,
+)
+from octop.infra.cloud.auth import (
+    STATE_TTL_S as STATE_TTL_S,
+)
+from octop.infra.cloud.auth import (
+    AuthMode as AuthMode,
+)
+from octop.infra.cloud.auth import (
+    CloudCredential as CloudCredential,
+)
+from octop.infra.cloud.auth import (
+    CloudCredentialStore as CloudCredentialStore,
+)
+from octop.infra.cloud.auth import (
+    _write_private as _write_private,
+)
+from octop.infra.cloud.auth import (
+    build_authorization as build_authorization,
+)
+from octop.infra.cloud.auth import (
+    credential_from_cam as credential_from_cam,
+)
+from octop.infra.cloud.auth import (
+    credential_from_tccli as credential_from_tccli,
+)
+from octop.infra.cloud.auth import (
+    credential_from_ticket as credential_from_ticket,
+)
+from octop.infra.cloud.auth import (
+    credential_of as _credential_of,
+)
+from octop.infra.cloud.auth import (
+    decode_ticket as decode_ticket,
+)
+from octop.infra.cloud.auth import (
+    fetch_sts as fetch_sts,
+)
+from octop.infra.cloud.auth import (
+    mirror_to_tccli as mirror_to_tccli,
+)
+from octop.infra.cloud.auth import (
+    open_cloud_credential_store as open_cloud_credential_store,
+)
+from octop.infra.cloud.auth import (
+    refresh_access_token as refresh_access_token,
+)
+from octop.infra.cloud.auth import (
+    refresh_credential as refresh_credential,
+)
+from octop.infra.cloud.auth import (
+    remove_tccli_mirror as remove_tccli_mirror,
+)
+from octop.infra.cloud.auth import (
+    require_credential as require_credential,
+)
+from octop.infra.cloud.auth import (
+    status_payload_for as status_payload_for,
+)
+from octop.infra.cloud.auth import (
+    tccli_credential_path_for_user as tccli_credential_path_for_user,
+)
+from octop.infra.cloud.auth import (
+    tccli_profile_for_user as tccli_profile_for_user,
+)
+from octop.infra.cloud.auth import (
+    tccli_profile_owner as tccli_profile_owner,
+)
+from octop.infra.cloud.sts_cam import (
+    CallerIdentity as CallerIdentity,
+)
+from octop.infra.cloud.sts_cam import (
+    CloudError as CloudError,
+)
+from octop.infra.cloud.sts_cam import (
+    assume_role as assume_role,
+)
+from octop.infra.cloud.sts_cam import (
+    build_presigned_caller_identity_proof as build_presigned_caller_identity_proof,
+)
+from octop.infra.cloud.sts_cam import (
+    diagnose_cam_error as diagnose_cam_error,
+)
+from octop.infra.cloud.sts_cam import (
+    mask_secret_id as mask_secret_id,
+)
+from octop.infra.cloud.sts_cam import (
+    verify_caller_identity as verify_caller_identity,
+)
+
+# Keep Path imported at module scope so tests monkeypatching
+# ``octop.infra.cloud.tencent.Path.home`` continue to take effect.
+_PATH_CLASS = Path
+
 logger = logging.getLogger(__name__)
-
-
-def _write_private(path: Path, data: bytes) -> None:
-    """Write bytes as 0600. ``umask`` would otherwise leave secrets readable."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    os.chmod(path.parent, 0o700)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        os.write(fd, data)
-    finally:
-        os.close(fd)
-    os.chmod(path, 0o600)
-
-
-_AUTH_URL = "https://cloud.tencent.com/open/authorize"
-_REDIRECT_URL = "https://cli.cloud.tencent.com/oauth"
-_API_ENDPOINT = "https://cli.cloud.tencent.com"
-_APP_ID = 100038427476
-_SITE = "cn"
-_LANG = "zh-CN"
-
 _LOGGER = logging.getLogger(__name__)
-
-STATE_TTL_S = 600.0
-CRED_REFRESH_SAFE_S = 300.0
-ACCESS_REFRESH_SAFE_S = 300.0
 
 _CST = timezone(timedelta(hours=8))
 
@@ -79,435 +141,10 @@ _METRICS = {
 }
 
 
-class CloudError(RuntimeError):
-    """Raised when a Tencent Cloud call cannot complete."""
-
-
-def _post_json(path: str, body: dict[str, Any]) -> dict[str, Any]:
-    payload = json.dumps(body).encode()
-    request = urllib.request.Request(
-        _API_ENDPOINT + path,
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
-            raw = response.read().decode() or "{}"
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode(errors="replace")[:200]
-        raise CloudError(f"HTTP {exc.code}: {detail}") from exc
-    except Exception as exc:  # noqa: BLE001 - surface any transport failure
-        raise CloudError(f"腾讯云 OAuth 网关不可达: {exc}") from exc
-
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise CloudError("腾讯云 OAuth 网关返回了无法解析的内容") from exc
-    if not isinstance(parsed, dict):
-        raise CloudError("腾讯云 OAuth 网关返回了意外的内容")
-    if "Error" in parsed:
-        raise CloudError(json.dumps(parsed["Error"], ensure_ascii=False))
-    return parsed
-
-
-def build_authorization(state: str) -> str:
-    redirect = _REDIRECT_URL + "?" + urlencode({"browser": "no", "lang": _LANG, "site": _SITE})
-    query = urlencode(
-        {
-            "scope": "login",
-            "app_id": _APP_ID,
-            "redirect_url": redirect,
-            "state": state,
-        }
-    )
-    return f"{_AUTH_URL}?{query}".replace("_", "%5F")
-
-
-def decode_ticket(code: str) -> dict[str, Any]:
-    cleaned = "".join(code.split())
-    if not cleaned:
-        raise CloudError("验证码为空")
-    padded = cleaned + "=" * (-len(cleaned) % 4)
-    try:
-        payload = json.loads(base64.b64decode(padded, validate=False))
-    except Exception as exc:  # noqa: BLE001 - any decode failure is user input
-        raise CloudError("验证码不是有效的 base64 票据") from exc
-    if not isinstance(payload, dict) or not payload.get("accessToken"):
-        raise CloudError("验证码缺少 accessToken")
-    return payload
-
-
-def fetch_sts(access_token: str, site: str = _SITE) -> dict[str, Any]:
-    payload = _post_json(
-        "/get_temp_cred",
-        {"TraceId": str(uuid.uuid4()), "AccessToken": access_token, "Site": site},
-    )
-    try:
-        return {
-            "secret_id": str(payload["SecretId"]),
-            "secret_key": str(payload["SecretKey"]),
-            "token": str(payload.get("Token") or ""),
-            "expires_at": float(payload["ExpiresAt"]),
-        }
-    except (KeyError, TypeError, ValueError) as exc:
-        raise CloudError("临时凭证响应缺少字段") from exc
-
-
-def refresh_access_token(refresh_token: str, open_id: str, site: str = _SITE) -> dict[str, Any]:
-    payload = _post_json(
-        "/refresh_user_token",
-        {
-            "TraceId": str(uuid.uuid4()),
-            "RefreshToken": refresh_token,
-            "OpenId": open_id,
-            "Site": site,
-        },
-    )
-    try:
-        return {
-            "access_token": str(payload["AccessToken"]),
-            "access_expires_at": float(payload["ExpiresAt"]),
-        }
-    except (KeyError, TypeError, ValueError) as exc:
-        raise CloudError("刷新响应缺少字段") from exc
-
-
-@dataclass(frozen=True)
-class CloudCredential:
-    secret_id: str
-    secret_key: str
-    token: str
-    expires_at: float
-    access_token: str
-    access_expires_at: float
-    refresh_token: str
-    open_id: str
-    site: str = _SITE
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "secret_id": self.secret_id,
-            "secret_key": self.secret_key,
-            "token": self.token,
-            "expires_at": self.expires_at,
-            "access_token": self.access_token,
-            "access_expires_at": self.access_expires_at,
-            "refresh_token": self.refresh_token,
-            "open_id": self.open_id,
-            "site": self.site,
-        }
-
-    @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> CloudCredential:
-        return cls(
-            secret_id=str(raw.get("secret_id") or ""),
-            secret_key=str(raw.get("secret_key") or ""),
-            token=str(raw.get("token") or ""),
-            expires_at=float(raw.get("expires_at") or 0),
-            access_token=str(raw.get("access_token") or ""),
-            access_expires_at=float(raw.get("access_expires_at") or 0),
-            refresh_token=str(raw.get("refresh_token") or ""),
-            open_id=str(raw.get("open_id") or ""),
-            site=str(raw.get("site") or _SITE),
-        )
-
-    def remaining(self, *, now: float | None = None) -> float:
-        return self.expires_at - (time.time() if now is None else now)
-
-    def can_refresh(self) -> bool:
-        return bool(self.refresh_token and self.open_id)
-
-
-def credential_from_ticket(ticket: dict[str, Any]) -> CloudCredential:
-    access_token = str(ticket.get("accessToken") or "")
-    site = str(ticket.get("site") or _SITE)
-    sts = fetch_sts(access_token, site)
-    return CloudCredential(
-        secret_id=sts["secret_id"],
-        secret_key=sts["secret_key"],
-        token=sts["token"],
-        expires_at=sts["expires_at"],
-        access_token=access_token,
-        access_expires_at=float(ticket.get("expiresAt") or 0),
-        refresh_token=str(ticket.get("refreshToken") or ""),
-        open_id=str(ticket.get("openId") or ""),
-        site=site,
-    )
-
-
-def refresh_credential(credential: CloudCredential) -> CloudCredential:
-    access_token = credential.access_token
-    access_expires_at = credential.access_expires_at
-    if access_expires_at - time.time() < ACCESS_REFRESH_SAFE_S:
-        if not credential.can_refresh():
-            raise CloudError("访问令牌已过期且无法续期，请重新授权")
-        renewed = refresh_access_token(
-            credential.refresh_token, credential.open_id, credential.site
-        )
-        access_token = renewed["access_token"]
-        access_expires_at = renewed["access_expires_at"]
-    sts = fetch_sts(access_token, credential.site)
-    return CloudCredential(
-        secret_id=sts["secret_id"],
-        secret_key=sts["secret_key"],
-        token=sts["token"],
-        expires_at=sts["expires_at"],
-        access_token=access_token,
-        access_expires_at=access_expires_at,
-        refresh_token=credential.refresh_token,
-        open_id=credential.open_id,
-        site=credential.site,
-    )
-
-
-class _SecretBytes(Protocol):
-    def get(self, k: str) -> bytes | None: ...
-
-    def put(self, k: str, value: bytes) -> None: ...
-
-    def put_if_absent(self, k: str, value: bytes) -> bool: ...
-
-    def delete(self, k: str) -> bool: ...
-
-
-def _cred_key(user_id: int) -> str:
-    return f"cloud.cred.{int(user_id)}"
-
-
-def _state_key(user_id: int) -> str:
-    return f"cloud.state.{int(user_id)}"
-
-
-def _user_id_from_blob(path: Path) -> int | None:
-    name = path.name
-    prefix = "tencent-"
-    suffix = ".enc"
-    if not name.startswith(prefix) or not name.endswith(suffix):
-        return None
-    raw = name[len(prefix) : -len(suffix)]
-    if not raw.isdigit():
-        return None
-    return int(raw)
-
-
-class CloudCredentialStore:
-    """Per-user Tencent Cloud login for the Workbench.
-
-    ``secrets`` is set only for PostgreSQL. The table is then the source of
-    truth, shared by every instance. SQLite keeps the encrypted files.
-    """
-
-    def __init__(self, root: Path, secrets: _SecretBytes | None = None) -> None:
-        self._dir = root / "secrets" / "cloud"
-        self._key_path = root / "secrets" / "cloud.key"
-        self._secrets = secrets
-
-    @property
-    def shared(self) -> bool:
-        return self._secrets is not None
-
-    def _fernet(self) -> Fernet:
-        if not self._key_path.exists():
-            _write_private(self._key_path, Fernet.generate_key())
-        return Fernet(self._key_path.read_bytes().strip())
-
-    def _path(self, user_id: int) -> Path:
-        return self._dir / f"tencent-{int(user_id)}.enc"
-
-    def _state_path(self, user_id: int) -> Path:
-        return self._dir / f"state-{int(user_id)}.json"
-
-    def load(self, user_id: int) -> CloudCredential | None:
-        if self._secrets is not None:
-            return self._load_shared(user_id)
-        path = self._path(user_id)
-        if not path.is_file():
-            return None
-        try:
-            raw = json.loads(self._fernet().decrypt(path.read_bytes()))
-        except Exception:  # noqa: BLE001 - corrupted blob must not crash callers
-            return None
-        return self._credential_or_none(raw)
-
-    def save(self, user_id: int, credential: CloudCredential) -> None:
-        if self._secrets is not None:
-            self._secrets.put(_cred_key(user_id), self._seal(credential))
-            self._path(user_id).unlink(missing_ok=True)
-            return
-        path = self._path(user_id)
-        _write_private(path, self._fernet().encrypt(json.dumps(credential.to_dict()).encode()))
-
-    def clear(self, user_id: int) -> bool:
-        removed = False
-        if self._secrets is not None:
-            removed = self._secrets.delete(_cred_key(user_id)) or removed
-            removed = self._secrets.delete(_state_key(user_id)) or removed
-        for path in (self._path(user_id), self._state_path(user_id)):
-            try:
-                path.unlink()
-                removed = True
-            except FileNotFoundError:
-                continue
-        return removed
-
-    def new_state(self, user_id: int) -> str:
-        value = secrets.token_urlsafe(16)
-        payload = json.dumps({"state": value, "created_at": time.time()}).encode()
-        if self._secrets is not None:
-            self._secrets.put(_state_key(user_id), payload)
-            self._state_path(user_id).unlink(missing_ok=True)
-            return value
-        _write_private(self._state_path(user_id), payload)
-        return value
-
-    def consume_state(self, user_id: int, state: str) -> bool | None:
-        if self._secrets is not None:
-            raw = self._secrets.get(_state_key(user_id))
-            if raw is None:
-                return None
-            try:
-                payload = json.loads(raw)
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                return None
-            result = self._match_state(payload, state)
-            if result is True:
-                self._secrets.delete(_state_key(user_id))
-            return result
-        path = self._state_path(user_id)
-        if not path.is_file():
-            return None
-        try:
-            payload = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError):
-            return None
-        result = self._match_state(payload, state)
-        if result is True:
-            path.unlink(missing_ok=True)
-        return result
-
-    def adopt_local(self) -> int:
-        """Copy local ciphertext into the shared table when that user has no row yet.
-
-        A row already in the database wins. Imported files are removed so a
-        later logout cannot be restored from this machine's disk.
-        """
-        secrets_repo = self._secrets
-        if secrets_repo is None or not self._dir.is_dir() or not self._key_path.is_file():
-            return 0
-        try:
-            fernet = Fernet(self._key_path.read_bytes().strip())
-        except Exception:  # noqa: BLE001 - a bad key must not block startup
-            return 0
-        imported = 0
-        for path in sorted(self._dir.glob("tencent-*.enc")):
-            user_id = _user_id_from_blob(path)
-            if user_id is None:
-                continue
-            try:
-                raw = json.loads(fernet.decrypt(path.read_bytes()))
-            except Exception:  # noqa: BLE001 - skip a blob this key cannot read
-                continue
-            credential = self._credential_or_none(raw)
-            if credential is None:
-                continue
-            if secrets_repo.put_if_absent(_cred_key(user_id), self._seal(credential)):
-                imported += 1
-            if secrets_repo.get(_cred_key(user_id)) is not None:
-                path.unlink(missing_ok=True)
-        if imported:
-            logger.info(
-                "imported %d Tencent Cloud login(s) into the control-plane database",
-                imported,
-            )
-        return imported
-
-    def _load_shared(self, user_id: int) -> CloudCredential | None:
-        secrets_repo = self._secrets
-        if secrets_repo is None:
-            return None
-        raw = secrets_repo.get(_cred_key(user_id))
-        if raw is None:
-            return None
-        return self._credential_from_stored(raw)
-
-    def _seal(self, credential: CloudCredential) -> bytes:
-        return self._fernet().encrypt(_dump_credential(credential))
-
-    def _credential_from_stored(self, raw: bytes) -> CloudCredential | None:
-        """Read a sealed blob, or a legacy plaintext JSON row."""
-        try:
-            text = self._fernet().decrypt(raw).decode()
-        except Exception:  # noqa: BLE001 - fall through to pre-seal rows
-            try:
-                text = raw.decode()
-            except UnicodeDecodeError:
-                return None
-        try:
-            payload = json.loads(text)
-        except json.JSONDecodeError:
-            return None
-        return self._credential_or_none(payload)
-
-    @staticmethod
-    def _credential_or_none(raw: Any) -> CloudCredential | None:
-        if not isinstance(raw, dict):
-            return None
-        credential = CloudCredential.from_dict(raw)
-        if not credential.secret_id or not credential.secret_key:
-            return None
-        return credential
-
-    @staticmethod
-    def _match_state(payload: Any, state: str) -> bool | None:
-        if not isinstance(payload, dict):
-            return None
-        expected = str(payload.get("state") or "")
-        created = float(payload.get("created_at") or 0)
-        if not expected or time.time() - created > STATE_TTL_S:
-            return None
-        return secrets.compare_digest(expected, state.strip())
-
-
-def _dump_credential(credential: CloudCredential) -> bytes:
-    return json.dumps(credential.to_dict()).encode()
-
-
-def open_cloud_credential_store(
-    root: Path, config: Any, secrets: _SecretBytes
-) -> CloudCredentialStore:
-    """File store on SQLite; shared ``secrets`` rows on PostgreSQL.
-
-    Opening the shared store also imports leftover local files for users
-    the database does not know yet.
-    """
-    database = getattr(config, "database", None)
-    if database is not None and getattr(database, "is_postgresql", False):
-        store = CloudCredentialStore(root, secrets)
-        store.adopt_local()
-        return store
-    return CloudCredentialStore(root)
-
-
-def require_credential(store: CloudCredentialStore, user_id: int) -> CloudCredential:
-    credential = store.load(user_id)
-    if credential is None:
-        raise CloudError("尚未授权腾讯云")
-    if credential.remaining() > CRED_REFRESH_SAFE_S:
-        return credential
-    renewed = refresh_credential(credential)
-    store.save(user_id, renewed)
-    return renewed
-
-
 def _profile(timeout_seconds: int = 20) -> ClientProfile:
     http = HttpProfile()
     http.reqTimeout = timeout_seconds
     return ClientProfile(httpProfile=http)
-
-
-def _credential_of(credential: CloudCredential) -> Credential:
-    return Credential(credential.secret_id, credential.secret_key, credential.token)
 
 
 REGION_CACHE_TTL_S = 300.0
@@ -1076,103 +713,3 @@ def instance_action(
         request.StoppedMode = "STOP_CHARGING"
     client.call(_name, request.to_json_string())
     return {"instance_id": instance_id, "action": action, "accepted": True}
-
-
-def tccli_profile_for_user(uid: int | None) -> str:
-    """tccli profile for a known Octop account.
-
-    A user id always maps to ``octop-<uid>``. There is no switch back to the
-    machine-wide ``default`` profile. A missing user id (no account) stays on
-    ``default``.
-    """
-    if uid is None:
-        return "default"
-    return f"octop-{int(uid)}"
-
-
-def tccli_profile_owner(profile: str | None) -> int | None:
-    """User id encoded in an ``octop-<uid>`` profile name."""
-    if not profile or not profile.startswith("octop-"):
-        return None
-    raw = profile.removeprefix("octop-")
-    if not raw.isdigit():
-        return None
-    return int(raw)
-
-
-def tccli_credential_path_for_user(uid: int) -> Path:
-    """Host path of this user's tccli credential file."""
-    return Path.home() / ".tccli" / f"{tccli_profile_for_user(uid)}.credential"
-
-
-def mirror_to_tccli(
-    credential: CloudCredential,
-    *,
-    profile: str | None = None,
-    uid: int | None = None,
-) -> str:
-    """Mirror the OAuth login into tccli's own credential file.
-
-    The Workbench keeps an encrypted per-user copy, while the ops expert's skill
-    drives ``tccli`` off ``~/.tccli/<profile>.credential``. Without this bridge
-    the user has to authorize twice and the tccli copy silently rots (~2h TTL),
-    which shows up as "I just authorized, why is the credential still expired?".
-
-    Returns ``ok`` / ``skipped`` (no ``~/.tccli``) / ``failed`` (IO error, logged
-    so the caller can surface it instead of failing silently).
-    """
-    name = profile or tccli_profile_for_user(uid)
-    tccli_dir = Path.home() / ".tccli"
-    if not tccli_dir.is_dir():
-        return "skipped"
-    payload = {
-        "type": "oauth",
-        "secretId": credential.secret_id,
-        "secretKey": credential.secret_key,
-        "token": credential.token,
-        "expiresAt": credential.expires_at,
-        "oauth": {
-            "openId": credential.open_id,
-            "accessToken": credential.access_token,
-            "expiresAt": credential.access_expires_at,
-            "refreshToken": credential.refresh_token,
-            "site": credential.site,
-        },
-    }
-    path = tccli_dir / f"{name}.credential"
-    tmp = path.with_name(f".{path.name}.tmp")
-    try:
-        _write_private(tmp, json.dumps(payload, indent=4).encode())
-        os.replace(tmp, path)
-        os.chmod(path, 0o600)
-    except OSError:
-        tmp.unlink(missing_ok=True)
-        logger.warning("failed to mirror cloud credential into %s", path, exc_info=True)
-        return "failed"
-    logger.info("mirrored cloud credential into %s", path)
-    return "ok"
-
-
-def credential_from_tccli(path: Path) -> CloudCredential:
-    """Read a tccli ``*.credential`` file into a :class:`CloudCredential`."""
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise CloudError(f"tccli 凭证无法读取: {exc}") from exc
-    if not isinstance(raw, dict) or str(raw.get("type") or "") != "oauth":
-        raise CloudError("tccli 凭证不是 OAuth 类型")
-    oauth = raw.get("oauth") or {}
-    credential = CloudCredential(
-        secret_id=str(raw.get("secretId") or ""),
-        secret_key=str(raw.get("secretKey") or ""),
-        token=str(raw.get("token") or ""),
-        expires_at=float(raw.get("expiresAt") or 0),
-        access_token=str(oauth.get("accessToken") or ""),
-        access_expires_at=float(oauth.get("expiresAt") or 0),
-        refresh_token=str(oauth.get("refreshToken") or ""),
-        open_id=str(oauth.get("openId") or ""),
-        site=str(oauth.get("site") or "cn"),
-    )
-    if not credential.secret_id or not credential.secret_key:
-        raise CloudError("tccli 凭证缺少 SecretId/SecretKey")
-    return credential

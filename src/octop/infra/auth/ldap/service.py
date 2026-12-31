@@ -68,6 +68,17 @@ class LdapAuthService:
             "display_name": config.display_name,
         }
 
+    def overview(self) -> dict[str, Any]:
+        """Admin overview including whether required LDAP settings are present."""
+        config = config_from_row(self._row())
+        configured = config.is_configured()
+        return {
+            "kind": "ldap",
+            "display_name": config.display_name,
+            "configured": configured,
+            "enabled": bool(config.enabled and configured and self._user_manager.count() > 0),
+        }
+
     def get_config_for_admin(self) -> dict[str, Any]:
         row = self._row()
         return config_from_row(row).to_admin_json(

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from octop.infra.db.repos.sessions import SessionRepo, SessionRow
+from octop.infra.db.repos.sessions import SessionRepo, SessionRow, virtual_dm_channel
 from octop.infra.db.repos.threads import ThreadRepo, ThreadRow
 from octop.infra.utils.ulid import new_ulid
 
@@ -287,6 +287,19 @@ class ThreadRegistry:
             raise ValueError(msg)
         async with self._lock:
             session = self._sessions.get(session_key)
+            session_user_id = acting_user_id if acting_user_id is not None else row.user_id
+            local = virtual_dm_channel(session_key, agent_id=agent_id, user_id=session_user_id)
+            if session is None and local:
+                # Bind the chosen history without inheriting its transport or recipient.
+                self._sessions.upsert(
+                    session_key=session_key,
+                    agent_id=agent_id,
+                    user_id=session_user_id,
+                    channel_type=local,
+                    chat_type=self.CHAT_TYPE_DM,
+                    thread_id=thread_id,
+                )
+                return
             ref = self._sessions.get(row.session_key)
             if ref is not None:
                 channel_type = ref.channel_type
@@ -303,7 +316,6 @@ class ThreadRegistry:
                 metadata = {"channel_type": row.channel_type, "user_id": row.user_id}
                 channel_id = None
             if session is None:
-                session_user_id = acting_user_id if acting_user_id is not None else row.user_id
                 if acting_user_id is not None:
                     subject_id = str(acting_user_id)
                     metadata = {"channel_type": channel_type, "user_id": acting_user_id}
@@ -443,6 +455,59 @@ class ThreadRegistry:
 
     def save_turn(self, thread_id: str, turn_id: str, data: str, expected: str | None) -> bool:
         return self._threads.save_turn(thread_id, turn_id, data, expected)
+
+    def set_workspace(
+        self,
+        thread_id: str,
+        *,
+        workspace_id: str | None,
+        cwd: str | None | object = ...,
+        workspace_snapshot_json: str | None | object = ...,
+        expert_id: str | None | object = ...,
+    ) -> None:
+        self._threads.set_workspace(
+            thread_id,
+            workspace_id=workspace_id,
+            cwd=cwd,
+            workspace_snapshot_json=workspace_snapshot_json,
+            expert_id=expert_id,
+        )
+
+    def set_expert(self, thread_id: str, expert_id: str | None) -> ThreadRow | None:
+        return self._threads.set_expert(thread_id, expert_id)
+
+    def list_by_workspace(
+        self,
+        *,
+        workspace_id: str,
+        user_id: int,
+        limit: int = 200,
+    ) -> list[ThreadRow]:
+        return self._threads.list_by_workspace(workspace_id, user_id, limit=limit)
+
+    def claim_turn_lease(
+        self,
+        thread_id: str,
+        *,
+        owner: str,
+        lease_seconds: int = 90,
+    ) -> str | None:
+        return self._threads.claim_turn_lease(thread_id, owner=owner, lease_seconds=lease_seconds)
+
+    def renew_turn_lease(
+        self,
+        thread_id: str,
+        *,
+        token: str,
+        lease_seconds: int = 90,
+    ) -> bool:
+        return self._threads.renew_turn_lease(thread_id, token=token, lease_seconds=lease_seconds)
+
+    def release_turn_lease(self, thread_id: str, *, token: str) -> bool:
+        return self._threads.release_turn_lease(thread_id, token=token)
+
+    def list_threads_for_user(self, *, user_id: int, limit: int = 500) -> list[ThreadRow]:
+        return self._threads.list_threads_for_user(user_id=user_id, limit=limit)
 
     def get_thread(self, thread_id: str) -> ThreadRow | None:
         return self._threads.get(thread_id)

@@ -631,6 +631,38 @@ class UsageRepo:
             ).fetchall()
         return [UsageRow.from_row(r) for r in rows]
 
+    def has_agent_usage(self, *, user_id: int, agent_id: str) -> bool:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM usage_log WHERE user_id = ? AND agent_id = ? LIMIT 1",
+                (user_id, agent_id),
+            ).fetchone()
+        return row is not None
+
+    def agent_snapshots(
+        self, *, user_id: int | None, start: int, end: int, model: str | None
+    ) -> dict[str, str]:
+        """One label per expert for the overview, independent of the selected expert."""
+        where_sql, params, _, _ = self._scope_filter(
+            user_id=user_id,
+            agent_id=None,
+            window="all",
+            timezone="UTC",
+            model=model,
+            range_override=(start, end),
+        )
+        with self._db.connect() as conn:
+            # Use the same snapshot fallback as the by_agent summary.
+            label = (
+                "MAX(NULLIF(agent_name, ''))" if self._supports_snapshot_columns(conn) else "NULL"
+            )
+            rows = conn.execute(
+                f"SELECT agent_id, {label} AS label FROM usage_log "
+                f"WHERE {where_sql} GROUP BY agent_id",
+                params,
+            ).fetchall()
+        return {str(r["agent_id"]): str(r["label"] or "") for r in rows}
+
     def list_rows_in_range(
         self,
         *,
@@ -795,11 +827,20 @@ class UsageRepo:
             return 0
         return int(row["input_tokens"] or 0)
 
-    def total_tokens_for_user(self, user_id: int) -> int:
-        """Lifetime ``total_tokens`` for one user (all agents and sources)."""
+    def total_tokens_for_user(self, user_id: int, since: int | None = None) -> int:
+        """Lifetime ``total_tokens`` for one user (all agents and sources).
+
+        When *since* (unix seconds) is given, only rows with ``ts >= since``
+        are summed. The ``(user_id, ts)`` index covers that filter.
+        """
+        params: list[int] = [user_id]
+        where = "user_id = ?"
+        if since is not None:
+            where += " AND ts >= ?"
+            params.append(since)
         with self._db.connect() as conn:
             row = conn.execute(
-                "SELECT COALESCE(SUM(total_tokens), 0) AS total FROM usage_log WHERE user_id = ?",
-                (user_id,),
+                f"SELECT COALESCE(SUM(total_tokens), 0) AS total FROM usage_log WHERE {where}",
+                params,
             ).fetchone()
         return int(row["total"] if row is not None else 0)

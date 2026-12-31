@@ -3,7 +3,8 @@
 Registration sends only when one private person is already known (channel
 config, or the single existing direct chat). Otherwise the first private
 message of that channel carries the introduction, in that same conversation.
-A failed send stays retryable. Groups are never addressed.
+An explicit push failure can be retried in the same chat. Registration never
+replays an attempted push. Groups are never addressed.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ logger = logging.getLogger(__name__)
 
 _SETTING_PREFIX = "channel.install_welcome."
 _SENT = "sent"
+_SENDING = "sending:"
 _inflight: set[str] = set()
 
 
@@ -102,8 +104,13 @@ def _config_dict(row: ChannelRow) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def _is_sent(value: str | None) -> bool:
-    return value == _SENT
+def _delivery_claimed(value: str | None) -> bool:
+    return value == _SENT or (value or "").startswith(_SENDING)
+
+
+def should_schedule_welcome(value: str | None) -> bool:
+    """Startup cannot tell a rejected push from a lost acknowledgement."""
+    return not _delivery_claimed(value) and not (value or "").startswith("ready:")
 
 
 def _stored_answer_thread(value: str | None) -> str | None:
@@ -270,13 +277,14 @@ async def _deliver(gateway: Any, row: ChannelRow, session: SessionRow, *, push: 
     if settings is None or not hasattr(settings, "get"):
         return None
     key = welcome_setting_key(row.channel_id)
-    if _is_sent(settings.get(key)):
+    previous = settings.get(key)
+    if _delivery_claimed(previous):
         return None
     if row.channel_id in _inflight:
         return None
     _inflight.add(row.channel_id)
     try:
-        return await _deliver_locked(gateway, row, session, key, push=push)
+        return await _deliver_locked(gateway, row, session, key, previous, push=push)
     finally:
         _inflight.discard(row.channel_id)
 
@@ -286,11 +294,14 @@ async def _deliver_locked(
     row: ChannelRow,
     session: SessionRow,
     key: str,
+    previous: str | None,
     *,
     push: bool,
 ) -> str | None:
     settings = gateway._repos.settings_repo
-    stored_thread = _stored_answer_thread(settings.get(key))
+    stored_thread = _stored_answer_thread(previous)
+    if stored_thread and stored_thread != session.thread_id:
+        return None
     answer = _last_assistant_text(gateway, stored_thread or "")
     if not answer:
         try:
@@ -301,6 +312,11 @@ async def _deliver_locked(
     if not answer:
         logger.info("install welcome produced no text channel=%s", row.channel_id)
         return None
+    # Claim immediately before the external side effect. Cancellation or a
+    # crash leaves an ambiguous delivery claimed, never automatically resent.
+    claimed = f"{_SENDING}{session.thread_id}" if push else _SENT
+    if not settings.compare_and_set(key, previous, claimed):
+        return None
     if push:
         try:
             await gateway.push_session_text(session, answer)
@@ -308,8 +324,8 @@ async def _deliver_locked(
             logger.exception("install welcome push failed channel=%s", row.channel_id)
             settings.set(key, f"ready:{session.thread_id}")
             return None
+        settings.set(key, _SENT)
     _title_from_first_message(gateway, session, answer)
-    settings.set(key, _SENT)
     return answer
 
 

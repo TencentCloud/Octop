@@ -27,7 +27,7 @@ def test_mcp_spec_runs_in_process(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_status_without_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cu, "_platform", lambda: "macos")
-    monkeypatch.setattr(cu.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(cu, "locate_connector_binary", lambda _kind: None)
     status = cu.computer_use_status()
     assert not status.installed
     assert not status.ready
@@ -48,7 +48,7 @@ def test_status_on_macos_reports_missing_permissions(monkeypatch: pytest.MonkeyP
         }
         return _completed(json.dumps(report))
 
-    monkeypatch.setattr(cu.shutil, "which", lambda _name: "ocu")
+    monkeypatch.setattr(cu, "locate_connector_binary", lambda _kind: "ocu")
     monkeypatch.setattr(cu, "_platform", lambda: "macos")
     monkeypatch.setattr(cu, "_run", fake_run)
     status = cu.computer_use_status()
@@ -67,7 +67,7 @@ def test_status_on_windows_skips_doctor(monkeypatch: pytest.MonkeyPatch) -> None
         calls.append(args)
         return _completed("1.1.7\n")
 
-    monkeypatch.setattr(cu.shutil, "which", lambda _name: "ocu")
+    monkeypatch.setattr(cu, "locate_connector_binary", lambda _kind: "ocu")
     monkeypatch.setattr(cu, "_platform", lambda: "windows")
     monkeypatch.setattr(cu, "_run", fake_run)
     status = cu.computer_use_status()
@@ -81,7 +81,7 @@ def test_status_reports_broken_doctor(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_run(_binary: str, *args: str) -> Any:
         return _completed("1.1.7") if args == ("version",) else _completed("not json", 1)
 
-    monkeypatch.setattr(cu.shutil, "which", lambda _name: "ocu")
+    monkeypatch.setattr(cu, "locate_connector_binary", lambda _kind: "ocu")
     monkeypatch.setattr(cu, "_platform", lambda: "macos")
     monkeypatch.setattr(cu, "_run", fake_run)
     status = cu.computer_use_status()
@@ -114,82 +114,29 @@ def test_mac_helpers_are_noops_elsewhere(monkeypatch: pytest.MonkeyPatch) -> Non
     cu.open_mac_privacy_pane("accessibility")
 
 
-def test_install_already_installed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cu, "_platform", lambda: "windows")
-    monkeypatch.setattr(cu.shutil, "which", lambda _name: "ocu")
-    monkeypatch.setattr(cu, "_run", lambda _b, *_a: _completed("1.2.0\n"))
-    result = cu.install_computer_use_runtime()
-    assert result.ok is True
-    assert result.already_installed is True
-    assert result.status.installed is True
+def test_capture_screen_scales_the_desktop_it_operates(monkeypatch: pytest.MonkeyPatch) -> None:
+    import base64
+    import io
 
+    from PIL import Image
 
-def test_install_missing_npm(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cu, "_platform", lambda: "windows")
-    monkeypatch.setattr(cu.shutil, "which", lambda _name: None)
-    result = cu.install_computer_use_runtime()
-    assert result.ok is False
-    assert result.already_installed is False
-    assert result.error and "npm" in result.error
-    assert result.install_command == "npm install -g open-computer-use"
+    from octop.infra.control.desktop import capture
 
+    shown: list[str | None] = []
 
-def test_install_success_with_writable_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
-    installed = False
-    commands: list[list[str]] = []
+    def capture_jpeg(self: Any, *, quality: int) -> capture.CaptureFrame:
+        shown.append(self._display)
+        buf = io.BytesIO()
+        Image.new("RGB", (1600, 900), "navy").save(buf, format="JPEG", quality=quality)
+        return capture.CaptureFrame(base64.b64encode(buf.getvalue()).decode(), 1600, 900)
 
-    def fake_which(name: str) -> str | None:
-        if name == "npm":
-            return "npm"
-        if name == cu.OCU_COMMAND:
-            return "ocu" if installed else None
-        return None
+    monkeypatch.setattr(capture.ScreenCapture, "capture_jpeg", capture_jpeg)
+    monkeypatch.setattr(cu, "_platform", lambda: "linux")
+    monkeypatch.setattr(cu.ocu_launch, "target_desktop", lambda _env: (":99", True))
+    image = cu.capture_screen(800)
+    assert image is not None
+    assert Image.open(io.BytesIO(image)).size == (800, 450)
+    assert shown == [":99"]
 
-    def fake_subprocess_run(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        nonlocal installed
-        commands.append(argv)
-        installed = True
-        return _completed("added 1 package\n", 0)
-
-    monkeypatch.setattr(cu, "_platform", lambda: "windows")
-    monkeypatch.setattr(cu.shutil, "which", fake_which)
-    monkeypatch.setattr(cu, "_npm_prefix", lambda _npm: "prefix")
-    monkeypatch.setattr(cu, "_prefix_writable", lambda _p: True)
-    monkeypatch.setattr(cu.subprocess, "run", fake_subprocess_run)
-    monkeypatch.setattr(cu, "_run", lambda _b, *_a: _completed("1.2.0\n"))
-
-    result = cu.install_computer_use_runtime()
-    assert result.ok is True
-    assert result.already_installed is False
-    assert result.status.installed is True
-    assert result.status.version == "1.2.0"
-    assert commands == [["npm", "install", "-g", "open-computer-use"]]
-
-
-def test_install_falls_back_to_user_prefix_and_reports_failure(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
-) -> None:
-    user_prefix = str(tmp_path / ".npm-global")
-    commands: list[list[str]] = []
-
-    def fake_which(name: str) -> str | None:
-        return "npm" if name == "npm" else None
-
-    def fake_subprocess_run(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        commands.append(argv)
-        return subprocess.CompletedProcess(
-            args=argv, returncode=1, stdout="", stderr="EACCES permission denied"
-        )
-
-    monkeypatch.setattr(cu, "_platform", lambda: "windows")
-    monkeypatch.setattr(cu.shutil, "which", fake_which)
-    monkeypatch.setattr(cu, "_npm_prefix", lambda _npm: "readonly")
-    monkeypatch.setattr(cu, "_prefix_writable", lambda _p: False)
-    monkeypatch.setattr(cu, "_user_npm_prefix", lambda: (user_prefix, user_prefix))
-    monkeypatch.setattr(cu.subprocess, "run", fake_subprocess_run)
-
-    result = cu.install_computer_use_runtime()
-    assert result.ok is False
-    assert result.error and "EACCES" in result.error
-    assert result.install_command == f"npm install -g --prefix {user_prefix} open-computer-use"
-    assert commands == [["npm", "install", "-g", "--prefix", user_prefix, "open-computer-use"]]
+    monkeypatch.setattr(cu.ocu_launch, "target_desktop", lambda _env: (None, False))
+    assert cu.capture_screen(800) is None

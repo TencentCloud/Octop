@@ -140,3 +140,34 @@ async def test_knowledge_onnx_test_reports_missing_weights(
     assert resp.status_code == 200, resp.text
     assert resp.json()["ok"] is False
     assert "not downloaded" in resp.json()["error"]
+
+
+async def test_windows_onnx_access_violation_leaves_knowledge_api_available(
+    env: Any, monkeypatch: Any
+) -> None:
+    import subprocess
+
+    from octop.infra.agents.providers import onnx_service, onnx_windows
+
+    client, _server, auth = env
+
+    def crash(cmd: list[str], *, timeout: float) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(cmd, 0xC0000005, b"", b"")
+
+    monkeypatch.setattr(onnx_windows, "_WINDOWS", True)
+    monkeypatch.setattr(onnx_windows, "run_subprocess_safe", crash)
+    onnx_service._reset_embedding_cache()
+    try:
+        capability = await client.get("/api/knowledge-bases/capability", headers=auth)
+        assert capability.status_code == 200, capability.text
+        assert not capability.json()["checks"]["deps_available"]
+        download = await client.post(
+            "/api/onnx-models/download", headers=auth, json={"model": MODEL}
+        )
+        assert download.status_code == 503, download.text
+        assert "Visual C++" in download.json()["detail"]
+        catalog = await client.get("/api/onnx-models/catalog", headers=auth)
+        assert catalog.status_code == 200
+        assert MODEL in {row["id"] for row in catalog.json()}
+    finally:
+        onnx_service._reset_embedding_cache()

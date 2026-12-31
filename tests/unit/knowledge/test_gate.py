@@ -3,11 +3,96 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from octop import __version__
+from octop.infra.agents.providers import onnx_service
 from octop.infra.knowledge import gate
+
+
+@pytest.fixture
+def embedding_cache():
+    onnx_service._reset_embedding_cache()
+    yield
+    onnx_service._reset_embedding_cache()
+
+
+@pytest.mark.usefixtures("embedding_cache")
+def test_embedding_probe_refreshes_on_install_and_purge(monkeypatch: pytest.MonkeyPatch) -> None:
+    probes = []
+    installed = False
+
+    def probe():
+        probes.append(installed)
+        return installed
+
+    def install(_spec, *, is_satisfied, import_modules):
+        nonlocal installed
+        assert not is_satisfied()
+        installed = True
+        assert is_satisfied()
+        return "installed"
+
+    monkeypatch.setattr(onnx_service, "_probe_embedding_deps", probe)
+    monkeypatch.setattr(onnx_service, "install_packages", install)
+    monkeypatch.setattr(onnx_service, "purge_import_cache", lambda _names: None)
+    for _ in range(2):
+        assert not gate.get_capability({}.get)["checks"]["deps_available"]
+    assert probes == [False]
+    assert onnx_service.ensure_local_embedding_deps(allow_install=True) == "installed"
+    assert gate.local_embedding_deps_available()
+    assert probes == [False, False, True, True]
+    installed = False
+    onnx_service._purge_failed_imports()
+    assert not gate.local_embedding_deps_available()
+
+
+@pytest.mark.usefixtures("embedding_cache")
+def test_weight_scan_cache_tracks_home_expiry_and_downloads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = onnx_service.ONNX_PRESET_MODEL_IDS[0]
+    now = 0
+    monkeypatch.setattr(onnx_service, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    scans = []
+    rglob = Path.rglob
+
+    def record(path, pattern):
+        scans.append(path)
+        return rglob(path, pattern)
+
+    monkeypatch.setattr(Path, "rglob", record)
+    assert not gate.is_model_downloaded(model)
+    snapshot = onnx_service.model_cache_dir(model) / "snapshots" / "abc" / "onnx"
+    snapshot.mkdir(parents=True)
+    weight = snapshot / "text_model.onnx"
+    weight.write_bytes(b"weights")
+    # Model activation can follow a catalog lookup immediately, without a marker.
+    assert gate.is_model_downloaded(model)
+    weight.unlink()
+    assert not gate.is_model_downloaded(model)
+    assert not gate.is_model_downloaded(model)
+    assert len(scans) == 1
+    weight = snapshot / "model_optimized.onnx"
+    weight.write_bytes(b"weights")
+    onnx_service.mark_model_downloaded(model)
+    assert gate.is_model_downloaded(model)
+    assert gate.is_model_downloaded(model)
+    assert len(scans) == 2
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / "other"))
+    assert not gate.is_model_downloaded(model)
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    weight.unlink()
+    assert not gate.is_model_downloaded(model)
+    (snapshot / "different.onnx").write_bytes(b"weights")
+    now += 6
+    assert gate.is_model_downloaded(model)
+    assert onnx_service.delete_downloaded_model(model)
+    assert not gate.is_model_downloaded(model)
 
 
 def test_capability_is_disabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -217,6 +217,7 @@ def test_obsidian_cli_catalog_and_credentials(tmp_path: Path):
     assert "eastmoney-mxds" in kinds
     assert "cnb" in kinds
     assert "wps-knowledgebase" in kinds
+    assert "caldav" in kinds
 
     binary = tmp_path / "obsidian"
     binary.write_text("", encoding="utf-8")
@@ -1078,6 +1079,7 @@ def test_every_catalog_entry_has_category():
         "knowledge",
         "travel",
         "productivity",
+        "calendar",
         "media",
         "professional",
         "self_hosted",
