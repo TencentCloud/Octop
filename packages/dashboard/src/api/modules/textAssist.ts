@@ -17,6 +17,7 @@ export type TextAssistKind =
   | "knowledge_base.description"
   | "connector.description"
   | "bridge.notes"
+  | "storage_backend.note"
   | "user_group.description"
   | "user_role.description";
 

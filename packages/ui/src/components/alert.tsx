@@ -86,7 +86,6 @@ export type AlertProps = React.ComponentProps<"div"> &
     onClose?: () => void;
     action?: React.ReactNode;
     banner?: boolean;
-    [key: string]: any;
   };
 
 function Alert({

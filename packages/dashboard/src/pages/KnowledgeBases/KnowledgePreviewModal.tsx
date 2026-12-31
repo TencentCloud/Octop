@@ -259,11 +259,10 @@ export function KnowledgePreviewModal({
       centered={!previewMaximized}
       destroyOnHidden
       className={previewMaximized ? "m-0! max-w-[100vw]! pb-0!" : undefined}
-      wrapClassName="!m-0"
       style={
         previewMaximized
           ? { top: 0, maxWidth: "100vw" }
-          : // Cap the dialog itself (antd paddings + responsive margins from
+          : // Cap the dialog itself (modal paddings + responsive margins from
             // styles/layout.css stack on top of the content max-height).
             { maxHeight: "calc(100vh - 48px)" }
       }

@@ -661,6 +661,8 @@ export default function SsoPanel() {
                         label={t("adminSso.scopes")}
                         rules={[
                           {
+                            required: true,
+                            message: t("adminSso.scopesRequired"),
                             validator: async (
                               _,
                               value: string[] | undefined,

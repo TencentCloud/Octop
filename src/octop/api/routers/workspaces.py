@@ -112,6 +112,7 @@ def _capabilities_for_row(server: Any, row: WorkspaceRow) -> dict[str, Any]:
             storage_backend_repo=getattr(services, "storage_backend_repo", None),
             user_repo=getattr(services, "user_repo", None),
             policy_repo=getattr(services, "user_policy_repo", None),
+            sandbox_binding_repo=getattr(services, "sandbox_binding_repo", None),
             instantiate_backend=False,
         )
         return resolved.capabilities.to_dict()

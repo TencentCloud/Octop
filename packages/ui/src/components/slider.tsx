@@ -16,7 +16,6 @@ export interface SliderProps extends Omit<
   range?: boolean;
   tooltip?: { formatter?: (value?: number) => React.ReactNode };
   style?: React.CSSProperties;
-  [key: string]: any;
 }
 
 function Slider({

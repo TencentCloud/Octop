@@ -374,6 +374,8 @@ export default function TeamDrawer({
                   tooltip={t("experts.teams.membersHint")}
                   rules={[
                     {
+                      required: true,
+                      message: t("experts.teams.membersMin"),
                       validator: async (_, value: string[]) => {
                         if (
                           selectedRosterIds(value, pickerExperts).length < 2

@@ -138,7 +138,8 @@ export const POOL_MODEL_INFO_CLASS = "flex min-w-0 flex-1 flex-col gap-px";
 export const POOL_MODEL_NAME_CLASS =
   "min-w-0 text-sm leading-[1.4] font-medium wrap-break-word wrap-anywhere text-foreground";
 
-export const POOL_MODEL_ACTIONS_CLASS = "ml-1 flex shrink-0 items-center";
+export const POOL_MODEL_ACTIONS_CLASS =
+  "ml-1 flex size-8 shrink-0 items-center justify-center";
 
 export const MODAL_FOOTER_CLASS =
   "flex items-center justify-between max-md:flex-col-reverse max-md:items-stretch max-md:gap-3";

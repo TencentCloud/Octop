@@ -864,10 +864,12 @@ def test_memory_extract_settings_skips_aux_call_options_on_legacy_harness() -> N
 
 def test_memory_extract_budget_reaches_actual_extractor(tmp_path: Path) -> None:
     from dataclasses import fields
+    from datetime import UTC, datetime
 
     from octop_harness.config import HarnessAgentConfig
     from octop_harness.memory.runtime import MemoryRuntime
     from octop_memory.pipeline.extractor import CandidateExtractor
+    from octop_memory.types import RawEvent
 
     settings = _memory_extract_settings(
         {"memory": {"extract_max_tokens": 1024, "extract_light_timeout_s": 45}},
@@ -894,13 +896,17 @@ def test_memory_extract_budget_reaches_actual_extractor(tmp_path: Path) -> None:
         extractor = CandidateExtractor(
             llm=runtime._llm_client, max_tokens=service._runtime._extraction_cfg()["max_tokens"]
         )
-        result = extractor._call_with_retry(
-            prompt="test",
-            chars=len("test"),
-            depth=0,
+        event = RawEvent(
+            id="event-1",
+            host="octop",
             session_id="test",
-            raw_event_ids=set(),
+            thread_id="thread-1",
+            user="user-1",
+            timestamp=datetime.now(UTC),
+            event_type="user_message",
+            content="I prefer Python for backend services.",
         )
+        result = extractor.extract([event])
         assert result.failure_reason is None
         assert model.bind.call_args.kwargs["max_tokens"] == 1024
         assert model.bind.call_args.kwargs["timeout"] == 45
@@ -1668,11 +1674,22 @@ def reload_harness(manager: AgentManager, monkeypatch: pytest.MonkeyPatch) -> Ma
     return harness
 
 
-def _opensandbox_entry(state: str | int) -> Any:
+@pytest.fixture
+def opensandbox_harness(
+    manager: AgentManager, reload_harness: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> MagicMock:
+    from octop_harness.config import HarnessAgentConfig
+
+    cfg = HarnessAgentConfig(backend={"type": "opensandbox"})
+    monkeypatch.setattr(manager, "_agent_runtime_bundle", lambda row: (cfg, {}, [], "User"))
+    return reload_harness
+
+
+def _opensandbox_entry(state: str | int, sandbox_id: str = "old") -> Any:
     from octop_harness.backends.opensandbox_sandbox import OpenSandbox
 
-    backend = MagicMock(spec=OpenSandbox)
-    backend._sandbox = MagicMock()
+    backend = OpenSandbox.__new__(OpenSandbox)
+    backend._sandbox = MagicMock(id=sandbox_id)
     if isinstance(state, int):
 
         class LookupFailed(Exception):
@@ -1689,7 +1706,7 @@ def _cache_opensandbox(harness: MagicMock, agent_id: str, state: str | int) -> d
 
     async def create(*args: Any, **kwargs: Any) -> Any:
         await asyncio.sleep(0)
-        registry[kwargs["agent_id"]] = _opensandbox_entry("Running")
+        registry[kwargs["agent_id"]] = _opensandbox_entry("Running", "new")
         return registry[kwargs["agent_id"]]
 
     harness.get_agent.side_effect = registry.__getitem__
@@ -1701,21 +1718,21 @@ def _cache_opensandbox(harness: MagicMock, agent_id: str, state: str | int) -> d
 @pytest.mark.asyncio
 @pytest.mark.parametrize("state", ["Running", "Paused", "Unknown", 403, 503])
 async def test_keep_opensandbox_unless_gone(
-    manager: AgentManager, reload_harness: MagicMock, state: str | int
+    manager: AgentManager, opensandbox_harness: MagicMock, state: str | int
 ) -> None:
     entry = _opensandbox_entry(state)
-    reload_harness.get_agent.return_value = entry
+    opensandbox_harness.get_agent.return_value = entry
     await manager.ensure_expert_runtime("busy")
     entry.agent.backend._sandbox.get_info.assert_called_once()
-    reload_harness.aremove_agent.assert_not_called()
-    reload_harness.acreate_agent.assert_not_called()
+    opensandbox_harness.aremove_agent.assert_not_called()
+    opensandbox_harness.acreate_agent.assert_not_called()
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("state", [404, 410, "Stopping", "Terminated", "Failed"])
 async def test_concurrent_turns_replace_expired_opensandbox_once(
     manager: AgentManager,
-    reload_harness: MagicMock,
+    opensandbox_harness: MagicMock,
     monkeypatch: pytest.MonkeyPatch,
     state: str | int,
 ) -> None:
@@ -1723,7 +1740,7 @@ async def test_concurrent_turns_replace_expired_opensandbox_once(
         agent_id="expert", user_id=None, name="expert", template_name="research"
     )
     manager._repos.agent_repo.set_state("expert", "running")
-    registry = _cache_opensandbox(reload_harness, "expert", state)
+    registry = _cache_opensandbox(opensandbox_harness, "expert", state)
     old = registry["expert"]
     seed = AsyncMock()
     monkeypatch.setattr(manager, "_seed_expert_template", seed)
@@ -1731,17 +1748,44 @@ async def test_concurrent_turns_replace_expired_opensandbox_once(
         asyncio.gather(*(manager.ensure_expert_runtime("expert") for _ in range(3))), timeout=5
     )
     assert registry["expert"] is not old
-    reload_harness.aremove_agent.assert_awaited_once_with("expert")
-    reload_harness.acreate_agent.assert_awaited_once()
-    assert reload_harness.acreate_agent.await_args.kwargs["init_workspace"] is True
+    opensandbox_harness.aremove_agent.assert_awaited_once_with("expert")
+    opensandbox_harness.acreate_agent.assert_awaited_once()
+    assert opensandbox_harness.acreate_agent.await_args.kwargs["init_workspace"] is True
     seed.assert_awaited_once()
     assert seed.await_args.args[1] == "research"
     assert manager.get_row("expert").last_state == "running"
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("bound_id", ["old", "new"])
+async def test_replace_only_the_expired_opensandbox_binding(
+    manager: AgentManager,
+    opensandbox_harness: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    bound_id: str,
+) -> None:
+    _cache_opensandbox(opensandbox_harness, "busy", "Terminated")
+    key = "opensandbox:agent:1:busy:example.invalid"
+    monkeypatch.setattr(manager, "_sandbox_bind_key_for_row", lambda row: key)
+    repo = manager._repos.sandbox_binding_repo
+    repo.set_sandbox_id(key, bound_id)
+    seed = AsyncMock()
+    monkeypatch.setattr(manager, "_seed_remote_expert", seed)
+
+    await manager.ensure_expert_runtime("busy")
+
+    cfg = opensandbox_harness.acreate_agent.await_args.args[0]
+    assert cfg.backend.get("sandbox_id") == ("new" if bound_id == "new" else None)
+    assert repo.get_sandbox_id(key) == "new"
+    if bound_id == "new":
+        seed.assert_not_awaited()
+    else:
+        seed.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_opensandbox_timeout_keeps_the_workspace(
-    manager: AgentManager, reload_harness: MagicMock
+    manager: AgentManager, opensandbox_harness: MagicMock
 ) -> None:
     entry = _opensandbox_entry("Running")
     loop_thread = threading.get_ident()
@@ -1752,17 +1796,17 @@ async def test_opensandbox_timeout_keeps_the_workspace(
         raise TimeoutError
 
     entry.agent.backend._sandbox.get_info.side_effect = timeout
-    reload_harness.get_agent.return_value = entry
+    opensandbox_harness.get_agent.return_value = entry
     await manager.ensure_expert_runtime("busy")
     assert threads and threads[0] != loop_thread
-    reload_harness.aremove_agent.assert_not_called()
+    opensandbox_harness.aremove_agent.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_opensandbox_does_not_restart_an_expert_stopped_while_waiting(
-    manager: AgentManager, reload_harness: MagicMock
+    manager: AgentManager, opensandbox_harness: MagicMock
 ) -> None:
-    _cache_opensandbox(reload_harness, "busy", 404)
+    _cache_opensandbox(opensandbox_harness, "busy", 404)
     async with manager._lifecycle_lock_for("busy"):
         stop = asyncio.create_task(manager.stop("busy"))
         await asyncio.sleep(0)
@@ -1770,19 +1814,19 @@ async def test_opensandbox_does_not_restart_an_expert_stopped_while_waiting(
         await asyncio.sleep(0)
     await asyncio.wait_for(asyncio.gather(stop, turn), timeout=5)
     assert manager.get_row("busy").last_state == "stopped"
-    reload_harness.aremove_agent.assert_awaited_once_with("busy")
-    reload_harness.acreate_agent.assert_not_called()
+    opensandbox_harness.aremove_agent.assert_awaited_once_with("busy")
+    opensandbox_harness.acreate_agent.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_failed_opensandbox_seed_does_not_leave_a_partial_runtime(
-    manager: AgentManager, reload_harness: MagicMock, monkeypatch: pytest.MonkeyPatch
+    manager: AgentManager, opensandbox_harness: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     manager._repos.agent_repo.create(
         agent_id="published", user_id=None, name="published", published_expert_id="snapshot"
     )
     manager._repos.agent_repo.set_state("published", "running")
-    registry = _cache_opensandbox(reload_harness, "published", 404)
+    registry = _cache_opensandbox(opensandbox_harness, "published", 404)
     push = AsyncMock(side_effect=OSError("upload failed"))
     monkeypatch.setattr(manager, "_push_host_seed_into_live", push)
     with pytest.raises(OctopError) as error:
@@ -1790,6 +1834,14 @@ async def test_failed_opensandbox_seed_does_not_leave_a_partial_runtime(
     assert error.value.code == ErrorCode.AGENT_FAILED
     push.assert_awaited_once()
     assert not registry
+
+
+async def _wait_for_rebuilds(harness: MagicMock, count: int) -> None:
+    async def _poll() -> None:
+        while harness.arebuild_agent.await_count < count:
+            await asyncio.sleep(0.01)
+
+    await asyncio.wait_for(_poll(), timeout=2)
 
 
 @pytest.mark.asyncio
@@ -1816,7 +1868,7 @@ async def test_reload_coalesces_saves_until_last_stream_finishes(
     finally:
         finish.set()
         assert await task == ["last message"]
-    await asyncio.sleep(0)
+    await _wait_for_rebuilds(reload_harness, 1)
     reload_harness.arebuild_agent.assert_awaited_once_with(
         "busy", "Latest save", metadata={}, tags=[]
     )
@@ -1831,7 +1883,7 @@ async def test_reload_all_rebuilds_idle_agents_without_waiting_for_busy_agent(
     async with manager._track_invocation("busy"):
         await asyncio.wait_for(manager.reload_all(), timeout=2)
         assert [call.args[0] for call in reload_harness.arebuild_agent.await_args_list] == ["idle"]
-    await asyncio.sleep(0)
+    await _wait_for_rebuilds(reload_harness, 2)
     assert [call.args[0] for call in reload_harness.arebuild_agent.await_args_list] == [
         "idle",
         "busy",
@@ -1851,7 +1903,7 @@ async def test_reload_waits_for_backfill_and_does_not_strand_cancelled_waiters(
     waiter.cancel()
     with pytest.raises(asyncio.CancelledError):
         await waiter
-    await asyncio.sleep(0)
+    await _wait_for_rebuilds(reload_harness, 1)
     reload_harness.arebuild_agent.assert_awaited_once()
 
 
@@ -1869,7 +1921,7 @@ async def test_deferred_reload_keeps_connector_user_until_rebuild_only(
         await manager.update("busy", name="Changed")
         reload_harness.arebuild_agent.assert_not_awaited()
         assert not manager._connector_user_override
-    await asyncio.sleep(0)
+    await _wait_for_rebuilds(reload_harness, 1)
     reload_harness.arebuild_agent.assert_awaited_once_with("busy", 37, metadata={}, tags=[])
     assert not manager._connector_user_override
 
@@ -1888,7 +1940,7 @@ async def test_connector_change_during_rebuild_keeps_the_second_users_identity(
 
     reload_harness.arebuild_agent.side_effect = rebuild
     await manager.reload_connectors("busy", connector_user_id=37)
-    await asyncio.sleep(0)
+    await _wait_for_rebuilds(reload_harness, 2)
     assert seen == [37, 42]
     assert not manager._connector_user_override
 
@@ -2177,9 +2229,51 @@ def test_cube_spec_uses_persisted_owner_and_host_connection_settings(manager: Ag
         "octop_agent": "cube-agent",
     }
     user_scoped = {**spec, "sandbox_scope": "user", "octop_scope": "agent"}
-    assert manager._prepare_cube_backend(user_scoped, row)["octop_scope"] == "user"
+    prepared_user = manager._prepare_cube_backend(user_scoped, row)
+    assert prepared_user["octop_scope"] == "user"
+    assert "workspace_dir" not in prepared_user
     fixed = {**spec, "octop_scope": "fixed"}
     assert manager._prepare_cube_backend(fixed, row)["octop_scope"] == "agent"
+
+
+def test_cube_spec_injects_named_backend_connection(
+    manager: AgentManager, monkeypatch: Any, tmp_path: Path
+) -> None:
+    cert = tmp_path / "rootCA.pem"
+    cert.write_text("dummy-ca\n", encoding="utf-8")
+    monkeypatch.setenv("SSL_CERT_FILE", "/tmp/octop-ssl-cert-placeholder")
+    manager._repos.storage_backend_repo.create(
+        name="cube-local",
+        kind="cubesandbox",
+        endpoint="http://127.0.0.1:3000",
+        secret_key="e2b_000000",
+        bucket="tpl-ready",
+        config_json=json.dumps(
+            {
+                "sandbox_scope": "agent",
+                "ssl_cert_file": str(cert),
+                "lock_dsn": "postgresql://cube-lock",
+            }
+        ),
+    )
+    row = _row(
+        agent_id="cube-agent",
+        config_json=json.dumps({"backend": {"type": "named", "name": "cube-local"}}),
+    )
+    prepared = manager._prepare_cube_backend(
+        {
+            "type": "cubesandbox",
+            "template": "tpl-ready",
+            "api_url": "https://untrusted.example",
+            "api_key": "untrusted",
+        },
+        row,
+    )
+    assert prepared["api_url"] == "http://127.0.0.1:3000"
+    assert prepared["api_key"] == "e2b_000000"
+    assert "lock_dsn" not in prepared
+    assert "ssl_cert_file" not in prepared
+    assert os.environ.get("SSL_CERT_FILE") == str(cert)
 
 
 def test_cube_runtime_keeps_workspace_backup_configuration(
@@ -4014,8 +4108,8 @@ async def test_delete_destroys_named_e2b_compat_sandbox_only_for_persistent_agen
 
     assert bool(created and created[0].get("destroyed")) is destroyed
     if destroyed:
-        assert "api_url" not in created[0]
-        assert "api_key" not in created[0]
+        assert created[0]["api_url"] == "https://api.example.com"
+        assert created[0]["api_key"] == "e2b-key"
         assert created[0]["octop_agent"] == agent_id
         assert created[0]["octop_scope"] == "agent"
         assert created[0]["octop_backend"] == "e2b-custom"
@@ -4116,6 +4210,35 @@ def test_e2b_compat_spec_strips_connection_fields_and_binds_owner(manager: Agent
         "lifecycle": "ephemeral",
         "template": "base",
     }
+    user_scoped = {**spec, "sandbox_scope": "user"}
+    prepared_user = manager._prepare_e2b_compat_backend(user_scoped, row)
+    assert prepared_user["octop_scope"] == "user"
+    assert "workspace_dir" not in prepared_user
+
+
+def test_opensandbox_user_scope_injects_per_expert_workspace(manager: AgentManager) -> None:
+    row = _row(agent_id="osb-agent")
+    prepared = manager._prepare_opensandbox_backend(
+        {
+            "type": "opensandbox",
+            "lifecycle": "persistent",
+            "sandbox_scope": "user",
+            "domain": "127.0.0.1:8080",
+        },
+        row,
+        inject_sandbox_id=False,
+    )
+    assert prepared["octop_scope"] == "user"
+    assert prepared["octop_user"] == "1"
+    assert prepared["octop_agent"] == "osb-agent"
+    assert "workspace_dir" not in prepared
+    agent_scoped = manager._prepare_opensandbox_backend(
+        {"type": "opensandbox", "lifecycle": "persistent", "domain": "127.0.0.1:8080"},
+        row,
+        inject_sandbox_id=False,
+    )
+    assert agent_scoped["octop_scope"] == "agent"
+    assert "workspace_dir" not in agent_scoped
 
 
 def test_build_harness_config_reuses_e2b_compat_backend_instance(
@@ -4176,6 +4299,7 @@ def test_build_harness_config_reuses_e2b_compat_backend_instance(
     cfg = manager._build_harness_config(row)
     assert len(instantiated) == 1
     assert isinstance(cfg.backend, _FakeLiveSandbox)
+    assert instantiated[0]["workspace_dir"] == str(manager.resolve_workspace_dir("AGT_E2B_LIVE"))
 
 
 @pytest.mark.asyncio

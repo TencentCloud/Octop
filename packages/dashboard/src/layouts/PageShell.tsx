@@ -183,7 +183,7 @@ function PageShell({
         </div>
         {titleActions && (
           <div
-            className={`${DESKTOP_NO_DRAG_CLASS} flex shrink-0 items-center gap-2 pt-0.5`}
+            className={`${DESKTOP_NO_DRAG_CLASS} octop-responsive-actions flex shrink-0 items-center gap-2 pt-0.5`}
           >
             {titleActions}
           </div>
@@ -214,7 +214,7 @@ function PageShell({
               ? contentPadBottomPx
               : `calc(${contentPadBottomPx}px + ${safeBottom})`,
           // Mobile: never create a page-level horizontal scrollbar; wide
-          // tables scroll via antd scroll.x inside their own wrapper.
+          // tables scroll via table scroll.x inside their own wrapper.
           overflowX: pinBody || isMobile ? "hidden" : "auto",
           overflowY: pinBody ? "hidden" : "auto",
           minHeight: 0,

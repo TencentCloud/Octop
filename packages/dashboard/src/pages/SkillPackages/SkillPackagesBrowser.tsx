@@ -612,26 +612,41 @@ export function SkillPackagesBrowser({
                         <button
                           type="button"
                           className={TOOLBAR_BTN_CLASS}
+                          data-responsive-icon-btn="true"
+                          title={t("skills.tencentSkillHub")}
+                          aria-label={t("skills.tencentSkillHub")}
                           onClick={() => setHubOpen(true)}
                         >
                           <Store size={14} />
-                          {t("skills.tencentSkillHub")}
+                          <span className="octop-btn-label">
+                            {t("skills.tencentSkillHub")}
+                          </span>
                         </button>
                         <button
                           type="button"
                           className={TOOLBAR_BTN_CLASS}
+                          data-responsive-icon-btn="true"
+                          title={t("skills.importSkills")}
+                          aria-label={t("skills.importSkills")}
                           onClick={() => setImportModalOpen(true)}
                         >
                           <Download size={14} />
-                          {t("skills.importSkills")}
+                          <span className="octop-btn-label">
+                            {t("skills.importSkills")}
+                          </span>
                         </button>
                         <button
                           type="button"
                           className={TOOLBAR_BTN_PRIMARY_CLASS}
+                          data-responsive-icon-btn="true"
+                          title={t("skillPackages.createSkill")}
+                          aria-label={t("skillPackages.createSkill")}
                           onClick={openCreateSkill}
                         >
                           <Plus size={14} />
-                          {t("skillPackages.createSkill")}
+                          <span className="octop-btn-label">
+                            {t("skillPackages.createSkill")}
+                          </span>
                         </button>
                       </>
                     ) : null}

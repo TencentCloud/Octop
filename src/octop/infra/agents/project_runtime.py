@@ -131,6 +131,7 @@ def build_project_harness_config(manager: Any, ws_row: WorkspaceRow) -> HarnessA
             storage_backend_repo=getattr(repos, "storage_backend_repo", None),
             user_repo=getattr(repos, "user_repo", None),
             policy_repo=getattr(repos, "user_policy_repo", None),
+            sandbox_binding_repo=getattr(repos, "sandbox_binding_repo", None),
             instantiate_backend=True,
         )
         if resolved.workspace is not None:

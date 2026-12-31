@@ -16,8 +16,8 @@ logger = logging.getLogger(__name__)
 
 async def opensandbox_expired(backend: OpenSandbox) -> bool:
     """Check the sandbox ID with the control plane, not the old proxy port."""
-    # The harness owns the SDK client. Closing its backend destroys the sandbox,
-    # so a temporary network failure alone must never trigger replacement.
+    # A temporary network failure must not trigger replacement. Closing an
+    # ephemeral backend also destroys its remote workspace.
     try:
         info = await asyncio.wait_for(asyncio.to_thread(backend._sandbox.get_info), timeout=2)
     except Exception as exc:

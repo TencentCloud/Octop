@@ -50,7 +50,7 @@ describe("Login forgot-password hint", () => {
     expect(hint.textContent).toMatch(/Users|用户/);
     expect(hint.textContent).toMatch(/Linux|终端|Terminal/);
 
-    // antd Segmented radios use pointer-events:none on the input; click the label text.
+    // Segmented radios use pointer-events:none on the input; click the label text.
     await user.click(screen.getByText("Windows"));
     expect(hint.textContent).toMatch(/USERPROFILE/);
     expect(hint.textContent).not.toMatch(/docker exec/);

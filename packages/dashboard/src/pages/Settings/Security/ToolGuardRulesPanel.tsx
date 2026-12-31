@@ -256,7 +256,7 @@ export default function ToolGuardRulesPanel() {
             </div>
           </div>
           <textarea
-            className="min-h-0 w-full flex-1 resize-none overflow-auto rounded-[8px] border border-input bg-background px-3 py-2 font-mono text-xs leading-[1.55] text-foreground shadow-(--shadow-surface) transition-[color,border-color,box-shadow] duration-150 outline-none focus-visible:border-border-focus-ring focus-visible:ring-[3px] focus-visible:ring-[color-mix(in_srgb,var(--color-border-focus-ring)_18%,transparent)]"
+            className="min-h-0 w-full flex-1 resize-none overflow-auto rounded-[8px] border border-input bg-background px-3 py-2 font-mono text-xs leading-[1.55] text-foreground shadow-(--shadow-surface) transition-[color,border-color,box-shadow] duration-150 outline-none focus-visible:border-(--border-strong) focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12"
             style={{ fieldSizing: "fixed" }}
             value={yamlDraft}
             onChange={(e) => {

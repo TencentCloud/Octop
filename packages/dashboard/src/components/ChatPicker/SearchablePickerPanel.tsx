@@ -65,7 +65,7 @@ export default function SearchablePickerPanel<T>({
         />
         <input
           type="search"
-          className="box-border h-8 w-full rounded-[8px] border border-border bg-card pr-2.5 pl-7.5 text-[13px] leading-[1.4] text-foreground outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground/70 hover:not-focus:border-(--border-strong) focus:border-(--border-strong) focus:ring-1 focus:ring-black/18 dark:focus:ring-white/22"
+          className="box-border h-8 w-full rounded-[8px] border border-border bg-card pr-2.5 pl-7.5 text-[13px] leading-[1.4] text-foreground outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground/70 hover:not-focus:border-(--border-strong) focus:border-(--border-strong) focus:ring-2 focus:ring-black/8 dark:focus:ring-white/12"
           placeholder={searchPlaceholder}
           value={query}
           onChange={(e) => setQuery(e.target.value)}

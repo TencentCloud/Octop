@@ -6,7 +6,7 @@
  * sheet — they are not mapped into rows (zip order ≠ sheet anchors).
  *
  * Native ``<table>`` (not Ant Design ``Table``) keeps header/body column
- * widths in one layout tree — avoids the classic antd scroll/ellipsis drift.
+ * widths in one layout tree — avoids scroll/ellipsis drift.
  */
 
 import {

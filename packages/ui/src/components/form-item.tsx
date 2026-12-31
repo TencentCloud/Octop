@@ -48,6 +48,7 @@ export interface FormItemProps {
   valuePropName?: string;
   trigger?: string;
   getValueFromEvent?: (...args: any[]) => any;
+  getValueProps?: (value: any) => Record<string, any>;
   normalize?: (value: any, prev?: any, all?: any) => any;
   validateTrigger?: string | string[];
   validateStatus?: "success" | "warning" | "error" | "validating";
@@ -68,7 +69,6 @@ export interface FormItemProps {
     | ((form: FormInstance, meta: { errors: string[] }) => ReactNode);
   labelCol?: unknown;
   wrapperCol?: unknown;
-  [key: string]: any;
 }
 
 export function FormItem(props: FormItemProps) {
@@ -90,6 +90,7 @@ function FormItemView({
   valuePropName = "value",
   trigger = "onChange",
   getValueFromEvent,
+  getValueProps,
   normalize,
   validateStatus,
   help,
@@ -119,10 +120,10 @@ function FormItemView({
     return list;
   }, [rules, required, instance]);
 
-  // antd wires the label to the control automatically; without this an
+  // Wire the label to the control automatically; without this an
   // implicit `label` before the input leaves screen readers (and
   // `getByLabelText`) with no association at all.
-  // antd's field id is the field path (`<Form name>` prefixes it), which apps
+  // Field id is the field path (`<Form name>` prefixes it), which apps
   // rely on for `<label for>`, anchors and direct DOM lookups. Kept above the
   // early return below so the hook order never changes.
   const fieldPath = name === undefined ? undefined : toPath(name).join(".");
@@ -170,7 +171,7 @@ function FormItemView({
               return (
                 <Tooltip title={tipTitle}>
                   <span
-                    className="inline-flex shrink-0 cursor-help items-center rounded-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    className="inline-flex shrink-0 cursor-help items-center rounded-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-black/8 dark:focus-visible:ring-white/12"
                     tabIndex={0}
                   >
                     {tipIcon}
@@ -196,7 +197,7 @@ function FormItemView({
         {...rest}
       >
         {config.layout === "horizontal" ? (
-          <div className="w-30 shrink-0 pt-1.5">{renderLabel()}</div>
+          <div className="w-30 shrink-0 pt-2">{renderLabel()}</div>
         ) : (
           renderLabel()
         )}
@@ -240,12 +241,7 @@ function FormItemView({
           ? [String(fieldState.error.message)]
           : [];
         const showError =
-          validateStatus === "error" ||
-          Boolean(help) ||
-          (errors.length > 0 &&
-            (fieldState.isTouched ||
-              boundForm.formState.isSubmitted ||
-              boundForm.formState.submitCount > 0));
+          validateStatus === "error" || Boolean(help) || errors.length > 0;
 
         const handleChange = (...args: unknown[]) => {
           const event = args[0];
@@ -289,11 +285,11 @@ function FormItemView({
               )(boundInstance, { errors })
             : children;
 
-        // antd hands the raw stored value to the control: `undefined` means
-        // "no value yet", which custom controls rely on to tell an empty array
-        // or object apart from an untouched field.
+        const valueProps = getValueProps
+          ? getValueProps(field.value)
+          : { [valuePropName]: field.value };
         const injectedProps: Record<string, unknown> = {
-          [valuePropName]: field.value,
+          ...valueProps,
           [trigger]: handleChange,
           onBlur: field.onBlur,
           name: field.name,
@@ -350,7 +346,7 @@ function FormItemView({
             {...rest}
           >
             {config.layout === "horizontal" ? (
-              <div className="w-30 shrink-0 pt-1.5">
+              <div className="w-30 shrink-0 pt-2">
                 {renderLabel(controlDomId)}
               </div>
             ) : (

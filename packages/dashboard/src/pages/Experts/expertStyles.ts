@@ -7,19 +7,20 @@ export const CARD_GRID_CLASS =
   "grid w-full min-w-0 grid-cols-[repeat(auto-fill,minmax(340px,1fr))] gap-4 pt-3 pb-9 max-md:grid-cols-[minmax(0,1fr)] max-md:gap-3";
 
 export const GRID_TOOLBAR_CLASS =
-  "flex min-h-9 flex-wrap items-center justify-between gap-2.5";
+  "octop-responsive-actions flex min-h-9 flex-wrap items-center justify-between gap-2.5";
 
-export const GRID_TOOLBAR_RIGHT_CLASS = "flex flex-wrap items-center gap-2";
+export const GRID_TOOLBAR_RIGHT_CLASS =
+  "octop-responsive-actions flex flex-wrap items-center gap-2";
 
 export const VIEW_MODE_LABEL_CLASS = "inline-flex items-center gap-1";
 
 export const TITLE_WITH_BETA_CLASS = "inline-flex min-w-0 items-center gap-1.5";
 
 export const TOOLBAR_ICON_BTN_CLASS =
-  "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[9px] border border-input bg-card p-0 text-muted-foreground shadow-(--shadow-surface) transition-[color,background-color,border-color] duration-150 hover:enabled:border-(--border-strong) hover:enabled:bg-(--chip) hover:enabled:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-input bg-card p-0 text-muted-foreground shadow-(--shadow-surface) transition-[color,background-color,border-color] duration-150 hover:enabled:border-(--border-strong) hover:enabled:bg-(--chip) hover:enabled:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
 
 export const TOOLBAR_BTN_PRIMARY_CLASS =
-  "octop-btn-primary inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 box-border rounded-[9px] border-0 px-3 text-[13px] leading-none font-medium whitespace-nowrap shadow-none transition-[background-color,box-shadow,transform,opacity] duration-150 disabled:cursor-not-allowed disabled:opacity-50";
+  "octop-btn-primary inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 box-border rounded-[8px] border-0 px-3 text-[13px] leading-none font-medium whitespace-nowrap shadow-none transition-[background-color,box-shadow,transform,opacity] duration-150 disabled:cursor-not-allowed disabled:opacity-50";
 
 export const SPINNING_CLASS = "animate-[spin_0.9s_linear_infinite]";
 
@@ -32,12 +33,12 @@ export const AGENT_CARD2_CLASS =
   "flex h-full min-h-35 min-w-0 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150 ease-[ease] hover:border-(--border-strong) hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)]";
 
 export const AGENT_CARD2_HEADER_CLASS =
-  "flex min-w-0 items-start gap-3 px-5 pt-4.75 pb-0 max-md:gap-2.5 max-md:px-3.5 max-md:pt-4 max-md:pb-0";
+  "flex min-w-0 items-start gap-3 px-4.5 pt-4 pb-0 max-md:gap-2.5 max-md:px-3.5 max-md:pt-3.5 max-md:pb-0";
 
 export const AGENT_CARD2_HEADER_CENTERED_CLASS = "items-center";
 
 export const AGENT_CARD2_ICON_CLASS =
-  "relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-muted/70 after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-black/[0.08] after:content-[''] dark:bg-white/[0.10] dark:after:border-white/[0.16] has-[[data-avatar-frame]]:!bg-transparent has-[[data-avatar-frame]]:after:hidden";
+  "relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px]";
 
 export const AGENT_CARD2_ICON_FILL_CLASS =
   "block size-full rounded-[inherit] object-cover";
@@ -75,10 +76,10 @@ export const AGENT_CARD_ID_VALUE_CLASS =
 export const AGENT_CARD_ID_ICON_CLASS = "shrink-0 opacity-50";
 
 export const AGENT_CARD2_DESC_CLASS =
-  "mx-4 mt-2 mb-2.5 line-clamp-2 min-h-11 overflow-hidden text-[13px] leading-5.5 text-muted-foreground max-md:mx-3.5 max-md:mt-2 max-md:mb-2.5";
+  "mx-4.5 mt-2 mb-2.5 line-clamp-2 min-h-11 overflow-hidden text-[13px] leading-5.5 text-muted-foreground max-md:mx-3.5 max-md:mt-2 max-md:mb-2.5";
 
 export const AGENT_CARD2_FOOTER_CLASS =
-  "mt-auto flex h-auto min-h-[46px] min-w-0 items-center justify-between gap-2 border-t border-border bg-card px-4 py-2 max-md:min-h-11 max-md:flex-wrap max-md:gap-2 max-md:px-3.5";
+  "mt-auto flex h-auto min-h-[46px] min-w-0 items-center justify-between gap-2 border-t border-border bg-card px-4.5 py-2 max-md:min-h-11 max-md:flex-wrap max-md:gap-2 max-md:px-3.5";
 
 export const AGENT_CARD2_CHIPS_CLASS =
   "flex min-w-0 items-center gap-1.5 overflow-hidden";
@@ -92,7 +93,8 @@ export const AGENT_CARD2_CHIP_CLASS =
 export const AGENT_CARD2_CHAT_BTN_CLASS =
   "inline-flex h-7.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-input bg-card px-3 text-[13px] leading-none font-medium whitespace-nowrap text-foreground transition-[box-shadow,border-color,background-color,color] duration-150 hover:enabled:border-(--border-strong) hover:enabled:bg-muted hover:enabled:shadow-xs disabled:cursor-not-allowed disabled:opacity-50";
 
-export const AGENT_CARD_ERROR_WRAP_CLASS = "mx-5 mt-0 mb-2 min-w-0";
+export const AGENT_CARD_ERROR_WRAP_CLASS =
+  "mx-4.5 mt-0 mb-2 min-w-0 max-md:mx-3.5";
 
 export const AGENT_CARD_ERROR_CLASS =
   "flex min-w-0 cursor-help items-start gap-1.5 rounded-sm border border-[#ffa39e] bg-[#fff1f0] px-2 py-1.5 text-xs text-[#ff4d4f]";
@@ -103,7 +105,7 @@ export const AGENT_CARD_ERROR_TEXT_CLASS =
   "min-w-0 flex-1 truncate leading-[1.45]";
 
 export const AGENT_CARD_ERROR_ACTION_CLASS =
-  "mt-1.5 block w-full cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-medium text-primary hover:underline";
+  "mt-1.5 block w-full cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-medium text-primary transition-opacity duration-150 hover:opacity-75";
 
 export const EXPERT_TEMPLATE_CARD_CLASS =
   "group/template relative flex h-full min-h-35 min-w-0 cursor-pointer flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150 ease-[ease] hover:border-(--border-strong) hover:shadow-[0_6px_18px_-8px_rgba(0,0,0,0.09)]";

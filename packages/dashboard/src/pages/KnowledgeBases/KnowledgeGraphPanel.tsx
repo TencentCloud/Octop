@@ -286,7 +286,7 @@ export function KnowledgeGraphView({
                     </span>
                     <button
                       type="button"
-                      className="cursor-pointer border-0 bg-none p-0 text-left font-[inherit] font-medium text-(--fn-color-brand) hover:underline"
+                      className="cursor-pointer border-0 bg-none p-0 text-left font-[inherit] font-medium text-(--fn-color-brand) transition-opacity duration-150 hover:opacity-75"
                       onClick={() => goTo(other.id)}
                       onFocus={() => setPeekId(other.id)}
                       onBlur={() => setPeekId(null)}

@@ -72,7 +72,7 @@ let desktopAutoLoginTried = false;
 type MfaStepMode = "totp" | "recovery" | "passkey";
 
 function spacedTwoHan(label: string): string {
-  // antd inserts a space between a two-character Chinese label.
+  // Buttons may insert a space between a two-character Chinese label.
   if (/^[\u4e00-\u9fff]{2}$/.test(label)) return `${label[0]} ${label[1]}`;
   return label;
 }

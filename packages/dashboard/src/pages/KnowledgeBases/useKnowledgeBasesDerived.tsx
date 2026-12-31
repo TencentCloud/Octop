@@ -186,7 +186,7 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
     );
   }, [baseNeedle, bases]);
   const docTreeData = useMemo(() => {
-    const toAntd = (node: KnowledgeFileTreeNode): DocTreeNode => ({
+    const toTreeNode = (node: KnowledgeFileTreeNode): DocTreeNode => ({
       key: node.path,
       path: node.path,
       isDir: true,
@@ -203,7 +203,9 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
           </span>
         </span>
       ),
-      children: node.children?.length ? node.children.map(toAntd) : undefined,
+      children: node.children?.length
+        ? node.children.map(toTreeNode)
+        : undefined,
     });
     const root: DocTreeNode = {
       key: KNOWLEDGE_DOC_TREE_ROOT,
@@ -222,7 +224,7 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
           </span>
         </span>
       ),
-      children: buildKnowledgeFileTree(documents).map(toAntd),
+      children: buildKnowledgeFileTree(documents).map(toTreeNode),
     };
     return [root];
   }, [documents, t]);
@@ -259,7 +261,7 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
         <Folder size={13} className={DOC_TREE_FOLDER_ICON_CLASS} aria-hidden />
       );
     };
-    const toAntd = (node: KnowledgeMoveTreeNode): MoveTreeNode => ({
+    const toMoveNode = (node: KnowledgeMoveTreeNode): MoveTreeNode => ({
       key: node.key,
       kbId: node.kbId,
       path: node.path,
@@ -272,9 +274,11 @@ export function useKnowledgeBasesDerived(kbPage: KnowledgeBasesState) {
           </span>
         </span>
       ),
-      children: node.children.length ? node.children.map(toAntd) : undefined,
+      children: node.children.length
+        ? node.children.map(toMoveNode)
+        : undefined,
     });
-    return moveTree.map(toAntd);
+    return moveTree.map(toMoveNode);
   }, [moveBases, moveTree]);
 
   /** Open the current base fully; other bases show just their name until expanded. */

@@ -28,7 +28,7 @@ export interface DrawerProps {
   maskClosable?: boolean;
   keyboard?: boolean;
   destroyOnClose?: boolean;
-  /** antd ≥5.25 rename of `destroyOnClose`. */
+  /** Alias of `destroyOnClose`. */
   destroyOnHidden?: boolean;
   forceRender?: boolean;
   zIndex?: number;
@@ -56,8 +56,6 @@ export interface DrawerProps {
   };
   loading?: boolean;
   afterOpenChange?: (open: boolean) => void;
-  getContainer?: unknown;
-  [key: string]: any;
 }
 
 export function Drawer({
@@ -76,7 +74,7 @@ export function Drawer({
   mask = true,
   maskClosable = true,
   keyboard = true,
-  destroyOnClose = false,
+  destroyOnClose,
   destroyOnHidden,
   forceRender = false,
   zIndex,
@@ -90,12 +88,11 @@ export function Drawer({
   classNames,
   loading,
   afterOpenChange,
-  getContainer: _getContainer,
   ...rest
 }: DrawerProps) {
   const isOpen = open ?? visible ?? false;
-  void destroyOnClose;
-  void destroyOnHidden;
+  const shouldDestroy = destroyOnHidden ?? destroyOnClose;
+  const keepMounted = Boolean(forceRender || shouldDestroy === false);
 
   const resolvedWidth =
     typeof width === "number"
@@ -120,7 +117,7 @@ export function Drawer({
         side={placement}
         showClose={closable}
         showMask={mask}
-        keepMounted={forceRender}
+        keepMounted={keepMounted}
         backdropClassName={cn(classNames?.mask)}
         backdropStyle={{
           ...(zIndex !== undefined ? { zIndex } : undefined),

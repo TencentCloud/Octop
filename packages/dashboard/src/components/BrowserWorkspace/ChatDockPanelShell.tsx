@@ -55,7 +55,7 @@ const POPUP_MIN_H = 280;
 /**
  * Stacking for floating dock. Keep inline Tailwind z-index classes (z-[1100] mask / z-[1101] popup)
  * and popup z-index hierarchy in sync:
- * Antd Dropdown defaults (~1050) sit *under* the panel without POPUP_Z.menu.
+ * Dropdown defaults (~1050) sit *under* the panel without POPUP_Z.menu.
  */
 const POPUP_Z = {
   mask: 1100,
@@ -567,7 +567,6 @@ const ChatDockPanelShell: React.FC<ChatDockPanelShellProps> = ({
                 }}
                 trigger={["click"]}
                 placement="bottomRight"
-                getPopupContainer={() => document.body}
                 open={layoutMenuOpen}
                 onOpenChange={setLayoutMenuOpen}
                 overlayStyle={
