@@ -207,19 +207,12 @@ async def test_host_git_target_timeout_reaps_grandchild(tmp_path: Path) -> None:
     from octop.infra.git.binary import GitBinary
 
     pidfile = tmp_path / "grandchild.pid"
-    script = tmp_path / "git"
-    script.write_text(
-        f'#!/bin/sh\nsleep 30 &\necho $! > "{pidfile}"\nexit 0\n',
-        encoding="utf-8",
-    )
-    script.chmod(script.stat().st_mode | stat.S_IXUSR)
-
-    target = HostGitTarget(
-        tmp_path, GitBinary(path=str(script), version=(2, 43, 0), source="config")
-    )
+    # A freshly written executable can take longer to start on macOS than the timeout.
+    args = ["-c", 'sleep 30 & echo $! > "$1"', "sh", str(pidfile)]
+    target = HostGitTarget(tmp_path, GitBinary(path="/bin/sh", version=(2, 43, 0), source="config"))
     started = time.monotonic()
     with pytest.raises(TimeoutError):
-        await target.run(["status"], timeout=0.4, max_bytes=1024)
+        await target.run(args, timeout=0.4, max_bytes=1024)
     assert time.monotonic() - started < 3.0
 
     grandchild_pid = int(pidfile.read_text(encoding="utf-8").strip())
