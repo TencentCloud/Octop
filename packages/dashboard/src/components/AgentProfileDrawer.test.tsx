@@ -1,10 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import i18n from "../i18n";
@@ -107,15 +101,6 @@ vi.mock("../context/AgentContext", () => ({
 
 import AgentProfileDrawer from "./AgentProfileDrawer";
 
-function sectionHeader(label: string): HTMLElement {
-  const header = screen
-    .getAllByText(label)
-    .map((node) => node.closest('[data-slot="profile-section-header"]'))
-    .find(Boolean);
-  expect(header).toBeTruthy();
-  return header as HTMLElement;
-}
-
 const agent = {
   agent_id: "agent-1",
   name: "Demo agent",
@@ -153,48 +138,24 @@ describe("AgentProfileDrawer sections", () => {
       screen.queryByRole("button", { name: /工作区|Workspace/i }),
     ).not.toBeInTheDocument();
 
-    const configHeader = sectionHeader(
-      "chat.agentProfile.sections.configFiles",
-    );
-    const skillHeader = sectionHeader("chat.agentProfile.sections.skills");
-    const subagentHeader = sectionHeader(
-      "chat.agentProfile.sections.subagents",
-    );
+    const configHeader = screen
+      .getByText("experts.configFiles")
+      .closest('[data-slot="collapse-header"]');
+    const skillHeader = screen
+      .getByText("experts.skillFilesTitle")
+      .closest('[data-slot="collapse-header"]');
+    const subagentHeader = screen
+      .getByText("experts.subagentFilesTitle")
+      .closest('[data-slot="collapse-header"]');
 
-    fireEvent.click(configHeader);
+    expect(configHeader).not.toBeNull();
+    expect(skillHeader).not.toBeNull();
+    expect(subagentHeader).not.toBeNull();
+
+    fireEvent.click(configHeader!);
     expect(configHeader).toHaveAttribute("aria-expanded", "false");
     expect(skillHeader).toHaveAttribute("aria-expanded", "true");
     expect(subagentHeader).toHaveAttribute("aria-expanded", "true");
-    expect(screen.queryByText("SOUL.md")).not.toBeInTheDocument();
-    expect(screen.getByText("Demo skill")).toBeInTheDocument();
-  });
-
-  it("summarises counts and re-opens a collapsed section from the stats strip", async () => {
-    const { container } = render(
-      <I18nextProvider i18n={i18n}>
-        <AgentProfileDrawer open agent={agent} onClose={vi.fn()} />
-      </I18nextProvider>,
-    );
-
-    await screen.findByText("Demo subagent");
-    const stats = container.ownerDocument.querySelector(
-      '[data-slot="profile-stats"]',
-    ) as HTMLElement;
-    expect(stats).not.toBeNull();
-    const statButtons = within(stats).getAllByRole("button");
-    expect(statButtons.map((b) => b.textContent)).toEqual([
-      "1chat.agentProfile.sections.configFiles",
-      "2chat.agentProfile.sections.skills",
-      "1chat.agentProfile.sections.subagents",
-    ]);
-
-    const skillHeader = sectionHeader("chat.agentProfile.sections.skills");
-    fireEvent.click(skillHeader);
-    expect(skillHeader).toHaveAttribute("aria-expanded", "false");
-
-    fireEvent.click(statButtons[1]);
-    expect(skillHeader).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("Demo skill")).toBeInTheDocument();
   });
 
   it("shows skill icons the same way the subagent list does", async () => {
@@ -221,28 +182,24 @@ describe("AgentProfileDrawer sections", () => {
     );
 
     const skillTitle = await screen.findByText("Demo skill");
-    const skillStatus = screen.getAllByText("common.enabled")[0];
+    const skillStatus = screen.getByText("common.enabled");
     const skillDesc = screen.getByText("A demo skill");
     const skillIcon = screen.getByText("🎯");
-    const skillHeader = skillTitle.closest('[data-slot="profile-row-title"]');
-    expect(skillHeader).not.toBeNull();
+    const skillHeader = skillTitle.parentElement;
+    expect(skillHeader).toContainElement(skillIcon);
     expect(skillHeader).toContainElement(skillStatus);
     expect(skillHeader).not.toContainElement(skillDesc);
     expect(skillHeader?.nextElementSibling).toBe(skillDesc);
-    expect(skillHeader?.parentElement?.parentElement).toContainElement(
-      skillIcon,
-    );
 
     const subTitle = screen.getByText("Demo subagent");
     const subId = screen.getByText("demo-subagent");
     const subDesc = screen.getByText("Subagent description");
     const subIcon = screen.getByText("🤖");
-    const subHeader = subTitle.closest('[data-slot="profile-row-title"]');
-    expect(subHeader).not.toBeNull();
+    const subHeader = subTitle.parentElement;
+    expect(subHeader).toContainElement(subIcon);
     expect(subHeader).toContainElement(subId);
     expect(subHeader).not.toContainElement(subDesc);
     expect(subHeader?.nextElementSibling).toBe(subDesc);
-    expect(subHeader?.parentElement?.parentElement).toContainElement(subIcon);
   });
 
   it("shows team members instead of host persona and skills", async () => {
@@ -271,61 +228,5 @@ describe("AgentProfileDrawer sections", () => {
     expect(screen.queryByText("experts.table.persona")).not.toBeInTheDocument();
     expect(screen.queryByText("Demo skill")).not.toBeInTheDocument();
     expect(screen.queryByText("Demo subagent")).not.toBeInTheDocument();
-  });
-
-  it("groups profile into two blocks separated by a full-width divider and inset inner dividers", async () => {
-    const { container } = render(
-      <I18nextProvider i18n={i18n}>
-        <AgentProfileDrawer open agent={agent} onClose={vi.fn()} />
-      </I18nextProvider>,
-    );
-
-    await screen.findByText("Demo subagent");
-    const body = container.ownerDocument.querySelector(
-      '[data-slot="profile-body"]',
-    ) as HTMLElement;
-    const overview = container.ownerDocument.querySelector(
-      '[data-slot="profile-overview"]',
-    ) as HTMLElement;
-    const sections = container.ownerDocument.querySelector(
-      '[data-slot="profile-sections"]',
-    ) as HTMLElement;
-    const hero = container.ownerDocument.querySelector(
-      '[data-slot="profile-hero"]',
-    ) as HTMLElement;
-    const stats = container.ownerDocument.querySelector(
-      '[data-slot="profile-stats"]',
-    ) as HTMLElement;
-    const configSection = sectionHeader(
-      "chat.agentProfile.sections.configFiles",
-    ).closest("section") as HTMLElement;
-
-    expect(body).not.toBeNull();
-    expect(body.className).toContain("divide-y");
-    expect(body.className).toContain("divide-border");
-    expect(body.children).toHaveLength(2);
-    expect(body.children[0]).toBe(overview);
-    expect(body.children[1]).toBe(sections);
-
-    expect(hero.className).not.toContain("rounded-xl");
-    expect(hero.className).not.toContain("border-border");
-
-    expect(stats.className).toContain("divide-x");
-    for (const button of within(stats).getAllByRole("button")) {
-      expect(button.className).not.toContain("rounded-xl");
-      expect(button.className).not.toContain("border-border");
-    }
-
-    expect(configSection.className).not.toContain("rounded-xl");
-    expect(configSection.className).not.toContain("border-border");
-    expect(sections.className).not.toContain("divide-y");
-    const sectionDividers = sections.querySelectorAll(
-      '[data-slot="profile-section-divider"]',
-    );
-    expect(sectionDividers.length).toBeGreaterThan(1);
-    for (const divider of sectionDividers) {
-      expect(divider.className).toContain("mx-4");
-      expect(divider.className).toContain("group-first/section:hidden");
-    }
   });
 });

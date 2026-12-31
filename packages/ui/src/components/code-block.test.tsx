@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 describe("CodeBlock", () => {
-  it("renders tray-and-card figure with filename overriding language label", () => {
+  it("renders flat figure with filename overriding language label", () => {
     const { container, rerender } = render(
       <CodeBlock language="ts" code={"const answer = 42;\n"} />,
     );
@@ -79,6 +79,74 @@ describe("CodeBlock", () => {
       <CodeBlock language="yaml" code="name: octop" />,
     );
     expect(yaml.querySelector('[class^="octop-code__t-"]')).toBeNull();
+  });
+
+  it("shows line numbers automatically for code languages only and respects explicit overrides", () => {
+    const codeLanguages = ["python", "ts", "json", "yaml", "go", "rust", "sql"];
+    for (const language of codeLanguages) {
+      const { container, unmount } = render(
+        <CodeBlock language={language} code={"a\nb"} />,
+      );
+      const figure = container.querySelector('[data-slot="code-block"]');
+      expect(figure, `expected line numbers for ${language}`).toHaveAttribute(
+        "data-numbers",
+        "true",
+      );
+      expect(container.querySelectorAll(".octop-code__ln")).toHaveLength(2);
+      unmount();
+    }
+
+    const nonCodeLanguages = [
+      undefined,
+      "",
+      "text",
+      "plaintext",
+      "markdown",
+      "bash",
+      "sh",
+      "console",
+      "diff",
+      "log",
+      "mermaid",
+    ];
+    for (const language of nonCodeLanguages) {
+      const { container, unmount } = render(
+        <CodeBlock language={language} code={"a\nb"} />,
+      );
+      const figure = container.querySelector('[data-slot="code-block"]');
+      expect(
+        figure,
+        `expected no line numbers for ${String(language)}`,
+      ).not.toHaveAttribute("data-numbers");
+      expect(container.querySelectorAll(".octop-code__ln")).toHaveLength(0);
+      unmount();
+    }
+
+    const { container: suppressed, unmount: unmountSuppressed } = render(
+      <CodeBlock language="python" showLineNumbers={false} code={"a\nb"} />,
+    );
+    expect(
+      suppressed.querySelector('[data-slot="code-block"]'),
+    ).not.toHaveAttribute("data-numbers");
+    expect(suppressed.querySelectorAll(".octop-code__ln")).toHaveLength(0);
+    unmountSuppressed();
+
+    const { container: forcedText, unmount: unmountForcedText } = render(
+      <CodeBlock language="text" showLineNumbers code={"a\nb"} />,
+    );
+    expect(
+      forcedText.querySelector('[data-slot="code-block"]'),
+    ).toHaveAttribute("data-numbers", "true");
+    expect(forcedText.querySelectorAll(".octop-code__ln")).toHaveLength(2);
+    unmountForcedText();
+
+    const { container: forcedUntagged } = render(
+      <CodeBlock showLineNumbers code={"a\nb"} />,
+    );
+    expect(
+      forcedUntagged.querySelector('[data-slot="code-block"]'),
+    ).toHaveAttribute("data-numbers", "true");
+    expect(forcedUntagged.querySelectorAll(".octop-code__ln")).toHaveLength(2);
   });
 
   it("supports line numbers, highlighted lines, wrapping, and maxHeight", () => {
@@ -152,6 +220,36 @@ describe("CodeBlock", () => {
     expect(button).not.toHaveAttribute("data-copied");
     expect(button).toHaveAccessibleName("Copy code");
     expect(screen.getByRole("status")).toHaveTextContent("");
+  });
+
+  it("toggles auto wrap with active state before the copy button", () => {
+    const { container } = render(
+      <CodeBlock language="ts" code="const veryLong = 'hello world';" />,
+    );
+    const figure = container.querySelector(
+      '[data-slot="code-block"]',
+    ) as HTMLElement;
+    const actions = container.querySelector(
+      ".octop-code__actions",
+    ) as HTMLElement;
+    const buttons = actions.querySelectorAll("button");
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toHaveClass("octop-code__wrap");
+    expect(buttons[1]).toHaveClass("octop-code__copy");
+
+    expect(figure).not.toHaveAttribute("data-wrap");
+    expect(buttons[0]).toHaveAttribute("aria-pressed", "false");
+    expect(buttons[0]).not.toHaveAttribute("data-active");
+
+    fireEvent.click(buttons[0]);
+    expect(figure).toHaveAttribute("data-wrap", "true");
+    expect(buttons[0]).toHaveAttribute("aria-pressed", "true");
+    expect(buttons[0]).toHaveAttribute("data-active", "true");
+
+    fireEvent.click(buttons[0]);
+    expect(figure).not.toHaveAttribute("data-wrap");
+    expect(buttons[0]).toHaveAttribute("aria-pressed", "false");
+    expect(buttons[0]).not.toHaveAttribute("data-active");
   });
 
   it("renders header actions and external styledLines with fontStyle flags", () => {

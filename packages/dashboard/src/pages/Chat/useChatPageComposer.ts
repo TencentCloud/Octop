@@ -408,6 +408,7 @@ export function useChatPageComposer(session: ChatPageSession) {
     enqueue: enqueueQueued,
     remove: removeQueued,
     reclaim: reclaimQueued,
+    reorder: reorderQueued,
     clear: clearQueued,
   } = useChatMessageQueue({
     agentId: resolvedAgentId,
@@ -430,6 +431,26 @@ export function useChatPageComposer(session: ChatPageSession) {
       return enqueueQueued(input);
     },
     [activeThreadId, enqueueQueued, sharedTurnBusy, t],
+  );
+
+  const handleSteer = useCallback(
+    (text: string, attachments?: ChatAttachment[]) => {
+      const key = activeThreadId || "";
+      if (!key) return;
+      if (sharedTurnBusy(key)) {
+        antMessage.warning(t("chat.sharedTurnBusy"));
+        return;
+      }
+      const turnId = activeTurnId || chatStore.getActiveTurnId(key) || "";
+      const result = chatStore.sendSteerWhileBusy(key, text, {
+        expectedTurnId: turnId || undefined,
+        attachments,
+      });
+      if (result === "no_socket") {
+        wrappedHandleSend(text, attachments);
+      }
+    },
+    [activeThreadId, activeTurnId, sharedTurnBusy, t, wrappedHandleSend],
   );
 
   const handleSteerQueued = useCallback(
@@ -529,6 +550,7 @@ export function useChatPageComposer(session: ChatPageSession) {
     handleReasoningChange,
     handleSelectSession,
     handleSessionModeChange,
+    handleSteer,
     handleSteerQueued,
     handleWithdrawSteer,
     hitlPolicy,
@@ -542,6 +564,7 @@ export function useChatPageComposer(session: ChatPageSession) {
     setModelReasoning,
     reclaimQueued,
     removeQueued,
+    reorderQueued,
     selectedConnectors,
     selectedKnowledgeBaseIds,
     selectedModel,

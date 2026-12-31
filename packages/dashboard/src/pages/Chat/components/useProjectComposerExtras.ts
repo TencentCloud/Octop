@@ -76,7 +76,12 @@ export function useProjectComposerExtras({
   }, [editorRef, handleTextChangeWithCursor, text, userHasEditedRef]);
 
   const handleTriggerCommand = useCallback(() => {
-    const next = text.length === 0 ? "/" : `${text}\n/`;
+    const next =
+      text.trim().length === 0
+        ? "/"
+        : /\s$/.test(text)
+          ? `${text}/`
+          : `${text} /`;
     userHasEditedRef.current = true;
     handleTextChangeWithCursor(next, next.length);
     requestAnimationFrame(() => editorRef.current?.focusEnd());

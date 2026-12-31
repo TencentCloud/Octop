@@ -40,6 +40,8 @@ export function useSharedChatComposer(outer: ChatPageViewProps) {
     queuedItems: outer.displayQueuedItems,
     onRemoveQueued: outer.removeQueued,
     onReclaimQueued: outer.reclaimQueued,
+    onReorderQueued: outer.reorderQueued,
+    onSteer: outer.handleSteer,
     onSteerQueued: outer.handleSteerQueued,
     onCancel: outer.cancelStream,
     onNewChat: outer.handleNewChat,

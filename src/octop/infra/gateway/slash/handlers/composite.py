@@ -61,6 +61,23 @@ def _resolve_agent_row(ctx: SlashCtx) -> Any:
     return None
 
 
+async def _emit_compact_error(
+    sink: SlashSink,
+    raw_error: object,
+    *,
+    lang: str,
+    error_code: str = "compact_failed",
+) -> None:
+    """Emit a structured error action for sinks that support it (dashboard WS),
+    falling back to localized plain text on IM sinks."""
+    action = getattr(sink, "action", None)
+    if callable(action):
+        detail = str(raw_error).strip() if raw_error else ""
+        await action("error", message=detail or tr("compact.failed", lang), error_code=error_code)
+        return
+    await sink.text(tr("compact.failed", lang))
+
+
 async def cmd_compact(
     d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink: SlashSink
 ) -> None:
@@ -119,13 +136,13 @@ async def cmd_compact(
             return
     try:
         result = await compact(tid, model=model_ref)
-    except Exception:
+    except Exception as exc:
         logger.exception(
             "compact: acompact_conversation failed thread=%s model=%s",
             tid,
             model_ref,
         )
-        await sink.text(tr("compact.failed", lang))
+        await _emit_compact_error(sink, exc, lang=lang)
         return
 
     reason = getattr(result, "reason", "") or ""
@@ -138,7 +155,7 @@ async def cmd_compact(
             await sink.text(tr("compact.unavailable", lang))
         else:
             logger.warning("compact failed thread=%s reason=%s err=%s", tid, reason, err)
-            await sink.text(tr("compact.failed", lang))
+            await _emit_compact_error(sink, err, lang=lang)
         return
 
     removed_tokens = int(getattr(result, "removed_tokens", 0) or 0)

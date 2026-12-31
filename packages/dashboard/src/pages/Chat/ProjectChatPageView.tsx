@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
 import { Badge, Button } from "@octop/ui";
 import {
   AlertTriangle,
@@ -6,6 +13,7 @@ import {
   PanelRightOpen,
   Settings,
 } from "lucide-react";
+import type { OctopAgent } from "@/context/AgentContext";
 import type { ProjectShellContextValue } from "@/layouts/ProjectWorkspaceLayout/projectShellContext";
 import {
   ProjectStageBotIdentity,
@@ -19,6 +27,7 @@ import {
   type WelcomeRecentThreadEntry,
 } from "@/layouts/ProjectWorkspaceLayout/ProjectWelcomeStage";
 import { ProjectOverviewPanel } from "@/layouts/ProjectWorkspaceLayout/ProjectOverviewPanel";
+import { canEditExpertFromChat } from "./components/canEditExpertFromChat";
 import ChatDockPanels from "./components/ChatDockPanels";
 import ChatDockSplit from "./components/ChatDockSplit";
 import ChatTitleBar from "./components/ChatTitleBar";
@@ -31,6 +40,10 @@ import { ProjectChatPageComposer } from "./ProjectChatPageComposer";
 import { saveSessionShared } from "./utils/shareSession";
 import type { ChatPageViewProps } from "./ChatPageView";
 
+const ChatEditExpertDrawer = lazy(
+  () => import("./components/ChatEditExpertDrawer"),
+);
+
 export function ProjectChatPageView({
   outer,
   projectShell,
@@ -40,6 +53,7 @@ export function ProjectChatPageView({
 }) {
   const [findHost, setFindHost] = useState<HTMLDivElement | null>(null);
   const [dockMaximized, setDockMaximized] = useState(false);
+  const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
   const findSlot = (
     <div
       ref={setFindHost}
@@ -145,11 +159,25 @@ export function ProjectChatPageView({
       .slice(0, 4);
   }, [activeWs, outer, projectShell, useCenteredWelcome]);
 
-  const openBotProfile =
-    !outer.sharedExpertViewer && outer.activeAgent
+  const openBotSettings =
+    !outer.sharedExpertViewer &&
+    isBotRoute &&
+    outer.activeAgent &&
+    canEditExpertFromChat(outer.activeAgent)
       ? () => {
-          outer.setProfileAgentId(null);
-          outer.setAgentProfileOpen(true);
+          if (outer.activeAgent) setEditAgent(outer.activeAgent);
+        }
+      : undefined;
+
+  const openBotProfile =
+    !outer.sharedExpertViewer && isBotRoute && outer.activeAgent
+      ? () => {
+          if (!outer.dockOpen) {
+            projectShell.onSetOverviewOpen(false);
+            outer.toggleSidePanel();
+          } else if (outer.openTabs.length === 0) {
+            handleFramedDockClose();
+          }
         }
       : undefined;
   const botProfileLabel = outer.t(
@@ -259,25 +287,19 @@ export function ProjectChatPageView({
   const projectHeaderRight = (
     <div className="flex items-center gap-0.5">
       {findSlot}
-      {!outer.sharedExpertViewer &&
-        isBotRoute &&
-        !outer.dockOpen &&
-        outer.activeAgent && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => {
-              outer.setProfileAgentId(null);
-              outer.setAgentProfileOpen(true);
-            }}
-            aria-label={outer.t("project.bot.settings", "设置")}
-            title={outer.t("project.bot.settings", "设置")}
-            className="size-7 rounded-md text-muted-foreground hover:text-foreground"
-          >
-            <Settings className="size-4" />
-          </Button>
-        )}
+      {openBotSettings && !outer.dockOpen && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={openBotSettings}
+          aria-label={outer.t("project.bot.settings", "设置")}
+          title={outer.t("project.bot.settings", "设置")}
+          className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+        >
+          <Settings className="size-4" />
+        </Button>
+      )}
       {!outer.sharedExpertViewer && !outer.dockOpen && (
         <Button
           type="button"
@@ -375,20 +397,11 @@ export function ProjectChatPageView({
                   isStreaming={outer.isStreaming}
                   isMobile={outer.isMobile}
                   onClose={handleFramedDockClose}
-                  onOpenSettings={() => {
-                    outer.setProfileAgentId(null);
-                    outer.setAgentProfileOpen(true);
-                  }}
-                  onSelectThread={projectShell.onSelectThread}
+                  onOpenSettings={openBotSettings}
                   onOpenFile={(path) =>
                     outer.openFileAt(path, outer.activeAgent?.agent_id)
                   }
                   onOpenWorkspace={outer.dockAddTab.onOpenWorkspace}
-                  onOpenTrajectory={
-                    outer.dockAddTab.trajectoryDisabled
-                      ? undefined
-                      : outer.dockAddTab.onOpenTrajectory
-                  }
                   onNavigate={(path) => outer.navigate(path)}
                 />
               ) : (
@@ -528,6 +541,14 @@ export function ProjectChatPageView({
                 onClose={projectShell.onCloseBottomTerminal}
               />
             )}
+          {editAgent ? (
+            <Suspense fallback={null}>
+              <ChatEditExpertDrawer
+                agent={editAgent}
+                onClose={() => setEditAgent(null)}
+              />
+            </Suspense>
+          ) : null}
         </div>
       </ChatDockSplit>
     </ChatPageShell>

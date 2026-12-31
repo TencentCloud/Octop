@@ -4,7 +4,6 @@ import { Badge } from "@octop/ui";
 import { AlertTriangle } from "lucide-react";
 import type { WorkspaceThreadItem } from "../../api/modules/workspaces";
 import { ExpertIcon } from "../../components/iconForName";
-import { useCurrentUser } from "../../hooks/useCurrentUser";
 import type { WelcomeQuickCard } from "../../pages/Chat/components/WelcomeScreen";
 import { withExpertMention } from "../../pages/Chat/utils/expertMention";
 
@@ -41,9 +40,7 @@ export function ProjectWelcomeStage({
   composer,
 }: ProjectWelcomeStageProps) {
   const { t } = useTranslation();
-  const user = useCurrentUser();
   const visibleCards = quickCards.slice(0, 4);
-  const userName = (user?.display_name || user?.username || "").trim();
   const projectTitle = workspaceTitle?.trim() || "";
   const heading = isTeam
     ? t("chatWelcome.teamHeading", {
@@ -53,18 +50,14 @@ export function ProjectWelcomeStage({
       ? t("project.welcome.projectHeading", "在 {{project}} 中做点什么？", {
           project: projectTitle,
         })
-      : userName
-        ? t("project.welcome.greeting", "{{name}}，接下来做什么？", {
-            name: userName,
-          })
-        : t("project.welcome.heading", "有什么需要处理？");
+      : t("project.welcome.heading", "有什么需要处理？");
 
   return (
     <div
       data-testid="project-welcome-stage"
       className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-x-hidden overflow-y-auto px-4 pb-10 sm:px-6"
     >
-      <div className="relative z-1 flex w-full max-w-190 flex-col items-center">
+      <div className="relative z-1 flex w-full max-w-170 flex-col items-center">
         <h1 className="m-0 text-center text-2xl leading-tight font-semibold tracking-tight text-foreground sm:text-[28px]">
           {heading}
         </h1>

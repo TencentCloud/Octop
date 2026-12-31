@@ -4,6 +4,7 @@ import {
   useEffect,
   useImperativeHandle,
   useRef,
+  useState,
   type ClipboardEvent,
   type KeyboardEvent,
   type MouseEvent,
@@ -119,6 +120,7 @@ function isChipElement(node: Node | null): node is HTMLElement {
 /** Serialize the live contentEditable DOM back to canonical prompt text. */
 export function serializeEditorDom(root: Node): string {
   const parts: string[] = [];
+  let hasChip = false;
 
   const walk = (node: Node) => {
     for (const child of Array.from(node.childNodes)) {
@@ -127,6 +129,7 @@ export function serializeEditorDom(root: Node): string {
         continue;
       }
       if (isChipElement(child)) {
+        hasChip = true;
         parts.push(
           child.getAttribute("data-chip-raw") ?? child.textContent ?? "",
         );
@@ -152,7 +155,12 @@ export function serializeEditorDom(root: Node): string {
   };
 
   walk(root);
-  return parts.join("");
+  const result = parts.join("");
+  // Browsers leave a stray <br> (or <div><br></div>) after deleting all content.
+  if (!hasChip && /^\n*$/.test(result)) {
+    return "";
+  }
+  return result;
 }
 
 function hydrateEditorDom(
@@ -406,6 +414,7 @@ export const ProjectRichPromptEditor = forwardRef<
 ) {
   const editorRef = useRef<HTMLDivElement>(null);
   const composingRef = useRef(false);
+  const [isComposing, setIsComposing] = useState(false);
   const lastSyncedRef = useRef<string | null>(null);
   const pendingCursorRef = useRef<number | null>(null);
 
@@ -460,8 +469,11 @@ export const ProjectRichPromptEditor = forwardRef<
     const el = editorRef.current;
     if (!el) return;
     const serialized = serializeEditorDom(el);
+    if (serialized === "" && el.childNodes.length > 0) {
+      el.replaceChildren();
+    }
     lastSyncedRef.current = serialized;
-    const cursor = getCursorOffsetInEditor(el);
+    const cursor = serialized === "" ? 0 : getCursorOffsetInEditor(el);
     onChange(serialized, cursor);
   }, [onChange]);
 
@@ -474,10 +486,12 @@ export const ProjectRichPromptEditor = forwardRef<
 
   const handleCompositionStart = useCallback(() => {
     composingRef.current = true;
+    setIsComposing(true);
   }, []);
 
   const handleCompositionEnd = useCallback(() => {
     composingRef.current = false;
+    setIsComposing(false);
     emitChange();
   }, [emitChange]);
 
@@ -570,33 +584,43 @@ export const ProjectRichPromptEditor = forwardRef<
     [onOpenFileChip],
   );
 
-  const isEmpty = value.length === 0;
+  const isEmpty = value.length === 0 && !isComposing;
 
   return (
-    <div
-      ref={editorRef}
-      role="textbox"
-      aria-multiline="true"
-      aria-disabled={disabled || undefined}
-      contentEditable={!disabled}
-      suppressContentEditableWarning
-      data-testid="project-rich-editor"
-      data-empty={isEmpty ? "true" : undefined}
-      data-placeholder={placeholder}
-      enterKeyHint={enterKeyHint}
-      onInput={handleInput}
-      onCompositionStart={handleCompositionStart}
-      onCompositionEnd={handleCompositionEnd}
-      onKeyDown={handleEditorKeyDown}
-      onPaste={handleEditorPaste}
-      onMouseDown={handleMouseDown}
-      onClick={handleClick}
-      className={cn(
-        "chat-user-text min-h-11 max-h-40 w-full flex-1 overflow-y-auto whitespace-pre-wrap wrap-break-word bg-transparent px-0 py-1 text-base leading-relaxed text-foreground outline-none md:text-[15px] max-md:min-h-10",
-        "data-[empty=true]:before:pointer-events-none data-[empty=true]:before:text-muted-foreground data-[empty=true]:before:content-[attr(data-placeholder)]",
-        disabled && "cursor-not-allowed opacity-60",
-        className,
-      )}
-    />
+    <div className="relative flex min-w-0 flex-1">
+      {isEmpty && placeholder ? (
+        <span
+          aria-hidden="true"
+          data-testid="project-rich-editor-placeholder"
+          className="pointer-events-none absolute inset-x-0 top-0 select-none overflow-hidden text-ellipsis whitespace-nowrap px-1.5 pt-2 pb-1 text-base leading-relaxed text-muted-foreground/60 md:text-[15px]"
+        >
+          {placeholder}
+        </span>
+      ) : null}
+      <div
+        ref={editorRef}
+        role="textbox"
+        aria-multiline="true"
+        aria-disabled={disabled || undefined}
+        contentEditable={!disabled}
+        suppressContentEditableWarning
+        data-testid="project-rich-editor"
+        data-empty={isEmpty ? "true" : undefined}
+        data-placeholder={placeholder}
+        enterKeyHint={enterKeyHint}
+        onInput={handleInput}
+        onCompositionStart={handleCompositionStart}
+        onCompositionEnd={handleCompositionEnd}
+        onKeyDown={handleEditorKeyDown}
+        onPaste={handleEditorPaste}
+        onMouseDown={handleMouseDown}
+        onClick={handleClick}
+        className={cn(
+          "chat-user-text relative min-h-11 max-h-40 w-full flex-1 overflow-y-auto whitespace-pre-wrap wrap-break-word bg-transparent px-1.5 pt-2 pb-1 text-base leading-relaxed text-foreground outline-none md:text-[15px] max-md:min-h-10",
+          disabled && "cursor-not-allowed opacity-60",
+          className,
+        )}
+      />
+    </div>
   );
 });

@@ -5,9 +5,9 @@ import {
   ChevronRight,
   Cpu,
   Info,
-  Route,
   Search,
 } from "lucide-react";
+import { AutoModelIcon } from "./AutoModelIcon";
 import { cn } from "@octop/ui";
 import { message } from "@/utils/message";
 import {
@@ -144,7 +144,7 @@ export function buildChatModelMenu(outer: BuildChatInputMenusParams) {
                 }}
               >
                 <span className="flex items-center gap-2">
-                  <Route size={16} aria-hidden />
+                  <AutoModelIcon size={16} />
                   <span
                     className={cn(
                       "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground group-[]/flyout:[word-break:normal]",

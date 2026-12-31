@@ -1,12 +1,19 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   WorkspaceThreadItem,
   WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import type { OctopAgent } from "../../context/AgentContext";
+import {
+  defaultBranding,
+  useBrandingStore,
+  wordmark,
+} from "../../context/branding";
 import { writeInputDraft } from "../../pages/Chat/hooks/chatStoreFocus";
+import { useThemeStore } from "../../stores/themeStore";
+import { chromeStartPadValue } from "../../utils/desktopChrome";
 import ProjectSidebar from "./ProjectSidebar";
 
 vi.mock("react-i18next", () => ({
@@ -1309,5 +1316,210 @@ describe("ProjectSidebar", () => {
       name: "查看文件",
     });
     expect(disabledItem).toHaveAttribute("aria-disabled", "true");
+  });
+
+  describe("brand logo and macOS traffic light band", () => {
+    afterEach(() => {
+      cleanup();
+      vi.unstubAllGlobals();
+      useThemeStore.setState({ isDark: false, mode: "light" });
+      useBrandingStore.setState({ branding: defaultBranding });
+    });
+
+    it("renders wordmark logo above new chat (not in top chrome row) and follows theme and branding", () => {
+      vi.stubGlobal("BASE_URL", "");
+      const { container, rerender } = render(
+        <ProjectSidebar
+          workspaces={[]}
+          ungroupedThreads={[]}
+          ungroupedTotal={0}
+          expandedIds={[]}
+          ungroupedExpanded={false}
+          activeWorkspaceId={null}
+          activeThreadId={null}
+          agents={agents}
+          user={null}
+          onToggleExpand={vi.fn()}
+          onToggleUngroupedExpand={vi.fn()}
+          onToggleCollapse={vi.fn()}
+          onOpenSearch={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          onEditWorkspace={vi.fn()}
+          onRemoveWorkspace={vi.fn()}
+          onTogglePinWorkspace={vi.fn()}
+          onNewChatInWorkspace={vi.fn()}
+          onOpenWorkspaceFiles={vi.fn()}
+          onSelectThread={vi.fn()}
+        />,
+      );
+
+      const chromeRow = container.querySelector<HTMLElement>(
+        '[data-slot="project-sidebar-chrome-row"]',
+      );
+      const brandRow = container.querySelector<HTMLElement>(
+        '[data-slot="project-sidebar-brand-row"]',
+      );
+      const logo = container.querySelector<HTMLImageElement>(
+        '[data-slot="project-sidebar-brand-logo"]',
+      );
+      const newChatBtn = screen.getByRole("button", { name: "新建对话" });
+
+      expect(chromeRow).toBeInTheDocument();
+      expect(brandRow).toBeInTheDocument();
+      expect(logo).toBeInTheDocument();
+      expect(brandRow).toContainElement(logo);
+      expect(chromeRow).not.toContainElement(logo);
+      expect(
+        chromeRow!.compareDocumentPosition(brandRow!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        brandRow!.compareDocumentPosition(newChatBtn) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(logo?.getAttribute("src")).toBe(wordmark(defaultBranding, false));
+      expect(logo?.getAttribute("alt")).toBe("Octop");
+
+      // Switch to dark theme
+      act(() => {
+        useThemeStore.setState({ isDark: true, mode: "dark" });
+      });
+      expect(logo?.getAttribute("src")).toBe(wordmark(defaultBranding, true));
+
+      // Switch to custom branding dark wordmark
+      const customBranding = {
+        ...defaultBranding,
+        revision: "a".repeat(20),
+        dark: true,
+      };
+      act(() => {
+        useBrandingStore.setState({ branding: customBranding });
+      });
+      rerender(
+        <ProjectSidebar
+          workspaces={[]}
+          ungroupedThreads={[]}
+          ungroupedTotal={0}
+          expandedIds={[]}
+          ungroupedExpanded={false}
+          activeWorkspaceId={null}
+          activeThreadId={null}
+          agents={agents}
+          user={null}
+          onToggleExpand={vi.fn()}
+          onToggleUngroupedExpand={vi.fn()}
+          onToggleCollapse={vi.fn()}
+          onOpenSearch={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          onEditWorkspace={vi.fn()}
+          onRemoveWorkspace={vi.fn()}
+          onTogglePinWorkspace={vi.fn()}
+          onNewChatInWorkspace={vi.fn()}
+          onOpenWorkspaceFiles={vi.fn()}
+          onSelectThread={vi.fn()}
+        />,
+      );
+      expect(logo?.getAttribute("src")).toBe(wordmark(customBranding, true));
+    });
+
+    it("applies macOS traffic light inset on top chrome row when reserving", () => {
+      const { container } = render(
+        <ProjectSidebar
+          workspaces={[]}
+          ungroupedThreads={[]}
+          ungroupedTotal={0}
+          expandedIds={[]}
+          ungroupedExpanded={false}
+          reserveTrafficLightBand
+          isMobile={false}
+          activeWorkspaceId={null}
+          activeThreadId={null}
+          agents={agents}
+          user={null}
+          onToggleExpand={vi.fn()}
+          onToggleUngroupedExpand={vi.fn()}
+          onToggleCollapse={vi.fn()}
+          onOpenSearch={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          onEditWorkspace={vi.fn()}
+          onRemoveWorkspace={vi.fn()}
+          onTogglePinWorkspace={vi.fn()}
+          onNewChatInWorkspace={vi.fn()}
+          onOpenWorkspaceFiles={vi.fn()}
+          onSelectThread={vi.fn()}
+        />,
+      );
+
+      const chromeRow = container.querySelector<HTMLElement>(
+        '[data-slot="project-sidebar-chrome-row"]',
+      );
+      expect(chromeRow).toBeInTheDocument();
+      expect(chromeRow).toHaveClass("h-11", "octop-desktop-drag");
+      expect(chromeRow?.style.paddingInlineStart).toBe(chromeStartPadValue(8));
+    });
+
+    it("omits traffic light inset when not reserving or on mobile", () => {
+      const { container, rerender } = render(
+        <ProjectSidebar
+          workspaces={[]}
+          ungroupedThreads={[]}
+          ungroupedTotal={0}
+          expandedIds={[]}
+          ungroupedExpanded={false}
+          reserveTrafficLightBand={false}
+          isMobile={false}
+          activeWorkspaceId={null}
+          activeThreadId={null}
+          agents={agents}
+          user={null}
+          onToggleExpand={vi.fn()}
+          onToggleUngroupedExpand={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          onEditWorkspace={vi.fn()}
+          onRemoveWorkspace={vi.fn()}
+          onTogglePinWorkspace={vi.fn()}
+          onNewChatInWorkspace={vi.fn()}
+          onOpenWorkspaceFiles={vi.fn()}
+          onSelectThread={vi.fn()}
+        />,
+      );
+
+      const chromeRow = container.querySelector<HTMLElement>(
+        '[data-slot="project-sidebar-chrome-row"]',
+      );
+      expect(chromeRow).toHaveClass("h-11");
+      expect(chromeRow?.style.paddingInlineStart).toBe("");
+
+      rerender(
+        <ProjectSidebar
+          workspaces={[]}
+          ungroupedThreads={[]}
+          ungroupedTotal={0}
+          expandedIds={[]}
+          ungroupedExpanded={false}
+          reserveTrafficLightBand
+          isMobile
+          activeWorkspaceId={null}
+          activeThreadId={null}
+          agents={agents}
+          user={null}
+          onToggleExpand={vi.fn()}
+          onToggleUngroupedExpand={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          onEditWorkspace={vi.fn()}
+          onRemoveWorkspace={vi.fn()}
+          onTogglePinWorkspace={vi.fn()}
+          onNewChatInWorkspace={vi.fn()}
+          onOpenWorkspaceFiles={vi.fn()}
+          onSelectThread={vi.fn()}
+        />,
+      );
+
+      const mobileChromeRow = container.querySelector<HTMLElement>(
+        '[data-slot="project-sidebar-chrome-row"]',
+      );
+      expect(mobileChromeRow?.style.paddingInlineStart).toBe("");
+      expect(mobileChromeRow?.style.height).toContain("safe-area-inset-top");
+    });
   });
 });

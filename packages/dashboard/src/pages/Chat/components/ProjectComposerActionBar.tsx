@@ -2,8 +2,17 @@ import { noop } from "es-toolkit";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { ArrowUp, ChevronDown, Sparkles, Square } from "lucide-react";
-import { Popover, Tooltip, cn } from "@octop/ui";
+import { ArrowUp, ChevronDown, Square } from "lucide-react";
+import { AutoModelIcon } from "./AutoModelIcon";
+import {
+  Kbd,
+  Popover,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+  cn,
+} from "@octop/ui";
 import type { AcpSessionMode } from "@/api/modules/acp";
 import type { KnowledgeBase } from "@/api/modules/knowledgeBases";
 import type { UserPreferences } from "@/api/modules/preferences";
@@ -381,6 +390,28 @@ export function ProjectComposerActionBar({
   };
 
   const isStopButton = isStreaming && !canSend;
+  const sendDisabled = !isStopButton && !canSend;
+  const hideSendTooltip = sendDisabled || (!isStopButton && !isStreaming);
+  const sendTooltipTitle = hideSendTooltip ? null : isStopButton ? (
+    isTeam ? (
+      t("chat.stopTeamHint", {
+        defaultValue: "停止本轮生成；已开始的成员回复可能仍会继续推送",
+      })
+    ) : (
+      t("chat.stop", "Stop")
+    )
+  ) : (
+    <div className="flex flex-col gap-1 text-xs">
+      <span className="inline-flex items-center gap-1.5">
+        <Kbd keys="enter" />
+        {t("chat.queue.enterTooltip", "可排队发送")}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <Kbd keys={["mod", "enter"]} />
+        {t("chat.steer.enterTooltip", "可立即发送")}
+      </span>
+    </div>
+  );
 
   return (
     <div className="mt-2 flex items-center justify-between gap-2">
@@ -404,9 +435,12 @@ export function ProjectComposerActionBar({
           ModeIcon={menus.ModeIcon}
           showModePicker={showModePicker}
           showManagedModes={showManagedModes}
+          sessionModes={sessionModes}
           activeSessionMode={activeSessionMode}
           sessionMode={sessionMode}
           conversationMode={conversationMode}
+          onConversationModeChange={modeChange}
+          onSessionModeChange={onSessionModeChange}
           showConnectorPicker={showConnectorPicker}
           selectedConnectorCount={selectedConnectors.length}
           showKnowledgePicker={showKnowledgePicker}
@@ -465,7 +499,7 @@ export function ProjectComposerActionBar({
                   className="size-4 shrink-0 rounded-xs object-contain"
                 />
               ) : (
-                <Sparkles className="size-3.5 shrink-0 text-primary" />
+                <AutoModelIcon size={14} className="text-primary" />
               )}
               <span className="flex min-w-0 items-center text-[13px]">
                 <span className="truncate font-medium text-foreground">
@@ -482,49 +516,48 @@ export function ProjectComposerActionBar({
           </Popover>
         )}
 
-        <Tooltip
-          title={
-            isStopButton
-              ? isTeam
-                ? t("chat.stopTeamHint", {
-                    defaultValue:
-                      "停止本轮生成；已开始的成员回复可能仍会继续推送",
-                  })
-                : t("chat.stop", "Stop")
-              : isStreaming
-                ? t("chat.queue.action")
-                : t("chat.send", "Send")
-          }
-          mouseEnterDelay={0.4}
-        >
-          <button
-            type="button"
-            data-testid="project-composer-send"
-            disabled={!isStopButton && !canSend}
-            onClick={isStopButton ? onCancel : onSubmit}
-            aria-label={
-              isStopButton
-                ? t("chat.stop", "Stop")
-                : isStreaming
-                  ? t("chat.queue.action")
-                  : t("chat.send", "Send")
-            }
-            className={cn(
-              "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-[background-color,border-color,color,transform,opacity] duration-150 outline-none active:enabled:scale-95 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2",
-              isStopButton
-                ? "border-foreground/15 bg-foreground text-background hover:opacity-90 dark:border-white/12"
-                : canSend
-                  ? "border-foreground/15 bg-foreground text-background hover:opacity-90 dark:border-white/14 dark:bg-zinc-100 dark:text-zinc-950"
-                  : "border-border/50 bg-muted/70 text-muted-foreground/70 dark:border-white/8 dark:bg-white/6 dark:text-zinc-400",
-            )}
-          >
-            {isStopButton ? (
-              <Square size={12} fill="currentColor" />
-            ) : (
-              <ArrowUp size={16} strokeWidth={2} />
-            )}
-          </button>
-        </Tooltip>
+        <TooltipProvider delay={400}>
+          <Tooltip open={hideSendTooltip ? false : undefined}>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  data-testid="project-composer-send"
+                  disabled={sendDisabled}
+                  onClick={isStopButton ? onCancel : onSubmit}
+                  aria-label={
+                    isStopButton
+                      ? t("chat.stop", "Stop")
+                      : isStreaming
+                        ? t("chat.queue.action")
+                        : t("chat.send", "Send")
+                  }
+                  className={cn(
+                    "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-[background-color,color,transform] duration-200 ease-out outline-none active:enabled:scale-95 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2",
+                    isStopButton
+                      ? "border-transparent bg-black text-white hover:bg-black/80 hover:text-white dark:bg-white dark:text-black dark:hover:bg-white/85 dark:hover:text-black"
+                      : canSend
+                        ? "border-transparent bg-black text-white hover:bg-black/80 hover:text-white dark:bg-white dark:text-black dark:hover:bg-white/85 dark:hover:text-black"
+                        : "border-transparent bg-[#cccccc] text-white dark:bg-white/15 dark:text-white/50",
+                  )}
+                >
+                  {isStopButton ? (
+                    <Square
+                      size={12}
+                      fill="currentColor"
+                      data-project-icon-keep
+                    />
+                  ) : (
+                    <ArrowUp size={16} strokeWidth={2} data-project-icon-keep />
+                  )}
+                </button>
+              }
+            />
+            <TooltipContent side="top" sideOffset={6}>
+              {sendTooltipTitle}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </div>
     </div>
   );

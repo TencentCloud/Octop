@@ -218,15 +218,6 @@ export default function WorkspacePicker({
               >
                 {triggerLabel}
               </span>
-              {selectedWorkspace?.is_git_repo && (
-                <GitBranch
-                  className={cn(
-                    "size-3 shrink-0 text-muted-foreground/80",
-                    inline && "@max-[360px]/composer-footer:hidden",
-                  )}
-                  aria-hidden
-                />
-              )}
               {triggerSuffix && (
                 <span
                   className={cn(

@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Spin,
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  cn,
-} from "@octop/ui";
+import { Spin, Sheet, SheetContent, SheetHeader, SheetTitle } from "@octop/ui";
 import { ChevronLeft } from "lucide-react";
 import { request } from "../api/request";
 import { withFromWorkspace } from "../utils/fromWorkspace";
@@ -28,7 +21,6 @@ import SkillCatalogDrawer from "../pages/Experts/components/SkillCatalogDrawer";
 import WorkspaceDrawer from "../pages/Agent/Workspace/components/WorkspaceDrawer";
 import { AgentProfileStateProvider } from "./agentProfileContext";
 import { AgentProfileBody } from "./AgentProfileBody";
-import { expertDrawerWidth } from "../pages/Experts/components/expertDrawer/expertDrawerWidth";
 
 interface AgentDetail {
   name: string;
@@ -317,12 +309,7 @@ export default function AgentProfileDrawer({
                   {mobileTitle}
                 </SheetTitle>
               </SheetHeader>
-              <div
-                className={cn(
-                  "min-h-0 flex-1 overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm",
-                  viewingFile && "px-4 pt-3",
-                )}
-              >
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm">
                 {viewingFile ? renderFileContent() : <AgentProfileBody />}
               </div>
             </SheetContent>
@@ -367,15 +354,15 @@ export default function AgentProfileDrawer({
           <SheetContent
             side="right"
             className="sm:max-w-none"
-            style={{ width: expertDrawerWidth, maxWidth: "100vw" }}
+            style={{ width: 520, maxWidth: "100vw" }}
           >
             <SheetHeader className="shrink-0 border-b border-border pr-12">
               <SheetTitle className="min-w-0 truncate text-base leading-6">
                 {profileTitle}
               </SheetTitle>
             </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto pb-4 text-sm">
-              <AgentProfileBody />
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
+              {<AgentProfileBody />}
             </div>
           </SheetContent>
         </Sheet>
@@ -389,7 +376,7 @@ export default function AgentProfileDrawer({
           <SheetContent
             side="right"
             className="sm:max-w-none"
-            style={{ width: expertDrawerWidth, maxWidth: "100vw" }}
+            style={{ width: 520, maxWidth: "100vw" }}
           >
             <SheetHeader className="shrink-0 border-b border-border pr-12">
               <SheetTitle className="min-w-0 truncate text-base leading-6">

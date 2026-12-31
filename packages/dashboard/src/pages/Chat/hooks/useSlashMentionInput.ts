@@ -66,6 +66,7 @@ interface UseSlashMentionInputParams {
   onCancel: () => void;
   isStreaming: boolean;
   onSubmitRef: React.MutableRefObject<() => void>;
+  onSteerSubmitRef?: React.MutableRefObject<() => void>;
   /** When false, Enter inserts a newline; send only via button (mobile). */
   enterToSend?: boolean;
   /** Managed experts keep typed slash text, but do not open the shortcut menu. */
@@ -93,6 +94,7 @@ export function useSlashMentionInput({
   onCancel,
   isStreaming: _isStreaming,
   onSubmitRef,
+  onSteerSubmitRef,
   enterToSend = true,
   slashMenuEnabled = true,
   fileMentionMinChars = 2,
@@ -528,13 +530,19 @@ export function useSlashMentionInput({
 
       if (enterToSend && e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        // During streaming, submit queues the message instead of sending.
+        // Cmd+Enter (macOS) / Ctrl+Enter (Windows/Linux) steers immediately;
+        // plain Enter submits (or queues while streaming).
+        if ((e.metaKey || e.ctrlKey) && onSteerSubmitRef?.current) {
+          onSteerSubmitRef.current();
+          return;
+        }
         onSubmitRef.current();
       }
     },
     [
       enterToSend,
       onSubmitRef,
+      onSteerSubmitRef,
       mentionMenuOpen,
       mentionItems,
       mentionMenuIndex,

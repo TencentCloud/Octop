@@ -32,6 +32,8 @@ import {
 } from "../../api/modules/workspaces";
 import type { OctopUser } from "../../api/modules/auth";
 import type { OctopAgent } from "../../context/AgentContext";
+import { useTheme } from "../../context/ThemeContext";
+import { useBranding, wordmark } from "../../context/branding";
 import {
   DESKTOP_DRAG_REGION_CLASS,
   DESKTOP_NO_DRAG_CLASS,
@@ -188,6 +190,9 @@ export default function ProjectSidebar({
 }: ProjectSidebarProps) {
   const { t } = useTranslation();
   const isMac = isMacPlatform();
+  const isDark = useTheme((s) => s.isDark);
+  const branding = useBranding();
+  const wordmarkSrc = wordmark(branding, isDark);
 
   const suffixes = useMemo(
     () => computeDistinguishingSuffixes(workspaces.map((w) => w.path)),
@@ -289,14 +294,20 @@ export default function ProjectSidebar({
       >
         {/* Top Window Chrome Row */}
         <div
+          data-slot="project-sidebar-chrome-row"
           className={cn(
             "flex h-11 shrink-0 items-center gap-0.5 px-2",
             !isMobile && DESKTOP_DRAG_REGION_CLASS,
           )}
           style={
-            !isMobile && reserveTrafficLightBand
-              ? { paddingInlineStart: chromeStartPadValue(8) }
-              : undefined
+            isMobile
+              ? {
+                  height: "calc(2.75rem + env(safe-area-inset-top, 0px))",
+                  paddingTop: "env(safe-area-inset-top, 0px)",
+                }
+              : reserveTrafficLightBand
+                ? { paddingInlineStart: chromeStartPadValue(8) }
+                : undefined
           }
         >
           {onToggleCollapse && !isMobile && (
@@ -355,6 +366,20 @@ export default function ProjectSidebar({
               </Tooltip>
             )}
           </div>
+        </div>
+
+        {/* Brand Logo above New Chat */}
+        <div
+          data-slot="project-sidebar-brand-row"
+          className="flex shrink-0 items-center px-4 pt-0.5 pb-2"
+        >
+          <img
+            src={wordmarkSrc}
+            alt="Octop"
+            draggable={false}
+            data-slot="project-sidebar-brand-logo"
+            className="block h-8 w-auto min-w-0 max-w-full object-contain object-left select-none"
+          />
         </div>
 
         {/* Primary Quick Actions */}

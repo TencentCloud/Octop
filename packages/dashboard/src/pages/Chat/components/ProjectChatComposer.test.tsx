@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -140,6 +140,10 @@ describe("ProjectChatComposer", () => {
     const sendBtn = screen.getByTestId("project-composer-send");
     expect(sendBtn).toBeDisabled();
     expect(sendBtn.className).toContain("rounded-full");
+    expect(sendBtn.className).toContain("disabled:pointer-events-none");
+    expect(sendBtn.querySelector("svg")).toHaveAttribute(
+      "data-project-icon-keep",
+    );
 
     // Classic-only toolbar buttons should not be present
     expect(screen.queryByRole("button", { name: "快捷指令" })).toBeNull();
@@ -574,5 +578,202 @@ describe("ProjectChatComposer", () => {
       ).toBeInTheDocument();
     });
     expect(screen.getByText("~16.6K / 128K")).toBeInTheDocument();
+  });
+
+  it("shows folder icon with expert workspace label on the left when workspace picker is hidden", () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <ProjectComposerFooter
+          workspaces={[]}
+          selectedWorkspaceId={null}
+          activeWorkspace={null}
+          activeAgent={{ id: "agent-1", name: "4通用专家" } as never}
+          locked={false}
+          onSelectWorkspace={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          showWorkspacePicker={false}
+          showBridgeBar={false}
+          resolvedAgentId="agent-1"
+          activeThreadId={null}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(zhLocale.project.composer.expertWorkspace).toBe("{{name}}的工作区");
+    const badge = screen.getByTestId("project-composer-expert-workspace");
+    expect(badge).toHaveTextContent("4通用专家的工作区");
+    expect(badge).toHaveAttribute("aria-label", "4通用专家的工作区");
+    expect(badge.querySelector("svg")).not.toBeNull();
+    expect(screen.getByTestId("project-composer-footer-left")).toContainElement(
+      badge,
+    );
+
+    rerender(
+      <MemoryRouter>
+        <ProjectComposerFooter
+          workspaces={[]}
+          selectedWorkspaceId={null}
+          activeWorkspace={null}
+          activeAgent={{ id: "agent-1", name: "4通用专家" } as never}
+          locked={false}
+          onSelectWorkspace={vi.fn()}
+          onAddWorkspace={vi.fn()}
+          showWorkspacePicker
+          showBridgeBar={false}
+          resolvedAgentId="agent-1"
+          activeThreadId={null}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByTestId("project-composer-expert-workspace"),
+    ).toBeNull();
+  });
+
+  it("restores empty state placeholder after typing and deleting text, and triggers / menu cleanly without newlines", async () => {
+    const user = userEvent.setup();
+    const skills = [
+      {
+        slug: "docker-ops",
+        name: "Docker 管理",
+        emoji: "📦",
+        description: "Docker helper",
+        enabled: true,
+      },
+    ] as unknown as SkillSpec[];
+
+    render(
+      <MemoryRouter>
+        <ProjectChatComposer
+          onSend={vi.fn()}
+          onCancel={vi.fn()}
+          onNewChat={vi.fn()}
+          isStreaming={false}
+          availableSkills={skills}
+          availableModels={MODELS}
+          selectedModel={modelOptionValue(MODELS[0]!)}
+          onModelChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const editor = screen.getByTestId("project-rich-editor");
+    expect(editor).toHaveAttribute("data-empty", "true");
+
+    await user.type(editor, "abc");
+    expect(editor).not.toHaveAttribute("data-empty");
+
+    // Simulate browser leaving a trailing <br> after deleting all text.
+    editor.innerHTML = "<br>";
+    editor.dispatchEvent(new Event("input", { bubbles: true }));
+
+    await waitFor(() => {
+      expect(editor).toHaveAttribute("data-empty", "true");
+      expect(
+        screen.getByTestId("project-rich-editor-placeholder"),
+      ).toBeInTheDocument();
+    });
+
+    // Simulate IME composition start (e.g. typing pinyin before committing):
+    // placeholder must hide immediately so composition text never appears after it.
+    fireEvent.compositionStart(editor);
+    expect(screen.queryByTestId("project-rich-editor-placeholder")).toBeNull();
+    fireEvent.compositionEnd(editor);
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("project-rich-editor-placeholder"),
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByTestId("composer-plus"));
+    await user.click(await screen.findByTestId("project-plus-command"));
+
+    expect(editor.textContent).toBe("/");
+    expect(
+      await screen.findByTestId("project-slash-suggestion-menu"),
+    ).toBeInTheDocument();
+  });
+
+  it("queues on Enter and steers on Cmd/Ctrl+Enter while streaming", async () => {
+    const user = userEvent.setup();
+    const onQueue = vi.fn(() => "ok" as const);
+    const onSteer = vi.fn();
+
+    render(
+      <MemoryRouter>
+        <ProjectChatComposer
+          onSend={vi.fn()}
+          onQueue={onQueue}
+          onSteer={onSteer}
+          onCancel={vi.fn()}
+          onNewChat={vi.fn()}
+          isStreaming
+          availableModels={MODELS}
+          selectedModel={modelOptionValue(MODELS[0]!)}
+          onModelChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const editor = screen.getByTestId("project-rich-editor");
+    await user.type(editor, "follow up");
+    await user.keyboard("{Enter}");
+    expect(onQueue).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "follow up" }),
+    );
+    expect(onSteer).not.toHaveBeenCalled();
+
+    await user.type(editor, "urgent fix");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(onSteer).toHaveBeenCalledWith("urgent fix", undefined);
+  });
+
+  it("renders queued messages in an inset dock above the composer and supports drag reordering", () => {
+    const onReorderQueued = vi.fn();
+    const queuedItems = [
+      { id: "q1", text: "first queued", createdAt: 1 },
+      { id: "q2", text: "second queued", createdAt: 2 },
+    ];
+
+    render(
+      <MemoryRouter>
+        <ProjectChatComposer
+          onSend={vi.fn()}
+          onCancel={vi.fn()}
+          onNewChat={vi.fn()}
+          onRemoveQueued={vi.fn()}
+          onReclaimQueued={vi.fn(() => null)}
+          onReorderQueued={onReorderQueued}
+          queuedItems={queuedItems}
+          isStreaming
+          availableModels={MODELS}
+          selectedModel={modelOptionValue(MODELS[0]!)}
+          onModelChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const dock = screen.getByTestId("project-composer-queue-dock");
+    expect(dock.className).toContain("px-3");
+    expect(screen.getByTestId("project-chat-composer")).not.toContainElement(
+      dock,
+    );
+
+    const first = screen.getByTestId("queued-message-item-0");
+    const second = screen.getByTestId("queued-message-item-1");
+    expect(first).toHaveAttribute("draggable", "true");
+
+    const dataTransfer = {
+      effectAllowed: "",
+      dropEffect: "",
+      setData: vi.fn(),
+      getData: vi.fn(() => "0"),
+    };
+    fireEvent.dragStart(first, { dataTransfer });
+    fireEvent.dragOver(second, { dataTransfer });
+    fireEvent.drop(second, { dataTransfer });
+
+    expect(onReorderQueued).toHaveBeenCalledWith(0, 1);
   });
 });

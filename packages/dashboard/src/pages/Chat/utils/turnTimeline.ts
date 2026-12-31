@@ -10,7 +10,7 @@ export const TURN_TIMELINE_ROW_PX = 14;
 /** Window ticks when the rail grows past this many user turns. */
 export const TURN_TIMELINE_VIRTUALIZE_THRESHOLD = 40;
 export const TURN_TIMELINE_RAIL_OVERSCAN = 6;
-export const TURN_TIMELINE_HOVER_OPEN_DELAY_S = 0.12;
+export const TURN_TIMELINE_HOVER_OPEN_DELAY_S = 0;
 export const TURN_TIMELINE_HOVER_CLOSE_DELAY_S = 0.08;
 
 export interface TurnTimelineItem {
@@ -20,6 +20,7 @@ export interface TurnTimelineItem {
   assistantPreview: string;
   assistantPreviewKind: "text" | "empty" | "running";
   isRunning: boolean;
+  timestamp?: number;
 }
 
 export interface TurnTickVisual {
@@ -179,6 +180,7 @@ export function buildTurnTimelineItems(
       assistantPreview,
       assistantPreviewKind,
       isRunning,
+      timestamp: msg.timestamp || assistant?.timestamp || undefined,
     });
   }
   return items;

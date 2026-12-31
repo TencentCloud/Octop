@@ -99,7 +99,7 @@ describe("thinking display preference", () => {
     expect(container.querySelector('[data-slot="trace-icon"]')).toBeNull();
   });
 
-  it("shows only elapsed time once the reply is done, even when tools were called", () => {
+  it("shows tool count and elapsed time once the reply is done when tools were called", () => {
     const tool = runningToolSplit();
     const thinking = thinkingSplit();
     const split: AssistantTurnSplit = {
@@ -115,12 +115,13 @@ describe("thinking display preference", () => {
         durationMs={8_400}
       />,
     );
-    expect(screen.getByText("耗时 8.4 秒")).toBeInTheDocument();
-    expect(screen.queryByText(/已调用/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("已调用 1 次工具，耗时 8.4 秒"),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/深度思考/)).not.toBeInTheDocument();
   });
 
-  it("shows only elapsed time for tool-only replies once done", () => {
+  it("shows tool count and elapsed time for tool-only replies once done", () => {
     render(
       <AssistantProcessSummary
         split={runningToolSplit()}
@@ -128,8 +129,9 @@ describe("thinking display preference", () => {
         durationMs={8_400}
       />,
     );
-    expect(screen.getByText("耗时 8.4 秒")).toBeInTheDocument();
-    expect(screen.queryByText(/已调用/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("已调用 1 次工具，耗时 8.4 秒"),
+    ).toBeInTheDocument();
   });
 
   it("keeps the live thinking hint while the reply is still streaming", () => {

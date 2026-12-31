@@ -259,7 +259,7 @@ function ShellRunButton({
   return (
     <button
       type="button"
-      className="inline-flex h-[26px] items-center rounded-[7px] border-0 bg-transparent px-2 text-[11.5px] font-medium whitespace-nowrap text-primary cursor-pointer transition-colors hover:enabled:bg-(--octop-code-wash) disabled:cursor-not-allowed disabled:text-muted-foreground/60"
+      className="inline-flex h-6 items-center rounded-[6px] border-0 bg-transparent px-2 text-[11.5px] font-medium whitespace-nowrap text-primary cursor-pointer transition-colors hover:enabled:bg-(--octop-code-wash) disabled:cursor-not-allowed disabled:text-muted-foreground/60"
       onClick={() => onRun(code)}
       disabled={disabled}
       title={disabled ? disabledTitle : label}

@@ -48,10 +48,12 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
   function ProjectChatComposer(
     {
       onSend,
+      onSteer,
       onQueue,
       queuedItems = [],
       onRemoveQueued,
       onReclaimQueued,
+      onReorderQueued,
       onSteerQueued,
       onCancel,
       onNewChat,
@@ -214,6 +216,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
     );
 
     const submitRef = useRef<() => void>(() => {});
+    const steerSubmitRef = useRef<() => void>(() => {});
     const MIN_TEXTAREA_HEIGHT = isMobile ? 42 : 44;
 
     const {
@@ -258,6 +261,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       onCancel,
       isStreaming,
       onSubmitRef: submitRef,
+      onSteerSubmitRef: steerSubmitRef,
       enterToSend: !isMobile,
       slashMenuEnabled: !managed,
       fileMentionMinChars: 0,
@@ -386,6 +390,7 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
       onReasoningChange,
       onReclaimQueued,
       onSend,
+      onSteer,
       onUserInput,
       polishing,
       prevInitialTextRef,
@@ -410,7 +415,8 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
 
     useEffect(() => {
       submitRef.current = submit.submitMessage;
-    }, [submit.submitMessage]);
+      steerSubmitRef.current = submit.steerMessage;
+    }, [submit.submitMessage, submit.steerMessage]);
 
     const {
       handlePasteAsText,
@@ -468,6 +474,23 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
           </div>
         ) : null}
 
+        {onRemoveQueued && onReclaimQueued && queuedItems.length > 0 ? (
+          <div
+            data-testid="project-composer-queue-dock"
+            className="mx-auto w-full max-w-(--chat-column-max,960px) px-3 sm:px-5"
+          >
+            <div className="overflow-hidden rounded-t-2xl border border-b-0 border-border/45 bg-white/95 shadow-[0_-4px_14px_-8px_rgba(0,0,0,0.08)] dark:border-white/6 dark:bg-zinc-900/95">
+              <ChatQueuedMessages
+                items={queuedItems}
+                onRemove={onRemoveQueued}
+                onReclaim={submit.handleReclaimQueued}
+                onSteer={onSteerQueued}
+                onReorder={onReorderQueued}
+              />
+            </div>
+          </div>
+        ) : null}
+
         <div
           data-testid="project-chat-composer"
           className={cn(
@@ -497,17 +520,6 @@ export const ProjectChatComposer = forwardRef<ChatInputHandle, ChatInputProps>(
             data-testid="project-composer-main-box"
             className="relative -mx-px -mt-px flex flex-col rounded-2xl border border-border/45 bg-white px-3.5 pt-2.5 pb-2 transition-colors focus-within:border-border/55 dark:border-white/6 dark:bg-zinc-900 dark:focus-within:border-white/8"
           >
-            {onRemoveQueued && onReclaimQueued && (
-              <div className="-mx-3.5 -mt-2.5 mb-2 overflow-hidden rounded-t-2xl">
-                <ChatQueuedMessages
-                  items={queuedItems}
-                  onRemove={onRemoveQueued}
-                  onReclaim={submit.handleReclaimQueued}
-                  onSteer={onSteerQueued}
-                />
-              </div>
-            )}
-
             <ProjectComposerAttachmentRail
               agentId={agentId}
               attachments={attachments}

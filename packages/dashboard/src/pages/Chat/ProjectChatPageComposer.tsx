@@ -52,7 +52,10 @@ export function ProjectChatPageComposer({
       <ProjectChatComposer
         {...sharedComposerProps}
         attachedFooter={attachedFooter}
-        placeholder={outer.t("project.composer.placeholder", "输入问题或指令…")}
+        placeholder={outer.t(
+          "project.composer.placeholder",
+          "输入问题或任务，@ 添加上下文，/ 调用技能与指令",
+        )}
       />
       {showWorkspacePicker && outer.workspaceEditorOpen ? (
         <WorkspaceEditorDialog

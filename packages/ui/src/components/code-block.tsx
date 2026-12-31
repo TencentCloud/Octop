@@ -1,3 +1,4 @@
+import { Check, Copy, WrapText } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -12,6 +13,7 @@ import { uiText } from "../lib/locale";
 import { cn } from "../lib/utils";
 import {
   formatCodeLanguageName,
+  isCodeBlockLineNumberLanguage,
   normalizeCodeForDisplay,
   tokenizeCodeToLines,
   type CodeBlockStyledLine,
@@ -19,7 +21,11 @@ import {
   type CodeBlockToken,
 } from "./code-block-tokenize";
 
-export type { CodeBlockStyledLine, CodeBlockStyledToken };
+export {
+  isCodeBlockLineNumberLanguage,
+  type CodeBlockStyledLine,
+  type CodeBlockStyledToken,
+};
 
 const FONT_STYLE_ITALIC = 1;
 const FONT_STYLE_BOLD = 2;
@@ -34,7 +40,11 @@ export interface CodeBlockProps {
   language?: string;
   /** Optional header label overriding the formatted language name. */
   filename?: string;
-  /** Render sticky line numbers excluded from selection and screen readers. */
+  /**
+   * Render sticky line numbers excluded from selection and screen readers.
+   * Defaults to `true` for code/config languages and `false` for plain text,
+   * untagged blocks, shell/terminal sessions, markdown, diffs, and logs.
+   */
   showLineNumbers?: boolean;
   /** 1-based line numbers to highlight. */
   highlightLines?: readonly number[];
@@ -177,15 +187,16 @@ const StyledCodeLine = memo(function StyledCodeLine({
 });
 
 /**
- * Code block in a neutral tray with an elevated inner card, optional sticky
- * line numbers, line highlights, wrapping, accessible overflow scrolling, and
- * a copy button that morphs into a checkmark.
+ * Flat single-panel code block with a hairline header, optional sticky line
+ * numbers (enabled automatically for code languages), line highlights,
+ * wrapping, accessible overflow scrolling, and a copy button that morphs into
+ * a checkmark.
  */
 export function CodeBlock({
   code,
   language,
   filename,
-  showLineNumbers = false,
+  showLineNumbers,
   highlightLines,
   wrap = false,
   maxHeight,
@@ -203,6 +214,8 @@ export function CodeBlock({
   const source =
     typeof code === "string" ? code : code == null ? "" : String(code);
   const displayCode = useMemo(() => normalizeCodeForDisplay(source), [source]);
+  const resolvedShowLineNumbers =
+    showLineNumbers ?? isCodeBlockLineNumberLanguage(language);
 
   const hasStyledLines = Boolean(styledLines && styledLines.length > 0);
   const builtinLines = useMemo(
@@ -224,6 +237,11 @@ export function CodeBlock({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isWrapped, setIsWrapped] = useState(wrap);
+
+  useEffect(() => {
+    setIsWrapped(wrap);
+  }, [wrap]);
 
   // Make overflowing blocks keyboard-reachable so arrow keys can scroll them.
   useLayoutEffect(() => {
@@ -241,7 +259,7 @@ export function CodeBlock({
     observer.observe(el);
     if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => observer.disconnect();
-  }, [displayCode, lineCount, maxHeight, showLineNumbers, wrap]);
+  }, [displayCode, isWrapped, lineCount, maxHeight, resolvedShowLineNumbers]);
 
   useEffect(() => {
     if (!copied) return;
@@ -273,12 +291,17 @@ export function CodeBlock({
     ? `${label || uiText("代码", "Code")}, ${uiText("代码", "code")}`
     : undefined;
 
+  const wrapLabel = isWrapped
+    ? uiText("取消自动换行", "Disable word wrap")
+    : uiText("自动换行", "Wrap lines");
+
   return (
     <figure
       data-slot="code-block"
       className={cn("octop-code", className)}
-      data-wrap={wrap || undefined}
-      data-numbers={showLineNumbers || undefined}
+      data-wrap={isWrapped || undefined}
+      data-numbers={resolvedShowLineNumbers || undefined}
+      data-copied={copied || undefined}
       style={rootStyle}
     >
       {showHeader && (
@@ -294,30 +317,40 @@ export function CodeBlock({
             <div className="octop-code__actions">
               {actions}
               {copyable && (
-                <button
-                  type="button"
-                  className="octop-code__copy"
-                  data-copied={copied || undefined}
-                  aria-label={copied ? resolvedCopiedLabel : resolvedCopyLabel}
-                  title={copied ? resolvedCopiedLabel : resolvedCopyLabel}
-                  onClick={handleCopy}
-                >
-                  <svg
-                    className="octop-code__copy-icon"
-                    viewBox="0 0 16 16"
-                    aria-hidden="true"
+                <>
+                  <button
+                    type="button"
+                    className="octop-code__btn octop-code__wrap"
+                    data-active={isWrapped || undefined}
+                    aria-pressed={isWrapped}
+                    aria-label={wrapLabel}
+                    title={wrapLabel}
+                    onClick={() => setIsWrapped((prev) => !prev)}
                   >
-                    <rect x="5.5" y="5.5" width="8.5" height="8.5" rx="2" />
-                    <path d="M10.5 3.75v-.25A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h.25" />
-                  </svg>
-                  <svg
-                    className="octop-code__copy-done"
-                    viewBox="0 0 16 16"
-                    aria-hidden="true"
+                    <WrapText size={14} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="octop-code__btn octop-code__copy"
+                    data-copied={copied || undefined}
+                    aria-label={
+                      copied ? resolvedCopiedLabel : resolvedCopyLabel
+                    }
+                    title={copied ? resolvedCopiedLabel : resolvedCopyLabel}
+                    onClick={handleCopy}
                   >
-                    <path d="M3.5 8.4 6.6 11.3 12.5 4.9" />
-                  </svg>
-                </button>
+                    <Copy
+                      className="octop-code__copy-icon"
+                      size={14}
+                      aria-hidden="true"
+                    />
+                    <Check
+                      className="octop-code__copy-done"
+                      size={14}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </>
               )}
             </div>
           )}
@@ -348,7 +381,7 @@ export function CodeBlock({
                   <StyledCodeLine
                     key={index}
                     lineNumber={index + 1}
-                    showLineNumbers={showLineNumbers}
+                    showLineNumbers={resolvedShowLineNumbers}
                     marked={marked.has(index + 1)}
                     tokens={tokens}
                   />
@@ -357,7 +390,7 @@ export function CodeBlock({
                   <BuiltinCodeLine
                     key={index}
                     lineNumber={index + 1}
-                    showLineNumbers={showLineNumbers}
+                    showLineNumbers={resolvedShowLineNumbers}
                     marked={marked.has(index + 1)}
                     tokens={tokens}
                   />

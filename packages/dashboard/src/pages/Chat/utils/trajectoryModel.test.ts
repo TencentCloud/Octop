@@ -391,6 +391,7 @@ describe("formatDurationMs", () => {
   it("formats compact DSH-style durations", () => {
     expect(formatDurationMs(45)).toBe("45ms");
     expect(formatDurationMs(1200)).toBe("1.2s");
+    expect(formatDurationMs(4000)).toBe("4s");
     expect(formatDurationMs(12_500)).toBe("13s");
     expect(formatDurationMs(74_370)).toBe("1m14s");
   });

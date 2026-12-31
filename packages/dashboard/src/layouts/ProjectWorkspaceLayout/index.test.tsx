@@ -7,11 +7,14 @@ import type {
   WorkspaceTreeItem,
 } from "../../api/modules/workspaces";
 import type { OctopAgent } from "../../context/AgentContext";
+import { chromeStartPadValue } from "../../utils/desktopChrome";
 import ProjectWorkspaceLayout from "./index";
 
 const mocks = vi.hoisted(() => ({
   setActiveAgent: vi.fn(),
   activeAgentId: null as string | null,
+  desktopChrome: "none" as string | null,
+  windowFullscreen: false,
   agents: [] as OctopAgent[],
   store: {
     workspaces: [] as WorkspaceTreeItem[],
@@ -91,7 +94,11 @@ vi.mock("../../hooks/useCurrentUser", () => ({
 }));
 
 vi.mock("../../hooks/useDesktopChrome", () => ({
-  useDesktopChromeStyle: () => "none",
+  useDesktopChromeStyle: () => mocks.desktopChrome,
+}));
+
+vi.mock("../../hooks/useWindowFullscreen", () => ({
+  useWindowFullscreen: () => mocks.windowFullscreen,
 }));
 
 vi.mock("../../hooks/useIsMobile", () => ({
@@ -452,5 +459,55 @@ describe("ProjectWorkspaceLayout left sidebar slide motion", () => {
     fireEvent.animationEnd(openingWrap!);
     expect(openingWrap?.getAttribute("data-sidebar-motion")).toBe("open");
     expect(openingWrap?.className).not.toContain("octop-panel-enter-left");
+  });
+});
+
+describe("ProjectWorkspaceLayout macOS traffic light band reservation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.agents = [makeAgent("coder", "running")];
+    mocks.activeAgentId = "coder";
+    mocks.desktopChrome = "mac";
+    mocks.windowFullscreen = false;
+    mocks.store.loading = false;
+    mocks.store.workspaces = [];
+    mocks.store.agentThreads = {};
+    mocks.store.ungroupedThreads = [];
+    mocks.store.ungroupedTotal = 0;
+    mocks.store.prefs.activeWorkspaceId = null;
+    mocks.store.prefs.sidebarCollapsed = false;
+  });
+
+  it("reserves traffic light inset on chrome row in macOS windowed mode and drops it in fullscreen", () => {
+    const { container, rerender } = render(
+      <MemoryRouter initialEntries={["/projects"]}>
+        <ProjectWorkspaceLayout>
+          <div>main</div>
+        </ProjectWorkspaceLayout>
+      </MemoryRouter>,
+    );
+
+    expect(
+      container.querySelector<HTMLElement>(
+        '[data-slot="project-sidebar-chrome-row"]',
+      )?.style.paddingInlineStart,
+    ).toBe(chromeStartPadValue(8));
+
+    mocks.windowFullscreen = true;
+    rerender(
+      <MemoryRouter initialEntries={["/projects"]}>
+        <ProjectWorkspaceLayout>
+          <div>main</div>
+        </ProjectWorkspaceLayout>
+      </MemoryRouter>,
+    );
+
+    expect(
+      container.querySelector<HTMLElement>(
+        '[data-slot="project-sidebar-chrome-row"]',
+      )?.style.paddingInlineStart,
+    ).toBe("");
+    mocks.desktopChrome = "none";
+    mocks.windowFullscreen = false;
   });
 });

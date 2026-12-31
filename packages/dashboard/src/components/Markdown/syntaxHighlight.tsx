@@ -119,6 +119,7 @@ export function useShikiHighlight({
 
 export interface HighlightedCodeProps extends UseShikiHighlightOptions {
   className?: string;
+  showLineNumbers?: boolean;
 }
 
 export function HighlightedCode({
@@ -128,6 +129,7 @@ export function HighlightedCode({
   isStreaming = false,
   streamKey,
   className,
+  showLineNumbers,
 }: HighlightedCodeProps) {
   const highlighted = useShikiHighlight({
     language,
@@ -142,6 +144,7 @@ export function HighlightedCode({
       className={className}
       code={code}
       language={language || undefined}
+      showLineNumbers={showLineNumbers}
       styledLines={highlighted?.lines ?? null}
       foregroundColor={highlighted?.fg ?? null}
     />

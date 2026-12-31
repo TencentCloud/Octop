@@ -62,6 +62,7 @@ export interface UseChatInputSubmitParams {
   ) => void;
   onReclaimQueued?: (id: string) => QueuedChatItem | null;
   onSend: (text: string, attachments?: ChatAttachment[]) => void;
+  onSteer?: (text: string, attachments?: ChatAttachment[]) => void;
   onUserInput?: () => void;
   polishing: boolean;
   prevInitialTextRef: MutableRefObject<string | undefined>;
@@ -111,6 +112,7 @@ export function useChatInputSubmit<
   onReasoningChange,
   onReclaimQueued,
   onSend,
+  onSteer,
   onUserInput,
   polishing,
   prevInitialTextRef,
@@ -173,28 +175,28 @@ export function useChatInputSubmit<
     ],
   );
 
-  const submitMessage = useCallback(() => {
+  const prepareValidatedSubmission = useCallback(() => {
     const trimmed = text.trim();
-    if ((!trimmed && attachments.length === 0) || disabled) return;
+    if ((!trimmed && attachments.length === 0) || disabled) return null;
     const wireText = materializeSkillSlashes(trimmed, skillTokenRefs).trim();
 
     if (/^\/btw(?:\s|$)/i.test(wireText) && attachments.length > 0) {
       message.warning(
         t("upload.btwNoAttachments", "/btw 只带文字，附件请到侧聊里加"),
       );
-      return;
+      return null;
     }
 
     if (attachments.some((att) => att.status === "error")) {
       message.error(
         t("upload.removeFailedBeforeSend", "请先移除未能添加的附件"),
       );
-      return;
+      return null;
     }
 
     if (attachments.some((att) => att.status === "loading")) {
       message.info(t("upload.waitForUpload", "附件正在读取，请稍候再发送"));
-      return;
+      return null;
     }
 
     if (attachments.length > 0) {
@@ -210,19 +212,38 @@ export function useChatInputSubmit<
             "单条消息内联总容量超过 20 MB，请移除部分附件后再发送",
           ),
         );
-        return;
+        return null;
       }
     }
 
     const slashItem = matchSlashCommand(wireText);
     if (slashItem && slashItem.spec.client_action !== "none") {
       // Slash actions are never queued — run immediately or leave input alone.
-      if (isStreaming || holdSend) return;
+      if (isStreaming || holdSend) return null;
       runSlashCommand(slashItem);
-      return;
+      return null;
     }
     const ta = textareaRef.current;
     const prevHeight = ta ? ta.getBoundingClientRect().height : 0;
+    return { trimmed, wireText, prevHeight };
+  }, [
+    text,
+    attachments,
+    disabled,
+    skillTokenRefs,
+    matchSlashCommand,
+    isStreaming,
+    holdSend,
+    runSlashCommand,
+    textareaRef,
+    t,
+    visionSupported,
+  ]);
+
+  const submitMessage = useCallback(() => {
+    const prepared = prepareValidatedSubmission();
+    if (!prepared) return;
+    const { trimmed, wireText, prevHeight } = prepared;
 
     if ((isStreaming && !isTeam) || holdSend) {
       if (!onQueue) return;
@@ -251,17 +272,12 @@ export function useChatInputSubmit<
     onSend(wireText, attachments.length > 0 ? attachments : undefined);
     resetComposerAfterSubmit(prevHeight, trimmed);
   }, [
-    text,
-    attachments,
-    disabled,
-    skillTokenRefs,
-    matchSlashCommand,
+    prepareValidatedSubmission,
     isStreaming,
-    holdSend,
-    runSlashCommand,
-    textareaRef,
     isTeam,
+    holdSend,
     onQueue,
+    attachments,
     selectedSkillSlugs,
     selectedConnectors,
     selectedKnowledgeBaseIds,
@@ -272,7 +288,36 @@ export function useChatInputSubmit<
     t,
     resetComposerAfterSubmit,
     onSend,
-    visionSupported,
+  ]);
+
+  const steerMessage = useCallback(() => {
+    const prepared = prepareValidatedSubmission();
+    if (!prepared) return;
+    const { trimmed, wireText, prevHeight } = prepared;
+    const nextAttachments = attachments.length > 0 ? attachments : undefined;
+
+    if ((isStreaming && !isTeam) || holdSend) {
+      if (onSteer) {
+        onSteer(wireText, nextAttachments);
+        resetComposerAfterSubmit(prevHeight, trimmed);
+        return;
+      }
+      submitMessage();
+      return;
+    }
+
+    onSend(wireText, nextAttachments);
+    resetComposerAfterSubmit(prevHeight, trimmed);
+  }, [
+    prepareValidatedSubmission,
+    attachments,
+    isStreaming,
+    isTeam,
+    holdSend,
+    onSteer,
+    resetComposerAfterSubmit,
+    submitMessage,
+    onSend,
   ]);
 
   const handleReclaimQueued = useCallback(
@@ -450,6 +495,7 @@ export function useChatInputSubmit<
     handlePolish,
     handleReclaimQueued,
     showDrop,
+    steerMessage,
     submitMessage,
   };
 }

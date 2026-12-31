@@ -61,6 +61,7 @@ interface AssistantTurnViewProps {
   readAloud?: boolean;
   /** Turn outcome line (「已停止」etc.) placed above the action row. */
   turnNotice?: ReactNode;
+  hideAvatar?: boolean;
 }
 
 function hasProcessContent(
@@ -162,6 +163,7 @@ export default function AssistantTurnView({
   compactProcess = false,
   readAloud = true,
   turnNotice,
+  hideAvatar = false,
 }: AssistantTurnViewProps) {
   const { t } = useTranslation();
   const { activeAgentId } = useAgent((state) => ({
@@ -297,7 +299,9 @@ export default function AssistantTurnView({
             onAcpPermissionSelect={onAcpPermissionSelect}
             hideToolMedia={hasToolMedia}
             agentId={speakerAgentId}
-            showAvatar={firstSummaryIdx < 0 && trailingHasSummary}
+            showAvatar={
+              !hideAvatar && firstSummaryIdx < 0 && trailingHasSummary
+            }
           />
         </>
       ) : null}
@@ -317,7 +321,9 @@ export default function AssistantTurnView({
             message={toAnswerOnlyMessage(trailingSplit.answerMessage)}
             statusNotice={turnNotice}
             agentId={agentId}
-            showAvatar={firstSummaryIdx < 0 && !trailingHasSummary}
+            showAvatar={
+              !hideAvatar && firstSummaryIdx < 0 && !trailingHasSummary
+            }
             onRegenerate={onRegenerate}
             onDisableStreamUsage={onDisableStreamUsage}
             onEditUserMessage={onEditUserMessage}
@@ -336,6 +342,7 @@ export default function AssistantTurnView({
         messages={trailingSplit.errorMessages}
         agentId={agentId}
         showAvatar={
+          !hideAvatar &&
           firstSummaryIdx < 0 &&
           !trailingHasSummary &&
           !trailingSplit.answerMessage
@@ -428,7 +435,7 @@ export default function AssistantTurnView({
                   onAcpPermissionSelect={onAcpPermissionSelect}
                   hideToolMedia={hasToolMedia}
                   agentId={speakerAgentId}
-                  showAvatar={idx === firstSummaryIdx}
+                  showAvatar={!hideAvatar && idx === firstSummaryIdx}
                 />
               </>
             ) : null}
@@ -437,7 +444,7 @@ export default function AssistantTurnView({
                 <MessageBubble
                   message={toAnswerOnlyMessage(split.answerMessage)}
                   agentId={agentId}
-                  showAvatar={!showProcess}
+                  showAvatar={!hideAvatar && !showProcess}
                   groupPosition="only"
                   onRegenerate={onRegenerate}
                   onDisableStreamUsage={onDisableStreamUsage}
@@ -455,7 +462,7 @@ export default function AssistantTurnView({
             <TurnErrorBubbles
               messages={split.errorMessages}
               agentId={agentId}
-              showAvatar={!showProcess && !split.answerMessage}
+              showAvatar={!hideAvatar && !showProcess && !split.answerMessage}
               onRegenerate={onRegenerate}
               onDisableStreamUsage={onDisableStreamUsage}
               onEditUserMessage={onEditUserMessage}

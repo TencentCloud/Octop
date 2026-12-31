@@ -297,10 +297,16 @@ function AssistantProcessSummary({
 
   const elapsedSeconds = !isStreaming ? formatElapsedSeconds(durationMs) : null;
   const summaryText = elapsedSeconds
-    ? t("chat.replyElapsed", {
-        seconds: elapsedSeconds,
-        defaultValue: "耗时 {{seconds}} 秒",
-      })
+    ? toolCount > 0
+      ? t("chat.processSummaryToolsElapsed", {
+          tools: toolCount,
+          seconds: elapsedSeconds,
+          defaultValue: "已调用 {{tools}} 次工具，耗时 {{seconds}} 秒",
+        })
+      : t("chat.replyElapsed", {
+          seconds: elapsedSeconds,
+          defaultValue: "耗时 {{seconds}} 秒",
+        })
     : toolCount > 0 && thinkingCount > 0
       ? t("chat.processSummary", {
           tools: toolCount,

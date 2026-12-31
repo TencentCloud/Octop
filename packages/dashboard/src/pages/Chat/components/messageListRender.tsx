@@ -1,5 +1,6 @@
 import { forwardRef, type HTMLAttributes, type ReactNode } from "react";
 import { cn, ConversationContent } from "@octop/ui";
+import { isProjectRuntimeId } from "@/api/modules/workspaces";
 import type { HitlDecisionHandler } from "@/api/types/hitl";
 import type { ChatMessage } from "../hooks/useChat";
 import type { ComposerTagLookups } from "./UserMessageComposerTags";
@@ -19,6 +20,9 @@ export const MESSAGE_LIST_CLASS =
 export const MESSAGE_LIST_INNER_CLASS =
   "messageListInner box-border mx-auto w-full min-w-70 px-(--chat-column-pad-x,24px) max-md:[--chat-column-pad-x:var(--chat-column-pad-x-narrow,12px)] max-md:[--chat-msg-avatar-slot:36px] max-md:[--chat-msg-gutter:8px]";
 
+export const MESSAGE_LIST_NO_AVATAR_CLASS =
+  "[--chat-msg-avatar-slot:0px] [--chat-msg-gutter:0px] max-md:[--chat-msg-avatar-slot:0px] max-md:[--chat-msg-gutter:0px]";
+
 /** Virtualize long threads; short chats keep the simpler DOM path. */
 export const VIRTUALIZE_THRESHOLD = 30;
 
@@ -28,6 +32,7 @@ export const VIRTUOSO_START_INDEX = 1_000_000;
 export interface VirtuosoListContext {
   historyHeader: ReactNode;
   footer: ReactNode;
+  hideAvatars?: boolean;
 }
 
 type VirtuosoListProps = HTMLAttributes<HTMLDivElement> & {
@@ -36,7 +41,7 @@ type VirtuosoListProps = HTMLAttributes<HTMLDivElement> & {
 
 const VirtuosoList = forwardRef<HTMLDivElement, VirtuosoListProps>(
   function VirtuosoList(
-    { style, children, className, context: _context, ...props },
+    { style, children, className, context, ...props },
     ref,
   ) {
     return (
@@ -44,7 +49,12 @@ const VirtuosoList = forwardRef<HTMLDivElement, VirtuosoListProps>(
         ref={ref}
         {...props}
         style={style}
-        className={cn(MESSAGE_LIST_INNER_CLASS, "gap-0 py-0", className)}
+        className={cn(
+          MESSAGE_LIST_INNER_CLASS,
+          context?.hideAvatars && MESSAGE_LIST_NO_AVATAR_CLASS,
+          "gap-0 py-0",
+          className,
+        )}
       >
         {children}
       </ConversationContent>
@@ -60,7 +70,14 @@ export const virtuosoComponents: Components<MessageGroup, VirtuosoListContext> =
       context?.historyHeader ? <div>{context.historyHeader}</div> : null,
     Footer: ({ context }) =>
       context?.footer ? (
-        <div className={MESSAGE_LIST_INNER_CLASS}>{context.footer}</div>
+        <div
+          className={cn(
+            MESSAGE_LIST_INNER_CLASS,
+            context.hideAvatars && MESSAGE_LIST_NO_AVATAR_CLASS,
+          )}
+        >
+          {context.footer}
+        </div>
       ) : null,
   };
 
@@ -169,6 +186,9 @@ export function renderMessageGroup(
     lastUserGroupIndex: ctx.lastUserGroupIndex,
   });
 
+  const hideAvatars = Boolean(
+    ctx.projectStyle && isProjectRuntimeId(ctx.agentId),
+  );
   if (!group.isGroup || group.messages.length === 1) {
     const msg = group.messages[0];
     if (msg.role === "assistant") {
@@ -207,6 +227,7 @@ export function renderMessageGroup(
             shellCommandDisabled={ctx.shellCommandDisabled}
             shellCommandDisabledTitle={ctx.shellCommandDisabledTitle}
             compactProcess={ctx.compactProcess}
+            hideAvatar={hideAvatars}
             turnNotice={
               groupIndex === ctx.lastAssistantGroupIndex && afterLatestUser
                 ? ctx.turnNotice
@@ -237,6 +258,7 @@ export function renderMessageGroup(
             composerLookups={ctx.composerLookups}
             onEditUserMessage={ctx.onEditUserMessage}
             onWithdrawSteer={ctx.onWithdrawSteer}
+            hideAvatar={hideAvatars}
           />
         ) : (
           <MessageBubble
@@ -247,6 +269,7 @@ export function renderMessageGroup(
             onDisableStreamUsage={ctx.onDisableStreamUsage}
             onEditUserMessage={ctx.onEditUserMessage}
             onWithdrawSteer={ctx.onWithdrawSteer}
+            showAvatar={!hideAvatars}
           />
         )}
       </div>
@@ -298,6 +321,7 @@ export function renderMessageGroup(
         shellCommandDisabled={ctx.shellCommandDisabled}
         shellCommandDisabledTitle={ctx.shellCommandDisabledTitle}
         compactProcess={ctx.compactProcess}
+        hideAvatar={hideAvatars}
         turnNotice={
           groupIndex === ctx.lastAssistantGroupIndex && afterLatestUser
             ? ctx.turnNotice

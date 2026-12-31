@@ -17,6 +17,7 @@ import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser, useSetCurrentUser } from "../../hooks/useCurrentUser";
 import { useDesktopChromeStyle } from "../../hooks/useDesktopChrome";
 import { useIsMobile } from "../../hooks/useIsMobile";
+import { useWindowFullscreen } from "../../hooks/useWindowFullscreen";
 import { beginPointerDragSession } from "../../hooks/usePointerDragSession";
 import { useServerCapabilities } from "../../hooks/useServerCapabilities";
 import { useSlidePanelPhase } from "../../hooks/useSlidePanelPhase";
@@ -77,7 +78,8 @@ export default function ProjectWorkspaceLayout({
   const [searchParams] = useSearchParams();
   const isMobile = useIsMobile();
   const desktopChrome = useDesktopChromeStyle();
-  const reserveTrafficLightBand = desktopChrome === "mac";
+  const windowFullscreen = useWindowFullscreen();
+  const reserveTrafficLightBand = desktopChrome === "mac" && !windowFullscreen;
   const user = useCurrentUser();
   const setUser = useSetCurrentUser();
   const { mobileEnabled } = useServerCapabilities();

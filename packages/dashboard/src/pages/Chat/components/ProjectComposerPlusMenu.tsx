@@ -37,12 +37,21 @@ import {
   ComposerArtifactPicker,
   type SessionArtifactItem,
 } from "./ComposerArtifactPicker";
+import {
+  ProjectConversationModeMenu,
+  ProjectSessionModeMenu,
+} from "./ProjectModeMenu";
 
 const PLUS_BTN_CLASS =
   "relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-(--focus-accent) focus-visible:outline-offset-2";
 
 const FULL_ROW_CLASS =
-  "flex min-h-8 w-full max-w-none cursor-pointer items-center gap-2 rounded-[10px] px-2 py-1.5 text-[13px] leading-5 text-foreground";
+  "flex min-h-8 w-full max-w-none cursor-pointer items-center gap-2 rounded-[10px] px-2 py-1.5 text-[13px] leading-5 text-foreground/80";
+
+const MENU_ICON_CLASS =
+  "inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/75 [&>svg]:size-4";
+
+const MENU_META_CLASS = "min-w-0 truncate text-xs text-muted-foreground/70";
 
 interface ProjectComposerPlusMenuProps {
   t: TFunction;
@@ -63,9 +72,12 @@ interface ProjectComposerPlusMenuProps {
   ModeIcon: (props: { size?: number }) => ReactNode;
   showModePicker: boolean;
   showManagedModes: boolean;
+  sessionModes?: AcpSessionMode[];
   activeSessionMode?: AcpSessionMode;
   sessionMode: string;
   conversationMode: "ask" | "plan" | "craft";
+  onConversationModeChange?: (mode: "ask" | "plan" | "craft") => void;
+  onSessionModeChange?: (modeId: string) => void;
   showConnectorPicker: boolean;
   selectedConnectorCount: number;
   showKnowledgePicker: boolean;
@@ -106,9 +118,12 @@ export function ProjectComposerPlusMenu({
   ModeIcon,
   showModePicker,
   showManagedModes,
+  sessionModes,
   activeSessionMode,
   sessionMode,
   conversationMode,
+  onConversationModeChange,
+  onSessionModeChange,
   showConnectorPicker,
   selectedConnectorCount,
   showKnowledgePicker,
@@ -187,6 +202,7 @@ export function ProjectComposerPlusMenu({
       show: showConnectorPicker,
       icon: <Link2 size={16} />,
       label: t("connectors.chatPicker"),
+      meta: t("connectors.chatPickerDesc"),
       count: selectedConnectorCount,
     },
     {
@@ -194,6 +210,7 @@ export function ProjectComposerPlusMenu({
       show: showKnowledgePicker,
       icon: <BookOpen size={16} />,
       label: t("chat.knowledgePicker"),
+      meta: t("chat.knowledgePickerDesc"),
       count: selectedKnowledgeCount,
     },
     {
@@ -201,6 +218,7 @@ export function ProjectComposerPlusMenu({
       show: showSkillPicker,
       icon: <Sparkles size={16} />,
       label: t("chat.skillPicker"),
+      meta: t("chat.skillPickerDesc"),
       count: activeSkillCount,
     },
     {
@@ -208,6 +226,7 @@ export function ProjectComposerPlusMenu({
       show: showExpertPicker,
       icon: <GraduationCap size={16} />,
       label: t("chat.expertPicker"),
+      meta: t("chat.expertPickerDesc"),
       count: mentionedExpertCount,
       countClassName: "bg-[#d97706]",
     },
@@ -216,6 +235,7 @@ export function ProjectComposerPlusMenu({
       show: showSubagentPicker,
       icon: <Bot size={16} />,
       label: t("chat.subagentPicker"),
+      meta: t("chat.subagentPickerDesc"),
       count: mentionedSubagentCount,
       countClassName: "bg-[#0d9488]",
     },
@@ -226,6 +246,7 @@ export function ProjectComposerPlusMenu({
       key: "upload-file",
       icon: <Paperclip size={16} />,
       label: t("upload.addFilesOrPhotos", "添加文件或照片…"),
+      desc: t("upload.addFilesOrPhotosDesc", "上传本地文件或图片"),
       shortcut: "⌘U",
       onClick: () => {
         setPlusOpen(false);
@@ -240,6 +261,7 @@ export function ProjectComposerPlusMenu({
       key: "upload-folder",
       icon: <FolderUp size={16} />,
       label: t("upload.addFolder", "添加文件夹…"),
+      desc: t("upload.addFolderDesc", "上传整个文件夹"),
       onClick: () => {
         setPlusOpen(false);
         closeCompactPicker();
@@ -253,6 +275,7 @@ export function ProjectComposerPlusMenu({
       key: "add-artifact",
       icon: <Package size={16} />,
       label: t("upload.addArtifact", "添加产物…"),
+      desc: t("upload.addArtifactDesc", "引用会话生成的产物"),
       onClick: () => openCompactPicker("artifact"),
       testId: "project-plus-add-artifact",
       disabled: false,
@@ -265,6 +288,7 @@ export function ProjectComposerPlusMenu({
       key: "mention-file",
       icon: <AtSign size={16} />,
       label: t("upload.mentionFile", "提及文件"),
+      desc: t("upload.mentionFileDesc", "引用工作区文件"),
       shortcut: "@",
       onClick: () => {
         setPlusOpen(false);
@@ -277,6 +301,7 @@ export function ProjectComposerPlusMenu({
       key: "command",
       icon: <Terminal size={16} />,
       label: t("upload.command", "命令"),
+      desc: t("upload.commandDesc", "运行斜杠命令"),
       shortcut: "/",
       onClick: () => {
         setPlusOpen(false);
@@ -298,6 +323,32 @@ export function ProjectComposerPlusMenu({
           isRemoteOffline={isRemoteOffline}
           onSelectArtifact={(path, filename, isDir) => {
             onSelectArtifact?.(path, filename, isDir);
+            setPlusOpen(false);
+            closeCompactPicker();
+          }}
+        />
+      );
+    }
+    if (pickerKey === "mode") {
+      if (showManagedModes) {
+        return (
+          <ProjectSessionModeMenu
+            modes={sessionModes ?? []}
+            modeId={sessionMode}
+            language={language}
+            onChange={(modeId) => {
+              onSessionModeChange?.(modeId);
+              setPlusOpen(false);
+              closeCompactPicker();
+            }}
+          />
+        );
+      }
+      return (
+        <ProjectConversationModeMenu
+          conversationMode={conversationMode}
+          onChange={(mode) => {
+            onConversationModeChange?.(mode);
             setPlusOpen(false);
             closeCompactPicker();
           }}
@@ -341,12 +392,11 @@ export function ProjectComposerPlusMenu({
                   className={FULL_ROW_CLASS}
                   onClick={action.onClick}
                 >
-                  <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4">
-                    {action.icon}
-                  </span>
-                  <span className="font-medium">{action.label}</span>
+                  <span className={MENU_ICON_CLASS}>{action.icon}</span>
+                  <span className="shrink-0 font-normal">{action.label}</span>
+                  <span className={MENU_META_CLASS}>{action.desc}</span>
                   {action.shortcut ? (
-                    <span className="ml-auto text-xs text-muted-foreground">
+                    <span className="ml-auto shrink-0 text-xs text-muted-foreground/70">
                       {action.shortcut}
                     </span>
                   ) : null}
@@ -362,11 +412,10 @@ export function ProjectComposerPlusMenu({
                   className={FULL_ROW_CLASS}
                   onClick={action.onClick}
                 >
-                  <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4">
-                    {action.icon}
-                  </span>
-                  <span className="font-medium">{action.label}</span>
-                  <span className="ml-auto text-xs text-muted-foreground">
+                  <span className={MENU_ICON_CLASS}>{action.icon}</span>
+                  <span className="shrink-0 font-normal">{action.label}</span>
+                  <span className={MENU_META_CLASS}>{action.desc}</span>
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground/70">
                     {action.shortcut}
                   </span>
                 </MenuItem>
@@ -384,10 +433,8 @@ export function ProjectComposerPlusMenu({
                       className={FULL_ROW_CLASS}
                       onClick={() => openCompactPicker(item.key)}
                     >
-                      <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4">
-                        {item.icon}
-                      </span>
-                      <span className="font-medium">{item.label}</span>
+                      <span className={MENU_ICON_CLASS}>{item.icon}</span>
+                      <span className="shrink-0 font-normal">{item.label}</span>
                       {item.count ? (
                         <PlusMenuCount
                           count={item.count}
@@ -395,9 +442,7 @@ export function ProjectComposerPlusMenu({
                         />
                       ) : null}
                       {item.meta ? (
-                        <span className="min-w-0 truncate text-muted-foreground">
-                          {item.meta}
-                        </span>
+                        <span className={MENU_META_CLASS}>{item.meta}</span>
                       ) : null}
                     </MenuItem>
                   ))}

@@ -66,12 +66,67 @@ describe("Markdown CodeBlock integration", () => {
     expect(onRun).toHaveBeenCalledWith("echo hi");
   });
 
+  it("shows line numbers for fenced code languages and omits them for non-code blocks", () => {
+    const md = [
+      "```ts",
+      "const a = 1;",
+      "```",
+      "",
+      "```python",
+      "x = 1",
+      "```",
+      "",
+      "```json",
+      '{"a": 1}',
+      "```",
+      "",
+      "```",
+      "untagged",
+      "```",
+      "",
+      "```bash",
+      "echo hi",
+      "```",
+      "",
+      "```text",
+      "plain text",
+      "```",
+      "",
+      "```markdown",
+      "# title",
+      "```",
+      "",
+      "```diff",
+      "+added",
+      "```",
+    ].join("\n");
+
+    const { container } = render(<Markdown content={md} />);
+    const blocks = Array.from(
+      container.querySelectorAll('[data-slot="code-block"]'),
+    );
+    expect(blocks).toHaveLength(8);
+
+    // ts, python, json have line numbers
+    for (const block of blocks.slice(0, 3)) {
+      expect(block).toHaveAttribute("data-numbers", "true");
+      expect(block.querySelectorAll(".octop-code__ln")).toHaveLength(1);
+    }
+
+    // untagged, bash, text, markdown, diff omit line numbers
+    for (const block of blocks.slice(3)) {
+      expect(block).not.toHaveAttribute("data-numbers");
+      expect(block.querySelectorAll(".octop-code__ln")).toHaveLength(0);
+    }
+  });
+
   it("skips CodeBlock header/status and respects line boundaries in findTextRanges", () => {
     const md = "```ts\nconst foo = 1;\nconst bar = 2;\n```";
     const { container } = render(<Markdown content={md} />);
 
     expect(findTextRanges(container, "TypeScript")).toHaveLength(0);
     expect(findTextRanges(container, "Copy")).toHaveLength(0);
+    expect(findTextRanges(container, "1const")).toHaveLength(0);
     expect(findTextRanges(container, "const foo")).toHaveLength(1);
     expect(findTextRanges(container, "1;const")).toHaveLength(0);
   });

@@ -41,10 +41,12 @@ import { prependAnchorShift } from "../utils/prependAnchor";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import * as chatStore from "../hooks/chatStore";
 import { shouldBlockHistoryRefresh } from "../hooks/wsResumeGate";
+import { isProjectRuntimeId } from "@/api/modules/workspaces";
 import {
   type GroupRenderContext,
   MESSAGE_LIST_CLASS,
   MESSAGE_LIST_INNER_CLASS,
+  MESSAGE_LIST_NO_AVATAR_CLASS,
   type MessageListProps,
   TURN_INSET_CLASS,
   VIRTUALIZE_THRESHOLD,
@@ -701,6 +703,7 @@ function MessageListInner(
     [historyHasNewer, onLoadNewerHistory, t],
   );
 
+  const hideAvatars = Boolean(projectStyle && isProjectRuntimeId(agentId));
   const footer = useMemo(
     () => (
       <>
@@ -712,7 +715,7 @@ function MessageListInner(
               showElapsed={isAwaitingAssistantReply}
               membersOnly={generatingMembersOnly}
               speakerNames={liveSpeakerNames}
-              showAvatar={isAwaitingAssistantReply}
+              showAvatar={isAwaitingAssistantReply && !hideAvatars}
               agentId={agentId}
             />
           </div>
@@ -734,6 +737,7 @@ function MessageListInner(
       generatingMembersOnly,
       liveSpeakerNames,
       agentId,
+      hideAvatars,
       fallbackTurnNotice,
       turnStatusNotice,
       refreshFooter,
@@ -751,8 +755,9 @@ function MessageListInner(
     () => ({
       historyHeader,
       footer: hasFooter ? footer : null,
+      hideAvatars,
     }),
-    [historyHeader, hasFooter, footer],
+    [historyHeader, hasFooter, footer, hideAvatars],
   );
 
   // History first paint uses a loading spinner with no scroll node. When messages
@@ -855,7 +860,11 @@ function MessageListInner(
       ) : (
         <div className={MESSAGE_LIST_CLASS} ref={bindNonVirtualScroller}>
           <ConversationContent
-            className={cn(MESSAGE_LIST_INNER_CLASS, "gap-0 py-0")}
+            className={cn(
+              MESSAGE_LIST_INNER_CLASS,
+              hideAvatars && MESSAGE_LIST_NO_AVATAR_CLASS,
+              "gap-0 py-0",
+            )}
           >
             {historyHeader}
             {messageGroups.map((group, groupIndex) => (

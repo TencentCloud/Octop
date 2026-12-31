@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { cn } from "@octop/ui";
-import { GitBranch } from "lucide-react";
+import { Folder, GitBranch } from "lucide-react";
 import type { OctopAgent } from "@/context/AgentContext";
 import type { TokenUsage } from "@/api/types";
 import type { WorkspaceRecord } from "@/api/modules/workspaces";
@@ -84,6 +84,17 @@ export function ProjectComposerFooter({
   const gitLabel = gitStatus?.branch
     ? `${gitStatus.branch} · ${gitStatusText}`
     : gitStatusText;
+  const expertWorkspaceName = activeAgent?.name?.trim() || "";
+  const expertWorkspaceLabel =
+    !showWorkspacePicker && expertWorkspaceName
+      ? t(
+          "project.composer.expertWorkspace",
+          `${expertWorkspaceName}的工作区`,
+          {
+            name: expertWorkspaceName,
+          },
+        )
+      : "";
 
   return (
     <>
@@ -101,6 +112,23 @@ export function ProjectComposerFooter({
             onSelectWorkspace={onSelectWorkspace}
             onAddWorkspace={onAddWorkspace}
           />
+        )}
+
+        {expertWorkspaceLabel && (
+          <span
+            data-testid="project-composer-expert-workspace"
+            title={expertWorkspaceLabel}
+            aria-label={expertWorkspaceLabel}
+            className="inline-flex h-6 min-w-6 max-w-56 shrink items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground @max-[280px]/composer-footer:shrink-0 @max-[280px]/composer-footer:gap-0"
+          >
+            <Folder
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="truncate @max-[280px]/composer-footer:hidden">
+              {expertWorkspaceLabel}
+            </span>
+          </span>
         )}
 
         {gitEnabled && activeWorkspace && gitStatus?.branch && (

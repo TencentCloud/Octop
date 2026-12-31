@@ -51,6 +51,8 @@ export interface ChatInputProps {
   queuedItems?: QueuedChatItem[];
   onRemoveQueued?: (id: string) => void;
   onReclaimQueued?: (id: string) => QueuedChatItem | null;
+  onReorderQueued?: (fromIndex: number, toIndex: number) => void;
+  onSteer?: (text: string, attachments?: ChatAttachment[]) => void;
   onSteerQueued?: (id: string) => void;
   onCancel: () => void;
   onNewChat: () => void;
