@@ -47,7 +47,7 @@ def test_fresh_init_creates_search_schema(tmp_path: Path) -> None:
             "SELECT lease_name FROM search_worker_lease WHERE lease_name = 'search_index_worker'"
         ).fetchone()
         artifacts = {row["name"] for row in conn.execute("PRAGMA table_info(threads)").fetchall()}
-    assert version == 37
+    assert version == 38
     assert lease is not None
     assert "artifacts" in artifacts
     db.close()
@@ -72,7 +72,7 @@ def test_search_schema_upgrade_and_repair(tmp_path: Path, version: int) -> None:
     assert "search_index_outbox" in names
     assert {"generation", "write_version"}.issubset(_projection_cols(db))
     with db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 37
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 38
         assert (
             conn.execute(
                 "SELECT COUNT(*) FROM search_worker_lease WHERE lease_name = 'search_index_worker'"

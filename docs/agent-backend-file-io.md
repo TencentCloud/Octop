@@ -244,7 +244,7 @@ do not collapse host abs before calling BackendWorkspace.
 
 ## 13. Docker sandbox backend
 
-需要把 agent 的文件系统工具与 `execute` 隔离到 Docker 容器时，配置 harness `type: "docker"`（需 `octop-harness[docker]`，本机 Docker daemon 可用）。
+需要把 agent 的文件系统工具与 `execute` 隔离到 Docker 容器时，配置 harness `type: "docker"`（需 `octop-harness[docker]`）。默认连接本机 Docker daemon（或进程环境里的 `DOCKER_HOST`）；命名存储后端也可填写远端 API 地址。
 
 宿主 ``workspace_dir`` 在**创建专家时**写入 ``config_json.workspace_dir``（默认
 ``{OCTOP_HOME}/agents/<agent_id>/``；创建时可覆盖）。**所有 backend 类型**共用这
@@ -254,6 +254,7 @@ do not collapse host abs before calling BackendWorkspace.
 |---------|--------------|------------------------|
 | ``local_shell`` / ``filesystem`` | 通常对齐该目录（或 ``root_dir``） | sessions / memory / checkpoints |
 | ``docker`` | 容器内**同名绝对路径**（不 bind-mount） | 同上 |
+| ``cubesandbox`` / ``e2b_compat`` / ``opensandbox`` | 沙箱内**同名** ``workspace_dir``（`root` 为沙箱 `/`；不 bind-mount） | 同上 |
 | 对象存储等 | 远端对象；本地物化/缓存按 backend | 同上 |
 
 自动压缩与 `/compact` 把被挤出的原文写到
@@ -264,7 +265,7 @@ do not collapse host abs before calling BackendWorkspace.
 容器内 ``/conversation_history/``。自动压缩在写失败时仍继续摘要
 （``file_path=None``）；``/compact`` 写失败则整次失败，不改对话状态。
 
-Harness 侧只认调用方传入的 ``workspace_dir``；Docker 默认把它镜像成容器内工作区根。
+Harness 侧只认调用方传入的 ``workspace_dir``。Docker 与 Cube / E2B / OpenSandbox 都把它作为沙箱内专家工作区根；sessions / memory / checkpoints 仍写在宿主机同一路径。`user` 作用域共用沙箱实例，但各专家工作区路径不同，互不重叠。
 
 ### 直接写在 agent `config_json.backend`
 
@@ -275,7 +276,7 @@ Harness 侧只认调用方传入的 ``workspace_dir``；Docker 默认把它镜�
     "image": "python:3.12-slim",
     "sandbox_scope": "agent",
     "sandbox_prefix": "octop_sandbox",
-    "allow_network": false,
+    "allow_network": true,
     "memory": "512m"
   }
 }
@@ -303,7 +304,12 @@ Harness 侧只认调用方传入的 ``workspace_dir``；Docker 默认把它镜�
 ### 或经 storage_backends（`kind=docker`）+ named 引用
 
 - `bucket` 或 `config_json.image`：镜像名（必填）
+- `endpoint`：可选 Docker API 地址，例如 `tcp://10.0.0.8:2376`。留空则使用本机 daemon / `DOCKER_HOST`
+- `config_json.tls_cert_path`：仅远端 Docker API 使用的可选 TLS 证书目录，内含 `ca.pem`、`cert.pem`、`key.pem`。本机 `from_env` 模式不需要
 - Admin 表单可配 `sandbox_scope` / `sandbox_prefix` / `sandbox_id` / `username`，写入 `config_json`
+- 配置抽屉提供表单 / JSON 两种视图。未填远端地址时检测本机 Docker，并给出一键安装、安装命令和 Octop 提示词；填写远端地址后改为提示用探测验证该 API
+- 连接字段只信任命名存储后端；专家内联配置里的 `base_url` / `docker_host` / TLS 路径会被丢掉
+- 创建或重连容器时，Octop 用 `sandbox_bindings` 表加锁，避免多进程同时创建同名容器。容器名仍由 `sandbox_scope` + `sandbox_prefix` 决定，不靠表中的 `sandbox_id` 重连。绑定键包含 Docker API 地址，本机为 `local`
 - 其余可选：`allow_network`、`memory`、`cpus`、`pids_limit`、`command_timeout`、`volumes` 等。Octop 直接跑在宿主机上时 `volumes` 会被忽略 |
 
 ```json
@@ -318,7 +324,7 @@ Harness 侧只认调用方传入的 ``workspace_dir``；Docker 默认把它镜�
 - **沙箱 FS**：`ls` / `read` / `write` / `execute` 都在容器内，经 Docker Python SDK 完成
 - **专家工作区**（专家页文件树 / SOUL.md 等）始终可预览；走 agent backend API（Docker 时即该专家对应容器内同名路径）
 - **Admin 存储浏览**（`/admin/backend`）：`previewable` 控制；Docker 默认仅 `fixed` 可浏览；`agent`/`user` 按钮置灰，仍可用「探测」验证连通性（test 沙箱）
-- 默认 `allow_network=false`；需要 pip/curl 时显式打开
+- 默认 `allow_network=true`，容器可访问网络；需要隔离时在 JSON 里设为 `false`
 - 启动前会确认镜像在本地；缺失则尝试 pull
 - Admin 启用 Docker 存储后端或点「测试可用性」时会自动拉取镜像
 - storage backend 浏览 API 支持 docker kind（`previewable` 时）；探测走 test id 沙箱
@@ -326,16 +332,39 @@ Harness 侧只认调用方传入的 ``workspace_dir``；Docker 默认把它镜�
 
 ### CubeSandbox（`kind=cubesandbox`）
 
-- `bucket`：模板 ID
-- `config_json.sandbox_scope`：`agent`（默认，每个专家一个沙箱）或 `user`（同一所有者共用，身份是用户 ID）。保存时同步写入 `octop_scope`。`fixed` 只属于 Docker，Cube 会退回 `agent`
-- 启动专家时 Octop 覆盖 `octop_user` / `octop_agent`，并丢掉配置里的 `api_url`、`api_key`、`lock_dsn`
-- 连接只来自 Octop 进程环境：`CUBE_API_URL`（或 `E2B_API_URL`）、`CUBE_API_KEY`、托管锁 `OCTOP_CUBESANDBOX_LOCK_DSN`。可选工作区备份 `OCTOP_CUBE_WORKSPACE_BACKUP`。Cube 是远程服务，抽屉不检测本机环境
+- `endpoint`：Cube API URL（对应 `E2B_API_URL` / `CUBE_API_URL`）。本机一键安装默认 `http://127.0.0.1:3000`
+- `secret_key`：API Key（对应 `E2B_API_KEY`）。SDK 要求非空，本地部署可填 `e2b_000000`
+- `bucket`：模板 ID（`CUBE_TEMPLATE_ID`）
+- `config_json.ssl_cert_file`：可选。mkcert CA 根证书路径（`SSL_CERT_FILE`）；默认留空，仅在沙箱 HTTPS 需要该 CA 时填写
+- `config_json.sandbox_scope`：`agent`（默认，每个专家一个沙箱）或 `user`（同一所有者共用一个沙箱，身份是用户 ID）。两种作用域下，guest 工作区都使用该专家的 `workspace_dir`。保存时同步写入 `octop_scope`。`fixed` 只属于 Docker，Cube 会退回 `agent`
+- 启动专家时 Octop 覆盖 `octop_user` / `octop_agent`，并把已绑定的 `sandbox_id` 注入运行时。首次启动会创建沙箱并把 ID 写入 `sandbox_bindings`；之后按该 ID 重连。升级前已存在、仅带 metadata 的沙箱仍会按 `octop_user` / `octop_agent` 找回并补记 ID。内联专家配置里的 `api_url`、`api_key` 仍会被丢掉；命名存储后端上的连接字段视为管理员配置，会注入到运行时。项目沙箱同样注入这些连接字段，并用 `workspace_id` 作为绑定身份
+- 进程环境仍可作为回退：`CUBE_API_URL`（或 `E2B_API_URL`）、`CUBE_API_KEY`。可选工作区备份 `OCTOP_CUBE_WORKSPACE_BACKUP`
+- Admin 配置抽屉提供表单 / JSON 两种视图，并检测本机 Cube API，给出一键安装、安装命令和 Octop 提示词。快速开始见 https://cubesandbox.com/zh/guide/quickstart
+- 表单可浏览 Octop 主机上的 CA 证书文件，并通过 Cube `GET /templates` 拉取模板列表；接口不可用时仍可手动填写模板 ID
 
 ### E2B 兼容（`kind=e2b_compat`）
 
+- `endpoint`：API URL。官方云可留空，SDK 默认 `https://api.e2b.app`
+- `secret_key`：API Key。在 [E2B 控制台](https://console.e2b.dev) 创建，说明见 https://docs.e2b.dev/api-key
+- `region`：沙箱域名（可选），官方云默认 `e2b.app`
 - `bucket`：模板 ID（可选，不填使用服务端默认模板）
 - `config_json.lifecycle`：`ephemeral`（默认，按需创建并在关闭时销毁）或 `persistent`（持久化，按 `sandbox_scope` 复用）
-- `config_json.sandbox_scope`：仅 `persistent` 生效，`agent`（默认，每个专家一个沙箱）或 `user`（同一所有者共用）。保存时同步写入 `octop_scope`
-- 启动专家时 Octop 仅保留业务字段（`template`、`timeout`、`command_timeout`、`workspace_dir`、`auto_pause`、`octop_backend`），丢弃配置里的 `api_url`、`api_key`、`domain`、`headers`、`lock_dsn`，并在 `persistent` 模式下覆盖 `octop_user` / `octop_agent` / `octop_scope`
-- 连接只来自 Octop 进程环境：`E2B_API_URL`、`E2B_API_KEY`、`E2B_DOMAIN`，可选跨 Pod 持久锁 `OCTOP_E2B_COMPAT_LOCK_DSN`（未配置时回退到进程内线程锁）
+- `config_json.sandbox_scope`：仅 `persistent` 生效，`agent`（默认，每个专家一个沙箱）或 `user`（同一所有者共用一个沙箱）。两种作用域下，guest 工作区都使用该专家的 `workspace_dir`。保存时同步写入 `octop_scope`
+- 启动专家时 Octop 仅保留业务字段（`template`、`timeout`、`command_timeout`、`auto_pause`、`octop_backend`），丢弃内联配置里的 `api_url`、`api_key`、`domain`、`headers`、`lock_dsn`、`workspace_dir`，并在 `persistent` 模式下覆盖 `octop_user` / `octop_agent` / `octop_scope`。guest 工作区由专家 `workspace_dir` 在 resolve 时填入
+- 命名存储后端上的 `endpoint` / `secret_key` / `region` 视为管理员配置，会注入运行时。进程环境 `E2B_API_URL`、`E2B_API_KEY`、`E2B_DOMAIN` 仍可作为回退
+- 持久沙箱与 Cube 共用 `sandbox_bindings`：首次启动抢锁、创建并把 ID 写入数据库，之后按该 ID 重连。不再使用 `OCTOP_E2B_COMPAT_LOCK_DSN`
+- Admin 配置抽屉提供表单 / JSON 两种视图，并给出控制台、API Key 文档和快速开始链接。快速开始见 https://docs.e2b.dev/quickstart
+
+### OpenSandbox（`kind=opensandbox`）
+
+- `bucket`：镜像名，默认 `python:3.12`
+- `endpoint`：服务域名，默认 `localhost:8080`
+- `secret_key`：API Key（服务端配置了 `server.api_key` 时必填）
+- `region`：协议，`http` 或 `https`
+- `config_json.lifecycle`：命名后端默认 `persistent`（停止后保留，按绑定 ID 重连）；也可设为 `ephemeral`（停止时销毁）
+- `config_json.sandbox_scope`：仅 `persistent` 生效，`agent`（每个专家一个沙箱）或 `user`（同一所有者共用一个沙箱）。两种作用域下，guest 工作区都使用该专家的 `workspace_dir`
+- 启动专家时 Octop 在 `persistent` 模式下覆盖 `octop_user` / `octop_agent` / `octop_scope`
+- 持久沙箱与 Cube / E2B / Docker 共用 `sandbox_bindings` 锁和 ID
+- Admin 配置抽屉提供表单 / JSON 两种视图，并检测本机 `http://127.0.0.1:8080/health`，给出启动命令和 Octop 提示词。安装见 https://github.com/opensandbox-group/OpenSandbox/blob/main/docs/getting-started/installation.md ，主页 https://open-sandbox.ai
+- 本机快速开始：先保证 Docker 可用，再执行 `uvx opensandbox-server init-config ~/.sandbox.toml --example docker` 和 `uvx opensandbox-server`
 

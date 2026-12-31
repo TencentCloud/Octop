@@ -2599,6 +2599,26 @@ def _ensure_knowledge_document_source_url_schema(db: DatabasePool) -> None:
     _ensure_column(db, "knowledge_documents", "source_url", "TEXT NOT NULL DEFAULT ''")
 
 
+def _ensure_sandbox_bindings_schema(db: DatabasePool) -> None:
+    """Persist sandbox IDs and bind/create leases (v36). Idempotent."""
+    until = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    ts = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    with db.transaction() as conn:
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS sandbox_bindings (
+              bind_key    TEXT PRIMARY KEY,
+              sandbox_id  TEXT NOT NULL DEFAULT '',
+              lease_owner TEXT,
+              lease_token TEXT,
+              lease_until {until},
+              created_at  {ts} NOT NULL,
+              updated_at  {ts} NOT NULL
+            )
+            """
+        )
+
+
 def _ensure_knowledge_parent_path_schema(db: DatabasePool, *, upgrade: bool = False) -> None:
     """Backfill once on upgrade or after a legacy table rebuild, never on normal startup."""
     has_column = "parent_path" in _table_columns(db, "knowledge_documents")
@@ -2614,17 +2634,17 @@ def _ensure_knowledge_parent_path_schema(db: DatabasePool, *, upgrade: bool = Fa
 
 
 def _ensure_knowledge_blobs_schema(db: DatabasePool, *, upgrade: bool = False) -> None:
-    """Repair a skipped v36 column and the PostgreSQL-only binary store."""
+    """Repair a skipped v37 column and the PostgreSQL-only binary store."""
     has_column = "blob_key" in _table_columns(db, "knowledge_documents")
     if has_column and not upgrade and db.dialect == "sqlite":
         return
-    _apply_knowledge_column_migration(db, "036_knowledge_blobs", has_column, upgrade)
+    _apply_knowledge_column_migration(db, "037_knowledge_blobs", has_column, upgrade)
 
 
 def _ensure_knowledge_jobs_schema(db: DatabasePool, *, upgrade: bool = False) -> None:
-    """Repair skipped v37 DDL even when the recorded version is already current."""
+    """Repair skipped v38 DDL even when the recorded version is already current."""
     has_column = "generation" in _table_columns(db, "knowledge_documents")
-    _apply_knowledge_column_migration(db, "037_knowledge_jobs", has_column, upgrade)
+    _apply_knowledge_column_migration(db, "038_knowledge_jobs", has_column, upgrade)
 
 
 def _apply_knowledge_column_migration(
@@ -2824,6 +2844,14 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_turn_result_schema(db)
             if max_version >= 33:
                 _ensure_global_thread_search_schema(db)
+            if max_version >= 35:
+                _ensure_project_workspaces_schema(db)
+            if max_version >= 36:
+                _ensure_sandbox_bindings_schema(db)
+            if max_version >= 37:
+                _ensure_knowledge_blobs_schema(db)
+            if max_version >= 38:
+                _ensure_knowledge_jobs_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
             return
@@ -2884,6 +2912,14 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
         _ensure_turn_result_schema(db)
     if max_version >= 33:
         _ensure_global_thread_search_schema(db)
+    if max_version >= 35:
+        _ensure_project_workspaces_schema(db)
+    if max_version >= 36:
+        _ensure_sandbox_bindings_schema(db)
+    if max_version >= 37:
+        _ensure_knowledge_blobs_schema(db)
+    if max_version >= 38:
+        _ensure_knowledge_jobs_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
 
@@ -3480,9 +3516,14 @@ def run_migrations(db: DatabasePool) -> None:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
         if version == 36:
-            _ensure_knowledge_blobs_schema(db, upgrade=True)
+            _ensure_sandbox_bindings_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
         if version == 37:
+            _ensure_knowledge_blobs_schema(db, upgrade=True)
+            continue
+        if version == 38:
             _ensure_knowledge_jobs_schema(db, upgrade=True)
             continue
         if db.dialect == "postgresql":
@@ -3553,6 +3594,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_invite_redemptions_schema(db)
     _ensure_invite_expert_template_schema(db)
     _ensure_tailscale_runtime_schema(db)
+    _ensure_sandbox_bindings_schema(db)
     _ensure_usage_log_preserve_history_schema(db)
     _ensure_project_workspaces_schema(db)
     _grant_default_nav_permissions(db)

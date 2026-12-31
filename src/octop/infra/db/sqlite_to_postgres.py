@@ -177,14 +177,14 @@ def _transfer(source: sqlite3.Connection, conn: psycopg.Connection[Any]) -> dict
         row[0]
         for row in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     }
-    # PostgreSQL keeps search docs and v36 knowledge bytes in PG-only tables.
+    # PostgreSQL keeps search docs and v37 knowledge bytes in PG-only tables.
     if (
         target_tables - tables != {"thread_search_docs", "knowledge_blobs"}
         or tables - target_tables
     ):
         raise MigrationError("schema")
     version = conn.execute("SELECT version FROM _schema_version").fetchone()
-    # v37 jobs are portable. Search docs and v36 knowledge bytes stay PG-only.
+    # v38 jobs are portable. Search docs and v37 knowledge bytes stay PG-only.
     if (
         "knowledge_jobs" not in tables
         or not version

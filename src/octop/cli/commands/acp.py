@@ -240,9 +240,7 @@ async def _run_acp_server(*, agent_id: str | None, debug: bool) -> None:
     try:
         # initialize does not need a live harness. The first prompt or load
         # waits until the default expert has finished booting.
-        # experts / resolve_harness require the harness multi-expert ACP API.
-        # Until that release is pinned, silence mypy against the published stub.
-        await run_harness_acp_server(  # type: ignore[call-arg]
+        await run_harness_acp_server(
             None,
             agent_id=aid,
             experts=experts,

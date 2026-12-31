@@ -268,6 +268,7 @@ def resolve_project_workspace(
     storage_backend_repo: Any | None = None,
     user_repo: Any | None = None,
     policy_repo: Any | None = None,
+    sandbox_binding_repo: Any | None = None,
     instantiate_backend: bool = True,
 ) -> ResolvedProjectWorkspace:
     """Resolve a :class:`WorkspaceRow` into backend spec, live BackendWorkspace, and capabilities."""
@@ -384,6 +385,14 @@ def resolve_project_workspace(
                 "octop_agent": ws_row.workspace_id,
                 **_cube_workspace_backup_from_env(),
             }
+            merged.setdefault(
+                "workspace_dir",
+                (ws_row.location or f"/workspaces/{ws_row.workspace_id}").strip()
+                or f"/workspaces/{ws_row.workspace_id}",
+            )
+            from octop.infra.backend.cube_spec import cube_connection_from_row
+
+            merged.update(cube_connection_from_row(sb_row))
         elif sb_kind == "e2b_compat":
             allowed_e2b = {
                 "template",
@@ -415,8 +424,44 @@ def resolve_project_workspace(
                 merged["octop_scope"] = harness_scope
                 merged["octop_user"] = str(ws_row.user_id)
                 merged["octop_agent"] = ws_row.workspace_id
-                if harness_scope == "user":
-                    merged.setdefault("workspace_dir", f"/workspaces/{ws_row.workspace_id}")
+            merged.setdefault(
+                "workspace_dir",
+                (ws_row.location or f"/workspaces/{ws_row.workspace_id}").strip()
+                or f"/workspaces/{ws_row.workspace_id}",
+            )
+            for key in ("api_url", "api_key", "domain"):
+                value = base_spec.get(key)
+                if value:
+                    merged[key] = value
+        elif sb_kind == "opensandbox":
+            from octop_harness.backends.opensandbox_sandbox import opensandbox_spec_lifecycle
+
+            lifecycle = opensandbox_spec_lifecycle(
+                {
+                    "lifecycle": overrides.get("lifecycle")
+                    or base_spec.get("lifecycle")
+                    or "persistent",
+                }
+            )
+            merged = {
+                **base_spec,
+                "lifecycle": lifecycle,
+            }
+            if lifecycle == "persistent":
+                raw_scope = (
+                    str(overrides.get("sandbox_scope") or base_spec.get("octop_scope") or "project")
+                    .strip()
+                    .lower()
+                )
+                harness_scope = "user" if raw_scope == "user" else "agent"
+                merged["octop_scope"] = harness_scope
+                merged["octop_user"] = str(ws_row.user_id)
+                merged["octop_agent"] = ws_row.workspace_id
+            merged.setdefault(
+                "workspace_dir",
+                (ws_row.location or f"/workspaces/{ws_row.workspace_id}").strip()
+                or f"/workspaces/{ws_row.workspace_id}",
+            )
         else:
             merged = {
                 **base_spec,
@@ -429,13 +474,38 @@ def resolve_project_workspace(
             can_exec_shell=True,
             can_git=True,
             can_terminal=False,
-            is_cluster_shared=(sb_kind != "docker"),
+            is_cluster_shared=(
+                sb_kind != "docker"
+                or bool(
+                    str(
+                        (base_spec or {}).get("base_url")
+                        or (base_spec or {}).get("docker_host")
+                        or ""
+                    ).strip()
+                )
+            ),
             execution_mode="sandbox",
         )
+        from octop.infra.backend.sandbox_bind import (
+            hold_sandbox_bind,
+            inject_persisted_sandbox_id,
+            persist_sandbox_id_from_backend,
+            persistent_sandbox_bind_key,
+        )
+
+        bind_key = persistent_sandbox_bind_key(
+            merged, user_id=ws_row.user_id, agent_id=ws_row.workspace_id
+        )
+        merged = inject_persisted_sandbox_id(merged, sandbox_binding_repo, bind_key)
         ws_obj = None
         if instantiate_backend:
             data_dir = paths.ensure_project_data_dir(ws_row.workspace_id)
-            ws_obj = _build_backend_workspace(merged, data_dir)
+            with hold_sandbox_bind(sandbox_binding_repo, bind_key):
+                merged = inject_persisted_sandbox_id(merged, sandbox_binding_repo, bind_key)
+                ws_obj = _build_backend_workspace(merged, data_dir)
+                persist_sandbox_id_from_backend(
+                    sandbox_binding_repo, bind_key, getattr(ws_obj, "backend", None)
+                )
         return ResolvedProjectWorkspace(
             row=ws_row,
             workspace=ws_obj,

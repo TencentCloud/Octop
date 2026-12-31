@@ -1,5 +1,5 @@
--- Schema v37: fence document publication and make job leases durable across replicas.
-ALTER TABLE knowledge_documents ADD COLUMN generation INTEGER NOT NULL DEFAULT 1;
+-- Schema v38: fence document publication and make job leases durable across replicas.
+ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS generation INTEGER NOT NULL DEFAULT 1;
 
 CREATE TABLE IF NOT EXISTS knowledge_jobs (
     job_id TEXT PRIMARY KEY,
@@ -20,4 +20,4 @@ CREATE INDEX IF NOT EXISTS idx_knowledge_jobs_claim
     ON knowledge_jobs (job_type, status, lease_until, created_at);
 CREATE INDEX IF NOT EXISTS idx_knowledge_jobs_doc
     ON knowledge_jobs (kb_id, doc_id, job_type);
-UPDATE _schema_version SET version = 37;
+UPDATE _schema_version SET version = 38;

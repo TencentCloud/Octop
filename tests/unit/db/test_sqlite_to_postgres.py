@@ -94,7 +94,7 @@ def target() -> Iterator[str]:
 def test_postgres_knowledge_upgrade_and_dual_read(
     target: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Exercise v35 -> v36 in an isolated database, including real Harness JSONB rows."""
+    """Exercise v35 -> v37 in an isolated database, including real Harness JSONB rows."""
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
     database = DatabaseConfig(driver="postgresql", url=target)
     pg = PostgresPool(target)
@@ -117,7 +117,7 @@ def test_postgres_knowledge_upgrade_and_dual_read(
         run_migrations(pg)
         assert repo.get_document(old.id).blob_key == ""
         with pg.connect() as conn:
-            assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 37
+            assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 38
             assert conn.execute("SELECT to_regclass('public.idx_knowledge_blobs_kb')").fetchone()[0]
 
         blobs = KnowledgeBlobs(database, pool=pg)
@@ -279,13 +279,13 @@ def test_postgres_knowledge_jobs_upgrade_and_skip_locked(target: str) -> None:
         with pg.transaction() as conn:
             conn.execute("ALTER TABLE knowledge_documents DROP COLUMN generation")
             conn.execute("DROP TABLE knowledge_jobs")
-            conn.execute("UPDATE _schema_version SET version = 36")
+            conn.execute("UPDATE _schema_version SET version = 37")
         run_migrations(pg)
         run_migrations(pg)
         assert repo.get_document(doc.id).generation == 1
         assert repo.resume_pending_documents() == [repo.get_document(doc.id)]
         with pg.transaction() as conn:
-            assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 37
+            assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 38
             assert conn.execute("SELECT to_regclass('public.idx_knowledge_jobs_claim')").fetchone()[
                 0
             ]
