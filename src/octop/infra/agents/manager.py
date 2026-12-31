@@ -884,6 +884,10 @@ class AgentManager:
                 load_agent=self.get_row,
                 load_user=self._repos.user_repo.get,
                 roster_visible=self._teams.viewer_may_run_roster_member,
+                list_user_agents=lambda uid: self._repos.agent_repo.list_by_user(
+                    uid, include_disabled=False
+                ),
+                is_runtime_pending=self._expert_runtime_pending,
             )
             self._harness_manager.set_security_policy(self._security.harness_policy())
 
