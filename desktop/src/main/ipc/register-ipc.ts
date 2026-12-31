@@ -1,4 +1,11 @@
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  type IpcMainInvokeEvent,
+  type WebContents,
+} from "electron";
 
 import {
   IPC_CHANNELS,
@@ -40,6 +47,7 @@ export interface RegisterIpcContext {
   updater: ShellUpdater;
   starDocuments: WeakMap<WebContents, ReturnType<typeof createGitHubStar>>;
   allowLocalStar: (url: string) => boolean;
+  isDashboard: (sender: WebContents) => boolean;
   isLiveControl: (sender: WebContents) => boolean;
   onCloseBehaviorChange: (behavior: ClientSettings["closeBehavior"]) => void;
 }
@@ -77,6 +85,17 @@ export function registerIpcHandlers(ctx: RegisterIpcContext): void {
       isDesktop: true,
     }),
   );
+
+  ipcMain.handle(IPC_CHANNELS.openDirectoryPicker, async ({ sender, senderFrame }) => {
+    if (senderFrame !== sender.mainFrame || !ctx.isDashboard(sender)) return null;
+    const win = BrowserWindow.fromWebContents(sender);
+    if (!win || win.isDestroyed() || !win.isVisible()) return null;
+    const result = await dialog.showOpenDialog(win, {
+      properties: ["openDirectory", "createDirectory"],
+    });
+    if (result.canceled || sender.isDestroyed() || senderFrame !== sender.mainFrame) return null;
+    return result.filePaths[0] ?? null;
+  });
 
   ipcMain.handle(IPC_CHANNELS.windowsMenuModel, () => {
     if (!usesCaptionOverlay()) return null;

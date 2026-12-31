@@ -164,7 +164,7 @@ export default function BridgeSettingsPanel({
       const silent = Boolean(opts?.silent);
       if (!silent) setLoading(true);
       try {
-        const list = await bridgeApi.list();
+        const list = (await bridgeApi.list()).filter((row) => !row.device_role);
         setRows(list);
         const next: Record<string, BridgeRemoteAgent[]> = {};
         await Promise.all(

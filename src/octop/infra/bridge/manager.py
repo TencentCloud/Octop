@@ -14,6 +14,7 @@ import httpx
 import websockets
 
 from octop.infra.bridge.crypto import decrypt_payload, encrypt_payload
+from octop.infra.bridge.devices import DeviceLinks, device_url, is_device
 from octop.infra.bridge.http_tunnel import decode_body_b64, execute_local_http
 from octop.infra.bridge.icons import rewrite_remote_icon_url
 from octop.infra.bridge.ids import (
@@ -392,6 +393,7 @@ class BridgeManager:
         token_signer: Any | None = None,
     ) -> None:
         self._repo = bridge_repo
+        self.devices = DeviceLinks(self)
         self._secrets = secret_repo
         self._users = user_repo
         self._advertise_base_url = advertise_base_url.rstrip("/")
@@ -459,7 +461,7 @@ class BridgeManager:
         missing.
         """
         row = self._repo.get_visible(connection_id, user_id)
-        if row is None:
+        if row is None or is_device(connection_id):
             raise OctopError(ErrorCode.BRIDGE_NOT_FOUND, "bridge connection not found")
         return row
 
@@ -752,6 +754,8 @@ class BridgeManager:
         self, connection_id: str, *, owner_user_id: int, shared: bool
     ) -> BridgeConnectionRow:
         self.get_owned(connection_id, owner_user_id)
+        if shared and is_device(connection_id):
+            raise OctopError(ErrorCode.FORBIDDEN, "device links are private")
         updated = self._repo.set_shared(connection_id, shared)
         if updated is None:
             raise OctopError(ErrorCode.BRIDGE_NOT_FOUND, "bridge connection not found")
@@ -768,6 +772,8 @@ class BridgeManager:
 
     async def connect(self, connection_id: str, *, owner_user_id: int) -> BridgeConnectionRow:
         row = self.get_owned(connection_id, owner_user_id)
+        if is_device(connection_id):
+            self.devices.require_computer()
         if _is_inbound(row):
             raise OctopError(
                 ErrorCode.BRIDGE_INBOUND_PASSIVE,
@@ -873,7 +879,7 @@ class BridgeManager:
         bounce the live Bridge session if it was connected.
         """
         row = self.get_owned(connection_id, owner_user_id)
-        if _is_inbound(row):
+        if _is_inbound(row) or is_device(connection_id):
             url_touch = peer_base_url is not None and peer_base_url.strip().rstrip(
                 "/"
             ) != row.peer_base_url.rstrip("/")
@@ -1022,7 +1028,11 @@ class BridgeManager:
             if row is None:
                 return
             try:
-                token = await self._ensure_peer_token(row, force_refresh=retried_auth)
+                token = (
+                    self.devices.credentials(row)["token"]
+                    if is_device(connection_id)
+                    else await self._ensure_peer_token(row, force_refresh=retried_auth)
+                )
                 self._repo.update_status(connection_id, status="connecting", last_error=None)
                 await self._run_outbound_client(connection_id, row.peer_base_url, token)
                 retried_auth = False
@@ -1142,7 +1152,9 @@ class BridgeManager:
     async def _run_outbound_client(
         self, connection_id: str, peer_base_url: str, token: str
     ) -> None:
-        url = peer_ws_url(peer_base_url, token=token)
+        device = is_device(connection_id)
+        grant = None
+        url = device_url(peer_base_url) if device else peer_ws_url(peer_base_url, token=token)
         session: BridgeSession | None = None
         try:
             # websockets 15 uses the system proxy by default. A proxy that
@@ -1162,7 +1174,7 @@ class BridgeManager:
                 ping_interval=None,
                 ping_timeout=None,
                 proxy=None,
-                additional_headers={"Authorization": f"Bearer {token}"},
+                additional_headers=None if device else {"Authorization": f"Bearer {token}"},
             ) as ws:
                 owner = self._repo.get(connection_id)
                 local_user = self._users.get(owner.owner_user_id) if owner is not None else None
@@ -1176,6 +1188,15 @@ class BridgeManager:
                     "display_name": owner.display_name if owner else None,
                     "features": list(ADVERTISED_BRIDGE_FEATURES),
                 }
+                if device:
+                    grant = await self.devices.open_workspace(connection_id)
+                    hello = {
+                        "type": "hello",
+                        "connection_id": connection_id,
+                        "token": token,
+                        "workspace": True,
+                        "execute": grant.execute,
+                    }
                 await ws.send(json.dumps(hello, ensure_ascii=False))
 
                 # Wait for hello_ack before advertising the session as connected.
@@ -1194,6 +1215,10 @@ class BridgeManager:
                         continue
                     if str(ack.get("type") or "") != "hello_ack":
                         continue
+                    if device and ack.get("workspace") is not True:
+                        raise OctopError(
+                            ErrorCode.BRIDGE_PEER_UNREACHABLE, "workspace protocol required"
+                        )
                     ack_id = str(ack.get("connection_id") or "").strip()
                     if ack_id and ack_id != connection_id:
                         raise OctopError(
@@ -1216,10 +1241,18 @@ class BridgeManager:
                     connection_id=connection_id,
                     send_text=ws.send,
                     peer_features=peer_feature_set(ack),
-                    on_tunnel_request=lambda p: self._handle_inbound_tunnel(connection_id, p),
-                    on_turn_frame=lambda p: self._handle_inbound_turn(connection_id, p),
-                    on_browser_frame=lambda p: self._handle_inbound_browser(connection_id, p),
-                    on_workspace_call=lambda p: self._handle_workspace_call(connection_id, p),
+                    on_tunnel_request=None
+                    if device
+                    else lambda p: self._handle_inbound_tunnel(connection_id, p),
+                    on_turn_frame=None
+                    if device
+                    else lambda p: self._handle_inbound_turn(connection_id, p),
+                    on_browser_frame=None
+                    if device
+                    else lambda p: self._handle_inbound_browser(connection_id, p),
+                    on_workspace_call=lambda p: self._handle_workspace_call(
+                        connection_id, p, device_token=grant.token if grant else None
+                    ),
                     close_transport=close_transport,
                 )
                 await self._register_session(connection_id, session)
@@ -1232,12 +1265,19 @@ class BridgeManager:
                 async for raw in ws:
                     text = raw if isinstance(raw, str) else raw.decode("utf-8", errors="replace")
                     await session.handle_message(text)
+                    if device and session.close_reason == "deleted":
+                        self._repo.delete(connection_id)
+                        return
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             logger.warning("bridge outbound closed connection=%s: %s", connection_id, exc)
             raise
         finally:
+            if grant is not None:
+                from octop.infra.bridge.local_workspace import release_workspace
+
+                release_workspace(grant)
             if session is not None:
                 await self._unregister_session(connection_id, expected=session)
 
@@ -1274,7 +1314,7 @@ class BridgeManager:
             await websocket.close(code=4002, reason="protocol mismatch")
             return
         connection_id = str(payload.get("connection_id") or "").strip()
-        if not connection_id:
+        if not connection_id or is_device(connection_id):
             await websocket.close(code=4000, reason="connection_id required")
             return
         advertise_base = str(payload.get("advertise_base_url") or "").strip() or "http://127.0.0.1"
@@ -2375,7 +2415,9 @@ class BridgeManager:
         outbound["local_execute"] = grant.execute
         return outbound
 
-    async def _handle_workspace_call(self, connection_id: str, payload: dict[str, Any]) -> None:
+    async def _handle_workspace_call(
+        self, connection_id: str, payload: dict[str, Any], *, device_token: str | None = None
+    ) -> None:
         sess = self._sessions.get(connection_id)
         if sess is None or sess.closed:
             return
@@ -2385,8 +2427,12 @@ class BridgeManager:
         raw_args = payload.get("args")
         args = raw_args if isinstance(raw_args, dict) else {}
         try:
+            if is_device(connection_id) and (
+                not device_token or not self.devices.allows(connection_id, str(payload.get("op")))
+            ):
+                raise PermissionError("workspace operation not authorized")
             result = await run_local_workspace_op(
-                token=str(payload.get("token") or ""),
+                token=device_token or str(payload.get("token") or ""),
                 connection_id=connection_id,
                 op=str(payload.get("op") or ""),
                 args=args,

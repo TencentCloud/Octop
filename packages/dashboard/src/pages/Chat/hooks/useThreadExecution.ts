@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { request } from "@/api/request";
 import type { HitlActionRequest } from "@/api/types/hitl";
+import { EMPTY_CHAT_SESSION_KEY, PENDING_THREAD_ID } from "../constants";
 
 export interface ThreadExecution {
   phase: "idle" | "queued" | "running" | "waiting_approval";
@@ -26,7 +27,12 @@ export function useThreadExecution(
   const [execution, setExecution] = useState<ThreadExecution>(IDLE);
 
   useEffect(() => {
-    if (!agentId || !threadId) {
+    if (
+      !agentId ||
+      !threadId ||
+      threadId === PENDING_THREAD_ID ||
+      threadId === EMPTY_CHAT_SESSION_KEY
+    ) {
       setExecution(IDLE);
       return;
     }

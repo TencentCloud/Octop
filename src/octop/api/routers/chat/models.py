@@ -172,6 +172,7 @@ class UserTurnWsFrame(BaseModel):
     """Inbound WebSocket frame from the dashboard."""
 
     type: Literal["user_turn", "ping"] = "user_turn"
+    device_id: str | None = Field(default=None, pattern=r"^device_[0-9a-f]{24}$")
     text: str | None = None
     session_key: str | None = None
     thread_id: str | None = None

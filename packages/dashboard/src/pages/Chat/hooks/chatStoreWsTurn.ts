@@ -1,4 +1,5 @@
 import { type HarnessChunk } from "@/utils/parseHarnessChunk";
+import { selectedDevice } from "../deviceExecution";
 import { localDirectoryForTurn } from "../localExecution";
 import { frameBelongsToThread } from "./frameThread";
 import { trackLocalTurn } from "./completedLocalTurn";
@@ -177,6 +178,17 @@ export async function sendTurnWebSocket(
         getSessionWorkspaceId(sessionId);
       if (effectiveWorkspaceId) {
         payload.workspace_id = effectiveWorkspaceId;
+      }
+      const device = selectedDevice(agentId, threadId);
+      if (
+        device &&
+        !surface &&
+        !state.isTeamRoom &&
+        !(targetAgentIds && targetAgentIds.length > 0) &&
+        !effectiveWorkspaceId &&
+        !localDirectory
+      ) {
+        payload.device_id = device;
       }
       const effectiveExpertId =
         getSessionExpertId(resolvedThreadId) || getSessionExpertId(sessionId);

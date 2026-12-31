@@ -1,6 +1,7 @@
 import { generateId } from "@/utils/messageParser";
 import { type ChatAttachment } from "./sseHelpers";
 import { buildUserMessageContent } from "../utils/chatAttachments";
+import { selectedDevice } from "../deviceExecution";
 import { localDirectoryForTurn } from "../localExecution";
 import { getOrCreate, notify } from "./chatStoreRuntime";
 import { liveSockets } from "./chatStoreState";
@@ -9,13 +10,17 @@ import {
   getSessionWorkspaceId,
 } from "./chatStoreSteerState";
 
-function localDirectoryPayload(
+function executionPayload(
   agentId: string,
   threadId: string,
-): { local_directory?: string; workspace_id?: string } {
+  allowDevice: boolean,
+) {
   const directory = localDirectoryForTurn(agentId, threadId);
   const wsId = getSessionWorkspaceId(threadId);
+  const device =
+    allowDevice && !wsId && !directory && selectedDevice(agentId, threadId);
   return {
+    ...(device ? { device_id: device } : {}),
     ...(directory ? { local_directory: directory } : {}),
     ...(wsId ? { workspace_id: wsId } : {}),
   };
@@ -62,7 +67,11 @@ export function sendSteerWhileBusy(
         client_pending_id: cpid,
         messages: [{ role: "user", content: messageContent }],
         ...opts.idleTurn,
-        ...localDirectoryPayload(live.agentId, live.threadId),
+        ...executionPayload(
+          live.agentId,
+          live.threadId,
+          !opts.idleTurn?.surface && !getOrCreate(sessionId).isTeamRoom,
+        ),
       }),
     );
   } catch {

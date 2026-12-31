@@ -35,6 +35,7 @@ import { installWindowsAppMenu } from "./windows/app-menu-runtime";
 import {
   applyNativeTheme,
   dashboardEntryUrl,
+  isAppNavigation,
   PACKAGED_APP_ORIGIN,
   resolveWindowChromeTheme,
   windowBackground,
@@ -461,6 +462,8 @@ async function boot(): Promise<void> {
     startBackend,
   });
 
+  const dashboardDev = app.isPackaged ? null : readDashboardDev(process.env);
+  const windowOrigin = dashboardDev ? dashboardDevOrigin(dashboardDev.port) : WINDOW_ORIGIN;
   registerIpcHandlers({
     getAppVersion: () => appVersion,
     getSettingsStore: () => settingsStore,
@@ -469,6 +472,8 @@ async function boot(): Promise<void> {
     updater,
     starDocuments,
     allowLocalStar,
+    isDashboard: (sender) =>
+      dashboardWindow?.webContents === sender && isAppNavigation(sender.getURL(), windowOrigin),
     isLiveControl: (sender) => liveControl.owns(sender),
     onCloseBehaviorChange: (behavior) => {
       closeBehavior = behavior;
@@ -478,8 +483,6 @@ async function boot(): Promise<void> {
   // §5.2: the page learns only this relay's ephemeral port, never the sidecar's.
   // A bind failure must not abort the launch — the Dashboard then finds no
   // endpoint and falls back to its page-origin URLs, i.e. no live streams.
-  const dashboardDev = app.isPackaged ? null : readDashboardDev(process.env);
-  const windowOrigin = dashboardDev ? dashboardDevOrigin(dashboardDev.port) : WINDOW_ORIGIN;
   wsRelay = new WsRelay({
     backendPort: () => (apiAdmissionClosed || retrying || !backendPort ? 0 : backendPort),
     allowedOrigin: windowOrigin,

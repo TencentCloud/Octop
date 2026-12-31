@@ -10,10 +10,11 @@ from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Depends, File, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.websockets import WebSocketState
 
 from octop.api.deps import get_server, require_permission, resolve_user_from_token
+from octop.infra.bridge.devices import PAIR_TTL, is_device
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_BRIDGE, GroupAccess
 from octop.infra.users.permissions import user_has_permission
@@ -58,6 +59,13 @@ def _enrich_connection_icon(server: Any, payload: dict[str, Any]) -> dict[str, A
 
 def _connection_payload(server: Any, mgr: Any, row: Any, user: Any) -> dict[str, Any]:
     payload = _enrich_connection_icon(server, cast(dict[str, Any], mgr.connection_public(row)))
+    if is_device(row.connection_id):
+        payload["device_role"] = "computer" if row.credential_blob else "hub"
+        payload["has_password"] = False
+        if row.credential_blob and row.owner_user_id == user.id:
+            access = mgr.devices.credentials(row)
+            payload["device_directory"] = access.get("directory")
+            payload["device_execute"] = access.get("execute") is True
     payload["is_owner"] = int(row.owner_user_id) == int(user.id)
     payload["shared"] = bool(getattr(row, "shared", False))
     if not payload["is_owner"]:
@@ -83,6 +91,8 @@ def _require_readable(server: Any, connection_id: str, user: Any) -> Any:
     row = mgr.get(connection_id)
     if row is None:
         raise OctopError(ErrorCode.BRIDGE_NOT_FOUND, "bridge connection not found")
+    if is_device(connection_id) and row.owner_user_id != user.id:
+        raise OctopError(ErrorCode.BRIDGE_NOT_FOUND, "device not found")
     if int(row.owner_user_id) == int(user.id) or _is_admin(user):
         return row
     if not bool(getattr(row, "shared", False)):
@@ -294,7 +304,10 @@ async def connect_connection(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     mgr = _bridge(server)
-    row = await mgr.connect(connection_id, owner_user_id=user.id)
+    if is_device(connection_id):
+        row = await mgr.set_auto_reconnect(connection_id, owner_user_id=user.id, enabled=True)
+    else:
+        row = await mgr.connect(connection_id, owner_user_id=user.id)
     return _connection_payload(server, mgr, row, user)
 
 
@@ -308,7 +321,9 @@ async def disconnect_connection(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     mgr = _bridge(server)
-    mgr.get_owned(connection_id, user.id)
+    row = mgr.get_owned(connection_id, user.id)
+    if is_device(connection_id) and row.credential_blob:
+        await mgr.set_auto_reconnect(connection_id, owner_user_id=user.id, enabled=False)
     await mgr.disconnect(connection_id)
     row = mgr.get_owned(connection_id, user.id)
     return _connection_payload(server, mgr, row, user)
@@ -772,3 +787,107 @@ async def bridge_inbound_ws(
         pass
     except Exception:
         logger.exception("bridge inbound ws error")
+
+
+class DeviceInvitation(BaseModel):
+    code: str
+    expires_in: int
+    connection_id: str
+
+
+class DeviceConnection(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    connection_id: str
+    display_name: str
+    peer_base_url: str
+    peer_username: str
+    status: str
+    last_error: str | None
+    last_seen_at: int | None
+    created_at: int
+    updated_at: int
+    auto_reconnect: bool
+    shared: bool
+    icon_url: str
+    device_role: str
+    device_directory: str
+    device_execute: bool
+    is_owner: bool
+
+
+class DeviceAccess(BaseModel):
+    directory: str = Field(
+        default="",
+        max_length=4096,
+        description="Existing local folder. Leave blank to create a dedicated empty workspace.",
+    )
+    execute: bool = Field(default=False, description="Allow commands as this device's current user")
+
+
+class DevicePair(DeviceAccess):
+    server_url: str = Field(max_length=512, description="Trusted HTTPS Octop server URL")
+    name: str = Field(min_length=1, max_length=64)
+    code: str = Field(min_length=24, max_length=24)
+
+
+@router.post("/bridge/devices/invite", summary="Issue a single-use device pairing code")
+async def invite_device(
+    response: Response,
+    user: Any = Depends(require_permission("bridge")),
+    server: Any = Depends(get_server),
+) -> DeviceInvitation:
+    response.headers["Cache-Control"] = "no-store"
+    code, connection_id = _bridge(server).devices.invite(user.id)
+    return DeviceInvitation(code=code, expires_in=PAIR_TTL, connection_id=connection_id)
+
+
+@router.delete(
+    "/bridge/devices/invite",
+    status_code=204,
+    summary="Cancel the matching pending device invitation",
+)
+async def cancel_device_invite(
+    connection_id: str,
+    user: Any = Depends(require_permission("bridge")),
+    server: Any = Depends(get_server),
+) -> None:
+    _bridge(server).devices.cancel(user.id, connection_id)
+
+
+@router.post(
+    "/bridge/devices/pair",
+    status_code=201,
+    summary="Pair this device with a trusted Octop server",
+)
+async def pair_device(
+    body: DevicePair,
+    user: Any = Depends(require_permission("bridge")),
+    server: Any = Depends(get_server),
+) -> DeviceConnection:
+    mgr = _bridge(server)
+    row = await mgr.devices.pair(
+        user.id, body.server_url, body.name, body.code, body.directory, body.execute
+    )
+    return DeviceConnection.model_validate(_connection_payload(server, mgr, row, user))
+
+
+@router.put(
+    "/bridge/devices/{connection_id}/access",
+    status_code=204,
+    summary="Change the workspace and command permission on this device",
+)
+async def set_device_access(
+    connection_id: str,
+    body: DeviceAccess,
+    user: Any = Depends(require_permission("bridge")),
+    server: Any = Depends(get_server),
+) -> None:
+    await _bridge(server).devices.set_access(connection_id, user.id, body.directory, body.execute)
+
+
+@router.websocket("/bridge/devices/ws")
+async def device_ws(websocket: WebSocket) -> None:
+    await websocket.accept()
+    with contextlib.suppress(WebSocketDisconnect):
+        await _bridge(websocket.app.state.octop_server).devices.accept(websocket)

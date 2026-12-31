@@ -191,6 +191,8 @@ class BridgeSession:
         self._body_parts.clear()
         pending = list(self._pending.items())
         self._pending.clear()
+        pending.extend(self._workspace_waiters.items())
+        self._workspace_waiters.clear()
         for _rid, fut in pending:
             if not fut.done():
                 fut.set_exception(ConnectionError("bridge session closed"))

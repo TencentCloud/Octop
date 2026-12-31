@@ -190,6 +190,7 @@ export const SIDEBAR_NAV_KEYS = [
   "connectors",
   "knowledge-bases",
   "skill-packages",
+  "devices",
   "bridge",
   "workbench",
   "remote-desktop",
@@ -250,6 +251,7 @@ export const SIDEBAR_GROUPED_NAV_KEYS = [
   "connectors",
   "knowledge-bases",
   "skill-packages",
+  "devices",
   "bridge",
   "workbench",
   "remote-desktop",
@@ -372,6 +374,12 @@ export function buildNavSections(
     });
   }
   if (navAllowed(user, "bridge")) {
+    settingsItems.push({
+      key: "devices",
+      path: "/bridge/devices",
+      icon: <Monitor size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "devices.nav",
+    });
     settingsItems.push({
       key: "bridge",
       path: "/bridge",

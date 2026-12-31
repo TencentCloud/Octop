@@ -431,3 +431,67 @@ async def test_live_control_steer_interrupts_the_run_after_an_answer(surface: st
         assert queued[0].metadata["mcp_servers"] == ["desk"]
     # Nothing keeps the thread busy after the run.
     assert not steer.is_active("thr")
+
+
+def test_hitl_steer_continuation_keeps_device_target_per_thread() -> None:
+    from octop.infra.gateway.steer import SteerCoordinator
+
+    device_id = "device_" + "a" * 24
+    target = {
+        "token": "tok-device",
+        "directory": "device-workspace",
+        "execute": False,
+        "device": True,
+    }
+    other_id = "device_" + "b" * 24
+    other_target = {
+        "token": "tok-other",
+        "directory": "other-workspace",
+        "execute": True,
+        "device": True,
+    }
+
+    steer = SteerCoordinator()
+    steer.begin_turn("thr-device", user_id=1)
+    steer.remember_context(
+        "thr-device",
+        {
+            "session_key": "sk-device",
+            "device_id": device_id,
+            "bridge_file_target": target,
+            "surface": "chat",
+        },
+    )
+    steer.set_phase("thr-device", "hitl_paused")
+    steer.end_turn("thr-device")
+
+    steer.begin_turn("thr-other", user_id=1)
+    steer.remember_context(
+        "thr-other",
+        {"device_id": other_id, "bridge_file_target": other_target},
+    )
+    steer.set_phase("thr-other", "hitl_paused")
+    steer.end_turn("thr-other")
+
+    kept = steer.continuation_metadata("thr-device")
+    assert kept["device_id"] == device_id
+    assert kept["bridge_file_target"] == target
+    assert kept["bridge_file_target"] is not target
+
+    other = steer.continuation_metadata("thr-other")
+    assert other["device_id"] == other_id
+    assert other["bridge_file_target"] == other_target
+    assert other["device_id"] != kept["device_id"]
+    assert other["bridge_file_target"] != kept["bridge_file_target"]
+    assert steer.continuation_metadata("thr-missing") == {}
+
+    steer.begin_turn("thr-device", user_id=1)
+    steer.remember_context("thr-device", {"session_key": "sk-cloud", "surface": "chat"})
+    cloud = steer.continuation_metadata("thr-device")
+    assert "device_id" not in cloud
+    assert "bridge_file_target" not in cloud
+    assert cloud.get("session_key") == "sk-cloud"
+
+    still = steer.continuation_metadata("thr-other")
+    assert still["device_id"] == other_id
+    assert still["bridge_file_target"] == other_target
