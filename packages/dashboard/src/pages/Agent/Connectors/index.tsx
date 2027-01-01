@@ -3,7 +3,7 @@ import { Button, Spin } from "@octop/ui";
 import { message } from "@/utils/message";
 import { Plug, Plus, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useNavigate } from "react-router-dom";
 import PageShell from "@/layouts/PageShell";
 import PillScroller from "@/components/PillScroller";
 import TabBar, { type TabBarItem } from "@/components/TabLabel/TabBar";
@@ -65,6 +65,7 @@ export default function ConnectorsPage() {
   }>({ open: false, serverName: null, avatarUrl: null });
   const { catalog, instances, loading, refresh } = useConnectorInstances();
   const user = useCurrentUser();
+  const navigate = useNavigate();
   const canAddCustom = userCan(user, "connector_custom");
   const visibleConnectorTabs = useMemo(
     () =>
@@ -256,11 +257,22 @@ export default function ConnectorsPage() {
       title={t("pageShell.connectors.title")}
       subtitle={t("pageShell.connectors.subtitle")}
       tabBar={
-        <TabBar
+        <TabBar<ConnectorTab | "a2a">
           plain
-          tabs={visibleConnectorTabs}
+          tabs={
+            canAddCustom && userCan(user, "experts")
+              ? [
+                  ...visibleConnectorTabs,
+                  { key: "a2a", labelKey: "a2a.remoteTab" },
+                ]
+              : visibleConnectorTabs
+          }
           activeKey={resolvedConnectorTab}
-          onChange={setActiveTab}
+          onChange={(key) =>
+            key === "a2a"
+              ? navigate("/experts?tab=a2a&view=peers")
+              : setActiveTab(key)
+          }
         />
       }
     >

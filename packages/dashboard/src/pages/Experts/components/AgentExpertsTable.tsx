@@ -1,4 +1,5 @@
 // dashboard/src/pages/Experts/components/AgentExpertsTable.tsx
+import { collaborationItems } from "../A2A/menu";
 import {
   useCallback,
   useEffect,
@@ -553,6 +554,7 @@ export default function AgentExpertsTable({
                   />
                 )}
                 <AgentMoreActions
+                  extraItems={collaborationItems(row, navigate, t)}
                   buttonClassName={TABLE_ACTION_BTN_CLASS}
                   managed={row.kind === "managed"}
                   onSkills={() => setSkillCatalogAgentId(row.agent_id)}

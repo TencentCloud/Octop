@@ -270,6 +270,10 @@ def _install_exception_handlers(app: FastAPI) -> None:
 
 
 def build_app(server: OctopServer) -> FastAPI:
+    from octop.api.a2a_publications import Publications
+    from octop.api.routers import a2a
+
+    publications = Publications(server)
     cfg = server.services.config if server.services else getattr(server, "config", None)
     enable_dashboard = cfg.enable_dashboard if cfg else True
     enable_api_docs = cfg.enable_api_docs if cfg else False
@@ -279,6 +283,7 @@ def build_app(server: OctopServer) -> FastAPI:
 
     app = FastAPI(
         title="Octop API",
+        lifespan=publications.lifespan,
         version="0.1.0",
         description=API_DESCRIPTION,
         openapi_url="/api/openapi.json" if enable_api_docs else None,
@@ -286,6 +291,9 @@ def build_app(server: OctopServer) -> FastAPI:
     )
     configure_openapi(app)
     app.state.octop_server = server
+    app.state.publications = publications
+    app.include_router(a2a.public)
+    app.mount("/a2a/{agent_id}/{key_id}", publications)
     app.state.active_theme = cfg.theme if cfg else DEFAULT_THEME
     # The octop_api agent tool calls this app in-process as the conversation's user.
     from octop.infra.agents.octop_api import bind_loopback_app
@@ -439,6 +447,7 @@ def build_app(server: OctopServer) -> FastAPI:
             _RouterMount(user_groups.router, "/api/user-groups", ["users"]),
             _RouterMount(users.router, "/api/users", ["users"]),
             _RouterMount(agents.router, "/api/agents", ["agents"]),
+            _RouterMount(a2a.router, "/api/a2a", ["experts"]),
             _RouterMount(agent_tools.router, "/api", ["agents"]),
             _RouterMount(acp.router, "/api", ["agents"]),
             _RouterMount(agent_mcp.router, "/api", ["agent-mcp"]),

@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import suppress
+from pathlib import Path
 from typing import Any
 
 from octop.infra.desktop import desktop_shell_enabled, shell_shutdown_stdin_enabled
@@ -331,3 +332,118 @@ async def run_foreground(
 def run_foreground_blocking(**kwargs: Any) -> None:
     """Sync entry for Click commands and tests."""
     asyncio.run(run_foreground(**kwargs))
+
+
+async def serve_a2a(
+    server: OctopServer,
+    *,
+    expert_id: str,
+    owner_id: int,
+    port: int,
+    base_url: str,
+    token: str,
+    grpc_port: int | None = None,
+    dashboard_port: int | None = None,
+    push_urls: tuple[str, ...] = (),
+    publish_skills: tuple[str, ...] = (),
+    signing_key: bytes | None = None,
+    tls_cert: Path | None = None,
+    tls_key: Path | None = None,
+) -> None:
+    """Serve one owned expert in a separate loopback-only ASGI application."""
+    import uvicorn
+
+    from octop.api.a2a import build_a2a_app
+    from octop.infra.a2a.executor import PUBLISHABLE_KINDS, ExpertExecutor
+
+    if dashboard_port is not None and dashboard_port in {port, grpc_port}:
+        raise ValueError("Dashboard requires a separate port")
+    assert server.services is not None
+    row = await asyncio.to_thread(server.services.agent_repo.get, expert_id)
+    owner = await asyncio.to_thread(server.services.user_repo.get, owner_id)
+    if (
+        not row
+        or row.kind not in PUBLISHABLE_KINDS
+        or not row.enabled
+        or row.user_id != owner_id
+        or not owner
+        or owner.disabled
+    ):
+        raise ValueError("expert")
+    grpc_tls = None
+    if grpc_port and tls_cert and tls_key:
+        grpc_tls = (
+            await asyncio.to_thread(tls_key.read_bytes),
+            await asyncio.to_thread(tls_cert.read_bytes),
+        )
+    executor = ExpertExecutor(server, expert_id, owner_id, kind=row.kind)
+    await executor.publish_skills(publish_skills)
+    app = build_a2a_app(
+        executor,
+        name=row.name,
+        description=row.description or "",
+        base_url=base_url,
+        token=token,
+        grpc_port=grpc_port,
+        push_urls=push_urls,
+        signing_key=signing_key,
+        grpc_tls=grpc_tls,
+    )
+    config = uvicorn.Config(
+        app,
+        host="127.0.0.1",
+        port=port,
+        access_log=False,
+        ssl_certfile=tls_cert,
+        ssl_keyfile=tls_key,
+        timeout_graceful_shutdown=_UVICORN_GRACEFUL_SHUTDOWN_TIMEOUT,
+    )
+    if dashboard_port is None:
+        await _serve(_build_uvicorn_server(uvicorn, config))
+        return
+
+    # Only this runtime owns the waiting ACP session and team member futures.
+    # Keep the regular JWT-protected dashboard off the A2A origin.
+    from octop.api.app import build_app
+
+    dashboard = uvicorn.Config(
+        build_app(server),
+        host="127.0.0.1",
+        port=dashboard_port,
+        access_log=False,
+        timeout_graceful_shutdown=_UVICORN_GRACEFUL_SHUTDOWN_TIMEOUT,
+    )
+
+    def stop_both() -> None:
+        for listener in listeners:
+            listener.should_exit = True
+
+    listeners = [
+        _build_uvicorn_server(uvicorn, cfg, on_signal=stop_both) for cfg in (config, dashboard)
+    ]
+
+    async def run(listener: Any) -> None:
+        try:
+            await _serve(listener)
+        finally:
+            stop_both()
+
+    await asyncio.gather(*(run(listener) for listener in listeners))
+
+
+async def receive_a2a_notifications(
+    *,
+    port: int,
+    token: str,
+    notification_token: str | None,
+    task_ids: frozenset[str],
+    emit: Callable[[str], None],
+) -> None:
+    """Expose a dedicated client webhook on loopback behind an HTTPS proxy."""
+    import uvicorn
+
+    from octop.api.a2a import build_webhook_app
+
+    app = build_webhook_app(token, task_ids, emit, notification_token)
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False)
+    await _serve(_build_uvicorn_server(uvicorn, config))

@@ -1,3 +1,4 @@
+import { collaborationItems } from "../A2A/menu";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@octop/ui";
 import { useTranslation } from "react-i18next";
@@ -386,6 +387,7 @@ export const TeamCard = memo(function TeamCard({
               <Dropdown
                 menu={{
                   items: [
+                    ...collaborationItems(agent, navigate, t),
                     {
                       key: "reload",
                       icon: <RefreshCw size={14} />,

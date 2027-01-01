@@ -1,3 +1,4 @@
+import { useCollaborationAlerts } from "./useCollaborationAlerts";
 import { cn, notification } from "@octop/ui";
 import { Bell } from "lucide-react";
 import { useEffect, useEffectEvent } from "react";
@@ -97,6 +98,7 @@ function PushToastIcon({ agent }: { agent?: OctopAgent }) {
 
 /** Listen for cron and care pushes and keep a bottom-right toast until dismissed. */
 export function useDashboardPushToast(): void {
+  useCollaborationAlerts();
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { refresh, agents } = useAgent((state) => ({

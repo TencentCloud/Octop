@@ -1,3 +1,5 @@
+import { useNavigate } from "react-router-dom";
+import { collaborationDraft } from "../Experts/A2A/invite";
 import { useCallback, useEffect, useMemo } from "react";
 import { message as antMessage } from "@/utils/message";
 import * as chatStore from "./hooks/chatStore";
@@ -301,6 +303,7 @@ export function useChatPageComposer(session: ChatPageSession) {
   // Wrap handleSend: skill-recording keywords, then pending HITL routing.
   // An open ask pause must become respond-resume (not a new turn); any other
   // pending HITL must not start a turn that would cancel the interrupt.
+  const openCollaboration = useNavigate();
   const wrappedHandleSend = useCallback(
     (
       text: string,
@@ -310,6 +313,13 @@ export function useChatPageComposer(session: ChatPageSession) {
       const targetThreadId = overrides?.threadId ?? activeThreadId ?? undefined;
       if (sharedTurnBusy(targetThreadId)) {
         antMessage.warning(t("chat.sharedTurnBusy"));
+        return;
+      }
+      const draft = collaborationDraft(text, resolvedAgentId ?? "");
+      if (draft) {
+        openCollaboration(draft.path, {
+          state: { collaboration: draft.draft },
+        });
         return;
       }
       if (interceptUserMessage(text)) {
@@ -349,6 +359,8 @@ export function useChatPageComposer(session: ChatPageSession) {
     },
     [
       interceptUserMessage,
+      openCollaboration,
+      resolvedAgentId,
       handleSend,
       pendingAsk,
       hasPendingHitlPause,

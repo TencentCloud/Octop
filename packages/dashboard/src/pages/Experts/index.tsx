@@ -17,6 +17,9 @@
  *   DELETE /agents/{id}                   → delete (via AgentCard)
  */
 
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { userCan } from "@/utils/permissions";
+import Collaboration from "./A2A";
 import { useMemo } from "react";
 import { Tabs } from "@octop/ui";
 import PageShell from "@/layouts/PageShell";
@@ -58,9 +61,16 @@ export default function ExpertsPage() {
     t,
     teamDrawer,
   } = kbPage;
+  const localUser = useCurrentUser();
+  const { setSearchParams } = kbPage;
   const marketContent = useMemo(
     () => (
       <ExpertMarketTab
+        onBrowsePeers={
+          userCan(localUser, "connector_custom")
+            ? () => setSearchParams({ tab: "a2a", view: "catalog" })
+            : undefined
+        }
         lang={lang}
         installedExpertIds={agentExpertIds}
         publishedExperts={publishedExperts}
@@ -78,6 +88,8 @@ export default function ExpertsPage() {
     ),
     [
       agentExpertIds,
+      localUser,
+      setSearchParams,
       lang,
       publishedExpertLoading,
       publishedExperts,
@@ -93,7 +105,12 @@ export default function ExpertsPage() {
     >
       <Tabs
         activeKey={activeTab}
-        onChange={(k) => setActiveTab(k as TabKey)}
+        onChange={(k) => {
+          setActiveTab(k as TabKey);
+          kbPage.setSearchParams(k === "a2a" ? { tab: "a2a" } : {}, {
+            replace: true,
+          });
+        }}
         items={[
           {
             key: "my",
@@ -104,6 +121,11 @@ export default function ExpertsPage() {
             key: "teams",
             label: <TabLabel>{t("experts.myTeams")}</TabLabel>,
             children: teamsContent,
+          },
+          {
+            key: "a2a",
+            label: <TabLabel>{t("a2a.title")}</TabLabel>,
+            children: activeTab === "a2a" ? <Collaboration /> : null,
           },
           {
             key: "market",
