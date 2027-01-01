@@ -50,6 +50,68 @@ def _read_blob(settings_repo: SettingsRepo) -> dict[str, Any] | None:
     return data
 
 
+def _normalize_origin(raw: str) -> str:
+    """Normalize an HTTP(S) origin by stripping paths, trailing slashes, case, and default ports."""
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    try:
+        parsed = urlparse(s)
+    except ValueError:
+        return s.rstrip("/")
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    if scheme not in ("http", "https") or not host:
+        return s.rstrip("/")
+    try:
+        port = parsed.port
+    except ValueError:
+        return s.rstrip("/")
+    host_part = f"[{host}]" if ":" in host else host
+    default_port = 80 if scheme == "http" else 443
+    if port is not None and port != default_port:
+        return f"{scheme}://{host_part}:{port}"
+    return f"{scheme}://{host_part}"
+
+
+def _normalize_origins(raw: Any) -> list[str]:
+    """Parse and normalize a list or comma-separated string of origins."""
+    items: list[str]
+    if isinstance(raw, list):
+        items = [str(o) for o in raw]
+    elif isinstance(raw, str):
+        items = raw.split(",")
+    else:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        norm = _normalize_origin(item)
+        if norm and norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+    return out
+
+
+def _normalize_rp_id(raw: str) -> str:
+    """Normalize a WebAuthn RP ID to a lowercase hostname without scheme, port, or subpath."""
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    if "://" in s:
+        try:
+            parsed = urlparse(s)
+            return (parsed.hostname or "").lower()
+        except ValueError:
+            return s.lower()
+    head = s.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    try:
+        parsed = urlparse(f"https://{head}")
+        return (parsed.hostname or head).lower()
+    except ValueError:
+        return head.lower()
+
+
 def load_webauthn_config(settings_repo: SettingsRepo) -> tuple[str, list[str]]:
     """Return ``(rp_id, origins)``. Raises ``WEBAUTHN_CONFIG_INVALID`` when unset."""
     blob = _read_blob(settings_repo)
@@ -58,13 +120,8 @@ def load_webauthn_config(settings_repo: SettingsRepo) -> tuple[str, list[str]]:
             ErrorCode.WEBAUTHN_CONFIG_INVALID,
             "webauthn is not configured",
         )
-    rp_id = str(blob.get("rp_id") or "").strip()
-    origins_raw = blob.get("origins")
-    origins: list[str] = []
-    if isinstance(origins_raw, list):
-        origins = [str(o).strip() for o in origins_raw if str(o).strip()]
-    elif isinstance(origins_raw, str) and origins_raw.strip():
-        origins = [p.strip() for p in origins_raw.split(",") if p.strip()]
+    rp_id = _normalize_rp_id(str(blob.get("rp_id") or ""))
+    origins = _normalize_origins(blob.get("origins"))
     if not rp_id or not origins:
         raise OctopError(
             ErrorCode.WEBAUTHN_CONFIG_INVALID,
@@ -86,13 +143,8 @@ def passwordless_login_enabled(settings_repo: SettingsRepo) -> bool:
 
 def load_view(settings_repo: SettingsRepo) -> dict[str, Any]:
     blob = _read_blob(settings_repo) or {}
-    rp_id = str(blob.get("rp_id") or "").strip()
-    origins_raw = blob.get("origins")
-    origins: list[str] = []
-    if isinstance(origins_raw, list):
-        origins = [str(o).strip() for o in origins_raw if str(o).strip()]
-    elif isinstance(origins_raw, str) and origins_raw.strip():
-        origins = [p.strip() for p in origins_raw.split(",") if p.strip()]
+    rp_id = _normalize_rp_id(str(blob.get("rp_id") or ""))
+    origins = _normalize_origins(blob.get("origins"))
     return {
         "rp_id": rp_id or None,
         "origins": origins,
@@ -103,18 +155,16 @@ def load_view(settings_repo: SettingsRepo) -> dict[str, Any]:
 def save_settings(settings_repo: SettingsRepo, body: dict[str, Any]) -> dict[str, Any]:
     blob = _read_blob(settings_repo) or {}
     if "rp_id" in body:
-        rp_id = str(body["rp_id"] or "").strip()
+        rp_id = _normalize_rp_id(str(body["rp_id"] or ""))
         if rp_id:
             _reject_ip_rp_id(rp_id)
         blob["rp_id"] = rp_id
     if "origins" in body:
         raw = body["origins"]
-        if isinstance(raw, list):
-            blob["origins"] = [str(o).strip() for o in raw if str(o).strip()]
-        elif isinstance(raw, str):
-            blob["origins"] = [p.strip() for p in raw.split(",") if p.strip()]
-        elif raw is None:
+        if raw is None:
             blob["origins"] = []
+        elif isinstance(raw, (list, str)):
+            blob["origins"] = _normalize_origins(raw)
     if "passwordless_login" in body:
         blob["passwordless_login"] = body["passwordless_login"] is True
     settings_repo.set(SETTINGS_KEY, json.dumps(blob, ensure_ascii=False))
@@ -167,6 +217,7 @@ def passkey_block_reason(settings_repo: SettingsRepo, origin: str) -> str | None
         return "unconfigured"
     if _is_ip_literal(host):
         return "ip"
+    norm_origin = _normalize_origin(origin)
     try:
         _rp_id, origins = load_webauthn_config(settings_repo)
     except OctopError as exc:
@@ -177,21 +228,22 @@ def passkey_block_reason(settings_repo: SettingsRepo, origin: str) -> str | None
         if host in _LOOPBACK_RP_HOSTS:
             return None
         return "unconfigured"
-    if origin not in origins:
+    if norm_origin not in origins:
         return "origin"
     return None
 
 
 def assert_origin_allowed(settings_repo: SettingsRepo, origin: str) -> tuple[str, list[str]]:
+    norm_origin = _normalize_origin(origin)
     try:
         rp_id, origins = load_webauthn_config(settings_repo)
     except OctopError as exc:
         if exc.code == ErrorCode.WEBAUTHN_CONFIG_INVALID:
-            fallback = _loopback_rp(origin)
+            fallback = _loopback_rp(norm_origin)
             if fallback is not None:
                 return fallback
         raise
-    if origin not in origins:
+    if norm_origin not in origins:
         raise OctopError(
             ErrorCode.WEBAUTHN_CONFIG_INVALID,
             "request origin is not in the webauthn allow-list",
