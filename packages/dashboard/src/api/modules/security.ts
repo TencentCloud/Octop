@@ -21,6 +21,7 @@ export interface PiiPolicy {
   enabled: boolean;
   strategy: "block" | "redact" | "mask" | "hash";
   surfaces: string[];
+  detect_personal_info?: boolean;
 }
 
 export interface SkillScanPolicy {
