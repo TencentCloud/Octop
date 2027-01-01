@@ -25,7 +25,7 @@ import {
   isUngroupedRuntimeId,
 } from "@/api/modules/workspaces";
 
-function sessionPathForAgent(
+export function sessionPathForAgent(
   agentId: string,
   tid: string,
   basePath: string,

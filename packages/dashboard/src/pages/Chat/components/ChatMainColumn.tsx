@@ -16,6 +16,7 @@ import { ChatColumnDropProvider } from "./ChatColumnDropContext";
 import HistoryMigrationBanner from "./HistoryMigrationBanner";
 import MemoryMaintenanceBanner from "./MemoryMaintenanceBanner";
 import MessageList from "./MessageList";
+import { SwarmThread } from "./SwarmThread";
 import TurnOutcomeNotice, { shouldShowTurnOutcome } from "./TurnOutcomeNotice";
 import type { ChatPageViewProps } from "../ChatPageView";
 
@@ -230,58 +231,60 @@ export function ChatMainColumn({
               }}
               isTeam={outer.isTeamChat}
             >
-              <MessageList
-                messages={outer.messages}
-                agentId={outer.resolvedAgentId}
-                composerLookups={outer.composerLookups}
-                projectStyle={projectStyle}
-                loading={outer.awaitingThreadHistory}
-                historyHasMore={outer.historyHasMore}
-                historyLoadingMore={outer.historyLoadingMore}
-                historyRefreshing={outer.historyRefreshing}
-                onLoadMoreHistory={outer.loadMoreHistory}
-                onLoadNewerHistory={outer.loadNewerHistory}
-                historyHasNewer={outer.historyHasNewer}
-                onRefreshHistory={outer.refreshHistory}
-                pauseAutoScroll={outer.anchorWindowActive}
-                targetAnchorKey={outer.targetAnchorKey}
-                findHost={findHost}
-                historyError={outer.historyError}
-                anchorStale={outer.anchorStale}
-                anchorNotice={outer.anchorNotice}
-                onBackToLatest={
-                  outer.anchorWindowActive
-                    ? () => void outer.exitAnchorWindow()
-                    : undefined
-                }
-                isStreaming={
-                  outer.anchorWindowActive ? false : outer.isStreaming
-                }
-                liveSpeakers={
-                  outer.anchorWindowActive ? [] : outer.liveSpeakers
-                }
-                thinkingStartedAt={outer.thinkingStartedAt}
-                sessionKey={outer.activeThreadId ?? undefined}
-                {...outer.messageActions}
-                onTurnRailVisibilityChange={outer.setTurnRailVisible}
-                onOpenBrowser={
-                  outer.hasBrowserTool ? outer.openBrowserTab : undefined
-                }
-                onEditFile={
-                  outer.sharedExpertViewer ? undefined : outer.openFileList
-                }
-                turnNotice={turnNotice}
-                turnStatusNotice={
-                  showTurnStatusNotice && outer.lastTurn ? (
-                    <TurnOutcomeNotice
-                      lastTurn={outer.lastTurn}
-                      canResume={canResumeTurn}
-                      isStreaming={outer.isStreaming}
-                      onResume={resumeTurn}
-                    />
-                  ) : undefined
-                }
-              />
+              <SwarmThread outer={outer}>
+                <MessageList
+                  messages={outer.messages}
+                  agentId={outer.resolvedAgentId}
+                  composerLookups={outer.composerLookups}
+                  projectStyle={projectStyle}
+                  loading={outer.awaitingThreadHistory}
+                  historyHasMore={outer.historyHasMore}
+                  historyLoadingMore={outer.historyLoadingMore}
+                  historyRefreshing={outer.historyRefreshing}
+                  onLoadMoreHistory={outer.loadMoreHistory}
+                  onLoadNewerHistory={outer.loadNewerHistory}
+                  historyHasNewer={outer.historyHasNewer}
+                  onRefreshHistory={outer.refreshHistory}
+                  pauseAutoScroll={outer.anchorWindowActive}
+                  targetAnchorKey={outer.targetAnchorKey}
+                  findHost={findHost}
+                  historyError={outer.historyError}
+                  anchorStale={outer.anchorStale}
+                  anchorNotice={outer.anchorNotice}
+                  onBackToLatest={
+                    outer.anchorWindowActive
+                      ? () => void outer.exitAnchorWindow()
+                      : undefined
+                  }
+                  isStreaming={
+                    outer.anchorWindowActive ? false : outer.isStreaming
+                  }
+                  liveSpeakers={
+                    outer.anchorWindowActive ? [] : outer.liveSpeakers
+                  }
+                  thinkingStartedAt={outer.thinkingStartedAt}
+                  sessionKey={outer.activeThreadId ?? undefined}
+                  {...outer.messageActions}
+                  onTurnRailVisibilityChange={outer.setTurnRailVisible}
+                  onOpenBrowser={
+                    outer.hasBrowserTool ? outer.openBrowserTab : undefined
+                  }
+                  onEditFile={
+                    outer.sharedExpertViewer ? undefined : outer.openFileList
+                  }
+                  turnNotice={turnNotice}
+                  turnStatusNotice={
+                    showTurnStatusNotice && outer.lastTurn ? (
+                      <TurnOutcomeNotice
+                        lastTurn={outer.lastTurn}
+                        canResume={canResumeTurn}
+                        isStreaming={outer.isStreaming}
+                        onResume={resumeTurn}
+                      />
+                    ) : undefined
+                  }
+                />
+              </SwarmThread>
             </ChatAgentProfileProvider>
           )}
         </div>

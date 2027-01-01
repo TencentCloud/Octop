@@ -129,6 +129,7 @@ export function useChat(
 
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyRefreshing, setHistoryRefreshing] = useState(false);
+  const [queuedRefresh, setQueuedRefresh] = useState<string | null>(null);
   const loadGenRef = useRef(0);
   const loadMoreInFlightRef = useRef<number | null>(null);
   const refreshInFlightRef = useRef<number | null>(null);
@@ -139,6 +140,7 @@ export function useChat(
     refreshInFlightRef.current = null;
     setHistoryLoading(false);
     setHistoryRefreshing(false);
+    setQueuedRefresh(null);
     return () => {
       ++generation.current;
       loadMoreInFlightRef.current = null;
@@ -452,8 +454,14 @@ export function useChat(
    * stream that left the last assistant turn incomplete in memory.
    */
   const refreshHistory = useCallback(
-    async (targetSessionId?: string) => {
+    async (targetSessionId?: string, options?: { afterCurrent?: boolean }) => {
       const key = targetSessionId || stableSessionId;
+      // A write can finish while a read that predates it is still in flight.
+      // Coalesce these requests without queueing ordinary overscroll refreshes.
+      if (options?.afterCurrent) {
+        setQueuedRefresh(key);
+        return;
+      }
       const snap = chatStore.getSnapshot(key);
       if (
         refreshInFlightRef.current !== null ||
@@ -546,6 +554,28 @@ export function useChat(
     },
     [agentId, stableSessionId, historyRefreshing, historyLoading],
   );
+
+  useEffect(() => {
+    if (
+      !queuedRefresh ||
+      queuedRefresh !== stableSessionId ||
+      historyRefreshing ||
+      historyLoading ||
+      isStreaming ||
+      liveSpeakers.length
+    )
+      return;
+    setQueuedRefresh(null);
+    void refreshHistory(queuedRefresh);
+  }, [
+    queuedRefresh,
+    stableSessionId,
+    historyRefreshing,
+    historyLoading,
+    isStreaming,
+    liveSpeakers.length,
+    refreshHistory,
+  ]);
 
   const onFailedHistoryOp = useCallback((op: FailedHistoryOp) => {
     failedHistoryOperation.current = op;

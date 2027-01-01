@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import WorkspaceDrawer from "../../Agent/Workspace/components/WorkspaceDrawer";
 import ChannelCatalogDrawer from "./ChannelCatalogDrawer";
+import SwarmEntry from "./SwarmEntry";
 import { memoryPaths } from "@/routes/memoryPaths";
 import { teamsApi } from "@/api/modules/teams";
 import { request } from "@/api/request";
@@ -481,6 +482,12 @@ export const TeamCard = memo(function TeamCard({
             <span className="shrink-0 text-[11px] text-muted-foreground">
               {t("experts.teams.memberMore", { count: hiddenCount })}
             </span>
+          )}
+          {chatReady && (
+            <SwarmEntry
+              agent={agent}
+              className={cn(AGENT_CARD2_CHAT_BTN_CLASS, "ms-auto gap-1.5")}
+            />
           )}
         </div>
 

@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { clamp } from "es-toolkit";
 import { create } from "zustand";
 import { beginPointerDragSession } from "@/hooks/usePointerDragSession";
+import { useIsMobile } from "@/hooks/useIsMobile";
 
 export const CHAT_SIDEBAR_KEY = "octop:chat-sidebar:open";
 export const CHAT_SIDEBAR_WIDTH_KEY = "octop:chat-sidebar:width";
@@ -59,7 +60,15 @@ function loadInitialSidebarOpen(): boolean {
 export const useChatSidebarStore = create<{
   open: boolean;
   setOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
+  mobileOpen: boolean;
+  setMobileOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
 }>()((set, get) => ({
+  // A docked desktop rail must not become a modal over an open team board.
+  mobileOpen: false,
+  setMobileOpen: (value) =>
+    set((state) => ({
+      mobileOpen: typeof value === "function" ? value(state.mobileOpen) : value,
+    })),
   open: loadInitialSidebarOpen(),
   setOpen: (value) => {
     const prev = get().open;
@@ -78,8 +87,11 @@ export function useChatSidebarOpen(): [
   boolean,
   (v: boolean | ((prev: boolean) => boolean)) => void,
 ] {
-  const open = useChatSidebarStore((s) => s.open);
-  const setOpen = useChatSidebarStore((s) => s.setOpen);
+  const mobile = useIsMobile();
+  const open = useChatSidebarStore((s) => (mobile ? s.mobileOpen : s.open));
+  const setOpen = useChatSidebarStore((s) =>
+    mobile ? s.setMobileOpen : s.setOpen,
+  );
   return [open, setOpen];
 }
 

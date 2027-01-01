@@ -16,6 +16,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from octop.infra.agents.manager import AgentManager
 from octop.infra.agents.memory.slim import MemorySlimCoordinator
 from octop.infra.agents.memory.slim_control import MemorySlimControl, request_memory_slim
+from octop.infra.agents.teams.swarm import SwarmService
 
 
 def make_manager(tmp_path):
@@ -43,6 +44,7 @@ def make_manager(tmp_path):
     registry._reclaim_wake = None
     registry.get_agent = lambda _: agent
     registry.memory_slim = MemorySlimCoordinator(registry)
+    registry.swarms = SwarmService(registry)
     registry._lock = asyncio.Lock()
     registry._harness_manager = None
     registry._host_models = MagicMock()

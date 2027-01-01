@@ -22,6 +22,8 @@ from octop.infra.agents.teams import (
     is_team_agent,
     team_icon_url,
 )
+from octop.infra.agents.teams.swarm import Board, Claim, SwarmRequest, SwarmService
+from octop.infra.agents.teams.swarm_chat import SwarmChat
 from octop.infra.agents.workspace.reads import run_workspace_read
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import GroupAccess
@@ -191,6 +193,87 @@ async def team_template_files(
                     }
                 )
     return files
+
+
+def _owned_swarms(server: Any, user: Any, team_id: str) -> SwarmService:
+    row = _require_owned_team(server, user, team_id)
+    if row.user_id != user.id:
+        raise OctopError(ErrorCode.FORBIDDEN, "Only the team owner can access this board")
+    return cast(SwarmService, server.app_runtime.agent_registry.swarms)
+
+
+@router.get("/teams/{team_id}/swarm", summary="Read the latest private team run")
+async def swarm_board(
+    team_id: str, user: Any = Depends(current_user), server: Any = Depends(get_server)
+) -> Board | None:
+    runs = await asyncio.to_thread(_owned_swarms, server, user, team_id)
+    return await runs.latest(team_id, user.id)
+
+
+@router.post("/teams/{team_id}/swarm", status_code=202, summary="Start a swarm or workflow")
+async def start_swarm(
+    team_id: str,
+    body: SwarmRequest,
+    thread_id: str | None = None,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Board:
+    """Set thread_id to post the goal and reply to a private dashboard conversation."""
+    runs = await asyncio.to_thread(_owned_swarms, server, user, team_id)
+    chat = (
+        SwarmChat(runs.manager, server.app_runtime.gateway, team_id, user.id, thread_id)
+        if thread_id is not None
+        else None
+    )
+    return await runs.start(team_id, user.id, body, chat=chat)
+
+
+@router.get(
+    "/teams/{team_id}/swarm/{run_id}", summary="Read a private conversation's saved team run"
+)
+async def swarm_chat_run(
+    team_id: str,
+    run_id: str,
+    thread_id: str,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Board:
+    runs = await asyncio.to_thread(_owned_swarms, server, user, team_id)
+    chat = SwarmChat(runs.manager, server.app_runtime.gateway, team_id, user.id, thread_id)
+    return await runs.read_chat(chat, run_id)
+
+
+@router.post("/teams/{team_id}/swarm/{run_id}/deliver", summary="Retry a failed team reply")
+async def deliver_swarm_reply(
+    team_id: str,
+    run_id: str,
+    thread_id: str,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Board:
+    runs = await asyncio.to_thread(_owned_swarms, server, user, team_id)
+    chat = SwarmChat(runs.manager, server.app_runtime.gateway, team_id, user.id, thread_id)
+    return await runs.deliver(chat, run_id)
+
+
+@router.patch("/teams/{team_id}/swarm/{run_id}", summary="Assign a waiting step to a team member")
+async def assign_swarm_step(
+    team_id: str,
+    run_id: str,
+    body: Claim,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Board:
+    runs = await asyncio.to_thread(_owned_swarms, server, user, team_id)
+    return runs.assign(team_id, user.id, run_id, body)
+
+
+@router.post("/teams/{team_id}/swarm/{run_id}/stop", summary="Stop a specific team run")
+async def stop_swarm(
+    team_id: str, run_id: str, user: Any = Depends(current_user), server: Any = Depends(get_server)
+) -> Board:
+    runs = await asyncio.to_thread(_owned_swarms, server, user, team_id)
+    return await runs.stop(team_id, user.id, run_id)
 
 
 @router.get("/teams/{team_id}", summary="Get an expert team")

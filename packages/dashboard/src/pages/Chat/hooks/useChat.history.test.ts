@@ -660,6 +660,35 @@ describe("cache ordering and stale history responses", () => {
     expect(result.current.historyError).toBe(true);
   });
 
+  it("coalesces refreshes following a write while an older read settles", async () => {
+    const first = deferredHistory();
+    const history = vi
+      .spyOn(octopThreadsApi, "history")
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue(latest);
+    const { result } = renderHook(() => useChat(thread, "agent"));
+    const refresh = result.current.refreshHistory;
+    let request!: Promise<void>;
+    act(() => {
+      request = refresh();
+    });
+    await flushHistoryRequest();
+    await act(async () => {
+      await refresh(thread, { afterCurrent: true });
+      await result.current.refreshHistory(thread, { afterCurrent: true });
+      await result.current.refreshHistory();
+    });
+    expect(history).toHaveBeenCalledOnce();
+    await act(async () => {
+      first.resolve({ ...latest, messages: [] });
+      await request;
+    });
+    await flushHistoryRequest();
+    expect(history).toHaveBeenCalledTimes(2);
+    expect(result.current.messages).toHaveLength(latest.messages.length);
+    expect(result.current.historyRefreshing).toBe(false);
+  });
+
   it("does not let a previous thread's finally block clear the current refresh state", async () => {
     const first = deferredHistory();
     const second = deferredHistory();
@@ -674,6 +703,9 @@ describe("cache ordering and stale history responses", () => {
       oldRequest = result.current.refreshHistory();
     });
     await flushHistoryRequest();
+    await act(async () => {
+      await result.current.refreshHistory(thread, { afterCurrent: true });
+    });
     rerender({ id: "other-history-thread" });
     let newRequest!: Promise<void>;
     act(() => {

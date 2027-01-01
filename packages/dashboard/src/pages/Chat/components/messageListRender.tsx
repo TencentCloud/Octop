@@ -5,6 +5,7 @@ import type { HitlDecisionHandler } from "@/api/types/hitl";
 import type { ChatMessage } from "../hooks/useChat";
 import type { ComposerTagLookups } from "./UserMessageComposerTags";
 import MessageBubble from "./MessageBubble";
+import { SwarmMessage } from "./SwarmThread";
 import ProjectUserMessageBubble from "./ProjectUserMessageBubble";
 import AssistantTurnView from "./AssistantTurnView";
 import { isLiveAssistantTurn } from "./liveAssistantTurn";
@@ -192,6 +193,8 @@ export function renderMessageGroup(
   );
   if (!group.isGroup || group.messages.length === 1) {
     const msg = group.messages[0];
+    const runId =
+      msg.role === "user" && /^swarm:([a-f0-9]{32}):human$/.exec(msg.id)?.[1];
     if (msg.role === "assistant") {
       return (
         <div
@@ -257,7 +260,7 @@ export function renderMessageGroup(
             message={msg}
             agentId={ctx.agentId}
             composerLookups={ctx.composerLookups}
-            onEditUserMessage={ctx.onEditUserMessage}
+            onEditUserMessage={runId ? undefined : ctx.onEditUserMessage}
             onWithdrawSteer={ctx.onWithdrawSteer}
             hideAvatar={hideAvatars}
           />
@@ -268,10 +271,15 @@ export function renderMessageGroup(
             composerLookups={ctx.composerLookups}
             onRegenerate={ctx.onRegenerate}
             onDisableStreamUsage={ctx.onDisableStreamUsage}
-            onEditUserMessage={ctx.onEditUserMessage}
+            onEditUserMessage={runId ? undefined : ctx.onEditUserMessage}
             onWithdrawSteer={ctx.onWithdrawSteer}
             showAvatar={!hideAvatars}
           />
+        )}
+        {runId && (
+          <div className={TURN_INSET_CLASS}>
+            <SwarmMessage runId={runId} />
+          </div>
         )}
       </div>
     );

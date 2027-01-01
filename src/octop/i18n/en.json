@@ -941,6 +941,11 @@
     "fork_title_suffix": " (fork)",
     "fork_default_title": "Forked chat"
   },
+  "swarm": {
+    "cancelled": "Swarm stopped. Open the run details to see completed steps.",
+    "failed": "Swarm could not finish. Check the run details before retrying.",
+    "limited": "Swarm reached its budget. Adjust the limits before retrying."
+  },
   "cron": {
     "missing_target_session": "The conversation for this scheduled task is no longer available. Choose a delivery target in the task settings.",
     "session": {

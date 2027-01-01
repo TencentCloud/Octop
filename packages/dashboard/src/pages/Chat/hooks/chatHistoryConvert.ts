@@ -325,6 +325,7 @@ export function convertHistoryMessages(
     agent_id?: string;
     speakerFace?: ChatMessage["speakerFace"];
     team_wrapup?: boolean;
+    swarm?: unknown;
     edited_files?: string[];
     decision?: unknown;
     author?: {
@@ -341,6 +342,8 @@ export function convertHistoryMessages(
   const entries = messages.flatMap<HistoryEntry>((message, index) => {
     if (!isPlainRecord(message)) return [];
     const meta: Record<string, unknown> = {};
+    if (message.swarm && message.role === "assistant")
+      meta.swarm = message.swarm;
     if (message.composer_context) {
       meta.composer_context = message.composer_context;
     }

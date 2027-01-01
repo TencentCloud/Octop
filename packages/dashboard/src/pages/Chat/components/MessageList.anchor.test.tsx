@@ -145,6 +145,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("pins a newly submitted swarm goal even when no chat stream starts", () => {
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(2000);
+  const { container, rerender } = render(
+    <MessageList messages={hitMessages} />,
+  );
+  const scroller = container.querySelector(".messageList")!;
+  scroller.scrollTop = 12;
+  const goal = message(
+    "swarm:" + "a".repeat(32) + ":human",
+    "user",
+    "msg:goal",
+  );
+  rerender(<MessageList messages={[hit, goal]} />);
+  expect(scroller.scrollTop).toBe(2000);
+});
+
 describe("MessageList global search anchors", () => {
   it("locates a grouped answer only once without highlighting or adding a toolbar", () => {
     const first = [

@@ -9,7 +9,7 @@ from octop_harness.slash import SlashCommand, SlashSink
 from octop.i18n import error_message
 from octop.i18n.domains.slash import tr
 from octop.infra.db.repos.threads import clip_thread_title
-from octop.infra.errors import OctopError
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.slash.ctx import (
     SlashCtx,
     chat_type,
@@ -144,11 +144,15 @@ async def cmd_delete(d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink:
         await sink.text(tr("delete.failed", lang))
         return
     try:
-        await ctx.agent_manager.delete_thread_checkpoint(ctx.agent_id, target.thread_id)
-    except OctopError:
+        with ctx.agent_manager.swarms.deleting_thread(target.thread_id):
+            await ctx.agent_manager.delete_thread_checkpoint(ctx.agent_id, target.thread_id)
+            ctx.thread_registry.delete_thread(target.thread_id)
+    except OctopError as exc:
+        if exc.code == ErrorCode.THREAD_TURN_ACTIVE:
+            await sink.text(error_message("THREAD_TURN_ACTIVE", lang))
+            return
         await sink.text(tr("delete.failed", lang))
         return
-    ctx.thread_registry.delete_thread(target.thread_id)
     await sink.text(tr("delete.done", lang, short=target.thread_id[-6:]))
 
 
