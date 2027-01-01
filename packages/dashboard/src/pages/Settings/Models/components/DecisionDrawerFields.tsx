@@ -153,12 +153,9 @@ export function DrawerFields({
                   .includes(input.trim().toLowerCase());
               }}
               onChange={onModel}
-            >
-              <Input
-                spellCheck={false}
-                placeholder={defaultModel(preset) || JEV_MODEL}
-              />
-            </AutoComplete>
+              spellCheck={false}
+              placeholder={defaultModel(preset) || JEV_MODEL}
+            />
           )}
         </Form.Item>
         <Form.Item
