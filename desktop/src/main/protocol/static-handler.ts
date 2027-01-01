@@ -73,25 +73,113 @@ export type ActiveThemeResult =
   | { ok: true; themeId: string; root: string }
   | { ok: false; themeId: string; error: string };
 
-function parseVersionTuple(version: string): number[] | null {
-  const parts = version.trim().match(/\d+/g);
-  if (!parts || parts.length === 0) return null;
-  return parts.slice(0, 4).map((p) => Number.parseInt(p, 10));
+const PEP440_RE =
+  /^v?(?:(?<epoch>\d+)!)?(?<release>\d+(?:\.\d+)*)(?:[-._]?(?<pre_l>alpha|a|beta|b|preview|pre|c|rc)[-._]?(?<pre_n>\d+)?)?(?:-(?<post_n1>\d+)|[-._]?(?<post_l>post|rev|r)[-._]?(?<post_n2>\d+)?)?(?:[-._]?(?<dev_l>dev)[-._]?(?<dev_n>\d+)?)?(?:\+(?<local>[a-zA-Z0-9]+(?:[-._][a-zA-Z0-9]+)*))?$/i;
+
+interface ParsedPep440 {
+  epoch: number;
+  release: number[];
+  phase: -2 | -1 | 0 | 1;
+  preRank: number;
+  preNum: number;
+  postNum: number;
+  hasDev: boolean;
+  devNum: number;
+  local: Array<number | string>;
+}
+
+function parsePep440(version: string): ParsedPep440 | null {
+  const match = PEP440_RE.exec(version.trim());
+  if (!match?.groups) return null;
+  const g = match.groups;
+  const epoch = g.epoch ? Number.parseInt(g.epoch, 10) : 0;
+  const release = (g.release ?? "").split(".").map((p) => Number.parseInt(p, 10));
+  while (release.length > 1 && release[release.length - 1] === 0) {
+    release.pop();
+  }
+  let preRank = 0;
+  let preNum = 0;
+  let hasPre = false;
+  if (g.pre_l) {
+    hasPre = true;
+    const label = g.pre_l.toLowerCase();
+    preRank = label === "a" || label === "alpha" ? 0 : label === "b" || label === "beta" ? 1 : 2;
+    preNum = g.pre_n ? Number.parseInt(g.pre_n, 10) : 0;
+  }
+  let postNum = 0;
+  let hasPost = false;
+  if (g.post_n1 !== undefined) {
+    hasPost = true;
+    postNum = Number.parseInt(g.post_n1, 10);
+  } else if (g.post_l) {
+    hasPost = true;
+    postNum = g.post_n2 ? Number.parseInt(g.post_n2, 10) : 0;
+  }
+  const hasDev = Boolean(g.dev_l);
+  const devNum = g.dev_n ? Number.parseInt(g.dev_n, 10) : 0;
+  let phase: -2 | -1 | 0 | 1 = 0;
+  if (hasPost) {
+    phase = 1;
+  } else if (hasPre) {
+    phase = -1;
+  } else if (hasDev) {
+    phase = -2;
+  }
+  const local = g.local
+    ? g.local
+        .split(/[-._]/)
+        .map((part) => (/^\d+$/.test(part) ? Number.parseInt(part, 10) : part.toLowerCase()))
+    : [];
+  return { epoch, release, phase, preRank, preNum, postNum, hasDev, devNum, local };
+}
+
+function comparePep440(a: ParsedPep440, b: ParsedPep440): number {
+  if (a.epoch !== b.epoch) return a.epoch - b.epoch;
+  const rLen = Math.max(a.release.length, b.release.length);
+  for (let i = 0; i < rLen; i++) {
+    const diff = (a.release[i] ?? 0) - (b.release[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  if (a.phase !== b.phase) return a.phase - b.phase;
+  if (a.phase === -2) {
+    if (a.devNum !== b.devNum) return a.devNum - b.devNum;
+  } else if (a.phase === -1) {
+    if (a.preRank !== b.preRank) return a.preRank - b.preRank;
+    if (a.preNum !== b.preNum) return a.preNum - b.preNum;
+    if (a.hasDev !== b.hasDev) return a.hasDev ? -1 : 1;
+    if (a.hasDev && a.devNum !== b.devNum) return a.devNum - b.devNum;
+  } else if (a.phase === 1) {
+    if (a.postNum !== b.postNum) return a.postNum - b.postNum;
+    if (a.hasDev !== b.hasDev) return a.hasDev ? -1 : 1;
+    if (a.hasDev && a.devNum !== b.devNum) return a.devNum - b.devNum;
+  }
+  const lLen = Math.max(a.local.length, b.local.length);
+  for (let i = 0; i < lLen; i++) {
+    if (i >= a.local.length) return -1;
+    if (i >= b.local.length) return 1;
+    const la = a.local[i];
+    const lb = b.local[i];
+    if (la === undefined || lb === undefined) return la === undefined ? -1 : 1;
+    if (typeof la === "number" && typeof lb === "number") {
+      if (la !== lb) return la - lb;
+    } else if (typeof la === "number") {
+      return 1;
+    } else if (typeof lb === "number") {
+      return -1;
+    } else if (la !== lb) {
+      return la < lb ? -1 : 1;
+    }
+  }
+  return 0;
 }
 
 export function isOctopVersionCompatible(minVersion: string, currentVersion: string): boolean {
   const req = minVersion.trim();
   if (!req) return true;
-  const reqTuple = parseVersionTuple(req);
-  const curTuple = parseVersionTuple(currentVersion);
-  if (!reqTuple || !curTuple) return false;
-  const len = Math.max(reqTuple.length, curTuple.length);
-  for (let i = 0; i < len; i++) {
-    const r = reqTuple[i] ?? 0;
-    const c = curTuple[i] ?? 0;
-    if (c !== r) return c > r;
-  }
-  return true;
+  const reqVer = parsePep440(req);
+  const curVer = parsePep440(currentVersion);
+  if (!reqVer || !curVer) return false;
+  return comparePep440(curVer, reqVer) >= 0;
 }
 
 /**
