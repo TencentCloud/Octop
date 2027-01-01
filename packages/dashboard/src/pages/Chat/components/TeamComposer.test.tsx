@@ -22,7 +22,13 @@ vi.mock("@/api/modules/octopThreads", () => ({
 
 vi.mock("@/api/modules/teams", () => ({ teamsApi: { get: vi.fn() } }));
 vi.mock("@/api/modules/swarm", () => ({
-  swarmApi: { current: vi.fn(), start: vi.fn(), run: vi.fn(), stop: vi.fn() },
+  swarmApi: {
+    current: vi.fn(),
+    start: vi.fn(),
+    run: vi.fn(),
+    stop: vi.fn(),
+    deliver: vi.fn(),
+  },
 }));
 
 type Context = ComponentProps<typeof TeamComposer>["outer"];
@@ -162,7 +168,9 @@ describe("team composer", () => {
       ),
     );
     await waitFor(() =>
-      expect(owner.refreshHistory).toHaveBeenCalledWith("t1"),
+      expect(owner.refreshHistory).toHaveBeenCalledWith("t1", {
+        afterCurrent: true,
+      }),
     );
     expect(screen.getByRole("textbox")).toHaveValue("Review the budget");
     swap({ ...owner, activeThreadId: "t2" });
@@ -196,6 +204,57 @@ describe("team composer", () => {
       "new",
     );
   });
+  it.each([false, true])(
+    "reuses the new thread after a lost response (accepted: %s)",
+    async (accepted) => {
+      roster();
+      vi.mocked(octopThreadsApi.create).mockResolvedValue({
+        thread_id: "new",
+        session_key: "key",
+      });
+      const board = { ...plan("Review the budget"), thread_id: "new" };
+      vi.mocked(swarmApi.start)
+        .mockRejectedValueOnce(new Error("Disconnected"))
+        .mockResolvedValue(board);
+      vi.mocked(swarmApi.current).mockResolvedValue(accepted ? board : null);
+      mount({ ...owner, activeThreadId: null });
+      await openBoard();
+      fireEvent.click(await screen.findByText("swarm.start"));
+      await waitFor(() => expect(swarmApi.start).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(screen.getByText("swarm.start").closest("button")).toBeEnabled(),
+      );
+      fireEvent.click(screen.getByText("swarm.start"));
+      await waitFor(() =>
+        expect(owner.navigate).toHaveBeenCalledWith("/chat/team/new"),
+      );
+      expect(octopThreadsApi.create).toHaveBeenCalledOnce();
+      expect(swarmApi.start).toHaveBeenCalledTimes(accepted ? 1 : 2);
+      expect(swarmApi.start).toHaveBeenLastCalledWith(
+        "team",
+        expect.anything(),
+        "new",
+      );
+    },
+  );
+
+  it("holds a draft while the thread is refreshing", async () => {
+    roster();
+    const swap = mount({ ...owner, historyRefreshing: true });
+    await openBoard();
+    const start = (await screen.findByText("swarm.start")).closest("button");
+    expect(start).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "swarm.goal" }), {
+      key: "Enter",
+    });
+    expect(swarmApi.start).not.toHaveBeenCalled();
+    swap(owner);
+    expect(start).toBeEnabled();
+    expect(screen.getByRole("textbox", { name: "swarm.goal" })).toHaveValue(
+      "Review the budget",
+    );
+  });
+
   it("does not post into contributed conversations or while awaiting approval", async () => {
     roster();
     const swap = mount({
@@ -320,7 +379,45 @@ describe("team composer", () => {
     expect(screen.queryByText("Verified")).toBeNull();
     expect(swarmApi.start).not.toHaveBeenCalled();
   });
-  it("loads historical details on demand and reruns in the same thread", async () => {
+  it("posts a missing reply without running the team again", async () => {
+    const refresh = vi.fn();
+    const board: SwarmBoard = {
+      ...plan("Check"),
+      phase: "completed",
+      result: "Done",
+    };
+    vi.mocked(swarmApi.run).mockResolvedValue({
+      ...board,
+      delivery_failed: true,
+    });
+    vi.mocked(swarmApi.deliver).mockResolvedValue(board);
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <SwarmProgress
+          teamId="team"
+          userId={3}
+          threadId="t1"
+          runId="plan"
+          hasReply={false}
+          blocked={false}
+          refresh={refresh}
+        />
+      </QueryClientProvider>,
+    );
+    const retry = await screen.findByText("swarm.resend");
+    expect(screen.queryByText("swarm.rerun")).toBeNull();
+    expect(screen.getByText("swarm.completed")).toBeVisible();
+    expect(screen.getByText("swarm.deliveryFailed")).toBeVisible();
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(retry);
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(swarmApi.deliver).toHaveBeenCalledWith("team", "t1", "plan");
+    expect(screen.queryByText("swarm.resend")).toBeNull();
+    expect(screen.getByText("swarm.rerun")).toBeVisible();
+    expect(swarmApi.start).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("reopens a run (stale: %s)", async (stale) => {
     roster();
     const refresh = vi.fn();
     const previous = {
@@ -345,8 +442,17 @@ describe("team composer", () => {
       ...plan("Check again"),
       run_id: "next",
     });
+    const client = createAppQueryClient();
+    if (stale) {
+      client.setQueryData(queryKeys.swarmRun(3, "team", "t1", "plan"), {
+        ...previous,
+        phase: "working",
+        tasks: [],
+        result: "",
+      });
+    }
     render(
-      <QueryClientProvider client={createAppQueryClient()}>
+      <QueryClientProvider client={client}>
         <SwarmProgress
           teamId="team"
           userId={3}
@@ -360,6 +466,9 @@ describe("team composer", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("4/4")).toBeVisible();
+    expect(screen.getByText("swarm.completed")).toBeVisible();
+    expect(screen.queryByText("swarm.stop")).toBeNull();
+    expect(screen.getByText("swarm.rerun")).toBeVisible();
     expect(swarmApi.run).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("swarm.details"));
     expect(await screen.findByText("60 participants")).toBeVisible();

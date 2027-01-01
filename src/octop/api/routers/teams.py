@@ -243,6 +243,19 @@ async def swarm_chat_run(
     return await runs.read_chat(chat, run_id)
 
 
+@router.post("/teams/{team_id}/swarm/{run_id}/deliver", summary="Retry a failed team reply")
+async def deliver_swarm_reply(
+    team_id: str,
+    run_id: str,
+    thread_id: str,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> Board:
+    runs = await asyncio.to_thread(_owned_swarms, server, user, team_id)
+    chat = SwarmChat(runs.manager, server.app_runtime.gateway, team_id, user.id, thread_id)
+    return await runs.deliver(chat, run_id)
+
+
 @router.patch("/teams/{team_id}/swarm/{run_id}", summary="Assign a waiting step to a team member")
 async def assign_swarm_step(
     team_id: str,

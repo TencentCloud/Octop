@@ -8,13 +8,18 @@ import json
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
+from octop.infra.agents.teams.swarm_chat import SwarmChat
 from octop.infra.errors import ErrorCode, OctopError
-from tests.support.auth import create_agent, create_user
+from tests.support.auth import (
+    auth_header,
+    bootstrap_admin,
+    create_agent,
+    create_user,
+    seed_openai_provider,
+)
 
 
-@pytest.fixture
-async def swarm(env_with_provider, monkeypatch):
-    c, server, auth = env_with_provider
+async def _create_team(c, auth):
     members = [await create_agent(c, auth, name=name) for name in ("research", "audit")]
     created = await c.post(
         "/api/teams",
@@ -22,7 +27,13 @@ async def swarm(env_with_provider, monkeypatch):
         json={"name": "panel", "member_ids": members, "visibility": "all"},
     )
     assert created.status_code in (200, 201), created.text
-    team_id = created.json()["agent_id"]
+    return created.json()["agent_id"], members
+
+
+@pytest.fixture
+async def swarm(env_with_provider, monkeypatch):
+    c, server, auth = env_with_provider
+    team_id, members = await _create_team(c, auth)
     manager = server.app_runtime.agent_registry
     cleared = set()
 
@@ -431,3 +442,222 @@ async def test_swarm_chat_stop_failure_and_interrupted_snapshot(swarm, monkeypat
     await asyncio.to_thread(repo.delete, tid)
     assert (await c.get(path, headers=auth)).json() is None
     assert await asyncio.to_thread(repo.get_swarm, tid, first) is None
+
+
+@pytest.fixture
+async def paused_chat(app_client, monkeypatch):
+    # Exercise the real checkpoint reducer and history projection, without model traffic.
+    c, server, home = app_client
+    await bootstrap_admin(c, home)
+    auth = await auth_header(c)
+    await seed_openai_provider(c, auth)
+    team, _ = await _create_team(c, auth)
+    manager = server.app_runtime.agent_registry
+    monkeypatch.setattr(
+        server.app_runtime.gateway.processor, "_schedule_auto_thread_title", lambda *a, **kw: None
+    )
+    path = f"/api/teams/{team}/swarm"
+    tid = (await c.post(f"/api/agents/{team}/threads", headers=auth)).json()["thread_id"]
+    active = asyncio.Event()
+
+    async def wait_for_stop(*args):
+        active.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(manager, "call", wait_for_stop)
+    body = {"goal": "Inspect", "workflow": {"steps": [{"title": "Run"}]}}
+    try:
+        yield c, auth, manager, team, path, tid, body, active
+    finally:
+        await asyncio.gather(*manager.swarms.reset(), return_exceptions=True)
+
+
+async def test_swarm_start_is_visible_during_goal_publication(paused_chat, monkeypatch):
+    c, auth, manager, team, path, tid, body, _ = paused_chat
+    publish = SwarmChat.publish
+    visible = asyncio.get_running_loop().create_future()
+    release = asyncio.Event()
+
+    async def pause(self, board, *, goal):
+        await publish(self, board, goal=goal)
+        if goal:
+            visible.set_result(board.run_id)
+            await release.wait()
+
+    monkeypatch.setattr(SwarmChat, "publish", pause)
+    params = {"thread_id": tid}
+    async with asyncio.timeout(15):
+        start = asyncio.create_task(c.post(path, headers=auth, params=params, json=body))
+        try:
+            detail = f"{path}/{await visible}"
+            result = (await c.get(detail, headers=auth, params=params)).json()
+            deletion = await c.delete(
+                f"/api/agents/{team}/threads/{tid}?compact=false", headers=auth
+            )
+            # Stop directly during the gap between publishing the goal and starting the job.
+            run = next(iter(manager.swarms.starting.values()))
+            stop = asyncio.create_task(manager.swarms.stop(team, run.user_id, run.board.run_id))
+            await asyncio.sleep(0)
+        finally:
+            release.set()
+            started = await start
+        assert result["phase"] == "planning" and result["reason"] is None
+        assert deletion.status_code == 409 and started.status_code == 202
+        assert (await stop).phase == "cancelled"
+        manager.swarms.reset()
+        assert (await c.get(detail, headers=auth, params=params)).json()["phase"] == "cancelled"
+
+
+async def test_swarm_delete_and_start_are_mutually_exclusive(paused_chat, monkeypatch):
+    c, auth, manager, team, path, tid, body, active = paused_chat
+    params = {"thread_id": tid}
+    thread = f"/api/agents/{team}/threads/{tid}"
+    started = await c.post(path, headers=auth, params=params, json=body)
+    await asyncio.wait_for(active.wait(), 5)
+    blocked = await c.delete(thread, headers=auth)
+    assert blocked.status_code == 409 and "THREAD_TURN_ACTIVE" in blocked.text
+    stop = await c.post(f"{path}/{started.json()['run_id']}/stop", headers=auth)
+    assert stop.json()["phase"] == "cancelled"
+    deleting, release = asyncio.Event(), asyncio.Event()
+
+    async def pause_delete(agent, target, *, reclaim):
+        if target == tid:
+            deleting.set()
+            await release.wait()
+
+    monkeypatch.setattr(manager, "delete_thread_checkpoint", pause_delete)
+    async with asyncio.timeout(15):
+        delete = asyncio.create_task(c.delete(f"{thread}?compact=false", headers=auth))
+        try:
+            await deleting.wait()
+            restart = await c.post(path, headers=auth, params=params, json=body)
+        finally:
+            release.set()
+            deleted = await delete
+        assert restart.status_code == 409 and deleted.status_code == 200
+        assert (await c.post(path, headers=auth, json=body)).status_code == 202
+
+
+async def test_swarm_disconnected_stop_still_saves_cancellation(paused_chat, monkeypatch):
+    c, auth, manager, team, path, tid, body, active = paused_chat
+    publish = SwarmChat.publish
+    finishing, release = asyncio.Event(), asyncio.Event()
+
+    async def pause(self, board, *, goal):
+        if not goal:
+            finishing.set()
+            await release.wait()
+        await publish(self, board, goal=goal)
+
+    monkeypatch.setattr(SwarmChat, "publish", pause)
+    params = {"thread_id": tid}
+    async with asyncio.timeout(15):
+        started = await c.post(path, headers=auth, params=params, json=body)
+        await active.wait()
+        rid = started.json()["run_id"]
+        run = next(iter(manager.swarms.runs.values()))
+        stop = asyncio.create_task(manager.swarms.stop(team, run.user_id, rid))
+        await finishing.wait()
+        stop.cancel()
+        try:
+            with pytest.raises(asyncio.CancelledError):
+                await stop
+        finally:
+            release.set()
+            await asyncio.gather(run.job, return_exceptions=True)
+        manager.swarms.reset()
+        after = (await c.get(f"{path}/{rid}", headers=auth, params=params)).json()
+        assert after["phase"] == "cancelled" and after["reason"] is None
+        history = await c.get(f"/api/agents/{team}/threads/{tid}/history", headers=auth)
+        assert len(history.json()["messages"]) == 2
+
+
+@pytest.mark.parametrize("fail_member", [False, True])
+async def test_swarm_cleanup_does_not_replace_member_outcome(swarm, monkeypatch, fail_member):
+    c, auth, manager, _, _, path, _ = swarm
+    attempted = set()
+    cleaned = []
+
+    async def call(agent, req):
+        prompt = req["messages"]
+        if "Choose the tasks" in prompt:
+            return reply(prompt, "[1]")
+        attempted.add(req["thread_id"])
+        if fail_member:
+            raise ConnectionError("Connection lost")
+        return reply(prompt, "Ready for 52 people")
+
+    async def cleanup(agent, tid, *, reclaim):
+        if tid in attempted:
+            cleaned.append(tid)
+            raise OctopError(ErrorCode.CHECKPOINT_DELETE_FAILED, "Cleanup failed")
+
+    monkeypatch.setattr(manager, "call", call)
+    monkeypatch.setattr(manager, "delete_thread_checkpoint", cleanup)
+    body = {"goal": "Check capacity", "workflow": {"steps": [{"title": "Count"}]}, "review": False}
+    assert (await c.post(path, headers=auth, json=body)).status_code == 202
+    run = next(iter(manager.swarms.runs.values()))
+    await asyncio.wait_for(run.job, 8)
+    assert attempted and all(cleaned.count(tid) == 2 for tid in attempted)
+    if fail_member:
+        assert run.board.phase == "failed" and run.board.reason == "network"
+    else:
+        assert run.board.phase == "completed"
+        assert run.board.tasks[0].answer == "Ready for 52 people"
+
+
+@pytest.mark.parametrize(
+    ("outcome", "already_appended"),
+    [("cancelled", False), ("cancelled", True), ("completed", True), ("failed", False)],
+)
+async def test_swarm_redeliver_reply_after_restart(
+    paused_chat, monkeypatch, outcome, already_appended
+):
+    c, auth, manager, team, path, tid, body, active = paused_chat
+    publish = SwarmChat.publish
+
+    async def fail_delivery(self, board, *, goal):
+        if goal or already_appended:
+            await publish(self, board, goal=goal)
+        if not goal:
+            raise RuntimeError("Delivery failed")
+
+    monkeypatch.setattr(SwarmChat, "publish", fail_delivery)
+    if outcome != "cancelled":
+
+        async def call(agent, req):
+            active.set()
+            if outcome == "failed":
+                raise ConnectionError("Disconnected")
+            prompt = req["messages"]
+            return reply(prompt, "[1]" if "Choose the tasks" in prompt else "Verified")
+
+        monkeypatch.setattr(manager, "call", call)
+    params = {"thread_id": tid}
+    started = await c.post(path, headers=auth, params=params, json=body)
+    await asyncio.wait_for(active.wait(), 5)
+    detail = f"{path}/{started.json()['run_id']}"
+    if outcome == "cancelled":
+        stopped = (await c.post(f"{detail}/stop", headers=auth)).json()
+        assert stopped["phase"] == outcome and stopped["delivery_failed"]
+    else:
+        await asyncio.wait_for(next(iter(manager.swarms.runs.values())).job, 8)
+    manager.swarms.reset()
+    saved = (await c.get(detail, headers=auth, params=params)).json()
+    assert saved["phase"] == outcome and saved["delivery_failed"]
+    assert saved["reason"] == ("network" if outcome == "failed" else None)
+    monkeypatch.setattr(SwarmChat, "publish", publish)
+    peer = await create_user(c, auth, username="team_peer")
+    retry = f"{detail}/deliver"
+    assert (await c.post(retry, headers=peer, params=params)).status_code == 403
+    active.clear()
+    for _ in range(2):
+        delivered = await c.post(retry, headers=auth, params=params)
+        assert delivered.json() == {**saved, "delivery_failed": False}
+    assert not active.is_set()
+    history = await c.get(f"/api/agents/{team}/threads/{tid}/history", headers=auth)
+    assert [m["role"] for m in history.json()["messages"]] == ["user", "assistant"]
+    checkpoint = await manager.get_agent(team).aget_history(tid)
+    assert len(checkpoint) == 2
+    if outcome == "completed":
+        assert checkpoint[-1].content == saved["result"] == "Verified"

@@ -43,6 +43,7 @@ export interface SwarmBoard {
   tokens: number;
   unmetered_calls: number;
   truncated: boolean;
+  delivery_failed?: boolean;
   reviewer: number | null;
   result: string;
   reason:
@@ -67,7 +68,7 @@ export interface SwarmBoard {
 
 const path = (team: string) => `/teams/${encodeURIComponent(team)}/swarm`;
 export const swarmApi = {
-  current: (team: string, signal: AbortSignal) =>
+  current: (team: string, signal?: AbortSignal) =>
     request<SwarmBoard | null>(path(team), { signal }),
   assign: (team: string, { run, step, worker }: SwarmClaim) =>
     request<SwarmBoard>(`${path(team)}/${encodeURIComponent(run)}`, {
@@ -87,6 +88,11 @@ export const swarmApi = {
         method: "POST",
         body: JSON.stringify(body),
       },
+    ),
+  deliver: (team: string, threadId: string, run: string) =>
+    request<SwarmBoard>(
+      `${path(team)}/${encodeURIComponent(run)}/deliver?thread_id=${encodeURIComponent(threadId)}`,
+      { method: "POST" },
     ),
   stop: (team: string, run: string) =>
     request<SwarmBoard>(`${path(team)}/${encodeURIComponent(run)}/stop`, {

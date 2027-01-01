@@ -79,7 +79,8 @@ export function SwarmThread({
           outer.historyLoading ||
           outer.historyRefreshing,
         ),
-        refresh: () => void outer.refreshHistory(activeThreadId),
+        refresh: () =>
+          void outer.refreshHistory(activeThreadId, { afterCurrent: true }),
       }}
     >
       {children}

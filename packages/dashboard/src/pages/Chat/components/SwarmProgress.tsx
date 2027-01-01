@@ -182,13 +182,18 @@ export default function SwarmProgress({
     queryKey: key,
     queryFn: ({ signal }) => swarmApi.run(teamId, threadId, runId, signal),
     // Old replies need no board fetch until their details are opened.
-    enabled: !hasReply || !!drawer || !!expanded,
-    staleTime: (q) => (isSwarmRunning(q.state.data) ? 0 : Infinity),
+    enabled: !hasReply || !!drawer || !!expanded || selected !== null,
+    staleTime: (q) =>
+      isSwarmRunning(q.state.data) || q.state.data?.delivery_failed
+        ? 0
+        : Infinity,
     refetchInterval: (q) => (isSwarmRunning(q.state.data) ? 1500 : false),
     retry: 2,
   });
-  const board = query.data;
+  // An assistant message in history supersedes an active board cached before navigation.
+  const board = hasReply && isSwarmRunning(query.data) ? undefined : query.data;
   const running = isSwarmRunning(board);
+  const missingReply = board?.delivery_failed && !hasReply;
   const sync = useEffectEvent(refresh);
   const requested = useRef(false);
   const ready =
@@ -196,6 +201,7 @@ export default function SwarmProgress({
     !running &&
     !hasReply &&
     !blocked &&
+    !board.delivery_failed &&
     board.reason !== "interrupted" &&
     board.reason !== "delivery";
   useEffect(() => {
@@ -205,12 +211,12 @@ export default function SwarmProgress({
     }
   }, [ready]);
   const action = useMutation({
-    mutationFn: (value: SwarmClaim | SwarmRequest | "stop") =>
-      value === "stop"
-        ? swarmApi.stop(teamId, runId)
-        : "run" in value
-          ? swarmApi.assign(teamId, value)
-          : swarmApi.start(teamId, value, threadId),
+    mutationFn: (value: SwarmClaim | SwarmRequest | "stop" | "deliver") => {
+      if (value === "stop") return swarmApi.stop(teamId, runId);
+      if (value === "deliver") return swarmApi.deliver(teamId, threadId, runId);
+      if ("run" in value) return swarmApi.assign(teamId, value);
+      return swarmApi.start(teamId, value, threadId);
+    },
     onSuccess: async (data) => {
       const target = queryKeys.swarmRun(userId, teamId, threadId, data.run_id);
       await client.cancelQueries({ queryKey: target });
@@ -307,6 +313,15 @@ export default function SwarmProgress({
             <Square size={12} className="max-sm:hidden" />
             {t("swarm.stop")}
           </button>
+        ) : missingReply ? (
+          <button
+            type="button"
+            className={cn(toggle, "text-primary")}
+            disabled={blocked || action.isPending}
+            onClick={() => action.mutate("deliver")}
+          >
+            {t("swarm.resend")}
+          </button>
         ) : (
           <button
             type="button"
@@ -333,9 +348,14 @@ export default function SwarmProgress({
           {t("swarm.reason." + board.reason)}
         </p>
       )}
+      {missingReply && (
+        <p role="alert" className="px-2 py-1 text-xs text-muted-foreground">
+          {t("swarm.deliveryFailed")}
+        </p>
+      )}
       {open && (
         <div className="mt-1 border-t border-border pt-1">
-          {!board && query.isPending && <p>{t("common.loading")}</p>}
+          {!board && !query.isError && <p>{t("common.loading")}</p>}
           {board && (
             <ProgressSteps board={board} selected={selected} select={select} />
           )}

@@ -11,12 +11,15 @@ import json
 import logging
 import re
 from collections import OrderedDict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated, Any, Literal, Self
 from uuid import uuid4
 
 from octop_harness.messages import extract_call_response, is_model_retry_failure_text
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from octop.i18n import error_message
 from octop.infra.agents.providers.health import classify_model_failure, provider_status
 from octop.infra.agents.teams.service import EXPERT_KIND, TEAM_MIN_MEMBERS, is_team_agent
 from octop.infra.agents.teams.swarm_chat import SwarmChat
@@ -126,6 +129,7 @@ class Board(BaseModel):
     result: str = ""
     truncated: bool = False
     reason: Failure | None = None
+    delivery_failed: bool = False
 
 
 class _Limit(Exception):
@@ -194,6 +198,7 @@ class SwarmRun:
         self, manager: Any, team_id: str, user_id: int, board: Board, chat: SwarmChat | None = None
     ):
         self.chat = chat
+        self.started = asyncio.Event()
         self.finishing = False
         self.manager = manager
         self.team_id = team_id
@@ -292,7 +297,21 @@ class SwarmRun:
                     raise ValueError(text)
                 return self._clip(text, 12000)
             finally:
-                await self.manager.delete_thread_checkpoint(member.agent_id, tid, reclaim=False)
+                await self._cleanup_checkpoint(member.agent_id, tid)
+
+    async def _cleanup_checkpoint(self, agent_id: str, tid: str) -> None:
+        # A cleanup error must not replace the member's answer or the original failure.
+        for attempt in (1, 2):
+            try:
+                await self.manager.delete_thread_checkpoint(agent_id, tid, reclaim=False)
+                return
+            except Exception as exc:
+                logger.warning(
+                    "Swarm checkpoint %s cleanup attempt %d failed (%s)",
+                    tid,
+                    attempt,
+                    type(exc).__name__,
+                )
 
     def _clip(self, text: str, limit: int) -> str:
         if len(text) <= limit:
@@ -467,6 +486,7 @@ class SwarmRun:
         board = self.board
         deadline = asyncio.timeout(600)
         try:
+            self.started.set()
             async with deadline:
                 await self._execute()
         except asyncio.CancelledError:
@@ -487,7 +507,7 @@ class SwarmRun:
                 try:
                     await self.chat.publish(board, goal=False)
                 except Exception as exc:
-                    board.phase, board.reason = "failed", "delivery"
+                    board.delivery_failed = True
                     logger.warning(
                         "Swarm %s delivery failed (%s)", board.run_id, type(exc).__name__
                     )
@@ -504,8 +524,32 @@ class SwarmService:
 
     def __init__(self, manager: Any):
         self.manager = manager
-        self.starting: set[int] = set()
+        self.starting: dict[int, SwarmRun] = {}
+        self._deleting: set[str] = set()
+        self._delivering: set[str] = set()
         self.runs: OrderedDict[tuple[int, str], SwarmRun] = OrderedDict()
+
+    @contextmanager
+    def deleting_thread(self, thread_id: str) -> Iterator[None]:
+        """Reserve the thread across checkpoint deletion and removal of its metadata."""
+        if (
+            thread_id in self._deleting
+            or thread_id in self._delivering
+            or any(run.board.thread_id == thread_id for run in self.starting.values())
+            or any(
+                run.board.thread_id == thread_id and run.job and not run.job.done()
+                for run in self.runs.values()
+            )
+        ):
+            raise OctopError(
+                ErrorCode.THREAD_TURN_ACTIVE,
+                error_message(ErrorCode.THREAD_TURN_ACTIVE.value, "en"),
+            )
+        self._deleting.add(thread_id)
+        try:
+            yield
+        finally:
+            self._deleting.discard(thread_id)
 
     def _roster(self, team_id: str, user_id: int) -> list[Member]:
         ids = self.manager.teams.member_ids(team_id)
@@ -525,8 +569,17 @@ class SwarmService:
         run = self.runs.get((user_id, team_id))
         return run.board if run else None
 
+    async def _registered_run(self, team_id: str, user_id: int) -> SwarmRun | None:
+        # Stopping a task before it enters run() would skip terminal publication entirely.
+        run = self.starting.get(user_id)
+        if not run or run.team_id != team_id:
+            run = self.runs.get((user_id, team_id))
+        if run:
+            await run.started.wait()
+        return self.runs.get((user_id, team_id))
+
     async def latest(self, team_id: str, user_id: int) -> Board | None:
-        run = self.runs.get((user_id, team_id))
+        run = await self._registered_run(team_id, user_id)
         if not run or not run.chat:
             return run.board if run else None
         try:
@@ -550,6 +603,9 @@ class SwarmService:
 
     async def read_chat(self, chat: SwarmChat, run_id: str) -> Board:
         await asyncio.to_thread(chat.require_thread)
+        pending = self.starting.get(chat.user_id)
+        if pending and pending.board.run_id == run_id and pending.board.thread_id == chat.thread_id:
+            return pending.board
         run = self.runs.get((chat.user_id, chat.team_id))
         if run and run.board.run_id == run_id and run.board.thread_id == chat.thread_id:
             if (run.finishing or run.board.phase == "cancelled") and run.job:
@@ -568,6 +624,22 @@ class SwarmService:
                     task.state = "cancelled"
         return board
 
+    async def deliver(self, chat: SwarmChat, run_id: str) -> Board:
+        """Retry only the original assistant message, using its stable message ID."""
+        await asyncio.to_thread(chat.require_thread, write=True)
+        if chat.thread_id in self._deleting or chat.thread_id in self._delivering:
+            raise OctopError(ErrorCode.AGENT_BUSY, "Conversation is busy")
+        self._delivering.add(chat.thread_id)
+        try:
+            board = await self.read_chat(chat, run_id)
+            if board.delivery_failed:
+                await chat.publish(board, goal=False)
+                await chat.save(board.model_copy(update={"delivery_failed": False}))
+                board.delivery_failed = False
+            return board
+        finally:
+            self._delivering.discard(chat.thread_id)
+
     async def start(
         self, team_id: str, user_id: int, request: SwarmRequest, *, chat: SwarmChat | None = None
     ) -> Board:
@@ -580,19 +652,24 @@ class SwarmService:
         ):
             raise OctopError(ErrorCode.AGENT_BUSY, "A swarm is already running")
         board = Board(request=request, members=members, thread_id=chat.thread_id if chat else None)
+        run = SwarmRun(self.manager, team_id, user_id, board, chat)
         if chat:
-            self.starting.add(user_id)
+            if chat.thread_id in self._deleting:
+                raise OctopError(ErrorCode.AGENT_BUSY, "Conversation is being deleted")
+            self.starting[user_id] = run
             try:
                 await asyncio.to_thread(chat.require_thread, write=True)
                 await chat.save(board)
                 await chat.publish(board, goal=True)
+            except BaseException:
+                run.started.set()
+                raise
             finally:
-                self.starting.discard(user_id)
+                self.starting.pop(user_id, None)
         while len(self.runs) >= 64:
             del self.runs[
                 next(key for key, value in self.runs.items() if not value.job or value.job.done())
             ]
-        run = SwarmRun(self.manager, team_id, user_id, board, chat)
         self.runs[(user_id, team_id)] = run
         self.runs.move_to_end((user_id, team_id))
         tracker = self.manager.teams.jobs
@@ -600,6 +677,8 @@ class SwarmService:
             tracker.begin(team_id, member.agent_id, board.run_id + member.agent_id)
 
         def release(_: asyncio.Task[None]) -> None:
+            # reset() can cancel a scheduled task before its first instruction.
+            run.started.set()
             for member in members:
                 tracker.end(team_id, member.agent_id, board.run_id + member.agent_id)
 
@@ -608,14 +687,14 @@ class SwarmService:
         return board
 
     async def stop(self, team_id: str, user_id: int, run_id: str) -> Board:
-        run = self.runs.get((user_id, team_id))
+        run = await self._registered_run(team_id, user_id)
         if not run or run.board.run_id != run_id:
             raise OctopError(ErrorCode.NOT_FOUND, "Run not found")
-        if run.chat:
-            await asyncio.to_thread(run.chat.require_thread)
         if run.job and not run.job.done():
             run.cancel()
-            await asyncio.gather(run.job, return_exceptions=True)
+            await asyncio.gather(asyncio.shield(run.job), return_exceptions=True)
+        if run.chat:
+            await asyncio.to_thread(run.chat.require_thread)
         return run.board
 
     def reset(self) -> list[asyncio.Task[None]]:

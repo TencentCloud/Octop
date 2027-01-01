@@ -1328,11 +1328,12 @@ async def delete_thread(
             error_message(ErrorCode.THREAD_TURN_ACTIVE.value, "en"),
         )
     registry = server.app_runtime.agent_registry
-    if compact is False:
-        await registry.delete_thread_checkpoint(agent_id, thread_id, reclaim=False)
-    else:
-        await registry.delete_thread_checkpoint(agent_id, thread_id)
-    server.app_runtime.gateway.thread_registry.delete_thread(thread_id)
+    with registry.swarms.deleting_thread(thread_id):
+        if compact is False:
+            await registry.delete_thread_checkpoint(agent_id, thread_id, reclaim=False)
+        else:
+            await registry.delete_thread_checkpoint(agent_id, thread_id)
+        server.app_runtime.gateway.thread_registry.delete_thread(thread_id)
     runtime = getattr(server, "app_runtime", None)
     trajectory = getattr(runtime, "trajectory_service", None) if runtime is not None else None
     if isinstance(trajectory, TrajectoryService):

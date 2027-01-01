@@ -34,6 +34,7 @@ type TeamContext = Pick<
   | "membersStillTalking"
   | "anchorWindowActive"
   | "historyLoading"
+  | "historyRefreshing"
 >;
 
 export default function TeamComposer({
@@ -51,6 +52,7 @@ export default function TeamComposer({
         user.id,
         activeAgent.agent_id,
         outer.activeThreadId,
+        outer.effectiveWorkspaceId,
       ])}
       outer={outer}
       teamId={activeAgent.agent_id}
@@ -76,23 +78,33 @@ function Modes({
   const client = useQueryClient();
   const [swarm, setSwarm] = useState(false);
   const [draft, setDraft] = useState<string>();
+  const [createdThreadId, setCreatedThreadId] = useState<string>();
   const busy = Boolean(
     outer.isStreaming ||
     outer.hasPendingHitlPause ||
     outer.membersStillTalking ||
     outer.anchorWindowActive ||
     outer.historyLoading ||
+    outer.historyRefreshing ||
     outer.activeThreadId === "__pending__",
   );
   const start = useMutation({
     mutationFn: async (request: SwarmRequest) => {
-      const threadId =
-        outer.activeThreadId ||
-        (
-          await octopThreadsApi.create(teamId, {
-            workspaceId: outer.effectiveWorkspaceId,
-          })
-        ).thread_id;
+      let threadId = outer.activeThreadId;
+      if (!threadId && createdThreadId) {
+        // The first start may have reached the server even if its response was lost.
+        threadId = createdThreadId;
+        const existing = await swarmApi.current(teamId);
+        if (existing?.thread_id === threadId)
+          return { threadId, board: existing };
+      }
+      if (!threadId) {
+        const created = await octopThreadsApi.create(teamId, {
+          workspaceId: outer.effectiveWorkspaceId,
+        });
+        threadId = created.thread_id;
+        setCreatedThreadId(threadId);
+      }
       const board = await swarmApi.start(teamId, request, threadId);
       return { threadId, board };
     },
@@ -112,7 +124,8 @@ function Modes({
         setSwarm(false);
         setDraft(undefined);
         void outer.fetchSessions(threadId);
-        if (outer.activeThreadId) void outer.refreshHistory(threadId);
+        if (outer.activeThreadId)
+          void outer.refreshHistory(threadId, { afterCurrent: true });
         else
           outer.navigate(
             sessionPathForAgent(teamId, threadId, outer.chatBasePath),

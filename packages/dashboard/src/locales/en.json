@@ -1199,6 +1199,8 @@
   "swarm": {
     "details": "Run details",
     "rerun": "Run again",
+    "resend": "Retry posting reply",
+    "deliveryFailed": "The reply could not be posted. Retrying delivery uses the saved result without running the team again.",
     "waitForChat": "Finish the current action before starting a swarm.",
     "saved": "Saved in the original chat. Running again adds a new entry.",
     "mode": "Team conversation mode",

@@ -690,11 +690,13 @@ export function Run({
         {!showResultFirst && review}
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t(
-            running
-              ? "swarm.background"
-              : board.thread_id
-                ? "swarm.saved"
-                : "swarm.retention",
+            board.delivery_failed
+              ? "swarm.deliveryFailed"
+              : running
+                ? "swarm.background"
+                : board.thread_id
+                  ? "swarm.saved"
+                  : "swarm.retention",
           )}
         </p>
       </div>
