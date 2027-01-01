@@ -99,3 +99,17 @@ def test_cli_and_seed_follow_preset_user_role(tmp_path: Path) -> None:
     assert assignment is not None
     assert assignment[0] == "user"
     db.close()
+
+
+def test_role_assignment_keeps_plugin_app_permission(tmp_path: Path) -> None:
+    from octop.infra.db.repos.user_roles import seeded_user_role_assignment
+
+    permissions = ["experts", "plugin_app:expert-workbench-app:workbench"]
+    db = SqlitePool(tmp_path / "octop.db")
+    run_migrations(db)
+    UserRoleRepo(db).update("user", permissions=permissions)
+    assignment = seeded_user_role_assignment(db)
+    db.close()
+
+    assert assignment is not None
+    assert assignment[2] == permissions

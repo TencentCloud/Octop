@@ -282,7 +282,7 @@ def _role_defaults_for_invite(
         role_id = None
     role_name = getattr(invite, "role_name", None)
     from octop.infra.db.repos.user_roles import UserRoleRepo
-    from octop.infra.users.permissions import PERMISSIONS
+    from octop.infra.users.permissions import PERMISSIONS, is_plugin_app_permission
 
     repo = UserRoleRepo(db)
     if role_id is not None:
@@ -299,7 +299,9 @@ def _role_defaults_for_invite(
         )
     if role.is_admin:
         return role.user_role_id, [], [], role.user_role_name
-    permissions = [key for key in role.permissions if key in PERMISSIONS]
+    permissions = [
+        key for key in role.permissions if key in PERMISSIONS or is_plugin_app_permission(key)
+    ]
     return (
         role.user_role_id,
         permissions,
