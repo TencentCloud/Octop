@@ -127,6 +127,25 @@ def list_chats(agent_id: str | None, as_user: str | None, limit: int) -> None:
     Console(file=sys.stdout).print(table)
 
 
+def _jsonable_history(messages: Any) -> Any:
+    """Return thread history in a JSON-serializable shape.
+
+    ``json.dumps`` falls back to ``str()`` for a LangChain message, which emits
+    its Python repr — ``content='...' additional_kwargs={...}`` — so the JSON
+    output is a list of strings that no script can read a ``content`` or a
+    ``role`` from. ``messages_to_dict`` is LangChain's own wire format and
+    round-trips back through ``messages_from_dict``.
+    """
+    if not isinstance(messages, list) or not messages:
+        return messages
+    from langchain_core.messages import messages_to_dict
+
+    try:
+        return messages_to_dict(messages)
+    except Exception:
+        return messages
+
+
 @chats.command("get")
 @click.argument("thread_id")
 @click.option("--agent", "agent_id", default=None)
@@ -144,7 +163,7 @@ def get_chat(thread_id: str, agent_id: str | None, as_user: str | None, limit: i
         data = fetch_thread_history(aid, thread_id, limit=limit)
     except OctopError as exc:
         raise click.ClickException(exc.message) from exc
-    click.echo(_json.dumps(data, indent=2, default=str))
+    click.echo(_json.dumps(_jsonable_history(data), indent=2, default=str))
 
 
 @chats.command("create")

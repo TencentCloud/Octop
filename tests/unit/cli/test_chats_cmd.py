@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import click
@@ -53,6 +54,31 @@ def test_chats_list_uses_offline_db(monkeypatch: pytest.MonkeyPatch) -> None:
     result = runner.invoke(cli, ["--json", "chats", "list", "--agent", "agent-1"])
     assert result.exit_code == 0, result.output
     assert captured["agent_id"] == "agent-1"
+
+
+def test_chats_get_emits_message_objects_instead_of_python_reprs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`chats get` must emit readable JSON objects, not repr() strings."""
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from octop.cli.support import embedded_ops as embedded_mod
+    from octop.cli.support import offline_ops as offline_mod
+
+    messages = [HumanMessage(content="hi", id="m1"), AIMessage(content="yo", id="m2")]
+    monkeypatch.setattr(offline_mod, "resolve_cron_user_id", lambda *_a, **_k: 1)
+    monkeypatch.setattr(embedded_mod, "fetch_thread_history", lambda *_a, **_k: messages)
+    monkeypatch.setattr("octop.cli.commands.chats.require_agent", lambda agent_id: "agent-1")
+
+    runner = CliRunner()
+    result = runner.invoke(cli, ["chats", "get", "thr-1", "--agent", "agent-1"])
+    assert result.exit_code == 0, result.output
+
+    payload = json.loads(result.output)
+    assert all(isinstance(entry, dict) for entry in payload), payload
+    assert [entry["type"] for entry in payload] == ["human", "ai"]
+    assert [entry["data"]["content"] for entry in payload] == ["hi", "yo"]
+    assert "content='hi'" not in result.output
 
 
 def test_chats_update_sends_title(monkeypatch: pytest.MonkeyPatch) -> None:
