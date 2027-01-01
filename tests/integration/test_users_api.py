@@ -26,6 +26,7 @@ async def test_create_list_get_delete(env):
     assert r.json()["login_retry_after_seconds"] == 0
     assert isinstance(r.json()["created_at"], int)
     assert r.json()["created_at"] > 0
+    assert r.json()["last_login_at"] is None
 
     r = await c.delete(f"/api/users/{uid}", headers=auth)
     assert r.status_code == 204
@@ -265,6 +266,132 @@ async def test_admin_can_set_resource_policy(env, tmp_path, monkeypatch):
     assert r.json()["token_quota"] is None
 
 
+async def test_create_expert_without_backend_uses_workspace_root(env, tmp_path, monkeypatch):
+    """Omitting backend must still jail the new expert under workspace_root_dir."""
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
+    from pathlib import Path
+
+    from tests.support.auth import TEST_PASSWORD, create_user
+
+    c, _srv, auth = env
+    jail = tmp_path / "jail"
+    jail.mkdir()
+    user_auth = await create_user(c, auth, username="jailed_creator", password=TEST_PASSWORD)
+    listed = (await c.get("/api/users", headers=auth)).json()
+    uid = next(u["id"] for u in listed if u["username"] == "jailed_creator")
+    patched = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"workspace_root_dir": jail.as_posix()},
+    )
+    assert patched.status_code == 200, patched.text
+    allowed = jail.resolve().as_posix()
+
+    async def _assert_jailed(agent_id: str) -> None:
+        detail = (await c.get(f"/api/agents/{agent_id}", headers=user_auth)).json()
+        backend = detail["config"]["backend"]
+        assert backend["type"] == "local_shell"
+        assert backend["root_dir"] == allowed
+        assert backend["virtual_mode"] is True
+        assert detail["config"]["workspace_dir"] == f"/.octop/workspaces/{agent_id}"
+        assert (Path(allowed) / ".octop" / "workspaces" / agent_id).is_dir()
+
+    created = await c.post("/api/agents", headers=user_auth, json={"name": "plain"})
+    assert created.status_code == 201, created.text
+    await _assert_jailed(created.json()["agent_id"])
+
+    from_expert = await c.post(
+        "/api/agents/from-expert/default",
+        headers=user_auth,
+        json={"name": "from-template"},
+    )
+    assert from_expert.status_code == 201, from_expert.text
+    await _assert_jailed(from_expert.json()["agent_id"])
+
+    filesystem = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={
+            "name": "filesystem-root",
+            "config": {
+                "backend": {
+                    "type": "filesystem",
+                    "virtual_mode": True,
+                    "root_dir": "/",
+                }
+            },
+        },
+    )
+    assert filesystem.status_code == 201, filesystem.text
+    fs_id = filesystem.json()["agent_id"]
+    fs_detail = (await c.get(f"/api/agents/{fs_id}", headers=user_auth)).json()
+    assert fs_detail["config"]["backend"]["type"] == "filesystem"
+    assert fs_detail["config"]["backend"]["root_dir"] == allowed
+    assert fs_detail["config"]["workspace_dir"] == f"/.octop/workspaces/{fs_id}"
+
+    nested = jail / "proj"
+    nested.mkdir()
+    composite = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={
+            "name": "composite-root",
+            "config": {
+                "backend": {
+                    "type": "composite",
+                    "default": {
+                        "type": "local_shell",
+                        "virtual_mode": True,
+                        "root_dir": "/",
+                    },
+                    "routes": {
+                        "/data": {"type": "filesystem", "virtual_mode": True},
+                        "/keep": {
+                            "type": "filesystem",
+                            "virtual_mode": True,
+                            "root_dir": nested.as_posix(),
+                        },
+                        "/remote": {"type": "docker"},
+                    },
+                }
+            },
+        },
+    )
+    assert composite.status_code == 201, composite.text
+    body = (await c.get(f"/api/agents/{composite.json()['agent_id']}", headers=user_auth)).json()
+    backend = body["config"]["backend"]
+    assert backend["default"]["root_dir"] == allowed
+    assert backend["routes"]["/data"]["type"] == "filesystem"
+    assert backend["routes"]["/data"]["root_dir"] == allowed
+    assert backend["routes"]["/keep"]["root_dir"] == nested.resolve().as_posix()
+    assert backend["routes"]["/remote"] == {"type": "docker"}
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    denied = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={
+            "name": "composite-outside",
+            "config": {
+                "backend": {
+                    "type": "composite",
+                    "default": {"type": "local_shell", "root_dir": allowed, "virtual_mode": True},
+                    "routes": {
+                        "/nope": {
+                            "type": "filesystem",
+                            "root_dir": outside.as_posix(),
+                            "virtual_mode": True,
+                        }
+                    },
+                }
+            },
+        },
+    )
+    assert denied.status_code == 400, denied.text
+    assert denied.json()["error"]["code"] == "WORKSPACE_ROOT_RESTRICTED"
+
+
 async def test_batch_enable_disable_delete_and_token_quota(env):
     c, _srv, auth = env
     me = (await c.get("/api/auth/me", headers=auth)).json()
@@ -423,3 +550,172 @@ async def test_admin_can_set_max_agents_and_block_create(env):
         json={"name": "expert-three"},
     )
     assert third.status_code == 201, third.text
+
+
+async def test_sharing_audience_counts_enabled_users_and_groups(env):
+    """The who-can-use picker reads this. Disabled accounts do not count."""
+    c, _, auth = env
+    solo = await c.get("/api/user-groups/audience", headers=auth)
+    assert solo.status_code == 200, solo.text
+    assert solo.json() == {"user_count": 1, "group_count": 0}
+
+    created = await c.post(
+        "/api/users",
+        headers=auth,
+        json={"username": "carol", "password": "TestPass12", "role": "user"},
+    )
+    assert created.status_code == 201, created.text
+    uid = created.json()["id"]
+    assert (await c.get("/api/user-groups/audience", headers=auth)).json()["user_count"] == 2
+
+    tok = (
+        await c.post("/api/auth/login", json={"username": "carol", "password": "TestPass12"})
+    ).json()["access_token"]
+    seen = await c.get("/api/user-groups/audience", headers={"Authorization": f"Bearer {tok}"})
+    assert seen.status_code == 200, seen.text
+    assert seen.json()["user_count"] == 2
+
+    disabled = await c.patch(f"/api/users/{uid}", headers=auth, json={"disabled": True})
+    assert disabled.status_code == 200, disabled.text
+    assert (await c.get("/api/user-groups/audience", headers=auth)).json()["user_count"] == 1
+
+    group = await c.post("/api/user-groups", headers=auth, json={"name": "Engineering"})
+    assert group.status_code == 201, group.text
+    body = (await c.get("/api/user-groups/audience", headers=auth)).json()
+    assert body == {"user_count": 1, "group_count": 1}
+
+
+async def test_admin_can_create_user_with_token_period(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "period_create",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 5000,
+            "token_period": "daily",
+        },
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["token_quota"] == 5000
+    assert r.json()["token_period"] == "daily"
+
+
+async def test_patch_token_quota_alone_keeps_period(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "period_keep",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 1000,
+            "token_period": "daily",
+        },
+    )
+    uid = r.json()["id"]
+    r = await c.patch(f"/api/users/{uid}", headers=auth, json={"token_quota": 2000})
+    assert r.status_code == 200, r.text
+    assert r.json()["token_quota"] == 2000
+    assert r.json()["token_period"] == "daily"
+
+
+async def test_patch_token_period_null_without_quota_is_noop(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={"username": "period_noop", "password": "TestPass12", "role": "user"},
+    )
+    uid = r.json()["id"]
+    r = await c.patch(f"/api/users/{uid}", headers=auth, json={"token_period": None})
+    assert r.status_code == 200, r.text
+    assert r.json()["token_quota"] is None
+    assert r.json()["token_period"] is None
+
+
+async def test_batch_set_token_quota_without_period_keeps_existing_period(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "batch_keep_period",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 1000,
+            "token_period": "monthly",
+        },
+    )
+    uid = r.json()["id"]
+    r = await c.post(
+        "/api/users/batch",
+        headers=auth,
+        json={"user_ids": [uid], "action": "set_token_quota", "token_quota": 2000},
+    )
+    assert r.status_code == 200, r.text
+    listed = {u["id"]: u for u in (await c.get("/api/users", headers=auth)).json()}
+    assert listed[uid]["token_quota"] == 2000
+    assert listed[uid]["token_period"] == "monthly"
+
+
+async def test_batch_set_token_quota_with_period(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={"username": "batch_period", "password": "TestPass12", "role": "user"},
+    )
+    uid = r.json()["id"]
+    r = await c.post(
+        "/api/users/batch",
+        headers=auth,
+        json={
+            "user_ids": [uid],
+            "action": "set_token_quota",
+            "token_quota": 8000,
+            "token_period": "monthly",
+        },
+    )
+    assert r.status_code == 200, r.text
+    listed = {u["id"]: u for u in (await c.get("/api/users", headers=auth)).json()}
+    assert listed[uid]["token_quota"] == 8000
+    assert listed[uid]["token_period"] == "monthly"
+
+
+async def test_create_user_rejects_invalid_token_period(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "bad_period",
+            "password": "TestPass12",
+            "role": "user",
+            "token_quota": 1000,
+            "token_period": "weekly",
+        },
+    )
+    assert r.status_code == 400, r.text
+
+
+async def test_patch_token_period_without_quota_is_rejected(env):
+    c, _srv, auth = env
+    r = await c.post(
+        "/api/users",
+        headers=auth,
+        json={"username": "period_no_quota", "password": "TestPass12", "role": "user"},
+    )
+    uid = r.json()["id"]
+    r = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"token_period": "daily"},
+    )
+    assert r.status_code == 400, r.text
+    got = await c.get(f"/api/users/{uid}", headers=auth)
+    assert got.json()["token_quota"] is None
+    assert got.json()["token_period"] is None

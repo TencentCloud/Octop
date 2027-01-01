@@ -27,6 +27,12 @@ def _bootstrap() -> Path:
             os.environ["PATH"] = (
                 f"{interpreter_dir}{os.pathsep}{_path}" if _path else interpreter_dir
             )
+    # Bundled helper CLIs (Open Computer Use) for agent shells and stdio MCP.
+    tools_bin = root / "tools" / "bin"
+    if tools_bin.is_dir():
+        _path = os.environ.get("PATH", "")
+        if str(tools_bin) not in _path.split(os.pathsep):
+            os.environ["PATH"] = f"{tools_bin}{os.pathsep}{_path}" if _path else str(tools_bin)
     packages = root / "packages"
     if not packages.is_dir():
         sys.stderr.write(f"launch.py: packages/ missing next to {root}\n")
@@ -34,6 +40,12 @@ def _bootstrap() -> Path:
 
     # Process .pth files (required for pywin32 layout).
     site.addsitedir(str(packages))
+    # Python subprocesses do not inherit additions to the parent's sys.path.
+    pythonpath = os.environ.get("PYTHONPATH", "")
+    if str(packages) not in pythonpath.split(os.pathsep):
+        os.environ["PYTHONPATH"] = (
+            str(packages) + os.pathsep + pythonpath if pythonpath else str(packages)
+        )
 
     if sys.platform == "win32":
         dll_dir = packages / "pywin32_system32"

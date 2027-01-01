@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from langchain_core.messages import messages_from_dict
 from langchain_core.runnables import RunnableConfig
@@ -17,14 +18,24 @@ from langchain_core.runnables import RunnableConfig
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.i18n.domains.attachment import attachment_empty_image
 from octop.infra.agents.threads.context_breakdown import usage_dict_from_message
+from octop.infra.agents.workspace.dir import host_system_dir
+from octop.infra.agents.workspace.reads import run_workspace_read
+from octop.infra.gateway.media.tool_media import (
+    OUTBOUND_ATTACHMENTS_KEY,
+    history_attachments_from_message,
+)
 from octop.infra.gateway.process.message_keys import (
+    AUTHOR_USER_ID_KEY,
     CHECKPOINT_TS_KEY,
     COMPOSER_CTX_KEY,
     INBOUND_ATTACHMENTS_KEY,
+    STEER_CONTINUATION_KEY,
     STREAM_ERROR_CODE_KEY,
     STREAM_ERROR_FLAG,
     parse_checkpoint_ts_ms,
 )
+from octop.infra.history.checkpoint import read_checkpoint_messages
+from octop.infra.history.projection import _repair_surrogates
 from octop.infra.utils.llm_text import strip_thinking as _strip_thinking
 from octop.infra.utils.locale import normalize_locale
 
@@ -49,6 +60,67 @@ _OFFLOAD_PLACEHOLDER_RE = re.compile(
     r"^\s*\[\s*(?:image|audio)\s+offloaded\s*:",
     re.IGNORECASE,
 )
+
+# Concrete data-corruption exceptions isolated per row/block; DB, permission,
+# and system-level errors propagate untouched.
+_HISTORY_DATA_ERRORS = (
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    OverflowError,
+    RecursionError,
+)
+
+
+class _HistoryPage(NamedTuple):
+    thread_id: str | None = None
+    offset: int | None = None
+
+    def warn(
+        self,
+        stage: str,
+        error: type[Exception],
+        *,
+        seq: int | None = None,
+        page_index: int | None = None,
+    ) -> None:
+        # Exception text and tracebacks can include tool output or local paths.
+        logger.warning(
+            "degraded history message thread_id=%s offset=%s seq=%s page_index=%s stage=%s exc_type=%s",
+            self.thread_id,
+            self.offset,
+            seq,
+            page_index,
+            stage,
+            error.__name__,
+        )
+
+
+def _sanitize_utf8_text(text: str) -> str:
+    """Repair lone surrogates using an O(1) ASCII fast path and UTF-8 encode check."""
+    if text.isascii():
+        return text
+    try:
+        text.encode("utf-8")
+        return text
+    except UnicodeEncodeError:
+        return _repair_surrogates(text)
+
+
+def _sanitize_surrogate_values(value: Any) -> Any:
+    """Repair lone surrogates inside one entry that came from escaped ``\\ud...`` JSON."""
+    if isinstance(value, str):
+        return _sanitize_utf8_text(value)
+    if isinstance(value, list):
+        return [_sanitize_surrogate_values(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            (_sanitize_utf8_text(k) if isinstance(k, str) else k): _sanitize_surrogate_values(v)
+            for k, v in value.items()
+        }
+    return value
+
 
 HISTORY_DEFAULT_LIMIT = 25
 HISTORY_MAX_LIMIT = 200
@@ -102,9 +174,15 @@ def _is_attachment_path_hint_text(text: str) -> bool:
     return first.startswith("[Attachment] ") or first.startswith("[附件] ")
 
 
+_TAGGED_ATTACHMENT_BLOCK_RE = re.compile(
+    r"\[Attachment (?:Content|Folder): [^\]]+\]\n[\s\S]*?\n\[/Attachment (?:Content|Folder)\]"
+)
+
+
 def _strip_attachment_hints_from_text(text: str) -> str:
-    """Drop blank-line-separated attachment path-hint sections from user text."""
-    parts = re.split(r"\n\n+", text)
+    """Drop tagged inline attachment bodies/folder trees and blank-line path hints."""
+    cleaned = _TAGGED_ATTACHMENT_BLOCK_RE.sub("", text)
+    parts = re.split(r"\n\n+", cleaned)
     kept = [part for part in parts if part.strip() and not _is_attachment_path_hint_text(part)]
     return "\n\n".join(kept).strip()
 
@@ -174,7 +252,7 @@ def _parse_image_ref_json_text(text: str) -> dict[str, Any] | None:
         return None
     try:
         parsed = json.loads(stripped)
-    except json.JSONDecodeError:
+    except (ValueError, TypeError, RecursionError):
         return None
     if isinstance(parsed, dict) and _is_history_noise_image_block(parsed):
         return parsed
@@ -432,11 +510,8 @@ def _isolated_sqlite_checkpoint_messages(
         # from this connection's same snapshot, never the live saver/cache.
         isolated.is_setup = True
         conn.execute("BEGIN")
-        config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
-        for checkpoint_tuple in isolated.list(config, limit=1):
-            messages = checkpoint_tuple.checkpoint.get("channel_values", {}).get("messages", [])
-            return list(messages) if isinstance(messages, list) else []
-        return []
+        config: RunnableConfig = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+        return read_checkpoint_messages(isolated, config) or []
     finally:
         conn.close()
 
@@ -449,6 +524,7 @@ def _load_projected_thread_messages(
     *,
     user: Any,
     offset: int = 0,
+    include_tool_media: bool = True,
 ) -> tuple[list[dict[str, Any]], bool]:
     """Read one page without touching the agent checkpoint database."""
     rows, has_more = server.services.thread_message_repo.page(
@@ -457,26 +533,34 @@ def _load_projected_thread_messages(
         offset=offset,
     )
     out: list[dict[str, Any]] = []
-    for row in rows:
+    page = _HistoryPage(thread_id, offset)
+    for page_index, row in enumerate(rows):
+        stage = "row_decode"
         try:
             wire = json.loads(row.message_json)
+            if not isinstance(wire, dict):
+                raise TypeError("invalid history message")
             message = messages_from_dict([wire])[0]
-        except Exception:
-            logger.warning(
-                "invalid projected history row thread=%s seq=%s",
-                thread_id,
-                row.seq,
-                exc_info=True,
+            stage = "message_serialize"
+            entry = _serialize_history_message(
+                message, user=user, fallback_created_at=row.created_at, page=page, seq=row.seq
             )
-            continue
-        entry = _serialize_history_message(
-            message,
-            user=user,
-            fallback_created_at=row.created_at,
-        )
-        if entry is not None:
+            if entry is None:
+                continue
+            # Escaped surrogate halves can survive storage in otherwise valid JSON.
+            if "\\ud" in row.message_json or "\\uD" in row.message_json:
+                entry = _sanitize_surrogate_values(entry)
+            turn_user_message_id = getattr(row, "turn_user_message_id", None)
+            if turn_user_message_id and entry["role"] != "user":
+                entry["turn_user_message_id"] = turn_user_message_id
             out.append(entry)
-    return _enrich_history_tool_media(out, agent_id=agent_id), has_more
+        except _HISTORY_DATA_ERRORS as exc:
+            page.warn(stage, type(exc), seq=row.seq, page_index=page_index)
+
+    _alias_managed_file_delivery(out, page=page)
+    if not include_tool_media:
+        return out, has_more
+    return _enrich_history_tool_media(out, agent_id=agent_id, page=page), has_more
 
 
 async def _backfill_thread_projection(
@@ -487,11 +571,6 @@ async def _backfill_thread_projection(
     user: Any,
 ) -> None:
     """Decode one legacy checkpoint off-request and atomically publish it."""
-    from octop.infra.history.service import HistoryArchive  # noqa: PLC0415
-
-    archive = getattr(server.app_runtime, "history_archive", None)
-    if isinstance(archive, HistoryArchive):
-        raise ValueError("History backfill is disabled while versioned history is in use")
     repo = server.services.thread_message_repo
     registry = server.app_runtime.agent_registry
     reserve = getattr(registry, "try_begin_history_backfill", None)
@@ -502,6 +581,11 @@ async def _backfill_thread_projection(
         return
     try:
         await asyncio.to_thread(repo.mark_projection, thread_id, "running")
+        ensure = getattr(registry, "ensure_expert_runtime", None)
+        if callable(ensure):
+            loaded = ensure(agent_id)
+            if inspect.isawaitable(loaded):
+                await loaded
         harness = registry.get_agent(agent_id)
         raw = await asyncio.to_thread(
             _isolated_sqlite_checkpoint_messages,
@@ -528,7 +612,11 @@ async def _backfill_thread_projection(
         from octop.infra.history.projection import message_inputs  # noqa: PLC0415
 
         projected = await asyncio.to_thread(message_inputs, list(raw))
-        await asyncio.to_thread(repo.replace_all, thread_id, projected)
+        if projected:
+            await asyncio.to_thread(repo.replace_all, thread_id, projected)
+        else:
+            # An empty checkpoint/transcript cannot supersede existing history.
+            await asyncio.to_thread(repo.mark_projection, thread_id, "ready")
     except Exception as exc:
         logger.exception("history projection backfill failed for thread=%s", thread_id)
         await asyncio.to_thread(
@@ -542,10 +630,70 @@ async def _backfill_thread_projection(
             release(agent_id)
 
 
+def _output_is_user_file(output: str) -> bool:
+    text = output.strip()
+    if not text or text[0] not in "{[":
+        return False
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    blocks = parsed if isinstance(parsed, list) else [parsed]
+    return any(
+        isinstance(block, dict) and block.get("octop_delivery") == "send_file_to_user"
+        for block in blocks
+    )
+
+
+def _alias_managed_file_delivery(
+    entries: list[dict[str, Any]],
+    *,
+    page: _HistoryPage = _HistoryPage(),
+) -> None:
+    """History stored the ACP wrapper title. The file card keys off ``send_file_to_user``."""
+    delivered: set[str] = set()
+    for page_index, entry in enumerate(entries):
+        if entry.get("role") != "tool":
+            continue
+        content = entry.get("content")
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "tool_result":
+                continue
+            try:
+                is_user_file = _output_is_user_file(str(block.get("output") or ""))
+            except _HISTORY_DATA_ERRORS as exc:
+                page.warn("tool_alias", type(exc), page_index=page_index)
+                continue
+            if not is_user_file:
+                continue
+            call_id = str(block.get("id") or "")
+            if call_id:
+                delivered.add(call_id)
+            block["name"] = "send_file_to_user"
+    if not delivered:
+        return
+    for entry in entries:
+        if entry.get("role") != "assistant":
+            continue
+        content = entry.get("content")
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "tool_use"
+                and str(block.get("id") or "") in delivered
+            ):
+                block["name"] = "send_file_to_user"
+
+
 def _enrich_history_tool_media(
     messages: list[dict[str, Any]],
     *,
     agent_id: str,
+    page: _HistoryPage = _HistoryPage(),
 ) -> list[dict[str, Any]]:
     """Attach preview URLs for tool media without disk I/O.
 
@@ -555,7 +703,7 @@ def _enrich_history_tool_media(
     from octop.infra.gateway.media.tool_media import enrich_tool_output_string_sync  # noqa: PLC0415
 
     enriched: list[dict[str, Any]] = []
-    for entry in messages:
+    for page_index, entry in enumerate(messages):
         content = entry.get("content")
         if not isinstance(content, list):
             enriched.append(entry)
@@ -572,9 +720,23 @@ def _enrich_history_tool_media(
             if not isinstance(output, str) or not output.strip():
                 blocks.append(block)
                 continue
-            new_output = enrich_tool_output_string_sync(output, agent_id=media_agent)
+            raw_name = block.get("name")
+            tool_name = raw_name if isinstance(raw_name, str) else ""
+            try:
+                new_output = enrich_tool_output_string_sync(
+                    output,
+                    agent_id=media_agent,
+                    tool_name=tool_name,
+                )
+            except _HISTORY_DATA_ERRORS as exc:
+                page.warn("tool_media", type(exc), page_index=page_index)
+                blocks.append(block)
+                continue
             if new_output != output:
-                blocks.append({**block, "output": new_output})
+                safe_output = _sanitize_utf8_text(new_output)
+                if safe_output is not new_output:
+                    page.warn("tool_media_utf8", UnicodeEncodeError, page_index=page_index)
+                blocks.append({**block, "output": safe_output})
                 changed = True
             else:
                 blocks.append(block)
@@ -698,7 +860,7 @@ def _collect_jsonl_from_workspace_backend(workspace: Any) -> list[tuple[str, str
     return sources
 
 
-async def _iter_session_jsonl_sources(
+def _iter_session_jsonl_sources(
     server: Any,
     agent_id: str,
     *,
@@ -709,7 +871,7 @@ async def _iter_session_jsonl_sources(
     workspace = registry.workspace_for_agent(agent_id)
     if workspace is not None:
         try:
-            from_ws = await asyncio.to_thread(_collect_jsonl_from_workspace_backend, workspace)
+            from_ws = _collect_jsonl_from_workspace_backend(workspace)
             if from_ws:
                 return from_ws
         except Exception:
@@ -721,7 +883,9 @@ async def _iter_session_jsonl_sources(
 
     sources: list[tuple[str, str]] = []
     local_workspace = resolve_agent_workspace_dir(server, agent_id)
-    sessions_dir = Path(local_workspace) / "sessions"
+    sessions_dir = host_system_dir(local_workspace, registry.get_config(agent_id)) / "sessions"
+    if not sessions_dir.is_dir():
+        sessions_dir = local_workspace / "sessions"
     if sessions_dir.is_dir():
         for path in sorted(sessions_dir.glob("*.jsonl"), reverse=True):
             try:
@@ -740,6 +904,7 @@ async def _load_thread_messages_from_sessions(
     *,
     user: Any,
     offset: int = 0,
+    require_thread_id: bool = False,
 ) -> tuple[list[dict[str, Any]], bool]:
     """Fallback when LangGraph checkpoints lack a ``messages`` channel."""
     row = server.app_runtime.gateway.thread_registry.get_thread(thread_id)
@@ -748,19 +913,22 @@ async def _load_thread_messages_from_sessions(
     needed = offset + limit + 1
 
     collected: list[dict[str, Any]] = []
-    for _label, text in await _iter_session_jsonl_sources(server, agent_id, user=user):
+    sources = await run_workspace_read(_iter_session_jsonl_sources, server, agent_id, user=user)
+    for _label, text in sources:
         for line in text.splitlines():
             line = line.strip()
             if not line:
                 continue
             try:
                 obj = json.loads(line)
-            except json.JSONDecodeError:
+            except (ValueError, TypeError, RecursionError):
                 continue
             if not isinstance(obj, dict):
                 continue
             role = obj.get("role")
             if role not in ("user", "assistant"):
+                continue
+            if require_thread_id and obj.get("thread_id") != thread_id:
                 continue
             if not _entry_matches_thread(
                 obj,
@@ -918,11 +1086,27 @@ def _split_string_thinking(text: str) -> list[dict[str, Any]]:
     return blocks
 
 
+def _author_user_id(raw: Any) -> int | None:
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int) and raw > 0:
+        return raw
+    if isinstance(raw, str) and raw.isdigit():
+        try:
+            value = int(raw)
+        except ValueError:
+            return None
+        return value if value > 0 else None
+    return None
+
+
 def _serialize_history_message(
     msg: Any,
     *,
     user: Any = None,
     fallback_created_at: int | None = None,
+    page: _HistoryPage = _HistoryPage(),
+    seq: int | None = None,
 ) -> dict[str, Any] | None:
     """Project a LangGraph checkpoint message into dashboard history shape."""
     role = _message_role(msg)
@@ -937,12 +1121,22 @@ def _serialize_history_message(
 
     if role == "tool":
         content = _msg_attr(msg, "content", "")
-        output = _message_content(msg) if isinstance(content, list) else str(content or "")
-        if not output.strip():
+        if _has_inline_image(content):
+            # MCP screenshots (computer use, …): keep the blocks, as the live
+            # stream sends them, so the tool card still shows the image.
+            output = json.dumps(content, ensure_ascii=False, default=str)
+        elif isinstance(content, list):
+            output = _message_content(msg)
+        else:
+            output = str(content or "")
+        call_id = str(_msg_attr(msg, "tool_call_id") or "")
+        # A finished tool with no text still has to stay in history. Dropping it
+        # leaves the card looking like it is still running after a reload.
+        if not output.strip() and not call_id.strip():
             return None
         result_block = {
             "type": "tool_result",
-            "id": str(_msg_attr(msg, "tool_call_id") or ""),
+            "id": call_id,
             "name": str(_msg_attr(msg, "name") or ""),
             "output": output,
         }
@@ -952,6 +1146,13 @@ def _serialize_history_message(
         if _msg_attr(msg, "status") == "error":
             result_block["error_code"] = "tool_error"
         blocks = [result_block]
+        try:
+            _append_history_attachments(blocks, history_attachments_from_message(msg))
+        except _HISTORY_DATA_ERRORS as exc:
+            page.warn("tool_attachments", type(exc), seq=seq)
+        stored = additional_kwargs.get(OUTBOUND_ATTACHMENTS_KEY)
+        if isinstance(stored, list):
+            _append_history_attachments(blocks, stored)
         entry: dict[str, Any] = {"role": "tool", "content": blocks}
         if mid:
             entry["id"] = mid
@@ -964,6 +1165,9 @@ def _serialize_history_message(
     blocks = _content_blocks_from_raw(content, additional_kwargs)
     if role == "assistant":
         blocks.extend(_tool_use_blocks(_msg_attr(msg, "tool_calls")))
+        stored = additional_kwargs.get(OUTBOUND_ATTACHMENTS_KEY)
+        if isinstance(stored, list):
+            _append_history_attachments(blocks, stored)
 
     raw_att = (
         additional_kwargs.get(INBOUND_ATTACHMENTS_KEY)
@@ -1007,11 +1211,16 @@ def _serialize_history_message(
     if isinstance(usage, dict) and usage:
         entry["usage"] = usage
     if role == "user":
+        if additional_kwargs.get(STEER_CONTINUATION_KEY) is True:
+            entry["steer"] = True
         raw_ctx = additional_kwargs.get(COMPOSER_CTX_KEY)
         if isinstance(raw_ctx, dict) and raw_ctx:
             entry["composer_context"] = raw_ctx
         if has_user_attachments:
             entry["inbound_attachments"] = raw_att
+        author_id = _author_user_id(additional_kwargs.get(AUTHOR_USER_ID_KEY))
+        if author_id is not None:
+            entry["author_user_id"] = author_id
     if additional_kwargs.get(STREAM_ERROR_FLAG):
         entry["status"] = "error"
         code = additional_kwargs.get(STREAM_ERROR_CODE_KEY)
@@ -1022,12 +1231,54 @@ def _serialize_history_message(
         entry["agent_id"] = speaker.strip()
     if additional_kwargs.get("team_wrapup"):
         entry["team_wrapup"] = True
+    decision = additional_kwargs.get("octop_decision")
+    if role == "assistant" and isinstance(decision, dict) and decision.get("kind") == "decision":
+        entry["decision"] = decision
     edited = additional_kwargs.get("edited_files")
     if isinstance(edited, list):
         cleaned = [path.strip() for path in edited if isinstance(path, str) and path.strip()]
         if cleaned:
             entry["edited_files"] = cleaned
+    duration = additional_kwargs.get("turn_duration_ms")
+    if isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration >= 0:
+        entry["duration_ms"] = int(duration)
     return _apply_history_timestamp(entry, msg, fallback_created_at)
+
+
+def _append_history_attachments(blocks: list[dict[str, Any]], attachments: list[Any]) -> None:
+    """Add file cards the dashboard reloads. Thread artifacts stay a separate list."""
+    seen = {
+        str(block.get("workspace_path") or "")
+        for block in blocks
+        if isinstance(block, dict) and block.get("workspace_path")
+    }
+    for item in attachments:
+        if not isinstance(item, dict):
+            continue
+        path = _sanitize_utf8_text(str(item.get("workspace_path") or "").strip())
+        if not path or path in seen:
+            continue
+        seen.add(path)
+        block: dict[str, Any] = {
+            "type": str(item.get("type") or "file"),
+            "workspace_path": path,
+        }
+        filename = item.get("filename")
+        if isinstance(filename, str) and filename.strip():
+            block["filename"] = _sanitize_utf8_text(filename.strip())
+        mime = item.get("media_type")
+        if isinstance(mime, str) and mime.strip():
+            block["media_type"] = _sanitize_utf8_text(mime.strip())
+        blocks.append(block)
+
+
+def _has_inline_image(content: Any) -> bool:
+    return isinstance(content, list) and any(
+        isinstance(block, dict)
+        and block.get("type") == "image"
+        and isinstance(block.get("base64"), str)
+        for block in content
+    )
 
 
 def _message_content(msg: Any) -> str:

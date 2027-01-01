@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from collections.abc import Collection
+from typing import Any, Literal
 
-from octop.infra.db.repos.sessions import SessionRepo, SessionRow
-from octop.infra.db.repos.threads import ThreadRepo, ThreadRow
+from octop.infra.db.repos.sessions import SessionRepo, SessionRow, virtual_dm_channel
+from octop.infra.db.repos.threads import ThreadArchiveFilter, ThreadRepo, ThreadRow
 from octop.infra.utils.ulid import new_ulid
 
 
@@ -15,13 +16,18 @@ class ThreadRegistry:
 
     CHANNEL_DASHBOARD = "dashboard"
     CHANNEL_CLI = "cli"
+    CHANNEL_MCP = "mcp"
     CHAT_TYPE_DM = "dm"
     CHAT_TYPE_GROUP = "group"
 
     @classmethod
     def is_virtual_channel(cls, channel_type: str) -> bool:
-        """Dashboard and CLI are in-process; they are not IM outbound targets."""
-        return channel_type in {cls.CHANNEL_DASHBOARD, cls.CHANNEL_CLI}
+        """In-process channels are not IM outbound targets."""
+        return channel_type in {
+            cls.CHANNEL_DASHBOARD,
+            cls.CHANNEL_CLI,
+            cls.CHANNEL_MCP,
+        }
 
     @classmethod
     def is_im_session(cls, session: SessionRow) -> bool:
@@ -96,6 +102,16 @@ class ThreadRegistry:
             channel_chat_type=ThreadRegistry.CHAT_TYPE_DM,
         )
 
+    @staticmethod
+    def mcp_key(*, agent_id: str, user_id: int, call_id: str) -> str:
+        """Return an isolated session key for one external MCP conversation."""
+        return ThreadRegistry.make_key(
+            agent_id=agent_id,
+            channel_type=ThreadRegistry.CHANNEL_MCP,
+            channel_subject_id=str(user_id),
+            channel_chat_type=f"call-{call_id}",
+        )
+
     def __init__(self, *, session_repo: SessionRepo, thread_repo: ThreadRepo) -> None:
         self._sessions = session_repo
         self._threads = thread_repo
@@ -155,18 +171,26 @@ class ThreadRegistry:
             channel_chat_type=channel_chat_type,
         )
         row = self._sessions.get(session_key)
-        if row is not None and self._threads.get(row.thread_id) is not None:
-            self._refresh_session_if_needed(
-                row, channel_id=channel_id, channel_metadata=channel_metadata
-            )
-            return row.thread_id
-        async with self._lock:
-            row = self._sessions.get(session_key)
-            if row is not None and self._threads.get(row.thread_id) is not None:
+        if row is not None:
+            thread = self._threads.get(row.thread_id)
+            if thread is not None and (
+                not thread.archived or not self.is_virtual_channel(row.channel_type)
+            ):
                 self._refresh_session_if_needed(
                     row, channel_id=channel_id, channel_metadata=channel_metadata
                 )
                 return row.thread_id
+        async with self._lock:
+            row = self._sessions.get(session_key)
+            if row is not None:
+                thread = self._threads.get(row.thread_id)
+                if thread is not None and (
+                    not thread.archived or not self.is_virtual_channel(row.channel_type)
+                ):
+                    self._refresh_session_if_needed(
+                        row, channel_id=channel_id, channel_metadata=channel_metadata
+                    )
+                    return row.thread_id
             tid = _new_thread_id()
             meta = dict(channel_metadata or {})
             meta.setdefault("channel_type", channel_type)
@@ -211,13 +235,16 @@ class ThreadRegistry:
             if row.agent_id != agent_id:
                 msg = f"session {session_key!r} belongs to agent {row.agent_id!r}, not {agent_id!r}"
                 raise ValueError(msg)
-            if self._threads.get(row.thread_id) is not None:
+            thread = self._threads.get(row.thread_id)
+            if thread is not None and (
+                not thread.archived or not self.is_virtual_channel(row.channel_type)
+            ):
                 self._refresh_session_if_needed(
                     row, channel_id=channel_channel_id, channel_metadata=channel_metadata
                 )
                 return row.thread_id
-            # Bound thread was deleted: fall through so get_or_create rebinds
-            # this session to a fresh thread instead of returning a dead id.
+            # Bound thread was deleted (or archived virtual session): fall through
+            # so get_or_create rebinds this session to a fresh thread.
         parts = session_key.split(":", 3)
         subject_id = parts[2] if len(parts) >= 3 else str(user_id)
         return await self.get_or_create(
@@ -237,7 +264,12 @@ class ThreadRegistry:
         back to the create path instead of writing turns to a dead thread.
         """
         row = self._sessions.get(session_key)
-        if row is None or self._threads.get(row.thread_id) is None:
+        if row is None:
+            return None
+        thread = self._threads.get(row.thread_id)
+        if thread is None:
+            return None
+        if thread.archived and self.is_virtual_channel(row.channel_type):
             return None
         return row.thread_id
 
@@ -255,7 +287,14 @@ class ThreadRegistry:
         """IM sessions bound to *thread_id* (excludes dashboard / CLI)."""
         return [row for row in self.sessions_for_thread(thread_id) if self.is_im_session(row)]
 
-    async def rebind(self, *, session_key: str, thread_id: str, agent_id: str) -> None:
+    async def rebind(
+        self,
+        *,
+        session_key: str,
+        thread_id: str,
+        agent_id: str,
+        acting_user_id: int | None = None,
+    ) -> None:
         row = self._threads.get(thread_id)
         if row is None:
             msg = f"thread {thread_id!r} not found"
@@ -265,6 +304,19 @@ class ThreadRegistry:
             raise ValueError(msg)
         async with self._lock:
             session = self._sessions.get(session_key)
+            session_user_id = acting_user_id if acting_user_id is not None else row.user_id
+            local = virtual_dm_channel(session_key, agent_id=agent_id, user_id=session_user_id)
+            if session is None and local:
+                # Bind the chosen history without inheriting its transport or recipient.
+                self._sessions.upsert(
+                    session_key=session_key,
+                    agent_id=agent_id,
+                    user_id=session_user_id,
+                    channel_type=local,
+                    chat_type=self.CHAT_TYPE_DM,
+                    thread_id=thread_id,
+                )
+                return
             ref = self._sessions.get(row.session_key)
             if ref is not None:
                 channel_type = ref.channel_type
@@ -281,10 +333,13 @@ class ThreadRegistry:
                 metadata = {"channel_type": row.channel_type, "user_id": row.user_id}
                 channel_id = None
             if session is None:
+                if acting_user_id is not None:
+                    subject_id = str(acting_user_id)
+                    metadata = {"channel_type": channel_type, "user_id": acting_user_id}
                 self._sessions.upsert(
                     session_key=session_key,
                     agent_id=agent_id,
-                    user_id=row.user_id,
+                    user_id=session_user_id,
                     channel_type=channel_type,
                     chat_type=chat_type,
                     thread_id=thread_id,
@@ -382,6 +437,53 @@ class ThreadRegistry:
     def set_pinned(self, thread_id: str, pinned: bool) -> None:
         self._threads.set_pinned(thread_id, pinned)
 
+    def set_archived(
+        self,
+        thread_id: str,
+        archived: bool,
+        *,
+        user_id: int | None = None,
+    ) -> int | None:
+        """Archive or unarchive a thread; archiving clears unread and unbinds virtual sessions."""
+        ts = self._threads.set_archived(thread_id, archived)
+        if archived:
+            if user_id is not None:
+                self._sessions.clear_unread_for_user_thread(thread_id, user_id)
+                self._sessions.delete_virtual_for_user_thread(thread_id, user_id)
+            else:
+                self._sessions.clear_unread_for_thread(thread_id)
+        return ts
+
+    def unarchive_thread(self, thread_id: str) -> bool:
+        """Clear ``archived_at`` if the thread is currently archived."""
+        return self._threads.unarchive_if_archived(thread_id)
+
+    def archived_counts_by_group(self, user_id: int) -> list[tuple[str | None, str, int]]:
+        return self._threads.archived_counts_by_group(user_id)
+
+    def list_archived_for_user(
+        self,
+        *,
+        user_id: int,
+        active_workspace_ids: Collection[str] | None = None,
+        scope: Literal["all", "workspace", "bot", "ungrouped"] = "all",
+        workspace_id: str | None = None,
+        agent_id: str | None = None,
+        q: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[ThreadRow], int]:
+        return self._threads.list_archived_for_user(
+            user_id,
+            active_workspace_ids=active_workspace_ids,
+            scope=scope,
+            workspace_id=workspace_id,
+            agent_id=agent_id,
+            q=q,
+            limit=limit,
+            offset=offset,
+        )
+
     def update_composer(
         self,
         thread_id: str,
@@ -415,14 +517,116 @@ class ThreadRegistry:
     ) -> None:
         self._threads.append_artifacts(thread_id, paths, agent_id=agent_id)
 
+    def save_turn(self, thread_id: str, turn_id: str, data: str, expected: str | None) -> bool:
+        return self._threads.save_turn(thread_id, turn_id, data, expected)
+
+    def set_workspace(
+        self,
+        thread_id: str,
+        *,
+        workspace_id: str | None,
+        cwd: str | None | object = ...,
+        workspace_snapshot_json: str | None | object = ...,
+        expert_id: str | None | object = ...,
+    ) -> None:
+        self._threads.set_workspace(
+            thread_id,
+            workspace_id=workspace_id,
+            cwd=cwd,
+            workspace_snapshot_json=workspace_snapshot_json,
+            expert_id=expert_id,
+        )
+
+    def set_expert(self, thread_id: str, expert_id: str | None) -> ThreadRow | None:
+        return self._threads.set_expert(thread_id, expert_id)
+
+    def list_by_workspace(
+        self,
+        *,
+        workspace_id: str,
+        user_id: int,
+        limit: int = 200,
+        archived: ThreadArchiveFilter = "active",
+    ) -> list[ThreadRow]:
+        return self._threads.list_by_workspace(
+            workspace_id, user_id, limit=limit, archived=archived
+        )
+
+    def claim_turn_lease(
+        self,
+        thread_id: str,
+        *,
+        owner: str,
+        lease_seconds: int = 90,
+    ) -> str | None:
+        return self._threads.claim_turn_lease(thread_id, owner=owner, lease_seconds=lease_seconds)
+
+    def renew_turn_lease(
+        self,
+        thread_id: str,
+        *,
+        token: str,
+        lease_seconds: int = 90,
+    ) -> bool:
+        return self._threads.renew_turn_lease(thread_id, token=token, lease_seconds=lease_seconds)
+
+    def release_turn_lease(self, thread_id: str, *, token: str) -> bool:
+        return self._threads.release_turn_lease(thread_id, token=token)
+
+    def list_threads_for_user(
+        self,
+        *,
+        user_id: int,
+        limit: int = 500,
+        archived: ThreadArchiveFilter = "active",
+    ) -> list[ThreadRow]:
+        return self._threads.list_threads_for_user(user_id=user_id, limit=limit, archived=archived)
+
     def get_thread(self, thread_id: str) -> ThreadRow | None:
         return self._threads.get(thread_id)
 
-    def list_threads(self, *, agent_id: str, user_id: int, limit: int = 50) -> list[ThreadRow]:
-        return self._threads.list_by_agent_user(agent_id=agent_id, user_id=user_id, limit=limit)
+    def list_threads(
+        self,
+        *,
+        agent_id: str,
+        user_id: int,
+        limit: int = 50,
+        archived: ThreadArchiveFilter = "active",
+    ) -> list[ThreadRow]:
+        return self._threads.list_by_agent_user(
+            agent_id=agent_id, user_id=user_id, limit=limit, archived=archived
+        )
 
-    def list_threads_for_session(self, *, session_key: str, limit: int = 50) -> list[ThreadRow]:
-        return self._threads.list_by_session(session_key=session_key, limit=limit)
+    def list_visible_threads(
+        self,
+        *,
+        agent_id: str,
+        user_id: int,
+        limit: int = 50,
+        archived: ThreadArchiveFilter = "active",
+    ) -> list[ThreadRow]:
+        """Threads this user owns, plus ones contributed on the same expert."""
+        return self._threads.list_visible(
+            agent_id=agent_id, user_id=user_id, limit=limit, archived=archived
+        )
+
+    def set_contributed(self, thread_id: str, contributed: bool) -> None:
+        self._threads.set_contributed(thread_id, contributed)
+
+    def list_threads_for_session(
+        self,
+        *,
+        session_key: str,
+        limit: int = 50,
+        archived: ThreadArchiveFilter = "active",
+    ) -> list[ThreadRow]:
+        return self._threads.list_by_session(
+            session_key=session_key, limit=limit, archived=archived
+        )
+
+    def latest_active_thread(self, *, session_key: str) -> ThreadRow | None:
+        """Most recent conversation on this channel, ignoring empty threads."""
+        return self._threads.latest_active_for_session(session_key=session_key)
 
     def create_thread(
         self,
@@ -480,6 +684,9 @@ class ThreadRegistry:
     def mark_thread_read(self, thread_id: str) -> None:
         self._sessions.clear_unread_for_thread(thread_id)
 
+    def mark_thread_read_for_user(self, thread_id: str, user_id: int) -> None:
+        self._sessions.clear_unread_for_user_thread(thread_id, user_id)
+
     def mark_agent_read(self, agent_id: str, user_id: int) -> None:
         self._sessions.clear_unread_for_agent(agent_id, user_id)
 
@@ -492,6 +699,15 @@ class ThreadRegistry:
 
 def _new_thread_id() -> str:
     return f"thr_{new_ulid()}"
+
+
+def thread_visible_to(row: ThreadRow, user_id: int) -> bool:
+    """Owner, or anyone who can open an expert that this thread was contributed to.
+
+    Rows that predate the column, and test fakes, have no ``contributed`` flag.
+    Those stay private to the owner.
+    """
+    return row.user_id == user_id or bool(getattr(row, "contributed", False))
 
 
 def thread_row_has_messages(row: ThreadRow) -> bool:

@@ -1,27 +1,36 @@
 name: Auto Tag On Release Merge
 
+# Use standard `pull_request` (same-repo release/hotfix PRs merged into main)
+# instead of `pull_request_target`, which GitHub blocks by default in public
+# repositories with `startup_failure`.
 on:
-  pull_request_target:
+  pull_request:
+    branches:
+      - main
     types:
       - closed
+  workflow_dispatch:
 
-permissions:
-  contents: write
-  actions: write
+permissions: {}
 
 jobs:
   tag:
     name: Tag merged release PR
+    permissions:
+      contents: write
+      actions: write
     if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
       github.event.pull_request.merged == true &&
       github.event.pull_request.base.ref == 'main' &&
       (startsWith(github.event.pull_request.head.ref, 'release/') ||
       startsWith(github.event.pull_request.head.ref, 'hotfix/')) &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout merged main tip
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
@@ -64,12 +73,16 @@ jobs:
           git push origin "$tag"
 
       # GITHUB_TOKEN tag pushes do not cascade to other workflows. Explicitly
-      # dispatch Release / Docker Publish / Desktop Package (workflow_dispatch
-      # is exempt). FnOS FPK is cascaded from Release after the GitHub Release
-      # exists (reuses Release wheel + waits for GHCR image from Docker Publish).
+      # dispatch Release / Docker Publish / Desktop Package / Helm Publish
+      # (workflow_dispatch is exempt). FnOS FPK is cascaded from Release after
+      # the GitHub Release exists (reuses Release wheel + waits for GHCR image
+      # from Docker Publish). Helm does not wait on the image: the chart only
+      # records the image tag. Pass tag= so a dispatch whose ref is not refs/tags/v*
+      # still satisfies the workflow's job guard.
       # Desktop and FnOS upsert their packages onto the same v* GitHub Release
-      # after it exists (FnOS is dispatched from Release.yml).
-      - name: Trigger Release, Docker Publish, and Desktop Package
+      # after it exists (FnOS is dispatched from Release.yml). Each of those
+      # workflows then uploads its own assets to COS octop/release/<version>/.
+      - name: Trigger Release, Docker, Desktop, and Helm Publish
         if: steps.check_tag.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -80,3 +93,4 @@ jobs:
           gh workflow run octop-desktop.yml --ref "$tag" \
             -f platforms=all \
             -f attach_release=true
+          gh workflow run helm-publish.yml --ref "$tag" -f tag="$tag"

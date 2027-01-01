@@ -147,15 +147,38 @@ def _ensure_agent_profile_columns(db: DatabasePool) -> None:
     _collapse_legacy_agent_welcome_columns(db)
 
 
+def _rename_legacy_cron_schedule_column(db: DatabasePool) -> None:
+    """Rename pre-squash ``cron_jobs.trigger`` to ``schedule_spec``.
+
+    Current inserts and reads use ``schedule_spec``. Databases created before
+    that rename kept the old column, so cron creation failed with
+    "no column named schedule_spec" even after later columns were added.
+    """
+    cols = _table_columns(db, "cron_jobs")
+    if "trigger" not in cols:
+        return
+    if "schedule_spec" not in cols:
+        with db.connect() as conn:
+            conn.execute('ALTER TABLE cron_jobs RENAME COLUMN "trigger" TO schedule_spec')
+        return
+    with db.connect() as conn:
+        conn.execute(
+            'UPDATE cron_jobs SET schedule_spec = "trigger" '
+            "WHERE schedule_spec IS NULL OR schedule_spec = ''"
+        )
+    _drop_column(db, "cron_jobs", "trigger")
+
+
 def _ensure_cron_jobs_schema(db: DatabasePool) -> None:
     if not _table_exists(db, "cron_jobs"):
         return
+    _rename_legacy_cron_schedule_column(db)
     _ensure_column(db, "cron_jobs", "name", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(
         db,
         "cron_jobs",
         "task_type",
-        "TEXT NOT NULL DEFAULT 'agent' CHECK (task_type IN ('text', 'agent'))",
+        "TEXT NOT NULL DEFAULT 'agent' CHECK (task_type IN ('text', 'agent', 'script'))",
     )
     _ensure_column(
         db,
@@ -163,6 +186,152 @@ def _ensure_cron_jobs_schema(db: DatabasePool) -> None:
         "mcp_servers",
         "TEXT NOT NULL DEFAULT '[]'",
     )
+    _ensure_column(
+        db,
+        "cron_jobs",
+        "knowledge_base_ids",
+        "TEXT NOT NULL DEFAULT '[]'",
+    )
+    _ensure_column(db, "cron_jobs", "allow_all", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(db, "cron_jobs", "script_lang", "TEXT")
+    _ensure_column(db, "cron_jobs", "script_source", "TEXT")
+    _ensure_column(db, "cron_jobs", "script_path", "TEXT")
+    _widen_cron_task_type_check(db)
+
+
+def _cell(row: Any, key: str) -> str:
+    if isinstance(row, Mapping):
+        if key in row:
+            return str(row[key])
+        return str(next(iter(row.values())))
+    return str(row[0])
+
+
+def _cron_task_check_sql(db: DatabasePool) -> str:
+    with db.connect() as conn:
+        if db.dialect == "postgresql":
+            rows = conn.execute(
+                "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint "
+                "WHERE conrelid = 'cron_jobs'::regclass AND contype = 'c'"
+            ).fetchall()
+            return "\n".join(_cell(row, "def") for row in rows)
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'cron_jobs'"
+        ).fetchone()
+    if row is None:
+        return ""
+    return _cell(row, "sql")
+
+
+def _widen_cron_task_type_check(db: DatabasePool) -> None:
+    """Allow ``task_type='script'`` on tables created with the text/agent check."""
+    if not _table_exists(db, "cron_jobs"):
+        return
+    if db.dialect == "postgresql":
+        _widen_postgres_cron_task_check(db)
+        return
+    # Column names such as script_lang also contain the letters "script".
+    if "'script'" in _cron_task_check_sql(db):
+        return
+    _rebuild_sqlite_cron_jobs(db)
+
+
+def _widen_postgres_cron_task_check(db: DatabasePool) -> None:
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint "
+            "WHERE conrelid = 'cron_jobs'::regclass AND contype = 'c'"
+        ).fetchall()
+        has_script = False
+        for row in rows:
+            definition = _cell(row, "def")
+            if "task_type" not in definition:
+                continue
+            if "'script'" in definition:
+                has_script = True
+                continue
+            name = row["conname"] if isinstance(row, Mapping) else row[0]
+            conn.execute(f'ALTER TABLE cron_jobs DROP CONSTRAINT "{name}"')
+        if has_script:
+            return
+        conn.execute(
+            "ALTER TABLE cron_jobs ADD CONSTRAINT cron_jobs_task_type_check "
+            "CHECK (task_type IN ('text', 'agent', 'script'))"
+        )
+
+
+def _rebuild_sqlite_cron_jobs(db: DatabasePool) -> None:
+    columns = _table_columns(db, "cron_jobs")
+    select = ", ".join(name for name in _CRON_JOBS_COLUMNS if name in columns)
+    with db.transaction() as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("ALTER TABLE cron_jobs RENAME TO cron_jobs_legacy")
+        conn.execute(
+            """
+            CREATE TABLE cron_jobs (
+              id              INTEGER PRIMARY KEY AUTOINCREMENT,
+              cron_id         TEXT NOT NULL UNIQUE,
+              name            TEXT NOT NULL DEFAULT '',
+              agent_id        TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
+              user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              schedule_spec   TEXT NOT NULL,
+              prompt          TEXT NOT NULL,
+              session_key     TEXT NOT NULL,
+              model           TEXT,
+              fresh_thread    INTEGER NOT NULL DEFAULT 0,
+              task_type       TEXT NOT NULL DEFAULT 'agent'
+                              CHECK (task_type IN ('text', 'agent', 'script')),
+              mcp_servers     TEXT NOT NULL DEFAULT '[]',
+              knowledge_base_ids TEXT NOT NULL DEFAULT '[]',
+              allow_all       INTEGER NOT NULL DEFAULT 0,
+              script_lang     TEXT,
+              script_source   TEXT,
+              script_path     TEXT,
+              enabled         INTEGER NOT NULL DEFAULT 1,
+              last_run_at     INTEGER,
+              last_status     TEXT,
+              last_error      TEXT,
+              run_lease_owner TEXT,
+              run_lease_token TEXT,
+              run_lease_until INTEGER,
+              created_at      INTEGER NOT NULL,
+              updated_at      INTEGER NOT NULL
+            )
+            """
+        )
+        conn.execute(f"INSERT INTO cron_jobs ({select}) SELECT {select} FROM cron_jobs_legacy")
+        conn.execute("DROP TABLE cron_jobs_legacy")
+        conn.execute("PRAGMA foreign_keys = ON")
+
+
+_CRON_JOBS_COLUMNS = (
+    "id",
+    "cron_id",
+    "name",
+    "agent_id",
+    "user_id",
+    "schedule_spec",
+    "prompt",
+    "session_key",
+    "model",
+    "fresh_thread",
+    "task_type",
+    "mcp_servers",
+    "knowledge_base_ids",
+    "allow_all",
+    "script_lang",
+    "script_source",
+    "script_path",
+    "enabled",
+    "last_run_at",
+    "last_status",
+    "last_error",
+    "run_lease_owner",
+    "run_lease_token",
+    "run_lease_until",
+    "created_at",
+    "updated_at",
+)
 
 
 def _collapse_legacy_agent_welcome_columns(db: DatabasePool) -> None:
@@ -866,6 +1035,138 @@ def _ensure_usage_cache_schema(db: DatabasePool) -> None:
         )
 
 
+def _usage_log_has_foreign_keys(db: DatabasePool) -> bool:
+    with db.connect() as conn:
+        if db.dialect == "postgresql":
+            rows = conn.execute(
+                "SELECT conname FROM pg_constraint "
+                "WHERE conrelid = 'usage_log'::regclass AND contype = 'f'"
+            ).fetchall()
+            return bool(rows)
+        rows = conn.execute("PRAGMA foreign_key_list(usage_log)").fetchall()
+        return bool(rows)
+
+
+def _ensure_usage_log_preserve_history_schema(db: DatabasePool) -> None:
+    """Drop CASCADE FKs on ``usage_log`` and ensure snapshot name columns exist."""
+    if not _table_exists(db, "usage_log"):
+        return
+    if db.dialect == "postgresql":
+        with db.connect() as conn, conn.transaction():
+            rows = conn.execute(
+                "SELECT conname FROM pg_constraint "
+                "WHERE conrelid = 'usage_log'::regclass AND contype = 'f'"
+            ).fetchall()
+            for row in rows:
+                name = row["conname"] if isinstance(row, Mapping) else row[0]
+                conn.execute(f'ALTER TABLE usage_log DROP CONSTRAINT IF EXISTS "{name}"')
+        _ensure_column(db, "usage_log", "agent_name", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(db, "usage_log", "username", "TEXT NOT NULL DEFAULT ''")
+        with db.connect() as conn, conn.transaction():
+            if _table_exists(db, "agents"):
+                conn.execute(
+                    "UPDATE usage_log AS u SET agent_name = COALESCE(a.name, '') "
+                    "FROM agents AS a WHERE a.agent_id = u.agent_id AND u.agent_name = ''"
+                )
+            if _table_exists(db, "users"):
+                conn.execute(
+                    "UPDATE usage_log AS u SET username = COALESCE(usr.username, '') "
+                    "FROM users AS usr WHERE usr.id = u.user_id AND u.username = ''"
+                )
+        return
+
+    cols = _table_columns(db, "usage_log")
+    needs_rebuild = _usage_log_has_foreign_keys(db)
+    if needs_rebuild:
+        has_agent_name = "agent_name" in cols
+        has_username = "username" in cols
+        agent_name_expr = (
+            "CASE WHEN u.agent_name <> '' THEN u.agent_name ELSE COALESCE(a.name, '') END"
+            if has_agent_name
+            else "COALESCE(a.name, '')"
+        )
+        username_expr = (
+            "CASE WHEN u.username <> '' THEN u.username ELSE COALESCE(usr.username, '') END"
+            if has_username
+            else "COALESCE(usr.username, '')"
+        )
+        with db.transaction() as conn:
+            conn.execute("PRAGMA foreign_keys = OFF")
+            conn.execute("ALTER TABLE usage_log RENAME TO usage_log_legacy")
+            conn.execute(
+                """
+                CREATE TABLE usage_log (
+                  id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+                  ts                    INTEGER NOT NULL,
+                  agent_id              TEXT NOT NULL,
+                  user_id               INTEGER NOT NULL,
+                  thread_id             TEXT NOT NULL DEFAULT '',
+                  model                 TEXT NOT NULL DEFAULT '',
+                  input_tokens          INTEGER NOT NULL DEFAULT 0,
+                  uncached_input_tokens INTEGER NOT NULL DEFAULT 0,
+                  cache_read_tokens     INTEGER NOT NULL DEFAULT 0,
+                  cache_write_tokens    INTEGER NOT NULL DEFAULT 0,
+                  output_tokens         INTEGER NOT NULL DEFAULT 0,
+                  reasoning_tokens      INTEGER NOT NULL DEFAULT 0,
+                  total_tokens          INTEGER NOT NULL DEFAULT 0,
+                  model_calls           INTEGER NOT NULL DEFAULT 1,
+                  source                TEXT NOT NULL DEFAULT 'chat',
+                  agent_name            TEXT NOT NULL DEFAULT '',
+                  username              TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
+            conn.execute(
+                f"""
+                INSERT INTO usage_log (
+                  id, ts, agent_id, user_id, thread_id, model,
+                  input_tokens, uncached_input_tokens,
+                  cache_read_tokens, cache_write_tokens,
+                  output_tokens, reasoning_tokens, total_tokens,
+                  model_calls, source, agent_name, username
+                )
+                SELECT
+                  u.id, u.ts, u.agent_id, u.user_id, u.thread_id, u.model,
+                  u.input_tokens, u.uncached_input_tokens,
+                  u.cache_read_tokens, u.cache_write_tokens,
+                  u.output_tokens, u.reasoning_tokens, u.total_tokens,
+                  u.model_calls, u.source,
+                  {agent_name_expr},
+                  {username_expr}
+                FROM usage_log_legacy AS u
+                LEFT JOIN agents AS a ON a.agent_id = u.agent_id
+                LEFT JOIN users AS usr ON usr.id = u.user_id
+                """
+            )
+            conn.execute("DROP TABLE usage_log_legacy")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_usage_log_ts ON usage_log(ts)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_usage_log_user ON usage_log(user_id, ts)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_usage_log_agent ON usage_log(agent_id, ts)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_usage_log_thread ON usage_log(thread_id, ts)"
+            )
+            conn.execute("PRAGMA foreign_keys = ON")
+        return
+
+    _ensure_column(db, "usage_log", "agent_name", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(db, "usage_log", "username", "TEXT NOT NULL DEFAULT ''")
+    with db.connect() as conn:
+        if _table_exists(db, "agents"):
+            conn.execute(
+                "UPDATE usage_log SET agent_name = COALESCE("
+                "(SELECT name FROM agents WHERE agents.agent_id = usage_log.agent_id), ''"
+                ") WHERE agent_name = ''"
+            )
+        if _table_exists(db, "users"):
+            conn.execute(
+                "UPDATE usage_log SET username = COALESCE("
+                "(SELECT username FROM users WHERE users.id = usage_log.user_id), ''"
+                ") WHERE username = ''"
+            )
+
+
 def _ensure_user_invites_schema(db: DatabasePool) -> None:
     """Create ``user_invites`` when missing (clamp / repair paths)."""
     if _table_exists(db, "user_invites") or not _table_exists(db, "users"):
@@ -1558,6 +1859,870 @@ def _ensure_thread_conversation_mode_schema(db: DatabasePool) -> None:
     _ensure_column(db, "threads", "hitl_policy", "TEXT")
 
 
+def _ensure_skill_copy_policy_schema(db: DatabasePool) -> None:
+    if not _table_exists(db, "skill_packages"):
+        return
+    _ensure_column(db, "skill_packages", "copy_policy", "TEXT NOT NULL DEFAULT 'snapshot'")
+
+
+def _ensure_skill_package_download_schema(db: DatabasePool) -> None:
+    if not _table_exists(db, "skill_packages"):
+        return
+    _ensure_column(db, "skill_packages", "allow_download", "INTEGER NOT NULL DEFAULT 1")
+
+
+def _ensure_skill_package_shared_schema(db: DatabasePool) -> None:
+    if not _table_exists(db, "skill_packages"):
+        return
+    _ensure_column(db, "skill_packages", "shared", "INTEGER NOT NULL DEFAULT 0")
+
+
+def _ensure_user_group_profile_schema(db: DatabasePool) -> None:
+    """Enable flag and preset avatar on user groups. Idempotent."""
+    if not _table_exists(db, "user_group"):
+        return
+    _ensure_column(db, "user_group", "enabled", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(db, "user_group", "avatar_icon", "TEXT")
+
+
+def _ensure_cron_runs_schema(db: DatabasePool) -> None:
+    """Scheduled-run history (v28). Idempotent when a database skipped the file."""
+    if _table_exists(db, "cron_runs"):
+        return
+    if db.dialect == "postgresql":
+        pk = "BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY"
+        user_id = "BIGINT NOT NULL"
+        stamp = "BIGINT"
+    else:
+        pk = "INTEGER PRIMARY KEY AUTOINCREMENT"
+        user_id = "INTEGER NOT NULL"
+        stamp = "INTEGER"
+    with db.connect() as conn:
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS cron_runs (
+              id {pk},
+              run_id TEXT NOT NULL UNIQUE,
+              cron_id TEXT NOT NULL,
+              agent_id TEXT NOT NULL,
+              user_id {user_id},
+              thread_id TEXT NOT NULL DEFAULT '',
+              session_key TEXT NOT NULL DEFAULT '',
+              status TEXT NOT NULL,
+              started_at {stamp},
+              finished_at {stamp},
+              summary TEXT NOT NULL DEFAULT '',
+              error TEXT,
+              pending_id TEXT,
+              created_at {stamp} NOT NULL,
+              updated_at {stamp} NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_cron_runs_cron ON cron_runs(cron_id, created_at DESC)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_cron_runs_thread ON cron_runs(thread_id, status)"
+        )
+
+
+def _ensure_hitl_pending_schema(db: DatabasePool) -> None:
+    """Pending approval cards (v28). Idempotent when a database skipped the file."""
+    if _table_exists(db, "hitl_pending"):
+        return
+    if db.dialect == "postgresql":
+        pk = "BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY"
+        user_id = "BIGINT NOT NULL"
+        created = "DOUBLE PRECISION NOT NULL"
+    else:
+        pk = "INTEGER PRIMARY KEY AUTOINCREMENT"
+        user_id = "INTEGER NOT NULL"
+        created = "REAL NOT NULL"
+    with db.connect() as conn:
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS hitl_pending (
+              id {pk},
+              pending_id TEXT NOT NULL UNIQUE,
+              thread_id TEXT NOT NULL,
+              agent_id TEXT NOT NULL,
+              user_id {user_id},
+              session_key TEXT NOT NULL,
+              channel_type TEXT NOT NULL,
+              action_requests TEXT NOT NULL,
+              review_configs TEXT,
+              status TEXT NOT NULL,
+              ask_question_index INTEGER NOT NULL DEFAULT 0,
+              ask_answers TEXT NOT NULL DEFAULT '[]',
+              resume_agent_id TEXT,
+              resume_thread_id TEXT,
+              created_at {created}
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hitl_pending_session "
+            "ON hitl_pending(session_key, status)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hitl_pending_thread ON hitl_pending(thread_id, status)"
+        )
+
+
+def _ensure_instance_lease_schema(db: DatabasePool) -> None:
+    """Cron run leases and channel connection leases (v25). Idempotent."""
+    until = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    if _table_exists(db, "cron_jobs"):
+        _ensure_column(db, "cron_jobs", "run_lease_owner", "TEXT")
+        _ensure_column(db, "cron_jobs", "run_lease_token", "TEXT")
+        _ensure_column(db, "cron_jobs", "run_lease_until", until)
+    if _table_exists(db, "channels"):
+        _ensure_column(db, "channels", "runtime_lease_owner", "TEXT")
+        _ensure_column(db, "channels", "runtime_lease_token", "TEXT")
+        _ensure_column(db, "channels", "runtime_lease_until", until)
+        _ensure_column(
+            db,
+            "channels",
+            "runtime_generation",
+            "INTEGER NOT NULL DEFAULT 0",
+        )
+
+
+def _ensure_connector_credential_lease_schema(db: DatabasePool) -> None:
+    """Credential-rotation lease on connectors (v28). Idempotent."""
+    if not _table_exists(db, "connectors"):
+        return
+    until = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    _ensure_column(db, "connectors", "cred_lease_owner", "TEXT")
+    _ensure_column(db, "connectors", "cred_lease_token", "TEXT")
+    _ensure_column(db, "connectors", "cred_lease_until", until)
+
+
+def _ensure_control_blobs_schema(db: DatabasePool) -> None:
+    """Profile avatars and shared file trees (plugins, published experts)."""
+    if db.dialect == "postgresql":
+        with db.connect() as conn, conn.transaction():
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS profile_avatars (
+                  owner_kind TEXT NOT NULL,
+                  owner_id TEXT NOT NULL,
+                  media_type TEXT NOT NULL,
+                  content BYTEA NOT NULL,
+                  updated_at BIGINT NOT NULL,
+                  PRIMARY KEY (owner_kind, owner_id)
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS control_files (
+                  namespace TEXT NOT NULL,
+                  owner_id TEXT NOT NULL,
+                  path TEXT NOT NULL,
+                  content BYTEA NOT NULL,
+                  PRIMARY KEY (namespace, owner_id, path)
+                )
+                """
+            )
+        return
+    with db.connect() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS profile_avatars (
+              owner_kind TEXT NOT NULL,
+              owner_id TEXT NOT NULL,
+              media_type TEXT NOT NULL,
+              content BLOB NOT NULL,
+              updated_at INTEGER NOT NULL,
+              PRIMARY KEY (owner_kind, owner_id)
+            );
+            CREATE TABLE IF NOT EXISTS control_files (
+              namespace TEXT NOT NULL,
+              owner_id TEXT NOT NULL,
+              path TEXT NOT NULL,
+              content BLOB NOT NULL,
+              PRIMARY KEY (namespace, owner_id, path)
+            );
+            """
+        )
+
+
+def _ensure_thread_contributed_schema(db: DatabasePool) -> None:
+    """``threads.contributed`` (v25). Idempotent for SQLite, which skips the SQL file."""
+    if not _table_exists(db, "threads"):
+        return
+    _ensure_column(db, "threads", "contributed", "INTEGER NOT NULL DEFAULT 0")
+
+
+def _ensure_care_generation_schema(db: DatabasePool) -> None:
+    if not _table_exists(db, "proactive_care_config"):
+        return
+    _ensure_column(db, "proactive_care_config", "model_ref", "TEXT")
+    _ensure_column(db, "proactive_care_config", "reasoning_effort", "TEXT NOT NULL DEFAULT 'auto'")
+    _ensure_column(
+        db, "proactive_care_config", "generation_timeout_seconds", "INTEGER NOT NULL DEFAULT 30"
+    )
+
+
+def _ensure_care_push_reply_schema(db: DatabasePool) -> None:
+    """Proactive care thread/message/reply tracking on ``care_push_records``. Idempotent."""
+    if not _table_exists(db, "care_push_records"):
+        return
+    ts_type = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    _ensure_column(db, "care_push_records", "thread_id", "TEXT")
+    _ensure_column(db, "care_push_records", "message_id", "TEXT")
+    _ensure_column(db, "care_push_records", "care_text", "TEXT")
+    _ensure_column(db, "care_push_records", "status", "TEXT NOT NULL DEFAULT 'sent'")
+    _ensure_column(db, "care_push_records", "replied_at", ts_type)
+    _ensure_column(db, "care_push_records", "reply_message_id", "TEXT")
+    if db.dialect == "postgresql":
+        with db.connect() as conn, conn.transaction():
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_care_push_thread_status "
+                "ON care_push_records(thread_id, status, pushed_at)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_care_push_agent_status "
+                "ON care_push_records(agent_id, status, pushed_at)"
+            )
+        return
+    with db.transaction() as conn:
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_care_push_thread_status "
+            "ON care_push_records(thread_id, status, pushed_at)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_care_push_agent_status "
+            "ON care_push_records(agent_id, status, pushed_at)"
+        )
+
+
+_LOGIN_AUDIT_ACTIONS_SQL = (
+    "'auth.login', 'auth.ldap_login', 'auth.oidc_login', 'auth.passkey_login'"
+)
+
+
+def _ensure_user_last_login_schema(db: DatabasePool) -> None:
+    """``users.last_login_at`` (v25). Idempotent; fills blanks from login audit rows."""
+    if not _table_exists(db, "users"):
+        return
+    _ensure_column(db, "users", "last_login_at", "INTEGER")
+    if not _table_exists(db, "audit_log"):
+        return
+    actions = _LOGIN_AUDIT_ACTIONS_SQL
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE users SET last_login_at = ("
+            "SELECT MAX(ts) FROM audit_log "
+            "WHERE actor = users.username "
+            f"AND action IN ({actions})"
+            ") WHERE last_login_at IS NULL AND EXISTS ("
+            "SELECT 1 FROM audit_log "
+            "WHERE actor = users.username "
+            f"AND action IN ({actions})"
+            ")"
+        )
+
+
+def _ensure_thread_shares_schema(db: DatabasePool) -> None:
+    """Read-only conversation share links (v25). Idempotent."""
+    if not _table_exists(db, "threads") or not _table_exists(db, "users"):
+        return
+    if not _table_exists(db, "agents"):
+        return
+    if db.dialect == "postgresql":
+        with db.connect() as conn, conn.transaction():
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS thread_shares (
+                  id          BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                  share_id    TEXT NOT NULL UNIQUE,
+                  thread_id   TEXT NOT NULL REFERENCES threads(thread_id) ON DELETE CASCADE,
+                  agent_id    TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
+                  created_by  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                  created_at  BIGINT NOT NULL,
+                  revoked_at  BIGINT
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_thread_shares_thread ON thread_shares(thread_id)"
+            )
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_thread_shares_active_thread "
+                "ON thread_shares(thread_id) WHERE revoked_at IS NULL"
+            )
+        return
+    with db.connect() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS thread_shares (
+              id          INTEGER PRIMARY KEY AUTOINCREMENT,
+              share_id    TEXT NOT NULL UNIQUE,
+              thread_id   TEXT NOT NULL REFERENCES threads(thread_id) ON DELETE CASCADE,
+              agent_id    TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
+              created_by  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              created_at  INTEGER NOT NULL,
+              revoked_at  INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_thread_shares_thread ON thread_shares(thread_id);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_thread_shares_active_thread
+              ON thread_shares(thread_id) WHERE revoked_at IS NULL;
+            """
+        )
+
+
+def _ensure_invite_expert_template_schema(db: DatabasePool) -> None:
+    """Ensure user_invites has default-expert template columns (v29)."""
+    if not _table_exists(db, "user_invites"):
+        return
+    _ensure_column(db, "user_invites", "create_default_expert", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(db, "user_invites", "expert_template_id", "TEXT")
+
+
+def _ensure_tailscale_runtime_schema(db: DatabasePool) -> None:
+    """Singleton Tailscale owner lease row (v31). Idempotent."""
+    until = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    singleton = "SMALLINT" if db.dialect == "postgresql" else "INTEGER"
+    with db.transaction() as conn:
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS tailscale_runtime (
+              singleton   {singleton} PRIMARY KEY CHECK (singleton = 1),
+              lease_owner TEXT,
+              lease_token TEXT,
+              lease_until {until}
+            )
+            """
+        )
+        if db.dialect == "postgresql":
+            conn.execute(
+                "INSERT INTO tailscale_runtime (singleton) VALUES (1) "
+                "ON CONFLICT (singleton) DO NOTHING"
+            )
+        else:
+            conn.execute("INSERT OR IGNORE INTO tailscale_runtime (singleton) VALUES (1)")
+
+
+def _ensure_invite_redemptions_schema(db: DatabasePool) -> None:
+    """Repair v26, backfill the cumulative count, and remove legacy fields."""
+    columns = _table_columns(db, "user_invites")
+    if not columns:
+        return
+    legacy_columns = ("used_at", "used_by_user_id", "revoked_at")
+    if (
+        {"enabled", "max_uses", "use_count"} <= columns
+        and columns.isdisjoint(legacy_columns)
+        and _table_exists(db, "user_invite_redemptions")
+    ):
+        return
+    identity = (
+        "BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY"
+        if db.dialect == "postgresql"
+        else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    )
+    number = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    with db.transaction() as conn:
+        if db.dialect == "postgresql":
+            conn.execute("LOCK TABLE user_invites IN ACCESS EXCLUSIVE MODE")
+        # Check again under the write lock so concurrent upgrades backfill only once.
+        columns = {
+            column[0] for column in conn.execute("SELECT * FROM user_invites LIMIT 0").description
+        }
+        legacy_states = [
+            f"{column} IS NOT NULL" for column in ("used_at", "revoked_at") if column in columns
+        ]
+        missing_enabled = "enabled" not in columns
+        legacy_single_use = missing_enabled and bool(legacy_states)
+        if missing_enabled:
+            conn.execute("ALTER TABLE user_invites ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1")
+        if legacy_single_use:
+            conn.execute("UPDATE user_invites SET enabled = 0 WHERE " + " OR ".join(legacy_states))
+        if "max_uses" not in columns:
+            conn.execute(
+                "ALTER TABLE user_invites ADD COLUMN max_uses INTEGER CHECK (max_uses > 0)"
+            )
+            if legacy_single_use:
+                conn.execute("UPDATE user_invites SET max_uses = 1")
+        missing_count = "use_count" not in columns
+        if missing_count:
+            conn.execute(
+                f"ALTER TABLE user_invites ADD COLUMN use_count {number} NOT NULL DEFAULT 0 "
+                "CHECK (use_count >= 0)"
+            )
+        conn.execute(
+            f"CREATE TABLE IF NOT EXISTS user_invite_redemptions (id {identity}, "
+            f"invite_id {number} NOT NULL REFERENCES user_invites(id) ON DELETE CASCADE, "
+            f"user_id {number} NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE, "
+            f"redeemed_at {number} NOT NULL)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_invite_redemptions_invite "
+            "ON user_invite_redemptions(invite_id, redeemed_at, id)"
+        )
+        if {"used_at", "used_by_user_id"} <= columns:
+            conn.execute(
+                "INSERT INTO user_invite_redemptions(invite_id, user_id, redeemed_at) "
+                "SELECT id, used_by_user_id, used_at FROM user_invites "
+                "WHERE used_by_user_id IS NOT NULL AND used_at IS NOT NULL "
+                "ON CONFLICT(user_id) DO NOTHING"
+            )
+        if missing_count:
+            if legacy_single_use and "used_at" in columns:
+                conn.execute("UPDATE user_invites SET use_count = 1 WHERE used_at IS NOT NULL")
+            else:
+                count_sql = (
+                    "UPDATE user_invites SET use_count = ("
+                    "SELECT COUNT(*) FROM user_invite_redemptions r WHERE r.invite_id = user_invites.id"
+                    ")"
+                )
+                if "used_at" in columns:
+                    deleted_user = "used_at IS NOT NULL"
+                    if "used_by_user_id" in columns:
+                        deleted_user += " AND used_by_user_id IS NULL"
+                    count_sql += f" + CASE WHEN {deleted_user} THEN 1 ELSE 0 END"
+                conn.execute(count_sql)
+            conn.execute("UPDATE user_invites SET enabled = 0 WHERE use_count >= max_uses")
+        for column in legacy_columns:
+            if column in columns:
+                conn.execute(f"ALTER TABLE user_invites DROP COLUMN {column}")
+
+
+def _ensure_user_mfa_schema(db: DatabasePool) -> None:
+    """MFA tables + users.mfa_* / password_version columns (v25). Idempotent."""
+    if not _table_exists(db, "users"):
+        return
+    _ensure_column(db, "users", "mfa_version", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(db, "users", "mfa_failed_count", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(db, "users", "mfa_locked_until", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(db, "users", "password_version", "INTEGER NOT NULL DEFAULT 0")
+    if db.dialect == "postgresql":
+        with db.connect() as conn, conn.transaction():
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS user_totp (
+                  id                  BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                  user_id             BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+                  secret_enc          BYTEA NOT NULL,
+                  verified_at         BIGINT,
+                  pending_expires_at  BIGINT,
+                  last_used_step      BIGINT,
+                  created_at          BIGINT NOT NULL,
+                  updated_at          BIGINT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS user_webauthn_credentials (
+                  id                  BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                  credential_id       TEXT NOT NULL UNIQUE,
+                  user_id             BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                  public_key          BYTEA NOT NULL,
+                  user_handle         TEXT NOT NULL,
+                  rp_id               TEXT NOT NULL,
+                  aaguid              TEXT,
+                  sign_count          BIGINT NOT NULL DEFAULT 0,
+                  backup_eligible     INTEGER NOT NULL DEFAULT 0,
+                  backup_state        INTEGER NOT NULL DEFAULT 0,
+                  name                TEXT,
+                  transports_json     TEXT NOT NULL DEFAULT '[]',
+                  created_at          BIGINT NOT NULL,
+                  last_used_at        BIGINT
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_user_webauthn_user_id "
+                "ON user_webauthn_credentials(user_id)"
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS user_recovery_codes (
+                  id                  BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                  user_id             BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                  code_hash           TEXT NOT NULL,
+                  used_at             BIGINT,
+                  created_at          BIGINT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_user_recovery_codes_user_id "
+                "ON user_recovery_codes(user_id)"
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS auth_challenges (
+                  id                  BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                  challenge           TEXT UNIQUE,
+                  jti                 TEXT UNIQUE,
+                  kind                TEXT NOT NULL,
+                  user_id             BIGINT REFERENCES users(id) ON DELETE CASCADE,
+                  attempts            INTEGER NOT NULL DEFAULT 0,
+                  expires_at          BIGINT NOT NULL,
+                  consumed_at         BIGINT,
+                  created_at          BIGINT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_auth_challenges_expires_at "
+                "ON auth_challenges(expires_at)"
+            )
+        return
+    with db.connect() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS user_totp (
+              id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id             INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+              secret_enc          BLOB NOT NULL,
+              verified_at         INTEGER,
+              pending_expires_at  INTEGER,
+              last_used_step      INTEGER,
+              created_at          INTEGER NOT NULL,
+              updated_at          INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS user_webauthn_credentials (
+              id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+              credential_id       TEXT NOT NULL UNIQUE,
+              user_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              public_key          BLOB NOT NULL,
+              user_handle         TEXT NOT NULL,
+              rp_id               TEXT NOT NULL,
+              aaguid              TEXT,
+              sign_count          INTEGER NOT NULL DEFAULT 0,
+              backup_eligible     INTEGER NOT NULL DEFAULT 0,
+              backup_state        INTEGER NOT NULL DEFAULT 0,
+              name                TEXT,
+              transports_json     TEXT NOT NULL DEFAULT '[]',
+              created_at          INTEGER NOT NULL,
+              last_used_at        INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_user_webauthn_user_id
+              ON user_webauthn_credentials(user_id);
+            CREATE TABLE IF NOT EXISTS user_recovery_codes (
+              id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              code_hash           TEXT NOT NULL,
+              used_at             INTEGER,
+              created_at          INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_user_recovery_codes_user_id
+              ON user_recovery_codes(user_id);
+            CREATE TABLE IF NOT EXISTS auth_challenges (
+              id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+              challenge           TEXT UNIQUE,
+              jti                 TEXT UNIQUE,
+              kind                TEXT NOT NULL,
+              user_id             INTEGER REFERENCES users(id) ON DELETE CASCADE,
+              attempts            INTEGER NOT NULL DEFAULT 0,
+              expires_at          INTEGER NOT NULL,
+              consumed_at         INTEGER,
+              created_at          INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_auth_challenges_expires_at
+              ON auth_challenges(expires_at);
+            """
+        )
+
+
+def _ensure_knowledge_base_icon_url_schema(db: DatabasePool) -> None:
+    """Optional portrait URL on knowledge bases. Idempotent."""
+    if not _table_exists(db, "knowledge_bases"):
+        return
+    _ensure_column(db, "knowledge_bases", "icon_url", "TEXT NOT NULL DEFAULT ''")
+
+
+def _ensure_turn_result_schema(db: DatabasePool) -> None:
+    if _table_exists(db, "threads"):
+        _ensure_column(db, "threads", "last_turn_id", "TEXT")
+        _ensure_column(db, "threads", "last_turn_json", "TEXT")
+    if _table_exists(db, "usage_log"):
+        _ensure_column(db, "usage_log", "turn_id", "TEXT")
+        _ensure_column(db, "usage_log", "outcome_json", "TEXT")
+        with db.connect() as conn:
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_usage_chat_turn ON usage_log(thread_id, turn_id) WHERE turn_id IS NOT NULL"
+            )
+
+
+def _ensure_knowledge_document_order_index(db: DatabasePool) -> None:
+    with db.connect() as conn:
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_knowledge_documents_kb_dir_path "
+            "ON knowledge_documents(kb_id, is_dir DESC, path)"
+        )
+
+
+def _ensure_global_thread_search_schema(db: DatabasePool) -> None:
+    """Projection generation, search activation/lease/outbox tables (v33). Idempotent."""
+    if _table_exists(db, "thread_history_projection"):
+        _ensure_column(db, "thread_history_projection", "generation", "INTEGER NOT NULL DEFAULT 1")
+        _ensure_column(
+            db, "thread_history_projection", "write_version", "INTEGER NOT NULL DEFAULT 0"
+        )
+    until = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    user_id = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    seq = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    identity = (
+        "BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY"
+        if db.dialect == "postgresql"
+        else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    )
+    with db.transaction() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS search_index_meta (
+              key   TEXT PRIMARY KEY,
+              value TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS search_worker_lease (
+              lease_name  TEXT PRIMARY KEY,
+              owner       TEXT,
+              token       TEXT,
+              lease_until {until}
+            )
+            """
+        )
+        if db.dialect == "postgresql":
+            conn.execute(
+                "INSERT INTO search_worker_lease(lease_name) VALUES ('search_index_worker') "
+                "ON CONFLICT (lease_name) DO NOTHING"
+            )
+        else:
+            conn.execute(
+                "INSERT OR IGNORE INTO search_worker_lease(lease_name) VALUES ('search_index_worker')"
+            )
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS search_user_activation (
+              user_id      {user_id} PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+              activated_at {until} NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS search_thread_state (
+              thread_id          TEXT PRIMARY KEY REFERENCES threads(thread_id) ON DELETE CASCADE,
+              build_epoch        INTEGER NOT NULL DEFAULT 0,
+              indexed_generation INTEGER NOT NULL DEFAULT 0,
+              indexed_max_seq    {seq} NOT NULL DEFAULT 0,
+              title_synced_at    {until} NOT NULL DEFAULT 0,
+              status             TEXT NOT NULL DEFAULT 'pending',
+              error              TEXT,
+              updated_at         {until} NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_search_thread_state_status "
+            "ON search_thread_state(status, build_epoch)"
+        )
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS search_index_outbox (
+              id          {identity},
+              op          TEXT NOT NULL,
+              thread_id   TEXT,
+              agent_id    TEXT,
+              user_id     {user_id},
+              generation  INTEGER NOT NULL DEFAULT 0,
+              seq_start   {seq} NOT NULL DEFAULT 0,
+              seq_end     {seq} NOT NULL DEFAULT 0,
+              created_at  {until} NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_search_outbox_thread "
+            "ON search_index_outbox(thread_id) WHERE thread_id IS NOT NULL"
+        )
+        if db.dialect == "postgresql":
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS thread_search_docs (
+                  doc_id       BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                  thread_id    TEXT NOT NULL REFERENCES threads(thread_id) ON DELETE CASCADE,
+                  agent_id     TEXT NOT NULL,
+                  user_id      BIGINT NOT NULL,
+                  contributed  SMALLINT NOT NULL DEFAULT 0,
+                  kind         TEXT NOT NULL,
+                  source_key   TEXT NOT NULL,
+                  chunk_no     INTEGER NOT NULL DEFAULT 0,
+                  shard_count  INTEGER NOT NULL DEFAULT 1,
+                  msg_seq      BIGINT,
+                  generation   INTEGER NOT NULL DEFAULT 1,
+                  last_active  BIGINT NOT NULL,
+                  search_tsv   TSVECTOR NOT NULL,
+                  UNIQUE(thread_id, kind, source_key, chunk_no)
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_thread_search_docs_tsv "
+                "ON thread_search_docs USING GIN (search_tsv)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_thread_search_docs_scope "
+                "ON thread_search_docs (agent_id, last_active DESC, doc_id DESC)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_thread_search_docs_thread "
+                "ON thread_search_docs (thread_id)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_thread_search_docs_sharded "
+                "ON thread_search_docs (thread_id, kind, source_key) WHERE shard_count > 1"
+            )
+
+
+def _ensure_knowledge_base_config_json_schema(db: DatabasePool) -> None:
+    """Per-knowledge-base layered indexing and retrieval settings. Idempotent."""
+    if not _table_exists(db, "knowledge_bases"):
+        return
+    _ensure_column(db, "knowledge_bases", "config_json", "TEXT NOT NULL DEFAULT '{}'")
+
+
+def _ensure_knowledge_document_source_url_schema(db: DatabasePool) -> None:
+    """Web page a knowledge document was fetched from (v30). Idempotent."""
+    if not _table_exists(db, "knowledge_documents"):
+        return
+    _ensure_column(db, "knowledge_documents", "source_url", "TEXT NOT NULL DEFAULT ''")
+
+
+def _ensure_sandbox_bindings_schema(db: DatabasePool) -> None:
+    """Persist sandbox IDs and bind/create leases (v36). Idempotent."""
+    until = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    ts = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    with db.transaction() as conn:
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS sandbox_bindings (
+              bind_key    TEXT PRIMARY KEY,
+              sandbox_id  TEXT NOT NULL DEFAULT '',
+              lease_owner TEXT,
+              lease_token TEXT,
+              lease_until {until},
+              created_at  {ts} NOT NULL,
+              updated_at  {ts} NOT NULL
+            )
+            """
+        )
+
+
+def _ensure_knowledge_parent_path_schema(db: DatabasePool, *, upgrade: bool = False) -> None:
+    """Backfill once on upgrade or after a legacy table rebuild, never on normal startup."""
+    has_column = "parent_path" in _table_columns(db, "knowledge_documents")
+    if has_column and not upgrade:
+        with db.connect() as conn:
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_knowledge_documents_kb_parent_order "
+                "ON knowledge_documents(kb_id, parent_path, is_dir DESC, path)"
+            )
+        return
+
+    suffix = ".pg.sql" if db.dialect == "postgresql" else ".sql"
+    sql = (_MIGRATIONS_DIR / f"034_knowledge_parent_path{suffix}").read_text(encoding="utf-8")
+    # Keep ALTER and backfill atomic. SQLite lacks ADD COLUMN IF NOT EXISTS,
+    # and repairing a skipped migration must not rewind a newer watermark.
+    with db.transaction() as conn:
+        for stmt in _split_pg_sql(sql):
+            if has_column and stmt.startswith("ALTER TABLE"):
+                continue
+            if not upgrade and stmt.startswith("UPDATE _schema_version"):
+                continue
+            conn.execute(stmt)
+
+
+def _ensure_bridge_icon_url_schema(db: DatabasePool) -> None:
+    """Optional portrait URL on bridge connections. Idempotent."""
+    if not _table_exists(db, "bridge_connections"):
+        return
+    _ensure_column(db, "bridge_connections", "icon_url", "TEXT NOT NULL DEFAULT ''")
+
+
+def _ensure_bridge_shared_schema(db: DatabasePool) -> None:
+    """Owner can share a bridge link with everyone or selected groups. Idempotent."""
+    if not _table_exists(db, "bridge_connections"):
+        return
+    _ensure_column(db, "bridge_connections", "shared", "INTEGER NOT NULL DEFAULT 0")
+
+
+def _ensure_bridge_connections_schema(db: DatabasePool) -> None:
+    """Fold notes + unique display_name + auto_reconnect into unreleased v19."""
+    if not _table_exists(db, "bridge_connections"):
+        return
+    _ensure_column(db, "bridge_connections", "notes", "TEXT")
+    _ensure_column(db, "bridge_connections", "icon_name", "TEXT")
+    _ensure_column(db, "bridge_connections", "auto_reconnect", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(db, "bridge_connections", "peer_client_host", "TEXT")
+    # Make every (owner, display_name) unique before creating the index.
+    # Empty names are filled from peer username / URL; colliding names get a suffix.
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT id, owner_user_id, peer_base_url, peer_username, display_name "
+            "FROM bridge_connections ORDER BY id ASC"
+        ).fetchall()
+    used: dict[int, set[str]] = {}
+    updates: list[tuple[str, int]] = []
+    for row in rows:
+        owner = int(row["owner_user_id"])
+        used.setdefault(owner, set())
+        current = str(row["display_name"] or "").strip()
+        base = (
+            current
+            or str(row["peer_username"] or "").strip()
+            or str(row["peer_base_url"] or "").strip()
+            or f"bridge-{row['id']}"
+        )
+        candidate = base
+        n = 2
+        while candidate in used[owner]:
+            candidate = f"{base} ({n})"
+            n += 1
+        used[owner].add(candidate)
+        if candidate != str(row["display_name"] or ""):
+            updates.append((candidate, int(row["id"])))
+    if updates:
+        with db.transaction() as conn:
+            for name, row_id in updates:
+                conn.execute(
+                    "UPDATE bridge_connections SET display_name = ? WHERE id = ?",
+                    (name, row_id),
+                )
+    with db.connect() as conn:
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_bridge_connections_owner_display "
+            "ON bridge_connections(owner_user_id, display_name)"
+        )
+
+
+def _repair_connector_text_credentials(db: DatabasePool) -> None:
+    """Cast TEXT ``connectors.credential_blob`` values back to BLOB.
+
+    Idempotent. PostgreSQL ``BYTEA`` cannot store the historical TEXT row, and
+    databases already at the current schema version must still be repaired, so
+    this stays out of the numbered migrations.
+    """
+    if db.dialect != "sqlite" or not _table_exists(db, "connectors"):
+        return
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE connectors "
+            "SET credential_blob = CAST(credential_blob AS BLOB) "
+            "WHERE typeof(credential_blob) = 'text'"
+        )
+
+
 def _repair_legacy_schema(db: DatabasePool) -> None:
     """Idempotent compatibility repairs for local databases from old builds."""
     if _table_exists(db, "users"):
@@ -1577,6 +2742,7 @@ def _repair_legacy_schema(db: DatabasePool) -> None:
         _ensure_column(db, "threads", "reasoning_mode", "TEXT")
         _ensure_column(db, "threads", "reasoning_effort", "TEXT")
         _ensure_column(db, "threads", "artifacts", "TEXT NOT NULL DEFAULT '[]'")
+        _ensure_column(db, "threads", "contributed", "INTEGER NOT NULL DEFAULT 0")
         _ensure_thread_conversation_mode_schema(db)
     if _table_exists(db, "agents"):
         _ensure_column(db, "agents", "is_shared", "INTEGER NOT NULL DEFAULT 0")
@@ -1645,6 +2811,23 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_thread_conversation_mode_schema(db)
             if max_version >= 18:
                 _ensure_user_role_schema(db)
+            if max_version >= 25:
+                _ensure_user_mfa_schema(db)
+                _ensure_instance_lease_schema(db)
+            if max_version >= 26:
+                _ensure_invite_redemptions_schema(db)
+            if max_version >= 29:
+                _ensure_invite_expert_template_schema(db)
+            if max_version >= 31:
+                _ensure_tailscale_runtime_schema(db)
+            if max_version >= 32:
+                _ensure_turn_result_schema(db)
+            if max_version >= 33:
+                _ensure_global_thread_search_schema(db)
+            if max_version >= 35:
+                _ensure_project_workspaces_schema(db)
+            if max_version >= 36:
+                _ensure_sandbox_bindings_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
             return
@@ -1689,6 +2872,26 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
         _ensure_thread_conversation_mode_schema(db)
     if max_version >= 18:
         _ensure_user_role_schema(db)
+    if max_version >= 21:
+        _ensure_skill_package_download_schema(db)
+    if max_version >= 22:
+        _ensure_skill_package_shared_schema(db)
+    if max_version >= 25:
+        _ensure_user_mfa_schema(db)
+        _ensure_instance_lease_schema(db)
+    if max_version >= 26:
+        _ensure_invite_redemptions_schema(db)
+    _ensure_invite_expert_template_schema(db)
+    if max_version >= 31:
+        _ensure_tailscale_runtime_schema(db)
+    if max_version >= 32:
+        _ensure_turn_result_schema(db)
+    if max_version >= 33:
+        _ensure_global_thread_search_schema(db)
+    if max_version >= 35:
+        _ensure_project_workspaces_schema(db)
+    if max_version >= 36:
+        _ensure_sandbox_bindings_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
 
@@ -1844,9 +3047,387 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
+    if version == 20:
+        _ensure_skill_copy_policy_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 21:
+        _ensure_skill_package_download_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 22:
+        _ensure_skill_package_shared_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 24:
+        _ensure_user_group_profile_schema(db)
+        _ensure_knowledge_base_icon_url_schema(db)
+        _ensure_bridge_icon_url_schema(db)
+        _ensure_bridge_shared_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 25:
+        _ensure_user_mfa_schema(db)
+        _ensure_instance_lease_schema(db)
+        _ensure_thread_contributed_schema(db)
+        _ensure_thread_shares_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 29:
+        _ensure_invite_expert_template_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 30:
+        _ensure_knowledge_document_source_url_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 31:
+        _ensure_tailscale_runtime_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 32:
+        _ensure_turn_result_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
     sql = path.read_text(encoding="utf-8")
     with db.connect() as conn:
         conn.executescript(sql)
+
+
+_NAV_PAGE_PERMISSIONS = ("experts", "tasks", "token_usage")
+_NAV_PAGE_PERMISSIONS_FLAG = "granted_nav_page_permissions"
+_PERSONALIZATION_TAB_PERMISSIONS = (
+    "skills",
+    "subagents",
+    "tools",
+    "agent_plugins",
+    "mbti",
+    "memory",
+)
+_PERSONALIZATION_TAB_PERMISSIONS_FLAG = "granted_personalization_tab_permissions"
+_BRIDGE_PERMISSIONS = ("bridge",)
+_BRIDGE_PERMISSIONS_FLAG = "granted_bridge_permission"
+
+
+def _parse_perm_list(raw: Any) -> list[str] | None:
+    if isinstance(raw, list):
+        return [str(item) for item in raw]
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return []
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            return None
+        if isinstance(parsed, list):
+            return [str(item) for item in parsed]
+    return None
+
+
+def _grant_permission_keys_once(
+    db: DatabasePool,
+    keys: tuple[str, ...],
+    flag: str,
+) -> None:
+    """Grant ``keys`` once to accounts that already had those pages open.
+
+    Later removals stick: the settings flag stops this from running again.
+    Admins are skipped; an empty permission list means "all" for that role.
+    """
+    if not _table_exists(db, "settings"):
+        return
+    with db.connect() as conn:
+        existing = conn.execute(
+            "SELECT value FROM settings WHERE key = ?",
+            (flag,),
+        ).fetchone()
+    if existing is not None:
+        return
+
+    def grant(table: str, id_col: str, skip_where: str) -> None:
+        if not _table_exists(db, table):
+            return
+        with db.connect() as conn:
+            rows = conn.execute(
+                f"SELECT {id_col}, permissions FROM {table} WHERE {skip_where}"
+            ).fetchall()
+        updates: list[tuple[str, object]] = []
+        for row in rows:
+            current = _parse_perm_list(row[1])
+            if current is None:
+                continue
+            merged = list(current)
+            changed = False
+            for key in keys:
+                if key not in merged:
+                    merged.append(key)
+                    changed = True
+            if changed:
+                updates.append((json.dumps(merged, ensure_ascii=False), row[0]))
+        if not updates:
+            return
+        with db.transaction() as conn:
+            for payload, pk in updates:
+                conn.execute(
+                    f"UPDATE {table} SET permissions = ? WHERE {id_col} = ?",
+                    (payload, pk),
+                )
+
+    grant("users", "id", "role <> 'admin'")
+    grant("user_role", "id", "user_role_id <> 'admin'")
+    with db.transaction() as conn:
+        if db.dialect == "postgresql":
+            conn.execute(
+                "INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING",
+                (flag, "1"),
+            )
+        else:
+            conn.execute(
+                "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)",
+                (flag, "1"),
+            )
+
+
+def _grant_default_nav_permissions(db: DatabasePool) -> None:
+    """Grant experts/tasks/token usage once to accounts that already had them open."""
+    _grant_permission_keys_once(db, _NAV_PAGE_PERMISSIONS, _NAV_PAGE_PERMISSIONS_FLAG)
+
+
+def _grant_personalization_tab_permissions(db: DatabasePool) -> None:
+    """Grant personalization tab keys once; those pages used to be open to everyone."""
+    _grant_permission_keys_once(
+        db,
+        _PERSONALIZATION_TAB_PERMISSIONS,
+        _PERSONALIZATION_TAB_PERMISSIONS_FLAG,
+    )
+
+
+def _grant_bridge_permission(db: DatabasePool) -> None:
+    """Grant cloud-collab once; /bridge used to be ungated for every signed-in user."""
+    _grant_permission_keys_once(db, _BRIDGE_PERMISSIONS, _BRIDGE_PERMISSIONS_FLAG)
+
+
+_PAGE_TAB_EXPANSIONS_FLAG = "expanded_page_tab_permissions_v1"
+
+
+def _expand_page_tab_permissions(db: DatabasePool) -> None:
+    """Copy collapsed page tabs onto grants that already had the parent key.
+
+    Runs once. Removing a tab afterwards stays removed.
+    """
+    if not _table_exists(db, "settings"):
+        return
+    with db.connect() as conn:
+        existing = conn.execute(
+            "SELECT value FROM settings WHERE key = ?",
+            (_PAGE_TAB_EXPANSIONS_FLAG,),
+        ).fetchone()
+    if existing is not None:
+        return
+
+    from octop.infra.users.permissions import PAGE_TAB_EXPANSIONS
+
+    def expand(table: str, id_col: str, skip_where: str) -> None:
+        if not _table_exists(db, table):
+            return
+        with db.connect() as conn:
+            rows = conn.execute(
+                f"SELECT {id_col}, permissions FROM {table} WHERE {skip_where}"
+            ).fetchall()
+        updates: list[tuple[str, object]] = []
+        for row in rows:
+            current = _parse_perm_list(row[1])
+            if current is None:
+                continue
+            merged = list(current)
+            changed = False
+            for parent, children, retire in PAGE_TAB_EXPANSIONS:
+                if parent not in merged:
+                    continue
+                for child in children:
+                    if child not in merged:
+                        merged.append(child)
+                        changed = True
+                if retire:
+                    merged = [key for key in merged if key != parent]
+                    changed = True
+            if changed:
+                updates.append((json.dumps(merged, ensure_ascii=False), row[0]))
+        if not updates:
+            return
+        with db.transaction() as conn:
+            for payload, pk in updates:
+                conn.execute(
+                    f"UPDATE {table} SET permissions = ? WHERE {id_col} = ?",
+                    (payload, pk),
+                )
+
+    expand("users", "id", "role <> 'admin'")
+    expand("user_role", "id", "user_role_id <> 'admin'")
+    with db.transaction() as conn:
+        if db.dialect == "postgresql":
+            conn.execute(
+                "INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING",
+                (_PAGE_TAB_EXPANSIONS_FLAG, "1"),
+            )
+        else:
+            conn.execute(
+                "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)",
+                (_PAGE_TAB_EXPANSIONS_FLAG, "1"),
+            )
+
+
+def _drop_table_agent_fk_sqlite(db: DatabasePool, table_name: str) -> None:
+    """Idempotently drop any FK referencing ``agents`` on a SQLite table."""
+    if not _table_exists(db, table_name):
+        return
+    with db.connect() as conn:
+        fk_rows = conn.execute(f"PRAGMA foreign_key_list({table_name})").fetchall()
+        has_agent_fk = any(
+            str(r["table"] if isinstance(r, Mapping) else r[2]).lower() == "agents" for r in fk_rows
+        )
+        if not has_agent_fk:
+            return
+        master = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table_name,),
+        ).fetchone()
+        if master is None or not master[0]:
+            return
+        raw_create_sql = str(master[0])
+        new_create_sql = re.sub(
+            r"\s+REFERENCES\s+agents\s*\(\s*agent_id\s*\)(?:\s+ON\s+(?:DELETE|UPDATE)\s+(?:CASCADE|SET\s+NULL|SET\s+DEFAULT|RESTRICT|NO\s+ACTION))*",
+            "",
+            raw_create_sql,
+            flags=re.IGNORECASE,
+        )
+        if new_create_sql == raw_create_sql:
+            return
+        idx_rows = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL",
+            (table_name,),
+        ).fetchall()
+        index_sqls = [str(r[0]) for r in idx_rows if r[0]]
+        col_rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+        cols = [str(r["name"] if isinstance(r, Mapping) else r[1]) for r in col_rows]
+        col_list = ", ".join(f'"{c}"' for c in cols)
+        legacy_name = f"{table_name}_legacy_v34"
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("PRAGMA legacy_alter_table = ON")
+        try:
+            with db.transaction() as tx:
+                tx.execute(f"DROP TABLE IF EXISTS {legacy_name}")
+                tx.execute(f"ALTER TABLE {table_name} RENAME TO {legacy_name}")
+                tx.execute(new_create_sql)
+                tx.execute(
+                    f"INSERT INTO {table_name} ({col_list}) SELECT {col_list} FROM {legacy_name}"
+                )
+                tx.execute(f"DROP TABLE {legacy_name}")
+                for idx_sql in index_sqls:
+                    tx.execute(idx_sql)
+        finally:
+            conn.execute("PRAGMA legacy_alter_table = OFF")
+            conn.execute("PRAGMA foreign_keys = ON")
+
+
+def _drop_agent_fk_pg(db: DatabasePool, table_name: str) -> None:
+    """Idempotently drop any FK referencing ``agents`` on a PostgreSQL table."""
+    if not _table_exists(db, table_name):
+        return
+    with db.connect() as conn, conn.transaction():
+        rows = conn.execute(
+            "SELECT conname FROM pg_constraint "
+            "WHERE conrelid = %s::regclass AND contype = 'f' "
+            "AND confrelid = 'agents'::regclass",
+            (table_name,),
+        ).fetchall()
+        for row in rows:
+            name = row["conname"] if isinstance(row, Mapping) else row[0]
+            conn.execute(f'ALTER TABLE {table_name} DROP CONSTRAINT IF EXISTS "{name}"')
+
+
+def _ensure_project_workspaces_schema(db: DatabasePool) -> None:
+    """Project workspaces table, thread decoupling columns, and FK drop (v35). Idempotent."""
+    stamp = "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    if not _table_exists(db, "workspaces"):
+        with db.transaction() as conn:
+            conn.execute(
+                f"""
+                CREATE TABLE IF NOT EXISTS workspaces (
+                  workspace_id         TEXT PRIMARY KEY,
+                  user_id              {stamp} NOT NULL,
+                  path                 TEXT NOT NULL,
+                  title                TEXT NOT NULL,
+                  description          TEXT NOT NULL DEFAULT '',
+                  default_agent_id     TEXT,
+                  storage_kind         TEXT NOT NULL DEFAULT 'host_dir',
+                  storage_backend_name TEXT,
+                  location             TEXT NOT NULL DEFAULT '',
+                  config_json          TEXT NOT NULL DEFAULT '{{}}',
+                  visibility           TEXT NOT NULL DEFAULT 'private',
+                  pinned               INTEGER NOT NULL DEFAULT 0,
+                  position             INTEGER NOT NULL DEFAULT 0,
+                  deleted_at           {stamp},
+                  created_at           {stamp} NOT NULL,
+                  updated_at           {stamp} NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_workspaces_user_active_path "
+                "ON workspaces(user_id, path) WHERE deleted_at IS NULL"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_workspaces_user_order "
+                "ON workspaces(user_id, deleted_at, pinned DESC, position ASC, updated_at DESC)"
+            )
+    else:
+        _ensure_column(db, "workspaces", "storage_kind", "TEXT NOT NULL DEFAULT 'host_dir'")
+        _ensure_column(db, "workspaces", "storage_backend_name", "TEXT")
+        _ensure_column(db, "workspaces", "location", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(db, "workspaces", "config_json", "TEXT NOT NULL DEFAULT '{}'")
+        _ensure_column(db, "workspaces", "visibility", "TEXT NOT NULL DEFAULT 'private'")
+        with db.transaction() as conn:
+            conn.execute("UPDATE workspaces SET location = path WHERE location = '' AND path <> ''")
+    if _table_exists(db, "threads"):
+        _ensure_column(db, "threads", "workspace_id", "TEXT")
+        _ensure_column(db, "threads", "cwd", "TEXT")
+        _ensure_column(db, "threads", "expert_id", "TEXT")
+        _ensure_column(db, "threads", "workspace_snapshot_json", "TEXT")
+        _ensure_column(db, "threads", "turn_lease_owner", "TEXT")
+        _ensure_column(db, "threads", "turn_lease_token", "TEXT")
+        _ensure_column(db, "threads", "turn_lease_until", stamp)
+        _ensure_column(db, "threads", "archived_at", stamp)
+        if db.dialect == "postgresql":
+            _drop_agent_fk_pg(db, "threads")
+        else:
+            _drop_table_agent_fk_sqlite(db, "threads")
+        with db.transaction() as conn:
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_threads_user_workspace "
+                "ON threads(user_id, workspace_id, last_active DESC)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_threads_user_archived "
+                "ON threads(user_id, archived_at, last_active DESC)"
+            )
+    if _table_exists(db, "sessions"):
+        if db.dialect == "postgresql":
+            _drop_agent_fk_pg(db, "sessions")
+        else:
+            _drop_table_agent_fk_sqlite(db, "sessions")
 
 
 def run_migrations(db: DatabasePool) -> None:
@@ -1864,6 +3445,57 @@ def run_migrations(db: DatabasePool) -> None:
                     conn.execute("UPDATE _schema_version SET version = %s", (version,))
                 else:
                     conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
+        # Older restored databases may lack the optional invite table even when
+        # their schema watermark is current. Repair it before applying v26.
+        if version == 26:
+            _ensure_user_invites_schema(db)
+            _ensure_invite_redemptions_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
+        if version == 27:
+            _ensure_usage_cache_schema(db)
+            _ensure_usage_log_preserve_history_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
+        # Replaying from an older watermark re-runs this file. SQLite ALTER
+        # COLUMN is not idempotent, so use the same helper as the final repair.
+        if version == 28:
+            _ensure_care_generation_schema(db)
+            _ensure_connector_credential_lease_schema(db)
+            _ensure_cron_runs_schema(db)
+            _ensure_hitl_pending_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
+        if version == 31:
+            _ensure_tailscale_runtime_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
+        if version in (33, 34):
+            # Restored databases can have a recent watermark but pre-folder tables.
+            _rebuild_knowledge_identity_schema(db)
+        if version == 33:
+            _ensure_knowledge_document_order_index(db)
+            _ensure_global_thread_search_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
+        if version == 34:
+            _ensure_knowledge_parent_path_schema(db, upgrade=True)
+            continue
+        if version == 35:
+            _ensure_project_workspaces_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
+        if version == 36:
+            _ensure_sandbox_bindings_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
         if db.dialect == "postgresql":
             sql = path.read_text(encoding="utf-8")
@@ -1886,6 +3518,8 @@ def run_migrations(db: DatabasePool) -> None:
             _apply_sqlite_migration(db, version, path)
     _reconcile_pre_squash_schema_version(db)
     _ensure_knowledge_bases_schema(db)
+    # Also repair databases which skipped v33 or rebuilt the document table.
+    _ensure_knowledge_document_order_index(db)
     _ensure_skill_packages_schema(db)
     _ensure_published_experts_schema(db)
     _ensure_usage_cache_schema(db)
@@ -1900,3 +3534,44 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_agent_profile_columns(db)
     _ensure_sso_provider_kind_schema(db)
     _ensure_user_role_schema(db)
+    _ensure_bridge_connections_schema(db)
+    _ensure_skill_copy_policy_schema(db)
+    _ensure_skill_package_download_schema(db)
+    _ensure_skill_package_shared_schema(db)
+    _ensure_user_group_profile_schema(db)
+    _ensure_knowledge_base_icon_url_schema(db)
+    _ensure_knowledge_base_config_json_schema(db)
+    _ensure_knowledge_document_source_url_schema(db)
+    _ensure_knowledge_parent_path_schema(db)
+    _ensure_turn_result_schema(db)
+    _ensure_global_thread_search_schema(db)
+    _ensure_bridge_icon_url_schema(db)
+    _ensure_bridge_shared_schema(db)
+    # Always repair: version may already be 25 while MFA tables, lease
+    # columns, share links, or last_login_at were never created.
+    _ensure_user_mfa_schema(db)
+    _ensure_thread_shares_schema(db)
+    _ensure_user_last_login_schema(db)
+    _ensure_instance_lease_schema(db)
+    _ensure_connector_credential_lease_schema(db)
+    _ensure_cron_runs_schema(db)
+    _ensure_hitl_pending_schema(db)
+    _ensure_control_blobs_schema(db)
+    _ensure_thread_contributed_schema(db)
+    _ensure_care_push_reply_schema(db)
+    _ensure_care_generation_schema(db)
+    _ensure_invite_redemptions_schema(db)
+    _ensure_invite_expert_template_schema(db)
+    _ensure_tailscale_runtime_schema(db)
+    _ensure_sandbox_bindings_schema(db)
+    _ensure_usage_log_preserve_history_schema(db)
+    _ensure_project_workspaces_schema(db)
+    _grant_default_nav_permissions(db)
+    _grant_personalization_tab_permissions(db)
+    _grant_bridge_permission(db)
+    _expand_page_tab_permissions(db)
+    _repair_connector_text_credentials(db)
+    if db.dialect == "postgresql":
+        from octop.infra.db.file_store import ensure_postgres_content_tables_ready
+
+        ensure_postgres_content_tables_ready(db)

@@ -18,9 +18,16 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+
+from octop.infra.utils.subprocess_safe import (
+    attach_windows_process_job,
+    kill_process_tree,
+    windows_no_window_flags,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -33,10 +40,9 @@ InstallOutcome = Literal["ready", "installed"]
 
 @dataclass(frozen=True)
 class PackageInstallSpec:
-    """Direct PyPI specs plus an optional ``octop[extra]`` fallback."""
+    """Direct PyPI specs. Never list ``octop`` itself: resolving it can replace the app."""
 
     packages: tuple[str, ...]
-    extra_fallback: str | None = None
 
 
 def find_uv_binary() -> str | None:
@@ -133,30 +139,78 @@ def build_install_commands(packages: Sequence[str]) -> list[list[str]]:
     return commands
 
 
-def _extra_fallback_commands(extra: str) -> list[list[str]]:
-    spec = f"octop[{extra}]"
-    commands: list[list[str]] = []
-    uv_bin = find_uv_binary()
-    if uv_bin:
-        commands.append([uv_bin, "pip", "install", "--python", sys.executable, spec])
-    commands.append(
-        [
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "--disable-pip-version-check",
-            spec,
-        ]
-    )
-    return commands
-
-
 def _pip_missing_output(detail: str) -> bool:
     return any(marker in detail for marker in _PIP_MISSING_MARKERS)
 
 
-def _run_install_command(cmd: list[str], *, timeout: int) -> tuple[bool, str]:
+def _stream_install_command(
+    cmd: list[str], timeout: int, on_progress: Callable[[str], None]
+) -> tuple[bool, str]:
+    """Drain both streams without blocking the deadline on a quiet or partial line."""
+    with subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        bufsize=0,
+        creationflags=windows_no_window_flags(),
+        start_new_session=os.name == "posix",
+    ) as proc:
+        stdout = proc.stdout
+        assert stdout is not None
+        job = attach_windows_process_job(proc.pid)
+        tail = b""
+
+        def _emit(line: bytes) -> None:
+            if line:
+                # A failing listener must not leave the installer blocked on a full pipe.
+                with suppress(Exception):
+                    on_progress(line.decode(errors="replace"))
+
+        def _drain() -> None:
+            nonlocal tail
+            pending = b""
+            # On timeout the waiting thread closes the pipe to unblock the reader.
+            with suppress(OSError, ValueError):
+                while chunk := stdout.read(65536):
+                    tail = (tail + chunk)[-3200:]
+                    lines = (pending + chunk).replace(b"\r", b"\n").split(b"\n")
+                    # A verbose installer can emit very long progress lines
+                    # without a newline. Only the prefix identifies the stage.
+                    pending = lines.pop()[:65536]
+                    for line in lines:
+                        _emit(line)
+                _emit(pending)
+
+        reader = threading.Thread(target=_drain, daemon=True)
+        try:
+            reader.start()
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return False, "timed out"
+        finally:
+            if proc.poll() is None:
+                kill_process_tree(proc.pid, job=job)
+                with suppress(OSError):
+                    proc.kill()
+                with suppress(OSError):
+                    stdout.close()
+            if reader.is_alive():
+                reader.join(timeout=2)
+            if job is not None:
+                job.close()
+
+        if proc.returncode == 0:
+            return True, ""
+        return False, tail.decode(errors="replace").strip()[-800:]
+
+
+def _run_install_command(
+    cmd: list[str], *, timeout: int, on_progress: Callable[[str], None] | None = None
+) -> tuple[bool, str]:
+    if on_progress is not None:
+        logger.info("Installing runtime Python packages with progress reporting")
+        return _stream_install_command(cmd, timeout, on_progress)
     logger.info("Installing runtime Python packages: %s", " ".join(cmd))
     try:
         proc = subprocess.run(
@@ -181,11 +235,12 @@ def _attempt_install_commands(
     commands: Sequence[Sequence[str]],
     *,
     timeout: int,
+    on_progress: Callable[[str], None] | None = None,
 ) -> tuple[bool, str]:
     last_detail = ""
     pip_bootstrapped = False
     for cmd in commands:
-        ok, detail = _run_install_command(list(cmd), timeout=timeout)
+        ok, detail = _run_install_command(list(cmd), timeout=timeout, on_progress=on_progress)
         if ok:
             return True, ""
         last_detail = detail
@@ -193,7 +248,9 @@ def _attempt_install_commands(
             pip_bootstrapped = ensure_pip_bootstrapped()
             if pip_bootstrapped:
                 logger.info("Retrying pip install after ensurepip bootstrap")
-                ok, detail = _run_install_command(list(cmd), timeout=timeout)
+                ok, detail = _run_install_command(
+                    list(cmd), timeout=timeout, on_progress=on_progress
+                )
                 if ok:
                     return True, ""
                 last_detail = detail
@@ -207,27 +264,21 @@ def install_packages(
     is_satisfied: Callable[[], bool] | None = None,
     import_modules: Sequence[str] = (),
     timeout: int = INSTALL_TIMEOUT_SEC,
+    on_progress: Callable[[str], None] | None = None,
 ) -> InstallOutcome:
     """Install *spec* into the running interpreter with multiple fallbacks."""
-    if isinstance(spec, PackageInstallSpec):
-        packages = spec.packages
-        extra_fallback = spec.extra_fallback
-    else:
-        packages = tuple(spec)
-        extra_fallback = None
+    packages = spec.packages if isinstance(spec, PackageInstallSpec) else tuple(spec)
 
     if is_satisfied is not None and is_satisfied():
         return "ready"
 
-    commands: list[list[str]] = list(build_install_commands(packages))
-    if extra_fallback:
-        commands.extend(_extra_fallback_commands(extra_fallback))
+    commands = build_install_commands(packages)
 
     with _INSTALL_LOCK:
         if is_satisfied is not None and is_satisfied():
             return "ready"
 
-        ok, detail = _attempt_install_commands(commands, timeout=timeout)
+        ok, detail = _attempt_install_commands(commands, timeout=timeout, on_progress=on_progress)
         if import_modules:
             purge_import_cache(import_modules)
 
@@ -247,6 +298,7 @@ async def install_packages_async(
     is_satisfied: Callable[[], bool] | None = None,
     import_modules: Sequence[str] = (),
     timeout: int = INSTALL_TIMEOUT_SEC,
+    on_progress: Callable[[str], None] | None = None,
 ) -> InstallOutcome:
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(
@@ -256,6 +308,7 @@ async def install_packages_async(
             is_satisfied=is_satisfied,
             import_modules=import_modules,
             timeout=timeout,
+            on_progress=on_progress,
         ),
     )
 

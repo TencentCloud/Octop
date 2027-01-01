@@ -69,6 +69,19 @@ def _project_harness_chunk(
         "request_seq": request_seq,
     }
 
+    if ctype == "turn":
+        result = chunk["result"]
+        status = result["status"]
+        return [
+            _event(
+                **common,
+                kind="turn",
+                summary=status,
+                payload=result,
+                is_error=status in {"aborted", "failed", "limit_reached"},
+            )
+        ]
+
     if ctype == "tool_call_chunk":
         call_id = str(chunk.get("id") or chunk.get("index", 0))
         name = str(chunk.get("name") or "")
@@ -146,7 +159,8 @@ def _project_harness_chunk(
         _copy_content_reference(chunk, context_payload)
         if content:
             context_payload["content"] = content
-        summary = _clip_summary(label, content) if content else label
+        # The ledger title is the label. The body stays in ``content``.
+        summary = label if label else _clip_summary(source or "context", content)
         return [
             _event(
                 **common,

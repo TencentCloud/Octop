@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from octop.infra.db.pool import DatabasePool
+from octop.infra.db.repos.secrets import put_secret
 
 
 class SettingsRepo:
@@ -16,13 +17,45 @@ class SettingsRepo:
             r = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         return r["value"] if r else None
 
+    def get_knowledge_settings(self) -> dict[str, str]:
+        """Read all knowledge capability settings in one snapshot."""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT key, value FROM settings WHERE key LIKE ? ESCAPE '!'",
+                ("knowledge!_%",),
+            ).fetchall()
+        return {row["key"]: row["value"] for row in rows}
+
     def set(self, key: str, value: str) -> None:
+        self.set_many({key: value})
+
+    def compare_and_set(self, key: str, expected: str | None, value: str) -> bool:
+        """Replace exactly the observed value, or insert if the key was absent."""
         with self._db.transaction() as conn:
-            conn.execute(
+            if expected is None:
+                cursor = conn.execute(
+                    "INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO NOTHING",
+                    (key, value),
+                )
+            else:
+                cursor = conn.execute(
+                    "UPDATE settings SET value = ? WHERE key = ? AND value = ?",
+                    (value, key, expected),
+                )
+            return int(cursor.rowcount or 0) == 1
+
+    def set_many(
+        self, values: dict[str, str], *, sealed_secrets: dict[str, bytes] | None = None
+    ) -> None:
+        with self._db.transaction() as conn:
+            conn.executemany(
                 "INSERT INTO settings(key, value) VALUES(?, ?)"
                 " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                (key, value),
+                list(values.items()),
             )
+            if sealed_secrets:
+                for key, value in sealed_secrets.items():
+                    put_secret(conn, key, value)
 
     def delete(self, key: str) -> None:
         with self._db.transaction() as conn:

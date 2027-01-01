@@ -12,6 +12,7 @@ from octop_harness.slash import SlashCommand, SlashSink, thread_message_count
 
 from octop.i18n.domains.agents import agent_error_message
 from octop.i18n.domains.slash import localized_rows, tr
+from octop.infra.agents.threads.context_breakdown import seed_and_shrink_snapshot
 from octop.infra.gateway.slash.ctx import SlashCtx, ensure_thread_id, lang_of
 from octop.infra.gateway.slash.formatting import (
     format_duration,
@@ -60,6 +61,24 @@ def _resolve_agent_row(ctx: SlashCtx) -> Any:
     return None
 
 
+async def _emit_compact_error(
+    sink: SlashSink,
+    raw_error: object,
+    *,
+    lang: str,
+    error_code: str = "compact_failed",
+) -> None:
+    """Emit a structured error action for sinks that support it (dashboard WS),
+    falling back to localized plain text on IM sinks."""
+    locale: Locale = normalize_locale(lang)
+    action = getattr(sink, "action", None)
+    if callable(action):
+        detail = str(raw_error).strip() if raw_error else ""
+        await action("error", message=detail or tr("compact.failed", locale), error_code=error_code)
+        return
+    await sink.text(tr("compact.failed", locale))
+
+
 async def cmd_compact(
     d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink: SlashSink
 ) -> None:
@@ -95,16 +114,36 @@ async def cmd_compact(
     override = d.get_thread_model_override(ctx, tid)
     if not isinstance(override, str) or not override.strip():
         override = None
-    model_ref = ctx.model_ref or override or ctx.agent_manager.resolve_fallback_model_ref()
+    if override and not ctx.agent_manager.model_ref_allowed_for_user(ctx.user_id, override):
+        override = None
+    explicit = ctx.model_ref
+    if explicit and not ctx.agent_manager.model_ref_allowed_for_user(ctx.user_id, explicit):
+        explicit = None
+    fallback: str | None = None
+    if not explicit and not override:
+        try:
+            fallback = ctx.agent_manager.resolve_fallback_model_ref(user_id=ctx.user_id)
+        except TypeError:
+            fallback = ctx.agent_manager.resolve_fallback_model_ref()
+        if not isinstance(fallback, str) or not fallback.strip():
+            fallback = None
+    model_ref = explicit or override or fallback
+    if model_ref is None:
+        providers = getattr(ctx.agent_manager, "providers", None)
+        list_candidates = getattr(providers, "list_auto_route_candidates", None)
+        catalog = list_candidates(needs_multimodal=False) if callable(list_candidates) else None
+        if ctx.user_id <= 0 or (isinstance(catalog, list) and catalog):
+            await sink.text(tr("compact.unavailable", lang))
+            return
     try:
         result = await compact(tid, model=model_ref)
-    except Exception:
+    except Exception as exc:
         logger.exception(
             "compact: acompact_conversation failed thread=%s model=%s",
             tid,
             model_ref,
         )
-        await sink.text(tr("compact.failed", lang))
+        await _emit_compact_error(sink, exc, lang=lang)
         return
 
     reason = getattr(result, "reason", "") or ""
@@ -117,8 +156,19 @@ async def cmd_compact(
             await sink.text(tr("compact.unavailable", lang))
         else:
             logger.warning("compact failed thread=%s reason=%s err=%s", tid, reason, err)
-            await sink.text(tr("compact.failed", lang))
+            await _emit_compact_error(sink, err, lang=lang)
         return
+
+    removed_tokens = int(getattr(result, "removed_tokens", 0) or 0)
+    if removed_tokens > 0:
+        max_tokens = ctx.agent_manager.resolve_context_max_tokens(ctx.agent_id)
+        seed_and_shrink_snapshot(
+            harness,
+            thread_id=tid,
+            removed_tokens=removed_tokens,
+            max_tokens=max_tokens,
+            message_repo=ctx.message_repo,
+        )
 
     count = int(getattr(result, "summarized_count", 0) or 0)
     raw_path = getattr(result, "file_path", None) or ""
@@ -323,6 +373,12 @@ async def cmd_model(d: SlashDispatcher, cmd: SlashCommand, ctx: SlashCtx, sink: 
         if hasattr(sink, "action"):
             await sink.action("clear_model")
         await sink.text(tr("model.cleared", lang))
+        return
+    if ctx.agent_manager is not None and not ctx.agent_manager.model_ref_allowed_for_user(
+        ctx.user_id,
+        name,
+    ):
+        await sink.text(tr("model.denied", lang, model=name))
         return
     d.set_thread_model_override(ctx, tid, name)
     if hasattr(sink, "action"):

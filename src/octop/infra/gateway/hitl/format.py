@@ -16,12 +16,45 @@ ASK_USER_TOOL_NAME = "ask_user_question"
 # Option keys shown in IM cards: a) b) c) d)
 _OPTION_KEYS = string.ascii_lowercase
 
-# `1`, `a`, `1,3`, `a c`, `b、d` — a pure selection reply.
-_SELECTION_RE = re.compile(r"^[0-9a-z]+(?:[,，、/\s]+[0-9a-z]+)*$")
+# `1`, `a`, `opt_0`, `1,3`, `a c`, `b、d`, `opt_0; opt_2` — a pure selection reply.
+_SELECTION_RE = re.compile(r"^(?:opt_[0-9]+|[0-9a-z]+)(?:[,，、;/\s]+(?:opt_[0-9]+|[0-9a-z]+))*$")
+
+
+def normalize_hitl_request(raw: Any) -> dict[str, Any]:
+    """Unwrap LangGraph ``Interrupt`` envelopes so ``action_requests`` is top-level.
+
+    LangGraph v2 streams interrupts as ``{"value": HITLRequest, "id": "..."}``
+    (or a dict that still has ``value`` after ``model_dump``). Hosts that look
+    for top-level ``action_requests`` would otherwise register an empty pause.
+    """
+    current: Any = raw
+    for _ in range(3):
+        if not isinstance(current, dict):
+            return raw if isinstance(raw, dict) else {}
+        if isinstance(current.get("action_requests"), list):
+            return current
+        nested = current.get("value")
+        if isinstance(nested, dict):
+            current = nested
+            continue
+        break
+    return raw if isinstance(raw, dict) else {}
+
+
+def _parse_action_args(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
 
 
 def parse_action_requests(raw: dict[str, Any]) -> list[dict[str, Any]]:
-    requests = raw.get("action_requests")
+    requests = normalize_hitl_request(raw).get("action_requests")
     if not isinstance(requests, list):
         return []
     out: list[dict[str, Any]] = []
@@ -29,7 +62,7 @@ def parse_action_requests(raw: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(item, dict):
             continue
         name = str(item.get("name") or "tool")
-        args = item.get("args") if isinstance(item.get("args"), dict) else {}
+        args = _parse_action_args(item.get("args"))
         description = item.get("description")
         row: dict[str, Any] = {"name": name, "args": args}
         if isinstance(description, str) and description.strip():
@@ -39,7 +72,7 @@ def parse_action_requests(raw: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def parse_review_configs(raw: dict[str, Any]) -> list[dict[str, Any]] | None:
-    configs = raw.get("review_configs")
+    configs = normalize_hitl_request(raw).get("review_configs")
     if not isinstance(configs, list):
         return None
     out = [c for c in configs if isinstance(c, dict)]
@@ -60,6 +93,14 @@ def extract_questions(action_requests: list[dict[str, Any]]) -> list[dict[str, A
         if not isinstance(args, dict):
             continue
         raw = args.get("questions")
+        if isinstance(raw, str) and raw.strip():
+            from octop.infra.utils.llm_text import loads_llm_json  # noqa: PLC0415
+
+            try:
+                parsed = loads_llm_json(raw)
+            except ValueError:
+                continue
+            raw = parsed
         if not isinstance(raw, list):
             continue
         return [q for q in raw if isinstance(q, dict)]
@@ -216,12 +257,64 @@ def format_ask_card(
     return "\n".join(lines).strip()
 
 
+def format_question_fallback_text(
+    questions: list[dict[str, Any]],
+    *,
+    locale: str | Locale,
+    question_index: int = 0,
+) -> str:
+    """Authoritative plain-text rendering for channels without native question cards.
+
+    Used for open-ended questions, text-only IM channels, multi-select questions
+    on button-only channels, and any card-send failure fallback.
+    """
+    loc = normalize_locale(str(locale))
+    total = len(questions)
+    if total == 0:
+        return tr("slash.ask.native_title", loc)
+
+    current = min(max(question_index, 0), total - 1)
+    question = questions[current]
+    header = str(question.get("header") or "").strip()
+    text = str(question.get("question") or "").strip()
+    base_title = header or tr("slash.ask.native_title", loc)
+    title = f"{base_title} ({current + 1}/{total})" if total > 1 else base_title
+
+    lines: list[str] = [title]
+    if text and text != base_title:
+        lines.append(text)
+
+    options = _options_of(question)
+    if options:
+        lines.append("")
+        for idx, option in enumerate(options, start=1):
+            label = str(option.get("label") or option.get("value") or "").strip()
+            if not label:
+                continue
+            description = str(option.get("description") or "").strip()
+            if description:
+                lines.append(f"{idx}. {label} — {description}")
+            else:
+                lines.append(f"{idx}. {label}")
+        lines.append("")
+        hint_key = (
+            "slash.ask.native_multi_hint"
+            if question.get("multi_select")
+            else "slash.ask.native_number_hint"
+        )
+        lines.append(tr(hint_key, loc))
+
+    return "\n".join(lines).strip()
+
+
 def _resolve_selection(token: str, options: list[dict[str, Any]]) -> str | None:
-    """Map one reply token (``a`` / ``1``) to an option label, if it matches."""
+    """Map one reply token (``a`` / ``1`` / ``opt_0``) to an option label, if it matches."""
     if not options:
         return None
     index: int | None = None
-    if token.isdigit():
+    if token.startswith("opt_") and token[4:].isdigit():
+        index = int(token[4:])
+    elif token.isdigit():
         index = int(token) - 1
     elif len(token) == 1 and token in _OPTION_KEYS:
         index = _OPTION_KEYS.index(token)
@@ -252,7 +345,7 @@ def parse_ask_reply(
         options = _options_of(questions[0])
         candidate = stripped.lower()
         if options and _SELECTION_RE.match(candidate):
-            tokens = [t for t in re.split(r"[,，、/\s]+", candidate) if t]
+            tokens = [t for t in re.split(r"[,，、;/\s]+", candidate) if t]
             labels = [_resolve_selection(t, options) for t in tokens]
             picked = [label for label in labels if label]
             if picked and len(picked) == len(tokens):
@@ -268,7 +361,9 @@ __all__ = [
     "extract_questions",
     "format_ask_card",
     "format_hitl_card",
+    "format_question_fallback_text",
     "is_ask_action_requests",
+    "normalize_hitl_request",
     "parse_action_requests",
     "parse_ask_reply",
     "parse_review_configs",

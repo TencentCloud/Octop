@@ -3,9 +3,40 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import UNSET, DbRow, bool_int, map_rows, now_ts, optional_updates
+from octop.infra.db.repos.search_outbox import SearchOutboxRepo
+from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.users.groups import RESOURCE_EXPERT, group_visibility_sql
+
+
+def _unix_ts(value: object) -> int:
+    """Coerce a DB timestamp to unix seconds.
+
+    ``agents.created_at`` / ``updated_at`` are INTEGER, but SQLite will store
+    a text datetime if one was written. Listing must not crash on that.
+    """
+    if value is None:
+        return 0
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    text = str(value).strip()
+    if not text:
+        return 0
+    try:
+        return int(text)
+    except ValueError:
+        pass
+    try:
+        return int(datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp())
+    except ValueError:
+        return 0
 
 
 def _opt_str(r: DbRow, key: str) -> str | None:
@@ -59,7 +90,7 @@ class AgentRow:
         except (KeyError, IndexError):
             kind_raw = None
         kind = str(kind_raw).strip() if kind_raw else "expert"
-        if kind not in {"expert", "team"}:
+        if kind not in {"expert", "team", "managed"}:
             kind = "expert"
         return cls(
             id=r["id"],
@@ -74,8 +105,8 @@ class AgentRow:
             config_json=r["config_json"],
             last_state=r["last_state"],
             last_error=r["last_error"],
-            created_at=r["created_at"],
-            updated_at=r["updated_at"],
+            created_at=_unix_ts(r["created_at"]),
+            updated_at=_unix_ts(r["updated_at"]),
             icon=r["icon"],
             template_name=r["template_name"],
             is_shared=is_shared,
@@ -92,8 +123,11 @@ class AgentRow:
 
 
 class AgentRepo:
-    def __init__(self, db: DatabasePool) -> None:
+    def __init__(
+        self, db: DatabasePool, search_outbox_repo: SearchOutboxRepo | None = None
+    ) -> None:
         self._db = db
+        self._search = search_outbox_repo or SearchOutboxRepo(db)
 
     def create(
         self,
@@ -117,10 +151,28 @@ class AgentRepo:
         knowledge_base_ids: str | None = None,
         mcp_servers: str | None = None,
         kind: str = "expert",
+        max_agents: int | None = None,
     ) -> str:
+        """Insert an agent, atomically checking the expert count when a limit is supplied."""
         ts = now_ts()
-        agent_kind = kind if kind in {"expert", "team"} else "expert"
+        agent_kind = kind if kind in {"expert", "team", "managed"} else "expert"
         with self._db.transaction() as conn:
+            if max_agents is not None and user_id is not None and agent_kind != "team":
+                # Lock the owner, including when no agents exist yet. SQLite's
+                # BEGIN IMMEDIATE already serializes competing writers.
+                lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
+                conn.execute("SELECT id FROM users WHERE id = ?" + lock, (user_id,)).fetchone()
+                row = conn.execute(
+                    "SELECT COUNT(*) AS c FROM agents WHERE user_id = ? AND kind = 'expert'",
+                    (user_id,),
+                ).fetchone()
+                owned = int(row["c"])
+                if owned >= max_agents:
+                    raise OctopError(
+                        ErrorCode.AGENT_QUOTA_EXCEEDED,
+                        "agent quota exceeded",
+                        details={"used": owned, "quota": max_agents},
+                    )
             conn.execute(
                 "INSERT INTO agents(agent_id, user_id, name, description, "
                 "persona_mbti, default_model, system_prompt, enabled, config_json, icon, "
@@ -158,6 +210,20 @@ class AgentRepo:
         with self._db.connect() as conn:
             r = conn.execute("SELECT * FROM agents WHERE agent_id = ?", (agent_id,)).fetchone()
         return AgentRow.from_row(r) if r else None
+
+    def get_many(self, agent_ids: list[str]) -> dict[str, AgentRow]:
+        """Resolve a roster in batches below the SQLite bind-parameter limit."""
+        result: dict[str, AgentRow] = {}
+        for start in range(0, len(agent_ids), 500):
+            batch = agent_ids[start : start + 500]
+            placeholders = ", ".join("?" for _ in batch)
+            with self._db.connect() as conn:
+                rows = conn.execute(
+                    f"SELECT * FROM agents WHERE agent_id IN ({placeholders})", batch
+                ).fetchall()
+            for row in map_rows(rows, AgentRow):
+                result[row.agent_id] = row
+        return result
 
     def list_by_user(self, user_id: int, *, include_disabled: bool = True) -> list[AgentRow]:
         sql = "SELECT * FROM agents WHERE user_id = ?"
@@ -209,13 +275,22 @@ class AgentRepo:
                 (bool_int(shared), now_ts(), agent_id),
             )
 
-    def list_shared(self, *, exclude_user_id: int | None = None) -> list[AgentRow]:
-        sql = "SELECT * FROM agents WHERE is_shared = 1 AND enabled = 1"
+    def list_shared(
+        self,
+        *,
+        exclude_user_id: int | None = None,
+        viewer_user_id: int | None = None,
+    ) -> list[AgentRow]:
+        """Enabled shared agents. ``viewer_user_id`` applies the group layer."""
+        sql = "SELECT a.* FROM agents a WHERE a.is_shared = 1 AND a.enabled = 1"
         params: list[object] = []
         if exclude_user_id is not None:
-            sql += " AND user_id != ?"
+            sql += " AND a.user_id != ?"
             params.append(exclude_user_id)
-        sql += " ORDER BY created_at ASC, id ASC"
+        if viewer_user_id is not None:
+            sql += f" AND ({group_visibility_sql(RESOURCE_EXPERT, 'a.agent_id')})"
+            params.append(viewer_user_id)
+        sql += " ORDER BY a.created_at ASC, a.id ASC"
         with self._db.connect() as conn:
             rows = conn.execute(sql, params).fetchall()
         return map_rows(rows, AgentRow)
@@ -279,4 +354,7 @@ class AgentRepo:
 
     def delete(self, agent_id: str) -> None:
         with self._db.transaction() as conn:
+            self._search.enqueue_if_activated_in_tx(conn, "delete_agent", agent_id=agent_id)
+            # No foreign key. Thread and usage rows cascade from ``agents``.
+            conn.execute("DELETE FROM care_push_records WHERE agent_id = ?", (agent_id,))
             conn.execute("DELETE FROM agents WHERE agent_id = ?", (agent_id,))

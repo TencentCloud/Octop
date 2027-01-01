@@ -22,9 +22,8 @@ async def test_enable_without_weights_is_rejected(
 ) -> None:
     """Enabling a model that was never downloaded must not persist enabled=True."""
     client, _server, auth = env
-    from octop.infra.agents.providers import onnx_service
 
-    monkeypatch.setattr(onnx_service, "ensure_local_embedding_deps_async", _ready)
+    monkeypatch.setattr("octop.api.routers.onnx_models.ensure_local_embedding_deps_async", _ready)
 
     resp = await client.put(
         "/api/onnx-models/config",
@@ -44,7 +43,7 @@ async def test_enable_succeeds_once_weights_are_present(
     client, _server, auth = env
     from octop.infra.agents.providers import onnx_service
 
-    monkeypatch.setattr(onnx_service, "ensure_local_embedding_deps_async", _ready)
+    monkeypatch.setattr("octop.api.routers.onnx_models.ensure_local_embedding_deps_async", _ready)
     monkeypatch.setattr(onnx_service, "local_embedding_deps_available", lambda: True)
     _seed_cache(tmp_octop_home, MODEL)
 
@@ -67,7 +66,7 @@ async def test_activate_reports_downloaded_nested_weights(
     client, _server, auth = env
     from octop.infra.agents.providers import onnx_service
 
-    monkeypatch.setattr(onnx_service, "ensure_local_embedding_deps_async", _ready)
+    monkeypatch.setattr("octop.api.routers.onnx_models.ensure_local_embedding_deps_async", _ready)
     monkeypatch.setattr(onnx_service, "local_embedding_deps_available", lambda: True)
 
     model = "jinaai/jina-clip-v1"
@@ -105,7 +104,7 @@ async def test_knowledge_onnx_test_uses_knowledge_settings_permission(
     client, _server, admin_auth = env
     from octop.infra.agents.providers import onnx_service
 
-    monkeypatch.setattr(onnx_service, "ensure_local_embedding_deps_async", _ready)
+    monkeypatch.setattr("octop.api.routers.onnx_models.ensure_local_embedding_deps_async", _ready)
     monkeypatch.setattr(onnx_service, "local_embedding_deps_available", lambda: True)
     monkeypatch.setattr(onnx_service, "embed_texts", lambda _m, _t: [[0.0] * 512])
     _seed_cache(tmp_octop_home, MODEL)
@@ -134,11 +133,41 @@ async def test_knowledge_onnx_test_reports_missing_weights(
 ) -> None:
     """A model with no weights yields a local message, never a remote error."""
     client, _server, auth = env
-    from octop.infra.agents.providers import onnx_service
 
-    monkeypatch.setattr(onnx_service, "ensure_local_embedding_deps_async", _ready)
+    monkeypatch.setattr("octop.api.routers.onnx_models.ensure_local_embedding_deps_async", _ready)
 
     resp = await client.post("/api/knowledge-bases/onnx-test", headers=auth, json={"model": MODEL})
     assert resp.status_code == 200, resp.text
     assert resp.json()["ok"] is False
     assert "not downloaded" in resp.json()["error"]
+
+
+async def test_windows_onnx_access_violation_leaves_knowledge_api_available(
+    env: Any, monkeypatch: Any
+) -> None:
+    import subprocess
+
+    from octop.infra.agents.providers import onnx_service, onnx_windows
+
+    client, _server, auth = env
+
+    def crash(cmd: list[str], *, timeout: float) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(cmd, 0xC0000005, b"", b"")
+
+    monkeypatch.setattr(onnx_windows, "_WINDOWS", True)
+    monkeypatch.setattr(onnx_windows, "run_subprocess_safe", crash)
+    onnx_service._reset_embedding_cache()
+    try:
+        capability = await client.get("/api/knowledge-bases/capability", headers=auth)
+        assert capability.status_code == 200, capability.text
+        assert not capability.json()["checks"]["deps_available"]
+        download = await client.post(
+            "/api/onnx-models/download", headers=auth, json={"model": MODEL}
+        )
+        assert download.status_code == 503, download.text
+        assert "Visual C++" in download.json()["detail"]
+        catalog = await client.get("/api/onnx-models/catalog", headers=auth)
+        assert catalog.status_code == 200
+        assert MODEL in {row["id"] for row in catalog.json()}
+    finally:
+        onnx_service._reset_embedding_cache()

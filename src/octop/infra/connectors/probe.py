@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -100,6 +101,71 @@ def static_probe_tools(kind: str) -> list[dict[str, str]]:
     return []
 
 
+def _filter_allowed_tools(
+    result: dict[str, Any], allowed_tools: tuple[str, ...] | None
+) -> dict[str, Any]:
+    if not result.get("ok") or allowed_tools is None:
+        return result
+    allowed = set(allowed_tools)
+    tools = [item for item in (result.get("tools") or []) if item.get("name") in allowed]
+    return {**result, "tool_count": len(tools), "tools": tools}
+
+
+def _extract_tool_texts(call_result: Any) -> list[str]:
+    texts: list[str] = []
+    for item in getattr(call_result, "content", None) or []:
+        text = item.get("text") if isinstance(item, dict) else getattr(item, "text", None)
+        if isinstance(text, str) and text.strip():
+            texts.append(text.strip())
+    return texts
+
+
+def _parse_kdocs_tool_error(call_result: Any) -> dict[str, Any] | None:
+    texts = _extract_tool_texts(call_result)
+    first_text = texts[0] if texts else ""
+    for text in texts:
+        try:
+            payload = json.loads(text)
+        except ValueError:
+            continue
+        if not isinstance(payload, dict) or payload.get("code") is None:
+            continue
+        code = str(payload["code"]).strip()
+        message = str(payload.get("message") or payload.get("msg") or "").strip()
+        if code == "400006":
+            return {
+                "ok": False,
+                "error_type": "auth",
+                "error": message or "Token 无效或已过期，请在金山文档个人版重新获取",
+            }
+        if code == "403001":
+            return {
+                "ok": False,
+                "error_type": "auth",
+                "error": "金山文档 MCP 仅支持 WPS 个人账号，企业账号请改用 WPS 365 CLI",
+            }
+        if code in {"429001", "429002"}:
+            return {
+                "ok": False,
+                "error_type": "connection",
+                "error": message or "金山文档触发限频或熔断，请稍后重试",
+            }
+    if getattr(call_result, "isError", False):
+        return {
+            "ok": False,
+            "error_type": "auth",
+            "error": first_text[:300] if first_text else "金山文档凭证校验失败",
+        }
+    return None
+
+
+async def _verify_streamable_http_session_auth(session: Any, *, kind: str) -> dict[str, Any] | None:
+    if kind != "kdocs":
+        return None
+    call_result = await session.call_tool("list_latest_items", {"page_size": 1})
+    return _parse_kdocs_tool_error(call_result)
+
+
 async def prepare_probe_credentials(
     kind: str,
     credentials: dict[str, Any],
@@ -159,17 +225,35 @@ async def _maybe_attach_oauth_discovery(
     *,
     url: str,
     headers: dict[str, str],
+    oauth_client: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """When auth fails without a bearer token, try MCP OAuth discovery."""
+    """When auth fails without a bearer token, try MCP OAuth discovery.
+
+    ``oauth.available`` means the authorize button can work right now.
+    ``oauth.client_required`` marks an authorization server without dynamic
+    registration: it only becomes available once the server has an
+    ``oauth_client``. A client with explicit endpoints needs no discovery.
+    """
     if result.get("ok") is not False or result.get("error_type") != "auth":
         return result
     auth_header = str(headers.get("Authorization") or "").strip()
     if auth_header.lower().startswith("bearer ") and len(auth_header) > 7:
         return result
+    has_client = bool(oauth_client and oauth_client.get("client_id"))
+    if has_client and oauth_client and oauth_client.get("token_endpoint"):
+        result["oauth"] = {"available": True}
+        return result
     discovery = await discover_oauth_from_mcp_url(url)
     if discovery.get("available"):
         result["oauth"] = {
             "available": True,
+            "issuer": discovery.get("issuer"),
+            "resource": discovery.get("resource"),
+        }
+    elif discovery.get("client_required"):
+        result["oauth"] = {
+            "available": has_client,
+            "client_required": True,
             "issuer": discovery.get("issuer"),
             "resource": discovery.get("resource"),
         }
@@ -333,38 +417,72 @@ async def probe_streamable_http_mcp(
     *,
     kind: str,
 ) -> dict[str, Any]:
-    """Probe Notion/Figma-style remote MCP via Streamable HTTP (session + SSE)."""
+    """Probe Notion/Figma-style remote MCP via Streamable HTTP (session + SSE).
+
+    A single retry tolerates transient connection drops (e.g. a proxy or the
+    upstream closing the session on the first ``initialize``), matching
+    :func:`_probe_mcp_sse`. Auth rejections (HTTP 401/403) are definitive and
+    returned immediately so a bad key is never masked by a retry.
+    """
     from mcp import ClientSession
     from mcp.client.streamable_http import streamablehttp_client
 
-    try:
-        async with (
-            streamablehttp_client(url, headers=headers, timeout=20, sse_read_timeout=20) as (
-                read,
-                write,
-                _get_session_id,
-            ),
-            ClientSession(read, write) as session,
-        ):
-            await session.initialize()
-            listed = await session.list_tools()
-            tools = normalize_tools(
-                [{"name": t.name, "description": t.description or ""} for t in listed.tools]
-            )
-            return {"ok": True, "tool_count": len(tools), "tools": tools}
-    except httpx.HTTPStatusError as exc:
-        return _probe_mcp_http_error(exc, kind=kind)
-    except McpError as exc:
-        return _probe_mcp_mcp_error(exc, kind=kind)
-    except BaseExceptionGroup as exc:
-        result = _unwrap_probe_exception_group(exc, kind=kind)
-        if result is not None:
-            return result
-        logger.exception("streamable HTTP MCP probe failed for %s", kind)
-        return {"ok": False, "error": str(exc)}
-    except Exception as exc:
-        logger.exception("streamable HTTP MCP probe failed for %s", kind)
-        return {"ok": False, "error": str(exc)}
+    for attempt in range(2):
+        try:
+            async with (
+                streamablehttp_client(url, headers=headers, timeout=20, sse_read_timeout=20) as (
+                    read,
+                    write,
+                    _get_session_id,
+                ),
+                ClientSession(read, write) as session,
+            ):
+                await session.initialize()
+                listed = await session.list_tools()
+                auth_error = await _verify_streamable_http_session_auth(session, kind=kind)
+                if auth_error is not None:
+                    return auth_error
+                tools = normalize_tools(
+                    [{"name": t.name, "description": t.description or ""} for t in listed.tools]
+                )
+                return {"ok": True, "tool_count": len(tools), "tools": tools}
+        except httpx.HTTPStatusError as exc:
+            result = _probe_mcp_http_error(exc, kind=kind)
+            if result.get("error_type") != "connection" or attempt > 0:
+                return result
+            logger.warning("%s streamable HTTP probe connection failure, retrying: %s", kind, exc)
+            continue
+        except McpError as exc:
+            result = _probe_mcp_mcp_error(exc, kind=kind)
+            if result.get("error_type") != "connection" or attempt > 0:
+                return result
+            logger.warning("%s streamable HTTP probe connection failure, retrying: %s", kind, exc)
+            continue
+        except BaseExceptionGroup as exc:
+            unwrapped = _unwrap_probe_exception_group(exc, kind=kind)
+            if unwrapped is not None:
+                if unwrapped.get("error_type") != "connection" or attempt > 0:
+                    return unwrapped
+                logger.warning(
+                    "%s streamable HTTP probe connection failure, retrying: %s", kind, exc
+                )
+                continue
+            if attempt == 0:
+                logger.warning(
+                    "%s streamable HTTP probe transient failure, retrying: %s", kind, exc
+                )
+                continue
+            logger.exception("streamable HTTP MCP probe failed for %s", kind)
+            return {"ok": False, "error": str(exc)}
+        except Exception as exc:
+            if attempt == 0:
+                logger.warning(
+                    "%s streamable HTTP probe transient failure, retrying: %s", kind, exc
+                )
+                continue
+            logger.exception("streamable HTTP MCP probe failed for %s", kind)
+            return {"ok": False, "error": str(exc)}
+    return {"ok": False, "error": "streamable HTTP probe failed after retry"}
 
 
 async def probe_connector(
@@ -378,6 +496,11 @@ async def probe_connector(
         from octop.infra.connectors.qcc import bearer_token, probe
 
         return await probe(bearer_token(cred_payload))
+
+    if entry.kind == "open-computer-use":
+        from octop.infra.control import computer_use_session  # noqa: PLC0415
+
+        return await computer_use_session.probe(instance_id)
 
     if entry.mcp_mode == "gateway":
         try:
@@ -397,6 +520,12 @@ async def probe_connector(
             (resp.get("result") or {}).get("tools") if isinstance(resp, dict) else None
         )
         return {"ok": True, "tool_count": len(tools), "tools": tools}
+
+    if entry.mcp_mode == "stdio":
+        spec = build_http_mcp_spec(
+            entry=entry, instance_id=instance_id, creds=cred_payload, config=config
+        )
+        return await _probe_stdio_mcp(spec)
 
     if entry.kind == "youdao-note":
         api_key = str(
@@ -419,7 +548,8 @@ async def probe_connector(
     url = str(spec["url"])
 
     if is_mcp_oauth_remote(entry) or entry.remote_transport == "streamable_http":
-        return await probe_streamable_http_mcp(url, headers, kind=entry.kind)
+        result = await probe_streamable_http_mcp(url, headers, kind=entry.kind)
+        return _filter_allowed_tools(result, entry.allowed_tools)
 
     try:
         r = await safe_request(
@@ -482,12 +612,15 @@ async def probe_connector(
     if not probed_tools:
         probed_tools = static_probe_tools(entry.kind)
 
-    return {
-        "ok": True,
-        "status_code": r.status_code,
-        "tool_count": len(probed_tools),
-        "tools": probed_tools,
-    }
+    return _filter_allowed_tools(
+        {
+            "ok": True,
+            "status_code": r.status_code,
+            "tool_count": len(probed_tools),
+            "tools": probed_tools,
+        },
+        entry.allowed_tools,
+    )
 
 
 def format_probe_exception(exc: BaseException) -> str:
@@ -511,6 +644,7 @@ async def probe_custom_mcp_server(spec: dict[str, Any]) -> dict[str, Any]:
             "ok": False,
             "error": exc.message,
             "error_code": exc.code.value,
+            "details": exc.details,
             "error_type": "validation",
         }
     except ValueError as exc:
@@ -525,7 +659,12 @@ async def probe_custom_mcp_server(spec: dict[str, Any]) -> dict[str, Any]:
         # Ensure streamable Accept if caller omitted it.
         headers.setdefault("Accept", "application/json, text/event-stream")
         result = await probe_streamable_http_mcp(url, headers, kind="custom-mcp")
-        return await _maybe_attach_oauth_discovery(result, url=url, headers=headers)
+        return await _maybe_attach_oauth_discovery(
+            result,
+            url=url,
+            headers=headers,
+            oauth_client=normalized.get("oauth_client"),
+        )
 
     if transport == "stdio":
         return await _probe_stdio_mcp(connection)
@@ -538,12 +677,14 @@ async def _probe_stdio_mcp(connection: dict[str, Any]) -> dict[str, Any]:
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
+    from octop.infra.connectors.custom_mcp import sanitize_stdio_env  # noqa: PLC0415
+
     command = str(connection.get("command") or "").strip()
     if not command:
         return {"ok": False, "error": "command is required"}
     args = [str(a) for a in (connection.get("args") or [])]
     env = connection.get("env")
-    env_map = {str(k): str(v) for k, v in dict(env or {}).items()} or None
+    env_map = sanitize_stdio_env({str(k): str(v) for k, v in dict(env or {}).items()}) or None
     params = StdioServerParameters(command=command, args=args, env=env_map)
 
     try:

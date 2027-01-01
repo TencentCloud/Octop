@@ -1,0 +1,20 @@
+id: tailscale
+version: 0.1.5
+name: Tailscale
+description: Join this Octop instance to your Tailscale tailnet (admin, opt-in)
+kind: skill
+entry: main.py
+icon: icon.svg
+group: tools
+
+apps:
+  - id: admin
+    name: Tailscale
+    labels:
+      zh: Tailscale
+      en: Tailscale
+    description: Connect this Octop install to your private Tailscale network
+    icon: network
+    mode: iframe
+    entry: ui/admin/index.html
+    order: 20

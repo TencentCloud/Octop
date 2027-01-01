@@ -17,6 +17,7 @@ PREFERENCES_KEY_PREFERRED_MODEL = "preferred_model"
 PREFERENCES_KEY_MODEL_REASONING = "model_reasoning"
 PREFERENCES_KEY_TIMEZONE = "timezone"
 PREFERENCES_KEY_SIDEBAR_NAV = "sidebar_nav"
+PREFERENCES_KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 
 # Keep in sync with dashboard/src/layouts/sidebarNav.tsx SIDEBAR_NAV_KEYS.
 SIDEBAR_NAV_KEYS = frozenset(
@@ -30,22 +31,31 @@ SIDEBAR_NAV_KEYS = frozenset(
         "connectors",
         "skill-packages",
         "knowledge-bases",
+        "bridge",
         "workbench",
         "remote-desktop",
         "acp",
         "admin-users",
         "models",
+        "admin-memory",
         "admin-storage",
         "admin-plugins",
         "admin-security",
         "admin-advanced",
     }
 )
-_BUILTIN_SIDEBAR_GROUP_IDS = frozenset({"settings", "control", "admin"})
+_BUILTIN_SIDEBAR_GROUP_IDS = frozenset({"apps", "settings", "control", "admin"})
 _CUSTOM_SIDEBAR_GROUP_ID = re.compile(r"^c_[a-z0-9]{8,32}$")
+_PLUGIN_APP_SIDEBAR_NAV_KEY = re.compile(r"^app:[a-z0-9][a-z0-9_-]{0,63}:[a-z0-9][a-z0-9_-]{0,47}$")
 _MAX_SIDEBAR_GROUPS = 24
 _MAX_SIDEBAR_GROUP_NAME = 40
 MAX_BOOKMARK_TITLE_LEN = 80
+
+
+def is_valid_sidebar_nav_key(key: str) -> bool:
+    """True for a built-in nav key or a valid plugin app nav key (``app:<plugin>:<app>``)."""
+    return key in SIDEBAR_NAV_KEYS or _PLUGIN_APP_SIDEBAR_NAV_KEY.fullmatch(key) is not None
+
 
 REASONING_MODES = frozenset({"auto", "enabled", "disabled"})
 
@@ -251,7 +261,7 @@ def validate_sidebar_nav(value: Any) -> tuple[list[SidebarNavGroup], list[Sideba
         if not isinstance(raw, dict):
             raise OctopError(ErrorCode.SLASH_BAD_ARGS, "invalid sidebar nav item")
         key = str(raw.get("key") or "").strip()
-        if key not in SIDEBAR_NAV_KEYS:
+        if not is_valid_sidebar_nav_key(key):
             raise OctopError(ErrorCode.SLASH_BAD_ARGS, "unknown sidebar nav item")
         if key in seen_keys:
             raise OctopError(ErrorCode.SLASH_BAD_ARGS, "duplicate sidebar nav item")
@@ -308,4 +318,18 @@ def merge_sidebar_nav_json(current_raw: str | None, layout: Any | None) -> str:
     else:
         groups, items = validate_sidebar_nav(layout)
         data[PREFERENCES_KEY_SIDEBAR_NAV] = sidebar_nav_to_dict(groups, items)
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def get_onboarding_completed_from_json(raw: str | None) -> bool:
+    """True once the user has finished or skipped the dashboard welcome guide."""
+    return parse_preferences_json(raw).get(PREFERENCES_KEY_ONBOARDING_COMPLETED) is True
+
+
+def merge_onboarding_completed_json(current_raw: str | None, completed: bool) -> str:
+    data = parse_preferences_json(current_raw)
+    if completed:
+        data[PREFERENCES_KEY_ONBOARDING_COMPLETED] = True
+    else:
+        data.pop(PREFERENCES_KEY_ONBOARDING_COMPLETED, None)
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))

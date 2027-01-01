@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -131,6 +132,56 @@ async def test_boot_starts_pre_existing_agents(tmp_path: Path, monkeypatch) -> N
 
 
 @pytest.mark.asyncio
+async def test_boot_leaves_running_agents_until_next_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A previous chat marks the row running; restart waits for the next use."""
+    services = _make_services(tmp_path)
+    fake_hm = _patch_harness(monkeypatch)
+
+    def _constructor(**_kw: Any) -> MagicMock:
+        fake_hm.shared_factory = object()
+        return fake_hm
+
+    monkeypatch.setattr("octop.infra.agents.manager.HarnessAgentManager", _constructor)
+    services.repos.agent_repo.create(agent_id="hot1", user_id=None, name="already-used")
+    services.repos.agent_repo.set_state("hot1", "running")
+    services.repos.agent_repo.create(agent_id="fresh1", user_id=None, name="never-started")
+
+    registry = AgentManager(repos=services.repos, paths=services.paths)
+    await registry.boot()
+
+    fake_hm.acreate_agent.assert_awaited_once()
+    started = fake_hm.acreate_agent.await_args
+    assert started is not None
+    assert started.kwargs.get("agent_id") == "fresh1"
+
+    await registry.ensure_expert_runtime("hot1")
+    assert fake_hm.acreate_agent.await_count == 2
+    await registry.ensure_expert_runtime("hot1")
+    assert fake_hm.acreate_agent.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_boot_agent_ids_starts_only_requested_agents(tmp_path: Path, monkeypatch) -> None:
+    """``boot(agent_ids=...)`` starts the requested agent and leaves the others down."""
+    services = _make_services(tmp_path)
+    fake_hm = _patch_harness(monkeypatch)
+
+    services.repos.agent_repo.create(agent_id="keep", user_id=None, name="keep")
+    services.repos.agent_repo.create(agent_id="skip", user_id=None, name="skip")
+    services.repos.agent_repo.set_state("keep", "stopped")
+
+    registry = AgentManager(repos=services.repos, paths=services.paths)
+    await registry.boot(agent_ids=frozenset({"keep"}))
+
+    fake_hm.acreate_agent.assert_called_once()
+    with pytest.raises(OctopError) as excinfo:
+        registry.get_agent("skip")
+    assert excinfo.value.code == ErrorCode.AGENT_NOT_RUNNING
+
+
+@pytest.mark.asyncio
 async def test_boot_skips_disabled_agents(tmp_path: Path, monkeypatch) -> None:
     """boot() must not start agents that have enabled=0."""
     services = _make_services(tmp_path)
@@ -145,6 +196,72 @@ async def test_boot_skips_disabled_agents(tmp_path: Path, monkeypatch) -> None:
 
     # only one agent should be started
     fake_hm.acreate_agent.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_boot_start_timeout_marks_failed_and_continues(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hung start must not block boot(); later agents still come up."""
+    from octop.i18n.domains.agents import AGENT_START_TIMEOUT
+
+    services = _make_services(tmp_path)
+    _patch_harness(monkeypatch)
+    services.repos.agent_repo.create(agent_id="slow1", user_id=None, name="slow")
+    services.repos.agent_repo.create(agent_id="ok1", user_id=None, name="ok")
+    registry = AgentManager(repos=services.repos, paths=services.paths)
+    original = registry._start_agent
+
+    async def maybe_hang(row: Any) -> Any:
+        if row.agent_id == "slow1":
+            # Only the hung start gets the short limit: ok1 does a real start, which
+            # can take longer than 50ms on a busy Windows runner.
+            monkeypatch.setattr("octop.infra.agents.manager._AGENT_BOOT_START_TIMEOUT", 60.0)
+            await asyncio.Event().wait()
+        return await original(row)
+
+    monkeypatch.setattr(registry, "_start_agent", maybe_hang)
+    monkeypatch.setattr("octop.infra.agents.manager._AGENT_BOOT_START_TIMEOUT", 0.05)
+
+    await asyncio.wait_for(registry.boot(), timeout=30)
+
+    slow = services.repos.agent_repo.get("slow1")
+    ok = services.repos.agent_repo.get("ok1")
+    assert slow is not None
+    assert slow.last_state == "failed"
+    assert slow.last_error == AGENT_START_TIMEOUT
+    assert ok is not None
+    assert ok.last_state == "running"
+
+
+@pytest.mark.asyncio
+async def test_boot_start_timeout_keeps_registered_agent_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If harness already registered the agent, a late timeout stays running."""
+    services = _make_services(tmp_path)
+    _patch_harness(monkeypatch)
+    services.repos.agent_repo.create(agent_id="late1", user_id=None, name="late")
+    registry = AgentManager(repos=services.repos, paths=services.paths)
+
+    async def hang_after_register(row: Any) -> Any:
+        hm = registry._harness_manager
+        assert hm is not None
+        hm.create_agent(
+            SimpleNamespace(workspace_dir=None, backend=None, skills_dir=None),
+            agent_id=row.agent_id,
+        )
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(registry, "_start_agent", hang_after_register)
+    monkeypatch.setattr("octop.infra.agents.manager._AGENT_BOOT_START_TIMEOUT", 0.05)
+
+    await asyncio.wait_for(registry.boot(), timeout=30)
+
+    row = services.repos.agent_repo.get("late1")
+    assert row is not None
+    assert row.last_state == "running"
+    assert not row.last_error
 
 
 # ---------------------------------------------------------------------------
@@ -326,6 +443,118 @@ async def test_create_duplicate_name_rejected(tmp_path: Path) -> None:
     with pytest.raises(OctopError) as exc_info:
         await registry.create(AgentCreateSpec(name="dup-bot", user_id=user_id))
     assert exc_info.value.code is ErrorCode.AGENT_NAME_TAKEN
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["expert", "managed"])
+async def test_create_rechecks_quota_before_workspace_side_effects(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    services = _make_services(tmp_path)
+    fake_hm = _make_fake_hm()
+    registry = _make_registry(services, fake_hm=fake_hm)
+    uid = services.user_repo.create(username="alice", password_hash="h", role="user")
+    services.user_policy_repo.set(uid, "max_agents", "1")
+    repo = services.agent_repo
+    original_create = repo.create
+
+    def create_after_competing_insert(**kwargs: Any) -> str:
+        original_create(agent_id="winner", user_id=uid, name="winner")
+        return original_create(**kwargs)
+
+    monkeypatch.setattr(repo, "create", create_after_competing_insert)
+    with pytest.raises(OctopError) as exc_info:
+        await registry.create(
+            AgentCreateSpec(
+                agent_id="loser1",
+                name="loser",
+                user_id=uid,
+                kind=kind,
+                config={"managed_runner": "codex"} if kind == "managed" else {},
+            )
+        )
+    assert exc_info.value.code is ErrorCode.AGENT_QUOTA_EXCEEDED
+    assert exc_info.value.details == {"used": 1, "quota": 1}
+    assert repo.get("loser1") is None
+    assert not services.paths.agent_workspace("loser1").exists()
+    fake_hm.acreate_agent.assert_not_called()
+    assert services.audit_repo.query(action="agent.create") == []
+
+
+@pytest.mark.asyncio
+async def test_create_workspace_failure_removes_inserted_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.agents.workspace.dir import seed_workspace_dir_on_create
+
+    services = _make_services(tmp_path)
+    registry = _make_registry(services)
+
+    def fail_directory_creation(config: dict[str, Any], **kwargs: Any) -> Path:
+        if kwargs.get("ensure", True):
+            raise OSError("cannot create workspace")
+        return seed_workspace_dir_on_create(config, **kwargs)
+
+    monkeypatch.setattr(
+        "octop.infra.agents.workspace.dir.seed_workspace_dir_on_create", fail_directory_creation
+    )
+    with pytest.raises(OSError, match="cannot create workspace"):
+        await registry.create(
+            AgentCreateSpec(
+                agent_id="failws",
+                name="failed-workspace",
+                config={
+                    "workspace_dir": str(tmp_path.parent / f"{tmp_path.name}-explicit-workspace")
+                },
+            )
+        )
+    assert services.agent_repo.get("failws") is None
+    assert services.audit_repo.query(action="agent.create") == []
+
+
+@pytest.mark.asyncio
+async def test_create_falls_back_when_scoped_workspace_root_is_unwritable(tmp_path: Path) -> None:
+    services = _make_services(tmp_path)
+    registry = _make_registry(services)
+    blocked_root = tmp_path.parent / f"{tmp_path.name}-not-a-directory"
+    blocked_root.write_text("file blocks workspace root", encoding="utf-8")
+
+    row = await registry.create(
+        AgentCreateSpec(
+            agent_id="fallback1",
+            name="fallback-workspace",
+            config={
+                "backend": {
+                    "type": "local_shell",
+                    "root_dir": str(blocked_root),
+                    "virtual_mode": True,
+                }
+            },
+        )
+    )
+
+    workspace = services.paths.agent_workspace(row.agent_id)
+    assert workspace.is_dir()
+    assert services.agent_repo.get(row.agent_id) is not None
+    assert registry.get_config(row.agent_id)["workspace_dir"] == str(workspace.resolve())
+
+    writable_root = tmp_path.parent / f"{tmp_path.name}-writable-root"
+    writable_root.mkdir()
+    scoped_row = await registry.create(
+        AgentCreateSpec(
+            agent_id="scoped1",
+            name="scoped-workspace",
+            config={
+                "backend": {
+                    "type": "local_shell",
+                    "root_dir": str(writable_root),
+                    "virtual_mode": True,
+                }
+            },
+        )
+    )
+    assert registry.get_config(scoped_row.agent_id)["workspace_dir"] == "/.octop/workspaces/scoped1"
+    assert (writable_root / ".octop" / "workspaces" / scoped_row.agent_id).is_dir()
 
 
 @pytest.mark.asyncio
@@ -875,7 +1104,19 @@ async def test_on_provider_changed_reloads_agents_when_factory_bootstraps(
 async def test_impact_ids_needing_model_excludes_running(
     tmp_path: Path,
 ) -> None:
+    """Running agents with an explicit model ref to another provider stay
+    untouched; a running AUTO agent whose baked fallback ref points at the
+    changed provider is rebuilt (#2388)."""
     services = _make_services(tmp_path)
+    services.provider_repo.create(
+        name="other-llm",
+        kind="openai",
+        base_url="https://other.example.com/v1",
+        api_key="sk-other",
+        models_json=json.dumps(
+            [{"id": "m1", "name": "m1", "enabled": True}],
+        ),
+    )
     services.repos.agent_repo.create(
         agent_id="running-one",
         user_id=None,
@@ -883,17 +1124,32 @@ async def test_impact_ids_needing_model_excludes_running(
     )
     services.repos.agent_repo.set_state("running-one", "running")
     services.repos.agent_repo.create(
+        agent_id="explicit-one",
+        user_id=None,
+        name="Explicit",
+    )
+    services.repos.agent_repo.set_state("explicit-one", "running")
+    services.repos.agent_repo.update_config(
+        "explicit-one",
+        default_model="other-llm/m1",
+    )
+    services.repos.agent_repo.create(
         agent_id="failed-one",
         user_id=None,
         name="Failed",
     )
     services.repos.agent_repo.set_state("failed-one", "failed")
     registry = _make_registry(services)
-    services.repos.settings_repo.set_active_model("other", "x")
+    services.repos.settings_repo.set_active_model("other-llm", "m1")
+    registry._harness_manager.create_agent(
+        SimpleNamespace(default_model="test-openai/gpt-4o-mini"),
+        agent_id="running-one",
+    )
 
     ids = registry._provider_reload_impact_ids(provider_name="test-openai")
     assert "failed-one" in ids
-    assert "running-one" not in ids
+    assert "running-one" in ids
+    assert "explicit-one" not in ids
 
 
 @pytest.mark.asyncio
@@ -1085,6 +1341,7 @@ async def test_create_with_template_writes_files(tmp_path: Path) -> None:
     _bootstrap_factory_from_db(registry, fake_hm)
 
     await registry.create(AgentCreateSpec(name="expert-bot", template_name="my-expert"))
+    fake_hm.acreate_agent.assert_not_called()
 
     ws = services.paths.agent_workspace(
         services.repos.agent_repo.list_all()[0].agent_id,
@@ -1170,6 +1427,78 @@ async def test_create_with_unknown_template_does_not_crash(tmp_path: Path) -> No
     row = await registry.create(AgentCreateSpec(name="unknown-tmpl", template_name="ghost"))
 
     assert row.name == "unknown-tmpl"
+
+
+@pytest.mark.asyncio
+async def test_expert_runtime_stays_cold_until_first_turn(tmp_path: Path) -> None:
+    """Template files land at create; the harness starts on the first turn."""
+    from octop.infra.agents.experts.catalog import (  # noqa: PLC0415
+        Expert,
+        ExpertCatalog,
+        ExpertSummary,
+    )
+    from octop.infra.agents.experts.lazy_runtime import runtime_pending
+
+    services = _make_services(tmp_path)
+    expert_dir = tmp_path / "experts-lib" / "my-expert"
+    expert_dir.mkdir(parents=True)
+    (expert_dir / "SOUL.md").write_text("# Soul", encoding="utf-8")
+    fake_catalog = MagicMock(spec=ExpertCatalog)
+    fake_catalog.get = MagicMock(
+        return_value=Expert(
+            summary=ExpertSummary(
+                id="my-expert",
+                label_zh="测试",
+                label_en="Test",
+                description_zh="",
+                description_en="",
+            ),
+            files=["SOUL.md"],
+            prompt_files=["SOUL.md"],
+        )
+    )
+    fake_catalog.expert_dir = MagicMock(return_value=expert_dir)
+    fake_hm = _make_fake_hm()
+    fake_hm.shared_factory = object()
+    registry = _attach_registry(services, fake_hm=fake_hm, expert_catalog=fake_catalog)
+
+    row = await registry.create(AgentCreateSpec(name="cold-expert", template_name="my-expert"))
+    assert row.last_state == "running"
+    assert runtime_pending(registry.get_config(row.agent_id))
+    fake_hm.acreate_agent.assert_not_called()
+
+    await registry.ensure_opensandbox_expert_runtime(row.agent_id)
+    fake_hm.acreate_agent.assert_not_called()
+
+    await registry.ensure_expert_runtime(row.agent_id)
+    fake_hm.acreate_agent.assert_awaited_once()
+    assert not runtime_pending(registry.get_config(row.agent_id))
+
+    await fake_hm.aremove_agent(row.agent_id)
+    await registry.ensure_expert_runtime(row.agent_id)
+    assert fake_hm.acreate_agent.await_count == 2
+
+    (services.paths.agent_workspace(row.agent_id) / "SOUL.md").write_text(
+        "# Edited", encoding="utf-8"
+    )
+    await registry.ensure_expert_runtime(row.agent_id)
+    assert fake_hm.acreate_agent.await_count == 2
+    assert (services.paths.agent_workspace(row.agent_id) / "SOUL.md").read_text(
+        encoding="utf-8"
+    ) == "# Edited"
+
+
+@pytest.mark.asyncio
+async def test_stopped_expert_does_not_load_on_turn(tmp_path: Path) -> None:
+    services = _make_services(tmp_path)
+    fake_catalog = MagicMock()
+    fake_catalog.get = MagicMock(return_value=None)
+    fake_hm = _make_fake_hm()
+    registry = _attach_registry(services, fake_hm=fake_hm, expert_catalog=fake_catalog)
+    row = await registry.create(AgentCreateSpec(name="paused", template_name="ghost"))
+    await registry.stop(row.agent_id)
+    await registry.ensure_expert_runtime(row.agent_id)
+    fake_hm.acreate_agent.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

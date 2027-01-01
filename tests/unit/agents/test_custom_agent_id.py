@@ -43,7 +43,7 @@ class TestValidateCustomAgentId:
 def _make_manager(*, existing_agent_ids: set[str]):
     """Minimal AgentManager with fakes — no DB, no harness runtime.
 
-    Workspace creation raises a sentinel RuntimeError so tests can assert
+    Workspace path resolution raises a sentinel RuntimeError so tests can assert
     exactly how far ``create()`` progressed before bailing out.
     """
     from octop.infra.agents import manager as manager_mod
@@ -54,15 +54,15 @@ def _make_manager(*, existing_agent_ids: set[str]):
     class WorkspaceReached(RuntimeError):
         pass
 
-    def ensure_workspace(agent_id: str):
+    def workspace_path(agent_id: str):
         raise WorkspaceReached(agent_id)
 
     mgr = object.__new__(manager_mod.AgentManager)
     mgr._repos = SimpleNamespace(
-        agent_repo=SimpleNamespace(get=repo_get),
+        agent_repo=SimpleNamespace(get=repo_get, list_all=lambda **kwargs: []),
         user_policy_repo=SimpleNamespace(get=lambda *args, **kwargs: None),
     )
-    mgr._paths = SimpleNamespace(ensure_agent_workspace=ensure_workspace)
+    mgr._paths = SimpleNamespace(agent_workspace=workspace_path)
     mgr._lock = asyncio.Lock()
     mgr._assert_agent_name_available = lambda user_id, name: None  # type: ignore[method-assign]
     return mgr, WorkspaceReached
@@ -86,7 +86,16 @@ class TestCreateWithCustomAgentId:
         assert exc.value.code == ErrorCode.AGENT_ID_INVALID
 
     @pytest.mark.asyncio
-    async def test_valid_custom_id_reaches_workspace_creation(self) -> None:
+    async def test_normalized_id_collision_rejected(self) -> None:
+        mgr, _sentinel = _make_manager(existing_agent_ids=set())
+        mgr._repos.agent_repo.list_all = lambda **_kwargs: [SimpleNamespace(agent_id="foo_bar")]
+        spec = AgentCreateSpec(name="New", agent_id="Foo-Bar", user_id=1)
+        with pytest.raises(OctopError) as exc:
+            await mgr.create(spec)
+        assert exc.value.code == ErrorCode.AGENT_ID_TAKEN
+
+    @pytest.mark.asyncio
+    async def test_valid_custom_id_reaches_workspace_resolution(self) -> None:
         mgr, sentinel = _make_manager(existing_agent_ids=set())
         spec = AgentCreateSpec(name="New", agent_id="my-writer", user_id=1)
         with pytest.raises(sentinel) as exc:

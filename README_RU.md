@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/assets/readme-banner.png" alt="Octop Banner" width="600" />
+  <img src="docs/assets/readme-banner.png" alt="Баннер Octop" width="600" />
 </p>
 
 <p align="center">
-  <strong>Умный self-hosted AI-ассистент — multi-user, multi-agent.</strong>
+  <strong>ИИ-помощник на вашей инфраструктуре с поддержкой нескольких пользователей и агентов.</strong>
 </p>
 
 <p align="center">
@@ -14,23 +14,23 @@
 
 <p align="center">
   <a href="https://www.python.org/downloads/"><img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-blue?logo=python&logoColor=white" /></a>
-  <a href="https://github.com/TencentCloud/Octop/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green" /></a>
-  <a href="https://github.com/TencentCloud/Octop/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.0.1-orange" /></a>
+  <a href="https://github.com/TencentCloud/Octop/blob/main/LICENSE"><img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-green" /></a>
+  <a href="https://github.com/TencentCloud/Octop/releases"><img alt="Версия" src="https://img.shields.io/badge/version-1.0.4b1-orange" /></a>
   <a href="https://pypi.org/project/octop/"><img src="https://img.shields.io/pypi/v/octop" alt="PyPI" /></a>
-  <a href="https://github.com/astral-sh/ruff"><img alt="Code Style: Ruff" src="https://img.shields.io/badge/code%20style-ruff-000000?logo=ruff&logoColor=white" /></a>
-  <a href="https://github.com/TencentCloud/Octop"><img alt="GitHub stars" src="https://img.shields.io/github/stars/TencentCloud/Octop?style=social" /></a>
-  <a href="https://github.com/TencentCloud/Octop/fork"><img alt="GitHub forks" src="https://img.shields.io/github/forks/TencentCloud/Octop?style=social" /></a>
-  <a href="https://discord.gg/jPas5J8Ua"><img alt="Discord" src="https://img.shields.io/badge/Discord-Join%20Us-5865F2?logo=discord&logoColor=white" /></a>
+  <a href="https://github.com/astral-sh/ruff"><img alt="Стиль кода по Ruff" src="https://img.shields.io/badge/code%20style-ruff-000000?logo=ruff&logoColor=white" /></a>
+  <a href="https://github.com/TencentCloud/Octop"><img alt="Звёзды на GitHub" src="https://img.shields.io/github/stars/TencentCloud/Octop?style=social" /></a>
+  <a href="https://github.com/TencentCloud/Octop/fork"><img alt="Форки на GitHub" src="https://img.shields.io/github/forks/TencentCloud/Octop?style=social" /></a>
+  <a href="https://discord.gg/QnWdhJxq9h"><img alt="Discord" src="https://img.shields.io/badge/Discord-Join%20Us-5865F2?logo=discord&logoColor=white" /></a>
 </p>
 
 <p align="center">
-  <a href="#-highlights">Highlights</a> ·
-  <a href="#-overview">Overview</a> ·
-  <a href="#-core-technology">Core Technology</a> ·
-  <a href="#-features">Features</a> ·
-  <a href="#-roadmap">Roadmap</a> ·
-  <a href="#-quick-start">Quick Start</a> ·
-  <a href="#-contents">Contents</a>
+  <a href="#-главное">Главное</a> ·
+  <a href="#-обзор">Обзор</a> ·
+  <a href="#-технологии">Технологии</a> ·
+  <a href="#-возможности">Возможности</a> ·
+  <a href="#-планы-развития">Планы развития</a> ·
+  <a href="#-быстрый-старт">Быстрый старт</a> ·
+  <a href="#-содержание">Содержание</a>
 </p>
 
 <p align="center">
@@ -39,156 +39,179 @@
 
 ---
 
-**Octop** — открытый self-hosted AI-ассистент. Это не просто инструмент, а цифровая «жизнь», которая может работать параллельно. Через multi-agent архитектуру он строит умную среду для команд, семей и отдельных пользователей: независимую и при этом совместную. Всё крутится на вашей машине — полностью self-hosted дизайн означает, что приватность не компромисс, а единый процесс сразу даёт web-консоль, CLI и IM-интеграции.
+**Octop** — ИИ-помощник с открытым исходным кодом, который можно развернуть у себя. Несколько агентов могут работать одновременно, самостоятельно или сообща. Для себя, семьи или команды вы можете собрать собственный набор помощников. Octop работает на вашем компьютере, поэтому вы сохраняете контроль над своими данными. Запустите один процесс, и вам станут доступны веб-панель, командная строка и интеграции с мессенджерами.
 
-Общайтесь через Web Dashboard, Feishu, DingTalk, QQ, Discord, WeCom или программно через HTTP/SSE/WebSocket. Расширяйте возможности через **expert library**, **Connectors** (OAuth + MCP) и **ACP** для IDE-воркфлоу.
+Общайтесь с агентами через веб-панель, Feishu, DingTalk, QQ, WeChat, Telegram, Discord и WeCom или подключайтесь программно по HTTP, SSE и WebSocket. Расширяйте возможности Octop с помощью **библиотеки экспертов**, **коннекторов** (OAuth и MCP) и интеграции с IDE по протоколу **ACP**.
 
-## ✨ Highlights
+## ✨ Главное
 
-| | Функция | Описание |
+| | Возможность | Описание |
 |---|---------|-------------|
-| 👥 | **Multi-user expert team** | Один admin, общий household; встроенная expert library — переключайте специалистов под задачу |
-| 🎭 | **MBTI personas** | 16 шаблонов личности и интерактивный тест — у каждого агента свой характер |
-| 🔒 | **Security built-in** | JWT-изоляция пользователей, tool approval, shell guardrails и PII redaction — данные локально |
-| 🔌 | **Connector ecosystem** | Tencent suite (Docs, Weibo trends, News, …); OAuth и MCP gateway расширяют границы |
-| 💾 | **Pluggable backends** | Локальный диск, Docker, PostgreSQL или COS/S3 — AI работает в изолированных границах |
-| 🧠 | **Portable memory** | На базе harness-memory; память мигрирует вместе с workspace |
-| 📚 | **Knowledge base** | RAG по вашим документам; семантический поиск опирает ответы на ваш корпус |
-| 🧩 | **Plugins** | Расширяйте Octop сторонними плагинами; bundled-плагины включаются по необходимости |
-| ↔️ | **ACP bidirectional** | `octop acp` для IDE/terminal AI; делегирование в OpenCode / Claude Code с permission gates |
-| 💻 | **Terminal AI+** | Интерактивный shell в браузере — AI помогает выполнять команды и чинить проблемы |
-| 🌐 | **Browser AI+** | Headless Chromium для web-автоматизации, скриншотов и удалённого браузинга |
-| 🖥️ | **Remote desktop** | Живой экран и ввод с dashboard на Linux, Windows и macOS; one-click isolated desktop на headless Linux |
-| 🏠 | **Self-hosted** | Dashboard, CLI, IM-каналы и cron в одном `octop run` — все данные в `~/.octop/` |
+| 👥 | **Команды экспертов для нескольких пользователей** | Одной учётной записи администратора достаточно для всей семьи. Подбирайте специалистов для каждой задачи во встроенной библиотеке и каталоге экспертов |
+| 🤝 | **Совместная работа через облако** | Подключите другой экземпляр Octop, чтобы просматривать его экспертов и общаться с ними. История беседы остаётся на стороне эксперта |
+| 🎭 | **Характеры по типологии MBTI** | Выберите один из 16 шаблонов или пройдите интерактивный тест, чтобы задать каждому агенту свой характер |
+| 🎯 | **AgentTeams** *(бета)* | Координатор распределяет этапы сложной задачи между несколькими экспертами. [Подробнее](docs/expert-teams.md) |
+| 🔒 | **Встроенная защита** | Изоляция пользователей с помощью JWT, подтверждение действий инструментов, ограничения на команды оболочки и скрытие персональных данных. Данные хранятся локально |
+| 🔌 | **Коннекторы** | Подключайте сервисы Tencent (Docs, Meeting, News и другие) и внешние ресурсы через OAuth и шлюз MCP. [Список коннекторов](docs/connectors.md) |
+| 💾 | **Выбор хранилища рабочего пространства** | Храните файлы агентов отдельно от управляющей базы данных на локальном диске, в изолированной среде Docker, PostgreSQL или COS/S3 |
+| 🧠 | **Переносимая память** | Благодаря [Octop Memory](https://github.com/TencentCloud/octop-memory) память переносится вместе с рабочим пространством |
+| 📚 | **База знаний** | Используйте RAG для поиска по собственным документам, делитесь коллекциями в рамках одной установки и получайте ответы на основе закрытых данных |
+| 🧩 | **Плагины** | Устанавливайте сторонние плагины и по мере необходимости включайте или отключайте плагины из комплекта поставки |
+| ↔️ | **Двусторонний ACP** | Подключайте агента к IDE или терминалу через `octop acp` и передавайте задачи OpenCode и Claude Code с проверкой разрешений |
+| 💻 | **Terminal AI+** | Работайте в интерактивной оболочке прямо в браузере. ИИ поможет выполнить команды и устранить неполадки |
+| 🌐 | **Browser AI+** | Используйте Chromium без графического интерфейса для автоматизации работы с сайтами, снимков экрана и удалённого просмотра страниц |
+| 🖥️ | **Удалённый рабочий стол** | Работайте с экраном, мышью и клавиатурой из веб-панели в Linux, Windows и macOS. На Linux без графического окружения изолированный рабочий стол запускается одним щелчком |
+| 🪟 | **Настольный клиент** | В дополнение к веб-панели доступны приложения для Windows, macOS и Linux и пакеты для FnOS |
+| 🏠 | **Запуск на своей инфраструктуре** | Одна команда `octop run` запускает веб-панель, CLI, каналы связи и cron. Все данные находятся в `~/.octop/` |
 
-## 📌 Overview
+## 📌 Обзор
 
-Octop — self-hosted AI-платформа для домов и небольших команд. Один процесс обслуживает web dashboard, CLI, IM-каналы (Feishu, DingTalk, QQ, Discord, WeCom и др.) и cron — всё на одной control-plane БД в `~/.octop/` (SQLite по умолчанию; PostgreSQL опционально).
+Octop — платформа ИИ-помощников для семей и небольших команд, которую можно развернуть на своём оборудовании. Один процесс обслуживает веб-панель, командную строку, мессенджеры (Feishu, DingTalk, QQ, WeChat, Telegram, Discord, Slack, WhatsApp, WeCom и другие) и задания cron. Они используют общую управляющую базу данных. По умолчанию это SQLite в `~/.octop/`, при необходимости можно подключить PostgreSQL.
 
-> Цель дизайна Octop: оставлять каждый диалог, workspace и credential на вашей машине и при этом давать каждому пользователю личную команду специализированных агентов.
+> Мы проектируем Octop так, чтобы беседы, рабочие пространства и учётные данные оставались на вашем компьютере, а у каждого пользователя была собственная команда специализированных агентов, между которыми можно переключаться в зависимости от задачи.
 
 <details>
-<summary>🐾 Что можно делать с Octop</summary>
+<summary>🐾 Как использовать Octop</summary>
 
-- **Личный ассистент** — weekly reports, заметки, расписание; память живёт с workspace.
-- **Семейный sharing** — один admin на весь household; разные агенты и эксперты для членов семьи.
-- **Командный helper** — несколько агентов параллельно; мост Feishu / DingTalk / WeCom в групповые чаты.
-- **Для разработчиков** — делегирование в OpenCode / Claude Code через ACP или troubleshooting из терминала.
-- **Web automation** — Browser AI+: формы, скриншоты, сбор публичной информации.
-- **Scheduled tasks** — cron на естественном языке: агент пушит или запускает задачи вовремя.
+- **Личный помощник.** Поручите агенту подготовку еженедельных отчётов, разбор заметок и ведение календаря. Память сохраняется вместе с рабочим пространством.
+- **Для семьи.** Одного администратора достаточно для всех. Назначьте каждому члену семьи своих агентов и экспертов. При желании откройте общий доступ к экспертам и базам знаний.
+- **Для команды.** Организуйте работу через AgentTeams или запустите несколько агентов параллельно. Подключите Feishu, DingTalk, WeCom или WeChat, чтобы направлять задачи в групповые чаты.
+- **Для разработки.** Делегируйте программирование OpenCode или Claude Code по ACP либо разбирайте неполадки в терминале вместе с ИИ.
+- **Автоматизация работы в браузере.** Заполняйте формы, делайте снимки экрана и работайте с графическими приложениями через Browser AI+ и удалённый рабочий стол.
+- **Задачи по расписанию.** Опишите расписание cron своими словами, чтобы агент каждый день вовремя рассылал сообщения или выполнял задания.
 
 </details>
 
-## 🧠 Core Technology
+## 🧠 Технологии
 
-| Layer | Technology |
+| Компонент | Технология |
 |-------|-----------|
-| **Language** | Python 3.12+ |
-| **Web framework** | FastAPI + uvicorn |
-| **Agent runtime** | harness-agent |
-| **Gateway** | harness-gateway |
-| **Control plane DB** | SQLite (WAL, default) или PostgreSQL (optional) |
-| **Frontend** | React 18 + TypeScript + Vite + Ant Design |
-| **Scheduling** | APScheduler |
+| **Язык** | Python 3.12+ |
+| **Веб-фреймворк** | FastAPI + uvicorn |
+| **Среда выполнения агентов** | [Octop Harness](https://github.com/TencentCloud/octop-harness) |
+| **Шлюз** | [Octop Gateway](https://github.com/TencentCloud/octop-gateway) |
+| **Управляющая база данных** | SQLite (WAL, по умолчанию) или PostgreSQL (по выбору) |
+| **Веб-интерфейс** | React 19 + TypeScript + Vite + Ant Design |
+| **Планировщик** | APScheduler |
 | **ACP** | agent-client-protocol |
-| **Build / quality** | hatchling · ruff · mypy · pytest |
+| **Сборка и контроль качества** | hatchling · ruff · mypy · pytest |
 
-Octop собран на стеке Harness — наборе runtime'ов в одном процессе:
+В основе Octop лежит набор специализированных компонентов Octop Harness, которые работают в одном процессе.
 
-- **harness-agent** — runtime агента: model routing, tools, skills, checkpointing диалогов.
-- **harness-gateway** — мост IM-каналов, нормализующий входящие сообщения в единый pipeline.
-- **harness-memory** — иерархический recall с full-text search; память едет с workspace.
-- **harness-browser** — CDP browser automation с persistent profiles.
+- **[Octop Harness](https://github.com/TencentCloud/octop-harness)** — среда выполнения агентов. Отвечает за выбор модели для запроса, инструменты, навыки и сохранение контрольных точек беседы.
+- **[Octop Gateway](https://github.com/TencentCloud/octop-gateway)** связывает разные мессенджеры, приводит входящие сообщения к общему формату и передаёт их на обработку.
+- **[Octop Memory](https://github.com/TencentCloud/octop-memory)** обеспечивает иерархический и полнотекстовый поиск по памяти агента. Память можно переносить вместе с рабочим пространством.
+- **[Octop Browser](https://github.com/TencentCloud/octop-browser)** автоматизирует работу в браузере по протоколу CDP и сохраняет профили между сеансами.
 
-Вместо внешней очереди Octop проводит Web UI, IM и cron через один in-process `HarnessProcessor`. Один restart-safe процесс; состояние восстанавливается из control-plane БД при старте.
+Все запросы из веб-интерфейса, мессенджеров и cron проходят через один `HarnessProcessor` внутри процесса. Внешняя очередь или брокер сообщений не нужны. При перезапуске Octop полностью восстанавливает состояние из управляющей базы данных (по умолчанию локальная SQLite, по выбору PostgreSQL).
 
-## 🤔 Features
+## 🤔 Возможности
 
-### Server & auth
-- Multi-user JWT с ролью admin
-- Мастер первого запуска (`octop init`)
-- Interactive API docs на `/api/docs` (выкл. по умолчанию — `"enable_api_docs": true` в `config.json`)
+### Сервер и аутентификация
+- Аутентификация нескольких пользователей по JWT и роль администратора.
+- Мастер первоначальной настройки (`octop init`).
+- Интерактивная документация API по адресу `/api/docs`. По умолчанию она отключена. Чтобы включить её, задайте `"enable_api_docs": true` в файле `config.json`.
 
-### Agents
-- Несколько агентов на пользователя; у каждого свой workspace, providers, channels и cron
-- 16 MBTI persona templates + свой system prompt
-- Expert library сканируется при boot (`infra/agents/experts/library/`)
-- Workspace backends: local disk, COS, S3 и другие remote stores
+### Эксперты
+- У каждого пользователя может быть несколько экспертов со своими рабочими пространствами, провайдерами, каналами и расписаниями cron.
+- 16 шаблонов характера по MBTI и собственная системная инструкция.
+- При запуске Octop просматривает библиотеку экспертов (`infra/agents/experts/library/`). Доступны каталог экспертов и обмен экспертами между пользователями одной установки.
+- **AgentTeams** *(бета)* — координатор и команда экспертов для многоэтапных задач ([docs/expert-teams.md](docs/expert-teams.md)).
+- Файлы рабочего пространства можно хранить на локальном диске, в изолированной среде Docker, PostgreSQL, COS/S3 или другом удалённом хранилище отдельно от управляющей базы данных.
 
-### Channels & automation
-- IM: Feishu, DingTalk, QQ, Discord, WeCom и др.
-- Proactive cron с natural-language и slash-command триггерами
-- Единая обработка сообщений для Web UI, IM и cron
+### Каналы связи и автоматизация
+- Поддерживаются Feishu, DingTalk, QQ, WeChat, Telegram, Discord, Slack, WhatsApp, WeCom и другие мессенджеры.
+- Агент может выполнять задания cron по собственной инициативе. Расписание задаётся обычным текстом или командами с косой чертой.
+- Сообщения из веб-интерфейса, мессенджеров и cron обрабатываются одинаково.
 
-### Surfaces
-- **Web dashboard** — chat, agents, connectors, channels, cron, settings
-- **CLI** — `octop run`, `octop chat`, `octop acp`, admin-команды
-- **HTTP/SSE/WebSocket API** — полный программный доступ
+### Интерфейсы
+- **Веб-панель** — чат, эксперты и команды, коннекторы, каналы, cron, база знаний, плагины и настройки.
+- **Настольный клиент** — приложения для Windows, macOS и Linux, а также пакеты FnOS для сетевых хранилищ.
+- **Командная строка** — `octop run`, `octop chats`, `octop acp` и команды администратора.
+- **API HTTP/SSE/WebSocket** — полный программный доступ.
+- **Удалённый рабочий стол** — управление текущим сеансом на компьютере из веб-панели.
 
-### Knowledge & plugins
-- **Knowledge base** — RAG по документам; semantic retrieval опирает ответы на ваш корпус
-- **Plugins** — `octop plugin`; bundled-плагины включаются из dashboard
+### Темы
+
+Тема полностью меняет вид панели для всех пользователей в браузере и настольном приложении. Администратор помещает каталог или ZIP-архив в `~/.octop/themes/` и выбирает тему в разделе **Application Settings → Themes**. Встроенная тема имеет идентификатор `default`. Если выбранная тема отсутствует или несовместима, настройка сохраняется, а вместо панели отображается страница ошибки. Автоматического переключения на другую тему нет.
+
+Подробности см. в **[docs/themes.md](docs/themes.md)**.
+
+### База знаний и плагины
+- **База знаний.** Ищите информацию в своих документах и делитесь ими с пользователями той же установки. Кнопка **Add web page** позволяет просмотреть одну общедоступную страницу по HTTPS и сохранить её копию в формате Markdown только для чтения. Из меню документа можно открыть исходную страницу или загрузить её заново. В общих базах виден URL, поэтому не используйте ссылки с секретными данными. При импорте Octop не выполняет JavaScript и не переходит по ссылкам.
+- **Плагины.** Устанавливайте сторонние плагины и управляйте ими с помощью `octop plugin`. Встроенные плагины добавляются автоматически, их можно включать и отключать через веб-панель.
 
 ### ACP (Agent Client Protocol)
 
-Два направления:
+Octop поддерживает оба направления обмена по протоколу ACP.
 
-1. **Inbound** — внешние инструменты используют **ваш** Octop-агент
+1. **Входящие подключения.** Внешние инструменты используют **вашего** агента Octop.
    ```bash
    octop acp --agent main   # stdio ACP server for Zed, OpenCode, …
    ```
 
-2. **Outbound** — Octop делегирует внешним coding-агентам
-   - Dashboard → **ACP** (`/acp`): runners (глобально на пользователя)
-   - Включите **acp_runner** у агента и делегируйте в чате
+2. **Исходящие подключения.** Octop передаёт задачи внешним агентам для программирования.
+   - В веб-панели откройте **ACP** (`/acp`) и настройте средства запуска. Настройки общие для всех агентов пользователя.
+   - Включите **acp_runner** у нужного агента, затем передавайте задачи в чате.
 
-Built-in outbound runners: OpenCode, CodeBuddy, Claude Code, Codex.
+Встроенные средства запуска поддерживают OpenCode, CodeBuddy, Claude Code и Codex.
 
-Полная настройка: **[docs/acp.md](docs/acp.md)**.
+Подробная настройка описана в **[docs/acp.md](docs/acp.md)**.
 
-## 🧭 Roadmap
+## 🧭 Планы развития
 
-Средне- и долгосрочные планы:
+Наши планы на среднюю и долгую перспективу
 
-- [ ] **Shared resource pool** — общий пул skills и sub-agents для новых экспертов без сборки с нуля.
-- [ ] **Expert sharing** — публикация экспертов другим пользователям того же деплоя.
-- [ ] **Browser & terminal polishing** — recording browser-skill и более сильный terminal AI.
-- [ ] **AgentTeams** — координатор сам оркестрирует несколько экспертов на multi-step задачи.
-- [ ] **Self-evolution** — автодистилляция диалогов в reusable skills.
-- [ ] **PC / mobile clients** — нативные desktop/mobile приложения рядом с web и IM.
+**Уже доступно**
+- [x] **Общие ресурсы.** Любой пользователь может добавить навыки и субагентов из общего набора новому эксперту без повторной настройки с нуля.
+- [x] **Обмен экспертами.** Публикуйте своих экспертов для других пользователей той же установки, чтобы они могли использовать готовые конфигурации.
+- [x] **Настольный клиент.** Приложения для Windows, macOS и Linux дополняют веб-панель и мессенджеры.
+- [x] **Каталог плагинов.** На [octop.cloud](https://octop.cloud) уже доступен каталог. Искать, устанавливать и обновлять сторонние плагины можно прямо в Octop.
 
-Roadmap ориентировочный и может меняться.
+**В работе**
+- [ ] **AgentTeams** *(бета)* — координатор самостоятельно планирует и распределяет работу нескольких экспертов над многоэтапными задачами.
+- [ ] **Мобильный клиент** *(закрытая бета)* — приложения для мобильных устройств проходят внутреннее тестирование.
+- [ ] **Managed Agents** *(бета)* — управляемые эксперты уже доступны для тестирования. Платформа берёт на себя создание, масштабирование и обслуживание агентов. Разворачивать весь Octop у себя не требуется.
+- [ ] **Совместная работа облака и устройства** *(закрытая бета)* — Octop выполняет задачи на устройстве, а облачный сервис координирует работу и управляет выполнением.
 
-## 🚀 Quick Start
+**Запланировано**
+- [ ] **Улучшения браузера и терминала.** Запись последовательности действий в браузере для повторного выполнения в виде навыка и новые возможности ИИ-помощника в терминале.
+- [ ] **Самообучение.** Автоматическое создание многоразовых навыков из повседневных бесед, чтобы помощник учился вместе с вами.
+- [ ] **Проекты.** Рабочие пространства для объединения агентов, файлов и бесед вокруг общей цели.
+- [ ] **Управление из чата.** Расширение собственных навыков Octop, чтобы все операции веб-панели можно было выполнять в диалоге — создавать экспертов, подключать каналы, управлять базами знаний и готовить основу для плагинов.
 
-### Prerequisites
+Это предварительные планы. По мере развития сообщества они могут меняться.
+
+## 🚀 Быстрый старт
+
+### Что понадобится
 
 - **macOS / Linux / Windows**
-- Предустановленный Python не нужен — installer через [uv](https://docs.astral.sh/uv/) ставит Python 3.12 в изолированный venv под `~/.octop/`
-- Современный multi-core CPU, несколько GB RAM, достаточно диска под БД, workspaces и документы
+- Заранее устанавливать Python не нужно. Установщик использует [uv](https://docs.astral.sh/uv/), чтобы развернуть Python 3.12 в изолированном виртуальном окружении внутри `~/.octop/`.
+- Современный многоядерный процессор, несколько гигабайт оперативной памяти для процесса и кешей моделей и эмбеддингов, а также место на диске для базы данных, рабочих пространств агентов и коллекций документов.
 
-### 1. Install
+### 1. Установка
 
-**macOS / Linux** — one-line installer (рекомендуется):
+**macOS и Linux** — рекомендуем установить Octop одной командой.
 
 ```bash
-curl -fsSL https://finnie-1258344699.cos.ap-guangzhou.myqcloud.com/octop/install.sh | bash
+curl -fsSL https://download.octop.cloud/octop/scripts/install.sh | bash
 ```
 
-**Windows (PowerShell)**:
+**Windows (PowerShell)**
 
 ```powershell
-irm https://finnie-1258344699.cos.ap-guangzhou.myqcloud.com/octop/install.ps1 | iex
+irm https://download.octop.cloud/octop/scripts/install.ps1 | iex
 ```
 
-**Windows (cmd)**:
+**Windows (cmd)** — скачайте и запустите скрипт или выполните его из локальной копии репозитория.
 
 ```bat
-curl -fsSL https://finnie-1258344699.cos.ap-guangzhou.myqcloud.com/octop/install.bat -o install.bat
+curl -fsSL https://download.octop.cloud/octop/scripts/install.bat -o install.bat
 install.bat
 ```
 
-После установки откройте **новый терминал** или перезагрузите shell:
+После установки откройте **новый терминал** или перечитайте настройки оболочки.
 
 ```bash
 source ~/.zshrc   # Zsh
@@ -196,52 +219,53 @@ source ~/.zshrc   # Zsh
 source ~/.bashrc  # Bash
 ```
 
-Installer кладёт `octop` в PATH через `~/.octop/bin`. Опциональные extras:
+Установщик добавляет каталог `~/.octop/bin` в PATH, чтобы команда `octop` была доступна в терминале. Можно также установить дополнительные компоненты.
 
 ```bash
-# Browser automation (Playwright Chromium)
-curl -fsSL https://finnie-1258344699.cos.ap-guangzhou.myqcloud.com/octop/install.sh | bash -s -- --extras browser
-
-# Feishu channel support
-curl -fsSL https://finnie-1258344699.cos.ap-guangzhou.myqcloud.com/octop/install.sh | bash -s -- --extras channels-feishu
+# Download Playwright Chromium for browser automation (skipped if a system Chrome/Chromium is already present)
+curl -fsSL https://download.octop.cloud/octop/scripts/install.sh | bash -s -- --extras browser
 ```
 
-См. [scripts/README.md](scripts/README.md) для всех опций (`--version`, `--from-source`, `--mirror`, Windows flags).
+Все варианты установки, включая `--version`, `--from-source`, `--mirror` и параметры для Windows, описаны в [scripts/README.md](scripts/README.md).
 
-**Desktop app** — артефакты с [GitHub Releases](https://github.com/TencentCloud/Octop/releases/latest):
+**Настольное приложение** с графическим интерфейсом работает без терминала. Скачайте сборку для своей платформы из [раздела выпусков на GitHub](https://github.com/TencentCloud/Octop/releases/latest).
 
-| Platform | Artifact |
+| Платформа | Файл |
 |----------|----------|
-| Windows | `Octop-desktop-windows-amd64-<version>.exe` / `Octop-desktop-windows-arm64-<version>.exe` — NSIS |
-| macOS | `Octop-desktop-darwin-arm64-<version>.dmg` / `Octop-desktop-darwin-amd64-<version>.dmg` |
+| Windows | `Octop-desktop-windows-amd64-<version>.exe` (64-разрядная версия) / `Octop-desktop-windows-arm64-<version>.exe` (ARM64) — установщик NSIS |
+| macOS | `Octop-desktop-darwin-arm64-<version>.dmg` (Apple Silicon) / `Octop-desktop-darwin-amd64-<version>.dmg` (Intel) |
 | Linux | `Octop-desktop-linux-amd64-<version>.tar.gz` / `Octop-desktop-linux-arm64-<version>.tar.gz` |
-| FnOS NAS | `Octop-fnos-docker-<version>.fpk` / `Octop-fnos-native-<version>.fpk` — через App Center |
+| FnOS NAS | `Octop-fnos-docker-lite-<version>.fpk` (облегчённый образ) / `Octop-fnos-docker-<version>.fpk` (полный образ с рабочим столом, OCR и локальными моделями) / `Octop-fnos-native-amd64-<version>.fpk` (x86_64 без Docker) / `Octop-fnos-native-arm64-<version>.fpk` (вариант для ARM64 без Docker). Устанавливайте через App Center |
 
-См. [desktop/README.md](desktop/README.md) и [fnos/README.md](fnos/README.md).
+Из дополнительных компонентов установщики настольного приложения включают только `browser`. Управление рабочим столом, распознавание текста (OCR) и локальное построение эмбеддингов доступны в образе Docker с тегом `:<version>-full`.
 
-**Alternative — PyPI**:
+Настольная оболочка описана в [desktop/README.md](desktop/README.md), а сборка пакетов для FnOS — в [fnos/README.md](fnos/README.md).
+
+**Установка из PyPI** подойдёт, если вы сами управляете окружением Python.
 
 ```bash
 pip install octop
-# optional: pip install "octop[browser]"
-# optional local ONNX embedding: pip install "octop[local-embedding]"
+# optional local ONNX embedding model cache (Models → Local): pip install "octop[local-embedding]"
+# Downloads catalog weights under ~/.octop/embedding_models; not chat, not Memory.
+# Browser automation uses the bundled Playwright package; install Chromium via the installer --extras browser,
+# the dashboard, or: python -m playwright install chromium
 ```
 
-Из source checkout с uv:
+В локальной копии репозитория можно использовать uv.
 
 ```bash
 uv sync --extra local-embedding
 ```
 
-### 2. Initialize
+### 2. Первоначальная настройка
 
 ```bash
 octop init
 ```
 
-Интерактивный wizard создаёт SQLite, JWT secret и первого admin в `~/.octop/`.
+Интерактивный мастер создаст в `~/.octop/` базу данных SQLite, секретный ключ JWT и первую учётную запись администратора.
 
-### 3. Run
+### 3. Запуск
 
 ```bash
 # Foreground (API + Web dashboard)
@@ -254,89 +278,104 @@ octop run --host 0.0.0.0 --port 8088
 octop service start
 ```
 
-Откройте **http://127.0.0.1:8088**. В Docker первый init генерирует случайный admin password (в `/data/.octop/credential.txt`), если не задан `OCTOP_DEFAULT_PASSWORD`. Interactive `octop init` просит пароль (≥8 символов, буквы и цифры).
+Откройте **http://127.0.0.1:8088**. В Docker при первом запуске с допустимым значением `OCTOP_DEFAULT_PASSWORD` учётная запись администратора создаётся автоматически. Данные для входа записываются в `/data/.octop/credential.txt`. Если пароль не задан или отклонён, откройте мастер настройки. Пароль для разблокировки мастера находится в `/data/.octop/octop-login.txt`. При интерактивной настройке через `octop init` или мастер задайте пароль длиной не менее восьми символов, содержащий буквы и цифры.
 
-### Docker (рекомендуется для production)
+### Docker (рекомендуется для рабочей среды)
 
 ```bash
 # Build and start
-docker compose -f docker/docker-compose.yml up -d
+docker compose -f deploy/docker/docker-compose.yml up -d
+
+# China mirror when ghcr.io is unreachable (no local build)
+docker compose -f deploy/docker/docker-compose.cn.yml up -d
 
 # Or build manually
-bash docker/docker_build.sh
+bash deploy/docker/docker_build.sh
 docker run -d \
   -p 8088:8088 \
   -v octop-data:/data/.octop \
   -e HOME=/data \
-  -e OCTOP_DEFAULT_PASSWORD="<strong-password-or-omit-for-random>" \
+  -e OCTOP_DEFAULT_PASSWORD="<strong-password-or-omit-for-setup-wizard>" \
   octop:latest
 ```
 
-Откройте `http://localhost:8088`. Credentials пишутся в `/data/.octop/credential.txt`. Username можно задать через `OCTOP_ADMIN_USERNAME`.
+Откройте `http://localhost:8088`. Если при первом запуске задан допустимый пароль `OCTOP_DEFAULT_PASSWORD`, Octop создаст учётную запись администратора и запишет данные для входа в `/data/.octop/credential.txt`. Если пароль отсутствует или не соответствует требованиям, учётная запись не создаётся. Завершите настройку в мастере, используя пароль для разблокировки из `/data/.octop/octop-login.txt`. Имя администратора можно задать через `OCTOP_ADMIN_USERNAME`.
 
-> **Password policy:** минимум 8 символов, буквы и цифры.
+Для развёртывания нескольких реплик с общей базой PostgreSQL используйте чарт Helm. Он описан в [deploy/helm/octop/README.md](deploy/helm/octop/README.md) и доступен для установки из `oci://ghcr.io/tencentcloud/octop/charts/octop`.
 
-| Variable | Default | Description |
+> **Требования к паролю** — не менее восьми символов, среди которых есть буквы и цифры.
+
+| Переменная | По умолчанию | Описание |
 |----------|---------|-------------|
-| `OCTOP_PORT` | `8088` | HTTP listen port |
-| `OCTOP_DEFAULT_PASSWORD` | _(unset)_ | First-run admin password (Docker). Unset = random → `credential.txt` |
-| `OCTOP_ADMIN_USERNAME` | `admin` | First-run admin username |
-| `OCTOP_DATA` | `~/.octop` | Host data directory (compose bind mount) |
+| `OCTOP_PORT` | `8088` | Порт для HTTP-запросов |
+| `OCTOP_DEFAULT_PASSWORD` | _не задано_ | Пароль администратора при первом запуске Docker. Если пароль допустим, создаётся учётная запись, иначе запускается мастер настройки |
+| `OCTOP_ADMIN_USERNAME` | `admin` | Имя администратора при первом запуске |
+| `OCTOP_DATA` | `~/.octop` | Каталог данных на хосте, который Compose монтирует в контейнер. Если переменная не задана, используется `~/.octop` пользователя, запустившего команду. При обновлении перенос данных не требуется |
 
-Полный список: [`.env.example`](.env.example).
+Полный список приведён в файле [`.env.example`](.env.example).
 
-## 📑 Contents
+Чтобы открыть панель по пути за обратным прокси (например, `https://example.com/octop/`), пересоберите веб-интерфейс с `VITE_BASE_PATH=/octop/` и настройте прокси так, чтобы он удалял этот префикс (в nginx — `proxy_pass …/;`). По умолчанию сборка рассчитана на размещение в корне домена.
 
-- [Highlights](#-highlights)
-- [Overview](#-overview)
-- [Core Technology](#-core-technology)
-- [Features](#-features)
-- [Roadmap](#-roadmap)
-- [Quick Start](#-quick-start)
-- **Deploy & Use**
-  - [Install options](#-install-options)
-  - [Configuration](#-configuration)
-  - [CLI reference](#-cli-reference)
-  - [Web dashboard](#-web-dashboard)
-  - [Data directory](#-data-directory)
-- **Architecture & Dev**
-  - [Architecture](#-architecture)
-  - [Project layout](#-project-layout)
-  - [Development](#-development)
-- **Project Info**
-  - [Security & privacy](#-security--privacy)
-  - [Contributing](#-contributing)
-  - [Changelog](#-changelog)
-  - [Related projects](#-related-projects)
-  - [WeCom customer group](#-wecom-customer-group-cn)
-  - [License](#-license)
+### Развёртывание в облаке
 
-## 📦 Install options
+<p>
+  <a href="https://buy.cloud.tencent.com/lighthouse?blueprintType=APP_OS&blueprintOfficialId=lhbp-nxq7695q&regionId=1&zone=ap-guangzhou-6&bundleId=bundle_rs_mc_med2_01&loginSet=AUTO_PASSWORD&goodsNum=0&from=lh-console"><img alt="Развернуть на Lighthouse" width="194" height="49" src="docs/assets/deploy-on-lighthouse.png" /></a><br>
+  <a href="https://buy.cloud.tencent.com/cvm?tab=custom&step=1&devPayMode=monthly&regionId=1&zoneId=100007&instanceType=SA9.64XLARGE1152&supportConfidentiality=false&platform=TencentOS&imageId=img-n3gxkolf&systemDiskType=CLOUD_HSSD&systemDiskSize=100&systemDiskBackupQuota=0&isBackup=false&backupDiskType=ALL&backupDiskCustomizeValue=&backupQuotaSegment=1&backupQuota=1&wanIp=0&loginSet=BIND_SSH_KEY&tags=null&templateCreateMode=createLt"><img alt="Развернуть на CVM" width="194" height="49" src="docs/assets/deploy-on-cvm.png" /></a><br>
+  <a href="https://zenith.hosting/host/octop"><img alt="Развернуть с помощью Zenith" width="194" height="49" src="https://cdn.zenith.hosting/buttons/deploy-with-zenith.svg" /></a>
+</p>
 
-| Method | Platform | Description |
+## 📑 Содержание
+
+- [Главное](#-главное)
+- [Обзор](#-обзор)
+- [Технологии](#-технологии)
+- [Возможности](#-возможности)
+- [Планы развития](#-планы-развития)
+- [Быстрый старт](#-быстрый-старт)
+- **Развёртывание и использование**
+  - [Способы установки](#-способы-установки)
+  - [Настройка](#-настройка)
+  - [Справочник по CLI](#-справочник-по-cli)
+  - [Веб-панель](#-веб-панель)
+  - [Каталог данных](#-каталог-данных)
+- **Архитектура и разработка**
+  - [Архитектура](#-архитектура)
+  - [Структура проекта](#-структура-проекта)
+  - [Разработка](#-разработка)
+- **О проекте**
+  - [Безопасность и конфиденциальность](#-безопасность-и-конфиденциальность)
+  - [Участие в разработке](#-участие-в-разработке)
+  - [История изменений](#-история-изменений)
+  - [Связанные проекты](#-связанные-проекты)
+  - [Сообщество](#-сообщество)
+  - [Лицензия](#-лицензия)
+
+## 📦 Способы установки
+
+| Способ | Платформа | Описание |
 |--------|----------|-------------|
-| Remote one-liner | macOS / Linux | `curl …/octop/install.sh \| bash` |
-| Remote one-liner | Windows | `irm …/octop/install.ps1 \| iex` или `install.bat` |
-| Local script | macOS / Linux | `bash scripts/install.sh` |
-| Local script | Windows | `scripts\install.bat` или `install.ps1` |
-| PyPI | Any | `pip install octop` или `pip install "octop[browser]"` |
-| Docker | Any | `docker/docker-compose.yml` |
+| Установка из сети одной командой | macOS / Linux | `curl …/octop/install.sh \| bash` |
+| Установка из сети одной командой | Windows | `irm …/octop/install.ps1 \| iex` или `install.bat` |
+| Локальный скрипт | macOS / Linux | `bash scripts/install.sh` |
+| Локальный скрипт | Windows | `scripts\install.bat` или `install.ps1` |
+| PyPI | Любая | `pip install octop` (можно добавить компоненты, например `local-embedding`) |
+| Docker | Любая | `deploy/docker/docker-compose.yml`, зеркало для Китая — `deploy/docker/docker-compose.cn.yml` |
 
-Скрипты ставят изолированное окружение в `~/.octop/venv` и wrapper `~/.octop/bin/octop` — system Python не трогают.
+Все скрипты установки создают изолированное окружение в `~/.octop/venv` и скрипт запуска `~/.octop/bin/octop`. Системная установка Python остаётся без изменений.
 
-### Upgrade
+### Обновление
 
-`octop update` обновляет только wheel/binary — `~/.octop/` (БД, workspaces, secrets, `config.json`) сохраняется:
+Команда `octop update` заменяет только пакет wheel или исполняемый файл. База данных, рабочие пространства, секреты и файл `config.json` в каталоге `~/.octop/` сохраняются.
 
 ```bash
 octop update          # fetch and install the latest octop, then restart the service if one is registered
 ```
 
-Схема мигрирует при следующем boot; `octop init` — только если wizard просит. Перед cross-version upgrade делайте `octop backup`.
+Схема базы данных обновляется автоматически при следующем запуске. Выполняйте `octop init` только в том случае, если мастер попросит провести миграцию. Перед переходом на другую версию всегда создавайте резервную копию (`octop backup`).
 
-## ⚙️ Configuration
+## ⚙ Настройка
 
-Всё runtime-состояние в `~/.octop/`. Управляйте через CLI или правьте файлы.
+Всё состояние Octop хранится в `~/.octop/`. Управлять им можно через CLI или напрямую редактируя файлы.
 
 ```bash
 # LLM providers and models
@@ -358,120 +397,146 @@ octop cron create --help
 octop user list
 ```
 
-### Supported LLM providers
+### Поддерживаемые провайдеры языковых моделей
 
-OpenAI-compatible APIs, DashScope (Qwen), Ollama и другие presets — настраиваются per agent в dashboard или через `octop provider`.
+Для каждого агента можно настроить совместимый с OpenAI API, DashScope (Qwen), Ollama или другое готовое подключение. Используйте веб-панель или команду `octop provider`.
 
-### Supported channels
+### Поддерживаемые каналы связи
 
-| Channel | Credentials |
+| Канал | Данные для подключения |
 |---------|-------------|
-| **Feishu** | App ID, App Secret |
-| **DingTalk** | App Key, App Secret |
-| **QQ** | Bot AppID, Token |
-| **Discord** | Bot Token |
-| **WeCom** | Corp ID, Agent Secret |
-| **Web Dashboard** | Enabled by default |
+| **Feishu** | Идентификатор и секрет приложения (App ID и App Secret) |
+| **DingTalk** | Ключ и секрет приложения (App Key и App Secret) |
+| **QQ** | Идентификатор приложения бота (AppID) и токен |
+| **WeChat** | Привязка по QR-коду или учётные данные. [Инструкция для CLI](docs/cli.md) |
+| **Telegram** | Токен бота |
+| **Discord** | Токен бота. По умолчанию разрешены все доступные каналы. Можно задать списки разрешённых каналов и личных чатов. [Настройка и проверка](docs/discord-channel.md) |
+| **WeCom** | Идентификатор организации (Corp ID) и секрет агента (Agent Secret) |
+| **Веб-панель** | Включена по умолчанию |
 
-## 📖 CLI reference
+Через шлюз доступны и другие варианты, например Yuanbao, Xiaoyi и MQTT. См. настройки каналов в веб-панели или CLI.
 
-| Command | Description |
+### Поддерживаемые коннекторы
+
+В Octop встроены коннекторы OAuth и MCP для Tencent Docs, Tencent Meeting, Notion, TickTick, OpenAlex, Feishu CLI, WeCom CLI, Agent Mail, Obsidian, WeKnora, Dify и других сервисов. Названия и описания доступны на английском (`en`) и китайском (`zh`) языках.
+
+Полный каталог, способы аутентификации и режимы MCP приведены в **[docs/connectors.md](docs/connectors.md)**. Собственные MCP-серверы можно добавить в веб-панели.
+
+## 📖 Справочник по CLI
+
+| Команда | Назначение |
 |---------|-------------|
-| `octop init` | Bootstrap `~/.octop/` (DB, admin, JWT secret) |
-| `octop run` | Start Octop in the foreground |
-| `octop service start` | Install and start as a system service |
-| `octop service stop` | Stop the system service |
-| `octop agent` | Create, list, start/stop agents |
-| `octop channel` | Install and manage IM channels |
-| `octop chats` | REPL and session management |
-| `octop acp` | Stdio ACP server for IDE integration |
-| `octop cron` | Manage scheduled tasks |
-| `octop models` | Provider presets and model resolution |
-| `octop skills` | Enable/disable per-agent skills |
-| `octop plugin` | Install and manage third-party plugins |
-| `octop backup` | Export / restore backups |
-| `octop clean` | Remove CLI state or wipe `~/.octop/` |
-| `octop update` | Check for and install updates |
+| `octop init` | Подготовить `~/.octop/`, создать базу данных, учётную запись администратора и секретный ключ JWT |
+| `octop run` | Запустить Octop на переднем плане |
+| `octop service start` | Установить и запустить Octop как системную службу |
+| `octop service stop` | Остановить системную службу |
+| `octop agent` | Создавать агентов, просматривать их список, запускать и останавливать их |
+| `octop channel` | Подключать и настраивать каналы мессенджеров |
+| `octop chats` | Работать в интерактивной консоли (REPL) и управлять сеансами |
+| `octop acp` | Запустить ACP-сервер с обменом через стандартные потоки ввода и вывода для интеграции с IDE |
+| `octop cron` | Управлять заданиями по расписанию |
+| `octop models` | Просматривать настройки провайдеров и определять используемую модель |
+| `octop skills` | Включать и отключать навыки для каждого агента |
+| `octop plugin` | Устанавливать сторонние плагины и управлять ими |
+| `octop backup` | Экспортировать резервные копии и восстанавливать данные из них |
+| `octop migrate` | Перенести настройки OpenClaw или Hermes Agent в эксперта Octop |
+| `octop clean` | Удалить данные состояния CLI или полностью очистить `~/.octop/` |
+| `octop memory list` | Показать запущенных агентов, память которых можно обслужить. База данных не изменяется |
+| `octop memory slim [--agent ID]` | Через работающий сервер создать резервную копию и уменьшить размер базы памяти SQLite. Используется указанный агент, иначе появится запрос на выбор по номеру. Ход операции отображается в терминале и веб-панели. [Подробнее](docs/memory-slim.md) |
+| `octop memory slim --all` | По очереди обслужить память всех подходящих запущенных агентов с отображением хода операции для каждого. При первой ошибке выполнение остановится |
+| `octop update` | Проверить наличие обновлений и установить их |
 
-Полный справочник: **[docs/cli.md](docs/cli.md)**.
+В чате веб-панели после входа или в локальном чате CLI команда `/memory slim` объясняет, как будет обслуживаться память текущего агента.
+Команда `/memory slim --all` показывает список ваших агентов, для которых доступна эта операция. Ознакомьтесь с последствиями и добавьте флаг `--confirm`, чтобы начать.
+Для просмотра хода операции и результатов используйте `/memory status`. Чат доступен до подтверждения и запуска обслуживания.
+Обслуживание через внешние мессенджеры пока отключено, поскольку требуется проверка прав отправителя.
 
-## 🖥️ Web dashboard
+Полный справочник доступен в **[docs/cli.md](docs/cli.md)**.
 
-После `octop run` откройте **http://127.0.0.1:8088**.
+## 🖥 Веб-панель
+
+После запуска `octop run` откройте **http://127.0.0.1:8088**.
 
 <p align="center">
-  <img src="docs/assets/readme-chat.png" alt="Octop Web Dashboard" width="800" />
+  <img src="docs/assets/readme-chat.png" alt="Веб-панель Octop" width="800" />
 </p>
 
-- **Chat** — real-time диалог с агентами
-- **Agents** — создание агентов, experts / MBTI, providers
-- **Connectors** — OAuth apps и MCP gateways
-- **Channels** — настройка IM
-- **Cron** — визуальное управление cron
-- **Knowledge base** — корпуса документов и semantic retrieval
-- **Plugins** — установка и конфигурация плагинов
-- **ACP** — outbound coding-agent runners
-- **Settings** — users, security, TLS, system
+- **Чат** — общение с экспертами и командами в реальном времени.
+- **Облако** — обзор парка серверов Tencent CVM, метрики экземпляров и встроенный эксперт по эксплуатации.
+- **Эксперты** — создание экспертов, выбор шаблонов и характеров MBTI, обмен экспертами, их публикация и настройка провайдеров.
+- **AgentTeams** *(бета)* — координатор и участники команды для многоэтапных задач.
+- **Коннекторы** — приложения OAuth и шлюзы MCP.
+- **Каналы** — подключение мессенджеров.
+- **Cron** — наглядное управление заданиями по расписанию.
+- **База знаний** — управление коллекциями документов, семантический поиск и общий доступ в рамках одной установки. Чтобы увидеть исходные фрагменты каждого родительского отрывка, нажмите на число дочерних фрагментов документа или выберите **Segments** в окне предварительного просмотра. Поиск находит совпадения в дочерних фрагментах, а граф использует соответствующие родительские отрывки. Чтобы применить новые границы фрагментов к существующим документам, проиндексируйте их заново.
+- **Плагины** — установка, включение и настройка плагинов.
+- **Удалённый рабочий стол** — просмотр экрана и управление вводом из веб-панели в реальном времени.
+- **ACP** — настройка запуска внешних агентов для программирования.
+- **Настройки** — пользователи, безопасность, TLS, система.
+- **Темы** — единый интерфейс для всей установки. Откройте **Application Settings → Themes** ([docs/themes.md](docs/themes.md)).
 
-API docs: **http://127.0.0.1:8088/api/docs** (по умолчанию выкл. — `"enable_api_docs": true` в `config.json`)
+Интерактивная документация API доступна по адресу **http://127.0.0.1:8088/api/docs**. По умолчанию она отключена. Чтобы её включить, задайте `"enable_api_docs": true` в файле `config.json`.
 
-## 📁 Data directory
+## 📁 Каталог данных
 
 ```
-~/.octop/                          ← install & data root
-├── config.json                    # process config (optional database section)
-├── octop.db                       # SQLite — users, agents, channels, cron, …
-├── secrets/                       # JWT secret, channel tokens
-├── agents/<agent_id>/             # per-agent workspace (SOUL.md, skills, …)
-├── security/tool_guard/           # shell command allow/deny rules
-├── logs/                          # runtime logs
-├── venv/                          # uv-managed Python (installer layout)
-└── bin/octop                      # PATH wrapper → venv/bin/octop
+~/.octop/                          ← корневой каталог установки и данных
+├── config.json                    # настройки процесса, в том числе необязательный раздел database
+├── octop.db                       # SQLite — пользователи, агенты, каналы, cron и другие данные
+├── secrets/                       # секретный ключ JWT и токены каналов
+├── themes/<id>/                   # пользовательские темы (theme.json и статические файлы)
+├── agents/<agent_id>/             # рабочее пространство агента (SOUL.md, навыки и другие файлы)
+├── security/tool_guard/           # правила разрешения и запрета команд оболочки
+├── logs/                          # журналы работы
+├── venv/                          # окружение Python под управлением uv при установке скриптом
+└── bin/octop                      # скрипт запуска в PATH → venv/bin/octop
 ```
 
-Control plane может использовать PostgreSQL — `database` в `config.json`, или `OCTOP_DATABASE_*` / wizard. С PostgreSQL память агента по умолчанию переиспользует тот же DSN; для file-based memory: `"memory": { "backend": { "type": "sqlite" } }`. См. [docs/configuration.md](docs/configuration.md) и [docs/adr/002-database-backends.md](docs/adr/002-database-backends.md).
+В качестве управляющей базы данных можно использовать PostgreSQL. Для этого настройте раздел `database` в `config.json`, переменные `OCTOP_DATABASE_*` или воспользуйтесь мастером первоначальной настройки. При работе с PostgreSQL память агентов по умолчанию использует ту же строку подключения (DSN), а для каждого агента создаётся отдельная схема. Чтобы оставить память в файлах, задайте `"memory": { "backend": { "type": "sqlite" } }` в конфигурации агента. См. [docs/configuration.md](docs/configuration.md) и [docs/adr/002-database-backends.md](docs/adr/002-database-backends.md).
 
-## 🏗️ Architecture
+Переменные окружения и файл `config.json` описаны в [docs/configuration.md](docs/configuration.md). Если серверу недоступен общий каталог, можно развернуть собственный каталог плагинов и экспертов. Его HTTP-интерфейс описан в [docs/private-market.md](docs/private-market.md). Настройку частного каталога навыков, совместимого со SkillHub, см. в [docs/skill-market.md](docs/skill-market.md) (`SKILL_MARKET_ORIGIN`).
+
+## 🏗 Архитектура
 
 ```
 OctopServer
- ├─ DatabasePool            SQLite (WAL) or PostgreSQL
- ├─ SharedServices       DI root — every repo + config
- ├─ ExpertCatalog        scans agents/experts/library/ at boot
+ ├─ DatabasePool            SQLite (WAL) или PostgreSQL
+ ├─ SharedServices       точка сборки зависимостей — все репозитории и конфигурация
+ ├─ ExpertCatalog        просмотр infra/agents/experts/library/ при запуске
  ├─ UserManager
- │   └─ HarnessAgentManager (per user)
- │       └─ AgentRuntime (per agent)
- │           ├─ HarnessAgent      Agent runtime (harness-agent)
- │           ├─ HarnessProcessor  IM / UI / cron entry point
- │           ├─ ChannelManager    IM connections (harness-gateway)
+ │   └─ HarnessAgentManager (для каждого пользователя)
+ │       └─ AgentRuntime (для каждого агента)
+ │           ├─ HarnessAgent      среда выполнения агента (octop-harness)
+ │           ├─ HarnessProcessor  точка входа для мессенджеров, интерфейса и cron
+ │           ├─ ChannelManager    подключения мессенджеров (octop-gateway)
  │           └─ CronManager       APScheduler
- └─ FastAPI app (uvicorn)
+ └─ Приложение FastAPI (uvicorn)
 ```
 
-Один процесс. Restart восстанавливает состояние из control-plane БД.
+Все компоненты работают в одном процессе. При перезапуске состояние восстанавливается из управляющей базы данных. По умолчанию это локальная SQLite, при необходимости можно выбрать PostgreSQL.
 
-См. [docs/architecture.md](docs/architecture.md), [docs/adr/001-single-process-model.md](docs/adr/001-single-process-model.md), [docs/adr/002-database-backends.md](docs/adr/002-database-backends.md).
+См. [docs/architecture.md](docs/architecture.md), [docs/adr/001-single-process-model.md](docs/adr/001-single-process-model.md) и [docs/adr/002-database-backends.md](docs/adr/002-database-backends.md).
 
-## 📁 Project layout
+## 📁 Структура проекта
 
 ```
 src/octop/
-  config.py    env-var config
-  launch.py    OctopServer boot + uvicorn
-  infra/       business core (agents, gateway, cron, db, users, …)
-  api/         HTTP layer — FastAPI app, routers, JWT, SSE
-  cli/         CLI layer — Click commands
-  dashboard/   built React SPA (wheel artifact)
+  config.py    настройки из переменных окружения
+  launch.py    запуск OctopServer и uvicorn
+  infra/       основная логика (агенты, шлюз, cron, база данных, пользователи и т. д.)
+  api/         HTTP-интерфейс — приложение FastAPI, маршрутизаторы, JWT, SSE
+  cli/         командная строка на базе Click
+  dashboard/   собранное одностраничное приложение React в составе пакета wheel
 
-dashboard/     frontend source (Vite) — edit here, run make build-frontend
+packages/dashboard/   исходный код веб-панели (Vite) — редактируйте здесь, затем выполните make build-frontend
 
-docker/        Docker Compose, entrypoint, build & deploy scripts
-tests/         unit/ + integration/
+deploy/        Docker (deploy/docker) и чарт Helm для Kubernetes (deploy/helm/octop)
+tests/         модульные (unit/) и интеграционные (integration/) тесты
 ```
 
-## 🛠️ Development
+## 🛠 Разработка
 
-**Prerequisites:** Python 3.12+, Node 18+, [uv](https://docs.astral.sh/uv/)
+**Необходимые инструменты** — Python 3.12+, Node.js 20+, pnpm 12 и [uv](https://docs.astral.sh/uv/).
 
 ```bash
 # Backend
@@ -481,62 +546,85 @@ make all              # format-all + lint + typecheck + test (ship bar)
 # Frontend (separate terminal)
 make dev-frontend     # Vite dev server on :5173 (override with VITE_DEV_PORT)
 make build-frontend   # production build → src/octop/dashboard/
-cd dashboard && npx tsc -b
+pnpm --filter octop-dashboard run typecheck
 ```
 
-Отдельные targets: `make test`, `make lint`, `make typecheck`, `make format`.
+Отдельные проверки и форматирование можно запустить командами `make test`, `make lint`, `make typecheck` и `make format`.
 
-## 🔒 Security & privacy
+## 🔒 Безопасность и конфиденциальность
 
-- **Local-first**: config, чаты, workspaces и credentials в `~/.octop/` на вашей машине.
-- **Multi-user isolation**: JWT с per-user агентами и workspaces.
-- **PII redaction & tool approval**: чувствительные данные редактируются; рискованные tools/shell требуют approval.
-- **Tool guardrails**: редактируемые правила shell в `~/.octop/security/tool_guard/`.
-- **No vendor lock-in**: меняйте LLM providers, storage и channels без переписывания агентов.
+- **Локальное хранение.** Настройки, чаты, рабочие пространства и учётные данные находятся в каталоге `~/.octop/` на вашем компьютере.
+- **Изоляция пользователей.** Аутентификация по JWT, отдельные агенты и рабочие пространства для каждого пользователя.
+- **Скрытие персональных данных и подтверждение действий.** Конфиденциальные данные скрываются перед передачей за пределы рабочего пространства. Для потенциально опасных инструментов и команд оболочки правила защиты требуют явного подтверждения.
+- **Ограничения для инструментов.** Правила выполнения команд оболочки можно изменить в `~/.octop/security/tool_guard/`.
+- **Свобода выбора сервисов.** Можно менять провайдеров языковых моделей, хранилища и каналы связи без переработки агентов.
 
-## 🤝 Contributing
+## 🤝 Участие в разработке
 
-Контрибьюции приветствуются:
+Будем рады вашей помощи!
 
-1. Fork репозитория
-2. Feature branch (`git checkout -b feature/amazing-feature`)
-3. Перед PR: `make all` (backend) или `make check-all` (full stack)
-4. Откройте Pull Request
+1. Создайте форк репозитория.
+2. Создайте ветку для изменений (`git checkout -b feature/amazing-feature`).
+3. Перед отправкой выполните `make all` для проверки серверной части или `make check-all` для проверки всего проекта.
+4. Откройте pull request.
 
-См. [CONTRIBUTING.md](CONTRIBUTING.md). Security: [SECURITY.md](SECURITY.md). Конвенции: [AGENTS.md](AGENTS.md).
+Подробная инструкция приведена в [CONTRIBUTING.md](CONTRIBUTING.md). О том, как сообщить о проблеме безопасности, читайте в [SECURITY.md](SECURITY.md).
 
-## 📋 Changelog
+Границы модулей и соглашения о стиле кода описаны в [AGENTS.md](AGENTS.md).
 
-См. [CHANGELOG.md](CHANGELOG.md).
+## 📋 История изменений
 
-## 🔗 Related projects
+История выпусков доступна в [CHANGELOG.md](CHANGELOG.md).
 
-| Project | Description |
+## 🔗 Связанные проекты
+
+### Официальные проекты
+
+| Проект | Описание |
 |---------|-------------|
-| harness-agent | Agent runtime — model routing, tools, skills, checkpointing |
-| harness-gateway | Multi-platform IM channel bridge |
-| harness-memory | Hierarchical recall and FTS search |
-| harness-browser | CDP browser automation with persistent profiles |
+| [Octop Harness](https://github.com/TencentCloud/octop-harness) | Среда выполнения агентов, выбор моделей, инструменты, навыки и контрольные точки |
+| [Octop Gateway](https://github.com/TencentCloud/octop-gateway) | Шлюз для подключения разных мессенджеров |
+| [Octop Memory](https://github.com/TencentCloud/octop-memory) | Иерархический и полнотекстовый поиск по памяти |
+| [Octop Browser](https://github.com/TencentCloud/octop-browser) | Автоматизация браузера через CDP с сохранением профилей |
+| [Octop Pet](https://github.com/jubaoliang/OctopPet) | Виртуальный питомец Octop на рабочем столе |
+| [Octop Marketplace](https://github.com/jubaoliang/OctopMarketplace) | Каталог расширений Octop |
+| [OctopBot](https://github.com/jubaoliang/OctopBot) | Мобильное приложение для работы с Octop на iOS и Android |
 
-> Эти `harness-*` проекты готовятся к open-source; ссылки появятся после публикации.
+### Проекты сообщества
 
-## 💬 WeCom Customer Group (CN)
+| Проект | Описание |
+|---------|-------------|
+| [OctopLink](https://github.com/DingXiaoWu0512/OctopLink) | Клиент для HarmonyOS от сообщества. Приложение на ArkTS с потоковым выводом сообщений в чате, рабочим пространством и памятью |
 
-Для WeCom support group отсканируйте:
+## 💬 Сообщество
+
+- **Discord** — присоединяйтесь к англоязычному сообществу на [discord.gg/QnWdhJxq9h](https://discord.gg/QnWdhJxq9h).
+
+### WeChat
+
+Найдите **腾讯Octop** в WeChat или отсканируйте код ниже.
 
 <p align="center">
-  <img src="docs/assets/qrcode.png" alt="WeCom customer group QR code" width="220" />
+  <img src="docs/assets/wechat-octop.png" alt="Поиск 腾讯Octop в WeChat" width="480" />
 </p>
 
-> Отсканируйте QR-код, чтобы вступить в группу. По вопросам обращайтесь к admin группы.
+### Группа поддержки в WeCom (на китайском языке)
 
-## 📄 License
+Чтобы вступить в группу поддержки пользователей в WeCom, отсканируйте QR-код.
 
-Проект под [MIT License](LICENSE).
+<p align="center">
+  <img src="docs/assets/qrcode.png" alt="QR-код группы поддержки в WeCom" width="220" />
+</p>
 
-## ✨ Contributors
+> Вступить в группу можно по QR-коду. Если у вас есть вопросы или нужна помощь, обратитесь напрямую к администратору группы.
 
-Спасибо всем контрибьюторам:
+## 📄 Лицензия
+
+Проект распространяется на условиях [лицензии MIT](LICENSE).
+
+## ✨ Участники проекта
+
+Спасибо всем, кто помогает развивать Octop!
 
 <a href="https://github.com/tencentcloud/octop/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=tencentcloud/octop" />

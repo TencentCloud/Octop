@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from octop_gateway.models import ChannelSubject
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, now_ts, sql_in_placeholders
+from octop.infra.utils.weixin_context import (
+    merge_weixin_context_token,
+    selected_weixin_token,
+    with_weixin_send_token,
+)
 
 
 def _decode_metadata(raw: str | None) -> dict[str, Any] | None:
@@ -26,6 +31,14 @@ def _encode_metadata(meta: dict[str, Any] | None) -> str | None:
     if not meta:
         return None
     return json.dumps(meta, ensure_ascii=False)
+
+
+def virtual_dm_channel(session_key: str, *, agent_id: str, user_id: int) -> str | None:
+    """Only canonical, user-scoped dashboard and CLI keys identify a local DM."""
+    for channel in ("dashboard", "cli"):
+        if session_key == f"{agent_id}:{channel}:{user_id}:dm":
+            return channel
+    return None
 
 
 def _backfill_channel_fields(
@@ -79,7 +92,7 @@ class SessionRow:
             channel_metadata=metadata,
         )
         channel_id = r["channel_id"]
-        return cls(
+        session = cls(
             id=r["id"],
             session_key=r["session_key"],
             agent_id=r["agent_id"],
@@ -94,6 +107,22 @@ class SessionRow:
             channel_id=str(channel_id) if channel_id else None,
             unread_count=int(r["unread_count"]),
         )
+        # Older cross-channel rebinds copied an IM route into a local DM.
+        # Correct existing rows on read, including jobs that never rebind again.
+        local = virtual_dm_channel(
+            session.session_key, agent_id=session.agent_id, user_id=session.user_id
+        )
+        if local and session.channel_type != local:
+            return replace(
+                session,
+                channel_type=local,
+                chat_type="dm",
+                channel_subject_id=str(session.user_id),
+                channel_chat_type="dm",
+                channel_metadata={"channel_type": local, "user_id": session.user_id},
+                channel_id=None,
+            )
+        return session
 
     def to_channel_subject(self) -> ChannelSubject:
         meta = dict(self.channel_metadata or {})
@@ -144,6 +173,15 @@ class SessionRepo:
         )
         ts = now_ts()
         with self._db.transaction() as conn:
+            current = conn.execute(
+                "SELECT channel_metadata FROM sessions WHERE session_key = ?",
+                (session_key,),
+            ).fetchone()
+            if current is not None:
+                metadata = merge_weixin_context_token(
+                    _decode_metadata(current["channel_metadata"]),
+                    metadata,
+                )
             conn.execute(
                 "INSERT INTO sessions(session_key, agent_id, user_id, channel_type, "
                 "chat_type, thread_id, updated_at, channel_subject_id, channel_chat_type, "
@@ -170,6 +208,87 @@ class SessionRepo:
                 ),
             )
 
+    def remember_weixin_context_token(
+        self,
+        *,
+        agent_id: str,
+        subject_id: str,
+        token: str,
+        token_ms: int,
+    ) -> None:
+        """Store a newer iLink send token on matching WeChat sessions.
+
+        A session that already holds a newer token is left unchanged.
+        """
+        cleaned = token.strip()
+        if not cleaned or token_ms <= 0 or not agent_id or not subject_id:
+            return
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT session_key, channel_metadata FROM sessions "
+                "WHERE agent_id = ? AND channel_type = 'weixin' AND channel_subject_id = ?",
+                (agent_id, subject_id),
+            ).fetchall()
+            for row in rows:
+                current = _decode_metadata(row["channel_metadata"]) or {}
+                merged = merge_weixin_context_token(
+                    current,
+                    with_weixin_send_token(current, cleaned, token_ms),
+                )
+                if not selected_weixin_token(merged, cleaned, token_ms):
+                    continue
+                conn.execute(
+                    "UPDATE sessions SET channel_metadata = ?, updated_at = ? WHERE session_key = ?",
+                    (_encode_metadata(merged), now_ts(), row["session_key"]),
+                )
+
+    def list_dm_by_binding(
+        self, *, agent_id: str, channel_type: str, channel_id: str
+    ) -> list[SessionRow]:
+        """Direct chats currently bound to this channel, newest first."""
+        if not agent_id or not channel_type or not channel_id:
+            return []
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM sessions WHERE agent_id = ? AND channel_type = ? "
+                "AND channel_chat_type = ? AND channel_id = ? ORDER BY updated_at DESC",
+                (agent_id, channel_type, "dm", channel_id),
+            ).fetchall()
+        # Legacy virtual bindings can still match the stored IM columns.
+        return [
+            session
+            for r in rows
+            if (session := SessionRow.from_row(r)).channel_type == channel_type
+        ]
+
+    def assign_dm_channel(self, *, agent_id: str, channel_type: str, channel_id: str) -> None:
+        """Point this expert's direct-message sessions at the current binding.
+
+        One expert keeps a single row per channel kind. Saving that row rewrites
+        ``channel_id`` on its ``dm`` sessions. Group sessions and
+        ``channel_metadata`` stay as the platform sent them.
+        """
+        if not agent_id or not channel_type or not channel_id:
+            return
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE sessions SET channel_id = ?, updated_at = ? "
+                "WHERE agent_id = ? AND channel_type = ? AND channel_chat_type = ?",
+                (channel_id, now_ts(), agent_id, channel_type, "dm"),
+            )
+
+    def clear_dm_channel(self, *, agent_id: str, channel_type: str, channel_id: str) -> None:
+        """Drop a deleted binding from direct-message sessions of that kind."""
+        if not agent_id or not channel_type or not channel_id:
+            return
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE sessions SET channel_id = NULL, updated_at = ? "
+                "WHERE agent_id = ? AND channel_type = ? AND channel_chat_type = ? "
+                "AND channel_id = ?",
+                (now_ts(), agent_id, channel_type, "dm", channel_id),
+            )
+
     def set_thread(self, session_key: str, thread_id: str) -> None:
         with self._db.transaction() as conn:
             conn.execute(
@@ -189,6 +308,15 @@ class SessionRepo:
         with self._db.transaction() as conn:
             conn.execute("DELETE FROM sessions WHERE thread_id = ?", (thread_id,))
 
+    def delete_virtual_for_user_thread(self, thread_id: str, user_id: int) -> None:
+        """Unbind dashboard/CLI sessions pointing at an archived thread (preserve IM sessions)."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "DELETE FROM sessions "
+                "WHERE thread_id = ? AND user_id = ? AND channel_type IN ('dashboard', 'cli')",
+                (thread_id, user_id),
+            )
+
     def increment_unread(self, session_key: str, *, delta: int = 1) -> None:
         with self._db.transaction() as conn:
             conn.execute(
@@ -201,6 +329,13 @@ class SessionRepo:
             conn.execute(
                 "UPDATE sessions SET unread_count = 0 WHERE thread_id = ?",
                 (thread_id,),
+            )
+
+    def clear_unread_for_user_thread(self, thread_id: str, user_id: int) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE sessions SET unread_count = 0 WHERE thread_id = ? AND user_id = ?",
+                (thread_id, user_id),
             )
 
     def clear_unread_for_agent(self, agent_id: str, user_id: int) -> None:

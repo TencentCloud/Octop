@@ -93,6 +93,8 @@ def test_feishu_prepare_avoids_external_env(
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
     monkeypatch.setenv("LARKSUITE_CLI_APP_ID", "should-be-cleared")
     monkeypatch.setenv("LARKSUITE_CLI_APP_SECRET", "should-be-cleared")
+    monkeypatch.setenv("LARKSUITE_CLI_DATA_DIR", str(tmp_path / "host-data"))
+    monkeypatch.setenv("LARKSUITE_CLI_FUTURE_TOKEN", "leak")
     monkeypatch.setattr(
         "octop.infra.connectors.gateway.adapters.feishu_cli.resolve_binary",
         lambda _name: fake_bin_path("lark-cli"),
@@ -139,8 +141,17 @@ def test_feishu_prepare_avoids_external_env(
     )
     assert "LARKSUITE_CLI_APP_ID" not in env
     assert "LARKSUITE_CLI_APP_SECRET" not in env
+    assert "LARKSUITE_CLI_FUTURE_TOKEN" not in env
     assert Path(env["LARKSUITE_CLI_CONFIG_DIR"]).is_relative_to(tmp_path)
-    assert len(calls) == 1
+    data_dir = Path(env["LARKSUITE_CLI_DATA_DIR"])
+    assert data_dir == Path(env["LARKSUITE_CLI_CONFIG_DIR"]) / "keychain"
+    assert data_dir.is_dir()
+    assert data_dir != (tmp_path / "host-data").resolve()
+    other = feishu_cli._prepare_env(  # noqa: SLF001
+        {"app_id": "cli_x", "app_secret": "sec", "instance_id": "i2"}
+    )
+    assert Path(other["LARKSUITE_CLI_DATA_DIR"]) != data_dir
+    assert len(calls) == 2
     assert calls[0]["app_id"] == "cli_x"
     assert calls[0]["default_as"] == "bot"
 
@@ -149,6 +160,9 @@ def test_wecom_doc_invokes_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     captured: dict[str, Any] = {}
 
     monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    monkeypatch.setenv("WECOM_CLI_ACCESS_TOKEN", "host-token")
+    monkeypatch.setenv("WECOM_CLI_FUTURE_TOKEN", "leak")
+    monkeypatch.setenv("WECOM_CLI_CONFIG_DIR", str(tmp_path / "host-wecom"))
     monkeypatch.setattr(
         "octop.infra.connectors.gateway.adapters.wecom_cli.resolve_binary",
         lambda _name: fake_bin_path("wecom-cli"),
@@ -183,15 +197,38 @@ def test_wecom_doc_invokes_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     )
     out = wecom_cli.call_tool(
         {"bot_id": "b1", "bot_secret": "s1", "instance_id": "inst1"},
-        "doc",
-        {"method": "create_doc", "args": {"doc_type": 3}},
+        "wecom",
+        {"args": "doc create --json '{\"doc_type\": 3}'"},
     )
     assert out == '{"ok":true}'
-    assert captured["argv"][:3] == [fake_bin_path("wecom-cli"), "doc", "create_doc"]
-    assert json.loads(captured["argv"][3]) == {"doc_type": 3}
+    assert captured["argv"] == [
+        fake_bin_path("wecom-cli"),
+        "doc",
+        "create",
+        "--json",
+        '{"doc_type": 3}',
+    ]
     assert "WECOM_CLI_CONFIG_DIR" in (captured["env"] or {})
+    assert "WECOM_CLI_ACCESS_TOKEN" not in (captured["env"] or {})
+    assert "WECOM_CLI_FUTURE_TOKEN" not in (captured["env"] or {})
     cfg = Path(str((captured["env"] or {})["WECOM_CLI_CONFIG_DIR"]))
     assert cfg.is_relative_to(tmp_path)
+    assert cfg.name == "inst1"
+    assert cfg != (tmp_path / "host-wecom").resolve()
+    wecom_cli.call_tool(
+        {"bot_id": "b1", "bot_secret": "s1", "instance_id": "inst2"},
+        "wecom",
+        {"args": "meeting list --begin-time '2026-12-28 00:00:00'"},
+    )
+    assert captured["argv"] == [
+        fake_bin_path("wecom-cli"),
+        "meeting",
+        "list",
+        "--begin-time",
+        "2026-12-28 00:00:00",
+    ]
+    other = Path(str((captured["env"] or {})["WECOM_CLI_CONFIG_DIR"]))
+    assert other != cfg and other.name == "inst2"
     assert (cfg / "bot.enc").is_file()
     assert (cfg / "mcp_config.enc").is_file()
 
@@ -302,12 +339,7 @@ def test_probe_requires_bot_even_when_default_as_user(
 
 
 def test_tool_counts() -> None:
-    assert {t["name"] for t in wecom_cli.list_tools()} == {
-        "doc",
-        "schedule",
-        "msg",
-        "help",
-    }
+    assert {t["name"] for t in wecom_cli.list_tools()} == {"wecom"}
     assert {t["name"] for t in feishu_cli.list_tools()} == {
         "doc",
         "base",
@@ -471,4 +503,18 @@ def test_humanize_rejects_bot_as_for_user_only_commands() -> None:
     assert "连接器" in msg
     assert "lark-cli" not in msg
     assert "auth login" not in msg
+    assert "禁止" in msg
+
+
+def test_humanize_app_not_applied_for_scope_preserves_apply_url() -> None:
+    raw = (
+        "access denied: app cli_abb892093b3a5bb7 has not applied for the required scope(s): "
+        "calendar:calendar:readonly, calendar:calendar.event:read | the app developer must "
+        "apply for the required scope(s) at the developer console: "
+        "https://open.feishu.cn/page/scope-apply?clientID=cli_abb892093b3a5bb7&scope=calendar:calendar:readonly"
+    )
+    msg = feishu_cli._humanize_cli_error(raw)  # noqa: SLF001
+    assert "尚未开通" in msg
+    assert "calendar:calendar:readonly" in msg
+    assert "https://open.feishu.cn/page/scope-apply?clientID=cli_abb892093b3a5bb7" in msg
     assert "禁止" in msg

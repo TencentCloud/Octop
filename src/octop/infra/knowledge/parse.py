@@ -5,15 +5,20 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
+import re
 from collections.abc import Iterable
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from zipfile import ZipFile
 
 from octop.infra.knowledge.ocr import OCR_IMAGE_SUFFIXES
 
 if TYPE_CHECKING:
     from octop.infra.knowledge.ocr import OcrExtractor
+
+logger = logging.getLogger(__name__)
 
 _PLAIN_TEXT_SUFFIXES = {
     ".md",
@@ -27,9 +32,86 @@ _PLAIN_TEXT_SUFFIXES = {
 _DOCX_FALLBACK_TAG = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 _DOCX_HTML_TYPES = {"application/xhtml+xml", "text/html"}
 _DOCX_MAIN_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+_MAX_OOXML_BYTES = 150 * 1024 * 1024
+_MAX_ALT_CHUNK_DEPTH = 4
+_PDF_GLYPH_GARBAGE_RE = re.compile(r"(?:/G[0-9A-Fa-f]{2,}){2,}|\(cid:\d+\)")
+_PDF_GARBLED_CHAR_RE = re.compile(r"[\ufffd\ue000-\uf8ff]")
 
 
-def parse_document(path: Path, *, ocr: OcrExtractor | None = None) -> str:
+def _is_garbled_pdf_page(text: str) -> bool:
+    """Return ``True`` when extracted PDF text is mostly glyph-encoding garbage."""
+    compact = "".join(text.split())
+    if not compact:
+        return False
+    glyph_chars = sum(len(match.group(0)) for match in _PDF_GLYPH_GARBAGE_RE.finditer(compact))
+    if glyph_chars > 0 and glyph_chars / len(compact) >= 0.3:
+        return True
+    pua_chars = len(_PDF_GARBLED_CHAR_RE.findall(compact))
+    return pua_chars > 0 and pua_chars / len(compact) >= 0.4
+
+
+def _parse_pdf(
+    path: Path,
+    *,
+    ocr: OcrExtractor | None = None,
+    pdf_parse_mode: str = "auto_per_page",
+) -> str:
+    if pdf_parse_mode not in {"auto_per_page", "text_only", "force_ocr"}:
+        raise ValueError(f"unsupported pdf_parse_mode: {pdf_parse_mode}")
+    if pdf_parse_mode == "force_ocr":
+        if ocr is None:
+            raise RuntimeError("knowledge OCR is not enabled")
+        return ocr(path)
+
+    from pypdf import PdfReader
+
+    page_texts = [page.extract_text() or "" for page in PdfReader(path).pages]
+    if pdf_parse_mode == "text_only":
+        return "\n".join(page_texts)
+
+    # auto_per_page: evaluate usability per page so scanned or garbled pages
+    # fall back to OCR without skipping the rest of the document.
+    clean_pages: dict[int, str] = {}
+    ocr_needed: list[int] = []
+    for index, raw in enumerate(page_texts):
+        if not raw.strip() or _is_garbled_pdf_page(raw):
+            ocr_needed.append(index)
+        else:
+            clean_pages[index] = raw
+
+    if not ocr_needed:
+        return "\n".join(page_texts)
+
+    if ocr is None:
+        return "\n".join(clean_pages[i] for i in range(len(page_texts)) if i in clean_pages)
+
+    if not clean_pages:
+        return ocr(path)
+
+    per_page = getattr(ocr, "extract_pages", None)
+    if callable(per_page):
+        ocr_pages: dict[int, str] = per_page(path, ocr_needed)
+        merged: list[str] = []
+        for index in range(len(page_texts)):
+            if index in clean_pages:
+                merged.append(clean_pages[index])
+            elif ocr_pages.get(index, "").strip():
+                merged.append(ocr_pages[index])
+        return "\n".join(merged)
+
+    # Legacy plain-callable OCR stub without per-page support: OCR the whole PDF.
+    fallback = ocr(path)
+    if fallback.strip():
+        return fallback
+    return "\n".join(clean_pages[i] for i in range(len(page_texts)) if i in clean_pages)
+
+
+def parse_document(
+    path: Path,
+    *,
+    ocr: OcrExtractor | None = None,
+    pdf_parse_mode: str = "auto_per_page",
+) -> str:
     """Extract searchable text from a supported local document."""
     suffix = path.suffix.lower()
     if suffix in OCR_IMAGE_SUFFIXES:
@@ -47,25 +129,22 @@ def parse_document(path: Path, *, ocr: OcrExtractor | None = None) -> str:
     if suffix == ".tsv":
         return _parse_delimited(path, delimiter="\t")
     if suffix == ".pdf":
-        from pypdf import PdfReader
-
-        text = "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
-        if text.strip() or ocr is None:
-            return text
-        return ocr(path)
-    if suffix == ".docx":
-        return _parse_docx(path)
-    if suffix == ".pptx":
-        from pptx import Presentation
-
-        return "\n".join(
-            shape.text
-            for slide in Presentation(str(path)).slides
-            for shape in slide.shapes
-            if hasattr(shape, "text") and shape.text
-        )
-    if suffix in {".xlsx", ".xlsm"}:
+        return _parse_pdf(path, ocr=ocr, pdf_parse_mode=pdf_parse_mode)
+    if suffix in {".docx", ".pptx", ".xlsx", ".xlsm"}:
+        budget = _OoxmlBudget()
+        budget.check(path)
+        if suffix == ".docx":
+            return _parse_docx(path, budget)
+        if suffix == ".pptx":
+            return _parse_pptx(path)
         return _parse_xlsx(path)
+    if suffix in {".wps", ".doc"}:
+        from octop.infra.utils.anydoc_convert import extract_markdown_file
+
+        text = extract_markdown_file(path)
+        if not text.strip():
+            raise ValueError(f"failed to extract text from {suffix} document")
+        return text
     if suffix == ".xls":
         return _parse_xls(path)
     raise ValueError(f"unsupported knowledge document extension: {suffix or '(none)'}")
@@ -100,14 +179,52 @@ def _parse_json(path: Path) -> str:
     return json.dumps(parsed, ensure_ascii=False, indent=2)
 
 
-def _parse_docx(path: Path) -> str:
+class _OoxmlBudget:
+    """Check uncompressed ZIP sizes before opening each package, including embedded Word files."""
+
+    def __init__(self) -> None:
+        self.remaining = _MAX_OOXML_BYTES
+
+    def check(self, source: Path | io.BytesIO) -> None:
+        with ZipFile(source) as archive:
+            self.remaining -= sum(entry.file_size for entry in archive.infolist())
+        if self.remaining < 0:
+            raise ValueError("OOXML uncompressed size exceeds the document limit")
+
+
+def _parse_pptx(path: Path) -> str:
+    from pptx import Presentation
+    from pptx.shapes.group import GroupShape
+
+    def shape_texts(shapes: Iterable[Any]) -> Iterable[str]:
+        for shape in shapes:
+            if isinstance(shape, GroupShape):
+                yield from shape_texts(shape.shapes)
+            elif shape.has_table:
+                for row in shape.table.rows:
+                    if line := "\t".join(cell.text for cell in row.cells).strip():
+                        yield line
+            elif text := getattr(shape, "text", ""):
+                yield text
+
+    lines: list[str] = []
+    for slide in Presentation(str(path)).slides:
+        lines.extend(shape_texts(slide.shapes))
+        if slide.has_notes_slide:
+            notes = slide.notes_slide.notes_text_frame
+            if notes is not None and notes.text:
+                lines.append(notes.text)
+    return "\n".join(lines)
+
+
+def _parse_docx(path: Path, budget: _OoxmlBudget) -> str:
     from docx import Document
 
     document = Document(str(path))
-    return _docx_body_text(document.element.body, document.part)
+    return _docx_body_text(document.element.body, document.part, budget, depth=0)
 
 
-def _docx_body_text(body: Any, part: Any) -> str:
+def _docx_body_text(body: Any, part: Any, budget: _OoxmlBudget, depth: int) -> str:
     """Collect every ``w:p`` and ``w:altChunk`` in a body, in document order.
 
     ``Document.paragraphs`` only lists ``w:p`` children of ``w:body``, so text inside
@@ -123,13 +240,13 @@ def _docx_body_text(body: Any, part: Any) -> str:
         if next(element.iterancestors(_DOCX_FALLBACK_TAG), None) is not None:
             continue
         if element.tag == alt_chunk_tag:
-            lines.append(_docx_alt_chunk_text(element, part))
+            lines.append(_docx_alt_chunk_text(element, part, budget, depth))
         else:
             lines.append(element.text)
     return "\n".join(lines)
 
 
-def _docx_alt_chunk_text(element: Any, part: Any) -> str:
+def _docx_alt_chunk_text(element: Any, part: Any, budget: _OoxmlBudget, depth: int) -> str:
     """Expand a ``w:altChunk`` reference the way Word does when opening the file.
 
     Converters keep the bulk of the text in an embedded HTML or Word part and leave
@@ -149,8 +266,12 @@ def _docx_alt_chunk_text(element: Any, part: Any) -> str:
     if content_type == _DOCX_MAIN_TYPE:
         from docx import Document
 
-        nested = Document(io.BytesIO(blob))
-        return _docx_body_text(nested.element.body, nested.part)
+        if depth >= _MAX_ALT_CHUNK_DEPTH:
+            raise ValueError("DOCX altChunk nesting exceeds the depth limit")
+        source = io.BytesIO(blob)
+        budget.check(source)
+        nested = Document(source)
+        return _docx_body_text(nested.element.body, nested.part, budget, depth + 1)
     return ""
 
 
@@ -252,17 +373,31 @@ def _sheet_text(title: str, rows: Iterable[Iterable[object]]) -> str:
 
 
 def _parse_delimited(path: Path, *, delimiter: str) -> str:
-    reader = csv.reader(_read_text(path).splitlines(), delimiter=delimiter)
+    reader = csv.reader(io.StringIO(_read_text(path), newline=""), delimiter=delimiter)
     return _sheet_text(path.stem, reader)
 
 
 def _parse_xlsx(path: Path) -> str:
-    from openpyxl import load_workbook
+    from openpyxl.reader.excel import ExcelReader
 
-    workbook = load_workbook(path, read_only=True, data_only=True)
+    class _Reader(ExcelReader):  # type: ignore[misc]
+        # Some exporters write non-ISO dates into docProps/core.xml; openpyxl then
+        # rejects the whole workbook although the metadata is irrelevant here.
+        def read_properties(self) -> None:
+            try:
+                super().read_properties()
+            except (ValueError, TypeError) as exc:
+                logger.warning("ignoring invalid xlsx document properties in %s: %s", path, exc)
+
+    reader = _Reader(path, read_only=True, data_only=True)
+    reader.read()
+    workbook = reader.wb
     try:
         parts: list[str] = []
         for sheet in workbook.worksheets:
+            # Infer each row's width from stored cells. A formatted cell in XFD
+            # would otherwise pad every missing row to 16,384 columns.
+            sheet.reset_dimensions()
             text = _sheet_text(str(sheet.title), sheet.iter_rows(values_only=True))
             if text:
                 parts.append(text)

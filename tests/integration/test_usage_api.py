@@ -22,9 +22,7 @@ import pytest
 @pytest.fixture
 async def env(env_usage):
     _c, srv, _admin_auth, _alice_auth, ctx = env_usage
-    # The usage_log table has FOREIGN KEYs to agents(agent_id) and users(id).
-    # These tests log against synthetic agent ids, so seed matching parent
-    # rows up front (users alice_id / 1 already exist from bootstrap).
+    # Seed live experts alongside the retained usage snapshots.
     _seed_usage_agents(srv, ["agt1", "agt-a", "agt-b", "x", "y"], user_id=ctx["alice_id"])
     yield env_usage
 
@@ -472,6 +470,83 @@ async def test_summary_agent_id_filter_for_user(env: Any) -> None:
     assert buckets[0]["total_tokens"] == 150
 
 
+async def test_repo_summary_by_user(env: Any) -> None:
+    _c, srv, _admin_auth, _alice_auth, ctx = env
+    repo = srv.services.usage_repo
+    repo.record(agent_id="x", user_id=1, input_tokens=100, output_tokens=50)
+    repo.record(agent_id="y", user_id=ctx["alice_id"], input_tokens=10, output_tokens=5)
+    repo.record(agent_id="y", user_id=ctx["alice_id"], input_tokens=4, output_tokens=1)
+    result = repo.summary(window="last_30d", granularity="by_user")
+    by_id = {b["key"]: b for b in result["buckets"]}
+    assert by_id["1"]["total_tokens"] == 150
+    assert by_id["1"]["turns"] == 1
+    assert by_id[str(ctx["alice_id"])]["total_tokens"] == 20
+    assert by_id[str(ctx["alice_id"])]["turns"] == 2
+
+
+async def test_by_user_summary_labels_display_name(env: Any) -> None:
+    c, srv, admin_auth, alice_auth, ctx = env
+    srv.services.user_repo.set_display_name(ctx["alice_id"], "爱丽丝")
+    srv.services.usage_repo.record(
+        agent_id="y",
+        user_id=ctx["alice_id"],
+        input_tokens=10,
+        output_tokens=5,
+    )
+    srv.services.usage_repo.record(
+        agent_id="x",
+        user_id=1,
+        input_tokens=100,
+        output_tokens=50,
+    )
+
+    r = await c.get(
+        "/api/admin/usage/summary?granularity=by_user&window=all",
+        headers=admin_auth,
+    )
+    assert r.status_code == 200
+    buckets = {b["key"]: b for b in r.json()["buckets"]}
+    assert buckets[str(ctx["alice_id"])]["label"] == "爱丽丝"
+    assert buckets[str(ctx["alice_id"])]["total_tokens"] == 15
+    assert buckets["1"]["total_tokens"] == 150
+
+    own = await c.get(
+        "/api/usage/summary?granularity=by_user&window=all",
+        headers=alice_auth,
+    )
+    assert own.status_code == 200
+    own_buckets = own.json()["buckets"]
+    assert len(own_buckets) == 1
+    assert own_buckets[0]["key"] == str(ctx["alice_id"])
+    assert own_buckets[0]["label"] == "爱丽丝"
+
+
+async def test_by_agent_summary_labels_other_users_experts(env: Any) -> None:
+    """Admin rollup names experts the caller does not own."""
+    c, srv, admin_auth, alice_auth, ctx = env
+    with srv.services.db.connect() as conn:
+        conn.execute(
+            "UPDATE agents SET name = ? WHERE agent_id = ?",
+            ("晨报助手", "agt-b"),
+        )
+    srv.services.usage_repo.record(
+        agent_id="agt-b",
+        user_id=ctx["alice_id"],
+        input_tokens=100,
+        output_tokens=50,
+    )
+
+    for path, headers in (
+        ("/api/usage/summary?granularity=by_agent&window=all", alice_auth),
+        ("/api/admin/usage/summary?granularity=by_agent&window=all", admin_auth),
+    ):
+        r = await c.get(path, headers=headers)
+        assert r.status_code == 200
+        buckets = {b["key"]: b for b in r.json()["buckets"]}
+        assert buckets["agt-b"]["label"] == "晨报助手"
+        assert buckets["agt-b"]["key"] == "agt-b"
+
+
 async def test_window_presets_today_yesterday_rolling(env: Any) -> None:
     """Preset windows isolate rows when resolved against a pinned ``now``."""
     from datetime import datetime
@@ -702,3 +777,168 @@ def test_extract_usage_returns_none_when_absent() -> None:
     assert _extract_usage_from_chunk({"type": "token", "content": "hi"}) is None
     assert _extract_usage_from_chunk({"type": "state_snapshot", "data": {}}) is None
     assert _extract_usage_from_chunk(None) is None  # type: ignore[arg-type]
+
+
+async def test_usage_analytics_endpoints(env: Any) -> None:
+    c, srv, admin_auth, alice_auth, ctx = env
+    alice_id = ctx["alice_id"]
+    _seed_usage_agents(srv, ["agt-keep", "agt-peer"], user_id=alice_id)
+
+    repo = srv.services.usage_repo
+    repo.record(
+        agent_id="agt-keep",
+        user_id=alice_id,
+        thread_id="t-analytics-1",
+        model="anthropic/claude-sonnet-4-6",
+        input_tokens=4000,
+        output_tokens=600,
+        cache_read_tokens=2000,
+        source="chat",
+        ts=1_760_000_000,
+    )
+    repo.record(
+        agent_id="agt-peer",
+        user_id=alice_id,
+        thread_id="t-analytics-2",
+        model="openai/gpt-4o",
+        input_tokens=1000,
+        output_tokens=200,
+        source="team",
+        ts=1_760_000_100,
+    )
+
+    for path in (
+        "/api/usage/overview?window=all&split_by=agent",
+        "/api/usage/ledger?window=all",
+        "/api/usage/sessions?window=all",
+        "/api/usage/context?window=all",
+    ):
+        r = await c.get(path, headers=alice_auth)
+        assert r.status_code == 200, (path, r.text)
+
+    ov = (await c.get("/api/usage/overview?window=all&split_by=agent", headers=alice_auth)).json()
+    assert ov["totals"]["total_tokens"] >= 5800
+
+    # Admin analytics endpoints require admin permission
+    r_forbid = await c.get("/api/admin/usage/overview?window=all", headers=alice_auth)
+    assert r_forbid.status_code == 403
+    for path in (
+        "/api/admin/usage/overview?window=all",
+        "/api/admin/usage/ledger?window=all",
+        "/api/admin/usage/sessions?window=all",
+        "/api/admin/usage/context?window=all",
+    ):
+        r_admin = await c.get(path, headers=admin_auth)
+        assert r_admin.status_code == 200, (path, r_admin.text)
+
+
+async def test_deleted_agent_usage_in_all_user_views(env: Any) -> None:
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    client, srv, admin, alice, ctx = env
+    usage = srv.services.usage_repo
+    for user_id, name, tokens in ((ctx["alice_id"], "Archived", 10), (1, "Other account", 900)):
+        usage.record(
+            agent_id="agt-a",
+            user_id=user_id,
+            agent_name=name,
+            thread_id=f"t-{user_id}",
+            input_tokens=tokens,
+            output_tokens=5,
+            ts=1_700_000_000,
+        )
+    srv.services.agent_repo.delete("agt-a")
+    params = {"agent_id": "agt-a", "window": "all"}
+    for headers, scope in ((alice, params), (admin, {**params, "as_user": ctx["alice_id"]})):
+        results = {}
+        for view in ("summary", "overview", "ledger", "sessions", "context", "export.xlsx"):
+            response = await client.get(f"/api/usage/{view}", headers=headers, params=scope)
+            assert response.status_code == 200, view
+            if view == "export.xlsx":
+                assert response.headers["x-octop-export-rows"] == "1"
+                workbook = load_workbook(BytesIO(response.content))
+                assert workbook.worksheets[0].cell(2, 5).value == "Archived"
+            else:
+                results[view] = response.json()
+        assert results["summary"]["total_tokens"] == 15
+        assert results["overview"]["totals"]["total_tokens"] == 15
+        assert results["ledger"]["total"] == 1
+        assert results["ledger"]["items"][0]["agent_deleted"]
+        assert results["ledger"]["items"][0]["agent_name"] == "Archived"
+        assert results["sessions"]["by_expert"][0]["deleted"]
+        assert results["sessions"]["by_expert"][0]["tokens"] == 15
+        assert results["context"]["experts"][0]["deleted"]
+
+    empty = await client.get(
+        "/api/usage/summary", headers=alice, params={**params, "window": "day:2021-01-01"}
+    )
+    assert empty.status_code == 200 and empty.json()["total_tokens"] == 0
+
+
+async def test_usage_agent_filter_is_stable_and_user_scoped(env: Any) -> None:
+    from octop.infra.users.groups import RESOURCE_EXPERT
+
+    client, srv, admin, alice, ctx = env
+    uid = ctx["alice_id"]
+    agents = srv.services.agent_repo
+    _seed_usage_agents(srv, ["other-private", "other-shared"], user_id=1)
+    agents.set_shared("other-shared", True)
+    # A stale group grant must not make a private expert an option.
+    repos = srv.services.repos
+    group = repos.user_group_repo.create(name="Usage", description=None)
+    repos.user_group_member_repo.add(group.user_group_id, uid)
+    repos.resource_group_grant_repo.replace(RESOURCE_EXPERT, "other-private", [group.user_group_id])
+    for aid, owner, model, tokens in (
+        ("agt-a", uid, "m1", 12),
+        ("agt-b", uid, "m1", 24),
+        ("x", uid, "m2", 36),
+        ("y", 1, "m1", 48),
+        ("agt1", uid, "m1", 60),
+    ):
+        srv.services.usage_repo.record(
+            agent_id=aid,
+            user_id=owner,
+            agent_name=f"Label {aid}",
+            model=model,
+            input_tokens=tokens,
+            output_tokens=0,
+        )
+        if aid != "agt-a":
+            agents.delete(aid)
+    path = "/api/usage/overview"
+    options = []
+    for selected, total in ((None, 96), ("agt-a", 12), ("agt-b", 24)):
+        params = {"window": "all", "model": "m1"}
+        if selected:
+            params["agent_id"] = selected
+        response = await client.get(path, headers=alice, params=params)
+        assert response.status_code == 200
+        body = response.json()
+        assert body["totals"]["total_tokens"] == total
+        options.append(body["filter_options"]["agents"])
+    assert options[0] == options[1] == options[2]
+    by_id = {item["id"]: item for item in options[0]}
+    assert {"agt-a", "agt-b", "agt1", "other-shared"} <= by_id.keys()
+    assert not {"x", "y", "other-private"} & by_id.keys()
+    assert by_id["agt-b"] == {"id": "agt-b", "name": "Label agt-b", "deleted": True}
+
+    for view in ("summary", "overview", "ledger", "sessions", "context", "export.xlsx"):
+        for aid in ("y", "never-existed"):
+            denied = await client.get(f"/api/usage/{view}", headers=alice, params={"agent_id": aid})
+            assert denied.status_code == 404, (view, aid)
+            assert denied.json()["error"]["code"] == "AGENT_NOT_FOUND"
+    scoped = await client.get(path, headers=admin, params={**params, "as_user": uid})
+    assert scoped.json()["filter_options"]["agents"] == options[0]
+    global_view = await client.get("/api/admin/usage/overview", headers=admin, params=params)
+    global_ids = {item["id"] for item in global_view.json()["filter_options"]["agents"]}
+    assert {"other-private", "y", "agt-b"} <= global_ids
+    denied = await client.get(path, headers=admin, params={"agent_id": "y", "as_user": uid})
+    assert denied.status_code == 404
+    assert (
+        await client.get(path, headers=alice, params={"agent_id": "other-shared"})
+    ).status_code == 200
+    assert (
+        await client.get(path, headers=alice, params={"agent_id": "other-private"})
+    ).status_code == 404

@@ -18,6 +18,47 @@ from octop.infra.gateway.ws import WS_CHANNEL_ID
 from octop.infra.history.projection import _wire_text
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entry", ["dashboard", "im"])
+async def test_auth_exception_is_displayed_as_failure_and_kept_out_of_checkpoint_messages(
+    entry: str,
+) -> None:
+    import httpx
+    from openai import AuthenticationError
+
+    from octop.i18n.domains.stream import AUTH, stream_error_message
+
+    error = AuthenticationError(
+        "opaque rejection",
+        response=httpx.Response(
+            401, request=httpx.Request("POST", "https://provider.example/v1/chat/completions")
+        ),
+        body={},
+    )
+
+    async def stream(*_args: object, **_kwargs: object) -> AsyncIterator[dict[str, Any]]:
+        raise error
+        yield  # pragma: no cover - defines the streaming protocol
+
+    processor, msg, appended = _processor_with_stream(stream)
+    processor._thread_registry.get_or_create_by_key = AsyncMock(return_value="thread-1")
+    processor._agent_manager.get_thread_model.return_value = None
+    processor._user_repo.get.return_value = MagicMock(locale="zh")
+    if entry == "dashboard":
+        frames = [frame async for frame in processor.iter_turn_chunks(msg)]
+        failures = [frame["message"] for frame in frames if frame.get("type") == "error"]
+        assert frames[-1]["type"] == "done"
+    else:
+        msg.channel_id = "feishu-test"
+        msg.channel_type = "feishu"
+        events = [event async for event in processor(msg)]
+        failures = [event.error for event in events if event.type == "error"]
+        assert events[-1].type == "completed"
+    assert failures == [stream_error_message(AUTH, "zh")]
+    processor._agent_manager.append_thread_messages.assert_not_called()
+    assert appended  # The v1 projection retains the failed turn for display.
+
+
 def test_stream_error_preserves_resource_error_code() -> None:
     error = OctopError(
         ErrorCode.TOKEN_QUOTA_EXCEEDED,
@@ -37,6 +78,7 @@ def _processor_with_stream(
     appended: list[list[Any]] = []
 
     agent_manager = MagicMock()
+    agent_manager.ensure_expert_runtime = AsyncMock()
     agent_manager.stream = stream
     agent_manager.merge_turn_mcp_servers = MagicMock(return_value=None)
     agent_manager.prepare_chat_mcp = AsyncMock(return_value=[])
@@ -100,6 +142,63 @@ async def test_iter_turn_chunks_persists_partial_output_and_error() -> None:
         if "余额" in _wire_text(item) or "insufficient" in _wire_text(item).lower()
     )
     processor._thread_registry.touch_last_active.assert_called_with("thread-1")
+
+
+@pytest.mark.parametrize("entry", ["dashboard", "im"])
+async def test_terminal_error_is_saved_before_delivery_even_if_consumer_closes(entry: str) -> None:
+    async def stream(*_args: object, **_kwargs: object) -> AsyncIterator[dict[str, Any]]:
+        raise RuntimeError("simulated terminal failure")
+        yield  # pragma: no cover
+
+    processor, msg, appended = _processor_with_stream(stream)
+    processor._thread_registry.get_or_create_by_key = AsyncMock(return_value="thread-1")
+    processor._agent_manager.get_thread_model.return_value = None
+    if entry == "im":
+        msg.channel_id, msg.channel_type = "feishu-test", "feishu"
+    events = processor.iter_turn_chunks(msg) if entry == "dashboard" else processor(msg)
+    expected_writes = 2 if entry == "im" else 1
+    try:
+        async for event in events:
+            if (event.get("type") if isinstance(event, dict) else event.type) == "error":
+                assert len(appended) == expected_writes
+                if entry == "im":
+                    assert [item.role for item in appended[0]] == ["human"]
+                    assert appended[0][0].message_id == appended[-1][0].message_id
+                assert any("octop_stream_error" in item.message_json for item in appended[-1])
+                break
+    finally:
+        await events.aclose()
+    assert len(appended) == expected_writes  # Closing must not append another error.
+
+
+def _duration_ms(items: list[Any]) -> int | None:
+    for item in items:
+        wire = json.loads(item.message_json)
+        data = wire.get("data") if isinstance(wire, dict) else None
+        extra = data.get("additional_kwargs") if isinstance(data, dict) else None
+        if isinstance(extra, dict) and isinstance(extra.get("turn_duration_ms"), int):
+            return int(extra["turn_duration_ms"])
+    return None
+
+
+@pytest.mark.asyncio
+async def test_im_turn_records_duration_before_history_is_stored() -> None:
+    async def stream(*_args: object, **_kwargs: object) -> AsyncIterator[dict[str, Any]]:
+        yield {"type": "token", "content": "partial answer"}
+
+    processor, msg, appended = _processor_with_stream(stream)
+    processor._thread_registry.get_or_create_by_key = AsyncMock(return_value="thread-1")
+    processor._agent_manager.get_thread_model.return_value = None
+    msg.channel_id = "feishu-test"
+    msg.channel_type = "feishu"
+    events = [event async for event in processor(msg)]
+
+    assert events[-1].type == "completed"
+    assert len(appended) == 2
+    assert _duration_ms(appended[0]) is None
+    duration = _duration_ms(appended[-1])
+    assert duration is not None
+    assert duration >= 0
 
 
 @pytest.mark.asyncio

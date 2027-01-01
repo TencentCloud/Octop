@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "octop"
-version = "1.0.2b3"
+version = "1.0.4b1"
 description = "Smarter self-hosted AI assistant for multiple users and agents, built on octop-harness"
 readme = "README.md"
 license = { text = "MIT" }
@@ -21,30 +21,49 @@ dependencies = [
     "apscheduler>=3.10,<4",
     "argon2-cffi>=23.1",
     "pyjwt>=2.8",
-    "octop-harness[all]>=1.0.0",
-    "octop-memory>=1.0.0",
+    # Explicit extras instead of ``all``: Octop has no Bedrock provider, and
+    # omitting ``bedrock`` avoids installing ``langchain-aws`` (which deepagents
+    # 0.7.35 eagerly imports in ``create_deep_agent()``, pulling in numpy).
+    "octop-harness[acp,cubesandbox-native,desktop,docker,e2b-compat,object-storage,observability,remote-backends,web-search-all]>=1.0.20",
+    "octop-memory>=1.0.10",
     "lark-oapi>=1.7.3",
-    "octop-gateway>=1.0.0",
+    "octop-gateway>=1.0.9",
     "cryptography>=41",
+    "aiohttp>=3.10",
+    # The socks extra pulls in socksio. Without it httpx raises ImportError as
+    # soon as a client is built under a SOCKS ALL_PROXY, so every LLM call fails.
+    "httpx[socks]>=0.27",
     "scalar-fastapi>=1.0",
     "edge-tts>=6.1",
     "segno>=1.6",
     "websockets>=13.0",
+    # websockets raises "python-socks is required to use a SOCKS proxy" when
+    # the host has a SOCKS proxy env and this package is absent — the browser
+    # host's CDP connection then fails to attach.
+    "python-socks>=2.4",
     "acme>=5.6.0",
     "josepy>=2.2.0",
-    "boto3>=1.40.61",
-    "octop-browser>=1.0.0",
+    "boto3>=1.40.61,<1.40.62",
+    "octop-browser>=1.0.1",
     "playwright>=1.40",
     "psycopg[binary]>=3.2",
     "langgraph-checkpoint-postgres>=2.0",
     "mcp>=1.9,<2",
-    "pillow>=10.0",
+    "pillow>=13.0.0",
     "pypdf>=5.0",
     "python-docx>=1.2.0",
     "python-pptx>=1.0",
     "pypinyin>=0.53",
+    "packaging>=24",
     "openpyxl>=3.1",
     "xlrd>=2.0.1",
+    "ldap3>=2.9.1",
+    "firecrawl-anydoc>=0.2.4",
+    "beautifulsoup4>=4.12",
+    "markdownify>=1.2.0",
+    "tencentcloud-sdk-python>=3.1.166",
+    "pyotp>=2.10.0",
+    "webauthn>=3.0.1",
 ]
 
 [project.optional-dependencies]
@@ -61,11 +80,14 @@ dev = [
     "mypy>=1.10",
     "build>=1.0",
     "xlwt>=1.3",
+    "tqdm>=4",
 ]
 # Kept for backward compatibility; playwright is now a core dependency.
 browser = [
     "playwright>=1.40",
 ]
+# Volcengine TOS object storage (Admin storage kind ``tos``).
+tos = ["tos>=2.9,<3"]
 # Kept for backward compatibility; pillow is now a core dependency.
 desktop = ["mss>=9.0", "pynput>=1.7"]
 # Local ONNX / fastembed embedding models (Models admin local tab).
@@ -74,6 +96,7 @@ knowledge-ocr = [
     "rapidocr>=3.4,<4",
     "onnxruntime>=1.17",
     "pymupdf>=1.24",
+    "shapely>=2.2.0",
 ]
 
 [dependency-groups]
@@ -90,6 +113,7 @@ dev = [
     "mypy>=1.10",
     "build>=1.0",
     "xlwt>=1.3",
+    "tqdm>=4",
 ]
 
 [project.scripts]
@@ -111,7 +135,8 @@ include = [
     "src/octop/infra/agents/plugins/bundled/**/*",
     "src/octop/infra/agents/subagents/library/**/*",
     "src/octop/infra/agents/subagents/divisions.json",
-    "src/octop/infra/desktop/scripts/**/*",
+    "src/octop/infra/control/desktop/scripts/**/*",
+    "src/octop/infra/agents/builtin_skills/**/*",
 ]
 artifacts = [
     "src/octop/dashboard/**/*",

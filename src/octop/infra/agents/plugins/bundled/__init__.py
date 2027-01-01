@@ -1,8 +1,9 @@
-"""In-package plugin marketplace catalog (install copies into ``~/.octop/plugins``).
+"""In-package plugin directory.
 
-Today the catalog lives next to this module. Later it will move to a remote
-API / object storage; install will download a ZIP and extract instead of
-``shutil.copytree`` from this tree.
+Product plugins are installed from the remote market; this directory does not
+ship that catalog. It holds only built-in infra plugins (see
+``BUILTIN_INFRA_PLUGIN_IDS`` in ``seed.py``), which ``seed_bundled`` copies when
+missing and leaves disabled.
 """
 
 from pathlib import Path

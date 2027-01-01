@@ -68,10 +68,10 @@ async def test_builtin_roles_invite_reads_role_at_redeem(env):
         },
     )
     assert renamed.status_code == 200, renamed.text
-    kept = await c.get(f"/api/users/{uid}", headers=auth)
-    assert kept.json()["role_name"] == "分析师"
-    assert kept.json()["permissions"] == ["browser"]
-    assert kept.json()["token_quota"] == 1000
+    synced = await c.get(f"/api/users/{uid}", headers=auth)
+    assert synced.json()["role_name"] == "分析"
+    assert synced.json()["permissions"] == ["desktop"]
+    assert synced.json()["token_quota"] == 5
 
     # Still assigned — delete must be refused.
     blocked = await c.delete(f"/api/users/roles/{role['user_role_id']}", headers=auth)
@@ -194,7 +194,7 @@ async def test_redeem_fails_when_named_role_is_gone(env):
 
 
 async def test_non_admin_cannot_grant_administrator(env):
-    c, _srv, auth = env
+    c, srv, auth = env
     created = await c.post(
         "/api/users",
         headers=auth,
@@ -221,6 +221,33 @@ async def test_non_admin_cannot_grant_administrator(env):
         json={"role": "admin"},
     )
     assert denied_invite.status_code == 403, denied_invite.text
+
+    role = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={"user_role_name": "Browser access", "permissions": ["browser"]},
+    )
+    assert role.status_code == 201, role.text
+    browser_role_id = role.json()["user_role_id"]
+    for role_id in ("admin", browser_role_id, None):
+        invited = await c.post("/api/users/invites", headers=auth, json={"role": role_id})
+        assert invited.status_code == 201, invited.text
+        path = f"/api/users/invites/{invited.json()['id']}"
+        if role_id == browser_role_id:
+            # Legacy invitations stored the role name only.
+            with srv.services.db.transaction() as conn:
+                conn.execute(
+                    "UPDATE user_invites SET role = NULL WHERE id = ?", (invited.json()["id"],)
+                )
+        disabled = await c.patch(path, headers=clerk, json={"enabled": False})
+        assert disabled.status_code == 200, disabled.text
+        assert disabled.json()["status"] == "disabled"
+
+        reenabled = await c.patch(path, headers=clerk, json={"enabled": True})
+        assert reenabled.status_code == (200 if role_id is None else 403), reenabled.text
+        admin_enabled = await c.patch(path, headers=auth, json={"enabled": True})
+        assert admin_enabled.status_code == 200, admin_enabled.text
+        assert admin_enabled.json()["status"] == "active"
 
     target = created.json()["id"]
     denied_patch = await c.patch(
@@ -302,3 +329,443 @@ async def test_user_and_role_avatars_roundtrip(env):
     assert removed.status_code == 204
     gone = await c.get(f"/api/users/roles/{role_id}/avatar", headers=auth)
     assert gone.status_code == 404
+
+
+async def test_create_role_accepts_caller_role_id(env):
+    c, _srv, auth = env
+    created = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_id": "data_analyst",
+            "user_role_name": "分析师",
+            "permissions": ["browser"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["user_role_id"] == "data_analyst"
+
+    middle = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={"user_role_id": "a__b", "user_role_name": "双下划线", "permissions": []},
+    )
+    assert middle.status_code == 201, middle.text
+    assert middle.json()["user_role_id"] == "a__b"
+
+    for role_id in ("_analyst", "analyst_", "data-analyst", "data1", "分析"):
+        rejected = await c.post(
+            "/api/users/roles",
+            headers=auth,
+            json={
+                "user_role_id": role_id,
+                "user_role_name": f"无效{role_id}",
+                "permissions": [],
+            },
+        )
+        assert rejected.status_code == 400, rejected.text
+        assert rejected.json()["error"]["code"] == "USER_ROLE_ID_INVALID"
+
+    taken = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_id": "data_analyst",
+            "user_role_name": "另一个分析师",
+            "permissions": [],
+        },
+    )
+    assert taken.status_code == 409, taken.text
+    assert taken.json()["error"]["code"] == "USER_ROLE_ID_TAKEN"
+
+    builtin = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_id": "admin",
+            "user_role_name": "另一个管理员",
+            "permissions": [],
+        },
+    )
+    assert builtin.status_code == 409, builtin.text
+    assert builtin.json()["error"]["code"] == "USER_ROLE_ID_TAKEN"
+
+
+async def test_create_user_bootstraps_selected_expert(env):
+    c, _srv, auth = env
+    created = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "with_expert",
+            "password": TEST_PASSWORD,
+            "role": "user",
+            "create_default_expert": True,
+            "expert_template_id": "general-assistant",
+        },
+    )
+    assert created.status_code == 201, created.text
+    user_id = created.json()["id"]
+    agents = await c.get("/api/agents", headers=auth, params={"scope": "all"})
+    assert agents.status_code == 200, agents.text
+    owned = [row for row in agents.json() if row["user_id"] == user_id]
+    assert len(owned) == 1
+    assert owned[0]["template_name"] == "general-assistant"
+
+
+async def test_create_user_keeps_user_when_expert_template_missing(env):
+    c, _srv, auth = env
+    created = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "no_expert",
+            "password": TEST_PASSWORD,
+            "role": "user",
+            "create_default_expert": True,
+            "expert_template_id": "not-a-real-template",
+        },
+    )
+    assert created.status_code == 201, created.text
+    listed = await c.get("/api/users", headers=auth)
+    assert any(item["username"] == "no_expert" for item in listed.json())
+    agents = await c.get("/api/agents", headers=auth, params={"scope": "all"})
+    owned = [row for row in agents.json() if row["user_id"] == created.json()["id"]]
+    assert owned == []
+
+
+async def test_allowed_backend_types_limit_expert_create(env):
+    c, _srv, auth = env
+    created = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "沙箱",
+            "permissions": ["browser"],
+            "policies": [
+                {"name": "allowed_backend_types", "value": "docker,opensandbox,filesystem"},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["allowed_backend_types"] == ["filesystem", "docker", "opensandbox"]
+    assert created.json()["policies"] == [
+        {"name": "allowed_backend_types", "value": "filesystem,docker,opensandbox"},
+    ]
+
+    unknown = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "坏类型",
+            "permissions": ["browser"],
+            "policies": [{"name": "allowed_backend_types", "value": "docker,nope"}],
+        },
+    )
+    assert unknown.status_code == 400, unknown.text
+
+    user = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "boxed",
+            "password": TEST_PASSWORD,
+            "role": created.json()["user_role_id"],
+            "create_default_expert": False,
+        },
+    )
+    assert user.status_code == 201, user.text
+    assert user.json()["allowed_backend_types"] == ["filesystem", "docker", "opensandbox"]
+
+    token = await login(c, username="boxed", password=TEST_PASSWORD)
+    me = await c.get("/api/auth/me", headers=bearer(token))
+    assert me.status_code == 200, me.text
+    assert me.json()["allowed_backend_types"] == ["filesystem", "docker", "opensandbox"]
+    user_auth = bearer(token)
+
+    denied = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={
+            "name": "host",
+            "config": {"backend": {"type": "local_shell", "root_dir": "/", "virtual_mode": True}},
+        },
+    )
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["error"]["code"] == "BACKEND_TYPE_NOT_ALLOWED"
+
+    omitted = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={"name": "omitted", "config": {}},
+    )
+    assert omitted.status_code == 403, omitted.text
+    assert omitted.json()["error"]["code"] == "BACKEND_TYPE_NOT_ALLOWED"
+
+    created_agent = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={
+            "name": "files",
+            "config": {"backend": {"type": "filesystem", "root_dir": "/", "virtual_mode": True}},
+        },
+    )
+    assert created_agent.status_code == 201, created_agent.text
+    agent_id = created_agent.json()["agent_id"]
+
+    kept = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=user_auth,
+        json={
+            "name": "files-renamed",
+            "config": {"backend": {"type": "filesystem", "root_dir": "/", "virtual_mode": True}},
+        },
+    )
+    assert kept.status_code == 200, kept.text
+
+    tightened = await c.patch(
+        f"/api/users/{user.json()['id']}",
+        headers=auth,
+        json={"allowed_backend_types": ["docker"]},
+    )
+    assert tightened.status_code == 200, tightened.text
+    assert tightened.json()["allowed_backend_types"] == ["docker"]
+
+    still_kept = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=user_auth,
+        json={
+            "name": "files-kept",
+            "config": {"backend": {"type": "filesystem", "root_dir": "/", "virtual_mode": True}},
+        },
+    )
+    assert still_kept.status_code == 200, still_kept.text
+
+    switched = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=user_auth,
+        json={
+            "config": {"backend": {"type": "local_shell", "root_dir": "/", "virtual_mode": True}},
+        },
+    )
+    assert switched.status_code == 403, switched.text
+    assert switched.json()["error"]["code"] == "BACKEND_TYPE_NOT_ALLOWED"
+
+    cleared = await c.patch(
+        f"/api/users/{user.json()['id']}",
+        headers=auth,
+        json={"role": "user"},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["allowed_backend_types"] is None
+
+
+async def test_patch_stripping_backend_cannot_bypass_allowed_backend_types_or_start(env):
+    import json
+
+    c, srv, auth = env
+    user = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "strip_attacker",
+            "password": TEST_PASSWORD,
+            "role": "user",
+            "create_default_expert": False,
+        },
+    )
+    assert user.status_code == 201, user.text
+    uid = user.json()["id"]
+
+    restricted = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"allowed_backend_types": ["filesystem"]},
+    )
+    assert restricted.status_code == 200, restricted.text
+
+    user_auth = bearer(await login(c, username="strip_attacker", password=TEST_PASSWORD))
+    created = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={
+            "name": "fs-only",
+            "config": {"backend": {"type": "filesystem", "root_dir": "/", "virtual_mode": True}},
+        },
+    )
+    assert created.status_code == 201, created.text
+    agent_id = created.json()["agent_id"]
+
+    # Omitting backend key on PATCH preserves the stored backend instead of resetting to default.
+    preserved = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=user_auth,
+        json={"config": {"system_files_path": ".octop"}},
+    )
+    assert preserved.status_code == 200, preserved.text
+    assert preserved.json()["config"]["backend"]["type"] == "filesystem"
+
+    # Explicitly clearing backend on PATCH must be rejected (would fall back to local_shell).
+    for config_payload in (
+        {"system_files_path": ".octop", "backend": None},
+        {"system_files_path": ".octop", "backend": {}},
+        {"system_files_path": ".octop", "backend": ""},
+    ):
+        resp = await c.patch(
+            f"/api/agents/{agent_id}",
+            headers=user_auth,
+            json={"config": config_payload},
+        )
+        assert resp.status_code == 403, f"payload={config_payload} resp={resp.text}"
+        assert resp.json()["error"]["code"] == "BACKEND_TYPE_NOT_ALLOWED"
+
+    detail = await c.get(f"/api/agents/{agent_id}", headers=user_auth)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["config"]["backend"]["type"] == "filesystem"
+
+    # Runtime defense: even if a stored row has no backend or policy was later tightened,
+    # starting the agent must be rejected with 403 BACKEND_TYPE_NOT_ALLOWED.
+    tightened = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"allowed_backend_types": ["docker"]},
+    )
+    assert tightened.status_code == 200, tightened.text
+
+    start_tightened = await c.post(f"/api/agents/{agent_id}/start", headers=user_auth)
+    assert start_tightened.status_code == 403, start_tightened.text
+    assert start_tightened.json()["error"]["code"] == "BACKEND_TYPE_NOT_ALLOWED"
+    status_tightened = await c.get(f"/api/agents/{agent_id}/status", headers=user_auth)
+    assert status_tightened.status_code == 200, status_tightened.text
+    assert status_tightened.json()["state"] != "running"
+
+    # Also test a DB row with stripped/missing backend under allowed_backend_types=["filesystem"].
+    back_to_fs = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"allowed_backend_types": ["filesystem"]},
+    )
+    assert back_to_fs.status_code == 200, back_to_fs.text
+    row = srv.services.agent_repo.get(agent_id)
+    assert row is not None
+    raw_cfg = json.loads(row.config_json or "{}")
+    raw_cfg.pop("backend", None)
+    srv.services.agent_repo.update_config(agent_id, config_json=json.dumps(raw_cfg))
+
+    start_stripped = await c.post(f"/api/agents/{agent_id}/start", headers=user_auth)
+    assert start_stripped.status_code == 403, start_stripped.text
+    assert start_stripped.json()["error"]["code"] == "BACKEND_TYPE_NOT_ALLOWED"
+    status_stripped = await c.get(f"/api/agents/{agent_id}/status", headers=user_auth)
+    assert status_stripped.status_code == 200, status_stripped.text
+    assert status_stripped.json()["state"] != "running"
+
+
+async def test_patch_stripping_backend_cannot_bypass_workspace_root_dir(env, tmp_path, monkeypatch):
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
+    c, _srv, auth = env
+    jail = tmp_path / "jail"
+    jail.mkdir()
+
+    user = await c.post(
+        "/api/users",
+        headers=auth,
+        json={
+            "username": "jail_stripper",
+            "password": TEST_PASSWORD,
+            "role": "user",
+            "create_default_expert": False,
+        },
+    )
+    assert user.status_code == 201, user.text
+    uid = user.json()["id"]
+
+    jailed = await c.patch(
+        f"/api/users/{uid}",
+        headers=auth,
+        json={"workspace_root_dir": jail.as_posix()},
+    )
+    assert jailed.status_code == 200, jailed.text
+
+    user_auth = bearer(await login(c, username="jail_stripper", password=TEST_PASSWORD))
+    created = await c.post(
+        "/api/agents",
+        headers=user_auth,
+        json={"name": "jailed-agent"},
+    )
+    assert created.status_code == 201, created.text
+    agent_id = created.json()["agent_id"]
+
+    preserved = await c.patch(
+        f"/api/agents/{agent_id}",
+        headers=user_auth,
+        json={"config": {"system_files_path": ".octop"}},
+    )
+    assert preserved.status_code == 200, preserved.text
+    assert preserved.json()["config"]["backend"]["root_dir"] == jail.resolve().as_posix()
+
+    for config_payload in (
+        {"system_files_path": ".octop", "backend": None},
+        {"system_files_path": ".octop", "backend": {}},
+        {"system_files_path": ".octop", "backend": ""},
+    ):
+        cleared = await c.patch(
+            f"/api/agents/{agent_id}",
+            headers=user_auth,
+            json={"config": config_payload},
+        )
+        assert cleared.status_code == 400, f"payload={config_payload} resp={cleared.text}"
+        assert cleared.json()["error"]["code"] == "WORKSPACE_ROOT_RESTRICTED"
+
+
+async def test_create_role_with_daily_quota_via_policy_item(env):
+    c, _srv, auth = env
+    resp = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "Daily Quota Role",
+            "permissions": ["browser"],
+            "policies": [{"name": "token_quota", "value": "1000000:daily"}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    role = resp.json()
+    assert role["token_quota"] == 1000000
+    assert role["token_period"] == "daily"
+    assert {"name": "token_quota", "value": "1000000:daily"} in role["policies"]
+
+
+async def test_role_rejects_invalid_token_quota_policy(env):
+    c, _srv, auth = env
+    resp = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "Bad Quota Role",
+            "permissions": ["browser"],
+            "policies": [{"name": "token_quota", "value": "1000:weekly"}],
+        },
+    )
+    assert resp.status_code == 400, resp.text
+
+
+async def test_role_patch_keeps_period_when_other_fields_change(env):
+    c, _srv, auth = env
+    created = await c.post(
+        "/api/users/roles",
+        headers=auth,
+        json={
+            "user_role_name": "Period Role",
+            "permissions": ["browser"],
+            "policies": [{"name": "token_quota", "value": "2000:monthly"}],
+        },
+    )
+    role_id = created.json()["user_role_id"]
+    patched = await c.patch(
+        f"/api/users/roles/{role_id}",
+        headers=auth,
+        json={"user_role_name": "Period Role Renamed"},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["token_quota"] == 2000
+    assert patched.json()["token_period"] == "monthly"

@@ -7,6 +7,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def is_single_path_segment(name: str) -> bool:
+    """True when *name* cannot escape a parent directory on any platform."""
+    if not name or name in {".", ".."}:
+        return False
+    return "/" not in name and "\\" not in name and "\x00" not in name
+
+
 @dataclass(frozen=True)
 class PathLayout:
     root: Path
@@ -18,6 +25,11 @@ class PathLayout:
         if raw:
             return cls(Path(raw).expanduser())
         return cls(Path.home() / ".octop")
+
+    @property
+    def wizard_password_file(self) -> Path:
+        """Initial wizard password file: ``~/.octop/octop-login.txt`` (or ``$OCTOP_HOME/octop-login.txt``)."""
+        return self.root / "octop-login.txt"
 
     @property
     def db(self) -> Path:
@@ -52,6 +64,9 @@ class PathLayout:
         return self.root / "users"
 
     def user_dir(self, username: str) -> Path:
+        """Per-user directory. *username* must be a single path segment."""
+        if not is_single_path_segment(username):
+            raise ValueError("username must be a single directory name")
         return self.users_dir / username
 
     @property
@@ -89,6 +104,56 @@ class PathLayout:
         out.mkdir(parents=True, exist_ok=True)
         return out
 
+    @property
+    def project_data_root(self) -> Path:
+        """Isolated runtime data directory for projects: ``~/.octop/project-data/``."""
+        return self.root / "project-data"
+
+    def project_data_dir(self, workspace_id: str) -> Path:
+        """Per-project runtime data dir (checkpoints, sessions, inbound, memory)."""
+        if not is_single_path_segment(workspace_id):
+            raise ValueError("workspace_id must be a single directory name")
+        return self.project_data_root / workspace_id
+
+    def ensure_project_data_dir(self, workspace_id: str) -> Path:
+        """Per-project runtime data dir, mkdir -p."""
+        out = self.project_data_dir(workspace_id)
+        out.mkdir(parents=True, exist_ok=True)
+        return out
+
+    @property
+    def managed_projects_root(self) -> Path:
+        """Default root for platform-managed local project directories: ``~/.octop/projects/``."""
+        raw_rwx = os.environ.get("OCTOP_PROJECT_RWX_ROOT", "").strip()
+        if raw_rwx:
+            return Path(raw_rwx).expanduser()
+        return self.root / "projects"
+
+    def managed_project_dir(
+        self,
+        workspace_id: str,
+        *,
+        user_root: str | Path | None = None,
+    ) -> Path:
+        """Managed local directory for *workspace_id*, optionally scoped inside *user_root*."""
+        if not is_single_path_segment(workspace_id):
+            raise ValueError("workspace_id must be a single directory name")
+        base = (
+            Path(user_root).expanduser() / "projects" if user_root else self.managed_projects_root
+        )
+        return base / workspace_id
+
+    def ensure_managed_project_dir(
+        self,
+        workspace_id: str,
+        *,
+        user_root: str | Path | None = None,
+    ) -> Path:
+        """Create and return a managed local project directory."""
+        out = self.managed_project_dir(workspace_id, user_root=user_root)
+        out.mkdir(parents=True, exist_ok=True)
+        return out
+
     def ensure_root(self) -> Path:
         self.root.mkdir(parents=True, exist_ok=True)
         return self.root
@@ -96,6 +161,16 @@ class PathLayout:
     @property
     def plugins_dir(self) -> Path:
         return self.root / "plugins"
+
+    @property
+    def themes_dir(self) -> Path:
+        """User-installed frontend themes: ``~/.octop/themes/``."""
+        return self.root / "themes"
+
+    def ensure_themes_dir(self) -> Path:
+        out = self.themes_dir
+        out.mkdir(parents=True, exist_ok=True)
+        return out
 
     @property
     def tool_guard_rules_dir(self) -> Path:
@@ -129,6 +204,26 @@ class PathLayout:
     def role_avatars_dir(self) -> Path:
         """Uploaded role portraits: ``~/.octop/avatars/roles/``."""
         return self.root / "avatars" / "roles"
+
+    @property
+    def group_avatars_dir(self) -> Path:
+        """Uploaded user-group portraits: ``~/.octop/avatars/groups/``."""
+        return self.root / "avatars" / "groups"
+
+    @property
+    def skill_package_avatars_dir(self) -> Path:
+        """Uploaded skill-package portraits: ``~/.octop/avatars/skill_packages/``."""
+        return self.root / "avatars" / "skill_packages"
+
+    @property
+    def knowledge_base_avatars_dir(self) -> Path:
+        """Uploaded knowledge-base portraits: ``~/.octop/avatars/knowledge_bases/``."""
+        return self.root / "avatars" / "knowledge_bases"
+
+    @property
+    def bridge_avatars_dir(self) -> Path:
+        """Uploaded Bridge connection portraits: ``~/.octop/avatars/bridge/``."""
+        return self.root / "avatars" / "bridge"
 
     @property
     def ssl_dir(self) -> Path:

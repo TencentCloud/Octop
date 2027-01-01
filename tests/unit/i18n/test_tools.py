@@ -13,7 +13,15 @@ def test_tool_display_name_known_zh():
     assert tool_display_name("read_file", "zh") == "读取文件"
     assert tool_display_name("write_todos", "zh") == "编写计划"
     assert tool_display_name("read_env_file", "zh") == "读取环境变量"
+    assert tool_display_name("call_deferred_tool", "zh") == "按需调用"
+    assert tool_display_name("call_deferred_tool", "en") == "Call on demand"
     assert tool_display_name("write_env_file", "en") == "Write env file"
+
+
+def test_external_agent_approval_has_a_display_name():
+    assert tool_display_name("external-agent", "zh") == "托管智能体"
+    assert tool_display_name("external-agent", "en") == "Managed agent"
+    assert "external-agent" not in {entry.name for entry in hitl_tool_catalog()}
 
 
 def test_tool_display_name_unknown_passthrough():
@@ -27,6 +35,19 @@ def test_resolve_tool_display_name_mcp_connector_label():
         mcp_server_labels={"my_docs": "腾讯文档"},
     )
     assert label == "腾讯文档 · Search"
+
+
+def test_computer_use_tools_show_their_action() -> None:
+    labels = {"open-computer-use__01ABC": "电脑操控"}
+    name = "open-computer-use__01ABC_get_app_state"
+    assert resolve_tool_display_name(name, "zh", mcp_server_labels=labels) == "查看应用界面"
+    assert resolve_tool_display_name(name, "en", mcp_server_labels=labels) == "Look at app"
+    # IM channels resolve without connector labels.
+    assert tool_display_name(name, "zh") == "查看应用界面"
+    unknown = "open-computer-use__01ABC_new_tool"
+    assert (
+        resolve_tool_display_name(unknown, "zh", mcp_server_labels=labels) == "电脑操控 · New tool"
+    )
 
 
 def test_resolve_tool_display_name_plugin_original_label():
@@ -58,6 +79,8 @@ def test_hitl_tool_catalog_excludes_must_use_tools():
     assert "cronjob_create" not in names
     assert "task" not in names
     assert "ask_agent" not in names
+    assert "call_deferred_tool" not in names
+    assert "DeferExecuteTool" not in names
 
 
 def test_hitl_tool_catalog_includes_common_tools():
@@ -76,6 +99,8 @@ def test_hitl_tool_catalog_bilingual_labels():
 
 def test_dashboard_tools_match_backend():
     repo = Path(__file__).resolve().parents[3]
-    dash_en = json.loads((repo / "dashboard/src/locales/en.json").read_text(encoding="utf-8"))
+    dash_en = json.loads(
+        (repo / "packages/dashboard/src/locales/en.json").read_text(encoding="utf-8")
+    )
     backend_en = json.loads((repo / "src/octop/i18n/en.json").read_text(encoding="utf-8"))
     assert dash_en["tools"] == backend_en["tools"]

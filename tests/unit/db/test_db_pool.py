@@ -6,6 +6,8 @@ import os
 import sqlite3
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
@@ -21,6 +23,28 @@ def db(tmp_path: Path) -> SqlitePool:
     return pool
 
 
+def test_close_waits_for_in_flight_query(tmp_path: Path) -> None:
+    pool = SqlitePool(tmp_path / "octop.db")
+    entered = threading.Event()
+    result: dict[str, int] = {}
+
+    def query() -> None:
+        with pool.connect() as conn:
+            entered.set()
+            time.sleep(0.2)
+            result["row"] = int(conn.execute("SELECT 1").fetchone()[0])
+
+    worker = threading.Thread(target=query)
+    worker.start()
+    assert entered.wait(2)
+    pool.close()
+    worker.join(2)
+    assert not worker.is_alive()
+    assert result["row"] == 1
+    with pytest.raises(sqlite3.ProgrammingError), pool.connect():
+        pass
+
+
 def test_db_pool_creates_file(tmp_path: Path):
     db_path = tmp_path / "octop.db"
     SqlitePool(db_path)
@@ -33,6 +57,88 @@ def test_db_pool_file_is_0600(tmp_path: Path):
     SqlitePool(db_path)
     mode = db_path.stat().st_mode & 0o777
     assert mode == 0o600
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_close_waits_for_in_flight_connection(db: SqlitePool, read_only: bool) -> None:
+    """Closing must not free the connection while another thread is inside it."""
+    started = threading.Event()
+    release = threading.Event()
+    connect = db.read_connect if read_only else db.connect
+
+    def hold() -> None:
+        with connect() as conn:
+            started.set()
+            assert release.wait(timeout=5)
+            conn.execute("SELECT 1").fetchone()
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    assert started.wait(timeout=5)
+    closer = threading.Thread(target=db.close)
+    closer.start()
+    closer.join(timeout=0.2)
+    assert closer.is_alive()
+    release.set()
+    closer.join(timeout=5)
+    holder.join(timeout=5)
+    assert not closer.is_alive()
+    assert not holder.is_alive()
+
+
+def test_read_connect_does_not_wait_for_writer(tmp_path: Path) -> None:
+    name = "目录 #1.db" if os.name == "nt" else "目录 #1?.db"
+    pool = SqlitePool(tmp_path / name)
+
+    def read() -> int:
+        with pool.read_connect() as reader:
+            assert reader.execute("PRAGMA query_only").fetchone()[0] == 1
+            with pytest.raises(sqlite3.OperationalError, match="readonly"):
+                reader.execute("INSERT INTO items VALUES (1)")
+            return reader.execute("SELECT count(*) AS n FROM items").fetchone()["n"]
+
+    with pool.connect() as writer:
+        writer.execute("CREATE TABLE items (id INTEGER)")
+    with ThreadPoolExecutor(max_workers=1) as executor, pool.transaction() as writer:
+        writer.execute("INSERT INTO items VALUES (2)")
+        assert executor.submit(read).result(timeout=5) == 0
+    assert read() == 1
+    pool.close()
+
+
+def test_read_connect_is_bounded_reuses_and_closes_all_handles(db: SqlitePool) -> None:
+    started = threading.Event()
+
+    def borrow() -> sqlite3.Connection:
+        started.set()
+        with db.read_connect() as reader:
+            return reader
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        with ExitStack() as stack:
+            readers = {stack.enter_context(db.read_connect()) for _ in range(4)}
+            assert len(readers) == 4
+            waiting = executor.submit(borrow)
+            assert started.wait(timeout=5)
+            with pytest.raises(TimeoutError):
+                waiting.result(timeout=0.1)
+        assert waiting.result(timeout=5) in readers
+    db.close()
+    for reader in readers:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            reader.execute("SELECT 1")
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"), db.read_connect():
+        pass
+
+
+def test_read_connect_shares_in_memory_database() -> None:
+    pool = SqlitePool(Path(":memory:"))
+    with pool.connect() as writer:
+        writer.execute("CREATE TABLE items (id INTEGER)")
+    with pool.read_connect() as reader:
+        assert reader is writer
+        assert reader.execute("SELECT count(*) FROM items").fetchone()[0] == 0
+    pool.close()
 
 
 def test_run_migrations_creates_tables(db: SqlitePool):
@@ -99,9 +205,28 @@ def test_run_migrations_idempotent(db: SqlitePool):
         sso_indexes = {
             r["name"] for r in conn.execute("PRAGMA index_list(sso_providers)").fetchall()
         }
-    assert v == 18
+        usage_cols = {r["name"] for r in conn.execute("PRAGMA table_info(usage_log)").fetchall()}
+        usage_indexes = {r["name"] for r in conn.execute("PRAGMA index_list(usage_log)").fetchall()}
+    assert "tailscale_runtime" in table_names
+    assert {"last_turn_id", "last_turn_json"}.issubset(thread_cols)
+    assert {"turn_id", "outcome_json"}.issubset(usage_cols)
+    assert "idx_usage_chat_turn" in usage_indexes
+    assert v == 36
     assert "login_failed_count" in cols
     assert "login_locked_until" in cols
+    assert {"mfa_version", "mfa_failed_count", "mfa_locked_until", "password_version"}.issubset(
+        cols
+    )
+    assert "last_login_at" in cols
+    assert {
+        "user_totp",
+        "user_webauthn_credentials",
+        "user_recovery_codes",
+        "auth_challenges",
+        "profile_avatars",
+        "control_files",
+        "thread_shares",
+    }.issubset(table_names)
     assert "preferences_json" in cols
     assert "permissions" in cols
     assert "workspace_root_dir" not in cols
@@ -119,6 +244,7 @@ def test_run_migrations_idempotent(db: SqlitePool):
     assert "task_type" in cron_cols
     assert "mcp_servers" in cron_cols
     assert "name" in cron_cols
+    assert {"allow_all", "script_lang", "script_source", "script_path"}.issubset(cron_cols)
     assert "shared" in connector_cols
     assert "idx_connectors_user_display_name" in connector_indexes
     assert {
@@ -145,6 +271,48 @@ def test_run_migrations_idempotent(db: SqlitePool):
     assert {"document_id", "path", "is_dir"}.issubset(doc_cols)
 
 
+def test_legacy_cron_trigger_column_renamed_to_schedule_spec(tmp_path: Path) -> None:
+    """Old cron_jobs.trigger must become schedule_spec without dropping job rows."""
+    from octop.infra.db.repos.agents import AgentRepo
+    from octop.infra.db.repos.cron import CronJobRepo
+    from octop.infra.db.repos.users import UserRepo
+    from octop.infra.utils.ulid import new_ulid
+
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    user_id = UserRepo(pool).create(username="alice", password_hash="h", role="admin")
+    agent_id = new_ulid()
+    AgentRepo(pool).create(agent_id=agent_id, user_id=user_id, name="bot")
+    cron_id = new_ulid()
+    with pool.connect() as conn:
+        conn.execute('ALTER TABLE cron_jobs RENAME COLUMN schedule_spec TO "trigger"')
+        conn.execute(
+            "INSERT INTO cron_jobs("
+            "cron_id, agent_id, user_id, trigger, prompt, session_key, created_at, updated_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (cron_id, agent_id, user_id, "interval:3600", "ping", "sess", 1, 1),
+        )
+    run_migrations(pool)
+    with pool.connect() as conn:
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
+    assert "schedule_spec" in cols
+    assert "trigger" not in cols
+    row = CronJobRepo(pool).get(cron_id)
+    assert row is not None
+    assert row.trigger == "interval:3600"
+    created = new_ulid()
+    CronJobRepo(pool).create(
+        cron_id=created,
+        agent_id=agent_id,
+        user_id=user_id,
+        name="hourly",
+        trigger="interval:60",
+        prompt="again",
+        session_key="sess",
+    )
+    assert CronJobRepo(pool).get(created) is not None
+
+
 def test_repair_legacy_schema_ensures_columns(tmp_path: Path) -> None:
     """DBs missing columns must be repaired on boot even if schema version is ahead."""
     db_path = tmp_path / "octop.db"
@@ -154,7 +322,7 @@ def test_repair_legacy_schema_ensures_columns(tmp_path: Path) -> None:
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         # Simulate a schema version ahead of what the columns reflect
         conn.execute("UPDATE _schema_version SET version = 2")
@@ -174,14 +342,14 @@ def test_migration_002_idempotent_when_column_already_present(tmp_path: Path) ->
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         conn.execute("ALTER TABLE cron_jobs ADD COLUMN mcp_servers TEXT NOT NULL DEFAULT '[]'")
     run_migrations(pool)
     with pool.connect() as conn:
         v = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert v == 18
+    assert v == 36
     assert "mcp_servers" in cron_cols
     assert "skill_packages" in {
         r["name"]
@@ -197,7 +365,7 @@ def test_migration_005_preserves_populated_users_and_constraints(tmp_path: Path)
         Path(__file__).resolve().parents[3] / "src/octop/infra/db/migrations/001_initial.sql"
     )
     with pool.connect() as conn:
-        conn.executescript(initial_migration.read_text())
+        conn.executescript(initial_migration.read_text(encoding="utf-8"))
         conn.execute("UPDATE _schema_version SET version = 4")
         conn.execute(
             """
@@ -243,6 +411,11 @@ def test_migration_005_preserves_populated_users_and_constraints(tmp_path: Path)
             "permissions": "[]",
             "role_name": None,
             "avatar_icon": None,
+            "mfa_version": 0,
+            "mfa_failed_count": 0,
+            "mfa_locked_until": 0,
+            "password_version": 0,
+            "last_login_at": None,
         }
         assert dict(agent) == {
             "agent_id": "legacy-agent",
@@ -313,14 +486,14 @@ def test_stuck_version_6_without_permissions_column_is_repaired(tmp_path: Path) 
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         conn.execute("UPDATE _schema_version SET version = 6")
     run_migrations(pool)
     with pool.connect() as conn:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         version = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
-    assert version == 18
+    assert version == 36
     assert "permissions" in cols
 
 
@@ -333,7 +506,7 @@ def test_schema_v10_without_projection_tables_is_repaired(tmp_path: Path) -> Non
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         conn.execute("UPDATE _schema_version SET version = 10")
     run_migrations(pool)
@@ -345,7 +518,7 @@ def test_schema_v10_without_projection_tables_is_repaired(tmp_path: Path) -> Non
         }
         kb_cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert version == 18
+    assert version == 36
     assert {"thread_messages", "thread_history_projection", "trajectory_events"}.issubset(
         table_names
     )
@@ -366,7 +539,7 @@ def test_ahead_of_max_schema_version_clamps_to_max(tmp_path: Path) -> None:
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         conn.execute("UPDATE _schema_version SET version = 8")
     run_migrations(pool)
@@ -380,7 +553,7 @@ def test_ahead_of_max_schema_version_clamps_to_max(tmp_path: Path) -> None:
             r["name"]
             for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
-    assert version == 18
+    assert version == 36
     assert "skill_package_id" in pkg_cols
     assert "published_expert_id" in pub_cols
     assert "user_invites" in invite_tables
@@ -394,7 +567,7 @@ def test_current_watermark_repairs_pre_v13_connectors_schema(tmp_path: Path) -> 
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         conn.execute("UPDATE _schema_version SET version = 13")
         conn.execute(
@@ -436,6 +609,16 @@ def test_foreign_keys_enabled(db: SqlitePool):
     assert fk == 1
 
 
+def test_wal_synchronous_is_normal(tmp_path: Path):
+    pool = SqlitePool(tmp_path / "octop.db")
+    with pool.connect() as conn:
+        mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+        sync = conn.execute("PRAGMA synchronous").fetchone()[0]
+    pool.close()
+    assert mode == "wal"
+    assert sync == 1  # NORMAL
+
+
 def test_pre_squash_schema_version_clamped_and_knowledge_tables_filled(
     tmp_path: Path,
 ) -> None:
@@ -447,7 +630,7 @@ def test_pre_squash_schema_version_clamped_and_knowledge_tables_filled(
             (
                 Path(__file__).resolve().parents[3]
                 / "src/octop/infra/db/migrations/001_initial.sql"
-            ).read_text()
+            ).read_text(encoding="utf-8")
         )
         # Simulate a develop DB whose recorded version is ahead of the
         # consolidated max, so reconcile clamps and repairs knowledge tables.
@@ -463,7 +646,7 @@ def test_pre_squash_schema_version_clamped_and_knowledge_tables_filled(
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
         user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
-    assert version == 18
+    assert version == 36
     assert "permissions" in user_cols
     assert {
         "published_experts",
@@ -611,7 +794,9 @@ def test_v7_sqlite_sql_upgrades_legacy_text_pks(tmp_path: Path) -> None:
             "id, kb_id, filename, content_type, byte_size, created_at, updated_at) "
             "VALUES ('doc1', 'kb1', 'a.md', 'text/markdown', 1, 1, 1)"
         )
-        conn.executescript((migrations / "007_resource_identity_and_profile.sql").read_text())
+        conn.executescript(
+            (migrations / "007_resource_identity_and_profile.sql").read_text(encoding="utf-8")
+        )
 
     with pool.connect() as conn:
         version = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
@@ -669,7 +854,7 @@ def test_v14_to_v15_adds_sso_provider_kind_without_rebuilding(tmp_path: Path) ->
         bound = conn.execute(
             "SELECT sso_provider_id FROM users WHERE username = 'sso-admin'"
         ).fetchone()[0]
-    assert version == 18
+    assert version == 36
     assert int(row["id"]) == int(provider_id)
     assert row["kind"] == "oidc"
     assert row["extra"] == "{}"
@@ -736,3 +921,59 @@ def test_transaction_completes_while_a_competing_writer_waits(
         keys = {row["k"] for row in conn.execute("SELECT k FROM scratch").fetchall()}
     assert keys == {"competitor", "ours"}
     competitor.close()
+
+
+def test_v34_drops_agent_fk_for_decoupled_project_threads(db: SqlitePool) -> None:
+    """After v34 migrations, threads/sessions accept ws_* project runtime IDs without agents FK."""
+    from octop.infra.db.migrate import _ensure_project_workspaces_schema
+
+    run_migrations(db)
+    # Re-running the idempotent helper must succeed cleanly.
+    _ensure_project_workspaces_schema(db)
+
+    with db.connect() as conn:
+        threads_fks = [
+            row["table"] for row in conn.execute("PRAGMA foreign_key_list(threads)").fetchall()
+        ]
+        sessions_fks = [
+            row["table"] for row in conn.execute("PRAGMA foreign_key_list(sessions)").fetchall()
+        ]
+        thread_cols = {r["name"] for r in conn.execute("PRAGMA table_info(threads)").fetchall()}
+    assert "agents" not in threads_fks
+    assert "agents" not in sessions_fks
+    assert {"workspace_id", "cwd", "expert_id", "workspace_snapshot_json"}.issubset(thread_cols)
+
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO users(username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
+            ("proj_u", "h", "admin", 1),
+        )
+        uid = int(conn.execute("SELECT id FROM users WHERE username = 'proj_u'").fetchone()["id"])
+        conn.execute(
+            "INSERT INTO threads(thread_id, agent_id, user_id, channel_type, session_key, "
+            "last_active, created_at, workspace_id, expert_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "thr_ws_1",
+                "ws_test123",
+                uid,
+                "dashboard",
+                "ws_test123:dashboard:1:dm",
+                0,
+                1,
+                "ws_test123",
+                None,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO sessions(session_key, agent_id, user_id, channel_type, thread_id, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            ("ws_test123:dashboard:1:dm", "ws_test123", uid, "dashboard", "thr_ws_1", 1),
+        )
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT agent_id, workspace_id, expert_id FROM threads WHERE thread_id='thr_ws_1'"
+        ).fetchone()
+    assert row["agent_id"] == "ws_test123"
+    assert row["workspace_id"] == "ws_test123"
+    assert row["expert_id"] is None

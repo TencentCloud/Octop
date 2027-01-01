@@ -84,6 +84,25 @@ async def test_hint_uses_agent_facing_absolute_path() -> None:
         assert resolved.replace("\\", "/").startswith(ws_root)
 
 
+def test_hint_uses_remote_virtual_root_for_cloud_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Postgres/S3 store the file under /.octop/workspaces/<id>, not the host dir."""
+    monkeypatch.setattr(
+        "octop_harness.backends.workspace.is_cloud_storage_backend",
+        lambda _backend: True,
+    )
+    with tempfile.TemporaryDirectory() as root_dir:
+        host_ws = Path(root_dir) / "C10WX7"
+        host_ws.mkdir()
+        backend = LocalShellBackend(root_dir=str(host_ws), virtual_mode=False)
+        workspace = BackendWorkspace(backend, host_ws)
+        rel = "inbound/1793068857_page.html"
+        resolved = resolve_inbound_attachment_path(workspace, rel)
+        assert resolved == f"/.octop/workspaces/C10WX7/{rel}"
+        host_hint = resolve_inbound_attachment_path(workspace, f"{host_ws.as_posix()}/{rel}")
+        assert host_hint == resolved
+        assert not resolved.startswith(str(host_ws))
+
+
 @pytest.mark.asyncio
 async def test_hint_remaps_scoped_root_to_agent_facing() -> None:
     with tempfile.TemporaryDirectory() as root_dir:
@@ -223,3 +242,31 @@ async def test_image_materialize_keeps_workspace_path_for_history() -> None:
         expanded = await expand_workspace_image_ref(img, workspace=workspace)
         url = expanded["image_url"]["url"]
         assert base64.b64decode(url.split(",", 1)[1]) == b"png-bytes"
+
+
+@pytest.mark.parametrize("sandbox_dir", ["/workspace", "/data/ws"])
+def test_hint_uses_sandbox_workspace_dir_for_cubesandbox(sandbox_dir: str) -> None:
+    from octop_harness.backends import MountedCompositeBackend
+
+    with tempfile.TemporaryDirectory() as root_dir:
+        host_ws = Path(root_dir) / "C10WX7"
+        host_ws.mkdir()
+
+        class _SandboxStub:
+            sandbox_fs = True
+            virtual_mode = True
+            sandbox_workspace_dir = sandbox_dir
+
+        rel = "inbound/1783510288_report.pdf"
+        direct_ws = BackendWorkspace(_SandboxStub(), host_ws)  # type: ignore[arg-type]
+        assert resolve_inbound_attachment_path(direct_ws, rel) == f"{sandbox_dir}/{rel}"
+        assert (
+            resolve_inbound_attachment_path(direct_ws, f"{host_ws.as_posix()}/{rel}")
+            == f"{sandbox_dir}/{rel}"
+        )
+
+        composite_ws = BackendWorkspace(
+            MountedCompositeBackend(default=_SandboxStub(), routes={}),  # type: ignore[arg-type]
+            host_ws,
+        )
+        assert resolve_inbound_attachment_path(composite_ws, rel) == f"{sandbox_dir}/{rel}"

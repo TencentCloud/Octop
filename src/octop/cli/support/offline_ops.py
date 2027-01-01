@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -15,11 +14,23 @@ from octop.cli.support.db import (
 )
 from octop.infra.agents.experts.catalog import ExpertCatalog, default_library_root
 from octop.infra.agents.providers.model_flags import is_local_runtime_provider
-from octop.infra.cron.task_type import normalize_cron_task_type, require_cron_prompt
+from octop.infra.agents.providers.references import (
+    clear_preferred_models_for_provider,
+    collect_provider_references,
+    provider_in_use_error,
+)
+from octop.infra.agents.providers.store import (
+    merge_provider_display_name_extra,
+    provider_display_name_from_row,
+)
+from octop.infra.cron.script_policy import assert_cron_script_allowed
+from octop.infra.cron.session_target import thread_target_key
+from octop.infra.cron.task_type import normalize_cron_task
 from octop.infra.cron.trigger import build_trigger
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.threads import ThreadRegistry
 from octop.infra.users.password import hash_password
+from octop.infra.utils.locale import DEFAULT_LOCALE
 from octop.infra.utils.ulid import new_cron_id, new_ulid
 
 logger = logging.getLogger(__name__)
@@ -40,6 +51,7 @@ def _provider_row_to_dict(row: Any) -> dict[str, Any]:
     return {
         "id": row.id,
         "name": row.name,
+        "display_name": provider_display_name_from_row(row),
         "kind": row.kind,
         "base_url": row.base_url,
         "api_key": row.api_key,
@@ -150,6 +162,19 @@ def set_user_password_offline(username: str, password: str, *, home: Path | None
         svc.user_repo.set_password_hash(uid, hash_password(password))
 
 
+def reset_user_mfa_offline(username: str, *, home: Path | None = None) -> None:
+    """Clear TOTP, passkeys, and recovery codes; bump ``mfa_version``.
+
+    Local failsafe when a user is locked out of MFA (mirrors admin
+    ``DELETE /api/users/{id}/mfa``). Does not change the password.
+    """
+    from octop.infra.auth.mfa.service import MfaService
+
+    with open_cli_services(home) as svc:
+        uid = _require_username(svc, username)
+        MfaService(svc).admin_reset(target_user_id=uid, actor="cli")
+
+
 def set_user_role_offline(username: str, role: str, *, home: Path | None = None) -> None:
     with open_cli_services(home) as svc:
         uid = _require_username(svc, username)
@@ -163,16 +188,23 @@ def disable_user_offline(username: str, *, home: Path | None = None) -> None:
 
 
 def delete_user_offline(username: str, *, home: Path | None = None) -> None:
+    from octop.infra.users.manager import UserManager
+
     with open_cli_services(home) as svc:
-        uid = _require_username(svc, username)
-        svc.user_repo.delete(uid)
+        _require_username(svc, username)
+        asyncio.run(UserManager(svc).remove(username))
 
 
 # ── Cron ─────────────────────────────────────────────────────────────────────
 
 
 async def _ensure_dashboard_session(
-    services: Any, *, agent_id: str, user_id: int, session_key: str
+    services: Any,
+    *,
+    agent_id: str,
+    user_id: int,
+    session_key: str,
+    channel_type: str = ThreadRegistry.CHANNEL_DASHBOARD,
 ) -> None:
     registry = ThreadRegistry(
         session_repo=services.session_repo,
@@ -182,7 +214,7 @@ async def _ensure_dashboard_session(
         session_key=session_key,
         agent_id=agent_id,
         user_id=user_id,
-        channel_type=ThreadRegistry.CHANNEL_DASHBOARD,
+        channel_type=channel_type,
     )
 
 
@@ -200,19 +232,56 @@ def create_cron_offline(
     prompt: str,
     fresh_thread: bool = False,
     task_type: str = "agent",
+    thread_id: str | None = None,
+    allow_all: bool = False,
+    script_lang: str | None = None,
+    script_source: str | None = None,
+    script_path: str | None = None,
     home: Path | None = None,
 ) -> dict[str, Any]:
     build_trigger(trigger)
-    cleaned_prompt = require_cron_prompt(prompt)
+    task = normalize_cron_task(
+        task_type=task_type,
+        prompt=prompt,
+        allow_all=allow_all,
+        script_lang=script_lang,
+        script_source=script_source,
+        script_path=script_path,
+    )
+    cleaned_prompt = task.prompt
+    pinned = (thread_id or "").strip()
     session_key = ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=user_id)
+    channel_type = ThreadRegistry.CHANNEL_DASHBOARD
     with open_cli_services(home) as svc:
         if svc.agent_repo.get(agent_id) is None:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
-        asyncio.run(
-            _ensure_dashboard_session(
-                svc, agent_id=agent_id, user_id=user_id, session_key=session_key
+        if task.task_type == "script":
+            assert_cron_script_allowed(
+                svc.repos,
+                agent_id=agent_id,
+                user_id=user_id,
             )
-        )
+        if pinned:
+            thread = svc.thread_repo.get(pinned)
+            if thread is None or thread.agent_id != agent_id:
+                raise OctopError(ErrorCode.NOT_FOUND, f"thread {pinned!r} not found")
+            if thread.user_id != user_id:
+                raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
+            session_key = thread_target_key(pinned)
+            channel_type = thread.channel_type
+            ensure_key = thread.session_key
+        else:
+            ensure_key = session_key
+        if svc.session_repo.get(ensure_key) is None:
+            asyncio.run(
+                _ensure_dashboard_session(
+                    svc,
+                    agent_id=agent_id,
+                    user_id=user_id,
+                    session_key=ensure_key,
+                    channel_type=channel_type,
+                )
+            )
         cron_id = new_cron_id()
         svc.cron_repo.create(
             cron_id=cron_id,
@@ -223,7 +292,11 @@ def create_cron_offline(
             session_key=session_key,
             fresh_thread=fresh_thread,
             model=None,
-            task_type=normalize_cron_task_type(task_type),
+            task_type=task.task_type,
+            allow_all=task.allow_all,
+            script_lang=task.script_lang,
+            script_source=task.script_source,
+            script_path=task.script_path,
         )
         row = svc.cron_repo.get(cron_id)
         assert row is not None
@@ -260,6 +333,11 @@ resolve_acting_user_id_offline = resolve_cron_user_id
 
 
 def delete_agent_offline(agent_id: str, *, home: Path | None = None) -> None:
+    from octop.infra.agents.memory.thread_cleanup import (
+        agent_config_from_row,
+        delete_agent_memory_and_checkpoints,
+        runtime_memory_namespace_for,
+    )
     from octop.infra.agents.workspace.dir import workspace_dir_from_config_json
 
     with open_cli_services(home) as svc:
@@ -269,9 +347,23 @@ def delete_agent_offline(agent_id: str, *, home: Path | None = None) -> None:
         workspace_dir = workspace_dir_from_config_json(
             row.config_json, paths=svc.paths, agent_id=agent_id
         )
+        cfg = agent_config_from_row(row)
+        delete_agent_memory_and_checkpoints(
+            agent_id=agent_id,
+            thread_ids=svc.thread_repo.list_ids_for_agent(agent_id),
+            cfg=cfg,
+            octop_config=svc.config,
+            workspace_dir=workspace_dir,
+            paths=svc.paths,
+            namespace=runtime_memory_namespace_for(
+                agent_id,
+                svc.agent_repo.list_all(include_disabled=True),
+            ),
+        )
         try:
-            if workspace_dir.exists():
-                shutil.rmtree(workspace_dir)
+            from octop.infra.agents.workspace.dir import remove_agent_host_dirs
+
+            remove_agent_host_dirs(cfg, paths=svc.paths, agent_id=agent_id)
         except OSError:
             logger.exception("rmtree failed for %s; agent removed from DB anyway", workspace_dir)
         svc.agent_repo.delete(agent_id)
@@ -353,10 +445,14 @@ def create_provider_offline(
     kind: str,
     base_url: str | None = None,
     api_key: str | None = None,
+    display_name: str | None = None,
     models: list[dict[str, Any]] | None = None,
     home: Path | None = None,
 ) -> dict[str, Any]:
     models_json = json.dumps(models) if models is not None else None
+    extra_json = (
+        merge_provider_display_name_extra(None, display_name) if display_name is not None else None
+    )
     with open_cli_services(home) as svc:
         if svc.provider_repo.get_by_name(name) is not None:
             raise OctopError(ErrorCode.PROVIDER_NAME_TAKEN, f"provider {name!r} already exists")
@@ -365,6 +461,7 @@ def create_provider_offline(
             kind=kind,
             base_url=base_url,
             api_key=api_key,
+            extra_json=extra_json,
             models_json=models_json,
         )
         row = svc.provider_repo.get(pid)
@@ -386,12 +483,17 @@ def delete_provider_offline(provider_id: int, *, home: Path | None = None) -> No
                 ErrorCode.PROVIDER_LOCAL_PROTECTED,
                 "local runtime providers cannot be deleted",
             )
-        refs = svc.provider_repo.find_referencing_agent_ids(svc.agent_repo, row.name)
+        refs = collect_provider_references(
+            agent_repo=svc.agent_repo,
+            settings_repo=svc.settings_repo,
+            thread_repo=svc.thread_repo,
+            care_repo=svc.proactive_care_config_repo,
+            provider_id=row.id,
+            provider_name=row.name,
+        )
         if refs:
-            raise OctopError(
-                ErrorCode.PROVIDER_REFERENCED,
-                f"provider {row.name!r} is referenced by {len(refs)} agent(s)",
-            )
+            raise provider_in_use_error(refs, locale=DEFAULT_LOCALE)
+        clear_preferred_models_for_provider(svc.user_repo, row.name)
         svc.provider_repo.delete(provider_id)
 
 
@@ -447,12 +549,15 @@ def create_channel_offline(
     kind: str,
     name: str,
     config: dict[str, Any],
+    enabled: bool = True,
     home: Path | None = None,
 ) -> dict[str, Any]:
     channel_id = new_ulid()
     with open_cli_services(home) as svc:
         if svc.agent_repo.get(agent_id) is None:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+        if svc.channel_repo.get_by_agent_and_name(agent_id, name):
+            raise OctopError(ErrorCode.CHANNEL_NAME_TAKEN, f"channel name {name!r} already in use")
         svc.channel_repo.create(
             channel_id=channel_id,
             agent_id=agent_id,
@@ -460,9 +565,15 @@ def create_channel_offline(
             kind=kind,
             name=name,
             config_json=json.dumps(config),
+            enabled=enabled,
         )
         row = svc.channel_repo.get(channel_id)
         assert row is not None
+        svc.session_repo.assign_dm_channel(
+            agent_id=row.agent_id,
+            channel_type=row.kind,
+            channel_id=row.channel_id,
+        )
         return _channel_row_to_dict(row)
 
 
@@ -479,6 +590,8 @@ def patch_channel_offline(
         row = svc.channel_repo.get(channel_id)
         if row is None or row.agent_id != agent_id:
             raise OctopError(ErrorCode.NOT_FOUND, f"channel {channel_id!r} not found")
+        if name and name != row.name and svc.channel_repo.get_by_agent_and_name(agent_id, name):
+            raise OctopError(ErrorCode.CHANNEL_NAME_TAKEN, f"channel name {name!r} already in use")
         svc.channel_repo.update(
             channel_id,
             name=name,
@@ -487,6 +600,11 @@ def patch_channel_offline(
         )
         updated = svc.channel_repo.get(channel_id)
         assert updated is not None
+        svc.session_repo.assign_dm_channel(
+            agent_id=updated.agent_id,
+            channel_type=updated.kind,
+            channel_id=updated.channel_id,
+        )
         return _channel_row_to_dict(updated)
 
 
@@ -496,6 +614,11 @@ def delete_channel_offline(agent_id: str, channel_id: str, *, home: Path | None 
         if row is None or row.agent_id != agent_id:
             raise OctopError(ErrorCode.NOT_FOUND, f"channel {channel_id!r} not found")
         svc.channel_repo.delete(channel_id)
+        svc.session_repo.clear_dm_channel(
+            agent_id=row.agent_id,
+            channel_type=row.kind,
+            channel_id=row.channel_id,
+        )
 
 
 # ── Threads ──────────────────────────────────────────────────────────────────
@@ -557,10 +680,29 @@ def update_thread_offline(
 
 
 def delete_thread_offline(agent_id: str, thread_id: str, *, home: Path | None = None) -> None:
+    from octop.infra.agents.memory.thread_cleanup import (
+        agent_config_from_row,
+        delete_thread_from_agent_stores,
+        workspace_for_agent_row,
+    )
+
     with open_cli_services(home) as svc:
         row = svc.thread_repo.get(thread_id)
         if row is None or row.agent_id != agent_id:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"thread {thread_id!r} not found")
+        agent = svc.agent_repo.get(agent_id)
+        if agent is None:
+            raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+        cfg = agent_config_from_row(agent)
+        workspace = workspace_for_agent_row(agent, paths=svc.paths)
+        delete_thread_from_agent_stores(
+            agent_id=agent_id,
+            thread_id=thread_id,
+            cfg=cfg,
+            octop_config=svc.config,
+            workspace_dir=workspace,
+            paths=svc.paths,
+        )
         try:
             svc.trajectory_event_repo.delete_for_thread(thread_id)
         except Exception:

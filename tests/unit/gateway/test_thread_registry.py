@@ -87,6 +87,14 @@ async def test_different_agents_isolated(registry: ThreadRegistry) -> None:
     assert tid1 != tid2
 
 
+def test_mcp_keys_are_virtual_and_isolated() -> None:
+    first = ThreadRegistry.mcp_key(agent_id="a1", user_id=1, call_id="one")
+    second = ThreadRegistry.mcp_key(agent_id="a1", user_id=1, call_id="two")
+    assert first == "a1:mcp:1:call-one"
+    assert first != second
+    assert ThreadRegistry.is_virtual_channel(ThreadRegistry.CHANNEL_MCP)
+
+
 @pytest.mark.asyncio
 async def test_rebind(registry: ThreadRegistry) -> None:
     sk = "a1:feishu:ou_x:dm"
@@ -107,6 +115,34 @@ async def test_rebind(registry: ThreadRegistry) -> None:
     await registry.rebind(session_key=sk, thread_id=tid1, agent_id="a1")
     tid2 = registry.get_bound_thread_id(sk)
     assert tid2 == tid1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("channel", ["dashboard", "cli"])
+async def test_first_local_rebind_stores_no_im_route(
+    registry: ThreadRegistry, channel: str
+) -> None:
+    thread_id = await registry.get_or_create(
+        agent_id="a1",
+        user_id=1,
+        channel_type="feishu",
+        channel_subject_id="oc_group",
+        channel_chat_type="group",
+        channel_id="bot",
+        channel_metadata={"to_handle": "oc_group"},
+    )
+    key = f"a1:{channel}:1:dm"
+    await registry.rebind(session_key=key, thread_id=thread_id, agent_id="a1")
+    # Check the stored binding itself, independently of legacy repair on reads.
+    with registry._sessions._db.connect() as conn:
+        row = conn.execute(
+            "SELECT channel_type, channel_subject_id, channel_id, channel_chat_type FROM sessions WHERE session_key = ?",
+            (key,),
+        ).fetchone()
+    assert row["channel_type"] == channel
+    assert row["channel_subject_id"] == "1"
+    assert row["channel_id"] is None
+    assert row["channel_chat_type"] == "dm"
 
 
 @pytest.mark.asyncio

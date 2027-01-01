@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock, call
+from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 from langchain_core.messages import HumanMessage
+from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
 
 from octop.api.routers.chat import history as history_mod
 from octop.api.routers.chat.serialize import (
@@ -25,7 +27,9 @@ from octop.infra.db.repos.thread_messages import (
     ThreadProjectionSummary,
 )
 from octop.infra.db.repos.threads import ThreadRow
+from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.threads import thread_row_has_messages
+from octop.infra.gateway.ws import WS_CHANNEL_ID, WebSocketChannel, WebSocketHub
 
 
 def test_clamp_history_limit() -> None:
@@ -104,6 +108,31 @@ def test_isolated_sqlite_history_supports_pypi_memory_0_9_7(tmp_path: Path) -> N
 
     assert messages is not None
     assert [message.id for message in messages] == ["u1", "a1"]
+
+
+def test_isolated_history_replays_delta_after_seed(tmp_path: Path) -> None:
+    from langchain_core.messages import AIMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    path = tmp_path / "delta.sqlite"
+    with SqliteSaver.from_conn_string(str(path)) as saver:
+        seed = empty_checkpoint()
+        seed["channel_values"]["messages"] = [HumanMessage(id="user", content="question")]
+        seed["channel_versions"]["messages"] = 1
+        parent = saver.put({"configurable": {"thread_id": "t", "checkpoint_ns": ""}}, seed, {}, {})
+        saver.put_writes(parent, [("messages", [AIMessage(id="reply", content="answer")])], "task")
+        child = empty_checkpoint()
+        child["channel_versions"]["messages"] = 2
+        saver.put(parent, child, {}, {})
+        assert "messages" not in child["channel_values"]
+    harness = SimpleNamespace(
+        _checkpointer_instance=SimpleNamespace(_backend=SimpleNamespace(_db_path=path))
+    )
+    messages = _isolated_sqlite_checkpoint_messages(harness, "t")
+    assert messages is not None
+    assert [msg.id for msg in messages] == ["user", "reply"]
+    assert _isolated_sqlite_checkpoint_messages(harness, "different-thread") == []
 
 
 @pytest.mark.parametrize("warm_cache", [False, True])
@@ -205,8 +234,9 @@ async def test_list_threads_derives_has_messages_from_db() -> None:
         ),
     ]
     thread_registry = MagicMock()
-    thread_registry.list_threads.return_value = rows
+    thread_registry.list_visible_threads.return_value = rows
     thread_registry.get_bound_thread_id.return_value = None
+    thread_registry.unread_counts_for_threads.return_value = {"thr_used": 3}
 
     server = MagicMock()
     agent_row = MagicMock(user_id=1)
@@ -215,6 +245,10 @@ async def test_list_threads_derives_has_messages_from_db() -> None:
         "list_threads must not touch harness"
     )
     server.app_runtime.gateway.thread_registry = thread_registry
+    server.app_runtime.gateway.ws_hub.is_turn_active.side_effect = lambda tid: tid == "thr_used"
+    server.app_runtime.gateway.processor.hitl_coordinator.store.pending_thread_ids.return_value = (
+        frozenset({"thr_empty"})
+    )
 
     user = MagicMock(id=1, is_admin=False)
 
@@ -222,7 +256,54 @@ async def test_list_threads_derives_has_messages_from_db() -> None:
 
     assert len(out) == 2
     assert out[0]["has_messages"] is False
+    assert out[0]["turn_active"] is False
+    assert out[0]["awaiting_user"] is True
     assert out[1]["has_messages"] is True
+    assert out[1]["turn_active"] is True
+    assert out[1]["awaiting_user"] is False
+    assert out[0]["unread_count"] == 0
+    assert out[1]["unread_count"] == 3
+
+
+@pytest.mark.asyncio
+async def test_ready_empty_history_paginates_only_this_threads_transcript(tmp_path: Path) -> None:
+    server = MagicMock()
+    registry = server.app_runtime.agent_registry
+    registry.workspace_for_agent.return_value = None
+    registry.resolve_workspace_dir.return_value = tmp_path
+    registry.get_config.return_value = {"system_files_path": ".octop"}
+    server.app_runtime.gateway.thread_registry.get_thread.return_value = MagicMock(
+        agent_id="agt",
+        user_id=1,
+        created_at=1,
+        last_active=10,
+        artifacts=(),
+    )
+    repo = server.services.thread_message_repo
+    repo.projection_status.return_value = "ready"
+    repo.page.return_value = ([], False)
+    repo.head.return_value = 0
+    sessions = tmp_path / ".octop" / "sessions"
+    sessions.mkdir(parents=True)
+    records = [
+        {"thread_id": "wanted", "role": "user", "content": "first"},
+        {"thread_id": "other", "role": "user", "content": "private"},
+        {"role": "user", "content": "unattributed"},
+        {"thread_id": "wanted", "role": "assistant", "content": "second"},
+    ]
+    for record in records:
+        record["ts"] = "1970-01-01T00:00:08Z"
+    (sessions / "one.jsonl").write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
+    kwargs = {"user": MagicMock(id=1), "server": server}
+    first = await history_mod.get_thread_history("agt", "wanted", limit=1, **kwargs)
+    older = await history_mod.get_thread_history("agt", "wanted", limit=1, offset=1, **kwargs)
+    assert [msg["content"][0]["text"] for msg in first["messages"]] == ["second"]
+    assert [msg["content"][0]["text"] for msg in older["messages"]] == ["first"]
+    assert first["has_more"] and not older["has_more"]
+    repo.head.return_value = 2
+    assert not (await history_mod.get_thread_history("agt", "wanted", offset=2, **kwargs))[
+        "messages"
+    ]
 
 
 @pytest.mark.asyncio
@@ -329,6 +410,7 @@ async def test_start_history_migration_queues_bounded_candidates() -> None:
     repo.migration_active_thread_ids.return_value = ["thr_a", "thr_b"]
     queue.contains.side_effect = [False, False, True, True]
     user = MagicMock(id=7, is_admin=False)
+    server.app_runtime.agent_registry.ensure_expert_runtime = AsyncMock()
 
     out = await history_mod.start_history_migration(
         "agt_1",
@@ -417,3 +499,202 @@ async def test_load_checkpoint_messages_paginates_with_aget_history() -> None:
     assert more1 is True
     assert [m.content for m in page2] == [f"m{i}" for i in range(0, 10)]
     assert more2 is False
+
+
+def _delete_server(hub: WebSocketHub) -> tuple[MagicMock, MagicMock]:
+    server = MagicMock()
+    agent_row = MagicMock()
+    agent_row.user_id = 1
+    agent_row.is_shared = 0
+    server.app_runtime.agent_registry.get_row.return_value = agent_row
+    thread = MagicMock()
+    thread.agent_id = "agt_1"
+    thread.user_id = 1
+    server.app_runtime.gateway.thread_registry.get_thread.return_value = thread
+    server.app_runtime.gateway.ws_hub = hub
+    server.app_runtime.agent_registry.delete_thread_checkpoint = AsyncMock()
+    server.app_runtime.trajectory_service = None
+    user = MagicMock()
+    user.id = 1
+    user.is_admin = False
+    return server, user
+
+
+@pytest.mark.asyncio
+async def test_delete_thread_rejects_active_turn() -> None:
+    hub = WebSocketHub()
+    hub.mark_turn_active("thr_1")
+    server, user = _delete_server(hub)
+
+    with pytest.raises(OctopError) as raised:
+        await history_mod.delete_thread("agt_1", "thr_1", compact=None, user=user, server=server)
+
+    assert raised.value.code is ErrorCode.THREAD_TURN_ACTIVE
+    assert raised.value.status == 409
+    server.app_runtime.agent_registry.delete_thread_checkpoint.assert_not_awaited()
+    server.app_runtime.gateway.thread_registry.delete_thread.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_delete_thread_without_compact_returns_204_when_idle() -> None:
+    hub = WebSocketHub()
+    server, user = _delete_server(hub)
+
+    response = await history_mod.delete_thread(
+        "agt_1", "thr_1", compact=None, user=user, server=server
+    )
+
+    assert response.status_code == 204
+    server.app_runtime.agent_registry.delete_thread_checkpoint.assert_awaited_once_with(
+        "agt_1", "thr_1"
+    )
+    server.app_runtime.gateway.thread_registry.delete_thread.assert_called_once_with("thr_1")
+
+
+@pytest.mark.asyncio
+async def test_delete_thread_compact_false_does_not_vacuum() -> None:
+    hub = WebSocketHub()
+    server, user = _delete_server(hub)
+
+    response = await history_mod.delete_thread(
+        "agt_1", "thr_1", compact=False, user=user, server=server
+    )
+
+    assert response.status_code == 200
+    assert json.loads(response.body) == {"compacted": False, "scheduled": False}
+    server.app_runtime.agent_registry.delete_thread_checkpoint.assert_awaited_once_with(
+        "agt_1", "thr_1", reclaim=False
+    )
+    server.app_runtime.gateway.thread_registry.delete_thread.assert_called_once_with("thr_1")
+    server.app_runtime.agent_registry.schedule_store_reclaim.assert_not_called()
+    server.app_runtime.agent_registry.compact_agent_database.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_turn_exception_clears_flag_so_delete_is_not_stuck() -> None:
+    hub = WebSocketHub()
+
+    class _Boom:
+        async def iter_turn_chunks(self, _msg: InboundMessage):
+            yield {"type": "token", "content": "partial"}
+            raise RuntimeError("boom")
+
+    channel = WebSocketChannel(_Boom(), hub=hub)  # type: ignore[arg-type]
+
+    async def _capture(_frame: dict[str, Any]) -> None:
+        return None
+
+    hub.register("conn-1", _capture)
+    message = InboundMessage(
+        channel_id=WS_CHANNEL_ID,
+        channel_type="dashboard",
+        tenant_id="agt_1",
+        channel_subject=ChannelSubject(subject_id="1"),
+        content=[TextContent(text="hi")],
+        metadata={"ws_connection_id": "conn-1", "session_key": "sk", "thread_id": "thr_1"},
+    )
+    await channel.handle_inbound(message)
+    assert hub.is_turn_active("thr_1") is False
+
+    server, user = _delete_server(hub)
+    response = await history_mod.delete_thread(
+        "agt_1", "thr_1", compact=None, user=user, server=server
+    )
+    assert response.status_code == 204
+    server.app_runtime.agent_registry.delete_thread_checkpoint.assert_awaited_once_with(
+        "agt_1", "thr_1"
+    )
+
+
+@pytest.mark.asyncio
+async def test_non_owner_cannot_change_shared_thread_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.api.routers.chat.models import RenameThreadBody
+
+    monkeypatch.setattr(history_mod, "require_agent_row", lambda *_a, **_k: MagicMock())
+    server = MagicMock()
+    server.app_runtime.gateway.thread_registry.get_thread.return_value = MagicMock(
+        agent_id="agt_1",
+        user_id=1,
+        contributed=True,
+    )
+    body = RenameThreadBody(model_ref="prov/model")
+
+    with pytest.raises(OctopError) as exc:
+        await history_mod.patch_thread(
+            "agt_1",
+            "thr",
+            body,
+            user=MagicMock(id=2, is_admin=False),
+            server=server,
+        )
+
+    assert exc.value.code == ErrorCode.FORBIDDEN
+
+
+def test_history_authors_keep_the_sender() -> None:
+    class _User:
+        def __init__(self, username: str, display_name: str, avatar_icon: str | None) -> None:
+            self.username = username
+            self.display_name = display_name
+            self.avatar_icon = avatar_icon
+
+    users = {
+        1: _User("ada", "Ada", None),
+        2: _User("bob", "Bob", "doctor"),
+    }
+    server = MagicMock()
+    server.services.user_repo.get.side_effect = users.get
+    server.services.avatars.return_value.url.return_value = "/api/users/x/avatar?v=1"
+    messages: list[dict[str, Any]] = [
+        {"role": "user", "content": "old"},
+        {"role": "user", "content": "new", "author_user_id": 2},
+        {"role": "assistant", "content": "ok"},
+    ]
+
+    history_mod._attach_message_authors(server, messages, owner_user_id=1)
+
+    assert messages[0]["author"]["username"] == "ada"
+    assert messages[1]["author"]["username"] == "bob"
+    assert messages[1]["author"]["avatar_icon"] == "doctor"
+    assert "author" not in messages[2]
+
+
+@pytest.mark.asyncio
+async def test_shared_thread_hitl_resume_skips_user_filter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from octop.api.routers.chat import routes as routes_mod
+    from octop.api.routers.chat.models import HitlResumeBody
+
+    row = MagicMock(contributed=True, user_id=1)
+    monkeypatch.setattr(history_mod, "_require_thread", lambda *_a, **_k: row)
+    server = MagicMock()
+    store = server.app_runtime.gateway.processor.hitl_coordinator.store
+    store.resolve_pending_for_thread.return_value = None
+    body = HitlResumeBody(
+        thread_id="thr",
+        decisions=[{"type": "approve"}],
+        pending_id="pend",
+    )
+
+    await routes_mod.resume_hitl(
+        "agt_1",
+        body,
+        MagicMock(),
+        user=MagicMock(id=2),
+        server=server,
+    )
+
+    assert store.resolve_pending_for_thread.call_args.kwargs["user_id"] is None
+
+    row.contributed = False
+    await routes_mod.resume_hitl(
+        "agt_1",
+        body,
+        MagicMock(),
+        user=MagicMock(id=2),
+        server=server,
+    )
+    assert store.resolve_pending_for_thread.call_args.kwargs["user_id"] == 2

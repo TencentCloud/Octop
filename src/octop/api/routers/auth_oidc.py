@@ -19,7 +19,9 @@ from octop.api.common.sso_cookie import (
 )
 from octop.api.deps import get_server, require_permission, sign_token
 from octop.api.routers.auth import _user_json
+from octop.infra.auth.login_settings import ensure_not_locking_out
 from octop.infra.auth.sso.service import SsoService
+from octop.infra.auth.tokens import PURPOSE_ACCESS
 from octop.infra.errors import ErrorCode, OctopError
 
 router = APIRouter()
@@ -68,9 +70,19 @@ async def exchange_login_code_response(code: str, server: Any) -> dict[str, Any]
         raise _bad_request(exc) from exc
     secret = server.services.secret_repo.get("jwt")
     ttl = server.services.config.access_token_ttl_seconds
+    row = server.services.user_repo.get(user.id)
+    mfa_version = int(row.mfa_version) if row is not None else 0
+    password_version = int(row.password_version) if row is not None else 0
     return {
         "access_token": sign_token(
-            secret, sub=user.id, uname=user.username, role=user.role, ttl_seconds=ttl
+            secret,
+            sub=user.id,
+            uname=user.username,
+            role=user.role,
+            purpose=PURPOSE_ACCESS,
+            ttl_seconds=ttl,
+            mfa_version=mfa_version,
+            password_version=password_version,
         ),
         "token_type": "Bearer",
         "expires_in": ttl,
@@ -148,7 +160,7 @@ async def oidc_exchange(
 @router.get("/oidc/config", summary="Get OIDC provider configuration")
 async def oidc_config(
     request: Request,
-    _: Any = Depends(require_permission("sso")),
+    _: Any = Depends(require_permission("sso_oidc")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Return the admin-safe OIDC provider configuration, excluding its client secret."""
@@ -159,19 +171,22 @@ async def oidc_config(
 async def put_oidc_config(
     body: OidcConfigBody,
     request: Request,
-    _: Any = Depends(require_permission("sso")),
+    _: Any = Depends(require_permission("sso_oidc")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Create or update OIDC provider settings; the client secret is write-only."""
+    dumped = body.model_dump(exclude_unset=True)
+    if dumped.get("enabled") is False:
+        ensure_not_locking_out(server, disabling_kind="oidc")
     return _service(server).put_config(
-        body.model_dump(exclude_unset=True),
+        dumped,
         public_base=_public_base(request),
     )
 
 
 @router.post("/oidc/config/test", summary="Test OIDC discovery")
 async def test_oidc_config(
-    _: Any = Depends(require_permission("sso")), server: Any = Depends(get_server)
+    _: Any = Depends(require_permission("sso_oidc")), server: Any = Depends(get_server)
 ) -> dict[str, bool | str]:
     """Fetch OIDC discovery metadata and JWKS without changing configuration."""
     try:

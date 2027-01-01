@@ -7,9 +7,12 @@ import re
 import sqlite3
 import threading
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
+
+SQLITE_BUSY_TIMEOUT_MS = 30_000
+_SQLITE_MAX_READERS = 4
 
 
 def qmark_to_pyformat(sql: str) -> str:
@@ -25,36 +28,103 @@ class DatabasePool(Protocol):
     def connect(self) -> Iterator[Any]: ...
 
     @contextmanager
+    def read_connect(self) -> Iterator[Any]: ...
+
+    @contextmanager
     def transaction(self) -> Iterator[Any]: ...
 
     def close(self) -> None: ...
 
 
+@runtime_checkable
+class ReadinessProbe(Protocol):
+    """Bounded readiness checks are a capability of the live server pools."""
+
+    def check_ready(self) -> bool: ...
+
+
 class SqlitePool:
-    """Single shared SQLite connection guarded by an RLock."""
+    """One serialized writer and a bounded set of independent WAL readers."""
 
     dialect: str = "sqlite"
 
     def __init__(self, path: Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        first_create = not self.path.exists()
-        self._conn = sqlite3.connect(
+        file_backed = str(self.path) != ":memory:"
+        first_create = file_backed and not self.path.exists()
+        conn = sqlite3.connect(
             str(self.path),
             check_same_thread=False,
             isolation_level=None,
         )
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA foreign_keys = ON")
-        self._conn.execute("PRAGMA journal_mode = WAL")
+        conn.row_factory = sqlite3.Row
+        conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA journal_mode = WAL")
+        # WAL + NORMAL avoids a sync per commit. An OS crash can lose recent commits.
+        conn.execute("PRAGMA synchronous = NORMAL")
+        self._conn: sqlite3.Connection | None = conn
         self._lock = threading.RLock()
         if first_create and os.name == "posix":
             os.chmod(self.path, 0o600)
+        self._read_uri = (
+            f"{self.path.resolve().as_uri()}?mode=ro"
+            if file_backed and self.path.exists()
+            else None
+        )
+        self._read_condition = threading.Condition()
+        self._readers: list[sqlite3.Connection] = []
+        self._idle_readers: list[sqlite3.Connection] = []
+
+    def _live_connection(self) -> sqlite3.Connection:
+        conn = self._conn
+        if conn is None:
+            raise sqlite3.ProgrammingError("sqlite pool is closed")
+        return conn
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
         with self._lock:
-            yield self._conn
+            yield self._live_connection()
+
+    @contextmanager
+    def read_connect(self) -> Iterator[sqlite3.Connection]:
+        """Lease a read-only connection, sharing the writer for in-memory databases."""
+        if self._read_uri is None:
+            with self.connect() as conn:
+                yield conn
+            return
+
+        with self._read_condition:
+            self._read_condition.wait_for(
+                lambda: (
+                    self._conn is None
+                    or bool(self._idle_readers)
+                    or len(self._readers) < _SQLITE_MAX_READERS
+                )
+            )
+            self._live_connection()
+            if self._idle_readers:
+                conn = self._idle_readers.pop()
+            else:
+                conn = sqlite3.connect(
+                    self._read_uri, uri=True, check_same_thread=False, isolation_level=None
+                )
+                try:
+                    conn.row_factory = sqlite3.Row
+                    conn.execute("PRAGMA query_only = ON")
+                    conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+                except sqlite3.Error:
+                    conn.close()
+                    raise
+                self._readers.append(conn)
+        try:
+            yield conn
+        finally:
+            with self._read_condition:
+                self._idle_readers.append(conn)
+                self._read_condition.notify_all()
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
@@ -66,16 +136,43 @@ class SqlitePool:
             # SQLITE_BUSY_SNAPSHOT ("database is locked") *immediately*; the 5s busy timeout
             # cannot wait that out. Taking the write lock up front makes the competing writer
             # wait instead of aborting us.
-            self._conn.execute("BEGIN IMMEDIATE")
+            conn = self._live_connection()
+            conn.execute("BEGIN IMMEDIATE")
             try:
-                yield self._conn
-                self._conn.execute("COMMIT")
+                yield conn
+                conn.execute("COMMIT")
             except Exception:
-                self._conn.execute("ROLLBACK")
+                conn.execute("ROLLBACK")
                 raise
 
+    def check_ready(self) -> bool:
+        if not self._lock.acquire(timeout=1.0):
+            return False
+        try:
+            return bool(self._live_connection().execute("SELECT 1").fetchone()[0] == 1)
+        finally:
+            self._lock.release()
+
     def close(self) -> None:
-        self._conn.close()
+        # Wait for an in-flight query. Closing the shared connection underneath
+        # another thread is an access violation on Windows.
+        with self._lock, self._read_condition:
+            conn = self._conn
+            self._conn = None
+            self._read_condition.notify_all()
+        if conn is None:
+            return
+        # Drain readers without holding the writer lock, then checkpoint the WAL.
+        with self._read_condition:
+            self._read_condition.wait_for(lambda: len(self._idle_readers) == len(self._readers))
+            for reader in self._readers:
+                reader.close()
+            self._idle_readers.clear()
+            self._readers.clear()
+        if not conn.in_transaction:
+            with suppress(sqlite3.Error):
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        conn.close()
 
 
 class _CompatRow(Mapping[str, Any]):
@@ -113,13 +210,21 @@ def _compat_row_factory(cursor: Any) -> Any:
 
 
 class _PgConnectionProxy:
-    """Expose sqlite-like ``execute`` / ``executescript`` on a psycopg connection."""
+    """Expose sqlite-like ``execute`` / ``executemany`` / ``executescript`` on a psycopg connection."""
 
     def __init__(self, conn: Any) -> None:
         self._conn = conn
 
     def execute(self, sql: str, params: Any = None) -> Any:
         return self._conn.execute(qmark_to_pyformat(sql), params)
+
+    def executemany(self, sql: str, seq_of_params: Any) -> None:
+        # psycopg put executemany on the cursor, not the connection; without
+        # this shim the attribute lookup falls through ``__getattr__`` and
+        # raises AttributeError on SQLite-shaped batch inserts (e.g.
+        # care_push records on a PostgreSQL control plane).
+        with self._conn.cursor() as cur:
+            cur.executemany(qmark_to_pyformat(sql), seq_of_params)
 
     def executescript(self, sql: str) -> None:
         # Used only if something still calls it; prefer migrate splitter.
@@ -168,9 +273,22 @@ class PostgresPool:
             yield _PgConnectionProxy(conn)
 
     @contextmanager
+    def read_connect(self) -> Iterator[_PgConnectionProxy]:
+        with self.connect() as conn:
+            yield conn
+
+    @contextmanager
     def transaction(self) -> Iterator[_PgConnectionProxy]:
         with self._pool.connection() as conn, conn.transaction():
             yield _PgConnectionProxy(conn)
+
+    def check_ready(self) -> bool:
+        # Use the application pool, including its capacity limit. SET LOCAL
+        # expires when the connection context ends the transaction.
+        with self._pool.connection(timeout=1.0) as conn:
+            conn.execute("SET LOCAL statement_timeout = '1s'")
+            row = conn.execute("SELECT 1").fetchone()
+            return row is not None and row[0] == 1
 
     def close(self) -> None:
         self._pool.close()
