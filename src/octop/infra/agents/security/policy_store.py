@@ -6,7 +6,7 @@ import json
 import logging
 from typing import Any
 
-from octop_harness.security.models import SecurityPolicy
+from octop_harness.security.models import DEFAULT_HITL_TOOLS, SecurityPolicy
 
 from octop.infra.db.repos.settings import SettingsRepo
 
@@ -14,11 +14,18 @@ logger = logging.getLogger(__name__)
 
 _SETTINGS_KEY = "security_policy"
 
+# `write_env_file` accepts arbitrary workspace paths and can change the environment
+# of later approved commands, so the recommended HITL tool list must gate it too.
+DEFAULT_HITL_TOOLS_OCTOP: tuple[str, ...] = tuple(
+    dict.fromkeys((*DEFAULT_HITL_TOOLS, "write_env_file"))
+)
+
 
 def _default_policy() -> SecurityPolicy:
     """Octop defaults when no ``security_policy`` row exists in settings."""
     data = SecurityPolicy.defaults().to_dict()
     data["hitl"]["enabled"] = False
+    data["hitl"]["tools"] = list(DEFAULT_HITL_TOOLS_OCTOP)
     data["tool_guard"] = {"enabled": True, "mode": "warn"}
     return SecurityPolicy.from_dict(data)
 
